@@ -20,8 +20,10 @@ fn nums(t: &str) -> Vec<Vec<f64>> {
         .collect()
 }
 
-fn tmp(name: &str) -> theta_runtime::tempdir::TempDir {
-    theta_runtime::tempdir::TempDir::new(&format!("audit-pio-{name}"))
+fn tmp(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("theta_audit_pio_{}_{name}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
 }
 
 fn river(s: &mut Session) {
@@ -300,8 +302,7 @@ fn show_strategy_masks_by_the_trees_ranges() {
     assert_eq!(before, after);
     // And after a load_tree in a session whose ranges differ from the file's.
     // (The file packs strategies in 16 bits, so compare which entries are nonzero.)
-    let dir = tmp("show_strategy");
-    let path = dir.join("t.cfr");
+    let path = tmp("show_strategy").join("t.cfr");
     assert!(run(&mut s, &format!("dump_tree {}", path.display())).starts_with("dump_tree ok!"));
     assert!(run(&mut s, &format!("load_tree {}", path.display())).starts_with("load_tree ok!"));
     let live = |t: &str| {

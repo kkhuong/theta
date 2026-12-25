@@ -25,16 +25,6 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   all-in `#6616bb`; bets and raises big→small `#b0574a #c9705f #da9083 #e4aba0`; call/check `#a5c9a2`;
   fold `#6da2c0`. A cell is split left→right from the most aggressive action to fold; a mixed hand is drawn as
   its mix, never as one colour. The cell's height shows the hand's weight in the range (reach), toggled with H.
-- **A problem says what is wrong and what to do** (2026-12-24, `js/problem.js`, `showProblem`, `problemEl` and `toast` in
-  `js/ui.js`): one plain sentence in the danger colour, one on what to do, in poker words (ranges, board, stacks, nodelock);
-  no code names, no JSON, no "NaN", no bare status number. The technical text is behind "Details". The form's field is
-  outlined and scrolled into view until it is edited (`named(argument, control)` gives a control its argument's API name, `data-arg`: `equity.payouts`, `bets.river.bet`; a closed
-  section it is in opens; for a field that is not drawn the document gets the event `theta:show-arg` with `detail.name`).
-  A flop report names the flops it left out because no hands can be dealt on them.
-  An error toast stays 10 s, can be closed, and stays while its details are open; with a dialog open it is shown in the dialog.
-  A solve a person or a limit ended is no error: the note says how accurate its strategy is ("Stopped. The strategy so
-  far is accurate to 1.8 % of the pot."). Screens act on an error's `code`, never on its text; a new check in a form throws
-  a `Problem` with `fix` and `field`.
 - **Dialogs close the usual ways** (decided 2026-12-17): Escape, Cancel, × or a click outside the dialog on its
   backdrop (`ui.js`, for every modal dialog, the shared one and the bespoke ones). Only a press and a release both
   outside count, so a drag that starts inside (painting the range grid) and ends outside never closes it. A dialog
@@ -201,7 +191,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   strategy grid with its legend. Right: the hand panel (actions, combos), node locking (set a frequency — filled
   by EV — or paint an action's hands with the range editor; locks listed, unlock all; EV change since the lock),
   the ranges of every player who has acted, the equity table, replies before/after a lock; "Flop after Call …" opens
-  Postflop with the pot, stack, both ranges and the folded players' ranges of a line that reaches the flop heads-up.
+  Postflop with the pot, stack and both ranges of a line that reaches the flop heads-up.
   **Stale result** (2026-12-17, `app/js/stale.js`, `spot_fingerprint`): after an edit of the spot (a field, Tournament ->
   Cash, push/fold -> full tree, a seat's model) the result on screen is compared with the form; when the spot is no
   longer the one solved, a line under the Solve bar says so and the page root gets `data-stale="true"` (accuracy,
@@ -258,16 +248,6 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   "Sims screen" button comes back; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work on the Sims
   screen too. The form names the players by position (Out of position / In position: BB, SB,
   BTN ...; from a preflop line, its seats).
-- **3-way** (`#/multiway`, "3-way" in the Postflop page's head; 2026-12-24; `js/multiway.js`, model `js/multiwaymodel.js`, settings
-  `js/multiwaysettings.js`): a pot three or four players see. The form is the 2-way one's parts (`spotparts.js`: board, ranges; payouts,
-  bunching, Advanced) with a position, stack and range a player, sorted into the order they act in; tournament stacks are entered by
-  seat. Tree size and time are counted as the form changes. The result opens on the Sims screen: the strip with every player's decision,
-  the grid (EV and strategy: the 3-way solver gives no equity and no EV per action), the hand, and *Players* (what each has left, the
-  range that is here, EV, and what each could gain by changing alone). *Nodelock* on the current decision: a range per action, as
-  solved to begin with, and the whole spot is solved again. The server keeps no open 3-way spot: a solve writes its file into the work
-  folder and each decision is read from it by its line, so the page finds the last solve again after a reload. Save…, Open…, the files
-  page and the Sims home know the kind. A preflop line three or four players see the flop of hands over the same way as a 2-way one
-  (Study the flop; Flop after ...).
 - **Auto sizes** (`js/autosizing.js`, model `js/autosizingmodel.js` tested in node by
   `crates/theta-server/tests/auto_sizing_model.rs`; 2026-12-23; `#/autosizing`, from the Postflop page's Auto sizes
   button): settings bar, size menu and max sizes on the left; the stat strip, Chosen sizes, First decisions (full menu
@@ -294,12 +274,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the title "N unsettled"; a turn or river report carries its solve's verdict (Unsettled, or Not checked for a solve
   run without the check). The flop report's set (N solved, 13, 44, 95, 184, 1,755) and Solve N flops run it through
   report_queue with the report settings (the settle check stays on), the rows filling in as flops finish, Stop;
-  Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV, and an Advanced section from
-  `reportsettings.js`: a player model for one of the two with trust, IP's raise against a lead, device, solve again, and whose bet and
-  which sizes Best size compares; both ways to run a report use them, and a report against a model carries "Against nit").
-  Patterns… (`patterns.js`, model `patternsmodel.js`, operation postflop_patterns): where each player bets most and least, in
-  sentences, and a table by kind of flop; a kind opens its turn cards, a kind of turn card its river cards.
-  Turn report: two
+  Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV). Turn report: two
   postflop_turn_cards reads (after "" and the check); river report: postflop_node at every river card and after its
   check (six at a time). Save Report writes the flop report with every turn and river report read
   (postflop_report_save `turn` / `river`); opening the file shows the report page (on the Sims screen when the
@@ -342,16 +317,6 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   two positions say who is in the hand), small blind, ante and who posts it, hands ahead (blank: automatic), moving button and
   dead small blind. A preflop FGS spot that reaches the flop fills them, seats included;
   one with a straddle becomes chip EV with a note, as the form has no straddle for the next hands.
-  **Payouts and Advanced in the three setups** (2026-12-24, `preflopadvanced.js` on `preflopsettings.js`): the Tournament form has
-  Chip EV, ICM, FGS, Satellite (seats, what one is worth, bubble cash, a target stack that wins a seat) and Continuation (a choice without settings; FGS
-  suits most tables). *Advanced*
-  is the section of the Postflop page (below) with the preflop settings: Algorithm (fictitious play or CFR+; Monte Carlo's sampling and
-  boards per showdown; the seed; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
-  settings, which show once one of the two is chosen), Betting tree (live caps on what goes in), Payouts (how a field's ICM is
-  computed), Where it runs. The Quick MTT form shows only what counts for an exact push or fold solve. What is changed is kept with the
-  form (`more`), goes with the spot, and comes back from its nash arguments. A hand solved with exact flop solves or the leaf net is
-  solved in one go: its flop values are not kept, so Run options and nodelocks refuse it and say so. **Solved with** (beside Run
-  options and on the Sims spot card): engine, accuracy, payouts, bunching, what follows the flop, device, the changed settings.
 - **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
@@ -359,32 +324,6 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   default, 0.05 on a flop and 0.5 on a turn or river, shown as the placeholder, the rule in its tooltip; a form saved
   with the old 0.5 becomes blank once; "Max iterations" likewise blank: 2000 on a flop, 1200 on a turn or river, a form
   saved with the old 1000 becomes blank once).
-  **Bunching effect** (2026-12-24, `bunchingform.js`, data in `postflopform.js`): On (marginal) / Off / Separable / Exact (from the turn
-  on), and one line that says who folded and where that comes from. *8-max charts* is the default: the players' positions go to the
-  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot, the players dealt in and the
-  stacks before the flop are read from the spot and can be set. Else the *Preflop line* the spot or a range came from ("From preflop…"
-  puts the player on their seat too), a *Preflop file* or a *GTOW file*. Where the positions are missing (a file that has none) or
-  impossible, Solve asks for them first: *Solve with these folds* or *Solve without bunching*; the form never leaves bunching out by
-  itself. Changing a position to a seat that folded on the line drops the line's folds. A pill beside the accuracy and on the Sims spot card names
-  what the solve used (Bunching, Bunching separable, No bunching), the folded seats, those left at random cards, or the reason. A file or
-  pack spot opens with the setting it was solved with. The 3-way page and Auto sizes use the same section and send the same.
-  **Payout model** (2026-12-24, `payoutform.js` on `payouts.js`): Chip EV, ICM, Satellite, FGS, Continuation. ICM and satellites take
-  the *other tables* too (their stacks typed, pasted, or generated from players left and the average): the whole field's ICM. Satellite:
-  seats, what one is worth, bubble cash, or a target stack that wins a seat. Bounties: knockout, mystery (the average envelope),
-  progressive (one a player, the share paid at once, the average elsewhere). Stacks *as a list* (the two players', the others') or *by
-  seat* (a table of every seat, the two players marked, a bounty beside each stack); FGS and Continuation play the next hands, so they
-  are by seat, with the blinds, the ante and the button's rule. A line under the model says where the table stands ("40 left, 18 paid").
-  Everything carries over from preflop and comes back from a saved spot; only a straddle under FGS and seats without a name do not, and
-  the form says so.
-  **Advanced** (2026-12-24, `advanced.js`; a page's settings are data: `postflopsettings.js`, `advancedmodel.js`): one section, closed at
-  first, in groups (Betting tree, When the solve stops, Memory, Where it runs, Algorithm) with a search. The heading counts what is
-  changed ("2 changed"); a changed setting has *Default* beside it, the section *Back to defaults*. Each has one line: what it does, what
-  it costs; the field shows its default. A setting without effect here, or refused with another one, is disabled and its line says why
-  ("Not used: tournament payouts need Theta's algorithm"). Every field has the API's name as `data-arg`; `showArg("equity.payouts")`
-  opens and focuses it, which a mistake in the form does. A new setting is one entry in the list. A setting that only details another
-  one (`under`) stays out of sight until that one is chosen; the search finds it.
-  **Solved with** (`usedsettings.js` on `usedmodel.js`), under the accuracy line and on the Sims spot card: accuracy and iterations,
-  payouts, bunching, device, storage, algorithm, and the other settings changed.
   Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Default), the simpler tree when Fast used
   one, and **Exact** after a Fast answer (the same spot in Default mode on the same handle: the server continues the
   Fast solve when it kept the tree, so the answer is Default's). An **Unstable** badge (amber) follows the accuracy
@@ -596,25 +535,6 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   range (ranked by EV when the editor was given EVs, with Filter by edge ⌘E and an EV view of the grid), range
   warnings, and Manage… for the saved-ranges library (categories, rename, copy / cut / paste, move, import, export,
   another library file).
-
-## Advanced sections of the smaller pages (2026-12-24)
-
-`pageadvanced.js` draws the lists of `pagesettings.js` as the Postflop page's Advanced section; what is changed is kept with the page's
-own settings. **Auto sizes**: the all-in as a size like the others, raises fixed, rounds, sizes dropped below a use. **My hands**:
-accuracy and iterations of the flops, bunching, no explanations (faster), the flop ranges by role. **Play**: the first button, each deck
-twice with the cards swapped, fixed iterations, how a size Theta did not expect is answered. **Play as model**: streets, accuracy,
-iterations. **A model from VAULT**: until a day, your own hands, corrections by raise size.
-Beside them: **Bonus…** in the nodelock box (`incentives.js`, postflop_incentives: a bonus in bb on an action while solving; the box says
-when a spot has one), **Within (bb)** for Practice's close hands, **Remove** on a ladder, the first hand number and date of self-play
-histories, **Nutted, equity from** in Study, **Solve further…** on a 3-way spot, and Settings > **This computer** (`tunesection.js`, tune:
-what was measured, every automatic choice and where it comes from, Measure, Forget).
-
-## What the app covers (2026-12-24)
-
-Every operation and argument of the API has a line in `crates/theta-server/tests/data/app_coverage.tsv`: the module of the app that
-sends it, or the reason why the app does not have it. `crates/theta-server/tests/app_coverage.rs` fails when one is added without a
-line, when a line names a module that does not send it, and when a name is gone. The list to read:
-`node tests/app_coverage.mjs OPS_JSON web/app/js tests/data/app_coverage.tsv --markdown` (OPS_JSON from `theta ops --json`).
 
 ## Borrowed ideas (ideas only; no images, logos or CSS were copied)
 

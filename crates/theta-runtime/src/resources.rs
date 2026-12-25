@@ -151,12 +151,12 @@ pub fn memory_limit(requested_mb: Option<u64>) -> Option<u64> {
 /// `what` names the solve in the message.
 pub fn check_memory(what: &str, need: u64, requested_mb: Option<u64>) -> Result<(), String> {
     match memory_limit(requested_mb) {
-        Some(limit) if need > limit => Err(crate::fault::said::memory_preflop(need as f64 / 1e6, limit as f64 / 1e6).text(format!(
+        Some(limit) if need > limit => Err(format!(
             "{what} needs about {:.0} MB, above the memory limit of {:.0} MB (memory_mb, {MEMORY_ENV}, or the \
              memory available): raise the limit, or make the tree smaller",
             need as f64 / MB as f64,
             limit as f64 / MB as f64
-        ))),
+        )),
         _ => Ok(()),
     }
 }

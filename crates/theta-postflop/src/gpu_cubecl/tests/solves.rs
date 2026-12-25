@@ -89,6 +89,104 @@ fn bit_diff(x: &[u32], y: &[u32]) -> String {
     format!("{n} of {} words differ, relative {rel:.2e}", x.len())
 }
 
+/// The cut (one walk over 256 units at most, or tiers of any size) and the walk without recursion change no bit: every
+/// storage, reduced trees, locks, rake, tournament payouts and exact bunching, on a river and a turn.
+fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
+    use crate::tree::CompactLevers;
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    let locked = |board: &str| {
+        let mut g = game(board, &[50.0], 2, false);
+        let (p, mut st) = g.strategy_at("r:0").unwrap();
+        let n = g.t.hands[p].len();
+        st.iter_mut().enumerate().for_each(|(i, x)| *x = 1.0 + ((i / n + i % n) % 3) as f32);
+        let mask: Vec<bool> = (0..n).map(|h| h % 4 != 0).collect();
+        g.lock_strategy("r:0", &st, Some(&mask)).unwrap();
+        g
+    };
+    let mut makes: Vec<(String, Box<dyn Fn() -> Game>)> = vec![];
+    for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] {
+        makes.push((format!("{board} f32"), Box::new(move || game(board, &[33.0, 75.0], 2, false))));
+        makes.push((format!("{board} low_memory"), Box::new(move || li_game_with(board, false, CompactLevers::OFF, 1.0))));
+        makes.push((format!("{board} compact"), Box::new(move || li_game_with(board, true, CompactLevers { trim: true, share: false }, 1.0))));
+        makes.push((format!("{board} 16-bit"), Box::new(move || game16(board, 1.0))));
+        makes.push((format!("{board} locked"), Box::new(move || locked(board))));
+    }
+    makes.push(("raked turn".into(), Box::new(|| {
+        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        (g.rake_fraction, g.rake_cap) = (0.05, 4.0);
+        g
+    })));
+    makes.push(("tournament payouts, turn".into(), Box::new(|| {
+        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        g.set_icm([250.0, 250.0], &[180.0], &[50.0, 30.0, 20.0]).unwrap();
+        g
+    })));
+    makes.push(("reduced turn".into(), Box::new(|| plan_bounds::iso("Kh 9h 5d 2d", false))));
+    makes.push(("dead-card rivers, turn".into(), Box::new(|| crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c 4h", false, true))));
+    makes.push(("dead-card rivers, flop, low_memory".into(), Box::new(|| crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c", true, true))));
+    // The averages weighted by t^3 and t^4 (t^4 is the default on turns since 2026-12-24); with 16-bit rows; with locks and
+    // dead-card rivers together.
+    let weigh = |mut g: Game, v: crate::kernel::CfrVariant| {
+        g.set_kernel_options(crate::kernel::KernelOptions { variant: v, ..Default::default() });
+        g
+    };
+    use crate::kernel::CfrVariant::{DcfrG3, DcfrG4};
+    makes.push(("turn, t^3".into(), Box::new(move || weigh(game("Ks 7d 2c 5h", &[33.0, 75.0], 2, false), DcfrG3))));
+    makes.push(("turn, t^4".into(), Box::new(move || weigh(game("Ks 7d 2c 5h", &[33.0, 75.0], 2, false), DcfrG4))));
+    makes.push(("turn, t^4, 16-bit".into(), Box::new(move || weigh(game16("Ks 7d 2c 5h", 1.0), DcfrG4))));
+    makes.push(("dead-card rivers, turn, locked, t^4".into(), Box::new(move || {
+        let mut g = crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c 4h", false, true);
+        let (_, mut st) = g.strategy_at("r:0").unwrap();
+        st.iter_mut().enumerate().for_each(|(i, x)| *x = 1.0 + (i % 3) as f32);
+        g.lock_strategy("r:0", &st, None).unwrap();
+        weigh(g, DcfrG4)
+    })));
+    makes.push(("bunched river".into(), Box::new(|| plan_bounds::bunched("Ks 7d 2c 5h 9s", false))));
+    if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+        makes.truncate(2);
+    }
+    for (what, make) in &makes {
+        let run = |units: Option<usize>, tier: Option<(usize, usize)>, flat: bool| {
+            let mut g = make();
+            let v = Variant { tier, flat: Some(flat), ..Default::default() };
+            let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, units, v).unwrap();
+            // Two steps: the value rows and marks are used again.
+            s.iterate(4).unwrap();
+            s.iterate(3).unwrap();
+            let cut = s.cut().clone();
+            s.finish(&mut g).unwrap();
+            let mut b = vec![];
+            bits_c(&g.root, &mut b);
+            (b, cut)
+        };
+        let (want, one) = run(Some(8), None, false);
+        assert!(one.walks.len() <= 1 && want.iter().any(|&x| x != 0), "{what}");
+        for (units, tier, flat) in [(Some(8), None, true), (None, None, false), (None, None, true), (None, Some((1, 2)), true), (None, Some((3, 4)), false), (None, Some((usize::MAX, 1)), true)] {
+            let (got, cut) = run(units, tier, flat);
+            if tier == Some((1, 2)) {
+                assert!(cut.walks.len() > 1, "{what}: {cut:?} has no tiers, the case tests nothing");
+            }
+            assert!(want == got, "{what}, units {units:?} tier {tier:?} flat {flat} ({cut:?}): {}", bit_diff(&want, &got));
+        }
+        eprintln!("{what}: {} words the same", want.len());
+    }
+}
+
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgpu_cut_and_flat_keep_the_bits() {
+    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+fn gpu_cubecl_cuda_cut_and_flat_keep_the_bits() {
+    cut_and_flat_keep_the_bits::<cubecl::cuda::CudaRuntime>();
+}
+
 /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep, at the
 /// device's workgroup memory and at smaller devices' (mixed cached and uncached units, one set of sweep rows), and
 /// garbage in workgroup memory changes nothing either; WARP refuses the cache. On a Mac with the native kernel
@@ -179,36 +277,30 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_cache_keeps_the_bits() {
     cache_bits::<cubecl::metal::MetalRuntime>(true);
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_cache_keeps_the_bits() {
-    cache_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
+fn gpu_cubecl_wgpu_cache_keeps_the_bits() {
+    cache_bits::<cubecl::wgpu::WgpuRuntime>(false);
 }
 
-/// The CubeCL kernel on CubeCL's wgpu runtime with its WGSL compiler (every platform with a wgpu adapter).
+/// The CubeCL kernel on CubeCL's wgpu runtime (Linux, Windows: SPIR-V on Vulkan).
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_matches_the_cpu_kernel() {
-    suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
-}
-
-/// The same on the wgpu runtime's native compiler (MSL on Metal with gpu-cubecl-msl, SPIR-V on Vulkan with
-/// gpu-cubecl-spirv; else WGSL again).
-#[test]
-#[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_auto_matches_the_cpu_kernel() {
+fn gpu_cubecl_wgpu_matches_the_cpu_kernel() {
     suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
 /// The same on CubeCL's native Metal runtime.
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_matches_the_cpu_kernel() {
@@ -293,21 +385,20 @@ fn compact_suite<R: Runtime<Device: Default>>() {
     }
 }
 
-/// On WARP a game with bunching is refused, with the reason; anywhere else this is false and the suites solve.
-fn warp_refuses_bunching<R: Runtime<Device: Default>>(make: &mut dyn FnMut() -> Game) -> bool {
-    if !is_warp(&client::<R>()) {
-        return false;
-    }
-    let mut g = make();
-    assert!(g.bunching().is_some());
-    let e = CubeclSolver::new(client::<R>(), &mut g).err().expect("bunching on WARP is refused");
-    assert_eq!(e, WARP_BUNCHING);
-    true
+/// [`crate::gpu_step_check::steps_agree`] with CubeCL's kernel on runtime `R`.
+fn steps_agree<R: Runtime<Device: Default>>(name: &str, game: impl Fn() -> Game, at: &[u32], bar: f32) -> usize {
+    let step = |g: &mut Game| {
+        let mut s = CubeclSolver::new(client::<R>(), g).unwrap();
+        s.iterate(1).unwrap();
+        s.finish(g).unwrap();
+    };
+    crate::gpu_step_check::steps_agree(name, game, step, at, bar)
 }
 
 /// Exact bunching on CubeCL agrees with the CPU kernel (the breadth-first Metal kernel's bars,
 /// `gpu::tests::gpu_matches_the_cpu_kernel_with_exact_bunching`): exploitability, values and per-hand EVs at the
-/// root; river and turn, DCFR with sums and low_memory; every cut gives the same bits.
+/// root; river and turn, DCFR with sums and low_memory; one iteration from the CPU's own states, row by row
+/// (`steps_agree`); every cut gives the same bits.
 fn bunching_suite<R: Runtime<Device: Default>>() {
     use crate::bunching::{Bunching, BunchingMethod};
     if !gpu_or_skip::<R>() {
@@ -317,6 +408,7 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
     let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
     let boards: &[&str] = if small { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
     for &board in boards {
+        let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
         for li in [false, true] {
             let game = || {
                 let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
@@ -328,7 +420,6 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                     }
                 }
                 let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
-                let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
                 let mut g = if li {
                     let mut g = crate::tree::build_without_sums(|| Game::new(cfg.clone(), [&r, &r]).unwrap());
                     g.set_kernel_options(LI);
@@ -339,14 +430,30 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 g.set_bunching(&b).unwrap();
                 g
             };
-            if warp_refuses_bunching::<R>(&mut || game()) {
-                continue;
-            }
-            // The turn's last iterate is compared early: from about iteration 20 rounding decides where it is. At 80 the
-            // CPU alone ends anywhere from 0.25 to 0.81 when the pot moves by 1e-6 of itself, at 10 within 0.001 of 9.26
-            // (results/zero_reach_landing_2026-12-23.md).
-            let early = li && board.len() < 14;
-            let iters = if early { 10 } else { 80 };
+            // Row by row from one state: at most 1.6e-6 of the largest regret apart on software Vulkan (2026-12-24).
+            let at = [0, 1, 2, 4, 9, 39];
+            let n = steps_agree::<R>(&format!("bunching {board} li {li}"), game, &at, 1e-5);
+            assert!(n * 2 > at.len(), "{board} li {li}: the second player compared at {n} of {} states only", at.len());
+            // What a solver carries from one iteration to the next (the count, the discounts, its rows): five iterations of one
+            // solver are five solvers of one iteration each, bit for bit, so agreement step by step is agreement of the path.
+            let path = |steps: &[u32]| {
+                let mut g = game();
+                for &n in steps {
+                    let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+                    s.iterate(n).unwrap();
+                    s.finish(&mut g).unwrap();
+                }
+                let mut b = vec![];
+                bits(&g.root, &mut b);
+                b
+            };
+            let (whole, steps) = (path(&[5]), path(&[1; 5]));
+            assert!(whole == steps, "{board} li {li}: five iterations at once are not five of one: {}", bit_diff(&whole, &steps));
+            // Then whole solves. The turn's last iterate has exact ties that rounding decides: which path it takes is no
+            // error (at 80 iterations the CPU alone ends anywhere from 0.24 to 0.88 when its input moves by f32 steps, at
+            // 320 from 0.04 to 0.07; results/cuda_bunching_2026-12-24), so it is compared where it has converged.
+            let late = li && board.len() < 14;
+            let iters = if late { 320 } else { 80 };
             let (mut cpu, mut g) = (game(), game());
             for _ in 0..iters {
                 cpu.iterate();
@@ -358,13 +465,14 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
             let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
             eprintln!("bunching {board} li {li}: exploitability {ec:.5} vs {eg:.5}, OOP EV {:.5} vs {:.5}", vc[0], vg[0]);
-            let tol = if early { 0.01 } else { 2e-3 * cpu.cfg.pot + 0.1 * ec };
+            let tol = 2e-3 * cpu.cfg.pot + 0.1 * ec;
+            assert!(!late || (ec < 0.12 && eg < 0.12), "{board}: not converged: {ec} and {eg}");
             assert!((ec - eg).abs() < tol, "{board}: exploitability {ec} vs {eg}");
             for p in 0..2 {
                 assert!((vc[p] - vg[p]).abs() < tol, "{board}: values {vc:?} vs {vg:?}");
                 let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
                 let (hg, _) = g.node_hand_evs("r:0", p).unwrap();
-                let hand_tol = if early { 0.05 } else { 0.5 + ec };
+                let hand_tol = 0.5 + ec;
                 let gap = (0..hc.len()).filter(|&h| wc[h] > 0.0 && hc[h].is_finite()).map(|h| (hc[h] - hg[h]).abs()).fold(0.0, f64::max);
                 eprintln!("  player {p}: largest hand EV gap {gap:.2e} (bar {hand_tol:.2e})");
                 for h in 0..hc.len() {
@@ -391,9 +499,266 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
     }
 }
 
+/// Every (decision, hand) of two solves of one tree in pre-order: how far the strategies regret matching gives are apart, and
+/// a line with the regrets of both.
+fn parted(g: &Game, x: &Node, y: &Node, path: String, out: &mut Vec<(f32, String)>) {
+    match (x, y) {
+        (Node::Action(a), Node::Action(b)) => {
+            let (na, n) = (a.actions.len(), g.t.hands[a.player].len());
+            for h in 0..n {
+                let row = |r: &[f32]| (0..na).map(|k| r[k * n + h]).collect::<Vec<f32>>();
+                let play = |r: &[f32]| {
+                    let s: f32 = r.iter().map(|v| v.max(0.0)).sum();
+                    r.iter().map(|v| if s > 0.0 { v.max(0.0) / s } else { 1.0 / na as f32 }).collect::<Vec<f32>>()
+                };
+                let (ra, rb) = (row(&a.regrets), row(&b.regrets));
+                let far = play(&ra).iter().zip(play(&rb)).map(|(p, q)| (p - q).abs()).fold(0.0, f32::max);
+                let cards = g.t.hands[a.player][h];
+                out.push((far, format!("{path} player {} hand {cards:?} {:?}: cpu {ra:?} gpu {rb:?}", a.player, a.actions)));
+            }
+            for (k, (c, d)) in a.children.iter().zip(&b.children).enumerate() {
+                parted(g, c, d, format!("{path}:{k}"), out);
+            }
+        }
+        (Node::Chance(a), Node::Chance(b)) => {
+            for (k, (c, d)) in a.children().iter().zip(b.children().iter()).enumerate() {
+                parted(g, c, d, format!("{path}:c{k}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The (decision, hand) rows where an action's regret is above zero in one solve and not in the other.
+fn seeds_of(g: &Game, x: &Node, y: &Node, path: String, out: &mut Vec<String>) {
+    match (x, y) {
+        (Node::Action(a), Node::Action(b)) => {
+            let (na, n) = (a.actions.len(), g.t.hands[a.player].len());
+            for h in 0..n {
+                let row = |r: &[f32]| (0..na).map(|k| r[k * n + h]).collect::<Vec<f32>>();
+                let (ra, rb) = (row(&a.regrets), row(&b.regrets));
+                if ra.iter().zip(&rb).any(|(p, q)| (*p > 0.0) != (*q > 0.0)) {
+                    out.push(format!("{path} player {} hand {:?} {:?}: cpu {ra:?} gpu {rb:?}", a.player, g.t.hands[a.player][h], a.actions));
+                }
+            }
+            for (k, (c, d)) in a.children.iter().zip(&b.children).enumerate() {
+                seeds_of(g, c, d, format!("{path}:{k}"), out);
+            }
+        }
+        (Node::Chance(a), Node::Chance(b)) => {
+            for (k, (c, d)) in a.children().iter().zip(b.children().iter()).enumerate() {
+                seeds_of(g, c, d, format!("{path}:c{k}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The averaging weight (t^2, t^3, t^4) in both walks: from the CPU's own state after some iterations, one more on each side gives
+/// the CPU's strategy sums, on a turn. A walk that kept another weight's factor would miss them by far more than the bar.
+fn averaging_suite<R: Runtime<Device: Default>>() {
+    use crate::kernel::{CfrVariant, KernelOptions};
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    let make = |variant: CfrVariant, at: u32| {
+        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        g.set_kernel_options(KernelOptions { variant, ..Default::default() });
+        (0..at).for_each(|_| g.iterate());
+        g
+    };
+    let sums = |g: &Game| {
+        let (mut st, mut v) = (vec![&g.root], vec![]);
+        while let Some(n) = st.pop() {
+            match n {
+                Node::Action(a) => {
+                    v.extend_from_slice(&a.strat_sum);
+                    st.extend(a.children.iter());
+                }
+                Node::Chance(c) => st.extend(c.children().iter()),
+                _ => {}
+            }
+        }
+        v
+    };
+    let apart = |a: &[f32], b: &[f32]| a.iter().zip(b).fold(0.0f32, |m, (x, y)| m.max((x - y).abs())) / a.iter().fold(0.0f32, |m, x| m.max(*x));
+    for variant in [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
+        for at in [1, 4, 12] {
+            let want = sums(&make(variant, at + 1));
+            for flat in [false, true] {
+                let mut g = make(variant, at);
+                let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, Variant { flat: Some(flat), ..Default::default() }).unwrap();
+                s.iterate(1).unwrap();
+                s.finish(&mut g).unwrap();
+                let gap = apart(&want, &sums(&g));
+                eprintln!("{} after {at}, flat {flat}: sums {gap:.1e} apart", variant.name());
+                assert!(gap < 1e-5, "{} after {at}, flat {flat}: {gap}", variant.name());
+            }
+        }
+    }
+    // The bar tells the weights apart.
+    let (two, four) = (sums(&make(CfrVariant::Dcfr, 13)), sums(&make(CfrVariant::DcfrG4, 13)));
+    assert!(apart(&two, &four) > 1e-2, "t^2 and t^4 look the same here");
+}
+
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgpu_averaging_matches_the_cpu() {
+    averaging_suite::<cubecl::wgpu::WgpuRuntime>();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_metal_averaging_matches_the_cpu() {
+    averaging_suite::<cubecl::metal::MetalRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_cuda_averaging_matches_the_cpu() {
+    averaging_suite::<cubecl::cuda::CudaRuntime>();
+}
+
+/// Diagnostic, not a check: the bunching suite's spot iteration by iteration, exploitability (the CPU's best response) of
+/// the CPU, of the CPU with rounding-sized nudges, and of CubeCL. `BUN=0`: without bunching. `BOARD`, `NUDGES` (12), `AT`.
+fn bunching_trace<R: Runtime<Device: Default>>() {
+    use crate::bunching::{Bunching, BunchingMethod};
+    let env = |k: &str, d: &str| std::env::var(k).unwrap_or(d.to_string());
+    let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
+    let board = env("BOARD", "Ks 7d 2c 5h");
+    let at: Vec<u32> = env("AT", "1,2,3,4,5,6,7,8,9,10,12,15,20,40,80,160,320,640").split(',').map(|x| x.parse().unwrap()).collect();
+    let nudges: u32 = env("NUDGES", "12").parse().unwrap();
+    let from: u32 = env("FROM", "0").parse().unwrap();
+    let method = match env("BUN", "exact").as_str() {
+        "0" => None,
+        "marginal" => Some(BunchingMethod::Marginal),
+        "separable" => Some(BunchingMethod::Separable),
+        _ => Some(BunchingMethod::Exact),
+    };
+    let b = method.map(|m| Bunching::new(&folds, &parse_board(&board).unwrap(), m).unwrap());
+    for storage in env("STORAGES", "li,f32,compact").split(',') {
+        // nudge k: 0 none; odd: every (k+1)/2 + 1-th weight one f32 step up; even: the pot times 1 + k 2^-22.
+        let game = |k: u32| {
+            let pot = 100.0 * if k.is_multiple_of(2) { 1.0 + k as f64 / (1u64 << 22) as f64 } else { 1.0 };
+            let mut cfg = TreeConfig { board: parse_board(&board).unwrap(), pot, eff_stack: 150.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![50.0];
+                    cfg.sizes[p][st].raise = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
+            let build = || Game::new(cfg.clone(), [&r, &r]).unwrap();
+            let mut g = match storage {
+                "li" => crate::tree::build_without_sums(build),
+                "compact" => crate::tree::build_compact(build),
+                _ => build(),
+            };
+            if storage != "f32" {
+                g.set_kernel_options(LI);
+            }
+            if let Some(b) = &b {
+                g.set_bunching(b).unwrap();
+            }
+            // Nudges 1000 and up: each weight 0 to 3 f32 steps up, by a hash of its hand and the nudge.
+            if k >= 1000 {
+                for (i, w) in g.t.weights.iter_mut().flat_map(|w| w.iter_mut()).enumerate() {
+                    let z = (i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_mul(k as u64 | 1);
+                    *w = f32::from_bits(w.to_bits() + (z >> 62) as u32);
+                }
+            } else if k % 2 == 1 {
+                for w in g.t.weights.iter_mut().flat_map(|w| w.iter_mut().step_by((k as usize).div_ceil(2) + 1)) {
+                    *w = f32::from_bits(w.to_bits() + 1);
+                }
+            }
+            g
+        };
+        let cpu: Vec<Vec<f64>> = (0..=nudges)
+            .map(|k| if k == 0 { 0 } else { k + from })
+            .map(|k| {
+                let mut g = game(k);
+                let mut t = 0;
+                at.iter()
+                    .map(|&n| {
+                        while t < n {
+                            g.iterate();
+                            t += 1;
+                        }
+                        g.exploitability_fast().0
+                    })
+                    .collect()
+            })
+            .collect();
+        let gpu: Vec<f64> = if method.is_some_and(|m| m != BunchingMethod::Exact) {
+            vec![f64::NAN; at.len()]
+        } else {
+            at.iter()
+                .map(|&n| {
+                    let mut g = game(0);
+                    let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+                    s.iterate(n).unwrap();
+                    s.finish(&mut g).unwrap();
+                    if storage != "compact" && std::env::var("DUMP").is_ok() {
+                        let mut c = game(0);
+                        (0..n).for_each(|_| c.iterate());
+                        let mut out = vec![];
+                        parted(&c, &c.root, &g.root, "r".into(), &mut out);
+                        let far = out.iter().filter(|x| x.0 > 0.01).count();
+                        eprintln!("DUMP {storage} it {n}: {far} of {} (decision, hand) rows play an action 1 % apart or more", out.len());
+                        // Where it starts: an action one side never plays and the other plays with a rounding-sized regret.
+                        let mut seeds = vec![];
+                        seeds_of(&c, &c.root, &g.root, "r".into(), &mut seeds);
+                        eprintln!("  {} rows with an action played on one side only; the first:", seeds.len());
+                        seeds.iter().take(6).for_each(|x| eprintln!("  seed {x}"));
+                        out.iter().filter(|x| x.0 > 0.01).take(12).for_each(|x| eprintln!("  {}", x.1));
+                    }
+                    g.exploitability_fast().0
+                })
+                .collect()
+        };
+        if std::env::var("ALL").is_ok() {
+            for (i, n) in at.iter().enumerate() {
+                let mut v: Vec<String> = cpu.iter().map(|c| format!("{:.2}", c[i])).collect();
+                v.sort();
+                let mut out: Vec<(String, u32)> = vec![];
+                for x in v {
+                    match out.last_mut() {
+                        Some(l) if l.0 == x => l.1 += 1,
+                        _ => out.push((x, 1)),
+                    }
+                }
+                eprintln!("ALL {storage} it {n}: {out:?}");
+            }
+        }
+        for (i, n) in at.iter().enumerate() {
+            let mut v: Vec<f64> = cpu[1..].iter().map(|c| c[i]).collect();
+            v.sort_by(f64::total_cmp);
+            eprintln!("TRACE {storage} it {n:4}: cpu {:.5} gpu {:.5} | nudged cpu {:.5} .. {:.5} .. {:.5}", cpu[0][i], gpu[i], v[0], v[v.len() / 2], v[v.len() - 1]);
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
+#[test]
+#[ignore = "diagnostic: BUN, BOARD, STORAGES, NUDGES, AT"]
+fn bunching_trace_wgpu() {
+    bunching_trace::<cubecl::wgpu::WgpuRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[ignore = "diagnostic: BUN, BOARD, STORAGES, NUDGES, AT"]
+fn bunching_trace_cuda() {
+    bunching_trace::<cubecl::cuda::CudaRuntime>();
+}
+
 /// On a Mac with the native kernel and CubeCL's native Metal runtime: the compact storage on CubeCL (plane sweep and
 /// cache, the native kernel's design) gives the native Metal subtree kernel's bits, 8-bit words and scales included.
-#[cfg(all(feature = "gpu", target_os = "macos", feature = "gpu-cubecl-metal"))]
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_compact_is_the_native_kernels_bits() {
@@ -498,7 +863,7 @@ fn sixteen_suite<R: Runtime<Device: Default>>() {
 /// contraction, measured 2026-12-21: with it off on both sides (CubeCL's `InstCombinePass`, Metal's `fp contract`)
 /// every word is equal, 30 iterations included (results/gpu_cubecl_storage_2026-12-21). The plain variant still
 /// parts with it off.
-#[cfg(all(feature = "gpu", target_os = "macos", feature = "gpu-cubecl-metal"))]
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
@@ -530,13 +895,14 @@ fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve() {
-    sixteen_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_16bit_matches_a_cpu_16bit_solve() {
+    sixteen_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_16bit_matches_a_cpu_16bit_solve() {
@@ -550,82 +916,28 @@ fn gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve() {
     sixteen_suite::<cubecl::cuda::CudaRuntime>();
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_compact_matches_the_cpu_kernel() {
-    compact_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_compact_matches_the_cpu_kernel() {
+    compact_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
-/// Marginal bunching (`Shape::mq`) against the CPU kernel on every storage, reduced trees, ICM and a nodelock
-/// (`bunching_spots`), with the same bits for any cut of a turn. `THETA_GPU_TEST_SPOTS=small`: no flops.
-fn marginal_suite<R: Runtime<Device: Default>>() {
-    use crate::bunching_spots::{agrees_with_the_cpu, spots};
-    if !gpu_or_skip::<R>() {
-        return;
-    }
-    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
-    let list = spots(!small);
-    if is_warp(&client::<R>()) {
-        assert!(list.iter().all(|s| warp_refuses_bunching::<R>(&mut || s.make(true))));
-        return;
-    }
-    agrees_with_the_cpu(&list, &mut |g, iters| {
-        let reduced = g.is_isomorphic() && !g.is_compressed();
-        let mut s = CubeclSolver::new(client::<R>(), g)?;
-        assert!(s.shape().mq && !s.shape().bx && s.shape().mr == reduced);
-        s.iterate(iters)?;
-        s.finish(g)
-    });
-    let turn = list.iter().find(|s| s.name == "two-tone turn f32").unwrap();
-    let mut first: Option<Vec<u32>> = None;
-    for units in [1, 6, 48] {
-        let mut g = turn.make(true);
-        let mut s = CubeclSolver::with_options(client::<R>(), &mut g, Some(units)).unwrap();
-        s.iterate(10).unwrap();
-        s.finish(&mut g).unwrap();
-        let mut b = vec![];
-        bits(&g.root, &mut b);
-        match &first {
-            None => first = Some(b),
-            Some(f) => assert!(f == &b, "marginal bunching: units {units} gave other bits: {}", bit_diff(f, &b)),
-        }
-    }
-}
-
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_marginal_bunching_matches_the_cpu_kernel() {
-    marginal_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_bunching_matches_the_cpu_kernel() {
+    bunching_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
-#[test]
-#[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_metal_marginal_bunching_matches_the_cpu_kernel() {
-    marginal_suite::<cubecl::metal::MetalRuntime>();
-}
-
-#[cfg(feature = "gpu-cubecl-cuda")]
-#[test]
-#[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_cuda_marginal_bunching_matches_the_cpu_kernel() {
-    marginal_suite::<cubecl::cuda::CudaRuntime>();
-}
-
-#[test]
-#[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel() {
-    bunching_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
-}
-
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_compact_matches_the_cpu_kernel() {
     compact_suite::<cubecl::metal::MetalRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_bunching_matches_the_cpu_kernel() {
@@ -683,15 +995,89 @@ fn chunked_bits<R: Runtime<Device: Default>>() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_chunked_copies_keep_every_bit() {
-    chunked_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_chunked_copies_keep_every_bit() {
+    chunked_bits::<cubecl::wgpu::WgpuRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_chunked_copies_keep_every_bit() {
     chunked_bits::<cubecl::metal::MetalRuntime>();
+}
+
+/// Writes the HLSL that wgpu's DX12 device logs before it calls DXC, one file a kernel: CASE.ENTRY.hlsl.
+#[cfg(not(target_os = "macos"))]
+struct HlslDump(std::path::PathBuf, String);
+
+#[cfg(not(target_os = "macos"))]
+impl log::Log for HlslDump {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.target().starts_with("wgpu_hal::dx12")
+    }
+    fn log(&self, r: &log::Record) {
+        let text = r.args().to_string();
+        if let Some((head, hlsl)) = text.strip_prefix("Naga generated shader for \"").and_then(|t| t.split_once('\n')) {
+            let entry = head.split('"').next().unwrap();
+            std::fs::write(self.0.join(format!("{}.{entry}.hlsl", self.1)), hlsl).unwrap();
+        }
+    }
+    fn flush(&self) {}
+}
+
+/// Diagnostic, one case a process (a driver may not come back): `WARP_CASE` = "SPOT UNITS WALK MEMORY", SPOT bunched, river1 (the
+/// reference's first river), small or sixteen (16-bit rows, refused on WARP outside this test), UNITS 0 for the solver's own cut, WALK visit or flat, MEMORY as_is, poison or one of
+/// `probe`'s fills (barrier, zeros, one, end, levels). With `WARP_DUMP` = a directory, the HLSL wgpu hands to DXC goes there (DX12). Prints how far 20
+/// iterations are from the CPU's (`gpu.yml`, on gpu/**).
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[ignore = "diagnostic: WARP_CASE"]
+fn one_kernel_against_the_cpu() {
+    use crate::reference::checks::{Lock, Spot, Street};
+    let case = std::env::var("WARP_CASE").expect("WARP_CASE");
+    let [spot, units, walk, memory] = case.split_whitespace().collect::<Vec<_>>()[..] else { panic!("{case:?}") };
+    let make = || match spot {
+        "bunched" => plan_bounds::bunched("Ks 7d 2c 5h 9s", false),
+        "sixteen" => game16("Ks 7d 2c 5h 9s", 1.0),
+        "river1" => Spot::random(1, Street::River, Lock::None).game(true),
+        _ => game("Ks 7d 2c 5h 9s", &[50.0], 2, false),
+    };
+    let (mut cpu, mut g) = (make(), make());
+    (0..20).for_each(|_| cpu.iterate());
+    let probe = match memory {
+        "as_is" | "poison" => 0,
+        "barrier" => super::super::probe::START_BARRIER,
+        "zeros" => super::super::probe::ZEROS,
+        "one" => super::super::probe::ONE,
+        "end" => super::super::probe::AT_END,
+        "levels" => super::super::probe::LEVELS,
+        _ => panic!("{case:?}"),
+    };
+    let v = Variant { flat: Some(walk == "flat"), poison: memory == "poison", probe, ..Default::default() };
+    if let Ok(dir) = std::env::var("WARP_DUMP") {
+        log::set_boxed_logger(Box::new(HlslDump(dir.into(), case.replace(' ', "_")))).unwrap();
+        log::set_max_level(log::LevelFilter::Debug);
+    }
+    let client = client::<cubecl::wgpu::WgpuRuntime>();
+    let mut s = CubeclSolver::with_variant(client.clone(), &mut g, units.parse().ok().filter(|&n: &usize| n > 0), v).unwrap();
+    let (shape, cut) = (s.shape(), s.cut().units);
+    s.iterate(20).unwrap();
+    s.finish(&mut g).unwrap();
+    if g.is_compressed() {
+        cpu.set_compression(false);
+        g.set_compression(false);
+    }
+    let words = |g: &Game| {
+        let mut b = vec![];
+        bits(&g.root, &mut b);
+        b
+    };
+    let (a, b) = (words(&cpu), words(&g));
+    let f = |x: &[u32]| x.iter().map(|w| f32::from_bits(*w)).collect::<Vec<f32>>();
+    let top = f(&a).iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    let gap = f(&a).iter().zip(f(&b)).map(|(x, y)| (x - y).abs()).fold(0.0f32, |m, d| if d.is_nan() { f32::INFINITY } else { m.max(d) });
+    println!("\nCASE {case}: levels {} units {cut}: {}, largest gap {gap:.2e} of {top:.2e}, frequencies {:.3} points; {}", shape.levels, bit_diff(&a, &b), strategy_gap(&cpu, &g), client.properties().identity.name);
 }

@@ -1426,8 +1426,6 @@ dependencies = [
  "hashbrown 0.17.2",
  "itertools 0.15.0",
  "log",
- "objc2",
- "objc2-foundation",
  "objc2-metal",
  "pliron",
  "sanitize-filename",
@@ -4441,7 +4439,6 @@ dependencies = [
  "theta-history",
  "theta-hrc",
  "theta-preflop",
- "theta-runtime",
 ]
 
 [[package]]
@@ -4484,6 +4481,7 @@ dependencies = [
  "bytemuck",
  "cubecl",
  "libc",
+ "log",
  "objc2",
  "objc2-foundation",
  "objc2-metal",

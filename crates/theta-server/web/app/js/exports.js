@@ -267,8 +267,8 @@ export async function pioExport(ctx) {
       for (const n of good) if (!spots.has(n.export_path ?? n.path)) spots.set(n.export_path ?? n.path, n);
       clear(listBox, h('p', { class: 'small muted' }, `${spots.size} spot${spots.size === 1 ? '' : 's'} can be exported (${good.length} of ${all.nodes.length} nodes lead to one).`),
         h('div', { class: 'ht-scroll' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Actions before the flop'), h('th', null))),
-          h('tbody', null, [...spots.entries()].map(([spot, n]) => h('tr', null, h('td', { class: 'mono' }, nodeRef(spot)), h('td', null, button('Export', () => exportNode(nodeRef(n.path)).catch((e) => toast(e, 'error')), { kind: 'sm' }))))))));
-    } catch (e) { clear(listBox); toast(e, 'error'); } finally { listBtn.disabled = false; }
+          h('tbody', null, [...spots.entries()].map(([spot, n]) => h('tr', null, h('td', { class: 'mono' }, nodeRef(spot)), h('td', null, button('Export', () => exportNode(nodeRef(n.path)).catch((e) => toast(e.message, 'error')), { kind: 'sm' }))))))));
+    } catch (e) { clear(listBox); toast(e.message, 'error'); } finally { listBtn.disabled = false; }
   }, { kind: 'sm' });
   listBtn.disabled = !mc;
   if (!mc) listBtn.title = 'Full-tree (Monte Carlo) hands';
@@ -300,8 +300,6 @@ export async function handHistories(ctx) {
   const format = select([['tournament', 'Tournament'], ['cash', 'Cash game']], raked ? 'cash' : 'tournament', null, { label: 'History format' });
   const prefix = text('HRC|', { label: 'Player prefix', mono: true });
   const postfix = text('', { label: 'Player postfix', mono: true });
-  const firstHand = num('', { min: 1, step: 1, label: 'First hand number', placeholder: 'from the clock' });
-  const date = text('', { label: 'Date in the headers', mono: true, placeholder: '2026/01/02 03:04:05 UTC' });
   const preview = h('p', { class: 'small muted mono' });
   const drawPreview = () => { preview.textContent = `Players: ${seats.map((s) => `${prefix.value}${s}${postfix.value}`).join(', ')}`; };
   prefix.addEventListener('input', drawPreview);
@@ -317,12 +315,6 @@ export async function handHistories(ctx) {
   const argsOf = (hands) => {
     if (/[\t\n\v\f\r]/.test(prefix.value + postfix.value)) throw new Error('Prefix and postfix must not contain tabs or line breaks.');
     const args = { path: handPathOf(ctx), hands, format: format.value, prefix: prefix.value, postfix: postfix.value };
-    if (firstHand.value !== '') {
-      const x = Number(firstHand.value);
-      if (!Number.isSafeInteger(x) || x < 1) throw new Error('First hand number: a whole number of at least 1, or blank.');
-      args.first_hand = x;
-    }
-    if (date.value.trim()) args.date = date.value.trim();
     if (filter.value === 'before') args.from = nodeRef(ctx.path);
     if (filter.value === 'after') {
       const a = d.acts[Number(actSel.value)];
@@ -336,14 +328,14 @@ export async function handHistories(ctx) {
     try {
       const r = await call('hand_histories', argsOf(3));
       clear(summary, textResult(r.text, { name: 'sample.txt', rows: 12 }).el);
-    } catch (e) { toast(e, 'error'); }
+    } catch (e) { toast(e.message, 'error'); }
   }, { kind: 'sm' });
   return workDialog({
     title: `Self-play hand histories: ${nameOf(ctx)}`, width: 700,
     body: [h('p', { class: 'small muted' }, 'Hands are dealt and every player follows the solved strategy for his cards; they are written as PokerStars hand histories, text files in a zip.'),
       field('Filter', filter), fAct, field('Board', board.el, fixed ? 'The postflop calculation\'s board; the turn or river can be added.' : 'Optional: every hand gets these cards, the rest is dealt.'),
       h('div', { class: 'grid3' }, field('Total hands', total), field('Hands per file', batch, '500 to 50,000'), field('History format', format)),
-      h('div', { class: 'grid2' }, field('Player prefix', prefix), field('Player postfix', postfix)), h('div', { class: 'grid2' }, field('First hand number', firstHand, 'blank: from the clock'), field('Date in the headers', date, 'blank: now')), preview, out.el, h('div', { class: 'row' }, sample), pb.el, summary],
+      h('div', { class: 'grid2' }, field('Player prefix', prefix), field('Player postfix', postfix)), preview, out.el, h('div', { class: 'row' }, sample), pb.el, summary],
     buttons: [['Close', null], ['Generate', async () => {
       const hands = Number(total.value);
       const size = Number(batch.value);

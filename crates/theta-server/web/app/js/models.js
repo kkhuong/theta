@@ -14,10 +14,8 @@
 // Ideas from GTOpen's Manage models, evidence badges and Play as model (github.com/MatthewPDingle/
 // GTOpen, Apache-2.0); reimplemented.
 
-import { pageAdvanced } from './pageadvanced.js';
-import { AS_MODEL_SETTINGS, VAULT_SETTINGS } from './pagesettings.js';
 import { run } from './api.js';
-import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store, problemEl } from './ui.js';
+import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store } from './ui.js';
 import { trustPanel } from './exploit.js';
 
 const PRE_ACTIONS = ['fold', 'call', 'raise', 'allin'];
@@ -66,7 +64,7 @@ export function modelsPage() {
   async function load(selectName) {
     try {
       models = await listModels(true);
-    } catch (e) { clear(listEl, problemEl(e)); return; }
+    } catch (e) { clear(listEl, h('p', { class: 'err' }, e.message)); return; }
     drawList();
     const want = selectName || current?.name || store.get('models.last', models[0]?.name);
     if (want) open(want);
@@ -90,7 +88,7 @@ export function modelsPage() {
       store.set('models.last', name);
       drawList();
       drawEditor();
-    } catch (e) { toast(e, 'error'); }
+    } catch (e) { toast(e.message, 'error'); }
   }
 
   function newModel() {
@@ -193,7 +191,7 @@ export function modelsPage() {
       current.dirty = false;
       current.isNew = false;
       await load(current.name);
-    } catch (e) { toast(e, 'error'); }
+    } catch (e) { toast(e.message, 'error'); }
   }
 
   async function askName(title, value) {
@@ -205,13 +203,13 @@ export function modelsPage() {
   async function copy() {
     const to = await askName(`Copy ${current.name}`, `${current.name} copy`);
     if (!to) return;
-    try { await run('model_copy', { from: current.name, to }); current.dirty = false; await load(to); } catch (e) { toast(e, 'error'); }
+    try { await run('model_copy', { from: current.name, to }); current.dirty = false; await load(to); } catch (e) { toast(e.message, 'error'); }
   }
 
   async function remove() {
     const ok = await dialog({ title: `Delete ${current.name}?`, body: [h('p', null, 'The saved profile is removed. Solves that used it keep their results.')], buttons: [['Cancel', null], ['Delete', true, 'danger']] });
     if (!ok) return;
-    try { await run('model_delete', { name: current.name }); current = null; clear(editEl); await load(); } catch (e) { toast(e, 'error'); }
+    try { await run('model_delete', { name: current.name }); current = null; clear(editEl); await load(); } catch (e) { toast(e.message, 'error'); }
   }
 
   async function fromVault() {
@@ -220,8 +218,6 @@ export function modelsPage() {
     const n = (k, label) => field(label, num(f[k], { min: 0, onInput: (v) => { f[k] = v; } }));
     const pb = progressBar();
     pb.el.hidden = true;
-    f.more ??= {};
-    const adv = pageAdvanced({ id: 'vault', settings: VAULT_SETTINGS, more: f.more, form: () => ({ player: f.player }), save: () => {} });
     const ok = await dialog({
       title: 'A model from VAULT',
       width: 560,
@@ -233,14 +229,13 @@ export function modelsPage() {
         h('div', { class: 'grid2' }, n('min_players', 'Players dealt, at least'), n('max_players', 'at most')),
         h('div', { class: 'grid2' }, n('min_bb', 'Stack (bb), at least'), n('max_bb', 'at most')),
         h('div', { class: 'grid2' }, n('min_n', 'Leave out under n'), t('save', 'Save as', 'a model name')),
-        adv.el, pb.el],
+        pb.el],
       buttons: [['Cancel', null], ['Build', true, 'primary']],
     });
     if (!ok) return;
     store.set('models.vault', f);
     const args = {};
-    for (const [k, v] of Object.entries(f)) if (k !== 'more' && v !== '' && v != null) args[k] = v;
-    try { adv.send(args); } catch (e) { toast(e, 'error'); return; }
+    for (const [k, v] of Object.entries(f)) if (v !== '' && v != null) args[k] = v;
     if (!args.save) { toast('Give a name to save it as', 'error'); return; }
     args.overwrite = true;
     try {
@@ -248,7 +243,7 @@ export function modelsPage() {
       const r = await job.promise;
       toast(`${r.saved}: ${fmt.num(r.hands, 0)} hands, ${r.evidence.measured} numbers measured`);
       await load(r.saved);
-    } catch (e) { toast(e, 'error'); }
+    } catch (e) { toast(e.message, 'error'); }
   }
 
   load();
@@ -285,8 +280,7 @@ export function seatModelsSection(state, seats, onChange) {
       any ? h('div', { class: 'row', style: { alignItems: 'center', gap: '6px' } }, h('label', { class: 'chk small' }, chk, ' Trust the read'), slider, out) : null,
       any ? h('p', { class: 'small faint' }, trustOn
         ? 'Each modelled seat plays its model this often and adapts otherwise; the hero solves against both (restricted Nash response).'
-        : 'Modelled seats play their models (locked); everyone else adapts: the maximal exploit. A first solve without models picks the hands.') : null,
-      any ? field('Iterations of the first solve', num(state.iterations ?? '', { min: 1, step: 50, label: 'Iterations of the first solve', placeholder: 'as the solve', onInput: (v) => { state.iterations = v ?? ''; onChange(); } }), 'the solve without models that picks each model\'s hands') : null);
+        : 'Modelled seats play their models (locked); everyone else adapts: the maximal exploit. A first solve without models picks the hands.') : null);
   }
   return sec;
 }
@@ -298,11 +292,6 @@ export function modelsArg(state) {
   const m = { seats: { ...seats } };
   if (state.hero != null) m.hero = String(state.hero);
   if (state.trust != null && state.hero != null) m.trust = state.trust;
-  if (String(state.iterations ?? '').trim() !== '') {
-    const x = Number(state.iterations);
-    if (!Number.isInteger(x) || x < 1) throw Object.assign(new Error('Player models, iterations of the first solve: a whole number of at least 1, or blank.'), { arg: 'models.equilibrium_iterations' });
-    m.equilibrium_iterations = x;
-  }
   return m;
 }
 
@@ -358,8 +347,6 @@ export function preflopModelsPanel(result, nodePath, opts = {}) {
 export function playAsModelSection(opts) {
   const pref = { model: '', player: 'ip', aggressor: 'ip', ...store.get('postflop.playAsModel', {}) };
   const body = h('div', { class: 'sec md-play' });
-  pref.more ??= {};
-  const adv = pageAdvanced({ id: 'asmodel', settings: AS_MODEL_SETTINGS, more: pref.more, save: () => store.set('postflop.playAsModel', pref) });
   listModels().then(draw).catch(() => draw([]));
   function draw(models) {
     const save = () => store.set('postflop.playAsModel', pref);
@@ -370,8 +357,7 @@ export function playAsModelSection(opts) {
       h('div', { class: 'sec-t' }, 'Play as model', h('a', { href: '#/models', class: 'small' }, 'Manage')),
       h('p', { class: 'small muted' }, 'Lock a model\'s postflop tendencies onto every decision of one player, then solve again. It shows as the first lock chip; click it for trust the read.'),
       h('div', { class: 'grid2' }, field('Model', msel), field('Plays as', who)),
-      field('Preflop raiser', agg, 'their first bet is a c-bet, the other\'s a lead'),
-      adv.el,
+      field('Preflop raiser', agg, 'his first bet is a c-bet, the other\'s a lead'),
       h('div', { class: 'row' },
         button('Lock and solve', () => apply(false), { kind: 'sm primary', disabled: !opts.handle() }),
         button('Off', () => apply(true), { kind: 'sm ghost' })));
@@ -380,11 +366,11 @@ export function playAsModelSection(opts) {
     const handle = opts.handle();
     if (!handle || opts.busy?.()) return;
     if (!off && !pref.model) { toast('Choose a model', 'error'); return; }
+    const args = off ? { handle, off: true } : { handle, model: pref.model, player: pref.player, aggressor: pref.aggressor };
     try {
-      const args = off ? { handle, off: true } : adv.send({ handle, model: pref.model, player: pref.player, aggressor: pref.aggressor });
       const r = await opts.runJobFn('postflop_play_as_model', args);
       if (r) { toast(off ? 'Model off' : `${r.model.player} plays as ${r.model.model}: ${r.model.decisions} decisions locked`); opts.onDone?.(r); }
-    } catch (e) { toast(e, 'error'); }
+    } catch (e) { toast(e.message, 'error'); }
   }
   return body;
 }

@@ -44,7 +44,7 @@ pub fn street(cards: usize) -> &'static str {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Class {
     /// `solve` (postflop_solve), `report` (a batch of flops), `label` (leaf-net data), `realize` (the realization
-    /// rounds' flop solves), `play` (theta-play); later `preflop.mc`, `preflop.nash`, `preflop.fgs`.
+    /// rounds' flop solves), `play` (theta-play), `preflop.mc`, `preflop.nash`, `preflop.fgs`.
     pub path: String,
     /// 2 or 3 (4 stays on the CPU).
     pub players: u8,
@@ -78,8 +78,7 @@ impl Class {
     }
 
     /// A preflop class (`path` one of [`PREFLOP_PATHS`]): street `preflop`, the size from the work's bytes (sample
-    /// tables, ICM / FGS states), no bunching, f32. Every preflop class runs on the CPU until a GPU kernel exists
-    /// ([`decide_preflop`]); the class is here so tune, the tuning file and the run fields already carry it.
+    /// tables, ICM / FGS states), no bunching, f32.
     pub fn preflop(path: &str, players: u8, work_bytes: u64, payoff: &str) -> Class {
         Class {
             path: path.into(),
@@ -150,25 +149,9 @@ impl Class {
 
 /// The preflop paths (GPU everywhere plan item 9: preflop Monte Carlo, the Nash solver, FGS). `preflop.nash` has a GPU
 /// kernel since 2026-12-22 (theta-preflop `nash_gpu`: the enumerated engine's three-way updates on Metal; its caller
-/// decides with its own refusals); `preflop.mc` has one since 2026-12-23 (theta-preflop `mc_gpu`, its own decision there); `preflop.fgs` runs on the CPU ([`decide_preflop`]).
+/// decides with its own refusals); `preflop.mc` has one since 2026-12-23 (theta-preflop `mc_gpu`, its own decision there); `preflop.fgs` since
+/// 2026-12-24 (theta-preflop `fgs::gpu`, the same).
 pub const PREFLOP_PATHS: [&str; 3] = ["preflop.mc", "preflop.nash", "preflop.fgs"];
-
-/// Why a preflop class without a kernel (`preflop.mc`, `preflop.fgs`) cannot run on the GPU yet.
-pub const PREFLOP_NO_KERNEL: &str = "no preflop GPU kernel yet (GPU everywhere plan item 9)";
-
-/// The decision for a preflop class: [`decide`] with the GPU refused ([`PREFLOP_NO_KERNEL`]) and no split, so `auto`
-/// and `cpu` give the CPU (auto saying why when the build has a GPU), `gpu` the CPU with a warning, `gpu_only` an
-/// error. A path with a kernel passes its own refusals to [`decide`] instead (`preflop.nash`: theta-preflop
-/// `nash_gpu::decide`).
-///
-/// Roadmap (docs/ROADMAP.md, "GPU everywhere"; handoff GPU_EVERYWHERE_PLAN.md section 9, and handoff
-/// theta-2026-12-22/preflop-gpu.md): `preflop.nash` first (2026-12-22); Monte Carlo after GTOpen's design (1.61-1.64:
-/// packed sample tables, equal ranges built once, big games in parts); FGS last.
-pub fn decide_preflop(requested: &str, class: &Class, gpu_built: bool) -> Result<Decision, String> {
-    let refusals = Refusals { gpu: Some(PREFLOP_NO_KERNEL.into()), split: Some(PREFLOP_NO_KERNEL.into()) };
-    let cx = Context { gpu_built, ..Context::default() };
-    decide(requested, class, &refusals, &cx)
-}
 
 /// The format-3 classes a format-2 `postflop.device` key (`street/size/feature[-storage]`, feature chipev | payoffs |
 /// exact) stands for: heads-up `postflop_solve` (`solve/2/...`). `chipev` → chipev/none, `payoffs` → icm/none,
@@ -201,7 +184,7 @@ pub enum Kernel {
     MetalBf,
     /// Native Metal, subtree-major (`gpu_subtree::SubtreeSolver`).
     MetalSubtree,
-    /// CubeCL (CUDA, or its wgpu runtime: Vulkan, DX12, Metal).
+    /// CubeCL (CUDA, or its wgpu runtime: Vulkan, DX12; on macOS its own Metal runtime).
     Cubecl,
 }
 
@@ -220,6 +203,39 @@ impl Kernel {
         let s = s.trim().to_ascii_lowercase();
         Kernel::ALL.into_iter().find(|k| k.name() == s)
     }
+}
+
+/// Why a Mac refuses CubeCL's WGSL route (the owner 2026-12-24: native Metal and CubeCL's Metal runtime only; the route
+/// missed three bars there, results/mac_no_wgsl_2026-12-24), naming the two routes that exist.
+pub const NO_WGPU_ON_MACOS: &str = "CubeCL's WGSL route (wgpu) is not offered on macOS; Theta's two GPU routes there are its \
+    native Metal kernels (THETA_GPU_KERNEL=metal, the default with feature gpu) and CubeCL's own Metal runtime \
+    (THETA_GPU_KERNEL=cubecl with THETA_CUBECL_RUNTIME unset or metal, feature gpu-cubecl)";
+
+/// [`NO_WGPU_ON_MACOS`] with the variable that asked for the route: `kernel` is `THETA_GPU_KERNEL`'s value, `runtime`
+/// `THETA_CUBECL_RUNTIME`'s (empty: not set). None off macOS, or when neither names it.
+pub fn wgpu_refusal(kernel: &str, runtime: &str, macos: bool) -> Option<String> {
+    let names_it = |v: &str| {
+        let v = v.trim().to_ascii_lowercase();
+        v == "wgsl" || v.starts_with("wgpu")
+    };
+    [
+        ("THETA_GPU_KERNEL", kernel),
+        ("THETA_CUBECL_RUNTIME", runtime),
+    ]
+    .into_iter()
+    .find(|(_, v)| macos && names_it(v))
+    .map(|(var, v)| format!("{var}={}: {NO_WGPU_ON_MACOS}", v.trim()))
+}
+
+/// [`wgpu_refusal`] for this process: the request is refused on every path ([`decide`], the postflop kernels' own
+/// choice), whichever kernel the path would have run, never answered with another route.
+pub fn wgpu_refused_here() -> Option<String> {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    wgpu_refusal(
+        &var("THETA_GPU_KERNEL"),
+        &var("THETA_CUBECL_RUNTIME"),
+        cfg!(target_os = "macos"),
+    )
 }
 
 /// What a class runs on, as the tuning file names it (format 3): `"cpu"`, `"gpu"`, `{"gpu": "<kernel>"}`,
@@ -413,12 +429,12 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         return Ok(base);
     }
     let required = cx.required || strict;
-    let why_not = refusals.gpu.clone();
+    let why_not = wgpu_refused_here().or_else(|| refusals.gpu.clone());
     let both_why = why_not.clone().or_else(|| refusals.split.clone());
     if required && requested != "auto" {
         let why = if requested == "both" { &both_why } else { &why_not };
         if let Some(why) = why {
-            return Err(crate::fault::said::gpu().text(format!("{DEVICE_REFUSED}{requested}: {why}")));
+            return Err(format!("{DEVICE_REFUSED}{requested}: {why}"));
         }
     }
     // auto between the CPU and the GPU (and both or workers where measured and possible); `prefix` goes before its note.
@@ -583,19 +599,14 @@ mod tests {
         Class::postflop("solve", 2, street_cards, bytes, payoff, bunching, storage)
     }
 
-    /// Preflop classes exist; those without a kernel always decide the CPU, and gpu_only says why.
+    /// The preflop paths' keys: each kernel decides with its own refusals (theta-preflop `nash_gpu`, `mc_gpu`, `fgs::gpu`).
     #[test]
-    fn preflop_classes_run_on_the_cpu_for_now() {
-        // preflop.nash has its kernel (theta-preflop `nash_gpu::decide`, tested there); the others have none.
-        for path in ["preflop.mc", "preflop.fgs"] {
+    fn preflop_classes_have_keys() {
+        for path in PREFLOP_PATHS {
             let c = Class::preflop(path, 6, 1 << 20, "icm");
             assert_eq!(c.key(), format!("{path}/6/preflop/small/icm/none/f32"));
             assert_eq!(Class::parse(&c.key()).unwrap(), c);
             assert_eq!(c.path_wildcard(), format!("{path}/*"));
-            for asked in ["auto", "cpu", "gpu", "both"] {
-                assert_eq!(decide_preflop(asked, &c, true).unwrap().choice, Choice::Cpu, "{path} {asked}");
-            }
-            assert!(decide_preflop("gpu_only", &c, true).unwrap_err().contains(PREFLOP_NO_KERNEL));
         }
     }
 
@@ -631,6 +642,7 @@ mod tests {
         assert_eq!(Choice::parse(&json!("both")), None);
         assert_eq!(Choice::parse(&json!({"both": 0})), None);
         assert_eq!(Choice::parse(&json!({"gpu": "wgsl"})), None);
+        assert_eq!(Choice::parse(&json!({"gpu": "wgpu"})), None);
         assert_eq!(Choice::parse(&json!({"workers": {"gpu": 0}})), None);
         assert_eq!(Choice::parse(&json!({"workers": {"gpu": 1}})), Some(Choice::Workers { gpu: 1, cpu_threads: 0 }));
         assert_eq!(Kernel::parse("Metal-Subtree"), Some(Kernel::MetalSubtree));
@@ -709,6 +721,42 @@ mod tests {
             assert_eq!((d.choice, d.note.clone(), d.source), (Choice::Cpu, None, Source::Argument));
             assert!(decide("fast", &river, &none, &cx()).is_err());
         });
+    }
+
+    /// CubeCL's WGSL route on a Mac: refused by the variable that names it, with both routes that exist in the reason;
+    /// Linux and Windows keep it, and nothing else is refused.
+    #[test]
+    fn a_mac_refuses_the_wgsl_route_by_name() {
+        for (kernel, runtime, var) in [
+            ("wgpu", "", "THETA_GPU_KERNEL=wgpu"),
+            (" WGSL ", "", "THETA_GPU_KERNEL=WGSL"),
+            ("", "wgpu", "THETA_CUBECL_RUNTIME=wgpu"),
+            ("cubecl", "Wgpu-Metal", "THETA_CUBECL_RUNTIME=Wgpu-Metal"),
+            ("metal", "wgsl", "THETA_CUBECL_RUNTIME=wgsl"),
+        ] {
+            let why = wgpu_refusal(kernel, runtime, true)
+                .unwrap_or_else(|| panic!("{kernel:?} {runtime:?}: accepted on a Mac"));
+            assert!(why.starts_with(&format!("{var}: ")), "{why}");
+            assert!(
+                why.contains("native Metal") && why.contains("CubeCL's own Metal runtime"),
+                "{why}"
+            );
+            assert_eq!(wgpu_refusal(kernel, runtime, false), None);
+        }
+        for (kernel, runtime) in [
+            ("", ""),
+            ("metal", ""),
+            ("metal-bf", ""),
+            ("cubecl", "metal"),
+            ("cubecl", ""),
+            ("vulkan", "cuda"),
+        ] {
+            assert_eq!(
+                wgpu_refusal(kernel, runtime, true),
+                None,
+                "{kernel:?} {runtime:?}"
+            );
+        }
     }
 
     #[test]

@@ -104,9 +104,9 @@ What to know about the tools:
 | Request | Answer |
 |---|---|
 | `GET /api/operations` | `{"operations": [{name, description, input_schema}, ..]}` |
-| `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
+| `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}` |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
-| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
+| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`) |
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
 | `DELETE /api/jobs/<n>` | forgets a finished job |
 | `POST /api/live` ... | a hand kept in memory: change it, run more, look at it without solving again. See README, "Server and GUI" |

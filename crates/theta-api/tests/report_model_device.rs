@@ -133,18 +133,8 @@ fn agree(a: &Value, b: &Value, what: &str) {
                 bet_after_check(r)
             );
         }
-        // The sizes scaled up from solver noise, and the warning that quotes them, are figures of each side's own first solve.
-        let locked = |r: &Value| {
-            let mut m = r["villain_model"]["model"].clone();
-            let o = m.as_object_mut().unwrap();
-            for k in ["size_warning", "sizes_from_noise"] {
-                o.remove(k);
-            }
-            m
-        };
         assert_eq!(
-            locked(x),
-            locked(y),
+            x["villain_model"]["model"], y["villain_model"]["model"],
             "{what} {}: the same decisions locked",
             x["flop"]
         );

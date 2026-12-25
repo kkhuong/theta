@@ -96,11 +96,7 @@
           "iterate_ms": "<masked>",
           "cfr_variant": "dcfr-g4",
           "time_limit_s": "<masked>",
-          "stopped_by": "target",
-          "bunching": {
-            "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
-          }
+          "stopped_by": "target"
         },
         "root": {
           "path": "r:0",
@@ -908,8 +904,7 @@
         "  Bet 13 (65%)           36.4%   EV 12.245",
         "  All-in 60               0.0%   EV 23.974",
         "OOP 237.0 combos, EV 10.019, equity 0.523   IP 229.0 combos, EV 9.981, equity 0.477",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 95.8% (P 20)   IP 104.6% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 95.8% (P 20)   IP 104.6% (P 20)"
       ]
     },
     {
@@ -2303,7 +2298,7 @@
           {
             "name": "mtt-40bb",
             "title": "MTT 40bb: BTN vs BB, SRP and 3-bet pot; 8-max push/fold",
-            "description": "GTO Wizard's 40bb library ranges (MTTGeneral 8-max ChipEV): BTN opens to 2.3bb, BB calls (SRP, pot 6.1bb, 37.7bb behind) or 3-bets to 9.2bb and BTN calls (3-bet pot, pot 19.9bb, 30.8bb behind), each on theta's 12-flop subset with the app's SRP / 3-bet pot bet sizes, the six folded players' cards modelled (bunching, theta's 8-max charts at 40bb); and 8-max push/fold at 10 and 15bb (chip EV). Solved exactly (0.5 % of the pot).",
+            "description": "GTO Wizard's 40bb library ranges (MTTGeneral 8-max ChipEV): BTN opens to 2.3bb, BB calls (SRP, pot 6.1bb, 37.7bb behind) or 3-bets to 9.2bb and BTN calls (3-bet pot, pot 19.9bb, 30.8bb behind), each on theta's 12-flop subset with the app's SRP / 3-bet pot bet sizes; and 8-max push/fold at 10 and 15bb (chip EV). Solved exactly (0.5 % of the pot).",
             "ante": "Postflop: GTOW's library structure, every player antes 0.125bb out of a 40.125bb stack (1bb in all, dead in the pot). Push/fold: a 1bb BB ante, blind first, out of the stack.",
             "spots": 26,
             "ready": 0
@@ -2319,7 +2314,7 @@
       "json": {
         "pack": "mtt-40bb",
         "title": "MTT 40bb: BTN vs BB, SRP and 3-bet pot; 8-max push/fold",
-        "description": "GTO Wizard's 40bb library ranges (MTTGeneral 8-max ChipEV): BTN opens to 2.3bb, BB calls (SRP, pot 6.1bb, 37.7bb behind) or 3-bets to 9.2bb and BTN calls (3-bet pot, pot 19.9bb, 30.8bb behind), each on theta's 12-flop subset with the app's SRP / 3-bet pot bet sizes, the six folded players' cards modelled (bunching, theta's 8-max charts at 40bb); and 8-max push/fold at 10 and 15bb (chip EV). Solved exactly (0.5 % of the pot).",
+        "description": "GTO Wizard's 40bb library ranges (MTTGeneral 8-max ChipEV): BTN opens to 2.3bb, BB calls (SRP, pot 6.1bb, 37.7bb behind) or 3-bets to 9.2bb and BTN calls (3-bet pot, pot 19.9bb, 30.8bb behind), each on theta's 12-flop subset with the app's SRP / 3-bet pot bet sizes; and 8-max push/fold at 10 and 15bb (chip EV). Solved exactly (0.5 % of the pot).",
         "ante": "Postflop: GTOW's library structure, every player antes 0.125bb out of a 40.125bb stack (1bb in all, dead in the pot). Push/fold: a 1bb BB ante, blind first, out of the stack.",
         "spots": 26,
         "ready": 0,

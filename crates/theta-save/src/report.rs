@@ -90,7 +90,7 @@ impl Report {
         }
         let version = doc.get("version").and_then(Value::as_u64).unwrap_or(0);
         if version == 0 || version > DOCUMENT_VERSION {
-            return Err(theta_runtime::fault::said::file_version(Some(version > DOCUMENT_VERSION)).text(format!("report version {version}: this theta reads version {DOCUMENT_VERSION}; update theta")));
+            return Err(format!("report version {version}: this theta reads version {DOCUMENT_VERSION}; update theta"));
         }
         let object = |value: Option<Value>, what: &str| match value {
             None | Some(Value::Null) => Ok(Map::new()),
@@ -143,7 +143,7 @@ impl Report {
     /// Reads a report file. Returns the report and the time it was saved.
     pub fn read_file(path: impl AsRef<Path>) -> Result<(Report, u64), String> {
         let path = path.as_ref();
-        let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
+        let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut head = [0u8; HEADER];
         file.read_exact(&mut head)
             .map_err(|_| format!("{}: not a theta file", path.display()))?;

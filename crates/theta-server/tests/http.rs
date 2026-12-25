@@ -1059,7 +1059,6 @@ fn requests_do_not_block_each_other() {
     slow.write_all(&body.as_bytes()[..3]).unwrap();
     slow.flush().unwrap();
     // Let the server pick the first request up and start waiting for the rest of its body.
-    // windows: when it is not enough the first request is only picked up later; the second must be answered either way
     std::thread::sleep(Duration::from_millis(200));
 
     let mut fast = connect(addr);

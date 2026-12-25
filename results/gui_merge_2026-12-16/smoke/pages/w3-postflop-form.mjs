@@ -3,7 +3,7 @@
 // file keys Ctrl+O (Open) and Ctrl+S (Save) on the page.
 export function before(t) {
   globalThis.Element ??= t.w.Element;
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50,100', 'a'] }, oop: 'AA-TT,AKs-ATs,AKo', ip: 'QQ-88,AQs-ATs,KQs', maxIterations: 200, threads: 2, accuracy: 1 }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50,100', 'a'] }, oop: 'AA-TT,AKs-ATs,AKo', ip: 'QQ-88,AQs-ATs,KQs', maxIterations: 200, threads: 2, accuracy: 1 }));
   localStorage.setItem('theta.postflop.handle', 'null');
 }
 export default async function (t) {

@@ -1,6 +1,6 @@
 //! The preflop classes of the calibration (GPU everywhere plan item 9; owner's decision 4: measured up front by the
 //! default profile). `preflop.nash` has a GPU kernel since 2026-12-22 (theta-preflop `nash_gpu`: each iteration's
-//! three-way updates on Metal, the rest on the CPU); `preflop.mc` has one since 2026-12-23 (`preflop_mc`); `preflop.fgs/*` stays the CPU (no kernel).
+//! three-way updates on Metal, the rest on the CPU); `preflop.mc` has one since 2026-12-23 (`preflop_mc`), `preflop.fgs` since 2026-12-24 (`preflop_fgs`).
 //!
 //! **What is timed**: an enumerated solve (the spot's algorithm and tree, the bunching effect as the default has it),
 //! from the same built tree, on the CPU (the Nash workload's threads) and with the three-way updates on the GPU (flushes
@@ -194,14 +194,9 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
     let mut table = Map::new();
     let mut costs = Map::new();
     let mut detail = Map::new();
-    // The Monte Carlo classes: measured, CPU or GPU (the nash classes below return early when they cannot be measured).
+    // The Monte Carlo and FGS classes: measured, CPU or GPU (the nash classes below return early when they cannot be measured).
     super::preflop_mc::mc_classes(s, &mut table, &mut costs, &mut detail)?;
-    // The path without a kernel: the CPU, not measured.
-    table.insert("preflop.fgs/*".into(), json!("cpu"));
-    detail.insert(
-        "preflop.fgs/*".into(),
-        json!({"choice": "cpu", "note": format!("not measured: {}", theta_runtime::device::PREFLOP_NO_KERNEL)}),
-    );
+    super::preflop_fgs::fgs_classes(s, &mut table, &mut costs, &mut detail)?;
     // preflop.nash: the CPU for every class not measured below.
     table.insert("preflop.nash/*".into(), json!("cpu"));
     let skip = if s.profile == Profile::Quick {

@@ -22,10 +22,6 @@ pub(super) enum Alt {
     Leaf,
 }
 
-/// One [`Alt`] node: itself in its parent's list and its heap blocks (the rows and the children), 32 bytes of slack each
-/// (`estimate::trusted_read_bytes`).
-pub(crate) const NODE_BYTES: u64 = (std::mem::size_of::<Alt>() + 3 * 32) as u64;
-
 impl Alt {
     /// A copy of the villain's arenas of `node` (the free villain starts where the read is).
     fn of(node: &Node, villain: usize) -> Alt {
@@ -108,7 +104,7 @@ impl Game {
             return Err(format!("trust {p}: between 0 and 1"));
         }
         if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().text("trust the read needs the average strategies in f32: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit)"));
+            return Err("trust the read needs f32 storage: turn compression off first".into());
         }
         if self.last_iterate || self.is_compact() {
             return Err("trust the read needs the average strategies: solve again without low_memory, with f32 storage".into());

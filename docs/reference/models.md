@@ -68,7 +68,7 @@ JSON, one file per model (`<name>.json`) in the models folder: the `dir` argumen
 | `stab` | bets when checked to, or first when nobody raised the street before |
 | `fold_to_bet`, `raise_vs_bet` | facing a bet |
 | `fold_to_raise`, `reraise` | facing a raise |
-| `bet_size_pct`, `raise_size_pct` | the usual size, % of the pot (a raise: % of the pot after calling; default the bet size). Without one the solve's sizes are scaled up, noise included: `size_warning` says where that matters (USAGE.md, "Reports against a player model") |
+| `bet_size_pct`, `raise_size_pct` | the usual size, % of the pot (a raise: % of the pot after calling; default the bet size) |
 
 - **Presets** (built in, read-only; copy one to edit it): `station`, `nit`, `maniac`, `reg`. Estimated, typical values;
   the four types follow the shape GTOpen measured on 2009 25-50NL cash data (player_types.md), simplified and adjusted

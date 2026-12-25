@@ -314,29 +314,13 @@ fn top_lines(spot_locked: &[String], street: &[(String, Vec<String>, usize)], ba
     all.into_iter().take(top).map(|x| x.1).collect()
 }
 
-/// A new folder for a ladder of the handle `safe` started at `secs`. One of its own: two ladders of one handle started within a second
-/// wrote into one another's steps.
-fn new_ladder_dir(ladders: &Path, safe: &str, secs: u64) -> Result<PathBuf, String> {
-    let mut n = 1;
-    loop {
-        let dir = ladders.join(if n == 1 { format!("{safe}-{secs}") } else { format!("{safe}-{secs}-{n}") });
-        match std::fs::create_dir(&dir) {
-            Ok(()) => return Ok(dir),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
-            Err(e) => return Err(format!("{}: {e}", dir.display())),
-        }
-    }
-}
-
 fn ladder_dir(a: &LadderArgs) -> Result<PathBuf, String> {
     let dir = match &a.save_to {
         Some(d) => PathBuf::from(d),
         None => {
             let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             let safe: String = a.handle.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
-            let ladders = theta_runtime::cache::cache_dir().unwrap_or_else(std::env::temp_dir).join("ladders");
-            std::fs::create_dir_all(&ladders).map_err(|e| format!("{}: {e}", ladders.display()))?;
-            return new_ladder_dir(&ladders, &safe, secs);
+            theta_runtime::cache::cache_dir().unwrap_or_else(std::env::temp_dir).join("ladders").join(format!("{safe}-{secs}"))
         }
     };
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -510,7 +494,7 @@ fn run_steps(
             Value::Null
         };
         let d = |x: f64, y: f64| num(y - x);
-        let mut row = json!({
+        rows.push(json!({
             "points": pts, "applied": num(plan.applied), "available": num(plan.available),
             "node": r.node,
             "game_value": {"oop": num(r.game_value[0]), "ip": num(r.game_value[1])},
@@ -519,11 +503,7 @@ fn run_steps(
             "node_ev_change": {"oop": d(theory.node_ev[0], r.node_ev[0]), "ip": d(theory.node_ev[1], r.node_ev[1])},
             "replies": r.replies, "lines": lines, "file": file,
             "run": {"iterations": run["iterations"], "exploitability_pct": run["exploitability_pct"], "seconds": num(started.elapsed().as_secs_f64())},
-        });
-        if let Some(v) = run.get("cfr_variant") {
-            row["run"]["cfr_variant"] = v.clone();
-        }
-        rows.push(row);
+        }));
         if run["cancelled"] == true {
             return Ok((rows, true));
         }
@@ -635,20 +615,4 @@ fn ladders(args: &Value) -> Result<Output, String> {
         std::fs::write(f, &text).map_err(|e| format!("{f}: {e}"))?;
     }
     Ok(Output { text, json: json!({"handle": a.handle, "index": i, "format": format, "file": a.file, "ladder": record}) })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn two_ladders_in_one_second_have_a_folder_each() {
-        let ladders = theta_runtime::tempdir::TempDir::new("ladder-dirs");
-        let dirs = [0, 1, 2].map(|_| new_ladder_dir(&ladders, "spot", 1_767_000_000).unwrap());
-        let names = dirs.each_ref().map(|d| d.file_name().unwrap().to_str().unwrap());
-        assert_eq!(names, ["spot-1767000000", "spot-1767000000-2", "spot-1767000000-3"]);
-        assert!(dirs.iter().all(|d| d.is_dir()));
-        // Another reason than a folder that is there ends it.
-        assert!(new_ladder_dir(&ladders.join("missing"), "spot", 1).is_err());
-    }
 }

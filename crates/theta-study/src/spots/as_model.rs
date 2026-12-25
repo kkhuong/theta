@@ -102,11 +102,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
     let run = if max_iterations > 0 { solve_against(&mut spot, p, accuracy, max_iterations, check_every, &handle)? } else { Value::Null };
-    let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
+    let text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
-    if let Some(w) = info["size_warning"].as_str() {
-        text.push_str(&format!("\nwarning: {w}"));
-    }
     Ok(Output { json: json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)}), text })
 }
 
@@ -169,9 +166,6 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
     }
     let r = run(&a)?.json;
     let mut out = json!({"model": r["model"]});
-    if r["model"]["size_warning"].is_string() {
-        out["size_warning"] = r["model"]["size_warning"].clone();
-    }
     // The answer to the model: where it ran, how far it got, and why it is a CPU walk or a solve.
     let run = &r["run"];
     // Rounded: an exact answer leaves float noise there.

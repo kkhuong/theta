@@ -2,7 +2,7 @@
 //! solved once, nodelocks that build them out again, saves of such a tree and head starts between edited spots, in f32 and 16
 //! bits. The written-out tree and t^2 are the references. Pot 44, 30 behind, no ante (the pot is dead money).
 
-use theta_postflop::kernel::{CfrVariant, KernelOptions, Pruning};
+use theta_postflop::kernel::{CfrVariant, KernelOptions};
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{StreetSizes, TreeConfig};
@@ -116,44 +116,5 @@ fn a_head_start_between_trees_with_dead_rivers() {
         assert_eq!((warm.iteration, warm.averaging()), (warm::EDIT_CLOCK + 300, g));
         let (a, b) = (measure(&warm), measure(&cold));
         assert!(a.1 < 0.005 && b.1 < 0.005 && (a.0 - b.0).abs() <= a.1 + b.1 + 1e-6, "{from:?} to {to:?}: {a:?}, cold {b:?}");
-    }
-}
-
-/// Pruning leaves a hand's unknown values alone (theta-reference-fuzz) in the general kernel, which t^4 runs with it: with dead-card rivers
-/// merged, a nodelock and suit twins the solve reaches the answer of the plain one.
-#[test]
-fn pruning_under_t4_with_dead_rivers_and_a_nodelock() {
-    for variant in [CfrVariant::Dcfr, CfrVariant::DcfrG4] {
-        for locked in [false, true] {
-            let (mut pruned, mut plain) = (game(30.0, variant, false, true), game(30.0, variant, false, true));
-            pruned.set_kernel_options(KernelOptions { variant, prune: Some(Pruning::default()), last_iterate: false });
-            for g in [&mut pruned, &mut plain] {
-                if locked {
-                    lock(g);
-                }
-                run(g, 600);
-            }
-            let (a, b) = (measure(&pruned), measure(&plain));
-            assert!(a.1 < 0.005 && (a.0 - b.0).abs() <= a.1 + b.1 + 1e-6, "{variant:?}, locked {locked}: pruned {a:?}, plain {b:?}");
-        }
-    }
-}
-
-/// What a predictive variant keeps between iterations is in the save of a merged tree too, card by card: the loaded solve goes on with the same bits.
-#[test]
-fn a_predictive_save_with_dead_rivers_goes_on() {
-    for variant in [CfrVariant::PcfrPlus, CfrVariant::ApcfrPlus] {
-        for dead in [true, false] {
-            let mut on = game(30.0, variant, false, dead);
-            run(&mut on, 25);
-            let mut file = std::io::Cursor::new(Vec::new());
-            save::save(&on, "{}", &mut file, Default::default()).unwrap();
-            let mut back = game(30.0, variant, false, dead);
-            save::install(&mut back, &mut std::io::Cursor::new(file.get_ref())).unwrap();
-            for g in [&mut on, &mut back] {
-                run(g, 10);
-            }
-            assert_eq!(measure(&on), measure(&back), "{variant:?}, dead rivers {dead}");
-        }
     }
 }

@@ -123,7 +123,7 @@ globalThis.fetch = async (url, init) => {
 };
 const early = runJob('x', {}, null);
 early.cancel();
-eq('cancel before the job has its number still ends it', await early.promise.then((r) => r, (e) => e.message), 'stopped.');
+eq('cancel before the job has its number still ends it', await early.promise.then((r) => r, (e) => e.message), 'stopped');
 eq('cancel before the job has its number: sent once', calls.filter((c) => c === 'POST jobs/7/cancel').length, 1);
 
 process.stdout.write(JSON.stringify({ checks }));

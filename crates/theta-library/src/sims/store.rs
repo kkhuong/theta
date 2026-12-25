@@ -146,8 +146,13 @@ fn write_json(file: &Path, v: &Value) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n";
-    theta_runtime::files::write_whole(file, text).map_err(|e| format!("{}: {e}", file.display()))
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(
+        &tmp,
+        serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n",
+    )
+    .map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
 /// Adds an entry to a library folder's index, or replaces the entry of the same id. The record is

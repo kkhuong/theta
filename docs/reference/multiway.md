@@ -161,7 +161,7 @@ preflop and heads-up `.theta` files, header flag 2, meta `"kind": "multiway"`): 
 from (`settings`: board, players and ranges, bets, caps, rake, payoff model, locks; theta-api adds its own keys such as
 `cash` and `bunching`, passed as `save_settings`), then every decision in `tree::walk` order with its path, player,
 actions and hands, its regrets and strategy sums (f32, or the 16-bit storage as it is: both exact), predictive-CFR+
-regrets if any (and, since 2026-12-23, `apcfr+` / `apdcfr+`'s adaptive step), and its lock; zstd-compressed in 1 MB chunks of byte planes, with an index. `"save_precision":
+regrets if any, and its lock; zstd-compressed in 1 MB chunks of byte planes, with an index. `"save_precision":
 "strategy16"` keeps only each decision's average strategy in 16 bits (for viewing; installing it sets the strategy
 sums to it and the regrets to zero).
 
@@ -316,8 +316,7 @@ build time), and the model is theta-postflop's `Marginal`: per board `B` the wei
 `rho(B) q(h)` (time about 1.2x). The interactions between the cards of different live hands are left out:
 heads-up that moves per-hand EVs by about 5 % of the bunching effect, 3-way (test `tests/bunching.rs`: river
 check-down, one folded player) A's EV change is 0.0109 chips vs 0.0123 by the definition (pot 30). The JSON
-interface takes it through `solve_with(args, Some(&tables))` (theta-api). MCCFR refuses bunching. The 3-player GPU kernels (Metal, CubeCL) take it since 2026-12-24: the same
-weights in a table, one block per board and player (`gpu_multiway_plan`'s `mq`). On through theta-api when the ranges name one closed preflop line or `seats` say who sat where; else off, with the reason in the answer.
+interface takes it through `solve_with(args, Some(&tables))` (theta-api). MCCFR refuses bunching.
 
 ## Spots in which nothing can be dealt
 
@@ -326,8 +325,7 @@ A spot whose players cannot all hold a hand of their range at once is refused be
 that cannot come). The error says "no three hands can be dealt together on this board" (2-way: "no pair of live hands
 can be dealt on this board") and why: a player's range with no hand left on the board, two players whose hands
 all share a card with each other's, or folded players (`bunching`) who always hold a card a player needs. It is decided by the cards: a search
-for one hand per player, folded players included, not a sum of weights. `estimate_only` refuses the same spots. A flop
-report leaves such flops out and lists them (`skipped_flops`).
+for one hand per player, folded players included, not a sum of weights.
 
 ## Assumptions and simplifications
 
@@ -383,12 +381,15 @@ deal's weight from street to street, so the size of what is paid mattered. Net p
 
 ## GPU
 
-`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player chip-EV solve on the Apple GPU. In theta-postflop:
+`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player solve on the Apple GPU, or on an NVIDIA one through CubeCL. In theta-postflop:
 `gpu_multiway_plan` (the host plan: the tree as flat tables, the pass order behind the `Dispatch` trait, the solve loop
 behind `Solver3`; no GPU code), `gpu_multiway` + `gpu_multiway.metal` (the Metal backend), `gpu_df.metal` (the
 double-float header), `gpu_multiway_route` (device choice and the CPU fallback) and `gpu_multiway_check` (the tests'
 comparisons, generic over the backend). Terminals with at most two hands live use a cheaper formula than those with
-three. `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
+three. Payoffs that depend on who beats whom among the opponents (ICM, bounties, FGS) go through the same two kernels with
+their part by class (`split_payoff`, the `semi` split above) and then a third, `pairs`, which adds the four masses of
+ordered pairs times their weights; one opponent folded, or chip EV: nothing to add, and the kernel does not run
+(`results/3way_icm_gpu_2026-12-24`: the sums, their cost, the agreement with the CPU). `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
 
 ## Limits
 

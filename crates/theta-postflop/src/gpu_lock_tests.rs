@@ -338,20 +338,6 @@ fn a_16_bit_lock_is_refused_as_on_the_cpu() {
     }
 }
 
-/// 16-bit rows of a last iterate hold no sums, which every kernel that takes 16-bit rows reads and writes: refused, not a panic.
-#[test]
-#[cfg_attr(miri, ignore = "GPU")]
-fn a_16_bit_last_iterate_is_refused() {
-    use crate::kernel::{CfrVariant, KernelOptions};
-    for (name, run) in runners() {
-        let mut g = game("Ks 7d 2c 5h", Storage::F32);
-        g.set_compression(true);
-        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
-        let e = run(&mut g, 5).expect_err(&format!("{name}: a 16-bit last iterate must be refused"));
-        assert!(e.contains("16-bit"), "{name}: {e}");
-    }
-}
-
 /// The f32-sum stress river (results/gpu_parity_2026-12-21, "f32 sums"): Kh7d2c5s9h, pot 1000, stack 3000, 50 % +
 /// all-in; IP's mass on three combos that block every OOP hand holding Ah, Ad or Kd, everything else at weight `tiny`.
 fn stress_river(tiny: f32, nudge: f32) -> Game {

@@ -1,9 +1,8 @@
 //! The host-side proof that every index a subtree kernel computes from a plan is in range (audit 2026-12-22, E1), in
 //! the CubeCL kernel's encodings (`gpu_cubecl`; the native Metal kernel reads the same plan): the condition of CubeCL's
-//! unchecked launch (`walk::launch_unchecked`, `THETA_CUBECL_UNCHECKED=1`). CubeCL's checked
-//! launch clamps an out-of-range read to 0 and drops an out-of-range write, silently; the unchecked one reads and writes
-//! whatever is there. So the unchecked launch runs only for a plan that passes [`check`], once per plan (host time is
-//! linear in the tables, a few ms on a turn), and a plan that fails runs checked (a debug build panics instead).
+//! launches, checked and unchecked: 0.11.4 checks no index with either on SPIR-V and CUDA (measured,
+//! results/no_wgsl_2026-12-24). So every plan passes [`check`] first, once per plan (host time is linear in the tables, a
+//! few ms on a turn), and a plan that fails is refused.
 //!
 //! The WGSL kernel's `shader_bounds` (gpu_wgpu.rs, retired with that kernel) extended to what only CubeCL reads: the
 //! compact storage's 8-bit rows (`lo8` / `lt8`, the byte offsets), the 16-bit rows (one word per entry, both scales),
@@ -11,8 +10,7 @@
 //! `Shape::levels` would be worth 0 without any out-of-range index: checked too, as a wrong answer is the same harm),
 //! and a reduced tree's twin tables (`orb`, `perm`, `mir`; [`mirrors`], the WGSL kernel's `mirror_bounds`, 2026-12-22).
 //! The native Metal kernel (gpu_subtree) runs the same check (`Limits::metal_layout`) before it makes any buffer, for
-//! every plan, reduced trees included since 2026-12-22 (it had skipped plans with `orb` / `mir` entries); a plan that
-//! fails is not run there (Metal has no checked launch).
+//! every plan, reduced trees included since 2026-12-22 (it had skipped plans with `orb` / `mir` entries).
 //!
 //! What holds by the constants alone (`with_variant`): a thread's hands `lid + q * tg < tg * hpt`, workgroup arrays
 //! (`w` of `nb * sweep`, `t1` of `tg`, `g` of `ng`, `ctot` of `nct`, `flags` of 3, `red` of 4, `tn` / `cf` read only
@@ -20,7 +18,7 @@
 //! entries, read for `a < na <= amax`), the sweep's chunks (`i < ns`, chunk `< tg`, group `< ng`).
 
 use super::{
-    BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LOCK, NONE, PERM_ROWS, R8, SHOW, UNIT_ROOT,
+    BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LEAVES, LOCK, NONE, PERM_ROWS, R8, SHOW, UNIT_ROOT,
 };
 
 /// The kernel's launch shape, as far as the check needs it (CubeCL: its `Shape`).
@@ -39,8 +37,6 @@ pub(crate) struct Limits {
     pub r8: bool,
     pub r16: bool,
     pub bx: bool,
-    /// Marginal bunching (`Plan::mq`, bound where `Lens::bmat` counts).
-    pub mq: bool,
     pub locks: bool,
     /// The native Metal kernel's buffers (gpu_subtree): 8-bit rows one i16 per element (`roff` in i16s, `Lens::fp8`
     /// their count), 16-bit rows in separate i16 / u16 arrays of `fp16_len` (`Lens::fp8`) with one regret and one sum
@@ -78,10 +74,21 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
     if lens.vrow < plan.slots as usize * maxh || lens.ssum < if plan.li { 0 } else { plan.entries } || lens.regrets < plan.entries {
         return fail(format!("buffers {lens:?} for {} slots x {maxh}, {} entries", plan.slots, plan.entries));
     }
+    // CubeCL's kernel computes its indices in u32, an 8-bit row's in bytes: a product past 2^32 would wrap into range.
+    if !s.metal_layout {
+        let rows = if s.r8 { 4 * lens.fp8 } else { lens.fp8 };
+        for (what, end) in [("value rows", lens.vrow), ("packed rows", rows), ("bunching weights", lens.bmat)] {
+            super::index32(what, end)?;
+        }
+    }
     // A reduced (suit-isomorphic) tree's tables: `mirrors` below.
     mirrors(plan)?;
     if s.r8 && s.r16 {
         return fail("8-bit and 16-bit rows in one tree".into());
+    }
+    // The last iterate's update writes f32 or 8-bit rows only (`close`): a 16-bit row's entries would be read as f32 places.
+    if s.li && s.r16 {
+        return fail("16-bit rows in the last-iterate mode".into());
     }
     // A 16-bit tree: the kernel reads every decision as a 16-bit row (`keep_of`), so every decision must be one.
     if s.r16 && plan.act_r8.iter().any(|&i| i == u32::MAX) {
@@ -93,9 +100,6 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
     }
     if s.bx != bun.is_some() {
         return fail("exact bunching's tables and the shape disagree".into());
-    }
-    if s.mq != !plan.mq.is_empty() || (s.mq && s.bx) || (s.mq && lens.bmat < plan.mq.len()) {
-        return fail(format!("marginal bunching's {} weights in a buffer of {}, shape {s:?}", plan.mq.len(), lens.bmat));
     }
     // Layouts (`load_lay`, `sweep`): as the WGSL kernel's.
     let nl = plan.loff.len() / 4;
@@ -116,14 +120,34 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
                 if g.vslot >= plan.slots {
                     return fail(format!("{}: value slot {} of {}", at(), g.vslot, plan.slots));
                 }
+                // The node cache copies a terminal's coefficients, a leaf's too (its `aux` is the ordinal).
+                if g.kp & 15 >= FOLD && 2 * g.aux as usize + 1 >= plan.coefs.len() {
+                    return fail(format!("{}: coefficients {} of {}", at(), g.aux, plan.coefs.len()));
+                }
                 continue;
             }
             let kind = g.kp & 15;
             let na = (g.kp >> 16) as usize;
+            if g.kp & LEAVES != 0 {
+                // `card_leaves`: the children are the next `na` records, each a leaf, their value rows consecutive.
+                let leaf = |i: usize| t.get(v + 1 + i).is_some_and(|c| c.kp & UNIT_ROOT != 0 && c.size == 1 && c.vslot == t[v + 1].vslot + i as u32);
+                if name != "top" || kind != CHANCE || na == 0 || !(0..na).all(leaf) {
+                    return fail(format!("{}: a node marked as cards over {na} leaves that is not", at()));
+                }
+            }
             match kind {
                 ACTION | CHANCE => {
                     if kind == ACTION {
                         decision(plan, s, g, na, n, lens).map_err(|e| format!("the subtree kernel's bounds: {}: {e}", at()))?;
+                    }
+                    // `keep_of` reads a row's scale for the bit, whatever the node.
+                    if kind == CHANCE && g.kp & R8 != 0 {
+                        return fail(format!("{}: a chance node with an 8-bit row", at()));
+                    }
+                    // `flat` opens a node before it asks for its children, and keeps each level's state in arrays indexed by
+                    // the depth below the start: a node has children, and each is one level below it.
+                    if na == 0 {
+                        return fail(format!("{}: no children", at()));
                     }
                     let end = v + g.size as usize;
                     let mut ch = v + 1;
@@ -131,16 +155,20 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
                         if ch >= end.min(t.len()) || t[ch].size == 0 {
                             return fail(format!("{}: a child at {ch} outside its subtree (end {end}, table {})", at(), t.len()));
                         }
+                        if t[ch].de & 0xFFFF != (g.de & 0xFFFF) + 1 {
+                            return fail(format!("{}: depth {}, its child at {ch} {}", at(), g.de & 0xFFFF, t[ch].de & 0xFFFF));
+                        }
                         ch += t[ch].size as usize;
+                    }
+                    // The node cache holds a unit's own records only.
+                    if ch > end {
+                        return fail(format!("{}: its children end at {ch}, after it ({end})", at()));
                     }
                 }
                 FOLD | SHOW => {
                     let l = (g.lc & 0xFF_FFFF) as usize;
                     if l >= nl || 2 * g.aux as usize + 1 >= plan.coefs.len() {
                         return fail(format!("{}: layout {l} of {nl}, coefficients {} of {}", at(), g.aux, plan.coefs.len()));
-                    }
-                    if s.mq && g.roff as usize + n[0] + n[1] > plan.mq.len() {
-                        return fail(format!("{}: bunching weights at {} of {}", at(), g.roff, plan.mq.len()));
                     }
                     if let Some(b) = bun {
                         // `sweep_bx`: the board's matrix (both orientations) and, at a showdown, the layout's strengths.
@@ -162,27 +190,49 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
         let d0 = t[v].de & 0xFFFF;
         t[v..(v + t[v].size as usize).min(t.len())].iter().map(|g| (g.de & 0xFFFF).saturating_sub(d0) as usize).max().unwrap_or(0)
     };
+    let nodes = &plan.nodes;
     if !plan.single {
         let top = &plan.topt;
-        if top.is_empty() || top[0].vslot >= plan.slots || top[0].size as usize > top.len() {
-            return fail("the top tree's root".into());
+        // The passes run every upper walk once, in order; the last is the tree's root alone.
+        let end = plan.passes.iter().try_fold(0, |at, &(a, b)| (a == at && b > a).then_some(b));
+        if plan.tops.is_empty() || end != Some(plan.tops.len() as u32) || plan.passes.last().is_none_or(|p| p.1 - p.0 != 1) {
+            return fail(format!("{} upper walks in passes {:?}", plan.tops.len(), plan.passes));
         }
-        if rel_depth(top, 0) >= s.levels {
-            return fail(format!("the top tree is {} levels deep, the kernel walks {}", rel_depth(top, 0) + 1, s.levels));
+        if plan.tops.last().is_none_or(|&t| top.get(t as usize).is_none_or(|g| g.de & 0xFFFF != 0)) {
+            return fail("the last upper walk is not the tree's root".into());
+        }
+        for &t in &plan.tops {
+            let t = t as usize;
+            if t >= top.len() || top[t].vslot >= plan.slots || t + top[t].size as usize > top.len() {
+                return fail(format!("the upper walk at {t} of {} nodes", top.len()));
+            }
+            if rel_depth(top, t) >= s.levels {
+                return fail(format!("the upper walk at {t} is {} levels deep, the kernel walks {}", rel_depth(top, t) + 1, s.levels));
+            }
+            // The kernel opens the root whatever its leaf bit says, but the loop above skipped a leaf's children.
+            if top[t].kp & UNIT_ROOT != 0 {
+                return fail(format!("the upper walk at {t} starts at a leaf"));
+            }
+            // A walk below the root reads the reaches along its path, as a unit does (checked below): the path's length is
+            // this record's depth, its nodes the whole tree's from the node named here.
+            if top[t].de & 0xFFFF != 0 && nodes.get(top[t].parent as usize).is_none_or(|g| g.de & 0xFFFF != top[t].de & 0xFFFF) {
+                return fail(format!("the upper walk at {t}, depth {}: node {} of {}", top[t].de & 0xFFFF, top[t].parent, nodes.len()));
+            }
         }
     }
-    let nodes = &plan.nodes;
     if plan.units.is_empty() {
         return fail("no units".into());
     }
-    for &u in &plan.units {
+    let below_root = plan.tops.iter().map(|&t| &plan.topt[t as usize]).filter(|g| g.de & 0xFFFF != 0).map(|g| g.parent);
+    let starts = plan.units.iter().map(|&u| (u, true)).chain(below_root.map(|v| (v, false)));
+    for (u, unit) in starts {
         let u = u as usize;
         let Some(g) = nodes.get(u) else { return fail(format!("unit {u} of {} nodes", nodes.len())) };
         let du = (g.de & 0xFFFF) as usize;
         if g.vslot >= plan.slots || du >= s.dmax || u + g.size as usize > nodes.len() {
             return fail(format!("unit {u}: value slot {} of {}, depth {du} (path of {}), size {}", g.vslot, plan.slots, s.dmax, g.size));
         }
-        if rel_depth(nodes, u) >= s.levels {
+        if unit && rel_depth(nodes, u) >= s.levels {
             return fail(format!("unit {u} is {} levels deep, the kernel walks {}", rel_depth(nodes, u) + 1, s.levels));
         }
         let mut path = vec![0usize; du + 1];

@@ -949,19 +949,15 @@ struct Figures {
     ev: [f64; 2],
     exploitability_pct: f64,
     iterations: u64,
-    /// `run.cfr_variant`: the averaging weight, where the solve names it.
-    cfr_variant: Value,
     seconds: f64,
     nodes: f64,
     /// [`decisions_json`] of the solve.
     decisions: Value,
 }
 
-/// A solve, its figures and what bunching it used (`run.bunching`).
 struct Solved {
     spot: Spot,
     fig: Figures,
-    bunching: Value,
 }
 
 /// Ends the operation once it is cancelled: a solve cut short has no sizes to compare, so there is no result to return.
@@ -1156,12 +1152,11 @@ fn solve(
         ev: r.ev,
         exploitability_pct: r.exploitability / spot.scale * 100.0,
         iterations: spot.iterations,
-        cfr_variant: info["run"]["cfr_variant"].clone(),
         seconds,
         nodes: info["tree"]["nodes"].as_f64().unwrap_or(0.0),
         decisions,
     };
-    Ok(Solved { spot, fig, bunching: info["run"]["bunching"].clone() })
+    Ok(Solved { spot, fig })
 }
 
 /// The kept sizes and their neighbours in `menu`. A kept size that is not in it (the all-in a size over the stack plays)
@@ -1184,11 +1179,9 @@ fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
 pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let started = Instant::now();
-    let mut spot = a.spot.clone();
-    crate::inputs::resolve_spot(&mut spot)?;
-    let mut base = with_presets(&spot)?;
+    let mut base = with_presets(&a.spot)?;
     let m = base.as_object_mut().ok_or("spot: an object")?;
-    for k in ["equity", "table"] {
+    for k in ["equity", "table", "bunching"] {
         if m.get(k).is_some_and(|v| !v.is_null()) {
             return Err(format!(
                 "postflop_auto_sizing measures chip EV: spot.{k} is not supported yet"
@@ -1484,7 +1477,6 @@ pub fn run(args: &Value) -> Result<Output, String> {
         "rich": solved_json(first_rich, pot, bb),
         "stages": stage_json,
         "handle": handle,
-        "bunching": simple.bunching,
         "seconds": r3(total_s),
         "settings": {"preset": preset_name, "pot_type": pot_type,
                      "menus": streets.iter().map(|&s| json!({"street": STREET_NAMES[s],
@@ -1559,11 +1551,7 @@ fn ev_lost_json(lost: [f64; 2], pot: f64, bb: f64) -> Value {
 }
 
 fn solved_json(s: &Figures, pot: f64, bb: f64) -> Value {
-    let mut out = json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions});
-    if !s.cfr_variant.is_null() {
-        out["cfr_variant"] = s.cfr_variant.clone();
-    }
-    out
+    json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions})
 }
 
 fn round_json(

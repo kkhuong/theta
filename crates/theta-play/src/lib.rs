@@ -56,7 +56,7 @@ fn load(id: &str) -> Result<Session, String> {
         return Err("invalid session id".into());
     }
     let f = sessions_dir()?.join(format!("{id}.json"));
-    let b = std::fs::read(&f).map_err(|_| theta_runtime::fault::said::match_gone().text(format!("no session \"{id}\"")))?;
+    let b = std::fs::read(&f).map_err(|_| format!("no session \"{id}\""))?;
     serde_json::from_slice(&b).map_err(|e| format!("session \"{id}\" cannot be read: {e}"))
 }
 
@@ -64,8 +64,10 @@ fn save(s: &Session) -> Result<(), String> {
     let d = sessions_dir()?;
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let f = d.join(format!("{}.json", s.id));
-    theta_runtime::files::write_whole(&f, serde_json::to_vec(s).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+    let tmp = f.with_extension("tmp");
+    std::fs::write(&tmp, serde_json::to_vec(s).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &f).map_err(|e| e.to_string())
 }
 
 type Locks = Registry<String, Arc<Mutex<()>>>;

@@ -1335,8 +1335,9 @@ pub fn compute(
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         let text = serde_json::to_string(&cached).map_err(|e| e.to_string())?;
-        // Written whole, so that a stopped run leaves no half file.
-        theta_runtime::files::write_whole(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        // Written beside it and moved into place, so that a stopped run leaves no half file.
+        let part = path.with_extension(format!("{}.part", std::process::id()));
+        std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path)).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     // Mean tables per kind (role, stack-to-pot class) for the ends not solved.
     let mut kinds: std::collections::BTreeMap<(bool, usize), (Vec<f64>, f64)> = Default::default();

@@ -1,6 +1,0 @@
-  it 100: 3.150% pot, 354s
-  it 200: 0.861% pot, 727s
-  it 300: 0.456% pot, 1157s
-  it 400: 0.243% pot, 1564s
-  it 500: 0.203% pot, 1961s
-srp40_QhJh9c RICH: 580 it, 0.145% pot, 2200s, 0.00 GB, EV bb Array [Number(1.6225412682410458), Number(3.2774586157338517)]

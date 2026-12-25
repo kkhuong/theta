@@ -63,7 +63,7 @@ impl Weights {
                                     return 0.0;
                                 }
                                 if per_combo[c as usize].is_nan() {
-                                    per_combo[c as usize] = crate::bunching::ratio(rho(b | m), rb) as f32;
+                                    per_combo[c as usize] = (rho(b | m) / rb) as f32;
                                 }
                                 per_combo[c as usize]
                             })

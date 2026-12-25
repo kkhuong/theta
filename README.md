@@ -62,7 +62,7 @@ elsewhere. State of 2026-12-24:
 
 | Area | Only on the CPU | GPU version |
 |---|---|---|
-| **2 players to the flop** | Bunching with the `separable` method (the default, `marginal`, and `exact` run on the GPU) | CPU on purpose (`marginal` is close and 4 times faster) |
+| **2 players to the flop** | Bunching with the default (`separable`) or `marginal` method; `exact` runs on the GPU | open |
 | | Exact bunching together with 16-bit storage | open |
 | | Dead-card rivers (optional, off by default) | built, in review |
 | | CFR variants other than DCFR (DCFR+ runs on the GPU with `low_memory` or compact storage), the faster averaging being tested, pruning, compact storage that keeps averages (`compact_avg`) | open |
@@ -70,7 +70,7 @@ elsewhere. State of 2026-12-24:
 | | Spots where a hand blocks nearly all of the opponent's range (under 0.1 % left) | CPU on purpose (accuracy) |
 | | Pio's own algorithms, and every solve in `theta-upi` | CPU on purpose |
 | **3 players to the flop** | Nodelocks and timed unlocks | built, passed on NVIDIA (CUDA); Metal check left |
-| | ICM and bounty payoffs | open |
+| | ICM and bounty payoffs; bunching | open |
 | | Predictive CFR variants and MCCFR | open |
 | **4 players to the flop** | Everything | open |
 | **Preflop** | Monte Carlo engine | built, review findings being fixed |
@@ -80,7 +80,7 @@ elsewhere. State of 2026-12-24:
 | | HRC mode | CPU on purpose |
 | **Preflop with solved flops** | Raked flops, 3-way flops and the leaf nets themselves | open |
 | **Play** | All of Theta's own solving during a hand | open |
-| **CPU and GPU on one solve** (`device: both`) | Everything off a Mac; on a Mac all 3-player and preflop solves, and 2-player solves with nodelocks, `separable` or `exact` bunching, 16-bit storage or `compact_avg` | open |
+| **CPU and GPU on one solve** (`device: both`) | Everything off a Mac; on a Mac all 3-player and preflop solves, and 2-player solves with nodelocks, bunching, 16-bit storage or `compact_avg` | open |
 | **Flop reports** | Reports against a player model, or in 16-bit or compact storage, are not shared between CPU and GPU (`both`). With `gpu`, player-model reports do run on the GPU, except a read trusted less than 100 % | open |
 
 Reading a finished solve (EV, EQ, EQR, WHY, blockers) is CPU work and quick; 2-player exploitability checks during a GPU solve
@@ -144,7 +144,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>A heavier average for late iterations</b> · 2026-12-24 · Shipped (default on turns, and on flops with an SPR of 1 or more)</summary>
+<summary><b>A heavier average for late iterations</b> · 2026-12-24 · Shipped (default on turns)</summary>
 
 **Question:** DCFR weights iteration t by t^2 when it averages the strategy. Do larger exponents reach the same accuracy sooner?
 
@@ -154,17 +154,16 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] Time follows iterations: an iteration costs the same under every exponent.
 - [Theta] We fixed a rule first: total time lower, and at most about 5 % of spots over 10 % slower at 0.3 % and 0.1 % of the pot.
 - [Theta] **Turns pass** (551 random spots with rake, ICM, bounties, nodelocks and bunching among them): 9 % less time, 1.6 % of spots over 10 % slower.
-- [Theta] **Flops narrowly miss** (213 spots): 8-9 % less time, but 6.1 % of spots over 10 % slower at 0.3 %. All of those have an SPR of 0.5.
-- [Theta] **Flops with an SPR of 1 or more pass**, on a fresh set drawn for that question (156 spots, large trees included): 9 % less time, none over 10 % slower at 0.3 % and two at 0.1 %. At an SPR of 0.5, 4 of 36 were too slow again.
+- [Theta] **Flops narrowly miss** (213 spots): 8-9 % less time, but 6.1 % of spots over 10 % slower at 0.3 %. All of those have half a pot behind.
 - [Theta] **Rivers** can go the other way: of 2,000 with polarised ranges, 102 needed more iterations (to 0.1 %), up to 1.8 times as many.
 - [Theta] A solve checks its accuracy only every 10 to 50 iterations, so about half of the turns stop at the same check as before; the rest are faster.
 - [Theta] At the same number of iterations t^4 is usually the more accurate too: on 126 of 128 turns after 200 iterations, 75 of 86 after 600. Its cost: the average can get worse again for a while late in a solve, and with t^4 that happened on more turns (13 of 96, against 6 with t^2) and went further.
 
-**Verdict:** 2-way solves average with t^4 on turns and on flops with an SPR of 1 or more; t^2 on flops with an SPR under 1 and on rivers. 3-way solves keep t^2. `cfr_variant` (`dcfr`, `dcfr-g3`, `dcfr-g4`) sets it, on the CPU and the GPU.
+**Verdict:** Default on turns: a 2-way solve that starts on the turn averages with t^4. Flops, rivers and 3-way solves keep t^2. `cfr_variant` (`dcfr`, `dcfr-g3`, `dcfr-g4`) sets it, on the CPU and the GPU.
 
-**Our take (opinion):** A small, free gain where it was tested widely. The flop times are CPU times.
+**Our take (opinion):** A small, free gain where it was tested widely. Flops need a fresh set with the larger trees that this one left out.
 
-**Sources:** [paper](results/averaging_weight_2026-12-23/paper/heavier_average.pdf), [first results](results/averaging_weight_2026-12-23/README.md), [wider test](results/averaging_weight_fast_2026-12-24/README.md), [fresh flops](results/averaging_flop_check_2026-12-24/README.md); papers [1809.04040](https://arxiv.org/abs/1809.04040), [2404.09097](https://arxiv.org/abs/2404.09097), [2404.13891](https://arxiv.org/abs/2404.13891).
+**Sources:** [paper](results/averaging_weight_2026-12-23/paper/heavier_average.pdf), [first results](results/averaging_weight_2026-12-23/README.md), [wider test](results/averaging_weight_fast_2026-12-24/README.md); papers [1809.04040](https://arxiv.org/abs/1809.04040), [2404.09097](https://arxiv.org/abs/2404.09097), [2404.13891](https://arxiv.org/abs/2404.13891).
 
 </details>
 
@@ -383,11 +382,11 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] CubeCL gave the same bits as Metal, but was 1.21–1.45x slower on the bigger rivers and the turn.
 - [Theta] An RTX 4090 running wgpu was only 1.13x 20 server CPU threads on a turn, and slower on a small river.
 
-**Verdict:** Both: Metal stays on the Mac, CubeCL runs everywhere else, and the hand-written wgpu shader was retired on 2026-12-22, once CubeCL did everything it did.
+**Verdict:** Both: Metal stays on the Mac, CubeCL runs everywhere else, and the hand-written wgpu shader was retired on 2026-12-22, once CubeCL did everything it did. Since 2026-12-24 a Mac has native Metal and CubeCL's own Metal runtime only: CubeCL's wgpu route missed three accuracy bars there.
 
 **Our take (opinion):** Two kernels cost upkeep, but Mac users would feel the slowdown.
 
-**Sources:** [wgpu against Metal](results/gpu_wgpu_vs_metal_2026-12-20/README.md), [CubeCL](results/gpu_cubecl_2026-12-20/README.md), [platforms](docs/PLATFORMS.md).
+**Sources:** [wgpu against Metal](results/gpu_wgpu_vs_metal_2026-12-20/README.md), [CubeCL](results/gpu_cubecl_2026-12-20/README.md), [no WGSL on a Mac](results/mac_no_wgsl_2026-12-24/README.md), [platforms](docs/PLATFORMS.md).
 
 </details>
 
@@ -504,7 +503,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>Bunching</b> · 2026-12-24 · Shipped (on by default)</summary>
+<summary><b>Bunching</b> · 2026-12-24 · Shipped (opt-in)</summary>
 
 **Question:** Folded players tend to hold weak cards, so the live hands are a bit stronger. Does that change postflop play?
 
@@ -512,9 +511,9 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] A little: EVs move by less than 0.1bb, under 1.5 % of the pot.
 - [Theta] Ace-high boards move most. On A♥8♦4♣ at 20bb the BTN c-bets 94 % of the time instead of 87 %.
 - [Theta] Playing the no-bunching strategy still gives a perfect opponent something: 0.4-4.4 % of the pot per player on 35 flops (average 1.4 %; six folded players, chip EV, no ante after the flop).
-- [Theta] The cheap `marginal` method cuts that to 0.02 % on average and 0.07 % at worst, measured against the finer `separable` method, for about 1.1 times the time per iteration (`separable`: 4.8 times). Since the faster CPU walk of 2026-12-23, which solves with bunching do not have yet, it is 1.35 times on flops, 1.8 on turns and 2.2 on rivers on x86 CPUs.
+- [Theta] The cheap `marginal` method cuts that to 0.02 % on average and 0.07 % at worst, measured against the default `separable` method, for about 1.1 times the time per iteration (`separable`: 4.8 times).
 
-**Verdict:** On by default (`marginal`) for 2-player postflop solves that know who folded: flops opened from a preflop line, My Hands, ranges read from one saved preflop line, spots whose positions are given (the app's form, `seats` in the API). Two typed ranges alone solve without it, and the answer says so. `none`, `separable` and `exact` stay as options.
+**Verdict:** Adopted as an option on heads-up and 3-way postflop solves; off by default.
 
 **Our take (opinion):** The adjustments are too small to memorise, apart from c-betting ace-high boards slightly more after folds around; in a solver, the cheap method makes it nearly free to include.
 

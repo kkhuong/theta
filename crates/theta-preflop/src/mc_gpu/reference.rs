@@ -185,8 +185,7 @@ impl Backend for Reference {
     }
 
     fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
-        plan.check()?;
-        snap.check(plan)?;
+        bounds::Proven::of(plan)?.admit(plan, snap, launch)?;
         Ok(run(plan, snap, launch))
     }
 }

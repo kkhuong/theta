@@ -31,53 +31,6 @@ arguments and returns `{"result": .., "text": ..}`, or `{"error": ".."}` with st
     curl -s http://127.0.0.1:8787/api/nash -d '{"stacks":[1500,1200,490],"big_blind":100,
       "small_blind":50,"equity":{"model":"icm","payouts":[50,30,20]}}'
 
-### What an error says
-
-`error` is the operation's own text, the same as the command line and MCP print. Where theta knows what it means to a person, the answer
-has more beside it (2026-12-24; theta-runtime `fault`): `code`, a stable name to act on; `plain`, one sentence on what is
-wrong; `fix`, one on what to do; `field`, the argument at fault (`"oop_range"`, `"bets.river.bet"`,
-`"players.1.range"`; left out where there is none). A failed job, a failed live session or its `last` steps, and a failed
-report in `report_queue`'s `done` have them too. Read `code`, not the texts: those change.
-
-    {"error": "the OOP range is empty", "code": "range_empty", "plain": "OOP's range is empty.",
-     "fix": "Add hands to it, or paste a range.", "field": "oop_range"}
-
-| `code` | Meaning |
-|---|---|
-| `range_empty` | A range with no hands in it. |
-| `range_text` | A range text that cannot be read. |
-| `range_off_board` | Every hand of a range uses a card of the board. |
-| `no_deal` | The players cannot all hold a hand of their range at once. |
-| `board` | The board: too few or too many cards, a card twice, a card that is none. |
-| `stacks` | The pot or a stack is not above 0, or the stacks do not fit together. |
-| `blinds` | The blinds or antes. |
-| `bet_size` | A bet size that cannot be read or used. |
-| `rake` | The rake. |
-| `payouts` | The prizes of a tournament model. |
-| `seating` | A tournament model (FGS) that needs to know who sits where. |
-| `fgs_depth` | The number of future hands of FGS. |
-| `bunching` | The folded players' ranges (bunching). |
-| `memory` | The solve needs more memory than there is, or than was allowed. |
-| `gpu` | A GPU was asked for and cannot be used. |
-| `storage_lock` | The solve's storage cannot take a nodelock or a player model. |
-| `nodelock` | A nodelock that cannot be made as asked. |
-| `model` | A player model that does not exist or cannot be used or changed. |
-| `gone` | A solved spot, a hand or a match the server no longer has. |
-| `file_missing` | A file that is not there. |
-| `file_unreadable` | A file theta cannot read: damaged, or not one of its kinds. |
-| `file_kind` | A file another page or operation opens. |
-| `file_version` | A file another version of theta wrote. |
-| `file_outside` | A file outside the folder the server may use. |
-| `stopped` | Stopped before there was anything to show. Not a failure. |
-| `bad_request` | Arguments the operation does not take: a program's mistake, not the user's. |
-| `broke_down` | The solve gave values that are not numbers. |
-| `internal` | A bug in theta. |
-
-An error without a `code` has its text only. In the code, whoever makes an error says it:
-`Err(said::range_empty("OOP", "oop_range").text("the OOP range is empty"))`; every sentence is in
-`crates/theta-runtime/src/fault/said.rs`. The app shows `plain` and `fix`, marks the form's field and keeps the text behind "Details"
-(`js/problem.js`, `showProblem` and `toast` in `js/ui.js`; no screen reads an error's text to find out what happened).
-
 A long calculation can run as a job, to be watched and stopped (`theta_api::control`):
 `POST /api/jobs/<operation>` with the arguments answers `{"job": n}` at once; `GET /api/jobs/<n>`
 returns `{"state": "running" | "done" | "failed", "progress": {..}}` and, when it is over,
@@ -206,7 +159,7 @@ and `"results"` while the result of a call that calculated nothing is made (a ha
 built or loaded: the EVs of every decision of a large tree take longer than reading it). A
 cancel in one of these phases ends the job as `"failed"` with the error `stopped before there
 was a result` (`theta_preflop::interrupt::STOPPED`; from the reading of a file with the file's name
-before it): there is nothing to return. Its `code` is `stopped`, and the GUI shows it as a note, not as an error. (The
+before it): there is nothing to return. The GUI takes that error for the stop it is. (The
 sampling of a whole tree reports the phase `"tree"` too, without `building`.)
 
 Files, for the GUI's dialogs (`crates/theta-server/src/files.rs`). The server runs on the machine

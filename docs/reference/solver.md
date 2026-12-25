@@ -90,6 +90,28 @@ small blind was dead does not enter. With a moving button and only the two blind
 again; the default swaps them (hrc-differences.md). Postflop spots give the order as `table.table_stacks` + `table.seats`.
 Tests: `crates/theta-preflop/tests/fgs_seating.rs` (each kind of bust-out against the seats written out by hand).
 
+**FGS on the GPU** (`theta_preflop::fgs::gpu`, class `preflop.fgs`, 2026-12-24; results/fgs_gpu_2026-12-24). The breadth-first
+batches are what a GPU needs. The CPU works out each hand's end equities as above; the device runs the 200 (depth 1) or 50 rounds of
+threshold searches for all hands of a batch with the same number of players. Within a round every search (a push per seat, a call
+per pair of seats, an overcall per triple: 128 with 9 players) reads the round's thresholds and changes none of them, so all are
+independent. A round is three launches: `choose` lists, per search, the hands for which a threshold it reads or its window
+changed since the last round (another search would give the same answer again), `search` does those (neighbouring threads run the
+same search of different hands, so they take the same path), `settle` averages the answers into the thresholds in f32. The
+candidates, their order, the moving window and the order of every sum are the CPU's. Three number formats, one source
+(`cubecl_backend.rs`): f64 with no operation contracted (the CPU's bits on CUDA); double-float with a fused multiply-add (CUDA
+without f64, and `fgs.metal`); and double-float for WGSL devices, whose compilers may turn `(a + b) - a` into `b`: there each
+intermediate goes through an exclusive-or with a zero the compiler cannot know, and products use Dekker's splitting instead of
+`fma`. The f32 averages are guarded the same way in every format, because a last-bit change of an average at a half moves a
+threshold. No standard promises that this works on a driver nobody has tried, so a device has to give the CPU's values on 33 hands of 4
+players before its first solve (`self_check`, within 1e-11 of the prizes); the same source from a compiler that reorders sums is off by
+3e-4 there and refused. Averages fused into one operation do not show on so few hands, so the check has a round of its own for them: weights
+that put an average on a half, where fusing either product gives another threshold. An error while the check runs (a card out of memory) is
+no refusal: the next solve tries again. Two batches are on the device at a time, so one is uploaded while the other is solved; a batch
+holds up to 256 MB of end equities (about 3,000 hands of 9 players), less where the device's largest buffer is smaller, and the host up
+to three of them. No device checks an index, so each batch first needs a proof on the host that none leaves its buffer (`bounds`: the index table, the
+first thresholds, the rounds' weights, the sizes, the buffers as made), and `settle` clamps its average to the last threshold, 168, whatever a
+device's arithmetic does; a batch that fails goes to the CPU.
+
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
 
@@ -846,15 +868,9 @@ in depth-first order with its path: regrets and strategy sums (or the 16-bit pac
 compressed game, or `strategy16`), the whole-node lock flag and any strategy lock. An isomorphic
 tree is stored as built (only the representative cards); loading builds the game from the
 settings with the same isomorphism, checks every decision's shape and installs the numbers, so
-`postflop_load` gives back exactly the solved spot. A 2-way turn
-or flop saved with t^2 averages, before t^4 became the default there (2026-12-24), goes on with t^2 when it is solved on, and
-`run.cfr_variant` says so (`dcfr`). Pio's `.cfr` stays available for Pio; its settings file names the weight since 2026-12-25, one
-without it is solved again with the default.
+`postflop_load` gives back exactly the solved spot. Pio's `.cfr` stays available for Pio.
 The format did not change with the arena layout below (the version stays 1): a decision's record is
 its row, written from and installed into the tree's arenas, so files from before load as they were.
-Since 2026-12-23 an exact save of a predictive variant (`pcfr+` and its family) also holds what the variant keeps between
-iterations (the predictions, and the adaptive step's sums), at the end of each decision's record: solving on after a load gives the
-bits of a solve that was never saved. An older program ignores them; an older file loads and solves on as before.
 
 ## Postflop storage layout and the Pio boundary
 
@@ -1449,9 +1465,7 @@ misread comes back with every operation that reads a range as `range_warnings`
 weight above 1 that is cut to 1, a hand given twice, a group whose closing weight differs, a
 percentage HRC reads as nothing (`"100%"`; outside HRC mode a text that is just a percentage is
 that share of hands, see "HRC bugs fixed"), characters dropped by the clean-up, text after
-`"100.0%"`. A solve does not go on without a hand it was given (2026-12-24): a range, a folded player's range, a locked range or
-strategy with a part that cannot be read (a token that is no hand, a weight that is none, a dropped character) is refused, naming
-the part; HRC mode solves with the rest, as HRC. The key is there only when there is something to say (`warnings` is taken by other
+`"100.0%"`. The key is there only when there is something to say (`warnings` is taken by other
 remarks of some operations). The live sessions put them in `last` (steps and runs); the GUI
 shows them under each range input (range editor, saved ranges, Range Equity, the postflop
 wizard's ranges, the tracker filter) and as a toast after a lock or a paste.

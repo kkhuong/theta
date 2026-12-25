@@ -1,0 +1,110 @@
+diff -ruN -x Cargo.lock -x target -x .cargo-ok -x .cargo_vcs_info.json a/src/backend/base.rs b/src/backend/base.rs
+--- a/src/backend/base.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/backend/base.rs	2026-12-25 02:39:02.918300002 +0000
+@@ -188,6 +188,7 @@
+                 .map_err(|err| refused("MSL module", entrypoint_name, err)),
+             ModuleSource::Wgsl(source) => {
+                 let _ = cube_dim;
++                crate::capture::source(entrypoint_name, source);
+                 let checks = wgpu::ShaderRuntimeChecks {
+                     // Cube does not need wgpu bounds checks - OOB behaviour is instead
+                     // checked by cube (if enabled).
+@@ -333,6 +334,7 @@
+         };
+         self.validated(create)
+             .map_err(|err| refused("pipeline", entrypoint_name, err))
++            .inspect(|p| crate::capture::pipeline(Arc::as_ptr(p) as usize, entrypoint_name))
+     }
+ 
+     /// Creates a device object under validation and internal error scopes, and returns what the
+diff -ruN -x Cargo.lock -x target -x .cargo-ok -x .cargo_vcs_info.json a/src/capture.rs b/src/capture.rs
+--- a/src/capture.rs	1970-01-01 00:00:00.000000000 +0000
++++ b/src/capture.rs	2026-12-25 05:31:00.607754808 +0000
+@@ -0,0 +1,33 @@
++//! Theta's experiment: the buffers of some launches, before and after, and every WGSL source, into CAPTURE.
++use crate::WgpuResource;
++use std::{collections::HashMap, sync::Mutex};
++static NAMES: Mutex<Option<HashMap<usize, (String, u32)>>> = Mutex::new(None);
++static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++fn dir() -> Option<String> { std::env::var("CAPTURE").ok() }
++pub fn source(name: &str, src: &str) { if let Some(d) = dir() { std::fs::write(format!("{d}/{name}.wgsl"), src).unwrap(); } }
++pub fn pipeline(p: usize, name: &str) { NAMES.lock().unwrap().get_or_insert_default().insert(p, (name.to_string(), 0)); }
++pub fn wanted(p: usize, r: &[WgpuResource], n: [u32; 3]) -> Option<String> {
++    let d = dir()?;
++    let mut g = NAMES.lock().unwrap();
++    let e = g.as_mut()?.get_mut(&p)?;
++    e.1 += 1;
++    let k = e.1;
++    if !(k <= 2 || k == 5 || k == 8 || k == 21 || k == 60) || r.iter().map(|x| x.size).sum::<u64>() > std::env::var("CAPTURE_MB").map_or(48, |v| v.parse().unwrap()) << 20 { eprintln!("CAPTURE: {} skipped, too big (CAPTURE_MB)", e.0); return None; }
++    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++    let c = format!("{d}/{id:04}.{}", e.0);
++    std::fs::create_dir(&c).unwrap();
++    std::fs::write(format!("{c}/dim"), format!("{} {} {}", n[0], n[1], n[2])).unwrap();
++    Some(c)
++}
++pub fn save(dev: &wgpu::Device, q: &wgpu::Queue, c: &str, r: &[WgpuResource], tag: &str) {
++    for (i, x) in r.iter().enumerate() {
++        let size = x.size.div_ceil(4) * 4;
++        let to = dev.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
++        let mut e = dev.create_command_encoder(&Default::default());
++        e.copy_buffer_to_buffer(&x.buffer, x.offset, &to, 0, size);
++        q.submit([e.finish()]);
++        to.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
++        dev.poll(wgpu::PollType::wait_indefinitely()).unwrap();
++        std::fs::write(format!("{c}/{i}.{tag}"), &to.slice(..).get_mapped_range().unwrap()[..]).unwrap();
++    }
++}
+diff -ruN -x Cargo.lock -x target -x .cargo-ok -x .cargo_vcs_info.json a/src/compute/mem_manager.rs b/src/compute/mem_manager.rs
+--- a/src/compute/mem_manager.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/compute/mem_manager.rs	2026-12-25 02:55:27.561125704 +0000
+@@ -92,7 +92,7 @@
+             WgpuStorage::new(
+                 properties.alignment as usize,
+                 device.clone(),
+-                BufferUsages::UNIFORM | BufferUsages::STORAGE | BufferUsages::COPY_DST,
++                BufferUsages::UNIFORM | BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+                 use_vulkan_compiler,
+             ),
+             properties,
+diff -ruN -x Cargo.lock -x target -x .cargo-ok -x .cargo_vcs_info.json a/src/compute/stream.rs b/src/compute/stream.rs
+--- a/src/compute/stream.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/compute/stream.rs	2026-12-25 02:39:02.918732520 +0000
+@@ -1114,6 +1114,16 @@
+             })
+             .collect::<Vec<_>>();
+ 
++        let cap = match dispatch {
++            CubeCount::Static(x, y, z) => crate::capture::wanted(Arc::as_ptr(&pipeline) as usize, resources, [*x, *y, *z]),
++            _ => None,
++        };
++        if let Some(c) = &cap {
++            self.tasks_count = self.tasks_count.max(1);
++            self.submit();
++            crate::capture::save(&self.device, &self.queue, c, resources, "a");
++        }
++
+         let pass = Self::current_pass(
+             &mut self.compute_pass,
+             &mut self.timings,
+@@ -1164,6 +1174,10 @@
+             }
+         }
+ 
++        if let Some(c) = &cap {
++            self.submit();
++            crate::capture::save(&self.device, &self.queue, c, resources, "b");
++        }
+         self.flush_if_needed();
+     }
+ }
+diff -ruN -x Cargo.lock -x target -x .cargo-ok -x .cargo_vcs_info.json a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/lib.rs	2026-12-25 02:39:02.918470252 +0000
+@@ -4,6 +4,7 @@
+ extern crate alloc;
+ 
+ mod backend;
++pub mod capture;
+ mod compiler;
+ mod compute;
+ mod device;

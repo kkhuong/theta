@@ -1,0 +1,10 @@
+[package]
+name = "conv"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+naga = { version = "=30.0.2", features = ["wgsl-in", "hlsl-out"] }
+[profile.dev]
+opt-level = 1
+debug = false
+[workspace]

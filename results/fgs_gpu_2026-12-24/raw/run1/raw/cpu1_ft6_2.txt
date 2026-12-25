@@ -1,0 +1,1 @@
+ft6 2 mode=default threads=1 median 3.384s min 3.384s max 3.384s (n=1) checksum 4.445171693548e4 ends 41

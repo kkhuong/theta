@@ -159,78 +159,7 @@ fn player_value(rg: &RefGame, profile: &Profile, mode: Mode, p: usize) -> f64 {
         let mut board = rg.board.clone();
         total += rg.weights[p][h] * hand_value(rg, profile, mode, p, 0, &mut board, h, &reach_o);
     }
-    rg.zero[p] + total / z
-}
-
-/// At decision `target`: per hand of `p`, the summed value under `profile` (his best response from there with
-/// `best`), and the opponent weight it is summed over (compatible hands' reach, times the bunching weight of the board
-/// there); and `p`'s own reach. Reaches: starting weights times the strategies along the way, dealt cards removed.
-pub fn node_values(
-    rg: &RefGame,
-    profile: &Profile,
-    p: usize,
-    target: usize,
-    best: bool,
-) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
-    let mut reach = [rg.weights[0].clone(), rg.weights[1].clone()];
-    let mut board = rg.board.clone();
-    let mut at = 0;
-    let goal = &rg.paths[target];
-    while at != target {
-        let inside = |c: usize| {
-            goal == &rg.paths[c] || goal.starts_with(&format!("{}:", rg.paths[c]))
-        };
-        match &rg.nodes[at] {
-            RNode::Act { player, kids, .. } => {
-                let a = kids.iter().position(|&c| inside(c)).expect("on the path");
-                let n = rg.hands[*player].len();
-                for h in 0..n {
-                    reach[*player][h] *= profile.0[at][a * n + h];
-                }
-                at = kids[a];
-            }
-            RNode::Chance { cards } => {
-                let &(c, k) = cards.iter().find(|x| inside(x.1)).expect("on the path");
-                for q in 0..2 {
-                    for h in 0..reach[q].len() {
-                        if rg.card_in(q, h, c) {
-                            reach[q][h] = 0.0;
-                        }
-                    }
-                }
-                board.push(c);
-                at = k;
-            }
-            _ => unreachable!("a terminal on the path"),
-        }
-    }
-    let mode = if best { Mode::BestResponse } else { Mode::Play };
-    let nh = rg.hands[p].len();
-    let (mut v, mut w) = (vec![0.0; nh], vec![0.0; nh]);
-    for h in 0..nh {
-        if rg.board.len() < board.len()
-            && board[rg.board.len()..].iter().any(|&c| rg.card_in(p, h, c))
-        {
-            continue;
-        }
-        let pair = |j: usize| if p == 0 { [h, j] } else { [j, h] };
-        let ro: Vec<f64> = (0..rg.hands[1 - p].len())
-            .map(|j| {
-                let hh = pair(j);
-                if rg.compatible(hh[0], hh[1]) {
-                    reach[1 - p][j]
-                } else {
-                    0.0
-                }
-            })
-            .collect();
-        w[h] = (0..ro.len())
-            .filter(|&j| ro[j] > 0.0)
-            .map(|j| ro[j] * rg.weight_of(&board, pair(j)))
-            .sum();
-        v[h] = rg.zero[p] * w[h] + hand_value(rg, profile, mode, p, target, &mut board, h, &ro);
-    }
-    (v, w, reach[p].clone())
+    total / z
 }
 
 /// Expected payoff of each player when both follow `profile`.
@@ -265,47 +194,6 @@ pub enum Variant {
     /// DCFR with alpha 1.5, beta 0 (negative regrets halve), gamma 2: the discounts the engine's default kernel
     /// documents (`fast`), written out again here.
     Dcfr,
-    /// DCFR with gamma 3 and 4.
-    DcfrG3,
-    DcfrG4,
-    /// CFR+ as the 3-way solver keeps it: the same averages with the sums scaled down by `t` (`S (t-1)/t + reach sigma`).
-    PlusScaled,
-    /// Linear CFR: regrets and sums both discounted by a linear weight.
-    Linear,
-    /// DCFR+: positive regrets discounted with alpha 1.5, floored at 0, averaging gamma 4.
-    DcfrPlus,
-}
-
-/// (positive regrets', negative regrets', sums') factor of iteration `t` (1-based) and whether regrets are floored at 0,
-/// from the published definitions of the variants: DCFR(alpha, beta, gamma) multiplies positive regrets by
-/// `(t-1)^alpha / ((t-1)^alpha + 1)`, negative ones by the same with beta, the sums by `((t-1) / t)^gamma`.
-/// `Vanilla` and `PlusLinear` keep every factor at 1 (`PlusLinear` weights its increments by `t` instead).
-pub fn discounts(v: Variant, t: f64) -> (f64, f64, f64, bool) {
-    let prev = t - 1.0;
-    let alpha = |a: f64| {
-        if prev > 0.0 {
-            prev.powf(a) / (prev.powf(a) + 1.0)
-        } else {
-            0.0
-        }
-    };
-    match v {
-        Variant::Vanilla => (1.0, 1.0, 1.0, false),
-        Variant::PlusLinear => (1.0, 1.0, 1.0, true),
-        Variant::PlusScaled => (1.0, 1.0, prev / t, true),
-        Variant::Dcfr | Variant::DcfrG3 | Variant::DcfrG4 => (
-            alpha(1.5),
-            if prev > 0.0 { 0.5 } else { 0.0 },
-            (prev / t).powi(match v {
-                Variant::DcfrG3 => 3,
-                Variant::DcfrG4 => 4,
-                _ => 2,
-            }),
-            false,
-        ),
-        Variant::Linear => (alpha(1.0), alpha(1.0), prev / t, false),
-        Variant::DcfrPlus => (alpha(1.5), 0.0, (prev / t).powi(4), true),
-    }
 }
 
 pub struct Solver<'a> {
@@ -322,8 +210,6 @@ pub struct Solver<'a> {
     /// Entries (decision, action, hand) that the last iteration's pass gave a nonzero regret or strategy-sum increment: the
     /// engine skips a subtree nobody reaches (README), so step comparisons look at these only.
     pub touched: Vec<Vec<bool>>,
-    /// Decisions some hand of either player came to in the last pass (the engine skips the others, README).
-    pub reached: Vec<bool>,
 }
 
 impl<'a> Solver<'a> {
@@ -346,7 +232,6 @@ impl<'a> Solver<'a> {
             delta_r: shape.clone(),
             delta_s: shape.clone(),
             visits: shape.clone(),
-            reached: vec![false; shape.len()],
             touched: shape.iter().map(|v| vec![false; v.len()]).collect(),
         }
     }
@@ -439,10 +324,8 @@ impl<'a> Solver<'a> {
         }
     }
 
-    /// One traverser's pass from the state held (iteration `self.iteration`): his regrets and sums change.
-    pub fn pass(&mut self, trav: usize) {
+    fn pass(&mut self, trav: usize) {
         self.refresh();
-        self.reached.iter_mut().for_each(|x| *x = false);
         for v in self
             .delta_r
             .iter_mut()
@@ -464,7 +347,6 @@ impl<'a> Solver<'a> {
                     &mut self.delta_r,
                     &mut self.delta_s,
                     &mut self.visits,
-                    &mut self.reached,
                     trav,
                     0,
                     &mut board,
@@ -476,7 +358,22 @@ impl<'a> Solver<'a> {
         }
         // Apply the pass's deltas to the traverser's decisions with the variant's discount.
         let t = self.iteration as f64;
-        let (pos, neg, strat, floor) = discounts(self.variant, t);
+        let (pos, neg, strat) = match self.variant {
+            Variant::Dcfr => {
+                let prev = t - 1.0;
+                let p = if prev > 0.0 {
+                    prev.powf(1.5) / (prev.powf(1.5) + 1.0)
+                } else {
+                    0.0
+                };
+                (
+                    p,
+                    if prev > 0.0 { 0.5 } else { 0.0 },
+                    (prev / t) * (prev / t),
+                )
+            }
+            _ => (1.0, 1.0, 1.0),
+        };
         for (i, n) in rg.nodes.iter().enumerate() {
             let RNode::Act { player, lock, .. } = n else {
                 continue;
@@ -493,24 +390,22 @@ impl<'a> Solver<'a> {
                 self.touched[i][x] = self.delta_r[i][x] != 0.0 || self.delta_s[i][x] != 0.0;
                 let r = self.regrets[i][x];
                 let mut r2 = r * if r > 0.0 { pos } else { neg } + self.delta_r[i][x];
-                if floor {
-                    r2 = r2.max(0.0);
+                match self.variant {
+                    Variant::PlusLinear => {
+                        r2 = r2.max(0.0);
+                        self.sums[i][x] += t * self.delta_s[i][x] / self.visits[i][x].max(1.0);
+                    }
+                    Variant::Vanilla => {
+                        self.sums[i][x] += self.delta_s[i][x] / self.visits[i][x].max(1.0)
+                    }
+                    Variant::Dcfr => {
+                        self.sums[i][x] = self.sums[i][x] * strat
+                            + self.delta_s[i][x] / self.visits[i][x].max(1.0)
+                    }
                 }
-                let add = self.delta_s[i][x] / self.visits[i][x].max(1.0);
-                let weight = if self.variant == Variant::PlusLinear {
-                    t
-                } else {
-                    1.0
-                };
-                self.sums[i][x] = self.sums[i][x] * strat + weight * add;
                 self.regrets[i][x] = r2;
             }
         }
-    }
-
-    /// Whether any deal brought this decision's hand here in the last pass.
-    pub fn visited(&self, node: usize, entry: usize) -> bool {
-        self.visits[node][entry] > 0.0
     }
 
     /// Exploitability of the average strategy.
@@ -529,7 +424,6 @@ fn walk(
     dr: &mut [Vec<f64>],
     ds: &mut [Vec<f64>],
     vis: &mut [Vec<f64>],
-    seen: &mut [bool],
     trav: usize,
     ni: usize,
     board: &mut Vec<u8>,
@@ -554,7 +448,6 @@ fn walk(
                         dr,
                         ds,
                         vis,
-                        seen,
                         trav,
                         child,
                         board,
@@ -567,7 +460,6 @@ fn walk(
             v
         }
         RNode::Act { player, kids, .. } => {
-            seen[ni] |= reach[0] > 0.0 || reach[1] > 0.0;
             let q = *player;
             let n = rg.hands[q].len();
             let k = kids.len();
@@ -577,7 +469,7 @@ fn walk(
                 .map(|a| {
                     let mut r2 = reach;
                     r2[q] *= sig(a);
-                    walk(rg, cur, dr, ds, vis, seen, trav, kids[a], board, h, r2, pc)
+                    walk(rg, cur, dr, ds, vis, trav, kids[a], board, h, r2, pc)
                 })
                 .collect();
             if q == trav {

@@ -90,8 +90,7 @@ export function ladderPanel(o) {
     saved.length > 1 ? select(saved.map((x) => [String(x.index), x.name]), String(o.savedIndex ?? saved[saved.length - 1].index), (v) => o.onSaved?.(Number(v)), { label: 'Saved ladders' }) : h('span'),
     record ? h('span', { class: 'row', style: { alignItems: 'center', gap: '4px' } },
       button('CSV', () => o.onExport('csv'), { kind: 'ghost sm', ico: 'download', title: 'Export the ladder as CSV' }),
-      button('JSON', () => o.onExport('json'), { kind: 'ghost sm', ico: 'download', title: 'Export the ladder as JSON' }),
-      o.onRemove ? button('Remove', () => o.onRemove(), { kind: 'ghost sm', title: 'Forget this ladder; its solved steps stay on the disk' }) : null) : null);
+      button('JSON', () => o.onExport('json'), { kind: 'ghost sm', ico: 'download', title: 'Export the ladder as JSON' })) : null);
   parts.push(head, setupRow(o));
   if (!record) return h('div', { class: 'ld' }, parts);
   const cols = ladderColumns(record, names);

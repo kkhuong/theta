@@ -232,38 +232,23 @@ impl Engine {
             precision: if strategy16 { tp::save::Precision::Strategy16 } else { tp::save::Precision::F32 },
             ..Default::default()
         };
-        theta_runtime::files::write_whole_with(
-            std::path::Path::new(path),
-            false,
-            |e| format!("{path}: {e}"),
-            |out| self.game(|g| tp::save::save(g, settings, out, options))?,
-        )
+        let temporary = format!("{path}.tmp");
+        let file = std::fs::File::create(&temporary).map_err(|e| format!("{temporary}: {e}"))?;
+        self.game(|g| tp::save::save(g, settings, std::io::BufWriter::new(file), options))??;
+        std::fs::rename(&temporary, path).map_err(|e| format!("{path}: {e}"))
     }
 
     /// Puts a native save's numbers into the built game (built from the file's settings).
     pub fn load_native(&self, path: &str) -> Result<(), String> {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
     }
 
-    /// Refuses the configured spot when no two hands of its ranges can be dealt on its board, with the `folded` players'
-    /// hands out of the deck (theta-postflop `deals`): by the cards alone, before anything is built.
-    pub fn check_deals(&mut self, folded: &[Vec<u64>]) -> Result<(), String> {
-        let board = self.session.tree_config_mut().board.clone();
-        self.check_deals_on(&board, folded)
-    }
-
-    /// The same on another board.
-    pub fn check_deals_on(&self, board: &[tp::cards::Card], folded: &[Vec<u64>]) -> Result<(), String> {
-        let r = self.session.ranges();
-        tp::deals::check_cards(&["OOP", "IP"], &[&r[0].0, &r[1].0], board, folded)
-    }
-
-    /// The same with the tables the folded players' cards were counted into.
-    pub fn check_deals_weighed(&mut self, bunching: &tp::bunching::Bunching) -> Result<(), String> {
+    /// Refuses the configured spot when no two hands of its ranges can be dealt on its board (theta-postflop `deals`).
+    pub fn check_deals(&mut self, bunching: Option<&tp::bunching::Bunching>) -> Result<(), String> {
         let board = self.session.tree_config_mut().board.clone();
         let r = self.session.ranges();
-        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, Some(bunching))
+        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, bunching)
     }
 
     /// Memory and time of the tree the current settings would build, without building it.
@@ -400,11 +385,6 @@ impl Engine {
         self.game(|g| g.kernel_options().variant)
     }
 
-    /// The exponent of the averaging weight the strategy sums were built with (`Game::averaging`).
-    pub fn averaging(&self) -> Result<u8, String> {
-        self.game(|g| g.averaging())
-    }
-
     /// The fast kernel's CFR variant and pruning (theta-postflop `kernel`) for the built game.
     pub fn set_kernel_options(&self, o: tp::kernel::KernelOptions) -> Result<(), String> {
         self.game(|g| g.set_kernel_options(o))
@@ -413,11 +393,6 @@ impl Engine {
     /// The bunching weights (theta-postflop's `bunching`) on the built game (fast kernel).
     pub fn set_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
         self.game(|g| g.set_bunching(b))?
-    }
-
-    /// The weights a loaded save was solved with (`Game::restore_bunching`: its averages stay).
-    pub fn restore_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
-        self.game(|g| g.restore_bunching(b))?
     }
 
     /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy
@@ -506,12 +481,6 @@ impl Engine {
         self.session.set_dead_rivers(on);
     }
 
-    /// Whether the next isomorphic `build_tree` merges dead-card rivers.
-    #[cfg(test)]
-    pub fn builds_dead_rivers(&self) -> bool {
-        self.session.dead_rivers_on()
-    }
-
     /// `build_tree` leaves out the Pio v4 walks' payload (the fast kernel never reads it).
     pub fn set_defer_v4_payload(&mut self, on: bool) {
         self.session.set_defer_v4_payload(on);
@@ -589,13 +558,7 @@ impl Engine {
     /// `calc_ev <player> <path>`: chip EV per hand and its matchup weight (1326 each).
     pub fn game_ev(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         self.game_at(path, |g| {
-            // With bunching the solver's own walk, the one that knows the weights (Pio's knows none).
-            let (ev, w, reach) = if g.bunching().is_some() {
-                let (ev, w) = g.node_chip_evs(path, player)?;
-                (ev, w, g.walk_path(path)?.reach)
-            } else {
-                g.node_ev_weight_at(path, player)?
-            };
+            let (ev, w, reach) = g.node_ev_weight_at(path, player)?;
             let mut rows = vec![vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]];
             for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
                 let i = tp::cards::combo_index(c1, c2);
@@ -752,19 +715,10 @@ impl Engine {
         })?
     }
 
-    /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each); with bunching, by the solve's weights.
+    /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each).
     pub fn game_equity(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         let mask = self.session.ranges()[player].0.clone();
         self.game_at(path, |g| {
-            if g.bunching().is_some() {
-                let (eq, w) = g.node_equity(path, player)?;
-                let mut rows = vec![vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]];
-                for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
-                    let i = tp::cards::combo_index(c1, c2);
-                    (rows[0][i], rows[1][i]) = (eq[h], w[h]);
-                }
-                return Ok(rows);
-            }
             let (planes, board) = Self::planes(g, path)?;
             let (eq, w) = theta_pio::eq_node_rows(&planes[player], &planes[1 - player], &board, &mask);
             Ok(vec![eq.iter().map(|&x| x as f64).collect(), w.iter().map(|&x| x as f64).collect()])

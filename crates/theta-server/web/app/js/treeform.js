@@ -17,7 +17,7 @@
 //   previewTree(nash)                                  the Preview dialog
 
 import { run, fs, schemaOf } from './api.js';
-import { h, clear, fmt, field, num, select, button, toast, dialog, problemEl } from './ui.js';
+import { h, clear, fmt, field, num, select, button, toast, dialog } from './ui.js';
 import { fileIn } from './files.js';
 import { popupMenu } from './menu.js';
 
@@ -300,7 +300,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
     let t = null;
     ta.addEventListener('input', () => { sc.source = ta.value; changed(); clearTimeout(t); t = setTimeout(drawGrid, 300); });
     const load = async (path) => {
-      try { sc.source = await fs.readText(path); sc.path = path; ta.value = sc.source; fileLine.textContent = path; changed(); drawGrid(); toast('Script read'); } catch (e) { toast(e, 'error'); }
+      try { sc.source = await fs.readText(path); sc.path = path; ta.value = sc.source; fileLine.textContent = path; changed(); drawGrid(); toast('Script read'); } catch (e) { toast(e.message, 'error'); }
     };
     drawGrid();
     return h('div', { class: 'bt-box' },
@@ -397,7 +397,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
         if (!p) return;
         await fs.write(p, text, true);
         toast(`Saved ${p}`);
-      } catch (e) { toast(e, 'error'); }
+      } catch (e) { toast(e.message, 'error'); }
     };
     const resetKind = async (kind) => {
       const s = await nashSchema();
@@ -423,7 +423,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
         if (!p) return;
         await fs.write(p, JSON.stringify(a, null, 2), true);
         toast(`Saved ${p}`);
-      } catch (e) { toast(e, 'error'); }
+      } catch (e) { toast(e.message, 'error'); }
     };
     const resetAll = async () => {
       const ok = await dialog({ title: 'Reset the betting settings', body: h('p', null, 'Put every betting setting back to its default?'), buttons: [['Cancel', null], ['Reset', true, 'primary']] });
@@ -434,7 +434,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
       changed(); draw();
     };
     return h('div', { class: 'bt-tools row' },
-      button('Preview tree', async () => { try { previewTree(await hand()); } catch (e) { toast(e, 'error'); } }, { kind: 'sm', title: 'The tree these settings build, its decisions and memory, without solving' }),
+      button('Preview tree', async () => { try { previewTree(await hand()); } catch (e) { toast(e.message, 'error'); } }, { kind: 'sm', title: 'The tree these settings build, its decisions and memory, without solving' }),
       menuLike('Settings files', [
         ['Load preflop settings…', () => loadKind('preflop')], ['Save preflop settings…', () => saveKind('preflop')], ['Reset preflop', () => resetKind('preflop')],
         ['Load postflop settings…', () => loadKind('postflop')], ['Save postflop settings…', () => saveKind('postflop')], ['Reset postflop', () => resetKind('postflop')],
@@ -454,7 +454,7 @@ export function bettingSection({ bet, mc, players = () => 9, onChange = () => {}
       tools());
   }
 
-  nashSchema().then((s) => ensure(bet).then(() => { schema = s; draw(); })).catch((e) => clear(body, problemEl(e)));
+  nashSchema().then((s) => ensure(bet).then(() => { schema = s; draw(); })).catch((e) => clear(body, h('p', { class: 'err' }, e.message)));
   const el = h('details', { class: 'sec-more bt' }, h('summary', null, 'Betting tree', h('span', { class: 'small faint' }, ` ${bet.tree === 'quick' ? 'quick sizes' : bet.tree}${mc() && bet.tree !== 'script' ? `, postflop ${bet.post === 'quick' ? 'one size' : bet.post}` : ''}`)), body);
   return el;
 }
@@ -518,7 +518,7 @@ export async function previewTree(nash) {
       } catch { /* no server figures */ }
     }
   } catch (e) {
-    clear(out, problemEl(e));
+    clear(out, h('p', { class: 'err' }, e.message));
   }
   return shown;
 }

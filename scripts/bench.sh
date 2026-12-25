@@ -82,10 +82,7 @@ if [ -d "$HOME/Code" ]; then LOCK=${BENCH_LOCK:-$HOME/Code/.bench_lock}; else LO
 # Portable to Linux and to Windows' Git Bash (2026-12-18, cross-platform phase 1): Python is `snake` on the owner's Mac,
 # else python3 / python; the timing is BSD `/usr/bin/time -l` (macOS), GNU `/usr/bin/time -v` (Linux), else bash's
 # `time` (Git Bash: wall and CPU, no memory); the load average from sysctl or /proc/loadavg.
-# The first Python that runs: Windows puts a `python3` on the PATH that only opens the Store.
-# (Not inside ${..:-$(..)}: macOS's bash 3.2 does not parse a loop there.)
-PY=${BENCH_PYTHON:-}
-if [ -z "$PY" ]; then for p in snake python3 python; do if "$p" -c '' 2> /dev/null; then PY=$p; break; fi; done; fi
+PY=${BENCH_PYTHON:-$(command -v snake || command -v python3 || command -v python)}
 snake() { "$PY" "$@"; }
 if /usr/bin/time -l true > /dev/null 2>&1; then TIME_KIND=bsd
 elif /usr/bin/time -v true > /dev/null 2>&1; then TIME_KIND=gnu
@@ -287,7 +284,6 @@ T() {
   case $TIME_KIND in
     bsd) /usr/bin/time -l "$@" > "$o" 2> "$tm" ;;
     gnu) /usr/bin/time -v "$@" > "$o" 2> "$tm" ;;
-    # windows: stats() reads its "2.:00" as 3.000 s (its function sec, from branch theta-bench-bash-time)
     *) local TIMEFORMAT='%R real %U user %S sys' s
        { time "$@" > "$o" 2> "$tm.err"; } 2> "$tm"; s=$?; cat "$tm.err" >> "$tm"; rm -f "$tm.err"; return $s ;;
   esac

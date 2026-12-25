@@ -421,7 +421,6 @@ pub fn own_exe() -> Option<PathBuf> {
 /// program copied elsewhere) runs the old version, which finds itself behind and builds and restarts again, forever.
 pub fn update_rebuilds(exe: &Path, root: &Path, target: Option<&Path>) -> bool {
     let target = target.map_or_else(|| root.join("target"), |t| root.join(t));
-    // windows: only compared with another path resolved the same way
     match (exe.canonicalize(), target.join("release").canonicalize()) {
         (Ok(exe), Ok(release)) => exe.parent() == Some(release.as_path()),
         _ => false,

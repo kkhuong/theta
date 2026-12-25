@@ -1,7 +1,6 @@
 //! The averaging weight of the DCFR family: iteration `t` counts `t^2` in the average strategy (`CfrVariant::Dcfr`, the
-//! default), or `t^3` / `t^4` (`DcfrG3`, `DcfrG4`; `t^4` is what `postflop_solve` picks for a start on the turn, or on a
-//! flop with one pot or more behind: `CfrVariant::automatic`, results/averaging_weight_fast_2026-12-24 and
-//! averaging_flop_check_2026-12-24). All three run
+//! default), or `t^3` / `t^4` (`DcfrG3`, `DcfrG4`; `t^4` is what `postflop_solve` picks for a start on the turn,
+//! `CfrVariant::automatic`, results/averaging_weight_fast_2026-12-24). All three run
 //! in the same loop (`fast::walk`); only the factor on the strategy sums differs.
 //!
 //! A decision's strategy sums are worth something only under the weight they were built with, so the game remembers it
@@ -84,20 +83,6 @@ mod tests {
         Game::with_options(cfg, [&oop, &ip], BuildOptions { compressed, isomorphic: true }).unwrap()
     }
 
-    /// A small flop, pot 100: one bet size on each street and the all-in.
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-    fn flop(board: &str, stack: f64) -> Game {
-        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: stack, cap: 2, ..Default::default() };
-        for p in 0..2 {
-            for st in 0..3 {
-                cfg.sizes[p][st].bet = vec![66.0];
-                cfg.sizes[p][st].allin = true;
-            }
-        }
-        let r = ["99-66,A9s-A7s,KTs,QTs,JTs,98s,KJo", "AA,KK,77,AKs,AQs,KQs,T9s,87s,AKo"].map(|t| Range::parse(t).unwrap());
-        Game::with_options(cfg, [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic: true }).unwrap()
-    }
-
     fn opts(variant: CfrVariant) -> KernelOptions {
         KernelOptions { variant, prune: None, last_iterate: false }
     }
@@ -137,25 +122,6 @@ mod tests {
                 assert!((0.0..1.0).contains(&d.strat));
             }
         }
-    }
-
-    /// The rule of `CfrVariant::automatic`: turns t^4 at any stack, rivers t^2, flops t^4 from one pot behind.
-    #[test]
-    fn automatic_by_street_and_pots_behind() {
-        use CfrVariant::{Dcfr, DcfrG4};
-        for (pot, stack) in [(100.0, 1.0), (100.0, 100.0), (6.1, 37.7)] {
-            assert_eq!((CfrVariant::automatic(4, pot, stack), CfrVariant::automatic(5, pot, stack)), (DcfrG4, Dcfr));
-        }
-        // The same spot in big blinds, chips and hundredths: the unit does not matter. One chip of 1,000 does.
-        for unit in [0.01, 1.0, 100.0, 1e4] {
-            let on = |pot: f64, stack: f64| CfrVariant::automatic(3, pot * unit, stack * unit);
-            assert_eq!([on(1000.0, 999.0), on(1000.0, 1000.0), on(1000.0, 1001.0)], [Dcfr, DcfrG4, DcfrG4], "unit {unit}");
-            assert_eq!([on(5.5, 5.49), on(5.5, 5.5), on(5.5, 0.0)], [Dcfr, DcfrG4, Dcfr], "unit {unit}");
-        }
-        // A sum that rounding leaves a hair short of the pot is the pot.
-        let (pot, behind) = (1.1 + 2.2, 5.5 - 2.2);
-        assert!(behind < pot && CfrVariant::automatic(3, pot, behind) == DcfrG4);
-        assert_eq!([2, 3, 4, 5].map(CfrVariant::of_averaging), [Some(Dcfr), Some(CfrVariant::DcfrG3), Some(DcfrG4), None]);
     }
 
     /// The loop gives the general kernel's bits, in f32 and 16-bit storage, on a river and a turn. A pruning that never
@@ -341,28 +307,11 @@ mod tests {
                 _ => {}
             }
         }
-        let cases = [
-            ("Kh7d2c5s9h", 200.0, CfrVariant::DcfrG3),
-            ("Kh7d2c5s9h", 200.0, CfrVariant::DcfrG4),
-            ("Kh7d2c5s", 200.0, CfrVariant::DcfrG4),
-            // Flops as `automatic` picks them (pot 100): t^4 from one pot behind, t^2 below.
-            ("Kh7d2c", 100.0, CfrVariant::DcfrG4),
-            ("Kh7h2c", 50.0, CfrVariant::Dcfr),
-        ];
-        // CI's WARP runs the kernels on the processor: no flop there, as in the other suites (a flop took it over ten minutes).
-        let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
-        for (board, stack, v) in cases {
-            if board.len() == 6 {
-                assert_eq!(CfrVariant::automatic(3, 100.0, stack), v);
-                if small {
-                    eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (the flop {board})");
-                    continue;
-                }
-            }
+        for (board, v) in [("Kh7d2c5s9h", CfrVariant::DcfrG3), ("Kh7d2c5s9h", CfrVariant::DcfrG4), ("Kh7d2c5s", CfrVariant::DcfrG4)] {
             let mut cpu: Option<(Vec<Vec<f32>>, f64)> = None;
             crate::each_device::each_device(|d| {
                 let solved = |iterations| {
-                    let mut g = if board.len() == 6 { flop(board, stack) } else { game(board, false) };
+                    let mut g = game(board, false);
                     g.set_kernel_options(opts(v));
                     crate::each_device::iterate_on(d, &mut g, iterations).unwrap();
                     g.expand_isomorphic();

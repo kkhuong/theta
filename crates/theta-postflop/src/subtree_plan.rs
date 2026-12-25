@@ -16,6 +16,8 @@ use crate::Game;
 /// kernel without bounds checks of its own.
 #[cfg_attr(not(feature = "gpu-cubecl"), allow(dead_code))]
 pub(crate) mod bounds;
+/// The cut for a GPU with many cores: small units and tiers of upper walks.
+pub mod tiers;
 
 pub const NONE: u16 = 0xFFFF;
 pub const ACTION: u32 = 0;
@@ -30,6 +32,9 @@ pub const R8: u32 = 0x2000;
 /// `GNode::kp` bit: the decision has a lock (`Game::lock_strategy`, a frozen hand, a locked node): `aux` is its entry
 /// in `Plan::lk` ([`lock_entry`]). Never with `R8` (the compact storage refuses locks on its 8-bit rows).
 pub const LOCK: u32 = 0x4000;
+/// kp bit of a chance node of an upper walk (`Plan::topt`) whose children are all leaves with consecutive value slots:
+/// CubeCL's `card_leaves` sums them without a visit each. Only with `PlanOptions::parallel`.
+pub const LEAVES: u32 = 0x8000;
 
 /// Lock flag of a hand in a [`lock_entry`]: it learns (regrets and strategy sums updated).
 pub const LK_LEARNS: f32 = 0.0;
@@ -151,6 +156,8 @@ pub struct Cut {
     pub terminals: usize,
     /// Node records a workgroup caches in its workgroup memory (0: none, read from device memory).
     pub cache: usize,
+    /// The walks of each pass after the units' (`tiers`; `[1]`: the one top walk; none: the tree is one unit).
+    pub walks: Vec<usize>,
 }
 
 /// A node in pre-order with its parent, its edge (index among the parent's children), the card dealt to reach it
@@ -249,9 +256,6 @@ pub fn terminal_coefs(game: &Game, node: &Node) -> [[f32; 4]; 2] {
 pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
     use crate::kernel::{CfrVariant, KernelOptions};
     let o = game.kernel_options();
-    if game.regret_hold().is_some() {
-        return Err("regrets kept whole from an iteration on (set_regret_hold) run on the CPU only".into());
-    }
     // Storage compact_avg: no GPU kernel reads or writes the sums beside the 8-bit rows (the API runs it on the CPU).
     if game.has_compact_sums() {
         return Err("compact storage with strategy sums (compact_avg) runs on the CPU only".into());
@@ -276,7 +280,7 @@ pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
 
 /// Checks that the subtree kernel supports `game` and readies it (isomorphic tree expanded, a parked last-iterate game
 /// unparked, a pending restart of the averages applied). Returns whether it runs the last-iterate mode (DCFR+ without
-/// sums). The reason when it does not: compact or 16-bit storage, exact or separable bunching, the trust-the-read game, a CFR variant other than DCFR (DCFR+ for the last iterate), more than
+/// sums). The reason when it does not: compact or 16-bit storage, bunching, the trust-the-read game, a CFR variant other than DCFR (DCFR+ for the last iterate), more than
 /// 1326 hands.
 pub fn prepare(game: &mut Game) -> Result<bool, String> {
     prepare_rows8(game, false)
@@ -371,31 +375,9 @@ pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<
     prepare_full(game, rows8, false, keep_reduced, false)
 }
 
-/// Why a GPU kernel cannot take `game`'s bunching (None: it can, or there is none). Marginal weights run on every
-/// kernel and storage (`Plan::mq`); exact ones on the kernels with a direct terminal loop (`exact`), not in 16-bit
-/// storage; the separable model on the CPU only.
-pub fn bunching_refusal(game: &Game, exact: bool) -> Option<String> {
-    use crate::bunching::BunchingMethod as M;
-    match game.bunching()?.method {
-        M::Marginal => None,
-        M::Separable => Some("separable bunching runs on the CPU (the GPU has the marginal and exact methods)".into()),
-        M::Exact if !exact => Some("exact bunching is not on the subtree kernel".into()),
-        // Untested together on any GPU kernel (theta-study refuses it too, `sixteen_refusal`).
-        M::Exact if game.is_compressed() => Some("16-bit storage with exact bunching runs on the CPU".into()),
-        M::Exact => None,
-    }
-}
-
-/// Whether `game` has exact bunching: its terminals are a direct loop over the full tree's board matrices (no split
-/// sums, no reduced tree).
-pub fn exact_bunching(game: &Game) -> bool {
-    game.bunching().is_some_and(|b| b.method == crate::bunching::BunchingMethod::Exact)
-}
-
 /// [`prepare_with`] for a backend that also reads exact bunching's weights (`bunching`: the CubeCL kernel's direct
-/// terminal loop over [`bunching_tables`]); marginal weights need nothing of the backend's `prepare` (`Plan::mq`), the
-/// separable model is refused ([`bunching_refusal`]). `rows16`: the backend reads the 16-bit storage's rows
-/// ([`PlanOptions::rows16`]).
+/// terminal loop over [`bunching_tables`]); separable and marginal bunching are refused all the same. `rows16`: the backend
+/// reads the 16-bit storage's rows ([`PlanOptions::rows16`]).
 pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
     // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
     if let Some(why) = tiny_compatible_mass(game) {
@@ -406,15 +388,20 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     if game.is_compressed() && has_locks(game) {
         return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
     }
-    // No sums beside such rows since 2026-12-24: the kernels read and write both. (theta-study never asks for it.)
-    if game.is_compressed() && (game.is_last_iterate() || game.kernel_options().last_iterate) {
-        return Err("the last iterate of 16-bit storage runs on the CPU (its rows hold no sums)".into());
-    }
     if (game.is_compressed() && !rows16) || (game.is_compact() && !rows8) {
         return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
     }
-    if let Some(why) = bunching_refusal(game, bunching) {
-        return Err(why);
+    if let Some(b) = game.bunching() {
+        if !bunching {
+            return Err("the subtree kernel has no bunching yet".into());
+        }
+        // Untested together on any GPU kernel (theta-study refuses it too, `sixteen_refusal`).
+        if game.is_compressed() {
+            return Err("16-bit storage with bunching runs on the CPU".into());
+        }
+        if b.method != crate::bunching::BunchingMethod::Exact {
+            return Err(format!("the GPU has exact bunching only (method {:?} runs on the CPU)", b.method));
+        }
     }
     if game.trust().is_some() {
         return Err("the trust-the-read game runs on the CPU".into());
@@ -613,6 +600,15 @@ pub struct PlanOptions {
     /// the places in the game's arenas with `arena_offsets` (both rows of a decision at the same place), else packed
     /// copies (`gather_fp16`).
     pub rows16: bool,
+    /// The workgroups this device runs side by side: the cut is then many small units and tiers of upper walks ([`tiers`]),
+    /// unless `units` names a target. `None`: [`best_cut`] and one top walk (the native Metal kernel).
+    pub parallel: Option<usize>,
+    /// With `parallel`, the tiers' sizes instead of the best estimate: the most terminals of a unit, the most cost of an
+    /// upper walk (`THETA_GPU_TIERS=T,F`; tuning).
+    pub tier: Option<(usize, usize)>,
+    /// At least this long a row of hands (`Plan::maxh`; 0: the hands): a backend that compiles its kernel for the length
+    /// rounds it, so that spots with nearly as many hands share a kernel.
+    pub row: usize,
 }
 
 /// The flattened game, the cut and every table a subtree kernel reads (see the module comment).
@@ -625,7 +621,7 @@ pub struct Plan {
     /// A reduced tree's orbit representatives (`orbit_table`; empty for a full tree), read where a decision's `lc`
     /// names a mask.
     pub orb: Vec<u32>,
-    /// Hands of each player, the most of either.
+    /// Hands of each player; a row's length: the most of either, or more (`PlanOptions::row`).
     pub n: [u32; 2],
     pub maxh: usize,
     /// Tree depth (root 0).
@@ -640,8 +636,13 @@ pub struct Plan {
     pub single: bool,
     /// The whole tree in pre-order.
     pub nodes: Vec<GNode>,
-    /// The top tree (empty when `single`).
+    /// The upper walks' trees, one after the other (empty when `single`): each a subtree in pre-order down to its leaves,
+    /// the unit roots and the roots of earlier passes' walks. With one walk it is the top tree, from 0.
     pub topt: Vec<GNode>,
+    /// The upper walks' starts in `topt`, in the order they run, and each pass's range of them (the last: the tree's root).
+    /// With tiers a walk's root carries its node index in `parent`.
+    pub tops: Vec<u32>,
+    pub passes: Vec<(u32, u32)>,
     /// Unit roots, largest first.
     pub units: Vec<u32>,
     /// Each unit's showdown layout when all its showdowns share one (a river subtree: one board), else 0.
@@ -680,11 +681,6 @@ pub struct Plan {
     pub fp16_len: usize,
     /// The locked decisions' entries ([`lock_entry`]), each at its node's `aux` (kp bit [`LOCK`]); empty: no lock.
     pub lk: Vec<f32>,
-    /// Marginal bunching (empty: none): per distinct terminal board `n0 + n1` floats, each hand's weight
-    /// `rho(B + h) / rho(B)` (0 for a hand touching the board), player 0 first. A terminal's block starts at its
-    /// `GNode::roff`: a kernel multiplies the opponent's reach and its own values by the hands' weights; `rho(B)` is in
-    /// the terminal's coefficients (`coefs`).
-    pub mq: Vec<f32>,
 }
 
 /// Appends a `Live`'s table to `lt8` and returns its offset: the kept count, each hand's index among the kept hands
@@ -709,55 +705,12 @@ fn live_table(l: &crate::tree::Live, lt8: &mut Vec<u32>) -> u32 {
     at
 }
 
-/// Marginal bunching's weights by terminal, collected while a tree is flattened parents first (`Plan::mq`; the
-/// breadth-first Metal kernel builds its own tables with it).
-pub(crate) struct Marginals<'a> {
-    bun: Option<&'a crate::bunching::GameBunching>,
-    /// Each node's board, as a card mask.
-    mask: Vec<u64>,
-    root: u64,
-    /// A board's block in `mq` and its `rho(B)`.
-    at: std::collections::HashMap<u64, (u32, f64)>,
-    pub(crate) mq: Vec<f32>,
-}
-
-impl<'a> Marginals<'a> {
-    pub(crate) fn new(game: &'a Game) -> Self {
-        let bun = game.bunching().filter(|b| b.method == crate::bunching::BunchingMethod::Marginal);
-        let root = game.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
-        Marginals { bun, mask: vec![], root, at: Default::default(), mq: vec![] }
-    }
-
-    /// Node `v` (every node in order, its parent before it), reached by dealing `card` (255: none).
-    pub(crate) fn enter(&mut self, v: usize, parent: u32, card: u32) {
-        if self.bun.is_some() {
-            debug_assert_eq!(v, self.mask.len());
-            let up = if v == 0 { self.root } else { self.mask[parent as usize] };
-            self.mask.push(up | if card != 255 { 1 << card } else { 0 });
-        }
-    }
-
-    /// Terminal `v`'s block in `mq` and its board's `rho(B)` ((0, 1) without marginal bunching).
-    pub(crate) fn terminal(&mut self, v: usize) -> Result<(u32, f64), String> {
-        let Some(bun) = self.bun else { return Ok((0, 1.0)) };
-        let key = self.mask[v];
-        if let Some(&x) = self.at.get(&key) {
-            return Ok(x);
-        }
-        let (rb, q) = bun.at(key).marginal().ok_or("marginal bunching without marginal weights")?;
-        let x = (row32("bunching weights", self.mq.len(), q[0].len() + q[1].len())?, rb);
-        self.mq.extend(q.iter().flatten());
-        self.at.insert(key, x);
-        Ok(x)
-    }
-}
-
 impl Plan {
     /// Flattens `game` (after [`prepare`]); `order` is [`preorder`] of it.
     pub fn build(game: &Game, order: &[Flat], opts: PlanOptions) -> Result<Plan, String> {
         let li = opts.li;
         let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
-        let maxh = n[0].max(n[1]) as usize;
+        let maxh = (n[0].max(n[1]) as usize).max(opts.row);
         let nn = order.len();
         let mut kids_of: Vec<Vec<u32>> = vec![vec![]; nn];
         for (v, x) in order.iter().enumerate().skip(1) {
@@ -786,38 +739,65 @@ impl Plan {
             return Err("the tree is too big for the subtree kernel".into());
         }
         let target = opts.units.or_else(|| std::env::var("THETA_GPU_SUBTREE_UNITS").ok().and_then(|s| s.parse().ok()));
-        let (units, top) = match target {
-            Some(t) => cut(&kids_of, &terms, &size, t, opts.cap),
-            None => best_cut(&kids_of, &terms, &size, opts.cap),
+        let (units, walks) = match (target, opts.parallel) {
+            (Some(t), _) => (cut(&kids_of, &terms, &size, t, opts.cap).0, vec![vec![0u32]]),
+            (None, None) => (best_cut(&kids_of, &terms, &size, opts.cap).0, vec![vec![0]]),
+            (None, Some(par)) => {
+                let depth: Vec<u32> = order.iter().map(|x| x.4).collect();
+                let chance: Vec<bool> = order.iter().map(|x| matches!(x.0, Node::Chance(_))).collect();
+                let c = tiers::tiers(&tiers::Tree { kids: &kids_of, terms: &terms, size: &size, depth: &depth, chance: &chance }, opts.cap, par, opts.tier.or_else(tiers::forced));
+                (c.units, c.walks)
+            }
         };
         let single = units == [0];
+        let walks = if single { vec![] } else { walks };
         // Levels a walk can go below its start: the deepest node under a unit root, or in the top tree.
         let mut below = vec![0u32; nn];
         for v in (1..nn).rev() {
             let p = order[v].1 as usize;
             below[p] = below[p].max(below[v] + 1);
         }
-        let top_depth = (0..nn).filter(|&v| top[v]).map(|v| order[v].4 + 1).max().unwrap_or(0);
-        let drel = units.iter().map(|&u| below[u as usize]).max().unwrap_or(0).max(top_depth) as usize + 1;
         let mut is_unit = vec![false; nn];
         for &u in &units {
             is_unit[u as usize] = true;
         }
+        // The upper walks' nodes (node, its start's index in `tops`, leaf), the root's pass first so that a walk's root has
+        // its value slot, as its parent walk's leaf, before its own walk is laid out: siblings' slots are consecutive.
+        let mut is_leaf = is_unit.clone();
+        walks.iter().flatten().for_each(|&r| is_leaf[r as usize] = true);
         let mut vslot = vec![0u32; nn];
-        let mut slots = 0u32;
-        for v in 0..nn {
-            if is_unit[v] || top[v] {
-                vslot[v] = slots;
-                slots += 1;
+        let mut slots = 1u32;
+        let mut trees: Vec<Vec<Vec<u32>>> = vec![];
+        let (mut top_nodes, mut top_depth) = (0usize, 0u32);
+        for roots in walks.iter().rev() {
+            let mut pass = vec![];
+            for &r in roots {
+                let (mut t, mut st) = (vec![], vec![r]);
+                while let Some(v) = st.pop() {
+                    t.push(v);
+                    top_depth = top_depth.max(order[v as usize].4 - order[r as usize].4);
+                    if v != r && is_leaf[v as usize] {
+                        vslot[v as usize] = slots;
+                        slots += 1;
+                    } else {
+                        top_nodes += 1;
+                        st.extend(kids_of[v as usize].iter().rev());
+                    }
+                }
+                pass.push(t);
             }
+            trees.push(pass);
         }
+        trees.reverse();
+        let drel = units.iter().map(|&u| below[u as usize]).max().unwrap_or(0).max(top_depth) as usize + 1;
         let cut_info = Cut {
             nodes: nn,
             units: units.len(),
-            top: top.iter().filter(|&&x| x).count(),
+            top: top_nodes,
             largest: units.iter().map(|&u| terms[u as usize]).max().unwrap_or(0),
             terminals: terms[0],
             cache: if opts.cap == usize::MAX { 0 } else { opts.cap },
+            walks: walks.iter().map(Vec::len).collect(),
         };
         let mut entries = 0usize;
         let mut act_roff = vec![];
@@ -830,9 +810,7 @@ impl Plan {
         let mut tables: Vec<&Showdown> = vec![];
         let mut keys: Vec<u64> = vec![];
         let mut lk: Vec<f32> = vec![];
-        let mut marg = Marginals::new(game);
         for (v, &(node, par, e, c, d)) in order.iter().enumerate() {
-            marg.enter(v, par, c);
             let g = &mut gn[v];
             g.parent = par;
             g.de = d | e << 16;
@@ -924,9 +902,7 @@ impl Plan {
                 }
                 Node::Fold { .. } | Node::Showdown { .. } => {
                     g.aux = (coefs.len() / 2) as u32;
-                    let (at, rb) = marg.terminal(v)?;
-                    g.roff = at;
-                    coefs.extend(terminal_coefs(game, node).map(|c| c.map(|x| (x as f64 * rb) as f32)));
+                    coefs.extend(terminal_coefs(game, node));
                     if let Node::Showdown { table, .. } = node {
                         g.kp = SHOW;
                         let key = std::sync::Arc::as_ptr(table) as u64;
@@ -951,33 +927,40 @@ impl Plan {
                 g.kp |= UNIT_ROOT;
             }
         }
-        // The top tree: the top nodes and the unit roots, pre-order, with its own parents and sizes.
+        // The upper walks' trees, each with its own parents and sizes.
         let mut topt: Vec<GNode> = vec![];
-        if !single {
-            let mut local = vec![u32::MAX; nn];
-            let mut leaves = 0u32;
-            let mut st = vec![0u32];
-            while let Some(v) = st.pop() {
-                let v = v as usize;
-                local[v] = topt.len() as u32;
-                let mut g = gn[v];
-                g.parent = if v == 0 { u32::MAX } else { local[order[v].1 as usize] };
-                if is_unit[v] {
-                    // A leaf of the top walk (never expanded there): `aux` is its ordinal.
-                    g.aux = leaves;
-                    leaves += 1;
+        let (mut tops, mut passes) = (vec![], vec![]);
+        let tiered = opts.parallel.is_some();
+        let mut local = vec![u32::MAX; if single { 0 } else { nn }];
+        for pass in &trees {
+            passes.push((tops.len() as u32, (tops.len() + pass.len()) as u32));
+            for t in pass {
+                let (at, r) = (topt.len(), t[0] as usize);
+                tops.push(at as u32);
+                let mut leaves = 0u32;
+                for &v in t {
+                    let v = v as usize;
+                    local[v] = topt.len() as u32;
+                    let mut g = gn[v];
+                    g.size = 1;
+                    g.parent = if v == r { u32::MAX } else { local[order[v].1 as usize] };
+                    if v != r && is_leaf[v] {
+                        // A leaf of the walk (never expanded there): `aux` is its ordinal.
+                        g.kp |= UNIT_ROOT;
+                        g.aux = leaves;
+                        leaves += 1;
+                    } else if tiered && g.kp & 15 == CHANCE && g.lc & 0xFF_FFFF == 0 && kids_of[v].iter().all(|&k| is_leaf[k as usize]) {
+                        g.kp |= LEAVES;
+                    }
+                    topt.push(g);
                 }
-                topt.push(g);
-                if top[v] {
-                    st.extend(kids_of[v].iter().rev().copied());
+                for i in (at + 1..topt.len()).rev() {
+                    let p = topt[i].parent as usize;
+                    topt[p].size += topt[i].size;
                 }
-            }
-            for g in topt.iter_mut() {
-                g.size = 1;
-            }
-            for i in (1..topt.len()).rev() {
-                let p = topt[i].parent as usize;
-                topt[p].size += topt[i].size;
+                if tiered {
+                    topt[at].parent = r as u32;
+                }
             }
         }
         let (oh, th, loff, seg) = layouts(game, n, &tables)?;
@@ -1012,6 +995,8 @@ impl Plan {
             single,
             nodes: gn,
             topt,
+            tops,
+            passes,
             units,
             ulay,
             slots,
@@ -1036,7 +1021,6 @@ impl Plan {
             orb: if game.is_isomorphic() { orbit_table(game, maxh) } else { vec![] },
             mir,
             lk,
-            mq: marg.mq,
         })
     }
 
@@ -1197,10 +1181,10 @@ pub struct BunchingTables {
     pub strength: Vec<u32>,
 }
 
-/// [`BunchingTables`] for `game` (the plan built from `order`), or None without exact bunching (marginal weights are in
-/// the plan, `Plan::mq`).
+/// [`BunchingTables`] for `game` (the plan built from `order`), or None without bunching. An error for a method other
+/// than exact.
 pub fn bunching_tables(game: &Game, order: &[Flat], plan: &Plan) -> Result<Option<BunchingTables>, String> {
-    let Some(bun) = game.bunching().filter(|_| exact_bunching(game)) else { return Ok(None) };
+    let Some(bun) = game.bunching() else { return Ok(None) };
     let (n0, n1) = (plan.n[0] as usize, plan.n[1] as usize);
     let root_mask = game.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
     let mut mask = vec![root_mask; order.len()];
@@ -1248,7 +1232,7 @@ pub fn bunching_tables(game: &Game, order: &[Flat], plan: &Plan) -> Result<Optio
                         }
                     }
                 }
-                _ => return Err("exact bunching without its matrices".into()),
+                _ => return Err("the GPU has exact bunching only".into()),
             }
             t.mats.extend(both);
         }

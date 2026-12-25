@@ -1,5 +1,5 @@
 //! postflop_report against a player model (`villain_model`) where the flops do not fit in f32: the automatic storage is
-//! one that takes the model's nodelocks and keeps the average it is fitted to (compact_avg, else compact with a note; not 16-bit), and a storage that cannot hold the report is refused
+//! one that takes the model's nodelocks (compact, not 16-bit), and a storage that cannot hold the report is refused
 //! before anything is solved. CPU only. No ante (the pot is dead money).
 
 use serde_json::{json, Value};
@@ -60,103 +60,27 @@ fn run(a: &Value) -> (Result<Value, String>, usize) {
     )
 }
 
-/// What the first flop needs in `storage` against the model of `a`, MB.
-fn needs(a: &Value, storage: &str) -> f64 {
-    let mut a = a.clone();
-    (a["spot"]["storage"], a["estimate_only"]) = (json!(storage), json!(true));
-    f(&theta_api::call("postflop_report", &a).unwrap().json["estimate"]["memory_bytes"]) / 1e6
-}
-
-/// Where f32 does not fit, the report is solved in compact_avg: the model is fitted to the average strategy there as in f32,
-/// so it is the same model. OOP's EV against it is f32's to the solves' accuracy (compact, fitted to the last strategy: 4.9 %
-/// of the pot off on this spot), and no note says otherwise. The review's first case (results/report_locked_gpu_2026-12-24).
+/// Where only 16 bits or less fit, the report is solved in compact: to its accuracy against the model, whose frequency holds,
+/// and OOP gains on the equilibrium. (Not the f32 report's EVs: the model is fitted to the solved strategy, and compact
+/// keeps the last one instead of the average, so the model bets other hands.)
 #[test]
-fn a_report_against_a_model_that_does_not_fit_in_f32_keeps_the_average() {
-    let extra = |mb: Option<f64>| {
-        let mut x = json!({"oop_range": "AA,QQ,AKs,KQs,QJs,JTs", "ip_range": "KK,TT,AKs,KJs,QJs,T9s", "cap": 2, "accuracy": 0.3});
-        if let Some(mb) = mb {
-            x["memory_mb"] = json!(mb);
-        }
-        args(x)
-    };
-    let (full, avg) = (
-        needs(&extra(None), "f32"),
-        needs(&extra(None), "compact_avg"),
-    );
-    assert!(avg < full, "{avg} and {full}");
-    let r = run(&extra(Some((full + avg) / 2.0))).0.unwrap();
-    let x = &r["flops"][0];
-    assert_eq!(x["storage"], "compact_avg", "{r}");
-    assert_eq!(r["flops_by_storage"], json!({"compact_avg": 1}));
-    assert!(
-        r["storage_note"].is_null() && x["villain_model"]["fitted_to"].is_null(),
-        "{r}"
-    );
-    let y = run(&extra(None)).0.unwrap()["flops"][0].clone();
-    assert_eq!(y["storage"], "f32");
-    let (ev, want) = (f(&x["oop"]["ev"]), f(&y["oop"]["ev"]));
-    let errors: f64 = [x, &y]
-        .iter()
-        .map(|r| {
-            f(&r["exploitability_pct"])
-                + f(&r["villain_model"]["solved_again"]["exploitability_pct"])
-        })
-        .sum();
-    // In % of the pot (100 chips): the four solves' own accuracy, 1.2 at most.
-    assert!(
-        (ev - want).abs() < errors,
-        "{ev} in compact_avg, {want} in f32 ({errors})"
-    );
-}
-
-/// compact_avg runs on the CPU: a report asked onto the GPU says so in the row, and a plain one keeps 16-bit.
-#[test]
-fn the_storage_of_a_report_that_does_not_fit_in_f32() {
-    let a = args(json!({}));
-    let limit = json!((needs(&a, "f32") + needs(&a, "compact_avg")) / 2.0);
-    let mut a = args(json!({"memory_mb": limit, "accuracy": 0, "max_iterations": 10}));
+fn a_report_against_a_model_that_does_not_fit_in_f32_is_solved_in_compact() {
+    let a = args(json!({"memory_mb": tight()}));
     let mut plain = a.clone();
     plain.as_object_mut().unwrap().remove("villain_model");
-    plain["estimate_only"] = json!(true);
-    // The plain tree without room for locks may fit in f32: a limit under that.
-    plain["spot"]["memory_mb"] = json!(tight());
-    assert_eq!(
-        theta_api::call("postflop_report", &plain).unwrap().json["estimate"]["storage"],
-        "16bit"
-    );
-    a["device"] = json!("gpu");
-    let row = run(&a).0.unwrap()["flops"][0].clone();
-    assert_eq!(
-        (&row["storage"], &row["device"]),
-        (&json!("compact_avg"), &json!("cpu")),
-        "{row}"
-    );
-    assert!(
-        row["device_note"]
-            .as_str()
-            .unwrap()
-            .contains("compact_avg runs on the CPU only"),
-        "{row}"
-    );
-}
-
-/// Where compact_avg does not fit either, the report is solved in compact: to its accuracy against the model, whose
-/// frequency holds, and OOP gains on the equilibrium. (Not the f32 report's EVs: the model is fitted to the solved
-/// strategy, and compact keeps the last one instead of the average, so the model bets other hands; the answer says so.)
-#[test]
-fn a_report_that_fits_only_in_compact_says_so() {
-    let bare = args(json!({}));
-    let a =
-        args(json!({"memory_mb": (needs(&bare, "compact_avg") + needs(&bare, "compact")) / 2.0}));
-    let mut plain = bare.clone();
-    plain.as_object_mut().unwrap().remove("villain_model");
+    for (a, storage) in [(&a, "compact"), (&plain, "16bit")] {
+        let mut a = a.clone();
+        a["estimate_only"] = json!(true);
+        let e = theta_api::call("postflop_report", &a).unwrap().json;
+        assert_eq!(e["estimate"]["storage"], storage, "{e}");
+    }
     let (against, equilibrium) = std::thread::scope(|s| {
         let p = s.spawn(|| run(&plain).0.unwrap());
         (run(&a).0.unwrap(), p.join().unwrap())
     });
     let (x, y) = (&against["flops"][0], &equilibrium["flops"][0]);
     // The answer names the storage, and what compact does to a model; a plain report has no such note.
-    for (r, storage) in [(&against, "compact"), (&equilibrium, "f32")] {
+    for (r, storage) in [(&against, "compact"), (&equilibrium, "16bit")] {
         assert_eq!(r["flops"][0]["storage"], storage, "{r}");
         assert_eq!(r["flops_by_storage"], json!({storage: 1}));
         assert_eq!(
@@ -268,247 +192,35 @@ fn the_memory_of_a_compact_report_counts_the_locks() {
     assert_eq!(solves, 0, "{e}");
 }
 
-/// The model's nodelocks hold on the river's 8-bit rows as on the f32 rows before it, with strategy sums (compact_avg) and
-/// without, and through a save: the opened spot has the same strategies and EVs.
+/// The model's nodelocks hold on the river's 8-bit rows as on the f32 rows before it.
 #[test]
-fn the_models_river_locks_hold_in_the_compact_storages() {
-    let dir = theta_runtime::tempdir::TempDir::new("river-locks");
-    for storage in ["compact", "compact_avg"] {
-        let mut s = args(json!({"storage": storage}))["spot"].clone();
-        (s["board"], s["handle"]) = (json!("Kh7d2c5s"), json!(storage));
-        theta_api::call("postflop_solve", &s).unwrap();
-        let model = args(json!({}))["villain_model"]["model"].clone();
-        let m = theta_api::call(
-            "postflop_play_as_model",
-            &json!({"handle": storage, "model": model, "player": "ip", "accuracy": 1}),
+fn the_models_river_locks_hold_in_compact() {
+    let mut s = args(json!({"storage": "compact"}))["spot"].clone();
+    (s["board"], s["handle"]) = (json!("Kh7d2c5s"), json!("river-locks"));
+    theta_api::call("postflop_solve", &s).unwrap();
+    let model = args(json!({}))["villain_model"]["model"].clone();
+    let m = theta_api::call(
+        "postflop_play_as_model",
+        &json!({"handle": "river-locks", "model": model, "player": "ip", "accuracy": 1}),
+    )
+    .unwrap()
+    .json;
+    assert!(f(&m["run"]["iterations"]) > 0.0, "{m}");
+    for line in ["check", "check, check, 9h, check"] {
+        let n = theta_api::call(
+            "postflop_node",
+            &json!({"handle": "river-locks", "line": line}),
         )
         .unwrap()
         .json;
-        assert!(f(&m["run"]["iterations"]) > 0.0, "{m}");
-        let bets = |handle: &str, line: &str| -> f64 {
-            let n = theta_api::call("postflop_node", &json!({"handle": handle, "line": line}))
-                .unwrap()
-                .json;
-            n["actions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|a| a["label"] != "Check")
-                .map(|a| f(&a["frequency"]))
-                .sum()
-        };
-        let file = dir.path().join(format!("{storage}.theta"));
-        theta_api::call("postflop_save", &json!({"handle": storage, "save": file})).unwrap();
-        let opened = format!("{storage}-opened");
-        theta_api::call("postflop_load", &json!({"handle": opened, "file": file})).unwrap();
-        for line in ["check", "check, check, 9h, check"] {
-            for handle in [storage, opened.as_str()] {
-                let b = bets(handle, line);
-                assert!(
-                    (b - 0.6).abs() < 2e-3,
-                    "{handle} {line}: the model bets {b}"
-                );
-            }
-        }
-        let ev = |handle: &str| {
-            f(
-                &theta_api::call("postflop_node", &json!({"handle": handle, "line": ""}))
-                    .unwrap()
-                    .json["players"]["oop"]["ev"],
-            )
-        };
-        let (was, is) = (ev(storage), ev(&opened));
-        assert!(
-            (was - is).abs() < 0.01,
-            "{storage}: OOP EV {was}, opened {is}"
-        );
-        for handle in [storage, opened.as_str()] {
-            theta_api::call("postflop_close", &json!({"handle": handle})).unwrap();
-        }
+        let bets: f64 = n["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| a["label"] != "Check")
+            .map(|a| f(&a["frequency"]))
+            .sum();
+        assert!((bets - 0.6).abs() < 2e-3, "{line}: the model bets {bets}");
     }
-}
-
-/// Every row names its storage, also where nothing was solved (max_iterations 0: it was null).
-#[test]
-fn a_row_names_its_storage_without_an_iteration() {
-    for storage in ["f32", "compact_avg"] {
-        let r = run(&args(json!({"storage": storage, "max_iterations": 0})))
-            .0
-            .unwrap();
-        assert_eq!(r["flops"][0]["storage"], storage, "{r}");
-        assert_eq!(r["flops_by_storage"], json!({storage: 1}));
-    }
-}
-
-/// A spot solved in 16 bits takes no nodelock: the refusals name the storages that do, and those do.
-#[test]
-fn a_refused_nodelock_names_a_way_out() {
-    let mut s = args(json!({"accuracy": 0, "max_iterations": 4}))["spot"].clone();
-    (s["board"], s["handle"]) = (json!("Kh7d2c5s"), json!("sixteen"));
-    let model =
-        json!({"handle": "sixteen", "model": "station", "player": "ip", "max_iterations": 1});
-    let lock = json!({"handle": "sixteen", "line": "", "strategy": {"all": [1, 0, 0]}, "max_iterations": 1});
-    let mut solve = |extra: Value| {
-        for (k, v) in extra.as_object().unwrap() {
-            s[k] = v.clone();
-        }
-        theta_api::call("postflop_solve", &s).unwrap();
-    };
-    solve(json!({"storage": "16bit"}));
-    let refused = |op: &str, a: &Value| {
-        theta_api::call(op, a)
-            .map(|o| o.json)
-            .unwrap_err()
-            .to_string()
-    };
-    let (e, l) = (
-        refused("postflop_play_as_model", &model),
-        refused("postflop_lock", &lock),
-    );
-    assert!(
-        e.contains("storage \"f32\"") && e.contains("compact_avg"),
-        "{e}"
-    );
-    assert!(
-        l.contains("storage \"f32\"") && l.contains("low_memory"),
-        "{l}"
-    );
-    for (extra, op, a) in [
-        (
-            json!({"storage": "compact_avg"}),
-            "postflop_play_as_model",
-            &model,
-        ),
-        (
-            json!({"storage": "auto", "low_memory": true}),
-            "postflop_lock",
-            &lock,
-        ),
-        (
-            json!({"storage": "f32", "low_memory": false}),
-            "postflop_lock",
-            &lock,
-        ),
-    ] {
-        solve(extra);
-        theta_api::call(op, a).unwrap_or_else(|e| panic!("{op}: {e}"));
-    }
-    theta_api::call("postflop_close", &json!({"handle": "sixteen"})).unwrap();
-}
-
-/// Where the player almost never bets in the solve and the model has no size, the fit scales up solver noise: the row and the
-/// text say so, name the decision and how little there was, and ask for a size. Not with a size told, and not where the
-/// player bets often (IP after a check: 0.4 % of the time on QsQd6h, 34 % on JhTh8c).
-#[test]
-fn sizes_scaled_up_from_noise_are_said() {
-    let report = |size: Option<f64>| {
-        let mut a = args(
-            json!({"oop_range": "AA,QQ,AKs,KQs,QJs,JTs", "ip_range": "KK,TT,AKs,KJs,QJs,T9s", "cap": 2, "accuracy": 0.5}),
-        );
-        a["flops"] = json!(["QsQd6h", "JhTh8c"]);
-        if let Some(x) = size {
-            a["villain_model"]["model"]["postflop"]["any"]["bet_size_pct"] = json!(x);
-        }
-        theta_api::call("postflop_report", &a).unwrap()
-    };
-    let (free, sized) = std::thread::scope(|s| {
-        let t = s.spawn(|| report(Some(75.0)));
-        (report(None), t.join().unwrap())
-    });
-    let (rare, often) = (
-        &free.json["flops"][0]["villain_model"],
-        &free.json["flops"][1]["villain_model"],
-    );
-    let at = &rare["model"]["sizes_from_noise"]["decisions"];
-    assert_eq!(
-        (
-            at.as_array().unwrap().len(),
-            &at[0]["decision"],
-            &at[0]["set"]
-        ),
-        (1, &json!("IP after check"), &json!("bet_size_pct")),
-        "{at}"
-    );
-    assert!(
-        f(&at[0]["solved_pct"]) < 3.0 && f(&at[0]["told_pct"]) == 60.0,
-        "{at}"
-    );
-    let sizes = at[0]["sizes"].as_array().unwrap();
-    let bets: f64 = sizes.iter().map(|x| f(&x["model_pct"])).sum();
-    assert!(
-        (bets - 60.0).abs() < 0.1
-            && sizes
-                .iter()
-                .all(|x| f(&x["solved_pct"]) < 3.0 && x["from_noise"] == true),
-        "{at}"
-    );
-    let said = rare["size_warning"].as_str().unwrap();
-    assert!(
-        said.contains("IP after check") && said.contains("60%") && said.contains("bet_size_pct"),
-        "{said}"
-    );
-    assert!(often["size_warning"].is_null(), "{}", often["size_warning"]);
-    let all = free.json["size_warning"].as_str().unwrap();
-    assert!(
-        all.contains("1 of 2 flops (QsQd6h)") && free.text.contains(all),
-        "{}",
-        free.text
-    );
-    for r in sized.json["flops"].as_array().unwrap() {
-        assert!(
-            r["villain_model"]["size_warning"].is_null()
-                && r["villain_model"]["model"]["sizes_from_noise"].is_null(),
-            "{r}"
-        );
-    }
-    assert!(
-        sized.json["size_warning"].is_null() && !sized.text.contains("noise"),
-        "{}",
-        sized.text
-    );
-}
-
-/// Deep, the sizes of the streets after the spot's first matter as much: postflop_play_as_model says how much of the pot the
-/// fit puts in there with sizes the solve hardly takes, and at which line most of it. 100 behind in a pot of 5.5, no ante.
-#[test]
-fn sizes_from_noise_on_later_streets_are_said() {
-    let size = json!({"bet": "75", "raise": "a"});
-    let s = json!({"handle": "later", "board": "Kd8d4s2c", "pot": 5.5, "stack": 100, "oop_range": "TT+,AQs+,A5s-A4s,KQs,AKo", "ip_range": "QQ-88,AQs-AJs,KQs-KJs,QJs,JTs,T9s,AQo",
-        "bets": {"turn": size, "river": size}, "cap": 2, "accuracy": 0.3, "max_iterations": 1000, "threads": 2});
-    theta_api::call("postflop_solve", &s).unwrap();
-    let play = |size: Value| {
-        let mut any = json!({"stab": 0.6, "cbet": 0.6, "lead": 0.6});
-        if !size.is_null() {
-            any["bet_size_pct"] = size;
-        }
-        let a = json!({"handle": "later", "model": {"name": "bettor", "postflop": {"any": any}}, "player": "ip", "max_iterations": 0});
-        theta_api::call("postflop_play_as_model", &a).unwrap()
-    };
-    let o = play(Value::Null);
-    let later = &o.json["model"]["sizes_from_noise"]["later_streets"];
-    assert!(
-        f(&later["pct_pot_in"]) >= 50.0
-            && f(&later["solved_pct"]) < 3.0
-            && f(&later["model_pct"]) > f(&later["solved_pct"]),
-        "{}",
-        o.json["model"]
-    );
-    assert!(
-        later["most_at"].as_str().unwrap().contains("river"),
-        "{later}"
-    );
-    assert!(
-        o.text.contains("warning: ")
-            && o.text.contains("On later streets")
-            && o.text.contains("bet_size_pct"),
-        "{}",
-        o.text
-    );
-    let sized = play(json!(75));
-    assert!(
-        sized.json["model"]["size_warning"].is_null() && !sized.text.contains("warning"),
-        "{}",
-        sized.text
-    );
-    theta_api::call("postflop_close", &json!({"handle": "later"})).unwrap();
+    theta_api::call("postflop_close", &json!({"handle": "river-locks"})).unwrap();
 }

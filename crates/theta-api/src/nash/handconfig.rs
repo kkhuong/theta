@@ -529,7 +529,7 @@ fn abstraction_argument(settings: &Value) -> Option<String> {
 pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool), String> {
     if settings.get("handdata").is_none() {
         // StartHandFromSaveFileCommand's test of a `.json`.
-        return Err(theta_runtime::fault::said::file_unreadable("This file").text("The selected file is not a valid hand configuration."));
+        return Err("The selected file is not a valid hand configuration.".into());
     }
     let (setup, model) = theta_hrc::settings::hand_of(settings)?;
     let chips = |units: i64| json!(setup.grain.chips(units));
@@ -599,7 +599,7 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
 pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
     let grain = super::amounts::grain(a)?;
     if a.stacks.len() < 2 {
-        return Err(theta_runtime::fault::said::players().text("Enter two or more stacks"));
+        return Err("Enter two or more stacks".into());
     }
     let units = |chips: f64| grain.units(chips);
     let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante))

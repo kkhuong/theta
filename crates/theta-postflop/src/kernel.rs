@@ -224,28 +224,15 @@ impl CfrVariant {
         )
     }
 
-    /// What a 2-way solve with no choice of variant runs, by the cards on the board it starts from (3: a flop, 5: a river)
-    /// and, on a flop, the pots behind: `stack` (the effective stack, the shorter one) over `pot`, both at the root and in
-    /// the same unit. The one place that decides it.
-    ///
-    /// - **Turns**: t^4 (551 turns: about 9 % less time, 1.6 % of them over 10 % slower;
-    ///   results/averaging_weight_fast_2026-12-24).
-    /// - **Flops with one pot or more behind**: t^4 (156 fresh flops: 9 to 10 % less time, none over 10 % slower at 0.3 % of
-    ///   the pot and two at 0.1 %; results/averaging_flop_check_2026-12-24). Exactly one pot counts as one; a stack short of the
-    ///   pot by less than a millionth of it is a rounded sum (5.5 - 2.2 behind a pot of 1.1 + 2.2), not a shorter stack.
-    /// - **Flops with less behind**: t^2 (at half a pot 4 of 36 were over 10 % slower with t^4). So are **rivers** (polar ones
-    ///   have a slow tail with t^4).
-    pub fn automatic(board_cards: usize, pot: f64, stack: f64) -> CfrVariant {
+    /// What a 2-way solve with no choice of variant runs, by the cards on the board it starts from (3: a flop, 5: a river).
+    /// The one place that decides it. A start on the turn averages with t^4 (551 turns: about 9 % less time, 1.6 % of them over
+    /// 10 % slower); rivers keep t^2 (polar ones have a slow tail with t^4) and so do flops, which narrowly missed the same
+    /// test (results/averaging_weight_fast_2026-12-24).
+    pub fn automatic(board_cards: usize) -> CfrVariant {
         match board_cards {
             4 => CfrVariant::DcfrG4,
-            3 if stack >= pot * (1.0 - 1e-6) => CfrVariant::DcfrG4,
             _ => CfrVariant::Dcfr,
         }
-    }
-
-    /// The variant whose averages are weighted by `t^g` (the inverse of [`CfrVariant::averaging`]).
-    pub fn of_averaging(g: u8) -> Option<CfrVariant> {
-        CfrVariant::ALL.into_iter().find(|v| v.averaging() == Some(g))
     }
 
     /// The exponent of the averaging weight, for plain DCFR and its two other weights (`crate::solver`'s `averaging.rs`).
@@ -428,8 +415,6 @@ pub struct KernelStats {
 #[derive(Default)]
 pub struct Kernel {
     pub opts: KernelOptions,
-    /// `Game::set_regret_hold`: from this iteration on, positive regrets are not discounted (None: DCFR as published).
-    pub(crate) hold_from: Option<u32>,
     pub(crate) aux: Option<Aux>,
     pub(crate) decisions: std::sync::atomic::AtomicU64,
     pub(crate) pruned: std::sync::atomic::AtomicU64,

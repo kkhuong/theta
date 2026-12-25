@@ -59,7 +59,6 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use theta_runtime::files::{replace, write_whole};
 
 /// The operations the cache answers.
 pub const OPERATIONS: [&str; 5] = ["nash", "postflop_solve", "postflop_solve_multiway", "postflop_report", "postflop_patterns"];
@@ -222,10 +221,8 @@ impl Cache {
                 return Err(e);
             }
         };
-        // A run stopped before its end (a cancelled job) is not the answer to the question: not kept. Nor is one with the cheap
-        // bunching method where exact was refused (a memory limit): the same question gets exact where there is room.
-        let second_best = out.json["run"]["bunching"].get("why_not_exact").is_some();
-        if second_best || out.json["cancelled"] == json!(true) || out.json["run"]["cancelled"] == json!(true) {
+        // A run stopped before its end (a cancelled job) is not the answer to the question: not kept.
+        if out.json["cancelled"] == json!(true) || out.json["run"]["cancelled"] == json!(true) {
             if let Some(path) = &injected {
                 let _ = std::fs::remove_file(path);
                 if let Some(m) = out.json.as_object_mut() {
@@ -414,10 +411,10 @@ impl Cache {
             let ext = if ext.is_empty() { "theta".to_string() } else { ext };
             let to = self.artifact(key, &ext);
             let ok = if moved {
-                replace(&from, &to).is_ok()
+                std::fs::rename(&from, &to).is_ok()
             } else {
                 let tmp = self.artifact(key, &format!("{ext}.{}.tmp", unique()));
-                std::fs::copy(&from, &tmp).is_ok() && replace(&tmp, &to).is_ok()
+                std::fs::copy(&from, &tmp).is_ok() && std::fs::rename(&tmp, &to).is_ok()
             };
             if !ok {
                 if moved {
@@ -435,7 +432,9 @@ impl Cache {
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
             "artifact": ext_stored, "artifact_sum": artifact_sum, "sum": sha256_hex(body.as_bytes()), "body": body,
         });
-        write_whole(&self.entry(key), serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let tmp = self.dir.join(format!("{key}.json.{}.tmp", unique()));
+        std::fs::write(&tmp, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, self.entry(key)).map_err(|e| e.to_string())?;
         self.evict();
         Ok(())
     }
@@ -630,7 +629,6 @@ fn free_disk_bytes(dir: &Path) -> Option<u64> {
     while !at.exists() {
         at = at.parent()?;
     }
-    // windows: no df there: only THETA_CACHE_MB limits the cache (docs/PLATFORMS.md, open item 8)
     let out = std::process::Command::new("df").arg("-Pk").arg(at).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let kb: u64 = text.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()?;
@@ -794,16 +792,6 @@ pub fn canonical(name: &str, args: &Value) -> Value {
     let mut obj = resolved.as_ref().unwrap_or(args).as_object().cloned().unwrap_or_default();
     for k in IGNORED {
         obj.remove(k);
-    }
-    // What `seats` say is in `bunching` by now (`inputs::resolve`): the same folds named another way are the same solve.
-    let spot = if obj.get("spot").is_some_and(Value::is_object) { obj.get_mut("spot").and_then(Value::as_object_mut) } else { Some(&mut obj) };
-    if let (Ok(_), Some(m)) = (&resolved, spot) {
-        if m.contains_key("bunching") || m.contains_key("seats") {
-            m.remove("seats");
-            if let Some(b) = m.get_mut("bunching").and_then(Value::as_object_mut).filter(|b| b.contains_key("default")) {
-                b.remove("read_from");
-            }
-        }
     }
     if let Some(op) = crate::operations().into_iter().find(|o| o.name == name) {
         if let Some(props) = op.input_schema["properties"].as_object() {

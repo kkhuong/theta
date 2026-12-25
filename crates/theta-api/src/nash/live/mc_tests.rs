@@ -440,19 +440,19 @@ fn working_file_and_limits() {
     let state = wait(&id).unwrap();
     assert_eq!((&state["engine"], &state["dirty"]), (&json!("monte_carlo"), &json!(false)), "{state}");
     // Built from `nash` arguments, the hand is in its working file at once.
-    let written = std::fs::read(&work).unwrap();
+    let written = std::fs::metadata(&work).unwrap().modified().unwrap();
     live_run(&id, &json!({"iterations": 3000, "threads": 1})).unwrap();
     assert_eq!(status(&id).unwrap()["dirty"], true);
     // The autosave runs about a second after the change; poll for it (slow Windows runners took over 1.6 s).
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    std::thread::sleep(Duration::from_millis(1100));
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
     let mut state = status(&id).unwrap();
     while state["dirty"] != false && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(50));
         state = status(&id).unwrap();
     }
     assert_eq!(state["dirty"], false, "{state}");
-    // By content, not by the file's time: two writes within one step of the clock have the same one.
-    assert_ne!(std::fs::read(&work).unwrap(), written);
+    assert!(std::fs::metadata(&work).unwrap().modified().unwrap() > written);
     let view = json!({"detail": ["evs"]});
     same(&live_view(&id, &view), &job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))), "autosaved");
 
@@ -460,7 +460,6 @@ fn working_file_and_limits() {
     live_run(&id, &json!({"iterations": 1000, "threads": 1})).unwrap();
     let before = std::fs::read(&work).unwrap();
     assert!(close(&id));
-    // windows: nothing may happen: a slow machine only makes the check weaker
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(std::fs::read(&work).unwrap(), before);
 
@@ -473,7 +472,6 @@ fn working_file_and_limits() {
     super::super::set_limits(super::super::Limits { idle: Duration::from_millis(30), ..limits });
     // Polled, not a fixed sleep: no check here depends on the machine's speed (at most 10 s).
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    // windows: past the idle limit of 30 ms, then polled
     std::thread::sleep(Duration::from_millis(50));
     while status(&id).is_some() && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));

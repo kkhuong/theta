@@ -123,6 +123,18 @@ fn report_both_without_a_gpu() {
     assert_eq!(r["run_device"]["flops_by_device"]["cpu"], 3);
 }
 
+/// Without a GPU a report asked for it says that the CPU solved every flop, and why (until 2026-12-24 it said "gpu" and no reason).
+#[test]
+fn report_gpu_without_a_gpu_says_why() {
+    if theta_study::spots::gpu_ready() {
+        return;
+    }
+    let rd = report("gpu")["run_device"].clone();
+    assert_eq!(rd["used"], "cpu", "{rd}");
+    assert!(rd["why"].as_str().unwrap_or_default().starts_with("gpu refused: "), "{rd}");
+    assert_eq!(rd["flops_by_device"]["cpu"], 3, "{rd}");
+}
+
 /// With the GPU: a GPU worker beside the CPU worker. The rows come back in flop order; each says which device
 /// solved it; a CPU row is the same bits as the CPU-only report's (the kernel's answer does not depend on threads),
 /// a GPU row agrees within both exploitabilities + 0.2 % of the pot.
@@ -231,7 +243,6 @@ fn the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota() {
         assert_eq!(theta_study::spots::gpu_ready(), first);
         assert_eq!(theta_study::spots::gpu_identity().map(|g| g.text), id);
     }
-    // windows: the answers are kept in memory (one probe a process); the bar leaves 10 ms for each of 500
     assert!(t.elapsed().as_secs_f64() < 5.0, "500 probes took {:?}", t.elapsed());
     assert_eq!(theta_runtime::sysinfo::cores(), std::thread::available_parallelism().map_or(1, |n| n.get()));
 }

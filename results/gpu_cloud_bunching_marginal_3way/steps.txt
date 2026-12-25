@@ -1,2 +1,0 @@
-build_tests exit 0, 311 s
-test_3way exit 0, 273 s

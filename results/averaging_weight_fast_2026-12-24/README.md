@@ -4,7 +4,6 @@ Follows `../averaging_weight_2026-12-23` (108 heads-up runs, the exponent outsid
 iteration t by t^2; this measures t^3 and t^4 in the solver's own loop, on the cases that study left out.
 
 **Status: t^4 is the default for 2-way solves that start on the turn (2026-12-24); flops, rivers and 3-way solves keep t^2.** Every exponent can still be chosen.
-**Later the same day:** flops with one pot or more behind average with t^4 too, after a fresh test (`../averaging_flop_check_2026-12-24`). What this page says about flops keeping t^2 now holds below one pot.
 Independently reviewed: `REVIEW.md` (its fixes, its own turns, the NVIDIA run). Metal has not been run (`MAC_CHECKS.md`, repository root). The sections below were measured with t^2 as the default.
 
 ## Answer

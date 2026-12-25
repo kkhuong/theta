@@ -212,7 +212,7 @@ pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
     if resolved.starts_with(&root) || is_granted(&resolved) {
         Ok(resolved)
     } else {
-        Err(theta_runtime::fault::said::file_outside(&root.display().to_string()).text(format!("{} is outside {}, the only directory this server uses", path.display(), root.display())))
+        Err(format!("{} is outside {}, the only directory this server uses", path.display(), root.display()))
     }
 }
 
@@ -359,11 +359,7 @@ fn body_path(body: &[u8]) -> Result<PathBuf, Answer> {
 /// A file name without anything that would leave the directory it is put in.
 fn plain_name(name: &str) -> Option<String> {
     let name = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
-    if name.is_empty() || name == "." || name == ".." {
-        return None;
-    }
-    // A file of another system may have a name Windows cannot hold (`10:30.hrcz` would become a hidden stream of `10`).
-    Some(if cfg!(windows) { theta_runtime::files::portable_name(name) } else { name.to_string() })
+    (!name.is_empty() && name != "." && name != "..").then(|| name.to_string())
 }
 
 /// Serves `/api/fs/<what>`. `query` is the part after `?`.
@@ -535,8 +531,6 @@ mod tests {
         assert_eq!(plain_name("../../etc/passwd").as_deref(), Some("passwd"));
         assert_eq!(plain_name("C:\\x\\hand.hrcz").as_deref(), Some("hand.hrcz"));
         assert_eq!(plain_name(".."), None);
-        let colon = if cfg!(windows) { "10_30.hrcz" } else { "10:30.hrcz" };
-        assert_eq!(plain_name("10:30.hrcz").as_deref(), Some(colon));
         assert_eq!(plain_name("dir/"), None);
     }
 }

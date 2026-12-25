@@ -17,16 +17,15 @@
 //! every decision is checked on load.
 //!
 //! A decision's record, in 32-bit words: kind, player, actions, hands, flags (bit 1: a lock
-//! follows, bit 2: predictive-CFR+ regrets follow, bit 3: the adaptive step's sums follow), then by kind
+//! follows, bit 2: predictive-CFR+ regrets follow), then by kind
 //! * 1 (`F32`): regrets and strategy sums, `actions x hands` floats each: exact;
 //! * 2 (packed, 16-bit storage): the two scales, then the i16 regrets and u16 strategy sums two
 //!   per word: exact for that storage;
 //! * 3 (`Strategy16`): the average strategy as 16-bit fractions of 65535: for viewing; installing
 //!   it sets the strategy sums to it and the regrets to zero;
 //!
-//! then (bit 2) the predictive regrets as floats, (bit 1) the lock: `actions x hands` floats
-//! and a mask of `hands` bits, and last (bit 3, since 2026-12-23) APCFR+ / APDCFR+'s adaptive step: `2 x hands` floats. An
-//! older program reads a record without looking past the lock, and goes on with the step started afresh.
+//! then (bit 2) the predictive regrets as floats, and (bit 1) the lock: `actions x hands` floats
+//! and a mask of `hands` bits.
 
 use crate::multiway::solver::Game;
 use crate::arena::Row;
@@ -173,8 +172,7 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
     put(out, a.player as u32);
     put(out, actions as u32);
     put(out, hands as u32);
-    let acc = pred && !a.acc.is_empty();
-    put(out, u32::from(a.lock.is_some()) << 1 | u32::from(pred) << 2 | u32::from(acc) << 3);
+    put(out, u32::from(a.lock.is_some()) << 1 | u32::from(pred) << 2);
     // Low-memory mode (`Game::set_last_iterate`) keeps no strategy sums: the answer, the current strategy (the regret
     // match, without the lock), stands in for them so that every record keeps its full size.
     let (regrets, sums) = a.state();
@@ -219,9 +217,6 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
         for w in words {
             put(out, w);
         }
-    }
-    if acc {
-        put_f32s(out, &a.acc);
     }
 }
 
@@ -335,7 +330,10 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
 
 /// Writes `game` to `path` through a temporary file next to it.
 pub fn save_file(game: &Game, settings: &Value, path: &str, options: Options) -> Result<u64, String> {
-    theta_runtime::files::write_whole_with(std::path::Path::new(path), false, |e| format!("{path}: {e}"), |out| save(game, settings, out, options))?;
+    let temporary = format!("{path}.tmp");
+    let file = std::fs::File::create(&temporary).map_err(|e| format!("{temporary}: {e}"))?;
+    save(game, settings, std::io::BufWriter::with_capacity(1 << 20, file), options)?;
+    std::fs::rename(&temporary, path).map_err(|e| format!("{path}: {e}"))?;
     Ok(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
 }
 
@@ -362,27 +360,25 @@ pub struct Decision {
     /// Strategy16: the average strategy (`actions x hands`).
     pub strategy: Option<Vec<f32>>,
     pub pred: Option<Vec<f32>>,
-    /// APCFR+ / APDCFR+: `ActionNode::acc` (`2 x hands`).
-    pub acc: Option<Vec<f32>>,
     pub lock: Option<Lock>,
 }
 
 impl Index {
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
-        let io = |e: std::io::Error| theta_runtime::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}"));
+        let io = |e: std::io::Error| format!("the file ends early: {e}");
         let mut header = [0u8; HEADER];
         r.seek(SeekFrom::Start(0)).map_err(io)?;
         r.read_exact(&mut header).map_err(io)?;
         if &header[..8] != MAGIC {
-            return Err(theta_runtime::fault::said::file_unreadable("This file").text("not a .theta file"));
+            return Err("not a .theta file".into());
         }
         if u16::from_le_bytes([header[8], header[9]]) != VERSION {
-            return Err(theta_runtime::fault::said::file_version(Some(u16::from_le_bytes([header[8], header[9]]) > VERSION)).text("a .theta file of another version"));
+            return Err("a .theta file of another version".into());
         }
         match u16::from_le_bytes([header[10], header[11]]) {
             FLAG_MULTIWAY => {}
-            1 => return Err(theta_runtime::fault::said::file_kind("a postflop spot with two players", Some("Postflop")).text("a heads-up postflop .theta file (open it with postflop_load), not a multiway game")),
-            _ => return Err(theta_runtime::fault::said::file_kind("a hand solved from preflop", Some("Preflop")).text("a .theta file of a hand solved from before the flop, not a multiway game")),
+            1 => return Err("a heads-up postflop .theta file (open it with postflop_load), not a multiway game".into()),
+            _ => return Err("a .theta file of a hand solved from before the flop, not a multiway game".into()),
         }
         let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
         let len = u64::from_le_bytes(header[24..32].try_into().unwrap()) as usize;
@@ -423,7 +419,7 @@ impl Index {
     }
 
     pub fn read_file(path: &str) -> Result<Index, String> {
-        let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?;
+        let mut file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
         Index::read(&mut file).map_err(|e| format!("{path}: {e}"))
     }
 
@@ -490,7 +486,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
         out.truncate(n);
         Ok(out)
     };
-    let mut d = Decision { player, actions, hands, regrets: None, strat_sum: None, packed: None, strategy: None, pred: None, acc: None, lock: None };
+    let mut d = Decision { player, actions, hands, regrets: None, strat_sum: None, packed: None, strategy: None, pred: None, lock: None };
     match kind {
         KIND_F32 => {
             d.regrets = Some(floats(&mut word, m)?);
@@ -522,9 +518,6 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
             }
         }
         d.lock = Some(Lock { mask, strategy });
-    }
-    if flags & 8 != 0 {
-        d.acc = Some(floats(&mut word, 2 * hands)?);
     }
     Ok(d)
 }
@@ -614,9 +607,6 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         if let Some(pred) = d.pred {
             a.pred = pred;
         }
-        if let Some(acc) = d.acc {
-            a.acc = acc;
-        }
         a.lock = d.lock.map(Box::new);
         // Rows re-encoded in 16 bits are dithered hand by hand.
         a.tie();
@@ -628,7 +618,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
 
 /// [`install`] from a file.
 pub fn install_file(game: &mut Game, path: &str) -> Result<Index, String> {
-    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
     install(game, &mut file).map_err(|e| format!("{path}: {e}"))
 }
 

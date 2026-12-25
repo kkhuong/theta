@@ -192,7 +192,7 @@ impl Kept {
             return Kept::default();
         };
         serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-            let _ = theta_runtime::files::replace(file, &file.with_extension("json.damaged"));
+            let _ = std::fs::rename(file, file.with_extension("json.damaged"));
             Kept::default()
         })
     }
@@ -202,8 +202,11 @@ impl Kept {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
+        // A name of its own: two windows of the app saving at once shared `desktop.json.part`.
+        let part = file.with_extension(format!("json.{}.part", std::process::id()));
         let text = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        theta_runtime::files::write_whole(file, text)
+        std::fs::write(&part, text)
+            .and_then(|_| std::fs::rename(&part, file))
             .map_err(|e| format!("{}: {e}", file.display()))
     }
 
@@ -420,7 +423,6 @@ mod tests {
         let file = dir.join("answers.json");
         std::fs::write(&file, r#"["/tmp/a.theta", null]"#).unwrap();
         let mut answers = PanelAnswers::from_file(Some(&file)).unwrap();
-        // windows: text from the file above, not a file that is opened
         assert_eq!(answers.next(), Some(Some(PathBuf::from("/tmp/a.theta"))));
         assert_eq!(answers.next(), Some(None));
         assert_eq!(answers.next(), Some(None), "used up: cancelled");

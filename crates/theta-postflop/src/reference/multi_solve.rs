@@ -2,7 +2,7 @@
 //! reach, `Vec<f64>` storage, every deal of disjoint hands enumerated.
 
 use super::multi::{Profile3, RNode3, RefGame3};
-use super::solve::{discounts, Variant};
+use super::solve::Variant;
 
 fn walk_value(
     rg: &RefGame3,
@@ -50,7 +50,7 @@ pub fn ev(rg: &RefGame3, prof: &Profile3) -> Vec<f64> {
                 .iter()
                 .map(|h| {
                     let mut board = rg.board.clone();
-                    rg.prior(h) * walk_value(rg, prof, p, 0, &mut board, h)
+                    rg.deal_weight(h) * walk_value(rg, prof, p, 0, &mut board, h)
                 })
                 .sum::<f64>()
                 / z
@@ -229,32 +229,6 @@ pub fn best_response(rg: &RefGame3, prof: &Profile3, honour_locks: bool) -> Vec<
         .collect()
 }
 
-/// Per hand of `p` at the root: the value summed over the others' deals (his best response with `best`, his locked hands
-/// keeping their rows), and the weight it is summed over.
-pub fn hand_values(rg: &RefGame3, prof: &Profile3, p: usize, best: bool) -> (Vec<f64>, Vec<f64>) {
-    let nh = rg.hands[p].len();
-    let (mut v, mut w) = (vec![0.0; nh], vec![0.0; nh]);
-    for h in rg.deals() {
-        let others: f64 = (0..rg.n)
-            .filter(|&q| q != p)
-            .map(|q| rg.weights[q][h[q]])
-            .product();
-        w[h[p]] += others * rg.weight_of(&rg.board, &h);
-        if !best {
-            v[h[p]] += others * walk_value(rg, prof, p, 0, &mut rg.board.clone(), &h);
-        }
-    }
-    if best {
-        for (hp, x) in v.iter_mut().enumerate() {
-            let rho: Vec<Vec<f64>> = (0..rg.n)
-                .map(|q| if q == p { vec![] } else { rg.weights[q].clone() })
-                .collect();
-            *x = br_value(rg, prof, true, p, 0, &mut rg.board.clone(), hp, &rho);
-        }
-    }
-    (v, w)
-}
-
 /// Each player's best-response gain (best response minus value) under the profile, and the values.
 pub fn gains(rg: &RefGame3, prof: &Profile3, honour_locks: bool) -> (Vec<f64>, Vec<f64>) {
     let e = ev(rg, prof);
@@ -274,8 +248,6 @@ pub struct Solver3<'a> {
     visits: Vec<Vec<f64>>,
     /// As `Solver::touched`.
     pub touched: Vec<Vec<bool>>,
-    /// Decisions the last pass's traverser came to with some hand, or every other player did (the engine skips the rest).
-    pub reached: Vec<bool>,
     deals: Vec<Vec<usize>>,
 }
 
@@ -299,7 +271,6 @@ impl<'a> Solver3<'a> {
             dr: shape.clone(),
             ds: shape.clone(),
             visits: shape.clone(),
-            reached: vec![false; shape.len()],
             touched: shape.iter().map(|v| vec![false; v.len()]).collect(),
             deals: rg.deals(),
         };
@@ -390,10 +361,8 @@ impl<'a> Solver3<'a> {
         }
     }
 
-    /// One traverser's pass from the state held (iteration `self.iteration`): his regrets and sums change.
-    pub fn pass(&mut self, trav: usize) {
+    fn pass(&mut self, trav: usize) {
         self.refresh();
-        self.reached.iter_mut().for_each(|x| *x = false);
         for v in self
             .dr
             .iter_mut()
@@ -413,7 +382,6 @@ impl<'a> Solver3<'a> {
                 &mut self.dr,
                 &mut self.ds,
                 &mut self.visits,
-                &mut self.reached,
                 trav,
                 0,
                 &mut board,
@@ -424,7 +392,13 @@ impl<'a> Solver3<'a> {
         }
         self.deals = deals;
         let t = self.iteration as f64;
-        let (pos, neg, strat, floor) = discounts(self.variant, t);
+        let (pos, neg, strat) = match self.variant {
+            Variant::Dcfr => {
+                let ta = (t - 1.0).max(0.0).powf(1.5);
+                (ta / (ta + 1.0), 0.5, ((t - 1.0) / t) * ((t - 1.0) / t))
+            }
+            _ => (1.0, 1.0, 1.0),
+        };
         for (i, n) in rg.nodes.iter().enumerate() {
             let RNode3::Act { player, lock, .. } = n else {
                 continue;
@@ -441,24 +415,22 @@ impl<'a> Solver3<'a> {
                 self.touched[i][x] = self.dr[i][x] != 0.0 || self.ds[i][x] != 0.0;
                 let r = self.regrets[i][x];
                 let mut r2 = r * if r > 0.0 { pos } else { neg } + self.dr[i][x];
-                if floor {
-                    r2 = r2.max(0.0);
+                match self.variant {
+                    Variant::PlusLinear => {
+                        r2 = r2.max(0.0);
+                        self.sums[i][x] += t * self.ds[i][x] / self.visits[i][x].max(1.0);
+                    }
+                    Variant::Vanilla => {
+                        self.sums[i][x] += self.ds[i][x] / self.visits[i][x].max(1.0)
+                    }
+                    Variant::Dcfr => {
+                        self.sums[i][x] =
+                            self.sums[i][x] * strat + self.ds[i][x] / self.visits[i][x].max(1.0)
+                    }
                 }
-                let add = self.ds[i][x] / self.visits[i][x].max(1.0);
-                let weight = if self.variant == Variant::PlusLinear {
-                    t
-                } else {
-                    1.0
-                };
-                self.sums[i][x] = self.sums[i][x] * strat + weight * add;
                 self.regrets[i][x] = r2;
             }
         }
-    }
-
-    /// Whether any deal brought this decision's hand here in the last pass.
-    pub fn visited(&self, node: usize, entry: usize) -> bool {
-        self.visits[node][entry] > 0.0
     }
 
     /// Best-response gain of every player against the average strategies.
@@ -474,7 +446,6 @@ fn walk(
     dr: &mut [Vec<f64>],
     ds: &mut [Vec<f64>],
     vis: &mut [Vec<f64>],
-    seen: &mut [bool],
     trav: usize,
     ni: usize,
     board: &mut Vec<u8>,
@@ -502,7 +473,6 @@ fn walk(
                         dr,
                         ds,
                         vis,
-                        seen,
                         trav,
                         child,
                         board,
@@ -519,13 +489,12 @@ fn walk(
             let nh = rg.hands[q].len();
             let k = kids.len();
             let hq = h[q];
-            seen[ni] |= reach[trav] > 0.0 || (0..rg.n).all(|o| o == trav || reach[o] > 0.0);
             let sig = |a: usize| cur[ni][a * nh + hq];
             let vals: Vec<f64> = (0..k)
                 .map(|a| {
                     let mut r2 = reach.to_vec();
                     r2[q] *= sig(a);
-                    walk(rg, cur, dr, ds, vis, seen, trav, kids[a], board, h, &r2, pc)
+                    walk(rg, cur, dr, ds, vis, trav, kids[a], board, h, &r2, pc)
                 })
                 .collect();
             if q == trav {

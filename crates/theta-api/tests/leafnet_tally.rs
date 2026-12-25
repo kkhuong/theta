@@ -4,12 +4,16 @@
 #[allow(dead_code)]
 mod spots;
 use spots::Tally;
-use theta_runtime::tempdir::TempDir;
+
+fn out(name: &str) -> String {
+    let p = std::env::temp_dir().join(format!("theta-tally-{}-{name}.jsonl", std::process::id()));
+    std::fs::remove_file(format!("{}.skipped", p.display())).ok();
+    p.display().to_string()
+}
 
 #[test]
 fn a_run_like_the_one_that_lost_29_of_48_spots_stops_at_the_third() {
-    let dir = TempDir::new("tally");
-    let path = dir.file("many.jsonl");
+    let path = out("many");
     let mut t = Tally::new(&path, 0.02);
     assert!(!t.skip(3_000_000, "start stacks"));
     t.written += 1;
@@ -24,8 +28,7 @@ fn a_run_like_the_one_that_lost_29_of_48_spots_stops_at_the_third() {
 
 #[test]
 fn a_rare_failure_is_recorded_but_does_not_end_the_run() {
-    let dir = TempDir::new("tally");
-    let path = dir.file("few.jsonl");
+    let path = out("few");
     let mut t = Tally::new(&path, 0.02);
     t.written = 400;
     for n in 0..8 {
@@ -46,8 +49,7 @@ fn a_rare_failure_is_recorded_but_does_not_end_the_run() {
 #[test]
 fn a_failed_spot_goes_to_the_ledger_and_the_tally() {
     use theta_ledger::{Feed, Ledger, Worker};
-    let dir = TempDir::new("tally");
-    let path = dir.file("ledger.jsonl");
+    let path = out("ledger");
     let log = format!("{path}.ledger");
     std::fs::remove_file(&log).ok();
     // Env is process-wide: the only test here that sets LEDGER.

@@ -802,7 +802,7 @@ export async function importRange({ title = 'Paste a range', initial = '' } = {}
     try {
       return await parseRangeText(ta.value);
     } catch (e) {
-      toast(e, 'error');
+      toast(e.message, 'error');
       initial = ta.value;
     }
   }

@@ -4,7 +4,7 @@
 // Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled, openPath?(path, kind),
 // fileActions? (the File menu of the desktop app: desktop.js setFileActions) }.
 
-import { h, clear, icon, ICONS, dialog, store, toast, problemEl } from './ui.js';
+import { h, clear, icon, ICONS, dialog, store, toast } from './ui.js';
 import { menuButton } from './menu.js';
 import { settings } from './settings.js';
 import * as solver from './solve.js';
@@ -16,7 +16,6 @@ const PAGES = {
   '': { title: 'Sims', section: 'sims', load: () => import('./home.js').then((m) => m.homePage()) },
   preflop: { title: 'Preflop', section: 'sims', key: 'p', load: () => import('./preflop.js').then((m) => m.preflopPage()) },
   postflop: { title: 'Postflop', section: 'sims', key: 'f', load: () => import('./postflop.js').then((m) => m.postflopPage()) },
-  multiway: { title: '3-way', section: 'sims', load: () => import('./multiway.js').then((m) => m.multiwayPage()) },
   autosizing: { title: 'Auto sizes', section: 'sims', load: () => import('./autosizing.js').then((m) => m.autoSizingPage()) },
   library: { title: 'Library', section: 'sims', key: 'l', load: () => import('./simslibrary.js').then((m) => m.libraryPage()) },
   play: { title: 'Play', section: 'play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },
@@ -174,7 +173,7 @@ async function route() {
     store.set('lastPage', page);
   } catch (e) {
     console.error(e);
-    clear(main, h('div', { class: 'empty' }, h('h2', null, 'This page did not load'), problemEl(e)));
+    clear(main, h('div', { class: 'empty' }, h('h2', null, 'This page did not load'), h('p', { class: 'err' }, e.message)));
   }
 }
 window.addEventListener('hashchange', route);
@@ -259,7 +258,7 @@ installUpdates(updateEl, { busy });
 
 desktop.installDesktop({
   // A file from Finder / Explorer, a drop, Open… or Open Recent: to its page.
-  open: (path) => import('./files.js').then((f) => f.routeOpen(path, routeId, current?.openPath)).catch((e) => toast(e, 'error')),
+  open: (path) => import('./files.js').then((f) => f.routeOpen(path, routeId, current?.openPath)).catch((e) => toast(e.message, 'error')),
   menu: (id, message) => {
     if (id === 'error') toast(message, 'error');
     else if (id === 'new') location.hash = '#/';

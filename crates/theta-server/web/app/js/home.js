@@ -3,14 +3,14 @@
 // file); Continue (the last spots and the recent files: the desktop app's Open Recent list, with the autosaves of the
 // Sims folder, or this browser's); Favourites (Library spots) and the tournaments set up in the Quick MTT form.
 
-import { h, clear, store, kv, problemEl } from './ui.js';
+import { h, clear, store, kv } from './ui.js';
 import { recent } from './files.js';
 import { fs } from './api.js';
 import * as desktop from './desktop.js';
 import { tournaments, tournamentFacts, forgetTournament, startPreflop, when } from './simsstore.js';
 import { librarySummary, libraryFolders, srcBadge, stateEl, lens } from './simslibrary.js';
 
-const KIND_LABEL = { preflop: 'Preflop', postflop: 'Postflop', report: 'Report', multiway: '3-way', setup: 'Setup' };
+const KIND_LABEL = { preflop: 'Preflop', postflop: 'Postflop', report: 'Report', setup: 'Setup' };
 const MOD = () => (/Mac/.test(navigator.platform) ? '⌘O' : 'Ctrl+O');
 
 export function homePage() {
@@ -55,7 +55,7 @@ export function homePage() {
     try { files = (await recent.shown()).filter((e) => e.kind !== 'multiway'); } catch { files = []; }
     for (const e of files.slice(0, 8)) {
       const name = e.path.split(/[\\/]/).pop();
-      const page = e.kind === 'multiway' ? 'multiway' : e.kind === 'postflop' || e.kind === 'report' ? 'postflop' : 'preflop';
+      const page = e.kind === 'postflop' || e.kind === 'report' ? 'postflop' : 'preflop';
       const setup = /setup|json/i.test(e.format || '') || /\.json$/i.test(name);
       rows.push(row({
         title: name.replace(/\.(theta|hrcz|hrcv|cfr|json)$/i, ''),
@@ -128,7 +128,7 @@ export function homePage() {
       }) : h('p', { class: 'sh-empty' }, 'Starred Library spots appear here.'));
     } catch (e) {
       libCount.textContent = '';
-      clear(favList, problemEl(e, { small: true }));
+      clear(favList, h('p', { class: 'sh-empty' }, e.message));
     }
   })();
 

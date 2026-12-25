@@ -38,6 +38,24 @@ Design: the redesign canvas, boards "Desktop app: File menu" and "Desktop app: S
 Format and Precision come in a small sheet before the system's panel (the panels take no extra controls), and on
 Windows / Linux a double-clicked file starts a second window (no single-instance hand-off yet).
 
+**Must do, not scheduled: prove that the GPU kernels never read or write outside their memory** (decided 2026-12-24). CubeCL
+checks no index on CUDA, so Theta checks each plan on the CPU before the first launch and refuses a bad one
+(`subtree_plan::bounds`, 2-way; `gpu_multiway_plan::bounds` and `gpu_multiway_cubecl::bounds`, 3-way; [results/gpu_speed_2026-12-24](../results/gpu_speed_2026-12-24/README.md)).
+Those checks were written by reading the kernels: a position they miss, or a kernel changed without them, goes unnoticed. To do:
+1. **Every index the kernels compute is known to the check.** A test build of each kernel that tests every index on the device
+   against its buffer's length and reports the first bad one, run over the whole GPU suite on CUDA, Vulkan and Metal; or the
+   formulas written once and used by both the kernel and the check.
+2. **The check itself is proven.** Kani on small plans: any plan it accepts keeps every formula in range (the CPU's sweeps and arenas
+   have such proofs, `safety/kani_harnesses.toml`; the GPU side has none).
+3. **Attack it.** Random trees, ranges, storages, locks and bunching; every table of a plan damaged in turn; guard areas around the
+   device's buffers that must stay untouched.
+4. **It cannot be forgotten.** CI fails when a kernel changes and its check was not looked at again.
+5. **Every GPU path has it**: 2-way, 3-way (with bunching and tournament payouts once merged), preflop, native Metal; in release builds,
+   on every runtime.
+
+Done when all five hold and `safety/unsafe_sites.toml` says so for each GPU entry. This covers memory only: right answers are held by
+the comparisons with the CPU. Kani cannot model the driver or the card, so 1 and 3 have to run on real hardware.
+
 **Next: cross-platform efficiency (decided 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
 and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big
 Linux servers items below. Found on 2026-12-18: theta's CI has never run (`.github/workflows/ci.yml` triggers only in a
@@ -78,7 +96,7 @@ Not scheduled yet:
   library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
 - **GPU off macOS.** The subtree kernel runs on Linux and Windows GPUs through CubeCL (feature `gpu-cubecl`; CUDA,
   else Vulkan / DX12 through its wgpu runtime; the hand-written WGSL kernel of 2026-12-19 was retired 2026-12-22);
-  its speed on real hardware is the open measurement.
+  its speed on real hardware is the open measurement. A Mac has no wgpu route (2026-12-24).
 - **GPU everywhere (owner, 2026-12-22): every path gets a GPU option**, preflop included, even where `theta tune` then
   picks the CPU by default; the user can always force the CPU (`THETA_DEVICE=cpu`). Phase 1 (branch
   `theta-gpu-everywhere-1`): one device decision and tuned-file format 3 for every path (`theta_runtime::device`), the
@@ -86,8 +104,7 @@ Not scheduled yet:
   within the CPU's one-step spread. **Preflop** (plan item 9): the first preflop kernel landed 2026-12-22 (branch
   `theta-preflop-gpu`, class `preflop.nash`): the enumerated engine's three-way updates of each iteration on Metal in
   double-float (theta-preflop `nash_gpu`; results/preflop_gpu_2026-12-22, design note for the rest in
-  handoff theta-2026-12-22/preflop-gpu.md); CubeCL for it and `preflop.fgs` still answer "the CPU: no
-  preflop GPU kernel yet" (`theta_runtime::device::decide_preflop`). **Monte Carlo (class `preflop.mc`) landed 2026-12-23**
+  handoff theta-2026-12-22/preflop-gpu.md); CubeCL for it is open. **Monte Carlo (class `preflop.mc`) landed 2026-12-23**
   (branch `theta-preflop-mc-gpu`, results/preflop_mc_gpu_2026-12-23): one thread per sampled deal deals, evaluates and
   walks the tree against a frozen snapshot of the regrets and logs its updates; the CPU applies the log in a fixed order
   with its own f64 store (no float atomics, same hand for a seed on every device). A safe Rust twin, CubeCL (done and tested
@@ -97,7 +114,11 @@ Not scheduled yet:
   games in parts, one piece or parts chosen by the game's size): the clone was not in the cloud checkout, so no code was
   read or copied. An independent review's findings are fixed (section 7 of the results: the hand is checked before every sampling,
   live sessions, `add_branch` and `target_ci` deal on the device, a launch counts only once proved). Left: the tuned picks on the Mac and the NVIDIA box, node locks, postflop trees and subtree calculations on
-  the GPU, the apply step on the device, and FGS.
+  the GPU, and the apply step on the device. **FGS (class `preflop.fgs`) landed 2026-12-24** (branch `theta-fgs-gpu`,
+  results/fgs_gpu_2026-12-24): the threshold searches of each depth's future hands on CUDA (f64, the CPU's bits), Vulkan / DX12 and
+  Metal (double-float); the end states stay on the CPU, which is now what bounds a deep simulation. Right on an M3 Pro, not timed there yet.
+  Left: ICM of the end states on the GPU (37 % of what the CPU still does with 9 players), the CPU solving small batches while the device works, FGS in the postflop
+  payoffs and hand reviews.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
 - **Study speed: Fast mode and Default mode (decided 2026-12-17).** On a tournament break a player needs answers in seconds; at
@@ -448,7 +469,7 @@ Not scheduled yet:
 - **Preflop on the GPU (decided 2026-12-21: backburner; reversed 2026-12-22 by "GPU everywhere": the enumerated
   engine's three-way updates run on Metal since then, above).** The 2026-12-21 assessment, kept for the other engines
   (results/preflop_speed_2026-12-20/README.md):
-  - FGS / ICM and enumerated FP / CFR+ need f64 to meet ARCHITECTURE principle 8's bars. Apple GPUs have no f64
+  - (FGS done 2026-12-24, above: consumer f64 at 1/64 rate was enough.) FGS / ICM and enumerated FP / CFR+ need f64 to meet ARCHITECTURE principle 8's bars. Apple GPUs have no f64
     (paired-f32 emulation costs ~10-20x per operation); consumer NVIDIA cards run f64 at 1/64 rate; only data-centre
     cards (A100 / H100) are fast at it.
   - Monte Carlo sampled CFR uses f64 atomic adds (none in Metal) and a walk that branches differently per deal: a GPU

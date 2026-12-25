@@ -3,17 +3,16 @@
 // before leaving), advanced (theta's own preflop EQR, off by default), FGS depth rules (HRC's defaults, described by the server's fgs_depth), the
 // saved-ranges and structures library files, and the tracker database for the tracker import.
 //
-//   openSettings(section?)  section: 'general' | 'tune' | 'fgs' | 'files' | 'tracker' (scrolls there)
+//   openSettings(section?)  section: 'general' | 'fgs' | 'files' | 'tracker' (scrolls there)
 //   fgsSettings()           { rules, enabled, depth, depth3way } as fgs_depth and nash take them
 //   trackerSettings()       { type: 'PT4' | 'HM2', host, port, username, database } (no password)
 //   HRC_FGS_RULES           HRC's depth rules: '2,4,3;5,7,2;2,10,1' (min players, max players, depth)
 
 import { run } from './api.js';
 import { settings } from './settings.js';
-import { h, clear, field, num, text, select, segmented, button, dialog, toast, showProblem } from './ui.js';
+import { h, clear, field, num, text, select, segmented, button, dialog, toast } from './ui.js';
 import { pickServerFile } from './filebrowser.js';
 import * as desktop from './desktop.js';
-import { tuneSection } from './tunesection.js';
 
 export const HRC_FGS_RULES = '2,4,3;5,7,2;2,10,1';
 const TRACKER_DEFAULTS = { type: 'PT4', host: 'localhost', port: 5432, username: 'postgres', database: '' };
@@ -102,7 +101,7 @@ function fgsSection(saves) {
     h('div', { class: 'row' },
       button('Add rule', () => { rules.push({ min: 2, max: 10, depth: 1 }); draw(); }, { kind: 'sm' }),
       button('Restore HRC\'s defaults', async () => {
-        try { const d = (await run('fgs_depth', { players: 2 })).defaults; enabled.checked = d.enabled; depth3.value = d.depth_3way; load(d.rules, d.depth); } catch (e) { toast(e, 'error'); }
+        try { const d = (await run('fgs_depth', { players: 2 })).defaults; enabled.checked = d.enabled; depth3.value = d.depth_3way; load(d.rules, d.depth); } catch (e) { toast(e.message, 'error'); }
       }, { kind: 'sm' })),
     field('Default depth (else, or rules off)', fallback), note);
 }
@@ -179,7 +178,6 @@ export async function openSettings(section = null) {
       h('label', { class: 'chk' }, leave, ' Ask before closing or leaving the page while a solve runs'),
       h('h3', { class: 'sec-t' }, 'Advanced'),
       h('label', { class: 'chk', title: 'GTO Wizard shows no EQ or EQR before the flop. theta can show its own preflop EQR: EV against folding as a share of the pot / (EQ x pot).' }, pfEqr, ' Show EQR before the flop (theta\'s own; GTO Wizard has none)')),
-    tuneSection(),
     fgsSection(saves),
     h('section', { class: 'sh-sec', 'data-section': 'files' }, h('h3', { class: 'sec-t' }, 'Library files'), ranges.el, structures.el, simsField()),
     trackerSection(saves),
@@ -196,7 +194,8 @@ export async function openSettings(section = null) {
       toast('Settings saved');
       return true;
     } catch (e) {
-      showProblem(err, e);
+      err.textContent = e.message;
+      err.hidden = false;
     }
   }
 }
@@ -207,7 +206,7 @@ function simsField() {
   const where = h('span', { class: 'mono small' }, '…');
   desktop.ready().then((r) => { where.textContent = r?.sims_dir || ''; }).catch(() => {});
   const change = button('Change…', async () => {
-    try { const dir = await desktop.chooseSimsFolder(); if (dir) where.textContent = dir; } catch (e) { toast(e, 'error'); }
+    try { const dir = await desktop.chooseSimsFolder(); if (dir) where.textContent = dir; } catch (e) { toast(e.message || String(e), 'error'); }
   }, { kind: 'sm' });
   const show = button('Show', () => desktop.showSimsFolder().catch(() => {}), { kind: 'ghost sm' });
   return field('Sims folder', h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, where, change, show), 'Every finished solve is saved here');

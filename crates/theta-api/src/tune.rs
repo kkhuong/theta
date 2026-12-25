@@ -29,6 +29,7 @@ mod device;
 use device::{batch_device, device_classes};
 mod flops;
 mod preflop;
+mod preflop_fgs;
 mod preflop_mc;
 mod background;
 pub use background::{background_calibrate, start_background_fill, BACKGROUND_ENV, BACKGROUND_WAIT_ENV};
@@ -113,25 +114,40 @@ const SOLVES: &[&str] = &[
 ];
 
 /// The fingerprint fields theta-api adds (theta_runtime::tuning::set_fingerprint_extra): the GPU features this program
-/// was built with, the GPU it would use with its driver, and the postflop CPU walk this build runs by default (a measurement
-/// on another GPU, driver or build is redone: a faster CPU walk moves the CPU / GPU crossovers). The build's default, not
-/// `THETA_RIVER_PHASES`: a run with the variable set must not discard the machine's file.
+/// was built with, the date of its GPU kernels' speed, the GPU it would use with its driver, and the postflop CPU walk this
+/// build runs by default (a measurement on another GPU, driver, build or older kernels is redone, and a faster CPU walk moves
+/// the CPU / GPU crossovers). The build's default, not `THETA_RIVER_PHASES`: a run with the variable set must not discard the
+/// machine's file.
 pub fn fingerprint_extra() -> Map<String, Value> {
     let mut m = Map::new();
-    let mut features = Vec::new();
-    if cfg!(feature = "gpu") {
-        features.push("gpu");
-    }
-    if cfg!(feature = "gpu-cubecl") {
-        features.push("gpu-cubecl");
-    }
-    if cfg!(feature = "gpu-cubecl-cuda") {
-        features.push("gpu-cubecl-cuda");
+    let features = features(cfg!(target_os = "macos"));
+    if !features.is_empty() {
+        m.insert("gpu_kernels".into(), json!(theta_postflop::GPU_SPEED_SINCE));
     }
     m.insert("features".into(), json!(features));
     m.insert("cpu_walk".into(), json!(if theta_postflop::kernel::PHASES_DEFAULT { "phases" } else { "node by node" }));
     m.insert("gpu_adapter".into(), theta_study::spots::gpu_identity().map_or(Value::Null, |g| json!(g.text)));
     m
+}
+
+/// The GPU features in the fingerprint. On macOS CubeCL is named by its only runtime there: a Mac's file from a build that
+/// had the WGSL route (until 2026-12-24) says `gpu-cubecl` and may hold that route's times, so it is measured again.
+fn features(macos: bool) -> Vec<&'static str> {
+    let mut features = Vec::new();
+    if cfg!(feature = "gpu") {
+        features.push("gpu");
+    }
+    if cfg!(feature = "gpu-cubecl") {
+        features.push(if macos {
+            "gpu-cubecl-metal"
+        } else {
+            "gpu-cubecl"
+        });
+    }
+    if cfg!(feature = "gpu-cubecl-cuda") {
+        features.push("gpu-cubecl-cuda");
+    }
+    features
 }
 
 /// Before a solving operation: when the tuning file is missing or not valid for this machine and
@@ -947,4 +963,36 @@ pub fn schema() -> Value {
             "save": {"type": "boolean", "default": true, "description": "Write the result to the tuning file (false: measure and report only)."},
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Mac's tuning file from before 2026-12-24 may hold times of CubeCL's WGSL route: this program's fingerprint
+    /// differs from it in `features` (or, where CubeCL was the kernel in use, in `gpu_adapter`), so it is measured again.
+    /// Linux and Windows keep the name their files have.
+    #[test]
+    fn a_tuning_file_of_the_wgsl_route_is_not_trusted() {
+        if cfg!(feature = "gpu-cubecl") {
+            assert!(
+                features(true).contains(&"gpu-cubecl-metal")
+                    && !features(true).contains(&"gpu-cubecl")
+            );
+            assert!(features(false).contains(&"gpu-cubecl"));
+        } else {
+            assert_eq!(features(true), features(false));
+        }
+        tuning::set_fingerprint_extra(fingerprint_extra);
+        let doc =
+            json!({"format": tuning::FORMAT, "fingerprint": tuning::fingerprint(), "knobs": {}});
+        assert_eq!(tuning::check(&doc), Ok(()));
+        let mut old = doc.clone();
+        old["fingerprint"]["gpu_adapter"] = json!("CubeCL wgpu-metal: Apple M3 Pro");
+        assert!(tuning::check(&old).unwrap_err().contains("gpu_adapter"));
+        let mut old = doc;
+        old["fingerprint"]["features"] =
+            json!(["gpu", "gpu-cubecl", "a build with the WGSL route"]);
+        assert!(tuning::check(&old).unwrap_err().contains("features"));
+    }
 }

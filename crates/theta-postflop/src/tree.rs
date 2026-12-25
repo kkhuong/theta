@@ -975,34 +975,6 @@ impl Packed {
         self.strat = row;
     }
 
-    /// Sums that are decoded codes (a save of a compact_avg game) back as the same codes and scale, as `fp8::recover` for
-    /// the regrets; false, nothing stored, when `src` is not such a row (`store_strat` then rounds it).
-    fn recover_sums8(&mut self, src: &[f32]) -> bool {
-        let max = src.iter().fold(0.0f32, |m, &x| m.max(x));
-        if !(max > 0.0 && max.is_finite()) {
-            return false;
-        }
-        // The largest sum has the top code, or the one below when its rounding fell short of it (seed 400836).
-        let top = u16::MAX as f32;
-        for (code, d) in [top, top - 1.0].into_iter().flat_map(|c| [0i32, -1, 1, -2, 2, -3, 3].map(|d| (c, d))) {
-            let scale = f32::from_bits((((max as f64 * top as f64 / code as f64) as f32).to_bits() as i32 + d) as u32);
-            let dec = scale / top;
-            // As `load_strat` decodes.
-            if code * dec != max || src.iter().any(|&x| (x / dec).round() * dec != x) {
-                continue;
-            }
-            let n = src.len();
-            for (c, &x) in self.strat[..n].iter_mut().zip(src) {
-                *c = (x / dec).round() as u16;
-            }
-            let bits = scale.to_bits();
-            self.strat[n] = bits as u16;
-            self.strat[n + 1] = (bits >> 16) as u16;
-            return true;
-        }
-        false
-    }
-
     /// The scale of an 8-bit body's sums (`has_sums8`).
     #[inline]
     fn sums8_scale(&self) -> f32 {
@@ -1055,8 +1027,7 @@ impl Packed {
     /// `strat` as its sums too (encoded again: to one step of the row's largest sum).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
         if self.is_fp8() {
-            // With sums of its own (compact_avg) the regrets are the regrets, all zero included.
-            let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() || self.has_sums8() { regrets } else { strat };
+            let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() { regrets } else { strat };
             if src.len() == self.entries() {
                 // Decoded codes (a save of a compact game) come back as the same codes; anything else is encoded.
                 match crate::fp8::recover(src) {
@@ -1064,7 +1035,7 @@ impl Packed {
                     None => self.store_regrets(src, 0),
                 }
             }
-            if self.has_sums8() && strat.len() == self.entries() && !self.recover_sums8(strat) {
+            if self.has_sums8() && strat.len() == self.entries() {
                 self.store_strat(strat);
             }
             return;
@@ -2440,9 +2411,7 @@ impl<'a> Builder<'a> {
         if let Some(by) = caps.min_bet {
             low = low.max(largest + by);
         }
-        // Within the rounding of the sums: a cap and a last increment of 5 chips on totals of 9.29 and 4.29 are 14.29 and
-        // 14.290000000000001 (fractional chips), and the capped raise is legal.
-        if top.is_some_and(|t| t < low.min(all_in) - 1e-9 && t != all_in) {
+        if top.is_some_and(|t| t < low.min(all_in) && t != all_in) {
             top = None;
         }
         let Some(top) = top else {
@@ -2595,45 +2564,39 @@ impl<'a> Builder<'a> {
         if let Some(t) = self.showdowns.get(&key) {
             return t.clone();
         }
-        let t = Arc::new(showdown_of(self.hands, board));
+        let mut strength: [Vec<u32>; 2] = [vec![], vec![]];
+        let mut order: [Vec<u32>; 2] = [vec![], vec![]];
+        let mut seven = [0u8; 7];
+        seven[..5].copy_from_slice(board);
+        for p in 0..2 {
+            for (i, &(a, b)) in self.hands[p].iter().enumerate() {
+                if key & (1u64 << a | 1u64 << b) != 0 {
+                    strength[p].push(0);
+                    continue;
+                }
+                seven[5] = a;
+                seven[6] = b;
+                strength[p].push(eval(&seven));
+                order[p].push(i as u32);
+            }
+            let st = &strength[p];
+            order[p].sort_by_key(|&i| st[i as usize]);
+        }
+        let items = [0, 1].map(|p| {
+            let mut v = Vec::with_capacity(order[p].len() + 2);
+            let item = |strength: u32, index: u16, cards: [u8; 2]| ShowItem { strength, index, cards };
+            v.push(item(0, 0, [0, 0]));
+            v.extend(order[p].iter().map(|&i| {
+                let (a, b) = self.hands[p][i as usize];
+                item(strength[p][i as usize] + 1, i as u16, [a, b])
+            }));
+            v.push(item(u32::MAX, 0, [0, 0]));
+            v
+        });
+        let t = Arc::new(Showdown { strength, order, items });
         self.showdowns.insert(key, t.clone());
         t
     }
-}
-
-/// The showdown table of a full board for two hand lists (hands touching the board: strength 0, in no order).
-pub(crate) fn showdown_of(hands: &[Vec<(Card, Card)>; 2], board: &[Card]) -> Showdown {
-    let key = mask_of(board);
-    let mut strength: [Vec<u32>; 2] = [vec![], vec![]];
-    let mut order: [Vec<u32>; 2] = [vec![], vec![]];
-    let mut seven = [0u8; 7];
-    seven[..5].copy_from_slice(board);
-    for p in 0..2 {
-        for (i, &(a, b)) in hands[p].iter().enumerate() {
-            if key & (1u64 << a | 1u64 << b) != 0 {
-                strength[p].push(0);
-                continue;
-            }
-            seven[5] = a;
-            seven[6] = b;
-            strength[p].push(eval(&seven));
-            order[p].push(i as u32);
-        }
-        let st = &strength[p];
-        order[p].sort_by_key(|&i| st[i as usize]);
-    }
-    let items = [0, 1].map(|p| {
-        let mut v = Vec::with_capacity(order[p].len() + 2);
-        let item = |strength: u32, index: u16, cards: [u8; 2]| ShowItem { strength, index, cards };
-        v.push(item(0, 0, [0, 0]));
-        v.extend(order[p].iter().map(|&i| {
-            let (a, b) = hands[p][i as usize];
-            item(strength[p][i as usize] + 1, i as u16, [a, b])
-        }));
-        v.push(item(u32::MAX, 0, [0, 0]));
-        v
-    });
-    Showdown { strength, order, items }
 }
 
 /// Number the decisions depth-first from 0 at the root (`ActionNode::id`, as `Builder::build` does), after a change

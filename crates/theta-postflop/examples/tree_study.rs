@@ -180,12 +180,10 @@ const SPOTS: &[Spot] = &[
 ];
 
 /// The reference tree's flop sizes for the preflop aggressor (% of the pot). Every simplified tree is a subset.
-/// b200 is back in (2026-12-23): the stall it caused beside the smaller sizes was a solver bug (CFR walks froze the
-/// traverser's decisions below nodes the opponent no longer reached), fixed on theta-zero-reach-fix; see
-/// results/b200_stall_2026-12-23.
-const RICH_FLOP: &[f64] = &[
-    20.0, 25.0, 33.0, 50.0, 70.0, 75.0, 80.0, 100.0, 150.0, 200.0,
-];
+/// b200 is left out: with b200 beside the smaller sizes the solve stalls (IP's best-response gain stays at about 10 % of
+/// the pot from iteration 50 to 1500 on 3bp100_co_btn_t84r; b200 alone, or every size but b200, converges normally:
+/// `tree_study probe 3bp100_co_btn_t84r s:20,25,33,50,70,75,80,100,150,200 300`). Reported in the results README.
+const RICH_FLOP: &[f64] = &[20.0, 25.0, 33.0, 50.0, 70.0, 75.0, 80.0, 100.0, 150.0];
 /// Every tree's turn and river: one bet size and all-in for both players; raises all-in only.
 const LATER: &[f64] = &[75.0];
 /// Flop raises (both players): one size (% of the pot after calling) and all-in; a re-raise is all-in only.
@@ -474,11 +472,6 @@ impl Translator<'_> {
                 let cands = self
                     .s_children(&s_path)
                     .ok_or_else(|| format!("no node {s_path} in S"))?;
-                // S's translated line already closed the street (a deal comes next) where F's goes on betting: no
-                // counterpart decision (a card token is not an action and has no size).
-                if !cands.iter().all(|c| is_action(c)) {
-                    return Err(format!("{s_path} is a deal in S, F still acts ({t})"));
-                }
                 let kinds: Vec<Kind> = cands.iter().map(|c| ss.kind(c, self.stack0)).collect();
                 let i = nearest(want, &kinds)
                     .ok_or_else(|| format!("{s_path}: nothing like {t} among {cands:?}"))?;

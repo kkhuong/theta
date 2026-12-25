@@ -127,7 +127,7 @@ constant uint RH = 32;
 #define NSG (TG / 32)
 #define NCB ((52 + NSG - 1) / NSG + 1)
 
-struct Params { uint trav; uint n0; uint n1; float pos; float neg; float gamma; uint top; uint pad; };
+struct Params { uint trav; uint n0; uint n1; float pos; float neg; float gamma; uint top; uint first; };
 
 // One node of a pre-order table (the whole tree, or the top tree: top nodes and unit roots). kp: kind | player << 8 |
 // unit root << 12 | children << 16; parent: index in the same table; de: depth | edge << 16 (edge: index among the
@@ -166,8 +166,6 @@ struct Ctx {
     device const uint *mir; device const uint *perm; device const uint *orb; threadgroup float *MR;
     // The locked decisions' entries (`subtree_plan::Plan::lk`; LOCKS).
     device const float *lk;
-    // Marginal bunching's hand weights (`subtree_plan::Plan::mq`; MARG).
-    device const float *mq;
     threadgroup float *W; threadgroup float *red; threadgroup float4 *cf;
     uint t, o, nt, no, toff, ooff, lid, sg, ln, par, tb;
     bool top;
@@ -437,7 +435,8 @@ inline void encode8(thread Ctx &c, GNode n, uint na, uint np, thread const Keep 
     }
     m = simd_max(m);
     if (c.ln == 0) r[c.sg] = m;
-    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // (`mem_device`: every thread has read the row's old scale, which lane 0 overwrites below.)
+    threadgroup_barrier(mem_flags::mem_threadgroup | mem_flags::mem_device);
     float mx = 0.0f;
     for (uint i = 0; i < NSG; i++) mx = max(mx, r[i]);
     float first = r[NSG], last = r[NSG + 1];
@@ -502,7 +501,8 @@ inline void encode16(thread Ctx &c, GNode n, uint na, uint np, float y[AMAX][HPT
     mr = simd_max(mr);
     ms = simd_max(ms);
     if (c.ln == 0) { r[c.sg] = mr; r[NSG + c.sg] = ms; }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // (`mem_device`: every thread has read the row's old scale, which lane 0 overwrites below.)
+    threadgroup_barrier(mem_flags::mem_threadgroup | mem_flags::mem_device);
     float sr = 0.0f, ss = 0.0f;
     for (uint i = 0; i < NSG; i++) { sr = max(sr, r[i]); ss = max(ss, r[NSG + i]); }
     float rf = r[2 * NSG], sf = r[2 * NSG + 1], rl = r[2 * NSG + 2], sl = r[2 * NSG + 3];
@@ -540,8 +540,11 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
     // A node that is not the traverser's decision and that no opponent hand reaches is worth 0 (a terminal needs no
     // check: no opponent reach gives a total of 0 and the CPU's zeros). It is still walked while the traverser reaches
     // it: its decisions below learn (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23).
-    if (!travdec && kind < FOLD && !any_reach(c, ro) && !any_reach(c, rt)) return zero_row();
-    if (c.top && v != c.s0 && (vn.kp & 0x1000u)) {
+    // With tiers (`TIERS`) a leaf of an upper walk is read without asking its reach, as on CubeCL: the walk below it wrote 0
+    // where no hand reaches it.
+    bool leaf = c.top && v != c.s0 && (vn.kp & 0x1000u);
+    if (!(TIERS && leaf) && !travdec && kind < FOLD && !any_reach(c, ro) && !any_reach(c, rt)) return zero_row();
+    if (leaf) {
         // A unit root in the top walk: its value row, prefetched into the sweep rows (`walk`) when it fits.
         uint li = vn.aux;
         Row r;
@@ -551,23 +554,6 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
         }
         return r;
     }
-#if MARG
-    // Marginal bunching: the opponent's reach and our values times the hands' weights on this board (`roff`: its block
-    // in `mq`; 0 for a hand touching the board; `rho(B)` is in the coefficients).
-    if (kind >= FOLD) {
-        device const float *mw = c.mq + vn.roff;
-        for (uint q = 0; q < HPT; q++) {
-            uint h = c.lid + q * TG;
-            ro.x[q] = h < c.no ? ro.x[q] * mw[c.ooff + h] : 0.0f;
-        }
-        Row w = sweep(c, v, vn, kind, ro);
-        for (uint q = 0; q < HPT; q++) {
-            uint h = c.lid + q * TG;
-            if (h < c.nt) w.x[q] *= mw[c.toff + h];
-        }
-        return w;
-    }
-#endif
     if (kind >= FOLD) return sweep(c, v, vn, kind, ro);
     // A decision or a chance node: one loop over the children with one call of the next level (one call site per
     // level, so inlining stays linear in the depth).
@@ -739,7 +725,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
                  device const uint *mir [[buffer(19)]], device const uint *perm [[buffer(20)]], device const uint *orb [[buffer(21)]],
                  device const float *lk [[buffer(22)]],
                  device short *r16 [[buffer(23)]], device ushort *s16 [[buffer(24)]], device float *sc16 [[buffer(25)]],
-                 device float *ss16 [[buffer(26)]], device const float *mq [[buffer(27)]],
+                 device float *ss16 [[buffer(26)]],
                  uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
                  uint sg [[simdgroup_index_in_threadgroup]], uint ln [[thread_index_in_simdgroup]]) {
     // The sweep's rows (NB = 2: two sets, used by alternate terminals, so a terminal needs no barrier before it
@@ -752,7 +738,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     threadgroup float4 CF[NCAP];
     threadgroup float MRrow[MIRRORS ? MAXH : 1];
     Ctx c;
-    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow; c.lk = lk; c.mq = mq;
+    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow; c.lk = lk;
     c.p = &p;
     c.t = p.trav; c.o = 1 - p.trav;
     c.nt = c.t == 0 ? p.n0 : p.n1; c.no = c.t == 0 ? p.n1 : p.n0;
@@ -763,7 +749,8 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     c.coefs = coefs; c.fp8 = fp8; c.sc8 = sc8; c.lo8 = lo8; c.lt8 = lt8; c.r16 = r16; c.s16 = s16; c.sc16 = sc16; c.ss16 = ss16; c.W = W; c.red = red; c.tn = TN; c.cf = CF;
     // This threadgroup's range of a table: a unit [u, u + size) of the whole tree, or the top tree.
     c.tab = c.top ? topt : nodes;
-    c.s0 = c.top ? 0 : units[tg % NUNITS];
+    // The units' list, then the upper walks' starts in the top table (one, at 0, without tiers).
+    c.s0 = c.top ? units[NUNITS + p.first + tg] : units[tg % NUNITS];
     GNode un = c.tab[c.s0];
     uint du = un.de & 0xFFFFu;
     c.cached = un.size <= NCAP;
@@ -772,7 +759,8 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
         for (uint i = lid; i < un.size; i += TG) {
             GNode x = c.tab[c.s0 + i];
             TN[i] = x;
-            if ((x.kp & 15u) >= FOLD) CF[i] = coefs[x.aux * 2 + c.t];
+            // (A leaf of an upper walk: `aux` is its ordinal, not a coefficient's index.)
+            if ((x.kp & 15u) >= FOLD && !(c.top && (x.kp & 0x1000u))) CF[i] = coefs[x.aux * 2 + c.t];
         }
     }
     c.lh = c.top ? 0 : ulay[tg % NUNITS];
@@ -803,9 +791,10 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     // A unit: the reaches along the path from the root (the CPU's rule: a node above that is not the traverser's
     // decision and that neither player reaches stops the walk, and the unit is worth 0).
     bool cut = false;
-    if (!c.top && du > 0) {
+    if (du > 0) {
         uint path[DMAX];
-        uint x = c.s0;
+        // An upper walk's root names its node in the whole tree.
+        uint x = c.top ? un.parent : c.s0;
         for (uint i = du; i > 0; i--) { path[i] = x; x = nodes[x].parent; }
         path[0] = 0;
         for (uint i = 0; i < du; i++) {
@@ -849,7 +838,8 @@ struct Params {
     neg: f32,
     gamma: f32,
     top: u32,
-    pad: u32,
+    /// The first upper walk of the pass (`Plan::tops`; tiers).
+    first: u32,
 }
 
 /// Threadgroup memory of one threadgroup (Apple GPUs: 32 KB).
@@ -867,6 +857,9 @@ pub struct SubtreeSolver {
     cut: Cut,
     /// The whole tree is one unit (no top dispatch).
     single: bool,
+    /// The upper walks (`Plan::tops`, `passes`): each pass one dispatch, after the units'.
+    tops: Vec<u32>,
+    passes: Vec<(u32, u32)>,
     iteration: u32,
     /// The averaging weight's exponent (`solver::averaging`), the game's when the run started.
     averaging: u8,
@@ -911,8 +904,6 @@ pub struct SubtreeSolver {
     orb: Buffer,
     /// The locked decisions' entries (`subtree_plan::Plan::lk`).
     lk: Buffer,
-    /// Marginal bunching's hand weights per board (`subtree_plan::Plan::mq`).
-    mq: Buffer,
     shared_fp8: Option<BlockRef<i16>>,
     act_r8: Vec<u32>,
     rows8: usize,
@@ -938,7 +929,7 @@ impl SubtreeSolver {
         MTLCreateSystemDefaultDevice().is_some()
     }
 
-    /// Flatten `game` onto the GPU (chip EV or a utility table; marginal bunching; locks as the CPU's; f32 storage with or
+    /// Flatten `game` onto the GPU (chip EV or a utility table, no bunching; locks as the CPU's; f32 storage with or
     /// without strategy sums, the compact storage's 8-bit river rows or (2026-12-21) the 16-bit storage's rows), starting
     /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced: its left-out
     /// cards are read through their twins (`subtree_plan::Plan::mir`), as the CPU does.
@@ -958,7 +949,23 @@ impl SubtreeSolver {
         Self::build(game, share, units, true)
     }
 
+    /// `new` with the cut CubeCL uses (`subtree_plan::tiers`: many small units, the upper walks side by side) for a GPU of
+    /// `cores` cores. `new`'s cut since a Mac measured it (M3 Pro, 2026-12-24, results/gpu_speed_2026-12-24: flops 1.6-1.8x,
+    /// turns 1.1-1.2x, rivers even, the same bits). `THETA_METAL_TIERS=0` is the old cut, `=CORES` another core count.
+    pub fn with_tiers(game: &mut Game, cores: usize) -> Result<SubtreeSolver, String> {
+        Self::build_on(game, true, None, true, Some(cores))
+    }
+
     fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool) -> Result<SubtreeSolver, String> {
+        // The CPU+GPU split (`keep_reduced` false) walks the one top tree on the CPU.
+        // The core count only shapes the cut, never the answer: 10 (an M3's) where the system does not say.
+        let tiers = (keep_reduced && unit_target.is_none())
+            .then(|| std::env::var("THETA_METAL_TIERS").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| theta_runtime::sysinfo::gpu_cores().unwrap_or(10)))
+            .filter(|&n| n > 0);
+        Self::build_on(game, share, unit_target, keep_reduced, tiers)
+    }
+
+    fn build_on(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool, tiers: Option<usize>) -> Result<SubtreeSolver, String> {
         // Which games, the pre-order tree, the cut and every table: the host side shared with the CubeCL kernel
         // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
         // The compact storage's 8-bit rows and (2026-12-21) the 16-bit storage's rows too.
@@ -999,6 +1006,9 @@ impl SubtreeSolver {
                 rows8: true,
                 fp8_arena_offsets: shared_fp8.is_some(),
                 rows16: true,
+                parallel: tiers,
+                tier: None,
+                row: 0,
             },
         )?;
         // Tests break one table entry here, to see the bounds check refuse the plan before any launch.
@@ -1042,13 +1052,13 @@ impl SubtreeSolver {
                 nb,
                 sweep,
                 format!(
-                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define PERM_ROWS {}u\n#define LOCKS {}\n#define MARG {}\n#define R16ROWS {}\n#define STOCH {}\n#define EXACT16 {}\n",
+                    "#define NUNITS {}\n#define TIERS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define PERM_ROWS {}u\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n#define EXACT16 {}\n",
                     units.len(),
+                    tiers.is_some() as u32,
                     r8rows as u32,
                     mirrors as u32,
                     subtree_plan::PERM_ROWS,
                     !plan.lk.is_empty() as u32,
-                    !plan.mq.is_empty() as u32,
                     r16rows as u32,
                     crate::tree::stochastic_mode(),
                     crate::tree::exact_dither() as u32
@@ -1100,7 +1110,6 @@ impl SubtreeSolver {
                 r8: r8rows,
                 r16: r16rows,
                 bx: false,
-                mq: !plan.mq.is_empty(),
                 locks: !plan.lk.is_empty(),
                 metal_layout: true,
             };
@@ -1113,7 +1122,7 @@ impl SubtreeSolver {
                 vrow: slots as usize * maxh,
                 fp8: if r16rows { plan.fp16_len } else { fp8_len },
                 sc8: if r16rows { rows16 } else { rows8 },
-                bmat: plan.mq.len(),
+                bmat: 0,
             };
             bounds::check(&plan, &limits, None, lens)?;
         }
@@ -1147,7 +1156,9 @@ impl SubtreeSolver {
             th: buffer(&dev, &plan.th)?,
             loff: buffer(&dev, &plan.loff)?,
             seg: buffer(&dev, &plan.seg)?,
-            unit_list: buffer(&dev, units)?,
+            unit_list: buffer(&dev, &units.iter().chain(&plan.tops).copied().collect::<Vec<u32>>())?,
+            tops: plan.tops.clone(),
+            passes: plan.passes.clone(),
             coefs: buffer(&dev, &plan.coefs)?,
             ulay: buffer(&dev, &plan.ulay)?,
             fp8: match &shared_fp8 {
@@ -1167,7 +1178,6 @@ impl SubtreeSolver {
             perm: buffer(&dev, &plan.perm)?,
             orb: buffer(&dev, &plan.orb)?,
             lk: buffer(&dev, &plan.lk)?,
-            mq: buffer(&dev, &plan.mq)?,
             shared_fp8,
             act_r8: plan.act_r8.clone(),
             rows8,
@@ -1261,7 +1271,7 @@ impl SubtreeSolver {
         f32_copies
             + fp8_copies
             + if self.rows16 > 0 { self.r16.length() + self.s16.length() + self.sc16.length() + self.ss16.length() } else { 0 }
-            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.lk, &self.mq, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
+            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.lk, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
                 .iter()
                 .map(|b| b.length())
                 .sum::<usize>()
@@ -1274,7 +1284,7 @@ impl SubtreeSolver {
         let prev = t - 1.0;
         let pos = if prev > 0.0 { let q = prev * prev.sqrt(); (q / (q + 1.0)) as f32 } else { 0.0 };
         let neg = if prev > 0.0 && !self.li { 0.5 } else { 0.0 };
-        Params { trav, n0: self.n[0], n1: self.n[1], pos, neg, gamma, top: top as u32, pad: 0 }
+        Params { trav, n0: self.n[0], n1: self.n[1], pos, neg, gamma, top: top as u32, first: 0 }
     }
 
     /// An encoder on `cb` with the walk's pipeline and every buffer bound.
@@ -1285,7 +1295,7 @@ impl SubtreeSolver {
             &self.nodes, &self.topt, &self.regrets, &self.ssum, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg,
             &self.unit_list, &self.coefs, &self.ulay, &self.fp8, &self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb,
             &self.lk,
-            &self.r16, &self.s16, &self.sc16, &self.ss16, &self.mq,
+            &self.r16, &self.s16, &self.sc16, &self.ss16,
         ];
         for (i, b) in bufs.into_iter().enumerate() {
             // SAFETY: binds a live buffer of ours at offset 0 to slot `i + 1`; the kernel reads within the lengths the
@@ -1295,7 +1305,7 @@ impl SubtreeSolver {
         enc
     }
 
-    /// Encodes one pass: the first `units` units of the dispatch order, then (`top`) the top walk.
+    /// Encodes one pass: the first `units` units of the dispatch order, then (`top`) the upper walks, pass by pass.
     fn encode_pass(&self, enc: &ProtocolObject<dyn MTLComputeCommandEncoder>, t: u32, trav: u32, units: usize, top: bool) {
         let tgs = MTLSize { width: self.tg, height: 1, depth: 1 };
         let params = |p: &Params| {
@@ -1308,8 +1318,10 @@ impl SubtreeSolver {
             enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: units, height: 1, depth: 1 }, tgs);
         }
         if top && !self.single {
-            params(&self.params(t, trav, true));
-            enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: 1, height: 1, depth: 1 }, tgs);
+            for &(a, b) in &self.passes {
+                params(&Params { first: a, ..self.params(t, trav, true) });
+                enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: (b - a) as usize, height: 1, depth: 1 }, tgs);
+            }
         }
     }
 
@@ -1391,7 +1403,7 @@ impl SubtreeSolver {
         let roots: Vec<u32> = order.iter().map(|&i| self.unit_roots[i]).collect();
         let lay: Vec<u32> = order.iter().map(|&i| self.unit_lay[i]).collect();
         let terms: Vec<usize> = order.iter().map(|&i| self.unit_terms[i]).collect();
-        self.unit_list = buffer(&self._dev, &roots)?;
+        self.unit_list = buffer(&self._dev, &roots.iter().chain(&self.tops).copied().collect::<Vec<u32>>())?;
         self.ulay = buffer(&self._dev, &lay)?;
         (self.unit_roots, self.unit_lay, self.unit_terms) = (roots, lay, terms);
         Ok(())
@@ -1844,6 +1856,52 @@ mod tests {
         }
     }
 
+    /// The tiered cut (`with_tiers`, `new`'s) changes no bit against the one top walk: a river, turns, a
+    /// reduced tree, f32 and low_memory. To run on a Mac (MAC_CHECKS.md).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn tiers_keep_the_bits() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let mut tiered = 0;
+        for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false)] {
+            let run = |cores: Option<usize>| {
+                let mut g = reduced_game(board, li);
+                let mut s = match cores {
+                    Some(n) => SubtreeSolver::with_tiers(&mut g, n),
+                    None => SubtreeSolver::with_options(&mut g, false, Some(8)),
+                }
+                .unwrap();
+                let walks = s.cut().walks.len();
+                s.iterate(30).unwrap();
+                s.iterate(5).unwrap();
+                s.finish(&mut g);
+                let mut bits: Vec<u32> = vec![];
+                let mut st = vec![&g.root];
+                while let Some(n) = st.pop() {
+                    match n {
+                        Node::Action(a) => {
+                            bits.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                            st.extend(a.children.iter());
+                        }
+                        Node::Chance(c) => st.extend(c.built_children().iter()),
+                        _ => {}
+                    }
+                }
+                (bits, walks)
+            };
+            let (want, _) = run(None);
+            for cores in [1, 14, 256] {
+                let (got, walks) = run(Some(cores));
+                tiered += (walks > 1) as u32;
+                assert!(want == got, "{board} li {li} cores {cores}: the tiered cut changed the bits");
+            }
+        }
+        assert!(tiered > 0, "no cut had tiers: the test tests nothing");
+    }
+
     /// The reduced (suit-isomorphic) tree on the subtree kernel (the owner 2026-12-20: "let gpu have these savings too"):
     /// solved as it is, left-out cards read through their twins (`Plan::mir`) as the CPU does, it tracks the CPU's
     /// reduced solve, the CPU's full solve and the expanded GPU solve (exploitability and EVs within 0.2 % of the pot)
@@ -2244,22 +2302,6 @@ mod tests {
         for units in [1, 6, 48] {
             compare(&|| game("Ks 7d 2c 5h", &[50.0], 2, false), Some(units), true, false, &format!("turn units {units}"));
         }
-    }
-
-    /// Marginal bunching on the subtree kernel against the CPU, every storage (`bunching_spots`).
-    #[test]
-    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
-    fn subtree_matches_the_cpu_kernel_with_marginal_bunching() {
-        if !SubtreeSolver::available() {
-            eprintln!("no Metal device: skipped");
-            return;
-        }
-        crate::bunching_spots::agrees_with_the_cpu(&crate::bunching_spots::spots(true), &mut |g, iters| {
-            let mut s = SubtreeSolver::new(g)?;
-            s.iterate(iters)?;
-            s.finish(g);
-            Ok(())
-        });
     }
 
     /// The compact storage (DCFR+ last iterate, 8-bit river rows encoded in the kernel) on the subtree kernel tracks

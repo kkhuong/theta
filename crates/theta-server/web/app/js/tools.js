@@ -7,7 +7,7 @@
 //   API console     any operation with JSON arguments (apiconsole.js)
 // ⌘/Ctrl+Enter runs the tool's calculation.
 
-import { h, clear, segmented, store, problemEl } from './ui.js';
+import { h, clear, segmented, store } from './ui.js';
 
 const TOOLS = [
   ['icm', 'ICM', () => import('./icm.js').then((m) => m.icmTool())],
@@ -38,7 +38,7 @@ export function toolsPage() {
       clear(body, tool.el);
     } catch (e) {
       console.error(e);
-      clear(body, problemEl(e));
+      clear(body, h('p', { class: 'err' }, e.message));
     }
   }
   const tabs = segmented(TOOLS.map(([t, label]) => [t, label]), id, (v) => show(v), { label: 'Tool' });

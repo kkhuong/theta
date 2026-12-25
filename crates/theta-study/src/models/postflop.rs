@@ -78,106 +78,8 @@ fn scale(x: f64, now: f64, target: f64) -> f64 {
     }
 }
 
-/// What the fit did at a decision where the model says how often the player bets (or raises) but not how big, and the solve had
-/// it more rarely: every hand's bets are scaled up on the sizes the solve happened to give them.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SizeGuess {
-    /// How often the range bets or raises here in the solve.
-    pub solved: f64,
-    /// The share of the player's range that gets here, playing as the model.
-    pub reach: f64,
-    /// Each betting action (index in the decision's actions): how often the range takes it in the solve, and in the fit.
-    pub sizes: Vec<(usize, f64, f64)>,
-}
-
-/// Sizes the range takes less often than this in the solve are solver noise: two solves of one spot by different algorithms
-/// give them fitted shares more than 2x apart in 35 to 69 % of the turn decisions, 25 % at 3 to 5 %, 8 % at 5 to 7.5 %
-/// (results/report_model_fit_2026-12-24, "Sizes from noise").
-pub const THIN_SHARE: f64 = 0.03;
-
-/// They matter where the fit puts this much of the spot's pot (%) in with them, at a decision of its first street or on all the
-/// later streets together (each decision by the player's own reach and its share of the runouts). All 9 spots of 47 whose EV
-/// hung on such sizes by more than 2.4 % of the pot are over one of the two (the same results).
-pub const THIN_STAKE_PCT: f64 = 5.0;
-pub const THIN_LATER_STAKE_PCT: f64 = 50.0;
-
-impl SizeGuess {
-    /// The actions whose share the fit scaled up from noise, and how much of the pot (%) it puts in with them (`pct(i)`: action
-    /// i's chips, % of the spot's pot).
-    pub fn from_noise(&self, pct: impl Fn(usize) -> f64) -> (Vec<usize>, f64) {
-        let thin: Vec<&(usize, f64, f64)> = self.sizes.iter().filter(|x| x.1 < THIN_SHARE && x.2 > x.1).collect();
-        (thin.iter().map(|x| x.0).collect(), thin.iter().map(|x| self.reach * x.2 * pct(x.0)).sum())
-    }
-}
-
-/// The [`SizeGuess`] of a decision fitted to `rows` from the solved `avg` without a size; None with one size or none to choose
-/// from, or where the model (`told`) bets no more than the solve does. `range`: the player's hands at the root, by weight.
-pub fn size_guess(avg: &[f32], rows: &[f32], reach: &[f32], range: f64, groups: &[u8], told: f64) -> Option<SizeGuess> {
-    let bets: Vec<usize> = (0..groups.len()).filter(|&i| groups[i] == 0).collect();
-    let n = reach.len();
-    let total: f64 = reach.iter().map(|&x| x.max(0.0) as f64).sum();
-    if bets.len() < 2 || total <= 0.0 {
-        return None;
-    }
-    let share = |rows: &[f32], i: usize| (0..n).map(|h| reach[h].max(0.0) as f64 * rows[i * n + h].max(0.0) as f64).sum::<f64>() / total;
-    let sizes: Vec<(usize, f64, f64)> = bets.iter().map(|&i| (i, share(avg, i), share(rows, i))).collect();
-    let solved: f64 = sizes.iter().map(|x| x.1).sum();
-    (told > solved).then_some(SizeGuess { solved, reach: total / range, sizes })
-}
-
-/// The decision of `player` on the street of `board_len` cards after `line` ((token, cards on the board) each) in words, for a
-/// warning: "IP after check", "OOP after check, check on the turn".
-fn decision_name(player: usize, line: &[(&str, usize)], board_len: usize) -> String {
-    let who = if player == 0 { "OOP" } else { "IP" };
-    if line.is_empty() {
-        return format!("{who}'s first decision");
-    }
-    let (mut words, mut street, mut bet) = (Vec::new(), line[0].1, false);
-    for &(token, cards) in line {
-        let new = cards != street;
-        if new {
-            (street, bet) = (cards, false);
-        }
-        let word = match token.strip_prefix('b') {
-            Some(to) => format!("{} {to}", if std::mem::replace(&mut bet, true) { "raise to" } else { "bet" }),
-            None if bet => "call".into(),
-            None => "check".into(),
-        };
-        words.push(if new { format!("{} {word}", street_name(cards)) } else { word });
-    }
-    let on = if board_len != street { format!(" on the {}", street_name(board_len)) } else { String::new() };
-    format!("{who} after {}{on}", words.join(", "))
-}
-
-/// The actions of a path (`r:0:c:b75:c:2c:...`) as [`decision_name`]'s line, and the board's cards at its end.
-fn line_of(path: &str, first_street: usize) -> (Vec<(&str, usize)>, usize) {
-    let mut cards = first_street;
-    let mut line = Vec::new();
-    for t in path.split(':').skip(2) {
-        // A dealt card is a rank and a suit ("2c"); actions are "c", "f" or "b" and an amount.
-        if t.len() == 2 && t.ends_with(['c', 'd', 'h', 's']) {
-            cards += 1;
-        } else {
-            line.push((t, cards));
-        }
-    }
-    (line, cards)
-}
-
-/// Rare sizes on a later street, over every runout of one line: what [`Tally::Locked`] keeps of each decision.
-#[derive(Clone, Copy, Default)]
-struct Later {
-    /// The pot (%) the fit puts in with them.
-    stake: f32,
-    /// How much of the player's play gets there, and how often the range takes those sizes there in the solve and in the fit.
-    weight: f32,
-    solved: f32,
-    fitted: f32,
-}
-
-/// The locked rows of one decision: `groups[i]` 0 bet/raise, 1 check/call, 2 fold; `avg` the solved strategy (actions x
-/// hands), `t_agg` and `t_fold` the model's shares, `size` the action all bets go on (None: as the solve spread them).
-pub fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f64>, t_fold: Option<f64>, size: Option<usize>) -> Vec<f32> {
+/// The locked rows of one decision: `groups[i]` 0 bet/raise, 1 check/call, 2 fold.
+fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f64>, t_fold: Option<f64>, size: Option<usize>) -> Vec<f32> {
     let k = groups.len();
     let w: Vec<f64> = {
         let w: Vec<f64> = reach.iter().map(|&x| x.max(0.0) as f64).collect();
@@ -253,9 +155,6 @@ pub fn lock_model(
     keep: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<Value, String> {
     let post = profile["postflop"].clone();
-    let stat = |street: &str, name: &str| post.get(street).and_then(|s| s.get(name)).or_else(|| post.get("any").and_then(|s| s.get(name))).and_then(value);
-    let root_pot = game.cfg.pot;
-    let range: f64 = game.t.weights[p].iter().map(|&x| x.max(0.0) as f64).sum();
     // The fit of one decision, on many threads at once (theta-postflop walks the deals in parallel): it keeps no
     // counters, its tally goes in the note and is counted below in walk order.
     let f = |n: &theta_postflop::solver::model_lock::ModelNode, avg: &[f32], reach: &[f32]| -> (Option<Vec<f32>>, Tally) {
@@ -264,15 +163,20 @@ pub fn lock_model(
             return (None, Tally::Skipped);
         }
         let kind = kind_of(n.player, n.board_len, n.line, first_street, aggressor);
-        let (agg_key, fold_key, size_key) = keys_of(kind);
-        let t_agg = stat(street, agg_key);
-        let t_fold = fold_key.and_then(|k| stat(street, k));
+        let stat = |name: &str| post.get(street).and_then(|s| s.get(name)).or_else(|| post.get("any").and_then(|s| s.get(name))).and_then(value);
+        let (agg_key, fold_key, size_key) = match kind {
+            "vs_bet" => ("raise_vs_bet", Some("fold_to_bet"), "raise_size_pct"),
+            "vs_raise" => ("reraise", Some("fold_to_raise"), "raise_size_pct"),
+            k => (k, None, "bet_size_pct"),
+        };
+        let t_agg = stat(agg_key);
+        let t_fold = fold_key.and_then(stat);
         if t_agg.is_none() && t_fold.is_none() {
             return (None, Tally::Free);
         }
         let nh = reach.len();
         let groups: Vec<u8> = n.tokens.iter().map(|t| if t == "f" { 2 } else if t == "c" { 1 } else { 0 }).collect();
-        let size = stat(street, size_key).or_else(|| stat(street, "bet_size_pct")).map(|x| x.0).and_then(|want| {
+        let size = stat(size_key).or_else(|| stat("bet_size_pct")).map(|x| x.0).and_then(|want| {
             (0..groups.len()).filter(|&i| groups[i] == 0).min_by(|&a, &b| {
                 // All-in only when it is the nearest size: a size beyond the stack is all-in's own.
                 let pa = pct_of(&n.tokens[a], n.player, n.pot, n.invested);
@@ -281,134 +185,47 @@ pub fn lock_model(
             })
         });
         let rows = fit(avg, reach, nh, &groups, t_agg.as_ref().map(|x| x.0), t_fold.as_ref().map(|x| x.0), size);
-        // No size told, and sizes the solve hardly took scaled up: said, not guessed over.
-        let (mut named, mut later) = (None, Later::default());
-        if let (None, Some(t)) = (size, &t_agg) {
-            if let Some(g) = size_guess(avg, &rows, reach, range, &groups, t.0) {
-                // In % of the spot's pot; the later streets' by the share of the runouts too.
-                let max = n.invested[0].max(n.invested[1]);
-                let chips = |i: usize| (n.tokens[i][1..].parse::<f64>().unwrap_or(0.0) - max) / root_pot * 100.0;
-                let (noise, stake) = g.from_noise(chips);
-                let of = |x: f64| (x * 1e4).round() / 1e2;
-                if n.board_len == first_street && stake >= THIN_STAKE_PCT {
-                    let sizes: Vec<Value> = g.sizes.iter()
-                        .map(|&(i, a, b)| json!({"pct_pot": pct_of(&n.tokens[i], n.player, n.pot, n.invested).round(), "solved_pct": of(a), "model_pct": of(b), "from_noise": noise.contains(&i)}))
-                        .collect();
-                    let line: Vec<(&str, usize)> = n.line.iter().map(|x| (x.1.as_str(), x.2)).collect();
-                    named = Some(Box::new(json!({"decision": decision_name(n.player, &line, n.board_len), "action": if kind.starts_with("vs_") { "raises" } else { "bets" },
-                                                 "solved_pct": of(g.solved), "told_pct": of(t.0), "reach": (g.reach * 1e3).round() / 1e3, "sizes": sizes, "set": size_key})));
-                } else if n.board_len > first_street && !noise.is_empty() {
-                    let sum = |f: fn(&(usize, f64, f64)) -> f64| g.sizes.iter().filter(|x| noise.contains(&x.0)).map(f).sum::<f64>();
-                    later = Later { stake: (stake * n.runouts) as f32, weight: (g.reach * n.runouts) as f32, solved: sum(|x| x.1) as f32, fitted: sum(|x| x.2) as f32 };
-                }
-            }
-        }
-        (Some(rows), Tally::Locked { kind, street, named, later })
+        let label = match kind {
+            "vs_bet" => "facing a bet",
+            "vs_raise" => "facing a raise",
+            k => k,
+        };
+        (Some(rows), Tally::Locked { label, street, numbers: [(agg_key, t_agg), (fold_key.unwrap_or(""), t_fold)] })
     };
     let notes = game.lock_player_with(p, keep, &f)?;
     // Sorted: the JSON lists the kinds in one order on every run (a HashMap's order changed from process to process).
     let mut by_kind: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut free = 0usize;
-    // The model's numbers used (value, evidence, hands they came from), in the order the walk met them.
     let mut evidence: Map<String, Value> = Map::new();
-    let mut met: Vec<(&str, &str)> = Vec::new();
-    // Sizes from solver noise: each decision of the first street, each line of the later ones.
-    let mut named = Vec::<Value>::new();
-    let mut later: BTreeMap<(String, &str), [f64; 4]> = BTreeMap::new();
-    let mut paths = notes.locked.iter();
     for note in notes.notes {
         match note {
             Tally::Skipped => {}
             Tally::Free => free += 1,
-            Tally::Locked { kind, street, named: at, later: x } => {
-                named.extend(at.map(|at| *at));
-                let path = paths.next().expect("one path a locked decision");
-                if x.stake > 0.0 {
-                    // One entry a line, over its runouts.
-                    let (line, cards) = line_of(path, first_street);
-                    let set = keys_of(kind).2;
-                    let e = later.entry((decision_name(p, &line, cards), set)).or_insert([0.0f64; 4]);
-                    for (e, x) in e.iter_mut().zip([x.stake, x.weight, x.solved * x.weight, x.fitted * x.weight]) {
-                        *e += x as f64;
+            Tally::Locked { label, street, numbers } => {
+                for (k, x) in numbers {
+                    if let Some((v, e, n)) = x {
+                        evidence.entry(format!("{street}.{k}")).or_insert(json!({"value": v, "evidence": e, "n": n}));
                     }
                 }
-                if !met.contains(&(street, kind)) {
-                    met.push((street, kind));
-                    let (agg_key, fold_key, _) = keys_of(kind);
-                    for k in [Some(agg_key), fold_key].into_iter().flatten() {
-                        if let Some((v, e, n)) = stat(street, k) {
-                            evidence.entry(format!("{street}.{k}")).or_insert(json!({"value": v, "evidence": e, "n": n}));
-                        }
-                    }
-                }
-                let label = match kind {
-                    "vs_bet" => "facing a bet",
-                    "vs_raise" => "facing a raise",
-                    k => k,
-                };
                 *by_kind.entry(label).or_default() += 1;
             }
         }
     }
     let who = if p == 0 { "OOP" } else { "IP" };
-    let mut info = json!({"player": who, "player_index": p, "model": profile["name"], "kind": profile["kind"], "decisions": notes.locked.len(), "free": free,
+    let info = json!({"player": who, "player_index": p, "model": profile["name"], "kind": profile["kind"], "decisions": notes.locked.len(), "free": free,
                       "aggressor": aggressor.map(|a| if a == 0 { "OOP" } else { "IP" }), "by_kind": by_kind, "evidence": evidence});
-    let stake: f64 = later.values().map(|x| x[0]).sum();
-    if !named.is_empty() || stake >= THIN_LATER_STAKE_PCT {
-        let mut noise = json!({"decisions": named});
-        // The line that puts the most in with such sizes stands for the rest.
-        let most = later.into_iter().max_by(|a, b| a.1[0].total_cmp(&b.1[0]));
-        if let Some(((decision, set), [_, weight, solved, fitted])) = most.filter(|_| stake >= THIN_LATER_STAKE_PCT) {
-            let of = |x: f64| (x / weight * 1e4).round() / 1e2;
-            noise["later_streets"] = json!({"pct_pot_in": stake.round(), "most_at": decision, "solved_pct": of(solved), "model_pct": of(fitted), "set": set});
-        }
-        info["size_warning"] = json!(size_warning(&noise));
-        info["sizes_from_noise"] = noise;
-    }
     Ok(info)
 }
 
-/// The warning of `sizes_from_noise` (`lock_model`): where the fit scaled sizes up from solver noise, how little the solve took
-/// them there, and what to give the model.
-pub fn size_warning(noise: &Value) -> String {
-    let x = |v: &Value| v.as_f64().unwrap_or(0.0);
-    let mut set: Vec<&str> = Vec::new();
-    let mut said: Vec<String> = Vec::new();
-    for d in noise["decisions"].as_array().into_iter().flatten() {
-        let sizes: Vec<String> = d["sizes"].as_array().into_iter().flatten().filter(|s| s["from_noise"] == true)
-            .map(|s| format!("{}% of the pot {}% of the time in the solve, {}% as the model", x(&s["pct_pot"]), x(&s["solved_pct"]), x(&s["model_pct"]))).collect();
-        said.push(format!("{} {} {}% of the time in the solve and {}% as the model, which has no size: {}, scaled up from solver noise", d["decision"].as_str().unwrap_or(""),
-                          d["action"].as_str().unwrap_or(""), x(&d["solved_pct"]), x(&d["told_pct"]), sizes.join("; ")));
-        set.extend(d["set"].as_str());
-    }
-    let later = &noise["later_streets"];
-    if later.is_object() {
-        said.push(format!("On later streets sizes taken under {}% of the time in the solve are scaled up from solver noise and put {}% of the pot in, most of it {} ({}% of the time in the solve, {}% as the model)",
-                          THIN_SHARE * 100.0, x(&later["pct_pot_in"]), later["most_at"].as_str().unwrap_or(""), x(&later["solved_pct"]), x(&later["model_pct"])));
-        set.extend(later["set"].as_str());
-    }
-    set.sort_unstable();
-    set.dedup();
-    format!("{}. The EVs depend on it: give the model a {}", said.join(". "), set.join(" and a "))
-}
-
 /// What the fit did at one decision (`lock_model`'s note): outside the streets asked for, no number for it (left
-/// free), or locked. One is kept for every decision until the walk ends: small (no text; the memory plan counts it,
-/// theta-postflop `estimate::model_lock_bytes`).
+/// free), or locked (its kind's label, and the model's numbers it used: key, (value, evidence, n)).
+/// A model number used for a lock: (value, evidence, hands it came from).
+type Used = Option<(f64, String, Option<u64>)>;
+
 enum Tally {
     Skipped,
     Free,
-    /// Sizes from solver noise ([`SizeGuess::from_noise`]): `named` on the spot's first street, `later` after it.
-    Locked { kind: &'static str, street: &'static str, named: Option<Box<Value>>, later: Later },
-}
-
-/// The profile's keys for a kind of decision: how often the player bets or raises, folds, and how big.
-fn keys_of(kind: &'static str) -> (&'static str, Option<&'static str>, &'static str) {
-    match kind {
-        "vs_bet" => ("raise_vs_bet", Some("fold_to_bet"), "raise_size_pct"),
-        "vs_raise" => ("reraise", Some("fold_to_raise"), "raise_size_pct"),
-        k => (k, None, "bet_size_pct"),
-    }
+    Locked { label: &'static str, street: &'static str, numbers: [(&'static str, Used); 2] },
 }
 
 /// Removes the model's locks of player `p` (the paths `keep` names stay); how many decisions were unlocked.
@@ -435,42 +252,6 @@ mod tests {
         let checked = [(0, "c", 3), (1, "c", 3)];
         assert_eq!(kind_of(0, 4, &l(&checked), 3, Some(1)), "stab");
         assert_eq!(kind_of(1, 4, &l(&[(0, "c", 3), (1, "c", 3), (0, "c", 4)]), 3, Some(1)), "stab");
-    }
-
-    #[test]
-    fn decisions_in_words() {
-        let at = |path: &str, first: usize, player: usize| {
-            let (line, cards) = line_of(path, first);
-            decision_name(player, &line, cards)
-        };
-        assert_eq!(at("r:0", 3, 0), "OOP's first decision");
-        assert_eq!(at("r:0:c", 3, 1), "IP after check");
-        assert_eq!(at("r:0:c:b75", 3, 0), "OOP after check, bet 75");
-        assert_eq!(at("r:0:c:c:2c", 3, 0), "OOP after check, check on the turn");
-        assert_eq!(at("r:0:b33:b99:c:Th:c", 3, 1), "IP after bet 33, raise to 99, call, turn check");
-        assert_eq!(at("r:0:c:c:2c:c:b10:c:As", 3, 0), "OOP after check, check, turn check, bet 10, call on the river");
-    }
-
-    /// The share the fit started from and the sizes it gave: only where there is a choice of sizes and the model bets more.
-    #[test]
-    fn size_guesses() {
-        // Two hands, check / bet 33 / bet 75: the first bets 1 % on the big size, the second never.
-        let avg = vec![0.99, 1.0, /* b33 */ 0.0, 0.0, /* b75 */ 0.01, 0.0];
-        let (reach, groups) = ([1.0, 1.0], [1, 0, 0]);
-        let rows = fit(&avg, &reach, 2, &groups, Some(0.5), None, None);
-        let g = size_guess(&avg, &rows, &reach, 4.0, &groups, 0.5).unwrap();
-        assert!((g.solved - 0.005).abs() < 1e-6 && g.reach == 0.5, "{g:?}");
-        // The hand that never bets goes on the first size, the other stays on its own.
-        assert!(g.sizes[0].0 == 1 && (g.sizes[0].2 - 0.2487).abs() < 1e-3 && (g.sizes[1].2 - 0.2513).abs() < 1e-3, "{g:?}");
-        let (noise, stake) = g.from_noise(|i| [0.0, 33.0, 75.0][i]);
-        assert!(noise == [1, 2] && (stake - 0.5 * (0.2487 * 33.0 + 0.2513 * 75.0)).abs() < 0.1, "{noise:?} {stake}");
-        // A size taken often enough is not noise, whatever the other one is.
-        let often = SizeGuess { solved: 0.13, reach: 1.0, sizes: vec![(1, 0.1299, 0.55), (2, 0.0001, 0.05)] };
-        let (noise, stake) = often.from_noise(|i| [0.0, 75.0, 1091.0][i]);
-        assert!(noise == [2] && (stake - 54.55).abs() < 1e-9);
-        assert_eq!(size_guess(&avg, &rows, &reach, 4.0, &groups, 0.001), None, "the solve bets more");
-        assert_eq!(size_guess(&avg[..4], &rows[..4], &reach, 4.0, &groups[..2], 0.5), None, "one size");
-        assert_eq!(size_guess(&avg, &rows, &[0.0; 2], 4.0, &groups, 0.5), None, "never there");
     }
 
     #[test]

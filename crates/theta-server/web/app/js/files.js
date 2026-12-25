@@ -15,7 +15,6 @@
 
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
-import { about, Problem } from './problem.js';
 import { seatLabels } from './spot.js';
 import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
 import * as desktop from './desktop.js';
@@ -29,12 +28,11 @@ const FORMATS = {
     ['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the locks; exact, can be solved further.'],
     ['cfr', 'Pio (.cfr)', 'PioSOLVER\'s format (strategies in 16 bits) with the settings beside it (<file>.theta.json).'],
   ],
-  multiway: [['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the nodelocks; exact, can be solved further.']],
   report: [['theta', 'theta (.theta)', 'The whole report: the flop report, then its turn and river reports.']],
   setup: [['json', 'Setup (.json)', 'The spot\'s settings (HRC\'s hand config): opens in the form, solves again.']],
 };
 /** Kinds whose .theta files have a precision (Exact or Small). */
-const WITH_PRECISION = ['preflop', 'postflop', 'multiway'];
+const WITH_PRECISION = ['preflop', 'postflop'];
 
 export const OPEN_EXTS = ['theta', 'hrcz', 'hrcv', 'cfr', 'json'];
 
@@ -113,7 +111,7 @@ export async function autosave({ kind, name, path = null, write, detail = 'theta
     desktop.noteRecent({ path: target, kind, detail });
     return target;
   } catch (e) {
-    toast(about('Not saved to the Sims folder', e), 'error');
+    toast(`Not saved to the Sims folder: ${e.message || e}`, 'error');
     return null;
   }
 }
@@ -197,7 +195,7 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
 
 /** A recent file as a row: pick it, or × to take it off the list. */
 function recentRow(e, onPick, onRemoved) {
-  const label = e.kind === 'postflop' ? 'Postflop' : e.kind === 'multiway' ? '3-way' : 'Preflop';
+  const label = e.kind === 'postflop' ? 'Postflop' : e.kind === 'multiway' ? 'Multiway' : 'Preflop';
   const remove = h('button', { type: 'button', class: 'btn ghost sm fr-x', 'aria-label': `Remove ${splitPath(e.path).name} from the recent files`, title: 'Remove from the list (the file stays)' }, '×');
   remove.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); recent.remove(e.path); onRemoved?.(); });
   const pick = h('button', { type: 'button', class: 'recent-item', role: 'option', title: e.path, onclick: () => onPick(e) },
@@ -240,7 +238,7 @@ export async function openDialog({ kind }) {
   if (!typed) return null;
   const path = await fileIn(typed);
   if (!OPEN_EXTS.includes(extOf(path))) {
-    toast(new Problem(`Theta does not open ${splitPath(path).name}.`, { fix: 'Open a .theta, .hrcz, .hrcv, .json or .cfr file.' }), 'error');
+    toast(`Open a .theta, .hrcz, .hrcv, .json or .cfr file (${splitPath(path).name})`, 'error');
     return null;
   }
   return path;
@@ -249,13 +247,26 @@ export async function openDialog({ kind }) {
 /**
  * Which page a file belongs to: "preflop" (.hrcz, .hrcv, .json, a preflop .theta), "postflop"
  * (.cfr, a heads-up postflop .theta) or "multiway" (a multiway .theta, read with
- * postflop_load_multiway: the 3-way page).
+ * postflop_load_multiway; the app has no multiway page yet).
  */
 export async function kindOf(path) {
-  // The file's own header (file_kind); one it does not know goes by its extension, and its page says what is wrong with it.
-  const k = await run('file_kind', { path }).catch(() => ({}));
-  if (k.kind === 'setup') return 'preflop';
-  return k.kind || (['cfr', 'theta'].includes(extOf(path)) ? 'postflop' : 'preflop');
+  // The file's own header (file_kind); an older server: by extension and by trying it.
+  try {
+    const k = await run('file_kind', { path });
+    if (k.kind === 'setup') return 'preflop';
+    if (k.kind) return k.kind;
+  } catch { /* below */ }
+  const ext = extOf(path);
+  if (ext === 'cfr') return 'postflop';
+  if (ext !== 'theta') return 'preflop';
+  try {
+    await run('hand_config', { path });
+    return 'preflop';
+  } catch (e) {
+    const m = e.message || '';
+    if (/multiway/.test(m)) return 'multiway';
+    return 'postflop';
+  }
 }
 
 /**
@@ -264,6 +275,10 @@ export async function kindOf(path) {
  */
 export async function routeOpen(path, page, here) {
   const kind = await kindOf(path);
+  if (kind === 'multiway') {
+    toast('A multiway game: open it with postflop_load_multiway (theta call, MCP or HTTP); the app has no multiway page yet.', 'error');
+    return;
+  }
   const target = kind === 'report' ? 'postflop' : kind;
   if (target === page && here) { await here(path, kind); return; }
   store.set('app.pendingOpen', { path, kind: target, as: kind });

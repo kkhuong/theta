@@ -19,9 +19,7 @@
 
 import { run } from './api.js';
 import { h, clear, toast } from './ui.js';
-import { modelLine, reportPrefs, reportArgs } from './report.js';
-import { openPatterns } from './patterns.js';
-import { about, problemOf } from './problem.js';
+import { reportPrefs, reportArgs } from './report.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, isCard, boardCards } from './simsmodel.js';
 import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, valueOf, metricText, barPct } from './simsreportmodel.js';
 
@@ -140,7 +138,7 @@ export function createReports(o) {
         doc.via = steps[0]?.via || {};
         turns[boardCards(info.board).join('')] = doc;
         changed();
-      } catch (e) { toast(e, 'error'); if (cur?.kind === 'turn' && cur.doc.loading) close(); return; }
+      } catch (e) { toast(e.message, 'error'); if (cur?.kind === 'turn' && cur.doc.loading) close(); return; }
     }
     show('turn', side, doc);
   }
@@ -173,7 +171,7 @@ export function createReports(o) {
         doc.via = steps[1]?.via || {};
         rivers[`${boardCards(info.board).join('')} ${doc.card || ''}`] = doc;
         changed();
-      } catch (e) { toast(e, 'error'); if (cur?.kind === 'river' && cur.doc.loading) close(); return; }
+      } catch (e) { toast(e.message, 'error'); if (cur?.kind === 'river' && cur.doc.loading) close(); return; }
     }
     show('river', side, doc);
   }
@@ -195,16 +193,13 @@ export function createReports(o) {
     fn();
   }
 
-  function patterns() {
-    const pref = reportPrefs(pos);
-    try { openPatterns({ args: reportArgs(o.spot(), pref, set && set !== 'cur' ? set : pref.flops), pos }); } catch (e) { toast(e, 'error'); }
-  }
-
   // ---------- running a flop report (report_queue) ----------
 
   async function start() {
-    let args;
-    try { args = reportArgs(o.spot(), reportPrefs(pos), set); } catch (e) { toast(e, 'error'); return; }
+    let spot;
+    try { spot = o.spot(); } catch (e) { toast(e.message, 'error'); return; }
+    const pref = reportPrefs();
+    const args = reportArgs(spot, pref, set);
     try {
       const r = await run('report_queue', { action: 'add', args });
       running = { id: r.id, args, progress: null };
@@ -212,7 +207,7 @@ export function createReports(o) {
       clearInterval(poll);
       poll = setInterval(tick, 1000);
       draw();
-    } catch (e) { toast(e, 'error'); }
+    } catch (e) { toast(e.message, 'error'); }
   }
   let ticking = false;
   async function tick() {
@@ -225,7 +220,7 @@ export function createReports(o) {
         const { args } = running;
         running = null;
         clearInterval(poll);
-        if (!done.ok) { toast(about('Report', problemOf(done)), 'error'); draw(); return; }
+        if (!done.ok) { toast(`Report failed: ${done.error}`, 'error'); draw(); return; }
         const r = await run('report_queue', { action: 'result', id: done.id });
         set = null;
         if (cur?.kind === 'flop') openFlop(r, args, cur.side);
@@ -236,13 +231,13 @@ export function createReports(o) {
       if (q.running?.id === running.id) {
         running.progress = q.running.progress || null;
         const st = await run('report_queue', { action: 'result', id: running.id });
-        if (st.progress?.partial?.length && cur?.kind === 'flop') { cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops, spot: { pot: info.pot, stack: info.stack } }, ctx); }
+        if (st.progress?.partial?.length && cur?.kind === 'flop') { cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, spot: { pot: info.pot, stack: info.stack } }, ctx); }
       } else running.progress = { status: `waiting (${(q.waiting || []).findIndex((w) => w.id === running.id) + 1} in the queue)` };
       if (cur?.kind === 'flop') draw();
     } catch { /* busy or restarting: next second */ } finally { ticking = false; }
   }
   async function stop() {
-    try { await run('report_queue', { action: 'stop' }); } catch (e) { toast(e, 'error'); }
+    try { await run('report_queue', { action: 'stop' }); } catch (e) { toast(e.message, 'error'); }
   }
 
   // ---------- the next street's report from the tree ----------
@@ -278,7 +273,7 @@ export function createReports(o) {
       const call = n2.actions.find((a) => a.kind === 'call');
       if (!call) throw new Error(`${pos.oop} cannot call here`);
       await open(`${at}:${chk.token}:${bet.token}:${call.token}`);
-    } catch (e) { toast(e, 'error'); }
+    } catch (e) { toast(e.message, 'error'); }
   }
 
   /** A row's spot: the solved flop or card on the Sims screen; another flop goes to the setup. */
@@ -331,8 +326,6 @@ export function createReports(o) {
     const unit = cur.kind === 'flop' ? 'flops' : `${cur.kind} cards`;
     const badges = [];
     if (doc?.kind === 'flop' && doc.unsettled.length) badges.push(h('span', { class: 'pill warn', title: `Still moving at the cap: ${doc.unsettled.join(', ')}` }, `${doc.unsettled.length} unsettled`));
-    if (doc?.unsure?.length) badges.push(h('span', { class: 'pill warn', title: `The default bunching can be clearly wrong on ${doc.unsure.join(', ')}. Solve these flops alone with exact bunching` }, `Bunching unsure on ${doc.unsure.length}`));
-    if (doc?.kind === 'flop' && flopRaw?.villain_model) badges.push(h('span', { class: 'pill accent', title: modelLine(flopRaw.villain_model) }, `Against ${flopRaw.villain_model.model}`));
     if (doc?.kind === 'flop' && doc.partial) badges.push(h('span', { class: 'pill', title: 'The flops solved so far' }, 'Running'));
     if (doc && doc.kind !== 'flop') {
       if (doc.settle?.settled === false) badges.push(h('span', { class: 'pill warn', title: `The solve's first decisions still moved ${doc.settle.movement_pp == null ? '–' : doc.settle.movement_pp.toFixed(1)} points at its cap` }, 'Unsettled'));
@@ -341,7 +334,7 @@ export function createReports(o) {
     const sub = doc ? [side === 'reply' ? `${pos.ip} after ${pos.oop} checks` : `${pos.oop} first to act`, `${pos.ip} vs ${pos.oop}`, doc.behind != null ? bb(doc.behind) : null, model === 'icm' ? 'ICM' : 'cEV', `${n} ${unit}`,
       doc.kind === 'flop' && doc.accuracy != null ? `${doc.accuracy}% of the pot` : doc.accuracy != null ? `${(Math.round(doc.accuracy * 100) / 100)}% of the pot` : null].filter(Boolean).join(', ') : '';
     return h('div', { class: 'sr-head' },
-      h('div', { class: 'sr-title' }, h('h2', null, title, ...badges.map((b) => [' ', b])), sub ? h('span', { class: 'sr-sub' }, sub) : null, doc?.skipped ? h('span', { class: 'sr-sub' }, doc.skipped) : null),
+      h('div', { class: 'sr-title' }, h('h2', null, title, ...badges.map((b) => [' ', b])), sub ? h('span', { class: 'sr-sub' }, sub) : null),
       h('div', { class: 'sr-head-r' },
         doc ? seg([['ev', 'EV'], ['eq', 'EQ'], ['eqr', 'EQR']], v.metric, (m) => { v.metric = m; keep.set('metric', m); draw(); }, 'Number shown') : null,
         h('button', { type: 'button', class: 'sr-close', title: 'Close the report (Esc)', 'aria-label': 'Close the report', onclick: () => close() }, '×')));
@@ -380,14 +373,13 @@ export function createReports(o) {
       out.push(h('span', { class: 'sm-grow' }));
       const have = doc && !doc.partial ? doc.rows.length : 0;
       const opts = (have ? [['cur', `${have} solved`, 'The flops of this report']] : []).concat(SETS.map(([id, t, n]) => [id, t, `${n} flops standing for all 22,100`]));
-      if (set == null) set = have ? 'cur' : reportPrefs(pos).flops;
+      if (set == null) set = have ? 'cur' : reportPrefs().flops;
       if (!opts.some(([id]) => id === set)) set = opts[0][0];
       out.push(seg(opts, set, (x) => { set = x; draw(); }, 'Flop set'));
       const n = SETS.find(([id]) => id === set)?.[2];
       const runBtn = h('button', { type: 'button', class: `sr-run${set === 'cur' ? ' done' : ''}`, disabled: set === 'cur', onclick: () => start() }, set === 'cur' ? 'Solved' : running ? 'Add to queue' : `Solve ${n.toLocaleString('en-US')} flops`);
       out.push(runBtn);
-      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Accuracy, sizes, player model, device, Insights, best size, compare, CSV', onclick: () => o.settings?.() }, 'Settings…'));
-      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card', onclick: () => patterns() }, 'Patterns…'));
+      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Accuracy, sizes, Insights, best size, compare, CSV', onclick: () => o.settings?.() }, 'Settings…'));
     }
     const bar = h('div', { class: 'sr-bar' }, out);
     if (isFlop && running) {

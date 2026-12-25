@@ -10,7 +10,7 @@
 //                     and the card density                          (job bunching)
 
 import { run as call } from './api.js';
-import { h, clear, field, num, select, segmented, button, runJob, progressBar, fmt, showProblem } from './ui.js';
+import { h, clear, field, num, select, segmented, button, runJob, progressBar, fmt } from './ui.js';
 import { decisionOf, defaultAction, actionSelect, handPathOf, nodeRef, lineText, subtreeOf, boardField, cardsNeeded, STREET_NAMES, workDialog, chipEv } from './handkit.js';
 import { joinPath as childPath } from './hand.js';
 import { settings, displayArg } from './settings.js';
@@ -44,7 +44,7 @@ function sampler({ startLabel, again, operation, args, onResult, pausable = fals
     if (job) return;
     err.hidden = true;
     let request;
-    try { request = await args(); } catch (e) { showProblem(err, e); return; }
+    try { request = await args(); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     if (pausable) { session = `app-linestats-${Date.now()}-${++sessions}`; request.session = session; paused = false; pinged = Date.now(); pauseBtn.disabled = false; }
     startBtn.disabled = true;
     stopBtn.disabled = false;
@@ -64,7 +64,7 @@ function sampler({ startLabel, again, operation, args, onResult, pausable = fals
       status.textContent = `${result.cancelled ? 'Stopped' : 'Finished'} after ${fmt.num((Date.now() - t0) / 1000, 1)} s.`;
       startBtn.querySelector('span').textContent = again;
     } catch (e) {
-      if (!closed) { showProblem(err, e); status.textContent = ''; }
+      if (!closed) { err.textContent = e.message; err.hidden = false; status.textContent = ''; }
     } finally {
       job = null;
       session = null;

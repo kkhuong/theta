@@ -686,7 +686,6 @@ impl Session {
     }
 
     fn dispatch(&mut self, cmd: &str, args: &[&str]) -> Result<String, String> {
-        self.refuse_with_bunching(cmd)?;
         match cmd {
             "help" => Ok(HELP.to_string()),
             "echo" => Ok(args.join(" ")),
@@ -4357,11 +4356,13 @@ impl Session {
         let Some(n) = args.first().and_then(|s| scan_i32(s)) else {
             return Err(BAD_ARG.into());
         };
-        let start = Instant::now();
-        rest(n, |slice| {
-            thread::sleep(slice);
-            start.elapsed()
-        });
+        let deadline = Instant::now() + Duration::from_secs(n.max(0) as u64);
+        loop {
+            thread::sleep(Duration::from_secs(1));
+            if Instant::now() > deadline {
+                break;
+            }
+        }
         Ok("take_a_break ok!".into())
     }
 
@@ -5841,22 +5842,6 @@ impl Session {
             return Err(RUNNING.into());
         }
         let (steps, seconds) = parse_go(args)?;
-        // Theta's own answer, not Pio's: with no two hands to deal every value is 0 / 0, which the replies print as an EV
-        // and an exploitability of 0. The tree's own ranges, not a later `set_range`.
-        {
-            let board = self
-                .game_lock()
-                .as_ref()
-                .map(|g| g.cfg.board.clone())
-                .unwrap_or_default();
-            let ranges = self.built_ranges.as_ref().unwrap_or(&self.ranges);
-            theta_postflop::deals::check(
-                &["OOP", "IP"],
-                &[&ranges[0].0, &ranges[1].0],
-                &board,
-                None,
-            )?;
-        }
         // hiros-rs (ae95663) clears `locked` on every decision directly under a turn or river
         // chance here (`theta_postflop::solver::clear_chance_locks`). Not taken in theta: it
         // silently drops a `lock_node` on a turn or river first decision (theta-api's
@@ -6926,25 +6911,6 @@ impl Session {
                 g
             }
         }
-    }
-
-    /// Commands whose numbers weigh hands or runouts, and those that solve on: Pio's walks know no bunching weights, so on a
-    /// game solved with them they answer nothing, and change nothing, rather than another game's.
-    fn refuse_with_bunching(&self, command: &str) -> Result<(), String> {
-        const WEIGHED: [&str; 14] = [
-            "calc_results", "calc_results_bench", "calc_ev", "calc_ev_pp", "calc_mes", "calc_eq_node", "calc_global_freq", "calc_line_freq", "calc_matchups_line",
-            "calc_card_probs", "show_all_freqs", "explo_partial", "solve_partial", "go",
-        ];
-        // And those that put another tree in its place: one without the weights, under the name of a solve with them.
-        const SWAPS: [&str; 4] = ["build_tree", "build_preflop_tree", "free_tree", "load_tree"];
-        let swaps = SWAPS.contains(&command);
-        if (swaps || WEIGHED.contains(&command)) && self.gate.state() != 1 && self.game_lock().as_ref().is_some_and(|g| g.bunching().is_some()) {
-            if swaps {
-                return Err(format!("would put a tree without the bunching weights in the place of this solve ({command}): use a session of its own (upi without a handle)"));
-            }
-            return Err(format!("Pio's {command} knows no bunching weights, and this tree was solved with them: read it and solve it with theta's own commands (postflop_node, postflop_solve)"));
-        }
-        Ok(())
     }
 
     fn game_ref(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, String> {
@@ -8612,13 +8578,6 @@ fn djb2(data: &[u8]) -> u32 {
         h = h.wrapping_mul(0x21).wrapping_add(b as i32);
     }
     h as u32
-}
-
-/// `take_a_break n`: one-second slices until more than `n` seconds have passed, at least one. `sleep` sleeps a slice and
-/// gives the time passed since the start.
-fn rest(n: i32, mut sleep: impl FnMut(Duration) -> Duration) {
-    let whole = Duration::from_secs(n.max(0) as u64);
-    while sleep(Duration::from_secs(1)) <= whole {}
 }
 
 /// `strlen + 1` must fit in the 100 MiB tree-info cap (`0x6400000` minus the bytes already stored).
@@ -14681,7 +14640,6 @@ mod tests {
         let gone = text(s.execute(&format!("check_tree_health \"{}\"", missing.display())));
         assert!(!s.script_abort, "{gone}");
         let gone_line = format!(
-            // windows: a missing file in a folder that exists has the same text there (error 2); the Pio program prints the C text
             "ERROR: check_tree_health couldn't open {}: No such file or directory\nFile CORRUPTED\n",
             missing.display()
         );
@@ -14749,7 +14707,6 @@ mod tests {
         let missing = dir.join(format!("hiros-meta-missing-{pid}.cfr"));
         let _ = std::fs::remove_file(&missing);
         let gone_line = format!(
-            // windows: a missing file in a folder that exists has the same text there (error 2); the Pio program prints the C text
             "ERROR: show_metadata couldn't open {}: No such file or directory\n",
             missing.display()
         );
@@ -16046,46 +16003,6 @@ mod tests {
         assert_eq!(s.execute("exit"), Outcome::Exit);
     }
 
-    /// A spot in which no two hands can be dealt: every value would be 0 / 0, printed as 0. `go` refuses it with the
-    /// reason, in the words of theta's own solves, starts nothing and leaves the session usable.
-    #[test]
-    fn go_refuses_a_spot_nothing_can_be_dealt_in() {
-        let spot = |oop: &str, ip: &str| {
-            let mut s = Session::new();
-            tiny(&mut s);
-            for c in [
-                &format!("set_range OOP {oop}"),
-                &format!("set_range IP {ip}"),
-                "set_board Kh7d2c5s9h",
-                "build_tree",
-            ] {
-                assert!(text(s.execute(c)).contains("ok!"), "{c}");
-            }
-            s
-        };
-        // Three kings are left: one player can hold two of them, not both.
-        let mut s = spot("KK", "KK");
-        let want = "ERROR: go no pair of live hands can be dealt on this board: every hand of OOP shares a card with every hand of IP\n";
-        for go in ["go", "go 10 steps", "go 1 seconds"] {
-            assert_eq!(text(s.execute(go)), want, "{go}");
-        }
-        assert!(s.worker.is_none() && s.gate.state() != 1);
-        assert_eq!(s.game_lock().as_ref().unwrap().iteration, 0);
-        // The arguments are read first, as before.
-        assert_ne!(text(s.execute("go some steps")), want);
-        // The tree's own ranges count, not a `set_range` for the next tree; that tree then solves.
-        assert!(text(s.execute("set_range IP QQ")).contains("ok!"));
-        assert_eq!(text(s.execute("go 10 steps")), want);
-        assert!(text(s.execute("build_tree")).contains("ok!"));
-        assert!(text(s.execute("set_range IP KK")).contains("ok!"));
-        assert_eq!(text(s.execute("go 10 steps")), "go ok!\n");
-        assert!(text(s.execute("wait_for_solver")).contains("ok!"));
-        // One matchup is enough.
-        let mut s = spot("AK", "KQ,AsKs");
-        assert_eq!(text(s.execute("go 10 steps")), "go ok!\n");
-        assert!(text(s.execute("wait_for_solver")).contains("ok!"));
-    }
-
     #[test]
     fn go_is_background() {
         let mut s = Session::new();
@@ -16659,7 +16576,6 @@ mod tests {
             "{missing_reply}"
         );
         assert!(
-            // windows: a missing file in a folder that exists has the same text there (error 2); the Pio program prints the C text
             missing_reply.contains("No such file or directory\nEND\n"),
             "{missing_reply}"
         );
@@ -16715,7 +16631,6 @@ load_script ok!
         let _ = std::fs::remove_file(&missing);
         let gone = text(s.execute(&format!("show_save_version \"{}\"", missing.display())));
         assert!(
-            // windows: a missing file in a folder that exists has the same text there (error 2); the Pio program prints the C text
             gone.contains("couldn't open") && gone.contains("No such file or directory"),
             "{gone}"
         );
@@ -16866,15 +16781,7 @@ END
         let elapsed = t.elapsed();
         assert!(reply.starts_with("take_a_break ok!"), "{reply}");
         assert!(elapsed >= Duration::from_millis(900), "{elapsed:?}");
-        // How many slices, on a clock of the test's own (a loaded machine's says nothing about it).
-        for (n, slices) in [(0, 1), (-7, 1), (1, 2), (3, 4)] {
-            let mut slept = 0;
-            rest(n, |slice| {
-                slept += 1;
-                slice * slept
-            });
-            assert_eq!(slept, slices, "take_a_break {n}");
-        }
+        assert!(elapsed < Duration::from_millis(2500), "{elapsed:?}");
         assert!(text(s.execute("take_a_break")).starts_with("ERROR: take_a_break "));
         assert!(text(s.execute("take_a_break no")).starts_with("ERROR: take_a_break "));
     }
@@ -16926,7 +16833,6 @@ END
             "5381\n"
         );
         std::fs::remove_file(&path).unwrap();
-        // windows: a missing folder: the text is taken from the system, not written here
         let missing = text(s.execute("file_checksum \"/no/such/hiros-checksum\""));
         assert!(
             missing.contains("couldn't open /no/such/hiros-checksum: "),
@@ -16934,7 +16840,6 @@ END
         );
         // The C library's text for the error the OS gives ("No such file or directory" on Unix; Windows says path
         // not found, error 3, which the MSVC runtime's strerror renders as "No such process").
-        // windows: the same missing folder as above, its text from the system
         let os_text = crate::os::c_strerror(&std::fs::File::open("/no/such/hiros-checksum").unwrap_err());
         assert!(missing.contains(&os_text), "{missing} / {os_text}");
         if cfg!(unix) {

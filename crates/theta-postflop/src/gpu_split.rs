@@ -907,24 +907,6 @@ mod tests {
         }
     }
 
-    /// Marginal bunching on the CPU+GPU split against the CPU alone (`bunching_spots`: the storages and trees the split
-    /// takes), the GPU with half the work.
-    #[test]
-    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
-    fn split_matches_the_cpu_with_marginal_bunching() {
-        if !SplitRun::available() {
-            eprintln!("no Metal device: skipped");
-            return;
-        }
-        let list: Vec<_> = crate::bunching_spots::spots(true).into_iter().filter(|s| split_refusal(&s.make(false)).is_none()).collect();
-        assert!(list.len() >= 8, "the split takes {} of the spots", list.len());
-        crate::bunching_spots::agrees_with_the_cpu(&list, &mut |g, iters| {
-            let mut s = SplitRun::new(g, Some(0.5), 0)?;
-            s.iterate(g, iters)?;
-            s.finish(g)
-        });
-    }
-
     /// What the split refuses, with the reason, and a tree whose rows the GPU copies (it runs).
     #[test]
     #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]

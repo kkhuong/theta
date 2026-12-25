@@ -28,7 +28,7 @@ import { h, field, text, toast, copyText, clear } from './ui.js';
 import { whyNot, isMc, isViewer, hasSolve, nameOf, workDialog, downloadServerFile, scratchPath, subtreeOf } from './handkit.js';
 import { fileIn, recent } from './files.js';
 
-const fail = (e) => toast(e, 'error');
+const fail = (e) => toast(e.message, 'error');
 const lazy = (mod, fn, ...args) => () => import(`./${mod}.js`).then((m) => m[fn](...args)).catch(fail);
 const item = (label, run, why, extra = {}) => ({ label, run, disabled: !!why, title: why || extra.title, keys: extra.keys });
 
@@ -117,8 +117,7 @@ function bubble(ctx) {
   if (!(args?.stacks || []).length) { try { path = ctx.handPath?.() || null; } catch { path = null; } }
   import('./bubble.js')
     .then((m) => m.bubbleDialog(path ? { path } : { args }))
-    // A module that cannot be loaded is a TypeError.
-    .catch((e) => toast(e instanceof TypeError ? 'The bubble factors tool is not available in this build.' : e, 'error'));
+    .catch((e) => toast(/Failed to fetch|import|module/i.test(e.message) ? 'The bubble factors tool is not available in this build.' : e.message, 'error'));
 }
 
 // ---------- Save ----------

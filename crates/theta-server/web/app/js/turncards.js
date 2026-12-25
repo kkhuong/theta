@@ -9,7 +9,7 @@
 
 import { run } from './api.js';
 import { decorate } from './actions.js';
-import { h, clear, fmt, icon, ICONS, toast, problemEl } from './ui.js';
+import { h, clear, fmt, icon, ICONS, toast } from './ui.js';
 
 const CARD = /^[2-9TJQKA][cdhs]$/i;
 
@@ -34,7 +34,7 @@ export async function openTurnCards({ handle, path, isChance = false, onPick }) 
   document.body.append(d);
   d.showModal();
   let r;
-  try { r = await run('postflop_turn_cards', { handle, line: split.line, after: split.after }); } catch (e) { clear(body, problemEl(e)); return; }
+  try { r = await run('postflop_turn_cards', { handle, line: split.line, after: split.after }); } catch (e) { clear(body, h('p', { class: 'err' }, e.message)); return; }
   const keys = [];
   for (const g of r.groups || []) for (const a of g.actions || []) if (!keys.some((k) => k.key === a.key)) keys.push({ key: a.key, label: a.label });
   const deco = decorate(keys.map((k) => ({ ...k, kind: k.key === 'allin' ? 'allin' : k.key.split(' ')[0], size: Number(k.key.split(' ')[1]) || 1e9 })));

@@ -24,7 +24,7 @@ if not files:
 
 rows = []
 for path in files:
-    lines = open(path, encoding="utf-8").read().splitlines()
+    lines = open(path).read().splitlines()
     head = lines[0].split("\t")
     for line in lines[1:]:
         if line.strip():

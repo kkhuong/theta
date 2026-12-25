@@ -103,8 +103,7 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
   - `dcfr-g3`, `dcfr-g4` (`results/averaging_weight_fast_2026-12-24`): `dcfr` with gamma 3 or 4, in the
     same loop. `CfrVariant::automatic` is what `postflop_solve` runs when the call names none: `dcfr-g4` for a start on
-    the turn, or on a flop with an SPR of 1 or more (effective stack / pot at the root,
-    `results/averaging_flop_check_2026-12-24`), else `dcfr`. A `Game` built directly (Play, the leaf-net data, theta-check) runs `dcfr` unless told. `Game::averaging` is the exponent the strategy sums were built with (also in a save): sums never go on
+    the turn, else `dcfr`. A `Game` built directly (Play, the leaf-net data, theta-check) runs `dcfr` unless told. `Game::averaging` is the exponent the strategy sums were built with (also in a save): sums never go on
     under another one, the averages start again instead (`averaging.rs`).
   - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
     8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to
@@ -402,7 +401,7 @@ compiled with fast math off. The f32 regret arena and the 8-bit word arena are w
 nodes (and the rows it holds copies of). A parked game (`park_last_iterate`) iterates on: parking moves rows, not
 numbers. Every update (DCFR and DCFR+) skips the traverser's decisions below a node no opponent hand reaches, as the
 CPU's walk returns there (`down` stamps the reached nodes each pass). Not supported (an error, the caller stays on
-the CPU): locks in 16-bit storage or on the compact storage's 8-bit rows (node locks run otherwise, 2026-12-21), separable bunching, 16-bit storage (the subtree kernel runs it), other CFR variants, pruning. Memory beyond the game:
+the CPU): locks in 16-bit storage or on the compact storage's 8-bit rows (node locks run otherwise, 2026-12-21), separable / marginal bunching, 16-bit storage (the subtree kernel runs it), other CFR variants, pruning. Memory beyond the game:
 `estimate::gpu_working_bytes` (an upper bound, test `gpu_working_bytes_bound_the_solver`).
 An isomorphic game is expanded first. Memory: besides the game, the GPU keeps the current strategy (4 bytes per
 entry; 12 with copied regrets and sums), reaches and a value row per node: the small flop of `gpu_bench` peaks at
@@ -482,8 +481,8 @@ Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over
 ### The portable GPU kernel (`gpu_cubecl`, feature `gpu-cubecl`)
 
 The subtree-major kernel (one workgroup walks one unit of the tree depth-first; results/gpu_subtree_2026-12-18) in
-CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan / DX12 / Metal through its wgpu runtime, or its native Metal runtime
-(`gpu-cubecl-metal`). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare_full` (which games
+CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan (SPIR-V) / DX12 (WGSL) through its wgpu runtime on Linux and Windows, or on a Mac its own Metal
+runtime (no wgpu in a Mac build since 2026-12-24). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare_full` (which games
 it takes, suit-isomorphic trees kept reduced), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build`
 (node and top tables, sweep layouts, terminal coefficients via `terminal_coefs`, the reduced tree's mirror tables).
 `CubeclSolver::new(&mut game)`, `iterate(n)`, `sync_strategy_sums`, `finish` (each returns the device's error, if any);
@@ -560,7 +559,7 @@ use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Countin
 // ChipEV trees, BB ante 1bb): BTN vs BB at 20bb -> U8 U7 LJ HJ CO (folded to them) and SB (facing the BTN open).
 let (folded, depth) = default_folded("8max", &["BTN", "BB"], 20.0)?;
 let ranges: Vec<Range> = folded.into_iter().map(|(_seat, r)| r).collect();
-let b = Bunching::new(&ranges, &game.cfg.board, BunchingMethod::Marginal)?; // per flop; reusable
+let b = Bunching::new(&ranges, &game.cfg.board, BunchingMethod::Separable)?; // per flop; reusable
 game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() removes it
 ```
 
@@ -568,7 +567,7 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
   that avoid the dead cards `D`, as postflop-solver's `BunchingData` (inclusion-exclusion over the folded cards,
   combinatorial-number-system tables; copied with credit, AGPL), filled by deterministic "pull" loops. Exact up to
   three folded players (1 s, 0.2 GB peak). More: `Sampled(n)` (default for the separable and marginal models,
-  `DEFAULT_SAMPLES` = 4 M accepted deals, about 1 s, and `MARGINAL_SAMPLES` = 500,000): every folded player is dealt a hand from its range and the
+  `DEFAULT_SAMPLES` = 4 M accepted deals, about 1 s): every folded player is dealt a hand from its range and the
   deal is kept when the hands are disjoint (HRC's method), and the frequencies of every set of up to four folded
   cards are counted (64 fixed random streams: the same bits on every run); or `Groups(g)`: exact groups of at most
   `g` players treated as independent (they may share a card). Against Monte Carlo with 6 folded players (BTN vs
@@ -576,15 +575,13 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
   mean effect `|rho - 1|` of 0.137.
 - **Weights in the solver** (`BunchingMethod`), with `rho(D) = W(D) / W` of random folded hands (1 when the folding
   ranges are random; chance nodes keep `1 / cards left`):
-  - `Separable`: `rho(B + h + g) ~ rho(B) q(h) q(g) (1 + sum K_xy)` over the cards `x` of one hand and
+  - `Separable` (default): `rho(B + h + g) ~ rho(B) q(h) q(g) (1 + sum K_xy)` over the cards `x` of one hand and
     `y` of the other, from the weights of up to four dead cards. The terminal sweep keeps per-card accumulators
     (`3 x 52` multiply-adds per opponent hand): about 5x the time per iteration of no bunching (river 5-7x, turn 5x), 2 tables of
     hands + a 52 x 52 table per board (25 MB on a flop).
-  - `Marginal` (default since 2026-12-24): the same without the cross terms (`K = 0`): the ordinary sweep on reweighted
-    reaches, about 1.1x the time with the same walk; where solves without weights take the faster river walk (x86, `kernel::phases`), 1.35x on flops, 1.8x on turns, 2.2x on rivers. Within 0.002bb of `Separable` in every BTN vs BB solve measured. What the 3-player
-    mode (`multiway`) uses, and the one approximate model on the GPU: `subtree_plan::Plan::mq` holds the per-hand
-    weights by board, the board's weight is folded into the terminal coefficients; reduced trees stay reduced (a dead-card
-    set and its suit twin weigh the same to the bit, `Bunching::rho_mask`).
+  - `Marginal`: the same without the cross terms (`K = 0`): the ordinary sweep on reweighted reaches, about 1.2-1.5x
+    the time (flop ~1x). Within 0.002bb of `Separable` in every BTN vs BB solve measured: the choice for flop roots
+    and many-flop runs. What the 3-player mode (`multiway`) uses.
   - `Exact`: a weight per hand pair and board from the 4-, 5- and 6-card tables: `O(hands^2)` per terminal (river
     and turn about 100x the time of no bunching; river boards are stored strength-sorted, three contiguous dot
     products per row) and `4 n_oop n_ip` bytes per board; refused over
@@ -598,8 +595,7 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
 - Default (no bunching): the fast walk is unchanged (one board mask carried in `Pay`), same bits. With bunching
   `ev`, `hand_evs` and `exploitability` answer on the fast walk, and `exploitability` measures against the EV sum
   (the per-street weights of the approximate models need not sum to exactly the pot). The Pio walks and
-  `iterate_reference` ignore bunching; the GPU takes `Marginal` on every kernel and storage, and `Exact` as in `gpu` above.
-  Agreement tests: `*_marginal_bunching*` in `gpu`, `gpu_subtree`, `gpu_split`, `gpu_cubecl` (spots in `bunching_spots.rs`).
+  `iterate_reference` ignore bunching; the GPU supports the exact model only (`gpu` above).
 - `bunching::estimate_game(folded, method, hands, board_len)` gives tables, weight bytes, the time factor and an
   `Exact` refusal before building; `Bunching::estimate` the tables alone. The default 8-max table is
   `data/bunching_8max.txt` (10-100bb; regenerate with theta-library's example `bunching_folds`).

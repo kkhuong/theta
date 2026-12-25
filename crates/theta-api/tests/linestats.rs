@@ -108,7 +108,6 @@ fn sampling_until_stopped_can_be_paused_and_resumed() {
     let paused = wait_for(&|p| p["paused"] == true);
     assert_eq!(paused["partial"]["hands"], paused["deals"]);
     assert!(paused["status"].as_str().unwrap().starts_with("Paused at "));
-    // windows: nothing may happen: a slow machine only makes the check weaker
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(last().unwrap(), paused, "nothing is sampled while paused");
 

@@ -18,9 +18,7 @@ pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
 pub(crate) use fast::no_reach as fast_no_reach;
 #[path = "rnr.rs"]
-pub(crate) mod rnr;
-#[path = "node_values.rs"]
-mod node_values;
+mod rnr;
 pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;
@@ -184,10 +182,9 @@ impl Game {
         Game::build(cfg, ranges, false, false, None)
     }
 
-    /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage). Refuses ranges without a deal
-    /// (`check_deal`).
+    /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage).
     pub fn with_options(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, None)?.checked()
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, None)
     }
 
     /// `with_options` with the dead-card river merge (`tree::Builder::dead_rivers`) on or off whatever
@@ -198,7 +195,7 @@ impl Game {
         opts: BuildOptions,
         dead: bool,
     ) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))?.checked()
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))
     }
 
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
@@ -389,11 +386,7 @@ impl Game {
     fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
         self.averaging = averaging;
-        let mut d = Discount::weighted(self.iteration, averaging);
-        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) {
-            d.pos = 1.0;
-        }
-        d
+        Discount::weighted(self.iteration, averaging)
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -730,16 +723,17 @@ impl Game {
 
     /// `pay` at a node whose board (in the tree's frame) is `board`.
     fn pay_at(&self, board: &[Card]) -> fast::Pay<'_> {
-        match self.payoff.as_deref() {
-            Some(t) => fast::Pay::new(fast::PayKind::Table(t), board),
-            None => self.pay_chips(board),
-        }
-    }
-
-    /// `pay_at` in chips, whatever the game pays.
-    fn pay_chips(&self, board: &[Card]) -> fast::Pay<'_> {
-        let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
-        fast::Pay::new(fast::PayKind::Chips(rake, self.rake_folds), board)
+        let kind = match self.payoff.as_deref() {
+            Some(t) => fast::PayKind::Table(t),
+            None => fast::PayKind::Chips(
+                Rake {
+                    fraction: self.rake_fraction,
+                    cap: self.rake_cap,
+                },
+                self.rake_folds,
+            ),
+        };
+        fast::Pay::new(kind, board)
     }
 
     /// Compatible opponent reach per hand of `p` (`fold_values` with `u = 1`), weighted by the
@@ -760,15 +754,6 @@ impl Game {
     /// answer on the fast walk) use it; the Pio walks and `iterate_reference` ignore it.
     /// Keep calling `iterate` (a solve started without bunching restarts its averaging).
     pub fn set_bunching(&mut self, b: &crate::bunching::Bunching) -> Result<(), String> {
-        self.restore_bunching(b)?;
-        if self.t.bunching.is_some() && self.iteration > 0 {
-            self.restart_averaging(10);
-        }
-        Ok(())
-    }
-
-    /// `set_bunching` on a game whose numbers were solved with these weights (a loaded save): the averages stay.
-    pub fn restore_bunching(&mut self, b: &crate::bunching::Bunching) -> Result<(), String> {
         let mut flop = [self.cfg.board[0], self.cfg.board[1], self.cfg.board[2]];
         flop.sort_unstable();
         if flop != b.flop() {
@@ -782,23 +767,23 @@ impl Game {
             let need = crate::bunching::GameBunching::exact_bytes([self.t.hands[0].len(), self.t.hands[1].len()], self.cfg.board.len());
             let limit = crate::bunching::exact_limit_bytes();
             if need > limit {
-                return Err(theta_runtime::fault::said::exact_bunching(need as f64 / 1e9, limit as f64 / 1e9).text(format!(
-                    "exact bunching weights need {:.1} GB ({} x {} hands on every board), over the {:.1} GB limit (THETA_BUNCHING_EXACT_MB); use the marginal or the separable model",
+                return Err(format!(
+                    "exact bunching weights need {:.1} GB ({} x {} hands on every board), over the {:.1} GB limit (THETA_BUNCHING_EXACT_MB); use the separable model",
                     need as f64 / 1e9,
                     self.t.hands[0].len(),
                     self.t.hands[1].len(),
                     limit as f64 / 1e9
-                )));
+                ));
             }
         }
         // Dead-card rivers are alike only without it (`unmerge_dead_rivers`).
         self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
-        if !gb.any_deal(&self.cfg.board, &self.t.hands, [&self.t.weights[0], &self.t.weights[1]]) {
-            return Err("bunching: no pair of live hands can be dealt on this board: the folded players or the two ranges themselves always hold a card they need".into());
-        }
         self.t.bunching = Some(std::sync::Arc::new(gb));
         self.count_payoffs_from_losing();
+        if self.iteration > 0 {
+            self.restart_averaging(10);
+        }
         Ok(())
     }
 
@@ -1085,17 +1070,18 @@ impl Game {
     /// row leaves out blocked hands, `share` when a river deal's subtrees are shared. Both off for other storages
     /// (and `trim` off on a river root, which blocks no hand).
     pub fn compact_levers(&self) -> crate::tree::CompactLevers {
-        // Every river decision until both are found: which hands a row leaves out depends on the river card and on the
-        // player, so one card's first decision says nothing about the others (until 2026-12-23 only the first card was
-        // looked at: a tree whose rivers were built for good read as untrimmed, and its expansion failed).
         fn walk(n: &Node, l: &mut crate::tree::CompactLevers) {
             if l.trim && l.share {
                 return;
             }
             match n {
                 Node::Action(a) => {
-                    l.trim |= a.packed.as_ref().is_some_and(|p| p.live.is_some());
-                    a.children.iter().for_each(|c| walk(c, l));
+                    if a.packed.as_ref().is_some_and(|p| p.live.is_some()) {
+                        l.trim = true;
+                    }
+                    if a.board.len() < 5 {
+                        a.children.iter().for_each(|c| walk(c, l));
+                    }
                 }
                 Node::Chance(c) if c.is_shared() => {
                     l.share = true;
@@ -1107,9 +1093,6 @@ impl Game {
                 Node::Chance(c) => c.built_children().iter().for_each(|c| walk(c, l)),
                 _ => {}
             }
-        }
-        if !self.is_compact() {
-            return crate::tree::CompactLevers::OFF;
         }
         let mut l = crate::tree::CompactLevers::OFF;
         walk(&self.root, &mut l);
@@ -1217,7 +1200,7 @@ impl Game {
     /// hands keep learning. Solving continues from the current state (`iterate`), no restart.
     pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), String> {
         if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().text("storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), or with low_memory, which takes as much memory as 16bit"));
+            return Err("turn compression off before locking".into());
         }
         let (player, n_act, packed8) = match self.walk_path(path)?.node {
             Node::Action(a) => (a.player, a.actions.len(), a.packed.as_deref().is_some_and(|p| p.is_fp8())),
@@ -1226,9 +1209,9 @@ impl Game {
         // A locked hand's row is written into the strategy sums, or a parked last-iterate game's regrets
         // (`park_last_iterate`); the compact storage's 8-bit river rows have neither (before 2026-12-20: a panic).
         if packed8 {
-            return Err(theta_runtime::fault::said::storage_lock().text(format!(
+            return Err(format!(
                 "{path}: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
-            )));
+            ));
         }
         let n = self.t.hands[player].len();
         if strategy.len() != n_act * n {
@@ -1476,6 +1459,47 @@ impl Game {
         }
     }
 
+    /// Per-hand EV of `player` at the node `path` (`tree::find` syntax) under the average
+    /// strategies, in the game's payoff units (chips, or the utility / ICM / terminal values
+    /// set with `set_utility`, `set_icm`, `set_terminal_values`), and each hand's weight (its
+    /// reach to the node times the opponent's compatible reach). EV is NaN where the weight's
+    /// opponent part is 0. Reaches follow the average strategies (and locks) from the root.
+    /// With `set_fast_isomorphism`, call `sync_isomorphic` first when `path` goes through a
+    /// turn or river card. On an isomorphic build any card works (a left-out card is answered
+    /// from its twin).
+    pub fn node_hand_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+        self.node_hand_values(path, player, false)
+    }
+
+    /// [`Self::node_hand_evs`], or with `best_response` each hand's best-response value against the opponent's
+    /// average strategy below the node (same units and weights): a subgame's own exploitability is the
+    /// weight-weighted gain of the best responses (the leaf-net generator's subgame samples, `realize`).
+    pub fn node_hand_values(&self, path: &str, player: usize, best_response: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let avg = !best_response;
+        let v = self.walk_path(path)?;
+        let opp = &v.reach[1 - player];
+        let mut out = vec![0.0f32; self.t.hands[player].len()];
+        // The node's board in the tree's frame (bunching weights are keyed by it).
+        let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
+        let pay = self.pay_at(&tree_board);
+        match &v.perm {
+            None => fast::br_walk(&self.t, v.node, player, opp, pay, avg, &mut out),
+            Some(q) => {
+                let o = permute_in(opp, &q[1 - player]);
+                let mut w = vec![0.0f32; out.len()];
+                fast::br_walk(&self.t, v.node, player, &o, pay, avg, &mut w);
+                for (h, x) in out.iter_mut().enumerate() {
+                    *x = w[q[player][h] as usize];
+                }
+            }
+        }
+        // Weights in the path's frame: bunching weights are suit-symmetric.
+        let m = self.match_weights(player, opp, &v.board);
+        let ev = out.iter().zip(&m).map(|(&x, &d)| self.in_payoff_units(player, x as f64 / d)).collect();
+        let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
+        Ok((ev, w))
+    }
+
     /// The node at `path` (`tree::find` syntax) with both players' reaches (average strategies
     /// and locks from the root, dealt cards removed; this game's hand order) and the board as
     /// the path deals it. Works on any tree: on an isomorphic build a card left out of the tree
@@ -1664,8 +1688,7 @@ impl Game {
         [e0, e1, m0, m1, ((m0 + m1) - (e0 + e1)) * 0.5]
     }
 
-    /// Per-hand counterfactual EV and matchup weight at `node`. Pio's walk: it knows no bunching weights
-    /// (`node_chip_evs` does).
+    /// Per-hand counterfactual EV and matchup weight at `node`.
     ///
     /// Reaches are indexed by this tree's hand lists. EV is the payoff divided
     /// by the opponent matchup, so a zero matchup is NaN. The caller multiplies

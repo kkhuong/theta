@@ -44,7 +44,7 @@ export default async function (t) {
   check('button →', stack(9) === first, `${stack(9)} vs ${first}`);
   click('Button ←'); await sleep(200);
   check('button ←', stack(0) === first && stack(9) === last);
-  check('summary line', /Average .*Shortest .*Biggest/.test(text('.st-sum')), text('.st-sum'));
+  check('summary line', /Average .* shortest .* biggest/.test(text('.st-sum')), text('.st-sum'));
   // a hand history fills the table (6 players, blinds 100/200 ante 25)
   click('From a hand history…');
   await sleep(200);

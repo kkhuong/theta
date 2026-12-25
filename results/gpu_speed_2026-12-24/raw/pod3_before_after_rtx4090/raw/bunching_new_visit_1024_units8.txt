@@ -1,0 +1,26 @@
+
+running 1 test
+CubeCL runtime cuda: 1024
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07643 vs 47.07643
+  player 0: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+  player 1: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+  player 0: largest hand EV gap 8.40e-5 (bar 7.27e-1)
+  player 1: largest hand EV gap 6.92e-5 (bar 7.27e-1)
+bunching Ks 7d 2c 5h li false: exploitability 0.12722 vs 0.12483, OOP EV 47.35313 vs 47.35540
+  player 0: largest hand EV gap 1.10e-1 (bar 6.27e-1)
+  player 1: largest hand EV gap 6.67e-2 (bar 6.27e-1)
+bunching Ks 7d 2c 5h li true: exploitability 9.25983 vs 8.93487, OOP EV 44.76911 vs 44.88836
+
+thread 'gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel' (39436) panicked at crates/theta-postflop/src/gpu_cubecl/tests/solves.rs:414:13:
+Ks 7d 2c 5h: exploitability 9.259833300184546 vs 8.934874355090685
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... FAILED
+
+failures:
+
+failures:
+    gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 251 filtered out; finished in 26.47s
+

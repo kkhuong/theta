@@ -5,7 +5,7 @@ e6e9c7834 put the variable into the cache's key.
 
 ## Review (2026-12-24, of e6e9c7834)
 
-By a separate session that did not write it. The new key does what it says
+By a separate session that did not write it (session_01NocKKMhQE4YpMa8DuawhYj coordinates; the author is session_01NocKKMAZbRQMLyJVLE3QXm). The new key does what it says
 for enumerated and Monte Carlo `nash` and for `postflop_solve`. Three other ways to an answer of the wrong device were open, and one kind of call lost cache hits for nothing.
 Each of the three was seen in a failing test first.
 

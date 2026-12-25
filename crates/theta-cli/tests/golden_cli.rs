@@ -219,7 +219,6 @@ fn cli_golden() {
         let want = if raw { want } else { remask(&want) };
         if got != want {
             let line = got.lines().zip(want.lines()).position(|(a, b)| a != b);
-            // windows: the output of a case that failed, kept for a person to read
             let dump = std::env::temp_dir().join(format!("theta_golden_cli_{name}.got.txt"));
             let _ = std::fs::write(&dump, &got);
             bad.push(format!("{name}: differs at line {:?} (output in {})", line.map(|l| l + 1), dump.display()));

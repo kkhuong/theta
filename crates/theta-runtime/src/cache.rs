@@ -51,7 +51,6 @@ pub fn migrate(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<
     if !old.is_dir() {
         return Ok(0);
     }
-    // windows: only compared with another path resolved the same way
     if let (Ok(a), Ok(b)) = (old.canonicalize(), new.canonicalize()) {
         if a == b {
             return Ok(0);
@@ -68,7 +67,7 @@ pub fn migrate(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<
         if to.exists() {
             continue;
         }
-        if crate::files::replace(&entry.path(), &to).is_err() {
+        if std::fs::rename(entry.path(), &to).is_err() {
             copy_whole(&entry.path(), &to)?;
             std::fs::remove_file(entry.path())?;
         }
@@ -86,7 +85,7 @@ fn copy_whole(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<(
     let mut part = to.as_os_str().to_owned();
     part.push(format!(".{}.part", std::process::id()));
     let part = std::path::PathBuf::from(part);
-    let done = std::fs::copy(from, &part).and_then(|_| std::fs::OpenOptions::new().write(true).open(&part)?.sync_all()).and_then(|_| crate::files::replace(&part, to));
+    let done = std::fs::copy(from, &part).and_then(|_| std::fs::OpenOptions::new().write(true).open(&part)?.sync_all()).and_then(|_| std::fs::rename(&part, to));
     if done.is_err() {
         let _ = std::fs::remove_file(&part);
     }

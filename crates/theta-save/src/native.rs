@@ -607,23 +607,23 @@ impl Index {
     /// Reads the header and the directory.
     pub fn read<R: Read + Seek>(reader: &mut R) -> Result<Index, String> {
         theta_preflop::interrupt::phase("loading")?;
-        let failed = |e: std::io::Error| theta_runtime::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}"));
+        let failed = |e: std::io::Error| format!("the file ends early: {e}");
         let mut header = [0u8; HEADER as usize];
         reader.seek(SeekFrom::Start(0)).map_err(failed)?;
         reader.read_exact(&mut header).map_err(failed)?;
         if !is_theta(&header) {
-            return Err(theta_runtime::fault::said::file_unreadable("This file").text("not a .theta file"));
+            return Err("not a .theta file".into());
         }
         let version = u16::from_le_bytes([header[8], header[9]]);
         if version != VERSION {
-            return Err(theta_runtime::fault::said::file_version(Some(version > VERSION)).text(format!(
+            return Err(format!(
                 ".theta version {version}; this program reads version {VERSION}"
-            )));
+            ));
         }
         match u16::from_le_bytes([header[10], header[11]]) {
             0 => {}
-            2 => return Err(theta_runtime::fault::said::file_kind("a pot with three or more players", Some("3-way")).text("a multiway postflop game saved by theta (the 3-player mode's save); open it with postflop_load_multiway")),
-            _ => return Err(theta_runtime::fault::said::file_kind("a postflop spot", Some("Postflop")).text("a postflop game saved by theta (theta_postflop::save); open it with postflop_load")),
+            2 => return Err("a multiway postflop game saved by theta (the 3-player mode's save); open it with postflop_load_multiway".into()),
+            _ => return Err("a postflop game saved by theta (theta_postflop::save); open it with postflop_load".into()),
         }
         let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
         let len = u64::from_le_bytes(header[24..32].try_into().unwrap());
@@ -728,7 +728,28 @@ impl Save {
         path: impl AsRef<std::path::Path>,
         options: Options,
     ) -> Result<(), String> {
-        crate::write_file_atomically(path.as_ref(), |out| self.write_theta(out, options))
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let path = path.as_ref();
+        let mut temporary = path.as_os_str().to_owned();
+        temporary.push(format!(
+            ".{}-{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let temporary = std::path::PathBuf::from(temporary);
+        let written = (|| -> Result<(), String> {
+            let file = std::fs::File::create(&temporary).map_err(|e| e.to_string())?;
+            let mut buffered = std::io::BufWriter::with_capacity(1 << 20, file);
+            self.write_theta(&mut buffered, options)?;
+            let file = buffered.into_inner().map_err(|e| e.error().to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+            std::fs::rename(&temporary, path).map_err(|e| e.to_string())
+        })();
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(format!("{}: {e}", path.display()));
+        }
+        Ok(())
     }
 }
 
@@ -796,7 +817,8 @@ mod tests {
     /// Two writers of one path shared the temporary file `<path>.tmp`: their bytes mixed and the mix was renamed in.
     #[test]
     fn writers_of_one_path_do_not_share_a_temporary_file() {
-        let td = theta_runtime::tempdir::TempDir::new("save-writers");
+        let td = std::env::temp_dir().join(format!("theta-save-writers-{}", std::process::id()));
+        std::fs::create_dir_all(&td).unwrap();
         let path = td.join("hand.theta");
         let save = |n: usize| Save {
             settings: json!({"n": n, "pad": "x".repeat(200_000 * n)}),
@@ -820,7 +842,7 @@ mod tests {
         });
         let back = Save::read_theta(std::fs::File::open(&path).unwrap()).unwrap();
         assert!(back == a || back == b);
-        let left: Vec<_> = std::fs::read_dir(td.path())
+        let left: Vec<_> = std::fs::read_dir(&td)
             .unwrap()
             .map(|e| e.unwrap().file_name())
             .collect();
@@ -829,5 +851,6 @@ mod tests {
             [std::ffi::OsString::from("hand.theta")],
             "no temporary file is left"
         );
+        std::fs::remove_dir_all(&td).unwrap();
     }
 }

@@ -1,6 +1,0 @@
-  it 100: 1.598% pot, 270s
-  it 200: 0.473% pot, 519s
-  it 300: 0.273% pot, 760s
-  it 400: 0.205% pot, 1009s
-  it 500: 0.126% pot, 1252s
-srp25_AhTh4c RICH: 560 it, 0.099% pot, 1342s, 0.00 GB, EV bb Array [Number(1.1332849246458365), Number(3.3667155211476887)]

@@ -13,9 +13,6 @@ pub struct LoadArgs {
     pub(super) threads: usize,
     #[serde(default)]
     pub(super) sampling: SamplingArg,
-    /// Boards each showdown is valued over (as for `nash`): a hand's file does not keep it.
-    #[serde(default)]
-    pub(super) runouts: Option<u32>,
     #[serde(default)]
     pub(super) rng_state: Option<[u64; 4]>,
     #[serde(default = "default_seed")]
@@ -83,7 +80,7 @@ impl LoadArgs {
             threads: self.threads,
             memory_mb: None,
             sampling: self.sampling,
-            runouts: self.runouts,
+            runouts: None,
             rng_state: self.rng_state,
             seed: self.seed,
             max_active: None,

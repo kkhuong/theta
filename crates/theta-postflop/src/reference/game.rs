@@ -31,25 +31,7 @@ pub enum RNode {
     },
 }
 
-/// What a terminal is worth to a player beyond chips (ICM, bounties): `f(player, final stacks [OOP, IP])`, with each
-/// player's stack behind at the root.
-pub struct Utility {
-    pub start: [f64; 2],
-    pub value: Box<dyn Fn(usize, [f64; 2]) -> f64>,
-}
-
-/// The bunching weight of a board and a pair of hands (`fuzz::model`): every terminal's payoff is multiplied by it.
-pub type DealWeight = Box<dyn Fn(&[u8], (u8, u8), (u8, u8)) -> f64>;
-
 pub struct RefGame {
-    pub utility: Option<Utility>,
-    pub deal_weight: Option<DealWeight>,
-    /// Per player, what the payoffs are counted from inside the sums; every value read has it added back. 0 but for a utility
-    /// with bunching weights: those are each board's own and do not keep a deal's weight from street to street, so a constant in the
-    /// payoffs moves the strategies, and the rule is to count from losing the starting pot (docs/reference/solver.md,
-    /// results/2way_bunching_baseline_2026-12-24). Worked out from the utility here; the engine's number is never read.
-    pub zero: [f64; 2],
-    deal_cache: RefCell<HashMap<(u64, usize, usize), f64>>,
     pub board: Vec<u8>,
     pub hands: [Vec<(u8, u8)>; 2],
     pub weights: [Vec<f64>; 2],
@@ -71,18 +53,6 @@ impl RefGame {
     /// Copy the definition of a 2-player game (any build: isomorphic or full, any iteration count; the strategies
     /// are not read here, see `Profile::from_game`).
     pub fn from_game(g: &Game) -> Result<RefGame, String> {
-        if g.payoff.is_some() {
-            return Err("give the reference its own utility (from_game_with)".into());
-        }
-        RefGame::from_game_with(g, None, None)
-    }
-
-    /// `from_game` with the reference's own terminal utility and bunching weights (the engine's are never read).
-    pub fn from_game_with(
-        g: &Game,
-        utility: Option<Utility>,
-        deal_weight: Option<DealWeight>,
-    ) -> Result<RefGame, String> {
         let hands = [g.t.hands[0].clone(), g.t.hands[1].clone()];
         let weights = [
             g.t.weights[0].iter().map(|&w| w as f64).collect(),
@@ -94,10 +64,6 @@ impl RefGame {
             .map(|(p, l)| (p, (l.mask, l.strategy)))
             .collect();
         let mut rg = RefGame {
-            utility,
-            deal_weight,
-            zero: [0.0; 2],
-            deal_cache: RefCell::new(HashMap::new()),
             board: g.cfg.board.clone(),
             hands,
             weights,
@@ -109,10 +75,10 @@ impl RefGame {
             rake_folds: g.rake_folds,
             strength_cache: RefCell::new(HashMap::new()),
         };
-        rg.import(g, "r:0", &locks)?;
-        if rg.deal_weight.is_some() {
-            rg.zero = [0, 1].map(|p| rg.losing(p));
+        if g.payoff.is_some() {
+            return Err("the reference solves chip EV only".into());
         }
+        rg.import(g, "r:0", &locks)?;
         Ok(rg)
     }
 
@@ -214,52 +180,6 @@ impl RefGame {
     /// Payoff of player `p` at a terminal for hands `h` (chips won or lost against the start of the hand: the
     /// winner takes the pot plus the loser's investment minus rake, the loser loses his investment, a tie splits).
     pub fn payoff(&self, node: &RNode, board: &[u8], p: usize, h: [usize; 2]) -> f64 {
-        let chips = self.chips_won(node, board, p, h);
-        let v = match &self.utility {
-            None => chips,
-            Some(u) => {
-                let other = self.chips_won(node, board, 1 - p, h);
-                let mut stacks = [0.0; 2];
-                // `chips_won` counts a split pot's own investment as returned: a tie wins half the starting pot.
-                stacks[p] = u.start[p] + chips;
-                stacks[1 - p] = u.start[1 - p] + other;
-                (u.value)(p, stacks)
-            }
-        };
-        (v - self.zero[p]) * self.weight_of(board, h)
-    }
-
-    /// `p`'s utility for losing the showdown with the fewest chips put in (the starting pot's); 0 without a utility or a
-    /// showdown.
-    fn losing(&self, p: usize) -> f64 {
-        let shows = self.nodes.iter().filter_map(|n| match n {
-            RNode::Show { pot, inv } => Some((*pot, *inv)),
-            _ => None,
-        });
-        let least = shows.min_by(|a, b| (a.1[0] + a.1[1]).total_cmp(&(b.1[0] + b.1[1])));
-        let (Some(u), Some((pot, inv))) = (&self.utility, least) else {
-            return 0.0;
-        };
-        let mut stacks = [u.start[0] - inv[0], u.start[1] - inv[1]];
-        stacks[1 - p] += pot + inv[0] + inv[1] - self.rake(pot, inv);
-        (u.value)(p, stacks)
-    }
-
-    /// The bunching weight of the pair on this board (1 without bunching).
-    pub fn weight_of(&self, board: &[u8], h: [usize; 2]) -> f64 {
-        let Some(f) = &self.deal_weight else {
-            return 1.0;
-        };
-        let key = (board.iter().fold(0u64, |m, &c| m | bit(c)), h[0], h[1]);
-        if let Some(&w) = self.deal_cache.borrow().get(&key) {
-            return w;
-        }
-        let w = f(board, self.hands[0][h[0]], self.hands[1][h[1]]);
-        self.deal_cache.borrow_mut().insert(key, w);
-        w
-    }
-
-    fn chips_won(&self, node: &RNode, board: &[u8], p: usize, h: [usize; 2]) -> f64 {
         match *node {
             RNode::Fold { folder, pot, inv } => {
                 if folder == p {
@@ -274,8 +194,7 @@ impl RefGame {
                 }
             }
             RNode::Show { pot, inv } => {
-                // To the rounding of fractional chips (9.29 - 4.29 + 4.29).
-                assert!((inv[0] - inv[1]).abs() < 1e-9, "a showdown has equal investments");
+                assert!(inv[0] == inv[1], "a showdown has equal investments");
                 let pot_after = pot - self.rake(pot, inv);
                 let s0 = self.strength(board, self.hands[0][h[0]]);
                 let s1 = self.strength(board, self.hands[1][h[1]]);
@@ -304,9 +223,7 @@ impl RefGame {
         for i in 0..self.hands[0].len() {
             for j in 0..self.hands[1].len() {
                 if self.compatible(i, j) {
-                    z += self.weights[0][i]
-                        * self.weights[1][j]
-                        * self.weight_of(&self.board, [i, j]);
+                    z += self.weights[0][i] * self.weights[1][j];
                 }
             }
         }

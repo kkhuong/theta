@@ -19,7 +19,6 @@
 //! `hand_histories`, `subtree_from`) take `"path": "live:<id>"` and read the session's hand where
 //! it is ([`live_hand`]); runs wait while they read.
 
-use theta_runtime::fault::Told;
 use theta_hrc::HrcSave;
 use super::super::{
     abstraction_of, branch, decision_named, load::mc_rng_again, mc_rng, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
@@ -279,7 +278,7 @@ pub fn run(id: &str, args: &Value, wait: bool) -> Result<Option<Value>, Error> {
         let mut status = shared.status.lock().unwrap();
         match status.state {
             State::Building | State::Running => return Err(Error::Busy),
-            State::Failed => return Err(Error::Failed(status.said())),
+            State::Failed => return Err(Error::Failed(status.error.clone().unwrap_or_default())),
             State::Idle => {}
         }
         if status.busy() {
@@ -296,7 +295,7 @@ pub fn run(id: &str, args: &Value, wait: bool) -> Result<Option<Value>, Error> {
         return Ok(None);
     }
     let gone = || match &*shared.status.lock().unwrap() {
-        status if status.state == State::Failed => Error::Failed(status.said()),
+        status if status.state == State::Failed => Error::Failed(status.error.clone().unwrap_or_default()),
         _ => Error::Unknown,
     };
     answer.recv().map_err(|_| gone())?.map(Some).map_err(Error::Rejected)
@@ -334,7 +333,7 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
     match answer.recv() {
         Ok(outcome) => outcome.map_err(Error::Rejected),
         Err(_) => Err(match &*shared.status.lock().unwrap() {
-            status if status.state == State::Failed => Error::Failed(status.said()),
+            status if status.state == State::Failed => Error::Failed(status.error.clone().unwrap_or_default()),
             _ => Error::Unknown,
         }),
     }
@@ -355,7 +354,7 @@ pub(super) fn view(shared: &Arc<Shared>, commands: &Sender<Command>, view: Optio
         return Err(Error::Rejected("a view changes nothing: iterations, steps, branches, resets and target_ci are for /run".into()));
     }
     let failed = || match &*shared.status.lock().unwrap() {
-        status if status.state == State::Failed => Error::Failed(status.said()),
+        status if status.state == State::Failed => Error::Failed(status.error.clone().unwrap_or_default()),
         _ => Error::Unknown,
     };
     let (reply, answer) = channel();
@@ -458,7 +457,7 @@ pub(crate) fn live_hand(path: &str) -> Result<Option<LiveHand>, String> {
             status = shared.settled.wait(status).unwrap();
         }
         if status.state == State::Failed {
-            return Err(Error::Failed(status.said()).to_string());
+            return Err(Error::Failed(status.error.clone().unwrap_or_default()).to_string());
         }
     }
     Ok(Some(LiveHand { cell, shared }))
@@ -534,7 +533,7 @@ impl Worker {
         }
         let mut status = shared.status.lock().unwrap();
         status.state = State::Failed;
-        status.error = Some(error.into());
+        status.error = Some(error);
         status.bytes = 0;
         shared.settled.notify_all();
     }
@@ -706,11 +705,7 @@ impl Worker {
                        "warnings": result.get("warnings").cloned().unwrap_or(json!([])), "deals": deals,
                        "range_warnings": result.get("range_warnings").cloned().unwrap_or(json!([]))})
             }
-            Err(error) => {
-                let mut last = json!({"error": null, "cancelled": false, "ci": null, "warnings": [], "deals": deals});
-                Told::from(error.clone()).join(&mut last);
-                last
-            }
+            Err(error) => json!({"error": error, "cancelled": false, "ci": null, "warnings": [], "deals": deals}),
         };
         {
             let mut status = self.shared.status.lock().unwrap();

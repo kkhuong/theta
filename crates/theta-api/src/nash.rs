@@ -17,6 +17,7 @@ use serde::Deserialize;
 mod branch;
 mod caps;
 pub(crate) mod fgsdepth;
+mod fgsdevice;
 pub(crate) mod files;
 pub(crate) mod handconfig;
 pub(crate) mod preview;
@@ -76,7 +77,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
                 .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
         }
     };
-    let range = theta_preflop::range::parse_whole(&lock.range, theta_preflop::compat::mode()).map_err(|e| format!("a locked range: {e}"))?;
+    let range = theta_preflop::range::parse_range(&lock.range, theta_preflop::compat::mode()).ok_or("a locked range is not a valid range")?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }
@@ -438,7 +439,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("add_branch, solve_branch, target_ci and save_viewer need the monte_carlo engine".into());
     }
     if a.estimate_only {
-        return Err(theta_runtime::fault::said::estimate().text("estimate_only needs the monte_carlo engine"));
+        return Err("estimate_only needs the monte_carlo engine".into());
     }
     let iterations = a.iterations.unwrap_or(300);
     // What HRC keeps as the settings of such a hand (`HandSetupWizard.m1222_a`).
@@ -453,7 +454,8 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         })
     };
     let bunching = a.bunching.map_or_else(|| theta_preflop::bunching::Bunching::default_for(setup.compat), BunchingArg::engine);
-    let solver = Solver::with_rules(setup, model, a.max_active.unwrap_or(3), algorithm, &rules, check);
+    let fgs = fgsdevice::FgsDevice::choose(&model, &setup, a.device.as_deref(), theta_preflop::nash_gpu::refusal(setup.compat))?;
+    let solver = fgs.build(|| Solver::with_rules(setup, model, a.max_active.unwrap_or(3), algorithm, &rules, check));
     rules_error(script.as_deref())?;
     let mut solver = solver?;
     solver.set_bunching(bunching)?;
@@ -585,6 +587,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     if let Some(run) = run_block(solver) {
         value["run"] = run;
     }
+    fgsdevice::describe(solver.valuation.fgs_device(), &mut value);
     detail.describe(&solver.setup, &mut value);
     theta_study::models::preflop::describe(solver, &|v: &mut [f64]| detail.convert(v), &mut value);
     if a.full {

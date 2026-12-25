@@ -148,7 +148,7 @@ python3 results/fine_amounts_2026-12-24/recorded.py THETA fuzz|reference|models|
 python3 results/fine_amounts_2026-12-24/same_bits.py THETA_BEFORE THETA_AFTER 200
 ```
 
-## Independent review (2026-12-24, of dbcc88c30 on c0996e2fb)
+## Independent review (2026-12-24, session_01NocKKNr1gTBFHvgxh4qsu5, of dbcc88c30 on c0996e2fb)
 
 By a session that wrote none of it. **The design is sound: every amount is scaled once, money never, and hands that fit keep their bits. Four small faults were found and fixed; that commit is unread.**
 

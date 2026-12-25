@@ -5,7 +5,8 @@
 //! its log is the twin's entry for entry; the tests compare them bit for bit.
 //!
 //! The backend only moves arrays: the plan's tables once ([`Backend::prepare`]), a batch's snapshot per launch, and reads
-//! back the EVs, the entry count with its fault bits and the entries written.
+//! back the EVs, the entry count with its fault bits and the entries written. CubeCL checks no index on CUDA and SPIR-V: a launch
+//! needs the proof of `bounds`, on the tables uploaded and the buffers made; guard words behind what the kernel writes are a second barrier.
 
 // `#[cube]` code is written as the kernel's operations (`y = y * k`, `!(x > 0.0)`: NaN-aware), not as clippy would have them.
 #![allow(
@@ -722,8 +723,7 @@ struct Tables {
     combos: CubeBuf,
     evtab: CubeBuf,
     hashoff: CubeBuf,
-    shape: Shape,
-    serial: u64,
+    proven: bounds::Proven,
 }
 
 /// The CubeCL device as a [`Backend`].
@@ -759,7 +759,7 @@ impl Backend for CubeclBackend {
     }
 
     fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
-        plan.check()?;
+        let proven = bounds::Proven::of(plan)?;
         let c = &self.client;
         // An upload can panic too (out of memory, a lost device); the tables of the plan before are dropped first.
         self.tables = None;
@@ -772,41 +772,42 @@ impl Backend for CubeclBackend {
                 combos: words(c, &plan.combos),
                 evtab: words(c, &plan.evtab),
                 hashoff: words(c, &plan.hashoff),
-                shape: Shape {
-                    dmax: plan.dmax,
-                    amax: plan.amax,
-                },
-                serial: plan.serial,
+                proven,
             })
         })?);
         Ok(())
     }
 
     fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
-        snap.check(plan)?;
-        if self.tables.as_ref().is_none_or(|t| t.serial != plan.serial) {
+        if self.tables.as_ref().is_none_or(|t| !t.proven.is_of(plan)) {
             self.prepare(plan)?;
         }
         let t = self.tables.as_ref().expect("prepared");
+        let admitted = t.proven.admit(plan, snap, launch)?;
+        let need = admitted.need;
         let c = &self.client;
-        let stride = plan.stride();
-        let blocks = launch.deals.div_ceil(64).max(1);
-        if blocks > 65_535 {
-            return Err(format!(
-                "a launch of {} deals is past the grid's limit",
-                launch.deals
-            ));
-        }
         let fault = gpu_fault::next();
         no_panic(|| {
             let regrets = CubeBuf::from_words(c, snap.regrets.len(), |i| snap.regrets[i].to_bits());
             let pexp = CubeBuf::from_words(c, snap.pexp.len(), |i| snap.pexp[i].to_bits());
             // The mark shows a deal that never ran (`check_out`).
-            let ev = CubeBuf::from_words(c, launch.deals as usize * plan.seats, |_| {
-                gpu_fault::UNWRITTEN.to_bits()
-            });
-            let log = CubeBuf::empty(c, launch.capacity as usize * stride);
-            let ctl = CubeBuf::from_words(c, 2, |_| 0);
+            let ev = CubeBuf::guarded(c, need.ev, |_| gpu_fault::UNWRITTEN.to_bits());
+            let log = CubeBuf::empty_guarded(c, need.log);
+            let ctl = CubeBuf::guarded(c, need.ctl, |_| 0);
+            let go = admitted.fits(&bounds::Buffers {
+                nodes: t.nodes.len(),
+                kids: t.kids.len(),
+                ends: t.ends.len(),
+                eq: t.eq.len(),
+                combos: t.combos.len(),
+                evtab: t.evtab.len(),
+                hashoff: t.hashoff.len(),
+                regrets: regrets.len(),
+                pexp: pexp.len(),
+                ev: ev.len(),
+                log: log.len(),
+                ctl: ctl.len(),
+            })?;
             if fault == Some(gpu_fault::Fault::Error) {
                 return Err(gpu_fault::INJECTED.into());
             }
@@ -814,7 +815,7 @@ impl Backend for CubeclBackend {
             let run = fault != Some(gpu_fault::Fault::Silent);
             walk::launch(
                 c,
-                CubeCount::Static(blocks, 1, 1),
+                CubeCount::Static(go.deals.div_ceil(64), 1, 1),
                 CubeDim::new_1d(64),
                 t.nodes.arg(),
                 t.kids.arg(),
@@ -828,21 +829,30 @@ impl Backend for CubeclBackend {
                 ev.arg(),
                 log.arg(),
                 ctl.arg(),
-                launch.key[0],
-                launch.key[1],
-                if run { launch.deals } else { 0 },
-                launch.capacity,
-                plan.seats as u32,
-                plan.runouts,
-                plan.sampling,
-                stride as u32,
-                plan.inv_runouts,
-                t.shape,
+                go.key[0],
+                go.key[1],
+                if run { go.deals } else { 0 },
+                go.capacity,
+                go.sizes.seats as u32,
+                go.sizes.runouts,
+                go.sizes.sampling,
+                go.stride,
+                f32::from_bits(go.sizes.inv),
+                Shape {
+                    dmax: go.sizes.dmax,
+                    amax: go.sizes.amax,
+                },
             );
             if fault == Some(gpu_fault::Fault::LateError) {
                 return Err(gpu_fault::INJECTED.into());
             }
-            let head = ctl.read_u32(c, 2)?;
+            // The log's guard here, its entries once their number is known.
+            let mut read = CubeBuf::read_guarded(
+                c,
+                &[("ctl", &ctl, 2), ("ev", &ev, need.ev), ("log", &log, 0)],
+            )?
+            .into_iter();
+            let (head, ev) = (read.next().expect("three"), read.next().expect("three"));
             let (count, fault) = (
                 head[0],
                 head[1]
@@ -852,12 +862,8 @@ impl Backend for CubeclBackend {
                         0
                     },
             );
-            let ev = ev
-                .read_u32(c, launch.deals as usize * plan.seats)?
-                .into_iter()
-                .map(f32::from_bits)
-                .collect();
-            let kept = count.min(launch.capacity) as usize * stride;
+            let ev = ev.into_iter().map(f32::from_bits).collect();
+            let kept = count.min(launch.capacity) as usize * go.stride as usize;
             let entries = if kept == 0 {
                 Vec::new()
             } else {

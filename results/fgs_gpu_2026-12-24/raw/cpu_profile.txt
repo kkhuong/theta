@@ -1,0 +1,24 @@
+== ft6 1
+  cpu-s: children 0.000 distinct 0.000 ends(incl icm) 0.044 icm 0.006 thresholds 0.318; icm states 23141
+  batch depth 1: 115 hands, by players {4: 20, 5: 54, 6: 41}
+ft6 1 mode=default threads=4 median 0.115s min 0.115s max 0.115s (n=1) checksum 4.445141683296e4 ends 41
+== ft9 1
+  cpu-s: children 0.000 distinct 0.000 ends(incl icm) 0.825 icm 0.348 thresholds 3.560; icm states 367341
+  batch depth 1: 417 hands, by players {7: 84, 8: 204, 9: 129}
+ft9 1 mode=default threads=4 median 1.141s min 1.141s max 1.141s (n=1) checksum 1.967543808026e5 ends 129
+== ft6 2
+  cpu-s: children 0.017 distinct 0.001 ends(incl icm) 1.000 icm 0.186 thresholds 5.175; icm states 534689
+  batch depth 1: 115 hands, by players {4: 20, 5: 54, 6: 41}
+  batch depth 2: 2802 hands, by players {3: 88, 4: 608, 5: 1284, 6: 822}
+ft6 2 mode=default threads=4 median 1.592s min 1.592s max 1.592s (n=1) checksum 4.445171693548e4 ends 41
+== ft9 2 (run earlier the same day, same binary)
+  cpu-s: children 0.259 distinct 0.012 ends(incl icm) 42.566 icm 15.806 thresholds 139.427; icm states 19811729
+  batch depth 1: 417 hands, by players {7: 84, 8: 204, 9: 129}
+  batch depth 2: 24868 hands, by players {6: 1566, 7: 7249, 8: 10871, 9: 5182}
+ft9 2 mode=default threads=4 median 45.883s min 45.883s max 45.883s (n=1) checksum 1.967572570637e5 ends 129
+== ft6 3 (the same)
+  cpu-s: children 0.294 distinct 0.025 ends(incl icm) 18.360 icm 3.336 thresholds 94.981; icm states 9874284
+  batch depth 1: 115 hands, by players {4: 20, 5: 54, 6: 41}
+  batch depth 2: 2802 hands, by players {3: 88, 4: 608, 5: 1284, 6: 822}
+  batch depth 3: 53417 hands, by players {2: 79, 3: 2229, 4: 12630, 5: 24287, 6: 14192}
+ft6 3 mode=default threads=4 median 28.765s min 28.765s max 28.765s (n=1) checksum 4.445174885859e4 ends 41

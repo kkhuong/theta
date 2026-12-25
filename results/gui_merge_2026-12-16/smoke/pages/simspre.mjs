@@ -69,11 +69,11 @@ export default async function (t) {
   const ok = await until(() => $$('.sm-cell').length === 169 && $('.sm-strip .sm-cur') && !$('.sm-host').hidden, 90000);
   check('a solve opens the Sims screen', ok, text('.ts-bar .err'));
   if (!ok) return;
-  check('spot card: name, stage, blinds, cEV | ICM | Both', /Smoke FT/.test(text('.sm-spot')) && /Left 6 of 300Paid 9/.test(text('.sm-spot')) && /500\/1000\(1000\)/.test(text('.sm-spot')) && $$('.sm-spot .sp-model button').map((b) => b.textContent).join('|') === 'cEV|ICM|Both' && $('.sm-spot .sp-model button.on')?.textContent === 'ICM', text('.sm-spot'));
+  check('spot card: name, stage, blinds, cEV | ICM | Both', /Smoke FT/.test(text('.sm-spot')) && /6 of 300 left · 9 paid/.test(text('.sm-spot')) && /500\/1000\(1000\)/.test(text('.sm-spot')) && $$('.sm-spot .sp-model button').map((b) => b.textContent).join('|') === 'cEV|ICM|Both' && $('.sm-spot .sp-model button.on')?.textContent === 'ICM', text('.sm-spot'));
   check('the first seat card: LJ first to act, its player, every action', /^LJ/.test(text('.sm-cur .sm-card-h')) && /Annie/.test(text('.sm-cur')) && $$('.sm-cur .sm-act').length >= 2 && $$('.sm-cur .sm-act').every((b) => /\d%$/.test(b.textContent)), text('.sm-cur'));
   check('all-in first, the stack in bb', /^All-in 24bb/.test($$('.sm-cur .sm-act')[0]?.textContent), $$('.sm-cur .sm-act').map((b) => b.textContent).join(' | '));
   check('the players still to act', $$('.sm-strip .sm-card.sm-next').map((c) => text(c)).join(',') === 'HJ,CO,BTN,SB,BB', $$('.sm-strip .sm-card.sm-next').map((c) => text(c)).join(','));
-  check('head: pot and every stack behind by position', /Pot 2.5bb/.test(text('.sm-head')) && /LJ 24bb\s*HJ 60bb/.test(text('.sm-stacks')) && /BB 10bb/.test(text('.sm-stacks')), text('.sm-head'));
+  check('head: pot and every stack behind by position', /Pot 2.5bb/.test(text('.sm-head')) && /LJ 24bb · HJ 60bb/.test(text('.sm-stacks')) && /BB 10bb/.test(text('.sm-stacks')), text('.sm-head'));
   $('.sm-page').classList.toggle('sm-phone', false);
   press($$('.sm-cell').find((b) => b.dataset.cls === 'AA'));
   await sleep(100);

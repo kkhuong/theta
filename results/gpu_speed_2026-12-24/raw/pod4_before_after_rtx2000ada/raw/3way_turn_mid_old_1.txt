@@ -1,0 +1,6 @@
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 0.21 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.009533 s per iteration (100 iterations, double-float true)
+gpu: 0.008877 s per iteration, one iteration a call
+gpu: exploitability check 0.081 s (largest gain 0.0029 chips)

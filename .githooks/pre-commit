@@ -10,8 +10,7 @@
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 0  # the project folder (in ~/Code the git top level is ~/Code)
 # The unsafe gate's static check (safety/unsafe_sites.toml, scripts/check_unsafe.py; well under a second), on every
 # branch: every `unsafe` site listed with its proof (docs/agents.md section 9).
-# The first Python that runs: Windows puts a `python3` on the PATH that only opens the Store.
-py=$(for p in snake python3 python; do "$p" -c '' 2> /dev/null && { echo "$p"; break; }; done)
+py=$(command -v snake || command -v python3)
 if [ -n "$py" ] && [ -f "$root/scripts/check_unsafe.py" ]; then
   "$py" "$root/scripts/check_unsafe.py" check || {
     echo "theta: the unsafe gate failed (above): every unsafe site needs its entry in safety/unsafe_sites.toml and a" >&2

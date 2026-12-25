@@ -10,10 +10,7 @@ Long runs with separable weights were wrong under chip EV too, by far less: 0.00
 
 **The second cause (suit twins) is older than bunching and can strike without it**, rarely (found by the review): two very narrow
 ranges, AA,AKs on both sides of AsTs6d3d, 10 pots deep, chip EV, no bunching, the last iterate (`low_memory`) after 2,000
-iterations: 2.3 % of the pot reported, 26.7 % true. Plain DCFR in f32 too: AA,AKs,AQs on both sides, 5 pots deep, chip EV, cap 2,
-raises 100 % (OOP 75 % on the turn, 75 % and all-in on the river; IP 150 %, 150 % and all-in), reported / true: 0.0064 / 0.0079
-after 1,000 iterations, 0.118 / 3.08 after 2,000, 0.077 / 5.48 after 3,000; tied 0.0055, 0.0016, 0.0006 for both. Every solve that
-copies suits is tied now.
+iterations: 2.3 % of the pot reported, 26.7 % true. Every solve that copies suits is tied now.
 
 **Fixed.** The reported gain is the true one in every row measured.
 
@@ -27,8 +24,8 @@ copies suits is tied now.
   0.04 % (Ks8s4s7s after 1,000 iterations, As9s4s after 300) reported and true are the same to 4 decimals.
 - Rarely affected: everything else that starts on a flop or turn with interchangeable suits, with exact or marginal weights or
   without `bunching` (the app's solves, reports and My Hands do not send it on main). Of random turns, 2 of 175 without
-  bunching (default DCFR) and 1 of 80 with marginal weights had twins apart, none with a gap in the gain. With very narrow ranges
-  it is not rare: in the family of the spots above 10 of 70 turns parted, 5 of them with a true gain over 1.5 times the reported one. Compact storage was tied already.
+  bunching (default DCFR) and 1 of 80 with marginal weights had twins apart, none with a gap in the gain; the only large gaps
+  were on the narrow spot above, in `low_memory`'s last iterate. Compact storage was tied already.
 - Not affected: rivers. Bunching before the flop is another model.
 - 3-way solves run marginal weights whatever is asked, and are fixed since theta-3way-icm-baseline.
 
@@ -136,8 +133,8 @@ tied:
   on 8s6s5s2s (ICM, 1,000 iterations) give, reported / true: none 0.70 / 5.12, marginal 0.006 / 0.045, exact 0.010 / 0.078. So
   every tree that copies suits is tied after each iteration, whatever its weights. Where twins are equal the tie changes no
   bit: f32 hashes on Ks8s4d7d and 8s6s5s2s are the ones before.
-- 16-bit storage without bunching: a little, by itself, in the strategy sums only, which it rounds at random (Ks7s2h, 40
-  iterations: hands' weights at a turn node up to 1.6e-4 apart on the full tree; the regrets stay equal). So 16-bit answers on such boards move in the last digits with the tie; no gap in the gain was seen before it.
+- 16-bit storage without bunching: a little, by itself (Ks7s2h, 40 iterations: hands' weights at a turn node up to 1.6e-4 apart
+  on the full tree). So 16-bit answers on such boards move in the last digits with the tie; no gap in the gain was seen before it.
 - Compact storage was tied already. The GPU kernels and the CPU+GPU split refuse separable weights, and exact ones run on the
   full tree there. Rivers merged for dead cards are taken apart by `set_bunching`, and need no swap.
 - A save from before the fix, solved on, is tied from the next iteration. Opened and only read, it still shows the old gain.

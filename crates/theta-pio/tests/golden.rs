@@ -88,7 +88,6 @@ fn check(name: &str) {
                 want.lines().count()
             ));
             let _ = std::fs::write(
-                // windows: the output of a case that failed, kept for a person to read
                 std::env::temp_dir().join(format!("theta_golden_{name}_{alg}.got")),
                 &got,
             );

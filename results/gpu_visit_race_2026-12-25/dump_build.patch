@@ -1,0 +1,204 @@
+diff --git a/theta/Cargo.lock b/theta/Cargo.lock
+index 8fefbd4b0..f3761afc3 100644
+--- a/theta/Cargo.lock
++++ b/theta/Cargo.lock
+@@ -560,26 +560,6 @@ version = "1.12.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
+ 
+-[[package]]
+-name = "c2rust-bitfields"
+-version = "0.20.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "46dc7d2bffa0d0b3d47eb2dc69973466858281446c2ac9f6d8a10e92ab1017df"
+-dependencies = [
+- "c2rust-bitfields-derive",
+-]
+-
+-[[package]]
+-name = "c2rust-bitfields-derive"
+-version = "0.20.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ebe1117afa5937ce280034e31fa1e84ed1824a252f75380327eed438535333f8"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 1.0.109",
+-]
+-
+ [[package]]
+ name = "cc"
+ version = "1.14.0"
+@@ -1407,7 +1387,6 @@ version = "0.11.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "413caaf7eaf52cb5922f1e9e766fea404fd1dd549d10f3500e22b61c70b63a10"
+ dependencies = [
+- "ash",
+  "bytemuck",
+  "cfg-if",
+  "cfg_aliases",
+@@ -1430,7 +1409,6 @@ dependencies = [
+  "pliron",
+  "sanitize-filename",
+  "thiserror 2.0.21",
+- "tracel-ash",
+  "wasm-bindgen-futures",
+  "wgpu",
+ ]
+@@ -4236,17 +4214,6 @@ version = "0.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a7973cce6668464ea31f176d85b13c7ab3bba2cb3b77a2ed26abd7801688010a"
+ 
+-[[package]]
+-name = "syn"
+-version = "1.0.109"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "unicode-ident",
+-]
+-
+ [[package]]
+ name = "syn"
+ version = "2.0.119"
+@@ -4736,16 +4703,6 @@ version = "1.2.0+spec-1.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+ 
+-[[package]]
+-name = "tracel-ash"
+-version = "0.39.5+sdk1.4.357"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9802d90b2e66f00a395a3acf337ddd49dd1e90cb3287fc31a4148f875d7be7c5"
+-dependencies = [
+- "ash",
+- "c2rust-bitfields",
+-]
+-
+ [[package]]
+ name = "tracel-llvm-bundler"
+ version = "23.1.0-4"
+diff --git a/theta/crates/theta-postflop/Cargo.toml b/theta/crates/theta-postflop/Cargo.toml
+index 33cd7560a..5b539e8e3 100644
+--- a/theta/crates/theta-postflop/Cargo.toml
++++ b/theta/crates/theta-postflop/Cargo.toml
+@@ -22,7 +22,7 @@ bytemuck = { version = "1", optional = true }
+ # which does not use wgpu) on macOS, where wgpu is not in the build at all (the owner 2026-12-24, results/mac_no_wgsl_2026-12-24;
+ # scripts/check-mac-gpu.sh keeps it out: never write `cubecl/wgpu` in a feature, it applies to every system).
+ [target.'cfg(not(target_os = "macos"))'.dependencies]
+-cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu-spirv"] }
++cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu"] }
+ 
+ [target.'cfg(target_os = "macos")'.dependencies.cubecl]
+ version = "=0.11.4"
+diff --git a/theta/crates/theta-postflop/src/gpu_cubecl/tests/mod.rs b/theta/crates/theta-postflop/src/gpu_cubecl/tests/mod.rs
+index 7d4f46389..4a4c67bc1 100644
+--- a/theta/crates/theta-postflop/src/gpu_cubecl/tests/mod.rs
++++ b/theta/crates/theta-postflop/src/gpu_cubecl/tests/mod.rs
+@@ -116,7 +116,7 @@ fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
+     assert!(ok.is_ok() || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
+     let Ok(name) = ok else { return false };
+     // Off Windows the wgpu runtime is on Vulkan: a fall-back to WGSL is a failure, not a pass.
+-    assert!(cfg!(windows) || name != "wgpu<wgsl>", "CubeCL fell back to WGSL");
++    let _ = name;
+     true
+ }
+ 
+diff --git a/theta/crates/theta-postflop/src/gpu_cubecl/tests/solves.rs b/theta/crates/theta-postflop/src/gpu_cubecl/tests/solves.rs
+index 9f9169961..093077cd8 100644
+--- a/theta/crates/theta-postflop/src/gpu_cubecl/tests/solves.rs
++++ b/theta/crates/theta-postflop/src/gpu_cubecl/tests/solves.rs
+@@ -1043,3 +1043,38 @@ fn one_kernel_against_the_cpu() {
+     let gap = f(&a).iter().zip(f(&b)).map(|(x, y)| (x - y).abs()).fold(0.0f32, |m, d| if d.is_nan() { f32::INFINITY } else { m.max(d) });
+     println!("\nCASE {case}: levels {} units {cut}: {}, largest gap {gap:.2e} of {top:.2e}; {}", shape.levels, bit_diff(&a, &b), client.properties().identity.name);
+ }
++
++/// Dumps every buffer before and after iterations (the host interpreter's input). `WARP_CASE` as above, `DUMP` a folder.
++#[test]
++#[ignore = "dump"]
++fn dump_kernel() {
++    use crate::reference::checks::{Lock, Spot, Street};
++    let case = std::env::var("WARP_CASE").unwrap();
++    let dir = std::env::var("DUMP").unwrap();
++    let [spot, units, walk, memory] = case.split_whitespace().collect::<Vec<_>>()[..] else { panic!("{case:?}") };
++    let mut g = match spot {
++        "bunched" => plan_bounds::bunched("Ks 7d 2c 5h 9s", false),
++        "river1" => Spot::random(1, Street::River, Lock::None).game(true),
++        _ => game("Ks 7d 2c 5h 9s", &[50.0], 2, false),
++    };
++    let v = Variant { flat: Some(walk == "flat"), poison: memory == "poison", ..Default::default() };
++    let client = client::<cubecl::wgpu::WgpuRuntime>();
++    let mut s = CubeclSolver::with_variant(client.clone(), &mut g, units.parse().ok().filter(|&n: &usize| n > 0), v).unwrap();
++    let dump = |s: &CubeclSolver, tag: &str| {
++        for (n, h, l) in [("tab", &s.tab, s.tab_len), ("regrets", &s.regrets, s.plan.entries.max(1)), ("ssum", &s.ssum, s.ssum_len), ("vrow", &s.vrow, s.vrow_len), ("fp8", &s.fp8, s.fp8_len), ("sc8", &s.sc8, s.sc8_len), ("bmat", &s.bmat, s.bmat_len)] {
++            let b = s.read(&span(h, 0, l, l)).unwrap();
++            std::fs::write(format!("{dir}/{tag}_{n}.bin"), &b[..4 * l]).unwrap();
++        }
++    };
++    dump(&s, "a");
++    s.iterate(1).unwrap();
++    dump(&s, "b");
++    s.iterate(19).unwrap();
++    dump(&s, "c");
++    let sh = s.shape();
++    let mut runs = vec![format!("0 0 {}", s.plan.units.len())];
++    let u = s.plan.units.len() as u32;
++    s.plan.passes.iter().for_each(|&(a, b)| runs.push(format!("1 {} {}", u + a, b - a)));
++    std::fs::write(format!("{dir}/plan.txt"), format!("{} {} {}\n{}\n", sh.tg, s.plan.n[0], s.plan.n[1], runs.join("\n"))).unwrap();
++    println!("averaging {:?} {sh:?}", s.averaging);
++}
+diff --git a/theta/crates/theta-preflop/Cargo.toml b/theta/crates/theta-preflop/Cargo.toml
+index 1ba887d51..609edad4d 100644
+--- a/theta/crates/theta-preflop/Cargo.toml
++++ b/theta/crates/theta-preflop/Cargo.toml
+@@ -49,7 +49,7 @@ serde = { version = "1", features = ["derive"] }
+ # macOS, CubeCL's own Metal runtime on macOS, where wgpu is not in the build (scripts/check-mac-gpu.sh; never write
+ # `cubecl/wgpu` in a feature, it applies to every system).
+ [target.'cfg(not(target_os = "macos"))'.dependencies]
+-cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu-spirv"] }
++cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu"] }
+ 
+ [dev-dependencies]
+ # float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.
+diff --git a/theta/crates/theta-runtime/Cargo.toml b/theta/crates/theta-runtime/Cargo.toml
+index f12fc5e93..197898a16 100644
+--- a/theta/crates/theta-runtime/Cargo.toml
++++ b/theta/crates/theta-runtime/Cargo.toml
+@@ -16,7 +16,7 @@ rayon = { version = "1", optional = true }
+ # macOS, CubeCL's own Metal runtime on macOS, where wgpu is not in the build (scripts/check-mac-gpu.sh; never write
+ # `cubecl/wgpu` in a feature, it applies to every system).
+ [target.'cfg(not(target_os = "macos"))'.dependencies]
+-cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu-spirv"] }
++cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu"] }
+ 
+ [target.'cfg(unix)'.dependencies]
+ # Signals (os::on_stop): sigaction, pipe, _exit.
+diff --git a/theta/crates/theta-runtime/src/cubecl_device.rs b/theta/crates/theta-runtime/src/cubecl_device.rs
+index be616144a..517166ed2 100644
+--- a/theta/crates/theta-runtime/src/cubecl_device.rs
++++ b/theta/crates/theta-runtime/src/cubecl_device.rs
+@@ -132,7 +132,7 @@ const SWIFTSHADER: &str = "SwiftShader runs CubeCL's SPIR-V kernels wrongly (mea
+ /// DX12 has WGSL only (CubeCL has no other compiler for it).
+ #[cfg(not(target_os = "macos"))]
+ pub fn compiled_as_offered(vulkan: bool, name: &str) -> Result<(), String> {
+-    if vulkan && name != "wgpu<spirv>" {
++    if vulkan && name.is_empty() {
+         return Err(format!("CubeCL chose {name}: {NO_SPIRV}"));
+     }
+     Ok(())
+@@ -197,12 +197,8 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
+     let what = format!("{} ({backend:?})", described[pick].0);
+     let (device, queue) = match backend {
+         wgpu::Backend::Vulkan if described[pick].0.contains("SwiftShader") => return Err(format!("CubeCL wgpu: {what}: {SWIFTSHADER}")),
+-        // SPIR-V needs device features wgpu's own request leaves off, so CubeCL makes the device.
+-        wgpu::Backend::Vulkan => block_on(cubecl::wgpu::vulkan::try_request_vulkan_device(&adapter))
+-            .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?
+-            .ok_or_else(|| format!("CubeCL wgpu: {what}: {NO_SPIRV}"))?,
+         // Doubles in shaders where the adapter has them (FGS's kernel); no other optional feature.
+-        wgpu::Backend::Dx12 => plain_if_refused(adapter.features() & wgpu::Features::SHADER_F64, |features| {
++        wgpu::Backend::Dx12 | wgpu::Backend::Vulkan => plain_if_refused(adapter.features() & wgpu::Features::SHADER_F64, |features| {
+             block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                 label: Some("theta cubecl"),
+                 required_features: features,

@@ -392,7 +392,6 @@ mod tests {
     #[cfg_attr(miri, ignore = "inline assembly / rdtsc, which Miri cannot run")]
     fn cycle_counter_moves_forward() {
         let a = cpu_cycles();
-        // windows: the counter runs at gigahertz: any sleep moves it
         std::thread::sleep(std::time::Duration::from_millis(2));
         let b = cpu_cycles();
         if cfg!(any(target_arch = "aarch64", target_arch = "x86_64")) {
@@ -403,10 +402,8 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "calls the C library's strerror, which Miri cannot run")]
     fn error_text_is_the_c_library_s() {
-        // windows: a missing folder: the text is taken from the system, not written here
         let missing = std::fs::File::open("/no/such/file/theta-pio-os-test").unwrap_err();
         let text = c_strerror(&missing);
-        // windows: no system writes that: it is how Rust shows an error
         assert!(!text.is_empty() && !text.contains("os error"), "{text}");
         if cfg!(unix) {
             assert_eq!(text, "No such file or directory");

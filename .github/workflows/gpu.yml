@@ -1,6 +1,6 @@
 # The portable GPU kernel (theta-postflop feature `gpu-cubecl`: the subtree-major DCFR walk in CubeCL, the GPU path off
 # macOS since 2026-12-20) built and tested on GitHub's GPU-less runners through software adapters and CubeCL's wgpu
-# runtime: Mesa lavapipe (Vulkan) on Linux, WARP (DX12) on Windows. The same tests run on a real GPU with
+# runtime: Mesa lavapipe (Vulkan, SPIR-V kernels) on Linux, WARP (DX12, WGSL: its only compiler) on Windows. The same tests run on a real GPU with
 # `THETA_GPU_TEST=1 cargo test -p theta-postflop --features gpu-cubecl --lib gpu_cubecl gpu_check` (docs/PLATFORMS.md).
 # Called by ci.yml on every push it runs (main, ci/**: a merge train's gate) and runs on its own for a push to gpu/**
 # (`scripts/ci-branch.sh REF --prefix gpu`), which runs nothing else. results/gpu_cubecl_2026-12-20/README.md. The
@@ -71,29 +71,74 @@ jobs:
           echo "$(cygpath -w "$PWD/dxc/bin/x64")" >> "$GITHUB_PATH"
       - name: Build the kernel's tests
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run
-      # gpu_lock_tests (node locks) since 2026-12-21; gpu_check: the classes every kernel is checked on against the CPU
+      # Only on gpu/** (2026-12-25; results/gpu_merge_2026-12-24, "DirectX 12"): which walks, cuts and trees WARP runs wrongly or
+      # never finishes, each in a process of its own, with the runner's WARP and with a newer one from Microsoft's package.
+      - name: What WARP makes of each kernel (Windows, gpu/** only)
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/heads/gpu/')
+        continue-on-error: true
+        timeout-minutes: 60
+        shell: bash
+        run: |
+          exe=$(cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "theta_postflop") | .executable' | tail -1)
+          exe=$(cygpath -u "$exe")
+          # First the texts: the HLSL wgpu hands to DXC, saved before the kernel runs (so of a kernel that hangs too), and what the
+          # runner's DXC, the same dxcompiler.dll and arguments, makes of it.
+          mkdir -p warp-kernels
+          for c in "bunched 1 visit as_is" "bunched 48 visit as_is" "bunched 6 visit as_is" "bunched 1 visit poison" "river1 1 visit as_is" "river1 6 visit as_is" "river1 48 visit as_is" "river1 0 visit as_is" "sixteen 0 visit as_is"; do
+            WARP_DUMP="$(cygpath -w "$PWD/warp-kernels")" WARP_CASE="$c" timeout 45 "$exe" one_kernel_against_the_cpu --ignored --nocapture < /dev/null 2>&1 | grep -E "^CASE|panicked at" || echo "CASE $c: no answer within 45 s"
+          done
+          for f in warp-kernels/*.hlsl; do
+            e=${f%.hlsl}; e=${e##*.}
+            # (wgpu asks for 16-bit types where the adapter has them; its log does not say, so both.)
+            dxc.exe -E "$e" -T cs_6_6 -HV 2018 -no-warnings -Ges -Fc "${f%.hlsl}.ll" "$f" > /dev/null || echo "$f: DXC failed"
+            dxc.exe -E "$e" -T cs_6_6 -HV 2018 -no-warnings -Ges -enable-16bit-types -Fc "${f%.hlsl}.16.ll" "$f" > /dev/null || echo "$f: DXC failed"
+          done
+          for warp in runner 1.0.17; do
+            if [ "$warp" != runner ]; then
+              curl -fsSL -o warp.zip "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/$warp/microsoft.direct3d.warp.$warp.nupkg"
+              unzip -qo warp.zip -d warp && cp warp/build/native/bin/x64/d3d10warp.dll "$(dirname "$exe")/"
+            fi
+            {
+              # What about the fill makes a wrong kernel right (results/gpu_visit_race_2026-12-25), each also on two right kernels.
+              for kernel in "bunched 1" "bunched 48" "bunched 6" "river1 1" "river1 6" "river1 0" "small 1"; do for memory in as_is poison barrier zeros one end levels; do
+                echo "$kernel visit $memory"; done; done
+              # 16-bit rows, refused on WARP since 2026-12-20: again, now that their encoder's barrier covers buffers.
+              for units in 1 6 0; do for walk in visit flat; do for memory in as_is poison; do echo "sixteen $units $walk $memory"; done; done; done
+            } > cases.txt
+            while read -r c; do
+              WARP_CASE="$c" timeout 45 "$exe" one_kernel_against_the_cpu --ignored --nocapture < /dev/null 2>&1 | grep -E "^CASE|panicked at" || echo "CASE $c: no answer within 45 s"
+            done < cases.txt | sed "s/^/WARP $warp: /" | tee -a warp-kernels/cases.txt
+          done
+          rm -f "$(dirname "$exe")/d3d10warp.dll" warp.zip; rm -rf warp
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows' && startsWith(github.ref, 'refs/heads/gpu/')
+        with:
+          name: warp-kernels
+          path: warp-kernels/
+      # reference:: has its own step below (its test's name holds "gpu_kernel"). gpu_lock_tests (node locks) since 2026-12-21; gpu_check: the classes every kernel is checked on against the CPU
       # (f32 and 16-bit, and the retired WGSL kernel's: ICM, bounty, tiny ranges, flops, reduced trees; 2026-12-22);
       # subtree_plan: the shared host side; gpu_fault_tests: a failed step is never a result; gpu_dead_rivers_tests: rivers
       # that differ only in a dead card. On WARP (THETA_GPU_TEST_SPOTS=small) rivers only, so the dead-card river tests
       # (turns and flops) skip there; on lavapipe (medium) they leave out the slowest, the solved flop.
       - name: The CubeCL kernel against the CPU, node locks, and the router
         timeout-minutes: 40
-        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --nocapture --test-threads 1
+        run: |
+          cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --skip reference:: --nocapture --test-threads 1
       # Tournament payoffs, dead-card rivers, reduced suits, nodelocks and the storages on together (2026-12-24): each right
       # alone can be wrong with another, without a git conflict. All of it needs a river deal, which WARP leaves out.
       - name: Features together on the CubeCL kernel (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 15
-        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs --nocapture --test-threads 1
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device --nocapture --test-threads 1
       # The answer of a suit-reduced CubeCL solve, written out on the full tree (turns: skipped on WARP).
       - name: Suit twins on the CubeCL kernel
         timeout-minutes: 15
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --test suit_twins_2way -- gpu_ --nocapture
-      # 3-way on CubeCL (2026-12-22): the double-float probe, the failure checks, the router and the small spots (rivers,
-      # the stress tree, low-memory steps, suit twins); a runtime whose double-float the probe refuses is skipped with the reason.
+      # 3-way on CubeCL (2026-12-22): the double-float probe and every gpu_multiway_ module: the host plan, the bounds proofs (Metal's
+      # too), the router, and the kernels, which a runtime whose double-float the probe refuses (lavapipe, WARP) skips with the reason.
       - name: 3-way on the CubeCL kernel against the CPU
         timeout-minutes: 30
-        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_df gpu3_router gpu3_cubecl_failed gpu3_cubecl_terminals_match_the_cpu_river gpu3_cubecl_terminals_match_the_cpu_stress gpu3_cubecl_matches_the_cpu_river gpu3_cubecl_matches_the_cpu_stress gpu3_cubecl_low_memory_steps gpu3_cubecl_suit_twins --nocapture --test-threads 1
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_df gpu_multiway_ --nocapture --test-threads 1
       # The independent reference solver judges the CubeCL kernels' strategies (results/reference_solver_2026-12-23): its best
       # response of what the GPU solved must equal the engine's own exploitability and reach the target (3-way: skipped on a
       # runtime whose double-float the probe refuses, as above).
@@ -120,7 +165,7 @@ jobs:
       - name: The API goldens and features together in a GPU build (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 25
-        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu
+        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu
 
   # The preflop Monte Carlo kernel (theta-preflop `mc_gpu`, class `preflop.mc`, 2026-12-23): CubeCL on the software adapters
   # (its log equals the safe twin's entry for entry, whole runs equal the twin's and sit within the CPU engine's run-to-run
@@ -141,6 +186,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
       - name: The Monte Carlo kernel against the twin and the CPU (CubeCL on lavapipe)
         run: cargo test --profile fast-test --locked -p theta-preflop --features gpu-cubecl --lib -- mc_gpu --nocapture --test-threads 1
+      # FGS's threshold rounds (`fgs::gpu`, class `preflop.fgs`, 2026-12-24): f64 on lavapipe gives the CPU's bits, double-float
+      # and the Metal source run as C++ are within 1e-10 of it, a device that fails leaves the rest to the CPU.
+      - name: The FGS kernel against the CPU (CubeCL on lavapipe)
+        # Two programs: one alone can run out of memory maps on lavapipe (results/preflop_kernel_bounds_2026-12-24).
+        run: |
+          cargo test --profile fast-test --locked -p theta-preflop --features gpu-cubecl --lib -- fgs::gpu --skip fgs::gpu::reference --nocapture --test-threads 1
+          cargo test --profile fast-test --locked -p theta-preflop --features gpu-cubecl --lib -- fgs::gpu::reference --nocapture --test-threads 1
 
   # The same kernel in native Metal on GitHub's macOS arm64 runner (2026-12-23). Whether that runner has a Metal device (Apple's
   # paravirtual one) was not known when this job was written, and a cloud session without a Mac could not find out: the
@@ -166,6 +218,12 @@ jobs:
           cargo test --profile fast-test --locked -p theta-preflop --features gpu --lib -- mc_gpu --nocapture --test-threads 1 2>&1 | tee metal.log
           # Which device ran it; no such line is a failure too (grep's status).
           grep "preflop mc kernel on" metal.log | sort | uniq -c
+      - name: The Metal FGS kernel against the CPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --profile fast-test --locked -p theta-preflop --features gpu --lib -- fgs::gpu --nocapture --test-threads 1 2>&1 | tee fgs.log
+          grep "FGS kernel on Metal" fgs.log | sort | uniq -c
 
   # scripts/gpu-cloud/bench_gpu.sh end to end, exactly as a rented GPU pod runs it (the pod's start command: clone the
   # public mirror at this commit, build, the kernel's tests, the timings, the results tarball printed between markers),

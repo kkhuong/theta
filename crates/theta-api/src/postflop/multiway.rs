@@ -139,7 +139,7 @@ fn equity_model(v: Option<&Value>, players: usize, grain: Grain) -> Result<(Equi
     let payouts = || -> Result<Vec<f64>, String> {
         let p = nums(v, "payouts")?;
         if p.is_empty() || p.iter().any(|x| !x.is_finite() || *x < 0.0) {
-            return Err(theta_runtime::fault::said::payouts("equity.payouts").text("payouts must be a non-empty list of prizes"));
+            return Err("payouts must be a non-empty list of prizes".into());
         }
         Ok(p)
     };
@@ -244,39 +244,11 @@ pub struct Parsed {
     pub warnings: Vec<Value>,
 }
 
-/// Every player's range of a spot's arguments (1326 weights each).
-pub fn ranges(args: &Value) -> Result<Vec<Vec<f32>>, String> {
-    args["players"].as_array().into_iter().flatten().enumerate().map(|(i, p)| range_of(p, i)).collect()
-}
-
-fn name_of(p: &Value, i: usize) -> String {
-    p.get("name").and_then(Value::as_str).map_or(format!("P{i}"), String::from)
-}
-
-/// Player `i`'s range: text, or a GTO Wizard range as postflop_solve takes it.
-fn range_of(p: &Value, i: usize) -> Result<Vec<f32>, String> {
-    match p.get("range") {
-        Some(Value::String(t)) => {
-            let refused = |e: String| {
-                let part = theta_preflop::range_warn::unread(t, theta_preflop::compat::Compat::Fixed);
-                theta_runtime::fault::said::range_text(&name_of(p, i), &format!("players.{i}.range"), part.as_deref().unwrap_or(t)).text(format!("players[{i}].range: {e}"))
-            };
-            Ok(Range::parse(t).map_err(refused)?.0)
-        }
-        Some(v) if v.get("gtow").is_some() => {
-            let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
-            Ok(theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect())
-        }
-        _ => Err("each player needs 'range' (text, or {\"gtow\": {..}})".into()),
-    }
-}
-
 pub fn parse(args: &Value) -> Result<Parsed, String> {
-    let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)
-        .map_err(|e| theta_runtime::fault::said::board("The board cannot be read, or has a card twice.").text(e))?;
+    let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)?;
     let pot = num(args, "pot")?.ok_or("'pot' is required (chips)")?;
     if pot < 0.0 {
-        return Err(theta_runtime::fault::said::pot().text("the pot can't be negative"));
+        return Err("the pot can't be negative".into());
     }
     let players = args.get("players").and_then(Value::as_array).ok_or("'players' is required (action order)")?;
     let given = amounts(args)?;
@@ -301,13 +273,14 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let mut invested = vec![];
     let mut seats = vec![];
     for (i, p) in players.iter().enumerate() {
-        names.push(name_of(p, i));
+        names.push(p.get("name").and_then(Value::as_str).map(String::from).unwrap_or(format!("P{i}")));
         let st = num(p, "stack")?.ok_or("each player needs 'stack' (chips behind)")?;
         if st < 0.0 {
-            return Err(theta_runtime::fault::said::seat_stacks().text("stacks can't be negative"));
+            return Err("stacks can't be negative".into());
         }
         stacks.push(units(st));
-        ranges.push(range_of(p, i)?);
+        let r = p.get("range").and_then(Value::as_str).ok_or("each player needs 'range'")?;
+        ranges.push(Range::parse(r)?.0);
         player_menus.push(menus(p.get("bets"), &default_menus)?);
         sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
         let put_in = num(p, "invested")?.unwrap_or(0.0);
@@ -362,9 +335,9 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         // FGS plays the next hands from this seating (the button moves; the last seat is the big blind). Players in
         // action order then `others` is no seating: it put the first to act on the button of a 3-handed table.
         if args.get("equity").and_then(|e| e.get("model")).and_then(Value::as_str) == Some("fgs") {
-            return Err(theta_runtime::fault::said::seating().text(
-                "the fgs model needs the seating: give 'table_stacks' (preflop order, the big blind last) and each player's 'seat'",
-            ));
+            return Err("the fgs model needs the seating: give 'table_stacks' (preflop order, the big blind last) and \
+                        each player's 'seat'"
+                .into());
         }
         let mut behind = stacks.clone();
         behind.extend(others.iter().map(|&x| units(x)));
@@ -375,7 +348,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         start[s] += invested[p];
     }
     if start.iter().any(|&s| s <= 0) {
-        return Err(theta_runtime::fault::said::seat_stacks().text("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)"));
+        return Err("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)".into());
     }
     let (model, eq_rake) = equity_model(args.get("equity"), start.len(), grain)?;
     let chip_ev = matches!(model, EquityModel::ChipEv { .. });
@@ -386,7 +359,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let rake = match rake {
         Some((f, c)) => {
             if !(0.0..=1.0).contains(&f) || c < 0.0 {
-                return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
+                return Err("rake needs a fraction between 0 and 1 and a cap of at least 0".into());
             }
             Some(RakeRule { fraction: f, cap: if c.is_finite() { units(c) } else { i64::MAX / 4 } })
         }
@@ -397,7 +370,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let sb = units(num(&blinds, "small_blind")?.unwrap_or(grain.chips(bb) / 2.0));
     let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
     if bb <= 0 || sb < 0 || ante < 0 {
-        return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: a big blind above 0, a small blind and an ante of at least 0"));
+        return Err("blinds: a big blind above 0, a small blind and an ante of at least 0".into());
     }
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
@@ -937,7 +910,7 @@ pub fn schema() -> Value {
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS), for 3 players in chip EV with the fast evaluator, dcfr-family algorithms and any storage; node locks, tournament payoffs, mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for tree sizes it measured faster on. The answer's run.device says where it ran"},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms and any storage; node locks, bunching, mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for chip-EV tree sizes it measured faster on (tournament payoffs stay on the CPU). The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},
             "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},

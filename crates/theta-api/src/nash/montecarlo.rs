@@ -138,7 +138,7 @@ pub(crate) fn mc_lock_frequencies(
     };
     let board = subtree_board.as_deref().or(board);
     let by_class = |range: &str| -> Result<Vec<f64>, String> {
-        let range = theta_preflop::range::parse_whole(range, theta_preflop::compat::mode()).map_err(|e| format!("a locked range: {e}"))?;
+        let range = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).ok_or("a locked range is not a valid range")?;
         Ok(range.iter().map(|&x| x as f64).collect())
     };
     let Some(board) = board.map(str::trim).filter(|b| !b.is_empty()) else {
@@ -273,8 +273,10 @@ pub(super) fn run_monte_carlo(
         return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &*abstraction, setup.compat)?)));
     }
     check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &*abstraction, setup.compat)?)?;
-    let solver =
-        McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng);
+    let fgs = fgs_device(a, &model, &setup)?;
+    let solver = fgs.build(|| {
+        McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng)
+    });
     // A tree built with an error is some other tree: the error comes first.
     rules_error(script)?;
     refuse_strict_realization(a)?;
@@ -417,20 +419,24 @@ pub(super) fn run_subtree_given(
     }
     check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &set, setup.compat)?)?;
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
-    let solver = McSolver::with_subtree(
-        setup,
-        model,
-        max_active,
-        rules,
-        postflop,
-        check,
-        Box::new(set),
-        mc_sampling(a.sampling),
-        mc_rng(a)?,
-        &start,
-        subtree,
-        stores,
-    );
+    let rng = mc_rng(a)?;
+    let fgs = fgs_device(a, &model, &setup)?;
+    let solver = fgs.build(|| {
+        McSolver::with_subtree(
+            setup,
+            model,
+            max_active,
+            rules,
+            postflop,
+            check,
+            Box::new(set),
+            mc_sampling(a.sampling),
+            rng,
+            &start,
+            subtree,
+            stores,
+        )
+    });
     rules_error(script)?;
     let mut out = finish_monte_carlo(a, solver?, settings.clone(), None, Some(&view))?;
     if a.full {
@@ -794,9 +800,14 @@ fn refuse_strict_realization(a: &McOptions) -> Result<(), String> {
     let Some(r) = &a.realize else { return Ok(()) };
     let strict = theta_runtime::device::requested(a.device.as_deref()) == "gpu_only";
     if strict && (a.device.as_deref() == Some("gpu_only") || r.settings.leafnet) {
-        return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: the deals of a hand with equity realization at the flop run on the CPU", theta_runtime::device::DEVICE_REFUSED)));
+        return Err(format!("{}gpu_only: the deals of a hand with equity realization at the flop run on the CPU", theta_runtime::device::DEVICE_REFUSED));
     }
     Ok(())
+}
+
+/// The device of the call's future hands (FGS), decided before the tree is built.
+fn fgs_device(a: &McOptions, model: &EquityModel, setup: &HandSetup) -> Result<super::fgsdevice::FgsDevice, String> {
+    super::fgsdevice::FgsDevice::choose(model, setup, a.device.as_deref(), theta_preflop::mc_gpu::refusal(setup.compat))
 }
 
 /// The device of the call's deals, decided before the first one (every sampling checks the hand again,
@@ -992,6 +1003,7 @@ pub(super) fn report_monte_carlo(
     if let Some(run) = solver.run_block() {
         value["run"] = run;
     }
+    super::fgsdevice::describe(solver.valuation.fgs_device(), &mut value);
     if let Some(view) = view {
         value["board"] = json!(Board { streets: view.boards.clone() }.to_string_by_street());
     }

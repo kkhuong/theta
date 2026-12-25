@@ -148,18 +148,13 @@ fn least_recently_used_entries_are_evicted() {
     let one = cache.stats()["bytes"].as_u64().unwrap();
     // Room for two entries.
     cache.limit_bytes = one * 2 + one / 2;
-    // The order of use is the files' times: set by hand, minutes apart, so no clock's step can make two of them equal.
-    let used = |bb: u32, minutes_ago: u64| {
-        let time = SystemTime::now() - std::time::Duration::from_secs(60 * minutes_ago);
-        let file = std::fs::File::options().append(true).open(cache.entry(&cache.key("nash", &args(bb)))).unwrap();
-        file.set_modified(time).unwrap();
-    };
-    used(100, 30);
+    std::thread::sleep(std::time::Duration::from_millis(100));
     cache.through("nash", &args(110), solve_counted(&n)).unwrap();
-    used(110, 20);
+    std::thread::sleep(std::time::Duration::from_millis(100));
     // A hit renews the first.
     cache.through("nash", &args(100), solve_counted(&n)).unwrap();
     assert_eq!(n.get(), 2);
+    std::thread::sleep(std::time::Duration::from_millis(100));
     cache.through("nash", &args(120), solve_counted(&n)).unwrap();
     assert_eq!(cache.stats()["entries"], 2);
     // 110 was the least recently used: gone; 100 still answers.

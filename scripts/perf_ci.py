@@ -46,13 +46,13 @@ def read_kv(path):
 
 def measure(out, platform):
     calib = []
-    for line in open(os.path.join(out, "calib.tsv"), encoding="utf-8"):
+    for line in open(os.path.join(out, "calib.tsv")):
         p = line.split()
         if len(p) >= 3 and p[0] != "round":
             calib.append((int(p[0]), float(p[1]), float(p[2])))
     calib.sort()
     rows = []
-    for line in open(os.path.join(out, "bench", "runs.tsv"), encoding="utf-8"):
+    for line in open(os.path.join(out, "bench", "runs.tsv")):
         p = line.rstrip("\n").split("\t")
         if len(p) >= 9 and p[0] != "case" and p[2] == "0":
             rows.append(p)
@@ -139,13 +139,13 @@ def report(args):
     base = None
     bpath = opts.get("--baseline")
     if bpath and os.path.exists(bpath):
-        base = json.load(open(bpath, encoding="utf-8"))
+        base = json.load(open(bpath))
     prev = None
     pdir = opts.get("--previous")
     if pdir:
         found = glob.glob(os.path.join(pdir, "**", "result.json"), recursive=True)
         if found:
-            prev = json.load(open(found[0], encoding="utf-8"))
+            prev = json.load(open(found[0]))
     entry, same_cpu = baseline_entry(base, res)
     plat_entries = (base or {}).get("platforms", {}).get(platform, {})
     lines = [f"### Speed check: {platform}", ""]
@@ -217,8 +217,8 @@ def report(args):
               "Never fails the build.", ""]
     md = "\n".join(lines) + "\n"
     res["summary_md"] = md
-    json.dump(res, open(os.path.join(out, "result.json"), "w", encoding="utf-8"), indent=1)
-    open(os.path.join(out, "summary.md"), "w", encoding="utf-8").write(md)
+    json.dump(res, open(os.path.join(out, "result.json"), "w"), indent=1)
+    open(os.path.join(out, "summary.md"), "w").write(md)
     if opts.get("--summary"):
         open(opts["--summary"], "a", encoding="utf-8").write(md)
     else:
@@ -245,11 +245,11 @@ def rebaseline(args):
         files += glob.glob(os.path.join(r, "**", "result.json"), recursive=True) if os.path.isdir(r) else [r]
     old = {}
     if opts.get("--baseline") and os.path.exists(opts["--baseline"]):
-        old = json.load(open(opts["--baseline"], encoding="utf-8"))
+        old = json.load(open(opts["--baseline"]))
     plats = old.get("platforms", {})
     groups = {}
     for f in files:
-        r = json.load(open(f, encoding="utf-8"))
+        r = json.load(open(f))
         groups.setdefault((r["platform"], r["cpu"]), []).append(r)
     for (plat, cpu), rs in sorted(groups.items()):
         rs.sort(key=lambda r: r.get("run_id", ""))
@@ -285,7 +285,7 @@ def rebaseline(args):
         "version": 1,
         "platforms": plats,
     }
-    with open(opts["--out"], "w", encoding="utf-8", newline="\n") as f:
+    with open(opts["--out"], "w") as f:
         json.dump(new, f, indent=1, sort_keys=True)
         f.write("\n")
     for (plat, cpu), rs in sorted(groups.items()):
@@ -311,8 +311,6 @@ def usage():
 
 
 if __name__ == "__main__":
-    # Windows: Python writes cp1252 and "\r\n" to a pipe; bash would keep the "\r" in what it reads.
-    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     if len(sys.argv) < 3:
         usage()
     cmd = sys.argv[1]

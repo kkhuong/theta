@@ -23,7 +23,7 @@
             "best_chips": "Bet 2375 (50%)",
             "played": "Bet 20 bb",
             "verdict": "best",
-            "frequency": 0.416,
+            "frequency": 0.379,
             "ev_loss_bb": 0.0,
             "loss_bb": 0.0,
             "units": "prizes",
@@ -33,27 +33,27 @@
                 "name": "Check",
                 "kind": "check",
                 "label_chips": "Check",
-                "frequency": 0.584,
-                "ev": 12.653642,
-                "ev_bb": 37.214
+                "frequency": 0.62,
+                "ev": 12.502822,
+                "ev_bb": 36.771
               },
               {
                 "label": "Bet 11.9 bb (50%)",
                 "name": "b50 (11.9bb)",
                 "kind": "bet",
                 "label_chips": "Bet 2375 (50%)",
-                "frequency": 0.416,
-                "ev": 13.041466,
-                "ev_bb": 38.355
+                "frequency": 0.379,
+                "ev": 12.536544,
+                "ev_bb": 36.87
               },
               {
                 "label": "All-in 28.9 bb",
                 "name": "All-in 28.9bb",
                 "kind": "allin",
                 "label_chips": "All-in 5775",
-                "frequency": 0.0,
-                "ev": 10.527618,
-                "ev_bb": 30.962
+                "frequency": 0.001,
+                "ev": 9.424719,
+                "ev_bb": 27.718
               }
             ],
             "open": {
@@ -80,17 +80,6 @@
                 "cap": 2,
                 "accuracy": 10.0,
                 "max_iterations": 15,
-                "bunching": {
-                  "default": "8max",
-                  "players": 6,
-                  "in_pot": [
-                    "BTN",
-                    "SB"
-                  ],
-                  "depth_bb": 40.0,
-                  "raiser": "BTN",
-                  "three_bettor": "SB"
-                },
                 "equity": {
                   "model": "icm",
                   "payouts": [
@@ -125,122 +114,127 @@
               "ip": 3
             },
             "mapped": "graded as Bet 11.9 bb (50%), the nearest size in the solved tree",
-            "cfr_variant": "dcfr-g4",
             "whys": [
               {
                 "target": "Bet 11.9 bb (50%)",
                 "base": "Check",
                 "solved": true,
-                "gain_bb": 1.141,
+                "gain_bb": 0.099,
                 "kind": "Nothing",
                 "bet": "bluff",
-                "frequency": 0.41647,
+                "frequency": 0.37879,
                 "parts": {
                   "value": 0.0,
                   "denial": 0.0,
-                  "bluff": 7.594,
-                  "draw": 0.001,
+                  "bluff": 7.022,
+                  "draw": 0.0,
                   "lost": 0.0,
-                  "pays": -1.344,
+                  "pays": -1.227,
                   "bloat": 0.0,
-                  "raised": -5.11,
+                  "raised": -5.695,
                   "split": 0.0
                 },
                 "who": {
                   "bluff": [
                     {
+                      "kind": "Set",
+                      "amount": 0.001
+                    },
+                    {
+                      "kind": "Two pair",
+                      "amount": 0.001
+                    },
+                    {
+                      "kind": "Top pair, top kicker",
+                      "amount": 0.001
+                    },
+                    {
                       "kind": "Top pair, good kicker",
-                      "amount": 0.171
+                      "amount": 0.197
                     },
                     {
                       "kind": "Top pair, weak kicker",
-                      "amount": 1.886
+                      "amount": 1.544
                     },
                     {
                       "kind": "Pocket pair below top pair",
-                      "amount": 1.991
+                      "amount": 1.838
                     },
                     {
                       "kind": "Middle pair",
-                      "amount": 3.01
+                      "amount": 2.989
                     },
                     {
                       "kind": "Gutshot",
-                      "amount": 0.535
-                    }
-                  ],
-                  "draw": [
-                    {
-                      "kind": "Middle pair",
-                      "amount": 0.001
+                      "amount": 0.452
                     }
                   ],
                   "pays": [
                     {
                       "kind": "Set",
-                      "amount": -0.444
+                      "amount": -0.334
                     },
                     {
                       "kind": "Two pair",
-                      "amount": -0.053
+                      "amount": -0.017
                     },
                     {
                       "kind": "Top pair, top kicker",
-                      "amount": -0.056
+                      "amount": -0.019
                     },
                     {
                       "kind": "Top pair, good kicker",
-                      "amount": -0.322
+                      "amount": -0.249
                     },
                     {
                       "kind": "Top pair, weak kicker",
-                      "amount": -0.41
+                      "amount": -0.457
                     },
                     {
                       "kind": "Pocket pair below top pair",
-                      "amount": -0.028
+                      "amount": -0.079
                     },
                     {
                       "kind": "Middle pair",
-                      "amount": -0.005
+                      "amount": -0.033
                     },
                     {
                       "kind": "Gutshot",
-                      "amount": -0.025
+                      "amount": -0.039
                     }
                   ],
                   "raised": [
                     {
                       "kind": "Set",
-                      "amount": -0.204
+                      "amount": -0.235
                     },
                     {
                       "kind": "Two pair",
-                      "amount": -0.621
+                      "amount": -0.616
                     },
                     {
                       "kind": "Top pair, top kicker",
-                      "amount": -0.779
+                      "amount": -0.74
                     },
                     {
                       "kind": "Top pair, good kicker",
-                      "amount": -1.346
+                      "amount": -1.288
                     },
                     {
                       "kind": "Top pair, weak kicker",
-                      "amount": -1.482
+                      "amount": -1.562
                     },
                     {
                       "kind": "Pocket pair below top pair",
-                      "amount": -0.231
+                      "amount": -0.465
                     },
                     {
                       "kind": "Middle pair",
-                      "amount": -0.072
+                      "amount": -0.332
                     },
                     {
                       "kind": "Gutshot",
-                      "amount": -0.374
+                      "amount": -0.459
                     }
                   ]
                 },
@@ -248,7 +242,7 @@
                 "units": "bb",
                 "other": "Check",
                 "yours": "target",
-                "edge_bb": 1.141,
+                "edge_bb": 0.099,
                 "best": false
               }
             ],
@@ -261,7 +255,7 @@
                   "risk": 20.0,
                   "pot": 23.75,
                   "needs": 0.457143,
-                  "folds": 0.409964,
+                  "folds": 0.358,
                   "semi": false
                 }
               ]
@@ -278,116 +272,122 @@
               "target": "Bet 11.9 bb (50%)",
               "base": "Check",
               "solved": true,
-              "gain_bb": 1.141,
+              "gain_bb": 0.099,
               "kind": "Nothing",
               "bet": "bluff",
-              "frequency": 0.41647,
+              "frequency": 0.37879,
               "parts": {
                 "value": 0.0,
                 "denial": 0.0,
-                "bluff": 7.594,
-                "draw": 0.001,
+                "bluff": 7.022,
+                "draw": 0.0,
                 "lost": 0.0,
-                "pays": -1.344,
+                "pays": -1.227,
                 "bloat": 0.0,
-                "raised": -5.11,
+                "raised": -5.695,
                 "split": 0.0
               },
               "who": {
                 "bluff": [
                   {
+                    "kind": "Set",
+                    "amount": 0.001
+                  },
+                  {
+                    "kind": "Two pair",
+                    "amount": 0.001
+                  },
+                  {
+                    "kind": "Top pair, top kicker",
+                    "amount": 0.001
+                  },
+                  {
                     "kind": "Top pair, good kicker",
-                    "amount": 0.171
+                    "amount": 0.197
                   },
                   {
                     "kind": "Top pair, weak kicker",
-                    "amount": 1.886
+                    "amount": 1.544
                   },
                   {
                     "kind": "Pocket pair below top pair",
-                    "amount": 1.991
+                    "amount": 1.838
                   },
                   {
                     "kind": "Middle pair",
-                    "amount": 3.01
+                    "amount": 2.989
                   },
                   {
                     "kind": "Gutshot",
-                    "amount": 0.535
-                  }
-                ],
-                "draw": [
-                  {
-                    "kind": "Middle pair",
-                    "amount": 0.001
+                    "amount": 0.452
                   }
                 ],
                 "pays": [
                   {
                     "kind": "Set",
-                    "amount": -0.444
+                    "amount": -0.334
                   },
                   {
                     "kind": "Two pair",
-                    "amount": -0.053
+                    "amount": -0.017
                   },
                   {
                     "kind": "Top pair, top kicker",
-                    "amount": -0.056
+                    "amount": -0.019
                   },
                   {
                     "kind": "Top pair, good kicker",
-                    "amount": -0.322
+                    "amount": -0.249
                   },
                   {
                     "kind": "Top pair, weak kicker",
-                    "amount": -0.41
+                    "amount": -0.457
                   },
                   {
                     "kind": "Pocket pair below top pair",
-                    "amount": -0.028
+                    "amount": -0.079
                   },
                   {
                     "kind": "Middle pair",
-                    "amount": -0.005
+                    "amount": -0.033
                   },
                   {
                     "kind": "Gutshot",
-                    "amount": -0.025
+                    "amount": -0.039
                   }
                 ],
                 "raised": [
                   {
                     "kind": "Set",
-                    "amount": -0.204
+                    "amount": -0.235
                   },
                   {
                     "kind": "Two pair",
-                    "amount": -0.621
+                    "amount": -0.616
                   },
                   {
                     "kind": "Top pair, top kicker",
-                    "amount": -0.779
+                    "amount": -0.74
                   },
                   {
                     "kind": "Top pair, good kicker",
-                    "amount": -1.346
+                    "amount": -1.288
                   },
                   {
                     "kind": "Top pair, weak kicker",
-                    "amount": -1.482
+                    "amount": -1.562
                   },
                   {
                     "kind": "Pocket pair below top pair",
-                    "amount": -0.231
+                    "amount": -0.465
                   },
                   {
                     "kind": "Middle pair",
-                    "amount": -0.072
+                    "amount": -0.332
                   },
                   {
                     "kind": "Gutshot",
-                    "amount": -0.374
+                    "amount": -0.459
                   }
                 ]
               },
@@ -543,7 +543,7 @@
             "stat": "C-bet flop",
             "you": 1.0,
             "chances": 1.0,
-            "solve": 0.416,
+            "solve": 0.38,
             "solve_chances": 1.0
           },
           {
@@ -1150,17 +1150,13 @@
           }
         ],
         "notes": [],
-        "postflop_bunching": {
-          "marginal": 1,
-          "none": {}
-        },
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [
         "3 hands, 2 decisions graded (1 postflop spots solved), 1 mistakes, 0.43 bb lost in all (14.50 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 0.43 bb",
         "  3-bet          you  50.0%  solve -",
-        "  C-bet flop     you 100.0%  solve 41.6%",
+        "  C-bet flop     you 100.0%  solve 38.0%",
         "  PFR            you  33.3%  solve -",
         "  Push (short)   you   0.0%  solve 100.0%",
         "  VPIP           you  66.7%  solve -"
@@ -1182,13 +1178,13 @@
             "position": "OOP",
             "line": "",
             "action": "Bet 11.9 bb (50%)",
-            "best": "Bet 11.9 bb (50%)",
+            "best": "Check",
             "action_chips": "Bet 2375 (50%)",
-            "best_chips": "Bet 2375 (50%)",
+            "best_chips": "Check",
             "played": "Bet 20 bb",
-            "verdict": "best",
-            "frequency": 0.264,
-            "ev_loss_bb": 0.0,
+            "verdict": "in mix",
+            "frequency": 0.213,
+            "ev_loss_bb": 0.823,
             "loss_bb": 0.0,
             "units": "bb",
             "mix": [
@@ -1197,27 +1193,27 @@
                 "name": "Check",
                 "kind": "check",
                 "label_chips": "Check",
-                "frequency": 0.736,
-                "ev": -2.708,
-                "ev_bb": -0.014
+                "frequency": 0.785,
+                "ev": -41.679,
+                "ev_bb": -0.208
               },
               {
                 "label": "Bet 11.9 bb (50%)",
                 "name": "b50 (11.9bb)",
                 "kind": "bet",
                 "label_chips": "Bet 2375 (50%)",
-                "frequency": 0.264,
-                "ev": 77.308,
-                "ev_bb": 0.387
+                "frequency": 0.213,
+                "ev": -206.274,
+                "ev_bb": -1.031
               },
               {
                 "label": "All-in 28.9 bb",
                 "name": "All-in 28.9bb",
                 "kind": "allin",
                 "label_chips": "All-in 5775",
-                "frequency": 0.0,
-                "ev": -1112.17,
-                "ev_bb": -5.561
+                "frequency": 0.002,
+                "ev": -1559.627,
+                "ev_bb": -7.798
               }
             ],
             "open": {
@@ -1243,18 +1239,7 @@
                 },
                 "cap": 2,
                 "accuracy": 10.0,
-                "max_iterations": 15,
-                "bunching": {
-                  "default": "8max",
-                  "players": 6,
-                  "in_pot": [
-                    "BTN",
-                    "SB"
-                  ],
-                  "depth_bb": 40.0,
-                  "raiser": "BTN",
-                  "three_bettor": "SB"
-                }
+                "max_iterations": 15
               },
               "line": "r:0",
               "sizes": {
@@ -1269,134 +1254,137 @@
               "ip": 3
             },
             "mapped": "graded as Bet 11.9 bb (50%), the nearest size in the solved tree",
-            "cfr_variant": "dcfr-g4",
             "whys": [
               {
                 "target": "Bet 11.9 bb (50%)",
                 "base": "Check",
                 "solved": true,
-                "gain_bb": 0.4,
+                "gain_bb": -0.823,
                 "kind": "Nothing",
                 "bet": "bluff",
-                "frequency": 0.26409,
+                "frequency": 0.21314,
                 "parts": {
                   "value": 0.0,
                   "denial": 0.0,
-                  "bluff": 6.287,
-                  "draw": 0.056,
+                  "bluff": 5.469,
+                  "draw": 0.059,
                   "lost": 0.0,
-                  "pays": -1.792,
+                  "pays": -2.048,
                   "bloat": 0.0,
-                  "raised": -4.15,
+                  "raised": -4.303,
                   "split": 0.0
                 },
                 "who": {
                   "bluff": [
                     {
+                      "kind": "Set",
+                      "amount": 0.001
+                    },
+                    {
+                      "kind": "Two pair",
+                      "amount": 0.001
+                    },
+                    {
+                      "kind": "Top pair, top kicker",
+                      "amount": 0.001
+                    },
+                    {
                       "kind": "Top pair, good kicker",
-                      "amount": 0.035
+                      "amount": 0.097
                     },
                     {
                       "kind": "Top pair, weak kicker",
-                      "amount": 0.63
+                      "amount": 0.479
                     },
                     {
                       "kind": "Pocket pair below top pair",
-                      "amount": 1.843
+                      "amount": 1.39
                     },
                     {
                       "kind": "Middle pair",
-                      "amount": 3.221
+                      "amount": 3.054
                     },
                     {
                       "kind": "Gutshot",
-                      "amount": 0.559
+                      "amount": 0.446
                     }
                   ],
                   "draw": [
                     {
-                      "kind": "Top pair, weak kicker",
-                      "amount": 0.002
-                    },
-                    {
                       "kind": "Pocket pair below top pair",
-                      "amount": 0.038
+                      "amount": 0.011
                     },
                     {
                       "kind": "Middle pair",
-                      "amount": 0.007
+                      "amount": 0.027
                     },
                     {
                       "kind": "Gutshot",
-                      "amount": 0.009
+                      "amount": 0.022
                     }
                   ],
                   "pays": [
                     {
                       "kind": "Set",
-                      "amount": -0.333
+                      "amount": -0.373
                     },
                     {
                       "kind": "Two pair",
-                      "amount": -0.302
+                      "amount": -0.328
                     },
                     {
                       "kind": "Top pair, top kicker",
-                      "amount": -0.344
+                      "amount": -0.327
                     },
                     {
                       "kind": "Top pair, good kicker",
-                      "amount": -0.669
+                      "amount": -0.674
                     },
                     {
                       "kind": "Top pair, weak kicker",
-                      "amount": -0.117
+                      "amount": -0.292
                     },
                     {
                       "kind": "Pocket pair below top pair",
-                      "amount": -0.012
+                      "amount": -0.052
                     },
                     {
                       "kind": "Middle pair",
                       "amount": -0.001
-                    },
-                    {
-                      "kind": "Gutshot",
-                      "amount": -0.014
                     }
                   ],
                   "raised": [
                     {
                       "kind": "Set",
-                      "amount": -0.212
+                      "amount": -0.198
                     },
                     {
                       "kind": "Two pair",
-                      "amount": -0.48
+                      "amount": -0.407
                     },
                     {
                       "kind": "Top pair, top kicker",
-                      "amount": -0.55
+                      "amount": -0.492
                     },
                     {
                       "kind": "Top pair, good kicker",
-                      "amount": -1.153
+                      "amount": -0.937
                     },
                     {
                       "kind": "Top pair, weak kicker",
-                      "amount": -1.291
+                      "amount": -1.334
                     },
                     {
                       "kind": "Pocket pair below top pair",
-                      "amount": -0.249
+                      "amount": -0.49
                     },
                     {
                       "kind": "Middle pair",
-                      "amount": -0.039
+                      "amount": -0.182
                     },
                     {
                       "kind": "Gutshot",
-                      "amount": -0.176
+                      "amount": -0.263
                     }
                   ]
                 },
@@ -1404,8 +1392,8 @@
                 "units": "bb",
                 "other": "Check",
                 "yours": "target",
-                "edge_bb": 0.4,
-                "best": false
+                "edge_bb": -0.823,
+                "best": true
               }
             ],
             "odds": {
@@ -1413,11 +1401,11 @@
                 {
                   "action": "Bet 11.9 bb (50%)",
                   "mine": true,
-                  "best": true,
+                  "best": false,
                   "risk": 20.0,
                   "pot": 23.75,
                   "needs": 0.457143,
-                  "folds": 0.33742,
+                  "folds": 0.287417,
                   "semi": false
                 }
               ]
@@ -1434,128 +1422,132 @@
               "target": "Bet 11.9 bb (50%)",
               "base": "Check",
               "solved": true,
-              "gain_bb": 0.4,
+              "gain_bb": -0.823,
               "kind": "Nothing",
               "bet": "bluff",
-              "frequency": 0.26409,
+              "frequency": 0.21314,
               "parts": {
                 "value": 0.0,
                 "denial": 0.0,
-                "bluff": 6.287,
-                "draw": 0.056,
+                "bluff": 5.469,
+                "draw": 0.059,
                 "lost": 0.0,
-                "pays": -1.792,
+                "pays": -2.048,
                 "bloat": 0.0,
-                "raised": -4.15,
+                "raised": -4.303,
                 "split": 0.0
               },
               "who": {
                 "bluff": [
                   {
+                    "kind": "Set",
+                    "amount": 0.001
+                  },
+                  {
+                    "kind": "Two pair",
+                    "amount": 0.001
+                  },
+                  {
+                    "kind": "Top pair, top kicker",
+                    "amount": 0.001
+                  },
+                  {
                     "kind": "Top pair, good kicker",
-                    "amount": 0.035
+                    "amount": 0.097
                   },
                   {
                     "kind": "Top pair, weak kicker",
-                    "amount": 0.63
+                    "amount": 0.479
                   },
                   {
                     "kind": "Pocket pair below top pair",
-                    "amount": 1.843
+                    "amount": 1.39
                   },
                   {
                     "kind": "Middle pair",
-                    "amount": 3.221
+                    "amount": 3.054
                   },
                   {
                     "kind": "Gutshot",
-                    "amount": 0.559
+                    "amount": 0.446
                   }
                 ],
                 "draw": [
                   {
-                    "kind": "Top pair, weak kicker",
-                    "amount": 0.002
-                  },
-                  {
                     "kind": "Pocket pair below top pair",
-                    "amount": 0.038
+                    "amount": 0.011
                   },
                   {
                     "kind": "Middle pair",
-                    "amount": 0.007
+                    "amount": 0.027
                   },
                   {
                     "kind": "Gutshot",
-                    "amount": 0.009
+                    "amount": 0.022
                   }
                 ],
                 "pays": [
                   {
                     "kind": "Set",
-                    "amount": -0.333
+                    "amount": -0.373
                   },
                   {
                     "kind": "Two pair",
-                    "amount": -0.302
+                    "amount": -0.328
                   },
                   {
                     "kind": "Top pair, top kicker",
-                    "amount": -0.344
+                    "amount": -0.327
                   },
                   {
                     "kind": "Top pair, good kicker",
-                    "amount": -0.669
+                    "amount": -0.674
                   },
                   {
                     "kind": "Top pair, weak kicker",
-                    "amount": -0.117
+                    "amount": -0.292
                   },
                   {
                     "kind": "Pocket pair below top pair",
-                    "amount": -0.012
+                    "amount": -0.052
                   },
                   {
                     "kind": "Middle pair",
                     "amount": -0.001
-                  },
-                  {
-                    "kind": "Gutshot",
-                    "amount": -0.014
                   }
                 ],
                 "raised": [
                   {
                     "kind": "Set",
-                    "amount": -0.212
+                    "amount": -0.198
                   },
                   {
                     "kind": "Two pair",
-                    "amount": -0.48
+                    "amount": -0.407
                   },
                   {
                     "kind": "Top pair, top kicker",
-                    "amount": -0.55
+                    "amount": -0.492
                   },
                   {
                     "kind": "Top pair, good kicker",
-                    "amount": -1.153
+                    "amount": -0.937
                   },
                   {
                     "kind": "Top pair, weak kicker",
-                    "amount": -1.291
+                    "amount": -1.334
                   },
                   {
                     "kind": "Pocket pair below top pair",
-                    "amount": -0.249
+                    "amount": -0.49
                   },
                   {
                     "kind": "Middle pair",
-                    "amount": -0.039
+                    "amount": -0.182
                   },
                   {
                     "kind": "Gutshot",
-                    "amount": -0.176
+                    "amount": -0.263
                   }
                 ]
               },
@@ -1708,7 +1700,7 @@
             "stat": "C-bet flop",
             "you": 1.0,
             "chances": 1.0,
-            "solve": 0.264,
+            "solve": 0.215,
             "solve_chances": 1.0
           },
           {
@@ -2315,17 +2307,13 @@
           }
         ],
         "notes": [],
-        "postflop_bunching": {
-          "marginal": 1,
-          "none": {}
-        },
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [
         "3 hands, 2 decisions graded (1 postflop spots solved), 1 mistakes, 0.43 bb lost in all (14.50 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 0.43 bb",
         "  3-bet          you  50.0%  solve -",
-        "  C-bet flop     you 100.0%  solve 26.4%",
+        "  C-bet flop     you 100.0%  solve 21.5%",
         "  PFR            you  33.3%  solve -",
         "  Push (short)   you   0.0%  solve 100.0%",
         "  VPIP           you  66.7%  solve -"

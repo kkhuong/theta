@@ -5,26 +5,23 @@
 // denial, draw and the costs of each bet or raise against the check or call).
 //
 //   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport, riverReport, stop }) -> the sim screen
-//   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card; bunching() -> postflopform.js
-//   bunchingLabel: what the solve did about the folded players' cards)
+//   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card)
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
 import { run } from './api.js';
-import { h, clear, toast, kv, problemEl } from './ui.js';
+import { h, clear, toast, kv } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
-import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
+import { createSimScreen, seg, cardChip, handPanel, ev2, pc1 } from './simscreen.js';
 import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport, stop = () => null }) {
   const ctx = { pos, stack: info.stack, pot0: info.pot };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
-  // Under a payout model EVs are in the prizes' unit, not in big blinds.
-  const ev2 = evText(model === 'icm' ? '' : 'bb');
   const runoutCache = new Map();
   const studyCache = new Map();
   const whyCache = new Map();
@@ -57,7 +54,6 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       sub2: info.name || '',
       tag: unit, tagTip: model === 'icm' ? 'ICM solve' : 'Chip EV solve',
       stop: stop(),
-      bunching: bunching(), used,
     }),
     edit,
     cardTools: (n) => (n?.type === 'decision' ? [
@@ -69,7 +65,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       : c.street === 'TURN' && !c.first && turnReport ? [{ label: 'Report', title: 'Every turn card after this line', run: () => turnReport(c) }]
         : c.street === 'RIVER' && !c.first && riverReport ? [{ label: 'Report', title: 'Every river card after this line', run: () => riverReport(c) }] : []),
     panels: [
-      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { ev: ev2 }) },
+      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { unit }) },
       { id: 'runouts', title: 'Runout hotness', tab: 'Runouts', column: 'mid', when: (n) => n.type === 'decision' && n.street !== 'river', draw: (c) => runoutPanel(c) },
       { id: 'equity', title: 'Equity', column: 'mid', when: (n) => n.type === 'decision', draw: (c) => equityPanel(c) },
       { id: 'insights', title: 'Insights', column: 'side', when: (n) => n.type === 'decision', draw: (c) => insightsPanel(c) },
@@ -165,7 +161,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
         grid,
         h('div', { class: 'sm-runkey' }, h('span', null, `worse for ${runoutBy === 'other' ? pos[otherKey] : firstPos}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, 'better')),
         detail);
-    }).catch((e) => clear(body, problemEl(e, { small: true })));
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
     return h('div', null, head, body);
   }
 
@@ -179,7 +175,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     if (!studyCache.has(key)) studyCache.set(key, run('postflop_study', { handle, line: n.path }).catch((e) => { studyCache.delete(key); throw e; }));
     studyCache.get(key).then((r) => {
       clear(body, curves(r, c), valuesTable(n));
-    }).catch((e) => clear(body, problemEl(e, { small: true })));
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
     return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Equity'), h('div', { class: 'sm-keys' }, h('span', null, h('i', { style: { background: OOP_C } }), pos.oop), h('span', null, h('i', { style: { background: IP_C } }), pos.ip))), body);
   }
   function curves(r, c) {
@@ -307,7 +303,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     whyCache.get(key).then((r) => {
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path || insTab !== 'fold') return;
       clear(body, foldBody(c, n, call, fold, r, cls));
-    }).catch((e) => clear(body, problemEl(e, { small: true })));
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
     return h('div', null, head, body);
   }
   function foldBody(c, n, call, fold, r, cls) {

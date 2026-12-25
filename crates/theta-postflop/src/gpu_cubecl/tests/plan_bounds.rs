@@ -14,17 +14,21 @@ struct Built {
     lens: bounds::Lens,
 }
 
-fn built(mut g: Game, units: Option<usize>, tg: usize) -> Built {
-    // As `with_variant`: a suit-isomorphic tree stays reduced except with exact bunching or 16-bit rows.
-    let keep_reduced = !subtree_plan::exact_bunching(&g) && !g.is_compressed();
+fn built(g: Game, units: Option<usize>, tg: usize) -> Built {
+    built_with(g, units, None, tg)
+}
+
+fn built_with(mut g: Game, units: Option<usize>, tier: Option<(usize, usize)>, tg: usize) -> Built {
+    // As `with_variant`: a suit-isomorphic tree stays reduced except with bunching or 16-bit rows.
+    let keep_reduced = g.bunching().is_none() && !g.is_compressed();
     let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
     let order = subtree_plan::preorder(&g);
-    let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li).unwrap();
+    let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li, Some(128), tier, 0).unwrap();
     let hpt = plan.maxh.div_ceil(tg);
-    let shape = shape_of(&plan, bun.is_some(), tg, hpt, 2, false, 0, false, false);
+    let shape = shape_of(&plan, bun.is_some(), tg, hpt, 2, false, 0, false, false, 0, false);
     let fp8 = if shape.r16 { plan.fp16_len } else { plan.fp8_len.div_ceil(2) }.max(1);
     let sc8 = if shape.r16 { 2 * plan.sc16.len() } else { plan.sc8.len() }.max(1);
-    let bmat = bun.as_ref().map_or(plan.mq.len().max(1), |b| b.mats.len());
+    let bmat = bun.as_ref().map_or(1, |b| b.mats.len());
     let lens = lens_of(&plan, fp8, sc8, bmat);
     Built { plan, bun, shape, lens }
 }
@@ -35,7 +39,7 @@ impl Built {
     }
 }
 
-fn bunched(board: &str, li: bool) -> Game {
+pub(super) fn bunched(board: &str, li: bool) -> Game {
     let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
     for p in 0..2 {
@@ -82,9 +86,6 @@ fn makes() -> Vec<(String, Box<dyn Fn() -> Game>)> {
         v.push((format!("{board} bunching"), Box::new(move || bunched(board, false))));
         v.push((format!("{board} bunching li"), Box::new(move || bunched(board, true))));
         v.push((format!("{board} locked"), Box::new(move || locked(board))));
-    }
-    for s in crate::bunching_spots::spots(true) {
-        v.push((format!("marginal bunching, {}", s.name), Box::new(move || s.make(true))));
     }
     v.push(("wide river".into(), Box::new(|| game("Ks 7d 2c 5h 9s", &[50.0], 2, true))));
     // Reduced (suit-isomorphic) trees, kept reduced (2026-12-22): orbits at decisions, left-out cards at chance nodes.
@@ -148,7 +149,17 @@ fn every_plan_the_solver_builds_passes() {
 
 /// `f` breaks one index of a passing plan; the check must refuse it.
 fn refused(what: &str, make: &dyn Fn() -> Game, f: &dyn Fn(&mut Built) -> bool) {
-    let mut b = built(make(), Some(6), 256);
+    breaks(what, built(make(), Some(6), 256), f);
+}
+
+/// The same with the smallest units and tiers of upper walks.
+fn refused_tiers(what: &str, make: &dyn Fn() -> Game, f: &dyn Fn(&mut Built) -> bool) {
+    let b = built_with(make(), None, Some((1, 2)), 256);
+    assert!(b.plan.passes.len() > 1, "{what}: no tiers");
+    breaks(what, b, f);
+}
+
+fn breaks(what: &str, mut b: Built, f: &dyn Fn(&mut Built) -> bool) {
     b.check().unwrap_or_else(|e| panic!("{what}: the unbroken plan: {e}"));
     assert!(f(&mut b), "{what}: nothing to break in this plan");
     let e = b.check().expect_err(&format!("{what}: a broken plan passed"));
@@ -223,6 +234,43 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
         b.plan.topt[v + 1].vslot = b.plan.slots;
         true
     });
+    // The upper walks of the tiered cut.
+    refused("cards marked as leaves that are not", &turn, &|b| {
+        let Some(v) = b.plan.topt.iter().position(|g| g.kp & subtree_plan::LEAVES != 0) else { return false };
+        b.plan.topt[v + 2].vslot += 1;
+        true
+    });
+    refused_tiers("an upper walk past its table", &turn, &|b| {
+        let n = b.plan.topt.len() as u32;
+        b.plan.tops.iter_mut().for_each(|t| *t = n);
+        true
+    });
+    refused_tiers("a last pass that is not the root's walk alone", &turn, &|b| {
+        b.plan.passes.pop();
+        true
+    });
+    // What `flat` needs beyond `visit` (its arrays are indexed by the level, and it opens a node before it counts its children).
+    refused_tiers("a chance node without children", &turn, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == subtree_plan::CHANCE) else { return false };
+        b.plan.nodes[v].kp &= 0xFFFF;
+        true
+    });
+    refused("a depth that hides a level", &turn, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == SHOW) else { return false };
+        b.plan.nodes[v].de -= 1;
+        true
+    });
+    refused_tiers("an upper walk's depth that is not its node's", &turn, &|b| {
+        let Some(&t) = b.plan.tops.iter().find(|&&t| b.plan.topt[t as usize].de & 0xFFFF != 0) else { return false };
+        let at = t as usize..(t + b.plan.topt[t as usize].size) as usize;
+        b.plan.topt[at].iter_mut().for_each(|g| g.de += 1);
+        true
+    });
+    refused_tiers("an upper walk that starts at a leaf", &turn, &|b| {
+        let t = b.plan.tops[0] as usize;
+        b.plan.topt[t].kp |= UNIT_ROOT;
+        true
+    });
     refused("too few levels (a subtree would be worth 0)", &turn, &|b| {
         b.shape.levels -= 1;
         true
@@ -289,21 +337,6 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
     refused("strengths of a layout", &bun, &|b| {
         let Some(t) = b.bun.as_mut() else { return false };
         t.strength.truncate(t.strength.len() - 1);
-        true
-    });
-    // Marginal bunching.
-    let marg = || crate::bunching_spots::spots(false).swap_remove(0).make(true);
-    refused("hand weights past the table", &marg, &|b| {
-        let Some(v) = first(b, |g| g.kp & 15 == SHOW) else { return false };
-        b.plan.nodes[v].roff = b.plan.mq.len() as u32;
-        true
-    });
-    refused("hand weights past their buffer", &marg, &|b| {
-        b.lens.bmat -= 1;
-        true
-    });
-    refused("weights on a shape without them", &marg, &|b| {
-        b.shape.mq = false;
         true
     });
     // Locks.
@@ -410,4 +443,80 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
         b.plan.mir[e] = (b.plan.mir[e] & !0xFF00) | (subtree_plan::PERM_ROWS as u32) << 8;
         true
     });
+}
+
+/// What the review of 2026-12-24 found the proof did not cover (results/no_wgsl_2026-12-24, "Independent review").
+#[test]
+fn a_plan_the_first_proof_let_through_is_refused() {
+    use crate::subtree_plan::{CHANCE, R8, SHOW};
+    let mut passed: Vec<&str> = vec![];
+    let broken = |passed: &mut Vec<&str>, what: &'static str, make: &dyn Fn() -> Game, f: &dyn Fn(&mut Built) -> bool| {
+        let mut b = built(make(), Some(6), 256);
+        b.check().unwrap_or_else(|e| panic!("{what}: the unbroken plan: {e}"));
+        assert!(f(&mut b), "{what}: nothing to break in this plan");
+        match b.check() {
+            Ok(()) => passed.push(what),
+            Err(e) => eprintln!("{what}: {e}"),
+        }
+    };
+    let turn = || game("Ks 7d 2c 5h", &[50.0], 2, false);
+    let compact = || li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::OFF, 1.0);
+    // `keep_of` reads the scale at `aux` of every node with the bit, and a chance node's `aux` is its weight.
+    broken(&mut passed, "the 8-bit row bit on a chance node", &compact, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == CHANCE) else { return false };
+        b.plan.nodes[v].kp |= R8;
+        true
+    });
+    // With the node cache a unit's records are read at `v - s0` of workgroup memory: a subtree may not leave its unit.
+    broken(&mut passed, "a last child that ends after its parent", &turn, &|b| {
+        let inside = |&&u: &&u32| u as usize + (b.plan.nodes[u as usize].size as usize) < b.plan.nodes.len() && b.plan.nodes[u as usize].size > 1;
+        let Some(&v) = b.plan.units.iter().find(inside) else { return false };
+        let v = v as usize;
+        let (na, mut ch) = (b.plan.nodes[v].kp >> 16, v + 1);
+        for _ in 1..na {
+            ch += b.plan.nodes[ch].size as usize;
+        }
+        b.plan.nodes[ch].size += 1;
+        true
+    });
+    // The cache copies the coefficients of every terminal record, a terminal unit's leaf in the top tree too.
+    broken(&mut passed, "a top leaf that is a terminal, past the coefficients", &turn, &|b| {
+        let Some(v) = b.plan.topt.iter().skip(1).position(|g| g.kp & UNIT_ROOT != 0) else { return false };
+        b.plan.topt[v + 1].kp = SHOW | UNIT_ROOT;
+        b.plan.topt[v + 1].aux = b.plan.coefs.len() as u32;
+        true
+    });
+    broken(&mut passed, "sweep rows too short for the split sums' second half", &turn, &|b| {
+        b.shape.split = true;
+        true
+    });
+    // (The one above fails on the row's length already: here the rows are right, and only the units are too many.)
+    broken(&mut passed, "more units than the split sums' second half holds", &turn, &|b| {
+        b.shape.split = true;
+        b.shape.sweep = sweep_floats(b.shape.maxh, true);
+        b.shape.tg = b.shape.lo_at() + 1;
+        true
+    });
+    assert!(passed.is_empty(), "broken plans passed: {passed:?}");
+}
+
+/// The kernel multiplies in u32: a buffer whose indices (an 8-bit row's in bytes) pass 2^32 is refused, not wrapped into range.
+#[test]
+fn indices_past_32_bits_are_refused() {
+    use crate::subtree_plan::LIMIT32;
+    let refused_at = |what: &str, make: &dyn Fn() -> Game, len: &dyn Fn(&Built) -> usize| {
+        let b = built(make(), Some(6), 256);
+        let n = len(&b);
+        LIMIT32.with(|c| c.set(Some(n as u64)));
+        let at = b.check();
+        LIMIT32.with(|c| c.set(Some(n as u64 - 1)));
+        let past = b.check();
+        LIMIT32.with(|c| c.set(None));
+        at.unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(past.expect_err(what).contains("32-bit"), "{what}");
+    };
+    let compact = || li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::OFF, 1.0);
+    let bun = || bunched("Ks 7d 2c 5h 9s", false);
+    refused_at("8-bit rows in bytes", &compact, &|b| 4 * b.lens.fp8);
+    refused_at("bunching weights", &bun, &|b| b.lens.bmat);
 }

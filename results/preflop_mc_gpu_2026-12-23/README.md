@@ -478,7 +478,8 @@ Pods: $0.265, $0.023 (stopped to add measurements) and $0.322 (`results/gpu_clou
 
 ## 9. Third review (2026-12-24, of 9d05dc454: the commits after c0a206048)
 
-By a separate session that wrote none of the work. No fault found in the kernels, the bounds or the Mac test harness; one in the host's seed after a reset (below), missed at
+By a separate session that wrote none of the work (session_01NocKKMhQE4YpMa8DuawhYj coordinates; the author of section 8 is
+session_01NocKKMAZbRQMLyJVLE3QXm). No fault found in the kernels, the bounds or the Mac test harness; one in the host's seed after a reset (below), missed at
 first and found while reviewing `theta-mc-seed-count`. The review's own commits (a test's comment, that fix and its test) have not been read by anyone else.
 
 **Deals repeated after a reset, fixed.** `run_gpu_partial` took the larger of the first decision's count and the solver's own. A reset within a call (deals, nodelocks,

@@ -12,10 +12,10 @@ impl Solver {
         if let Some(why) =
             crate::nash_gpu::refusal(self.setup.compat).or_else(|| self.gpu_refusal())
         {
-            return Err(theta_runtime::fault::said::gpu().text(format!(
+            return Err(format!(
                 "{}gpu: {why}",
                 theta_runtime::device::DEVICE_REFUSED
-            )));
+            ));
         }
         self.gpu = Some(GpuFlush {
             strict,
@@ -163,11 +163,11 @@ impl Solver {
                 g.pairs += crate::nash_gpu::work(&batch);
                 Ok(true)
             }
-            Err(e) if g.strict => Err(theta_runtime::fault::said::gpu().text(format!(
+            Err(e) if g.strict => Err(format!(
                 "{}gpu: the GPU failed at iteration {}: {e}",
                 theta_runtime::device::DEVICE_REFUSED,
                 self.iterations + 1
-            ))),
+            )),
             Err(e) => {
                 g.on = false;
                 g.failure = Some(format!(

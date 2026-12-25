@@ -1,6 +1,6 @@
 // theta app: the quick tournament form's model (ROADMAP "GTO Wizard-style ICM setup", items 1-2):
 // payouts, entries, players left, the field (average or its stacks), the table's stacks in our
-// position names, blinds and antes, and the nash request it stands for. No DOM and no imports but problem.js, so
+// position names, blinds and antes, and the nash request it stands for. No DOM and no imports, so
 // tests run it in plain node (crates/theta-server/tests/tourney_form.rs).
 //
 //   defaultQuick()                      a new form
@@ -22,9 +22,6 @@
 //
 // Units: chips everywhere (blinds, ante, payouts in the prize pool's currency); the table's and the
 // field's stacks in chips or in big blinds (form.unit), sent as chips.
-
-import { applySettings, moreFrom } from './preflopsettings.js';
-import { Problem } from './problem.js';
 
 /** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked. */
 export const sbFieldState = (form) => ({ disabled: !!form.skipSb, title: form.skipSb ? 'Dead small blind: no small blind is posted' : '' });
@@ -53,8 +50,6 @@ export function defaultQuick() {
     // the table
     unit: 'chips', players: 8, stacks: [50000, 38000, 62000, 21000, 45000, 30000, 74000, 26000], names: [],
     sb: 1000, bb: 2000, anteKind: 'bb', ante: 2000, bbOrder: 'blind_first',
-    // the Advanced settings that differ from their defaults (preflopsettings.js)
-    more: {},
   };
 }
 
@@ -133,14 +128,14 @@ export function ladderText(payouts) {
 export async function requestOf(form, generate) {
   const n = form.players;
   const labels = seatLabels(n);
-  if (!(n >= 2 && n <= MAX_SEATS)) throw new Problem(`The table has 2 to ${MAX_SEATS} players.`, { fix: 'Add or remove a seat.', field: 'stacks' });
+  if (!(n >= 2 && n <= MAX_SEATS)) throw new Error(`The table has 2 to ${MAX_SEATS} players.`);
   const bb = num(form.bb);
   const sb = num(form.sb);
-  if (!(bb > 0)) throw new Problem('The big blind has to be above 0.', { fix: 'Enter it in chips.', field: 'big_blind' });
-  if (!(sb >= 0)) throw new Problem('The small blind has to be 0 or more.', { fix: 'Enter it in chips.', field: 'small_blind' });
+  if (!(bb > 0)) throw new Error('Enter the big blind (chips).');
+  if (!(sb >= 0)) throw new Error('Enter the small blind (chips).');
   const stacks = tableChips(form);
-  if (stacks.length !== n) throw new Problem('Every seat needs a stack.', { fix: 'Enter one for each seat, or remove the seat.', field: 'stacks' });
-  stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${labels[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
+  if (stacks.length !== n) throw new Error('Every seat needs a stack.');
+  stacks.forEach((s, i) => { if (!(s > 0)) throw new Error(`${labels[i]}: enter a stack above 0.`); });
   const args = { stacks, big_blind: bb, small_blind: sb };
   const ante = num(form.ante);
   if (form.anteKind !== 'none' && ante > 0) {
@@ -148,31 +143,28 @@ export async function requestOf(form, generate) {
     args.ante_type = form.anteKind === 'bb' ? (form.bbOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular';
   }
   const left = Math.round(num(form.left));
-  if (!(left >= n)) throw new Problem(`Players left is ${Number.isFinite(left) ? left : 'blank'}, but ${n} sit at this table.`, { fix: `Set players left to ${n} or more.`, field: 'equity.other_stacks.left' });
+  if (!(left >= n)) throw new Error(`Players left (${Number.isFinite(left) ? left : '?'}) cannot be fewer than the ${n} at this table.`);
   const entries = Math.round(num(form.entries));
-  if (entries > 0 && left > entries) throw new Problem(`Players left (${left}) is more than the entries (${entries}).`, { fix: 'Lower players left or raise the entries.', field: 'equity.other_stacks.left' });
+  if (entries > 0 && left > entries) throw new Error(`Players left (${left}) cannot be more than the entries (${entries}).`);
   const payouts = (form.payouts || []).map(Number);
-  if (!payouts.length || payouts.some((p) => !(p >= 0))) throw new Problem('The payouts are missing.', { fix: 'Paste the lobby\'s ladder, or choose the standard one.', field: 'equity.payouts' });
+  if (!payouts.length || payouts.some((p) => !(p >= 0))) throw new Error('Payouts: paste the lobby\'s ladder or make a standard one.');
   if (left === n) {
     args.equity = { model: 'icm', payouts: payouts.slice(0, left) };
-    return applySettings(args, 'enumerated', form.more, { chips: bb });
+    return args;
   }
   let other;
   if (form.fieldMode === 'list') {
     other = fieldChips(form);
-    if (other.length !== left - n) throw new Problem(`The list has ${other.length} stacks, but ${left - n} players are at the other tables.`, { fix: 'Add or remove stacks, or change players left.', field: 'equity.other_stacks' });
+    if (other.length !== left - n) throw new Error(`The field's list has ${other.length} stacks; players left (${left}) minus the table (${n}) is ${left - n}.`);
   } else {
     const avg = num(form.avg) * (form.unit === 'bb' ? bb : 1);
-    if (!(avg > 0)) throw new Problem('The average stack of the field is missing.', { fix: 'Enter it, or paste the field\'s stacks.', field: 'equity.other_stacks.average' });
+    if (!(avg > 0)) throw new Error('Enter the average stack of the field, or paste its stacks.');
     const gen = await generate({ stacks, big_blind: bb, players: left, average: avg });
     other = gen.other_stacks.map((x) => Math.round(x));
   }
   args.equity = { model: 'mtt_icm', payouts: payouts.slice(0, left), other_stacks: other };
-  return applySettings(args, 'enumerated', form.more, { chips: bb });
+  return args;
 }
-
-/** What the Advanced settings' reasons need to know of the form: always the enumerated engine, push or fold. */
-export const contextOfForm = (form) => ({ mc: false, tree: 'push_fold', post: 'off', chip: false, field: Math.round(num(form.left)) > form.players });
 
 /** A quick form from plain nash arguments ({stacks, big_blind, small_blind, ante, ante_type, equity}). */
 function fromNash(a, f) {
@@ -197,7 +189,6 @@ function fromNash(a, f) {
   f.entries = Math.max(f.left, f.payouts.length);
   f.fieldMode = others.length ? 'list' : 'average';
   f.fieldText = others.join('\n');
-  f.more = moreFrom(a);
   const all = [...f.stacks, ...others];
   f.avg = Math.round(all.reduce((x, y) => x + y, 0) / all.length);
   return f;

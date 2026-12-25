@@ -556,7 +556,7 @@ fn up(c: &Ctx<'_>, node: &mut Node, s: &mut Scratch, step: &mut usize, out: usiz
                 Rule::Step(k) => {
                     played_value(cfv, st, out);
                     if !a.locked {
-                        update_k(a, nt, k, (un, re), cfv, out, None, None);
+                        update_k(a, nt, k, (un, re), cfv, out, None, None, None);
                     }
                 }
             }

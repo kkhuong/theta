@@ -120,7 +120,7 @@ pub struct Viewer<R> {
 impl Viewer<std::fs::File> {
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
         let path = path.as_ref();
-        let file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
+        let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
         Self::new(file).map_err(|e| format!("{}: {e}", path.display()))
     }
 }
@@ -153,7 +153,7 @@ impl<R: Read + Seek> Viewer<R> {
                 native: Some(index),
             });
         }
-        let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("not a save file: {e}")))?;
+        let mut zip = zip::ZipArchive::new(reader).map_err(|e| format!("not a save file: {e}"))?;
         let mut json = |name: &str| -> Result<Value, String> {
             let mut text = String::new();
             let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;

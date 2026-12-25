@@ -1,0 +1,12 @@
+date_utc: 2026-12-24T08:22:49Z
+theta_commit: 61deea219c917b3a80a30d0e16eedcc073154057 + patch, launched from 7d1c8b0446dc1ce0adfea943734154397f73a512
+gpu: NVIDIA L4
+driver: 595.112.13
+cpus: 64
+cpu_model: AMD EPYC 7F52 16-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+tests_router_exit: 0
+tests_bounds_exit: 0
+tests_vulkan_exit: 0
+tests_3way_exit: 0
+minutes: 6

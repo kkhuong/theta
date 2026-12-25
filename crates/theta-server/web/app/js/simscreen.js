@@ -14,8 +14,7 @@
 // adapter (simspost.js for postflop):
 //   spot() -> { title, sub, sub2, tag, tagTip, tagEl?, stop? }   the spot card (tagEl: a node shown instead of the
 //                                                     tag, e.g. the preflop page's cEV | ICM | Both switch; stop: how
-//                                                     the solve stopped, { label, tip } of simsmodel.js stopLabel;
-//                                                     bunching: { label, tip } of postflopform.js bunchingLabel; used() shows what the solve used)
+//                                                     the solve stopped, { label, tip } of simsmodel.js stopLabel)
 //   root() -> path; child(path, token) -> path
 //   node(path) -> Promise<node>                       simsmodel.js postflopNode's shape
 //   edit()                                            the spot's setup ("Change")
@@ -33,13 +32,11 @@
 //   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
-import { h, clear, toast, kv, problemEl } from './ui.js';
+import { h, clear, toast, kv } from './ui.js';
 import { CLASS_NAMES, bb, pct, cellView, cardText, heat, groupFolds } from './simsmodel.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
-export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${x <= -0.005 ? '−' : ''}${Math.abs(x).toFixed(2)}bb`);
-/** EVs of a spot in another unit than big blinds: prizes have none ("12.40"). */
-export const evText = (unit) => (unit === 'bb' ? ev2 : (x) => ev2(x).replace(/bb$/, unit));
+export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(2)}bb`);
 export const pc1 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(1)}%`);
 
 const VIEWS = [['ev', 'EV'], ['equity', 'Equity'], ['eqr', 'EQR'], ['strategy', 'Strategy']];
@@ -72,9 +69,6 @@ export function createSimScreen(adapter) {
   let cur = 0;
   let sel = null;
   let view = store.get('view', 'ev');
-  // The numbers the adapter's solver has (`views`; all without it): another one chosen elsewhere falls back to EV.
-  const views = VIEWS.filter((v) => !adapter.views || adapter.views.includes(v[0]));
-  const shownView = () => (views.some((v) => v[0] === view) ? view : 'ev');
   let height = store.get('height', 'norm');
   let layout = store.get('layout', 'vert');
   let tab = 'hand';
@@ -144,7 +138,7 @@ export function createSimScreen(adapter) {
       line.push({ path, node, token: null });
       cur = i + 1;
       draw();
-    } catch (e) { toast(e, 'error'); }
+    } catch (e) { toast(e.message, 'error'); }
   }
   const back = () => { if (cur > 0) goTo(cur - 1); };
 
@@ -160,7 +154,7 @@ export function createSimScreen(adapter) {
       h('span', { class: 'sm-spot-t' }, sp.title),
       sp.sub ? h('span', { class: 'sm-sub' }, Array.isArray(sp.sub) ? kv(...sp.sub) : sp.sub) : null,
       sp.sub2 ? h('span', { class: 'sm-sub' }, sp.sub2) : null,
-      h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, sp.bunching ? h('span', { class: 'sm-tag sm-tag-s', title: sp.bunching.tip }, sp.bunching.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change'), sp.used ? h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Accuracy, payouts, bunching, device, storage', onclick: sp.used }, 'Solved with') : null));
+      h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change')));
     const out = [backCard, spotCard];
     for (const c of cards) out.push(stripCard(c));
     clear(stripEl, out);
@@ -259,7 +253,7 @@ export function createSimScreen(adapter) {
         h('div', { class: 'sm-mix', role: 'img', 'aria-label': `${n.actor}'s action mix` }, acts.filter((a) => a.freq > 0).map((a) => h('span', { style: { flex: `0 0 ${a.freq * 100}%`, background: a.color } }))),
         h('div', { class: 'sm-legend' }, acts.map((a) => h('span', { title: `${a.label} at ${pct(a.freq)} frequency` }, h('span', { class: 'sm-sw', style: { background: a.color } }), `${a.label} `, h('b', null, `(${pct(a.freq)})`))))));
     clear(ctrlEl,
-      seg(views, shownView(), (v) => { view = v; store.set('view', v); drawGrid(); }, { label: 'Value in cells', cls: 'sm-desk' }),
+      seg(VIEWS, view, (v) => { view = v; store.set('view', v); drawGrid(); }, { label: 'Value in cells', cls: 'sm-desk' }),
       h('span', { class: 'sm-grow' }),
       seg([['norm', 'Normalized', 'Every cell full height'], ['range', 'Range height', 'Fill height: the share of the class still in range']], height, (v) => { height = v; store.set('height', v); drawGrid(); }, { label: 'Cell height' }),
       seg([['vert', 'Vertical', 'Each cell split by action'], ['horiz', 'Horizontal', 'One bar per exact combo']], layout, (v) => { layout = v; store.set('layout', v); drawGrid(); }, { label: 'Cell layout' }));
@@ -273,7 +267,7 @@ export function createSimScreen(adapter) {
     const showNum = view !== 'strategy' && !el.classList.contains('sm-phone');
     clear(gridEl, CLASS_NAMES.map((cls) => {
       const cell = n.cells[cls] || null;
-      const v = cellView(cell, acts, { view: showNum ? shownView() : 'strategy', height, layout, combos: byClass?.get(cls) });
+      const v = cellView(cell, acts, { view: showNum ? view : 'strategy', height, layout, combos: byClass?.get(cls) });
       const fill = v.bars.length
         ? h('span', { class: 'sm-fill sm-bars', style: { height: `${v.fill}%` } }, v.bars.map((bar) => h('span', { class: 'sm-bar' }, bar.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })))))
         : h('span', { class: 'sm-fill', style: { height: `${v.fill}%` } }, v.parts.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })));
@@ -352,7 +346,7 @@ export function createSimScreen(adapter) {
     clear(midEl); clear(sideEl);
     for (const p of panels) {
       let body;
-      try { body = p.draw(ctx); } catch (e) { console.error(e); body = problemEl(e, { small: true }); }
+      try { body = p.draw(ctx); } catch (e) { console.error(e); body = h('p', { class: 'sm-note' }, e.message); }
       if (!body) continue;
       const sec = h('section', { class: `sm-panel sm-p-${p.id}${p.id === tab ? ' sm-tab-on' : ''}`, 'aria-label': p.title }, body);
       (p.column === 'mid' ? midEl : sideEl).append(sec);
@@ -451,8 +445,7 @@ export function createSimScreen(adapter) {
 }
 
 /** The hand panel: the class's mix, each action's frequency and EV, EV / EQ / EQR, and every combo. */
-/** The selected hand: its mix, EV and equity, each combo. `ev` writes an EV (evText); `equity` / `actionEv`: the solver gives them. */
-export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv = true } = {}) {
+export function handPanel(c, { evLabel = 'EV' } = {}) {
   const n = c.node;
   if (n.type !== 'decision') return null;
   const cls = c.sel;
@@ -466,15 +459,15 @@ export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv
   return h('div', null, head,
     h('div', { class: 'sm-mix sm-mix-l', 'aria-hidden': 'true' }, acts.map((a) => ({ a, f: cell.strategy[a.index] || 0 })).filter((x) => x.f > 0).map((x) => h('span', { style: { flex: `0 0 ${x.f * 100}%`, background: x.a.color } }))),
     h('table', { class: 'sm-tbl sm-handtbl' },
-      h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', null, 'Frequency'), actionEv ? h('th', null, evLabel) : null)),
+      h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', null, 'Frequency'), h('th', null, evLabel))),
       h('tbody', null, acts.map((a) => {
         const f = cell.strategy[a.index] || 0;
         const e = cell.actionEv[a.index];
-        return h('tr', { class: f > 0 ? '' : 'sm-zero' }, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(f)), actionEv ? h('td', { class: f > 0 && e === best ? 'sm-best' : '' }, ev(e)) : null);
+        return h('tr', { class: f > 0 ? '' : 'sm-zero' }, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(f)), h('td', { class: f > 0 && e === best ? 'sm-best' : '' }, ev2(e)));
       }))),
     h('div', { class: 'sm-tiles' },
-      h('div', null, h('span', null, evLabel), h('b', null, ev(cell.ev))),
-      equity ? h('div', null, h('span', null, 'EQ'), h('b', null, pc1(cell.equity))) : null,
+      h('div', null, h('span', null, evLabel), h('b', null, ev2(cell.ev))),
+      h('div', null, h('span', null, 'EQ'), h('b', null, pc1(cell.equity))),
       eqrOk ? h('div', { title: 'EV ÷ (EQ × pot)' }, h('span', null, 'EQR'), h('b', null, pc1(cell.eqr))) : null),
     combos.length ? h('section', { class: 'sm-combos', 'aria-label': 'Each combo' },
       h('div', { class: 'sm-ph' }, h('h3', null, 'Each combo'), h('span', { class: 'sm-psub' }, 'Frequency, EV')),
@@ -482,12 +475,12 @@ export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv
         h('span'), acts.map((a) => h('span', { class: 'sm-ct-h' }, h('i', { class: 'sm-dot', style: { background: a.color } }), a.short || a.label)),
         combos.map((x) => {
           const bestX = Math.max(...acts.map((a) => (x.strategy[a.index] > 0 ? x.actionEv[a.index] ?? -Infinity : -Infinity)));
-          return [h('span', { class: 'sm-ct-c', title: x.combo }, h('span', { class: 'sm-ct-cards' }, [x.combo.slice(0, 2), x.combo.slice(2, 4)].map((id) => { const t = cardText(id); return h('span', { style: { color: t.color } }, t.t); })), h('span', { class: 'sm-ct-ev' }, ev(x.ev))),
+          return [h('span', { class: 'sm-ct-c', title: x.combo }, h('span', { class: 'sm-ct-cards' }, [x.combo.slice(0, 2), x.combo.slice(2, 4)].map((id) => { const t = cardText(id); return h('span', { style: { color: t.color } }, t.t); })), h('span', { class: 'sm-ct-ev' }, ev2(x.ev))),
             acts.map((a) => {
               const f = x.strategy[a.index] || 0;
               const e = x.actionEv[a.index];
-              return h('span', { class: 'sm-ct-v', style: { background: f > 0 ? `${a.color}${Math.round(40 + 120 * f).toString(16).padStart(2, '0')}` : '#F6F6F6' }, title: `${x.combo} ${a.label}: at ${pct(f)} frequency${e == null ? '' : `, EV ${ev(e)}`}` },
-                h('span', null, pct(f, 0)), actionEv ? h('span', { class: f > 0 && e === bestX ? 'sm-best' : '' }, e == null ? '–' : (Math.round(e * 100) / 100).toFixed(2)) : null);
+              return h('span', { class: 'sm-ct-v', style: { background: f > 0 ? `${a.color}${Math.round(40 + 120 * f).toString(16).padStart(2, '0')}` : '#F6F6F6' }, title: `${x.combo} ${a.label}: at ${pct(f)} frequency, EV ${ev2(e)}` },
+                h('span', null, pct(f, 0)), h('span', { class: f > 0 && e === bestX ? 'sm-best' : '' }, e == null ? '–' : (Math.round(e * 100) / 100).toFixed(2)));
             })];
         }))) : null);
 }

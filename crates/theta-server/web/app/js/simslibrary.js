@@ -15,7 +15,7 @@
 //   srcBadge(entry), stateEl(entry), miniGrid(grid, size), lens(size)
 
 import { run, fs } from './api.js';
-import { h, clear, toast, store, dialog, kv as kvRow, problemEl } from './ui.js';
+import { h, clear, toast, store, dialog, kv as kvRow } from './ui.js';
 import { settings } from './settings.js';
 import * as desktop from './desktop.js';
 import { setCrumbs } from './main.js';
@@ -135,7 +135,7 @@ export async function resolveSpot(e) {
     const cfg = await run('hand_config', { path: e.path });
     store.set('library.resolve', { nash: cfg.nash, name: `${e.title} ${e.depth}bb`, entry: e, form: true });
     location.hash = '#/preflop';
-  } catch (err) { toast(err, 'error'); }
+  } catch (err) { toast(err.message, 'error'); }
 }
 
 async function toggleFavourite(e) {
@@ -156,7 +156,7 @@ export async function referenceFolders() {
   draw();
   const add = async () => {
     let p = null;
-    if (desktop.isDesktop()) p = await desktop.chooseReferenceFolder().catch((err) => { toast(err, 'error'); return null; });
+    if (desktop.isDesktop()) p = await desktop.chooseReferenceFolder().catch((err) => { toast(err.message || String(err), 'error'); return null; });
     else p = await askPath({ title: 'Reference folder', label: 'Folder', hint: 'Inside the theta folder (this server uses no other).' });
     if (p && !list.includes(p)) { list.push(p); draw(); }
   };
@@ -230,7 +230,7 @@ export function libraryPage() {
       if (!state.selected || !out.spots.some((s) => s.id === state.selected)) state.selected = out.spots[0]?.id || out.near?.[0]?.spots?.[0]?.id || null;
       draw();
       loadDetail();
-    } catch (e) { if (my === busy) toast(e, 'error'); }
+    } catch (e) { if (my === busy) toast(e.message, 'error'); }
   }
   async function loadDetail() {
     const id = state.selected;
@@ -240,7 +240,7 @@ export function libraryPage() {
       if (id !== state.selected) return;
       detail = out;
       drawDetail();
-    } catch (e) { detail = null; drawDetail(); toast(e, 'error'); }
+    } catch (e) { detail = null; drawDetail(); toast(e.message, 'error'); }
   }
 
   // ---------- the tree ----------
@@ -354,7 +354,7 @@ export function libraryPage() {
     if (!e) { clear(detailEl, h('p', { class: 'sh-empty' }, data?.total ? 'Pick a spot.' : '')); return; }
     const acts = chartActions(e.grid);
     const removeBtn = e.state === 'downloaded' ? h('button', { type: 'button', class: 'lb-btn ghost', title: 'Remove the download (it stays listed)', onclick: async () => {
-      try { await run('library_mark', { library: folders.library, id: e.id, remove: true }); load(); } catch (err) { toast(err, 'error'); }
+      try { await run('library_mark', { library: folders.library, id: e.id, remove: true }); load(); } catch (err) { toast(err.message, 'error'); }
     } }, 'Remove') : null;
     clear(detailEl,
       h('div', { class: 'la-dh' },
@@ -422,14 +422,14 @@ export function libraryPage() {
     clear(spotHost, h('p', { class: 'sh-empty' }, 'Loading…'));
     folders ??= await libraryFolders();
     let out;
-    try { out = await run('library_spot', { ...spotsArgs({}, folders), id }); } catch (e) { clear(spotHost, problemEl(e, { small: true })); return; }
+    try { out = await run('library_spot', { ...spotsArgs({}, folders), id }); } catch (e) { clear(spotHost, h('p', { class: 'sh-empty' }, e.message)); return; }
     const e = out.spot;
     spotScreen?.dispose();
     spotScreen = referenceScreen(e, folders);
     spotScreen.below = () => settingsStrip(e, { resolve: () => resolveSpot(e), onFavourite: async (x) => { await toggleFavourite(x); spotScreen.refresh(); } });
     clear(spotHost, spotScreen.el);
     setCrumbs(['Library', '#/library'], [`${e.title} ${e.depth}bb`]);
-    await spotScreen.open(e.line).catch((err) => toast(err, 'error'));
+    await spotScreen.open(e.line).catch((err) => toast(err.message, 'error'));
   }
   function showBrowser() {
     spotScreen?.dispose();

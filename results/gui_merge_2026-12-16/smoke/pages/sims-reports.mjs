@@ -21,7 +21,7 @@ export default async function (t) {
   const server = (process.env.SMOKE_SERVER || 'http://127.0.0.1:8799/').replace(/\/?$/, '/');
 
   // ---------- a small solve: the reports from the strip ----------
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c', pot: 6, stack: 20, preset: null, bets: { flop: ['50', ''], turn: ['75', ''], river: ['75', ''] }, cap: 1, oop: 'AA,KK,77,22,AKs,KQs,QJs,JTs,T9s,98s', ip: 'AA,QQ,TT,AK,KQs,JTs,76s', maxIterations: 40, threads: 2, accuracy: 3, oopPos: 'BB', ipPos: 'BTN' }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c', pot: 6, stack: 20, preset: null, bets: { flop: ['50', ''], turn: ['75', ''], river: ['75', ''] }, cap: 1, oop: 'AA,KK,77,22,AKs,KQs,QJs,JTs,T9s,98s', ip: 'AA,QQ,TT,AK,KQs,JTs,76s', maxIterations: 40, threads: 2, accuracy: 3, oopPos: 'BB', ipPos: 'BTN' }));
   localStorage.setItem('theta.postflop.handle', 'null');
   await go('#/postflop');
   await sleep(1500);
@@ -43,7 +43,7 @@ export default async function (t) {
   check('TURN card with Report', await until(() => /^Report$/.test(text(streetTool('TURN'))), 10000), text('.sm-strip').slice(-120));
   press(streetTool('TURN'));
   check('TURN Report: every turn card', await until(() => rows().length >= 40 && /Turn report/.test(text('.sr-title h2')), 60000), text('.sr-page').slice(0, 160));
-  check('turn: the flop step from the line', /Flop/.test(text('.sr-step')) && /BB Check, BTN Check/.test(text('.sr-step')), text('.sr-step'));
+  check('turn: the flop step from the line', /Flop/.test(text('.sr-step')) && /BB Check · BTN Check/.test(text('.sr-step')), text('.sr-step'));
   check('turn: the solve\'s verdict', /Not checked|Unsettled/.test(text('.sr-title')) || !$('.sr-title .pill'), text('.sr-title'));
   press(rows().find((r) => /^A♠/.test(text(r))));
   check('a row: that turn card on the Sims screen', await until(() => !$('.sm-page .sr-page') && /A♠/.test(text('.sm-strip')) && $$('.sm-cell').length === 169, 10000), text('.sm-strip').slice(-80));

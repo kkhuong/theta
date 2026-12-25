@@ -52,7 +52,6 @@ eq('flop doc: six rows', fd.rows.map((x) => x.id), ['Ks7d2c', 'Ah9d4c', 'Qs8s3s'
 const k72 = fd.rows[0];
 const chk = fd.first.acts.find((a) => a.key === 'check');
 eq('flop doc: Ks7d2c BB checks at 86.7% frequency', r1(k72.first[chk.index] * 100), 86.7);
-eq('flop doc: flops with unsure bunching', M.fromFlopReport({ flops: [{ flop: 'Kh7d2c' }, { flop: 'AsAd5c', bunching_warning: 'unsure' }] }).unsure, ['AsAd5c']);
 eq('flop doc: unsettled flops flagged', fd.unsettled, ['Th9h6c']);
 eq('flop doc: settled rows', fd.rows.map((x) => x.settled), [true, true, true, true, false, true]);
 eq('flop doc: textures', fd.rows.map((x) => [x.tex.suits, x.tex.pair, x.tex.conn]), [['rainbow', 'unpaired', 'disconnected'], ['rainbow', 'unpaired', 'disconnected'], ['mono', 'unpaired', 'disconnected'], ['rainbow', 'paired', 'disconnected'], ['twotone', 'unpaired', 'connected'], ['rainbow', 'unpaired', 'connected']]);

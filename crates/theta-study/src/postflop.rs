@@ -40,13 +40,13 @@ pub fn card_index(r: char, s: char) -> Option<u8> {
 pub fn board_arg(text: &str) -> Result<Vec<u8>, String> {
     let c: Vec<char> = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
     if c.len() % 2 != 0 || !(6..=10).contains(&c.len()) {
-        return Err(theta_runtime::fault::said::board(&format!("\"{}\" is not a board of 3 to 5 cards.", text.trim())).text(format!("a board has 3 to 5 cards: \"{text}\"")));
+        return Err(format!("a board has 3 to 5 cards: \"{text}\""));
     }
     let mut out = Vec::new();
     for p in c.chunks(2) {
-        let card = card_index(p[0], p[1]).ok_or_else(|| theta_runtime::fault::said::board(&format!("\"{}{}\" is not a card.", p[0], p[1])).text(format!("not a card: \"{}{}\"", p[0], p[1])))?;
+        let card = card_index(p[0], p[1]).ok_or_else(|| format!("not a card: \"{}{}\"", p[0], p[1]))?;
         if out.contains(&card) {
-            return Err(theta_runtime::fault::said::board("A card is on the board twice.").text(format!("{}{} twice on the board", p[0], p[1])));
+            return Err(format!("{}{} twice on the board", p[0], p[1]));
         }
         out.push(card);
     }
@@ -883,7 +883,7 @@ pub fn report_schema() -> Value {
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "both"], "default": "auto",
                        "description": "Where the flops are solved. cpu: every flop on the CPU. gpu: every flop on the GPU (postflop_solve's device gpu, one at a time). both: a GPU worker takes whole flops beside the CPU worker (the CPU worker gets the other cores; each worker's memory limit leaves room for the other's tree); where it cannot run (no GPU, a villain_model trusted below 1, one flop, trees that do not fit twice, storage other than f32), the CPU worker alone, with the reason. auto (or THETA_BATCH_DEVICE): both where theta tune measured it faster for flop reports (not with a villain_model: not measured), else the CPU worker alone (each flop's own device auto as postflop_solve's). run_device says what ran and why; each row's device which device solved that flop."},
             "villain_model": {"type": "object", "additionalProperties": false, "required": ["model"],
-                              "description": "Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout, and solved_again where that second solve ran (device, iterations, exploitability_pct; exact_best_response: the model fixes every decision, so the answer is one CPU walk). Flops that do not fit in f32 are solved in compact_avg (CPU only), else compact (storage_note: fitted to the last strategy); the memory counts the model's nodelocks. size_warning (in the report and in the row): the player almost never bets there in the solve and the model has no bet_size_pct, so its sizes come from solver noise: give it one.",
+                              "description": "Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout, and solved_again where that second solve ran (device, iterations, exploitability_pct; exact_best_response: the model fixes every decision, so the answer is one CPU walk).",
                               "properties": {"model": {"type": ["string", "object"], "description": "A model name or profile."},
                                              "player": {"type": "string", "enum": ["oop", "ip"], "default": "ip", "description": "Who plays as the model."},
                                              "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
@@ -939,7 +939,7 @@ fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
         list.truncate(n.max(1));
     }
     if list.is_empty() {
-        return Err(theta_runtime::fault::said::no_flops().text("no flops"));
+        return Err("no flops".into());
     }
     Ok(list)
 }
@@ -1101,13 +1101,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
     // The files the spot names are read once, for every flop and for the key below.
     let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
     let spot = report_spot(&a)?;
-    let asked = flop_list(&a)?;
-    let n_asked = asked.len();
+    let flops = flop_list(&a)?;
     // The device asked for too: the report says where its flops were solved.
     let device = a.device.as_deref().filter(|d| *d != "auto");
-    let key = serde_json::to_string(&json!({"spot": spot, "flops": asked, "why": a.why, "villain_model": a.villain_model, "device": device})).unwrap_or_default();
-    // Before anything is solved: the flops no hands can be dealt on are left out, and listed.
-    let crate::spots::faults::Dealable { flops, skipped } = crate::spots::faults::dealable(&spot, asked)?;
+    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why, "villain_model": a.villain_model, "device": device})).unwrap_or_default();
     let threads = a.threads.unwrap_or(0);
     let solve_args = |flop: &str, handle: &str| -> Value {
         let mut s = spot.clone();
@@ -1133,14 +1130,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let per = est["est_seconds"].as_f64().unwrap_or(f64::NAN);
         // Monotone and paired flops differ; flops44 is mostly two-tone and rainbow: the first flop stands for all.
         let total = per * flops.len() as f64;
-        let mut out = json!({"estimate_only": true, "flops": flops.len(), "per_flop_seconds": round(per, 1),
+        let out = json!({"estimate_only": true, "flops": flops.len(), "per_flop_seconds": round(per, 1),
             "total_seconds": round(total, 0), "memory_bytes": est["memory_bytes"], "fits_in_memory": est["fits_in_memory"],
             "threads": est["threads"], "cached": cache().contains(key.as_str()), "estimate": est});
-        let mut text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6);
-        if !skipped.is_empty() {
-            out["skipped_flops"] = json!(skipped);
-            text.push_str(&crate::spots::faults::skipped_text(&out).map_or(String::new(), |t| format!("\n{t}")));
-        }
+        let text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6);
         return Ok(Output { json: out, text });
     }
     if !a.refresh {
@@ -1173,7 +1166,6 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let progress = outer.as_ref().and_then(|c| c.progress.clone());
         let flop_s = flop.clone();
         let rows_p = rows.clone();
-        let skipped_p = skipped.clone();
         let done_p = done.clone();
         let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
         let acc = spot["accuracy"].as_f64().unwrap_or(1.5);
@@ -1184,7 +1176,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let inner = |again: bool| Control {
             cancel: cancel.clone(),
             progress: progress.clone().map(|p| {
-                let (flop_s, rows_p, done_p, skipped_p) = (flop_s.clone(), rows_p.clone(), done_p.clone(), skipped_p.clone());
+                let (flop_s, rows_p, done_p) = (flop_s.clone(), rows_p.clone(), done_p.clone());
                 let f: control::ProgressFn = Arc::new(move |v: &Value| {
                     let it = v["iterations"].as_f64().unwrap_or(0.0);
                     let ex = v["exploitability_pct"].as_f64().unwrap_or(f64::NAN);
@@ -1198,9 +1190,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     let done = done_p.load(Ordering::Relaxed) as f64 + frac;
                     let el = elapsed0.max(started.elapsed().as_secs_f64());
                     let left = if done > 0.05 { el / done * (n as f64 - done) } else { f64::NAN };
-                    p(&with_skipped(json!({"status": format!("flop {}/{} {}{}{}", k + 1, n, flop_s, if again { " vs the model" } else { "" }, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
+                    p(&json!({"status": format!("flop {}/{} {}{}{}", k + 1, n, flop_s, if again { " vs the model" } else { "" }, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
                               "done_flops": done_p.load(Ordering::Relaxed), "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
-                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
+                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}));
                 });
                 f
             }),
@@ -1217,7 +1209,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
             Ok(o) => o.json,
             Err(e) => {
                 let _ = crate::spots::close(&json!({"handle": handle}));
-                return Err(theta_runtime::fault::within(flop, &e));
+                return Err(format!("{flop}: {e}"));
             }
         };
         if r["run"]["cancelled"] == true || cancel.load(Ordering::Relaxed) {
@@ -1244,7 +1236,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     }
                     Err(e) => {
                         let _ = crate::spots::close(&json!({"handle": handle}));
-                        return Err(theta_runtime::fault::within(flop, &format!("villain_model: {e}")));
+                        return Err(format!("{flop}: villain_model: {e}"));
                     }
                 }
             }
@@ -1323,19 +1315,8 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "device": r["run"]["device"], "storage": r["run"]["estimate"]["storage"],
         });
         let mut row = row;
-        if let Some(w) = r["run"]["bunching"].get("warning") {
-            row["bunching_warning"] = w.clone();
-        }
-        // The averaging weight (cfr_variant) the flop ran: the storages without averages name none.
-        if let Some(v) = r["run"].get("cfr_variant") {
-            row["cfr_variant"] = v.clone();
-        }
         if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
             row["villain_model"]["fitted_to"] = json!("last strategy");
-        }
-        // Solved on the CPU though a GPU was asked for (compact_avg, no room for the nodelocks): why.
-        if with_model && r["run"]["device_note"].is_string() {
-            row["device_note"] = r["run"]["device_note"].clone();
         }
         // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
         // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
@@ -1365,9 +1346,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
                 done.store(finished, Ordering::Relaxed);
                 if let Some(pr) = outer.as_ref().and_then(|c| c.progress.clone()) {
                     let el = started.elapsed().as_secs_f64();
-                    pr(&with_skipped(json!({"status": format!("{finished}/{n} flops"), "fraction": finished as f64 / n as f64, "done_flops": finished, "flops": n,
+                    pr(&json!({"status": format!("{finished}/{n} flops"), "fraction": finished as f64 / n as f64, "done_flops": finished, "flops": n,
                                "elapsed_s": round(el, 1), "remaining_s": round(el / finished as f64 * (n - finished) as f64, 0),
-                               "partial": in_order(&rs)}), &skipped));
+                               "partial": in_order(&rs)}));
                 }
                 Job::Done(())
             }
@@ -1406,27 +1387,13 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if rows.iter().any(|r| r.get("settled").is_some()) {
         out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
-    out["bunching"] = crate::spots::bunching::used_by(&a.spot);
-    // Flops on which the folds are too narrow for the cheap bunching method (spots::bunching::narrow).
-    let narrow: Vec<&Value> = rows.iter().filter(|r| r.get("bunching_warning").is_some()).map(|r| &r["flop"]).collect();
-    if !narrow.is_empty() {
-        out["narrow_fold_flops"] = json!(narrow);
-    }
-    out["flops_asked"] = json!(n_asked);
-    if !skipped.is_empty() {
-        out["skipped_flops"] = json!(skipped);
-    }
+    out["flops_asked"] = json!(n);
     let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
     rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
     out["flops_by_storage"] = json!(by_storage);
     let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
     if last > 0 {
         out["storage_note"] = json!(format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len()));
-    }
-    let guessed: Vec<&Value> = rows.iter().filter(|r| r["villain_model"]["size_warning"].is_string()).collect();
-    if let Some(first) = guessed.first() {
-        out["size_warning"] = json!(format!("the model's bet sizes come from solver noise on {} of {} flops ({}). {}: {}", guessed.len(), rows.len(),
-            guessed.iter().filter_map(|r| r["flop"].as_str()).collect::<Vec<_>>().join(", "), first["flop"].as_str().unwrap_or(""), first["villain_model"]["size_warning"].as_str().unwrap_or("")));
     }
     out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
@@ -1440,14 +1407,6 @@ pub fn report(args: &Value) -> Result<Output, String> {
     Ok(Output { json: out, text })
 }
 
-/// A running report's progress with the flops it left out, if any: they are known before the first is solved.
-fn with_skipped(mut progress: Value, skipped: &[Value]) -> Value {
-    if !skipped.is_empty() {
-        progress["skipped_flops"] = json!(skipped);
-    }
-    progress
-}
-
 /// The rows of the flops solved so far, in flop order (workers finish out of order).
 fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
     let mut v: Vec<&(usize, Value)> = rows.iter().collect();
@@ -1459,7 +1418,7 @@ fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
 /// its spare capacity (it grows by doubling), and its buffer (Metal); with CubeCL the kernel's table, its spare capacity
 /// and the table as bytes too. Measured on lavapipe: a model adds 764 MB where this counts 778
 /// (results/report_locked_gpu_2026-12-24).
-pub(crate) const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 3 } else { 6 };
+const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 3 } else { 6 };
 
 /// The GPU worker's memory beyond the model's locks, bytes, for a full tree of `full` bytes. Metal shares the game's rows:
 /// 1.5x the tree. CubeCL copies them; where the copies take the host's memory (`copied`: a software or an integrated
@@ -1505,7 +1464,7 @@ fn keeps_last_strategy(estimate: &Value) -> bool {
 fn after_solve(model: Option<&Value>) -> crate::spots::After {
     match model {
         None => crate::spots::After::Any,
-        Some(vm) if partly_trusted(vm) => crate::spots::After::TrustedRead(model_player(vm).unwrap_or(1)),
+        Some(vm) if partly_trusted(vm) => crate::spots::After::TrustedRead,
         Some(vm) => crate::spots::After::Nodelocks(model_player(vm).unwrap_or(1)),
     }
 }
@@ -1533,7 +1492,7 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
 fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
     let storage = spot["storage"].as_str().unwrap_or("auto");
     if storage == "16bit" {
-        return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, else compact_avg, else compact, whichever fits) or raise memory_mb".into());
+        return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, or compact where that does not fit) or raise memory_mb".into());
     }
     let sums = !(storage.starts_with("compact") || spot["low_memory"] == true);
     (partly_trusted(vm) && !sums).then(|| "villain_model: trust below 1 needs the average strategies: storage f32 without low_memory".into())
@@ -1585,7 +1544,13 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     };
     match requested.as_str() {
         "cpu" => return Ok(cpu_only(Some("cpu"), None)),
-        "gpu" => return Ok(cpu_only(Some("gpu"), None)),
+        "gpu" => {
+            // Without a GPU every flop would fall back on its own, and the report would still say "gpu".
+            return Ok(match crate::spots::gpu_unready_reason() {
+                Some(why) => cpu_only(Some("cpu"), Some(format!("gpu refused: {why}"))),
+                None => cpu_only(Some("gpu"), None),
+            });
+        }
         "auto" => return Ok(cpu_only(None, (source == "default").then(|| "a GPU worker only where theta tune measured it faster (batch.device)".into()))),
         _ => {}
     }
@@ -1811,12 +1776,6 @@ fn report_text(v: &Value) -> String {
     let labels = |k: &str| -> Vec<String> { v[k].as_array().into_iter().flatten().map(|a| a["label"].as_str().unwrap_or("").to_string()).collect() };
     let (lo, li) = (labels("oop_actions"), labels("ip_actions"));
     s.push_str(&format!("{} flops{}{}\n", v["flops"].as_array().map_or(0, |f| f.len()), if v["cached"] == true { " (cached)" } else { "" }, if v["cancelled"] == true { " (stopped)" } else { "" }));
-    if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
-        s.push_str(&format!("  {b}\n"));
-    }
-    if let Some(t) = crate::spots::bunching::narrow_flops_text(&v["narrow_fold_flops"]) {
-        s.push_str(&format!("  {t}\n"));
-    }
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
@@ -1827,12 +1786,6 @@ fn report_text(v: &Value) -> String {
     }
     if let Some(note) = v["storage_note"].as_str() {
         s.push_str(&format!("  note: {note}\n"));
-    }
-    if let Some(w) = v["size_warning"].as_str() {
-        s.push_str(&format!("  warning: {w}\n"));
-    }
-    if let Some(t) = crate::spots::faults::skipped_text(v) {
-        s.push_str(&format!("  {t}\n"));
     }
     let line = |name: &str, x: &Value| -> String {
         let f = |k: &str, l: &[String]| -> String {

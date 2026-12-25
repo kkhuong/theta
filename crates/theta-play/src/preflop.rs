@@ -153,7 +153,10 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
             if let Some(d) = f.parent() {
                 let _ = std::fs::create_dir_all(d);
             }
-            let _ = theta_runtime::files::write_whole(f, serde_json::to_vec(&st).unwrap());
+            let tmp = f.with_extension("tmp");
+            if std::fs::write(&tmp, serde_json::to_vec(&st).unwrap()).is_ok() {
+                let _ = std::fs::rename(&tmp, f);
+            }
         }
         (game.iteration, ex)
     };

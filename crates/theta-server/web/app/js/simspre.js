@@ -13,17 +13,14 @@ import { handTree, joinPath, describeEntry, postflopPlace } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
-import { flopSpotFields, lineFolds } from './postflopform.js';
-import { flopSpot, livePlayers } from './multiwaymodel.js';
-import { h, clear, toast, store, kv, problemEl } from './ui.js';
+import { flopSpotFields } from './postflopform.js';
+import { h, clear, toast, store, kv } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
 import { bb, pct } from './simsmodel.js';
-import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor, lastEdge } from './simspremodel.js';
+import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor } from './simspremodel.js';
 import { blindsText } from './tourney.js';
 import { compute as bubbleData } from './bubble.js';
-import { usedPreflop } from './usedmodel.js';
-import { showUsedRows } from './usedsettings.js';
 
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
 const lastStep = (path) => { const t = path.slice(1, -1).split(/,\s*(?![^[]*\])/); return t[t.length - 1] || null; };
@@ -83,10 +80,11 @@ export function preflopSims({ edit, classic, flop }) {
     if (got.node && !alone && !((got.node.street ?? 0) > 0)) return decision(got, path);
     // The hand ends here, or a flop follows: the table after the action.
     if (got.node) return preflopEnd({ path, seats: got.seats, bb: chip, state: got.tree.stateOf(path) });
-    const edge = lastEdge(got.view.nodes, solver.prefixes(path), path);
-    const up = edge ? await at(edge.parent, w) : {};
-    const i = up.node ? up.node.actions.findIndex((a) => a.action === edge.action) : -1;
-    const e = i >= 0 ? up.tree.entryOf(edge.parent, i) : null;
+    const ps = solver.prefixes(path);
+    const parent = ps[ps.length - 2];
+    const up = await at(parent, w);
+    const i = up.node ? up.node.actions.findIndex((a) => a.action === lastStep(path)) : -1;
+    const e = i >= 0 ? up.tree.entryOf(parent, i) : null;
     if (!e) throw new Error('This line is not in the solve.');
     return preflopEnd({ path, seats: up.seats, bb: chip, state: e.state });
   }
@@ -109,38 +107,29 @@ export function preflopSims({ edit, classic, flop }) {
   function reopen() {
     screen.clearCache();
     const p = screen.node?.path || '[]';
-    screen.open(p).catch((e) => toast(e, 'error'));
+    screen.open(p).catch((e) => toast(e.message, 'error'));
   }
 
   // ---------- the flop after a call: Postflop with the ranges of this line ----------
   async function studyFlop(card) {
     const end = card && screen.line[card.index]?.node;
-    if (!end || end.end !== 'flop' || !(end.live.length >= 2 && end.live.length <= 4)) { toast('A flop study needs two to four players with chips behind.'); return; }
-    const edge = lastEdge((await at(end.path, 'main')).view.nodes, solver.prefixes(end.path), end.path);
-    const up = edge ? await at(edge.parent, 'main') : {};
-    const i = up.node ? up.node.actions.findIndex((a) => a.action === edge.action) : -1;
-    if (i < 0) { toast('This line is not in the solve.'); return; }
-    const { parent } = edge;
+    if (!end || end.end !== 'flop' || end.live.length !== 2) { toast('A flop study needs two players with chips behind.'); return; }
+    const ps = solver.prefixes(end.path);
+    const parent = ps[ps.length - 2];
+    const up = await at(parent, 'main');
     const view = up.view;
+    const i = up.node.actions.findIndex((a) => a.action === lastStep(end.path));
     const steps = [...lineOf(view.nodes, view.root, parent).slice(0, -1), { node: up.node, taken: i }];
-    const { weights, folded } = rangesAlong(steps, up.tree, spot, n);
-    const where = `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`;
+    const { weights } = rangesAlong(steps, up.tree, spot, n);
     const st = end.state;
     const live = up.seats.map((p, k) => k).filter((k) => !st.folded[k]);
     const [oop, ip] = live.sort((x, y) => postflopPlace(n, args.skip_sb, x) - postflopPlace(n, args.skip_sb, y));
-    const lineFolded = lineFolds(up.seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where);
-    if (live.length > 2 && live.some((i) => !(st.stacks[i] > 0))) { toast('A player is all-in: a 3-way flop study needs chips behind every one.'); return; }
-    if (live.length > 2) {
-      flop({ multiway: true, ...flopSpot({ args, pot: st.pot, table: st.stacks, folded: lineFolded, players: livePlayers({ args, st, live, seats: up.seats, range: (i) => rangeText(weights[i], 'pio') }) }), where });
-      return;
-    }
     flop({
       ...flopSpotFields({
         args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip), table: st.stacks, seats: [oop, ip],
         oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: up.seats[oop], ipSeat: up.seats[ip],
-        folded: lineFolded,
       }),
-      oopSeat: up.seats[oop], ipSeat: up.seats[ip], where,
+      oopSeat: up.seats[oop], ipSeat: up.seats[ip], where: `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`,
     });
   }
 
@@ -151,7 +140,7 @@ export function preflopSims({ edit, classic, flop }) {
     stepOf: (path) => lastStep(path),
     node: (path) => nodeAt(path),
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
-    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
+    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg }),
     edit,
     onNode: (nd) => store.set('preflop.simPath', nd.path),
     cardTools: (nd) => (nd?.type === 'decision' ? [
@@ -159,7 +148,7 @@ export function preflopSims({ edit, classic, flop }) {
       { label: 'Tree', title: 'The whole decision tree', run: () => classic(nd.path, 'tree') },
       { label: 'Edit', title: 'Change the spot and solve again', run: () => edit() },
     ] : []),
-    streetTools: (c) => (c.street === 'FLOP' && c.live?.length >= 2 && c.live.length <= 4 ? [{ label: 'Study the flop', title: c.live.length === 2 ? 'Postflop with these two ranges, the pot and the stacks' : `${c.live.length}-way with these ranges, the pot and the stacks`, run: () => studyFlop(c) }] : []),
+    streetTools: (c) => (c.street === 'FLOP' && c.live?.length === 2 ? [{ label: 'Study the flop', title: 'Postflop with these two ranges, the pot and the stacks', run: () => studyFlop(c) }] : []),
     panels: [
       { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { evLabel: evLabel() }) },
       { id: 'table', title: 'Table', column: 'mid', draw: (c) => tablePanel(c) },
@@ -212,7 +201,7 @@ export function preflopSims({ edit, classic, flop }) {
         h('tbody', null, rows.map((r) => h('tr', { class: r.actor ? 'sp-actor' : '' },
           h('th', null, h('b', null, r.pos), h('span', null, bb(r.stack))),
           r.cells.map((x) => (x ? h('td', { title: x.tip, style: { background: pressureColor(x.heat) } }, h('b', null, x.text), h('span', null, x.sub)) : h('td', { class: 'sp-self' })))))))));
-    }).catch((e) => clear(body, problemEl(e, { small: true })));
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
     return h('div', null, head, body);
   }
 
@@ -250,7 +239,7 @@ export function preflopSims({ edit, classic, flop }) {
             return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label),
               h('td', null, cellA ? pct(cellA.strategy[a.index] || 0) : '–'), h('td', null, cellB && b ? pct(cellB.strategy[b.index] || 0) : '–'));
           }))) : null);
-    }).catch((e) => clear(body, problemEl(e, { small: true })));
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
     return h('div', null, head, body);
   }
 

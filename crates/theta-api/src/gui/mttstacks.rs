@@ -108,7 +108,7 @@ impl Gaussian {
 
 pub fn run(a: MttStacksArgs) -> Result<Output, String> {
     if a.stacks.len() < 2 {
-        return Err(theta_runtime::fault::said::players().text("Enter two or more stacks"));
+        return Err("Enter two or more stacks".into());
     }
     let all = a.stacks.iter().chain(a.other_stacks.iter().flatten()).chain(a.bounties.iter().flatten());
     if all.clone().any(|x| !x.is_finite() || *x <= 0.0) {

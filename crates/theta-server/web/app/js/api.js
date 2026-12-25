@@ -1,12 +1,12 @@
 // The HTTP API of theta-website. Every calculation in the GUI goes through call()
 // or, for the ones that take long, through jobs; files through fs.
 
-import { OFFLINE, Problem, problemOf } from './problem.js';
-
-/** A refused call: a Problem (what is wrong, what to do, the field, the technical text) with the HTTP status. */
-export class ApiError extends Problem {}
-const offline = () => new ApiError(OFFLINE.plain, { fix: OFFLINE.fix, code: 'offline', status: 0 });
-const refused = (body, status) => { const p = problemOf(body, { status }); return new ApiError(p.plain, p); };
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
 
 // The server's root, from where this module is served (/js/api.js): the same for a page at /
 // (the classic interface) and one at /studio/ (Studio), which share this module.
@@ -18,15 +18,15 @@ async function request(path, init) {
     response = await fetch(ROOT + path, init);
   } catch (e) {
     if (e.name === 'AbortError') throw e;
-    throw offline();
+    throw new ApiError('Cannot reach the server. Is theta-website still running?', 0);
   }
   let body;
   try {
     body = await response.json();
   } catch {
-    throw refused(null, response.status);
+    throw new ApiError(`The server answered ${response.status} without JSON.`, response.status);
   }
-  if (!response.ok) throw refused(body, response.status);
+  if (!response.ok) throw Object.assign(new ApiError(body.error || `The server answered ${response.status}.`, response.status), { body });
   return body;
 }
 
@@ -43,7 +43,7 @@ export function getOperations() {
 /** The input schema of one operation. */
 export async function schemaOf(name) {
   const op = (await getOperations()).find((o) => o.name === name);
-  if (!op) throw new ApiError('This page needs a newer Theta than the one running.', { fix: 'Restart Theta, then reload the page.', status: 404, details: `no operation "${name}"` });
+  if (!op) throw new ApiError(`This server has no "${name}" operation.`, 404);
   return op.input_schema;
 }
 
@@ -118,11 +118,11 @@ export const fs = {
     try {
       response = await fetch(fs.downloadUrl(path));
     } catch {
-      throw offline();
+      throw new ApiError('Cannot reach the server. Is theta-website still running?', 0);
     }
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw refused(body, response.status);
+      throw new ApiError(body.error || `The server answered ${response.status}.`, response.status);
     }
     return response.text();
   },

@@ -1,3 +1,0 @@
-Model name:                              AMD EPYC 9575F 64-Core Processor
-L3 cache:                                256 MiB (8 instances)
-PRETTY_NAME="Ubuntu 24.04.5 LTS"

@@ -28,14 +28,6 @@ eq('classes: AKs', M.SERVER_CLASSES[13 * 12 + 11], 'AKs');
 eq('classes: AKo', M.SERVER_CLASSES[13 * 11 + 12], 'AKo');
 eq('classes: 169 distinct', new Set(M.SERVER_CLASSES).size, 169);
 
-// The action that ends a line: a label with a comma (the call that ends the street) is one edge.
-const nodes = new Map([['[]', 0], ['[F]', 0], ['[F, R220]', 0], ['[F, R220, F]', 0]]);
-const pre = (p) => { const t = p.slice(1, -1).split(', '); return ['[]', ...t.map((_, i) => `[${t.slice(0, i + 1).join(', ')}]`)]; };
-const edge = (p) => M.lastEdge(nodes, pre(p), p);
-eq('last edge: the closing call', edge('[F, R220, F, C120, X]'), { parent: '[F, R220, F]', action: 'C120, X' });
-eq('last edge: a plain action', edge('[F, R220, F, R770]'), { parent: '[F, R220, F]', action: 'R770' });
-eq('last edge: from the root', edge('[R220]'), { parent: '[]', action: 'R220' });
-
 // Units: chip EV in bb stays; an ICM solve in $ becomes CSTE (equity scaled to the table's chips).
 near('scale: chip EV', M.evScale([20, 30, 50], [20, 30, 50]), 1);
 near('scale: % of the table', M.evScale([20, 30, 50], [25, 30, 45]), 1);

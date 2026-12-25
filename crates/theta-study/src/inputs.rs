@@ -35,23 +35,8 @@ pub fn resolve(name: &str, args: &Value) -> Result<Value, String> {
     Ok(a)
 }
 
-/// [`resolve`] of a spot's own arguments. A spot without `bunching` whose ranges name the preflop line gets the line's
-/// folded players ([`bunching::from_ranges`]), one whose `seats` say where the players sat the charts' ([`bunching::from_seats`]).
+/// [`resolve`] of a spot's own arguments.
 pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
-    // Nothing said of the folded players (at most a method): the ranges' line may name them.
-    if spot.get("bunching").is_none_or(|b| b.is_null() || bunching::names_nobody(b)) {
-        let seats = bunching::from_seats(spot)?;
-        if let Some(mut b) = bunching::from_ranges(spot).or(seats) {
-            if let Some(b) = b.as_object_mut() {
-                b.extend(spot["bunching"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
-                // The folds are Theta's reading of the seats; a method the caller names is the caller's (`bunching::narrow`).
-                if spot["bunching"]["method"].is_string() && spot["bunching"]["by_default"] != true {
-                    b.shift_remove("by_default");
-                }
-            }
-            spot["bunching"] = b;
-        }
-    }
     if spot["runout_bets"].get("file").is_some() {
         spot["runout_bets"] = Value::Array(runout::rules_json(&spot["runout_bets"])?);
     }
@@ -60,12 +45,7 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
             resolve_range(&mut spot[who]).map_err(|e| format!("{who}: {e}"))?;
         }
     }
-    for (i, p) in spot.get_mut("players").and_then(Value::as_array_mut).into_iter().flatten().enumerate() {
-        if p.get("range").is_some() {
-            resolve_range(&mut p["range"]).map_err(|e| format!("players[{i}].range: {e}"))?;
-        }
-    }
-    if let Some(b) = spot.get_mut("bunching").filter(|b| !b.is_null()) {
+    if let Some(b) = spot.get_mut("bunching").filter(|b| b.is_object()) {
         bunching::resolve(b)?;
     }
     Ok(())

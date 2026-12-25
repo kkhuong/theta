@@ -238,7 +238,10 @@ pub(super) fn nash_schema() -> Value {
                                 monte_carlo engine (class preflop.mc): the sampled deals' walks run on the GPU (Metal, build feature gpu, \
                                 or CubeCL, feature gpu-cubecl) and the CPU applies their regret updates; auto follows the tuning file's \
                                 measured pick per class and is the CPU without one; HRC's mode, node locks, postflop trees, equity \
-                                realization, rng_state and the deals of solve_branch stay on the CPU (an explicit gpu says why; gpu_only is an error)."
+                                realization, rng_state and the deals of solve_branch stay on the CPU (an explicit gpu says why; gpu_only is an error). \
+                                Equity model fgs, both engines (class preflop.fgs): the simulated hands of each depth are solved on the GPU \
+                                in batches (CUDA, Vulkan, DX12: feature gpu-cubecl; Metal: gpu), the CPU's answers; it pays from depth 2 \
+                                or 3 on; auto follows the tuning file and is the CPU without one; the answer's run.fgs says where they ran."
             },
             "max_active": {
                 "type": "integer", "minimum": 2,
@@ -395,7 +398,6 @@ pub(super) fn saved_schema() -> Value {
             "iterations": {"type": "integer", "default": 0, "description": "Deals to sample on top of what the file has."},
             "threads": {"type": "integer", "default": 0, "description": "1 gives a repeatable run, 0 uses every core."},
             "sampling": {"enum": ["plain", "explore", "pruned"], "default": "pruned"},
-            "runouts": {"type": "integer", "minimum": 1, "description": "As for nash: boards each showdown is valued over. The file does not keep it, so a hand solved with another number is sampled on with the default 8 unless it is given again."},
             "rng_state": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
             "seed": {"type": "integer", "default": 1},
             "full": {"type": "boolean", "default": false, "description": "As for nash."},

@@ -42,30 +42,8 @@ fn rivers(n: &Node) -> (usize, usize) {
     }
 }
 
-/// The folded hands tell dead cards apart (results/reference_fuzz_2026-12-23, seed 31074): with the Ks on the board they
-/// may hold Kc3c and not Ks3s, so with bunching the 3c and the 3s are different rivers. The merged tree gave both the 3c's.
-fn bunching_builds_every_dead_river() {
-    use theta_postflop::bunching::{Bunching, BunchingMethod};
-    let folded = [Range::parse("K3s,76s,42s").unwrap()];
-    for method in [BunchingMethod::Marginal, BunchingMethod::Separable, BunchingMethod::Exact] {
-        let evs = [false, true].map(|on| {
-            let mut g = build(on);
-            let b = Bunching::new(&folded, &g.cfg.board, method).unwrap();
-            g.set_bunching(&b).unwrap();
-            for _ in 0..5 {
-                g.iterate();
-            }
-            g.ev_fast()
-        });
-        for p in 0..2 {
-            assert!((evs[0][p] - evs[1][p]).abs() < 1e-5 * 4400.0, "{method:?}: EV of player {p}: {} full, {} merged", evs[0][p], evs[1][p]);
-        }
-    }
-}
-
 #[test]
 fn dead_rivers_are_lossless() {
-    bunching_builds_every_dead_river();
     let mut off = build(false);
     let mut on = build(true);
     let (b_off, m_off) = rivers(&off.root);

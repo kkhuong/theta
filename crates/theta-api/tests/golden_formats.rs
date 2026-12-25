@@ -176,11 +176,7 @@ fn file_formats() {
     let cfr = t("river.cfr");
     call("postflop_save", json!({"handle": "fmt-river", "save": cfr}));
     p.pin("cfr.write.bytes", sha(&std::fs::read(&cfr).unwrap()));
-    let mut sidecar: Value = serde_json::from_str(&std::fs::read_to_string(format!("{cfr}.theta.json")).unwrap()).unwrap();
-    // How the averages were weighted: written in every settings file since 2026-12-25 (before, only where it was not t^2). It is all that
-    // changed: without it the file is the one pinned before.
-    let note = sidecar.as_object_mut().unwrap().remove("averaging");
-    p.pin("cfr.write.sidecar.averaging", note.unwrap_or_default().to_string());
+    let sidecar: Value = serde_json::from_str(&std::fs::read_to_string(format!("{cfr}.theta.json")).unwrap()).unwrap();
     p.pin("cfr.write.sidecar", digest(&sidecar, &tmp));
     let kept = p.keep(Path::new(&cfr), "river.cfr");
     if update {

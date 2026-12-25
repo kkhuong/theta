@@ -4,7 +4,7 @@
 //! accuracy target, no other stop. Prints one JSON line per solve.
 //!
 //!   cargo run --release -p theta-postflop --example resolve_bench -- SPOT [--target PCT] [--every N] [--max N]
-//!     [--cases lock,stack+,stack-,size] [--threads N] [--bunching]
+//!     [--cases lock,stack+,stack-,size] [--threads N]
 //!
 //! SPOT (BOARD: a flop, or a turn: the first street's menu is the flop menu below, then the river's): `chip:BOARD` (GTO Wizard MTTGeneral 40bb BTN vs BB ranges, results/compact_accuracy_2026-12-18: 8-max, ante
 //! 0.125bb from every player taken from the stack, BTN opens 2.3bb, BB calls; pot 6.1bb = 610 chips, 37.7bb = 3,770
@@ -21,7 +21,6 @@
 
 use std::time::Instant;
 
-use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
@@ -41,8 +40,6 @@ struct Spot {
     ranges: (Range, Range),
     /// ICM: stacks behind (OOP, IP), chips.
     icm: Option<[f64; 2]>,
-    /// `--bunching`: the six folded players of the 8-max charts (BTN vs BB, 40bb), the marginal method.
-    bunching: Option<std::sync::Arc<Bunching>>,
 }
 
 fn sizes(bet: &[f64], raise: &[f64], allin: bool) -> StreetSizes {
@@ -105,7 +102,7 @@ fn spot(name: &str) -> Spot {
         allin_commit: [0.0; 3],
         runout: Default::default(),
     };
-    Spot { name: name.to_string(), cfg, ranges, icm, bunching: None }
+    Spot { name: name.to_string(), cfg, ranges, icm }
 }
 
 /// $ value of the pot: half of (OOP's gain + IP's gain) between winning and losing it.
@@ -130,9 +127,6 @@ fn build(s: &Spot) -> (Game, f64) {
         }
         None => s.cfg.pot,
     };
-    if let Some(b) = &s.bunching {
-        g.set_bunching(b).unwrap();
-    }
     (g, unit)
 }
 
@@ -257,12 +251,7 @@ fn main() {
     if let Some(t) = get("--threads") {
         rayon::ThreadPoolBuilder::new().num_threads(t.parse().unwrap()).build_global().unwrap();
     }
-    let mut s = spot(&name);
-    if args.iter().any(|a| a == "--bunching") {
-        let (folded, _) = default_folded("8max", &["BTN", "BB"], 40.0).unwrap();
-        let ranges: Vec<Range> = folded.into_iter().map(|f| f.1).collect();
-        s.bunching = Some(std::sync::Arc::new(Bunching::new(&ranges, &s.cfg.board, BunchingMethod::Marginal).unwrap()));
-    }
+    let s = spot(&name);
 
     // The solved spot.
     let t = Instant::now();

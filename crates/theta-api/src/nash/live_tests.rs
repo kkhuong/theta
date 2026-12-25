@@ -292,7 +292,6 @@ fn arguments_and_limits() {
     let before = set_limits(Limits { max_sessions: 2, idle: Duration::from_secs(3600), ..super::limits() });
     let second = create(&hand).unwrap();
     wait(&second).unwrap();
-    // windows: a gap between two uses, not a wait (their order is all that counts; the clock is `Instant`, 100 ns there)
     std::thread::sleep(Duration::from_millis(100));
     assert!(status(&id).is_some());
     let third = create(&hand).unwrap();
@@ -303,7 +302,6 @@ fn arguments_and_limits() {
     assert!(all["bytes"].as_u64() > Some(1000));
     // Unused for too long: forgotten.
     set_limits(Limits { max_sessions: 2, idle: Duration::from_millis(40), ..before });
-    // windows: past the idle limit of 40 ms, then polled
     std::thread::sleep(Duration::from_millis(60));
     // Polled (at most 10 s), so a slow machine cannot fail it.
     let deadline = std::time::Instant::now() + Duration::from_secs(10);

@@ -27,9 +27,6 @@ pub struct ModelNode<'a> {
     pub board_len: usize,
     /// The actions before it in the tree: (player, token, board length when taken).
     pub line: &'a [(usize, String, usize)],
-    /// The share of the runouts the deals before it stand for (1 before any deal; a card built for its suit twins counts for
-    /// them too).
-    pub runouts: f64,
 }
 
 /// The model's answer at one decision: the rows to lock (`actions x hands`, action-major; `None` leaves it free)
@@ -63,7 +60,7 @@ impl Game {
 
     fn lock_player_walk<T: Send>(&mut self, player: usize, skip: &(dyn Fn(&str) -> bool + Sync), f: &ModelFn<'_, T>, parallel: bool) -> Result<ModelLocks<T>, String> {
         if self.is_compressed() {
-            return Err(theta_runtime::fault::said::storage_lock().text("storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), else \"compact_avg\", which takes less memory than 16bit and keeps the average strategy the model is fitted to"));
+            return Err("turn compression off before locking".into());
         }
         if self.t.fast_iso {
             self.sync_isomorphic();
@@ -83,12 +80,9 @@ impl Game {
         }
         let hands = self.t.hands[player].clone();
         let weights = self.t.weights[player].clone();
-        // Rows rounded to 8 bits give suit twins different noise: the model is fitted to their mean, so the locks treat
-        // twins alike and the tree stays reduced (`expand_if_asymmetric` below). f32 rows are alike by themselves.
-        let twins = (self.reduced && self.is_compact()).then(|| Twins::new(&self.t, player));
-        let w = Walk { player, hands: &hands, skip, f, parallel, twins };
+        let w = Walk { player, hands: &hands, skip, f, parallel };
         let mut out = ModelLocks { locked: Vec::new(), notes: Vec::new() };
-        w.walk(&mut self.root, &weights, 1.0, "r:0".to_string(), &mut Vec::new(), &mut out)?;
+        w.walk(&mut self.root, &weights, "r:0".to_string(), &mut Vec::new(), &mut out)?;
         if !out.locked.is_empty() {
             self.t.fast_iso = false;
             self.expand_if_asymmetric();
@@ -140,64 +134,11 @@ struct Walk<'a, 'f, T> {
     f: &'a ModelFn<'f, T>,
     /// Deals' subtrees on rayon's threads (false: one thread, the reference the tests compare with).
     parallel: bool,
-    /// Suit twins get the mean of their rows (a reduced tree in a storage that rounds).
-    twins: Option<Twins<'a>>,
-}
-
-/// The suit twins of one player's hands: the orbits (two hands or more) under each set of live swaps, found once.
-struct Twins<'a> {
-    t: &'a super::Tables,
-    player: usize,
-    orbits: [std::sync::OnceLock<Vec<Vec<u32>>>; 64],
-}
-
-impl<'a> Twins<'a> {
-    fn new(t: &'a super::Tables, player: usize) -> Twins<'a> {
-        Twins { t, player, orbits: std::array::from_fn(|_| std::sync::OnceLock::new()) }
-    }
-
-    /// Gives the twins at a decision on `board` the mean of their rows (`rows`: actions x hands).
-    fn tie(&self, board: &[u8], rows: &mut [f32]) {
-        let live = crate::tree::live_pairs(&board[self.t.root_cards..], &self.t.sym);
-        let n = self.t.hands[self.player].len();
-        let set = (0..6).filter(|&k| live[k]).map(|k| 1usize << k).sum::<usize>();
-        let orbits = self.orbits[set].get_or_init(|| {
-            let mut seen = vec![false; n];
-            let mut out = Vec::new();
-            for h in 0..n {
-                if std::mem::replace(&mut seen[h], true) {
-                    continue;
-                }
-                let mut orbit = vec![h as u32];
-                let mut at = 0;
-                while at < orbit.len() {
-                    for k in (0..6).filter(|&k| live[k]) {
-                        let q = self.t.suit_perm[self.player][k].as_ref().expect("a swap of the problem")[orbit[at] as usize];
-                        if !std::mem::replace(&mut seen[q as usize], true) {
-                            orbit.push(q);
-                        }
-                    }
-                    at += 1;
-                }
-                if orbit.len() > 1 {
-                    out.push(orbit);
-                }
-            }
-            out
-        });
-        for row in rows.chunks_exact_mut(n) {
-            for o in orbits {
-                let mean = (o.iter().map(|&h| row[h as usize] as f64).sum::<f64>() / o.len() as f64) as f32;
-                o.iter().for_each(|&h| row[h as usize] = mean);
-            }
-        }
-    }
 }
 
 impl<T: Send> Walk<'_, '_, T> {
-    /// Walks `n` (at `path`, after `line`) with the player's reach `reach` on a share `runouts` of the runouts, appending to `out`
-    /// in walk order.
-    fn walk(&self, n: &mut Node, reach: &[f32], runouts: f64, path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), String> {
+    /// Walks `n` (at `path`, after `line`) with the player's reach `reach`, appending to `out` in walk order.
+    fn walk(&self, n: &mut Node, reach: &[f32], path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), String> {
         let player = self.player;
         match n {
             Node::Action(a) => {
@@ -213,15 +154,12 @@ impl<T: Send> Walk<'_, '_, T> {
                     } else {
                         avg.iter_mut().for_each(|x| *x = 1.0 / n_act as f32);
                     }
-                    if let Some(t) = &self.twins {
-                        t.tie(&a.board, &mut avg);
-                    }
                 }
                 if a.player == player && n_act >= 2 && !(self.skip)(&path) {
                     // The player's reach, without hands the board blocks.
                     let hands = self.hands;
                     let r: Vec<f32> = (0..nh).map(|h| if a.board.contains(&hands[h].0) || a.board.contains(&hands[h].1) { 0.0 } else { reach[h] }).collect();
-                    let node = ModelNode { path: &path, player, tokens: &tokens, pot: a.pot, invested: a.invested, board_len: a.board.len(), line, runouts };
+                    let node = ModelNode { path: &path, player, tokens: &tokens, pot: a.pot, invested: a.invested, board_len: a.board.len(), line };
                     let (rows, note) = (self.f)(&node, &avg, &r);
                     out.notes.push(note);
                     if let Some(mut st) = rows {
@@ -258,27 +196,22 @@ impl<T: Send> Walk<'_, '_, T> {
                         reach
                     };
                     line.push((actor, tokens[i].clone(), board_len));
-                    let r = self.walk(c, down, runouts, format!("{path}:{}", tokens[i]), line, out);
+                    let r = self.walk(c, down, format!("{path}:{}", tokens[i]), line, out);
                     line.pop();
                     r?;
                 }
             }
             Node::Chance(c) => {
                 let cards = c.cards.clone();
-                // Each built card's share of the cards that can come, with the suit twins it stands for.
-                let mut share = vec![1.0f64; cards.len()];
-                c.mirrors.iter().for_each(|m| share[m.rep] += 1.0);
-                let all = (cards.len() + c.mirrors.len()) as f64;
-                share.iter_mut().for_each(|x| *x *= runouts / all);
                 let children = c.children_mut();
                 if self.parallel {
                     // Each deal's subtree on its own: its notes and paths, joined in card order afterwards.
                     let parts: Vec<Result<ModelLocks<T>, String>> = children
                         .par_iter_mut()
-                        .zip(cards.par_iter().zip(&share))
-                        .map(|(child, (&card, &runouts))| {
+                        .zip(cards.par_iter())
+                        .map(|(child, &card)| {
                             let mut part = ModelLocks { locked: Vec::new(), notes: Vec::new() };
-                            self.walk(child, reach, runouts, format!("{path}:{}", crate::cards::card_str(card)), &mut line.clone(), &mut part).map(|()| part)
+                            self.walk(child, reach, format!("{path}:{}", crate::cards::card_str(card)), &mut line.clone(), &mut part).map(|()| part)
                         })
                         .collect();
                     for part in parts {
@@ -287,8 +220,8 @@ impl<T: Send> Walk<'_, '_, T> {
                         out.notes.extend(part.notes);
                     }
                 } else {
-                    for ((&card, &runouts), child) in cards.iter().zip(&share).zip(children.iter_mut()) {
-                        self.walk(child, reach, runouts, format!("{path}:{}", crate::cards::card_str(card)), line, out)?;
+                    for (&card, child) in cards.iter().zip(children.iter_mut()) {
+                        self.walk(child, reach, format!("{path}:{}", crate::cards::card_str(card)), line, out)?;
                     }
                 }
             }
@@ -407,35 +340,6 @@ mod tests {
         assert!(g.fully_locked(1) && !g.fully_locked(0));
     }
 
-    /// A model on a compact solve (with and without strategy sums) of a suit-isomorphic tree keeps the reduced tree. The
-    /// 8-bit rows' rounding gives suit twins different noise, so the rows fitted to them did not treat twins alike and the
-    /// tree was built again in full, both trees at once: memory no plan counted, and every later iteration on 2-3x the tree.
-    /// The model's numbers hold, and the answer is the game's: its exploitability is the full tree's.
-    #[test]
-    fn a_model_on_a_compact_solve_keeps_the_reduced_tree() {
-        use crate::kernel::{CfrVariant, KernelOptions};
-        for (board, sums) in [("Ks9s5d2s", true), ("Ks9s5d2s", false), ("Qh8h3h", true)] {
-            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || game(board, true));
-            if sums {
-                g.enable_compact_sums().unwrap();
-            }
-            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: !sums });
-            for _ in 0..12 {
-                g.iterate();
-            }
-            assert!(g.is_isomorphic(), "{board}: nothing to test");
-            g.lock_player_with(1, &|_| false, &|_, avg, _| (Some(avg.to_vec()), ())).unwrap();
-            assert!(g.is_isomorphic(), "{board}, sums {sums}: expanded");
-            assert!(g.attachments_symmetric() && g.fully_locked(1));
-            g.install_best_response(0).unwrap();
-            let reduced = (g.exploitability_fast().0, g.ev_fast());
-            g.expand_isomorphic();
-            let full = (g.exploitability_fast().0, g.ev_fast());
-            let pot = g.cfg.pot;
-            assert!((reduced.0 - full.0).abs() < 1e-3 * pot && (reduced.1[0] - full.1[0]).abs() < 1e-3 * pot, "{board}: {reduced:?} and {full:?}");
-        }
-    }
-
     /// One lock: (path, strategy bits, mask, strategy sums' bits).
     type LockBits = (String, Vec<u32>, Vec<bool>, Vec<u32>);
 
@@ -503,18 +407,6 @@ mod tests {
             assert_eq!(serial.0, parallel.0, "{board}: paths");
             assert_eq!(serial.1, parallel.1, "{board}: notes");
             assert!(serial.2 == parallel.2, "{board}: lock bits differ");
-        }
-    }
-
-    /// The runouts a decision stands for add up to all of them, on a reduced tree as on a full one.
-    #[test]
-    fn the_runouts_add_up() {
-        for iso in [false, true] {
-            let mut g = game("Ks9s5d", iso);
-            // IP's first decision after two checks, on every river of every turn: one line, all runouts.
-            let seen = |n: &ModelNode, _: &[f32], _: &[f32]| (None, if n.line.iter().map(|x| x.1.as_str()).eq(["c"; 5]) { n.runouts } else { 0.0 });
-            let sum: f64 = g.lock_player_with(1, &|_| false, &seen).unwrap().notes.iter().sum();
-            assert!((sum - 1.0).abs() < 1e-9, "iso {iso}: {sum}");
         }
     }
 

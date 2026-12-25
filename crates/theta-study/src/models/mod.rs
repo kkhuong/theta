@@ -99,13 +99,10 @@ fn check_name(name: &str) -> Result<(), String> {
         && name.len() <= 64
         && name.chars().all(|c| c.is_alphanumeric() || " _-.+()".contains(c))
         && !name.starts_with('.');
-    if !ok {
-        return Err(format!("model name \"{name}\": 1 to 64 letters, digits, spaces and _ - . + ( )"));
-    }
-    // The model is a file of that name.
-    match theta_runtime::files::name_problem(name.trim_end_matches(['.', ' '])) {
-        Some(why) => Err(format!("model name \"{name}\": {why}")),
-        None => Ok(()),
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("model name \"{name}\": 1 to 64 letters, digits, spaces and _ - . + ( )"))
     }
 }
 
@@ -127,7 +124,7 @@ pub fn load(name: &str, dir_arg: Option<&str>) -> Result<Value, String> {
     let path = file_of(&d, name);
     let text = std::fs::read_to_string(&path).map_err(|_| {
         let known = list_names(&d).join(", ");
-        theta_runtime::fault::said::no_model(name).text(format!("no player model \"{name}\" (presets: {}; saved: {})", preset_names().join(", "), if known.is_empty() { "none".into() } else { known }))
+        format!("no player model \"{name}\" (presets: {}; saved: {})", preset_names().join(", "), if known.is_empty() { "none".into() } else { known })
     })?;
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     normalize(&v, name)
@@ -551,7 +548,7 @@ fn now() -> String {
 pub fn save(name: &str, profile: &Value, overwrite: bool, dir_arg: Option<&str>) -> Result<(PathBuf, Value), String> {
     check_name(name)?;
     if preset(name).is_some() {
-        return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset: save under another name (model_copy from {name})")));
+        return Err(format!("\"{name}\" is a preset: save under another name (model_copy from {name})"));
     }
     let d = dir(dir_arg)?;
     let path = file_of(&d, name);
@@ -572,7 +569,7 @@ pub fn save(name: &str, profile: &Value, overwrite: bool, dir_arg: Option<&str>)
     p["updated"] = json!(now());
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
     let text = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
-    theta_runtime::files::write_whole(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
+    std::fs::write(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((path, p))
 }
 
@@ -605,7 +602,7 @@ pub fn delete_op(args: &Value) -> Result<Output, String> {
     only(args, &["name", "dir"])?;
     let name = str_arg(args, "name")?;
     if preset(name).is_some() {
-        return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset and cannot be deleted")));
+        return Err(format!("\"{name}\" is a preset and cannot be deleted"));
     }
     check_name(name)?;
     let path = file_of(&dir(dir_arg(args))?, name);
@@ -616,16 +613,6 @@ pub fn delete_op(args: &Value) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_name_that_cannot_be_a_file_says_why() {
-        for name in ["con", "AUX", "Nul.old", "com1"] {
-            let e = check_name(name).unwrap_err();
-            assert!(e.contains("Windows keeps this name for a device"), "{e}");
-        }
-        assert!(check_name("a:b").unwrap_err().contains("letters, digits"));
-        assert!(["console", "Villain 1", "a."].iter().all(|n| check_name(n).is_ok()));
-    }
 
     #[test]
     fn file_versions() {

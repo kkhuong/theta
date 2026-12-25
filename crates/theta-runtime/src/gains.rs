@@ -10,7 +10,7 @@
 pub fn all_finite(what: &str, values: &[f64]) -> Result<(), String> {
     let Some(i) = values.iter().position(|x| !x.is_finite()) else { return Ok(()) };
     let which = if values.len() > 1 { format!(" ({} of {})", i + 1, values.len()) } else { String::new() };
-    Err(crate::fault::said::broke_down().text(format!("the solve broke down: {what}{which} is {}, not a finite number. No result is given: its strategies cannot be trusted", values[i])))
+    Err(format!("the solve broke down: {what}{which} is {}, not a finite number. No result is given: its strategies cannot be trusted", values[i]))
 }
 
 /// The largest best-response gain of a player, 0 where none is above 0 (rounding can put a gain just below 0).

@@ -11,7 +11,7 @@
 //   st.el; st.load(handle, path, deco); st.matches(hand) -> bool for the active filter
 
 import { run } from './api.js';
-import { h, clear, fmt, segmented, select, store, toast, problemEl } from './ui.js';
+import { h, clear, fmt, segmented, store, toast } from './ui.js';
 import { blockerModel, rankCards, gridValue } from './blockersmodel.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -41,15 +41,12 @@ export function createStudy({ onFilter } = {}) {
   const filterEl = h('span', { class: 'st-filter' });
   const el = h('div', { class: 'sec st' }, h('div', { class: 'sec-t' }, h('span', null, 'Study this node'), filterEl), tabs, body);
 
-  let nut = store.get('study.nut', 0.9);
-  let last = null;
   async function load(handle, path, d) {
-    last = [handle, path, d];
     deco = d || [];
     const my = ++req;
     clear(body, h('p', { class: 'small muted' }, 'Reading the node…'));
     try {
-      const r = await run('postflop_study', { handle, line: path, buckets: thresholds, ...(nut !== 0.9 ? { nut_equity: nut } : {}) });
+      const r = await run('postflop_study', { handle, line: path, buckets: thresholds });
       if (my !== req) return;
       data = r;
       byHand = new Map();
@@ -60,7 +57,7 @@ export function createStudy({ onFilter } = {}) {
     } catch (e) {
       if (my !== req) return;
       data = null;
-      clear(body, problemEl(e, { small: true }));
+      clear(body, h('p', { class: 'small err' }, e.message));
     }
   }
 
@@ -141,7 +138,7 @@ export function createStudy({ onFilter } = {}) {
         h('thead', null, h('tr', null, h('th', null, ''), h('th', { class: 'num' }, h('span', { class: 'sw st-oop' }), 'OOP'), h('th', { class: 'num' }, h('span', { class: 'sw st-ip' }), 'IP'), h('th', null, ''))),
         h('tbody', null,
           row('Equity', 'equity', 'Average equity of each range against the other (range advantage)'),
-          row(h('span', { class: 'row', style: { gap: '4px', alignItems: 'center' } }, 'Nutted, equity from', select([0.8, 0.85, 0.9, 0.95].map((x) => [x, `${Math.round(x * 100)}%`]), adv.nut_equity ?? 0.9, (v) => { nut = Number(v); store.set('study.nut', nut); if (last) load(...last); }, { label: 'Nutted from this equity' })), 'nut_share', 'Share of each range with nut-like equity (nut advantage)'),
+          row(`Nutted (≥ ${Math.round((adv.nut_equity ?? 0.9) * 100)}% equity)`, 'nut_share', 'Share of each range with nut-like equity (nut advantage)'),
           row(`Strong (≥ ${Math.round((thresholds[0] ?? 0.75) * 100)}%)`, 'strong_share', 'Share of each range in the strongest bucket'),
           valuesRow('EV', 'ev', 'Each range\'s EV from this node (postflop_node; theta counts chips put in since the start of the spot as spent)'),
           valuesRow('EQR', 'eqr', 'Equity realisation: EV as a share of the pot / (EQ x P), P the pot as GTO Wizard counts it (the street\'s starting pot plus your chips on it plus your chips when you last decided; facing a bet, your chips twice, so the bet still to call is left out); 100% realises exactly the equity. Decisions only.'))),

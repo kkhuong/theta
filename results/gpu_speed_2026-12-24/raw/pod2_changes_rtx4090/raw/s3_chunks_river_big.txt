@@ -1,0 +1,5 @@
+{"spot":"river_big","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":21,"hands":[391,313],"game_mb":0,"build_ms":0.8}
+{"spot":"river_big","mode":"chunks","step":1,"ms":0.14887}
+{"spot":"river_big","mode":"chunks","step":10,"ms":0.12518}
+{"spot":"river_big","mode":"chunks","step":25,"ms":0.10673}
+{"spot":"river_big","mode":"chunks","step":400,"ms":0.09368}
