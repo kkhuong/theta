@@ -98,7 +98,7 @@ impl Storage {
             Some("16bit") => Ok(Some(Storage::Sixteen)),
             Some("compact_avg") => Ok(Some(Storage::CompactAvg)),
             Some("compact") => Ok(Some(Storage::Compact)),
-            Some(x) => Err(theta_runtime::fault::said::storage(x, "auto, f32, 16bit, compact_avg or compact").text(format!("storage {x:?}: auto, f32, 16bit, compact_avg or compact"))),
+            Some(x) => Err(theta_runtime::fault::said::storage(x, "auto, f32, 16bit or compact").text(format!("storage {x:?}: auto, f32, 16bit, compact_avg or compact"))),
         }
     }
 }

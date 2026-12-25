@@ -404,6 +404,12 @@ fn a_cached_t2_answer_is_not_the_new_default() {
     assert_eq!((variant(&ask(&squared)), solved.get()), ("dcfr", 2));
 }
 
+/// Iterations and bar (% of the pot, exploitability on the CPU against the device) of the case "both" at an SPR of 0.6. After 120
+/// iterations the two are not converged alike there: 0.170 on the Mac's CPU and GPU together, 0.042 on its GPU, 0.018 on the CPU, the
+/// same digits before t^4 came to flops. After 480: 0.0051 against 0.0008, so they are compared there.
+/// OPEN: the bar is still the other cases'; the Mac's scatter over runs sets the final one.
+const BOTH_AT_SPR_06: (u32, f64) = (480, 0.1);
+
 /// On every GPU of this build and machine (skipped without one, a failure under THETA_GPU_TEST=1): the default flop runs
 /// where a t^2 one does, on both sides of the line, and agrees with the CPU.
 #[test]
@@ -423,9 +429,10 @@ fn the_gpu_follows_the_same_rule() {
     ];
     for (name, more) in cases {
         for (stack, want, other) in [(60.0, "dcfr", "dcfr-g4"), (100.0, "dcfr-g4", "dcfr"), (300.0, "dcfr-g4", "dcfr")] {
+            let (iterations, bar) = if (name, stack) == ("both", 60.0) { BOTH_AT_SPR_06 } else { (120, 0.1) };
             let on = |device: &str, v: &str| {
                 let device = if device == "gpu" { more["device"].as_str().unwrap_or("gpu") } else { device };
-                solve(stack, with(more.clone(), json!({"device": device, "cfr_variant": v, "max_iterations": 120, "check_every": 120})))
+                solve(stack, with(more.clone(), json!({"device": device, "cfr_variant": v, "max_iterations": iterations, "check_every": iterations})))
             };
             let (cpu, gpu, named) = (on("cpu", "auto"), on("gpu", "auto"), on("gpu", other));
             assert_eq!((variant(&cpu), variant(&gpu)), (want, want), "{name} {stack}");
@@ -435,7 +442,7 @@ fn the_gpu_follows_the_same_rule() {
             }
             let (a, b) = (f(&cpu["exploitability"]), f(&gpu["exploitability"]));
             println!("{name} {stack}: {} {}, exploitability {b:.4} against the CPU's {a:.4}", gpu["run"]["device"], gpu["run"]["gpu_kernel"]);
-            assert!((a - b).abs() <= 0.1 + 0.1 * a.max(b), "{name} {stack}: exploitability cpu {a}, gpu {b}");
+            assert!((a - b).abs() <= bar + 0.1 * a.max(b), "{name} {stack}: exploitability cpu {a}, gpu {b}");
             for p in ["oop", "ip"] {
                 let (x, y) = (f(&cpu["game_value"][p]), f(&gpu["game_value"][p]));
                 assert!((x - y).abs() <= a + b + 0.05, "{name} {stack} {p}: cpu {x}, gpu {y}");
