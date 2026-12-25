@@ -69,7 +69,7 @@ elsewhere. State of 2026-12-24:
 | | "Trust the read" solves; per-action incentives, and the "least exploitable" nodelock fit that uses them | open |
 | | Spots where a hand blocks nearly all of the opponent's range (under 0.1 % left) | CPU on purpose (accuracy) |
 | | Pio's own algorithms, and every solve in `theta-upi` | CPU on purpose |
-| **3 players to the flop** | Nodelocks and timed unlocks | built, passed on NVIDIA (CUDA); Metal check left |
+| **3 players to the flop** | Nodelocks and timed unlocks (`auto`; they run on the GPU with `device: gpu`) | built, to be measured |
 | | ICM and bounty payoffs | open |
 | | Predictive CFR variants and MCCFR | open |
 | **4 players to the flop** | Everything | open |

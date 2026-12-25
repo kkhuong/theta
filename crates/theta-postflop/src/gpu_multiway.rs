@@ -6,8 +6,9 @@
 //! buffers and the kernels of `gpu_multiway.metal` dispatched in the plan's pass order (`gpu_multiway_plan::iterate`,
 //! `values`). Any payoff: chip EV (side pots, rake), ICM, bounties, FGS (`pairs`; results/3way_icm_gpu_2026-12-24). Any
 //! menu, suit isomorphism, f32 and 16-bit games (16-bit rows are decoded in
-//! and re-encoded on `write_back`; the GPU keeps f32), DCFR with sums or the low-memory last iterate. The rest
-//! (locks, predictive CFR, 2 or 4 players) solves on the CPU, with the reason
+//! and re-encoded on `write_back`; the GPU keeps f32), nodelocks (`gpu_multiway_plan::locks`), DCFR with sums or the
+//! low-memory last iterate. The rest
+//! (predictive CFR, 2 or 4 players) solves on the CPU, with the reason
 //! (`gpu_multiway_plan::unsupported`). Design: docs/design/gpu_multiway_2026-12-21.md; measurements:
 //! results/gpu_3way_2026-12-21/README.md.
 //!
@@ -74,6 +75,9 @@ struct Bufs {
     /// Bunching: each terminal's block and the blocks (`Plan3::tbd`, `mq`; one unread element without it).
     tbd: Shared<u32>,
     mq: Shared<f32>,
+    /// The nodelocks' entries (one unread element without) and `held`'s counter.
+    locks: Shared<f32>,
+    proof: Shared<u32>,
     reach: Shared<f32>,
     val: Shared<f32>,
     regrets: Shared<f32>,
@@ -93,6 +97,9 @@ pub struct GpuMultiway {
     pairs: Option<Pipeline>,
     up: Pipeline,
     tie: Pipeline,
+    hold: Pipeline,
+    held: Pipeline,
+    hold_best: Pipeline,
     b: Bufs,
     plan: Plan3,
     state: PassState,
@@ -196,6 +203,8 @@ impl GpuMultiway {
             rofs: Shared::new(&dev, &p.rofs)?,
             tbd: Shared::new(&dev, if p.mq.is_empty() { &[0] } else { &p.tbd })?,
             mq: Shared::new(&dev, if p.mq.is_empty() { &[0.0] } else { &p.mq })?,
+            locks: Shared::new(&dev, if p.locks.is_empty() { &[0.0] } else { &p.locks.table })?,
+            proof: Shared::zeros(&dev, 1)?,
             cstr: Shared::new(&dev, &p.cstr)?,
             hcombo: Shared::new(&dev, &p.hcombo)?,
             cidx: Shared::new(&dev, &p.cidx)?,
@@ -218,6 +227,9 @@ impl GpuMultiway {
             pairs: if pair_slots > 0 { Some(pipe("pairs")?) } else { None },
             up: pipe("up")?,
             tie: pipe("tie")?,
+            hold: pipe("hold")?,
+            held: pipe("held")?,
+            hold_best: pipe("hold_best")?,
             b,
             state: PassState::new(game.iterations),
             plan: p,
@@ -279,25 +291,30 @@ impl GpuMultiway {
         if let Some(r) = root.clone() {
             self.b.val.view()[r].fill(crate::gpu_fault::UNWRITTEN);
         }
+        self.b.proof.view()[0] = 0;
+        let proofs;
         {
             let mut e = Enc {
                 b: &self.b,
                 pass: Pass::new(&self.queue)?,
                 failed: None,
+                proofs: 0,
                 slots: self.slots,
                 pair_slots: self.pair_slots,
-                pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3, &self.tie],
+                pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3, &self.tie, &self.hold, &self.held, &self.hold_best],
                 pairs: self.pairs.as_ref(),
                 tg: [self.tg_term, self.tg_down, self.tg_hand],
                 profile: self.profile.as_mut(),
             };
             f(&self.plan, &mut e, &mut self.state);
-            let Enc { pass, failed, .. } = e;
+            let Enc { pass, failed, proofs: n, .. } = e;
             if let Some(why) = failed {
                 return Err(why);
             }
             pass.finish()?;
+            proofs = n;
         }
+        plan::locks::proven(self.plan.locks.proof, proofs, self.b.proof.view()[0])?;
         match root {
             Some(r) => crate::gpu_fault::written(&self.b.val.view()[r], "the root's values"),
             None => Ok(()),
@@ -364,6 +381,16 @@ impl GpuMultiway {
         self.b.val.view()[o..o + n].to_vec()
     }
 
+    /// Take `game`'s nodelocks again (`plan::Solver3::relock`): the next iteration matches every decision.
+    pub fn relock(&mut self, game: &Game) -> Result<(), String> {
+        self.plan.locks = plan::locks_again(game, &self.plan)?;
+        if !self.plan.locks.is_empty() {
+            self.b.locks.view().copy_from_slice(&self.plan.locks.table);
+        }
+        self.state.changed = 3;
+        Ok(())
+    }
+
     /// Copy the GPU's regrets, strategy sums and iteration count back into `game` (the game it was built from).
     pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
         crate::gpu_fault::copy_back()?;
@@ -380,9 +407,11 @@ struct Enc<'a> {
     pass: Pass<'a>,
     /// The first error (a profiled cut that failed): later dispatches are skipped and `run` returns it.
     failed: Option<String>,
+    /// Runs of `held`.
+    proofs: u32,
     slots: u32,
     pair_slots: u32,
-    pipes: [&'a Pipeline; 7],
+    pipes: [&'a Pipeline; 10],
     pairs: Option<&'a Pipeline>,
     tg: [usize; 3],
     profile: Option<&'a mut Profile>,
@@ -472,6 +501,34 @@ impl Dispatch for Enc<'_> {
             return;
         }
         self.grid(p.maxn, p.count, self.tg[2]);
+        self.cut(0);
+    }
+
+    fn hold(&mut self, p: &Params) {
+        let b = self.b;
+        if !self.bind(7, p, &[&b.list, &b.tpay, &b.player, &b.nch, &b.soff, &b.locks, &b.strat]) {
+            return;
+        }
+        self.grid(p.maxn, p.count, self.tg[2]);
+        self.cut(0);
+    }
+
+    fn hold_best(&mut self, p: &Params) {
+        let b = self.b;
+        if !self.bind(9, p, &[&b.list, &b.tpay, &b.fc, &b.nch, &b.vs, &b.locks, &b.val, &b.nz, &b.nzi]) {
+            return;
+        }
+        self.grid(p.maxn, p.count, self.tg[2]);
+        self.cut(3);
+    }
+
+    fn held(&mut self, p: &Params) {
+        let b = self.b;
+        if !self.bind(8, p, &[&b.list, &b.tpay, &b.player, &b.nch, &b.soff, &b.locks, &b.strat, &b.proof]) {
+            return;
+        }
+        self.proofs += 1;
+        self.grid(p.count, 1, self.tg[2]);
         self.cut(0);
     }
 
@@ -592,6 +649,9 @@ impl plan::Solver3 for GpuMultiway {
     fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
         GpuMultiway::exploitability(self, game, norm)
     }
+    fn relock(&mut self, game: &Game) -> Result<(), String> {
+        GpuMultiway::relock(self, game)
+    }
     fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
         GpuMultiway::write_back(self, game)
     }
@@ -610,9 +670,6 @@ pub fn run(
     cpu_final: bool,
     on_check: &mut dyn FnMut(&crate::multiway::run::Check),
 ) -> Result<crate::multiway::run::Outcome, String> {
-    if !plan.unlock_at.is_empty() {
-        return Err("timed unlocks run on the CPU".into());
-    }
     let mut g = GpuMultiway::new(game)?;
     plan::run(&mut g, game, plan, cpu_final, on_check)
 }

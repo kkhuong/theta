@@ -77,7 +77,8 @@ with the target's strategy at that entry, not the batch's.
 **Failed before** (12 tests): the hand was "outside the kernel: node locks or frequency targets".
 
 **Measured with the safe twin** (icm3_push_reg0125: 3-handed, 15 / 9 / 6 bb, ante 0.125 bb from every seat, from the stacks; 300,000 deals):
-wanted 5 / 30 / 80 % jams, the CPU played 4.98 / 30.06 / 79.85 %, the kernel's twin 4.97 / 30.00 / 80.07 %. Whole solves with every form of a lock
+wanted 5 / 30 / 80 % jams, the CPU played 4.98 / 30.06 / 79.85 %, the kernel's twin 4.97 / 30.00 / 80.07 %. With the batch's strategy used for
+the target's own updates (the plain way) it played 3.4 % for the 5 % and the test fails. Whole solves with every form of a lock
 (`accuracy::locked_spots`) lie within the CPU's own run-to-run spread on both measures. On frozen regrets the kernel and the CPU's walk
 agree within 5 standard errors on every EV, strategy and gain (`the_kernel_samples_what_the_cpu_samples`).
 
@@ -92,3 +93,52 @@ Nothing to build: a lock changes strategies, which stay on the CPU, and the devi
 `locked_solves_with_the_twin_match_the_cpu` (the checked twin as the device; `locked_solves_on_metal_match_the_cpu` on a Mac): 3-, 4- and
 6-handed, chip EV and ICM, both algorithms, locks after a solve and an unlock. EVs and exploitability within 6e-16 of the CPU's, the locked
 strategies unchanged to the bit.
+
+## 4. 3-way postflop
+
+**There was a finished branch for this.** `theta-3way-nodelocks` (0807d55e5, 2026-12-23: reviewed, passed on an RTX A5000 and on Metal) never
+reached main, and this branch's base has moved on (suit twins, tournament payoffs, terminals at once, bounds proofs). Taken from it, by hand,
+because its kernel changes no longer apply: the best response that keeps locked rows (finding F1 of the reference solver), the timed unlocks
+in both solve loops with the spike guard's new start, the checks of a lock's weights and of a save's, and their tests. **Do not merge both.**
+
+**What is different here, and why.** It put the locks inside `rm` and `avg`. Since then `tie` copies one suit twin's strategy to the other after
+`rm`, which would overwrite a lock on one twin: the CPU puts locks on after the tie, so here a kernel of its own does (`hold`). The
+best response got one too (`hold_best`) instead of two more buffers for `up`, which has 22. Neither runs without a lock.
+
+**A solve proves that it held its locks.** `held` runs at the end of every iteration and of every pass of values, on the rows those passes
+read: each locked number, mixed with its place, is added up on the device, and the host compares the sum with the one from the game's own
+locks. `check_ignored_locks` plants the faults: locks never put on, one hand left out, one hand too many, one number changed, an empty table. Each is
+an error at the next wait, and the solve then starts again on the CPU (`gpu`) or fails (`gpu_only`).
+
+**A CPU behaviour that changes:** a locked player's gain (`best_response_gain`) counts what its free hands and decisions could still win, no longer what
+the lock costs it. River Ks7d2c9h4s (pot 1,000 units, player 0 locked to check): 240 units before, 0.005 now, and 0.005 by the independent reference
+solver. 2-way solves have counted it so since 2026-12-22. `max_gain` of a locked 3-way solve can now reach its target.
+
+**Checks on software Vulkan** (Mesa lavapipe, 4 cores; its double-float fails the probe, so `THETA_GPU3_DF=0`, compensated f32). After 3
+iterations, largest difference of an EV or gain in % of the pot; "nudged": the CPU against itself with every regret moved by up to 1e-6 of its decision's
+largest after each iteration.
+
+| locked | GPU to CPU | CPU nudged | CPU without the lock |
+|---|---|---|---|
+| river, first decision | 0.000004 | 0.000014 | 104 |
+| the same, half the hands | 0.000009 | 0.000019 | 53 |
+| the same, 0 % and 100 % | 0.000002 | 0.000012 | 293 |
+| river, a player everywhere | 0.000007 | 0.0012 | 132 |
+| river, the last player everywhere, 0 % and 100 %, half the hands | 0.000089 | 0.24 | 158 |
+| river, the deepest decision | 0.000004 | 0.000017 | 2.0 |
+| turn, the first street, half the hands | 0.0077 | 0.0035 | 54 |
+| turn, a player everywhere | 0.000002 | 0.0039 | 84 |
+| reduced turn, both suit twins | 0.091 | 0.044 | 60 |
+| reduced turn, one suit twin | 0.033 | 0.16 | 35 |
+| river, ICM | 0.000007 | 0.000027 | 59 |
+| river, bounties | 0.000007 | 0.0057 | 225 |
+| turn, bunching (5 folded) | 0.0005 | 0.014 | 48 |
+| river, 16-bit | 0.0005 | 0.0004 | 53 |
+| river, low memory | 0.000003 | 0.00008 | 45 |
+| river, a lock after 20 iterations | 0.0000004 or less | 0.000002 | 49 |
+
+Two rows are above the plain bar of 0.002 %. The nudged CPU says why: locks make exact ties between two actions, and once rounding breaks a tie the hand
+plays one of them. Single iterations from the same state (`check_lock_steps`) agree within 1e-5 of the decision's largest regret on the river and 6e-5
+on the turn (at most 5e-7 of the tree's largest), the strategy sums to the bit.
+
+**Refused before** (every one of these solves): "node locks run on the CPU (the 3-way GPU kernel has no locks yet)", "timed unlocks run on the CPU".

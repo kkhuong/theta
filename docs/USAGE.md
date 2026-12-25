@@ -1521,6 +1521,9 @@ ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets
 locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
 river, except a player model's, which hold on the river too); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+3-way solves (`postflop_solve_multiway`) take nodelocks and timed unlocks (`until_iteration`) on the GPU too since 2026-12-25
+(`device: "gpu"`; `auto` keeps them on the CPU until they are measured). A locked hand's best response is its locked row on every
+device, so a locked player's `best_response_gain` no longer counts leaving the lock, and a locked solve can stop at its target.
 **Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
 the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
 remainder to rounding. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and strategies up to 0.16)

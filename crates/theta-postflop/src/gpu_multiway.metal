@@ -108,6 +108,66 @@ kernel void tie(constant P &p [[buffer(0)]], device const uint *list [[buffer(1)
     for (uint a = 0; a < na; a++) strat[o + a * n + h] = strat[o + a * n + from];
 }
 
+// The nodelocks (`gpu_multiway_plan::locks`): the decision at `list[lo + y]` has an entry at `locks[tpay[lo + y]]`, a flag per hand
+// (0: it learns), then its rows; a locked hand's strategy is its row.
+kernel void hold(constant P &p [[buffer(0)]], device const uint *list [[buffer(1)]], device const uint *tpay [[buffer(2)]],
+                 device const uint *player [[buffer(3)]], device const uint *nch [[buffer(4)]], device const uint *soff [[buffer(5)]],
+                 device const float *locks [[buffer(6)]], device float *strat [[buffer(7)]],
+                 uint2 id [[thread_position_in_grid]]) {
+    if (id.y >= p.count) return;
+    uint v = list[p.lo + id.y];
+    uint n = np(p, player[v]);
+    uint h = id.x;
+    if (h >= n) return;
+    uint at = tpay[p.lo + id.y];
+    if (locks[at + h] == 0.0f) return;
+    uint na = nch[v], o = soff[v];
+    for (uint a = 0; a < na; a++) strat[o + a * n + h] = locks[at + n + a * n + h];
+}
+
+// After `up` in mode 2: a locked hand's best response is its locked row. The traverser's locked decisions of one depth; their
+// children's values are still there (depths two apart share memory). A dead node keeps the 0 `up` wrote.
+kernel void hold_best(constant P &p [[buffer(0)]], device const uint *list [[buffer(1)]], device const uint *tpay [[buffer(2)]],
+                      device const uint *fc [[buffer(3)]], device const uint *nch [[buffer(4)]], device const uint *vs [[buffer(5)]],
+                      device const float *locks [[buffer(6)]], device float *val [[buffer(7)]], device const uint *nz [[buffer(8)]],
+                      device const uint *nzi [[buffer(9)]], uint2 id [[thread_position_in_grid]]) {
+    if (id.y >= p.count) return;
+    uint v = list[p.lo + id.y];
+    uint n = np(p, p.trav);
+    uint h = id.x;
+    if (h >= n) return;
+    uint at = tpay[p.lo + id.y];
+    if (locks[at + h] == 0.0f || !alive(nz, nzi, v, p.trav)) return;
+    float acc = 0.0f;
+    for (uint a = 0; a < nch[v]; a++) acc += locks[at + n + a * n + h] * val[vs[fc[v] + a] + h];
+    val[vs[v] + h] = acc;
+}
+
+// The proof that the strategy rows hold the nodelocks: one thread per decision adds what its locked hands' rows hold, mixed with
+// their place (`locks::word`), to `proof[0]`.
+kernel void held(constant P &p [[buffer(0)]], device const uint *list [[buffer(1)]], device const uint *tpay [[buffer(2)]],
+                 device const uint *player [[buffer(3)]], device const uint *nch [[buffer(4)]], device const uint *soff [[buffer(5)]],
+                 device const float *locks [[buffer(6)]], device const float *strat [[buffer(7)]],
+                 device atomic_uint *proof [[buffer(8)]], uint2 id [[thread_position_in_grid]]) {
+    uint y = id.x;
+    if (y >= p.count) return;
+    uint v = list[p.lo + y];
+    uint n = np(p, player[v]), na = nch[v], o = soff[v], at = tpay[p.lo + y];
+    uint sum = 0;
+    for (uint h = 0; h < n; h++) {
+        if (locks[at + h] == 0.0f) continue;
+        for (uint a = 0; a < na; a++) {
+            uint x = as_type<uint>(strat[o + a * n + h]) + (at + n + a * n + h) * 0x9E3779B9u;
+            x ^= x >> 16;
+            x *= 0x7feb352du;
+            x ^= x >> 15;
+            x *= 0x846ca68bu;
+            sum += x ^ (x >> 16);
+        }
+    }
+    atomic_fetch_add_explicit(&proof[0], sum, memory_order_relaxed);
+}
+
 inline bool holds(device const ushort *hcombo, device const ushort *cc, uint ho, uint h, uint card) {
     uint c = cc[hcombo[ho + h]];
     return (c & 0xFFu) == card || (c >> 8) == card;
