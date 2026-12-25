@@ -151,7 +151,7 @@ And CubeCL's Metal runtime (`fgs::gpu::cubecl_backend`, the guard test, and `who
 
 ## Independent review (2026-12-24)
 
-By a session that wrote none of this (session_01NocKKKu1g4mDXJZK7AT3eq), at ff811767: **ready as code**: no wrong bound, no way around the proof, no changed answer found. It took checks out of the two
+By another session, which wrote none of this, at ff811767: **ready as code**: no wrong bound, no way around the proof, no changed answer found. It took checks out of the two
 `bounds.rs` one at a time; five went unnoticed, mostly because buffers are made from the lengths the proof asks for and then compared with them, so a wrong length certified itself. Done about it:
 
 - Its four tests are in: the lengths against numbers written out by hand (both kernels), a row of overcalls to its end, the bound on a deal's log entries against every draw of the walk. Each of the five mistakes, planted again, now

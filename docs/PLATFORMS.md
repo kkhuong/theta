@@ -687,8 +687,9 @@ would fall back to WGSL without a word on a driver that lacks what SPIR-V needs 
 scope, buffer device addresses; Vulkan 1.2 or later has both), so Theta asks CubeCL for the device itself (`gpu_cubecl::wgpu_client_minimal`) and
 refuses such a driver with the reason: the solve runs on the CPU, or `gpu_only` is an error. DX12 still runs WGSL, the only
 compiler CubeCL has for it: Windows without a Vulkan driver, and CI's WARP. OpenGL adapters are refused, and SwiftShader (Chromium's
-Vulkan driver in software), which runs the SPIR-V kernels and gives wrong values. **3-way solves on Vulkan run on
-the CPU** until their plan has a bounds check (below).
+Vulkan driver in software), which runs the SPIR-V kernels and gives wrong values. 3-way solves on Vulkan run on
+the GPU where the driver passes the double-float probe (`gpu_df_cube::df_refusal`), as on every runtime, and on the CPU with the reason elsewhere: NVIDIA's
+(RTX 4090, L4) and Mesa's lavapipe do not pass it, AMD's and Intel's were not tried. Their plans have a bounds check (below).
 
 **Routing** (`gpu_kernel`, 2026-12-20; branch theta-cubecl-router). `device: "gpu"` / `"both"` / `"auto"` (when auto
 picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform's default:
@@ -737,6 +738,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   flop) `gpu_cubecl::flat`, a loop with two hands a thread; below that `visit`, inlined once per level, a hand a thread. The
   two give the same bits at the same workgroup size; two hands a thread groups the prefix sums differently, so the last
   bits of the terminal sums can differ. `THETA_CUBECL_FLAT=0|1` and `THETA_CUBECL_TG=THREADS` force them (A/B).
+  WARP (Windows' software D3D12 adapter) always takes the loop: it ran `visit` wrongly at one cut and never finished another
+  (results/gpu_merge_2026-12-24, "DirectX 12"); exact bunching is refused there until a Windows run has passed.
   What they compute is written once: regret matching, locks, terminals and the update (`flat::close`: discounts, averaging,
   the last iterate, the packed rows) are functions both walks call. Each has its own order of the walk and its own sums over
   cards; the test `cut_and_flat_keep_the_bits` compares them (storages, locks, rake, payouts, bunching, reduced trees).
@@ -778,7 +781,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   `THETA_GPU3_FUSE=0` turns it off. On native Metal too (M3 Pro: a river 3.6x, a turn 1.13x; the turn's buffers grow from 209 to
   396 MB, so a tree that would pass half the GPU's working set runs depth by depth instead). The solve loop also waits for the device only
   at a check, not after every iteration (Metal: still every iteration, a command buffer each).
-- **The plan is checked on every runtime** (2026-12-24, `gpu_multiway_cubecl::bounds`; CubeCL checks nothing on CUDA): every index the 3-way
+- **The plan is checked on every runtime** (2026-12-24, `gpu_multiway_plan::bounds` and `gpu_multiway_cubecl::bounds`; CubeCL checks nothing on CUDA; native Metal runs the first
+  with its own tables, not yet run on a Mac): every index the 3-way
   kernels compute (rows, lists, children, payoffs, card segments, rank table, terminal tables, suit twins, the pairs of opponents' hands) is proven in range on the
   host before the first launch; a plan that fails is refused with the reason and the CPU solves.
 - **ICM, bounties, FGS** (2026-12-24): one more kernel, `pairs` (`gpu_multiway_cubecl/pairs.rs`), after the terminals' own;
@@ -795,16 +799,16 @@ plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, 
 
 | Runtime | CubeCL's checked launch costs | Default | Why |
 |---|---|---|---|
-| CUDA | nothing: **the checked launch checks nothing** (measured 2026-12-24 on an NVIDIA L4: a write past a buffer lands in the next one; the 6-8 % seen between two pods was not a check) | as Vulkan below for 2-way; 3-way has no proof until `gpu_multiway_cubecl::bounds` lands | CubeCL's CUDA compiler has no such pass |
+| CUDA | nothing: **the checked launch checks nothing** (measured 2026-12-24 on an NVIDIA L4: a write past a buffer lands in the next one; the 6-8 % seen between two pods was not a check) | as Vulkan below, 2-way and 3-way (`gpu_multiway_cubecl::bounds`) | CubeCL's CUDA compiler has no such pass |
 | CubeCL's native Metal (MSL) | nothing measurable (M3 Pro, every spot) | checked, and the plan proved as above | whether it really checks is **not measured** (`which_checked_launches_check` on a Mac) |
 | wgpu on Vulkan (SPIR-V) | nothing: **the checked launch checks nothing** (measured 2026-12-24: a write past a buffer lands in the next one, which WGSL kept out) | every plan must pass `bounds::check` before its first launch, else the solve is refused with the reason | the kernel has no other protection: buffers are raw device addresses |
 | wgpu on DX12 (WGSL through naga) | 1.04-7.9x with WGSL on Vulkan (RTX 4090: turn 9.04 vs 1.14 ms) | checked, and the plan proved as above | |
 
 Since 2026-12-24 a plan that fails `bounds::check` is refused on every CubeCL runtime, whatever the runtime's own checks do
 (`tests::which_checked_launches_check`, run by name, says which runtimes check). The check also refuses a buffer whose indices pass 2^32
-(the kernel multiplies in 32 bits; an 8-bit row's index is in bytes, so compact storage's river rows may take 4 GB at most). A kernel without a proof is refused on Vulkan
-(`theta_runtime::device::unproven_refusal`): the 3-way kernel now. The preflop kernels have their proofs
-(results/preflop_kernel_bounds_2026-12-24).
+(the kernel multiplies in 32 bits; an 8-bit row's index is in bytes, so compact storage's river rows may take 4 GB at most). Every kernel has a proof: 2-way
+(`subtree_plan::bounds`), 3-way (`gpu_multiway_plan::bounds`, with `gpu_multiway_cubecl::bounds` for CubeCL's own tables) and the preflop ones
+(results/preflop_kernel_bounds_2026-12-24). A new kernel needs one before it runs on CUDA or Vulkan.
 
 The unchecked launch is `unsafe` (`CubeclSolver::iterate`, listed in safety/unsafe_sites.toml). Its SAFETY argument is
 the host-side plan's bounds: the plan must pass `shader_bounds` (every index the kernel computes from the tables is in

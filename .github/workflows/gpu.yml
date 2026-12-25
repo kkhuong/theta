@@ -71,29 +71,51 @@ jobs:
           echo "$(cygpath -w "$PWD/dxc/bin/x64")" >> "$GITHUB_PATH"
       - name: Build the kernel's tests
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run
-      # gpu_lock_tests (node locks) since 2026-12-21; gpu_check: the classes every kernel is checked on against the CPU
+      # Only on gpu/** (2026-12-25; results/gpu_merge_2026-12-24, "DirectX 12"): which walks, cuts and trees WARP runs wrongly or
+      # never finishes, each in a process of its own, with the runner's WARP and with a newer one from Microsoft's package.
+      - name: What WARP makes of each kernel (Windows, gpu/** only)
+        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/heads/gpu/')
+        continue-on-error: true
+        timeout-minutes: 60
+        shell: bash
+        run: |
+          exe=$(cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "theta_postflop") | .executable' | tail -1)
+          exe=$(cygpath -u "$exe")
+          for warp in runner 1.0.17; do
+            if [ "$warp" != runner ]; then
+              curl -fsSL -o warp.zip "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/$warp/microsoft.direct3d.warp.$warp.nupkg"
+              unzip -qo warp.zip -d warp && cp warp/build/native/bin/x64/d3d10warp.dll "$(dirname "$exe")/"
+            fi
+            for spot in bunched river1 small; do for units in 1 6 48 0; do for walk in visit flat; do for memory in as_is poison; do
+              c="$spot $units $walk $memory"
+              WARP_CASE="$c" timeout 90 "$exe" one_kernel_against_the_cpu --ignored --nocapture 2>&1 | grep "^CASE" || echo "CASE $c: no answer within 90 s"
+            done; done; done; done | sed "s/^/WARP $warp: /"
+          done
+          rm -f "$(dirname "$exe")/d3d10warp.dll" warp.zip; rm -rf warp
+      # reference:: has its own step below (its test's name holds "gpu_kernel"). gpu_lock_tests (node locks) since 2026-12-21; gpu_check: the classes every kernel is checked on against the CPU
       # (f32 and 16-bit, and the retired WGSL kernel's: ICM, bounty, tiny ranges, flops, reduced trees; 2026-12-22);
       # subtree_plan: the shared host side; gpu_fault_tests: a failed step is never a result; gpu_dead_rivers_tests: rivers
       # that differ only in a dead card. On WARP (THETA_GPU_TEST_SPOTS=small) rivers only, so the dead-card river tests
       # (turns and flops) skip there; on lavapipe (medium) they leave out the slowest, the solved flop.
       - name: The CubeCL kernel against the CPU, node locks, and the router
         timeout-minutes: 40
-        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --nocapture --test-threads 1
+        run: |
+          cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --skip reference:: --nocapture --test-threads 1
       # Tournament payoffs, dead-card rivers, reduced suits, nodelocks and the storages on together (2026-12-24): each right
       # alone can be wrong with another, without a git conflict. All of it needs a river deal, which WARP leaves out.
       - name: Features together on the CubeCL kernel (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 15
-        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs --nocapture --test-threads 1
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device --nocapture --test-threads 1
       # The answer of a suit-reduced CubeCL solve, written out on the full tree (turns: skipped on WARP).
       - name: Suit twins on the CubeCL kernel
         timeout-minutes: 15
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --test suit_twins_2way -- gpu_ --nocapture
-      # 3-way on CubeCL (2026-12-22): the double-float probe, the failure checks, the router and the small spots (rivers,
-      # the stress tree, low-memory steps, suit twins); a runtime whose double-float the probe refuses is skipped with the reason.
+      # 3-way on CubeCL (2026-12-22): the double-float probe and every gpu_multiway_ module: the host plan, the bounds proofs (Metal's
+      # too), the router, and the kernels, which a runtime whose double-float the probe refuses (lavapipe, WARP) skips with the reason.
       - name: 3-way on the CubeCL kernel against the CPU
         timeout-minutes: 30
-        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_df gpu3_router gpu3_cubecl_failed gpu3_cubecl_terminals_match_the_cpu_river gpu3_cubecl_terminals_match_the_cpu_stress gpu3_cubecl_matches_the_cpu_river gpu3_cubecl_matches_the_cpu_stress gpu3_cubecl_low_memory_steps gpu3_cubecl_suit_twins --nocapture --test-threads 1
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_df gpu_multiway_ --nocapture --test-threads 1
       # The independent reference solver judges the CubeCL kernels' strategies (results/reference_solver_2026-12-23): its best
       # response of what the GPU solved must equal the engine's own exploitability and reach the target (3-way: skipped on a
       # runtime whose double-float the probe refuses, as above).
@@ -120,7 +142,7 @@ jobs:
       - name: The API goldens and features together in a GPU build (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 25
-        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu
+        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu
 
   # The preflop Monte Carlo kernel (theta-preflop `mc_gpu`, class `preflop.mc`, 2026-12-23): CubeCL on the software adapters
   # (its log equals the safe twin's entry for entry, whole runs equal the twin's and sit within the CPU engine's run-to-run

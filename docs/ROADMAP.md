@@ -40,7 +40,7 @@ Windows / Linux a double-clicked file starts a second window (no single-instance
 
 **Must do, not scheduled: prove that the GPU kernels never read or write outside their memory** (decided 2026-12-24). CubeCL
 checks no index on CUDA, so Theta checks each plan on the CPU before the first launch and refuses a bad one
-(`subtree_plan::bounds`, 2-way; `gpu_multiway_cubecl::bounds`, 3-way; [results/gpu_speed_2026-12-24](../results/gpu_speed_2026-12-24/README.md)).
+(`subtree_plan::bounds`, 2-way; `gpu_multiway_plan::bounds` and `gpu_multiway_cubecl::bounds`, 3-way; [results/gpu_speed_2026-12-24](../results/gpu_speed_2026-12-24/README.md)).
 Those checks were written by reading the kernels: a position they miss, or a kernel changed without them, goes unnoticed. To do:
 1. **Every index the kernels compute is known to the check.** A test build of each kernel that tests every index on the device
    against its buffer's length and reports the first bad one, run over the whole GPU suite on CUDA, Vulkan and Metal; or the

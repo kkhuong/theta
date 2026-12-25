@@ -1,5 +1,6 @@
 //! The host-side proof that every index the 3-way kernels compute from a plan is in range (2026-12-24, the review of
-//! results/gpu_speed_2026-12-24), as `subtree_plan::bounds` is for the 2-way kernel. CubeCL 0.11.4 inserts no bounds checks
+//! results/gpu_speed_2026-12-24), as `subtree_plan::bounds` is for the 2-way kernel: the plan's tables in
+//! `gpu_multiway_plan::bounds`, which native Metal shares, this backend's own here. CubeCL 0.11.4 inserts no bounds checks
 //! on its CUDA runtime, nor in the SPIR-V it makes for Vulkan, so an index out of range there is an illegal address or
 //! silent damage. On every runtime a plan that fails is refused with the reason and the CPU solves the game. Linear in the
 //! tables, once a solve.
@@ -8,7 +9,7 @@
 //! chunks; `pairs`: 212 totals and 2 x 32 chunks), local arrays (classes 0 to 2, cards of 3), the lanes (156 + 96), a terminal table's slot (a launch has at most
 //! `slots` cubes: `Dispatch::slots`, `down_and_up`), `down`'s clamp of a cube past the grid's end.
 
-use super::plan::{Plan3, ACTION, CHANCE, NO16, NONE, TERM};
+use super::plan::{self, Plan3};
 
 /// The buffers only this backend has, and the lengths it gives the ones it sizes itself.
 pub(super) struct Own<'a> {
@@ -30,138 +31,21 @@ pub(super) struct Own<'a> {
 /// Every index `rm`, `avg`, `down`, `term`, `term2` and `up` compute from `p` is in range, `tie` and `pairs`. The error names the first
 /// violation.
 pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
+    plan::bounds::check(p)?;
     let fail = |what: String| Err(format!("the 3-way kernel's bounds: {what}"));
-    let nodes = p.nodes as usize;
-    let n = p.n.map(|x| x as usize);
-    let maxn = p.maxn as usize;
-    let hands: usize = n.iter().sum();
-    let per_node = [p.kind.len(), p.player.len(), p.par.len(), p.edge.len(), p.fc.len(), p.nch.len(), p.soff.len(), p.vs.len(), p.cf.len()];
-    if nodes == 0 || per_node.iter().any(|&l| l < nodes) || p.rr.len() < 3 * nodes || p.nzi.len() < 3 * nodes || p.ioff.len() < nodes + 1 {
-        return fail(format!("{nodes} nodes, tables of {per_node:?}, rows {}, flags {}, twins {}", p.rr.len(), p.nzi.len(), p.ioff.len()));
-    }
-    if n.iter().any(|&x| x == 0 || x > maxn) || maxn > 1326 || own.row < maxn {
-        return fail(format!("hands {n:?}, rows of {maxn}, a row buffer of {}", own.row));
+    if own.row < p.maxn as usize {
+        return fail(format!("rows of {}, a row buffer of {}", p.maxn, own.row));
     }
     if own.regrets < p.state_len as usize || (p.sums && own.ssum < p.state_len as usize) {
         return fail(format!("{} regrets and {} sums for {} entries", own.regrets, own.ssum, p.state_len));
     }
-    // The hands: combos, their cards, each player's index of a combo; the suit swaps.
-    if p.hcombo.len() < hands || p.hcombo.iter().any(|&c| c as usize >= 1326) || p.cc.len() < 1326 || p.cidx.len() < 3 * 1326 {
-        return fail(format!("{} hands' combos for {hands}, or one of 1326 or more", p.hcombo.len()));
-    }
-    if p.cc.iter().any(|&c| c & 0xFF >= 52 || c >> 8 >= 52 || c & 0xFF >= c >> 8) {
-        return fail("a combo with a card of 52 or more, or out of order".into());
-    }
-    for (q, &nq) in n.iter().enumerate() {
-        if p.cidx[q * 1326..(q + 1) * 1326].iter().any(|&h| h != NO16 && h as usize >= nq) {
-            return fail(format!("player {q}: a combo's hand of {} or more", nq));
-        }
-        let perm = p.perm.get(q * 6 * maxn..(q + 1) * 6 * maxn);
-        if perm.is_none_or(|t| t.iter().any(|&h| h != NONE && h as usize >= nq)) {
-            return fail(format!("player {q}: a suit swap's hand of {} or more, or {} entries", nq, p.perm.len()));
-        }
-    }
-    // The nodes. `up` reads the traverser's row of any node's children, every player in turn: rows of `maxn`.
-    for v in 0..nodes {
-        let kind = p.kind[v];
-        let row = |q: usize, u: usize| p.rr[u * 3 + q] as u64 + n[q] as u64 <= p.reach_len && (p.nzi[u * 3 + q] as usize) < 3 * nodes;
-        if !(0..3).all(|q| row(q, v)) || p.vs[v] as u64 + maxn as u64 > p.value_len {
-            return fail(format!("node {v}: a reach row of {:?} past {}, or the value row {} past {}", &p.rr[v * 3..v * 3 + 3], p.reach_len, p.vs[v], p.value_len));
-        }
-        if v > 0 {
-            let u = p.par[v] as usize;
-            // `down`: the parent's strategy row of this edge, or the card dealt.
-            let ok = u < v && match p.kind[u] {
-                ACTION => p.edge[v] < p.nch[u],
-                CHANCE => p.edge[v] < 52,
-                _ => false,
-            };
-            if !ok {
-                return fail(format!("node {v}: parent {u}, edge {}", p.edge[v]));
-            }
-        }
-        let (f0, na) = (p.fc[v] as u64, p.nch[v] as u64);
-        match kind {
-            ACTION | CHANCE => {
-                if na == 0 || f0 <= v as u64 || f0 + na > nodes as u64 {
-                    return fail(format!("node {v}: children {f0} + {na} of {nodes}"));
-                }
-                if kind == ACTION {
-                    let q = p.player[v] as usize;
-                    if q > 2 || p.soff[v] as u64 + na * n[q] as u64 > p.state_len {
-                        return fail(format!("node {v}: player {q}, row {} + {na} actions past {}", p.soff[v], p.state_len));
-                    }
-                } else {
-                    let Some(twins) = p.iso.get(p.ioff[v] as usize..p.ioff[v + 1] as usize) else {
-                        return fail(format!("node {v}: twins {}..{} of {}", p.ioff[v], p.ioff[v + 1], p.iso.len()));
-                    };
-                    if twins.iter().any(|&e| (e & 0xFFFF) as u64 >= na || e >> 16 >= 6) {
-                        return fail(format!("node {v}: a twin of child {na} or more, or of a swap past 5"));
-                    }
-                }
-            }
-            TERM => {}
-            k => return fail(format!("node {v}: kind {k}")),
-        }
-    }
-    // The work lists: every launch's range, and what its kernel takes each entry for.
-    let of = |what: &str, (a, b): (u32, u32), ok: &dyn Fn(usize) -> bool| match p.list.get(a as usize..b as usize) {
-        Some(l) if l.iter().all(|&v| (v as usize) < nodes && ok(v as usize)) => Ok(()),
-        _ => Err(format!("the 3-way kernel's bounds: the {what} list {a}..{b} of {}", p.list.len())),
-    };
-    for &r in p.down_all.iter().chain(p.down_q.iter().flatten()) {
-        of("reach", r, &|v| v > 0)?;
-    }
-    for &r in &p.up {
-        of("decision", r, &|v| p.kind[v] != TERM)?;
-    }
-    for &r in p.act_q.iter().chain([&p.act_all]) {
-        of("strategy", r, &|v| p.kind[v] == ACTION)?;
-    }
-    let nctx = p.ctxs.len() / 3;
-    if p.tpay.len() < p.list.len() || p.tctx.len() < p.list.len() {
-        return fail(format!("{} payoffs and {} boards for a list of {}", p.tpay.len(), p.tctx.len(), p.list.len()));
-    }
-    for (&(a, b), &mid) in p.term.iter().zip(&p.term3) {
-        if !(a..=b).contains(&mid) {
-            return fail(format!("terminals {a}..{b} cut at {mid}"));
-        }
-    }
-    for &(a, b) in p.term.iter().chain(p.fused.iter().flatten()) {
-        of("terminal", (a, b), &|v| p.kind[v] == TERM)?;
-        for i in a as usize..b as usize {
-            if (p.tpay[i] as usize * 3 + 3) * 10 > p.utab.len() || p.tctx[i] as usize >= nctx {
-                return fail(format!("terminal {}: payoff {} of {}, board {} of {nctx}", p.list[i], p.tpay[i], p.utab.len() / 30, p.tctx[i]));
-            }
-        }
-    }
-    // `tie`: decisions, each with a row of the twins' table; a hand copies from a hand of the same player. Many decisions share a row.
-    let mut rows = std::collections::HashSet::new();
-    for &(a, b) in p.tie_q.iter().chain([&p.tie_all]) {
-        of("twins", (a, b), &|v| p.kind[v] == ACTION)?;
-        for i in a as usize..b as usize {
-            let (q, at) = (p.player[p.list[i] as usize] as usize, p.tpay[i] as usize);
-            if rows.insert((q, at)) && p.perm.get(at..at + n[q]).is_none_or(|t| t.iter().any(|&h| h as usize >= n[q])) {
-                return fail(format!("decision {}: twins of player {q} at {at} of {}, or a hand of {} or more", p.list[i], p.perm.len(), n[q]));
-            }
-        }
-    }
-    // `pairs`: terminals, their payoffs' weights, their boards; four prefix tables and four values a hand in each slot. What it reads of a
-    // board is what the terminals read (below): a hand's rank row in either opponent's table, card segments, strengths of combos.
-    for &(a, b) in p.pair.iter().flatten() {
-        of("pair", (a, b), &|v| p.kind[v] == TERM)?;
-        for i in a as usize..b as usize {
-            if (p.tpay[i] as usize * 3 + 3) * super::plan::PAIR_WORDS > p.ptab.len() || p.tctx[i] as usize >= nctx {
-                return fail(format!("pair terminal {}: payoff {} of {}, board {} of {nctx}", p.list[i], p.tpay[i], p.ptab.len() / (3 * super::plan::PAIR_WORDS), p.tctx[i]));
-            }
-        }
-    }
     if p.pair_terminals() > 0 && (own.pair_slots == 0 || own.tab < own.pair_slots * super::pairs::slot_values(p.tabg, p.maxn) * p.words()) {
         return fail(format!("{} floats of tables for the pairs of {} terminals", own.tab, own.pair_slots));
     }
-    // The boards' tables: strengths of every combo; each player's strength groups, card segments and rank rows.
-    if p.cstr.len() < nctx * 1326 || own.rank_base.len() < 3 * nctx || own.gstr.len() < p.gstr.len() {
-        return fail(format!("{} strengths, {} rank bases, {} groups for {nctx} boards", p.cstr.len(), own.rank_base.len(), own.gstr.len()));
+    // The boards' tables: each player's strength groups and rank rows.
+    let nctx = p.ctxs.len() / 3;
+    if own.rank_base.len() < 3 * nctx || own.gstr.len() < p.gstr.len() {
+        return fail(format!("{} rank bases, {} groups for {nctx} boards", own.rank_base.len(), own.gstr.len()));
     }
     let tabg = p.tabg as usize + 53;
     if own.tab < own.slots * tabg * 3 * p.words() {
@@ -170,22 +54,10 @@ pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
     for cx in 0..nctx {
         let mut rows = 0;
         for (q, c) in p.ctxs[cx * 3..cx * 3 + 3].iter().enumerate() {
-            let at = || format!("board {cx} player {q}");
-            let groups = own.gstr.get(c.goff as usize..c.goff as usize + c.ng as usize);
-            let of_hand = p.hg.get(c.hgoff as usize..c.hgoff as usize + n[q]);
-            let (Some(groups), Some(of_hand), Some(sego)) = (groups, of_hand, p.sego.get(c.segoff as usize..c.segoff as usize + 54)) else {
-                return fail(format!("{}: {c:?}", at()));
+            let Some(groups) = own.gstr.get(c.goff as usize..c.goff as usize + c.ng as usize) else {
+                return fail(format!("board {cx} player {q}: {c:?}"));
             };
-            if of_hand.iter().any(|&g| g as u32 >= c.ng) {
-                return fail(format!("{}: a hand of group {} or more", at(), c.ng));
-            }
             rows = groups.iter().fold(rows, |m, g| m.max((g >> 16) as usize + 1));
-            if sego.windows(2).any(|w| w[0] > w[1]) || (sego[53] - sego[0]) as usize > p.tabg as usize {
-                return fail(format!("{}: card segments {} to {} (at most {})", at(), sego[0], sego[53], p.tabg));
-            }
-            if p.seg.get(sego[0] as usize..sego[53] as usize).is_none_or(|s| s.iter().any(|&h| (h & 0xFFFF) as usize >= n[q])) {
-                return fail(format!("{}: a segment's hand of {} or more, or past {}", at(), n[q], p.seg.len()));
-            }
         }
         // A rank row is read by the traverser's group (any player's) in either opponent's table.
         for q in 0..3 {

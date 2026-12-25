@@ -1008,3 +1008,38 @@ fn gpu_cubecl_wgpu_chunked_copies_keep_every_bit() {
 fn gpu_cubecl_metal_chunked_copies_keep_every_bit() {
     chunked_bits::<cubecl::metal::MetalRuntime>();
 }
+
+/// Diagnostic, one case a process (a driver may not come back): `WARP_CASE` = "SPOT UNITS WALK MEMORY", SPOT bunched, river1 (the
+/// reference's first river) or small, UNITS 0 for the solver's own cut, WALK visit or flat, MEMORY as_is or poison. Prints how far 20
+/// iterations are from the CPU's (`gpu.yml`, on gpu/**).
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[ignore = "diagnostic: WARP_CASE"]
+fn one_kernel_against_the_cpu() {
+    use crate::reference::checks::{Lock, Spot, Street};
+    let case = std::env::var("WARP_CASE").expect("WARP_CASE");
+    let [spot, units, walk, memory] = case.split_whitespace().collect::<Vec<_>>()[..] else { panic!("{case:?}") };
+    let make = || match spot {
+        "bunched" => plan_bounds::bunched("Ks 7d 2c 5h 9s", false),
+        "river1" => Spot::random(1, Street::River, Lock::None).game(true),
+        _ => game("Ks 7d 2c 5h 9s", &[50.0], 2, false),
+    };
+    let (mut cpu, mut g) = (make(), make());
+    (0..20).for_each(|_| cpu.iterate());
+    let v = Variant { flat: Some(walk == "flat"), poison: memory == "poison", ..Default::default() };
+    let client = client::<cubecl::wgpu::WgpuRuntime>();
+    let mut s = CubeclSolver::with_variant(client.clone(), &mut g, units.parse().ok().filter(|&n: &usize| n > 0), v).unwrap();
+    let (shape, cut) = (s.shape(), s.cut().units);
+    s.iterate(20).unwrap();
+    s.finish(&mut g).unwrap();
+    let words = |g: &Game| {
+        let mut b = vec![];
+        bits(&g.root, &mut b);
+        b
+    };
+    let (a, b) = (words(&cpu), words(&g));
+    let f = |x: &[u32]| x.iter().map(|w| f32::from_bits(*w)).collect::<Vec<f32>>();
+    let top = f(&a).iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    let gap = f(&a).iter().zip(f(&b)).map(|(x, y)| (x - y).abs()).fold(0.0f32, |m, d| if d.is_nan() { f32::INFINITY } else { m.max(d) });
+    println!("\nCASE {case}: levels {} units {cut}: {}, largest gap {gap:.2e} of {top:.2e}; {}", shape.levels, bit_diff(&a, &b), client.properties().identity.name);
+}

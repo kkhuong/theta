@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The GPU tests on a real NVIDIA card, run INSIDE the container by scripts/gpu-cloud/runpod.sh: every CUDA test of theta-postflop,
-# dead-card rivers and feature pairs too (what a merge with main must pass), then a few timings. No ante: postflop.
+# The GPU tests on a real NVIDIA card, run INSIDE the container by scripts/gpu-cloud/runpod.sh: the CUDA tests of theta-postflop
+# and theta-preflop (what a merge must pass), a few timings, then theta-api's GPU tests while the time lasts. No ante: postflop.
 set -uo pipefail
 MINUTES=${THETA_BENCH_MINUTES:-40}
 THETA=$(cd "$(dirname "$0")/../.." && pwd)
@@ -45,21 +45,25 @@ cd "$THETA"
 } | tee "$OUT/machine.txt"
 nvidia-smi > "$OUT/raw/nvidia-smi.txt" 2>&1
 
-say "build"
-FEATS=gpu-cubecl,gpu-cubecl-cuda
-# One after the other: both unpack the same LLVM into ~/.local/share/tracel, and two at once corrupt it.
-CARGO_TARGET_DIR=/root/test-target cargo test --profile fast-test --locked -p theta-postflop --features $FEATS --lib --no-run > /root/build_tests.log 2>&1
-cargo build --release --locked -p theta-postflop --features $FEATS --example cubecl_bench > /root/build.log 2>&1
-T=$(sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))$/\1/p' /root/build_tests.log)
-[ -n "$T" ] || tail -30 /root/build_tests.log
-say "tests"
-export THETA_GPU_TEST=1 THETA_CUBECL_RUNTIME=cuda
-(cd crates/theta-postflop; timeout 1200 "$T" gpu_cubecl_cuda gpu3_ gpu_multiway gpu_dead_rivers gpu_feature_pairs gpu_check gpu_fault gpu_lock gpu_unreached gpu_kernel df_acc realize::tests::gpu_flop \
-  --test-threads 1 --nocapture > "$OUT/raw/tests_cuda.txt" 2>&1; echo "tests exit $?" >> "$OUT/raw/tests_cuda.txt")
+# One build after the other: each unpacks the same LLVM into ~/.local/share/tracel, and two at once corrupt it.
+export CARGO_TARGET_DIR=/root/test-target THETA_GPU_TEST=1 THETA_CUBECL_RUNTIME=cuda THETA_DEVICE_WARNINGS=off
+left() { echo $(( END - $(date +%s) )); }
+suite() { # NAME PACKAGE FEATURE TARGETS -- FILTERS
+  local name=$1 p=$2 f=$3; shift 3
+  say "$name"
+  timeout "$(left)" cargo test --profile fast-test --locked -p "$p" --features "$f" "$@" --nocapture --test-threads 1 > "$OUT/raw/$name.txt" 2>&1
+  echo "exit $?" >> "$OUT/raw/$name.txt"
+  grep -aE "FAILED|^test result|^exit|^error" "$OUT/raw/$name.txt" | cut -c1-200
+}
+suite postflop theta-postflop gpu-cubecl,gpu-cubecl-cuda --lib -- gpu_cubecl_cuda gpu3_ gpu_multiway gpu_dead_rivers gpu_feature_pairs gpu_check gpu_fault gpu_lock gpu_unreached gpu_kernel df_acc \
+  cuda_averaging other_averaging realize::tests::gpu_flop
+suite preflop theta-preflop gpu-cubecl,gpu-cubecl-cuda --lib -- mc_gpu nash_gpu fgs::gpu cubecl
 say "timings"
+timeout "$(left)" cargo build --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --example cubecl_bench > /root/build.log 2>&1
 for r in 1 2 3; do for s in "river 3000" "turn 400" "turn_big 60" "flop 40"; do
   timeout 100 "$CARGO_TARGET_DIR/release/examples/cubecl_bench" $s plain f32 cc_cuda 2>&1 | grep '^RESULT ' >> "$OUT/raw/timings.txt"
 done; done
+suite api theta-api gpu-cubecl,gpu-cubecl-cuda --test gpu_multiway_payoffs --test preflop_gpu --test preflop_mc_gpu --test fgs_gpu --test device --
 print_results
 touch /root/session-ready
 if [ "${THETA_BENCH_DEV:-0}" = 1 ]; then

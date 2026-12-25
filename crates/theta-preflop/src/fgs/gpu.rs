@@ -563,6 +563,11 @@ pub struct Run {
 /// device the same time for a few hands as for hundreds.
 pub const MIN_HANDS_PER_THREAD: usize = 64;
 
+/// The hands a batch needs under `gpu` and `auto` ([`MIN_HANDS_PER_THREAD`] for each thread FGS runs on).
+pub fn hands_that_pay() -> usize {
+    MIN_HANDS_PER_THREAD * crate::resources::threads_for(crate::tuning::Workload::Fgs)
+}
+
 impl Run {
     /// The device for every batch of at least `min_hands` hands.
     pub fn new(min_hands: usize) -> Run {
@@ -574,14 +579,14 @@ impl Run {
         }
     }
 
-    /// As decided; `shown`: the answer says so ([`Self::block`]).
+    /// As decided; `shown`: the answer says so ([`Self::block`]). `gpu_only` sends every batch, however small: the size from
+    /// which the device is faster is no reason to leave the one asked for.
     pub fn of(d: &Decision, shown: bool) -> Run {
-        let threads = crate::resources::threads_for(crate::tuning::Workload::Fgs);
         Run {
             decision: shown.then(|| RunDevice::of(d)),
             on_device: d.choice.uses_gpu(),
             strict: d.strict,
-            min_hands: MIN_HANDS_PER_THREAD * threads,
+            min_hands: if d.strict { 1 } else { hands_that_pay() },
             batch_bytes: BATCH_BYTES,
             ..Run::default()
         }

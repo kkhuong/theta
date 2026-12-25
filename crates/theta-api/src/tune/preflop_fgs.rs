@@ -77,7 +77,10 @@ fn build(players: usize, depth: usize, on_gpu: bool) -> Result<(f64, Vec<f64>, u
         auto: false,
         strict: on_gpu,
     };
-    let run = Arc::new(gpu::Run::of(&d, false));
+    // Strict, so that a failure is an error, but with the batches `auto` would send: that is what is timed.
+    let mut run = gpu::Run::of(&d, false);
+    run.min_hands = gpu::hands_that_pay();
+    let run = Arc::new(run);
     let t = std::time::Instant::now();
     let s = gpu::with(&run, || {
         Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay)

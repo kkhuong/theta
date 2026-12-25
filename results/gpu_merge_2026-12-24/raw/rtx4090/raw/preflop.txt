@@ -1,0 +1,352 @@
+ Downloading crates ...
+  Downloaded alloc-stdlib v0.3.0
+  Downloaded alloc-no-stdlib v3.0.0
+  Downloaded crc32fast v1.5.6
+  Downloaded memmap2 v0.9.11
+  Downloaded brotli-decompressor v6.4.2
+   Compiling serde_json v1.0.157
+   Compiling tracel-llvm-bundler v23.1.0-4
+   Compiling generic-array v0.14.7
+   Compiling typenum v1.20.1
+   Compiling crc32fast v1.5.6
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling alloc-stdlib v0.3.0
+   Compiling cpufeatures v0.2.17
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+   Compiling cubecl-llvm v0.11.4
+   Compiling brotli-decompressor v6.4.2
+   Compiling memmap2 v0.9.11
+   Compiling cubecl-environment v0.11.4
+   Compiling cubecl-common v0.11.4
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling cubecl-ir v0.11.4
+   Compiling cubecl-monitoring v0.11.4
+   Compiling cubecl-runtime v0.11.4
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling cubecl-server v0.11.4
+   Compiling cubecl-spirv v0.11.4
+   Compiling cubecl-cpp v0.11.4
+   Compiling cubecl-wgpu v0.11.4
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+    Finished `fast-test` profile [optimized] target(s) in 1m 15s
+     Running unittests src/lib.rs (/root/test-target/fast-test/build/theta-preflop/d80c39a2a3b19bb5/out/theta_preflop-d80c39a2a3b19bb5)
+
+running 78 tests
+test fgs::gpu::bounds::tests::a_row_of_overcalls_fits_to_its_end ... ok
+test fgs::gpu::bounds::tests::broken_averages_cannot_leave_the_tables ... AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==15382==ERROR: AddressSanitizer: SEGV on unknown address 0x7d7fea4b70e4 (pc 0x5f6ce2e9f651 bp 0x0000025c59f2 sp 0x7fff23ab1a70 T0)
+==15382==The signal is caused by a READ memory access.
+    #0 0x5f6ce2e9f651 in num /tmp/theta-test-fgs-metal-cpp-15357-2/fgs.metal:78
+    #1 0x5f6ce2e9f651 in tab /tmp/theta-test-fgs-metal-cpp-15357-2/fgs.metal:79
+    #2 0x5f6ce2e9f651 in three_way /tmp/theta-test-fgs-metal-cpp-15357-2/fgs.metal:102
+    #3 0x5f6ce2ea1220 in after_call /tmp/theta-test-fgs-metal-cpp-15357-2/fgs.metal:133
+    #4 0x5f6ce2ea1af9 in after_push /tmp/theta-test-fgs-metal-cpp-15357-2/fgs.metal:147
+    #5 0x5f6ce2ea217c in value /tmp/theta-test-fgs-metal-cpp-15357-2/fgs.metal:158
+    #6 0x5f6ce2ea3800 in fgs_search(unsigned int const*, float const*, float const*, unsigned int const*, unsigned int const*, unsigned int const*, unsigned int*, Params const&, Round const&, unsigned int) /tmp/theta-test-fgs-metal-cpp-15357-2/fgs.metal:264
+    #7 0x5f6ce2ea5f58 in main /opt/theta/crates/theta-preflop/src/fgs/gpu/metal_shim/harness.cpp:43
+    #8 0x7d7fdf9421c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: f4b9688e06e5cbd9a4d6ce8cb3c53d639fc8db42)
+    #9 0x7d7fdf94228a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: f4b9688e06e5cbd9a4d6ce8cb3c53d639fc8db42)
+    #10 0x5f6ce2e9e3e4 in _start (/tmp/theta-test-fgs-metal-cpp-15357-2/harness+0x23e4) (BuildId: d2250da96291ae527a29a8dadcd649f068d1e10b)
+
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: SEGV /tmp/theta-test-fgs-metal-cpp-15357-2/fgs.metal:78 in num
+==15382==ABORTING
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==15406==ERROR: AddressSanitizer: SEGV on unknown address 0x7d889eeb70e4 (pc 0x5a6714664651 bp 0x0000025c59f2 sp 0x7ffe94794260 T0)
+==15406==The signal is caused by a READ memory access.
+    #0 0x5a6714664651 in num /tmp/theta-test-fgs-metal-cpp-15357-6/fgs.metal:78
+    #1 0x5a6714664651 in tab /tmp/theta-test-fgs-metal-cpp-15357-6/fgs.metal:79
+    #2 0x5a6714664651 in three_way /tmp/theta-test-fgs-metal-cpp-15357-6/fgs.metal:102
+    #3 0x5a6714666220 in after_call /tmp/theta-test-fgs-metal-cpp-15357-6/fgs.metal:133
+    #4 0x5a6714666af9 in after_push /tmp/theta-test-fgs-metal-cpp-15357-6/fgs.metal:147
+    #5 0x5a671466717c in value /tmp/theta-test-fgs-metal-cpp-15357-6/fgs.metal:158
+    #6 0x5a6714668800 in fgs_search(unsigned int const*, float const*, float const*, unsigned int const*, unsigned int const*, unsigned int const*, unsigned int*, Params const&, Round const&, unsigned int) /tmp/theta-test-fgs-metal-cpp-15357-6/fgs.metal:264
+    #7 0x5a671466adfe in main /opt/theta/crates/theta-preflop/src/fgs/gpu/metal_shim/harness.cpp:43
+    #8 0x7d88943091c9  (/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9) (BuildId: f4b9688e06e5cbd9a4d6ce8cb3c53d639fc8db42)
+    #9 0x7d889430928a in __libc_start_main (/lib/x86_64-linux-gnu/libc.so.6+0x2a28a) (BuildId: f4b9688e06e5cbd9a4d6ce8cb3c53d639fc8db42)
+    #10 0x5a67146633e4 in _start (/tmp/theta-test-fgs-metal-cpp-15357-6/harness+0x23e4) (BuildId: b210ba7d0052d76e93d3f608979bdf725c7444cd)
+
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: SEGV /tmp/theta-test-fgs-metal-cpp-15357-6/fgs.metal:78 in num
+==15406==ABORTING
+ok
+test fgs::gpu::bounds::tests::broken_batches_are_refused ... ok
+test fgs::gpu::bounds::tests::every_buffer_and_product_is_compared ... ok
+test fgs::gpu::bounds::tests::the_index_table_is_judged_as_the_loops_read_it ... 2306 tables refused, 1880 of them leave a buffer
+ok
+test fgs::gpu::bounds::tests::the_kernel_stays_inside_what_is_proven ... ok
+test fgs::gpu::bounds::tests::the_kernels_have_the_proofs_constants ... ok
+test fgs::gpu::bounds::tests::the_proof_costs ... ignored, a measurement
+test fgs::gpu::bounds::tests::the_words_asked_for_are_the_kernels ... ok
+test fgs::gpu::bounds::tests::what_theta_makes_is_admitted ... ok
+test fgs::gpu::cubecl_backend::tests::every_written_buffer_has_its_guard_compared ... ok
+test fgs::gpu::reference::busts_and_short_blinds_match_the_cpu ... fgs.metal as C++: {("a player short of an ante", false): 100, ("a player short of an ante", true): 100, ("big blind short of its ante", false): 36, ("big blind short of its ante", true): 30, ("big blind short of its blind", false): 53, ("big blind short of its blind", true): 44, ("dead small blind", false): 29, ("dead small blind", true): 0, ("four players become three", false): 119, ("four players become three", true): 119, ("small blind short of its blind", false): 12, ("small blind short of its blind", true): 28, ("three players become two", false): 47, ("three players become two", true): 47}
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64): {("a player short of an ante", false): 100, ("a player short of an ante", true): 100, ("big blind short of its ante", false): 36, ("big blind short of its ante", true): 30, ("big blind short of its blind", false): 53, ("big blind short of its blind", true): 44, ("dead small blind", false): 29, ("dead small blind", true): 0, ("four players become three", false): 119, ("four players become three", true): 119, ("small blind short of its blind", false): 12, ("small blind short of its blind", true): 28, ("three players become two", false): 47, ("three players become two", true): 47}
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat): {("a player short of an ante", false): 100, ("a player short of an ante", true): 100, ("big blind short of its ante", false): 36, ("big blind short of its ante", true): 30, ("big blind short of its blind", false): 53, ("big blind short of its blind", true): 44, ("dead small blind", false): 29, ("dead small blind", true): 0, ("four players become three", false): 119, ("four players become three", true): 119, ("small blind short of its blind", false): 12, ("small blind short of its blind", true): 28, ("three players become two", false): 47, ("three players become two", true): 47}
+ok
+test fgs::gpu::reference::made_up_hands_match_the_cpu ... fgs.metal as C++ 2 players Spread: largest gap 6.9e-15, 0 of 80 over 1e-10
+fgs.metal as C++ 2 players Flat: largest gap 5.7e-1, 2 of 80 over 1e-10
+fgs.metal as C++ 2 players Sparse: largest gap 3.9e-15, 0 of 80 over 1e-10
+fgs.metal as C++ 2 players Times(1e-6): largest gap 6.5e-15, 0 of 80 over 1e-10
+fgs.metal as C++ 2 players Times(1000000000.0): largest gap 5.4e-15, 0 of 80 over 1e-10
+fgs.metal as C++ 3 players Spread: largest gap 7.3e-15, 0 of 120 over 1e-10
+fgs.metal as C++ 3 players Flat: largest gap 2.7e-1, 3 of 120 over 1e-10
+fgs.metal as C++ 3 players Sparse: largest gap 2.9e-15, 0 of 120 over 1e-10
+fgs.metal as C++ 3 players Times(1e-6): largest gap 6.8e-15, 0 of 120 over 1e-10
+fgs.metal as C++ 3 players Times(1000000000.0): largest gap 6.9e-15, 0 of 120 over 1e-10
+fgs.metal as C++ 5 players Spread: largest gap 1.0e-14, 0 of 165 over 1e-10
+fgs.metal as C++ 5 players Flat: largest gap 1.5e-11, 0 of 165 over 1e-10
+fgs.metal as C++ 5 players Sparse: largest gap 3.7e-15, 0 of 165 over 1e-10
+fgs.metal as C++ 5 players Times(1e-6): largest gap 8.8e-15, 0 of 165 over 1e-10
+fgs.metal as C++ 5 players Times(1000000000.0): largest gap 7.4e-15, 0 of 165 over 1e-10
+fgs.metal as C++ 7 players Spread: largest gap 1.1e-14, 0 of 84 over 1e-10
+fgs.metal as C++ 7 players Flat: largest gap 6.1e-15, 0 of 84 over 1e-10
+fgs.metal as C++ 7 players Sparse: largest gap 5.1e-1, 7 of 84 over 1e-10
+fgs.metal as C++ 7 players Times(1e-6): largest gap 1.1e-14, 0 of 84 over 1e-10
+fgs.metal as C++ 7 players Times(1000000000.0): largest gap 7.8e-15, 0 of 84 over 1e-10
+fgs.metal as C++ 10 players Spread: largest gap 8.3e-15, 0 of 40 over 1e-10
+fgs.metal as C++ 10 players Flat: largest gap 9.2e-15, 0 of 40 over 1e-10
+fgs.metal as C++ 10 players Sparse: largest gap 6.2e-15, 0 of 40 over 1e-10
+fgs.metal as C++ 10 players Times(1e-6): largest gap 9.8e-15, 0 of 40 over 1e-10
+fgs.metal as C++ 10 players Times(1000000000.0): largest gap 6.8e-15, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 2 players Spread: largest gap 0.0e0, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 2 players Flat: largest gap 0.0e0, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 2 players Sparse: largest gap 0.0e0, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 2 players Times(1e-6): largest gap 0.0e0, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 2 players Times(1000000000.0): largest gap 0.0e0, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 3 players Spread: largest gap 0.0e0, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 3 players Flat: largest gap 0.0e0, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 3 players Sparse: largest gap 0.0e0, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 3 players Times(1e-6): largest gap 0.0e0, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 3 players Times(1000000000.0): largest gap 0.0e0, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 5 players Spread: largest gap 0.0e0, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 5 players Flat: largest gap 0.0e0, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 5 players Sparse: largest gap 0.0e0, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 5 players Times(1e-6): largest gap 0.0e0, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 5 players Times(1000000000.0): largest gap 0.0e0, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 7 players Spread: largest gap 0.0e0, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 7 players Flat: largest gap 0.0e0, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 7 players Sparse: largest gap 0.0e0, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 7 players Times(1e-6): largest gap 0.0e0, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 7 players Times(1000000000.0): largest gap 0.0e0, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 10 players Spread: largest gap 0.0e0, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 10 players Flat: largest gap 0.0e0, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 10 players Sparse: largest gap 0.0e0, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 10 players Times(1e-6): largest gap 0.0e0, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) 10 players Times(1000000000.0): largest gap 0.0e0, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 2 players Spread: largest gap 6.9e-15, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 2 players Flat: largest gap 5.7e-1, 2 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 2 players Sparse: largest gap 3.9e-15, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 2 players Times(1e-6): largest gap 6.5e-15, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 2 players Times(1000000000.0): largest gap 5.4e-15, 0 of 80 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 3 players Spread: largest gap 7.3e-15, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 3 players Flat: largest gap 2.7e-1, 3 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 3 players Sparse: largest gap 2.9e-15, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 3 players Times(1e-6): largest gap 6.8e-15, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 3 players Times(1000000000.0): largest gap 6.9e-15, 0 of 120 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 5 players Spread: largest gap 1.0e-14, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 5 players Flat: largest gap 1.5e-11, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 5 players Sparse: largest gap 3.7e-15, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 5 players Times(1e-6): largest gap 8.8e-15, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 5 players Times(1000000000.0): largest gap 7.4e-15, 0 of 165 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 7 players Spread: largest gap 1.1e-14, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 7 players Flat: largest gap 6.1e-15, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 7 players Sparse: largest gap 5.1e-1, 7 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 7 players Times(1e-6): largest gap 1.1e-14, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 7 players Times(1000000000.0): largest gap 7.8e-15, 0 of 84 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 10 players Spread: largest gap 8.3e-15, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 10 players Flat: largest gap 9.2e-15, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 10 players Sparse: largest gap 6.2e-15, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 10 players Times(1e-6): largest gap 9.8e-15, 0 of 40 over 1e-10
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) 10 players Times(1000000000.0): largest gap 6.8e-15, 0 of 40 over 1e-10
+ok
+test fgs::gpu::reference::random_trees_match_the_cpu ... fgs.metal as C++ case 0: 3 players depth 4 BigBlindAnteFirst ante 200000, prizes [1.0]: 2197 hands, gap 4.4e-15
+fgs.metal as C++ case 1: 6 players depth 1 BigBlindBlindFirst ante 200000, prizes [1.0]: 113 hands, gap 2.3e-15
+fgs.metal as C++ case 2: 5 players depth 1 BigBlindBlindFirst ante 200000, prizes [500000000.0, 300000000.0, 200000000.0]: 61 hands, gap 7.9e-15
+fgs.metal as C++ case 3: 6 players depth 1 BigBlindBlindFirst ante 200000, prizes [1.0]: 115 hands, gap 6.7e-15
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) case 0: 3 players depth 4 BigBlindAnteFirst ante 200000, prizes [1.0]: 2197 hands, gap 0.0e0
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) case 1: 6 players depth 1 BigBlindBlindFirst ante 200000, prizes [1.0]: 113 hands, gap 0.0e0
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) case 2: 5 players depth 1 BigBlindBlindFirst ante 200000, prizes [500000000.0, 300000000.0, 200000000.0]: 61 hands, gap 0.0e0
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64) case 3: 6 players depth 1 BigBlindBlindFirst ante 200000, prizes [1.0]: 115 hands, gap 0.0e0
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) case 0: 3 players depth 4 BigBlindAnteFirst ante 200000, prizes [1.0]: 2197 hands, gap 4.4e-15
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) case 1: 6 players depth 1 BigBlindBlindFirst ante 200000, prizes [1.0]: 113 hands, gap 2.3e-15
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) case 2: 5 players depth 1 BigBlindBlindFirst ante 200000, prizes [500000000.0, 300000000.0, 200000000.0]: 61 hands, gap 7.9e-15
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat) case 3: 6 players depth 1 BigBlindBlindFirst ante 200000, prizes [1.0]: 115 hands, gap 6.7e-15
+ok
+test fgs::gpu::reference::the_cpu_is_the_definition ... ok
+test fgs::gpu::reference::the_prize_range_holds_where_subnormal_numbers_are_zero ... prizes of 1e-25: gap 1.3e-12
+prizes of 1e30: gap 9.3e-15
+prizes of 1e-27: gap 1.1e-10
+ok
+test fgs::gpu::tests::a_batch_fits_the_devices_largest_buffer ... ok
+test fgs::gpu::tests::a_decision_looks_for_the_device_once ... ok
+test fgs::gpu::tests::a_device_with_other_arithmetic_is_refused ... fgs.metal as C++: its arithmetic failed FGS's check against the CPU (50 rounds: off by up to 3.1e-4 of the prizes, 1e-11 is allowed; 0 of 132 values are no numbers)
+fgs.metal as C++: its arithmetic failed FGS's check against the CPU (the threshold averages: off by up to 4.7e-4 of the prizes, 1e-11 is allowed; 0 of 132 values are no numbers)
+fgs.metal as C++: its arithmetic failed FGS's check against the CPU (the threshold averages: off by up to 4.7e-4 of the prizes, 1e-11 is allowed; 0 of 132 values are no numbers)
+a device that breaks: its arithmetic failed FGS's check against the CPU (50 rounds: off by up to 1.4e-8 of the prizes, 1e-11 is allowed; 0 of 132 values are no numbers)
+a device that breaks: its arithmetic failed FGS's check against the CPU (50 rounds: off by up to 0.0e0 of the prizes, 1e-11 is allowed; 132 of 132 values are no numbers)
+a device that breaks: failed FGS's check against the CPU (50 rounds: 1 values for 132)
+CubeCL cuda: NVIDIA GeForce RTX 4090 (F64): 0.234 s
+CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat): 0.174 s
+ok
+test fgs::gpu::tests::a_failing_device_leaves_the_rest_to_the_cpu ... ok
+test fgs::gpu::tests::a_passing_failure_does_not_refuse_a_device_for_good ... ok
+test fgs::gpu::tests::cubecl_matches_the_cpu ... FGS kernel on CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)
+F64 2 players: 80 of 80 the same bits, largest gap 0.000e0
+F64 3 players: 600 of 600 the same bits, largest gap 0.000e0
+F64 4 players: 1200 of 1200 the same bits, largest gap 0.000e0
+F64 6 players: 600 of 600 the same bits, largest gap 0.000e0
+F64 9 players: 108 of 108 the same bits, largest gap 0.000e0
+FGS kernel on CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat)
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 11 of 600 the same bits, largest gap 6.182e-13
+DoubleFloat 4 players: 34 of 1200 the same bits, largest gap 5.969e-13
+DoubleFloat 6 players: 17 of 600 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 3 of 108 the same bits, largest gap 2.593e-13
+ok
+test fgs::gpu::tests::no_f64_means_double_float ... ok
+test fgs::gpu::tests::prizes_out_of_range_stay_on_the_cpu ... ok
+test fgs::gpu::tests::small_batches_and_refusals ... ok
+test fgs::gpu::tests::the_check_has_room_for_other_roundings ... ok
+test fgs::gpu::tests::the_metal_averages_are_never_fused ... ok
+test fgs::gpu::tests::the_metal_source_run_as_cpp_matches_the_cpu ... FGS kernel on fgs.metal as C++
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 11 of 600 the same bits, largest gap 6.182e-13
+DoubleFloat 4 players: 34 of 1200 the same bits, largest gap 5.969e-13
+DoubleFloat 6 players: 17 of 600 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 3 of 108 the same bits, largest gap 2.593e-13
+ok
+test fgs::gpu::tests::whole_trees_match_the_cpu ... 4 players: 322 hands in 6 batches, largest gap 0.0e0
+blinds all-in: 269 hands in 6 batches, largest gap 0.0e0
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 0.0e0
+knockouts, next level: 322 hands in 6 batches, largest gap 0.0e0
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 0.0e0
+regular ante, moving button, splash: 358 hands in 6 batches, largest gap 0.0e0
+heads-up: 20 hands in 3 batches, largest gap 0.0e0
+4 players: 322 hands in 6 batches, largest gap 3.0e-13
+blinds all-in: 269 hands in 6 batches, largest gap 4.5e-13
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 4.8e-13
+knockouts, next level: 322 hands in 6 batches, largest gap 3.0e-13
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 3.6e-13
+regular ante, moving button, splash: 358 hands in 6 batches, largest gap 5.3e-13
+heads-up: 20 hands in 3 batches, largest gap 3.6e-13
+ok
+test fgs::gpu::tests::whole_trees_on_the_metal_source_as_cpp_match_the_cpu ... 4 players: 322 hands in 6 batches, largest gap 3.0e-13
+blinds all-in: 269 hands in 6 batches, largest gap 4.5e-13
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 4.8e-13
+knockouts, next level: 322 hands in 6 batches, largest gap 3.0e-13
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 3.6e-13
+regular ante, moving button, splash: 358 hands in 6 batches, largest gap 5.3e-13
+heads-up: 20 hands in 3 batches, largest gap 3.6e-13
+ok
+test mc_gpu::bounds::tests::a_deal_writes_at_most_what_the_bound_says ... chip3_push_bba1: at most 3 updates, bound 3, 6 decisions
+icm3_push_reg0125: at most 3 updates, bound 3, 6 decisions
+chip3_raise_bba1_top: at most 7 updates, bound 8, 24 decisions
+chip6_push_bba1: at most 6 updates, bound 6, 62 decisions
+icm6_push_reg0125: at most 6 updates, bound 6, 62 decisions
+chip9_push_reg0125: at most 9 updates, bound 9, 510 decisions
+icm9_push_bba1: at most 9 updates, bound 9, 510 decisions
+chip3_raise_100bb_bba1: at most 11 updates, bound 12, 62 decisions
+bounty3_raise_even_blinds_bba1: at most 8 updates, bound 10, 32 decisions
+ok
+test mc_gpu::bounds::tests::a_plan_changed_after_its_upload_is_not_launched ... ok
+test mc_gpu::bounds::tests::a_short_buffer_is_refused ... ok
+test mc_gpu::bounds::tests::broken_launches_are_refused ... ok
+test mc_gpu::bounds::tests::broken_plans_are_refused ... ok
+test mc_gpu::bounds::tests::the_kernel_stays_inside_what_is_proven ... ok
+test mc_gpu::bounds::tests::the_kernels_have_the_proofs_constants ... ok
+test mc_gpu::bounds::tests::the_proof_costs ... ignored, a measurement
+test mc_gpu::bounds::tests::the_update_bound_covers_every_draw ... ok
+test mc_gpu::bounds::tests::the_words_asked_for_are_the_kernels ... ok
+test mc_gpu::cubecl_backend::tests::a_dropped_launch_is_no_result ... preflop mc kernel on CubeCL cuda: NVIDIA GeForce RTX 4090
+ok
+test mc_gpu::cubecl_backend::tests::a_full_log_is_a_fault ... preflop mc kernel on CubeCL cuda: NVIDIA GeForce RTX 4090
+ok
+test mc_gpu::cubecl_backend::tests::a_run_on_the_kernel_is_the_twins_and_the_cpus_spread ... preflop mc kernel on CubeCL cuda: NVIDIA GeForce RTX 4090
+chip3_push_bba1: device vs cpu EV gap 3.11e-3 (cpu spread 5.02e-3), strategy gap 0.168 (cpu spread 0.179)
+icm3_push_reg0125: device vs cpu EV gap 7.04e-4 (cpu spread 9.76e-4), strategy gap 0.162 (cpu spread 0.164)
+chip3_raise_bba1_top: device vs cpu EV gap 1.27e-3 (cpu spread 2.12e-3), strategy gap 0.292 (cpu spread 0.289)
+chip6_push_bba1: device vs cpu EV gap 2.63e-3 (cpu spread 2.83e-3), strategy gap 0.198 (cpu spread 0.216)
+icm6_push_reg0125: device vs cpu EV gap 1.69e-3 (cpu spread 2.04e-3), strategy gap 0.211 (cpu spread 0.217)
+chip9_push_reg0125: device vs cpu EV gap 2.47e-3 (cpu spread 4.39e-3), strategy gap 0.173 (cpu spread 0.180)
+icm9_push_bba1: device vs cpu EV gap 1.27e-3 (cpu spread 1.85e-3), strategy gap 0.188 (cpu spread 0.210)
+chip3_raise_100bb_bba1: device vs cpu EV gap 1.17e-3 (cpu spread 1.09e-3), strategy gap 0.307 (cpu spread 0.301)
+bounty3_raise_even_blinds_bba1: device vs cpu EV gap 2.33e-3 (cpu spread 1.47e-3), strategy gap 0.328 (cpu spread 0.382)
+ok
+test mc_gpu::cubecl_backend::tests::every_sampling_mode_matches_the_twin ... preflop mc kernel on CubeCL cuda: NVIDIA GeForce RTX 4090
+ok
+test mc_gpu::cubecl_backend::tests::the_log_is_the_twins ... preflop mc kernel on CubeCL cuda: NVIDIA GeForce RTX 4090
+ok
+test mc_gpu::path_tests::a_broken_launch_is_never_a_result ... ok
+test mc_gpu::path_tests::a_changed_tree_gets_a_new_plan ... ok
+test mc_gpu::path_tests::a_hand_that_goes_on_deals_new_hands ... ok
+test mc_gpu::path_tests::a_lock_after_the_choice_ends_the_gpu_part ... ok
+test mc_gpu::path_tests::a_missing_device_is_a_refusal_not_a_failure ... ok
+test mc_gpu::path_tests::a_reset_and_a_file_do_not_bring_a_launchs_key_back ... ok
+test mc_gpu::path_tests::an_unchanged_tree_keeps_its_plan ... ok
+test mc_gpu::path_tests::batches_grow_with_the_deals_counted_once ... ok
+test mc_gpu::reference::tests::an_extra_board_that_cannot_be_dealt_raises_the_flag ... ok
+test mc_gpu::tests::a_launch_of_the_twin_is_well_formed ... ok
+test mc_gpu::tests::a_seed_gives_the_same_hand_whatever_the_batches_do ... ok
+test mc_gpu::tests::applying_a_log_counts_every_update ... ok
+test mc_gpu::tests::explore_batch_caps ... ignored
+test mc_gpu::tests::explore_spread_statistics ... ignored
+test mc_gpu::tests::no_deal_repeats_in_a_long_run ... ok
+test mc_gpu::tests::strength7_is_the_cpu_evaluator ... ok
+test mc_gpu::tests::the_even_blinds_spot_has_no_bias ... seat 0: cpu 56.292, twin 56.290, standard error of the difference 0.008
+seat 1: cpu 54.809, twin 54.806, standard error of the difference 0.009
+seat 2: cpu 48.899, twin 48.905, standard error of the difference 0.009
+ok
+test mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin ... ok
+test mc_gpu::tests::the_plan_of_every_spot_checks_and_a_damaged_one_does_not ... chip3_push_bba1: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+icm3_push_reg0125: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+chip3_raise_bba1_top: 61 nodes, 24 decisions, amax 4, dmax 7, 10140 regrets, 363 equities
+chip3_push_reg0125_top: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+icm3_raise_bba1: 49 nodes, 20 decisions, amax 3, dmax 7, 8112 regrets, 315 equities
+chip6_push_bba1: 125 nodes, 62 decisions, amax 2, dmax 7, 20956 regrets, 8190 equities
+icm6_push_reg0125: 125 nodes, 62 decisions, amax 2, dmax 7, 20956 regrets, 8190 equities
+chip6_push_reg0125_top: 125 nodes, 62 decisions, amax 2, dmax 7, 20956 regrets, 8190 equities
+chip6_raise_bba1: 483 nodes, 214 decisions, amax 4, dmax 10, 81458 regrets, 7482 equities
+icm6_raise_reg0125: 471 nodes, 211 decisions, amax 4, dmax 10, 79430 regrets, 7272 equities
+chip9_push_reg0125: 1021 nodes, 510 decisions, amax 2, dmax 10, 172380 regrets, 786429 equities
+icm9_push_bba1: 1021 nodes, 510 decisions, amax 2, dmax 10, 172380 regrets, 786429 equities
+chip9_push_bba1_top: 1021 nodes, 510 decisions, amax 2, dmax 10, 172380 regrets, 786429 equities
+icm9_push_reg0125_top: 1021 nodes, 510 decisions, amax 2, dmax 10, 172380 regrets, 786429 equities
+ok
+test mc_gpu::tests::the_spots_cover_the_check_flags_and_the_tie ... 6 folds beside a check, 1 checks that go on, 64 ties of three actions
+ok
+test mc_gpu::tests::the_stream_is_uniform_and_distinct_per_deal ... ok
+test mc_gpu::tests::the_twin_is_within_the_cpu_run_to_run_spread ... chip3_push_bba1: EV gap gpu-cpu mean 1.27e-3 (cpu pairs: mean 1.14e-3, max 2.08e-3); strategy gap gpu-cpu mean 0.103 (cpu pairs: mean 0.112, max 0.129)
+icm3_push_reg0125: EV gap gpu-cpu mean 2.61e-4 (cpu pairs: mean 3.06e-4, max 6.19e-4); strategy gap gpu-cpu mean 0.106 (cpu pairs: mean 0.113, max 0.139)
+chip3_raise_bba1_top: EV gap gpu-cpu mean 4.94e-4 (cpu pairs: mean 7.16e-4, max 1.11e-3); strategy gap gpu-cpu mean 0.199 (cpu pairs: mean 0.210, max 0.225)
+chip6_push_bba1: EV gap gpu-cpu mean 1.38e-3 (cpu pairs: mean 1.33e-3, max 2.16e-3); strategy gap gpu-cpu mean 0.106 (cpu pairs: mean 0.109, max 0.126)
+icm6_push_reg0125: EV gap gpu-cpu mean 5.24e-4 (cpu pairs: mean 8.11e-4, max 1.34e-3); strategy gap gpu-cpu mean 0.155 (cpu pairs: mean 0.157, max 0.177)
+chip9_push_reg0125: EV gap gpu-cpu mean 1.15e-3 (cpu pairs: mean 1.08e-3, max 1.49e-3); strategy gap gpu-cpu mean 0.150 (cpu pairs: mean 0.139, max 0.169)
+icm9_push_bba1: EV gap gpu-cpu mean 5.10e-4 (cpu pairs: mean 4.61e-4, max 6.57e-4); strategy gap gpu-cpu mean 0.148 (cpu pairs: mean 0.147, max 0.161)
+ok
+test nash_gpu::tests::auto_keeps_inexact_classes_on_the_cpu ... ok
+test nash_gpu::tests::bounds_checks_catch_bad_batches ... ok
+test nash_gpu::tests::bunched_ends_with_three_way_updates_are_refused_by_the_decision ... ok
+test nash_gpu::tests::bunching_is_no_refusal ... ok
+test nash_gpu::tests::classes_split_by_tree_and_algorithm ... ok
+test nash_gpu::tests::refusals_and_gpu_only ... ok
+test nash_gpu::tests::rows_follow_the_table_layout ... ok
+test nash_gpu::tests::split_keeps_48_bits ... ok
+test nash_gpu::tests::the_twin_matches_the_engine_in_f64 ... double-float twin vs f64: worst gap 1.287451836248069e-13 of the terms' magnitudes
+ok
+test nash_gpu::tests::unwritten_or_broken_results_are_refused ... ok
+test nash_gpu::tests::zero_changes_give_zero ... ok
+
+test result: ok. 74 passed; 0 failed; 4 ignored; 0 measured; 130 filtered out; finished in 448.35s
+
+exit 0
