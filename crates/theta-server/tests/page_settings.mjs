@@ -55,6 +55,13 @@ eq('further, as before', W.furtherArgs('f', 100), { file: 'f', iterations: 100 }
 refuses('further by nothing', () => W.furtherArgs('f', 0), 'whole number');
 eq('close hands', R.roundArgs({ review: 1, closeOnly: true, closeBb: '0.1' }).close_bb, 0.1);
 eq('close is not asked for', R.roundArgs({ review: 1, closeOnly: false, closeBb: '0.1' }).close_bb, undefined);
+const D = await load('devicelabel.js');
+const label = (run) => { const d = D.deviceLabel(run); return d && [d.text, d.tip]; };
+const unmeasured = 'auto chose the CPU: solve/2/turn/small/chipev/none/f32+locked is not measured on this machine, so a nodelocked solve stays on the CPU; `theta tune` measures it';
+eq('device: a kind of solve not measured is said', label({ device: 'cpu', device_note: unmeasured }), ['CPU, GPU not measured', unmeasured]);
+eq('device: chosen without a measurement', label({ device: 'gpu', gpu_kernel: 'cubecl-cuda', device_note: 'why' }), ['GPU', 'Kernel cubecl-cuda\nwhy']);
+eq('device: the rest', [label({ device: 'cpu' }), label(null), label({ device: 'cpu', device_note: 'CPU: measured 1.8x faster' }), label({ device: 'cpu', device_note: 'CPU while the GPU is being measured' })?.[0], label({ device: 'cpu', device_note: 'x', device_warning: 'no driver' }), label({ device: 'both', gpu_share: 0.3 })],
+  [null, null, ['CPU', 'CPU: measured 1.8x faster'], 'CPU, GPU being measured', ['CPU, GPU unavailable', 'no driver'], ['CPU+GPU', 'GPU share 0.30']]);
 eq('tune: not measured', T.tunedText({ state: 'missing' }), 'Not measured yet: the built-in choices are used.');
 eq('tune: rows', T.tuneRows({ knobs: { 'a.b': { what: 'threads', value: 4, source: 'tuning file', default: null } } }), [{ id: 'a.b', what: 'threads', now: '4', from: 'tuning file', def: 'not measured' }]);
 
