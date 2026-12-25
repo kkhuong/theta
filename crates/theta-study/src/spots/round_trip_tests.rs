@@ -1,0 +1,224 @@
+//! (docs/reference/saves.md, for the rules. A file is opened on another person's computer.)
+//!
+//! Saved and opened again, every way a heads-up spot can be (docs/reference/saves.md): each storage x tree x bunching method, solved on the CPU or a
+//! GPU, opened for every device, read, and solved on. A new storage, tree shape, bunching method or default adds its row here.
+//!
+//! - **Read:** the answers of the open spot, to the bit.
+//! - **Solved on, on the CPU:** what the spot gives that was never closed, to the bit.
+//! - **Solved on, on a GPU:** each player's EV within both gains of the CPU's, and no left-out card walked on its own.
+//! - **Refused:** only what [`REFUSED`] lists; an entry nothing meets any more fails too.
+//!
+//! Without a GPU the GPU's cells open and go on on the CPU, as they do for a user. Vulkan: `--features gpu-cubecl`, `WGPU_BACKEND=vulkan`; a Mac:
+//! `--features gpu`.
+
+use super::*;
+
+const STORAGES: [&str; 5] = ["f32", "low_memory", "16bit", "compact", "compact_avg"];
+/// Suit-isomorphic, written out, and merged dead-card rivers on a rainbow board.
+const TREES: [&str; 3] = ["reduced", "full", "dead rivers"];
+const BUNCHING: [&str; 4] = ["none", "marginal", "separable", "exact"];
+const DEVICES: [&str; 5] = ["cpu", "gpu", "gpu_only", "auto", "both"];
+
+/// What may be refused: when, storage, bunching, device ("*": any), whether it takes a GPU here to meet it (None: either way), words of
+/// the message, and why it is right.
+type Refused = (&'static str, &'static str, &'static str, &'static str, Option<bool>, &'static str, &'static str);
+const REFUSED: &[Refused] = &[
+    ("solve on", "*", "*", "gpu_only", Some(false), "gpu_only", "the spot opens and reads without a GPU; a solve that was to run on one does not fall back"),
+    ("solve on", "*", "separable", "gpu_only", Some(true), "separable bunching is not on the GPU", "as a new solve with gpu_only: no kernel has the separable sweep"),
+    ("solve on", "16bit", "exact", "gpu_only", Some(true), "16bit with exact bunching runs on the CPU", "as a new solve with gpu_only: untested together on any kernel"),
+    ("solve on", "compact_avg", "*", "gpu_only", Some(true), "compact_avg runs on the CPU only", "as a new solve with gpu_only: no kernel keeps its sums"),
+];
+
+fn refusal(when: &str, cell: [&str; 3], gpu: bool, message: &str) -> Option<usize> {
+    let is = |want: &str, have: &str| want == "*" || want == have;
+    REFUSED.iter().position(|r| r.0 == when && is(r.1, cell[0]) && is(r.2, cell[1]) && is(r.3, cell[2]) && r.4.is_none_or(|g| g == gpu) && message.contains(r.5))
+}
+
+/// A solve as a person asks for it, but for its settle rule and spike guard, which would stop or steer it.
+fn request(storage: &str, tree: &str, bunching: &str, device: &str) -> SolveArgs {
+    let board = if tree == "dead rivers" { "Ks7d2c4h" } else { "Kh9h5d2d" };
+    let folds = json!([{"seat": "HJ", "range": "22+,A2s+,KTs+,ATo+"}]);
+    let mut a: SolveArgs = crate::parse(&json!({
+        "board": board, "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s,JTs", "ip_range": "QQ+,AKs,T9s",
+        "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}},
+        "storage": if storage == "low_memory" { "f32" } else { storage }, "low_memory": storage == "low_memory",
+        "bunching": if bunching == "none" { Value::Null } else { json!({"folded": folds, "method": bunching}) },
+        "isomorphic": tree != "full", "device": device, "threads": 1, "max_iterations": 20, "accuracy": 0.0, "settle": false, "spike_guard": false,
+    }))
+    .unwrap();
+    a.saved = true;
+    a
+}
+
+/// Everything read of a spot: the root by hand, the next player's node, the results.
+fn read(spot: &mut Spot) -> String {
+    let nodes = ["r:0", "r:0:c"].map(|p| node_report(spot, p, vec![], true).unwrap().to_string());
+    format!("{} {} {:?}", nodes[0], nodes[1], spot_results(spot).unwrap())
+}
+
+fn measured(spot: &Spot) -> ([f64; 2], f64, u64) {
+    spot.engine.game(|g| (g.ev_fast(), g.exploitability_per_player().iter().sum::<f64>(), g.left_out_walks())).unwrap()
+}
+
+/// Where the file's storage does not fit the memory here: another that can hold its numbers, never one that cannot, else the refusal that names the
+/// memory.
+#[test]
+fn a_file_too_large_for_the_memory_opens_smaller_or_says_so() {
+    let limits = |storage: &str| {
+        let mut a = request(storage, "reduced", "none", "cpu");
+        a.estimate_only = true;
+        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+    };
+    let open = |storage: &str, averages: bool, limit: f64| {
+        let mut a = request(storage, "reduced", "none", "cpu");
+        (a.build_only, a.opened, a.memory_mb) = (true, Some(averages), Some(limit));
+        build_and_solve(&a, None).map(|(s, _)| s.engine.game(|g| g.storage_name()).unwrap())
+    };
+    let (f32, sixteen) = (limits("f32"), limits("16bit"));
+    assert!(sixteen < f32 && limits("compact") < limits("low_memory"));
+    assert_eq!(open("f32", true, f32), Ok("f32"));
+    assert_eq!(open("f32", true, (f32 + sixteen) / 2.0), Ok("16bit"));
+    assert!(open("f32", true, 1.0).unwrap_err().contains("memory limit"));
+    assert!(open("16bit", true, 1.0).unwrap_err().contains("memory limit"));
+    assert_eq!(open("low_memory", false, (limits("compact") + limits("low_memory")) / 2.0), Ok("compact"));
+}
+
+/// A file from before 2026-12-25 names no storage: the settings do, or its rows tell (`auto` took compact for the memory there was).
+#[test]
+fn a_file_that_names_no_storage_is_read_by_its_rows() {
+    use theta_postflop::save::Built;
+    let opened = |asked: &str, storage, averages| {
+        let mut a = request(asked, "reduced", "none", "cpu");
+        a.storage = a.storage.filter(|_| asked != "auto");
+        let a = opening::as_built(a, Built { isomorphic: true, dead_rivers: false, storage, averages });
+        (a.storage.unwrap_or_default(), a.low_memory == Some(true))
+    };
+    assert_eq!(opened("auto", None, true), ("f32".into(), false));
+    assert_eq!(opened("auto", None, false), ("compact".into(), false));
+    assert_eq!(opened("compact_avg", None, true), ("compact_avg".into(), false));
+    assert_eq!(opened("low_memory", None, false), ("f32".into(), true));
+    // What the file says goes before what was asked.
+    assert_eq!(opened("auto", Some("16bit"), true), ("16bit".into(), false));
+    assert_eq!(opened("auto", Some("low_memory"), false), ("f32".into(), true));
+}
+
+/// A file says nothing of the machine or the person that wrote it, and one that does (they did until 2026-12-25) tells the reader's machine nothing.
+#[test]
+fn a_file_carries_nothing_of_its_writers_machine() {
+    let mut a = request("f32", "reduced", "none", "cpu");
+    (a.threads, a.memory_mb, a.time_limit, a.gpu_share) = (Some(1), Some(4000.0), Some(1e6), Some(0.5));
+    let d = theta_runtime::tempdir::TempDir::new("writers-machine");
+    a.save = Some(d.join("mine.theta").to_string_lossy().into_owned());
+    let (mut spot, _) = build_and_solve(&a, None).unwrap();
+    for ext in ["theta", "cfr"] {
+        let file = d.join(format!("spot.{ext}")).to_string_lossy().into_owned();
+        save_spot(&mut spot, &file, false).unwrap();
+        let settings = if ext == "theta" {
+            theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta
+        } else {
+            serde_json::from_slice(&std::fs::read(sidecar(&file)).unwrap()).unwrap()
+        };
+        let text = settings.to_string();
+        for word in ["device", "gpu_share", "threads", "memory_mb", "handle", "mine.theta", &*d.to_string_lossy()] {
+            assert!(!text.contains(word), "{ext}: {word} in {text}");
+        }
+        let open = load_spot(&file, false, None).unwrap();
+        assert!(!open.device.strict && open.spec.get("device").is_none(), "{ext}");
+    }
+    // As a file of before held it.
+    let file = d.join("older.theta").to_string_lossy().into_owned();
+    let meta = json!({"spot": {"device": "gpu_only", "gpu_share": 0.5, "board": spot.board, "pot": 100, "stack": 200, "oop_range": a.oop_range, "ip_range": a.ip_range,
+                               "bets": a.bets, "bunching": "none"}, "iterations": 20});
+    spot.engine.save_native(&file, &meta.to_string(), false).unwrap();
+    let open = load_spot(&file, false, None).unwrap();
+    assert!(!open.device.strict && open.spec.get("device").is_none() && open.spec.get("gpu_share").is_none());
+}
+
+/// A file names what it was solved with, also where the call named nothing.
+#[test]
+fn a_file_names_every_setting() {
+    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10})).unwrap();
+    let (mut spot, _) = build_and_solve(&a, None).unwrap();
+    let d = theta_runtime::tempdir::TempDir::new("names-all");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    save_spot(&mut spot, &file, false).unwrap();
+    let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
+    let said = |v: &Value, keys: &[&str]| keys.iter().filter(|k| v[**k].is_null()).map(|k| k.to_string()).collect::<Vec<_>>();
+    assert_eq!(said(&meta, &["kind", "storage", "written_as", "precision", "isomorphic", "dead_rivers", "averaging", "iteration", "writer"]), [""; 0], "{meta}");
+    let game = ["players", "board", "pot", "stacks", "bets", "runout_rules", "bets_and_raises_per_street", "chip_unit", "allin_threshold", "allin_commit", "caps", "rake", "payoffs",
+                "bunching", "algorithm", "pruning", "answer"];
+    assert_eq!(said(&meta["game"], &game), [""; 0], "{meta}");
+    assert_eq!((&meta["game"]["bunching"], &meta["game"]["payoffs"]["model"]), (&json!("none"), &json!("chip_ev")));
+    assert_eq!(said(&meta["settings"]["target"], &["accuracy_pct", "max_iterations"]), [""; 0]);
+    assert!(meta["settings"]["results"]["exploitability"].is_number());
+}
+
+#[test]
+fn every_spot_opens_as_it_was_saved_on_every_device() {
+    let gpu = device::gpu_ready();
+    let dir = theta_runtime::tempdir::TempDir::new("round-trip");
+    let (mut wrong, mut met, mut cells) = (vec![], std::collections::BTreeSet::new(), 0);
+    let mut note = |when: &str, cell: [&str; 3], what: &str, e: &str| match refusal(when, cell, gpu, e) {
+        Some(i) => drop(met.insert(i)),
+        None => wrong.push(format!("{what}, {when}: {e}")),
+    };
+    for storage in STORAGES {
+        for tree in TREES {
+            for bunching in BUNCHING {
+                for solved_on in if gpu { &["cpu", "gpu"][..] } else { &["cpu"][..] } {
+                    let from = format!("{storage}, {tree}, bunching {bunching}, solved on the {solved_on}");
+                    let (mut spot, _) = match build_and_solve(&request(storage, tree, bunching, solved_on), None) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            note("solve", [storage, bunching, solved_on], &from, &e);
+                            continue;
+                        }
+                    };
+                    let want = read(&mut spot);
+                    let shape = |s: &Spot| s.engine.game(|g| (g.storage_name(), g.is_isomorphic(), g.has_dead_rivers())).unwrap();
+                    let built = shape(&spot);
+                    assert_eq!(built.0, storage, "{from}");
+                    let file = dir.join("spot.theta").to_string_lossy().into_owned();
+                    save_spot(&mut spot, &file, false).unwrap();
+                    // The spot that stays open, solved on by the CPU.
+                    spot.device = Device::default();
+                    let went_on = run_solver(&mut spot, 0.0, 10, None, None).map(|_| (read(&mut spot), measured(&spot)));
+                    let went_on = went_on.unwrap_or_else(|e| panic!("{from}, never closed: {e}"));
+                    for device in DEVICES {
+                        let what = format!("{from}, opened for {device}");
+                        let cell = [storage, bunching, device];
+                        cells += 1;
+                        let mut open = match load_native(&file, false, Some(device)) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                note("open", cell, &what, &e);
+                                continue;
+                            }
+                        };
+                        if shape(&open) != built {
+                            note("open", cell, &what, &format!("built {:?}, the file's was {built:?}", shape(&open)));
+                        }
+                        if read(&mut open) != want {
+                            note("read", cell, &what, "other answers");
+                        }
+                        if let Err(e) = run_solver(&mut open, 0.0, 10, None, None) {
+                            note("solve on", cell, &what, &e);
+                            continue;
+                        }
+                        let (on_gpu, now) = (open.device.gpu && open.device.solve_note.is_none(), measured(&open));
+                        if !on_gpu && read(&mut open) != went_on.0 {
+                            note("solve on", cell, &what, &format!("other answers than the spot never closed: {now:?} for {:?}", went_on.1));
+                        }
+                        let (ev, gain, _) = went_on.1;
+                        if on_gpu && ((0..2).any(|p| (now.0[p] - ev[p]).abs() > gain + now.1) || now.1 > 2.0 * gain + 1.0 || now.2 != 0) {
+                            note("solve on", cell, &what, &format!("too far from the CPU: {now:?} for {:?}", went_on.1));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("{cells} cells, GPU {gpu}");
+    let stale: Vec<_> = (0..REFUSED.len()).filter(|i| !met.contains(i) && REFUSED[*i].4.is_none_or(|g| g == gpu)).map(|i| REFUSED[i]).collect();
+    assert!(wrong.is_empty() && stale.is_empty(), "{} not on the list:\n{}\nlisted, not met: {stale:?}", wrong.len(), wrong.join("\n"));
+}

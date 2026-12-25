@@ -32,14 +32,33 @@ pub(super) fn strategy16(name: &str, precision: Option<&str>) -> Result<bool, St
     }
 }
 
+/// Settings of a spot that belong to the machine it was solved on, not to the spot.
+const MACHINE: [&str; 2] = ["device", "gpu_share"];
+
+/// Takes [`MACHINE`]'s settings out: of a file being written, and of an older file being opened.
+pub(super) fn without_machine(spec: &mut Value) {
+    if let Some(m) = spec.as_object_mut() {
+        MACHINE.iter().for_each(|k| drop(m.shift_remove(*k)));
+    }
+}
+
 /// Writes the spot. An error leaves it open as it was.
+///
+/// The file may be opened on another person's computer (docs/reference/saves.md): nothing of this machine goes into it.
 pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
+    let mut spec = spot.spec.clone();
+    without_machine(&mut spec);
     let meta = json!({
-        "format": "theta postflop 1", "spot": spot.spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
+        "format": "theta postflop 1", "spot": &spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
         "locked": spot.locked,
     });
     let mut meta = meta;
+    let theirs = |k: &str| spec.get(k).filter(|v| !v.is_null()).cloned();
+    meta["target"] = json!({
+        "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(crate::mode::default_accuracy_pct(crate::mode::board_cards(&spot.board)))),
+        "max_iterations": theirs("max_iterations").unwrap_or_else(|| json!(crate::mode::default_max_iterations(crate::mode::board_cards(&spot.board)))),
+    });
     if !spot.nodelocks.held.is_empty() {
         // Only when there are some, as ladders: a save without them stays byte for byte as before.
         meta["held"] = json!(spot.nodelocks.held);

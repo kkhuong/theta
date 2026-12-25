@@ -355,11 +355,11 @@ fn private_copy(spot: &mut Spot, dir: &Path) -> Result<(Spot, bool), String> {
             return Err(format!("a ladder needs a second copy of the tree ({need_mb:.0} MB) and {free_mb:.0} MB are free; this spot cannot be set aside in a file (GPU, trust or upi state)"));
         }
         spot.spill(file.clone())?;
-        let copy = load_native(&path, false)?;
+        let copy = load_native(&path, false, spot.spec["device"].as_str())?;
         return Ok((copy, true));
     }
     save_spot(spot, &path, false)?;
-    let copy = load_native(&path, false);
+    let copy = load_native(&path, false, spot.spec["device"].as_str());
     let _ = std::fs::remove_file(&file);
     Ok((copy?, false))
 }

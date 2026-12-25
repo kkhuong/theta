@@ -414,8 +414,10 @@ pub fn exact_bunching(game: &Game) -> bool {
 /// - `encode16` in `gpu_subtree.rs` and in `gpu_cubecl.rs` (its flat walk calls the same one), and this function's condition;
 /// - theta-study's `device::gpu_solves_reduced` and the bytes counted for 16 bits (`sixteen_gpu` in `spots.rs`: the reduced tree's rows and nodes);
 /// - the bounds (`subtree_plan/bounds.rs::mirrors`): the encoder reads `orb` too;
-/// - a reduced 16-bit `.theta` opened for the GPU, which `save::install` refuses today because the full tree is built for it;
-/// - the tests that say "in full": `a_16_bit_tree_is_written_out_for_every_kernel`, `a_16_bit_gpu_solve_is_built_and_counted_in_full`.
+/// - a reduced 16-bit `.theta` opened for the GPU: it opens as it was saved and is written out when a solve goes on (`spots/opening.rs`);
+/// - the tests that say "in full": `a_16_bit_tree_is_written_out_for_every_kernel`, `a_16_bit_gpu_solve_is_built_and_counted_in_full`,
+///   theta-study's `a_gpu_run_is_sized_on_the_tree_it_builds` (`spots/device.rs`), `marginal_suite` in `gpu_cubecl/tests/solves.rs`
+///   (`reduced`), and the round trip of saves (`spots/round_trip_tests.rs`), which then meets reduced 16-bit files from a GPU.
 ///
 /// (results/merge_2026-12-25-7, "Metal's 16-bit rows".)
 pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {

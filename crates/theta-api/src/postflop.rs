@@ -131,6 +131,8 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     if !spot.is_object() {
         return Err(format!("{}: the file has no settings", a.file));
     }
+    // The reader's threads and memory, whatever an older file says of its writer's.
+    multiway::without_the_call(&mut spot);
     theta_study::equity::saved_fgs_depth(&mut spot);
     crate::postflop_bunching::keep_solved(&mut spot);
     let settings = spot.clone();
@@ -195,9 +197,7 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
         // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
         // rebuilds the game from them.
         let mut settings = args.clone();
-        for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
-            settings.as_object_mut().unwrap().remove(k);
-        }
+        multiway::without_the_call(&mut settings);
         a["save_settings"] = settings;
     }
     a.as_object_mut().unwrap().remove("cash");

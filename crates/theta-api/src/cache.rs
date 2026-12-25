@@ -246,14 +246,16 @@ impl Cache {
         // A run stopped before its end (a cancelled job) is not the answer to the question: not kept. Nor is one with the cheap
         // bunching method where exact was refused (a memory limit): the same question gets exact where there is room.
         let second_best = out.json["run"]["bunching"].get("why_not_exact").is_some();
-        if second_best || out.json["cancelled"] == json!(true) || out.json["run"]["cancelled"] == json!(true) {
+        let cancelled = out.json["cancelled"] == json!(true) || out.json["run"]["cancelled"] == json!(true);
+        if second_best || cancelled {
             if let Some(path) = &injected {
                 let _ = std::fs::remove_file(path);
                 if let Some(m) = out.json.as_object_mut() {
                     m.remove("saved");
                 }
             }
-            if let (true, true, Some(why)) = (second_best, plan.pin.is_some(), out.json["run"]["bunching"]["why_not_exact"].as_str()) {
+            // (A pack that was stopped says that, whatever else its last spot lacked.)
+            if let (true, true, Some(why)) = (second_best && !cancelled, plan.pin.is_some(), out.json["run"]["bunching"]["why_not_exact"].as_str()) {
                 return Err(unkept(&out, why));
             }
             return Ok(out);
@@ -381,6 +383,10 @@ impl Cache {
             let mut load = json!({"file": file});
             if let Some(h) = plan.handle.as_ref() {
                 load["handle"] = json!(h);
+            }
+            // What the call asked for holds for what is done with the spot next; the file does not say it.
+            if plan.args["device"].is_string() {
+                load["device"] = plan.args["device"].clone();
             }
             let opened = crate::postflop::load(&load).ok()?;
             json["handle"] = opened.json["handle"].clone();

@@ -273,11 +273,14 @@ fn linked(path: &Path) -> Option<PathBuf> {
     Some(path.to_path_buf())
 }
 
-/// Whether [`write_whole_with`] could write `path` now: its folder is there and takes a new file, and no folder has its name. Asked
-/// before a long solve that ends in a save.
+/// Whether a save may go to `path` now: its folder is there and takes a new file, no folder has its name, and a file that is there is not
+/// marked read-only (a rename would replace it all the same). Asked before a long solve that ends in a save, and of a cached answer's copy.
 pub fn check_writable(path: &Path) -> std::io::Result<()> {
     if path.is_dir() {
         return Err(std::io::Error::new(std::io::ErrorKind::IsADirectory, "is a folder"));
+    }
+    if std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().readonly()) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "is read-only"));
     }
     let temporary = temporary_beside(path);
     std::fs::File::create(&temporary)?;

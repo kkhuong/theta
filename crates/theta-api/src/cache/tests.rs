@@ -437,3 +437,33 @@ fn a_pin_is_whole_or_said() {
     assert_eq!(std::fs::read_to_string(&pin).unwrap(), "p");
     assert!(cache.pin("nash", &json!({"stacks": [900, 900], "big_blind": 100, "small_blind": 50}), "p").is_err());
 }
+
+/// A read-only file is never replaced: by a new solve no more than by a cached answer, and it is said before the solve.
+#[test]
+fn a_read_only_file_is_refused_new_or_cached() {
+    let (td, cache) = temp_cache("read-only");
+    let args = |save: &std::path::Path| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()});
+    let kept = td.join("kept.theta");
+    std::fs::write(&kept, "mine").unwrap();
+    let mut p = std::fs::metadata(&kept).unwrap().permissions();
+    p.set_readonly(true);
+    std::fs::set_permissions(&kept, p).unwrap();
+    let solve = |a: &Value| crate::call_uncached("nash", a);
+    let new = cache.through("nash", &args(&kept), solve).unwrap_err();
+    cache.through("nash", &args(&td.join("first.theta")), solve).unwrap();
+    let cached = cache.through("nash", &args(&kept), solve).unwrap_err();
+    assert!(new.contains("read-only") && new == cached, "{new} / {cached}");
+    assert_eq!(std::fs::read(&kept).unwrap(), b"mine");
+}
+
+/// Stopped, and with the cheap bunching method where exact was refused: a pack is told that it was stopped.
+#[test]
+fn stopped_goes_before_second_best() {
+    let (_td, cache) = temp_cache("stopped");
+    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20, "cache_pin": "p"});
+    let answer = |cancelled: bool| {
+        cache.through("nash", &args, |_| Ok(Output { json: json!({"run": {"cancelled": cancelled, "bunching": {"why_not_exact": "no room"}}}), text: String::new() }))
+    };
+    assert_eq!(answer(true).unwrap().json["run"]["cancelled"], true);
+    assert!(answer(false).unwrap_err().contains("no room"));
+}

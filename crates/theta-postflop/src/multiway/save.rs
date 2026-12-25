@@ -300,12 +300,16 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
             index.extend(path.as_bytes());
         }
     }
+    // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
+    // theta-api `tests/saved_files.rs`).
     let meta = json!({
         "format": "theta-save", "version": VERSION, "kind": "multiway",
         "precision": options.precision.name(),
         "decisions": list.len(), "chunks": groups.len(), "planes": true,
         "players": game.ctx.n, "isomorphic": game.ctx.cfg.iso_swaps.iter().any(|&s| s),
         "compressed": game.packed, "iteration": game.iterations,
+        "storage": if game.packed { "16bit" } else { "f32" }, "sums": !game.last_iterate,
+        "game": named(game, settings),
         "algorithm": format!("{:?}", game.algorithm).to_lowercase(),
         // Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24). `install` refuses a file without
         // it: a 3-way solve with suits reduced could be far from equilibrium and report a small gain.
@@ -331,6 +335,25 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     w.seek(SeekFrom::Start(0)).map_err(io)?;
     w.write_all(&header).map_err(io)?;
     w.flush().map_err(io)
+}
+
+/// The game in words, defaults too, for a reader who does not know theta's (as the heads-up file's). Nothing opens a file by it.
+fn named(game: &Game, settings: &Value) -> Value {
+    let c = &game.ctx.cfg;
+    let chips = |u: i64| u as f64 / c.chip as f64;
+    let menu = |m: &crate::multiway::tree::StreetMenu| json!({"bet_pct": m.bet, "raise_pct": m.raise, "allin": m.allin});
+    let given = |k: &str, default: Value| settings.get(k).filter(|v| !v.is_null()).cloned().unwrap_or(default);
+    json!({
+        "players": game.ctx.n, "board": c.board.iter().map(|&x| crate::cards::card_str(x)).collect::<String>(),
+        "pot": chips(c.pot), "stacks": c.stacks.iter().map(|&s| chips(s)).collect::<Vec<_>>(),
+        "bets": c.menus.iter().map(|p| json!({"flop": menu(&p[0]), "turn": menu(&p[1]), "river": menu(&p[2])})).collect::<Vec<_>>(),
+        "bets_and_raises_per_street": c.cap, "chip_unit": chips(c.round_to), "allin_threshold": c.allin_threshold,
+        "caps": {"max_bet": c.caps.max_bet.map(chips), "max_bet_total": c.caps.max_bet_total.map(chips), "max_raises": c.caps.max_raises,
+                 "bet_increment": c.caps.bet_increment.map(chips), "min_bet": c.caps.min_bet.map(chips)},
+        "rake": given("rake", json!("none")), "payoffs": given("equity", json!({"model": "chip_ev"})),
+        "bunching": if game.ctx.bunching.is_some() { "marginal" } else { "none" },
+        "algorithm": format!("{:?}", game.algorithm).to_lowercase(), "answer": if game.last_iterate { "last iterate" } else { "average" },
+    })
 }
 
 /// Writes `game` to `path` through a temporary file next to it.

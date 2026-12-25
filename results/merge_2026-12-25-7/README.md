@@ -92,14 +92,15 @@ tests): the full tree's memory and time.
 | Play, theta-pio | no GPU |
 | 3-way | its own kernels: f32 on the device |
 
-The estimate and `auto`'s memory check count the full tree for 16 bits (`sixteen_gpu`), as before; the bounds check runs on the plan of the tree that is
+The memory check that chooses the device counts the full tree for 16 bits (`sixteen_gpu`); the estimate shown and the limit on it counted the reduced one, here and
+before (corrected in the eighth merge); the bounds check runs on the plan of the tree that is
 solved. `a_16_bit_gpu_solve_is_built_and_counted_in_full` (theta-study, needs a GPU) starts the kernel on a two-tone and a paired flop and a turn and finds the tree
 as it was built. What a direct caller loses, bytes of rows: Kh9h5d 8.2 to 15.8 MB, KsKd5h 7.0 to 13.1 MB (narrow ranges), so about 1.9 times, and time with it
 (not measured).
 
 **Open, older than this merge (on main too).** A 16-bit `.theta` that was solved on the CPU (a reduced tree) does not open where its settings lead to the GPU, `device: gpu` on a
 machine that had none, or `auto` with a tuning file made later: the full tree is built for it and `save::install` says "the file was saved from a game with the
-other isomorphism setting". Tried on software Vulkan on 2026-12-25. By reading, exact bunching has it too.
+other isomorphism setting". Tried on software Vulkan on 2026-12-25, with exact bunching too. Mended in the eighth merge (docs/reference/saves.md).
 
 **On main** since 2026-12-21 (Metal's 16-bit rows). No answer of the program is touched, for the reason above. Before the suit check of this merge a direct
 caller's reported gain was read through twins that differed by a step of 1/65535 of the row's largest sum.

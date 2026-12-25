@@ -408,7 +408,7 @@
         "file": "{TMP}/turn.theta",
         "format": "theta",
         "precision": "f32",
-        "bytes": 614701
+        "bytes": 615142
       },
       "text": [
         "saved g-save to {TMP}/turn.theta"
@@ -459,8 +459,7 @@
             }
           },
           "accuracy": 0.0,
-          "max_iterations": 80,
-          "isomorphic": true
+          "max_iterations": 80
         },
         "cfr_variant": "dcfr-g4",
         "root": {
@@ -1254,7 +1253,7 @@
         "file": "{TMP}/turn16.theta",
         "format": "theta",
         "precision": "strategy16",
-        "bytes": 158184
+        "bytes": 158620
       },
       "text": [
         "saved g-save to {TMP}/turn16.theta"
@@ -1305,8 +1304,7 @@
             }
           },
           "accuracy": 0.0,
-          "max_iterations": 80,
-          "isomorphic": true
+          "max_iterations": 80
         },
         "cfr_variant": "dcfr-g4",
         "root": {

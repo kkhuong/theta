@@ -2653,6 +2653,8 @@ Postflop page → Packs…):
 
 ### Solve cache
 
+A `save` over a file marked read-only is refused, before anything is solved, whether the answer is new or from the cache.
+
 A question solved once is answered from disk the next time, instantly: `nash` (enumerated and Monte Carlo),
 `postflop_solve`, `postflop_solve_multiway` and `postflop_report`, through any front end (CLI `theta call`, HTTP, MCP,
 GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key", "solved_at" (Unix seconds),

@@ -107,6 +107,12 @@ jobs:
         if: runner.os == 'Linux'
         timeout-minutes: 15
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device --nocapture --test-threads 1
+      # theta-study with a GPU: saves of every shape opened for every device (docs/reference/saves.md), and a GPU solve counted as the tree it
+      # builds. Turns, which WARP leaves out.
+      - name: Saves and memory counts with a GPU (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 20
+        run: cargo test --profile fast-test --locked -p theta-study --features gpu-cubecl --lib -- round_trip_tests gpu_solve_is_built a_gpu_run_is_sized --nocapture --test-threads 1
       # The answer of a suit-reduced CubeCL solve, written out on the full tree (turns: skipped on WARP).
       - name: Suit twins on the CubeCL kernel
         timeout-minutes: 15
