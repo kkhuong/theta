@@ -14,7 +14,8 @@
 //!
 //! The ladder is kept with the spot (`postflop_ladders`) and saved in its `.theta` file.
 
-use super::{describe_action, get, street_chips, grid_classes, mean, node_report, read_back, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
+use super::aside::Aside;
+use super::{describe_action, get, street_chips, grid_classes, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -82,7 +83,7 @@ pub fn ladder_schema() -> Value {
             "earlier_at_theory": {"type": "boolean", "default": true, "description": "Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Each step solves until exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "description": "Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river."},
-            "save_to": {"type": "string", "description": "Folder for the steps' trees (step-5.theta, ...). Default: theta's cache folder, ladders/<handle>-<time>."},
+            "save_to": {"type": "string", "description": "Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>."},
             "keep_trees": {"type": "boolean", "default": true, "description": "Save each step's solved tree (postflop_load opens it)."},
             "precision": {"type": "string", "enum": ["f32", "strategy16"], "default": "strategy16", "description": "The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further)."},
             "name": {"type": "string", "description": "A name for the ladder."},
@@ -344,24 +345,36 @@ fn ladder_dir(a: &LadderArgs) -> Result<PathBuf, String> {
 }
 
 /// A private copy of the spot, exact (a `.theta` file in f32 and back). When the machine has less free memory than
-/// the spot holds, the spot itself goes to the file while the copy runs (`spilled`: read it back at the end).
-pub(super) fn private_copy(spot: &mut Spot, dir: &Path) -> Result<(Spot, bool), String> {
-    let file = dir.join("theory.theta");
-    let path = file.to_string_lossy().into_owned();
+/// the spot holds, the spot itself goes to the file while the copy runs (`spilled`: read it back at the end). Last, what of the spot the
+/// copy has not (`saving::left_out`; null: nothing), for the answer.
+pub(super) fn private_copy(spot: &mut Spot) -> Result<(Spot, bool, Value), String> {
     let need_mb = spot.resident_bytes() as f64 / 1048576.0;
     let free_mb = super::available_memory_mb(&mut spot.engine).unwrap_or(f64::INFINITY);
     if need_mb * 1.2 > free_mb {
         if !spot.spillable() {
-            return Err(format!("a ladder needs a second copy of the tree ({need_mb:.0} MB) and {free_mb:.0} MB are free; this spot cannot be set aside in a file (GPU, trust or upi state)"));
+            return Err(format!("a ladder needs a second copy of the tree ({need_mb:.0} MB) and {free_mb:.0} MB are free; this spot cannot be set aside in a file (GPU or upi state)"));
         }
-        spot.spill(file.clone())?;
-        let copy = read_back(spot, &path)?;
-        return Ok((copy, true));
+        spot.spill()?;
+        let aside = spot.spilled.take().expect("just set aside");
+        let copy = spot.read_aside(&aside);
+        spot.spilled = Some(aside);
+        return Ok((copy?, true, Value::Null));
     }
-    save_spot(spot, &path, false)?;
-    let copy = read_back(spot, &path);
-    let _ = std::fs::remove_file(&file);
-    Ok((copy?, false))
+    let (aside, left_out) = Aside::write(spot)?;
+    Ok((spot.read_aside(&aside)?, false, left_out))
+}
+
+/// The file of a step's tree in `dir`: `step-5.theta`, or `step-5-2.theta` where another ladder's lies there (its answer names it).
+fn step_file(dir: &Path, points: &str) -> Result<PathBuf, String> {
+    let mut n = 1;
+    loop {
+        let file = dir.join(if n == 1 { format!("step-{points}.theta") } else { format!("step-{points}-{n}.theta") });
+        match std::fs::File::create_new(&file) {
+            Ok(_) => return Ok(file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+            Err(e) => return Err(format!("{}: {e}", file.display())),
+        }
+    }
 }
 
 fn ladder(args: &Value) -> Result<Output, String> {
@@ -433,7 +446,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let labels: Vec<Vec<Value>> = street.iter().map(|(p, _, _)| freqs(&mut spot, p, false).map(|f| f.actions)).collect::<Result<_, _>>()?;
     let theory = read(&mut spot, &path, &replies, &street)?;
     let dir = ladder_dir(&a)?;
-    let (mut copy, spilled) = private_copy(&mut spot, &dir)?;
+    let (mut copy, spilled, left_out) = private_copy(&mut spot)?;
     let result = run_steps(&mut copy, &path, &earlier, &steps, &planned, accuracy, max, &replies, &street, &labels, &theory, top, &dir, a.keep_trees, strategy16);
     drop(copy);
     if spilled {
@@ -458,7 +471,12 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let mut out = record.clone();
     out["handle"] = json!(a.handle);
     out["index"] = json!(index);
-    Ok(Output { text: ladder_text(&record), json: out })
+    let mut text = ladder_text(&record);
+    if let Some(why) = left_out.as_array() {
+        out["warnings"] = why.iter().filter_map(Value::as_str).map(|w| json!(format!("the ladder's steps are solved without {w}"))).collect();
+        out["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|w| text.push_str(&format!("warning: {w}\n")));
+    }
+    Ok(Output { text, json: out })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -503,8 +521,8 @@ fn run_steps(
         let r = read(copy, path, replies, street)?;
         let lines = top_lines(&copy.locked, street, &theory.street, &r.street, labels, top);
         let file = if keep {
-            let f = dir.join(format!("step-{}.theta", fmt_points(pts)));
-            save_spot(copy, &f.to_string_lossy(), strategy16)?;
+            let f = step_file(dir, &fmt_points(pts))?;
+            save_spot(copy, &f.to_string_lossy(), strategy16).inspect_err(|_| drop(std::fs::remove_file(&f)))?;
             Value::String(f.to_string_lossy().into_owned())
         } else {
             Value::Null

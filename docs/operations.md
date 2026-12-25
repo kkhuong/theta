@@ -2475,7 +2475,7 @@ Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if thi
 | `earlier_at_theory` | boolean |  | `true` | Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it. |
 | `accuracy` | number |  | `0.5` | Each step solves until exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  |  | Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river. |
-| `save_to` | string |  |  | Folder for the steps' trees (step-5.theta, ...). Default: theta's cache folder, ladders/<handle>-<time>. |
+| `save_to` | string |  |  | Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>. |
 | `keep_trees` | boolean |  | `true` | Save each step's solved tree (postflop_load opens it). |
 | `precision` | "f32" \| "strategy16" |  | `"strategy16"` | The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further). |
 | `name` | string |  |  | A name for the ladder. |

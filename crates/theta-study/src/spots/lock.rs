@@ -103,6 +103,8 @@ pub(super) struct Book {
     /// take them back out), cleared by the next solve that iterates (`run_solver_with`). Reported as `stale` in every
     /// answer that shows strategies or results, so an old answer is never shown as current.
     pub(super) stale: Option<String>,
+    /// A `.cfr` that did not say which hands were nodelocked: what was taken for them (`cfr_locks`), said on opening.
+    pub(super) guessed: Option<String>,
     /// Edits dropped by the caps (MAX_EDITS, MAX_EDIT_BYTES): undo_all then goes back only as far as the oldest kept.
     dropped: usize,
 }
@@ -946,9 +948,15 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
     if !edit.nodes.is_empty() {
         // Set without a solve: the strategies shown are those before the incentives until the spot is solved on.
         spot.nodelocks.stale = Some("incentives changed without a solve: solve again (postflop_resolve)".into());
+        // Measured with them, as a file of this spot is when it is opened.
+        spot.results = super::spot_results(&mut spot)?;
     }
     edit.commit(&mut spot);
     let list = incentive_list(&spot);
     let n = list.as_array().map_or(0, Vec::len);
-    Ok(Output { text: format!("{n} decision(s) with incentives"), json: json!({"handle": a.handle, "incentives": list}) })
+    let mut json = json!({"handle": a.handle, "incentives": list});
+    if let Some(why) = &spot.nodelocks.stale {
+        json["stale"] = json!(why);
+    }
+    Ok(Output { text: format!("{n} decision(s) with incentives"), json })
 }
