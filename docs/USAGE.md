@@ -2648,6 +2648,8 @@ Postflop page → Packs…):
   16-bit strategies (`save_precision: "strategy16"`, about a quarter of the exact save: 0.5 GB instead of 1.8 GB for a
   40bb SRP flop; reopened, EVs within about 1e-4bb of the exact solve). Like every cache entry they are misses after
   theta is rebuilt or updated: run the pack again after an update (`status` says how many spots are ready).
+  Answers the cache already had are pinned too (one another pack keeps stays that pack's). A spot whose answer cannot be
+  kept (the cache is off, `cache: false`, `load` or an export in its arguments, a full disk) is listed under `failed` with the reason.
 
 ### Solve cache
 

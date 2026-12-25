@@ -93,6 +93,8 @@ The first form of (h) turned the error into a warning, and three readers went on
 | solve cache | keeps neither the answer nor a file; its own file failing costs the caller nothing |
 | fast packs | the spot failed |
 | live Monte Carlo session | ends with the reason; an autosave during a run that failed no longer counts as written |
+| the solve cache, when a new answer cannot be stored | the older answer, its tree and its pin stay: everything is written beside its place first (`files::Staged`); a temporary file of another process is left alone for an hour |
+| a pack's pin | whole or an error, on a hit too; an answer the cache had is pinned; a call whose answer is not kept is refused before it is solved |
 | a file that is replaced (`files::copy_whole`, `write_over`: a cached answer's, `.cfr` and its settings, `duplicate_hand`) | the older one stays whole; both need room for a moment |
 | the app, every call and job | one check in `api.js`: nothing shown, deleted or called saved |
 | `theta` | status 1 after the answer |
@@ -110,6 +112,10 @@ The first form of (h) turned the error into a warning, and three readers went on
 
 ## Known, not changed
 
+- Files still written in place by others, for a later branch: hand configs (`theta-api/src/nash/handconfig.rs`), uploads (`theta-server/src/files.rs`), then the rest.
+- A replaced file does not keep its owner, group, access lists or hard links (`files::over`). It is put on the disk before it takes the older one's place, which costs a wait for the
+  disk; a file that is new does not wait.
+- The new tree of an answer and its entry are two renames: where the second fails (Windows, a program that holds the entry) the older entry no longer fits its tree and is solved again.
 - The 3-way page shows an error, not the answer, where a finished solve's file fails: its Sims screen reads every decision from that file, and the server keeps no 3-way game after a call. Showing
   what there is and saving again needs the server to hold the game: a design of its own.
 - During a range plot of a player who folds before a showdown, the showdowns' tables stay those of the solve; only the tilts follow.

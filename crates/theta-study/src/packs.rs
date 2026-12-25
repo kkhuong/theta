@@ -183,11 +183,18 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
     let control = theta_runtime::control::current();
     let cancel = control.as_ref().map(|c| c.cancel.clone()).unwrap_or_default();
     let outer = control.as_ref().and_then(|c| c.progress.clone());
-    let todo: Vec<&PackSpot> = spots.iter().filter(|s| !host::cached(&s.operation, &s.args)).take(limit.unwrap_or(usize::MAX)).collect();
-    let already = spots.len() - spots.iter().filter(|s| !host::cached(&s.operation, &s.args)).count();
+    let (there, mut todo): (Vec<&PackSpot>, Vec<&PackSpot>) = spots.iter().partition(|s| host::cached(&s.operation, &s.args));
+    todo.truncate(limit.unwrap_or(usize::MAX));
+    let already = there.len();
     let started = Instant::now();
     let mut solved = Vec::new();
     let mut failed = Vec::new();
+    // Answers the cache has from other calls are the pack's from now on, or they would be evicted.
+    for s in there {
+        if let Err(e) = host::pin(&s.operation, &s.args, name) {
+            failed.push(json!({"id": s.id, "label": s.label, "error": format!("solved before, but the answer could not be pinned in the solve cache: {e}")}));
+        }
+    }
     let mut cancelled = false;
     for (i, s) in todo.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {

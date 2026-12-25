@@ -331,6 +331,10 @@ fn a_full_disk_after_a_solve() {
         let out = theta_api::call("load", &a).unwrap_or_else(|e| panic!("a solved branch was thrown away: {e}"));
         assert!(unsaved::why(&out.json).is_some(), "{threads} threads");
     }
+    // So is what a step found.
+    let steps = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "steps": [{"best_response": {"node": 0, "action": 1}}]});
+    let out = theta_api::call("load", &with(&steps, "save", &copy)).unwrap_or_else(|e| panic!("a step's answer was thrown away: {e}"));
+    assert!(unsaved::why(&out.json).is_some());
     // Solved further: the answer again.
     let further = with(&json!({"file": d.join("postflop_solve_multiway.theta").to_string_lossy(), "iterations": 10}), "save", &copy);
     assert!(unsaved::why(&call("postflop_load_multiway", further)).is_some());
