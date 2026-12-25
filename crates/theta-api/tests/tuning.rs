@@ -88,8 +88,8 @@ fn tuned_device_table_drives_auto() {
     let auto = with_override("postflop.device", table.clone(), || call("postflop_solve", &turn_spot("auto")));
     let cpu = with_override("postflop.device", table, || call("postflop_solve", &turn_spot("cpu")));
     assert_eq!(cpu["run"]["device"], "cpu");
-    // A CubeCL build takes the GPU where there is one (a software one too: the table names it).
-    if cfg!(all(feature = "gpu", target_os = "macos")) || cfg!(feature = "gpu-cubecl") && auto["run"]["device"] == "gpu" {
+    // Where this build has a GPU path and a GPU answers (a software one too: the table names it), whatever the platform.
+    if theta_study::spots::gpu_ready() {
         assert_eq!(auto["run"]["device"], "gpu", "{}", auto["run"]);
         assert!(auto["run"]["device_note"].as_str().unwrap_or("").contains("theta tune"), "{}", auto["run"]);
         // Within the GPU tests' bound (crates/theta-api/tests/gpu.rs).

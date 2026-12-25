@@ -275,6 +275,7 @@ fn a_lock_the_device_ignored_is_never_a_result() {
 /// of its own it goes by the hand without nodelocks.
 #[test]
 fn auto_goes_by_the_race_of_locked_hands() {
+    let _serial = theta_runtime::tuning::device_test_guard();
     let device = Device::new(None);
     let mut s = hand(0);
     let free = s.gpu_class().key();
@@ -388,6 +389,7 @@ fn an_unchanged_tree_keeps_its_plan() {
 /// why; only gpu_only is an error.
 #[test]
 fn a_missing_device_is_a_refusal_not_a_failure() {
+    let _serial = theta_runtime::tuning::device_test_guard();
     let _device = Device::missing();
     // `both` has no split form here: refused with that reason, then as auto.
     for (asked, why) in [

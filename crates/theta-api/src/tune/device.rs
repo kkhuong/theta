@@ -736,8 +736,13 @@ mod tests {
             for (name, p) in d.detail["paths"].as_object().unwrap() {
                 let runs = p["runs_ms"].as_array().unwrap().len();
                 assert!(p["agrees"] == true && p["error"].is_null(), "{} {name}: {p}", d.class);
-                assert_eq!(runs, 3, "{} {name}, a river: {p}", d.class);
+                // On a loaded machine a river too can take over half a second, and a path be stopped as far behind: it says so.
+                assert!(runs == 3 || runs == 1 && p["stopped"].is_string(), "{} {name}: {p}", d.class);
             }
+            let winner = &d.detail["paths"][d.choice.cost_name()];
+            // A path other than the CPU never wins on fewer. (The CPU, far behind and stopped, keeps the class where the others' noise is too much.)
+            let whole = winner["stopped"].is_null() && winner["runs_ms"].as_array().is_some_and(|r| r.len() == 3);
+            assert!(whole || d.choice == tuning::TunedDevice::Cpu && winner["stopped"].is_string(), "{}: {:?} won with {winner}", d.class, d.choice);
             assert!(d.detail["paths"]["gpu"].is_object() || refused.is_string(), "{}: {}", d.class, d.detail);
             eprintln!("{}: {:?}, skipped {}", d.class, d.choice, d.detail["skipped"]);
         }

@@ -7,8 +7,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use theta_runtime::tuning::anyone_solving;
 
-/// Whether something was marked as solving while `f` ran.
-fn marked(f: impl FnOnce()) -> bool {
+/// Whether something was marked as solving while `f` ran. Asked up to fifty times: on a fast machine a small solve can be over between two looks.
+fn marked(mut f: impl FnMut()) -> bool {
+    (0..50).any(|_| marked_once(&mut f))
+}
+
+fn marked_once(f: impl FnOnce()) -> bool {
     let (seen, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
     let watcher = std::thread::spawn({
         let (seen, done) = (seen.clone(), done.clone());
@@ -66,6 +70,6 @@ fn live_hands_and_spots_solved_again_are_marked() {
     let call = |op: &str, a: Value| theta_api::call(op, &a).unwrap_or_else(|e| panic!("{op}: {e}")).json;
     let solved = call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 300, "oop_range": "22+,A2s+,KTs+", "ip_range": "22+,A2s+,KTs+", "max_iterations": 1500, "accuracy": 0, "cache": false}));
     call("postflop_save", json!({"handle": solved["handle"], "save": file}));
-    assert!(!marked(|| drop(call("postflop_load", json!({"file": file})))), "a spot read from its file");
+    assert!(!marked_once(|| drop(call("postflop_load", json!({"file": file})))), "a spot read from its file");
     assert!(marked(|| drop(call("postflop_load", json!({"file": file, "resolve": true})))), "a spot solved again");
 }

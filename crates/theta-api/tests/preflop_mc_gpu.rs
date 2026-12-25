@@ -34,7 +34,9 @@ impl Backend for Counted {
     }
 }
 
-struct Device(Rc<Cell<u64>>);
+/// One at a time in the process: a device table of one test ([`tuning::with_override`](theta_runtime::tuning::with_override)) holds
+/// for `auto` in every other.
+struct Device(Rc<Cell<u64>>, #[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
 
 impl Device {
     fn new() -> Device {
@@ -42,6 +44,7 @@ impl Device {
     }
 
     fn failing(fail_at: u64) -> Device {
+        let alone = theta_runtime::tuning::device_test_guard();
         // theta's own mode, as users get it (`cargo test` sets HRC's, which stays on the CPU); read after this.
         std::env::remove_var("THETA_COMPAT");
         std::env::set_var("THETA_TUNE", "off");
@@ -49,7 +52,7 @@ impl Device {
         let deals = Rc::new(Cell::new(0));
         let own = deals.clone();
         inject_backend(Some(Rc::new(move || Ok(Box::new(Counted { deals: own.clone(), fail_at }) as _))));
-        Device(deals)
+        Device(deals, alone)
     }
 
     /// Deals the device ran since the last look.
@@ -286,6 +289,7 @@ fn a_failure_mid_run_is_said_or_an_error() {
         assert!((3000..60_000).contains(&device.deals()));
         assert_eq!((&out["run"]["device"], &out["run"]["gpu_failure"]["device"]), (&json!("cpu"), &json!("gpu")), "{}", out["run"]);
         assert!(out["run"]["gpu_failure"]["error"].as_str().unwrap().contains("lost"), "{}", out["run"]);
+        drop(device);
         let _device = Device::failing(3000);
         assert!(call("gpu_only").unwrap_err().contains("lost"));
     }
