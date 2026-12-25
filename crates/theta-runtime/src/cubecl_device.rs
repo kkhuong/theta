@@ -31,12 +31,11 @@ where
     R::client(&Default::default())
 }
 
-/// A client of CubeCL's wgpu runtime on the adapter [`pick_adapter`] chooses: on Vulkan with CubeCL's SPIR-V compiler or an
-/// error, never WGSL (the owner 2026-12-24); on DX12, which has no other compiler, with WGSL on a device with no optional
-/// features. Not on macOS: wgpu is not in a Mac build (the owner 2026-12-24; [`runtimes`]).
+/// A client of CubeCL's wgpu runtime on the adapter [`first_usable`] finds: Vulkan with CubeCL's SPIR-V compiler or an error, never
+/// WGSL (the owner 2026-12-24) nor DirectX 12 (the owner 2026-12-25, results/drop_dx12_2026-12-25). Not on macOS: wgpu is not in a Mac build (the owner 2026-12-24; [`runtimes`]).
 #[cfg(not(target_os = "macos"))]
 pub fn wgpu_client_minimal() -> Result<Client, String> {
-    wgpu_client_minimal_backend().map(|(c, _)| c)
+    wgpu_client_and_note().map(|(c, _)| c)
 }
 
 /// What [`pick_adapter`] knows of a wgpu adapter: its name, its kind and its backend.
@@ -45,82 +44,138 @@ pub enum AdapterKind {
     Discrete,
     Integrated,
     Virtual,
-    /// A software adapter (Mesa lavapipe / llvmpipe, WARP).
+    /// A software adapter (Mesa lavapipe / llvmpipe).
     Cpu,
     Other,
 }
 
-/// The adapter to use among `adapters` (name, kind, backend name as wgpu prints it: "Vulkan", "Metal", "Dx12", "Gl"):
-/// the one whose name contains `want` (`THETA_GPU_ADAPTER`, case ignored; none: an error listing what was found),
-/// else the best kind, discrete, integrated, virtual, then software (`fallback`, `THETA_GPU_FALLBACK=1`: software
-/// first), and for the same kind Vulkan, then Metal, then DX12 (DX12 needs DXC). GL adapters are never chosen
-/// unless named. The rule of the retired WGSL kernel's adapter choice, kept for CubeCL (2026-12-22).
+/// What a GPU needs to run Theta's kernels, for the person at the machine.
+pub const NEEDS_VULKAN: &str = "Theta's GPU kernels need Vulkan 1.2 or later: update the graphics driver (from the card's maker)";
+
+/// What is known of a card that Vulkan does not list: no driver for it, or one that does not start (a container without the
+/// device, a user without the right to open it).
+const NOT_OFFERED: &str = "no Vulkan driver here offers it";
+
+/// Why a Vulkan device is refused (the owner 2026-12-24: no WGSL): CubeCL would fall back to WGSL there without a word.
+const NO_SPIRV: &str = "its Vulkan driver is too old (it lacks the Vulkan memory model with device scope, or buffer device addresses)";
+
+/// The value of `WGPU_BACKEND` that rules Vulkan out, as an error: wgpu would find no adapter and the reason would send people to
+/// their driver. Unset, empty, or a list with Vulkan in it: fine.
+pub fn backend_refusal(asked: &str) -> Option<String> {
+    let names: Vec<String> = asked.split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect();
+    if names.is_empty() || names.iter().any(|n| n == "vulkan" || n == "vk") {
+        return None;
+    }
+    let gone = if names.iter().any(|n| n == "dx12" || n == "d3d12") { " and no longer on DirectX 12" } else { "" };
+    Some(format!("WGPU_BACKEND={asked}: Theta runs on Vulkan{gone}. Unset WGPU_BACKEND. {NEEDS_VULKAN}"))
+}
+
+/// The Vulkan adapters among `adapters` (name, kind, who sees it: "Vulkan"; "Dx12" or "pci" for a card Vulkan may lack), best first: with `want`
+/// (`THETA_GPU_ADAPTER`, case ignored) the first whose name contains it and no other, else by kind: discrete, integrated, virtual,
+/// then software (`fallback`, `THETA_GPU_FALLBACK=1`: software first). Without one, the reason: a card that Vulkan
+/// does not list is named with what it lacks. A software adapter never stands in for such a card; it takes `want` or `fallback`.
 pub fn pick_adapter(
     adapters: &[(String, AdapterKind, String)],
     want: Option<&str>,
     fallback: bool,
-) -> Result<usize, String> {
-    let found = || {
-        adapters
-            .iter()
-            .map(|(n, _, b)| format!("{n} ({b})"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    if adapters.is_empty() {
-        return Err("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)".into());
-    }
+) -> Result<Vec<usize>, String> {
+    let vulkan = |i: &usize| adapters[*i].2.eq_ignore_ascii_case("vulkan");
+    let all = || 0..adapters.len();
     if let Some(w) = want.map(str::to_ascii_lowercase).filter(|w| !w.is_empty()) {
-        return adapters
-            .iter()
-            .position(|(n, _, _)| n.to_ascii_lowercase().contains(&w))
-            .ok_or_else(|| {
-                format!(
-                    "CubeCL wgpu: no adapter named like {w:?} (THETA_GPU_ADAPTER; found: {})",
-                    found()
-                )
-            });
+        let named = |i: &usize| adapters[*i].0.to_ascii_lowercase().contains(&w);
+        if let Some(i) = all().filter(named).find(vulkan) {
+            return Ok(vec![i]);
+        }
+        if let Some(i) = all().find(named) {
+            return Err(format!("CubeCL wgpu: {}: {NOT_OFFERED} (THETA_GPU_ADAPTER={w}). {NEEDS_VULKAN}", adapters[i].0));
+        }
+        let found: Vec<String> = adapters.iter().map(|(n, _, b)| format!("{n} ({b})")).collect();
+        return Err(format!("CubeCL wgpu: no adapter named like {w:?} (THETA_GPU_ADAPTER; found: {})", found.join(", ")));
     }
-    let rank = |(_, kind, backend): &(String, AdapterKind, String)| {
-        let k = match kind {
-            AdapterKind::Cpu if fallback => -1,
-            AdapterKind::Discrete => 0,
-            AdapterKind::Integrated => 1,
-            AdapterKind::Virtual => 2,
-            AdapterKind::Cpu => 3,
-            AdapterKind::Other => 4,
-        };
-        let b = match backend.to_ascii_lowercase().as_str() {
-            "vulkan" => 0,
-            "metal" => 1,
-            "dx12" => 2,
-            _ => 3,
-        };
-        (k, b)
-    };
-    adapters
-        .iter()
-        .enumerate()
-        .filter(|(_, a)| {
-            matches!(
-                a.2.to_ascii_lowercase().as_str(),
-                "vulkan" | "metal" | "dx12"
-            )
-        })
-        .min_by_key(|(_, a)| rank(a))
-        .map(|(i, _)| i)
-        .ok_or_else(|| {
-            format!(
-                "CubeCL wgpu: no Vulkan, Metal or DX12 adapter (found: {})",
-                found()
-            )
-        })
+    let mut order: Vec<usize> = all().filter(vulkan).collect();
+    order.sort_by_key(|&i| rank(adapters[i].1, fallback));
+    let software = |i: &usize| adapters[*i].1 == AdapterKind::Cpu;
+    // A card without Vulkan: a software adapter does not stand in for it.
+    let card = all().filter(|i| !software(i)).min_by_key(|&i| rank(adapters[i].1, false));
+    match card {
+        Some(i) if order.iter().all(software) && (order.is_empty() || !fallback) => {
+            Err(format!("CubeCL wgpu: {}: {NOT_OFFERED}. {NEEDS_VULKAN}", adapters[i].0))
+        }
+        None if order.is_empty() => Err(format!("CubeCL wgpu: no Vulkan driver found. {NEEDS_VULKAN}")),
+        _ => Ok(order),
+    }
 }
 
-/// Why a Vulkan device is refused (the owner 2026-12-24: no WGSL): CubeCL would fall back to WGSL there without a word.
-#[cfg(not(target_os = "macos"))]
-const NO_SPIRV: &str = "this Vulkan driver lacks what CubeCL's SPIR-V kernels need (the Vulkan memory model with device scope, and \
-    buffer device addresses; Vulkan 1.2 or later has both), and Theta does not fall back to WGSL. Update the GPU driver";
+/// The PCI `cards` that are no adapter of `listed` (vendor and device numbers), as [`pick_adapter`] takes them. The bus does not say
+/// what is integrated: an Intel GPU on bus 0 is; anything else counts as a card of its own.
+#[cfg(any(test, not(target_os = "macos")))]
+fn cards_not_listed(cards: &[crate::sysinfo::PciCard], listed: &[(u32, u32)]) -> Vec<(String, AdapterKind, String)> {
+    cards
+        .iter()
+        .filter(|c| !listed.contains(&(c.vendor_id, c.device_id)))
+        .map(|c| {
+            let integrated = c.vendor_id == 0x8086 && c.slot.starts_with("0000:00:");
+            let kind = if integrated { AdapterKind::Integrated } else { AdapterKind::Discrete };
+            (c.name.clone(), kind, "pci".to_string())
+        })
+        .collect()
+}
+
+/// The order of the kinds: the lowest is taken.
+fn rank(kind: AdapterKind, fallback: bool) -> i32 {
+    match kind {
+        AdapterKind::Cpu if fallback => -1,
+        AdapterKind::Discrete => 0,
+        AdapterKind::Integrated => 1,
+        AdapterKind::Virtual => 2,
+        AdapterKind::Cpu => 3,
+        AdapterKind::Other => 4,
+    }
+}
+
+/// How an adapter that [`pick_adapter`] offered was not opened.
+pub enum NotOpened {
+    /// Its driver is too old for the kernels, whatever is tried: the next adapter's turn.
+    TooOld,
+    /// Anything else (a lost device, no memory): the machine's best GPU failed, and no other takes its place.
+    Failed(String),
+}
+
+/// Opens the adapters of [`pick_adapter`] in turn until one has what the kernels need: the opened device, its place in the list, and
+/// the better cards passed over on the way with the reason (too old a Vulkan driver, or none). A software
+/// adapter never stands in for a card that was passed over: that is an error, and the CPU solves.
+pub fn first_usable<T>(
+    adapters: &[(String, AdapterKind, String)],
+    want: Option<&str>,
+    fallback: bool,
+    mut open: impl FnMut(usize) -> Result<T, NotOpened>,
+) -> Result<(T, usize, Option<String>), String> {
+    let mut old: Vec<String> = Vec::new();
+    for i in pick_adapter(adapters, want, fallback)? {
+        let (name, kind, _) = &adapters[i];
+        if !old.is_empty() && *kind == AdapterKind::Cpu {
+            break;
+        }
+        match open(i) {
+            Ok(device) => {
+                let better = |a: &&(String, AdapterKind, String)| {
+                    a.1 != AdapterKind::Cpu
+                        && rank(a.1, fallback) < rank(*kind, fallback)
+                        && !adapters.iter().any(|v| v.2.eq_ignore_ascii_case("vulkan") && v.0 == a.0)
+                };
+                let mut passed = old;
+                if want.is_none_or(str::is_empty) {
+                    passed.extend(adapters.iter().filter(better).map(|a| format!("{}: {NOT_OFFERED}", a.0)));
+                }
+                let note = (!passed.is_empty()).then(|| format!("not on {}. {NEEDS_VULKAN}", passed.join("; ")));
+                return Ok((device, i, note));
+            }
+            Err(NotOpened::TooOld) => old.push(format!("{name}: {NO_SPIRV}")),
+            Err(NotOpened::Failed(e)) => return Err(e),
+        }
+    }
+    Err(format!("CubeCL wgpu: {}. {NEEDS_VULKAN}", old.join("; ")))
+}
 
 /// Why SwiftShader is refused, a Vulkan driver in software that comes with Chromium: CubeCL's SPIR-V kernels run there and give
 /// wrong values (a river 43 % of the pot exploitable where Mesa's driver, WGSL and the CPU have 0.3 %; the kernels pass
@@ -128,12 +183,11 @@ const NO_SPIRV: &str = "this Vulkan driver lacks what CubeCL's SPIR-V kernels ne
 #[cfg(not(target_os = "macos"))]
 const SWIFTSHADER: &str = "SwiftShader runs CubeCL's SPIR-V kernels wrongly (measured 2026-12-24); use Mesa's driver, or the CPU";
 
-/// CubeCL picks its compiler when the runtime starts and names it in the client: on Vulkan anything but SPIR-V is refused.
-/// DX12 has WGSL only (CubeCL has no other compiler for it).
+/// CubeCL picks its compiler when the runtime starts and names it in the client: anything but SPIR-V is refused.
 #[cfg(not(target_os = "macos"))]
-pub fn compiled_as_offered(vulkan: bool, name: &str) -> Result<(), String> {
-    if vulkan && name != "wgpu<spirv>" {
-        return Err(format!("CubeCL chose {name}: {NO_SPIRV}"));
+pub fn compiled_as_spirv(name: &str) -> Result<(), String> {
+    if name != "wgpu<spirv>" {
+        return Err(format!("CubeCL chose {name}, and Theta does not fall back to WGSL. {NEEDS_VULKAN}"));
     }
     Ok(())
 }
@@ -149,28 +203,19 @@ static WGPU_INTEGRATED: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 #[cfg(not(target_os = "macos"))]
 static WGPU_F64: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The device with the optional features `wanted`, else the one without any: a driver that lists a feature and then refuses it
-/// (Runpod's partly mounted NVIDIA one) must not take the kernels that do not need it off the GPU. With the features it has.
+/// [`wgpu_client_minimal`] and the better cards it passed over, if any ([`first_usable`]).
 #[cfg(not(target_os = "macos"))]
-fn plain_if_refused<T, E>(
-    wanted: cubecl::wgpu::wgpu::Features,
-    mut request: impl FnMut(cubecl::wgpu::wgpu::Features) -> Result<T, E>,
-) -> Result<(T, cubecl::wgpu::wgpu::Features), E> {
-    let none = cubecl::wgpu::wgpu::Features::empty();
-    match request(wanted) {
-        Err(_) if wanted != none => request(none).map(|d| (d, none)),
-        answer => answer.map(|d| (d, wanted)),
-    }
-}
-
-/// [`wgpu_client_minimal`] and the backend with its compiler ("vulkan-spirv", "dx12").
-#[cfg(not(target_os = "macos"))]
-fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
+fn wgpu_client_and_note() -> Result<(Client, Option<String>), String> {
     use cubecl::wgpu::wgpu;
-    let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
+    if let Some(why) = std::env::var("WGPU_BACKEND").ok().and_then(|b| backend_refusal(&b)) {
+        return Err(why);
+    }
+    // DirectX 12 is asked for names only: a card it alone sees is one to tell about. (wgpu's listing opens each adapter there for a
+    // moment to see what it can do; Theta makes no device on it and runs nothing.)
+    let backends = wgpu::Backends::VULKAN | wgpu::Backends::DX12;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
-    let mut all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
-    let described: Vec<(String, AdapterKind, String)> = all
+    let mut all = block_on(instance.enumerate_adapters(backends));
+    let mut described: Vec<(String, AdapterKind, String)> = all
         .iter()
         .map(|a| {
             let i = a.get_info();
@@ -184,60 +229,51 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
             (i.name.clone(), kind, format!("{:?}", i.backend))
         })
         .collect();
+    // Linux has no second API to ask: the cards on the PCI bus that no Vulkan adapter is.
+    let listed: Vec<(u32, u32)> = all.iter().map(|a| a.get_info()).map(|i| (i.vendor, i.device)).collect();
+    described.extend(cards_not_listed(&crate::sysinfo::pci_cards(), &listed));
     let want = std::env::var("THETA_GPU_ADAPTER").ok();
     let fallback = std::env::var("THETA_GPU_FALLBACK").is_ok_and(|v| v == "1");
-    let pick = pick_adapter(&described, want.as_deref(), fallback)?;
+    let ((device, queue), pick, note) = first_usable(&described, want.as_deref(), fallback, |i| {
+        let name = &described[i].0;
+        if name.contains("SwiftShader") {
+            return Err(NotOpened::Failed(format!("CubeCL wgpu: {name}: {SWIFTSHADER}")));
+        }
+        // SPIR-V needs device features wgpu's own request leaves off, so CubeCL makes the device.
+        block_on(cubecl::wgpu::vulkan::try_request_vulkan_device(&all[i]))
+            .map_err(|e| NotOpened::Failed(format!("CubeCL wgpu: no device on {name} ({e})")))?
+            .ok_or(NotOpened::TooOld)
+    })?;
     WGPU_SOFTWARE.store(described[pick].1 == AdapterKind::Cpu, std::sync::atomic::Ordering::Relaxed);
     WGPU_INTEGRATED.store(
         described[pick].1 == AdapterKind::Integrated,
         std::sync::atomic::Ordering::Relaxed,
     );
-    let adapter = all.swap_remove(pick);
-    let backend = adapter.get_info().backend;
-    let what = format!("{} ({backend:?})", described[pick].0);
-    let (device, queue) = match backend {
-        wgpu::Backend::Vulkan if described[pick].0.contains("SwiftShader") => return Err(format!("CubeCL wgpu: {what}: {SWIFTSHADER}")),
-        // SPIR-V needs device features wgpu's own request leaves off, so CubeCL makes the device.
-        wgpu::Backend::Vulkan => block_on(cubecl::wgpu::vulkan::try_request_vulkan_device(&adapter))
-            .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?
-            .ok_or_else(|| format!("CubeCL wgpu: {what}: {NO_SPIRV}"))?,
-        // Doubles in shaders where the adapter has them (FGS's kernel); no other optional feature.
-        wgpu::Backend::Dx12 => plain_if_refused(adapter.features() & wgpu::Features::SHADER_F64, |features| {
-            block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                label: Some("theta cubecl"),
-                required_features: features,
-                required_limits: adapter.limits(),
-                ..Default::default()
-            }))
-        })
-        .map(|(d, _)| d)
-        .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?,
-        _ => return Err(format!("CubeCL wgpu: {what}: Theta runs on Vulkan or DX12 only")),
-    };
     WGPU_F64.store(device.features().contains(wgpu::Features::SHADER_F64), std::sync::atomic::Ordering::Relaxed);
-    let setup = cubecl::wgpu::WgpuSetup { instance, adapter, device, queue, backend };
+    let adapter = all.swap_remove(pick);
+    let setup = cubecl::wgpu::WgpuSetup { instance, adapter, device, queue, backend: wgpu::Backend::Vulkan };
     let dev = cubecl::wgpu::init_device(setup, Default::default());
     let client = <cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev);
-    compiled_as_offered(backend == wgpu::Backend::Vulkan, client.name()).map_err(|e| format!("CubeCL wgpu: {what}: {e}"))?;
-    let label = if backend == wgpu::Backend::Vulkan { "vulkan-spirv" } else { "dx12" };
-    Ok((client, label.to_string()))
+    compiled_as_spirv(client.name()).map_err(|e| format!("CubeCL wgpu: {}: {e}", described[pick].0))?;
+    Ok((client, note))
 }
 
 /// The device a solver run uses (`gpu_kernel`'s CubeCL kernel): which runtime, the device's name, whether it is a
 /// software GPU, and why a preferred runtime was not used.
 #[derive(Clone, Debug)]
 pub struct DeviceInfo {
-    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan-spirv" / "wgpu-dx12".
+    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan-spirv".
     pub runtime: String,
     /// The device as it names itself ("NVIDIA GeForce RTX 4090", "Apple M3 Pro", "llvmpipe (LLVM 19.1.1, 256 bits)").
     pub name: String,
-    /// A software GPU (Mesa lavapipe / llvmpipe, Microsoft WARP): never faster than the CPU it runs on.
+    /// A software GPU (Mesa lavapipe / llvmpipe): never faster than the CPU it runs on.
     pub software: bool,
     /// Its buffers take the host's memory (a software or an integrated GPU), so the copies a run makes count there.
     pub host_memory: bool,
     /// Its kernels can use f64.
     pub f64: bool,
-    /// Why the preferred runtime was not used (CUDA built but its driver did not start): a loud note, never silent.
+    /// Why a better device was not used (CUDA built but its driver did not start; a card without a usable Vulkan driver beside the
+    /// one taken): a loud note, never silent.
     pub fallback: Option<String>,
 }
 
@@ -441,7 +477,7 @@ pub fn device_error(e: &dyn std::fmt::Debug) -> String {
 
 /// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
 /// and nothing else (wgpu is not in a Mac build); elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
-/// starts, else wgpu (`wgpu_client_minimal`: SPIR-V on Vulkan, WGSL on DX12).
+/// starts, else wgpu (`wgpu_client_minimal`: SPIR-V on Vulkan).
 pub fn runtimes() -> Vec<&'static str> {
     if cfg!(target_os = "macos") {
         vec!["metal"]
@@ -452,9 +488,9 @@ pub fn runtimes() -> Vec<&'static str> {
     }
 }
 
-/// A client of `runtime` ("cuda", "metal", "wgpu"), or why not. CubeCL panics when a runtime finds no device (CUDA's
+/// A client of `runtime` ("cuda", "metal", "wgpu") with its label and the better cards it passed over, or why not. CubeCL panics when a runtime finds no device (CUDA's
 /// `cuInit` failing, no Metal device): caught here and returned as the error.
-fn client_of(runtime: &str) -> Result<(Client, String), String> {
+fn client_of(runtime: &str) -> Result<(Client, &'static str, Option<String>), String> {
     #[cfg_attr(
         not(any(feature = "cubecl-cuda", target_os = "macos")),
         allow(unused_variables)
@@ -475,19 +511,19 @@ fn client_of(runtime: &str) -> Result<(Client, String), String> {
     match runtime {
         #[cfg(feature = "cubecl-cuda")]
         "cuda" => {
-            caught(&|| client::<cubecl::cuda::CudaRuntime>()).map(|c| (c, "cuda".to_string()))
+            caught(&|| client::<cubecl::cuda::CudaRuntime>()).map(|c| (c, "cuda", None))
         }
         #[cfg(target_os = "macos")]
         "metal" => {
-            caught(&|| client::<cubecl::metal::MetalRuntime>()).map(|c| (c, "metal".to_string()))
+            caught(&|| client::<cubecl::metal::MetalRuntime>()).map(|c| (c, "metal", None))
         }
         #[cfg(not(target_os = "macos"))]
-        "wgpu" => std::panic::catch_unwind(wgpu_client_minimal_backend)
+        "wgpu" => std::panic::catch_unwind(wgpu_client_and_note)
             .unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into()))
-            .map(|(c, b)| (c, format!("wgpu-{b}"))),
+            .map(|(c, note)| (c, "wgpu-vulkan-spirv", note)),
         other => Err(crate::device::wgpu_refusal("", other, cfg!(target_os = "macos")).unwrap_or_else(|| {
             format!(
-            "THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {}",
+            "THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {} (wgpu: on Vulkan)",
             runtimes().join(", ")
         )
         })),
@@ -512,7 +548,7 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
         let mut failed: Vec<String> = vec![];
         for r in &order {
             match client_of(r) {
-                Ok((c, label)) => {
+                Ok((c, label, passed_over)) => {
                     let id = &c.properties().identity;
                     let name = if id.name.is_empty() {
                         c.name().to_string()
@@ -524,9 +560,7 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     let software = [
                         "llvmpipe",
                         "lavapipe",
-                        "warp",
                         "swiftshader",
-                        "basic render",
                     ]
                     .iter()
                     .any(|s| lower.contains(s));
@@ -537,9 +571,10 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     let host_memory = software
                         || (r == "wgpu"
                             && WGPU_INTEGRATED.load(std::sync::atomic::Ordering::Relaxed));
+                    failed.extend(passed_over);
                     let fallback = (!failed.is_empty()).then(|| failed.join("; "));
                     if let Some(f) = &fallback {
-                        eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
+                        eprintln!("theta: GPU kernel: {f}; using {name} (CubeCL {r}) instead");
                     }
                     let f64_listed = c
                         .properties()
@@ -550,7 +585,7 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                         && (r != "wgpu" || WGPU_F64.load(std::sync::atomic::Ordering::Relaxed));
                     let info = DeviceInfo {
                         f64: f64_listed,
-                        runtime: label,
+                        runtime: label.to_string(),
                         name,
                         software,
                         host_memory,
@@ -636,46 +671,135 @@ mod tests {
         }
     }
 
-    /// A driver that lists f64 and refuses it: the plain device postflop's kernels had before f64 was asked for.
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn a_refused_feature_leaves_the_plain_device() {
-        use cubecl::wgpu::wgpu::Features;
-        let mut asked = vec![];
-        let mut request = |f: Features| {
-            asked.push(f);
-            f.is_empty().then_some("plain").ok_or("refused")
-        };
-        assert_eq!(
-            plain_if_refused(Features::SHADER_F64, &mut request),
-            Ok(("plain", Features::empty()))
-        );
-        assert_eq!(asked, [Features::SHADER_F64, Features::empty()]);
-        assert_eq!(
-            plain_if_refused(Features::SHADER_F64, |_| Ok::<_, ()>("whole")),
-            Ok(("whole", Features::SHADER_F64))
-        );
-        let mut tries = 0;
-        let lost = plain_if_refused(Features::empty(), |_| {
-            tries += 1;
-            Err::<(), _>("lost")
-        });
-        assert_eq!((lost, tries), (Err("lost"), 1));
+    use AdapterKind::*;
+
+    type Adapters<'a> = [(&'a str, AdapterKind, &'a str)];
+
+    fn list(adapters: &Adapters) -> Vec<(String, AdapterKind, String)> {
+        adapters.iter().map(|(n, k, b)| (n.to_string(), *k, b.to_string())).collect()
     }
 
-    /// The adapter rule: a named adapter wins, else the best kind (discrete, integrated, virtual, software), Vulkan first.
+    /// What [`first_usable`] takes where the drivers named in `old` are too old: the adapter's name and the note.
+    fn taken(adapters: &Adapters, want: Option<&str>, fallback: bool, old: &[&str]) -> Result<(String, Option<String>), String> {
+        let l = list(adapters);
+        first_usable(&l, want, fallback, |i| if old.contains(&l[i].0.as_str()) { Err(NotOpened::TooOld) } else { Ok(i) })
+            .map(|(opened, i, note)| {
+                assert!(opened == i && l[i].2 == "Vulkan", "{:?}", l[i]);
+                (l[i].0.clone(), note)
+            })
+    }
+
+    const RTX: &str = "NVIDIA GeForce RTX 4090";
+    const UHD: &str = "Intel(R) UHD Graphics 770";
+    const LAVA: &str = "llvmpipe (LLVM 20.1.2, 256 bits)";
+    const WARP: &str = "Microsoft Basic Render Driver";
+
+    /// The adapter rule: a named adapter wins, else the best kind (discrete, integrated, virtual, software).
     #[test]
     fn the_adapter_rule_prefers_real_gpus() {
-        let a = |n: &str, k, b: &str| (n.to_string(), k, b.to_string());
-        let list = [
-            a("llvmpipe", AdapterKind::Cpu, "Vulkan"),
-            a("NVIDIA L4", AdapterKind::Discrete, "Vulkan"),
-            a("Apple M3", AdapterKind::Integrated, "Metal"),
+        let all = [(LAVA, Cpu, "Vulkan"), (UHD, Integrated, "Dx12"), (UHD, Integrated, "Vulkan"), (RTX, Discrete, "Dx12"), (RTX, Discrete, "Vulkan"), (RTX, Discrete, "Gl")];
+        let name = |want, fallback| taken(&all, want, fallback, &[]).unwrap();
+        assert_eq!(name(None, false), (RTX.into(), None));
+        assert_eq!(name(Some(""), false), (RTX.into(), None));
+        assert_eq!(name(None, true), (LAVA.into(), None));
+        assert_eq!(name(Some("LLVMPIPE"), false), (LAVA.into(), None));
+        assert_eq!(name(Some("intel"), false), (UHD.into(), None));
+        assert_eq!(pick_adapter(&list(&all), None, false), Ok(vec![4, 2, 0]));
+        let e = pick_adapter(&list(&all), Some("radeon"), false).unwrap_err();
+        assert!(e.contains("radeon") && e.contains("llvmpipe (LLVM 20.1.2, 256 bits) (Vulkan)"), "{e}");
+        assert_eq!(taken(&[(LAVA, Cpu, "Vulkan")], None, false, &[]).unwrap().0, LAVA);
+    }
+
+    /// No usable Vulkan anywhere: an error in plain words that names the card, whatever DirectX 12 or OpenGL offers.
+    #[test]
+    fn without_vulkan_the_reason_names_the_card_and_the_fix() {
+        let cases: [(&Adapters, &[&str], &str); 7] = [
+            (&[(RTX, Discrete, "Dx12"), (WARP, Cpu, "Dx12")], &[], RTX),
+            (&[(RTX, Discrete, "Vulkan"), (RTX, Discrete, "Dx12")], &[RTX], RTX),
+            (&[(UHD, Integrated, "Vulkan"), (RTX, Discrete, "Vulkan")], &[UHD, RTX], RTX),
+            // A software adapter does not stand in for a card.
+            (&[(RTX, Discrete, "Vulkan"), (LAVA, Cpu, "Vulkan")], &[RTX], RTX),
+            (&[(RTX, Discrete, "Dx12"), (LAVA, Cpu, "Vulkan")], &[], RTX),
+            (&[(WARP, Cpu, "Dx12")], &[], "no Vulkan driver found"),
+            (&[], &[], "no Vulkan driver found"),
         ];
-        assert_eq!(pick_adapter(&list, None, false).unwrap(), 1);
-        assert_eq!(pick_adapter(&list, None, true).unwrap(), 0);
-        assert_eq!(pick_adapter(&list, Some("apple"), false).unwrap(), 2);
-        assert!(pick_adapter(&list, Some("radeon"), false).is_err());
-        assert!(pick_adapter(&[], None, false).is_err());
+        for (adapters, old, says) in cases {
+            let e = taken(adapters, None, false, old).unwrap_err();
+            assert!(e.contains(says) && e.contains("need Vulkan 1.2 or later") && e.contains("update the graphics driver"), "{adapters:?}: {e}");
+        }
+        for (adapters, old) in [([(RTX, Discrete, "Dx12"), (UHD, Integrated, "Vulkan")], vec![]), ([(RTX, Discrete, "Vulkan"), (UHD, Integrated, "Vulkan")], vec![RTX])] {
+            let e = taken(&adapters, Some("nvidia"), false, &old).unwrap_err();
+            assert!(e.contains(RTX) && !e.contains(UHD) && e.contains(NEEDS_VULKAN), "{e}");
+        }
+    }
+
+    /// A better card without usable Vulkan beside an integrated GPU with it: the integrated one, and the card is named.
+    #[test]
+    fn the_integrated_gpu_is_taken_and_the_card_passed_over_is_named() {
+        for (adapters, old) in [
+            (vec![(RTX, Discrete, "Dx12"), (UHD, Integrated, "Vulkan"), (UHD, Integrated, "Dx12")], vec![]),
+            (vec![(RTX, Discrete, "Vulkan"), (RTX, Discrete, "Dx12"), (UHD, Integrated, "Vulkan")], vec![RTX]),
+        ] {
+            let (name, note) = taken(&adapters, None, false, &old).unwrap();
+            let note = note.unwrap();
+            assert!(name == UHD && note.contains(RTX) && !note.contains(UHD) && note.contains(NEEDS_VULKAN), "{name}: {note}");
+        }
+        // Nothing to tell: the card DirectX 12 sees as well has Vulkan, whatever kind each calls it.
+        let same = [(RTX, Discrete, "Dx12"), (RTX, Virtual, "Vulkan"), (WARP, Cpu, "Dx12")];
+        assert_eq!(taken(&same, None, false, &[]).unwrap(), (RTX.into(), None));
+        // A card that is there and failed (no memory, lost) is an error, not a reason to take another.
+        let l = list(&[(RTX, Discrete, "Vulkan"), (UHD, Integrated, "Vulkan")]);
+        let e = first_usable(&l, None, false, |_| Err::<(), _>(NotOpened::Failed("lost".into()))).unwrap_err();
+        assert_eq!(e, "lost");
+    }
+
+    /// Linux: the cards on the PCI bus that Vulkan does not list are told about as DirectX 12's are on Windows, and a software adapter
+    /// does not stand in for them unless it is asked for.
+    #[test]
+    fn a_card_on_the_bus_without_vulkan_is_known() {
+        let card = |vendor_id, device_id, slot: &str, name: &str| crate::sysinfo::PciCard { vendor_id, device_id, slot: slot.into(), name: name.into() };
+        let cards = [card(0x8086, 0x4680, "0000:00:02.0", "Intel GPU"), card(0x10de, 0x2684, "0000:01:00.0", RTX)];
+        // Vulkan has both: nothing to add.
+        assert!(cards_not_listed(&cards, &[(0x10de, 0x2684), (0x8086, 0x4680), (0x10005, 0)]).is_empty());
+        let mut l = list(&[(UHD, Integrated, "Vulkan"), (LAVA, Cpu, "Vulkan")]);
+        l.extend(cards_not_listed(&cards, &[(0x8086, 0x4680), (0x10005, 0)]));
+        let (_, i, note) = first_usable(&l, None, false, Ok).unwrap();
+        assert!(l[i].0 == UHD && note.as_deref().is_some_and(|n| n.contains(RTX) && n.contains(NEEDS_VULKAN)), "{note:?}");
+        // Beside llvmpipe alone: an error that names the best card; llvmpipe by name or with the fallback.
+        let mut l = list(&[(LAVA, Cpu, "Vulkan")]);
+        l.extend(cards_not_listed(&cards, &[(0x10005, 0)]));
+        let e = first_usable(&l, None, false, Ok).unwrap_err();
+        assert!(e.contains(RTX) && e.contains(NOT_OFFERED), "{e}");
+        assert_eq!(first_usable(&l, Some("llvmpipe"), false, Ok).unwrap().1, 0);
+        assert_eq!(first_usable(&l, None, true, Ok).unwrap().1, 0);
+    }
+
+    /// `WGPU_BACKEND` without Vulkan is refused by name: DirectX 12 is gone, and the setting is what to change.
+    #[test]
+    fn a_backend_setting_without_vulkan_is_refused() {
+        for fine in ["", " ", "vulkan", "VK", "vulkan,dx12"] {
+            assert_eq!(backend_refusal(fine), None, "{fine:?}");
+        }
+        for asked in ["dx12", "D3D12", "dx12,gl"] {
+            let e = backend_refusal(asked).unwrap();
+            assert!(e.contains(&format!("WGPU_BACKEND={asked}")) && e.contains("no longer on DirectX 12") && e.contains("Unset") && e.contains(NEEDS_VULKAN), "{e}");
+        }
+        let e = backend_refusal("gl").unwrap();
+        assert!(e.contains("WGPU_BACKEND=gl") && !e.contains("DirectX"), "{e}");
+    }
+
+    /// A runtime that names DirectX 12 is refused with the ones there are.
+    #[test]
+    fn dx12_is_no_runtime() {
+        let e = client_of("dx12").err().unwrap();
+        assert!(e.contains("THETA_CUBECL_RUNTIME=dx12") && e.contains(&runtimes().join(", ")) && e.contains("Vulkan"), "{e}");
+    }
+
+    /// Only CubeCL's SPIR-V compiler is accepted.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn wgsl_is_refused() {
+        assert_eq!(compiled_as_spirv("wgpu<spirv>"), Ok(()));
+        assert!(compiled_as_spirv("wgpu<wgsl>").unwrap_err().contains("does not fall back to WGSL"));
     }
 }

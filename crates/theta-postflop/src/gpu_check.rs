@@ -51,7 +51,7 @@ pub(crate) struct Gap {
     pub ref_freq: Option<f64>,
 }
 
-/// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
+/// `THETA_GPU_TEST_SPOTS`: `small` (bench_gpu.sh's quick mode) runs rivers only,
 /// `medium` (lavapipe) one board per chance class, else all.
 pub(crate) fn spots() -> &'static str {
     match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
@@ -64,6 +64,36 @@ pub(crate) fn spots() -> &'static str {
 /// `spots()` is `small`: rivers only.
 pub(crate) fn small_spots() -> bool {
     spots() == "small"
+}
+
+/// `THETA_GPU_TEST_DEVICE`: words that must all stand in the runtime's and the device's name (gpu.yml: `wgpu<spirv> llvmpipe`;
+/// CubeCL has SPIR-V on Vulkan only). Unset: any device will do.
+#[cfg(feature = "gpu-cubecl")]
+pub(crate) fn wanted_device() -> Option<String> {
+    std::env::var("THETA_GPU_TEST_DEVICE").ok().filter(|w| !w.trim().is_empty())
+}
+
+/// The first word of `wanted` that `device` lacks.
+#[cfg(feature = "gpu-cubecl")]
+fn missing_word<'a>(wanted: &'a str, device: &str) -> Option<&'a str> {
+    wanted.split_whitespace().find(|w| !device.contains(w))
+}
+
+/// Fails on another device than [`wanted_device`].
+#[cfg(feature = "gpu-cubecl")]
+pub(crate) fn on_the_wanted_device(client: &cubecl::prelude::Client) {
+    let Some(wanted) = wanted_device() else { return };
+    let device = format!("{} on {}", client.name(), client.properties().identity.name);
+    assert_eq!(missing_word(&wanted, &device), None, "THETA_GPU_TEST_DEVICE={wanted}, and the tests run on {device}");
+}
+
+#[cfg(feature = "gpu-cubecl")]
+#[test]
+fn another_device_than_the_wanted_one_is_seen() {
+    let wanted = "wgpu<spirv> llvmpipe";
+    assert_eq!(missing_word(wanted, "wgpu<spirv> on llvmpipe (LLVM 21.1.7, 256 bits)"), None);
+    assert_eq!(missing_word(wanted, "wgpu<wgsl> on llvmpipe (LLVM 21.1.7, 256 bits)"), Some("wgpu<spirv>"));
+    assert_eq!(missing_word(wanted, "wgpu<spirv> on SwiftShader Device"), Some("llvmpipe"));
 }
 
 /// Every GPU kernel this build has and this machine runs (none: the checks are skipped with a note; with
@@ -87,12 +117,15 @@ pub(crate) fn kernels() -> Vec<Kernel> {
     }
     #[cfg(feature = "gpu-cubecl")]
     match crate::gpu_cubecl::device() {
-        Ok(_) => v.push(("cubecl", |g, n| {
-            let (client, _) = crate::gpu_cubecl::device()?;
-            let mut s = crate::gpu_cubecl::CubeclSolver::new(client, g)?;
-            s.iterate(n)?;
-            s.finish(g)
-        })),
+        Ok((client, _)) => {
+            on_the_wanted_device(&client);
+            v.push(("cubecl", |g, n| {
+                let (client, _) = crate::gpu_cubecl::device()?;
+                let mut s = crate::gpu_cubecl::CubeclSolver::new(client, g)?;
+                s.iterate(n)?;
+                s.finish(g)
+            }))
+        }
         Err(e) => {
             assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
             eprintln!("no CubeCL device ({e}): CubeCL skipped");
@@ -335,7 +368,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU")]
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
-        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
+        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit")]);
     }
 
     /// The WGSL kernel's test spots (retired 2026-12-22), on every kernel: a river or turn with one 50 % bet, a 100 %

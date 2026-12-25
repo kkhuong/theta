@@ -477,7 +477,7 @@ not depend on the machine.
     `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to run CI on any branch before queueing it
     (any name but `train-*` runs every platform).
   - **Core CI before the merge, the rest after** (decided 2026-12-20): a code train waits only for the core jobs.
-    **Every push to main** then runs what the train did not: Windows (the MSVC suite, WARP, x86-64-v3, satellites),
+    **Every push to main** then runs what the train did not: Windows (the MSVC suite, x86-64-v3, satellites),
     Linux arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 and macOS arm64 suites and
     theta-check ran on the train's exact tree and are not repeated; no other macOS job either: the account gets five
     macOS runners at a time, and trains were queueing 20-30 minutes for them, 2026-12-20). A running main run is never
@@ -707,7 +707,9 @@ Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more th
   in `~/.theta-pre-ci-overrides.log`).
 
 - No `/` assumptions: a `/` in any path or id that reaches output or goldens breaks Windows (use the masks).
-- GPU tests have time limits on WARP / lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
+- `THETA_GPU_TEST_DEVICE="wgpu<spirv> llvmpipe"` (words of the runtime's and the device's name) fails theta-postflop's CubeCL tests on
+  any other device, or on none: set it in a job that must not pass by skipping.
+- GPU tests have time limits on lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
   `ci-branch.sh --prefix gpu` early.
 - Regenerate generated files after the last change, never hand-merge them: `docs/operations.md`
   (`theta ops --markdown`), `pdf/*.pdf` (`scripts/build-pdfs.sh`), goldens `ops_json` / `help_*`

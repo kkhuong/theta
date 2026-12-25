@@ -6,7 +6,7 @@
 //! How a class is decided ([`decide`]):
 //! - **Candidates**: the CPU; the GPU (the kernel the engine routes the tree to: the subtree kernel, else the
 //!   breadth-first one on Metal; the CubeCL kernel on its device elsewhere), unless the GPU is a software one (Mesa
-//!   lavapipe / llvmpipe, WARP, a virtual machine's paravirtual device: never measured, never chosen); both at the
+//!   lavapipe / llvmpipe, a virtual machine's paravirtual device: never measured, never chosen); both at the
 //!   GPU's share 0.3 and 0.5 where the split engine takes the tree.
 //! - **What is timed**: a whole `postflop_solve` to an exploitability target (not a time per iteration: a faster
 //!   iteration that needs more of them loses), so the tree's build, the copies to and from the GPU and the checks are

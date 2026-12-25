@@ -415,7 +415,7 @@ fn largest() -> Result<usize, String> {
     Ok(*LARGEST.get_or_init(|| bytes))
 }
 
-/// Native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else CubeCL (CUDA, Vulkan, DX12).
+/// Native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else CubeCL (CUDA, Vulkan).
 #[allow(unreachable_code)]
 fn new_backend() -> Result<Box<dyn Backend>, String> {
     #[cfg(all(feature = "gpu", target_os = "macos"))]

@@ -16,7 +16,7 @@ checked-kernels = []
 # The enumerated engine's three-way updates on the Apple GPU (`nash_gpu`, Metal, macOS only; class `preflop.nash`).
 # Off by default: other platforms never see these dependencies.
 gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/metal"]
-# The preflop Monte Carlo kernel in CubeCL (`mc_gpu::cubecl_backend`; class `preflop.mc`): CUDA on NVIDIA, wgpu (Vulkan, DX12) elsewhere,
+# The preflop Monte Carlo kernel in CubeCL (`mc_gpu::cubecl_backend`; class `preflop.mc`): CUDA on NVIDIA, wgpu (Vulkan) elsewhere,
 # through theta-runtime's `cubecl_device` (the device choice theta-postflop shares). Off by default. Macs use the native Metal kernel (feature `gpu`).
 gpu-cubecl = ["dep:cubecl", "theta-runtime/cubecl"]
 gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
@@ -45,7 +45,7 @@ rayon = "1"
 # Realization's settings and cache files (src/realize.rs), Play's gadget kinds (src/play_matrix.rs).
 serde = { version = "1", features = ["derive"] }
 
-# CubeCL (feature `gpu-cubecl`), pinned as in theta-postflop. Its runtime depends on the system: wgpu (Vulkan, DX12) off
+# CubeCL (feature `gpu-cubecl`), pinned as in theta-postflop. Its runtime depends on the system: wgpu (Vulkan) off
 # macOS, CubeCL's own Metal runtime on macOS, where wgpu is not in the build (scripts/check-mac-gpu.sh; never write
 # `cubecl/wgpu` in a feature, it applies to every system).
 [target.'cfg(not(target_os = "macos"))'.dependencies]

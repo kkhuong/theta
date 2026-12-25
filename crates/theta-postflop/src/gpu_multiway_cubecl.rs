@@ -2382,20 +2382,6 @@ pub(crate) fn df_off() -> bool {
     std::env::var("THETA_GPU3_DF").as_deref() == Ok("0")
 }
 
-/// Tests that run the kernel in f32 on a device the solver refuses (software Vulkan) do not on WARP, where 2-way bunching did not come back:
-/// there the refusal itself is what is asserted, and this is true.
-#[cfg(test)]
-pub(crate) fn warp_refuses(client: &Client, game: &Game) -> bool {
-    if !crate::gpu_cubecl::is_warp(client) {
-        return false;
-    }
-    let why = crate::gpu_df_cube::df_refusal(client).expect("WARP fails the double-float probe");
-    let e = GpuMultiwayCubecl::with_options(client.clone(), game, true).err().expect("a 3-way solve on WARP is refused");
-    assert_eq!(e, why);
-    eprintln!("WARP: a 3-way solve is refused: {why}");
-    true
-}
-
 /// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it; not on a
 /// Mac, whose build has CubeCL's Metal runtime only (wgpu's fast math on Metal broke the double-float sums too).
 #[cfg(test)]
@@ -2409,8 +2395,15 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
     };
     #[cfg(not(target_os = "macos"))]
     match crate::gpu_cubecl::wgpu_client_minimal() {
-        Ok(c) => v.push(("wgpu", c)),
-        Err(e) => eprintln!("{e}: skipped"),
+        Ok(c) => {
+            crate::gpu_check::on_the_wanted_device(&c);
+            v.push(("wgpu", c))
+        }
+        // (A CI job passed six 3-way tests this way on 2026-12-25: a job that names its device fails.)
+        Err(e) => {
+            assert_eq!(crate::gpu_check::wanted_device(), None, "THETA_GPU_TEST_DEVICE is set and there is no device: {e}");
+            eprintln!("{e}: skipped")
+        }
     }
     #[cfg(target_os = "macos")]
     try_rt("metal", &|| <cubecl::metal::MetalRuntime as crate::gpu_cubecl::Runtime>::client(&Default::default()), &mut v);
@@ -2426,8 +2419,8 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
     v
 }
 
-/// The same checks as the Metal 3-way kernel (`gpu_multiway_check`) on every CubeCL runtime built: wgpu (Vulkan,
-/// DX12), CubeCL's native Metal on a Mac, CUDA. Without a device the runtime's tests say so and pass.
+/// The same checks as the Metal 3-way kernel (`gpu_multiway_check`) on every CubeCL runtime built: wgpu (Vulkan),
+/// CubeCL's native Metal on a Mac, CUDA. Without a device the runtime's tests say so and pass.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2482,9 +2475,6 @@ mod tests {
     fn gpu3_cubecl_matches_the_cpu_with_bunching() {
         for (rt, c) in test_clients() {
             eprintln!("CubeCL {rt}");
-            if bunching_spots().iter().all(|(_, spot, k)| warp_refuses(&c, &bunched(spot, *k))) {
-                continue;
-            }
             // A device without exact double-float sums (lavapipe): the solver refuses it, but its f32 sums still show
             // whether the terminals read the right weights.
             if crate::gpu_df_cube::df_refusal(&c).is_some() {
@@ -2540,9 +2530,6 @@ mod tests {
                     ("bunched isomorphic turn", Box::new(move || weighed("isomorphic turn"))),
                 ];
                 for (what, make) in games {
-                    if warp_refuses(&client, &make()) {
-                        continue;
-                    }
                     let run = |fuse: bool, wide: bool| {
                         let g = make();
                         let mut s = GpuMultiwayCubecl::on(client.clone(), &g, df, plan::build_with(&g, fuse).unwrap()).unwrap();
@@ -2768,9 +2755,6 @@ mod tests {
     fn gpu3_cubecl_suit_twins_are_tied_on_the_device() {
         for (rt, c) in test_clients() {
             let g = turn_iso().game(false);
-            if warp_refuses(&c, &g) {
-                continue;
-            }
             let mut s = GpuMultiwayCubecl::with_options(c, &g, false).unwrap();
             s.iterate(12).unwrap();
             let len = s.plan.state_len as usize;

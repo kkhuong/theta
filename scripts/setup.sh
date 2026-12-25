@@ -580,8 +580,6 @@ fi
 # The check that matters: a tiny river solve asking for the GPU, and where it really ran.
 if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ] && [ "$DRY" = 0 ] && [ "$VERIFY" = 1 ] && [ -n "$FEATURE" ]; then
   args='{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"75"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
-  # An empty WGPU_BACKEND makes wgpu enable no backend at all (CI matrices that set it for one OS only).
-  [ -n "${WGPU_BACKEND+set}" ] && [ -z "$WGPU_BACKEND" ] && unset WGPU_BACKEND
   out=$(THETA_TUNE=off "$BIN_DIR/theta" --json call postflop_solve "$args" 2>&1)
   # run.device (followed by run.device_note), not the estimate's device, which says what was asked for.
   dev=$(echo "$out" | grep -oE '"device":"[a-z]+","device_note"' | grep -c '"gpu"')

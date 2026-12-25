@@ -296,7 +296,7 @@ fn multiway_device() {
     let r = call("postflop_solve_multiway", spot("gpu"));
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     let has_gpu = theta_postflop::gpu_multiway::GpuMultiway::available();
-    // CubeCL runs it on CUDA and on a Vulkan card, and refuses it on software Vulkan and WARP: there the answer says so.
+    // CubeCL runs it on CUDA and on a Vulkan card, and refuses it on software Vulkan: there the answer says so.
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     let has_gpu = {
         let var = |k: &str| std::env::var(k).unwrap_or_default();

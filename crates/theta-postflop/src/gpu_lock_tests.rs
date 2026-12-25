@@ -55,7 +55,7 @@ pub(crate) fn game(board: &str, storage: Storage) -> Game {
     }
 }
 
-/// A turn, or with `THETA_GPU_TEST_SPOTS=small` the same turn's river (the same locks on a kernel WARP compiles fast).
+/// A turn, or with `THETA_GPU_TEST_SPOTS=small` the same turn's river (the same locks on a kernel that compiles fast).
 fn turn_or_small() -> &'static str {
     if crate::gpu_check::small_spots() {
         "Ks 7d 2c 5h 9s"

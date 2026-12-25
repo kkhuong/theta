@@ -15,7 +15,7 @@
 # opened for reading (5), writing a mapped file (1224), deleting or replacing a file held without sharing (5, 32), a
 # missing folder (3), `.exe` in names, `\` in paths.
 # Not shown: set_len on an append handle, reads under another handle's lock, `a:b` as a hidden stream, short names
-# (RUNNER~1), Git's hooks and Git Bash (their `sh` hangs in every pipe), WARP, the speed of a runner. scripts/check-windows.sh finds the first.
+# (RUNNER~1), Git's hooks and Git Bash (their `sh` hangs in every pipe), the speed of a runner. scripts/check-windows.sh finds the first.
 # Fails only here: scripts/wine-tests.known (Wine's own differences, one test a line with the reason).
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT" || exit 2

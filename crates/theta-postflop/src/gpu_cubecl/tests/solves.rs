@@ -34,7 +34,7 @@ fn suite<R: Runtime<Device: Default>>() {
     if !gpu_or_skip::<R>() {
         return;
     }
-    // THETA_GPU_TEST_SPOTS=small (CI's WARP: a deep tree's kernel compiles for many minutes): the smallest river only.
+    // THETA_GPU_TEST_SPOTS=small: the smallest river only.
     if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
         compare::<R>(&|| game("Ks 7d 2c 5h 9s", &[50.0], 2, false), Some(1), true, "small river units 1");
         return;
@@ -90,9 +90,10 @@ fn bit_diff(x: &[u32], y: &[u32]) -> String {
 }
 
 /// The cut (one walk over 256 units at most, or tiers of any size) and the walk without recursion change no bit: every
-/// storage, reduced trees, locks, rake, tournament payouts, exact and marginal bunching, on a river and a turn.
+/// storage, reduced trees, locks, rake, tournament payouts, on a river and a turn; `bunched`: the games with exact and marginal
+/// bunching, a test of their own (together they took 15 minutes on CI's Windows runner, half each).
 #[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
-fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
+fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>(bunched: bool) {
     use crate::tree::CompactLevers;
     if !gpu_or_skip::<R>() {
         return;
@@ -158,9 +159,12 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
     for s in crate::bunching_spots::spots(false) {
         makes.push((format!("marginal bunching, {}", s.name), Box::new(move || s.make(true))));
     }
-    if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+    makes.retain(|m| m.0.contains("bunch") == bunched);
+    if crate::gpu_check::small_spots() {
+        makes.retain(|m| m.0 == "bunched river" || m.0.starts_with("Ks 7d 2c 5h 9s"));
         makes.truncate(2);
     }
+    assert!(!makes.is_empty());
     for (what, make) in &makes {
         let run = |units: Option<usize>, tier: Option<(usize, usize)>, flat: bool| {
             let mut g = make();
@@ -179,14 +183,9 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
             bits_c(&g.root, &mut b);
             (b, cut)
         };
-        // (WARP has `flat` only: `visit` gives wrong values or hangs there. The cuts are compared with each other.)
-        let warp = is_warp(&client::<R>());
-        let (want, one) = run(Some(8), None, warp);
+        let (want, one) = run(Some(8), None, false);
         assert!(one.walks.len() <= 1 && want.iter().any(|&x| x != 0), "{what}");
         for (units, tier, flat) in [(Some(8), None, true), (None, None, false), (None, None, true), (None, Some((1, 2)), true), (None, Some((3, 4)), false), (None, Some((usize::MAX, 1)), true)] {
-            if warp && !flat {
-                continue;
-            }
             let (got, cut) = run(units, tier, flat);
             if tier == Some((1, 2)) {
                 assert!(cut.walks.len() > 1, "{what}: {cut:?} has no tiers, the case tests nothing");
@@ -201,18 +200,31 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgpu_cut_and_flat_keep_the_bits() {
-    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime>();
+    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime>(false);
+}
+
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgpu_cut_and_flat_keep_the_bits_with_bunching() {
+    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime>(true);
 }
 
 #[cfg(feature = "gpu-cubecl-cuda")]
 #[test]
 fn gpu_cubecl_cuda_cut_and_flat_keep_the_bits() {
-    cut_and_flat_keep_the_bits::<cubecl::cuda::CudaRuntime>();
+    cut_and_flat_keep_the_bits::<cubecl::cuda::CudaRuntime>(false);
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+fn gpu_cubecl_cuda_cut_and_flat_keep_the_bits_with_bunching() {
+    cut_and_flat_keep_the_bits::<cubecl::cuda::CudaRuntime>(true);
 }
 
 /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep, at the
 /// device's workgroup memory and at smaller devices' (mixed cached and uncached units, one set of sweep rows), and
-/// garbage in workgroup memory changes nothing either; WARP refuses the cache. On a Mac with the native kernel
+/// garbage in workgroup memory changes nothing either. On a Mac with the native kernel
 /// built, the plane sweep with the cache gives the native Metal kernel's bits (river, wide river, turn; f32 and
 /// low_memory).
 fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
@@ -232,7 +244,7 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         ("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))),
         ("river li", Box::new(move || li(game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false)))),
     ];
-    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only.
+    // `THETA_GPU_TEST_SPOTS=small`: rivers only.
     makes.retain(|m| m.0 != "turn" || !crate::gpu_check::small_spots());
     let run = |make: &dyn Fn() -> Game, v: Variant| -> Option<(Shape, Vec<u32>, f64)> {
         let mut g = make();
@@ -247,7 +259,6 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
     // How two runs differ: a few ulps (the compiler fused differently) or wrong values.
     let props = client::<R>().properties().hardware.clone();
     eprintln!("device: {} bytes of workgroup memory, {} threads per cube, planes {}-{}", props.max_shared_memory_size, props.max_units_per_cube, props.plane_size_min, props.plane_size_max);
-    let warp = is_warp(&client::<R>());
     let mut bad: Vec<String> = vec![];
     for (what, make) in &makes {
         let mut out: Vec<Vec<u32>> = vec![];
@@ -257,8 +268,7 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
             for plane in [false, true] {
                 let Some((s0, b0, e0)) = run(&**make, Variant { plane: Some(plane), cache: Some(false), wg_limit: limit, ..Default::default() }) else { continue };
                 let Some((s1, b1, e1)) = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit, ..Default::default() }) else { continue };
-                // WARP refuses the cache (`with_variant`): the "cached" run is the uncached kernel there.
-                assert!(s0.ncap == 0 && (s1.ncap > 0) != warp, "{what}");
+                assert!(s0.ncap == 0 && s1.ncap > 0, "{what}");
                 eprintln!("{what} limit {limit:?} plane {plane}: nb {}/{} ncap {} wrows {}/{} exploitability {e0:.6}/{e1:.6}", s0.nb, s1.nb, s1.ncap, s0.wrows, s1.wrows);
                 if limit.is_none() {
                     // The kernel reads no workgroup memory it did not write first.
@@ -420,18 +430,6 @@ fn steps_agree<R: Runtime<Device: Default>>(name: &str, game: impl Fn() -> Game,
     crate::gpu_step_check::steps_agree(name, game, step, at, bar)
 }
 
-/// On WARP a game with bunching is refused, with the reason; anywhere else this is false and the suites solve.
-fn warp_refuses_bunching<R: Runtime<Device: Default>>(make: &mut dyn FnMut() -> Game) -> bool {
-    if !is_warp(&client::<R>()) {
-        return false;
-    }
-    let mut g = make();
-    assert!(g.bunching().is_some());
-    let e = CubeclSolver::new(client::<R>(), &mut g).err().expect("bunching on WARP is refused");
-    assert_eq!(e, WARP_BUNCHING);
-    true
-}
-
 /// Exact bunching on CubeCL agrees with the CPU kernel (the breadth-first Metal kernel's bars,
 /// `gpu::tests::gpu_matches_the_cpu_kernel_with_exact_bunching`): exploitability, values and per-hand EVs at the
 /// root; river and turn, DCFR with sums and low_memory; one iteration from the CPU's own states, row by row
@@ -467,9 +465,6 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 g.set_bunching(&b).unwrap();
                 g
             };
-            if warp_refuses_bunching::<R>(&mut || game()) {
-                continue;
-            }
             // Row by row from one state: at most 1.6e-6 of the largest regret apart on software Vulkan (2026-12-24).
             let at = [0, 1, 2, 4, 9, 39];
             let n = steps_agree::<R>(&format!("bunching {board} li {li}"), game, &at, 1e-5);
@@ -603,9 +598,8 @@ fn averaging_suite<R: Runtime<Device: Default>>() {
     if !gpu_or_skip::<R>() {
         return;
     }
-    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only. WARP has `flat` only (`visit` gives wrong values or hangs there: gpu_visit_race_2026-12-25).
+    // `THETA_GPU_TEST_SPOTS=small`: rivers only.
     let board = if crate::gpu_check::small_spots() { "Ks 7d 2c 5h 9s" } else { "Ks 7d 2c 5h" };
-    let warp = is_warp(&client::<R>());
     let make = |variant: CfrVariant, at: u32| {
         let mut g = game(board, &[50.0], 2, false);
         g.set_kernel_options(KernelOptions { variant, ..Default::default() });
@@ -630,7 +624,7 @@ fn averaging_suite<R: Runtime<Device: Default>>() {
     for variant in [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
         for at in [1, 4, 12] {
             let want = sums(&make(variant, at + 1));
-            for flat in [false, true].into_iter().filter(|f| *f || !warp) {
+            for flat in [false, true] {
                 let mut g = make(variant, at);
                 let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, Variant { flat: Some(flat), ..Default::default() }).unwrap();
                 s.iterate(1).unwrap();
@@ -853,13 +847,7 @@ fn sixteen_suite<R: Runtime<Device: Default>>() {
             cpu.iterate();
             other.iterate();
         }
-        let mut s = match CubeclSolver::new(client::<R>(), &mut g) {
-            Err(e) if is_warp(&client::<R>()) && e.contains("CubeCL on WARP") => {
-                eprintln!("{board}: refused on WARP ({e})");
-                return;
-            }
-            r => r.unwrap(),
-        };
+        let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
         assert!(!s.is_last_iterate() && s.shape().r16, "{board}");
         s.iterate(ITERS / 2).unwrap();
         s.sync_strategy_sums(&mut g).unwrap();
@@ -979,10 +967,6 @@ fn marginal_suite<R: Runtime<Device: Default>>() {
     }
     let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
     let list = spots(!small);
-    if is_warp(&client::<R>()) {
-        assert!(list.iter().all(|s| warp_refuses_bunching::<R>(&mut || s.make(true))));
-        return;
-    }
     agrees_with_the_cpu(&list, &mut |g, iters| {
         let reduced = g.is_isomorphic() && !g.is_compressed();
         let mut s = CubeclSolver::new(client::<R>(), g)?;
@@ -1009,7 +993,7 @@ fn marginal_suite<R: Runtime<Device: Default>>() {
 /// 16-bit rows of every spot of `bunching_spots`: suit twins play alike in what the kernel gives back.
 #[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
 fn sixteen_bit_twins_suite<R: Runtime<Device: Default>>() {
-    if !gpu_or_skip::<R>() || is_warp(&client::<R>()) {
+    if !gpu_or_skip::<R>() {
         return;
     }
     let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
@@ -1110,7 +1094,7 @@ fn chunked_bits<R: Runtime<Device: Default>>() {
         g
     };
     let mut makes: Vec<(&str, Box<dyn Fn() -> Game>)> = vec![("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))), ("river li", Box::new(li))];
-    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only.
+    // `THETA_GPU_TEST_SPOTS=small`: rivers only.
     makes.retain(|m| m.0 != "turn" || !crate::gpu_check::small_spots());
     for (what, make) in &makes {
         let mut out: Vec<Vec<u32>> = vec![];
@@ -1148,39 +1132,4 @@ fn gpu_cubecl_wgpu_chunked_copies_keep_every_bit() {
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_chunked_copies_keep_every_bit() {
     chunked_bits::<cubecl::metal::MetalRuntime>();
-}
-
-/// Diagnostic, one case a process (a driver may not come back): `WARP_CASE` = "SPOT UNITS WALK MEMORY", SPOT bunched, river1 (the
-/// reference's first river) or small, UNITS 0 for the solver's own cut, WALK visit or flat, MEMORY as_is or poison. Prints how far 20
-/// iterations are from the CPU's (`gpu.yml`, on gpu/**).
-#[cfg(not(target_os = "macos"))]
-#[test]
-#[ignore = "diagnostic: WARP_CASE"]
-fn one_kernel_against_the_cpu() {
-    use crate::reference::checks::{Lock, Spot, Street};
-    let case = std::env::var("WARP_CASE").expect("WARP_CASE");
-    let [spot, units, walk, memory] = case.split_whitespace().collect::<Vec<_>>()[..] else { panic!("{case:?}") };
-    let make = || match spot {
-        "bunched" => plan_bounds::bunched("Ks 7d 2c 5h 9s", false),
-        "river1" => Spot::random(1, Street::River, Lock::None).game(true),
-        _ => game("Ks 7d 2c 5h 9s", &[50.0], 2, false),
-    };
-    let (mut cpu, mut g) = (make(), make());
-    (0..20).for_each(|_| cpu.iterate());
-    let v = Variant { flat: Some(walk == "flat"), poison: memory == "poison", ..Default::default() };
-    let client = client::<cubecl::wgpu::WgpuRuntime>();
-    let mut s = CubeclSolver::with_variant(client.clone(), &mut g, units.parse().ok().filter(|&n: &usize| n > 0), v).unwrap();
-    let (shape, cut) = (s.shape(), s.cut().units);
-    s.iterate(20).unwrap();
-    s.finish(&mut g).unwrap();
-    let words = |g: &Game| {
-        let mut b = vec![];
-        bits(&g.root, &mut b);
-        b
-    };
-    let (a, b) = (words(&cpu), words(&g));
-    let f = |x: &[u32]| x.iter().map(|w| f32::from_bits(*w)).collect::<Vec<f32>>();
-    let top = f(&a).iter().fold(0.0f32, |m, x| m.max(x.abs()));
-    let gap = f(&a).iter().zip(f(&b)).map(|(x, y)| (x - y).abs()).fold(0.0f32, |m, d| if d.is_nan() { f32::INFINITY } else { m.max(d) });
-    println!("\nCASE {case}: levels {} units {cut}: {}, largest gap {gap:.2e} of {top:.2e}; {}", shape.levels, bit_diff(&a, &b), client.properties().identity.name);
 }

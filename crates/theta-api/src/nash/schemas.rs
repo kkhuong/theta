@@ -241,7 +241,7 @@ pub(super) fn nash_schema() -> Value {
                                 nodelocked hand on the CPU until its class, +locked, is measured); HRC's mode, postflop trees, equity \
                                 realization, rng_state and the deals of solve_branch stay on the CPU (an explicit gpu says why; gpu_only is an error). \
                                 Equity model fgs, both engines (class preflop.fgs): the simulated hands of each depth are solved on the GPU \
-                                in batches (CUDA, Vulkan, DX12: feature gpu-cubecl; Metal: gpu), the CPU's answers; it pays from depth 2 \
+                                in batches (CUDA, Vulkan: feature gpu-cubecl; Metal: gpu), the CPU's answers; it pays from depth 2 \
                                 or 3 on; auto follows the tuning file and is the CPU without one; the answer's run.fgs says where they ran."
             },
             "max_active": {

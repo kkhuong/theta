@@ -92,7 +92,6 @@ fn backend() -> &'static str {
             Ok("cuda") => "cubecl-cuda",
             Ok("metal") => "cubecl-metal",
             Ok("wgpu-vulkan-spirv") => "cubecl-vulkan",
-            Ok("wgpu-dx12") => "cubecl-dx12",
             _ => "cubecl",
         },
         _ => "",
@@ -279,7 +278,7 @@ mod tests {
                 }
             }
             #[cfg(feature = "gpu-cubecl")]
-            if let Some(client) = crate::gpu_cubecl::device().ok().map(|d| d.0).filter(|c| !crate::gpu_multiway_cubecl::warp_refuses(c, &make(true))) {
+            if let Some(client) = crate::gpu_cubecl::device().ok().map(|d| d.0) {
                 let mut g = make(true);
                 match crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(client, &g, false) {
                     Ok(mut k) => {
