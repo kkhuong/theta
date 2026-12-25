@@ -492,3 +492,26 @@ fn wrong_bunching_twins_are_refused() {
         }
     }
 }
+
+/// What `verify_twins` costs next to the build and the bunching weights it checks (results/suit_check_2026-12-24).
+#[test]
+#[ignore = "a measuring run"]
+fn measure_verify() {
+    let ms = |f: &mut dyn FnMut()| {
+        let mut v: Vec<f64> = (0..9)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                f();
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v[4]
+    };
+    for (board, extra) in [("Ks7s2c4c", "chips"), ("Ks7s2s", "chips"), ("8s6s5s2s", "marginal"), ("8s6s5s2s", "separable"), ("8s6s5s2s", "exact"), ("Ks7s2s", "separable"), ("Ks7s2s", "exact")] {
+        let build = ms(&mut || drop(game(board, "f32", extra, true)));
+        let g = game(board, "f32", extra, true);
+        let check = ms(&mut || g.verify_twins().unwrap());
+        println!("{board} {extra}\tbuild {build:.2} ms\tverify {check:.3} ms\t{:.1} %", 100.0 * check / build);
+    }
+}

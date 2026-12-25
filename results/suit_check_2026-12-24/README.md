@@ -92,7 +92,7 @@ tree with every suit written out. No ante (the pot is the dead money).
 **Twins set apart by hand**: 5 turns (two-tone, monotone, paired, two double pairs of suits; with dead-card rivers) x 5 storages x chips, rake,
 ICM, marginal, separable and exact bunching, a nodelock, and 7 flops. Compared: the gain, each player's gain, EVs, every hand's EV, best responses at
 a node and below a left-out card, by the f32 and the f64 walks. Largest difference allowed: 0.002 % of the pot. All pass. With the old read 6 of
-the 12 tests fail (`raw/old_read_vs_true.tsv` has every spot's two numbers).
+the 11 tests written by then fail (`raw/old_read_vs_true.tsv` has every spot's two numbers).
 
 Also: a file whose twins differ opens with its true number in every storage; 1, 3 and 4 threads give the same bits; eight wrong tables, a dead card
 somebody holds, and one flipped bit in the bunching weights of a twin board (each method) are refused.

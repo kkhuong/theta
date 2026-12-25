@@ -864,6 +864,7 @@ fn chance_sum(
 }
 
 /// `chance_sum` into `sum` (overwritten), the child rows given by `row(i)` for `i < rows`.
+#[allow(clippy::too_many_arguments)]
 fn chance_sum_into<'r>(
     g: &Tables,
     trav: usize,

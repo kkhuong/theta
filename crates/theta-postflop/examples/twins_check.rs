@@ -2,8 +2,8 @@
 //! the same file builds before and after the change.
 //!
 //!   twins_check bits            one line per spot: the bits of every measured number of a solved game
-//!   twins_check time [REPS]     per spot: medians of a build, a check and a whole solve (ms)
-use std::time::Instant;
+//!   twins_check time [REPS]     per spot: medians of a build, a check and a whole solve, in ms of processor time (Linux: a busy
+//!                               machine disturbs it less than the clock; elsewhere the clock). RAYON_NUM_THREADS=1.
 use theta_postflop::bunching::{Bunching, BunchingMethod};
 use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
@@ -104,6 +104,16 @@ fn bits() {
     }
 }
 
+/// Milliseconds this process has run on a processor, all threads.
+fn cpu_ms() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let of = |p: std::path::PathBuf| std::fs::read_to_string(p.join("schedstat")).ok()?.split(' ').next()?.parse::<f64>().ok();
+    match std::fs::read_dir("/proc/self/task") {
+        Ok(d) => d.flatten().filter_map(|t| of(t.path())).sum::<f64>() / 1e6,
+        Err(_) => START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1e3,
+    }
+}
+
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v[v.len() / 2]
@@ -122,21 +132,21 @@ fn time(reps: usize) {
     ] {
         let (mut b, mut c, mut s) = (vec![], vec![], vec![]);
         for _ in 0..reps {
-            let t = Instant::now();
+            let t = cpu_ms();
             let mut g = game(board, storage, extra, true).unwrap();
-            b.push(t.elapsed().as_secs_f64() * 1e3);
-            let t = Instant::now();
+            b.push(cpu_ms() - t);
+            let t = cpu_ms();
             for i in 1..=iters {
                 g.iterate();
                 if i % 10 == 0 {
                     std::hint::black_box(g.exploitability_fast());
                 }
             }
-            s.push(t.elapsed().as_secs_f64() * 1e3);
+            s.push(cpu_ms() - t);
             for _ in 0..5 {
-                let t = Instant::now();
+                let t = cpu_ms();
                 std::hint::black_box(g.exploitability_fast());
-                c.push(t.elapsed().as_secs_f64() * 1e3);
+                c.push(cpu_ms() - t);
             }
         }
         println!("{board}\t{storage}\t{extra}\t{:.2}\t{:.3}\t{:.1}", median(b), median(c), median(s));
