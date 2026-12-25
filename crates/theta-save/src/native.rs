@@ -2,8 +2,8 @@
 //! indexed so that a large hand opens by reading only the nodes that are looked at.
 //!
 //! ```text
-//! header (32 bytes): magic "THETASAV" | version u16 | flags u16 | 0 u32 | directory offset u64 | directory length u64
-//! chunks: zstd frames, one after the other from byte 32
+//! header (32 bytes): magic "THETASAV" | version u16 | flags u16 | length of the summary u32 | directory offset u64 | directory length u64
+//! chunks: zstd frames, one after the other behind the summary (\`theta_runtime::stored::summary\`)
 //! directory: one zstd frame:
 //!     meta length u32 | meta (JSON) | tree | chunk table | node index
 //! ```
@@ -494,9 +494,22 @@ impl Save {
                 Ok((stored, places, raw.len() as u32))
             })
             .collect();
+        let small = options.precision == Precision::Strategy16;
+        let mut meta = json!({
+            "format": "theta-save", "version": VERSION, "kind": "preflop", "precision": options.precision.name(),
+            "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
+            "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
+            "settings": self.settings, "state": self.state,
+        });
+        meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
+        meta["game"] = self.game.clone();
+        self.notes.write(&mut meta, small);
+        meta["layout"] = layout();
+        let summary = serde_json::to_vec(&stored::summary(&meta, &Value::Null)).map_err(|e| e.to_string())?;
         let failed = |e: std::io::Error| e.to_string();
         writer.write_all(&[0u8; HEADER as usize]).map_err(failed)?;
-        let mut offset = HEADER;
+        writer.write_all(&summary).map_err(failed)?;
+        let mut offset = HEADER + summary.len() as u64;
         let mut chunk_table = Vec::with_capacity(16 * groups.len());
         let mut index = Vec::with_capacity(12 * self.nodes.len());
         for (chunk, result) in encoded.into_iter().enumerate() {
@@ -513,17 +526,6 @@ impl Save {
                 index.extend(len.to_le_bytes());
             }
         }
-        let small = options.precision == Precision::Strategy16;
-        let mut meta = json!({
-            "format": "theta-save", "version": VERSION, "kind": "preflop", "precision": options.precision.name(),
-            "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
-            "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
-            "settings": self.settings, "state": self.state,
-        });
-        meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
-        meta["game"] = self.game.clone();
-        self.notes.write(&mut meta, small);
-        meta["layout"] = layout();
         let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
         let mut directory = Vec::with_capacity(
             meta.len() + chunk_table.len() + index.len() + 64 * self.nodes.len(),
@@ -539,7 +541,7 @@ impl Save {
         header.extend(MAGIC);
         header.extend(VERSION.to_le_bytes());
         header.extend(0u16.to_le_bytes());
-        header.extend(0u32.to_le_bytes());
+        header.extend((summary.len() as u32).to_le_bytes());
         header.extend(offset.to_le_bytes());
         header.extend((directory.len() as u64).to_le_bytes());
         writer.seek(SeekFrom::Start(0)).map_err(failed)?;
@@ -583,7 +585,7 @@ impl Save {
 /// How the records lie in the file, in the file's own words: another program can read it by them.
 fn layout() -> Value {
     json!({
-        "chunks": "zstd frames from byte 32; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
+        "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
         "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, the tree, per chunk offset (u64), stored and raw length (u32), per node chunk (all ones: no record), offset, length (u32)",
         "tree": ["parent: i32, -1 none", "type: u8, 1 decision, 2 end", "actions on the way here: u8", "children: u16", "street: u8", "player: u8", "the actions: u64 each", "the children: i32 each"],
         "action": "bits 0-7 0 fold, 1 check, 2 call, 3 raise; 8-11 seat; 12 all-in; 13-15 street; 16-63 amount in game.table.smallest_amount",

@@ -19,6 +19,8 @@ fn strange(op: &str, names: &[&str], more: Value, how: impl Fn(&[u8], &mut Dice)
     std::env::set_var("THETA_MEMORY_MB", "300");
     std::env::set_var("THETA_CACHE", "off");
     std::panic::set_hook(Box::new(|p| PANICS.lock().unwrap().push(p.to_string())));
+    let _ = std::panic::catch_unwind(|| panic!("counted"));
+    assert_eq!(std::mem::take(&mut *PANICS.lock().unwrap()).len(), 1);
     let d = TempDir::new("strange-files");
     let files: Vec<(&str, Vec<u8>)> =
         names.iter().map(|n| (*n, std::fs::read(format!("{}/tests/data/saves/2026-12-25/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap())).collect();
@@ -29,6 +31,13 @@ fn strange(op: &str, names: &[&str], more: Value, how: impl Fn(&[u8], &mut Dice)
         let (name, file) = &files[seed as usize % files.len()];
         let at = d.join(name);
         std::fs::write(&at, how(file, &mut Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)))).unwrap();
+        // A .cfr's settings lie beside it, and may be as wrong.
+        if let Ok(mut beside) = std::fs::read(format!("{}/tests/data/saves/2026-12-25/{name}.theta.json", env!("CARGO_MANIFEST_DIR"))) {
+            if seed % 2 == 0 {
+                mangled::numbers(&mut beside, &mut Dice(seed));
+            }
+            std::fs::write(d.join(format!("{name}.theta.json")), beside).unwrap();
+        }
         let mut args = more.clone();
         args[if op == "load" { "path" } else { "file" }] = json!(at.to_string_lossy());
         let answer = std::panic::catch_unwind(|| theta_api::call(op, &args));
@@ -70,10 +79,12 @@ fn before_the_flop_from_hrc() {
             let mut entry = zip.by_index(i).unwrap();
             let mut bytes = vec![];
             entry.read_to_end(&mut bytes).unwrap();
-            if i == bad {
+            if i == bad && entry.name().unwrap().ends_with("json") && dice.below(4) > 0 {
+                mangled::numbers(&mut bytes, dice);
+            } else if i == bad {
                 mangled::bytes(&mut bytes, dice);
             }
-            out.start_file(entry.name(), zip::write::SimpleFileOptions::default()).unwrap();
+            out.start_file(entry.name().unwrap(), zip::write::SimpleFileOptions::default()).unwrap();
             out.write_all(&bytes).unwrap();
         }
         let mut out = out.finish().unwrap().into_inner();

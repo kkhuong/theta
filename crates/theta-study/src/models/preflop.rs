@@ -498,31 +498,7 @@ pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) 
     out["models"] = m;
 }
 
-/// The seat names of theta's tables for `players` players (BB last; SB before it unless `skip_sb`; then BU,
-/// CO, HJ, LJ, UTG+n): the names `nash` gives seats and model assignments use (was theta-api's `nash`).
-pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
-    let blinds = if skip_sb || players == 2 { 1 } else { 2 };
-    let mut names: Vec<String> = Vec::with_capacity(players);
-    for i in 0..players {
-        let from_end = players - 1 - i;
-        let name = if from_end == 0 {
-            "BB".to_string()
-        } else if players == 2 || (from_end == 1 && !skip_sb) {
-            "SB".to_string()
-        } else {
-            match from_end - blinds {
-                0 => "BU".to_string(),
-                1 => "CO".to_string(),
-                2 => "HJ".to_string(),
-                3 => "LJ".to_string(),
-                _ if i == 0 => "UTG".to_string(),
-                _ => format!("UTG+{i}"),
-            }
-        };
-        names.push(name);
-    }
-    names
-}
+pub use theta_preflop::named::seat_names;
 
 #[cfg(test)]
 mod tests {

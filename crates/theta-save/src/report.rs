@@ -141,17 +141,26 @@ impl Report {
     /// never leaves half a report). Returns the bytes written.
     pub fn write_file(&self, path: impl AsRef<Path>, saved_at: u64) -> Result<u64, String> {
         let path = path.as_ref();
-        let body = serde_json::to_vec(&self.document(saved_at)).map_err(|e| e.to_string())?;
+        let doc = self.document(saved_at);
+        let mut words = doc.clone();
+        words["kind"] = json!("report");
+        words["contents"] = json!("strategy");
+        let flops = self.flop["flops"].as_array().map_or(0, Vec::len);
+        let mut summary = theta_runtime::stored::summary(&words, &Value::Null);
+        summary["board"] = json!(format!("{flops} flops"));
+        let summary = serde_json::to_vec(&summary).map_err(|e| e.to_string())?;
+        let body = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
         let packed =
             zstd::encode_all(&body[..], 9).map_err(|e| format!("compressing the report: {e}"))?;
         let mut bytes = Vec::with_capacity(HEADER + packed.len());
         bytes.extend(MAGIC);
         bytes.extend(VERSION.to_le_bytes());
         bytes.extend(FLAG_REPORT.to_le_bytes());
-        bytes.extend(0u32.to_le_bytes());
+        bytes.extend((summary.len() as u32).to_le_bytes());
         bytes.extend((HEADER as u64).to_le_bytes());
         bytes.extend((packed.len() as u64).to_le_bytes());
         bytes.extend(&packed);
+        bytes.extend(&summary);
         path.file_name()
             .ok_or_else(|| format!("{}: not a file name", path.display()))?;
         // Its own temporary file: two saves of one report (the app and a CLI, two tabs) shared `<name>.part`.

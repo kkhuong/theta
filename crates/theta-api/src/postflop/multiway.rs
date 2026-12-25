@@ -21,7 +21,7 @@ use theta_preflop::nash::{Bounty, EquityModel, Valuation};
 
 mod saving;
 pub use saving::settings_of;
-pub(crate) use saving::without_the_call;
+pub(crate) use saving::{unknown, without_the_call};
 
 /// theta-preflop's hand-end valuation as the postflop engine's [`EndValue`].
 pub struct PreflopValue {
@@ -653,7 +653,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
-                let settings = saving::in_words(settings_of(&args), &parsed);
+                let settings = saving::in_words(settings_of(&args), &parsed, (g.iterations > 0).then_some((&gain[..], pot)));
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.
@@ -761,6 +761,9 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             out["loaded"] = json!({"file": args["load"], "iteration": index.iteration(), "precision": index.meta["precision"]});
             out["file_info"] = g.notes.told();
             if !notes.is_empty() {
+                if let Some(note) = notes.iter().find(|n| n.starts_with("solved in storage")) {
+                    out["storage_note"] = json!(note);
+                }
                 out["file_info"]["notes"] = json!(std::mem::take(&mut notes));
             }
         }

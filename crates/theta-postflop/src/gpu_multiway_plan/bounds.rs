@@ -125,11 +125,17 @@ pub(crate) fn check(p: &Plan3) -> Result<(), String> {
     if p.hold_at.iter().any(|l| l.len() != p.levels.len()) || p.hold_at.iter().enumerate().any(|(q, l)| l.iter().any(|&(a, b)| p.list.get(a as usize..b as usize).is_none_or(|l| l.iter().any(|&v| p.player.get(v as usize) != Some(&(q as u32)))))) {
         return fail("a player's nodelocks by depth".into());
     }
+    // Each decision has its own entry: another's would lock it to the wrong strategy, and where `hold` and `held` agree on the mistake the
+    // proof does not see it.
+    let own: std::collections::HashSet<(u32, u32)> = p.locks.at.iter().copied().collect();
     for &(a, b) in p.hold_q.iter().chain(p.hold_at.iter().flatten()).chain([&p.hold_all]) {
         of("nodelock", (a, b), &|v| p.kind[v] == ACTION)?;
         for i in a as usize..b as usize {
             let v = p.list[i] as usize;
             let (n, na) = (n[p.player[v] as usize], p.nch[v] as usize);
+            if !own.contains(&(p.list[i], p.tpay[i])) {
+                return fail(format!("decision {v}: the nodelock at {} is not its own", p.tpay[i]));
+            }
             if !super::locks::entry_fits(&p.locks.table, p.tpay[i] as usize, n, na) {
                 return fail(format!("decision {v}: a nodelock of {na} actions of {n} hands at {} of {}, or a flag that is none", p.tpay[i], p.locks.table.len()));
             }
@@ -227,7 +233,24 @@ mod tests {
         let sound = || build_with(&g, true).unwrap();
         check(&sound()).unwrap();
         type Break = fn(&mut Plan3);
-        let breaks: [(&str, Break); 9] = [
+        // Two locked decisions with each other's entries, in every range given that has both.
+        fn swap(p: &mut Plan3, ranges: &[(u32, u32)]) {
+            let (x, y) = (p.list[ranges[0].0 as usize], p.list[ranges[0].0 as usize + 1]);
+            let entry = |p: &Plan3, v: u32| p.locks.at.iter().find(|e| e.0 == v).unwrap().1;
+            let (ex, ey) = (entry(p, x), entry(p, y));
+            for i in ranges.iter().flat_map(|r| r.0 as usize..r.1 as usize) {
+                p.tpay[i] = if p.list[i] == x { ey } else if p.list[i] == y { ex } else { p.tpay[i] };
+            }
+        }
+        let breaks: [(&str, Break); 11] = [
+            ("a best response with two decisions of one depth swapped", |p| {
+                let r = *p.hold_at[1].iter().find(|r| r.1 - r.0 > 1).unwrap();
+                swap(p, &[r]);
+            }),
+            ("two decisions swapped in every range of the strategies", |p| {
+                let r = [p.hold_q[1], p.hold_all];
+                swap(p, &r);
+            }),
             ("a node past the end", |p| p.list[p.hold_all.0 as usize] = p.nodes),
             ("no decision", |p| p.list[p.hold_q[1].0 as usize] = p.kind.iter().position(|&k| k == TERM).unwrap() as u32),
             ("a list past the end", |p| p.hold_all.1 = p.list.len() as u32 + 1),

@@ -703,7 +703,9 @@ export function postflopPage() {
       h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
       node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
       // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
-      node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null);
+      node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null,
+      // Opened in a smaller storage than it was solved in.
+      solveInfo?.storage_note ? h('span', { class: 'pill warn', title: solveInfo.storage_note }, 'Rounded') : null);
     clear(actsEl, deco.map((a, i) => {
       const b = h('button', { type: 'button', class: 'act-btn', title: `${a.label} (${i + 1})` },
         h('span', { class: 'ab-c', style: { background: a.color } }),

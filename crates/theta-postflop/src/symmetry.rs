@@ -246,7 +246,7 @@ impl Game {
     /// (`tests/bunching_baseline_2way.rs`). A predictive variant's predictions are left alone: their noise is one iteration
     /// old and never adds up. The GPU kernels do the same with `subtree_plan::orbit_table`. A river decision deals no card:
     /// nothing to do there.
-    pub(super) fn tie_suit_twins(&mut self) {
+    pub(crate) fn tie_suit_twins(&mut self) {
         let Some(mut known) = self.orbits() else {
             return;
         };
@@ -311,6 +311,37 @@ impl Game {
         walk(&self.t, &mut self.root, self.trust.as_deref_mut().map(|t| &mut t.alt), &mut known);
     }
 
+    /// Whether suit twins have one code in every 16-bit row of a flop or turn decision, as [`Game::tie_suit_twins`] leaves them: what a
+    /// GPU solve of a reduced tree must give back. An error names the first decision where they part.
+    #[cfg_attr(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")), allow(dead_code))]
+    pub(crate) fn check_twin_codes(&self) -> Result<(), String> {
+        fn apart<T: PartialEq>(row: &[T], n: usize, orbits: &[Vec<u32>]) -> bool {
+            row.chunks_exact(n).any(|row| orbits.iter().any(|o| o.iter().any(|&h| row[h as usize] != row[o[0] as usize])))
+        }
+        fn walk(g: &super::Tables, n: &Node, known: &mut Orbits) -> Result<(), String> {
+            match n {
+                Node::Action(a) => {
+                    let orbits = known.at(a.player, &a.board);
+                    if orbits.is_empty() && (a.board.len() == 5 || !live_pairs(&a.board[g.root_cards..], &g.sym).contains(&true)) {
+                        return Ok(());
+                    }
+                    let hands = g.hands[a.player].len();
+                    if a.packed.as_deref().is_some_and(|pk| apart(&pk.regrets, hands, orbits) || apart(&pk.strat, hands, orbits)) {
+                        let on: String = a.board.iter().map(|&c| crate::cards::card_str(c)).collect();
+                        return Err(format!("suit twins came back with different 16-bit codes at a decision on {on}"));
+                    }
+                    a.children.iter().try_for_each(|c| walk(g, c, known))
+                }
+                Node::Chance(c) if c.board.len() == 3 => c.built_children().iter().try_for_each(|c| walk(g, c, known)),
+                _ => Ok(()),
+            }
+        }
+        match self.orbits() {
+            Some(mut known) if self.is_compressed() => walk(&self.t, &self.root, &mut known),
+            _ => Ok(()),
+        }
+    }
+
     /// Whether left-out cards are read through suit twins. Every such tree is tied, whatever its storage and weights: any of
     /// them can give twins values a rounding error apart, and the solve amplifies it. Often: a storage that rounds regrets by
     /// hand index (compact's 8-bit river rows; 16 bits with `THETA_STOCHASTIC_ROUNDING=1`) and separable bunching (its sweep
@@ -357,4 +388,65 @@ pub(super) fn has_dead_rivers(n: &Node) -> bool {
         Node::Chance(c) => c.mirrors.iter().any(|m| m.pair == crate::tree::IDENTITY_PAIR) || c.built_children().iter().any(has_dead_rivers),
         _ => false,
     }
+}
+
+// The kernels' tables of suit twins (`subtree_plan` gives them on), here because the CPU's tests read them in every build.
+
+/// The suit swaps a node on `board` keeps (`tree::live_pairs`, the tree builder's own rule) as a 6-bit mask: the
+/// symmetries a reduced tree's values must keep there. None on a river: no card is dealt below it, so nothing is read through its
+/// twins (as [`Orbits::at`]).
+#[cfg(any(test, feature = "gpu", feature = "gpu-cubecl"))]
+pub fn board_sym_mask(board: &[crate::cards::Card], g: &crate::solver::Tables) -> u32 {
+    if board.len() == 5 {
+        return 0;
+    }
+    let live = crate::tree::live_pairs(&board[g.root_cards..], &g.sym);
+    (0..6).filter(|&k| live[k]).map(|k| 1 << k).sum()
+}
+
+/// Each player's orbit representative (the smallest hand index) of every hand under the group the swaps of each mask
+/// generate: `orb[(q * 64 + mask) * maxh + h]` (`h` itself past the player's hands, and under swaps whose range is not
+/// symmetric).
+///
+/// Why (2026-12-20): a reduced tree reads a left-out card's subtree through its twin with the hands' suits swapped,
+/// which is exact only while the strategies stay symmetric under the swap. The CPU keeps them so (its f64 sums give
+/// twin hands the same f32 values); the GPU's f32 sums in other orders did not: on KsKd5h's last iterate the root's
+/// twin regrets drifted 50 % apart by iteration 600 and exploitability ended 5x the CPU's
+/// (`gpu::tests::li_reduced_symmetry`, ignored). The GPU kernels therefore give every hand its orbit
+/// representative's value where the strategy is formed (a decision's children's values for the traverser).
+#[cfg(any(test, feature = "gpu", feature = "gpu-cubecl"))]
+pub fn orbit_table(game: &Game, maxh: usize) -> Vec<u32> {
+    let mut orb = vec![0u32; 2 * 64 * maxh];
+    for q in 0..2 {
+        let n = game.t.hands[q].len();
+        for mask in 0..64usize {
+            let row = &mut orb[(q * 64 + mask) * maxh..(q * 64 + mask + 1) * maxh];
+            for (h, x) in row.iter_mut().enumerate() {
+                *x = h as u32;
+            }
+            // The smallest index reachable by the swaps, to a fixed point (at most 6 elements per orbit).
+            loop {
+                let mut changed = false;
+                for k in 0..6 {
+                    if mask & 1 << k == 0 {
+                        continue;
+                    }
+                    let Some(pm) = game.t.suit_perm[q].get(k).and_then(|x| x.as_ref()) else { continue };
+                    for h in 0..n {
+                        let (a, b) = (row[h], row[pm[h] as usize]);
+                        let m = a.min(b);
+                        if row[h] != m || row[pm[h] as usize] != m {
+                            row[h] = m;
+                            row[pm[h] as usize] = m;
+                            changed = true;
+                        }
+                    }
+                }
+                if !changed {
+                    break;
+                }
+            }
+        }
+    }
+    orb
 }

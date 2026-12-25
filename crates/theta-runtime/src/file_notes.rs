@@ -84,6 +84,7 @@ impl Notes {
         meta["solved_with"] = json!(self.solved_with);
         meta["changes"] = json!(self.changes);
         meta["tournament"] = self.tournament.clone();
+        meta["may_be_passed_over"] = json!([]);
     }
 
     /// From a file's meta. A file from before 2026-12-25 says only its precision.
@@ -165,6 +166,15 @@ impl Notes {
         }
         told
     }
+}
+
+/// A setting `name` in a file that this Theta does not know. The file may list it under `may_be_passed_over` (its writer knows that it changes no
+/// answer; nothing is on the list today): what to say of it then. Anything else could change the answer: refused.
+pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, String> {
+    if meta["may_be_passed_over"].as_array().is_some_and(|l| l.iter().any(|x| x == name)) {
+        return Ok(format!("the file has a setting this Theta does not know, {name}, which changes no answer: passed over"));
+    }
+    Err(crate::fault::said::file_version(Some(true)).text(format!("the file has a setting this Theta does not know ({name}): a newer version made it, update Theta")))
 }
 
 /// A file solved in the other mode (`compat`): the game goes by the program's, so its numbers are of slightly other rules.

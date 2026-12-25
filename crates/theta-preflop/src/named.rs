@@ -21,13 +21,39 @@ fn bounty(b: &Option<Bounty>) -> Value {
     }
 }
 
+/// The seat names of theta's tables for `players` players (BB last; SB before it unless `skip_sb`; then BU,
+/// CO, HJ, LJ, UTG+n): the names `nash` gives seats and model assignments use.
+pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
+    let blinds = if skip_sb || players == 2 { 1 } else { 2 };
+    let mut names: Vec<String> = Vec::with_capacity(players);
+    for i in 0..players {
+        let from_end = players - 1 - i;
+        let name = if from_end == 0 {
+            "BB".to_string()
+        } else if players == 2 || (from_end == 1 && !skip_sb) {
+            "SB".to_string()
+        } else {
+            match from_end - blinds {
+                0 => "BU".to_string(),
+                1 => "CO".to_string(),
+                2 => "HJ".to_string(),
+                3 => "LJ".to_string(),
+                _ if i == 0 => "UTG".to_string(),
+                _ => format!("UTG+{i}"),
+            }
+        };
+        names.push(name);
+    }
+    names
+}
+
 /// The table: stacks before the blinds, blinds, ante.
 pub fn table(setup: &HandSetup) -> Value {
     let c = |u: i64| setup.grain.chips(u);
     json!({
         "players": setup.stacks.len(),
         "stacks": setup.stacks.iter().map(|&s| c(s)).collect::<Vec<_>>(),
-        "seats": "in the order they act before the flop",
+        "seats": "in the order they act before the flop", "positions": seat_names(setup.stacks.len(), setup.skip_sb),
         "small_blind": if setup.skip_sb { 0.0 } else { c(setup.small_blind) }, "big_blind": c(setup.big_blind),
         "ante": c(setup.ante), "ante_type": ante_type(setup.ante_type),
         "straddle": match setup.straddle {

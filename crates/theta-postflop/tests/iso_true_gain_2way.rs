@@ -84,7 +84,7 @@ fn a_reduced_2_way_answer_holds_on_the_full_tree() {
 }
 
 /// Measuring run (results/3way_icm_baseline_2026-12-24): BOARD, STACK, MODEL, BITS=16|32, LAST=1 (the low-memory last
-/// iterate), AT=iterations, GPU=1 (feature gpu-cubecl; 16-bit solves the full tree there).
+/// iterate), AT=iterations, GPU=1 (feature gpu-cubecl).
 #[test]
 #[ignore = "a measuring run"]
 fn measure() {

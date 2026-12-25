@@ -1,6 +1,7 @@
 //! Reading the parts of a `.theta` file, which may come from anyone: a size written in a file decides nothing by itself. What is read takes the
 //! room of what is there, and what is unpacked grows with what comes out.
 
+use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
 
 /// The most a chunk of numbers unpacks to. The writers close one at about 1 MB; a node of the largest preflop abstraction takes some more.
@@ -39,6 +40,68 @@ pub fn unpack(stored: &[u8], size: u64, most: u64) -> Result<Vec<u8>, String> {
     } else {
         Err("a part of the file has the wrong length".into())
     }
+}
+
+/// The most a summary takes.
+const SUMMARY_MAX: u64 = 1 << 20;
+
+/// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15, which
+/// were 0): read with two small reads, no number unpacked. `meta`: the file's own words; `more`: what only the caller knows (`positions`, `stacks`,
+/// `table_stacks`, `big_blind`, `line_before_the_flop`, `pot_type`, `accuracy`). Every name is there, null where it is not known. Nothing opens or
+/// solves a file by it. A program from before it passes over it: chunks and directory are found by their places.
+pub fn summary(meta: &Value, more: &Value) -> Value {
+    let (game, table) = (&meta["game"], &meta["game"]["table"]);
+    let first = |of: &[&Value]| of.iter().find(|v| !v.is_null()).map_or(Value::Null, |v| (*v).clone());
+    let pay = first(&[&game["payoffs"], &game["payoff"]]);
+    let bounties = !(pay["bounty"].is_null() || pay["bounty"] == "none") || pay["bounties"].is_object();
+    let deals = &meta["solved_with"].as_array().and_then(|l| l.last()).map_or(Value::Null, |l| l["iterations_to"].clone());
+    let mut s = json!({
+        "kind": meta["kind"], "players": first(&[&game["players"], &table["players"]]),
+        "stacks": first(&[&more["stacks"], &game["stacks"], &table["stacks"]]), "effective_stack": game["effective_stack"],
+        "big_blind": first(&[&more["big_blind"], &table["big_blind"]]), "positions": first(&[&more["positions"], &table["positions"]]),
+        "board": first(&[&game["board"], &json!("none")]), "pot": game["pot"],
+        "payoffs": {"model": first(&[&pay["model"], &json!("chip_ev")]), "fgs_depth": pay["depth"], "bounties": bounties},
+        "contents": meta["contents"], "storage": first(&[&meta["storage"], &meta["precision"]]), "iterations": first(&[&meta["iteration"], deals]),
+        "saved_on": today(), "writer": meta["writer"],
+    });
+    for k in ["table_stacks", "line_before_the_flop", "pot_type", "accuracy"] {
+        s[k] = more[k].clone();
+    }
+    s
+}
+
+/// The day (UTC). No file says the time.
+fn today() -> String {
+    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400) as i64;
+    // Days to the civil calendar (Howard Hinnant's algorithm), March first.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (day, month) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    format!("{:04}-{month:02}-{day:02}", yoe + era * 400 + i64::from(month < 3))
+}
+
+/// The summary of a `.theta` file of any kind; None: one from before 2026-12-26, whose words are in its directory.
+pub fn read_summary<R: Read + Seek>(r: &mut R) -> Result<Option<Value>, String> {
+    let early = |e: std::io::Error| crate::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}"));
+    let header = read_at(r, 0, 32).map_err(early)?;
+    if &header[..8] != b"THETASAV" {
+        return Err(crate::fault::said::file_unreadable("This file").text("not a .theta file"));
+    }
+    let word = |at: usize| u64::from_le_bytes(header[at..at + 8].try_into().unwrap());
+    let len = u64::from(u32::from_le_bytes(header[12..16].try_into().unwrap()));
+    if len == 0 {
+        return Ok(None);
+    }
+    // (A report's body starts behind the header, for the programs that ask for it there: the summary is behind the body.)
+    let at = if header[10..12] == [3, 0] { word(16).saturating_add(word(24)) } else { 32 };
+    if len > SUMMARY_MAX {
+        return Err(crate::fault::said::file_unreadable("This file").text("the file's summary is damaged"));
+    }
+    serde_json::from_slice(&read_at(r, at, len).map_err(early)?).map(Some).map_err(|e| format!("the file's summary: {e}"))
 }
 
 /// The directory of a `.theta` file, unpacked: its place and length are in the header.
@@ -85,6 +148,38 @@ pub mod mangled {
         }
     }
 
+    /// One to three numbers of a JSON text are others now: too large, below zero, no number.
+    pub fn numbers(text: &mut Vec<u8>, dice: &mut Dice) {
+        const OTHER: [&str; 12] = ["0", "-1", "1", "7", "4294967296", "18446744073709551615", "1e300", "-0.5", "null", "\"x\"", "[]", "{}"];
+        for _ in 0..1 + dice.below(3) {
+            let digit = |i: usize| text.get(i).is_some_and(u8::is_ascii_digit);
+            let starts: Vec<usize> = (1..text.len()).filter(|&i| digit(i) && matches!(text[i - 1], b':' | b',' | b'[')).collect();
+            let Some(&at) = starts.get(dice.below(starts.len())) else { return };
+            let end = (at..text.len()).find(|&i| !digit(i) && !b".eE+-".contains(&text[i])).unwrap_or(text.len());
+            text.splice(at..end, OTHER[dice.below(OTHER.len())].bytes());
+        }
+    }
+
+    /// The first chunk (behind the summary) with other bytes in it, packed again into the same place.
+    fn chunk(file: &mut [u8], dice: &mut Dice) {
+        let at = 32 + u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
+        let Ok(len) = zstd::zstd_safe::find_frame_compressed_size(&file[at..]) else { return };
+        let mut raw = zstd::stream::decode_all(&file[at..at + len]).unwrap();
+        let size = raw.len();
+        bytes(&mut raw, dice);
+        raw.resize(size, 0);
+        let fits = |p: &Vec<u8>| p.len() == len || p.len() + 8 <= len;
+        let Some(mut packed) = (3..20).filter_map(|level| zstd::bulk::compress(&raw, level).ok()).find(fits) else { return };
+        if packed.len() < len {
+            // (A frame every reader skips.)
+            let rest = len - packed.len() - 8;
+            packed.extend([0x50, 0x2a, 0x4d, 0x18]);
+            packed.extend((rest as u32).to_le_bytes());
+            packed.resize(len, 0);
+        }
+        file[at..at + len].copy_from_slice(&packed);
+    }
+
     /// A `.theta` file (header, chunks, directory) with something wrong in the file as it lies, its header, its directory or a chunk; those two
     /// are packed again, so that the reader gets past the unpacking.
     pub fn theta(file: &[u8], dice: &mut Dice) -> Vec<u8> {
@@ -98,6 +193,7 @@ pub mod mangled {
                 let i = 8 + dice.below(24);
                 out[i] = dice.below(256) as u8;
             }
+            3 | 4 => chunk(&mut out, dice),
             _ => {
                 let mut raw = zstd::stream::decode_all(&file[at..at + len]).unwrap();
                 let meta = u32::from_le_bytes(raw[..4].try_into().unwrap()) as usize;
@@ -108,7 +204,7 @@ pub mod mangled {
                     raw.extend(tables);
                 } else {
                     let mut text = raw[4..4 + meta].to_vec();
-                    bytes(&mut text, dice);
+                    if dice.below(4) == 0 { bytes(&mut text, dice) } else { numbers(&mut text, dice) }
                     let tables = raw.split_off(4 + meta);
                     raw = [&(text.len() as u32).to_le_bytes()[..], &text, &tables].concat();
                 }
@@ -136,6 +232,7 @@ mod tests {
         assert_eq!(unpack(&stored, 1000, CHUNK_MAX).unwrap(), [1; 1000]);
         assert!(unpack(&stored, 999, CHUNK_MAX).is_err() && unpack(&stored, 1001, CHUNK_MAX).is_err());
         assert!(unpack(&stored, CHUNK_MAX, CHUNK_MAX).is_err() && unpack(&stored, u64::MAX, DIRECTORY_MAX).unwrap_err().contains("damaged"));
+        assert!(today().len() == 10 && today().as_str() > "2026-12-24", "{}", today());
         assert!(part(&[0; 8], u32::MAX, u32::MAX).is_none());
     }
 }

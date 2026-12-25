@@ -354,5 +354,5 @@ fn gpu_turns_report_what_their_answer_gives_up() {
         eprintln!("no CubeCL device ({e}): skipped");
         return;
     }
-    run(&TURNS, 60, &[0, 2, 4, 6], true);
+    run(&TURNS, 60, &[0, 1, 2, 4, 6], true);
 }

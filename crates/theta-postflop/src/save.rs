@@ -6,8 +6,8 @@
 //! header flag 1 ("postflop").
 //!
 //! ```text
-//! header (32 bytes): magic "THETASAV" | version u16 = 1, or 2 ([`VERSION_READ`]) | flags u16 = 1 | 0 u32 | directory offset u64 | length u64
-//! chunks: zstd frames (byte planes of 32-bit words) from byte 32
+//! header (32 bytes): magic "THETASAV" | version u16 = 1, or 2 ([`VERSION_READ`]) | flags u16 = 1 | length of the summary u32 | directory offset u64 | length u64
+//! chunks: zstd frames (byte planes of 32-bit words) behind the summary, which starts at byte 32 (`theta_runtime::stored::summary`)
 //! directory (zstd): meta length u32 | meta JSON | per chunk: offset u64, stored u32, raw u32
 //!                   | per decision: chunk u32, offset u32, length u32, path length u16, path (UTF-8)
 //! ```
@@ -409,36 +409,6 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         let stored = zstd::bulk::compress(&planes(&raw), options.level).map_err(|e| format!("zstd: {e}"))?;
         Ok((stored, places, raw.len() as u32))
     };
-    let io = |e: std::io::Error| e.to_string();
-    w.write_all(&[0u8; HEADER]).map_err(io)?;
-    let mut offset = HEADER as u64;
-    let mut table = Vec::new();
-    let mut index = Vec::new();
-    let mut paths = list.iter().map(|(p, _)| p);
-    // Compressed in parallel a batch at a time and written in order, so memory holds one batch of chunks, not the
-    // whole file (a 14.5 M-node flop tree's file did not fit in memory; the bytes written are the same).
-    let batch = 4 * rayon::current_num_threads().max(1);
-    let mut c = 0usize;
-    for group in groups.chunks(batch) {
-        let chunks: Vec<Result<(Vec<u8>, Vec<(u32, u32)>, u32), String>> = group.par_iter().map(compress).collect();
-        for chunk in chunks {
-            let (stored, places, raw_len) = chunk?;
-            w.write_all(&stored).map_err(io)?;
-            table.extend(offset.to_le_bytes());
-            table.extend((stored.len() as u32).to_le_bytes());
-            table.extend(raw_len.to_le_bytes());
-            offset += stored.len() as u64;
-            for (at, len) in places {
-                let path = paths.next().unwrap();
-                index.extend((c as u32).to_le_bytes());
-                index.extend(at.to_le_bytes());
-                index.extend(len.to_le_bytes());
-                index.extend((path.len() as u16).to_le_bytes());
-                index.extend(path.as_bytes());
-            }
-            c += 1;
-        }
-    }
     let meta = serde_json::json!({
         "format": "theta-save", "version": version, "kind": "postflop",
         "precision": if options.precision == Precision::F32 { "f32" } else { "strategy16" },
@@ -495,6 +465,39 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
             meta["game"][k] = solve[k].clone();
         }
     }
+    let more = meta["settings"].as_object_mut().and_then(|s| s.remove("summary")).unwrap_or_default();
+    let summary = serde_json::to_vec(&stored::summary(&meta, &more)).map_err(|e| e.to_string())?;
+    let io = |e: std::io::Error| e.to_string();
+    w.write_all(&[0u8; HEADER]).map_err(io)?;
+    w.write_all(&summary).map_err(io)?;
+    let mut offset = (HEADER + summary.len()) as u64;
+    let mut table = Vec::new();
+    let mut index = Vec::new();
+    let mut paths = list.iter().map(|(p, _)| p);
+    // Compressed in parallel a batch at a time and written in order, so memory holds one batch of chunks, not the
+    // whole file (a 14.5 M-node flop tree's file did not fit in memory; the bytes written are the same).
+    let batch = 4 * rayon::current_num_threads().max(1);
+    let mut c = 0usize;
+    for group in groups.chunks(batch) {
+        let chunks: Vec<Result<(Vec<u8>, Vec<(u32, u32)>, u32), String>> = group.par_iter().map(compress).collect();
+        for chunk in chunks {
+            let (stored, places, raw_len) = chunk?;
+            w.write_all(&stored).map_err(io)?;
+            table.extend(offset.to_le_bytes());
+            table.extend((stored.len() as u32).to_le_bytes());
+            table.extend(raw_len.to_le_bytes());
+            offset += stored.len() as u64;
+            for (at, len) in places {
+                let path = paths.next().unwrap();
+                index.extend((c as u32).to_le_bytes());
+                index.extend(at.to_le_bytes());
+                index.extend(len.to_le_bytes());
+                index.extend((path.len() as u16).to_le_bytes());
+                index.extend(path.as_bytes());
+            }
+            c += 1;
+        }
+    }
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
     dir.extend((meta.len() as u32).to_le_bytes());
@@ -507,7 +510,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     header.extend(MAGIC);
     header.extend(version.to_le_bytes());
     header.extend(FLAG_POSTFLOP.to_le_bytes());
-    header.extend(0u32.to_le_bytes());
+    header.extend((summary.len() as u32).to_le_bytes());
     header.extend(offset.to_le_bytes());
     header.extend((dir.len() as u64).to_le_bytes());
     w.seek(SeekFrom::Start(0)).map_err(io)?;
@@ -527,7 +530,7 @@ fn layout(game: &Game, precision: Precision) -> serde_json::Value {
         json!(["regrets: f32", "sums: f32"])
     };
     json!({
-        "chunks": "zstd frames from byte 32; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
+        "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
         "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path",
         "record": ["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 1 node locked, 2 strategy lock follows, 4 predictions follow, 8 steps follow"],
         "numbers": numbers,

@@ -22,6 +22,13 @@ pub(crate) fn without_the_call(settings: &mut Value) {
     }
 }
 
+/// The names in `settings` that are no argument of a 3-way solve.
+pub(crate) fn unknown(settings: &Value) -> Vec<String> {
+    let schemas = [super::schema(), crate::postflop::multiway_schema()];
+    let known = |k: &str| k == "mode" || schemas.iter().any(|s| s["properties"].get(k).is_some());
+    settings.as_object().into_iter().flat_map(|m| m.keys()).filter(|k| !known(k)).cloned().collect()
+}
+
 /// The FGS depth is kept as the number it was solved with.
 pub fn settings_of(args: &Value) -> Value {
     let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
@@ -32,14 +39,24 @@ pub fn settings_of(args: &Value) -> Value {
             s
         }
     };
+    // What is no setting is nothing for a file, whose reader could only wonder.
+    for k in unknown(&s) {
+        s.as_object_mut().map(|m| m.shift_remove(&k));
+    }
     theta_study::equity::name_fgs_depth(&mut s);
     theta_study::inputs::without_paths(&mut s);
     s
 }
 
-/// The settings with what only the caller can spell out, for the file's words: the payoff model as used, HRC's mode.
-pub(super) fn in_words(mut settings: Value, parsed: &Parsed) -> Value {
-    (settings["payoffs"], settings["mode"]) = (parsed.payoffs.clone(), json!(theta_runtime::compat::name()));
+/// The settings with what only the caller can spell out, for the file's words: the payoff model as used, HRC's mode, its part of the summary.
+/// `gain`: every player's, and the pot (None: nothing solved).
+pub(super) fn in_words(mut settings: Value, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Value {
+    let mut summary = theta_study::spots::summary::of_settings(&settings);
+    if let Some((gain, pot)) = gain {
+        let largest = gain.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        summary["accuracy"] = json!({"largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});
+    }
+    (settings["payoffs"], settings["mode"], settings["summary"]) = (parsed.payoffs.clone(), json!(theta_runtime::compat::name()), summary);
     settings
 }
 

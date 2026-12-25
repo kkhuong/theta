@@ -1619,7 +1619,7 @@ where the solve ran.
 The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
 `storage: "compact"` with `cfr_variant` `dcfr+` (their default) and no `prune`. The GPU shares the game's regret arenas
 (f32 rows and the river's 8-bit rows, no copies; only each 8-bit row's scale is copied back after each chunk) and
-needs the full tree plus its working rows (about 8 bytes per entry and a value row per node): checked against the
+needs the tree plus its working rows (about 8 bytes per entry and a value row per node): checked against the
 memory limit (`theta_postflop::estimate::gpu_working_bytes`), else the CPU with the reason. auto's classes have a
 `-lowmem` or `-compact` suffix (`theta tune` measures them); not measured, the same rule as f32: the GPU only with
 exact bunching. Measured on an M3 Pro: exact bunching 7.4-7.6x per iteration on a river and 4.7-5.0x on a turn

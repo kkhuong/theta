@@ -50,6 +50,66 @@ fn files_of_earlier_days_open_and_say_the_same() {
     assert!(wrong.is_empty(), "{} of {files}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// A `.theta` file with its directory's meta changed.
+fn with_meta(file: &str, change: impl FnOnce(&mut Value)) {
+    let b = std::fs::read(file).unwrap();
+    let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
+    let dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
+    let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
+    let mut meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
+    change(&mut meta);
+    let meta = serde_json::to_vec(&meta).unwrap();
+    let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
+    let mut out = b[..word(16)].to_vec();
+    out[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
+    out.extend(dir);
+    std::fs::write(file, out).unwrap();
+}
+
+/// What lists many files (sorts, filters) reads the first bytes of each; a setting of a newer Theta is refused, or passed over with a word where
+/// the file says that it changes no answer.
+#[test]
+fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
+    let d = theta_runtime::tempdir::TempDir::new("summary");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let two = json!({"board": "Ks7d2c4h9s", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs", "ip_range": "QQ+,AKs", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1,
+        "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}, "seats": {"oop": "BB", "ip": "BTN", "big_blind": 20}, "save": at("two.theta")});
+    call("postflop_solve", &two).unwrap();
+    let seats: Vec<Value> = [("SB", "KK,QQ"), ("BB", "AA,KJ"), ("BTN", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
+    let mut three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "iterations": 5, "threads": 1, "players": seats, "save": at("three.theta")});
+    call("postflop_solve_multiway", &three).unwrap();
+    three["players"][0]["name"] = json!("Ann");
+    three["save"] = json!(at("people.theta"));
+    call("postflop_solve_multiway", &three).unwrap();
+    call("nash", &json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1, "save": at("before.theta")})).unwrap();
+    let summary = |n: &str| {
+        // The file cut off behind the summary is enough.
+        let mut b = std::fs::read(at(n)).unwrap();
+        b.truncate(32 + u32::from_le_bytes(b[12..16].try_into().unwrap()) as usize);
+        theta_runtime::stored::read_summary(&mut std::io::Cursor::new(b)).unwrap().unwrap()
+    };
+    let (a, b, c) = (summary("two.theta"), summary("three.theta"), summary("before.theta"));
+    let names = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert!(names(&a) == names(&b) && names(&b) == names(&c), "{a} {b} {c}");
+    assert_eq!((&a["kind"], &a["players"], &a["positions"], &a["board"]), (&json!("postflop"), &json!(2), &json!(["BB", "BTN"]), &json!("Ks7d2c4h9s")), "{a}");
+    assert_eq!((&a["payoffs"]["model"], &a["table_stacks"], &a["big_blind"], &a["contents"]), (&json!("icm"), &json!([200.0, 900.0, 400.0]), &json!(20), &json!("full")), "{a}");
+    assert!(a["accuracy"]["exploitability_pct_of_the_pot"].is_number() && b["accuracy"]["largest_gain_pct_of_the_pot"].is_number(), "{a} {b}");
+    assert_eq!((&b["players"], &b["positions"], &b["stacks"]), (&json!(3), &json!(["SB", "BB", "BTN"]), &json!([60.0, 60.0, 60.0])), "{b}");
+    assert!(summary("people.theta")["positions"].is_null(), "a person's name");
+    assert_eq!((&c["kind"], &c["players"], &c["positions"], &c["board"]), (&json!("preflop"), &json!(3), &json!(["BU", "SB", "BB"]), &json!("none")), "{c}");
+    // A setting of tomorrow.
+    for (file, op) in [("two.theta", "postflop_load"), ("three.theta", "postflop_load_multiway")] {
+        let args = json!({"file": at(file)});
+        let settings = |m: &mut Value| if op == "postflop_load" { m["settings"]["spot"]["tomorrow"] = json!(1) } else { m["settings"]["tomorrow"] = json!(1) };
+        with_meta(&at(file), settings);
+        let e = call(op, &args).unwrap_err();
+        assert!(e.contains("tomorrow") && e.contains("update Theta"), "{op}: {e}");
+        with_meta(&at(file), |m| m["may_be_passed_over"] = json!(["tomorrow"]));
+        let told = call(op, &args).unwrap()["file_info"]["notes"].to_string();
+        assert!(told.contains("tomorrow"), "{op}: {told}");
+    }
+}
+
 /// A file saved small says so, before the flop and 3-way too, is refused for what needs regrets, and is solved again from the start.
 #[test]
 fn strategies_are_for_study() {

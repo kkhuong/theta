@@ -199,11 +199,10 @@ fn a_nan_ends_the_solve_with_an_error() {
     }
 }
 
-/// What a GPU kernel gets for storage 16bit is the full tree from the start: it is built so and counted so, and the kernel, which writes
-/// a reduced one out in full (theta-postflop `subtree_plan::prepare_full`), has nothing to write out. An f32 spot stays reduced.
-/// (Until 2026-12-25 it was counted reduced: about half its rows.)
+/// A GPU solves storage 16bit on the reduced tree the CPU builds, as f32: it is built so and counted so, and the kernel does not write it out.
+/// (Until 2026-12-25 it was the full tree.) With exact bunching (f32) it is the full one, counted so from the start.
 #[test]
-fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
+fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
     if !device::gpu_for_tests() {
         eprintln!("no GPU: skipped");
         return;
@@ -229,11 +228,11 @@ fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
     for board in ["Kh9h5d", "KsKd5h", "Kh9h5d2d"] {
         let (gpu, cpu, f32) = (spot(board, "16bit", "gpu_only"), spot(board, "16bit", "cpu"), spot(board, "f32", "gpu_only"));
         eprintln!("{board}: 16bit on the GPU {gpu:?}, on the CPU {cpu:?}; f32 on the GPU {f32:?} (reduced, bytes of rows, estimate)");
-        assert!(!gpu.0 && cpu.0 && f32.0, "{board}");
+        assert!(gpu.0 && cpu.0 && f32.0, "{board}");
         for (what, (_, built, counted)) in [("16bit on the GPU", gpu), ("16bit on the CPU", cpu), ("f32 on the GPU", f32)] {
             assert!(counted.abs_diff(built) * 50 <= built, "{board}, {what}: {built} bytes of rows, {counted} counted");
         }
-        assert!(gpu.1 > cpu.1, "{board}");
+        assert!(gpu.1 == cpu.1 && gpu.1 < f32.1, "{board}: {gpu:?} on the GPU, {cpu:?} on the CPU, {f32:?} in f32");
     }
     // The estimate alone, the figure beside it and the limit are of that tree too; so with exact bunching.
     let ask = |more: Value| {
@@ -251,8 +250,12 @@ fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
             ask(m)
         };
         let (gpu, cpu) = (on("gpu_only"), on("cpu"));
-        assert!(gpu["isomorphic"] == false && cpu["isomorphic"] == true, "{more}");
         let rows = |e: &Value| e["memory_parts"]["rows"].as_f64().unwrap();
+        if more["storage"] == "16bit" {
+            assert!(gpu["isomorphic"] == true && cpu["isomorphic"] == true && rows(&gpu) == rows(&cpu), "{more}: {} on the GPU, {} on the CPU", rows(&gpu), rows(&cpu));
+            continue;
+        }
+        assert!(gpu["isomorphic"] == false && cpu["isomorphic"] == true, "{more}");
         assert!(rows(&gpu) > 1.3 * rows(&cpu), "{more}: {} on the GPU, {} on the CPU", rows(&gpu), rows(&cpu));
         assert!(gpu["memory_bytes"].as_f64() > cpu["memory_bytes"].as_f64());
         assert_eq!(gpu["memory_bytes"].as_f64() <= gpu["memory_limit"].as_f64().or(Some(f64::INFINITY)), gpu["fits_in_memory"] == true);

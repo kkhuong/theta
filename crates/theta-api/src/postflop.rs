@@ -139,6 +139,16 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     theta_study::inputs::without_paths(&mut spot);
     theta_study::equity::saved_fgs_depth(&mut spot);
     crate::postflop_bunching::keep_solved(&mut spot);
+    let mut passed_over = vec![];
+    for name in multiway::unknown(&spot) {
+        // (Until 2026-12-26 a file kept whatever a call had, a slip of the pen too, which changed nothing.)
+        let note = match index.meta.get("may_be_passed_over") {
+            Some(_) => theta_runtime::file_notes::unknown_setting(&index.meta, &name)?,
+            None => format!("the file has {name}, which is no setting: passed over"),
+        };
+        passed_over.push(note);
+        spot.as_object_mut().map(|m| m.shift_remove(&name));
+    }
     let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
     // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
@@ -164,6 +174,10 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("save_precision", json!(a.save_precision));
     let mut out = multiway(&spot)?;
     out.json["file"] = json!(a.file);
+    if !passed_over.is_empty() {
+        passed_over.extend(out.json["file_info"]["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>());
+        out.json["file_info"]["notes"] = json!(passed_over);
+    }
     out.json["spot"] = settings;
     out.text = serde_json::to_string_pretty(&out.json).unwrap_or_default();
     Ok(out)

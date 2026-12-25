@@ -7,7 +7,7 @@
 //! CPU did not open where its settings led to a GPU.
 //!
 //! What may still differ from the file: the storage, where the file's does not fit the memory limit and another holds its numbers (f32
-//! averages into 16 bits, a last iterate into compact). The device: a kernel that needs the full tree writes it out when a solve goes on,
+//! averages into 16 bits, a last iterate into compact): every answer on the spot says so (`storage_note`), and its next file (`changes`). The device: a kernel that needs the full tree writes it out when a solve goes on,
 //! or the CPU goes on where both trees do not fit.
 //!
 //! A refusal is one of the list in `round_trip_tests.rs`; a new one fails that test until it is on the list with its reason.
@@ -29,7 +29,7 @@ pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
 }
 
 /// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session.
-fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot, String> {
+pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
     let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = saved_meta(index.settings().clone());
@@ -46,28 +46,33 @@ fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot,
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
-        let a = SolveArgs { saved: true, ..crate::parse(&spec)? };
+        let (a, passed_over) = known(&mut spec, &index.meta)?;
+        let a = SolveArgs { saved: true, ..a };
         let mut spot = build_and_solve(&a, None)?.0;
         let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
         tournament(&mut spot, said)?;
+        spot.file_notes.extend(passed_over);
         return Ok(spot);
     }
-    let a: SolveArgs = crate::parse(&spec)?;
+    let (a, passed_over) = known(&mut spec, &index.meta)?;
     let settings = spec_of(&a);
     let built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
     // A trusted read is walked in f32 with sums, and has rows of its own beside the tree.
     let after = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
-    let (mut spot, _) = with_storage_for(after, || build_and_solve(&SolveArgs { held, ..as_built(a, built) }, None))?;
+    let args = SolveArgs { held, ..as_built(a, built) };
+    let was = solved_in(&args);
+    let (mut spot, _) = with_storage_for(after, || build_and_solve(&args, None))?;
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
     // Another storage than the file's: only for want of memory, and never without a word.
     let now = spot.engine.with_game(|g| g.storage_name())?;
-    if let Some(was) = built.storage.filter(|was| *was != now) {
+    if !built.anywhere && was != now {
         let why = "it does not fit the memory limit here";
         spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "storage", was, now, why))?;
-        spot.file_notes.push(format!("solved in storage {was}, opened in {now}: {why}; the accuracy is measured again"));
+        spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
     }
+    spot.file_notes.extend(passed_over);
     spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"]));
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
@@ -78,8 +83,30 @@ fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot,
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
+    if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.locked.is_empty()) {
+        note.push_str(". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)");
+    }
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// The settings of a file, and what of them was passed over (`file_notes::unknown_setting`).
+fn known(spec: &mut Value, meta: &Value) -> Result<(SolveArgs, Vec<String>), String> {
+    let mut notes = vec![];
+    loop {
+        let e = match crate::parse(spec) {
+            Ok(a) => return Ok((a, notes)),
+            Err(e) => e,
+        };
+        let name = e.split("unknown field `").nth(1).and_then(|r| r.split('`').next()).map(String::from);
+        let Some(name) = name else { return Err(e) };
+        if spec.get(&name).is_none() {
+            // (Inside another setting: nothing there can be passed over.)
+            return Err(theta_runtime::file_notes::unknown_setting(&Value::Null, &name).unwrap_err());
+        }
+        notes.push(theta_runtime::file_notes::unknown_setting(meta, &name)?);
+        spec.as_object_mut().map(|m| m.shift_remove(&name));
+    }
 }
 
 /// The tournament in words as the settings give it; `said`, the file's own, adds what only it knows. Where the two differ, a note.
@@ -89,6 +116,17 @@ fn tournament(spot: &mut Spot, said: Value) -> Result<(), String> {
         spot.file_notes.extend(theta_preflop::named::differs(&said, &built));
     }
     spot.engine.with_game(|g| g.notes.tournament = built)
+}
+
+/// The storage a file with the settings `a` ([`as_built`]) was solved in. (An old file may name compact and low_memory both: the storage is compact. Pio's
+/// algorithms know neither.)
+fn solved_in(a: &SolveArgs) -> &'static str {
+    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
+    match Storage::parse(a.storage.as_deref()) {
+        Ok(Some(s)) if fast && s != Storage::F32 => s.name(),
+        _ if fast && a.low_memory == Some(true) => "low_memory",
+        _ => "f32",
+    }
 }
 
 /// The settings `a` of a file with its tree and storage as `built`.

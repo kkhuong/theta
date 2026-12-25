@@ -129,7 +129,7 @@ fn both_refusal() -> Option<String> {
 /// auto picks both only where theta tune measured it fastest for the class (never by a built-in rule).
 /// both that cannot run falls back to what auto would pick between the CPU and the GPU, with the reason.
 /// `last_iterate`: Some((storage, bytes)) for those modes: "lowmem" or "compact" (the class's feature suffix) and the
-/// bytes a GPU run needs in all (the full tree in that storage and the GPU's working rows); "16bit" for storage 16bit
+/// bytes a GPU run needs in all (the tree it solves in that storage and the GPU's working rows); "16bit" for storage 16bit
 /// (DCFR with sums on the subtree kernels, 2026-12-21) the same way.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn choose_device(
@@ -217,8 +217,8 @@ fn gpu_why_not(fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit
         Some("separable bunching is not on the GPU (methods \"marginal\" and \"exact\" are)".into())
     } else if gpu_mb > limit_mb {
         Some(match last_iterate {
-            Some(_) => format!("the GPU needs the full tree and its working rows, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
-            None => format!("the GPU needs the full tree and its own copy, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
+            Some(_) => format!("the GPU needs the tree and its working rows, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
+            None => format!("the GPU needs the tree and its own copy, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
         })
     } else {
         None
@@ -392,15 +392,21 @@ pub(super) fn merges_dead_rivers(requested: &str) -> bool {
     }
 }
 
-/// Whether a GPU run solves a suit-isomorphic tree reduced, as built: not with exact bunching (`exact`), on device both, in the 16-bit
-/// storage or on a kernel that expands it (`kernel_keeps`: [`keeps_reduced_trees`]).
-pub(super) fn gpu_solves_reduced(exact: bool, requested: &str, sixteen: bool, kernel_keeps: bool) -> bool {
-    kernel_keeps && !exact && requested != "both" && !sixteen
+/// Whether a GPU run solves a suit-isomorphic tree reduced, as built: not with exact bunching (`exact`), on device both or on a kernel
+/// that expands it (`kernel_keeps`: [`keeps_reduced_trees`]). The 16-bit storage does since 2026-12-25.
+pub(super) fn gpu_solves_reduced(exact: bool, requested: &str, kernel_keeps: bool) -> bool {
+    kernel_keeps && !exact && requested != "both"
 }
 
 /// The f32 tree a GPU run holds, in bytes: what the memory check and the device class go by.
 pub(super) fn gpu_tree_bytes(est: &theta_postflop::estimate::Estimate, reduced: bool) -> usize {
     (if reduced { est.bytes_isomorphic } else { est.bytes_uncompressed }) as usize
+}
+
+/// What a 16-bit GPU run holds, in bytes: the tree's rows and the GPU's working rows.
+pub(super) fn sixteen_bytes(est: &theta_postflop::estimate::Estimate, reduced: bool, board_cards: usize) -> u64 {
+    let (rows, count) = if reduced { (est.bytes_isomorphic_compressed, &est.count_isomorphic) } else { (est.bytes_compressed, &est.count) };
+    rows as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards)
 }
 
 /// Why storage 16bit cannot run on the GPU here (None: it can, on the subtree kernels: native Metal and CubeCL since
@@ -581,7 +587,7 @@ mod tests {
     }
 
     /// The size a GPU run is checked with, on a monotone flop (reduced: well under the full tree): the reduced tree's
-    /// where the kernel solves it so (Metal), the full tree's on CubeCL, on device both, with exact bunching and in 16-bit.
+    /// where the kernel solves it so, the full tree's on a kernel that expands it, on device both and with exact bunching.
     #[test]
     fn a_gpu_run_is_sized_on_the_tree_it_builds() {
         let mut cfg = theta_postflop::tree::TreeConfig { board: theta_postflop::cards::parse_board("Kh 7h 2h").unwrap(), pot: 100.0, eff_stack: 200.0, cap: 1, ..Default::default() };
@@ -594,13 +600,12 @@ mod tests {
         let est = theta_postflop::estimate::estimate(&cfg, [&r, &r], 1, 1.0).unwrap();
         let (reduced, full) = (est.bytes_isomorphic as usize, est.bytes_uncompressed as usize);
         assert!(reduced < full * 3 / 4, "{reduced} of {full}");
-        let size = |exact, requested: &str, sixteen, keeps| gpu_tree_bytes(&est, gpu_solves_reduced(exact, requested, sixteen, keeps));
-        assert_eq!(size(false, "gpu", false, true), reduced, "native GPU");
-        assert_eq!(size(false, "auto", false, true), reduced, "auto");
-        assert_eq!(size(false, "gpu", false, false), full, "CubeCL");
-        assert_eq!(size(false, "both", false, true), full, "device both");
-        assert_eq!(size(true, "gpu", false, true), full, "exact bunching");
-        assert_eq!(size(false, "gpu", true, true), full, "16-bit");
+        let size = |exact, requested: &str, keeps| gpu_tree_bytes(&est, gpu_solves_reduced(exact, requested, keeps));
+        assert_eq!(size(false, "gpu", true), reduced, "a GPU");
+        assert_eq!(size(false, "auto", true), reduced, "auto");
+        assert_eq!(size(false, "gpu", false), full, "a kernel that expands it");
+        assert_eq!(size(false, "both", true), full, "device both");
+        assert_eq!(size(true, "gpu", true), full, "exact bunching");
     }
 
     /// Dead-card rivers are merged for every device; `theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS` false takes

@@ -262,11 +262,16 @@ pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&m
         for bunched in [true, false] {
             let what = format!("{}, wide {}, ICM {}, bunching {bunched}", s.board, s.wide, s.icm);
             let mut g = s.make(bunched);
-            reduced += g.is_isomorphic() as u32;
+            let built = g.is_isomorphic();
+            reduced += built as u32;
             for (cpu, gpu) in [(0, 1), (0, 9), (2, 5)] {
                 (0..cpu).for_each(|_| g.iterate());
                 if let Err(e) = solve(&mut g, gpu) {
                     failed.push(format!("{what}: {e}"));
+                    break;
+                }
+                if g.is_isomorphic() != built {
+                    failed.push(format!("{what}: written out in full"));
                     break;
                 }
                 let before = g.left_out_walks();
@@ -283,7 +288,169 @@ pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&m
     assert!(failed.is_empty(), "suit twins parted in 16-bit storage:\n{}", failed.join("\n"));
 }
 
-/// The test above on the CPU: it passes as it is, and lists every reduced spot where the codes are not tied (what a kernel
+/// How a 16-bit row's new strategy sum, `old * decay + reach * play`, is computed: each product rounded before the addition (the CPU, software Vulkan), or one of them
+/// fused into it, as a compiler that contracts multiply-adds does.
+///
+/// It matters for more than the last bit. A row's rounding to 16 bits is seeded by the bits of its largest, first and last sum (`tree::dither_seed`), so where fusing moves one of those three by a
+/// unit in the last place, the whole row is rounded again and many of its codes move by one. Metal fuses the decay: on an M3 Pro one iteration from the CPU's rows gave 0 to 23 % other codes, by board and iteration, on the
+/// reduced tree as on the full one, and `FusedDecay` here gives the same share to the last digit in all 36 cases of that log (2026-12-25, results/sixteen_bit_reduced_2026-12-25).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sum {
+    Rounded,
+    FusedDecay,
+    FusedPlay,
+}
+
+/// The strategy sums' codes after `g`'s next iteration at every flop and turn decision, one player after the other, made by hand from its 16-bit rows as they are: the
+/// update as `sum` says, `Packed::store_strat`, then each suit twin the first twin's code on a reduced tree.
+fn sums_again(g: &Game, sum: Sum) -> Vec<u16> {
+    struct Walk<'a> {
+        g: &'a Game,
+        twins: Vec<u32>,
+        maxh: usize,
+        decay: f32,
+        sum: Sum,
+        out: Vec<u16>,
+    }
+    fn go(w: &mut Walk, n: &Node, p: usize, reach: &[f32]) {
+        match n {
+            Node::Action(a) if a.board.len() == 5 => {}
+            Node::Action(a) if a.player != p => a.children.iter().for_each(|c| go(w, c, p, reach)),
+            Node::Action(a) => {
+                let (n, na) = (reach.len(), a.actions.len());
+                let pk = a.packed.as_deref().unwrap();
+                let (mut regrets, mut sums, mut play) = (vec![0f32; na * n], vec![0f32; na * n], vec![0f32; na * n]);
+                pk.load_regrets(&mut regrets);
+                pk.load_strat(&mut sums);
+                crate::simd::regret_match_fused(&regrets, n, &mut vec![0.0; n], &mut play);
+                for (i, (old, &s)) in sums.iter_mut().zip(&play).enumerate() {
+                    let r = reach[i % n];
+                    *old = match w.sum {
+                        Sum::Rounded => *old * w.decay + s * r,
+                        Sum::FusedDecay => old.mul_add(w.decay, s * r),
+                        Sum::FusedPlay => s.mul_add(r, *old * w.decay),
+                    };
+                }
+                let mut new = pk.clone();
+                new.store_strat(&sums);
+                let mask = if w.g.is_isomorphic() { crate::solver::symmetry::board_sym_mask(&a.board, &w.g.t) as usize } else { 0 };
+                let first = &w.twins[(p * 64 + mask) * w.maxh..];
+                w.out.extend((0..na * n).map(|i| new.strat[i / n * n + first[i % n] as usize]));
+                for (c, s) in a.children.iter().zip(play.chunks_exact(n)) {
+                    let below: Vec<f32> = reach.iter().zip(s).map(|(r, s)| r * s).collect();
+                    go(w, c, p, &below);
+                }
+            }
+            Node::Chance(c) => {
+                for (child, &card) in c.built_children().iter().zip(c.cards.iter()) {
+                    let mut dealt = reach.to_vec();
+                    w.g.t.card_hands[p][card as usize].iter().for_each(|&h| dealt[h as usize] = 0.0);
+                    go(w, child, p, &dealt);
+                }
+            }
+            _ => {}
+        }
+    }
+    let maxh = g.t.hands[0].len().max(g.t.hands[1].len());
+    let decay = crate::solver::averaging::factor(g.iteration + 1, g.kernel_options().variant.averaging().unwrap());
+    let mut w = Walk { g, twins: crate::solver::symmetry::orbit_table(g, maxh), maxh, decay, sum, out: vec![] };
+    (0..2).for_each(|p| go(&mut w, &g.root, p, &g.t.weights[p]));
+    w.out
+}
+
+/// The strategy sums' codes of `g` as they are, in the order of [`sums_again`].
+fn sums_now(g: &Game) -> Vec<u16> {
+    fn go(n: &Node, p: usize, out: &mut Vec<u16>) {
+        match n {
+            Node::Action(a) if a.board.len() < 5 => {
+                if a.player == p {
+                    out.extend(a.packed.as_deref().unwrap().strat.iter());
+                }
+                a.children.iter().for_each(|c| go(c, p, out));
+            }
+            Node::Chance(c) => c.built_children().iter().for_each(|c| go(c, p, out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    (0..2).for_each(|p| go(&g.root, p, &mut out));
+    out
+}
+
+/// The boards whose suit twins are tied, in 16 bits without bunching, on the reduced tree or written out.
+fn twin_boards(flops: bool, full: bool, each: &mut dyn FnMut(&str, &dyn Fn(u32) -> Game)) {
+    let boards: &[&str] = if flops { &[TURN2, FLOP, MONO] } else { &[TURN2] };
+    for board in boards {
+        let mut s = spots(flops).into_iter().find(|s| s.board == *board).unwrap();
+        s.storage = "16bit";
+        each(board, &|at| {
+            let mut g = s.make(false);
+            assert!(g.is_isomorphic() && g.t.sym.contains(&true));
+            if full {
+                g.expand_isomorphic();
+            }
+            (0..at).for_each(|_| g.iterate());
+            g
+        });
+    }
+}
+
+/// One iteration of `step` (a GPU kernel) from the CPU's 16-bit rows of each reduced board: every strategy-sum code of the flop and turn decisions is the one the CPU gives, whose
+/// twins take the first twin's code, when it adds the sum up as this kernel's compiler does: one of the three ways of [`Sum`], the same in every row, to the last code. (At iteration 2 the three are
+/// one: the sums are exact.)
+pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, step: &mut dyn FnMut(&mut Game) -> Result<(), String>) {
+    let mut ways = vec![Sum::Rounded, Sum::FusedDecay, Sum::FusedPlay];
+    twin_boards(flops, false, &mut |board, game| {
+        for at in [1, 3, 6, 14] {
+            let mut g = game(at);
+            let made: Vec<(Sum, Vec<u16>)> = ways.iter().map(|&w| (w, sums_again(&g, w))).collect();
+            step(&mut g).unwrap();
+            let now = sums_now(&g);
+            let off: Vec<(Sum, usize)> = made.iter().map(|(w, v)| (*w, now.iter().zip(v).filter(|(a, b)| a != b).count())).collect();
+            eprintln!("{board}: iteration {}: of {} codes, not the CPU's: {off:?}", at + 1, now.len());
+            ways = off.iter().filter(|x| x.1 == 0).map(|x| x.0).collect();
+            assert!(!ways.is_empty(), "{board}, iteration {}: codes that are not the CPU's, however the sum is added up: {off:?} of {}", at + 1, now.len());
+        }
+    });
+    println!("16-bit strategy sums on this device: every code is the CPU's, with the sum added up as {ways:?}");
+}
+
+/// The sums made again by hand are the CPU's own on the reduced tree and the full one; fused, they are not, and no code moves by more than one: the test above can tell the ways apart.
+#[test]
+fn sums_made_again_are_the_cpus() {
+    let mut fused = [0usize; 2];
+    for full in [false, true] {
+        twin_boards(true, full, &mut |board, game| {
+            for at in [1, 3, 6, 14] {
+                let mut g = game(at);
+                let [made, decay, play] = [Sum::Rounded, Sum::FusedDecay, Sum::FusedPlay].map(|w| sums_again(&g, w));
+                g.iterate();
+                let now = sums_now(&g);
+                assert!(made == now, "{board}, full {full}, iteration {}", at + 1);
+                for (n, v) in fused.iter_mut().zip([decay, play]) {
+                    assert!(now.len() == v.len() && now.iter().zip(&v).all(|(a, b)| a.abs_diff(*b) <= 1));
+                    let off = now.iter().zip(&v).filter(|(a, b)| a != b).count();
+                    assert!(at > 1 || off == 0, "{board}: iteration 2 is exact");
+                    *n += off;
+                }
+            }
+        });
+    }
+    assert!(fused.iter().all(|&n| n > 1000), "{fused:?}");
+}
+
+/// A fault for the test above: the table of first twins names the second one of each group. Twins still get one code, so the check of
+/// what comes back passes; it is not the CPU's.
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+pub(crate) fn round_at_the_second_twin(p: &mut crate::subtree_plan::Plan) {
+    for row in p.orb.chunks_exact_mut(p.maxh) {
+        let first = row.to_vec();
+        let second = |r: u32| (0..first.len()).find(|&h| h as u32 != r && first[h] == r).map_or(r, |h| h as u32);
+        row.iter_mut().for_each(|x| *x = second(*x));
+    }
+}
+
+/// `sixteen_bit_twins_stay_alike` on the CPU: it passes as it is, and lists every reduced spot where the codes are not tied (what a kernel
 /// that rounds each hand by its own place gives back).
 #[test]
 fn sixteen_bit_codes_that_are_not_tied_are_caught() {
