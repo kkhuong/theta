@@ -310,8 +310,20 @@ fn every_spot_opens_as_it_was_saved_on_every_device() {
     assert!(wrong.is_empty() && stale.is_empty(), "{} not on the list:\n{}\nlisted, not met: {stale:?}", wrong.len(), wrong.join("\n"));
 }
 
+/// A spot solved, nodelocked and solved again (0 iterations: not yet), by its handle.
+fn nodelocked(storage: &str, tree: &str, solved_on: &str, how: &Value, iterations: u64) -> String {
+    let (spot, _) = build_and_solve(&request(storage, tree, "none", solved_on), None).unwrap_or_else(|e| panic!("{storage}, {tree}, {solved_on}: {e}"));
+    let handle = register(None, spot);
+    let mut a = how.clone();
+    a.as_object_mut().unwrap().extend(json!({"handle": handle, "max_iterations": iterations, "accuracy": 0.0}).as_object().unwrap().clone());
+    lock(&a).unwrap_or_else(|e| panic!("{storage}, {tree}, {solved_on}, {how}: {e}"));
+    handle
+}
+
 /// Nodelocks: a whole decision, half a range, one that treats suits differently (it writes the reduced tree out), solved again on the CPU or a GPU, or
-/// saved before anything solved them. Opened for every device they are held, read as they were, and solved on like the spot never closed.
+/// saved before anything solved them. Opened for every device they are held, read as they were, and solved on to the bits of the spot never closed that
+/// goes on on the same device. (A device against the CPU: `a_nodelocked_file_settles_where_the_cpu_does`. After a few iterations of a last iterate the two may stand
+/// anywhere: an exploitability of 1.9 on one and 4.8 on the other, 2026-12-25.)
 #[test]
 fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
     let gpu = device::gpu_for_tests();
@@ -323,23 +335,19 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
         ("one suit", json!({"line": "", "partial": true, "strategy": {"AcKc": [0.0, 1.0]}}), 20),
         ("not solved", whole, 0),
     ];
-    let mut cells = 0;
+    let (mut cells, mut wrong) = (0, vec![]);
     let rows = |s: &Spot| s.locked.iter().map(|p| s.engine.lock_at(p).unwrap().map(|l| format!("{l:?}"))).collect::<Vec<_>>();
     // (16 bits hold no nodelock on any device.)
     for storage in ["f32", "low_memory", "compact", "compact_avg"] {
         for tree in TREES {
             for solved_on in if gpu { &["cpu", "gpu"][..] } else { &["cpu"][..] } {
-                for (name, lock_args, iterations) in &locks {
+                for (name, how, iterations) in &locks {
                     let from = format!("{storage}, {tree}, nodelock {name}, solved on the {solved_on}");
-                    let (spot, _) = build_and_solve(&request(storage, tree, "none", solved_on), None).unwrap_or_else(|e| panic!("{from}: {e}"));
-                    let handle = register(None, spot);
-                    let mut a = lock_args.clone();
-                    a.as_object_mut().unwrap().extend(json!({"handle": handle, "max_iterations": iterations, "accuracy": 0.0}).as_object().unwrap().clone());
-                    lock(&a).unwrap_or_else(|e| panic!("{from}: {e}"));
+                    let handle = nodelocked(storage, tree, solved_on, how, *iterations);
                     let spot = get(&handle).unwrap();
                     let mut spot = spot.lock().unwrap();
-                    if *solved_on == "gpu" && storage != "compact_avg" {
-                        assert!(spot.device.gpu && spot.device.solve_note.is_none(), "{from}: {:?}", spot.device.solve_note);
+                    if *solved_on == "gpu" && storage != "compact_avg" && !(spot.device.gpu && spot.device.solve_note.is_none()) {
+                        wrong.push(format!("{from}: not on the GPU: {:?}", spot.device.solve_note));
                     }
                     let (want, held, unsolved) = (read(&mut spot), rows(&spot), spot.nodelocks.stale.clone());
                     assert!(held.len() == 1 && held[0].is_some() && unsolved.is_some() == (*iterations == 0), "{from}");
@@ -347,25 +355,58 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
                     save_spot(&mut spot, &file, false).unwrap();
                     spot.device = Device::default();
                     run_solver(&mut spot, 0.0, 10, None, None).unwrap_or_else(|e| panic!("{from}, never closed: {e}"));
-                    let (went_on, (ev, gain, _)) = (read(&mut spot), measured(&spot));
+                    let on_the_cpu = (read(&mut spot), measured(&spot));
+                    // The same solve once more, never closed, going on on the GPU.
+                    let mut on_the_gpu = None;
                     for device in DEVICES {
                         let what = format!("{from}, opened for {device}");
                         cells += 1;
-                        let mut open = load_native(&file, false, Some(device)).unwrap_or_else(|e| panic!("{what}: {e}"));
-                        assert_eq!((&open.locked, rows(&open), &open.nodelocks.stale), (&spot.locked, held.clone(), &unsolved), "{what}");
-                        assert!(read(&mut open) == want, "{what}: other answers");
+                        let mut open = match load_native(&file, false, Some(device)) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                wrong.push(format!("{what}: {e}"));
+                                continue;
+                            }
+                        };
+                        if (&open.locked, rows(&open), &open.nodelocks.stale) != (&spot.locked, held.clone(), &unsolved) {
+                            wrong.push(format!("{what}: other nodelocks, or another word on whether they are solved: {:?}", open.nodelocks.stale));
+                        }
+                        if read(&mut open) != want {
+                            wrong.push(format!("{what}: other answers"));
+                        }
                         if let Err(e) = run_solver(&mut open, 0.0, 10, None, None) {
-                            assert!(device == "gpu_only" && (!gpu || storage == "compact_avg"), "{what}: {e}");
+                            if device != "gpu_only" || (gpu && storage != "compact_avg") {
+                                wrong.push(format!("{what}: {e}"));
+                            }
                             continue;
                         }
-                        assert_eq!(rows(&open), held, "{what}, solved on");
-                        let (on_gpu, now) = (open.device.gpu && open.device.solve_note.is_none(), measured(&open));
-                        if on_gpu {
-                            assert!((0..2).all(|p| (now.0[p] - ev[p]).abs() <= gain + now.1) && now.1 <= 2.0 * gain + 1.0, "{what}: {now:?} for {:?}", (ev, gain));
-                        } else {
-                            assert!(read(&mut open) == went_on, "{what}: solved on to {now:?}, never closed {:?}", (ev, gain));
+                        if rows(&open) != held {
+                            wrong.push(format!("{what}, solved on: other nodelocks"));
                         }
-                        assert!(on_gpu || device != "gpu" || !gpu || storage == "compact_avg", "{what}: {:?}", open.device.solve_note);
+                        let on_gpu = open.device.gpu && open.device.solve_note.is_none();
+                        if !on_gpu && device == "gpu" && gpu && storage != "compact_avg" {
+                            wrong.push(format!("{what}: not on the GPU: {:?}", open.device.solve_note));
+                        }
+                        let never_closed = if on_gpu {
+                            on_the_gpu.get_or_insert_with(|| {
+                                let handle = nodelocked(storage, tree, solved_on, how, *iterations);
+                                let twin = get(&handle).unwrap();
+                                let mut twin = twin.lock().unwrap();
+                                assert!(read(&mut twin) == want, "{from}: the same solve twice, other answers");
+                                twin.device = open.device.clone();
+                                run_solver(&mut twin, 0.0, 10, None, None).unwrap_or_else(|e| panic!("{from}, never closed, on the GPU: {e}"));
+                                assert!(twin.device.solve_note.is_none(), "{from}: {:?}", twin.device.solve_note);
+                                let end = (read(&mut twin), measured(&twin));
+                                drop(twin);
+                                spots().remove(&handle);
+                                end
+                            })
+                        } else {
+                            &on_the_cpu
+                        };
+                        if read(&mut open) != never_closed.0 {
+                            wrong.push(format!("{what}, on the GPU {on_gpu}: solved on to {:?}, never closed {:?}", measured(&open), never_closed.1));
+                        }
                     }
                     drop(spot);
                     spots().remove(&handle);
@@ -374,6 +415,44 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
         }
     }
     eprintln!("{cells} nodelocked cells, GPU {gpu}");
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// A nodelocked file solved on until it is settled, on a GPU and on the CPU: both come to the locked game's value. (Of two solves each EV is within its own gains of
+/// it. A last iterate jumps: it may take the first of several checks that is good.)
+#[test]
+fn a_nodelocked_file_settles_where_the_cpu_does() {
+    let gpu = device::gpu_for_tests();
+    let dir = theta_runtime::tempdir::TempDir::new("settled-locks");
+    let file = dir.join("spot.theta").to_string_lossy().into_owned();
+    // (One suit's nodelock would write the reduced tree out.)
+    let (one_suit, every_suit) = (json!({"line": "", "partial": true, "strategy": {"AcKc": [0.0, 1.0]}}), json!({"line": "", "partial": true, "strategy": {"AKs": [0.0, 1.0]}}));
+    let mut wrong = vec![];
+    for (storage, bar) in [("f32", 0.1), ("low_memory", 1.0), ("compact", 1.5)] {
+        for tree in TREES {
+            let handle = nodelocked(storage, tree, "cpu", if tree == "reduced" { &every_suit } else { &one_suit }, 20);
+            save_spot(&mut get(&handle).unwrap().lock().unwrap(), &file, false).unwrap();
+            spots().remove(&handle);
+            let settle = |device: &str| {
+                let mut open = load_native(&file, false, Some(device)).unwrap();
+                run_solver(&mut open, 0.0, 300, None, None).unwrap();
+                for _ in 0..10 {
+                    if measured(&open).1 <= bar {
+                        break;
+                    }
+                    run_solver(&mut open, 0.0, 10, None, None).unwrap();
+                }
+                assert_eq!(open.device.gpu && open.device.solve_note.is_none(), gpu && device == "gpu", "{storage}, {tree}: {:?}", open.device.solve_note);
+                measured(&open)
+            };
+            let (cpu, there) = (settle("cpu"), settle("gpu"));
+            eprintln!("settled {storage}, {tree}: the CPU {cpu:?}, for the GPU {there:?}");
+            if cpu.1 > bar || there.1 > bar || (0..2).any(|p| (cpu.0[p] - there.0[p]).abs() > cpu.1 + there.1) {
+                wrong.push(format!("{storage}, {tree}: the CPU {cpu:?}, for the GPU {there:?} (bar {bar})"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Bonuses on actions (`postflop_incentives`) go through a file, a spot set aside and a ladder's copy: listed, and solved on to the bit.
