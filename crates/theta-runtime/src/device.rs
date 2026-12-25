@@ -579,7 +579,7 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
             Some((d, measured, source)) => {
                 let low = if crate::tuning::low_confidence() { "; low confidence: measured on a busy or throttled machine" } else { "" };
                 let note = |what: &str| with(match source {
-                    Source::Learned => format!("auto chose {what}: the solves on this machine were faster there ({key})"),
+                    Source::Learned => format!("auto chose {what}: by the solves on this machine it is faster ({key})"),
                     _ => format!("auto chose {what} as measured on this machine (theta tune{low}; {measured})"),
                 });
                 let gpu = |choice: Choice, note: Option<String>| Decision { choice, note, source, ..base.clone() };
@@ -593,7 +593,7 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
                             None => String::new(),
                         };
                         cpu(with(match crate::tuning::measured_margin(&key) {
-                            _ if source == Source::Learned => format!("CPU: measured faster by the solves on this machine ({key})"),
+                            _ if source == Source::Learned => format!("CPU: measured on this machine, and by its solves the faster ({key})"),
                             // Near, or cheaper per iteration and not at the target first: the CPU keeps it.
                             Some((ratio, _)) if ratio < 1.05 => format!("CPU: measured the better choice on this machine (theta tune{low}; {measured}){bigger}"),
                             Some((ratio, other)) => format!("CPU: measured {ratio:.1}x faster than the {other} on this machine (theta tune{low}; {measured}){bigger}"),

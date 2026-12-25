@@ -1180,9 +1180,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                 device = device.left_for_the_cpu(&why);
                 device.again.gpu_why = Some(why);
             }
+            device.again.beside = if isomorphic { reduced } else { 0 };
         } else {
-            // A GPU run that needs the full tree (exact bunching, device both, 16 bits): build it so, rather than build the
-            // reduced one and expand it. (`in_full`: counted so above.)
+            // A GPU run that needs the full tree (exact bunching, device both, 16 bits; counted so above: `in_full`): built so, not expanded.
             e.set_isomorphic_build(false);
         }
     }

@@ -109,7 +109,12 @@ fn classes_are_built_in_these_places_only() {
         if name.contains("/tests") || name.ends_with("_tests.rs") {
             continue;
         }
-        if ["Class::postflop(", "Class::preflop(", "Class::multiway(", "device::Class {"].iter().any(|b| text.contains(b)) {
+        // A literal `Class { .. }`, not a definition, an `impl` or a return type; only where the file means this `Class`.
+        let literal = text.contains("theta_runtime") && text.match_indices("Class {").any(|(i, _)| {
+            let before = &text[..i];
+            !before.ends_with(|c: char| c.is_alphanumeric() || c == '_') && !["struct ", "enum ", "impl ", "for ", "-> ", "-> device::"].iter().any(|w| before.ends_with(w))
+        });
+        if literal || ["Class::postflop(", "Class::preflop(", "Class::multiway("].iter().any(|b| text.contains(b)) {
             assert!(BUILDERS.contains(&name.as_str()), "{name} builds a device class: add its builder to every_class_the_program_builds_is_listed");
             seen.insert(name);
         }

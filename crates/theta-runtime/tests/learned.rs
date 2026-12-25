@@ -32,7 +32,7 @@ fn five_solves_overrule_the_race() {
     for cx in &contexts {
         let d = decide("auto", &class, &Refusals::default(), cx).unwrap();
         assert_eq!((d.choice, d.source), (Choice::Cpu, Source::Learned), "{d:?}");
-        assert!(d.note.as_deref().unwrap().contains("solves on this machine"), "{d:?}");
+        assert!(d.note.as_deref().unwrap().contains("by its solves"), "{d:?}");
         assert_eq!(decide("auto", &locked, &Refusals::default(), cx).unwrap().choice, Choice::Cpu);
     }
 }

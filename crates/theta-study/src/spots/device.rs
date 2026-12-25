@@ -46,6 +46,8 @@ pub(super) struct Again {
     /// What a GPU run takes of the reduced tree (if the spot was built so) and of the full one, the bunching's tables with it, in bytes.
     pub(super) run_bytes: [u64; 2],
     pub(super) limit_mb: f64,
+    /// The reduced tree of a file, which the kernel writes out in full with both held for a moment, in bytes (0: none).
+    pub(super) beside: u64,
 }
 
 impl Device {
@@ -208,7 +210,7 @@ pub(super) fn choose_device(
         strict: d.strict,
         auto: d.auto,
         solve_note: None,
-        again: Again { gpu_why, full_bytes: full_tree_bytes, run_bytes: [run_bytes(full_tree_bytes, last_iterate) + held; 2], limit_mb },
+        again: Again { gpu_why, full_bytes: full_tree_bytes, run_bytes: [run_bytes(full_tree_bytes, last_iterate) + held; 2], limit_mb, beside: 0 },
         now: None,
     })
 }
@@ -258,7 +260,8 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
     let bytes = if expanded { a.full_bytes } else { own.tree_bytes };
     let class = class.at_size(device::size_bucket(bytes)).with_extra("locked");
     let gpu = a.gpu_why.clone().or_else(|| {
-        let need = (a.run_bytes[expanded as usize] + crate::postflop::GPU_LOCK_LISTS * spot.engine.lock_list_bytes().unwrap_or(0)) as f64 / 1e6;
+        let beside = if a.beside > 0 && spot.engine.is_isomorphic().unwrap_or(true) { a.beside } else { 0 };
+        let need = (beside + a.run_bytes[expanded as usize] + crate::postflop::GPU_LOCK_LISTS * spot.engine.lock_list_bytes().unwrap_or(0)) as f64 / 1e6;
         (need > a.limit_mb).then(|| format!("the GPU needs the tree, its working rows and the nodelocks, about {need:.0} MB, over the memory limit {:.0} MB", a.limit_mb))
     });
     let refusals = Refusals { gpu, split: Some(NO_LOCKS_ON_SPLIT.into()) };

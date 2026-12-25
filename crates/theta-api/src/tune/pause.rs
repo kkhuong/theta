@@ -123,12 +123,16 @@ pub(super) fn times(doc: &Value, profile: Profile) -> u64 {
 
 const WHY: &str = "a calibration in the background, stopped for solves too often: not all of the profile";
 
+const ENDED: &str = "a calibration in the background, ended for one asked for by hand: not all of the profile";
+
 /// What the file of a calibration that gave up says of itself, by profile: how often it was, and every knob and class measured.
 pub(super) fn interrupted(s: &Session) -> Value {
     let knobs = s.knobs.iter().filter(|(k, v)| k.as_str() != "device" && !v["value"].is_null()).map(|(k, _)| k.clone());
     let classes = s.knobs.get("device").and_then(|d| d["costs"].as_object()).into_iter().flatten().map(|(k, _)| k.clone());
-    let times = s.kept.as_ref().map_or(0, |k| times(k, s.profile)) + 1;
-    json!({"why": WHY, "profiles": {s.profile.name(): {"times": times, "measured": knobs.chain(classes).collect::<Vec<_>>()}}})
+    // Ended by `theta tune` by hand: no try that failed.
+    let asked = s.pause.as_ref().is_some_and(|p| (p.end)());
+    let times = s.kept.as_ref().map_or(0, |k| times(k, s.profile)) + u64::from(!asked);
+    json!({"why": if asked { ENDED } else { WHY }, "profiles": {s.profile.name(): {"times": times, "measured": knobs.chain(classes).collect::<Vec<_>>()}}})
 }
 
 /// The file to keep after a calibration that gave up: `old`, the valid one there was, with what `new` measured in it. It stays a file of
@@ -167,7 +171,7 @@ pub(super) fn over(old: &Value, new: Value) -> Value {
         }
         profiles.insert(name, part);
     }
-    out["interrupted"] = json!({"why": WHY, "profiles": profiles});
+    out["interrupted"] = json!({"why": new["interrupted"]["why"], "profiles": profiles});
     out
 }
 
@@ -201,7 +205,7 @@ pub(super) fn joined(old: Option<&Value>, new: Value) -> Value {
     if old["confidence"] == "low" {
         out["confidence"] = json!("low");
     }
-    out["interrupted"] = json!({"why": WHY, "profiles": longer});
+    out["interrupted"] = json!({"why": old["interrupted"]["why"], "profiles": longer});
     out
 }
 
@@ -315,6 +319,8 @@ mod tests {
         s.pause.as_mut().unwrap().end = || true;
         s.pause.as_ref().unwrap().stop.store(true, Ordering::Relaxed);
         assert_eq!(s.clean(|| Ok(())), Err(GAVE_UP.to_string()));
+        let said = interrupted(&s);
+        assert_eq!((&said["why"], &said["profiles"]["default"]["times"]), (&json!(ENDED), &json!(0)), "no try that failed");
     }
 
     /// Somebody who never stops solving: given up after the time, and after the number of pauses, with an error that ends the calibration.

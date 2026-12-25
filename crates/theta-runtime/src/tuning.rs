@@ -1044,12 +1044,16 @@ fn lock_at(lp: &std::path::Path, heartbeat: std::time::Duration) -> Option<Lock>
     None
 }
 
-/// Beside the lock while a calibration nobody asked for holds it: `tuning.json.background`. Who takes the file away asks it to end.
-pub struct Background(PathBuf);
+/// Beside the lock while a calibration nobody asked for holds it: `tuning.json.background`, with its process number, locked while it lives (a
+/// killed one's lock is gone with it). Who takes the file away asks it to end.
+pub struct Background {
+    path: PathBuf,
+    _held: std::fs::File,
+}
 
 impl Drop for Background {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 
@@ -1059,14 +1063,53 @@ fn background_path() -> Option<PathBuf> {
 
 /// Marks this process's calibration as one nobody asked for (under the lock).
 pub fn in_background() -> Option<Background> {
-    let p = background_path()?;
-    std::fs::write(&p, format!("{}\n", std::process::id())).ok()?;
-    Some(Background(p))
+    use std::io::Write;
+    let path = background_path()?;
+    let mut held = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&path).ok()?;
+    held.try_lock().ok()?;
+    writeln!(held, "{}", std::process::id()).ok()?;
+    Some(Background { path, _held: held })
 }
 
-/// Asks the calibration in the background, of any program, to end; false where there is none.
-pub fn end_background() -> bool {
-    background_path().is_some_and(|p| std::fs::remove_file(p).is_ok())
+/// What [`end_background`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InBackground {
+    None,
+    /// It runs, and is asked to end.
+    Asked,
+    /// It was killed: its calibration lock is taken away.
+    Dead,
+}
+
+/// Asks the calibration in the background, of any program, to end.
+pub fn end_background() -> InBackground {
+    let Some(p) = background_path() else { return InBackground::None };
+    let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open(&p) else { return InBackground::None };
+    let dead = f.try_lock().is_ok();
+    // Read by its path, before the file goes (a locked one cannot be read on Windows: then it lives).
+    let pid = dead.then(|| {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut &f, &mut text).ok().map(|_| text.trim().to_string())
+    }).flatten().filter(|t| !t.is_empty());
+    drop(f);
+    let _ = std::fs::remove_file(&p);
+    if !dead {
+        return InBackground::Asked;
+    }
+    // The calibration lock is the dead one's only while it names it.
+    if let (Some(pid), Some(lock)) = (pid, path().map(|p| p.with_extension("json.lock"))) {
+        if std::fs::read_to_string(&lock).is_ok_and(|t| t.split_whitespace().next() == Some(pid.as_str())) {
+            let _ = std::fs::remove_file(&lock);
+        }
+    }
+    InBackground::Dead
+}
+
+/// For who holds the calibration lock and is not in the background: a mark left there is nobody's.
+pub fn clear_background() {
+    if let Some(p) = background_path() {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 /// Whether the calibration that made the mark is asked to end.
