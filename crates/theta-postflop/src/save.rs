@@ -724,6 +724,7 @@ fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision, twins: &mut Opt
         Some(pk) => pk.strat.is_empty(),
         None => a.strat_sum.is_empty() && !a.regrets.is_empty(),
     };
+    let (player, board) = (a.player, a.board);
     if no_sums {
         let answer = match &d.regrets {
             Some(r) if d.last_iterate() => r,
@@ -733,7 +734,12 @@ fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision, twins: &mut Opt
             // `store`: a compact save's decoded codes come back as the same codes.
             Some(pk) if pk.is_fp8() => pk.store(answer, answer),
             // 16-bit rows held without sums (`store` would give them some, which nothing then updates).
-            Some(pk) => pk.store_regrets(answer, 0),
+            Some(pk) => {
+                pk.store_regrets(answer, 0);
+                if let Some(t) = twins {
+                    t.round_alike(player, &board, pk, answer, answer);
+                }
+            }
             None => a.regrets.assign(answer),
         }
         return;
