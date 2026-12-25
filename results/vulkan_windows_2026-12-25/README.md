@@ -3,7 +3,15 @@
 The owner, 2026-12-25: "yes, test vulkan on windows then drop directx". Two steps. **Step 1** (this branch): the GPU suites of the job `linux-lavapipe` also run on a Windows runner, on Vulkan. **Step 2** is
 only planned here, at the end. Why: WARP, the only DirectX 12 device CI has, solves kernels wrongly that every other device solves right (`gpu_merge_2026-12-24`, `gpu_visit_race_2026-12-25`).
 
-**State: written, not yet run on Windows.** What was checked without Windows is listed below.
+**State: the first Windows run (51765375289, of f863b3c26) works on Vulkan.** Mesa 25.2.8 with SPIR-V, on Theta's device and on CubeCL's. Written while its job `solves` was still running.
+
+| Job | Result |
+|---|---|
+| `suites` | green: 44 tests in 418 s, features together 41 s, suit twins 96 s, 3-way 100 s, reference solver 89 s |
+| `solves` | compact storage and averaging green (122 s); the other solves were still running |
+| `program` | `postflop_solve` on the GPU agrees with the CPU; feature pairs, Monte Carlo and FGS through the API green; **one golden case failed**: `models_vault` starts the program `sqlite3`, which the job had not installed. Not a GPU fault; the job installs it now |
+
+The runner is elevated, as expected: the loader ignored `VK_DRIVER_FILES`, and the registry entry served.
 
 ## The list, written before the first edit
 
