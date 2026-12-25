@@ -21,7 +21,9 @@ cev6_25 LJ-BB,QhJh7c,5.50,22.00,none,0.392,0.234,140,43.7,
 cev6_25 LJ-BB,QhJh7c,5.50,22.00,right,0.269,0.265,160,83.3,
 cev6_25 LJ-BB,QhJh7c,5.50,22.00,charts,0.228,0.220,140,73.1,"[""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
 cev6_25 LJ-BB,QhJh7c,5.50,22.00,8 players,0.313,0.287,160,85.4,"[""U8"" ""U7"" ""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
-cev8_100 BTN-BB,Ah8d3c,6.10,96.70,none,1.223,0.289,400,656.9,
+cev8_100 BTN-BB,Ah8d3c,6.10,96.70,none,1.223,0.289,400,628.2,
+cev8_100 BTN-BB,Ah8d3c,6.10,96.70,right,0.294,0.292,400,1029.2,
+cev8_100 BTN-BB,Ah8d3c,6.10,96.70,charts,0.373,0.286,440,1129.5,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 100.0bb"
 cev8_10 BTN-BB,9d9c5s,5.50,7.00,none,0.299,0.166,60,24.5,
 cev8_10 BTN-BB,9d9c5s,5.50,7.00,right,0.170,0.166,60,41.7,
 cev8_10 BTN-BB,9d9c5s,5.50,7.00,charts,0.149,0.167,60,37.3,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 10.0bb"

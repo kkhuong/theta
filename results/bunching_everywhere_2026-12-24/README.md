@@ -62,6 +62,7 @@ hands under 3 % in the ranges in the pot are left out. Raw: `raw/folds_priced.cs
 | Chip EV: 8 players, 20bb, BTN vs BB | Kh7d2c | 0.77 | 0.32 | 0.26 | 0.26 |
 | Chip EV: 8 players, 40bb, CO vs BB | 8h7h4c | 1.57 | 0.37 | 0.30 | 0.29 |
 | Chip EV: 8 players, 40bb, U8 vs BB | QhJh7c | 0.43 | 0.25 | 0.24 | 0.23 |
+| Chip EV: 8 players, 100bb, BTN vs BB | Ah8d3c | 1.22 | 0.37 | 0.29 | 0.29 |
 | Chip EV: 6 players, 25bb, BTN vs BB | 7h6d4c | 1.17 | 0.30 | 0.26 | 0.26 |
 | Chip EV: 6 players, 25bb, LJ vs BB | QhJh7c | 0.39 | 0.23 | 0.27 | 0.27 |
 | Chip EV: 9 players, 30bb, BTN vs BB | KhKd5c | 1.12 | 0.33 | 0.27 | 0.27 |
