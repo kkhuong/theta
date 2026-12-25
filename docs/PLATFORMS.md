@@ -747,7 +747,7 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   two give the same bits at the same workgroup size; two hands a thread groups the prefix sums differently, so the last
   bits of the terminal sums can differ. `THETA_CUBECL_FLAT=0|1` and `THETA_CUBECL_TG=THREADS` force them (A/B).
   WARP (Windows' software D3D12 adapter) always takes the loop: it ran `visit` wrongly at one cut and never finished another
-  (results/gpu_merge_2026-12-24, "DirectX 12"); exact bunching is refused there until a Windows run has passed.
+  (results/gpu_merge_2026-12-24, "DirectX 12"); any bunching is refused there until a Windows run has passed.
   What they compute is written once: regret matching, locks, terminals and the update (`flat::close`: discounts, averaging,
   the last iterate, the packed rows) are functions both walks call. Each has its own order of the walk and its own sums over
   cards; the test `cut_and_flat_keep_the_bits` compares them (storages, locks, rake, payouts, bunching, reduced trees).
