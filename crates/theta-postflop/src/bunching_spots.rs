@@ -247,6 +247,63 @@ pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game
     }
 }
 
+/// Every spot of [`spots`] in 16-bit storage, with and without bunching: the rows `solve` (a GPU kernel) gives back play suit
+/// twins alike wherever the tree is still a reduced one, from the first iteration, after more on the rows it gave back, and
+/// after iterations of the CPU. Reports every spot that fails, not the first only. (Metal, 2026-12-25: the sums' codes were
+/// rounded by each hand's own place, so a check walked 546 left-out cards of the two-tone turn on their own.)
+pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&mut Game, u32) -> Result<(), String>) {
+    let (mut failed, mut seen, mut reduced) = (vec![], std::collections::HashSet::new(), 0);
+    for mut s in spots(flops) {
+        // 16-bit storage takes no nodelock.
+        (s.storage, s.lock) = ("16bit", false);
+        if !seen.insert((s.board, s.wide, s.icm)) {
+            continue;
+        }
+        for bunched in [true, false] {
+            let what = format!("{}, wide {}, ICM {}, bunching {bunched}", s.board, s.wide, s.icm);
+            let mut g = s.make(bunched);
+            reduced += g.is_isomorphic() as u32;
+            for (cpu, gpu) in [(0, 1), (0, 9), (2, 5)] {
+                (0..cpu).for_each(|_| g.iterate());
+                if let Err(e) = solve(&mut g, gpu) {
+                    failed.push(format!("{what}: {e}"));
+                    break;
+                }
+                let before = g.left_out_walks();
+                let gain = g.exploitability_per_player();
+                let walks = g.left_out_walks() - before;
+                eprintln!("{what}: iteration {}, exploitability {:.4}, {walks} left-out cards walked on their own", g.iteration, gain[0] + gain[1]);
+                if walks != 0 || !gain[0].is_finite() || !gain[1].is_finite() {
+                    failed.push(format!("{what}: iteration {}: {walks} left-out cards walked on their own, exploitability {gain:?}", g.iteration));
+                }
+            }
+        }
+    }
+    assert!(reduced >= 6, "only {reduced} spots were built reduced");
+    assert!(failed.is_empty(), "suit twins parted in 16-bit storage:\n{}", failed.join("\n"));
+}
+
+/// The test above on the CPU: it passes as it is, and lists every reduced spot where the codes are not tied (what a kernel
+/// that rounds each hand by its own place gives back).
+#[test]
+fn sixteen_bit_codes_that_are_not_tied_are_caught() {
+    let run = |untied: bool| {
+        std::panic::catch_unwind(|| {
+            sixteen_bit_twins_stay_alike(true, &mut |g, n| {
+                g.untied = untied;
+                (0..n).for_each(|_| g.iterate());
+                g.untied = false;
+                Ok(())
+            })
+        })
+    };
+    assert!(run(false).is_ok());
+    let said = *run(true).unwrap_err().downcast::<String>().unwrap();
+    for board in [TURN2, FLOP, MONO] {
+        assert!(said.contains(&format!("{board}, ")), "{board} is missing: {said}");
+    }
+}
+
 /// A reduced (suit-isomorphic) tree and the full one are the same game with six folded players too: the sampled counts
 /// are averaged over the suit swaps the flop keeps (`theta_cards::bunching`), so twin hands and twin cards weigh the
 /// same to the bit. Before that (2026-12-24) the two answers drifted apart with the sampling noise.

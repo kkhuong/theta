@@ -19,7 +19,7 @@
 //! GTOpen 1.55.3's idea). `GPU_BUILDS=N`: before the run, put a fresh game on the GPU N times and print each set-up's
 //! time (GTOpen 1.55.1's question: what keeping the GPU set-up between flops would save; results/gtopen_port_2026-12-20).
 //! Spots flop_paired (7c7dAh), flop_trips (7c7d7h): the flop's tree; turn_twotone (Kh9h5d2d): the turn's. `ISO=1`
-//! builds the suit-isomorphic (reduced) tree, which the GPU kernels solve as it is (2026-12-20); without it the full
+//! builds the suit-isomorphic (reduced) tree, which the GPU kernels solve as it is (2026-12-20; storage 16 is written out in full first); without it the full
 //! tree (what postflop_solve built for the GPU before).
 //! `BOARD=AhKh2h7c`: the spot's tree and ranges on that board; `STACK=500`: other chips behind; `MENU=big`: river_big's bet menu on any spot;
 //! `RANGES=wide`: every hand for both players (the spread of results/gpu_speed_2026-12-20).

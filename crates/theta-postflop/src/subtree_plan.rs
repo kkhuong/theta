@@ -403,6 +403,12 @@ pub fn exact_bunching(game: &Game) -> bool {
 /// terminal loop over [`bunching_tables`]); marginal weights need nothing of the backend's `prepare` (`Plan::mq`), the
 /// separable model is refused ([`bunching_refusal`]). `rows16`: the backend reads the 16-bit storage's rows
 /// ([`PlanOptions::rows16`]).
+///
+/// A 16-bit tree is written out in full whatever `keep_reduced` says, on every kernel (theta-study's `gpu_solves_reduced`
+/// builds and counts it so). The kernels tie suit twins' values ([`orbit_table`]) and then round each hand's strategy sum at
+/// random by its own place in the row, so twins' codes part, and a reduced tree reads left-out cards through twins. The CPU gives
+/// the twins one code after each iteration (`Game::tie_suit_twins`); a kernel that is to keep such a tree reduced has to do the
+/// same after its encoder (results/merge_2026-12-25-7, "Metal's 16-bit rows").
 pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
     // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
     if let Some(why) = tiny_compatible_mass(game) {
@@ -431,7 +437,7 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
     game.unpark_last_iterate();
     game.settle();
-    if !keep_reduced {
+    if !keep_reduced || game.is_compressed() {
         game.expand_isomorphic();
     }
     game.unshare_rivers();

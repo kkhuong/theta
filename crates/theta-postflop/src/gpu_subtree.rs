@@ -2359,6 +2359,22 @@ mod tests {
         });
     }
 
+    /// 16-bit rows of every spot of `bunching_spots`: suit twins play alike in what the kernel gives back.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_16bit_suit_twins_stay_alike_on_every_spot() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        crate::bunching_spots::sixteen_bit_twins_stay_alike(true, &mut |g, iters| {
+            let mut s = SubtreeSolver::new(g)?;
+            s.iterate(iters)?;
+            s.finish(g);
+            Ok(())
+        });
+    }
+
     /// The compact storage (DCFR+ last iterate, 8-bit river rows encoded in the kernel) on the subtree kernel tracks
     /// the CPU kernel as closely as the breadth-first GPU path's test requires (`gpu::tests::
     /// gpu_compact_matches_the_cpu_kernel`'s bars: exploitability, EVs within the epsilon-equilibrium bound, action

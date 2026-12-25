@@ -52,3 +52,65 @@ recorded again if the two do not add up. Everything else is traced before it is 
 | fold bias, `device: gpu` with bunching | `set_bunching` moved to `folded.rs`: its refusal of the GPU has to be the one with a code | read |
 | a save checked before the solve (h), FGS on the GPU | the check comes after the tree is built, so after FGS's work: a wrong folder is said late, nothing is lost | read |
 | texts of `device`, of `bunching` | `ops_json` from both sides | recorded again; only those texts |
+
+## Metal's 16-bit rows (found on the Mac on 2026-12-25)
+
+`subtree_matches_the_cpu_kernel_with_marginal_bunching`: "two-tone turn 16bit, weights moved by 0: suit twins parted", 546 left-out cards walked on
+their own by the check against 0 on the CPU. Bunching has no part in it.
+
+**Cause.** A reduced tree reads a left-out card through its suit twin, so twins must play alike. The kernels tie the twins' *values*, and
+`encode16` then rounds each hand's strategy sum at random by its own place in the row: twins get codes one apart. Regrets are rounded to
+nearest by default and stay equal, so nothing grows. The CPU ties the *codes* after each iteration.
+
+**Why CubeCL passed.** Not by luck and not by a tie: it wrote every 16-bit tree out in full before it solved. With that line taken out,
+software Vulkan fails like the Mac, on every reduced board of the list and with bunching or without (left-out cards walked by one check at iteration
+17: Kh9h5d2d 364, KsKd5h 6,144, Qh7h5h 15,652).
+
+**The fix.** That line is now in `subtree_plan::prepare_full`, which every subtree kernel goes through: a 16-bit tree is written out in full, on Metal too.
+
+| Considered | Why (not) |
+|---|---|
+| written out in full, in the one shared place (chosen) | what CubeCL did and what `postflop_solve` builds for any 16-bit GPU solve, so no solve of the program, the API or the app changes in speed, memory or bits; no line of a shader changes |
+| the first twin's code copied after the encoder (the CPU's bits, rivers skipped) | right, and the way to keep such trees reduced. It adds a barrier and a pass over device memory to each flop and turn decision, for trees no caller builds, and nothing but a Mac can run it. The thing to do if `gpu_solves_reduced` is ever to allow 16 bits |
+| the dither of the orbit's first hand | the CPU's bits only while the stored codes are equal already; a game that comes in with parted rows stays parted |
+| a tie on the host in `write_back_keeping` | the device goes on from its own parted rows between checks: what is measured is not what goes on |
+
+**The cost** falls on whoever hands Metal a *reduced* 16-bit game themselves (theta-check with `THETA_CHECK_GPU=1`, `gpu_bench` with `ISO=1` and storage 16,
+tests): the full tree's memory and time.
+
+**Who gets 16-bit rows onto a GPU.** The program starts a heads-up solve on a kernel in two places. `device::start` (theta-study) takes a spot whose
+`device.gpu` only `choose_device` sets, inside `build_and_solve`, which in the same call turns the reduced build off for 16 bits
+(`gpu_solves_reduced`) before it builds. `realize::flop_gpu_start` (preflop hands with solved flops, live sessions' among them) builds f32.
+
+| Way in | Tree in 16 bits on the GPU |
+|---|---|
+| `postflop_solve` with `gpu`, `gpu_only`, `auto`; reports, patterns, automatic sizes, My Hands, packs, `theta tune` | `build_and_solve`: full since the day 16 bits ran on Metal |
+| `both` | refused in 16 bits; the CPU, with the reason |
+| a `.theta` opened | `build_and_solve` too: full, or refused where the file holds the reduced tree (`save::install`) |
+| a `.cfr` opened | f32, on the CPU |
+| solved again after a nodelock, a player model, a ladder | 16 bits take no nodelock; an undo goes on with the tree the spot has |
+| Play, theta-pio | no GPU |
+| 3-way | its own kernels: f32 on the device |
+
+The estimate and `auto`'s memory check count the full tree for 16 bits (`sixteen_gpu`), as before; the bounds check runs on the plan of the tree that is
+solved. `a_16_bit_gpu_solve_is_built_and_counted_in_full` (theta-study, needs a GPU) starts the kernel on a two-tone and a paired flop and a turn and finds the tree
+as it was built. What a direct caller loses, bytes of rows: Kh9h5d 8.2 to 15.8 MB, KsKd5h 7.0 to 13.1 MB (narrow ranges), so about 1.9 times, and time with it
+(not measured).
+
+**Open, older than this merge (on main too).** A 16-bit `.theta` that was solved on the CPU (a reduced tree) does not open where its settings lead to the GPU, `device: gpu` on a
+machine that had none, or `auto` with a tuning file made later: the full tree is built for it and `save::install` says "the file was saved from a game with the
+other isomorphism setting". Tried on software Vulkan on 2026-12-25. By reading, exact bunching has it too.
+
+**On main** since 2026-12-21 (Metal's 16-bit rows). No answer of the program is touched, for the reason above. Before the suit check of this merge a direct
+caller's reported gain was read through twins that differed by a step of 1/65535 of the row's largest sum.
+
+**The other kernels**, read for the same gap: the flat walk (CubeCL) uses the same `encode16` on the same full trees; breadth-first Metal and the CPU+GPU split
+refuse 16 bits, so a split run has no 16-bit rows of the CPU's to cover; the 3-way kernels solve in f32, tie on the device, and write back through the CPU's
+`update`, which ties the codes after its encoder (the 3-way check copies twins and does not ask, see above).
+Left as it is: a *full* tree solved on a GPU and then read with `set_fast_isomorphism(true)` (only `THETA_CHECK_FULL=1` does that): its twins are a rounding apart, its
+checks walk the cards on their own.
+
+**Tests.** `bunching_spots::sixteen_bit_twins_stay_alike` puts every spot of the list in 16 bits, with and without bunching, from the first iteration, over
+several runs and after CPU iterations, and lists all failures. It runs on Metal, CubeCL on Metal, CUDA and software Vulkan; on the CPU a kernel that does not tie is imitated and
+must be caught on all three reduced boards. `a_16_bit_tree_is_written_out_for_every_kernel` needs no GPU. On a full tree the count of left-out cards is 0 by itself: what
+the kernel tests hold is that no kernel solves a reduced 16-bit tree without tying it.

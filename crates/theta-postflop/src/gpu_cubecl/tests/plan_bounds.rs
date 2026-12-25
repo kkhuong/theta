@@ -19,8 +19,8 @@ fn built(g: Game, units: Option<usize>, tg: usize) -> Built {
 }
 
 fn built_with(mut g: Game, units: Option<usize>, tier: Option<(usize, usize)>, tg: usize) -> Built {
-    // As `with_variant`: a suit-isomorphic tree stays reduced except with exact bunching or 16-bit rows.
-    let keep_reduced = !subtree_plan::exact_bunching(&g) && !g.is_compressed();
+    // As `with_variant`: a suit-isomorphic tree stays reduced except with exact bunching (and 16-bit rows: `prepare_full`).
+    let keep_reduced = !subtree_plan::exact_bunching(&g);
     let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
     let order = subtree_plan::preorder(&g);
     let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li, Some(128), tier, 0).unwrap();
@@ -31,6 +31,20 @@ fn built_with(mut g: Game, units: Option<usize>, tier: Option<(usize, usize)>, t
     let bmat = bun.as_ref().map_or(plan.mq.len().max(1), |b| b.mats.len());
     let lens = lens_of(&plan, fp8, sc8, bmat);
     Built { plan, bun, shape, lens }
+}
+
+/// Both subtree kernels get a 16-bit tree written out in full, one that is reduced and half solved too: every left-out card then has
+/// rows of its own, and what was solved is in them.
+#[test]
+fn a_16_bit_tree_is_written_out_for_every_kernel() {
+    let mut g = crate::bunching_spots::spots(false).into_iter().find(|s| s.name == "two-tone turn 16bit").unwrap().make(true);
+    (0..30).for_each(|_| g.iterate());
+    let before = g.exploitability_per_player();
+    assert!(g.is_isomorphic() && g.is_compressed());
+    subtree_plan::prepare_full(&mut g, true, true, true, false).unwrap();
+    assert!(!g.is_isomorphic() && g.is_compressed());
+    let after = g.exploitability_per_player();
+    assert!((0..2).all(|p| (before[p] - after[p]).abs() < 1e-6 * g.cfg.pot), "{before:?} before, {after:?} written out");
 }
 
 impl Built {

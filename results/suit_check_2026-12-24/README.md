@@ -148,4 +148,7 @@ turn), 0.2 ms (separable, turn), 14 ms of 307 ms (separable, monotone flop: the 
   such a lock when it is set (audit step 7) would avoid that.
 - A 16-bit warm start and `restart_keeping` round outside an iteration: a check before the next iteration walks the left-out cards. No shipped caller
   checks there.
-- Metal continuing a *reduced* 16-bit game rounds by hand index and does not tie the stored rows (audit A6): its checks are now true and slower.
+- Metal and a *reduced* 16-bit game (audit A6): corrected on 2026-12-25. This said that its checks were true and slower, while a test of the same
+  branch asserts that no left-out card has to be walked on its own; on a Mac that test failed (546 cards of a two-tone turn). Every GPU kernel now
+  gets a 16-bit tree written out in full (`subtree_plan::prepare_full`), as CubeCL and postflop_solve already did
+  (results/merge_2026-12-25-7, "Metal's 16-bit rows").

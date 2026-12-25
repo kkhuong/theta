@@ -199,6 +199,37 @@ fn a_nan_ends_the_solve_with_an_error() {
     }
 }
 
+/// What a GPU kernel gets for storage 16bit is the full tree from the start: it is built so and counted so, and the kernel, which writes
+/// a reduced one out in full (theta-postflop `subtree_plan::prepare_full`), has nothing to write out. An f32 spot stays reduced.
+#[test]
+fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
+    if !device::gpu_ready() {
+        eprintln!("no GPU: skipped");
+        return;
+    }
+    let spot = |board: &str, storage: &str, device: &str| -> (bool, u64, u64) {
+        let mut a: SolveArgs = crate::parse(&json!({"board": board, "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s,JTs", "ip_range": "QQ+,AKs,AKo,T9s",
+            "bets": {"flop": {"bet": "66"}, "turn": {"bet": "66"}, "river": {"bet": "66", "raise": "a"}}, "storage": storage, "device": device, "threads": 2}))
+        .unwrap();
+        a.build_only = true;
+        let (spot, info) = build_and_solve(&a, None).unwrap();
+        assert_eq!(spot.device.gpu, device != "cpu", "{:?}", spot.device.note);
+        let start = |spot: &Spot| spot.engine.game(|g| (g.is_isomorphic(), g.storage_bytes() as u64)).unwrap();
+        let built = start(&spot);
+        if device != "cpu" {
+            drop(spot.engine.gpu_start().unwrap());
+            assert_eq!(start(&spot), built, "{board} {storage}: the kernel built another tree");
+        }
+        (built.0, built.1, info["estimate"]["memory_bytes"].as_u64().unwrap())
+    };
+    for board in ["Kh9h5d", "KsKd5h", "Kh9h5d2d"] {
+        let (gpu, cpu, f32) = (spot(board, "16bit", "gpu_only"), spot(board, "16bit", "cpu"), spot(board, "f32", "gpu_only"));
+        eprintln!("{board}: 16bit on the GPU {gpu:?}, on the CPU {cpu:?}; f32 on the GPU {f32:?} (reduced, bytes of rows, estimate)");
+        assert!(!gpu.0 && cpu.0 && f32.0, "{board}");
+        assert!(gpu.1 > cpu.1 && gpu.2 >= gpu.1, "{board}: {gpu:?} on the GPU, {cpu:?} on the CPU");
+    }
+}
+
 /// A flop report against a player model, and bunching, build a tree's dead-card rivers out one by one after the build: what
 /// they need is counted on that tree, in f32 as in compact (merged the count would be under what the solve takes). A plain
 /// solve is counted merged.

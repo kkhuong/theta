@@ -1006,6 +1006,41 @@ fn marginal_suite<R: Runtime<Device: Default>>() {
     }
 }
 
+/// 16-bit rows of every spot of `bunching_spots`: suit twins play alike in what the kernel gives back.
+#[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
+fn sixteen_bit_twins_suite<R: Runtime<Device: Default>>() {
+    if !gpu_or_skip::<R>() || is_warp(&client::<R>()) {
+        return;
+    }
+    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+    crate::bunching_spots::sixteen_bit_twins_stay_alike(!small, &mut |g, iters| {
+        let mut s = CubeclSolver::new(client::<R>(), g)?;
+        s.iterate(iters)?;
+        s.finish(g)
+    });
+}
+
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgpu_16bit_suit_twins_stay_alike() {
+    sixteen_bit_twins_suite::<cubecl::wgpu::WgpuRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-metal")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_metal_16bit_suit_twins_stay_alike() {
+    sixteen_bit_twins_suite::<cubecl::metal::MetalRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_cuda_16bit_suit_twins_stay_alike() {
+    sixteen_bit_twins_suite::<cubecl::cuda::CudaRuntime>();
+}
+
 #[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
