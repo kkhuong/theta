@@ -410,6 +410,18 @@ fn steps_agree<R: Runtime<Device: Default>>(name: &str, game: impl Fn() -> Game,
     crate::gpu_step_check::steps_agree(name, game, step, at, bar)
 }
 
+/// On WARP a game with bunching is refused, with the reason; anywhere else this is false and the suites solve.
+fn warp_refuses_bunching<R: Runtime<Device: Default>>(make: &mut dyn FnMut() -> Game) -> bool {
+    if !is_warp(&client::<R>()) {
+        return false;
+    }
+    let mut g = make();
+    assert!(g.bunching().is_some());
+    let e = CubeclSolver::new(client::<R>(), &mut g).err().expect("bunching on WARP is refused");
+    assert_eq!(e, WARP_BUNCHING);
+    true
+}
+
 /// Exact bunching on CubeCL agrees with the CPU kernel (the breadth-first Metal kernel's bars,
 /// `gpu::tests::gpu_matches_the_cpu_kernel_with_exact_bunching`): exploitability, values and per-hand EVs at the
 /// root; river and turn, DCFR with sums and low_memory; one iteration from the CPU's own states, row by row
@@ -445,6 +457,9 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 g.set_bunching(&b).unwrap();
                 g
             };
+            if warp_refuses_bunching::<R>(&mut || game()) {
+                continue;
+            }
             // Row by row from one state: at most 1.6e-6 of the largest regret apart on software Vulkan (2026-12-24).
             let at = [0, 1, 2, 4, 9, 39];
             let n = steps_agree::<R>(&format!("bunching {board} li {li}"), game, &at, 1e-5);
@@ -947,6 +962,10 @@ fn marginal_suite<R: Runtime<Device: Default>>() {
     }
     let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
     let list = spots(!small);
+    if is_warp(&client::<R>()) {
+        assert!(list.iter().all(|s| warp_refuses_bunching::<R>(&mut || s.make(true))));
+        return;
+    }
     agrees_with_the_cpu(&list, &mut |g, iters| {
         let reduced = g.is_isomorphic() && !g.is_compressed();
         let mut s = CubeclSolver::new(client::<R>(), g)?;

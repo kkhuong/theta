@@ -1888,9 +1888,17 @@ mod tests {
             return;
         }
         let mut tiered = 0;
+        let mut makes: Vec<(String, Box<dyn Fn() -> Game>)> = vec![];
         for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false)] {
+            makes.push((format!("{board} li {li}"), Box::new(move || reduced_game(board, li))));
+        }
+        // Marginal bunching, the default where the folds are known: every storage, a reduced turn, ICM, a nodelock.
+        for s in crate::bunching_spots::spots(false) {
+            makes.push((format!("marginal bunching, {}", s.name), Box::new(move || s.make(true))));
+        }
+        for (what, make) in &makes {
             let run = |cores: Option<usize>| {
-                let mut g = reduced_game(board, li);
+                let mut g = make();
                 let mut s = match cores {
                     Some(n) => SubtreeSolver::with_tiers(&mut g, n),
                     None => SubtreeSolver::with_options(&mut g, false, Some(8)),
@@ -1906,6 +1914,12 @@ mod tests {
                     match n {
                         Node::Action(a) => {
                             bits.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                            if let Some(p) = a.packed.as_deref() {
+                                // (The packed rows of 16 bits and of compact, decoded.)
+                                let mut row = vec![0f32; a.actions.len() * g.t.hands[a.player].len()];
+                                p.load_regrets(&mut row);
+                                bits.extend(row.iter().map(|x| x.to_bits()));
+                            }
                             st.extend(a.children.iter());
                         }
                         Node::Chance(c) => st.extend(c.built_children().iter()),
@@ -1918,7 +1932,7 @@ mod tests {
             for cores in [1, 14, 256] {
                 let (got, walks) = run(Some(cores));
                 tiered += (walks > 1) as u32;
-                assert!(want == got, "{board} li {li} cores {cores}: the tiered cut changed the bits");
+                assert!(want == got, "{what}, cores {cores}: the tiered cut changed the bits");
             }
         }
         assert!(tiered > 0, "no cut had tiers: the test tests nothing");

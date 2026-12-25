@@ -63,7 +63,7 @@ timeout "$(left)" cargo build --release --locked -p theta-postflop --features gp
 for r in 1 2 3; do for s in "river 3000" "turn 400" "turn_big 60" "flop 40"; do
   timeout 100 "$CARGO_TARGET_DIR/release/examples/cubecl_bench" $s plain f32 cc_cuda 2>&1 | grep '^RESULT ' >> "$OUT/raw/timings.txt"
 done; done
-suite api theta-api gpu-cubecl,gpu-cubecl-cuda --test gpu_multiway_payoffs --test preflop_gpu --test preflop_mc_gpu --test fgs_gpu --test device --
+suite api theta-api gpu-cubecl,gpu-cubecl-cuda --test gpu_multiway_payoffs --test gpu_multiway_brute --test multiway_bunching --test postflop_bunching --test preflop_gpu --test preflop_mc_gpu --test fgs_gpu --test device --
 print_results
 touch /root/session-ready
 if [ "${THETA_BENCH_DEV:-0}" = 1 ]; then

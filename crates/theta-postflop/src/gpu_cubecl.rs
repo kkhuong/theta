@@ -2009,6 +2009,9 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+/// Why bunching is not solved on WARP.
+pub(crate) const WARP_BUNCHING: &str = "CubeCL on WARP: bunching hangs or gives wrong values there (Windows' software D3D12 adapter), the CPU solves it";
+
 /// Whether `client` is WARP, Windows' software D3D12 adapter ("Microsoft Basic Render Driver").
 fn is_warp(client: &Client) -> bool {
     client.properties().identity.name.contains("Microsoft Basic Render Driver")
@@ -2054,19 +2057,19 @@ impl CubeclSolver {
         let keep_reduced = !exact && !game.is_compressed() && !warp_locks;
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
         let mirrors = game.is_isomorphic();
+        // On WARP the walk inlined level by level gave other values under exact bunching at one cut of three (public CI 51682112225), did not
+        // come back on a small river without bunching, nor on the smallest with marginal weights (24 minutes). The same WGSL is right on software
+        // Vulkan, and CI's DXC makes the same instructions a level for the wrong kernel as for the right ones (results/gpu_merge_2026-12-24,
+        // "DirectX 12"): its compiler, by all signs. WARP walks with `flat` instead (below) and takes no bunching, whatever the method, in tests
+        // too; only the diagnostic that asks what WARP makes of each kernel (`one_kernel_against_the_cpu`, a process a case) gets past this.
+        if game.bunching().is_some() && is_warp(&client) && !(cfg!(test) && std::env::var_os("WARP_CASE").is_some()) {
+            return Err(WARP_BUNCHING.to_string());
+        }
         // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
         // the CPU since the split sums' kernel changes (GPU CI 51074117589 and 51176964601), with or without the probe;
         // f32 storage there, and 16-bit on Metal, lavapipe and wgpu on Metal, match. Refused until it is found.
         if game.is_compressed() && is_warp(&client) {
             return Err("CubeCL on WARP: 16-bit storage gives wrong values there (an open bug), the CPU solves it".to_string());
-        }
-        // On WARP the walk inlined level by level gave other values under exact bunching at one cut of three, and did not come back
-        // on a small river without it (public CI 51682112225). The same WGSL is right on software Vulkan, and CI's DXC makes the same
-        // instructions a level for the wrong kernel as for the right ones (results/gpu_merge_2026-12-24, "DirectX 12"). WARP walks
-        // with `flat` instead (below); any bunching, exact or marginal, stays refused there until a Windows run has passed with it. Tests run it:
-        // they decide.
-        if !cfg!(test) && game.bunching().is_some() && is_warp(&client) {
-            return Err("CubeCL on WARP: bunching gave wrong values there (Windows' software D3D12 adapter), the CPU solves it".to_string());
         }
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();

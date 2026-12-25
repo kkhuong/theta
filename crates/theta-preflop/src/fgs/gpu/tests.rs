@@ -313,6 +313,7 @@ impl CppShim {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fgs/gpu");
         let shader = std::fs::read_to_string(src.join("fgs.metal")).unwrap();
         std::fs::write(dir.path().join("fgs.metal"), edit(&shader)).unwrap();
+        // windows: no such program there, so None: the callers skip
         let out = std::process::Command::new("c++")
             .args(["-std=c++17", "-w"])
             .args(options)
@@ -635,6 +636,7 @@ fn the_metal_averages_are_never_fused() {
     }
     let dir = theta_runtime::tempdir::TempDir::new("fgs-metal-settle");
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fgs/gpu");
+    // windows: no such program there: the test says so and skips below
     let mut c = std::process::Command::new("c++");
     c.args(["-std=c++17", "-O2", "-ffp-contract=fast", "-w"]);
     if cfg!(target_arch = "x86_64") {
