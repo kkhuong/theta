@@ -228,8 +228,8 @@
               "why": "the timed flops are trees of 64 MB and more"
             },
             {
-              "classes": "realize|label/2/flop/*/*/none/f32+target=0.05",
-              "why": "flops solved this far take minutes each: the rounds' 2 % is timed"
+              "classes": "realize|label/2/flop/*/*/none/f32+target=*",
+              "why": "timed at the rounds' 2 % of the pot only: flops solved further take minutes each"
             },
             {
               "classes": "preflop.mc/*/*/*/*/none/f32+tree=*",

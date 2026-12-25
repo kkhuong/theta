@@ -502,7 +502,7 @@ fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
     Some(match d {
         // The split takes no nodelocks.
         Choice::Both(_) if locked(class) => (Choice::Cpu, format!("the CPU and the GPU together were faster on {tree} without {without}, but that takes no nodelocks"), reach),
-        d => (d, format!("{} faster on {tree} without {without}", if matches!(d, Choice::Both(_)) { "the two together were" } else { "it was" }), reach),
+        d => (d, format!("{} faster on {tree} without {without}", if matches!(d, Choice::Both(_)) { "they were" } else { "it was" }), reach),
     })
 }
 
@@ -566,14 +566,22 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         }).map(|x| x.1);
         // The default for a class not measured here: a sentence for the reader, the class after it. Never without a word.
         let stated = |(choice, why): (Choice, String), then: String| -> Decision {
-            let what = if choice.uses_gpu() { "the GPU" } else { "the CPU" };
+            let what = match choice {
+                Choice::Cpu => "the CPU",
+                Choice::Both(_) => "the CPU and the GPU together",
+                Choice::Workers { .. } => "a GPU worker beside the CPU",
+                _ => "the GPU",
+            };
             Decision { choice, note: with(format!("auto chose {what}: {why}; {then} ({key} is not measured on this machine)")), source: Source::Unmeasured, ..base.clone() }
         };
-        let untimed = || (Choice::Cpu, "the GPU was never timed on this kind of solve here".to_string());
+        let untimed = || (Choice::Cpu, if crate::tuning::disabled() { "the measurements are switched off" } else { "there is no measurement of the GPU for this kind of solve" }.to_string());
         match tuned {
             Some((d, measured, source)) => {
                 let low = if crate::tuning::low_confidence() { "; low confidence: measured on a busy or throttled machine" } else { "" };
-                let note = |what: &str| with(format!("auto chose {what} as measured on this machine for {measured} (theta tune{low})"));
+                let note = |what: &str| with(match source {
+                    Source::Learned => format!("auto chose {what}: the solves on this machine were faster there ({key})"),
+                    _ => format!("auto chose {what} as measured on this machine (theta tune{low}; {measured})"),
+                });
                 let gpu = |choice: Choice, note: Option<String>| Decision { choice, note, source, ..base.clone() };
                 match d {
                     Choice::Cpu => {
@@ -585,11 +593,11 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
                             None => String::new(),
                         };
                         cpu(with(match crate::tuning::measured_margin(&key) {
-                            _ if source == Source::Learned => format!("CPU: measured faster by the solves on this machine ({measured})"),
+                            _ if source == Source::Learned => format!("CPU: measured faster by the solves on this machine ({key})"),
                             // Near, or cheaper per iteration and not at the target first: the CPU keeps it.
-                            Some((ratio, _)) if ratio < 1.05 => format!("CPU: measured the better choice for {measured} on this machine (theta tune{low}){bigger}"),
-                            Some((ratio, other)) => format!("CPU: measured {ratio:.1}x faster than the {other} for {measured} on this machine (theta tune{low}){bigger}"),
-                            None => format!("CPU: measured fastest for {measured} on this machine (theta tune{low}){bigger}"),
+                            Some((ratio, _)) if ratio < 1.05 => format!("CPU: measured the better choice on this machine (theta tune{low}; {measured}){bigger}"),
+                            Some((ratio, other)) => format!("CPU: measured {ratio:.1}x faster than the {other} on this machine (theta tune{low}; {measured}){bigger}"),
+                            None => format!("CPU: measured fastest on this machine (theta tune{low}; {measured}){bigger}"),
                         }), source)
                     }
                     Choice::Gpu => gpu(d, note("the GPU")),
@@ -599,8 +607,8 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
                         None => gpu(d, note(&format!("both (the GPU's share {share:.2})"))),
                         // Measured, but not possible here: the CPU (never a mode not measured faster).
                         Some(why) => {
-                            let mut c = cpu(with(format!("auto chose the CPU: both was measured fastest for {measured} but {why}")), source);
-                            c.warning = loud(cx, &format!("both was measured fastest for {measured} but {why}"));
+                            let mut c = cpu(with(format!("auto chose the CPU: both was measured fastest but {why} ({measured})")), source);
+                            c.warning = loud(cx, &format!("both was measured fastest but {why}"));
                             c
                         }
                     },
@@ -788,7 +796,7 @@ mod tests {
             // Measured.
             let d = decide("auto", &river, &none, &cx()).unwrap();
             assert_eq!((d.choice, d.source, d.auto), (Choice::Gpu, Source::Tuned, true));
-            assert!(d.note.as_deref().unwrap().contains("for solve/2/river/small/chipev/none/f32"), "{d:?}");
+            assert!(d.note.as_deref().unwrap().contains("; solve/2/river/small/chipev/none/f32)"), "{d:?}");
             // Nearest smaller size, named in the note.
             let d = decide("auto", &river_med, &none, &cx()).unwrap();
             assert_eq!(d.choice, Choice::Gpu);

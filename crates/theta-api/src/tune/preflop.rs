@@ -239,17 +239,17 @@ fn classes(s: &mut Session, table: &mut Map<String, Value>, costs: &mut Map<Stri
     );
     for sp in spots(s.profile) {
         let (players, icm, iterations) = (sp.players, sp.icm, sp.iterations());
+        let base = spot(sp)?;
+        let class = base.gpu_class().key();
+        if s.take_class(&class, table, costs, detail) {
+            continue;
+        }
         if s.device_time_up() {
             note(
                 s,
                 "preflop.nash classes: not all measured, the calibration's time was used up",
             );
             break;
-        }
-        let base = spot(sp)?;
-        let class = base.gpu_class().key();
-        if s.take_class(&class, table, costs, detail) {
-            continue;
         }
         // What the kernel does not take is the CPU's under every device, so it is no failure and nothing to time.
         if let Some(why) = base.gpu_refusal() {

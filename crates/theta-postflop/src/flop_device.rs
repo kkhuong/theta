@@ -92,8 +92,11 @@ mod tests {
     #[test]
     fn labels_and_rounds_follow_the_decision() {
         let _serial = theta_runtime::tuning::device_test_guard();
-        let c = Class::postflop("label", 2, 3, 1 << 20, "chipev", "none", "f32");
-        with_override("device", serde_json::json!({"label/2/flop/small/chipev/none/f32": {"workers": {"gpu": 1}}}), || {
+        // The classes the program asks with: they name the accuracy.
+        let r: Vec<f32> = (0..1326).map(|i| if i % 7 == 0 { 1.0 } else { 0.0 }).collect();
+        let of = |path: &str| class(path, "Kh7d2c", 6.0, 20.0, &bets(), [&r, &r], false, 2.0).unwrap();
+        let c = of("label");
+        with_override("device", serde_json::json!({c.key(): {"workers": {"gpu": 1}}}), || {
             let d = decide("auto", &c).unwrap();
             match flop_gpu_ready() {
                 Ok(()) => {
@@ -110,7 +113,7 @@ mod tests {
                     }
                 }
             }
-            let other = Class::postflop("realize", 2, 3, 1 << 20, "chipev", "none", "f32");
+            let other = of("realize");
             assert_eq!(decide("auto", &other).unwrap().choice, Choice::Cpu, "labels' measurement says nothing of the rounds");
             assert_eq!(decide("cpu", &c).unwrap().choice, Choice::Cpu);
             let both = decide("both", &c).unwrap();

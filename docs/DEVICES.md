@@ -43,6 +43,9 @@ Everything else a table marks "not built yet" is open, not decided against.
 | The GPU must win by 5 %, or twice the noise | under that a race can fall either way the next day |
 | 3-way sizes at 600 and 3,000 decisions, 2-way ones at 64 MB and 1 GB | where one size ends and the next begins; each has its own race |
 | Which Metal kernel runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs (64 a CPU thread), how dense a preflop flush must be (`nash_gpu::GPU_MIN_WORK`), the two threads of a report's GPU worker, the four threads and two flops a shared report needs | inside the GPU's path: the race times the path with them in |
+| Not timed: 3-way on Metal and Vulkan is the CPU's | whole 3-way solves were timed on NVIDIA only when the default was set |
+| Not timed: a report uses CPU workers only | sharing it with a GPU worker is a race of its own (`theta tune`) |
+| The CPU and the GPU together on turns: raced by `--thorough` only | the times vary by a third and more from run to run |
 | Classes no profile times (the grid below says which, and why) | a race would cost more than it tells |
 
 ## A new feature: CPU or GPU?
@@ -417,19 +420,19 @@ Everything else a table marks "not built yet" is open, not decided against.
 | report | flop | chip EV | none | f32 | nodelocks | timed by `theta tune --thorough` |
 | report | flop | ICM, bounties, FGS | none | f32 |  | timed by `theta tune` |
 | report | flop | ICM, bounties, FGS | none | f32 | nodelocks | timed by `theta tune --thorough` |
-| realize | flop | chip EV | none | f32 | target=0.05 | not timed: flops solved this far take minutes each: the rounds' 2 % is timed |
+| realize | flop | chip EV | none | f32 | target=0.05 | not timed: timed at the rounds' 2 % of the pot only: flops solved further take minutes each |
 | realize | flop | chip EV | none | f32 | target=2 | small: not timed: the timed flops are trees of 64 MB and more; medium, large: timed by `theta tune` |
-| realize | flop | ICM, bounties, FGS | none | f32 | target=0.05 | not timed: flops solved this far take minutes each: the rounds' 2 % is timed |
+| realize | flop | ICM, bounties, FGS | none | f32 | target=0.05 | not timed: timed at the rounds' 2 % of the pot only: flops solved further take minutes each |
 | realize | flop | ICM, bounties, FGS | none | f32 | target=2 | small: not timed: the timed flops are trees of 64 MB and more; medium, large: timed by `theta tune --thorough` |
-| label | flop | chip EV | none | f32 | target=0.05 | not timed: flops solved this far take minutes each: the rounds' 2 % is timed |
+| label | flop | chip EV | none | f32 | target=0.05 | not timed: timed at the rounds' 2 % of the pot only: flops solved further take minutes each |
 | label | flop | chip EV | none | f32 | target=2 | small: not timed: the timed flops are trees of 64 MB and more; medium, large: timed by `theta tune --thorough` |
-| label | flop | ICM, bounties, FGS | none | f32 | target=0.05 | not timed: flops solved this far take minutes each: the rounds' 2 % is timed |
+| label | flop | ICM, bounties, FGS | none | f32 | target=0.05 | not timed: timed at the rounds' 2 % of the pot only: flops solved further take minutes each |
 | label | flop | ICM, bounties, FGS | none | f32 | target=2 | small: not timed: the timed flops are trees of 64 MB and more; medium, large: timed by `theta tune` |
-| preflop.mc | preflop | chip EV | none | f32 | tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players, 9 players: not timed: Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM; 6 players: timed by `theta tune` |
-| preflop.mc | preflop | chip EV | none | f32 | tree=raise | 2 players, 4 players, 5 players, 6 players, 7 players, 8 players, 9 players: not timed: Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM; 3 players: timed by `theta tune --thorough` |
+| preflop.mc | preflop | chip EV | none | f32 | tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players, 9 players, 10 players: not timed: Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM; 6 players: timed by `theta tune` |
+| preflop.mc | preflop | chip EV | none | f32 | tree=raise | 2 players, 4 players, 5 players, 6 players, 7 players, 8 players, 9 players, 10 players: not timed: Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM; 3 players: timed by `theta tune --thorough` |
 | preflop.mc | preflop | chip EV | none | f32 | nodelocks, tree=pushfold | not timed: Monte Carlo is timed without nodelocks: the hand without them stands in |
 | preflop.mc | preflop | chip EV | none | f32 | nodelocks, tree=raise | not timed: Monte Carlo is timed without nodelocks: the hand without them stands in |
-| preflop.mc | preflop | ICM, bounties, FGS | none | f32 | tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players: not timed: Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM; 6 players: timed by `theta tune`; 9 players: timed by `theta tune --thorough` |
+| preflop.mc | preflop | ICM, bounties, FGS | none | f32 | tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players, 10 players: not timed: Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM; 6 players: timed by `theta tune`; 9 players: timed by `theta tune --thorough` |
 | preflop.mc | preflop | ICM, bounties, FGS | none | f32 | tree=raise | not timed: Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM |
 | preflop.mc | preflop | ICM, bounties, FGS | none | f32 | nodelocks, tree=pushfold | not timed: Monte Carlo is timed without nodelocks: the hand without them stands in |
 | preflop.mc | preflop | ICM, bounties, FGS | none | f32 | nodelocks, tree=raise | not timed: Monte Carlo is timed without nodelocks: the hand without them stands in |
@@ -437,9 +440,9 @@ Everything else a table marks "not built yet" is open, not decided against.
 | preflop.nash | preflop | chip EV | none | f32 | alg=cfrplus, tree=raise | not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching |
 | preflop.nash | preflop | chip EV | none | f32 | alg=fp, tree=pushfold | not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching |
 | preflop.nash | preflop | chip EV | none | f32 | alg=fp, tree=raise | the CPU: fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU |
-| preflop.nash | preflop | chip EV | folded | f32 | alg=cfrplus, tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players, 9 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 6 players: timed by `theta tune --thorough` |
-| preflop.nash | preflop | chip EV | folded | f32 | alg=cfrplus, tree=raise | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players, 9 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 6 players: timed by `theta tune` |
-| preflop.nash | preflop | chip EV | folded | f32 | alg=fp, tree=pushfold | 2 players, 4 players, 5 players, 7 players, 8 players, 9 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 3 players: timed by `theta tune --thorough`; 6 players: timed by `theta tune` |
+| preflop.nash | preflop | chip EV | folded | f32 | alg=cfrplus, tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players, 9 players, 10 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 6 players: timed by `theta tune --thorough` |
+| preflop.nash | preflop | chip EV | folded | f32 | alg=cfrplus, tree=raise | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players, 9 players, 10 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 6 players: timed by `theta tune` |
+| preflop.nash | preflop | chip EV | folded | f32 | alg=fp, tree=pushfold | 2 players, 4 players, 5 players, 7 players, 8 players, 9 players, 10 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 3 players: timed by `theta tune --thorough`; 6 players: timed by `theta tune` |
 | preflop.nash | preflop | chip EV | folded | f32 | alg=fp, tree=raise | the CPU: fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU |
 | preflop.nash | preflop | ICM, bounties, FGS | none | f32 | alg=cfrplus, tree=pushfold | not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching |
 | preflop.nash | preflop | ICM, bounties, FGS | none | f32 | alg=cfrplus, tree=raise | not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching |
@@ -447,14 +450,14 @@ Everything else a table marks "not built yet" is open, not decided against.
 | preflop.nash | preflop | ICM, bounties, FGS | none | f32 | alg=fp, tree=raise | the CPU: fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU |
 | preflop.nash | preflop | ICM, bounties, FGS | folded | f32 | alg=cfrplus, tree=pushfold | not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching |
 | preflop.nash | preflop | ICM, bounties, FGS | folded | f32 | alg=cfrplus, tree=raise | not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching |
-| preflop.nash | preflop | ICM, bounties, FGS | folded | f32 | alg=fp, tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 6 players: timed by `theta tune`; 9 players: timed by `theta tune --thorough` |
+| preflop.nash | preflop | ICM, bounties, FGS | folded | f32 | alg=fp, tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players, 10 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 6 players: timed by `theta tune`; 9 players: timed by `theta tune --thorough` |
 | preflop.nash | preflop | ICM, bounties, FGS | folded | f32 | alg=fp, tree=raise | the CPU: fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU |
 | preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=1 | not timed: depth 1 has batches too small for a GPU |
-| preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=2 | 2 players, 3 players, 4 players, 8 players: not timed: FGS is timed at the automatic depths and for 6 players at depth 3; 5 players, 7 players: timed by `theta tune --thorough`; 6 players, 9 players: timed by `theta tune` |
-| preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=3 | 2 players, 3 players, 5 players, 7 players, 8 players, 9 players: not timed: FGS is timed at the automatic depths and for 6 players at depth 3; 4 players, 6 players: timed by `theta tune` |
+| preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=2 | 2 players, 3 players, 4 players, 8 players, 10 players: not timed: FGS is timed at the automatic depths and for 6 players at depth 3; 5 players, 7 players: timed by `theta tune --thorough`; 6 players, 9 players: timed by `theta tune` |
+| preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=3 | 2 players, 3 players, 5 players, 7 players, 8 players, 9 players, 10 players: not timed: FGS is timed at the automatic depths and for 6 players at depth 3; 4 players, 6 players: timed by `theta tune` |
 
 - **Chip EV with rake** (flop, preflop): A flop with rake inside a preflop solve (realization) is solved on the CPU only.
-- **Nodelocks, frequency targets** (preflop): Monte Carlo and the enumerated engine, one decision or many; not after the flop.
+- **Nodelocks, frequency targets** (preflop): Monte Carlo and the enumerated engine, one decision or many; not after the flop. The enumerated engine's have no class of their own: a lock changes strategies, which stay on the CPU, so the measurement without it holds.
 - **Other CFR variants, pruning** (every street): Preflop: CFR+ runs on Metal where no bunched three-way pot is in the tree, fictitious play on raise trees only when asked for by name (its rounding can break a tie the other way).
 
 Features without a class of their own: `auto` goes by another's.

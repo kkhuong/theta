@@ -2,9 +2,10 @@
 //! (2026-12-25). Every timed run goes through [`Session::clean`]: one that a solve touched is thrown away and run again, the ones before it
 //! stay. After [`MOST_PAUSES`] pauses or [`MOST_WAIT`] of waiting in all it stops for good and what is measured is saved.
 
-use super::{Session, HANDLE};
+use super::{Profile, Session, HANDLE};
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
+use theta_runtime::tuning_plan::Level;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -27,6 +28,8 @@ pub(super) struct Pause {
     /// Set while somebody solves ([`watched`]); the calibration's own solves stop for it.
     pub stop: Arc<AtomicBool>,
     pub busy: fn() -> bool,
+    /// Somebody runs `theta tune` by hand: it ends with what it has.
+    pub end: fn() -> bool,
     /// The machine must have been quiet this long before the work goes on.
     pub calm: Duration,
     pub most_pauses: u32,
@@ -37,7 +40,7 @@ pub(super) struct Pause {
 
 impl Pause {
     pub fn new(stop: Arc<AtomicBool>, busy: fn() -> bool) -> Pause {
-        Pause { stop, busy, calm: Duration::from_secs(5), most_pauses: MOST_PAUSES, most_wait: MOST_WAIT, pauses: Cell::new(0), waited: Cell::new(Duration::ZERO) }
+        Pause { stop, busy, end: || false, calm: Duration::from_secs(5), most_pauses: MOST_PAUSES, most_wait: MOST_WAIT, pauses: Cell::new(0), waited: Cell::new(Duration::ZERO) }
     }
 }
 
@@ -69,7 +72,7 @@ impl Session<'_> {
         let start = Instant::now();
         let mut quiet_since = None;
         let ended = loop {
-            if p.pauses.get() > p.most_pauses || p.waited.get() + start.elapsed() > p.most_wait {
+            if (p.end)() || p.pauses.get() > p.most_pauses || p.waited.get() + start.elapsed() > p.most_wait {
                 break Err(GAVE_UP.to_string());
             }
             if (p.busy)() || self.others_busy() {
@@ -89,7 +92,7 @@ impl Session<'_> {
 impl Session<'_> {
     /// Whether the interrupted calibration this one goes on from measured `name`, a knob or a class.
     fn had(&self, name: &str) -> Option<&Value> {
-        self.kept.as_ref().filter(|k| k["interrupted"]["measured"].as_array().is_some_and(|m| m.iter().any(|x| x == name)))
+        self.kept.as_ref().filter(|k| k["interrupted"]["profiles"][self.profile.name()]["measured"].as_array().is_some_and(|m| m.iter().any(|x| x == name)))
     }
 
     /// Takes a knob over from it, in force for what is measured later.
@@ -113,12 +116,19 @@ impl Session<'_> {
     }
 }
 
-/// What the file of a calibration that gave up says of itself: the profile, how often it was, and every knob and class measured.
+/// How often a calibration of `profile` gave up over the file `doc`.
+pub(super) fn times(doc: &Value, profile: Profile) -> u64 {
+    doc["interrupted"]["profiles"][profile.name()]["times"].as_u64().unwrap_or(0)
+}
+
+const WHY: &str = "a calibration in the background, stopped for solves too often: not all of the profile";
+
+/// What the file of a calibration that gave up says of itself, by profile: how often it was, and every knob and class measured.
 pub(super) fn interrupted(s: &Session) -> Value {
     let knobs = s.knobs.iter().filter(|(k, v)| k.as_str() != "device" && !v["value"].is_null()).map(|(k, _)| k.clone());
     let classes = s.knobs.get("device").and_then(|d| d["costs"].as_object()).into_iter().flatten().map(|(k, _)| k.clone());
-    let times = s.kept.as_ref().and_then(|k| k["interrupted"]["times"].as_u64()).unwrap_or(0) + 1;
-    json!({"why": "a calibration in the background, stopped for solves too often: not all of the profile", "profile": s.profile.name(), "times": times, "measured": knobs.chain(classes).collect::<Vec<_>>()})
+    let times = s.kept.as_ref().map_or(0, |k| times(k, s.profile)) + 1;
+    json!({"why": WHY, "profiles": {s.profile.name(): {"times": times, "measured": knobs.chain(classes).collect::<Vec<_>>()}}})
 }
 
 /// The file to keep after a calibration that gave up: `old`, the valid one there was, with what `new` measured in it. It stays a file of
@@ -146,16 +156,52 @@ pub(super) fn over(old: &Value, new: Value) -> Value {
     if new["confidence"] == "low" {
         out["confidence"] = json!("low");
     }
-    for k in ["tuned_at", "interrupted"] {
-        out[k] = new[k].clone();
-    }
-    // Measured before and not reached this time: still measured.
-    if let (Some(before), Some(now)) = (old["interrupted"]["measured"].as_array(), out["interrupted"]["measured"].as_array_mut()) {
-        if old["interrupted"]["profile"] == new["interrupted"]["profile"] {
-            let more: Vec<Value> = before.iter().filter(|b| !now.contains(b)).cloned().collect();
+    out["tuned_at"] = new["tuned_at"].clone();
+    // Measured before and not reached this time: still measured. Another profile's part stays as it is.
+    let mut profiles = map(&old["interrupted"]["profiles"]);
+    for (name, mut part) in map(&new["interrupted"]["profiles"]) {
+        let before = profiles.get(&name).and_then(|p| p["measured"].as_array()).cloned().unwrap_or_default();
+        if let Some(now) = part["measured"].as_array_mut() {
+            let more: Vec<Value> = before.into_iter().filter(|b| !now.contains(b)).collect();
             now.extend(more);
         }
+        profiles.insert(name, part);
     }
+    out["interrupted"] = json!({"why": WHY, "profiles": profiles});
+    out
+}
+
+/// The file to keep after any calibration: `new`, beside what the valid file `old` has that `new` cannot stand for. After one that gave up
+/// that is [`over`]; after a whole one, what a longer profile had measured when it gave up.
+pub(super) fn joined(old: Option<&Value>, new: Value) -> Value {
+    let Some(old) = old else { return new };
+    if !new["interrupted"].is_null() {
+        return over(old, new);
+    }
+    let rank = |name: &str| Level::parse(name).map_or(0, |l| 1 + l as usize);
+    let mine = rank(new["profile"].as_str().unwrap_or(""));
+    let map = |v: &Value| v.as_object().cloned().unwrap_or_default();
+    let longer: Map<String, Value> = map(&old["interrupted"]["profiles"]).into_iter().filter(|(p, _)| rank(p) > mine).collect();
+    if longer.is_empty() {
+        return new;
+    }
+    let mut out = new;
+    for name in longer.values().filter_map(|p| p["measured"].as_array()).flatten().filter_map(Value::as_str) {
+        if old["knobs"].get(name).is_some() {
+            out["knobs"][name] = old["knobs"][name].clone();
+            continue;
+        }
+        for part in ["value", "costs", "classes"] {
+            let v = &old["knobs"]["device"][part][name];
+            if !v.is_null() {
+                out["knobs"]["device"][part][name] = v.clone();
+            }
+        }
+    }
+    if old["confidence"] == "low" {
+        out["confidence"] = json!("low");
+    }
+    out["interrupted"] = json!({"why": WHY, "profiles": longer});
     out
 }
 
@@ -180,7 +226,7 @@ pub(super) fn watched<R>(stop: &AtomicBool, busy: impl Fn() -> bool + Sync, work
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Machine, Profile};
+    use super::super::Machine;
     use super::*;
 
     fn session(most_pauses: u32, most_wait: Duration, busy: fn() -> bool) -> Session<'static> {
@@ -225,7 +271,7 @@ mod tests {
         assert_eq!((&first["profile"], &first["device_plan"], &first["tuned_at"], &first["speeds"]["mc"]), (&json!("quick"), &json!(3), &json!(2), &json!(1.0)));
         assert_eq!((&first["knobs"]["threads.fgs"]["value"], &first["knobs"]["threads.nash"]["value"]), (&json!(4), &json!(6)));
         assert_eq!(first["knobs"]["device"]["value"], json!({"a": "gpu", "b": "cpu", "x/*": "cpu"}));
-        assert_eq!((&first["interrupted"]["times"], &first["interrupted"]["measured"]), (&json!(1), &json!(["threads.nash", "a"])));
+        assert_eq!(first["interrupted"]["profiles"], json!({"default": {"times": 1, "measured": ["threads.nash", "a"]}}));
         // The next one: `a` and the knob are there, `b` (another profile's race) and what was not reached are not.
         let mut s = session(30, Duration::from_secs(60), || false);
         s.kept = Some(first.clone());
@@ -236,7 +282,39 @@ mod tests {
         assert_eq!((s.chosen.len(), s.measured), (1, 1));
         // Interrupted again before it came to `a`: `a` is still measured.
         let second = over(&first, new(&s));
-        assert_eq!((&second["interrupted"]["times"], &second["interrupted"]["measured"]), (&json!(2), &json!(["threads.nash", "a"])));
+        assert_eq!(second["interrupted"]["profiles"], json!({"default": {"times": 2, "measured": ["threads.nash", "a"]}}));
+    }
+
+    /// The quick profile gave up, then the default one over its file, then the quick one is whole: what the default one measured is still
+    /// there, with its count of tries, and it goes on from there. A whole default one leaves nothing of either.
+    #[test]
+    fn a_whole_run_keeps_what_a_longer_one_measured() {
+        let doc = |profile: &str, whole: bool, times: u64, table: Value| {
+            let keys: Vec<String> = table.as_object().unwrap().keys().cloned().collect();
+            let costs: Map<String, Value> = keys.iter().map(|k| (k.clone(), json!({"cpu": 1.0}))).collect();
+            json!({"profile": profile, "device_plan": if whole { 3 } else { 1 }, "tuned_at": 1, "confidence": "normal", "speeds": {}, "knobs": {"device": {"value": table, "costs": costs, "classes": {}}, "threads.nash": {"value": 4}},
+                "interrupted": (!whole).then(|| json!({"why": WHY, "profiles": {profile: {"times": times, "measured": keys}}}))})
+        };
+        let quick = joined(None, doc("quick", false, 1, json!({"q1": "cpu"})));
+        let both = joined(Some(&quick), doc("default", false, 2, json!({"d1": "gpu", "d2": "cpu"})));
+        assert_eq!((times(&both, Profile::Quick), times(&both, Profile::Default)), (1, 2));
+        let whole = joined(Some(&both), doc("quick", true, 0, json!({"q1": "gpu", "q2": "gpu", "d2": "gpu"})));
+        assert_eq!(whole["knobs"]["device"]["value"], json!({"q1": "gpu", "q2": "gpu", "d1": "gpu", "d2": "cpu"}));
+        assert_eq!((&whole["profile"], &whole["device_plan"], times(&whole, Profile::Quick), times(&whole, Profile::Default)), (&json!("quick"), &json!(3), 0, 2));
+        let mut s = session(30, Duration::from_secs(60), || false);
+        s.kept = Some(whole.clone());
+        let [mut a, mut b, mut c] = [Map::new(), Map::new(), Map::new()];
+        assert!(s.take_class("d1", &mut a, &mut b, &mut c) && !s.take_class("q2", &mut a, &mut b, &mut c));
+        assert_eq!(joined(Some(&whole), doc("default", true, 0, json!({"q1": "cpu"})))["knobs"]["device"]["value"], json!({"q1": "cpu"}));
+    }
+
+    /// `theta tune` by hand: the one in the background ends at once, also while it stands still for a solve.
+    #[test]
+    fn it_ends_when_asked() {
+        let mut s = session(30, Duration::from_secs(3600), || true);
+        s.pause.as_mut().unwrap().end = || true;
+        s.pause.as_ref().unwrap().stop.store(true, Ordering::Relaxed);
+        assert_eq!(s.clean(|| Ok(())), Err(GAVE_UP.to_string()));
     }
 
     /// Somebody who never stops solving: given up after the time, and after the number of pauses, with an error that ends the calibration.

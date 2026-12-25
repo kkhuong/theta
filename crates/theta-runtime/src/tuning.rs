@@ -1044,6 +1044,36 @@ fn lock_at(lp: &std::path::Path, heartbeat: std::time::Duration) -> Option<Lock>
     None
 }
 
+/// Beside the lock while a calibration nobody asked for holds it: `tuning.json.background`. Who takes the file away asks it to end.
+pub struct Background(PathBuf);
+
+impl Drop for Background {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn background_path() -> Option<PathBuf> {
+    path().map(|p| p.with_extension("json.background"))
+}
+
+/// Marks this process's calibration as one nobody asked for (under the lock).
+pub fn in_background() -> Option<Background> {
+    let p = background_path()?;
+    std::fs::write(&p, format!("{}\n", std::process::id())).ok()?;
+    Some(Background(p))
+}
+
+/// Asks the calibration in the background, of any program, to end; false where there is none.
+pub fn end_background() -> bool {
+    background_path().is_some_and(|p| std::fs::remove_file(p).is_ok())
+}
+
+/// Whether the calibration that made the mark is asked to end.
+pub fn asked_to_end() -> bool {
+    background_path().is_some_and(|p| !p.exists())
+}
+
 /// Removes a stale lock file, and only a stale one. The file is first renamed to a name of our own (atomic) and its
 /// age read there: two processes that both saw the old lock stale used to both remove `lp`, the second removing the
 /// fresh lock the first had just made, and both then calibrated. A fresh lock taken by mistake is put back (a hard

@@ -190,14 +190,14 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
                 }
             };
         }
-        if s.device_time_up() {
-            note(s, "flop classes: not all measured, the calibration's time was used up");
-            break;
-        }
         let (b, r) = (bets(), ranges());
         let class = theta_postflop::flop_device::class(spot.path, FLOPS[0], POT, EFF, &b, [&r[0], &r[1]], spot.icm.is_some(), ROUNDS.pct)?.key();
         if s.take_class(&class, &mut table, &mut costs, &mut detail) {
             continue;
+        }
+        if s.device_time_up() {
+            note(s, "flop classes: not all measured, the calibration's time was used up");
+            break;
         }
         // The GPU alone is not raced: both users of these classes run a GPU choice as a GPU worker beside the CPU ones
         // (the rounds' worker queue; leafnet_data's process worker 0), so `workers` is what a GPU choice would run

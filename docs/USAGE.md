@@ -1589,7 +1589,7 @@ and are never left on the CPU silently when a GPU is there):
   start. `gpu_only` gives the error.
 - **`"device": "gpu_only"`** (or `THETA_DEVICE=gpu_only`): the GPU or an error (`device refused: ...`), never a CPU
   solve; for benchmarks and scripts, so a missing driver fails fast. `"gpu"` keeps solving on the CPU with the warning.
-- **auto says why**: "CPU: measured 1.8x faster than the gpu for turn/small/chipev on this machine (theta tune)";
+- **auto says why**: "CPU: measured 1.8x faster than the gpu on this machine (theta tune; solve/2/turn/small/chipev/none/f32)";
   "CPU while the GPU is being measured" (first run, a stale tuning file, or a class the file lacks: the measurement
   starts in the background, below).
 - **No waiting**: the first solve on a machine (or after the hardware, driver, build or theta version changed) starts
@@ -1601,7 +1601,8 @@ and are never left on the CPU silently when a GPU is there):
   A solve that starts meanwhile, in any Theta program, has the machine at once: the calibration stops at its next iteration (it watches
   `tuning.json.solving`, a lock beside the file that every solve holds), waits for a quiet machine and goes on where it was; only the run that was
   cut short is made again. After 30 such pauses, or an hour of waiting in all, it saves what it has beside what the file had (`interrupted` in the file
-  names it); the next one goes on from there. After three such files Theta leaves it: `theta tune` measures the rest. A running website takes
+  names it); the next one goes on from there. After three such files Theta leaves it: `theta tune` measures the rest. (`theta tune` by hand never waits for a calibration in the background: that
+  one ends, with what it has saved.) A running website takes
   the new file up by itself.
 - **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or
   more) and alone in its process records its cost (seconds per iteration per GB of the full tree) under its class and

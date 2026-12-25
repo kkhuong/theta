@@ -81,17 +81,17 @@ pub(super) fn mc_classes(
         0,
     );
     for spot in spots(s.profile) {
+        let mut base = spot.solver(1, 8);
+        let class = base.gpu_class().key();
+        if s.take_class(&class, table, costs, detail) {
+            continue;
+        }
         if s.device_time_up() {
             note(
                 s,
                 "preflop.mc classes: not all measured, the calibration's time was used up",
             );
             break;
-        }
-        let mut base = spot.solver(1, 8);
-        let class = base.gpu_class().key();
-        if s.take_class(&class, table, costs, detail) {
-            continue;
         }
         let run = |gpu: bool, seed: u64| -> Result<(f64, theta_preflop::mc::McSolver), String> {
             let mut m = spot.solver(seed, 8);

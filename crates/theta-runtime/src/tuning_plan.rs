@@ -56,7 +56,8 @@ pub struct Axes {
 
 const STREETS: &[&str] = &["flop", "turn", "river"];
 const PAYOFFS: &[&str] = &["chipev", "icm"];
-const TABLES: &[u8] = &[2, 3, 4, 5, 6, 7, 8, 9];
+/// The table sizes the preflop engines take.
+const TABLES: &[u8] = &[2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /// Every class `auto` can meet.
 pub const AXES: &[Axes] = &[
@@ -244,7 +245,7 @@ pub const UNTIMED: &[(&str, &str)] = &[
     ("solve/2/river|turn/*/*/none/compact+locked", "compact storage takes nodelocks before the river only"),
     ("solve/2/river|turn/*/*/exact/lowmem|compact+locked", "nodelocks with exact bunching are timed in f32 storage"),
     ("realize|label/2/flop/small/*/none/f32+target=2", "the timed flops are trees of 64 MB and more"),
-    ("realize|label/2/flop/*/*/none/f32+target=0.05", "flops solved this far take minutes each: the rounds' 2 % is timed"),
+    ("realize|label/2/flop/*/*/none/f32+target=*", "timed at the rounds' 2 % of the pot only: flops solved further take minutes each"),
     ("preflop.mc/*/*/*/*/none/f32+tree=*", "Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM"),
     ("preflop.nash/*/*/*/*/none|folded/f32+alg=cfrplus+tree=*", "the enumerated engine is timed for 3, 6 and 9 players with the default bunching"),
     ("preflop.nash/*/*/*/*/none|folded/f32+alg=fp+tree=pushfold", "the enumerated engine is timed for 3, 6 and 9 players with the default bunching"),
@@ -301,6 +302,8 @@ pub fn not_tuned(c: &Class) -> Option<&'static str> {
 pub fn how(c: &Class) -> String {
     match measured_at(c).or_else(|| measured_by(c).filter(|_| MEASURED.iter().any(|(_, k)| k.contains(&c.wildcard().as_str())))) {
         Some(l) => format!("`{}` measures it", l.command()),
+        // (A debug build stops there: [`crate::device::decide`].)
+        None if !known(c) => "`theta tune` does not know this kind of solve, a fault of Theta".into(),
         None if measured_by(c).is_some() => "`theta tune` measures smaller trees only".into(),
         None => "`theta tune` does not measure it".into(),
     }

@@ -429,10 +429,6 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
     let mut low = false;
     let mut ended = Ok(());
     for spot in class_spots(s.profile).into_iter().filter(|c| dear(c) == dear_ones) {
-        if s.device_time_up() {
-            detail.insert(s.with_chosen(|| sized(&spot)).map_or_else(|_| spot.feature.clone(), |x| x.class.key()), json!({"note": "not measured: the calibration's time was used up"}));
-            continue;
-        }
         let key = match s.with_chosen(|| sized(&spot)) {
             Ok(x) => x.class.key(),
             Err(e) => {
@@ -444,6 +440,10 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
             for c in written_under(&key).into_iter().skip(1) {
                 s.take_class(&c, &mut table, &mut costs, &mut Map::new());
             }
+            continue;
+        }
+        if s.device_time_up() {
+            detail.insert(key, json!({"note": "not measured: the calibration's time was used up"}));
             continue;
         }
         let d = match decide(s, &spot, software) {

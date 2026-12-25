@@ -776,7 +776,7 @@
    "cost": "not measured",
    "changes": "not measured",
    "sources": [],
-   "note": "Monte Carlo and the enumerated engine, one decision or many; not after the flop.",
+   "note": "Monte Carlo and the enumerated engine, one decision or many; not after the flop. The enumerated engine's have no class of their own: a lock changes strategies, which stay on the CPU, so the measurement without it holds.",
    "fields": [
     "extra=locked"
    ]

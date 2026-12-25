@@ -16,9 +16,14 @@ use theta_runtime::device::{decide, Choice, Class, Context, Decision, Refusals, 
 pub fn class(game: &Game) -> Class {
     let payoff = if crate::gpu_multiway_plan::any_pairs(game) { "icm" } else { "chipev" };
     let storage = if game.last_iterate { "lowmem" } else if game.packed { "16bit" } else { "f32" };
-    let class = Class::multiway(game.ctx.n, game.ctx.cfg.board.len(), game.action_nodes, payoff, storage);
-    let class = if game.ctx.bunching.is_some() { class.with_bunching("marginal") } else { class };
-    if locked(&game.root) { class.with_extra("locked") } else { class }
+    class_of(game.ctx.n, game.ctx.cfg.board.len(), game.action_nodes, payoff, storage, game.ctx.bunching.is_some(), locked(&game.root))
+}
+
+/// [`class`] by its parts.
+pub fn class_of(players: usize, board_cards: usize, decisions: usize, payoff: &str, storage: &str, bunched: bool, locked: bool) -> Class {
+    let class = Class::multiway(players, board_cards, decisions, payoff, storage);
+    let class = if bunched { class.with_bunching("marginal") } else { class };
+    if locked { class.with_extra("locked") } else { class }
 }
 
 /// Whether some decision is nodelocked: stops at the first.

@@ -219,9 +219,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
         args.get("profile").and_then(Value::as_str).ok_or("missing field `profile` (quick, default or thorough), or `show` / `reset`")?,
     )?;
     let save = args.get("save").and_then(Value::as_bool).unwrap_or(true);
-    let _lock = if save { Some(tuning::lock().ok_or("another theta is measuring the speed settings now; try again when it is done")?) } else { None };
+    let _lock = if save { Some(by_hand().ok_or("another theta is measuring the speed settings now; try again when it is done")?) } else { None };
     let cancel = control::current().map(|c| c.cancel);
+    let old = match tuning::state() {
+        tuning::State::Valid(doc) => Some(doc),
+        _ => None,
+    };
     let doc = calibrate(profile, cancel)?;
+    let doc = if save { pause::joined(old.as_ref(), doc) } else { doc };
     let mut text = table_text(&doc);
     let mut out = doc.clone();
     if save {
@@ -230,6 +235,25 @@ pub fn run(args: &Value) -> Result<Output, String> {
         text.push_str(&format!("\nsaved to {}", p.display()));
     }
     Ok(Output { json: out, text })
+}
+
+/// The calibration lock for a run somebody asked for: one in the background ends for it, with what it measured saved. None: another run
+/// somebody asked for has it.
+fn by_hand() -> Option<tuning::Lock> {
+    let first = tuning::lock();
+    if first.is_some() || !tuning::end_background() {
+        return first;
+    }
+    eprintln!("theta: ending the measurement in the background");
+    // It stops at its next iteration; a solve that cannot stop takes seconds.
+    let asked = Instant::now();
+    while asked.elapsed() < Duration::from_secs(120) {
+        if let Some(lock) = tuning::lock() {
+            return Some(lock);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    None
 }
 
 // ------------------------------------------------------------------ measuring

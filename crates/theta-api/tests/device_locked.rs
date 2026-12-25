@@ -88,7 +88,7 @@ fn an_unmeasured_locked_solve_says_so() {
         (json!({OPEN: "gpu"}), "gpu", "it was faster on the same tree without nodelocks"),
         (json!({OPEN: "cpu"}), "cpu", "it was faster on the same tree without nodelocks"),
         (json!({OPEN: {"both": 0.4}}), "cpu", "but that takes no nodelocks"),
-        (json!({"solve/2/turn/small/chipev/none/f32": "gpu"}), "cpu", "never timed on this kind of solve"),
+        (json!({"solve/2/turn/small/chipev/none/f32": "gpu"}), "cpu", "no measurement of the GPU for this kind of solve"),
     ] {
         with_override("device", table, || {
             let solved = call("postflop_solve", river("auto"));

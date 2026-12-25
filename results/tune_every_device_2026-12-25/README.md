@@ -127,4 +127,12 @@ gain apart by 0.000006 and 0.00002 % of the pot on a river, 0.009 and 0.041 % on
 | with `THETA_TUNE=off` a GPU's work went to the CPU without a word (exact bunching with a nodelock) | the note says it was never timed, and what times it |
 | notes of three lines | a sentence, what times it, and the class in brackets |
 
+**After the third reading, and the public CI on 9447681a5:**
+
+| fault | now |
+|---|---|
+| a table of 10 players, which every preflop engine takes, was on none of the lists: a debug build stopped, a release build gave the CPU without a usable reason; so did a test of the flop solves with a class the program never builds | 10 players are on the lists, the test asks with the real class; `theta-api/tests/device_classes.rs` goes through every builder of a class, and fails when a class is built anywhere else |
+| a whole quick calibration took away what an interrupted default one had measured, and its count of tries | kept, by profile (`pause::joined`) |
+| `theta tune` by hand was sent away while one in the background stood still | the one in the background ends and saves what it has; the one by hand goes on at once |
+
 **Nodelocks everywhere, one rule** (with theta-nodelock-gpu): a class of its own; not timed, the same solve without them stands in, 2-way, 3-way and preflop.

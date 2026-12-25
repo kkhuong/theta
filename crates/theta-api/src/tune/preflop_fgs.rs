@@ -149,16 +149,16 @@ pub(super) fn fgs_classes(
         json!({"choice": "cpu", "note": "classes not measured: the CPU"}),
     );
     for &(players, depth) in spots(s.profile, dear) {
+        let class = gpu::class(players, depth).key();
+        if s.take_class(&class, table, costs, detail) {
+            continue;
+        }
         if s.device_time_up() {
             note(
                 s,
                 "preflop.fgs classes: not all measured, the calibration's time was used up",
             );
             break;
-        }
-        let class = gpu::class(players, depth).key();
-        if s.take_class(&class, table, costs, detail) {
-            continue;
         }
         let mut cpu_only = |why: String| {
             detail.insert(class.clone(), json!({"choice": "cpu", "note": why}));

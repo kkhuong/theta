@@ -172,15 +172,8 @@ pub(super) fn choose_device(
     // The class (theta_runtime::device::Class): heads-up postflop_solve, the tree's street and size, chip EV or a
     // tournament payoff, the bunching (marginal weights are one multiplication per hand and terminal, but not the same one on
     // either device: 1.6x an iteration on an M3 Pro's CPU, 1.15x on its GPU, results/device_choice_2026-12-25), the storage.
-    let class = theta_runtime::device::Class::postflop(
-        "solve",
-        2,
-        board_cards,
-        full_tree_bytes,
-        if payoffs { "icm" } else { "chipev" },
-        [(BunchingMethod::Marginal, "marginal"), (BunchingMethod::Exact, "exact"), (BunchingMethod::Separable, "separable")].into_iter().find(|(m, _)| bunching::is(bunching, *m)).map_or("none", |x| x.1),
-        last_iterate.map_or("f32", |(storage, _)| storage),
-    );
+    let method = [BunchingMethod::Marginal, BunchingMethod::Exact, BunchingMethod::Separable].into_iter().find(|m| bunching::is(bunching, *m));
+    let class = solve_class(board_cards, full_tree_bytes, payoffs, method, last_iterate.map_or("f32", |(storage, _)| storage), false);
     // Explicit CPU solves need no GPU probe (recorded under their class too: real data for auto).
     let why_not = if requested == "cpu" { None } else { gpu_why_not(fast, bunching, full_tree_bytes, limit_mb, last_iterate) };
     // Both: the GPU's reasons first, then the split engine's own (the 16-bit storage's here too: auto may pick both from
@@ -213,6 +206,18 @@ pub(super) fn choose_device(
         again: Again { gpu_why, full_bytes: full_tree_bytes, run_bytes: [run_bytes(full_tree_bytes, last_iterate); 2], limit_mb },
         now: None,
     })
+}
+
+/// The device class of a 2-way solve: `payoffs` a tournament's; `storage` f32, 16bit, lowmem or compact; `locked` with nodelocks on it.
+pub fn solve_class(board_cards: usize, tree_bytes: u64, payoffs: bool, bunching: Option<BunchingMethod>, storage: &str, locked: bool) -> theta_runtime::device::Class {
+    let bunching = match bunching {
+        None => "none",
+        Some(BunchingMethod::Marginal) => "marginal",
+        Some(BunchingMethod::Exact) => "exact",
+        Some(BunchingMethod::Separable) => "separable",
+    };
+    let class = theta_runtime::device::Class::postflop("solve", 2, board_cards, tree_bytes, if payoffs { "icm" } else { "chipev" }, bunching, storage);
+    if locked { class.with_extra("locked") } else { class }
 }
 
 /// What a GPU run of a tree of `bytes` takes in all: the last-iterate and 16-bit storages count it themselves.

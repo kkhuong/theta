@@ -2,7 +2,7 @@
 //! solve on a machine, after its fingerprint changed, or for a class the tuning file lacks starts it; it waits for a
 //! quiet machine. (Moved out of tune.rs.)
 
-use super::pause::{over, watched, MOST_TRIES};
+use super::pause::{joined, times, watched, MOST_TRIES};
 use super::{calibrate_with, Pause, Profile, AUTO};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,11 +23,11 @@ pub fn start_background_fill(class: &str) -> bool {
         return false;
     }
     let Some((profile, plan)) = tuning::file_profile() else { return false };
+    let Some(next) = Class::parse(class).and_then(|c| fill_with(&profile, plan, &c)) else { return false };
     // Given up often enough on this machine.
-    if matches!(tuning::state(), tuning::State::Valid(doc) if doc["interrupted"]["times"].as_u64() >= Some(MOST_TRIES)) {
+    if matches!(tuning::state(), tuning::State::Valid(doc) if times(&doc, next) >= MOST_TRIES) {
         return background_runs();
     }
-    let Some(next) = Class::parse(class).and_then(|c| fill_with(&profile, plan, &c)) else { return false };
     if !FILLED.swap(true, Ordering::Relaxed) {
         start_background(&format!("{class} not measured"), next);
     }
@@ -162,13 +162,12 @@ pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
         tuning::State::Valid(doc) => Some(doc),
         _ => None,
     };
-    let kept = old.clone().filter(|d| d["interrupted"]["profile"] == profile.name());
+    // `theta tune` by hand ends this one (`tune::run`); what it measured is saved first.
+    let _mark = tuning::in_background();
     let stop = std::sync::Arc::new(AtomicBool::new(false));
-    let doc = watched(&stop, tuning::anyone_solving, || calibrate_with(profile, None, Some(Pause::new(stop.clone(), tuning::anyone_solving)), kept))?;
-    let doc = match &old {
-        Some(old) if !doc["interrupted"].is_null() => over(old, doc),
-        _ => doc,
-    };
+    let pause = Pause { end: tuning::asked_to_end, ..Pause::new(stop.clone(), tuning::anyone_solving) };
+    let doc = watched(&stop, || tuning::anyone_solving() || tuning::asked_to_end(), || calibrate_with(profile, None, Some(pause), old.clone()))?;
+    let doc = joined(old.as_ref(), doc);
     tuning::store(&doc)?;
     Ok(doc)
 }
