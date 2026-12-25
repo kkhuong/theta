@@ -36,5 +36,8 @@
     "max_iterations": 400,
     "time_limit_s": null
   },
+  "held": [],
+  "stale": false,
+  "ladders": [],
   "averaging": 2
 }
