@@ -97,6 +97,31 @@ the 11 tests written by then fail (`raw/old_read_vs_true.tsv` has every spot's t
 Also: a file whose twins differ opens with its true number in every storage; 1, 3 and 4 threads give the same bits; eight wrong tables, a dead card
 somebody holds, and one flipped bit in the bunching weights of a twin board (each method) are refused.
 
+**Twins equal: the same bits.** `examples/twins_check.rs bits` solves 200 spots (8 boards, 5 storages, the payouts and bunching methods above) and
+hashes every measured number: identical before and after, in the release build and in the test build (`raw/bits_same_before_and_after.tsv`).
+
+## What it costs
+
+Release builds, one thread, processor time (not the clock), 6 interleaved rounds of 3; medians in ms (`raw/timing.tsv`). The machine was busy with
+other work, so differences of about 1 % mean nothing; a rerun on a quiet machine is owed. Wide ranges, pot 1000, 2500 behind; a solve is 100
+iterations (turns), 20 (separable) or 10 (flops) with a check every 10.
+
+| Spot | Check before | after | Solve before | after |
+|---|---|---|---|---|
+| Ks7s2c4c f32 chips | 4.85 | 4.82 | 585.60 | 591.50 |
+| 8s6s5s2s f32 chips | 3.22 | 3.23 | 376.40 | 378.05 |
+| 8s6s5s2s 16bit icm | 7.53 | 7.51 | 852.60 | 851.85 |
+| Ks7s2c4c compact chips | 4.96 | 4.97 | 796.20 | 801.25 |
+| Ks7s2c4c f32 separable | 107.96 | 108.58 | 941.00 | 938.80 |
+| Ks7s2s 16bit chips | 228.60 | 228.91 | 5009.00 | 4981.45 |
+| Ts9s4d f32 chips | 499.05 | 500.40 | 6168.65 | 6157.65 |
+
+A check changes by -0.6 to +0.6 %, a solve by -0.6 to +1.0 %, both ways and inside the noise: under the 2 % limit, so no cheaper form was tried. A
+check with parted twins costs up to a full-tree check (not timed).
+
+`verify_twins` (test build, medians of 9): 0.001 ms on a turn and 0.02 ms on a monotone flop (0.2 % of the build). With bunching: 0.03 ms (marginal,
+turn), 0.2 ms (separable, turn), 14 ms of 307 ms (separable, monotone flop: the largest share, 4.6 %), 2.3 ms of 3.6 s (exact, monotone flop).
+
 ## What the multiway step needs
 
 `twins.rs` takes lists: the reach of every opponent, a swap table per opponent and suit pair, the left-out cards. The twin stands only while

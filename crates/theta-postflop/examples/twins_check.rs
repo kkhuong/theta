@@ -143,10 +143,12 @@ fn time(reps: usize) {
                 }
             }
             s.push(cpu_ms() - t);
-            for _ in 0..5 {
+            // Many short checks at a time: the kernel's clock of a running thread moves in steps.
+            let k = if g.cfg.board.len() == 3 { 1 } else { 40 };
+            for _ in 0..3 {
                 let t = cpu_ms();
-                std::hint::black_box(g.exploitability_fast());
-                c.push(cpu_ms() - t);
+                (0..k).for_each(|_| _ = std::hint::black_box(g.exploitability_fast()));
+                c.push((cpu_ms() - t) / k as f64);
             }
         }
         println!("{board}\t{storage}\t{extra}\t{:.2}\t{:.3}\t{:.1}", median(b), median(c), median(s));
