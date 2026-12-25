@@ -26,7 +26,7 @@ Done, with tests: `contents`, `solved_with`, `changes`, `tournament`, the named 
 Run on `b2c43d956`: theta-study 144 passed; theta-api `saved_files`, `files_from_strangers`; theta-runtime, theta-save, theta-hrc 111 passed and 1 failed (a report cut off by a few bytes was read, as only its summary was
 short). That is corrected in the commit after it, not built.
 
-Not run since the merges of today: theta-postflop, theta-preflop, the goldens (to be recorded again: `postflop_solve`'s and the preflop answers' shapes did not change, file sizes are masked), the other programs of theta-api, clippy,
+Not run since the merges of today: theta-postflop, theta-preflop, the goldens (to be recorded again; what changes in them is not known yet), the other programs of theta-api, clippy,
 `check-arch.sh`, every GPU build. `docs/operations.md` is not generated again.
 
 Open: the summary timed on a big file against reading the whole; which of its fields stay null, in `docs/reference/saves.md`; free text and imported hands (part 3); a tree larger than the reader's memory (part 5);
