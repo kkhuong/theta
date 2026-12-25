@@ -1504,7 +1504,7 @@ fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, 
     spot.iterations = 0;
     spot.results = spot_results(spot)?;
     if spot.device.strict || device::REQUIRED.with(|r| r.get()) {
-        return Err(format!("{}{device}: the GPU failed during the solve: {why}", device::DEVICE_REFUSED));
+        return Err(said::gpu().text(format!("{}{device}: the GPU failed during the solve: {why}", device::DEVICE_REFUSED)));
     }
     let lost = started.elapsed();
     let again = RunLimits { start_at: 0, time_limit: limits.time_limit.map(|t| (t - lost.as_secs_f64()).max(0.0)), settle: limits.settle.clone(), check_timing: limits.check_timing.clone(), ..*limits };

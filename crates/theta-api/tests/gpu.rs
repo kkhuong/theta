@@ -363,6 +363,7 @@ fn multiway_gpu_failure_is_solved_again_on_the_cpu() {
     let e = theta_api::call("postflop_solve_multiway", &spot("gpu_only")).unwrap_err().to_string();
     inject(None);
     assert!(e.contains("gpu_only refused: the GPU failed during the solve") && e.contains("never written"), "{e}");
+    assert_eq!(theta_runtime::fault::of(&e).map(|f| f.code), Some(theta_runtime::fault::Code::Gpu), "the app has a sentence for it");
 }
 
 /// The device's note and the spike guard's warning are separate fields: a 3-way solve the GPU refuses that also stops
@@ -436,6 +437,7 @@ fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
     }
     let e = failing(1, Silent, &args("Ks 7d 2c 5h 9s", "f32", "gpu_only")).unwrap_err();
     assert!(e.contains("device refused: gpu_only: the GPU failed during the solve"), "{e}");
+    assert_eq!(theta_runtime::fault::of(&e).map(|f| f.code), Some(theta_runtime::fault::Code::Gpu), "the app has a sentence for it");
     let e = theta_study::spots::with_required_device(|| failing(1, Error, &args("Ks 7d 2c 5h", "f32", "both"))).unwrap_err();
     assert!(e.contains("device refused: both: the GPU failed during the solve"), "{e}");
 }

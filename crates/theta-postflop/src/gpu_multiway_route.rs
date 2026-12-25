@@ -199,7 +199,7 @@ pub fn solve(
             };
             drop(s);
             if device == Device::GpuOnly {
-                return Err(format!("device gpu_only refused: the GPU failed during the solve: {failed}"));
+                return Err(theta_runtime::fault::said::gpu().text(format!("device gpu_only refused: the GPU failed during the solve: {failed}")));
             }
             *game = restart().map_err(|e| format!("the GPU failed during the solve ({failed}); {e}"))?;
             let note = format!("the GPU failed during the solve ({failed}); solved again from the start on the CPU");
