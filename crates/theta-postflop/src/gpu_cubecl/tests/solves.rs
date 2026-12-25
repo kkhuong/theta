@@ -1031,7 +1031,7 @@ fn gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught() {
             Ok(())
         })
     }));
-    assert!(said.unwrap_err().downcast::<String>().unwrap().contains("% against"));
+    assert!(said.unwrap_err().downcast::<String>().unwrap().contains("however the sum is added up"));
 }
 
 /// A device that treats suit twins each on its own (every hand its own first twin) is an error when the rows come back, not an answer.

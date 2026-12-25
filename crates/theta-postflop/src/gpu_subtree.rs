@@ -67,6 +67,8 @@ use crate::Game;
 /// as Rust's saturating cast. Contraction off in these helpers only (`x * f + d` must round the product first, as the
 /// CPU does); the kernels around them compile as before. Twin: `gpu_cubecl.rs::code16`; a change here is made there too. Needs `rotl64` (`crate::gpu::FP8_METAL`) before it.
 pub(crate) const FP16_METAL: &str = r#"
+// The bits of the row's largest, first and last value: where one of the three moves by a unit in the last place (a sum added up with a fused
+// product, `visit`), the whole row is rounded again.
 inline ulong seed16(float scale, float first, float last) {
     ulong z = (ulong(as_type<uint>(scale)) << 32) ^ ulong(as_type<uint>(first)) ^ rotl64(ulong(as_type<uint>(last)), 17)
             ^ 0x9E3779B97F4A7C15ul;
@@ -733,6 +735,9 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
 #elif R16ROWS
                 // A 16-bit row: the new regret in place of the child's value, the new sum beside it (encoded below).
                 float y = x[k] * (x[k] > 0.0f ? c.p->pos : c.p->neg) + (buf[k][q] - vv);
+                // Metal fuses the decay into the addition; the CPU rounds the product first. Both are right, a unit in the last place apart, but the row's rounding is
+                // seeded by its sums (`seed16`), so the codes part from the CPU's (up to a quarter of a row's, by one). As CubeCL's `flat::close`, whose compiler
+                // decides. Change it in both or not at all: `bunching_spots::Sum` holds the codes to one of the three ways.
                 sb[k][q] = float(c.s16[vn.roff + e]) * kk.sd * c.p->gamma + s[k] * rt.x[q];
                 buf[k][q] = y;
 #else
@@ -2447,7 +2452,7 @@ mod tests {
                 Ok(())
             })
         });
-        assert!(said.unwrap_err().downcast::<String>().unwrap().contains("% against"));
+        assert!(said.unwrap_err().downcast::<String>().unwrap().contains("however the sum is added up"));
     }
 
     /// A device that treats suit twins each on its own (every hand its own first twin) is an error when the rows come back.
