@@ -637,6 +637,17 @@ impl Engine {
         })?
     }
 
+    /// Pio's own lock at `path` where it is on part of the range (`combo_lock_node`): its hands, 1326 order. None: a whole decision (`lock_node`), or no lock.
+    pub fn pio_lock_at(&self, path: &str) -> Result<Option<Vec<usize>>, String> {
+        self.game_at(path, |g| {
+            let tp::tree::Node::Action(a) = g.walk_path(path)?.node else {
+                return Err(format!("{path} is not a decision"));
+            };
+            let hands = &g.t.hands[a.player];
+            Ok(a.frozen().filter(|_| !a.locked).map(|f| f.iter().zip(hands).filter(|x| *x.0).map(|(_, &(c, d))| tp::cards::combo_index(c, d)).collect()))
+        })?
+    }
+
     /// The hands (1326 order) of `player`'s range that the cards on the way to `path` leave.
     pub fn dealt_hands(&self, path: &str, player: usize) -> Result<Vec<usize>, String> {
         self.game_at(path, |g| {
