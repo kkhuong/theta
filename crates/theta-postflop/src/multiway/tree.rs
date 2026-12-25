@@ -390,6 +390,11 @@ impl ActionNode {
         }
     }
 
+    /// Whether hand `h` of the acting player is nodelocked here.
+    pub fn locked(&self, h: usize) -> bool {
+        self.lock.as_ref().is_some_and(|l| l.mask[h])
+    }
+
     fn apply_lock(&self, out: &mut [f32]) {
         if let Some(l) = &self.lock {
             let nh = l.mask.len();

@@ -618,7 +618,10 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             log.borrow_mut().clear();
             make().map(|(g, _, _)| g)
         };
-        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
+        // `auto` was measured without nodelocks: a locked game stays on the CPU, with that reason where a GPU could take it.
+        let locked = (device == route::Device::Auto).then(|| theta_postflop::gpu_multiway_plan::auto_declines_locks(&g)).flatten().filter(|_| route::gpu_refusal(&g).is_none());
+        let on = if locked.is_some() { route::Device::Cpu } else { device };
+        let mut routed = route::solve(&mut g, &plan, on, &mut restart, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
@@ -626,6 +629,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
             log.borrow_mut().push(entry);
         })?;
+        routed.note = routed.note.or(locked);
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
         let mut save_error = None;
         let saved = match args.get("save").and_then(Value::as_str) {
@@ -977,7 +981,7 @@ pub fn schema() -> Value {
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching; node locks, mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for chip-EV tree sizes it measured faster on (tournament payoffs stay on the CPU). The answer's run.device says where it ran"},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for chip-EV tree sizes it measured faster on (tournament payoffs and nodelocked games stay on the CPU). The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},
             "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},

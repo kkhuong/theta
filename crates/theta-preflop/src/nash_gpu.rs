@@ -473,6 +473,10 @@ pub fn refusal(compat: theta_runtime::compat::Compat) -> Option<String> {
 
 /// Whether this build and machine can run the kernel.
 pub fn ready() -> Result<(), String> {
+    #[cfg(test)]
+    if tests::twin_stands_in() {
+        return Ok(());
+    }
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     {
         metal::ready()
@@ -485,6 +489,10 @@ pub fn ready() -> Result<(), String> {
 
 /// A new backend for this machine (Metal).
 pub(crate) fn backend() -> Result<Box<dyn Backend>, String> {
+    #[cfg(test)]
+    if tests::twin_stands_in() {
+        return Ok(Box::new(tests::Twin));
+    }
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     {
         Ok(Box::new(metal::MetalBackend::new()?))
@@ -579,7 +587,13 @@ pub fn decide(
     solver_refusal: Option<String>,
 ) -> Result<Decision, String> {
     // The build's or the mode's refusal first: the solver's only matters where the GPU could run.
-    decide_refused(requested, class, compat, exact, refusal(compat).or(solver_refusal))
+    decide_refused(
+        requested,
+        class,
+        compat,
+        exact,
+        refusal(compat).or(solver_refusal),
+    )
 }
 
 /// [`decide`] once every refusal of the GPU is known (`why`; `None`: it can run).
@@ -612,8 +626,7 @@ fn decide_refused(
 /// three-way table only. Such ends are the two-way showdowns after a third player put chips in and folded (raise
 /// trees; the bunching effect covers them since 2026-12-22). Their flushed part (the triple's weights) reads the plain
 /// table on the CPU too, so the refusal is a precaution until that agreement is measured on Metal.
-pub const BUNCHED_FLUSH_REFUSAL: &str =
-    "bunching: a two-way showdown after a third player put chips in and folded has bunched and three-way updates, and the GPU kernel knows the plain three-way table only: the solve stays on the CPU";
+pub const BUNCHED_FLUSH_REFUSAL: &str = "bunching: a two-way showdown after a third player put chips in and folded has bunched and three-way updates, and the GPU kernel knows the plain three-way table only: the solve stays on the CPU";
 
 /// The density threshold: a flush runs on the GPU only when its work ([`flush_ops`]) is at least
 /// `GPU_MIN_WORK + GPU_WORK_PER_TASK * tasks`; sparser flushes stay on the CPU, where the launch, the copies and the

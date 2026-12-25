@@ -220,7 +220,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   answer has a `run` block (`device`, `device_note`, `device_warning`, `gpu_kernel`, `gpu_failure`) when the device was
   asked for, the GPU took part, or the decision has a note.
 - **On the GPU** (Monte Carlo engine, 2026-12-23): the same `device` argument. Class
-  `preflop.mc/<players>/preflop/<size>/<chipev|icm>/none/f32+tree=<pushfold|raise>`. A batch of sampled deals (up to
+  `preflop.mc/<players>/preflop/<size>/<chipev|icm>/none/f32[+locked]+tree=<pushfold|raise>`. A batch of sampled deals (up to
   16,384, growing with the deals done, `THETA_MC_GPU_BATCH`) is dealt, evaluated and walked on the GPU against a snapshot of the
   regrets, one thread per deal (Metal with build feature `gpu` on a Mac, CubeCL with `gpu-cubecl`: CUDA,
   Vulkan); the CPU then applies the regret updates in a fixed order with the engine's own f64 store, so a seed gives the same hand
@@ -228,11 +228,14 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   do not see each other's updates), so the bar is the CPU's own seed-to-seed spread (results/preflop_mc_gpu_2026-12-23).
   `auto` follows the tuning file (`theta tune` measures `preflop.mc` classes: 6-max chip EV and 6-handed ICM push/fold,
   more in `--thorough`); no file or an unmeasured class: the CPU. Refused (the CPU, with the reason in `run.device_note`):
-  HRC's mode, node locks and frequency locks, betting after the flop, a subtree calculation, equity realization, an
+  HRC's mode, betting after the flop, a subtree calculation, equity realization, an
   abstraction other than the hand classes, more than 16 runouts, a call with `rng_state` (it repeats a CPU run), no device.
-  The hand is checked again before every sampling: deals after a step that locks (`lock`, `set_strategy`,
-  `frequency_lock`, `best_response`) and the deals of a `solve_branch` run on the CPU, and `run` says `cpu` with the number
-  of deals the GPU ran before; `add_branch`, pruning, `target_ci` and watched jobs stay on the GPU. `gpu_only` makes a
+  Nodelocks and frequency locks run on the GPU (since 2026-12-25; results/nodelock_gpu_2026-12-25), those of a call
+  (`lock_after` deals before them) and those of a step (`lock`, `set_strategy`, `frequency_lock`, `best_response`): a locked
+  decision plays the strategy the CPU engine gives it, and a batch whose updates do not carry that strategy to the bit is an
+  error, not a result. A nodelocked hand is a class of its own (`+locked`): `auto` keeps it on the CPU until it is measured.
+  The hand is checked again before every sampling: the deals of a `solve_branch` run on the CPU, and `run` says `cpu` with
+  the number of deals the GPU ran before; `add_branch`, pruning, `target_ci` and watched jobs stay on the GPU. `gpu_only` makes a
   refusal or a GPU failure an error, never a CPU run in silence. A launch counts only after its result proved that it
   ran (every EV written, every deal's update of the first decision there, no broken entry); a failure mid-run under `gpu` /
   `auto` goes on on the CPU from that batch (`run.gpu_failure`). `load` and live sessions have no `device` argument:
@@ -1519,6 +1522,9 @@ ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets
 locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
 river, except a player model's, which hold on the river too); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+3-way solves (`postflop_solve_multiway`) take nodelocks and timed unlocks (`until_iteration`) on the GPU too since 2026-12-25
+(`device: "gpu"`; `auto` keeps them on the CPU until they are measured). A locked hand's best response is its locked row on every
+device, so a locked player's `best_response_gain` no longer counts leaving the lock, and a locked solve can stop at its target.
 **Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
 the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
 remainder to rounding. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and strategies up to 0.16)

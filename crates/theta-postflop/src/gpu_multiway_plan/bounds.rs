@@ -4,7 +4,7 @@
 
 use super::{Plan3, ACTION, CHANCE, NO16, NONE, TERM};
 
-/// Every index `rm`, `avg`, `tie`, `down`, the terminals' kernels, `pairs` and `up` compute into the plan's tables, the reach rows, the
+/// Every index `rm`, `avg`, `tie`, the nodelocks' `hold`, `hold_best` and `held`, `down`, the terminals' kernels, `pairs` and `up` compute into the plan's tables, the reach rows, the
 /// value rows and the `state_len` regrets is in range. The error names the first violation. Linear in the tables, once a solve.
 pub(crate) fn check(p: &Plan3) -> Result<(), String> {
     let fail = |what: String| Err(format!("the 3-way kernel's bounds: {what}"));
@@ -120,6 +120,21 @@ pub(crate) fn check(p: &Plan3) -> Result<(), String> {
             }
         }
     }
+    // `hold`, `hold_best` and `held`: decisions (`hold_best`'s are the traverser's own), each with an entry of flags and rows for its
+    // player's hands. (Its children's value rows are `up`'s, above.)
+    if p.hold_at.iter().any(|l| l.len() != p.levels.len()) || p.hold_at.iter().enumerate().any(|(q, l)| l.iter().any(|&(a, b)| p.list.get(a as usize..b as usize).is_none_or(|l| l.iter().any(|&v| p.player.get(v as usize) != Some(&(q as u32)))))) {
+        return fail("a player's nodelocks by depth".into());
+    }
+    for &(a, b) in p.hold_q.iter().chain(p.hold_at.iter().flatten()).chain([&p.hold_all]) {
+        of("nodelock", (a, b), &|v| p.kind[v] == ACTION)?;
+        for i in a as usize..b as usize {
+            let v = p.list[i] as usize;
+            let (n, na) = (n[p.player[v] as usize], p.nch[v] as usize);
+            if !super::locks::entry_fits(&p.locks.table, p.tpay[i] as usize, n, na) {
+                return fail(format!("decision {v}: a nodelock of {na} actions of {n} hands at {} of {}, or a flag that is none", p.tpay[i], p.locks.table.len()));
+            }
+        }
+    }
     // `pairs`: terminals, their payoffs' weights, their boards; four prefix tables and four values a hand in each slot. What it reads of a
     // board is what the terminals read (below): a hand's rank row in either opponent's table, card segments, strengths of combos.
     for &(a, b) in p.pair.iter().flatten() {
@@ -203,6 +218,32 @@ mod tests {
     use super::super::build_with;
     use super::*;
     use crate::{gpu_multiway_check as check3, gpu_multiway_pays as pays};
+
+    /// Nodelocks: a sound plan passes, and each index of `hold`, `hold_best` and `held`, broken in one entry, is refused.
+    #[test]
+    fn a_nodelock_out_of_range_is_refused() {
+        let mut g = check3::river_growing().game(false);
+        check3::lock_game(&mut g, check3::LockAt::Player(1), &|c| c % 2 == 0, false);
+        let sound = || build_with(&g, true).unwrap();
+        check(&sound()).unwrap();
+        type Break = fn(&mut Plan3);
+        let breaks: [(&str, Break); 9] = [
+            ("a node past the end", |p| p.list[p.hold_all.0 as usize] = p.nodes),
+            ("no decision", |p| p.list[p.hold_q[1].0 as usize] = p.kind.iter().position(|&k| k == TERM).unwrap() as u32),
+            ("a list past the end", |p| p.hold_all.1 = p.list.len() as u32 + 1),
+            ("an entry past the end", |p| p.tpay[p.hold_q[1].0 as usize] = p.locks.table.len() as u32 - 1),
+            ("an entry of another place", |p| p.tpay[p.hold_all.0 as usize] += 1),
+            ("a table too short", |p| p.locks.table.truncate(p.locks.table.len() - 1)),
+            ("a flag that is none", |p| p.locks.table[0] = 0.5),
+            ("another player's decision", |p| p.hold_at.swap(0, 1)),
+            ("a depth missing", |p| p.hold_at[2].truncate(1)),
+        ];
+        for (what, f) in breaks {
+            let mut p = sound();
+            f(&mut p);
+            assert!(check(&p).is_err(), "{what}: not refused");
+        }
+    }
 
     /// What Metal's launches need, with the shader's sizes written out by hand (`gpu_multiway.metal`, `term_t` and `pairs`): the sizes
     /// `Plan3::room` gives the buffers pass, one float less does not; each table only Metal reads, broken in one entry, is refused, and so

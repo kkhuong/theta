@@ -260,15 +260,13 @@ const ALGS: [Algorithm; 11] = [
 pub struct Outcome3 {
     pub path: Path3,
     pub iterations: u32,
-    /// Largest best-response gain, reference and engine (units); per-player gains and EVs.
+    /// Best-response gains, reference and engine (units), and EVs, per player. A nodelocked hand plays its row in the best response
+    /// too, as in every engine (finding F1, fixed 2026-12-25).
     pub gain_reference: Vec<f64>,
     pub gain_engine: Vec<f64>,
     pub ev_reference: Vec<f64>,
     pub ev_engine: Vec<f64>,
     pub pot: f64,
-    /// The reference's gains when a nodelocked hand cannot deviate (the heads-up engine's convention); `gain_reference` lets
-    /// every hand deviate, as the 3-way engine does (README: finding).
-    pub gain_honouring_locks: Vec<f64>,
 }
 
 /// The engine's 3-way solver is f32: the bar for its numbers against the reference's f64 (share of the pot).
@@ -297,10 +295,8 @@ fn run3_game(
             locked |= spot.apply_lock(&mut g);
         }
         let (_, gain) = g.exploitability();
-        // With a lock the engine's gain of the locked player never falls (it counts his deviation from the lock): a locked spot
-        // runs its `max_iters` and the reference judges the result.
         let worst = gain.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        if (worst <= target * pot && spot.lock == Lock3::None) || n >= max_iters {
+        if worst <= target * pot || n >= max_iters {
             break;
         }
     }
@@ -319,8 +315,7 @@ pub fn judge3(spot: &Spot3, g: &Game, path: Path3, iterations: u32) -> Result<Ou
     let n = iterations;
     let (ev_engine, gain_engine) = g.exploitability();
     let (rg, prof) = RefGame3::from_game(g, spot.rake, spot.cfg.pot)?;
-    let (gain_reference, ev_reference) = gains(&rg, &prof, false);
-    let (gain_honouring_locks, _) = gains(&rg, &prof, true);
+    let (gain_reference, ev_reference) = gains(&rg, &prof, true);
     Ok(Outcome3 {
         path,
         iterations: n,
@@ -329,7 +324,6 @@ pub fn judge3(spot: &Spot3, g: &Game, path: Path3, iterations: u32) -> Result<Ou
         ev_reference,
         ev_engine,
         pot,
-        gain_honouring_locks,
     })
 }
 
@@ -337,17 +331,8 @@ impl Outcome3 {
     pub fn verdict(&self, target: f64) -> Result<(), String> {
         let p = self.pot;
         let mut bad = vec![];
-        // Finding F1: the engine's best response lets a locked hand deviate; its fix (branch theta-3way-nodelocks) makes it keep
-        // its row. Either convention is right here, whole vector at a time (without a lock they are the same); once the fix
-        // is in, only `gain_honouring_locks` is, and `the_3way_best_response_honours_nodelocks` loses its `ignore`.
-        let agrees = |g: &[f64]| {
-            g.iter()
-                .zip(&self.gain_engine)
-                .all(|(a, b)| (a - b).abs() <= AGREE3 * p)
-        };
-        let gains_agree = agrees(&self.gain_reference) || agrees(&self.gain_honouring_locks);
         for q in 0..self.gain_reference.len() {
-            if !gains_agree && (self.gain_reference[q] - self.gain_engine[q]).abs() > AGREE3 * p {
+            if (self.gain_reference[q] - self.gain_engine[q]).abs() > AGREE3 * p {
                 bad.push(format!(
                     "player {q} gain: reference {:.4} != engine {:.4}",
                     self.gain_reference[q], self.gain_engine[q]
@@ -361,7 +346,7 @@ impl Outcome3 {
             }
         }
         let worst = self
-            .gain_honouring_locks
+            .gain_reference
             .iter()
             .cloned()
             .fold(f64::NEG_INFINITY, f64::max);

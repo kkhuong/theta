@@ -113,7 +113,8 @@ Not scheduled yet:
   description of GTOpen's preflop Monte Carlo (its 1.61, 1.63 and 1.64: packed sample tables, equal ranges built once, big
   games in parts, one piece or parts chosen by the game's size): the clone was not in the cloud checkout, so no code was
   read or copied. An independent review's findings are fixed (section 7 of the results: the hand is checked before every sampling,
-  live sessions, `add_branch` and `target_ci` deal on the device, a launch counts only once proved). Left: the tuned picks on the Mac and the NVIDIA box, node locks, postflop trees and subtree calculations on
+  live sessions, `add_branch` and `target_ci` deal on the device, a launch counts only once proved). Nodelocks and
+  frequency locks run there since 2026-12-25 (results/nodelock_gpu_2026-12-25). Left: the tuned picks on the Mac and the NVIDIA box, postflop trees and subtree calculations on
   the GPU, and the apply step on the device. **FGS (class `preflop.fgs`) landed 2026-12-24** (branch `theta-fgs-gpu`,
   results/fgs_gpu_2026-12-24): the threshold searches of each depth's future hands on CUDA (f64, the CPU's bits), Vulkan and
   Metal (double-float); the end states stay on the CPU, which is now what bounds a deep simulation. Right on an M3 Pro, not timed there yet.
