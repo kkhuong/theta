@@ -181,6 +181,12 @@ for f in "${files[@]}"; do
       todo+=("theta-postflop||arena simd:: fast::tests::showdown fast::tests::sweep|arena simd:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
     crates/theta-preflop/src/native/mapped.rs)
       todo+=("theta-preflop||native::mapped::|native::mapped::") ;;
+    crates/theta-preflop/src/*/metal.rs)
+      # The preflop Metal kernels (nash_gpu, mc_gpu, fgs::gpu): macOS only, as gpu.rs. By its file name alone ("metal") a module here also
+      # picked the tests that compile a Metal source as C++, on Linux too: Miri can neither make their folder nor start the
+      # compiler (nightly 2026-12-25). Those tests hold no unsafe code of these modules and run in the ordinary suites.
+      [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
+      todo+=("theta-preflop|gpu||metal::") ;;
     crates/theta-runtime/src/*)
       todo+=("theta-runtime||os:: scoped::|os:: scoped::") ;;
     crates/theta-pio/src/os.rs)
