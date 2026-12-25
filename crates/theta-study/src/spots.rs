@@ -2778,7 +2778,8 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
     let ladders = meta.iter().flat_map(|m| m["ladders"].as_array()).flatten().cloned().map(saving::ladder_of_a_file).collect();
     let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
-    let nodelocks = lock::Book::with_held(held);
+    let mut nodelocks = lock::Book::with_held(held);
+    nodelocks.stale = meta.as_ref().and_then(|m| m["stale"].as_str()).map(String::from);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
     let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, payoffs };

@@ -2700,6 +2700,13 @@ mod tests {
     }
 
     #[test]
+    fn gpu3_cubecl_nodelocked_solves_open_as_saved() {
+        for (_, c) in solver_clients() {
+            check_lock_saves(&move |g| Box::new(GpuMultiwayCubecl::new(c.clone(), g).unwrap()));
+        }
+    }
+
+    #[test]
     fn gpu3_cubecl_timed_unlocks_match_the_cpu() {
         for (_, c) in solver_clients() {
             check_timed_unlocks(&move |g| Box::new(GpuMultiwayCubecl::new(c.clone(), g).unwrap()));

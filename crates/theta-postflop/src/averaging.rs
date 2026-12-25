@@ -56,6 +56,16 @@ impl Game {
         self.averaging = built.unwrap_or_else(|| self.wanted_averaging());
     }
 
+    /// The averages start again at the next iteration: a nodelock changed and nothing was solved since.
+    pub(crate) fn averages_restart(&self) -> bool {
+        self.restart_pending
+    }
+
+    /// The same, from a file.
+    pub(crate) fn set_averages_restart(&mut self, pending: bool) {
+        self.restart_pending = pending;
+    }
+
     /// The exponent of the averaging weight the strategy sums were built with (2: the default).
     pub fn averaging(&self) -> u8 {
         self.averaging

@@ -84,6 +84,10 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         // Only when there are some, as ladders: a save without them stays byte for byte as before.
         meta["held"] = json!(spot.nodelocks.held);
     }
+    if let Some(why) = &spot.nodelocks.stale {
+        // Only when it is so: nodelocks changed and nothing solved them yet, so what the file shows is the play before them.
+        meta["stale"] = json!(why);
+    }
     if !spot.ladders.is_empty() {
         // Only when there are some: a save without ladders stays byte for byte as before.
         meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());

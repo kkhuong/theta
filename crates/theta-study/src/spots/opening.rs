@@ -46,6 +46,7 @@ pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>)
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
     spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
+    spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
     spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();

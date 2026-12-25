@@ -436,6 +436,10 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     // Nor where the averages are of no power of t: Pio's algorithms, the predictive variants (the weight of a .cfr's note, too).
     let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && pio(&meta["settings"]).is_none() && game.kernel_options().variant.averaging().is_some();
     meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
+    if game.averages_restart() {
+        // Only when it is so. Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it (until 2026-12-25).
+        meta["averages_restart"] = true.into();
+    }
     meta["game"] = named(game, &meta["settings"]);
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
@@ -957,6 +961,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         game.iteration = iteration as u32;
         // The sums' averaging weight (none: the default's); `settle` starts the averages again if the game asks for another.
         game.set_averaging(Some(index.meta["averaging"].as_u64().map_or(crate::solver::averaging::DEFAULT, |g| g as u8)));
+        game.set_averages_restart(index.meta["averages_restart"] == true);
     }
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut next_batch = 0usize;

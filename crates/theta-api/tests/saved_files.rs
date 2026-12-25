@@ -110,3 +110,43 @@ fn three_and_four_players_round_trip_in_every_storage() {
         }
     }
 }
+
+/// Nodelocks for the whole solve, and lifted before, at and after the save: opened they are as the file has them, and solved on the lift still comes. On a GPU too
+/// where one takes 3-way solves (its kernels on software Vulkan: theta-postflop `check_lock_saves`).
+#[test]
+fn nodelocks_of_three_and_four_players_round_trip() {
+    let d = theta_runtime::tempdir::TempDir::new("multiway-locks");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    for (players, device, storage) in [(3, "cpu", "f32"), (3, "cpu", "16bit"), (3, "cpu", "low_memory"), (3, "gpu", "f32"), (3, "gpu", "16bit"), (4, "cpu", "f32")] {
+        for until in [None, Some(10), Some(20), Some(30)] {
+            let what = format!("{players} players, {storage}, {device}, lifted at {until:?}");
+            let seats = [("A", "KK,QQ,AK"), ("B", "AA,KJ,98s"), ("C", "TT,22,87s"), ("D", "77,A5s")];
+            let args = |iterations: u32| {
+                let mut lock = json!({"player": "A", "line": "", "strategy": {"x": "KK,AK:0.5", "b15": "AK:0.5"}});
+                if let Some(u) = until {
+                    lock["until_iteration"] = json!(u);
+                }
+                let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "iterations": iterations, "check_every": 1000, "threads": 1, "hand_evs": true, "device": device,
+                    "locks": [lock], "players": seats[..players].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect::<Vec<_>>()});
+                a[if storage == "low_memory" { "low_memory" } else { "compress" }] = json!(storage != "f32");
+                a
+            };
+            let mut first = args(20);
+            first["save"] = json!(file);
+            let solved = call("postflop_solve_multiway", &first).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let load = |more: u32| call("postflop_load_multiway", &json!({"file": file, "threads": 1, "iterations": more, "check_every": 1000, "hand_evs": true})).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let read = load(0);
+            for k in ["players", "nodes", "iterations"] {
+                assert_eq!(solved[k], read[k], "{what}: {k}");
+            }
+            let on = load(20);
+            // (KK never bets while the nodelock is on.)
+            let kings = |o: &Value| o["nodes"][0]["classes"]["KK"]["strategy"][0].clone();
+            assert!(until.is_some() || (kings(&on) == 1.0 && kings(&read) == 1.0), "{what}: {}", on["nodes"][0]);
+            if solved["run"]["device"] == "cpu" {
+                let whole = call("postflop_solve_multiway", &args(40)).unwrap();
+                assert_eq!((&on["players"], &on["nodes"], &on["iterations"]), (&whole["players"], &whole["nodes"], &whole["iterations"]), "{what}");
+            }
+        }
+    }
+}
