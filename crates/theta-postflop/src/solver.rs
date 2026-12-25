@@ -1918,6 +1918,9 @@ impl Rake {
 
 /// Normalise `n_act` action rows of length `n` (action-major) per hand; rows that sum to zero
 /// become uniform. Written as straight row loops so the compiler vectorises them.
+///
+/// Times `1 / t`, so the last bit can differ from `fast::average_into`'s `x / t`. Below 2.9e-39 `1 / t` is infinite (sums of 1e-45 in a
+/// low-memory flop made `results_line` NaN): those hands are divided.
 fn normalise(mut s: Vec<f32>, n_act: usize, n: usize) -> Vec<f32> {
     let mut sum = vec![0.0f32; n];
     for row in s.chunks_exact(n) {
@@ -1926,10 +1929,16 @@ fn normalise(mut s: Vec<f32>, n_act: usize, n: usize) -> Vec<f32> {
         }
     }
     let uniform = 1.0 / n_act as f32;
-    let inv: Vec<f32> = sum
+    let mut inv: Vec<f32> = sum
         .iter()
         .map(|&t| if t > 0.0 { 1.0 / t } else { 0.0 })
         .collect();
+    for h in 0..n {
+        if inv[h].is_infinite() {
+            s.chunks_exact_mut(n).for_each(|row| row[h] /= sum[h]);
+            inv[h] = 1.0;
+        }
+    }
     for row in s.chunks_exact_mut(n) {
         for ((x, &i), &t) in row.iter_mut().zip(&inv).zip(&sum) {
             *x = if t > 0.0 { *x * i } else { uniform };
@@ -2334,6 +2343,19 @@ mod tests {
     use crate::cards::parse_board;
 
     use crate::eval::eval;
+
+    /// Sums too small for `1 / t` (subnormal: a hand hardly ever there, discounted for long) are shares like any others; the hands beside
+    /// them keep the bits they had.
+    #[test]
+    fn tiny_sums_are_shares_too() {
+        let sums = [1e-45f32, 3.0, 0.0, 2e-39, 4e-45, 7.0, 0.0, 6e-39];
+        for s in [average(&sums, 2, 4), regret_match(&sums, 2, 4)] {
+            assert!((s[0] - 0.25).abs() < 1e-6 && (s[4] - 0.75).abs() < 1e-6, "{s:?}");
+            assert!((s[3] - 0.25).abs() < 1e-3 && (s[7] - 0.75).abs() < 1e-3, "{s:?}");
+            assert_eq!((s[1].to_bits(), s[5].to_bits()), ((3.0f32 * (1.0 / 10.0)).to_bits(), (7.0f32 * (1.0 / 10.0)).to_bits()));
+            assert_eq!((s[2], s[6]), (0.5, 0.5));
+        }
+    }
 
     /// Tiny deterministic generator, so the test needs no dependencies.
     fn rng(seed: &mut u64) -> f32 {
