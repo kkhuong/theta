@@ -185,8 +185,17 @@ pub fn accuracy_text(pct: f64) -> String {
     if !pct.is_finite() {
         return "accuracy unknown".into();
     }
-    let shown = if pct < 0.1 { format!("{pct:.3}") } else if pct < 1.0 { format!("{pct:.2}") } else { format!("{pct:.1}") };
-    format!("accurate to {shown} % of the pot")
+    format!("accurate to {pct:.*} % of the pot", digits(pct))
+}
+
+fn digits(pct: f64) -> usize {
+    if pct < 0.1 {
+        3
+    } else if pct < 1.0 {
+        2
+    } else {
+        1
+    }
 }
 
 /// Adds `mode` and `accuracy` to the result of a mode call (`json`, `text` as the operation returned them).
@@ -235,6 +244,10 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
         }
     });
     let mut text = accuracy_text(pct);
+    let worst = out.get("worst_gain").cloned().unwrap_or(Value::Null);
+    if let Some(w) = crate::worst_gain::words(&worst, digits(pct)).filter(|_| pct.is_finite()) {
+        text.push_str(&format!(" ({})", w.replace('%', " %")));
+    }
     if let Some(s) = run.get("simplified").filter(|s| !s.is_null()) {
         text.push_str(&format!(" (simpler tree: {})", s.get("text").and_then(Value::as_str).unwrap_or("fewer sizes")));
     }
@@ -249,6 +262,7 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
     let unstable = run.get("accuracy_warning").is_some_and(Value::is_object);
     let mut m = Map::new();
     m.insert("exploitability_pct".into(), json!(finite(pct)));
+    m.insert("worst_gain".into(), worst);
     m.insert("target_pct".into(), json!(target));
     m.insert("reached".into(), json!(target.is_some_and(|t| pct <= t)));
     m.insert("stopped_by".into(), json!(stopped));

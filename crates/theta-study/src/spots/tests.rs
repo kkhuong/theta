@@ -391,3 +391,43 @@ fn bunching_that_is_off_counts_the_merged_tree() {
     assert_eq!(bytes(bunching::none_because("who folded is not known")), plain);
     assert!(bytes(json!({"folded": [{"seat": "CO", "range": "22+"}], "method": "marginal"})) > plain);
 }
+
+/// `worst_gain` is one of the two gains whose average is the exploitability, and names the right player: against a nodelocked half of the tree, under ICM, with
+/// rake, and in the trust game, whose villain's gain is a weighed one.
+#[test]
+fn the_worst_gain_is_beside_the_average() {
+    let spot = |more: Value| {
+        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100, "oop_range": "KK,65s,AQ,T9s", "ip_range": "QQ,AJs,KJs,A5s", "bets": {"river": {"bet": "50,100"}}, "max_iterations": 12, "accuracy": 0, "threads": 1});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        solve(&a).unwrap().json
+    };
+    let check = |what: &str, r: &Value| {
+        let n = |v: &Value| v.as_f64().unwrap_or_else(|| panic!("{what}: {r}"));
+        let (avg, w) = (n(&r["exploitability"]), &r["worst_gain"]);
+        let eps = 1e-3 * n(&r["pot_value"]) * 0.01;
+        assert!(n(&w["gain"]) >= avg - eps && n(&w["gain"]) <= 2.0 * avg + eps, "{what}: {w} beside {avg}");
+        assert!((n(&w["gain_pct"]) - n(&w["gain"]) / n(&r["pot_value"]) * 100.0).abs() < 1e-9, "{what}");
+        w["player"].as_str().unwrap().to_string()
+    };
+    for (what, more) in [("chips", json!({})), ("rake", json!({"rake": {"fraction": 0.05, "cap": 3}})), ("ICM", json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 150], "other_stacks": [200]}}))] {
+        let r = spot(more);
+        let who = check(what, &r);
+        let other = if who == "ip" { "oop" } else { "ip" };
+        assert!(r["gain"][&who].as_f64().unwrap() >= r["gain"][other].as_f64().unwrap(), "{what}: {}", r["gain"]);
+        assert_eq!(r["worst_gain"]["gain"], r["gain"][&who], "{what}");
+        spots().remove(r["handle"].as_str().unwrap());
+    }
+    // OOP nodelocked to check and never to fold well: whatever is left to win is the other's, the locked row is no gain of his.
+    let r = spot(json!({}));
+    let h = r["handle"].as_str().unwrap().to_string();
+    let l = lock(&json!({"handle": h, "line": "", "strategy": {"all": [0.0, 0.0, 1.0]}, "max_iterations": 3, "accuracy": 0})).unwrap().json;
+    check("nodelock", &l["after"]);
+    let t = exploit::call("postflop_trust", &json!({"handle": h, "hero": "ip", "trust": 0.4, "max_iterations": 10, "accuracy": 0})).unwrap().unwrap().json;
+    let p = &t["points"][0];
+    let who = check("trust", &t["results"]);
+    let g = |k: &str| p["gaps"][k].as_f64().unwrap();
+    let villain = 0.4 * g("read") + 0.6 * g("adapting");
+    assert_eq!(who, if g("hero") > villain { "ip" } else { "oop" }, "{p}");
+    assert!((t["results"]["worst_gain"]["gain"].as_f64().unwrap() - g("hero").max(villain)).abs() < 1e-3, "{p} {}", t["results"]["worst_gain"]);
+    spots().remove(&h);
+}

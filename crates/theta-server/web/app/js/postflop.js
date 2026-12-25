@@ -21,7 +21,7 @@ import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { openRangeEditor } from './editor.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named } from './ui.js';
-import { asProblem, Problem, stopText } from './problem.js';
+import { asProblem, Problem, stopText, worstGain } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
@@ -496,7 +496,7 @@ export function postflopPage() {
     const elapsed = (Date.now() - started) / 1000;
     const est = p.estimate;
     let t = p.status || '';
-    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable, ${fmt.num(p.iterations, 0)} it`;
+    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable${worstGain(p) ? ` (${worstGain(p).text})` : ''}, ${fmt.num(p.iterations, 0)} it`;
     if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
     t += `, ${fmtSec(elapsed)}`;
     if (est?.est_seconds) t += ` of ~${fmtSec(est.est_seconds)}`;
@@ -1148,7 +1148,7 @@ export function postflopPage() {
         h('dl', { class: 'kv' },
           h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} bb`),
           h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} bb`),
-          h('dt', null, 'Exploitable'), h('dd', null, `${fmt.num(r.exploitability_pct, 3)}% of the pot`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
+          h('dt', null, 'Exploitable'), h('dd', { title: worstGain(r)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${worstGain(r) ? ` (${worstGain(r, 3).text})` : ''}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));

@@ -4,6 +4,7 @@ import { changedOf, readSettings } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { averagingLabel, bunchingLabel } from './postflopform.js';
 import { contextOf, preflopSettings } from './preflopsettings.js';
+import { worstGain } from './problem.js';
 
 const n = (x, d = 0) => Number(x).toLocaleString('en-US', { maximumFractionDigits: d });
 const STORAGE = { f32: '32-bit', '16bit': '16-bit', compact: 'compact', compact_avg: 'compact, averaged' };
@@ -29,7 +30,7 @@ export function usedRows(r, args) {
   const spot = args || r?.spot || {};
   const est = run.estimate || {};
   const rows = [];
-  const acc = r?.accuracy?.text || (r?.exploitability_pct != null ? `accurate to ${n(r.exploitability_pct, 3)} % of the pot` : '');
+  const acc = r?.accuracy?.text || (r?.exploitability_pct != null ? `accurate to ${n(r.exploitability_pct, 3)} % of the pot${worstGain(r) ? ` (${worstGain(r, 3).text})` : ''}` : '');
   if (acc) rows.push(['Accuracy', `${acc}${run.total_iterations ?? run.iterations ? `, ${n(run.total_iterations ?? run.iterations)} iterations` : ''}`, { settled: 'Stopped: the first decisions no longer moved', target: 'Stopped at the accuracy', time: 'Stopped at the time limit', time_limit: 'Stopped at the time limit' }[run.stopped_by] || run.stopped_by || '']);
   rows.push(['Payouts', payoutsText(spot.equity, spot.table), '']);
   const b = bunchingLabel(r?.run ? r : { spot });

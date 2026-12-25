@@ -15,6 +15,11 @@
         },
         "exploitability": 0.0297571466,
         "exploitability_pct": 0.148785733,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0324738973,
+          "gain_pct": 0.162369487
+        },
         "gain": {
           "oop": 0.0324738973,
           "ip": 0.0270405027
@@ -897,7 +902,7 @@
       },
       "text": [
         "g-levels: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.135  IP 9.865 chips  exploitable for 0.0298 chips (0.149% of the pot) after 233 iterations",
+        "EV OOP 10.135  IP 9.865 chips  exploitable for 0.0298 chips (0.149% of the pot; worst: out of position 0.162%) after 233 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -1755,6 +1760,11 @@
           },
           "exploitability": 0.0297571466,
           "exploitability_pct": 0.148785733,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0324738973,
+            "gain_pct": 0.162369487
+          },
           "gain": {
             "oop": 0.0324738973,
             "ip": 0.0270405027
@@ -2659,6 +2669,11 @@
           },
           "exploitability": 0.0297571466,
           "exploitability_pct": 0.148785733,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0324738973,
+            "gain_pct": 0.162369487
+          },
           "gain": {
             "oop": 0.0324738973,
             "ip": 0.0270405027
@@ -3440,6 +3455,11 @@
           },
           "exploitability": 0.0297571466,
           "exploitability_pct": 0.148785733,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0324738973,
+            "gain_pct": 0.162369487
+          },
           "gain": {
             "oop": 0.0324738973,
             "ip": 0.0270405027
@@ -3474,6 +3494,11 @@
         },
         "exploitability": 0.0394230686,
         "exploitability_pct": 0.197115343,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0540234472,
+          "gain_pct": 0.270117236
+        },
         "gain": {
           "oop": 0.0540234472,
           "ip": 0.0248222178
@@ -4265,7 +4290,7 @@
       },
       "text": [
         "g-plain: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.138  IP 9.862 chips  exploitable for 0.0394 chips (0.197% of the pot) after 96 iterations",
+        "EV OOP 10.138  IP 9.862 chips  exploitable for 0.0394 chips (0.197% of the pot; worst: out of position 0.270%) after 96 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -5067,6 +5092,11 @@
           },
           "exploitability": 0.0394230686,
           "exploitability_pct": 0.197115343,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0540234472,
+            "gain_pct": 0.270117236
+          },
           "gain": {
             "oop": 0.0540234472,
             "ip": 0.0248222178
@@ -5101,6 +5131,11 @@
         },
         "exploitability": 0.0394230686,
         "exploitability_pct": 0.197115343,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0540234472,
+          "gain_pct": 0.270117236
+        },
         "gain": {
           "oop": 0.0540234472,
           "ip": 0.0248222178
@@ -5892,7 +5927,7 @@
       },
       "text": [
         "g-same: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.138  IP 9.862 chips  exploitable for 0.0394 chips (0.197% of the pot) after 96 iterations",
+        "EV OOP 10.138  IP 9.862 chips  exploitable for 0.0394 chips (0.197% of the pot; worst: out of position 0.270%) after 96 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -6694,6 +6729,11 @@
           },
           "exploitability": 0.0394230686,
           "exploitability_pct": 0.197115343,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0540234472,
+            "gain_pct": 0.270117236
+          },
           "gain": {
             "oop": 0.0540234472,
             "ip": 0.0248222178
@@ -6728,6 +6768,11 @@
         },
         "exploitability": 0.0367010764,
         "exploitability_pct": 0.183505382,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0541851765,
+          "gain_pct": 0.270925883
+        },
         "gain": {
           "oop": 0.0541851765,
           "ip": 0.0192172705
@@ -7614,7 +7659,7 @@
       },
       "text": [
         "g-commit: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.149  IP 9.851 chips  exploitable for 0.0367 chips (0.184% of the pot) after 233 iterations",
+        "EV OOP 10.149  IP 9.851 chips  exploitable for 0.0367 chips (0.184% of the pot; worst: out of position 0.271%) after 233 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -8385,6 +8430,11 @@
           },
           "exploitability": 0.0367010764,
           "exploitability_pct": 0.183505382,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0541851765,
+            "gain_pct": 0.270925883
+          },
           "gain": {
             "oop": 0.0541851765,
             "ip": 0.0192172705

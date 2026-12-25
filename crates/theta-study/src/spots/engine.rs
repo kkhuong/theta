@@ -38,6 +38,8 @@ pub(crate) struct Results {
     pub ev: [f64; 2],
     pub mes: [f64; 2],
     pub exploitability: f64,
+    /// The two gains whose average `exploitability` is (OOP, IP).
+    pub gain: [f64; 2],
 }
 
 /// `show_node`: what kind of node a path names.
@@ -129,6 +131,7 @@ impl Engine {
                 _ => {}
             }
         }
+        r.gain = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]];
         Ok(r)
     }
 
@@ -371,11 +374,14 @@ impl Engine {
                     let mut gaps = [0.0; 2];
                     gaps[t.hero] = t.gap_hero;
                     gaps[1 - t.hero] = t.gap_read;
-                    return (Results { ev, mes: br, exploitability: t.exploitability }, gaps);
+                    // The average is of the hero's gain and the villain's, his read's and his free play's weighed by the trust.
+                    let mut gain = [t.gap_hero; 2];
+                    gain[1 - t.hero] = 2.0 * t.exploitability - t.gap_hero;
+                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps);
                 }
                 let (e, br) = g.exploitability_fast();
                 let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
-                (Results { ev, mes: br, exploitability: e }, gaps)
+                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps)
             })
         })
     }

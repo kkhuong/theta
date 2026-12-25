@@ -497,6 +497,11 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.0309700282,
+            "worst_gain": {
+              "player": "ip",
+              "gain": 0.00341492724,
+              "gain_pct": 0.0310447931
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -716,6 +721,11 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.102908272,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.014701444,
+              "gain_pct": 0.133649491
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -923,6 +933,12 @@
         "flops_asked": 2,
         "flops_by_storage": {
           "f32": 2
+        },
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.014701444,
+          "gain_pct": 0.133649491,
+          "flop": "As8s3d"
         },
         "run_device": {
           "requested": "auto",
@@ -1433,6 +1449,12 @@
         "flops_asked": 2,
         "flops_by_storage": {
           "f32": 2
+        },
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.014701444,
+          "gain_pct": 0.133649491,
+          "flop": "As8s3d"
         },
         "run_device": {
           "requested": "auto",

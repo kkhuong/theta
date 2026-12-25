@@ -12,6 +12,11 @@ exit: 0
   },
   "exploitability": 0.0150622856,
   "exploitability_pct": 0.0753114282,
+  "worst_gain": {
+    "player": "ip",
+    "gain": 0.025451383,
+    "gain_pct": 0.127256915
+  },
   "gain": {
     "oop": 0.00467328327,
     "ip": 0.025451383

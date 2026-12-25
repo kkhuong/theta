@@ -15,6 +15,11 @@
         },
         "exploitability": 0.246403719,
         "exploitability_pct": 1.2320186,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.295460115,
+          "gain_pct": 1.47730057
+        },
         "gain": {
           "oop": 0.295460115,
           "ip": 0.197347391
@@ -888,19 +893,24 @@
         "mode": "fast",
         "accuracy": {
           "exploitability_pct": 1.2320186,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.295460115,
+            "gain_pct": 1.47730057
+          },
           "target_pct": 1.5,
           "reached": true,
           "stopped_by": "target",
           "simplified": null,
-          "text": "accurate to 1.2 % of the pot",
+          "text": "accurate to 1.2 % of the pot (worst: out of position 1.5 %)",
           "default_from_cache": false,
           "exact_available": true
         }
       },
       "text": [
-        "Fast mode: accurate to 1.2 % of the pot",
+        "Fast mode: accurate to 1.2 % of the pot (worst: out of position 1.5 %)",
         "g-b: Ks9d5c2h pot 20 stack 60",
-        "EV OOP 10.019  IP 9.981 chips  exploitable for 0.2464 chips (1.232% of the pot) after 40 iterations",
+        "EV OOP 10.019  IP 9.981 chips  exploitable for 0.2464 chips (1.232% of the pot; worst: out of position 1.477%) after 40 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h, pot 20, to call 0",
@@ -925,6 +935,11 @@
         },
         "exploitability": 0.0976090089,
         "exploitability_pct": 0.488045045,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.110351415,
+          "gain_pct": 0.551757076
+        },
         "gain": {
           "oop": 0.110351415,
           "ip": 0.084866312
@@ -1785,19 +1800,24 @@
         "mode": "default",
         "accuracy": {
           "exploitability_pct": 0.488045045,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.110351415,
+            "gain_pct": 0.551757076
+          },
           "target_pct": 0.5,
           "reached": true,
           "stopped_by": "target",
           "simplified": null,
-          "text": "accurate to 0.49 % of the pot",
+          "text": "accurate to 0.49 % of the pot (worst: out of position 0.55 %)",
           "default_from_cache": false,
           "exact_available": false
         }
       },
       "text": [
-        "Default mode: accurate to 0.49 % of the pot",
+        "Default mode: accurate to 0.49 % of the pot (worst: out of position 0.55 %)",
         "g-b: Ks9d5c2h pot 20 stack 60",
-        "EV OOP 10.040  IP 9.960 chips  exploitable for 0.0976 chips (0.488% of the pot) after 62 iterations",
+        "EV OOP 10.040  IP 9.960 chips  exploitable for 0.0976 chips (0.488% of the pot; worst: out of position 0.552%) after 62 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h, pot 20, to call 0",

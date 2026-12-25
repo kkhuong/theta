@@ -948,6 +948,7 @@ fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
 struct Figures {
     ev: [f64; 2],
     exploitability_pct: f64,
+    worst_gain: Value,
     iterations: u64,
     /// `run.cfr_variant`: the averaging weight, where the solve names it.
     cfr_variant: Value,
@@ -1155,6 +1156,7 @@ fn solve(
     let fig = Figures {
         ev: r.ev,
         exploitability_pct: r.exploitability / spot.scale * 100.0,
+        worst_gain: crate::worst_gain::json(r.gain, spot.scale),
         iterations: spot.iterations,
         cfr_variant: info["run"]["cfr_variant"].clone(),
         seconds,
@@ -1559,7 +1561,7 @@ fn ev_lost_json(lost: [f64; 2], pot: f64, bb: f64) -> Value {
 }
 
 fn solved_json(s: &Figures, pot: f64, bb: f64) -> Value {
-    let mut out = json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions});
+    let mut out = json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "worst_gain": s.worst_gain, "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions});
     if !s.cfr_variant.is_null() {
         out["cfr_variant"] = s.cfr_variant.clone();
     }

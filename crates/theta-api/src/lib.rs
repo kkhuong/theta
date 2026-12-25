@@ -281,7 +281,8 @@ pub fn operations() -> Vec<Operation> {
                           river), pot, effective stack, both ranges (Pio or HRC notation, with weights) and Pio-like bet \
                           sizes per street and player (% of the pot, raises % of the pot after calling, \"a\" all-in, donk \
                           bets, cap, all-in threshold). Iterates until exploitability is at most accuracy % of the pot or \
-                          max_iterations. Returns the game value of each player (chips of the pot), exploitability, the \
+                          max_iterations. Returns the game value of each player (chips of the pot), exploitability (the average of the two players' gains, which the solve stops on), \
+                          worst_gain (the player who could still gain most, and how much), the \
                           root's strategy (actions, frequencies, EVs, a 13x13 grid) and a handle: postflop_node, \
                           postflop_lock, postflop_save and upi take it. The spot stays in memory until postflop_close.",
             input_schema: postflop::solve_schema(),

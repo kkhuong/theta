@@ -2,7 +2,7 @@ $ theta postflop solve --board Ks9d5c2h2d --pot 20 --stack 40 --oop AA-22,AK-A8,
 exit: 0
 --- stdout
 pf1: Ks9d5c2h2d pot 20 stack 40
-EV OOP 10.130  IP 9.870 chips  exploitable for 0.0337 chips (0.168% of the pot) after 96 iterations
+EV OOP 10.130  IP 9.870 chips  exploitable for 0.0337 chips (0.168% of the pot; worst: in position 0.171%) after 96 iterations
 
 r:0
 OOP to act on Ks9d5c2h2d, pot 20, to call 0

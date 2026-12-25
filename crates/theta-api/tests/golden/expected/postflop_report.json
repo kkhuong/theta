@@ -438,6 +438,11 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.0101775202,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.00144506304,
+              "gain_pct": 0.0144506304
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -657,6 +662,11 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.0834231694,
+            "worst_gain": {
+              "player": "ip",
+              "gain": 0.00945793473,
+              "gain_pct": 0.0945793473
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -865,6 +875,12 @@
         "flops_by_storage": {
           "f32": 2
         },
+        "worst_gain": {
+          "player": "ip",
+          "gain": 0.00945793473,
+          "gain_pct": 0.0945793473,
+          "flop": "As8s3d"
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -894,6 +910,7 @@
         "2 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
+        "  accuracy, worst: in position 0.09% of the pot on As8s3d",
         "  all            OOP: Check 3%, Bet 50% 97% | IP after check: Check 56%, Bet 50% 21%, All-in 23%",
         "  high A         OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
         "  high K         OOP: Check 0%, Bet 50% 100% | IP after check: Check 73%, Bet 50% 22%, All-in 5%",
@@ -2566,6 +2583,11 @@
               }
             },
             "exploitability_pct": 0.0834231694,
+            "worst_gain": {
+              "player": "ip",
+              "gain": 0.00945793473,
+              "gain_pct": 0.0945793473
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -2765,6 +2787,12 @@
         "flops_by_storage": {
           "f32": 1
         },
+        "worst_gain": {
+          "player": "ip",
+          "gain": 0.00945793473,
+          "gain_pct": 0.0945793473,
+          "flop": "As8s3d"
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -2794,6 +2822,7 @@
         "1 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): As8s3d",
+        "  accuracy, worst: in position 0.09% of the pot on As8s3d",
         "  all            OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
         "  high A         OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
         "  pairing unpaired OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
@@ -3310,6 +3339,11 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.640611035,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.10292934,
+              "gain_pct": 1.0292934
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -3577,6 +3611,11 @@
               "why_after_check": null
             },
             "exploitability_pct": 1.54404161,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.18579101,
+              "gain_pct": 1.8579101
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -3810,6 +3849,12 @@
         "flops_by_storage": {
           "f32": 2
         },
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.18579101,
+          "gain_pct": 1.8579101,
+          "flop": "As8s3d"
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -3839,6 +3884,7 @@
         "2 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
+        "  accuracy, worst: out of position 1.86% of the pot on As8s3d",
         "  all            OOP: Check 16%, Bet 33% 67%, Bet 75% 16% | IP after check: Check 95%, Bet 33% 4%, Bet 75% 1%, All-in 0%",
         "  high A         OOP: Check 25%, Bet 33% 67%, Bet 75% 8% | IP after check: Check 88%, Bet 33% 10%, Bet 75% 2%, All-in 1%",
         "  high K         OOP: Check 12%, Bet 33% 68%, Bet 75% 20% | IP after check: Check 98%, Bet 33% 1%, Bet 75% 1%, All-in 0%",
@@ -4213,6 +4259,11 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.0101775202,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.00144506304,
+              "gain_pct": 0.0144506304
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": {
@@ -4250,6 +4301,11 @@
                 "device": "cpu",
                 "iterations": 0,
                 "exploitability_pct": 0.0,
+                "worst_gain": {
+                  "player": "oop",
+                  "gain": 0.0,
+                  "gain_pct": 0.0
+                },
                 "exact_best_response": true,
                 "note": "the model fixes every decision of its player: the answer is one walk on the CPU, no iterations"
               }
@@ -4419,6 +4475,12 @@
         "flops_by_storage": {
           "f32": 1
         },
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.00144506304,
+          "gain_pct": 0.0144506304,
+          "flop": "Kh7d2c"
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -4446,6 +4508,7 @@
         "1 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c",
+        "  accuracy, worst: out of position 0.01% of the pot on Kh7d2c",
         "  all            OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
         "  high K         OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
         "  pairing unpaired OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",

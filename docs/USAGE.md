@@ -574,9 +574,14 @@ back, with the same numbers, the next time their handle is used.
   a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Default mode"). `threads` (0 = every
   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
   16-bit strategies (about 4x smaller, for viewing). As an HTTP job (`POST /api/jobs/postflop_solve`) the progress has
-  `iterations`, `exploitability_pct` and `ev` after every check; cancelling returns the tree as it is.
-- **Result:** `game_value` (each player's chips of the pot), `exploitability` / `exploitability_pct`, `best_response`,
+  `iterations`, `exploitability_pct`, `worst_gain` and `ev` after every check; cancelling returns the tree as it is.
+- **Result:** `game_value` (each player's chips of the pot), `exploitability` / `exploitability_pct`, `worst_gain`, `best_response`,
   `iterations`, and `root`: the node report below.
+- **Accuracy, average and worst:** a 2-way solve stops when the average of the two players' gains (`exploitability`) is at the target. `worst_gain`
+  `{player, gain, gain_pct}` names the player who could still win more by switching, and how much: at most twice the average. It is the *other* player's strategy that
+  is less exact: with `"player": "ip"` the out-of-position half. The unit is that of `exploitability` (payout units under ICM); nodelocks bind; with "trust the read" it is of the
+  trust game, the villain's gain being his read's and his free play's weighed by the trust. Text answers and the app show it as `0.30 % of the pot (worst: in position 0.55 %)`,
+  a report the worst of its flops (`worst_gain.flop`). Solves with 3 or more players stop on the largest gain. Why: `docs/design/two_way_accuracy_2026-12-25.md`.
 - **Algorithm:** `algorithm: "theta"` (default) is theta's fast DCFR kernel; `"auto"`, `"v4_small"`, `"pio_cfr"`, ...
   are PioSOLVER's algorithms as theta-upi emulates them (the same numbers as the `theta-upi` program).
 - **Memory: the suit-isomorphic tree** (`isomorphic`, default true, algorithm `"theta"` only): a turn or river card

@@ -1200,7 +1200,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     let left = if done > 0.05 { el / done * (n as f64 - done) } else { f64::NAN };
                     p(&with_skipped(json!({"status": format!("flop {}/{} {}{}{}", k + 1, n, flop_s, if again { " vs the model" } else { "" }, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
                               "done_flops": done_p.load(Ordering::Relaxed), "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
-                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
+                              "exploitability_pct": v["exploitability_pct"], "worst_gain": v["worst_gain"], "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
                 });
                 f
             }),
@@ -1317,7 +1317,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "ip": {"equity": root["players"]["ip"]["equity"], "ev": root["players"]["ip"]["ev"], "eqr": root["players"]["ip"]["values"]["eqr"],
                    "actions_after_check": after_check.as_ref().filter(|n| n["type"] == "decision").map(freqs).unwrap_or(Value::Null),
                    "by_class_after_check": ip_class, "why_after_check": ip_why},
-            "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
+            "exploitability_pct": r["exploitability_pct"], "worst_gain": r["worst_gain"], "iterations": r["iterations"],
             "seconds": round(flop_started.elapsed().as_secs_f64(), 1),
             "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
             "device": r["run"]["device"], "storage": r["run"]["estimate"]["storage"],
@@ -1419,6 +1419,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
     rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
     out["flops_by_storage"] = json!(by_storage);
+    out["worst_gain"] = crate::worst_gain::of_flops(&rows);
     let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
     if last > 0 {
         out["storage_note"] = json!(format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len()));
@@ -1832,6 +1833,9 @@ fn report_text(v: &Value) -> String {
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
+    }
+    if let Some(w) = crate::worst_gain::words(&v["worst_gain"], 2) {
+        s.push_str(&format!("  accuracy, {w} of the pot on {}\n", v["worst_gain"]["flop"].as_str().unwrap_or("?")));
     }
     let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
     if !kinds.is_empty() {

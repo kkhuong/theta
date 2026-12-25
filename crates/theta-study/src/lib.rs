@@ -50,6 +50,7 @@ pub mod settle;
 pub mod review;
 pub mod turn_cards;
 pub mod why;
+pub mod worst_gain;
 
 use serde_json::Value;
 

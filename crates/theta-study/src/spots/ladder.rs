@@ -518,7 +518,8 @@ fn run_steps(
             "node_ev": {"oop": num(r.node_ev[0]), "ip": num(r.node_ev[1])},
             "node_ev_change": {"oop": d(theory.node_ev[0], r.node_ev[0]), "ip": d(theory.node_ev[1], r.node_ev[1])},
             "replies": r.replies, "lines": lines, "file": file,
-            "run": {"iterations": run["iterations"], "exploitability_pct": run["exploitability_pct"], "seconds": num(started.elapsed().as_secs_f64())},
+            "run": {"iterations": run["iterations"], "exploitability_pct": num(copy.results.exploitability / copy.scale * 100.0),
+                    "worst_gain": crate::worst_gain::json(copy.results.gain, copy.scale), "seconds": num(started.elapsed().as_secs_f64())},
         });
         if let Some(v) = run.get("cfr_variant") {
             row["run"]["cfr_variant"] = v.clone();

@@ -18,7 +18,7 @@
 import { pct, orderActions } from './simsmodel.js';
 import { changedOf } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
-import { Problem } from './problem.js';
+import { Problem, worstGain } from './problem.js';
 
 /** The preset menu: the operation's `preset` and `pot_type`. "custom" sends the chips as `bets` / `raises`. */
 export const PRESETS = [
@@ -225,9 +225,10 @@ export function buildResult(result, ctx = {}) {
   const simple = result.simplified || {};
 
   const stat = (value, label, tip) => (value == null ? null : { value, label, tip });
+  const beside = (x) => (worstGain(x) ? `; ${worstGain(x).text}` : '');
   const strip = [
-    stat(pctPot(rich.exploitability_pct), 'Exploitability, full menu', 'Exploitability of the solve with the full menu, % of the pot'),
-    stat(pctPot(simple.exploitability_pct), 'Exploitability, chosen', 'Exploitability of the solve with the chosen sizes, % of the pot'),
+    stat(pctPot(rich.exploitability_pct), 'Exploitability, full menu', `Exploitability of the solve with the full menu, % of the pot${beside(rich)}`),
+    stat(pctPot(simple.exploitability_pct), 'Exploitability, chosen', `Exploitability of the solve with the chosen sizes, % of the pot${beside(simple)}`),
     num(rich.nodes) != null && num(simple.nodes) != null ? { value: `${nodes(rich.nodes)} → ${nodes(simple.nodes)}`, label: 'Tree nodes', tip: 'Nodes of the first full-menu tree and of the simplified tree' } : null,
     stat(seconds(result.seconds), 'Time', 'Time of the whole run'),
   ].filter(Boolean);

@@ -15,6 +15,11 @@
         },
         "exploitability": 0.0338314845,
         "exploitability_pct": 0.169157423,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0421423322,
+          "gain_pct": 0.210711661
+        },
         "gain": {
           "oop": 0.0421423322,
           "ip": 0.0255206675
@@ -897,7 +902,7 @@
       },
       "text": [
         "g-lock: Ks9d5c2h2d pot 20 stack 40",
-        "EV OOP 10.118  IP 9.882 chips  exploitable for 0.0338 chips (0.169% of the pot) after 77 iterations",
+        "EV OOP 10.118  IP 9.882 chips  exploitable for 0.0338 chips (0.169% of the pot; worst: out of position 0.211%) after 77 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -940,6 +945,11 @@
           },
           "exploitability": 0.0338314845,
           "exploitability_pct": 0.169157423,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0421423322,
+            "gain_pct": 0.210711661
+          },
           "gain": {
             "oop": 0.0421423322,
             "ip": 0.0255206675
@@ -961,6 +971,11 @@
           },
           "exploitability": 0.049700408,
           "exploitability_pct": 0.24850204,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0771012276,
+            "gain_pct": 0.385506138
+          },
           "gain": {
             "oop": 0.0771012276,
             "ip": 0.0222993838
@@ -1919,6 +1934,11 @@
           },
           "exploitability": 0.0314501168,
           "exploitability_pct": 0.157250584,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0475772297,
+            "gain_pct": 0.237886148
+          },
           "gain": {
             "oop": 0.0475772297,
             "ip": 0.0153226554
@@ -1931,7 +1951,7 @@
         }
       },
       "text": [
-        "solved 10 more iterations: 0.157% of the pot exploitable"
+        "solved 10 more iterations: 0.157% of the pot exploitable (worst: out of position 0.238%)"
       ]
     },
     {
@@ -2700,6 +2720,11 @@
           },
           "exploitability": 0.0314501168,
           "exploitability_pct": 0.157250584,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0475772297,
+            "gain_pct": 0.237886148
+          },
           "gain": {
             "oop": 0.0475772297,
             "ip": 0.0153226554
@@ -2748,6 +2773,11 @@
           },
           "exploitability": 0.0314501168,
           "exploitability_pct": 0.157250584,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0475772297,
+            "gain_pct": 0.237886148
+          },
           "gain": {
             "oop": 0.0475772297,
             "ip": 0.0153226554
@@ -2769,6 +2799,11 @@
           },
           "exploitability": 0.0781267331,
           "exploitability_pct": 0.390633665,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.101888379,
+            "gain_pct": 0.509441895
+          },
           "gain": {
             "oop": 0.054365052,
             "ip": 0.101888379
@@ -4455,6 +4490,11 @@
           },
           "exploitability": 0.0781267331,
           "exploitability_pct": 0.390633665,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.101888379,
+            "gain_pct": 0.509441895
+          },
           "gain": {
             "oop": 0.054365052,
             "ip": 0.101888379
@@ -4502,6 +4542,11 @@
           },
           "exploitability": 0.0781267331,
           "exploitability_pct": 0.390633665,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.101888379,
+            "gain_pct": 0.509441895
+          },
           "gain": {
             "oop": 0.054365052,
             "ip": 0.101888379
@@ -4523,6 +4568,11 @@
           },
           "exploitability": 0.175299079,
           "exploitability_pct": 0.876495395,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.296233071,
+            "gain_pct": 1.48116535
+          },
           "gain": {
             "oop": 0.054365052,
             "ip": 0.296233071

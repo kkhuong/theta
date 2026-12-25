@@ -92,6 +92,11 @@
             "ip_pct_pot": 49.961
           },
           "exploitability_pct": 0.258,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0591017573,
+            "gain_pct": 0.295508786
+          },
           "iterations": 62,
           "seconds": "<masked>",
           "nodes": 27.0,
@@ -178,6 +183,11 @@
             "ip_pct_pot": 49.943
           },
           "exploitability_pct": 0.242,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0606377992,
+            "gain_pct": 0.303188996
+          },
           "iterations": 77,
           "seconds": "<masked>",
           "nodes": 57.0,
@@ -292,6 +302,11 @@
                 "ip_pct_pot": 49.943
               },
               "exploitability_pct": 0.242,
+              "worst_gain": {
+                "player": "oop",
+                "gain": 0.0606377992,
+                "gain_pct": 0.303188996
+              },
               "iterations": 77,
               "seconds": "<masked>",
               "nodes": 57.0,
@@ -411,6 +426,11 @@
                     "ip_pct_pot": 49.943
                   },
                   "exploitability_pct": 0.242,
+                  "worst_gain": {
+                    "player": "oop",
+                    "gain": 0.0606377992,
+                    "gain_pct": 0.303188996
+                  },
                   "iterations": 77,
                   "seconds": "<masked>",
                   "nodes": 57.0,
@@ -613,6 +633,11 @@
                 "ip_pct_pot": 49.961
               },
               "exploitability_pct": 0.258,
+              "worst_gain": {
+                "player": "oop",
+                "gain": 0.0591017573,
+                "gain_pct": 0.295508786
+              },
               "iterations": 62,
               "seconds": "<masked>",
               "nodes": 27.0,
@@ -708,6 +733,11 @@
                     "ip_pct_pot": 49.961
                   },
                   "exploitability_pct": 0.258,
+                  "worst_gain": {
+                    "player": "oop",
+                    "gain": 0.0591017573,
+                    "gain_pct": 0.295508786
+                  },
                   "iterations": 62,
                   "seconds": "<masked>",
                   "nodes": 27.0,
@@ -1692,6 +1722,11 @@
           },
           "exploitability": 0.051513325,
           "exploitability_pct": 0.257566625,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0591017573,
+            "gain_pct": 0.295508786
+          },
           "gain": {
             "oop": 0.0591017573,
             "ip": 0.0439251372

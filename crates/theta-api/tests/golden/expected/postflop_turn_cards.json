@@ -15,6 +15,11 @@
         },
         "exploitability": 0.532530178,
         "exploitability_pct": 5.32530178,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.787593956,
+          "gain_pct": 7.87593956
+        },
         "gain": {
           "oop": 0.787593956,
           "ip": 0.277466869
@@ -303,7 +308,7 @@
       },
       "text": [
         "g-flop: 9h8h4c pot 10 stack 20",
-        "EV OOP 8.929  IP 1.071 chips  exploitable for 0.5325 chips (5.325% of the pot) after 10 iterations",
+        "EV OOP 8.929  IP 1.071 chips  exploitable for 0.5325 chips (5.325% of the pot; worst: out of position 7.876%) after 10 iterations",
         "",
         "r:0",
         "OOP to act on 9h8h4c, pot 10, to call 0",

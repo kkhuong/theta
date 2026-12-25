@@ -15,6 +15,11 @@
         },
         "exploitability": 0.0372764451,
         "exploitability_pct": 0.186382226,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0422816453,
+          "gain_pct": 0.211408226
+        },
         "gain": {
           "oop": 0.0422816453,
           "ip": 0.0322718096
@@ -932,7 +937,7 @@
       },
       "text": [
         "g-model: Ks9d5c2h2d pot 20 stack 40",
-        "EV OOP 10.033  IP 9.967 chips  exploitable for 0.0373 chips (0.186% of the pot) after 77 iterations",
+        "EV OOP 10.033  IP 9.967 chips  exploitable for 0.0373 chips (0.186% of the pot; worst: out of position 0.211%) after 77 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -1023,6 +1028,11 @@
           },
           "exploitability": 0.0344000657,
           "exploitability_pct": 0.172000328,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0430488061,
+            "gain_pct": 0.215244031
+          },
           "gain": {
             "oop": 0.0430488061,
             "ip": 0.0257521379
@@ -1823,6 +1833,11 @@
           },
           "exploitability": 0.0344000657,
           "exploitability_pct": 0.172000328,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0430488061,
+            "gain_pct": 0.215244031
+          },
           "gain": {
             "oop": 0.0430488061,
             "ip": 0.0257521379
@@ -1874,6 +1889,11 @@
           },
           "exploitability": 5.77695778,
           "exploitability_pct": 28.8847889,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 11.5108676,
+            "gain_pct": 57.5543378
+          },
           "gain": {
             "oop": 0.0430488061,
             "ip": 11.5108676
@@ -1956,6 +1976,11 @@
           },
           "exploitability": -7.15026793e-8,
           "exploitability_pct": -3.57513397e-7,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.0,
+            "gain_pct": 0.0
+          },
           "gain": {
             "oop": -3.75096025e-8,
             "ip": 0.0

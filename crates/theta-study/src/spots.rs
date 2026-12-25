@@ -1623,12 +1623,14 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         if let Some(p) = control.as_ref().and_then(|c| c.progress.clone()) {
             let ms = started.elapsed().as_millis() as u64;
             let pct = r.exploitability / scale * 100.0;
+            let worst = crate::worst_gain::json(r.gain, scale);
+            let beside = crate::worst_gain::words(&worst, 3).map_or(String::new(), |w| format!(" ({w})"));
             let mut m = json!({
                 "phase": "postflop", "building": false, "handle": handle,
-                "status": format!("Iteration {done}: exploitable for {pct:.3}% of the pot"),
+                "status": format!("Iteration {done}: exploitable for {pct:.3}% of the pot{beside}"),
                 "deals": done, "total": cap, "fraction": if cap > 0 { (done as f64 / cap as f64).min(1.0) } else { 1.0 },
                 "elapsed_ms": ms, "deals_per_second": if ms > 0 { done as f64 * 1000.0 / ms as f64 } else { 0.0 },
-                "iterations": done, "exploitability": r.exploitability, "exploitability_pct": pct,
+                "iterations": done, "exploitability": r.exploitability, "exploitability_pct": pct, "worst_gain": worst,
                 "ev": r.ev, "done": finished, "cancelled": cancelled, "estimate": est,
                 // The last 100 checks (all of them are in the result): a report per chunk must stay small.
                 "checks": crate::spike_guard::checks_json(&guard.checks()[guard.checks().len().saturating_sub(100)..]),
@@ -1869,6 +1871,7 @@ fn results_json(spot: &Spot) -> Value {
         "best_response": {"oop": r.mes[0], "ip": r.mes[1]},
         "exploitability": r.exploitability,
         "exploitability_pct": r.exploitability / scale * 100.0,
+        "worst_gain": crate::worst_gain::json(r.gain, scale),
         "gain": {"oop": spot.gaps[0], "ip": spot.gaps[1]},
         "units": if spot.general { "payouts" } else { "chips" },
         "pot_value": spot.scale,
@@ -2045,7 +2048,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
 fn results_text(spot: &Spot, handle: &str) -> String {
     let r = &spot.results;
     format!(
-        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot{}) after {} iterations",
+        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot{}{}) after {} iterations",
         spot.board,
         spot.pot,
         spot.stack,
@@ -2056,6 +2059,7 @@ fn results_text(spot: &Spot, handle: &str) -> String {
         if spot.general { "$" } else { "chips" },
         r.exploitability / spot.scale * 100.0,
         if spot.general { format!(", worth {:.3} $", spot.scale) } else { String::new() },
+        crate::worst_gain::words(&crate::worst_gain::json(r.gain, spot.scale), 3).map_or(String::new(), |w| format!("; {w}")),
         spot.iterations
     )
 }
@@ -2966,7 +2970,8 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 }
             }
             if let Ok(r) = spot.engine.results() {
-                spot.results = r;
+                // (Both from this check: `gain` was the last solve's until 2026-12-25.)
+                (spot.results, spot.gaps) = (r, r.gain);
             }
             if let Ok(i) = spot.engine.iterations() {
                 spot.iterations = i;
