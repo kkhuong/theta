@@ -1,0 +1,96 @@
+02:53:05 start 12.8 srp25@Kh7d2c RICH 0.1 1000 --compressed
+02:53:05 start 8 srp25@Kh7h2c RICH 0.1 1000 --compressed
+02:53:05 start 15 srp25@Kh7h2c RICH 0.1 1000
+02:53:05 start 8 srp25@KhKd4c RICH 0.1 1000 --compressed
+03:18:28 exit 0 8 srp25@KhKd4c RICH 0.1 1000 --compressed
+03:18:31 start 8 srp25@AhTh4c RICH 0.1 1000 --compressed
+03:26:16 exit 0 15 srp25@Kh7h2c RICH 0.1 1000
+03:26:18 start 8 srp25@8h4h2c RICH 0.1 1000 --compressed
+03:37:54 exit 0 8 srp25@Kh7h2c RICH 0.1 1000 --compressed
+03:37:57 start 8 srp25@QhJh9c RICH 0.1 1000 --compressed
+03:41:53 exit 0 8 srp25@AhTh4c RICH 0.1 1000 --compressed
+03:41:53 start 8.3 srp25@7h7d3h RICH 0.1 1000 --compressed
+04:03:03 exit 0 12.8 srp25@Kh7d2c RICH 0.1 1000 --compressed
+04:03:04 start 12.8 srp25@Ah8d3c RICH 0.1 1000 --compressed
+04:07:33 exit 0 8 srp25@8h4h2c RICH 0.1 1000 --compressed
+04:07:35 start 12.8 srp25@9h5d2c RICH 0.1 1000 --compressed
+04:16:30 exit 0 8.3 srp25@7h7d3h RICH 0.1 1000 --compressed
+04:16:32 start 12.8 srp25@KhQd5c RICH 0.1 1000 --compressed
+04:19:47 exit 0 8 srp25@QhJh9c RICH 0.1 1000 --compressed
+04:19:48 start 8 srp25@6h6d2c RICH 0.1 1000 --compressed
+04:48:32 exit 0 12.8 srp25@Ah8d3c RICH 0.1 1000 --compressed
+04:48:36 start 8 srp25@QhQd7h RICH 0.1 1000 --compressed
+04:51:22 exit 0 12.8 srp25@9h5d2c RICH 0.1 1000 --compressed
+04:51:26 start 8 srp25@Th8h7c RICH 0.1 1000 --compressed
+04:55:45 exit 0 8 srp25@6h6d2c RICH 0.1 1000 --compressed
+04:55:47 start 12.8 srp25@9h8d6c RICH 0.1 1000 --compressed
+05:03:00 exit 0 12.8 srp25@KhQd5c RICH 0.1 1000 --compressed
+05:03:04 start 8 srp25@6h5h4c RICH 0.1 1000 --compressed
+05:12:36 exit 0 8 srp25@QhQd7h RICH 0.1 1000 --compressed
+05:12:37 start 3 srp25@Kh7d2c x:33/75/33+75 0.1 1000
+05:15:46 exit 0 3 srp25@Kh7d2c x:33/75/33+75 0.1 1000
+05:15:48 start 3 srp25@Kh7h2c x:33/75/33+75 0.1 1000
+05:17:47 exit 0 3 srp25@Kh7h2c x:33/75/33+75 0.1 1000
+05:17:48 start 3 srp25@KhKd4c x:33/75/33+75 0.1 1000
+05:19:20 exit 0 8 srp25@Th8h7c RICH 0.1 1000 --compressed
+05:19:23 start 3 srp25@AhTh4c x:33/75/33+75 0.1 1000
+05:19:54 exit 0 3 srp25@KhKd4c x:33/75/33+75 0.1 1000
+05:19:59 start 3 srp25@8h4h2c x:33/75/33+75 0.1 1000
+05:20:53 exit 0 3 srp25@AhTh4c x:33/75/33+75 0.1 1000
+05:20:54 start 3 srp25@QhJh9c x:33/75/33+75 0.1 1000
+05:22:30 exit 0 3 srp25@8h4h2c x:33/75/33+75 0.1 1000
+05:22:34 start 3 srp25@7h7d3h x:33/75/33+75 0.1 1000
+05:22:50 exit 0 3 srp25@QhJh9c x:33/75/33+75 0.1 1000
+05:22:54 start 3 srp25@Ah8d3c x:33/75/33+75 0.1 1000
+05:24:54 exit 0 3 srp25@7h7d3h x:33/75/33+75 0.1 1000
+05:24:55 start 3 srp25@9h5d2c x:33/75/33+75 0.1 1000
+05:26:34 exit 0 3 srp25@Ah8d3c x:33/75/33+75 0.1 1000
+05:26:35 start 3 srp25@KhQd5c x:33/75/33+75 0.1 1000
+05:28:48 exit 0 3 srp25@9h5d2c x:33/75/33+75 0.1 1000
+05:28:51 start 3 srp25@6h6d2c x:33/75/33+75 0.1 1000
+05:29:42 exit 0 3 srp25@KhQd5c x:33/75/33+75 0.1 1000
+05:29:46 start 3 srp25@QhQd7h x:33/75/33+75 0.1 1000
+05:31:02 exit 0 8 srp25@6h5h4c RICH 0.1 1000 --compressed
+05:31:06 start 3 srp25@Th8h7c x:33/75/33+75 0.1 1000
+05:31:26 exit 0 3 srp25@6h6d2c x:33/75/33+75 0.1 1000
+05:31:26 start 3 srp25@9h8d6c x:33/75/33+75 0.1 1000
+05:31:38 exit 0 3 srp25@QhQd7h x:33/75/33+75 0.1 1000
+05:31:41 start 3 srp25@6h5h4c x:33/75/33+75 0.1 1000
+05:33:36 exit 0 3 srp25@Th8h7c x:33/75/33+75 0.1 1000
+05:33:37 start 3 srp25@6h5d3c x:33/75/33+75 0.1 1000
+05:34:02 exit 0 3 srp25@6h5h4c x:33/75/33+75 0.1 1000
+05:34:07 start 2 srp25@Kh7d2c x:33/75/33 0.1 1000
+05:35:14 exit 0 3 srp25@9h8d6c x:33/75/33+75 0.1 1000
+05:35:17 start 2 srp25@Kh7h2c x:33/75/33 0.1 1000
+05:36:55 exit 0 2 srp25@Kh7d2c x:33/75/33 0.1 1000
+05:36:58 start 2 srp25@KhKd4c x:33/75/33 0.1 1000
+05:37:01 exit 0 2 srp25@Kh7h2c x:33/75/33 0.1 1000
+05:37:03 start 2 srp25@AhTh4c x:33/75/33 0.1 1000
+05:37:55 exit 0 3 srp25@6h5d3c x:33/75/33+75 0.1 1000
+05:37:58 start 2 srp25@8h4h2c x:33/75/33 0.1 1000
+05:38:05 exit 0 2 srp25@AhTh4c x:33/75/33 0.1 1000
+05:38:08 start 2 srp25@QhJh9c x:33/75/33 0.1 1000
+05:38:36 exit 0 2 srp25@KhKd4c x:33/75/33 0.1 1000
+05:38:38 start 2 srp25@7h7d3h x:33/75/33 0.1 1000
+05:39:22 exit 0 2 srp25@QhJh9c x:33/75/33 0.1 1000
+05:39:24 start 2 srp25@Ah8d3c x:33/75/33 0.1 1000
+05:39:41 exit 0 2 srp25@8h4h2c x:33/75/33 0.1 1000
+05:39:44 start 2 srp25@9h5d2c x:33/75/33 0.1 1000
+05:40:13 exit 0 2 srp25@7h7d3h x:33/75/33 0.1 1000
+05:40:14 start 2 srp25@KhQd5c x:33/75/33 0.1 1000
+05:41:46 exit 0 2 srp25@9h5d2c x:33/75/33 0.1 1000
+05:41:49 start 2 srp25@6h6d2c x:33/75/33 0.1 1000
+05:41:52 exit 0 2 srp25@Ah8d3c x:33/75/33 0.1 1000
+05:41:54 start 2 srp25@QhQd7h x:33/75/33 0.1 1000
+05:42:10 exit 0 2 srp25@KhQd5c x:33/75/33 0.1 1000
+05:42:14 start 2 srp25@Th8h7c x:33/75/33 0.1 1000
+05:43:08 exit 0 2 srp25@QhQd7h x:33/75/33 0.1 1000
+05:43:10 start 2 srp25@9h8d6c x:33/75/33 0.1 1000
+05:43:40 exit 0 2 srp25@Th8h7c x:33/75/33 0.1 1000
+05:43:45 start 2 srp25@6h5h4c x:33/75/33 0.1 1000
+05:43:48 exit 0 2 srp25@6h6d2c x:33/75/33 0.1 1000
+05:43:50 start 2 srp25@6h5d3c x:33/75/33 0.1 1000
+05:45:13 exit 0 2 srp25@6h5h4c x:33/75/33 0.1 1000
+05:45:23 exit 0 2 srp25@9h8d6c x:33/75/33 0.1 1000
+05:46:13 exit 0 2 srp25@6h5d3c x:33/75/33 0.1 1000
+05:47:48 exit 0 12.8 srp25@9h8d6c RICH 0.1 1000 --compressed

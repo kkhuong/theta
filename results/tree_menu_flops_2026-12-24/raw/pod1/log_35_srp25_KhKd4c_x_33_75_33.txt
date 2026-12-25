@@ -1,0 +1,4 @@
+  it 100: 0.925% pot, 28s
+  it 200: 0.302% pot, 55s
+  it 300: 0.130% pot, 81s
+srp25_KhKd4c x:33/75/33: 360 it, 0.090% pot, 93s, 1.35 GB, EV bb Array [Number(1.4258434746260185), Number(3.07415649200357)]
