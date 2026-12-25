@@ -427,8 +427,8 @@ fn the_tilt_knows_the_tables_folders() {
     assert!(checked > 100, "{checked}");
 }
 
-/// A nodelock, or a strategy set by hand, brings the tilts below it up to date at once: what is read next is what a solver with
-/// those strategies from the start says.
+/// A nodelock, or a strategy set by hand, brings the tilts below it up to date at once, and `iterate(0)` the showdowns' tables: what is
+/// read next is what a solver with those strategies from the start says.
 #[test]
 fn a_lock_moves_the_tilt() {
     let mut s = raises(&[30, 18, 51, 24, 39], &["2.2bb", "3x"]);
@@ -442,14 +442,57 @@ fn a_lock_moves_the_tilt() {
     assert!(before.moved(&after.single, &[]), "the first player folds other hands now");
     let mut fresh = s.clone();
     for node in &mut fresh.nodes {
-        if let NodeKind::Decision(d) = &mut node.kind {
-            d.tilt = None;
+        match &mut node.kind {
+            NodeKind::Decision(d) => d.tilt = None,
+            NodeKind::End(e) => {
+                if let Some(b) = &mut e.bunch {
+                    b.table = Arc::new(Vec::new());
+                }
+            }
         }
     }
-    fresh.refresh_tilts(0);
+    fresh.refresh_bunching().unwrap();
+    // How far the showdowns' tables are from the fresh ones, at most.
+    let off = |s: &Solver| {
+        let tables = |s: &Solver| s.nodes.iter().filter_map(Node::end).filter_map(|e| e.bunch.as_ref()).map(|b| b.table.clone()).collect::<Vec<_>>();
+        let pairs = tables(s).into_iter().zip(tables(&fresh));
+        pairs.flat_map(|(a, b)| a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs() / y.abs().max(1e-6)).collect::<Vec<_>>()).fold(0.0, f64::max)
+    };
+    let stale = off(&s);
+    let iterations = s.iterations;
+    s.iterate(0).unwrap();
+    assert_eq!(s.iterations, iterations);
+    assert!(stale > 0.01 && off(&s) < 0.1 * stale, "the tables: {stale} off after the lock, {} brought up to date", off(&s));
     for p in 0..5 {
         let (a, b) = (s.ev(p).unwrap(), fresh.ev(p).unwrap());
         assert!((a - b).abs() < 0.05, "seat {p}: {a} for {b}");
+    }
+}
+
+/// A range plot sets all 169 classes: the tilts below are brought up to date once, and the hand is the one that setting class after
+/// class leaves (without the bunching effect to the last bit).
+#[test]
+fn a_whole_strategy_refreshes_the_tilts_once() {
+    for bunching in [Bunching::Folded, Bunching::None] {
+        let mut one = raises(&[30, 18, 51, 24], &["2.2bb"]);
+        one.set_bunching(bunching).unwrap();
+        one.iterate(10).unwrap();
+        let mut all = one.clone();
+        let actions = one.nodes[0].decision().unwrap().children.len();
+        let rows: Vec<Vec<f64>> = (0..N).map(|h| (0..actions).map(|a| f64::from(a == h % actions)).collect()).collect();
+        let count = || tilt::REFRESHES.with(std::cell::Cell::get);
+        let before = count();
+        all.set_class_strategies(0, &rows).unwrap();
+        assert_eq!(count() - before, usize::from(bunching == Bunching::Folded));
+        for (h, row) in rows.iter().enumerate() {
+            one.set_class_strategy(0, h, row).unwrap();
+        }
+        for p in 0..4 {
+            let (a, b) = (all.ev(p).unwrap(), one.ev(p).unwrap());
+            let same = if bunching == Bunching::None { a.to_bits() == b.to_bits() } else { (a - b).abs() < 0.05 };
+            assert!(same, "seat {p}: {a} for {b}");
+        }
+        assert!(all.set_class_strategies(0, &rows[1..]).is_err());
     }
 }
 

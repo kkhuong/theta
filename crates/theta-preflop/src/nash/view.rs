@@ -157,6 +157,24 @@ impl Solver {
     /// change of the player's reach at once, as for a lock. HRC's node plots
     /// rebuild a range hand by hand with this.
     pub fn set_class_strategy(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
+        self.put_class(node, class, strategy)?;
+        self.refresh_tilts(node);
+        Ok(())
+    }
+
+    /// [`Self::set_class_strategy`] for every class in turn (`rows[class]`), the decisions' tilts brought up to date once, after the
+    /// last: one refresh walks every decision below, which for 169 classes took nearly all of a plot's time.
+    pub fn set_class_strategies<R: AsRef<[f64]>>(&mut self, node: usize, rows: &[R]) -> Result<(), String> {
+        if rows.len() != N {
+            return Err(format!("node {node}: a strategy for each of {N} classes"));
+        }
+        let done = rows.iter().enumerate().try_for_each(|(class, row)| self.put_class(node, class, row.as_ref()));
+        self.refresh_tilts(node);
+        done
+    }
+
+    /// One class's strategy and the end nodes below, the tilts left as they are.
+    fn put_class(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
         let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
             Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
             _ => return Err(format!("node {node} is not a decision")),
@@ -173,7 +191,6 @@ impl Solver {
             delta[class] = reach * (strategy[i] - before[i]);
             self.push_reach(children[i], actor, &delta)?;
         }
-        self.refresh_tilts(node);
         Ok(())
     }
 

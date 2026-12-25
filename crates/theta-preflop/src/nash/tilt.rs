@@ -197,6 +197,12 @@ impl Tilt {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread brought tilts up to date.
+    pub(super) static REFRESHES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Solver {
     /// Computes the tilts at and below a node again where the folders before a decision or its actor's ranges moved by more
     /// than [`BUNCHING_REFRESH`] in some class. A player who put chips in and folded is no folder here: the weights of three
@@ -205,6 +211,8 @@ impl Solver {
         if self.bunching != Bunching::Folded {
             return;
         }
+        #[cfg(test)]
+        REFRESHES.with(|r| r.set(r.get() + 1));
         let mut jobs = Vec::new();
         let mut stack = vec![(from, self.walk_to(from, None))];
         while let Some((index, walk)) = stack.pop() {
