@@ -8,8 +8,7 @@ use theta_runtime::tuning;
 /// Also with a GPU default for what is not measured, and for the nodelocked tree that goes by this one.
 #[test]
 fn five_solves_overrule_the_race() {
-    let dir = std::env::temp_dir().join(format!("theta-learned-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("learned");
     // The only test of this process, before any tuning is read.
     std::env::set_var("THETA_TUNING_FILE", dir.join("tuning.json"));
     std::env::remove_var("THETA_TUNE");
@@ -36,5 +35,4 @@ fn five_solves_overrule_the_race() {
         assert!(d.note.as_deref().unwrap().contains("solves on this machine"), "{d:?}");
         assert_eq!(decide("auto", &locked, &Refusals::default(), cx).unwrap().choice, Choice::Cpu);
     }
-    std::fs::remove_dir_all(&dir).unwrap();
 }

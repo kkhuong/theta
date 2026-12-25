@@ -132,10 +132,6 @@
               "why": "no GPU kernel solves four players"
             },
             {
-              "classes": "solve/3/*/*/*/*/*+locked",
-              "why": "the 3-way GPU kernels take no nodelocks"
-            },
-            {
               "classes": "solve/2/*/*/*/*/16bit+locked",
               "why": "16-bit storage takes no nodelocks on any device"
             },
@@ -162,6 +158,14 @@
             {
               "classes": "solve/2/*/*/*/marginal/f32|lowmem|compact+locked",
               "why": "nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in"
+            },
+            {
+              "classes": "solve/3/*/*/*/*/*+locked",
+              "why": "3-way nodelocks are timed on turns of 3,000 decisions and more in chip EV; else the tree without them stands in"
+            },
+            {
+              "classes": "preflop.mc/*/*/*/*/none/f32+locked+tree=*",
+              "why": "Monte Carlo is timed without nodelocks: the hand without them stands in"
             },
             {
               "classes": "solve/3/*/*/*/marginal/*",
@@ -327,7 +331,7 @@
         "device             not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too) (default)",
         "<masked line>",
         "<masked line>",
-        "device classes no profile measures, with the reasons: 31 (--json, docs/DEVICES.md)",
+        "device classes no profile measures, with the reasons: 32 (--json, docs/DEVICES.md)",
         "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"
       ]
     },

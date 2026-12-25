@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use theta_runtime::tuning::anyone_solving;
 
 /// Whether something was marked as solving while `f` ran.
@@ -29,22 +29,13 @@ fn marked(f: impl FnOnce()) -> bool {
 }
 
 fn wait_idle(id: &str) {
-    let start = Instant::now();
-    loop {
-        let state = theta_api::live::status(id).expect("a session");
-        match state["state"].as_str() {
-            Some("idle") => return,
-            Some("failed") => panic!("{state}"),
-            _ => assert!(start.elapsed() < Duration::from_secs(120), "{state}"),
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let state = theta_api::live::wait(id).expect("a session");
+    assert_eq!(state["state"], "idle", "{state}");
 }
 
 #[test]
 fn live_hands_and_spots_solved_again_are_marked() {
-    let dir = std::env::temp_dir().join(format!("theta-solving-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("solving");
     // The only test of this process, before any tuning is read.
     std::env::set_var("THETA_TUNING_FILE", dir.join("tuning.json"));
     std::env::remove_var("THETA_TUNE");
@@ -58,7 +49,6 @@ fn live_hands_and_spots_solved_again_are_marked() {
     }), "a live hand's first run");
     assert!(marked(|| {
         theta_api::live::apply(&id, &json!([{"iterate": {"iterations": 300}}])).unwrap_or_else(|e| panic!("{e:?}"));
-        std::thread::sleep(Duration::from_millis(50));
         wait_idle(&id);
     }), "a live hand's step");
     // Monte Carlo.
@@ -72,11 +62,10 @@ fn live_hands_and_spots_solved_again_are_marked() {
     }), "a live Monte Carlo hand");
     assert!(marked(|| drop(theta_api::live::run(&id, &json!({"iterations": 200_000}), true).unwrap_or_else(|e| panic!("{e:?}")))), "a live Monte Carlo run");
     // A saved spot: read, nothing solves; solved again, it does.
-    let file = dir.join("spot.theta").to_string_lossy().to_string();
+    let file = dir.file("spot.theta");
     let call = |op: &str, a: Value| theta_api::call(op, &a).unwrap_or_else(|e| panic!("{op}: {e}")).json;
     let solved = call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 300, "oop_range": "22+,A2s+,KTs+", "ip_range": "22+,A2s+,KTs+", "max_iterations": 1500, "accuracy": 0, "cache": false}));
     call("postflop_save", json!({"handle": solved["handle"], "save": file}));
     assert!(!marked(|| drop(call("postflop_load", json!({"file": file})))), "a spot read from its file");
     assert!(marked(|| drop(call("postflop_load", json!({"file": file, "resolve": true})))), "a spot solved again");
-    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -21,7 +21,7 @@ batch.device       CPU workers only (default)
 device             not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too) (default)
 <masked line>
 <masked line>
-device classes no profile measures, with the reasons: 31 (--json, docs/DEVICES.md)
+device classes no profile measures, with the reasons: 32 (--json, docs/DEVICES.md)
 not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator
 --- stderr
 

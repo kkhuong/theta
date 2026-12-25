@@ -33,6 +33,7 @@ mod preflop_fgs;
 mod preflop_mc;
 mod background;
 mod pause;
+mod spots;
 mod text;
 pub use background::{background_calibrate, start_background_fill, BACKGROUND_ENV, BACKGROUND_WAIT_ENV};
 use background::start_background;
