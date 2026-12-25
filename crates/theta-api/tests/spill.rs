@@ -44,6 +44,28 @@ fn idle_spots_spill_and_come_back_the_same() {
     // It keeps solving from where it was: a lock and a resolve work on the reloaded tree.
     let r = theta_api::call("postflop_resolve", &json!({"handle": "a", "max_iterations": 5, "accuracy": 0}));
     assert!(r.is_ok(), "{r:?}");
+    // Less memory than its storage needs when it is read back: a smaller one, said, and the exact numbers stay while it is open.
+    let wide = |more: Value| {
+        let range = "22+,A2s+,K8s+,Q9s+,J9s+,T9s,98s,87s,A9o+,KTo+,QJo";
+        let mut a = json!({"board": "Ks7s2h5h", "pot": 100, "stack": 300, "oop_range": range, "ip_range": range, "handle": "wide", "threads": 2,
+                           "bets": {"turn": {"bet": [50, 100]}, "river": {"bet": [50, 100]}}, "max_iterations": 10, "accuracy": 0, "storage": "f32"});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        theta_api::call("postflop_solve", &a).unwrap().json
+    };
+    let size = |storage: &str| wide(json!({"storage": storage, "estimate_only": true}))["estimate"]["memory_bytes"].as_f64().unwrap() / 1048576.0;
+    let (f32, sixteen) = (size("f32"), size("16bit"));
+    let between = ((f32 + sixteen) / 2.0).round();
+    assert!(sixteen < between && between < f32, "{sixteen} {f32}");
+    wide(json!({}));
+    node("a", "");
+    std::env::set_var("THETA_MEMORY_MB", between.to_string());
+    let n = node("wide", "");
+    std::env::remove_var("THETA_MEMORY_MB");
+    let note = n["results"]["storage_note"].as_str().unwrap_or_else(|| panic!("{}", n["results"]));
+    let exact = note.split(" are in ").nth(1).and_then(|n| n.split(" until ").next()).unwrap_or("");
+    assert!(note.contains("16bit") && std::path::Path::new(exact).is_file(), "{note}");
+    theta_api::call("postflop_close", &json!({"handle": "wide"})).unwrap();
+    assert!(!std::path::Path::new(exact).exists());
     let open = theta_api::call("postflop_close", &json!({"handle": ""})).unwrap().json;
     assert_eq!(open["open"], json!(["a", "b"]));
     theta_api::call("postflop_close", &json!({"handle": "all"})).unwrap();

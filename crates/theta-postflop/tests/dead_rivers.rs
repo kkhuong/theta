@@ -254,7 +254,7 @@ fn dead_rivers_with_a_nodelock() {
 
 /// theta's native save of a merged game: the meta says `dead_rivers`, the file opens into a merged game of the same
 /// settings with the same numbers (bit for bit), and a game built without the merge refuses it with the reason (and
-/// the reverse). A save without dead rivers has no such key.
+/// the reverse). A save without the merge says so; a file from before 2026-12-25 has no such key then, which means the same.
 #[test]
 fn dead_rivers_native_save_round_trip() {
     use theta_postflop::save;
@@ -283,13 +283,16 @@ fn dead_rivers_native_save_round_trip() {
         .map(|_| ())
         .expect_err("an unmerged game took a merged file");
     assert!(e.contains("dead-card rivers on"), "{e}");
-    // A save without the merge: no key, and a merged game refuses it.
+    // A save without the merge: named too, and a merged game refuses it.
     let off = built("Ks7s2s4d", false);
     let mut file = std::io::Cursor::new(Vec::new());
     save::save(&off, "{}", &mut file, save::Options::default()).unwrap();
     file.set_position(0);
-    let index = save::Index::read(&mut file).unwrap();
-    assert!(!index.dead_rivers() && index.meta["dead_rivers"].is_null());
+    let mut index = save::Index::read(&mut file).unwrap();
+    assert!(!index.dead_rivers() && index.meta["dead_rivers"] == false);
+    // As an older file has it.
+    index.meta.as_object_mut().unwrap().remove("dead_rivers");
+    assert!(!index.dead_rivers());
     file.set_position(0);
     let e = save::install(&mut built("Ks7s2s4d", true), &mut file)
         .map(|_| ())

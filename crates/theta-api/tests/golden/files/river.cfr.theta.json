@@ -33,7 +33,8 @@
   "locked": [],
   "target": {
     "accuracy_pct": 0.2,
-    "max_iterations": 400
+    "max_iterations": 400,
+    "time_limit_s": null
   },
   "averaging": 2
 }

@@ -139,6 +139,29 @@ fn a_corrupt_entry_is_ignored() {
     assert_eq!((n.get(), out.json["cached"].clone()), (2, json!(true)));
 }
 
+/// Another program between placing a tree and its entry: the reader finds two that do not fit, and takes neither away.
+#[test]
+fn a_reader_leaves_a_store_under_way_alone() {
+    let (td, cache) = temp_cache("under-way");
+    let solve = |args: &Value| {
+        std::fs::write(args["save"].as_str().unwrap(), "a tree").unwrap();
+        Ok(Output { json: json!({"saved": {"file": args["save"]}}), text: String::new() })
+    };
+    let args = json!({"board": "Ks7d2c", "pot": 6, "stack": 40, "oop_range": "AA", "ip_range": "KK", "save": td.join("out.theta")});
+    cache.through("postflop_solve", &args, solve).unwrap();
+    let tree = std::fs::read_dir(&cache.dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "theta") && !p.ends_with("out.theta")).unwrap();
+    let entry = tree.with_extension("json");
+    std::fs::write(&tree, "the newer tree").unwrap();
+    let staged = tree.with_extension("json.1-1.tmp");
+    std::fs::write(&staged, "its entry").unwrap();
+    let plan = Plan::of("postflop_solve", &args).unwrap();
+    let key = cache.key("postflop_solve", &plan.args);
+    assert!(cache.lookup("postflop_solve", &key, &plan).is_none() && tree.exists() && entry.exists());
+    // No store: a damaged answer goes, as before.
+    std::fs::remove_file(&staged).unwrap();
+    assert!(cache.lookup("postflop_solve", &key, &plan).is_none() && !tree.exists() && !entry.exists());
+}
+
 #[test]
 fn least_recently_used_entries_are_evicted() {
     let (_td, mut cache) = temp_cache("evict");

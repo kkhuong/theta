@@ -74,6 +74,18 @@ fn stem(path: &std::path::Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// A report without paths and without the settings of the machine it was asked on, on its way into a file and out of an older one.
+fn clean(r: &mut Report) {
+    [&mut r.request, &mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(crate::inputs::without_paths);
+    let own = |v: &mut Value| {
+        if let Some(m) = v.as_object_mut() {
+            ["device", "threads", "memory_mb", "gpu_share", "handle", "save", "refresh"].iter().for_each(|k| drop(m.shift_remove(*k)));
+        }
+    };
+    own(&mut r.request);
+    [&mut r.request, &mut r.flop].into_iter().filter_map(|v| v.get_mut("spot")).for_each(own);
+}
+
 fn flop_count(flop: &Value) -> usize {
     flop.get("flops").and_then(Value::as_array).map_or(0, Vec::len)
 }
@@ -91,18 +103,21 @@ pub fn save(args: &Value) -> Result<Output, String> {
     if path.exists() && !a.overwrite {
         return Err(format!("{} exists (overwrite: true replaces it)", a.path));
     }
-    let report = Report {
+    // The report may be opened on another person's computer: no path, nothing of this machine, the day and not the time.
+    let mut request = a.request.unwrap_or(Value::Null);
+    if let Ok(read) = crate::inputs::resolve("postflop_report", &request).and_then(|r| crate::models::inline("postflop_report", &r)) {
+        request = read;
+    }
+    crate::equity::name_fgs_depth(&mut request);
+    let mut report = Report {
         title: a.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| stem(path)),
-        request: {
-            let mut request = a.request.unwrap_or(Value::Null);
-            crate::equity::name_fgs_depth(&mut request);
-            request
-        },
+        request,
         flop: a.flop,
         turn: a.turn.unwrap_or_default(),
         river: a.river.unwrap_or_default(),
     };
-    let bytes = report.write_file(path, now())?;
+    clean(&mut report);
+    let bytes = report.write_file(path, now() / 86_400 * 86_400)?;
     let flops = flop_count(&report.flop);
     let json = json!({
         "path": a.path, "bytes": bytes, "title": report.title, "flops": flops,
@@ -123,6 +138,7 @@ pub fn load(args: &Value) -> Result<Output, String> {
     let a: PathArgs = crate::parse(args)?;
     let (mut report, saved_at) = Report::read_file(&a.path)?;
     crate::equity::saved_fgs_depth(&mut report.request);
+    clean(&mut report);
     let flops = flop_count(&report.flop);
     let text = format!(
         "{}: {} flops, {} turn and {} river reports",

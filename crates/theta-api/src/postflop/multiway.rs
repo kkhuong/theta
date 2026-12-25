@@ -765,8 +765,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
 ///
 /// Arguments that are about one call on one machine, not about the game: not in a file, which may be opened on another person's computer
 /// (docs/reference/saves.md), and not read from an older one.
-pub(crate) const OF_THE_CALL: [&str; 13] = [
-    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "progress", "cache", "cache_pin", "refresh", "handle",
+pub(crate) const OF_THE_CALL: [&str; 14] = [
+    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "max_memory_mb", "progress", "cache", "cache_pin", "refresh", "handle",
 ];
 
 /// `settings` without [`OF_THE_CALL`].
@@ -787,6 +787,7 @@ pub fn settings_of(args: &Value) -> Value {
         }
     };
     theta_study::equity::name_fgs_depth(&mut s);
+    theta_study::inputs::without_paths(&mut s);
     s
 }
 

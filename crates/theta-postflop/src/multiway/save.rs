@@ -350,7 +350,7 @@ fn named(game: &Game, settings: &Value) -> Value {
         "bets_and_raises_per_street": c.cap, "chip_unit": chips(c.round_to), "allin_threshold": c.allin_threshold,
         "caps": {"max_bet": c.caps.max_bet.map(chips), "max_bet_total": c.caps.max_bet_total.map(chips), "max_raises": c.caps.max_raises,
                  "bet_increment": c.caps.bet_increment.map(chips), "min_bet": c.caps.min_bet.map(chips)},
-        "rake": given("rake", json!("none")), "payoffs": given("equity", json!({"model": "chip_ev"})),
+        "rake": game.rake.map_or(json!("none"), |r| json!({"fraction": r.fraction, "cap": (r.cap < i64::MAX / 4).then(|| chips(r.cap))})), "payoffs": given("equity", json!({"model": "chip_ev"})),
         "bunching": if game.ctx.bunching.is_some() { "marginal" } else { "none" },
         "algorithm": format!("{:?}", game.algorithm).to_lowercase(), "answer": if game.last_iterate { "last iterate" } else { "average" },
     })
@@ -358,7 +358,7 @@ fn named(game: &Game, settings: &Value) -> Value {
 
 /// Writes `game` to `path` through a temporary file next to it.
 pub fn save_file(game: &Game, settings: &Value, path: &str, options: Options) -> Result<u64, String> {
-    theta_runtime::files::write_whole_with(std::path::Path::new(path), false, |e| format!("{path}: {e}"), |out| save(game, settings, out, options))?;
+    theta_runtime::files::save_with(std::path::Path::new(path), |e| format!("{path}: {e}"), |out| save(game, settings, out, options))?;
     Ok(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
 }
 

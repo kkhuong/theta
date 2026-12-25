@@ -61,7 +61,7 @@ pub fn schema() -> Value {
                              "description": "The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line)."},
             "reason": {"type": "string", "description": "With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer)."},
             "by_default": {"type": "boolean", "description": "The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact (a method you name stays). From a calling program also: off in HRC mode (which promises HRC's numbers)."},
-            "read_from": {"type": "object", "description": "In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept)."},
+            "read_from": {"type": "object", "description": "In a save's settings: what kind of source the folded ranges were read from, and its line (theta fills it in; the ranges themselves are kept, never a path)."},
             "method": {"type": "string", "enum": ["marginal", "separable", "exact", "none"], "description": "marginal (default): each hand's own weight, \
                        ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
                        the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, right whatever the folds, 10-100x the time (more with wider ranges), CPU and GPU; \
@@ -218,6 +218,7 @@ pub fn keep_solved(spot: &mut Value) {
 /// The settings of a saved spot, as it was solved: a save names its method since 2026-12-24; one from before without a
 /// method was solved with the default of then, `separable`.
 pub fn of_a_save(spot: &mut Value) {
+    crate::inputs::without_paths(spot);
     keep_solved(spot);
     if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut) {
         b.entry("method").or_insert(json!("separable"));
@@ -547,7 +548,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             }
             out.push((names.get(player as usize).cloned().unwrap_or(format!("P{player}")), classes_to_range(&reach)?));
         }
-        return Ok((out, json!({"source": "from_preflop", "file": file, "line": line})));
+        return Ok((out, json!({"source": "from_preflop", "line": line})));
     }
     if let Some(list) = m.get("folded") {
         let list = list.as_array().ok_or("bunching.folded: an array")?;
@@ -589,7 +590,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
         let c: Vec<f64> = (0..169).map(|k| classes[k] as f64).collect();
         out.push((actor, classes_to_range(&c)?));
     }
-    Ok((out, json!({"source": "from_gtow", "file": file, "line": line})))
+    Ok((out, json!({"source": "from_gtow", "line": line})))
 }
 
 // ---------------------------------------------------------------- narrow folds
@@ -751,7 +752,7 @@ pub fn used(info: &Value, on: bool, why: &str) -> Value {
         return json!({"method": "none", "reason": why});
     }
     let mut out = json!({"method": info["method"], "folded": info["folded"], "source": info["source"], "counting": info["counting"]});
-    for k in ["file", "line", "depth_bb", "left_out"] {
+    for k in ["line", "depth_bb", "left_out"] {
         if let Some(x) = info.get(k) {
             out[k] = x.clone();
         }
