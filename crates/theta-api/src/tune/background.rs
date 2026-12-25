@@ -2,8 +2,8 @@
 //! solve on a machine, after its fingerprint changed, or for a class the tuning file lacks starts it; it waits for a
 //! quiet machine. (Moved out of tune.rs.)
 
-use super::pause::{joined, times, watched, MOST_TRIES};
-use super::{calibrate_with, Pause, Profile, AUTO};
+use super::pause::{joined, standing, times, watched, MOST_TRIES};
+use super::{calibrate_with, Pause, Profile, AUTO, RUNNING};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -15,7 +15,8 @@ use theta_runtime::tuning_plan::{self, Level};
 /// profile of [`fill_with`] in the background, once per process. Returns whether a measurement is waiting or running now.
 pub fn start_background_fill(class: &str) -> bool {
     static FILLED: AtomicBool = AtomicBool::new(false);
-    if tuning::disabled() || !AUTO.load(Ordering::Relaxed) {
+    // (A calibration that runs in this process is one: what it meets is its own to measure.)
+    if tuning::disabled() || !AUTO.load(Ordering::Relaxed) || RUNNING.load(Ordering::Relaxed) {
         return false;
     }
     // Without a GPU to race there is nothing to learn.
@@ -23,13 +24,15 @@ pub fn start_background_fill(class: &str) -> bool {
         return false;
     }
     let Some((profile, plan)) = tuning::file_profile() else { return false };
-    let Some(next) = Class::parse(class).and_then(|c| fill_with(&profile, plan, &c)) else { return false };
+    let again = tuning::measured_low(class);
+    let next = Class::parse(class).and_then(|c| if again { again_with(&profile, &c) } else { fill_with(&profile, plan, &c) });
+    let Some(next) = next else { return false };
     // Given up often enough on this machine.
     if matches!(tuning::state(), tuning::State::Valid(doc) if times(&doc, next) >= MOST_TRIES) {
         return background_runs();
     }
     if !FILLED.swap(true, Ordering::Relaxed) {
-        start_background(&format!("{class} not measured"), next);
+        start_background(&format!("{class} {}", if again { "measured on a busy machine" } else { "not measured" }), next);
     }
     background_runs()
 }
@@ -63,6 +66,14 @@ fn fill_with(profile: &str, plan: u64, class: &Class) -> Option<Profile> {
         Level::Quick | Level::Default if plan < tuning_plan::VERSION => Profile::parse(has.name()).ok(),
         _ => None,
     }
+}
+
+/// The profile that measures `class` once more, which the file of `profile` has from a busy machine: the file's own, or the default one for what
+/// that added to a quick file. None: only the thorough profile does, or the file is a thorough one's: by hand.
+fn again_with(profile: &str, class: &Class) -> Option<Profile> {
+    let has = Level::parse(profile).filter(|l| *l < Level::Thorough)?;
+    let needs = tuning_plan::measured_at(class).filter(|l| *l < Level::Thorough)?;
+    Profile::parse(has.max(needs).name()).ok()
 }
 
 /// Set in the background calibration's process (`theta tune --quick` started by [`start_background`]).
@@ -126,8 +137,9 @@ pub(super) fn start_background(why: &str, profile: Profile) {
 
 /// The background calibration: waits (up to `THETA_TUNE_BACKGROUND_WAIT` seconds, default 600) for a quiet machine (the
 /// 1-minute load under half the cores, no solve running in any Theta program), then measures the profile and saves it. A solve that starts
-/// meanwhile, in any Theta program, has the machine at once: the calibration stands still, keeps what it has and goes on when the machine is
-/// quiet again ([`super::pause`]). After too many such pauses, or an hour of them, it saves what it has beside what the file had; the next
+/// meanwhile, in any Theta program, has the machine at once, and so has another program that keeps half the cores busy: the calibration stands
+/// still, keeps what it has and goes on when the machine is quiet again ([`super::pause`]). A class the file has from a busy machine is
+/// measured once more. After too many such pauses, or an hour of them, it saves what it has beside what the file had; the next
 /// calibration in the background goes on from there, three times at most. A machine that never quiets
 /// down is not measured (low-confidence numbers would steer auto); the next solve starts it again.
 pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
@@ -154,7 +166,7 @@ pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
             Some("default") => 1,
             _ => 0,
         };
-        if plan >= tuning_plan::VERSION && rank(Some(&has)) >= rank(Some(profile.name())) {
+        if plan >= tuning_plan::VERSION && rank(Some(&has)) >= rank(Some(profile.name())) && !tuning::any_measured_low() {
             return Err("already measured".into());
         }
     }
@@ -165,8 +177,8 @@ pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
     // `theta tune` by hand ends this one (`tune::run`); what it measured is saved first.
     let _mark = tuning::in_background();
     let stop = std::sync::Arc::new(AtomicBool::new(false));
-    let pause = Pause { end: tuning::asked_to_end, ..Pause::new(stop.clone(), tuning::anyone_solving) };
-    let doc = watched(&stop, || tuning::anyone_solving() || tuning::asked_to_end(), || calibrate_with(profile, None, Some(pause), old.clone()))?;
+    let pause = Pause { end: tuning::asked_to_end, heeds_load: wait > 0, ..Pause::new(stop.clone(), tuning::anyone_solving) };
+    let doc = watched(&stop, || tuning::anyone_solving() || tuning::asked_to_end(), || calibrate_with(profile, None, Some(pause), old.as_ref().map(|o| standing(o, profile))))?;
     let doc = joined(old.as_ref(), doc);
     tuning::store(&doc)?;
     Ok(doc)
@@ -224,5 +236,11 @@ mod tests {
         // A size only the thorough profile has: the default one's smaller race, while the file is without it.
         assert_eq!(fill_with("quick", now, &class("solve/2/turn/medium/icm/none/f32")), Some(Profile::Default));
         assert_eq!(fill_with("default", now, &class("solve/2/turn/medium/icm/none/f32")), None);
+        // Measured on a busy machine: the file's own profile, or the one that added it; never the thorough one, nor a shorter one over its file.
+        assert_eq!(again_with("quick", &class("solve/2/river/small/chipev/none/f32")), Some(Profile::Quick));
+        assert_eq!(again_with("quick", &locked), Some(Profile::Default));
+        assert_eq!(again_with("default", &class("solve/2/river/small/chipev/none/f32")), Some(Profile::Default));
+        assert_eq!(again_with("default", &class("solve/2/turn/medium/icm/none/f32")), None);
+        assert_eq!(again_with("thorough", &class("solve/2/river/small/chipev/none/f32")), None);
     }
 }

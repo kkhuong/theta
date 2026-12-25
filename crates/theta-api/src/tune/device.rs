@@ -245,6 +245,8 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     let Sized { class, cpu_need, gpu_need, tree_bytes: full } = s.with_chosen(|| sized(spot))?;
     let (class, street) = (class.key(), class.street);
     let room = memory_room(&s.machine).map(|r| r as f64);
+    // (In the background: once the machine is quiet.)
+    s.clean(|| Ok(()))?;
     let (busy, throttled) = machine_state(s);
     let mut names = vec!["cpu".to_string()];
     let mut skipped = Map::new();
@@ -585,6 +587,7 @@ fn batch_race(s: &mut Session, locked: bool) -> Result<Result<(bool, Value), Str
     let model = if locked { json!({"model": {"name": "tune", "postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}}, "player": "ip"}) } else { Value::Null };
     let report = |device: &str| json!({"spot": spot, "flops": flops, "refresh": true, "lead_raise": "", "device": device, "villain_model": model});
     let run = |device: &str| -> Result<(f64, Value), String> { s.clean(|| s.with_chosen(|| timed("postflop_report", &report(device)))) };
+    s.clean(|| Ok(()))?;
     let (busy, throttled) = machine_state(s);
     // Warm-up of both: it must run with a GPU worker, else both is not measured.
     let (_, warm) = run("both")?;

@@ -185,6 +185,7 @@ pub fn load_average() -> Option<f64> {
         let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
         if kept.is_none() {
             let (at, busy) = (Instant::now(), platform::busy_seconds()?);
+            let _ = FIRST_LOOK.set(at);
             std::thread::sleep(std::time::Duration::from_millis(250));
             *kept = Some(BusyAverage::between(at, busy, Instant::now(), platform::busy_seconds()?));
         }
@@ -197,6 +198,22 @@ pub fn load_average() -> Option<f64> {
         None
     }
 }
+
+/// When what [`load_average`] averages began, in seconds before now: on Windows this process's first look (0: none yet), elsewhere the
+/// system's own average, which was always there (infinite). What ended before it is not in the average.
+pub fn load_average_age() -> f64 {
+    #[cfg(windows)]
+    {
+        FIRST_LOOK.get().map_or(0.0, |at| at.elapsed().as_secs_f64())
+    }
+    #[cfg(not(windows))]
+    {
+        f64::INFINITY
+    }
+}
+
+#[cfg(windows)]
+static FIRST_LOOK: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 // ---------------------------------------------------------------------------------------------
 // Memory of the machine, per OS (the table in crate::sysinfo).

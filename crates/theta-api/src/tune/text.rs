@@ -118,6 +118,10 @@ pub(super) fn show_text(shown: &Value) -> String {
         let speed = k["tuned"]["speedup"].as_f64().map_or(String::new(), |x| format!(", x{x} vs default"));
         out.push_str(&format!("{name:<18} {v} ({}{speed})\n", k["source"].as_str().unwrap_or("?")));
     }
+    let busy: Vec<&str> = shown["knobs"]["device"]["tuned"]["classes"].as_object().into_iter().flatten().filter(|(_, c)| c["low_confidence"] == true).map(|(k, _)| k.as_str()).collect();
+    if !busy.is_empty() {
+        out.push_str(&format!("device classes measured on a busy or throttled machine ({}; used, but less sure: run theta tune again when it is quiet): {}\n", busy.len(), busy.join(" ")));
+    }
     if let Some(sp) = shown["speeds"].as_object() {
         for (k, v) in sp {
             out.push_str(&format!("speed {k}: {:.3}\n", v.as_f64().unwrap_or(0.0)));

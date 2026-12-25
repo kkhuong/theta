@@ -1601,9 +1601,11 @@ and are never left on the CPU silently when a GPU is there):
   again; once per process, and only where it measures the class and there is a GPU. The thorough profile runs only when you ask for it.
   A solve that starts meanwhile, in any Theta program, has the machine at once: the calibration stops at its next iteration (it watches
   `tuning.json.solving`, a lock beside the file that every solve holds), waits for a quiet machine and goes on where it was; only the run that was
-  cut short is made again. After 30 such pauses, or an hour of waiting in all, it saves what it has beside what the file had (`interrupted` in the file
-  names it); the next one goes on from there. After three such files Theta leaves it: `theta tune` measures the rest. (`theta tune` by hand never waits for a calibration in the background: that
-  one ends, with what it has saved.) A running website takes
+  cut short is made again. It stands still the same way while other programs keep half the cores busy. After 30 such pauses, or an hour of waiting in all, it saves what it has beside what the file had (`interrupted` in the file
+  names it); the next one goes on from there. After three such files Theta leaves it: `theta tune` measures the rest.
+  A class the file has from a busy or throttled machine is used with a note, and measured once more in the background on a later quiet start (not over a
+  `--thorough` file, nor one only `--thorough` measures). (`theta tune` by hand never waits for a calibration in the background: that
+  one ends, with what it has saved. Nor for other programs: it measures and marks what it measured, and `theta tune --show` names those classes.) A running website takes
   the new file up by itself.
 - **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or
   more) and alone in its process records its cost (seconds per iteration per GB of the full tree) under its class and
@@ -2511,7 +2513,7 @@ Metal device) is never measured and never chosen.
   version; off macOS CubeCL's runtime and device), and the CPU's river walk this build runs by default (`cpu_walk`). A Mac's file from a
   build with CubeCL before 2026-12-24, which could hold the WGSL route's times, is measured again. Any change measures again; a solve that found the file stale says so
   in `run.device_note`.
-- **Quiet machine**: the load other programs make (not the calibration's own) and (macOS) the thermal state are read before each class; measured busy or throttled,
+- **Quiet machine**: the load other programs make (not the calibration's own, nor that of one that just ended) and (macOS) the thermal state are read before each class; measured busy or throttled,
   the file says `confidence: low` and every choice from it says so in `run.device_note`. For timings that matter, run
   `theta tune` on a quiet machine (here: under `scripts/bench.sh lock --quiet`).
 - **Holdout** (default and thorough profiles): other spots of the measured classes, every path on each; `device_holdout`

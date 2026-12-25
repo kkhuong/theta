@@ -382,7 +382,7 @@ struct Machine {
     load: Option<f64>,
     available: Option<u64>,
     memory_limit: Option<u64>,
-    /// Other work keeps at least half the cores busy (1-minute load average).
+    /// Other work keeps at least half the cores busy (1-minute load average, less that of a calibration that just ended).
     busy: bool,
 }
 
@@ -395,7 +395,7 @@ impl Machine {
             load,
             available: theta_runtime::sysinfo::available_memory(),
             memory_limit: theta_preflop::resources::default_memory_limit(),
-            busy: std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| load.is_some_and(|l| l >= 0.5 * cores as f64)),
+            busy: std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| load.is_some_and(|l| l - tuning::left_load() >= 0.5 * cores as f64)),
         }
     }
 }
@@ -426,6 +426,8 @@ struct Session<'a> {
     low_confidence: bool,
     /// The load of other programs, for each class's own mark ([`Session::others_busy`]).
     others: std::cell::RefCell<theta_runtime::sysinfo::OthersLoad>,
+    /// Tests: whether other programs keep the machine busy, whatever its real load.
+    made_up_load: Option<fn() -> bool>,
     /// A calibration nobody asked for stops for solves ([`pause`]); how long it stood still.
     pause: Option<Pause>,
     paused: std::cell::Cell<Duration>,
@@ -439,11 +441,14 @@ struct Session<'a> {
 
 impl<'a> Session<'a> {
     fn new(profile: Profile, machine: Machine, deadline: Duration, cancel: Option<&'a AtomicBool>) -> Session<'a> {
-        Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, others: std::cell::RefCell::new(theta_runtime::sysinfo::OthersLoad::start()), pause: None, paused: Default::default(), kept: None, devices_since: Default::default(), holdout: None }
+        Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, others: std::cell::RefCell::new(theta_runtime::sysinfo::OthersLoad::start(tuning::left_load())), made_up_load: None, pause: None, paused: Default::default(), kept: None, devices_since: Default::default(), holdout: None }
     }
 
     /// Whether other programs keep at least half the cores busy: not the calibration itself.
     fn others_busy(&self) -> bool {
+        if let Some(f) = self.made_up_load {
+            return f();
+        }
         std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| self.others.borrow_mut().now().is_some_and(|l| l >= 0.5 * self.machine.cores as f64))
     }
 
@@ -720,7 +725,9 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>, pause: Option<
     s.pause = pause;
     s.kept = kept;
     // Given up: what was measured stands, and the next calibration in the background goes on from it.
-    let whole = match measure_all(&mut s) {
+    let measured = measure_all(&mut s);
+    tuning::leave_load(s.others.borrow_mut().own(), s.start.elapsed());
+    let whole = match measured {
         Err(e) if e == GAVE_UP && s.measured > 0 => false,
         r => r.map(|()| true)?,
     };
@@ -886,6 +893,12 @@ fn document(s: &Session, whole: bool) -> Result<Value, String> {
     if let Some(why) = crate::postflop::gpu_unready_reason() {
         fp["gpu_note"] = json!(why);
     }
+    let mut knobs = json!(s.knobs);
+    if knobs["device"]["classes"].is_object() {
+        pause::mark_again(s, &mut knobs["device"]["classes"]);
+    }
+    // Taken over from the file before too.
+    let low = s.low_confidence || s.machine.busy || knobs["device"]["classes"].as_object().into_iter().flatten().any(|(_, c)| c["low_confidence"] == true);
     Ok(json!({
         "format": tuning::FORMAT,
         "fingerprint": fp,
@@ -896,9 +909,9 @@ fn document(s: &Session, whole: bool) -> Result<Value, String> {
         "device_plan": if whole { theta_runtime::tuning_plan::VERSION } else { 1 },
         "seconds": (s.elapsed().as_secs_f64() * 10.0).round() / 10.0,
         "margin": MARGIN,
-        "confidence": if s.low_confidence || s.machine.busy { "low" } else { "normal" },
+        "confidence": if low { "low" } else { "normal" },
         "device_holdout": s.holdout,
-        "knobs": s.knobs,
+        "knobs": knobs,
         "speeds": s.speeds,
         "machine": {
             "cores": s.machine.cores,

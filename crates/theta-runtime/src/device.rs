@@ -577,7 +577,14 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         let untimed = || (Choice::Cpu, if crate::tuning::disabled() && !crate::tuning::file_valid() { "the measurements are switched off" } else { "there is no measurement of the GPU for this kind of solve" }.to_string());
         match tuned {
             Some((d, measured, source)) => {
-                let low = if crate::tuning::low_confidence() { "; low confidence: measured on a busy or throttled machine" } else { "" };
+                let raced = measured.split(' ').next().unwrap_or("");
+                // Used all the same, and measured once more in the background where the program does that.
+                let again = source == Source::Tuned && crate::tuning::measured_low(raced) && crate::tuning::request_background(raced);
+                let low = match crate::tuning::class_low_confidence(raced) {
+                    true if again => "; low confidence: measured on a busy or throttled machine, being measured once more in the background",
+                    true => "; low confidence: measured on a busy or throttled machine",
+                    false => "",
+                };
                 let note = |what: &str| with(match source {
                     Source::Learned => format!("auto chose {what}: by the solves on this machine it is faster ({key})"),
                     _ => format!("auto chose {what} as measured on this machine (theta tune{low}; {measured})"),
