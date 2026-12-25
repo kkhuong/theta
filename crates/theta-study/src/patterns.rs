@@ -628,7 +628,7 @@ fn flop_level(a: &Args) -> Result<Value, String> {
             })
             .collect::<Vec<_>>());
     }
-    for k in ["bunching", "narrow_fold_flops", "unsettled_flops", "run_device", "cancelled"] {
+    for k in ["bunching", "narrow_fold_flops", "unsettled_flops", "skipped_flops", "run_device", "cancelled"] {
         if let Some(v) = rep.get(k).filter(|v| !v.is_null()) {
             out[k] = v.clone();
         }
@@ -862,7 +862,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         if a.refresh {
             s["cache"] = json!(false);
         }
-        let solved = op("postflop_solve", &s).map_err(|e| format!("{flop}: {e}"))?;
+        let solved = op("postflop_solve", &s).map_err(|e| theta_runtime::fault::within(flop, &e))?;
         if solved["run"]["cancelled"] == true {
             let _ = crate::spots::close(&json!({"handle": handle}));
             cancelled = true;
@@ -966,6 +966,9 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
     if !narrow.is_empty() {
         out["narrow_fold_flops"] = json!(narrow);
     }
+    if let Some(v) = rep.get("skipped_flops") {
+        out["skipped_flops"] = v.clone();
+    }
     out["cancelled"] = json!(cancelled);
     out["next"] = json!(if river {
         "another flop_class, turn_class or line"
@@ -1026,6 +1029,9 @@ pub fn text(v: &Value) -> String {
         s.push_str(&format!("{b}\n"));
     }
     if let Some(t) = crate::spots::bunching::narrow_flops_text(&v["narrow_fold_flops"]) {
+        s.push_str(&format!("{t}\n"));
+    }
+    if let Some(t) = crate::spots::faults::skipped_text(v) {
         s.push_str(&format!("{t}\n"));
     }
     let cell = |row: &Value, side: &str, ks: &[String]| -> String {

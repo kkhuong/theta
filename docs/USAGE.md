@@ -943,6 +943,10 @@ one call:
   it keeps solving while they still move, so `max_iterations` (default 6000) and `time_limit` (default 3600 s a flop)
   are only a safety cap; a flop stopped there has `settled: false` and `settle_warning`, and `unsettled_flops` lists
   them (the text answer names them). Every row has `settled`, `root_movement_pp`, `iterations` and `seconds`.
+  Flops on which the players (and the folded players of `bunching`) cannot all hold a hand of their range (KK against KK
+  on Kh7d2c) are left out before anything is solved: `skipped_flops` lists them, `{flop, weight, why}`, here, in
+  `estimate_only` (whose time goes by the first flop left) and in `postflop_patterns`, the text answer names them, and
+  the averages are over the other flops. It is an error only when no flop is left (2026-12-24).
   `lead_raise` (default "55"): where the spot's IP flop raises have no sized raise (only all-in, or none, as in the
   standard sizes), IP gets this raise against OOP's lead (% of the pot after calling; later raises all-in), as GTO
   Wizard's library trees have (33 % and 55 %): a lead that can only be answered all-in is a block bet the tree cannot
@@ -1251,12 +1255,12 @@ bounties) with per-player exploitability.
 `iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr-g3` /
 `dcfr-g4` and `dcfr+` for the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
 theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
-`postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr-g4` for a solve that starts on the turn, or on a flop with at least one pot behind; `dcfr` for a shallower flop or a river; `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
+`postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr-g4`, t^4, on turns and on flops with an SPR of 1 or more; `dcfr`, t^2, on flops with an SPR under 1 and on rivers; `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with any other falls back to the CPU with `run.device_note`). The solver is DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count; 2-way solves that start on the turn average with t^4 (since 2026-12-24: about 9 % less time
-over 551 turns), and so do 2-way solves that start on a **flop with at least one pot behind** (9 % less time over 156 flops, CPU solves; `results/averaging_flop_check_2026-12-24`). `run.cfr_variant` then says `dcfr-g4`.
-Shallower flops, rivers, 3-way solves and Play's own re-solves keep t^2 (Play solves flops with another method), and HRC mode (`THETA_COMPAT=hrc`) keeps it on every flop.
-- **One pot behind** is the call's `stack` over its `pot` at the root: the effective stack, so with uneven stacks the shorter one (`table.stacks` only price the payouts). A stack of exactly the pot is one pot. Bet rounding (`chip_unit`) does not enter; a stack
+over 551 turns), and so do 2-way solves that start on a **flop with an SPR of 1 or more** (9 % less time over 156 flops, CPU solves; `results/averaging_flop_check_2026-12-24`). `run.cfr_variant` then says `dcfr-g4`.
+Flops with an SPR under 1, rivers, 3-way solves and Play's own re-solves keep t^2 (Play solves flops with another method), and HRC mode (`THETA_COMPAT=hrc`) keeps it on every flop.
+- **The SPR** is the call's `stack` over its `pot` at the root: the effective stack, so with uneven stacks the shorter one (`table.stacks` only price the payouts). A stack of exactly the pot is an SPR of 1. Bet rounding (`chip_unit`) does not enter; a stack
   less than a millionth of the pot short of it, as a sum of decimals can be, counts as the pot.
 - **Every solve that starts on a flop says which it ran** in `run.cfr_variant` (`dcfr` or `dcfr-g4`; not in the storages without averages): `postflop_solve`, nodelocks and the other re-solves of its handle, each row of `postflop_report` and of `postflop_patterns`' drill-down, the solves of `postflop_auto_sizing`, each postflop decision of My Hands.
 - **A saved solve keeps the weight it was started with**, `.theta` and `.cfr` alike: a flop saved with t^2 before this default goes on with t^2 (its `spot` then names `cfr_variant` `dcfr`), also with `resolve: true`. One exception: a turn saved as `.cfr` on 2026-12-24, between that day's default for turns and this note in the settings file, holds t^4 averages without saying so; it opens named `dcfr` (its strategies are right, solving on starts the averages again). A head start between edited spots carries no averages, so the new spot runs its own weight.

@@ -9,7 +9,7 @@
 
 import { pageAdvanced } from './pageadvanced.js';
 import { PLAY_SETTINGS } from './pagesettings.js';
-import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRow } from './ui.js';
+import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRow, problemEl } from './ui.js';
 import { decorate } from './actions.js';
 import { run } from './api.js';
 import * as M from './playmodel.js';
@@ -79,7 +79,9 @@ export function playPage() {
       if (v.hand?.finished) { reviewHand = v.hand.number; selDecision = null; reviews.delete(v.hand.number); }
       return v;
     } catch (e) {
-      toast(e.message, 'error');
+      toast(e, 'error');
+      // The match is gone: the table would refuse every click.
+      if (e.code === 'gone') { store.set('play.session', null); state = null; setTimeout(setup, 0); }
       return null;
     } finally {
       busy = false;
@@ -126,7 +128,7 @@ export function playPage() {
     clear(sideEl, h('div', { class: 'pl-empty' }, 'Results and reviews appear here once you play.'));
     sideEl.classList.add('pl-side-empty');
     if (!presets) {
-      try { presets = (await run('play_structures', {})).presets; } catch (e) { presets = []; toast(e.message, 'error'); }
+      try { presets = (await run('play_structures', {})).presets; } catch (e) { presets = []; toast(e, 'error'); }
       if (disposed) return;
     }
     if (!form.levels) loadStructure(form.struct);
@@ -156,7 +158,7 @@ export function playPage() {
       deal.disabled = true;
       deal.textContent = 'Dealing…';
       let args;
-      try { args = adv.send(form.mode === 'match' ? M.matchArgs(form) : M.sessionArgs(form)); } catch (e) { drawSetup(); toast(e.message, 'error'); return; }
+      try { args = adv.send(form.mode === 'match' ? M.matchArgs(form) : M.sessionArgs(form)); } catch (e) { drawSetup(); toast(e, 'error'); return; }
       const v = await act('play_new', args);
       if (!v) drawSetup();
     });
@@ -261,7 +263,7 @@ export function playPage() {
           if (r.level_hands) { form.pace = 'hands'; form.every = r.level_hands; } else if (r.level_minutes) { form.pace = 'time'; form.every = r.level_minutes; }
           redraw();
           toast(`${r.levels.length} levels imported`);
-        } catch (e) { toast(e.message, 'error'); }
+        } catch (e) { toast(e, 'error'); }
       };
       const saveMine = () => {
         if (M.matchProblem(form)) { toast(M.matchProblem(form), 'error'); return; }
@@ -610,7 +612,7 @@ export function playPage() {
     const n = Math.min(reviewHand ?? last, last);
     if (!n) { body.append(h('p', { class: 'pl-muted' }, 'Finish a hand to review it.')); return; }
     let r;
-    try { r = await reviewOf(n); } catch (e) { body.append(h('p', { class: 'pl-bad' }, e.message)); return; }
+    try { r = await reviewOf(n); } catch (e) { body.append(problemEl(e, { small: true })); return; }
     if (disposed || tab === 'session') return;
     const head = h('div', { class: 'pl-rhead' },
       h('button', { type: 'button', class: 'pl-nav', 'aria-label': 'Previous hand', disabled: n <= 1, onclick: () => { reviewHand = n - 1; selDecision = null; drawSide(); } }, '‹'),
@@ -776,7 +778,7 @@ export function playPage() {
       levelSync = v.tournament ? { ms: v.tournament.ms_to_next_level, at: performance.now() } : null;
       if (v.ended || !v.hand) { state = null; setup(); return; }
       draw();
-    }).catch(() => { store.set('play.session', null); setup(); });
+    }).catch((e) => { if (e.code === 'gone') store.set('play.session', null); else toast(e, 'error'); setup(); });
   } else setup();
   return { el, onKey, dispose() { disposed = true; clearInterval(timer); areaObserver?.disconnect(); } };
 }

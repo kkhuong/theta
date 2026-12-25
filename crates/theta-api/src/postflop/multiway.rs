@@ -139,7 +139,7 @@ fn equity_model(v: Option<&Value>, players: usize, grain: Grain) -> Result<(Equi
     let payouts = || -> Result<Vec<f64>, String> {
         let p = nums(v, "payouts")?;
         if p.is_empty() || p.iter().any(|x| !x.is_finite() || *x < 0.0) {
-            return Err("payouts must be a non-empty list of prizes".into());
+            return Err(theta_runtime::fault::said::payouts("equity.payouts").text("payouts must be a non-empty list of prizes"));
         }
         Ok(p)
     };
@@ -246,13 +246,23 @@ pub struct Parsed {
 
 /// Every player's range of a spot's arguments (1326 weights each).
 pub fn ranges(args: &Value) -> Result<Vec<Vec<f32>>, String> {
-    args["players"].as_array().into_iter().flatten().map(range_of).collect()
+    args["players"].as_array().into_iter().flatten().enumerate().map(|(i, p)| range_of(p, i)).collect()
 }
 
-/// A player's range: text, or a GTO Wizard range as postflop_solve takes it.
-fn range_of(p: &Value) -> Result<Vec<f32>, String> {
+fn name_of(p: &Value, i: usize) -> String {
+    p.get("name").and_then(Value::as_str).map_or(format!("P{i}"), String::from)
+}
+
+/// Player `i`'s range: text, or a GTO Wizard range as postflop_solve takes it.
+fn range_of(p: &Value, i: usize) -> Result<Vec<f32>, String> {
     match p.get("range") {
-        Some(Value::String(t)) => Ok(Range::parse(t)?.0),
+        Some(Value::String(t)) => {
+            let refused = |e: String| {
+                let part = theta_preflop::range_warn::unread(t, theta_preflop::compat::Compat::Fixed);
+                theta_runtime::fault::said::range_text(&name_of(p, i), &format!("players.{i}.range"), part.as_deref().unwrap_or(t)).text(format!("players[{i}].range: {e}"))
+            };
+            Ok(Range::parse(t).map_err(refused)?.0)
+        }
         Some(v) if v.get("gtow").is_some() => {
             let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
             Ok(theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect())
@@ -262,10 +272,11 @@ fn range_of(p: &Value) -> Result<Vec<f32>, String> {
 }
 
 pub fn parse(args: &Value) -> Result<Parsed, String> {
-    let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)?;
+    let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)
+        .map_err(|e| theta_runtime::fault::said::board("The board cannot be read, or has a card twice.").text(e))?;
     let pot = num(args, "pot")?.ok_or("'pot' is required (chips)")?;
     if pot < 0.0 {
-        return Err("the pot can't be negative".into());
+        return Err(theta_runtime::fault::said::pot().text("the pot can't be negative"));
     }
     let players = args.get("players").and_then(Value::as_array).ok_or("'players' is required (action order)")?;
     let given = amounts(args)?;
@@ -290,13 +301,13 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let mut invested = vec![];
     let mut seats = vec![];
     for (i, p) in players.iter().enumerate() {
-        names.push(p.get("name").and_then(Value::as_str).map(String::from).unwrap_or(format!("P{i}")));
+        names.push(name_of(p, i));
         let st = num(p, "stack")?.ok_or("each player needs 'stack' (chips behind)")?;
         if st < 0.0 {
-            return Err("stacks can't be negative".into());
+            return Err(theta_runtime::fault::said::seat_stacks().text("stacks can't be negative"));
         }
         stacks.push(units(st));
-        ranges.push(range_of(p)?);
+        ranges.push(range_of(p, i)?);
         player_menus.push(menus(p.get("bets"), &default_menus)?);
         sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
         let put_in = num(p, "invested")?.unwrap_or(0.0);
@@ -351,9 +362,9 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         // FGS plays the next hands from this seating (the button moves; the last seat is the big blind). Players in
         // action order then `others` is no seating: it put the first to act on the button of a 3-handed table.
         if args.get("equity").and_then(|e| e.get("model")).and_then(Value::as_str) == Some("fgs") {
-            return Err("the fgs model needs the seating: give 'table_stacks' (preflop order, the big blind last) and \
-                        each player's 'seat'"
-                .into());
+            return Err(theta_runtime::fault::said::seating().text(
+                "the fgs model needs the seating: give 'table_stacks' (preflop order, the big blind last) and each player's 'seat'",
+            ));
         }
         let mut behind = stacks.clone();
         behind.extend(others.iter().map(|&x| units(x)));
@@ -364,7 +375,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         start[s] += invested[p];
     }
     if start.iter().any(|&s| s <= 0) {
-        return Err("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)".into());
+        return Err(theta_runtime::fault::said::seat_stacks().text("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)"));
     }
     let (model, eq_rake) = equity_model(args.get("equity"), start.len(), grain)?;
     let chip_ev = matches!(model, EquityModel::ChipEv { .. });
@@ -375,7 +386,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let rake = match rake {
         Some((f, c)) => {
             if !(0.0..=1.0).contains(&f) || c < 0.0 {
-                return Err("rake needs a fraction between 0 and 1 and a cap of at least 0".into());
+                return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
             }
             Some(RakeRule { fraction: f, cap: if c.is_finite() { units(c) } else { i64::MAX / 4 } })
         }
@@ -386,7 +397,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let sb = units(num(&blinds, "small_blind")?.unwrap_or(grain.chips(bb) / 2.0));
     let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
     if bb <= 0 || sb < 0 || ante < 0 {
-        return Err("blinds: a big blind above 0, a small blind and an ante of at least 0".into());
+        return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: a big blind above 0, a small blind and an ante of at least 0"));
     }
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.

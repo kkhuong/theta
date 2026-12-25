@@ -16,7 +16,7 @@ const settling = (f) => (f.settle === 'off' ? 'the settled check is off' : '');
 const gone = (n, street) => (f) => (cards(f) > n ? `the ${street} is dealt` : '');
 const LAST_ITERATE = ['dcfr+', 'pcfr+', 'pdcfr+', 'sapcfr+', 'apcfr+', 'apdcfr+', 'sapdcfr+', 'iro-prm+'];
 /** How much late iterations count in the average strategy: `cfr_variant` ('' leaves it to the solver). */
-export const AVERAGING = [['', 'Automatic', 't⁴ for a solve that starts on the turn, or on a flop with at least one pot behind; t² on a shallower flop and on the river; DCFR+ with low memory and compact storage'],
+export const AVERAGING = [['', 'Automatic', 't⁴ on turns and on flops with an SPR of 1 or more; t² on flops with an SPR under 1 and on rivers; DCFR+ with low memory and compact storage'],
   ['dcfr', 't²'], ['dcfr-g3', 't³'], ['dcfr-g4', 't⁴']];
 const variantOff = (v) => (f) => ((lastIterate(f) || f.storage === 'compact_avg') && !LAST_ITERATE.includes(v) ? 'low memory and compact storage need DCFR+ or a CFR+ kind' : '');
 const onOff = (on, off) => [['on', on], ['off', off]];

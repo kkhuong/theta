@@ -144,7 +144,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>A heavier average for late iterations</b> · 2026-12-24 · Shipped (default on turns, and on flops from one pot behind)</summary>
+<summary><b>A heavier average for late iterations</b> · 2026-12-24 · Shipped (default on turns, and on flops with an SPR of 1 or more)</summary>
 
 **Question:** DCFR weights iteration t by t^2 when it averages the strategy. Do larger exponents reach the same accuracy sooner?
 
@@ -154,13 +154,13 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] Time follows iterations: an iteration costs the same under every exponent.
 - [Theta] We fixed a rule first: total time lower, and at most about 5 % of spots over 10 % slower at 0.3 % and 0.1 % of the pot.
 - [Theta] **Turns pass** (551 random spots with rake, ICM, bounties, nodelocks and bunching among them): 9 % less time, 1.6 % of spots over 10 % slower.
-- [Theta] **Flops narrowly miss** (213 spots): 8-9 % less time, but 6.1 % of spots over 10 % slower at 0.3 %. All of those have half a pot behind.
-- [Theta] **Flops with one pot or more behind pass**, on a fresh set drawn for that question (156 spots, large trees included): 9 % less time, none over 10 % slower at 0.3 % and two at 0.1 %. With half a pot behind, 4 of 36 were too slow again.
+- [Theta] **Flops narrowly miss** (213 spots): 8-9 % less time, but 6.1 % of spots over 10 % slower at 0.3 %. All of those have an SPR of 0.5.
+- [Theta] **Flops with an SPR of 1 or more pass**, on a fresh set drawn for that question (156 spots, large trees included): 9 % less time, none over 10 % slower at 0.3 % and two at 0.1 %. At an SPR of 0.5, 4 of 36 were too slow again.
 - [Theta] **Rivers** can go the other way: of 2,000 with polarised ranges, 102 needed more iterations (to 0.1 %), up to 1.8 times as many.
 - [Theta] A solve checks its accuracy only every 10 to 50 iterations, so about half of the turns stop at the same check as before; the rest are faster.
 - [Theta] At the same number of iterations t^4 is usually the more accurate too: on 126 of 128 turns after 200 iterations, 75 of 86 after 600. Its cost: the average can get worse again for a while late in a solve, and with t^4 that happened on more turns (13 of 96, against 6 with t^2) and went further.
 
-**Verdict:** Default on turns, and on flops with at least one pot behind: a 2-way solve that starts there averages with t^4. Shallower flops, rivers and 3-way solves keep t^2. `cfr_variant` (`dcfr`, `dcfr-g3`, `dcfr-g4`) sets it, on the CPU and the GPU.
+**Verdict:** 2-way solves average with t^4 on turns and on flops with an SPR of 1 or more; t^2 on flops with an SPR under 1 and on rivers. 3-way solves keep t^2. `cfr_variant` (`dcfr`, `dcfr-g3`, `dcfr-g4`) sets it, on the CPU and the GPU.
 
 **Our take (opinion):** A small, free gain where it was tested widely. The flop times are CPU times.
 

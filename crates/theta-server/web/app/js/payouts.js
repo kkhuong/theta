@@ -2,8 +2,9 @@
 // or with the rest of the field, satellites, FGS, the continuation model), bounties, and who sits where with what stack.
 // Form fields to postflop_solve's `equity` and `table`, and back. No DOM; tested in node (tests/payouts.rs).
 //
-// Amounts of chips are in big blinds in the form; prizes and bounties are in the prizes' own unit. A mistake is an Error
-// with `arg`, the API's name of the setting ("equity.payouts"): the form marks the field that has it as data-arg.
+// Amounts of chips are in big blinds in the form; prizes and bounties are in the prizes' own unit. A mistake is a Problem
+// with `field`, the API's name of the setting ("equity.payouts"): the form marks the field that has it as data-arg.
+import { Problem } from './problem.js';
 
 /** Our position names, counted back from the BB. */
 export const POSITIONS = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'];
@@ -46,7 +47,7 @@ export const PAYOUT_DEFAULTS = {
 /** The positions of the players in the pot, first to act after the flop first: the 2-way form's two, or the 3-way form's `live`. */
 export const livePositions = (f) => f.live || [f.oopPos, f.ipPos];
 
-const fail = (arg, message) => { throw Object.assign(new Error(message), { arg }); };
+const fail = (field, what, fix = '') => { throw new Problem(what, { fix, field }); };
 const blank = (x) => x == null || String(x).trim() === '';
 const numberIn = (x) => (blank(x) || !Number.isFinite(Number(x)) ? null : Number(x));
 /** The numbers of a list ("50, 30 20", "500,300,200"). A comma without a space is a thousands separator only where something
@@ -102,9 +103,10 @@ export function resizeTable(text, n, fill) {
 /** Payouts: the ladder of the form, first place first. */
 function payoutsOf(f, name) {
   const xs = numbersIn(f.payouts);
-  if (!xs.length) fail('equity.payouts', `${name}: enter the payouts, first place first.`);
-  if (xs.some((x) => !(x >= 0))) fail('equity.payouts', `${name}: payouts are numbers of at least 0, separated by commas.`);
-  if (xs.some((x, i) => i && x > xs[i - 1])) fail('equity.payouts', `${name}: a lower place pays more than the one above it. First place comes first.`);
+  if (!xs.length) fail('equity.payouts', `${name}: the payouts are missing.`, 'Enter the prizes, first place first, with commas between them.');
+  if (xs.some((x) => !(x >= 0))) fail('equity.payouts', `${name}: one of the payouts is not a number of 0 or more.`, 'Write the prizes with commas between them.');
+  if (xs.some((x, i) => i && x > xs[i - 1])) fail('equity.payouts', `${name}: a lower place pays more than the one above it.`, 'Enter first place first.');
+  if (!xs.some((x) => x > 0) && (f.model === 'continuation' || (f.bountyMode || 'none') === 'none')) fail('equity.payouts', 'Every payout is 0, so no result is worth more than another.', 'Enter the prizes, first place first, or choose Chip EV.');
   return xs;
 }
 
@@ -161,11 +163,11 @@ function tableArgs(f) {
   const eff = f.live ? 0 : Number(f.stack);
   if (!bySeat(f)) {
     const behind = numbersIn(f.behind);
-    if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) fail('table.stacks', `${name}: give both players' stacks, out of position first, or leave them blank.`);
-    if (behind.length && Math.min(...behind) < eff - 1e-9) fail('table.stacks', `${name}: a player's stack is smaller than the effective stack.`);
+    if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) fail('table.stacks', `${name} needs both players' stacks, or neither.`, 'Enter two numbers, out of position first, or leave the field blank.');
+    if (behind.length && Math.min(...behind) < eff - 1e-9) fail('table.stacks', `${name}: a player's stack is smaller than the effective stack.`, 'The effective stack is the shorter of the two: lower it, or raise that player\'s stack.');
     if (behind.length) coversBoth('table.stacks', name, behind, eff);
     const others = numbersIn(f.others);
-    if (others.some((x) => !(x >= 0))) fail('table.other_stacks', `${name}: the other stacks are numbers, separated by commas.`);
+    if (others.some((x) => !(x >= 0))) fail('table.other_stacks', `${name}: a stack of the other players is not a number of 0 or more.`, 'Enter them in big blinds with commas between them.');
     return { ...(behind.length ? { stacks: behind } : {}), other_stacks: others };
   }
   const stacks = numbersIn(f.table);

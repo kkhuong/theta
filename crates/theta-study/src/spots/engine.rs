@@ -242,15 +242,28 @@ impl Engine {
 
     /// Puts a native save's numbers into the built game (built from the file's settings).
     pub fn load_native(&self, path: &str) -> Result<(), String> {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
     }
 
-    /// Refuses the configured spot when no two hands of its ranges can be dealt on its board (theta-postflop `deals`).
-    pub fn check_deals(&mut self, bunching: Option<&tp::bunching::Bunching>) -> Result<(), String> {
+    /// Refuses the configured spot when no two hands of its ranges can be dealt on its board, with the `folded` players'
+    /// hands out of the deck (theta-postflop `deals`): by the cards alone, before anything is built.
+    pub fn check_deals(&mut self, folded: &[Vec<u64>]) -> Result<(), String> {
+        let board = self.session.tree_config_mut().board.clone();
+        self.check_deals_on(&board, folded)
+    }
+
+    /// The same on another board.
+    pub fn check_deals_on(&self, board: &[tp::cards::Card], folded: &[Vec<u64>]) -> Result<(), String> {
+        let r = self.session.ranges();
+        tp::deals::check_cards(&["OOP", "IP"], &[&r[0].0, &r[1].0], board, folded)
+    }
+
+    /// The same with the tables the folded players' cards were counted into.
+    pub fn check_deals_weighed(&mut self, bunching: &tp::bunching::Bunching) -> Result<(), String> {
         let board = self.session.tree_config_mut().board.clone();
         let r = self.session.ranges();
-        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, bunching)
+        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, Some(bunching))
     }
 
     /// Memory and time of the tree the current settings would build, without building it.

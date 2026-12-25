@@ -91,7 +91,7 @@ fn pack_cache() -> &'static Registry<PathBuf, Cached> {
 }
 
 fn read_cached(path: &Path) -> Result<Option<store::ReadPack>, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let meta = std::fs::metadata(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
     let (len, time) = (meta.len(), meta.modified().ok());
     if let Some((l, t, read)) = pack_cache().get(path) {
         if l == len && t == time {

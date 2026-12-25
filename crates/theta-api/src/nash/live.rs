@@ -30,6 +30,7 @@
 //! operations that read a saved hand (`line_stats`, `bunching`, the exports) take
 //! `"path": "live:<id>"` and read the session's hand where it is.
 
+use theta_runtime::fault::Told;
 use super::*;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -66,7 +67,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Unknown => write!(f, "no such live session (it was closed or has expired, or the server was restarted)"),
+            Error::Unknown => write!(f, "{}", theta_runtime::fault::said::hand_gone().text("no such live session (it was closed or has expired, or the server was restarted)")),
             Error::Busy => write!(f, "the session is calculating; wait for it or cancel the run"),
             Error::Failed(message) => write!(f, "the session failed: {message}"),
             Error::Rejected(message) => write!(f, "{message}"),
@@ -140,7 +141,7 @@ struct Status {
     progress: Option<Value>,
     /// How the last steps went.
     last: Option<Value>,
-    error: Option<String>,
+    error: Option<Told>,
     bytes: usize,
     used: Instant,
     /// What only a Monte Carlo session has.
@@ -148,6 +149,11 @@ struct Status {
 }
 
 impl Status {
+    /// Why the session failed, to be returned as an error.
+    fn said(&self) -> String {
+        self.error.as_ref().map(Told::again).unwrap_or_default()
+    }
+
     fn new(mc: Option<mc::McStatus>) -> Status {
         Status { state: State::Building, revision: 0, iterations: 0, progress: None, last: None, error: None, bytes: 0, used: Instant::now(), mc }
     }
@@ -393,10 +399,13 @@ fn status_json(id: &str, status: &Status) -> Value {
         "iterations": status.iterations,
         "progress": status.progress,
         "last": status.last,
-        "error": status.error,
+        "error": null,
         "bytes": status.bytes,
         "idle_ms": status.used.elapsed().as_millis() as u64,
     });
+    if let Some(told) = &status.error {
+        told.join(&mut value);
+    }
     if let Some(mc) = &status.mc {
         mc.describe(&mut value);
     }
@@ -445,7 +454,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
         }
         match status.state {
             State::Building | State::Running => return Err(Error::Busy),
-            State::Failed => return Err(Error::Failed(status.error.clone().unwrap_or_default())),
+            State::Failed => return Err(Error::Failed(status.said())),
             State::Idle => {}
         }
         status.state = State::Running;
@@ -468,7 +477,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     }
     let view: Option<ReportArgs> = view.map(crate::parse).transpose().map_err(Error::Rejected)?;
     let failed = || match &*shared.status.lock().unwrap() {
-        Status { state: State::Failed, error, .. } => Error::Failed(error.clone().unwrap_or_default()),
+        status if status.state == State::Failed => Error::Failed(status.said()),
         _ => Error::Unknown,
     };
     let (reply, answer) = channel();
@@ -561,7 +570,7 @@ impl Worker {
         // The hand is gone with this thread; the session stays to say why.
         let mut status = shared.status.lock().unwrap();
         status.state = State::Failed;
-        status.error = Some(error);
+        status.error = Some(error.into());
         status.bytes = 0;
         shared.settled.notify_all();
     }
@@ -712,7 +721,13 @@ impl Worker {
 
     fn steps_inner(&mut self, steps: &[session::Step]) -> Result<(Value, bool), Broken> {
         let of = steps.len();
-        let outcome = |applied: usize, error: Option<String>| json!({"applied": applied, "of": of, "cancelled": false, "partial": null, "error": error});
+        let outcome = |applied: usize, error: Option<String>| {
+            let mut last = json!({"applied": applied, "of": of, "cancelled": false, "partial": null, "error": null});
+            if let Some(e) = error {
+                Told::from(e).join(&mut last);
+            }
+            last
+        };
         // A step that is refused must leave the hand as it was, so such steps are done to a copy.
         if !steps.iter().any(|step| matches!(step, session::Step::Iterate(_))) {
             let mut copy = self.solver.clone();

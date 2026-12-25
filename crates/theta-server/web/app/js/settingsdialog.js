@@ -10,7 +10,7 @@
 
 import { run } from './api.js';
 import { settings } from './settings.js';
-import { h, clear, field, num, text, select, segmented, button, dialog, toast } from './ui.js';
+import { h, clear, field, num, text, select, segmented, button, dialog, toast, showProblem } from './ui.js';
 import { pickServerFile } from './filebrowser.js';
 import * as desktop from './desktop.js';
 import { tuneSection } from './tunesection.js';
@@ -102,7 +102,7 @@ function fgsSection(saves) {
     h('div', { class: 'row' },
       button('Add rule', () => { rules.push({ min: 2, max: 10, depth: 1 }); draw(); }, { kind: 'sm' }),
       button('Restore HRC\'s defaults', async () => {
-        try { const d = (await run('fgs_depth', { players: 2 })).defaults; enabled.checked = d.enabled; depth3.value = d.depth_3way; load(d.rules, d.depth); } catch (e) { toast(e.message, 'error'); }
+        try { const d = (await run('fgs_depth', { players: 2 })).defaults; enabled.checked = d.enabled; depth3.value = d.depth_3way; load(d.rules, d.depth); } catch (e) { toast(e, 'error'); }
       }, { kind: 'sm' })),
     field('Default depth (else, or rules off)', fallback), note);
 }
@@ -196,8 +196,7 @@ export async function openSettings(section = null) {
       toast('Settings saved');
       return true;
     } catch (e) {
-      err.textContent = e.message;
-      err.hidden = false;
+      showProblem(err, e);
     }
   }
 }
@@ -208,7 +207,7 @@ function simsField() {
   const where = h('span', { class: 'mono small' }, '…');
   desktop.ready().then((r) => { where.textContent = r?.sims_dir || ''; }).catch(() => {});
   const change = button('Change…', async () => {
-    try { const dir = await desktop.chooseSimsFolder(); if (dir) where.textContent = dir; } catch (e) { toast(e.message || String(e), 'error'); }
+    try { const dir = await desktop.chooseSimsFolder(); if (dir) where.textContent = dir; } catch (e) { toast(e, 'error'); }
   }, { kind: 'sm' });
   const show = button('Show', () => desktop.showSimsFolder().catch(() => {}), { kind: 'ghost sm' });
   return field('Sims folder', h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, where, change, show), 'Every finished solve is saved here');

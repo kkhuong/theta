@@ -91,7 +91,7 @@ pub(super) fn combo_weights(text: &str) -> Result<Vec<f64>, String> {
     }
     if !classes.is_empty() {
         let text = classes.join(", ");
-        let range = theta_preflop::range::parse_range(&text, theta_preflop::compat::mode()).ok_or_else(|| format!("\"{text}\" is not a valid range"))?;
+        let range = theta_preflop::range::parse_whole(&text, theta_preflop::compat::mode())?;
         let table = combos();
         for (combo, weight) in out.iter_mut().enumerate() {
             *weight += f64::from(range[table.class[combo] as usize]);

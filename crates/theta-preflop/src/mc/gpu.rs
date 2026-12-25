@@ -223,8 +223,12 @@ impl McSolver {
     /// ([`GpuPath::failure`] says why). Errors: the GPU refuses this hand (HRC's mode, what [`Self::gpu_refusal`] says), no
     /// device, no kernel in this build.
     pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
-        self.start_gpu(strict)
-            .map_err(|why| format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED))
+        self.start_gpu(strict).map_err(|why| {
+            theta_runtime::fault::said::gpu().text(format!(
+                "{}gpu: {why}",
+                theta_runtime::device::DEVICE_REFUSED
+            ))
+        })
     }
 
     /// [`Self::use_gpu`] with the bare reason as the error.
@@ -258,10 +262,10 @@ impl McSolver {
             return Ok(());
         };
         if path.strict {
-            return Err(format!(
+            return Err(theta_runtime::fault::said::gpu().text(format!(
                 "{}gpu_only: {why}",
                 theta_runtime::device::DEVICE_REFUSED
-            ));
+            )));
         }
         path.refused.get_or_insert(why);
         Ok(())

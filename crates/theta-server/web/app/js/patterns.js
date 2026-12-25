@@ -47,7 +47,7 @@ export function openPatterns({ args, pos = {} }) {
     if (job) return;
     const level = levelOf(to);
     let ask;
-    try { ask = patternArgs(args, to, more); } catch (e) { toast(e.message, 'error'); if (e.arg) adv.show(e.arg); return; }
+    try { ask = patternArgs(args, to, more); } catch (e) { toast(e, 'error'); if (e.arg) adv.show(e.arg); return; }
     at = to;
     delete answers[level];
     if (level !== 'river') delete answers.river;
@@ -60,7 +60,7 @@ export function openPatterns({ args, pos = {} }) {
       const r = await job.promise;
       if (r.cancelled) toast('Stopped: from the flops done so far');
       answers[level] = r;
-    } catch (e) { toast(e.message, 'error'); } finally { job = null; runBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true; }
+    } catch (e) { toast(e, 'error'); } finally { job = null; runBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true; }
     if (d.isConnected) draw();
   }
 

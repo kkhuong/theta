@@ -11,7 +11,7 @@
 // The numbers are the server's; this module only draws them.
 
 import { run } from './api.js';
-import { h, clear, fmt, field, num, select, segmented, button, toast, dialog, copyText, store } from './ui.js';
+import { h, clear, fmt, field, num, select, segmented, button, toast, dialog, copyText, store, showProblem, problemEl } from './ui.js';
 import { heatTable, heatLegend } from './heat.js';
 import { askPath } from './ask.js';
 
@@ -53,11 +53,11 @@ function resultView(a, { bf, rp }, holder) {
   const seg = segmented([['bf', 'Bubble factors'], ['rp', 'Risk premiums']], show, (v) => { show = v; store.set('tools.bubble.show', v); paint(); }, { label: 'The grid shows', small: true });
   paint();
   const exportText = async (format) => (await run('bubble_export', { ...a, format })).text;
-  const copy = (label, format) => button(label, async () => { try { await copyText(await exportText(format), `${label}: copied`); } catch (e) { toast(e.message, 'error'); } }, { kind: 'sm' });
+  const copy = (label, format) => button(label, async () => { try { await copyText(await exportText(format), `${label}: copied`); } catch (e) { toast(e, 'error'); } }, { kind: 'sm' });
   const exportBtn = button('Export…', async () => {
     const file = await askPath({ title: 'Export the grid', label: 'File (.csv or .json)', value: 'bubble-factors.csv', ok: 'Export' });
     if (!file) return;
-    try { await run('bubble_export', { ...a, file }); toast(`Exported to ${file}`); } catch (e) { toast(e.message, 'error'); }
+    try { await run('bubble_export', { ...a, file }); toast(`Exported to ${file}`); } catch (e) { toast(e, 'error'); }
   }, { kind: 'sm', title: 'Write the grid to a file on the server (CSV of the bubble factors, or JSON with everything)' });
   clear(holder,
     h('div', { class: 'row tl-head' }, titleEl, seg),
@@ -123,7 +123,7 @@ export function bubbleTool() {
       if (s.progressive_factor != null) f.factor = Math.round(s.progressive_factor * 100);
       save();
       draw();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   function args() {
     if (f.path) return { path: f.path };
@@ -147,10 +147,10 @@ export function bubbleTool() {
   async function calculate() {
     errEl.hidden = true;
     let a;
-    try { a = args(); } catch (e) { errEl.textContent = e.message; errEl.hidden = false; return; }
+    try { a = args(); } catch (e) { showProblem(errEl, e); return; }
     calcBtn.disabled = true;
     clear(out, h('p', { class: 'small muted' }, 'Calculating…'));
-    try { resultView(a, await compute(a), out); } catch (e) { clear(out); errEl.textContent = e.message; errEl.hidden = false; } finally { calcBtn.disabled = false; }
+    try { resultView(a, await compute(a), out); } catch (e) { clear(out); showProblem(errEl, e); } finally { calcBtn.disabled = false; }
   }
   draw();
   calculate();
@@ -168,6 +168,6 @@ export async function bubbleDialog({ path = null, args = null } = {}) {
   } else throw new Error('bubbleDialog needs a path or nash arguments');
   const holder = h('div', { class: 'tl-out' }, h('p', { class: 'small muted' }, 'Calculating…'));
   const p = dialog({ title: 'Bubble factors of this hand', body: holder, width: 760 });
-  try { resultView(a, await compute(a), holder); } catch (e) { clear(holder, h('p', { class: 'err' }, e.message)); }
+  try { resultView(a, await compute(a), holder); } catch (e) { clear(holder, problemEl(e)); }
   return p;
 }

@@ -8,7 +8,7 @@
 
 import { run } from './api.js';
 import { CHIPS, postChips, seatLabels, typicalPayouts } from './spot.js';
-import { h, clear, fmt, field, num, select, segmented, button, toast, store } from './ui.js';
+import { h, clear, fmt, field, num, select, segmented, button, toast, store, showProblem } from './ui.js';
 import { bubbleGrid } from './bubble.js';
 
 const list = (t, name) => {
@@ -80,7 +80,7 @@ export function icmTool() {
   }
   async function pick() {
     const { pickStructure } = await import('./structures.js');
-    try { const s = await pickStructure(); if (!s) return; f.payouts = s.payouts.join(', '); f.mode = 'payouts'; save(); draw(); } catch (e) { toast(e.message, 'error'); }
+    try { const s = await pickStructure(); if (!s) return; f.payouts = s.payouts.join(', '); f.mode = 'payouts'; save(); draw(); } catch (e) { toast(e, 'error'); }
   }
   async function typical() {
     const { dialog } = await import('./ui.js');
@@ -129,8 +129,7 @@ export function icmTool() {
       drawResults({ table, others, payouts, all, icm: icm.equities, bf, rp, busts });
     } catch (e) {
       clear(out);
-      errEl.textContent = e.message;
-      errEl.hidden = false;
+      showProblem(errEl, e);
     } finally { calcBtn.disabled = false; }
   }
 

@@ -562,10 +562,10 @@ fn icm_op(a: IcmArgs) -> Result<Output, String> {
         return Err("between 1 and 20 stacks are supported".into());
     }
     if a.stacks.iter().any(|&s| !(s > 0.0 && s < 1e15)) {
-        return Err("stacks must be positive numbers below 1e15".into());
+        return Err(theta_runtime::fault::said::seat_stacks().text("stacks must be positive numbers below 1e15"));
     }
     if a.payouts.is_empty() || a.payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err("payouts must be non-negative numbers".into());
+        return Err(theta_runtime::fault::said::payouts("payouts").text("payouts must be non-negative numbers"));
     }
     let e = equity::icm(&a.stacks, &a.payouts);
     let text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");

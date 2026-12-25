@@ -164,12 +164,12 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
     let mut board_mask = 0u64;
     for &c in &cfg.board {
         if board_mask >> c & 1 != 0 {
-            return Err("a card appears twice on the board".into());
+            return Err(theta_runtime::fault::said::board("A card is on the board twice.").text("a card appears twice on the board"));
         }
         board_mask |= 1 << c;
     }
     if !(3..=5).contains(&cfg.board.len()) {
-        return Err("the board needs 3 to 5 cards".into());
+        return Err(theta_runtime::fault::said::board("The board needs 3 to 5 cards.").text("the board needs 3 to 5 cards"));
     }
     let cc = combo_cards_table();
     let mut hands = vec![];
@@ -463,7 +463,7 @@ impl Game {
         let packed = compress.unwrap_or(est.bytes > max_memory && est.bytes_packed <= max_memory);
         let mem = if packed { est.bytes_packed } else { est.bytes };
         if mem > max_memory {
-            return Err(format!(
+            return Err(theta_runtime::fault::said::memory(mem as f64 / 1e6, max_memory as f64 / 1e6).text(format!(
                 "the solve needs about {} MB ({} MB with 16-bit storage), over the {} MB limit: fewer bet sizes, \
                  narrower ranges or a later street ({} decisions, {} terminals; est. {:.2} s CPU per iteration)",
                 est.bytes >> 20,
@@ -472,7 +472,7 @@ impl Game {
                 est.action_nodes,
                 est.terminals,
                 est.cpu_seconds_per_iteration
-            ));
+            )));
         }
         let cc = combo_cards_table();
         let mut root = built.root;

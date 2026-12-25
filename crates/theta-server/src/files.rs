@@ -212,7 +212,7 @@ pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
     if resolved.starts_with(&root) || is_granted(&resolved) {
         Ok(resolved)
     } else {
-        Err(format!("{} is outside {}, the only directory this server uses", path.display(), root.display()))
+        Err(theta_runtime::fault::said::file_outside(&root.display().to_string()).text(format!("{} is outside {}, the only directory this server uses", path.display(), root.display())))
     }
 }
 

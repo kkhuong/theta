@@ -155,7 +155,7 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
       const r = await run('mtt_stacks', { stacks: here.map((x) => Math.round(x * 100)), big_blind: 100, players: left, average: Number(f.fieldAvg) * 100 });
       f.fieldStacks = r.other_stacks.map((x) => inBb(x, 100)).join(', ');
       save(); redraw();
-    } catch (e) { toast(e.message, 'error'); make.disabled = false; }
+    } catch (e) { toast(e, 'error'); make.disabled = false; }
   }, { kind: 'sm', title: 'Stacks for the other tables: log-normal around the average, as HRC makes them' });
   return h('details', { class: 'sec-more', open: xs.length ? true : null, 'data-arg': 'equity.other_stacks' }, h('summary', null, 'Other tables ', h('span', { class: 'small muted' }, sum)),
     h('div', { class: 'sec-more-b' }, h('div', { class: 'row' }, nf('Players left', 'fieldLeft', 'equity.other_stacks', { min: 3, step: 1 }), nf('Average (bb)', 'fieldAvg', 'equity.other_stacks', { min: 0 }), make),

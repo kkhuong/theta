@@ -554,7 +554,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
         let mut out = vec![];
         for (i, f) in list.iter().enumerate() {
             let seat = f.get("seat").and_then(Value::as_str).map(str::to_string).unwrap_or(format!("folded {}", i + 1));
-            let r = range(f.get("range").ok_or(format!("bunching.folded[{i}]: no range"))?).map_err(|e| format!("bunching.folded[{i}]: {e}"))?;
+            let r = range(f.get("range").ok_or(format!("bunching.folded[{i}]: no range"))?).map_err(|e| theta_runtime::fault::said::folded_range(&seat, &e).text(format!("bunching.folded[{i}]: {e}")))?;
             out.push((seat, r));
         }
         // Ranges read from a file before (`resolve`) keep the note of where they came from.
@@ -676,7 +676,7 @@ pub(super) fn set(v: &Value, board: &str, e: &mut super::Engine, estimate: &mut 
         drop_large(None);
     }
     let (tables, mut info) = build(v, board, false)?;
-    e.check_deals(Some(&tables))?;
+    e.check_deals_weighed(&tables)?;
     e.set_bunching(&tables)?;
     if let (Some(i), Some(m)) = (info.as_object_mut(), estimate.as_object()) {
         for (k, v) in m {
@@ -877,6 +877,23 @@ pub(super) fn may_switch(v: &Value, cards: usize) -> bool {
     ON_NARROW == OnNarrow::Exact && v["by_default"] == true && cards > 3 && is(Some(v), BunchingMethod::Marginal)
 }
 
+/// The hands each folded player of a resolved `bunching` may hold (none without one): what a check of the cards needs,
+/// without the tables [`build`] counts.
+pub(super) fn folded_hands(v: Option<&Value>) -> Result<Vec<Vec<u64>>, String> {
+    let Some(v) = v.filter(|v| !matches!(method(v), Ok(None))) else {
+        return Ok(vec![]);
+    };
+    let ranges: Vec<Range> = folded(v)?.0.into_iter().map(|(_, r)| r).collect();
+    if ranges.len() > Bunching::MAX_FOLDED {
+        return Err(format!("at most {} folded players", Bunching::MAX_FOLDED));
+    }
+    let hands = theta_postflop::bunching::hand_masks(&ranges);
+    match hands.iter().position(Vec::is_empty) {
+        Some(i) => Err(format!("folded range {} is empty", i + 1)),
+        None => Ok(hands),
+    }
+}
+
 /// What bunching will cost (`estimate`), from the folded players' count and the method.
 pub fn estimate(v: &Value, hands: [usize; 2], board_len: usize) -> Result<Value, String> {
     let (f, _) = folded(v)?;
@@ -955,7 +972,7 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
         }
     };
     if b.rho_mask(cards.iter().fold(0u64, |m, &c| m | 1 << c)) == 0.0 {
-        return Err(format!("bunching: the folded players hold a card of the board {board} on every deal: this board cannot come with these folded ranges"));
+        return Err(theta_runtime::fault::said::folded_board().text(format!("bunching: the folded players hold a card of the board {board} on every deal: this board cannot come with these folded ranges")));
     }
     let o = info.as_object_mut().unwrap();
     o.insert("folded".into(), json!(f.iter().map(|x| x.0.clone()).collect::<Vec<_>>()));

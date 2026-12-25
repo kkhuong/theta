@@ -29,6 +29,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
+use theta_runtime::fault::said;
 
 /// The table around the spot, for the equity models (`postflop_solve`'s `table`).
 #[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default)]
@@ -142,7 +143,7 @@ struct Seating {
 fn seat(table: &TableArgs, stack: f64, next_hands: bool) -> Result<Seating, String> {
     let bad = |s: &f64| !(s.is_finite() && *s >= 0.0);
     if table.stacks.iter().flatten().chain(&table.other_stacks).chain(table.table_stacks.iter().flatten()).any(bad) {
-        return Err("table: stacks must be at least 0".into());
+        return Err(said::other_stacks(if table.table_stacks.is_some() { "table.table_stacks" } else { "table.other_stacks" }).text("table: stacks must be at least 0"));
     }
     let out = match (&table.table_stacks, table.seats) {
         (None, Some(_)) => return Err("table: seats are places in table_stacks (every player's stack in preflop order, the big blind last): give it too".into()),
@@ -192,16 +193,17 @@ fn seat(table: &TableArgs, stack: f64, next_hands: bool) -> Result<Seating, Stri
                 // Two players: the button is the small blind and in position after the flop.
                 Seating { behind: vec![behind[1], behind[0]], seats: [1, 0], given: vec![1, 0], count }
             } else {
-                return Err("the fgs and continuation models play the next hands from the seating, and with three or more players at the table it must be given: \
-                            table.table_stacks (every player's chips behind, preflop order, the big blind last) and table.seats (the places \
-                            of OOP and IP in it, from 0) instead of other_stacks"
-                    .into());
+                return Err(said::seating().text(
+                    "the fgs and continuation models play the next hands from the seating, and with three or more players at the table it must be given: \
+                     table.table_stacks (every player's chips behind, preflop order, the big blind last) and table.seats (the places \
+                     of OOP and IP in it, from 0) instead of other_stacks",
+                ));
             }
         }
     };
     let [oop, ip] = out.seats.map(|s| out.behind[s]);
     if oop.min(ip) + 1e-9 < stack {
-        return Err(format!("table: the stacks of OOP and IP, {oop} and {ip}, are smaller than the effective stack {stack}"));
+        return Err(said::icm_stacks_short().text(format!("table: the stacks of OOP and IP, {oop} and {ip}, are smaller than the effective stack {stack}")));
     }
     Ok(out)
 }

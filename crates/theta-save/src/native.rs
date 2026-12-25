@@ -607,23 +607,23 @@ impl Index {
     /// Reads the header and the directory.
     pub fn read<R: Read + Seek>(reader: &mut R) -> Result<Index, String> {
         theta_preflop::interrupt::phase("loading")?;
-        let failed = |e: std::io::Error| format!("the file ends early: {e}");
+        let failed = |e: std::io::Error| theta_runtime::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}"));
         let mut header = [0u8; HEADER as usize];
         reader.seek(SeekFrom::Start(0)).map_err(failed)?;
         reader.read_exact(&mut header).map_err(failed)?;
         if !is_theta(&header) {
-            return Err("not a .theta file".into());
+            return Err(theta_runtime::fault::said::file_unreadable("This file").text("not a .theta file"));
         }
         let version = u16::from_le_bytes([header[8], header[9]]);
         if version != VERSION {
-            return Err(format!(
+            return Err(theta_runtime::fault::said::file_version(Some(version > VERSION)).text(format!(
                 ".theta version {version}; this program reads version {VERSION}"
-            ));
+            )));
         }
         match u16::from_le_bytes([header[10], header[11]]) {
             0 => {}
-            2 => return Err("a multiway postflop game saved by theta (the 3-player mode's save); open it with postflop_load_multiway".into()),
-            _ => return Err("a postflop game saved by theta (theta_postflop::save); open it with postflop_load".into()),
+            2 => return Err(theta_runtime::fault::said::file_kind("a pot with three or more players", Some("3-way")).text("a multiway postflop game saved by theta (the 3-player mode's save); open it with postflop_load_multiway")),
+            _ => return Err(theta_runtime::fault::said::file_kind("a postflop spot", Some("Postflop")).text("a postflop game saved by theta (theta_postflop::save); open it with postflop_load")),
         }
         let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
         let len = u64::from_le_bytes(header[24..32].try_into().unwrap());

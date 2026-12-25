@@ -56,7 +56,7 @@ fn load(id: &str) -> Result<Session, String> {
         return Err("invalid session id".into());
     }
     let f = sessions_dir()?.join(format!("{id}.json"));
-    let b = std::fs::read(&f).map_err(|_| format!("no session \"{id}\""))?;
+    let b = std::fs::read(&f).map_err(|_| theta_runtime::fault::said::match_gone().text(format!("no session \"{id}\"")))?;
     serde_json::from_slice(&b).map_err(|e| format!("session \"{id}\" cannot be read: {e}"))
 }
 

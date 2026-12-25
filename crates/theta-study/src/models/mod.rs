@@ -127,7 +127,7 @@ pub fn load(name: &str, dir_arg: Option<&str>) -> Result<Value, String> {
     let path = file_of(&d, name);
     let text = std::fs::read_to_string(&path).map_err(|_| {
         let known = list_names(&d).join(", ");
-        format!("no player model \"{name}\" (presets: {}; saved: {})", preset_names().join(", "), if known.is_empty() { "none".into() } else { known })
+        theta_runtime::fault::said::no_model(name).text(format!("no player model \"{name}\" (presets: {}; saved: {})", preset_names().join(", "), if known.is_empty() { "none".into() } else { known }))
     })?;
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     normalize(&v, name)
@@ -551,7 +551,7 @@ fn now() -> String {
 pub fn save(name: &str, profile: &Value, overwrite: bool, dir_arg: Option<&str>) -> Result<(PathBuf, Value), String> {
     check_name(name)?;
     if preset(name).is_some() {
-        return Err(format!("\"{name}\" is a preset: save under another name (model_copy from {name})"));
+        return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset: save under another name (model_copy from {name})")));
     }
     let d = dir(dir_arg)?;
     let path = file_of(&d, name);
@@ -605,7 +605,7 @@ pub fn delete_op(args: &Value) -> Result<Output, String> {
     only(args, &["name", "dir"])?;
     let name = str_arg(args, "name")?;
     if preset(name).is_some() {
-        return Err(format!("\"{name}\" is a preset and cannot be deleted"));
+        return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset and cannot be deleted")));
     }
     check_name(name)?;
     let path = file_of(&dir(dir_arg(args))?, name);

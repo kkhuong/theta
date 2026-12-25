@@ -25,6 +25,7 @@ pub mod grain;
 pub mod tree;
 pub mod fgs;
 pub mod nash;
+pub(crate) mod faults;
 /// The enumerated engine's three-way updates on the GPU (class `preflop.nash`; Metal with feature `gpu`).
 pub mod nash_gpu;
 pub mod bunching;

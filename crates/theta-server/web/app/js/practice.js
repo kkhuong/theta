@@ -74,7 +74,7 @@ export function practicePage() {
       const r = await call('practice_round', M.roundArgs({ review, by: pref.by, hands: 1 }));
       leaks = r.leaks || [];
       if (!leaks.some((l) => l.key === leak)) leak = leaks[0]?.key ?? null;
-    } catch (e) { toast(e.message, 'error'); leaks = []; }
+    } catch (e) { toast(e, 'error'); leaks = []; }
     drawLeft();
   }
 
@@ -85,7 +85,7 @@ export function practicePage() {
       round = { name, items: r.items, i: 0, answers: new Map(), results: [], score: null };
       graded = null;
       drawAll();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   async function pick(index) {
@@ -101,7 +101,7 @@ export function practicePage() {
         round.score = await call('practice_score', { answers: [...round.answers.values()] });
       }
       drawAll();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   function next() {
