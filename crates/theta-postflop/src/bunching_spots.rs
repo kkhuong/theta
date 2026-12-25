@@ -221,6 +221,8 @@ pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game
             solve(&mut gpu, 100).unwrap_or_else(|e| panic!("{}: {e}", s.name));
             assert_eq!(gpu.iteration, 100);
             let (ec, eg, vc, vg) = (sum(&cpu), sum(&gpu), cpu.ev_fast(), gpu.ev_fast());
+            // The rows a kernel writes back play suit twins alike: else every check would walk the left-out cards on their own.
+            assert_eq!((cpu.left_out_walks(), gpu.left_out_walks()), (0, 0), "{}, weights moved by {ulps}: suit twins parted", s.name);
             // ICM's utilities are in payout units, not chips: relative to what the game is worth.
             unit = if s.icm { vc[0].abs().max(vc[1].abs()) } else { cpu.cfg.pot };
             let (tv, th) = if ties { (ec + eg, 0.02 * unit + 2.0 * (ec + eg)) } else { (2e-3 * unit + 0.1 * ec, 5e-3 * unit + ec + eg) };
