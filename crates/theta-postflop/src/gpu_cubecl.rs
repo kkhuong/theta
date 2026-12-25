@@ -1966,7 +1966,8 @@ impl CubeclSolver {
         // 27 minutes on Ks7d2c4h with a locked first decision; written out it takes half a minute). Dead-card rivers
         // make every turn a reduced tree (2026-12-24), so a locked turn met that kernel there for the first time.
         let warp_locks = is_warp(&client) && subtree_plan::has_locks(game);
-        let keep_reduced = !subtree_plan::exact_bunching(game) && !game.is_compressed() && !warp_locks;
+        let exact = subtree_plan::exact_bunching(game);
+        let keep_reduced = !exact && !game.is_compressed() && !warp_locks;
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
         let mirrors = game.is_isomorphic();
         // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
