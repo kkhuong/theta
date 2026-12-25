@@ -244,5 +244,6 @@ Main can open a spot as its file says since that merge; without it a reduced 16-
 - The estimate, the figure beside it and the memory limit count the reduced tree for a 16-bit GPU solve, the tree that is built (`a_16_bit_gpu_solve_is_built_and_counted_reduced`).
 - A 16-bit file opened for a GPU no longer has to be written out in full when its solve goes on. That step remains for exact bunching and device both.
 - New row, `a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu`: reduced, full and dead-river trees, without bunching and with marginal, solved on the CPU and on a GPU, opened for each: the file's tree, the answers read, and ten more iterations are those
-  of the same spot never closed on the same device, to the bit (24 cells on software Vulkan). 16 bits hold no nodelock on any device: the row asks that one is refused and changes nothing, before the file and after it.
+  of the same spot never closed on the same device, to the bit (24 cells on software Vulkan). 16 bits take no new nodelock on any device: the row asks that one is refused and changes nothing, before the file and after it.
+- A nodelocked **f32** file does open in 16 bits where f32 does not fit the memory: the nodelocks hold, the CPU goes on with them, a GPU does not take them. `postflop_load` said nothing of it; now `storage_note` does, for every file opened in another storage than its own.
 - A file saved in full (every 16-bit GPU solve before this) opens in full and goes on so.

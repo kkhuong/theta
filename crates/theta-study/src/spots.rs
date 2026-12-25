@@ -2856,7 +2856,7 @@ pub fn load(args: &Value) -> Result<Output, String> {
     if let Some(v) = weight::named(&spot)? {
         out["cfr_variant"] = json!(v);
     }
-    let text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    let text = format!("{}{}\n\n{}", results_text(&spot, &handle), opening::say_storage(&a.file, a.resolve, &spot, &mut out)?, node_text(&root));
     out["root"] = root;
     register(Some(handle), spot);
     Ok(Output { json: out, text })
