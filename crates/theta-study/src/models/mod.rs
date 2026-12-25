@@ -438,6 +438,49 @@ pub fn inline(name: &str, args: &Value) -> Result<Value, String> {
     Ok(a)
 }
 
+/// What a file calls a player model: its own name may be a person's (VAULT's default holds the player's).
+pub const IN_A_FILE: &str = "player model";
+
+/// A player model for a file that others open: the numbers a postflop solve reads of it and nothing else (a list of what goes in, so that a
+/// new field of a profile stays out). Null for one that is not a profile (a name alone).
+pub fn for_a_file(model: &Value) -> Value {
+    if !model["postflop"].is_object() {
+        return Value::Null;
+    }
+    let mut streets = Map::new();
+    for street in STREETS {
+        let of = |stat: &str| Some((stat.to_string(), json!(value(&model["postflop"][street][stat])?.0)));
+        let stats: Map<String, Value> = STATS.iter().filter_map(|s| of(s.0)).collect();
+        if !stats.is_empty() {
+            streets.insert(street.into(), Value::Object(stats));
+        }
+    }
+    json!({"name": IN_A_FILE, "postflop": streets})
+}
+
+/// The same for what an answer says of a model, wherever `villain_model` stands in it (a report's, each of its flops').
+pub fn answers_for_a_file(v: &mut Value) {
+    const SAID: [&str; 8] = ["player", "player_index", "decisions", "free", "aggressor", "by_kind", "size_warning", "sizes_from_noise"];
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                if k != "villain_model" {
+                    answers_for_a_file(x);
+                } else if let Some(x) = x.as_object_mut() {
+                    let mut said = Map::new();
+                    if let Some(info) = x["model"].as_object() {
+                        said.extend(SAID.iter().filter_map(|k| Some((k.to_string(), info.get(*k)?.clone()))));
+                        said.insert("model".into(), json!(IN_A_FILE));
+                    }
+                    x.insert("model".into(), if said.is_empty() { json!(IN_A_FILE) } else { Value::Object(said) });
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(answers_for_a_file),
+        _ => {}
+    }
+}
+
 fn dir_arg(args: &Value) -> Option<&str> {
     args.get("dir").and_then(Value::as_str)
 }

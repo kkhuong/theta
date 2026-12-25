@@ -32,7 +32,7 @@ pot, effective stack and the table's stacks, bet menus as resolved, rake, payoff
    f32 and a last iterate means compact.
 2. Build it: that tree, that storage, that bunching method, that averaging weight. The one exception: a storage that does not fit the memory limit here
    gives way to another that holds the same numbers (f32 averages into 16 bits, regrets alone into compact).
-   A file of strategies only (`strategy16`, every fast pack's) goes into any storage, whatever its own spot was solved in: f32, or the first that fits.
+   A file of strategies only (`strategy16`, every fast pack's) goes into any storage, whatever its own spot was solved in: f32, or the first that fits. Saved again in f32 it stays such a file (`strategies_only`) and keeps the names of its solve.
 3. Put the numbers in (`save::install`): every decision's path, player, actions and hands must match, or nothing is changed.
 4. The settings stay the caller's: a spot that is saved again or solved anew does not inherit "full tree" from the machine that wrote it.
    A nodelock no solve has followed yet stays that: the file says `averages_restart` and why its strategies are `stale`, and the next iteration starts the averages again.
@@ -64,7 +64,7 @@ cannot run the spot. For the matrix below the list is `REFUSED` in `round_trip_t
 | `.theta` and `.hrcz` before the flop | hand, equity model, tree, engine, numbers. The time stamps inside a `.hrcz` are always 1980 | the same |
 | `.theta` and `.cfr.theta.json` with bunching from a GTO Wizard file or a saved hand (also where both ranges name one such file) | the path of that file (`bunching.read_from.file`) beside the ranges it held | the kind of source and the line |
 | `.theta` of two players with a ladder | the folder and files of its steps' trees, the time it was made | the day; a step's tree is opened from the spot that made it |
-| reports | the request as it was sent: files its spot named, a models folder, `device`, `threads`; the time it was saved | what the files held; the day |
+| reports | the request as it was sent: files its spot named, a models folder, `device`, `threads`; the time it was saved; the name of a player model, which may be a person's | what the files held; the day; of a player model the numbers the solve reads (`models::for_a_file`, a list of what goes in) under the name "player model". Saving says what could not be read |
 | all | `writer`: the program's version | the same |
 
 Names of players typed into a 3-way spot are in its file: they are the spot's.

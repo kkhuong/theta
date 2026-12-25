@@ -441,6 +441,19 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         meta["averages_restart"] = true.into();
     }
     meta["game"] = named(game, &meta["settings"]);
+    if let Some((_, solve)) = game.strategies_of.as_ref().filter(|(at, _)| *at == game.iteration) {
+        // Read from a small file and not solved since: the names are those of the solve the strategies came from.
+        meta["strategies_only"] = true.into();
+        if options.precision == Precision::F32 {
+            meta["written_as"] = "strategies alone, as f32 sums: no regrets of a solve".into();
+        }
+        for k in ["storage", "averaging"] {
+            meta[k] = solve[k].clone();
+        }
+        for k in ["algorithm", "answer", "pruning"] {
+            meta["game"][k] = solve[k].clone();
+        }
+    }
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
     dir.extend((meta.len() as u32).to_le_bytes());
@@ -578,6 +591,11 @@ impl Decision {
 }
 
 impl Index {
+    /// Whether the file holds strategies and no regrets: written small, or such a file saved again in f32.
+    pub fn strategies_only(&self) -> bool {
+        self.meta["precision"] == "strategy16" || self.meta["strategies_only"] == true
+    }
+
     /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file from before
     /// 2026-12-25 does not name the default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
     pub fn averaging<R: Read + Seek>(&mut self, r: &mut R) -> Result<Option<u8>, String> {
@@ -600,7 +618,7 @@ impl Index {
     /// How the game was built. A file from before 2026-12-25 does not name its storage: 16 bits it shows (`compressed`), of the others
     /// only whether they are averages.
     pub fn built<R: Read + Seek>(&mut self, r: &mut R) -> Result<Built, String> {
-        let viewing = self.meta["precision"] == "strategy16";
+        let viewing = self.strategies_only();
         let named = self.meta["storage"].as_str();
         let storage = match named {
             Some(name) => Some(*STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
@@ -948,7 +966,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
                 // sums: they hold a last iterate to 4 significant bits, and a file of average strategies (an f32
                 // record whose sums are not its floored regrets, a 16-bit one) would not show as saved. (A
                 // Strategy16 file, for viewing, goes in to those 4 bits.)
-                let average_file = d.packed.is_some() || (d.regrets.is_some() && !d.last_iterate());
+                let average_file = !index.strategies_only() && (d.packed.is_some() || (d.regrets.is_some() && !d.last_iterate()));
                 if a.packed.as_ref().is_some_and(|p| p.is_fp8() && !p.has_sums8()) && average_file {
                     return Err(format!(
                         "{path}: the file holds average strategies, the compact storage only a last iterate in 8 bits: open it with another storage"
@@ -963,6 +981,12 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         game.set_averaging(Some(index.meta["averaging"].as_u64().map_or(crate::solver::averaging::DEFAULT, |g| g as u8)));
         game.set_averages_restart(index.meta["averages_restart"] == true);
     }
+    // (A small file from before 2026-12-25 does not say how it was solved: null.)
+    game.strategies_of = index.strategies_only().then(|| {
+        let (m, g) = (&index.meta, &index.meta["game"]);
+        let solve = serde_json::json!({"storage": m["storage"], "averaging": m["averaging"], "algorithm": g["algorithm"], "answer": g["answer"], "pruning": g["pruning"]});
+        (game.iteration, solve)
+    });
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut next_batch = 0usize;
     let mut failed: Option<String> = None;

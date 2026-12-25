@@ -54,5 +54,9 @@ What the matrix found beyond the first case: nothing that gave a wrong number. A
 | a cache reader between a store's two renames took the answer away | it leaves a store under way alone | `a_reader_leaves_a_store_under_way_alone` |
 | an f32 spot set aside and read back in 16 bits without a word, its exact file gone | said in every answer (`storage_note`), the exact file kept until the spot is closed | `spill.rs` |
 
+Second read: a report wrote the whole player model (its name, VAULT's path, who it was counted from): now the numbers the solve reads, under a neutral name (`a_report_says_nothing_of_whose_model_it_was`). Checked where else a model could
+go into a file: nowhere. A 2-way spot keeps the nodelocked strategies, not the model; models before the flop need the enumerated engine, which writes no file; ladders, `.cfr` settings and 3-way spots take none. What a request names and cannot be read is said
+when the report is saved. A small file saved again in f32 keeps the names of the solve it came from.
+
 Fixtures added with the program from before this merge: nodelocks (a whole decision with earlier play kept, some hands of one), a ladder, ICM, FGS, a progressive bounty, rake, pcfr+, pio_cfr, a flop, `strategy16` of compact and
 low memory; 3-way bunching, rake, ICM and `strategy16`.

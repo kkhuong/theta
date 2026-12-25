@@ -198,11 +198,21 @@ fn strategies_open_where_only_compact_fits() {
             // (A storage the person asked for is kept where it fits.)
             a.storage = a.storage.map(|_| "f32".to_string());
             (a.memory_mb, a.threads) = (Some(memory), Some(1));
-            let (open, _) = build_and_solve(&a, None).unwrap_or_else(|e| panic!("{storage}, {memory} MB: {e}"));
+            let (mut open, _) = build_and_solve(&a, None).unwrap_or_else(|e| panic!("{storage}, {memory} MB: {e}"));
             open.engine.load_native(&file).unwrap_or_else(|e| panic!("{storage}, {memory} MB: {e}"));
             assert_eq!(open.engine.game(|g| g.storage_name()).unwrap(), want, "{storage}");
             let (then, now) = (measured(&spot), measured(&open));
             assert!((0..2).all(|p| (then.0[p] - now.0[p]).abs() < 0.5), "{storage} in {want}: {then:?}, {now:?}");
+            // Saved exact from there, the file names the solve the strategies came from, not the one that opened them; twice over.
+            let again = d.join("again.theta").to_string_lossy().into_owned();
+            let names = |m: &Value| json!([m["storage"], m["averaging"], m["game"]["algorithm"], m["game"]["answer"]]);
+            for _ in 0..2 {
+                save_spot(&mut open, &again, false).unwrap();
+                let i = theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap();
+                assert_eq!((names(&i.meta), i.strategies_only()), (names(&index.meta), true), "{storage} in {want}");
+                open.engine.load_native(&again).unwrap();
+                assert_eq!(measured(&open), now, "{storage} in {want}");
+            }
         }
     }
 }
