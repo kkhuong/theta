@@ -414,13 +414,20 @@ struct Session<'a> {
     chosen: Vec<(String, Value)>,
     /// A device measurement ran on a busy or throttled machine (the file says `confidence: low`).
     low_confidence: bool,
+    /// The load of other programs, for each class's own mark ([`Session::others_busy`]).
+    others: std::cell::RefCell<theta_runtime::sysinfo::OthersLoad>,
     /// The device holdout: every path on other spots, the regret of the table's choices.
     holdout: Option<Value>,
 }
 
 impl<'a> Session<'a> {
     fn new(profile: Profile, machine: Machine, deadline: Duration, cancel: Option<&'a AtomicBool>) -> Session<'a> {
-        Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, holdout: None }
+        Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, others: std::cell::RefCell::new(theta_runtime::sysinfo::OthersLoad::start()), holdout: None }
+    }
+
+    /// Whether other programs keep at least half the cores busy: not the calibration itself.
+    fn others_busy(&self) -> bool {
+        std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| self.others.borrow_mut().now().is_some_and(|l| l >= 0.5 * self.machine.cores as f64))
     }
 
     fn check(&self) -> Result<(), String> {
@@ -770,14 +777,19 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
         "not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right",
     );
 
+    // The device of each kind of work, the cheap classes of all before the dear ones of any: a time limit then leaves out big spots, not
+    // kinds. The preflop paths first (FGS and big tables are where a GPU gains most).
+    device::start_clock();
+    preflop::preflop_classes(&mut s)?;
     // The postflop device per tree class.
-    device_classes(&mut s)?;
+    device_classes(&mut s, false)?;
     // The batch device: a flop report with and without a GPU worker.
     batch_device(&mut s)?;
     // The flop-solve classes: realization rounds' flops and leaf-net labels (CPU workers, a GPU worker beside them, the GPU).
     flops::flop_classes(&mut s)?;
-    // The preflop paths: preflop.nash measured (CPU vs its GPU kernel); Monte Carlo and FGS the CPU (no kernel).
-    preflop::preflop_classes(&mut s)?;
+    preflop_fgs::dear_classes(&mut s)?;
+    // Exact bunching and trees past 64 MB from the turn on, flops, then the holdout.
+    device_classes(&mut s, true)?;
 
     // One-thread speed against the M3 Pro the time estimates were fitted on (their thread
     // scaling stays theirs): Monte Carlo deals and the postflop kernel's turn iterations.

@@ -11,19 +11,20 @@
 //! - **What is timed**: a whole `postflop_solve` to an exploitability target (not a time per iteration: a faster
 //!   iteration that needs more of them loses), so the tree's build, the copies to and from the GPU and the checks are
 //!   in it. A run that does not reach the target within its cap cannot be chosen.
-//! - **Statistics**: a warm-up, then at least 3 runs each, interleaved (the order rotates); medians; each candidate's
+//! - **Statistics**: a warm-up, then at least 3 runs each, interleaved (the order rotates), but one for a path that then took over twice the
+//!   fastest one's time ([`hopeless`]); medians; each candidate's
 //!   noise is half its runs' spread over its median. A path other than the CPU is chosen only when it agrees with the
 //!   CPU and its median is below the CPU's by at least `max(5 %, twice the larger noise)`; ties go to the CPU.
 //! - **Memory**: a path whose estimated memory (the CPU's tree; the GPU's full tree and working rows) is over what the
 //!   calibration may use is not run and cannot be chosen; each path's estimate and the process's peak after it are
 //!   recorded.
-//! - **Quiet machine**: the load and (macOS) the thermal state are read before each class; a class measured busy or
+//! - **Quiet machine**: other programs' load and (macOS) the thermal state are read before each class; a class measured busy or
 //!   throttled is marked, and the file then says `confidence: low` (solves name it in `run.device_note`).
 //! - **Nodelocked solves** ([`Work::Locked`], classes `...+locked`): the spot is solved on the path first (not timed), OOP's first
 //!   decision is locked to an even mix of its actions, and the solve after the lock is timed, as a user has it: from the regrets there
-//!   are, so shorter, with the GPU's set-up weighing more. The CPU and the GPU race (the CPU+GPU split takes no locks).
+//!   are, so shorter, with the GPU's set-up weighing more. The CPU and the GPU race (the CPU+GPU split takes no locks, and is not raced on turns).
 //! - **3-way solves** ([`Work::Multiway`], classes `solve/3/...`): a whole `postflop_solve_multiway` of [`MULTIWAY_ITERATIONS`]
-//!   iterations (under ICM it has no accuracy target), its set-up and final check in it, in the operation's own 16-bit storage. The
+//!   iterations (under ICM it has no accuracy target), its set-up and final check in it, in the operation's own 16-bit storage; whether the devices agree is asked of a shorter f32 solve ([`multiway_check`]). The
 //!   warm-up builds the GPU's kernels: a program's first 3-way GPU solve takes 1 to 2 s more on NVIDIA than what is timed.
 //! - **Which classes**: `theta_runtime::tuning_plan` lists them by profile; `the_plan_is_what_the_profiles_measure` holds it to
 //!   the spots here.
@@ -79,8 +80,13 @@ thread_local! {
     static DEVICE_START: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
 }
 
+/// Starts the device measurements' time.
+pub(super) fn start_clock() {
+    DEVICE_START.with(|c| c.set(Some(std::time::Instant::now())));
+}
+
 /// Whether the device measurements' time ([`device_budget`]) is used up (it starts at the first call).
-fn device_over_budget(profile: Profile) -> bool {
+pub(super) fn device_over_budget(profile: Profile) -> bool {
     let start = DEVICE_START.with(|c| *c.get().get_or_insert_with(std::time::Instant::now));
     DEVICE_START.with(|c| c.set(Some(start)));
     start.elapsed() > device_budget(profile)
@@ -343,11 +349,10 @@ fn sized(spot: &ClassSpot) -> Result<Sized, String> {
     Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need: full * 1.5, tree_bytes: full })
 }
 
-/// (busy, throttled): the 1-minute load over half the cores; macOS's thermal or performance warning (`pmset -g therm`
+/// (busy, throttled): other programs' part of the 1-minute load over half the cores; macOS's thermal or performance warning (`pmset -g therm`
 /// records a level). Elsewhere the thermal state is not read (None).
-fn machine_state() -> (bool, Option<bool>) {
-    let cores = theta_preflop::sysinfo::cores() as f64;
-    let busy = std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| theta_runtime::sysinfo::load_average().is_some_and(|l| l >= 0.5 * cores));
+fn machine_state(s: &Session) -> (bool, Option<bool>) {
+    let busy = s.others_busy();
     #[cfg(target_os = "macos")]
     let throttled = std::process::Command::new("/usr/bin/pmset").args(["-g", "therm"]).output().ok().map(|o| {
         let t = String::from_utf8_lossy(&o.stdout).to_string();
@@ -448,15 +453,38 @@ fn over_room(need: f64, room: Option<f64>) -> Option<String> {
     room.filter(|r| need > *r).map(|r| format!("needs about {:.0} MB, more than the {:.0} MB the calibration may use", need / 1e6, r / 1e6))
 }
 
+/// Which paths are so far behind after one run each that more runs cannot change it: over twice the fastest one's time.
+fn hopeless(first: &[f64]) -> Vec<bool> {
+    let best = first.iter().copied().fold(f64::INFINITY, f64::min);
+    first.iter().map(|t| *t > 2.0 * best).collect()
+}
+
+/// The solve two devices are compared on for a 3-way race: the spot in f32 storage, the kernels' own, after few iterations. At the race's 50
+/// iterations a river's answer is not settled: the CPU alone gives EVs 0.2 % of the pot apart in 16 bits and in f32, and 0.14 % apart when one
+/// weight of its f32 solve is moved by a millionth; up to 20 iterations that moves nothing (results/tune_every_device_2026-12-25).
+fn multiway_check(args: &Value) -> Value {
+    let mut a = args.clone();
+    a["compress"] = json!(false);
+    a["iterations"] = json!(10);
+    a["check_every"] = json!(10);
+    a
+}
+
+/// Whether a spot takes seconds a run: these are raced last.
+fn dear(spot: &ClassSpot) -> bool {
+    let street = spot.args["board"].as_str().map_or(5, |b| b.split_whitespace().collect::<String>().len() / 2);
+    street == 3 || street == 4 && (spot.feature.starts_with("exact") || spot.args["cap"].as_u64() >= Some(3))
+}
+
 /// Ok(Err(why)): the class cannot be measured (the CPU path, the reference, does not fit in the memory the calibration
 /// may use); the calibration goes on with the next class.
 fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Result<Decision, String>, String> {
     s.check()?;
     let started = std::time::Instant::now();
     let Sized { class, cpu_need, gpu_need, tree_bytes: full } = s.with_chosen(|| sized(spot))?;
-    let class = class.key();
+    let (class, street) = (class.key(), class.street);
     let room = memory_room(&s.machine).map(|r| r as f64);
-    let (busy, throttled) = machine_state();
+    let (busy, throttled) = machine_state(s);
     let mut names = vec!["cpu".to_string()];
     let mut skipped = Map::new();
     if software_gpu {
@@ -464,6 +492,8 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     } else if crate::postflop::gpu_ready() {
         names.push("gpu".into());
         match spot.work {
+            // On a turn the split's runs vary by a third to more than the solve itself (M3 Pro, 2026-12-25), so it never beat the noise.
+            Work::Open if street == "turn" => drop(skipped.insert("both".into(), json!("the CPU+GPU split is not raced on turns: its times vary by a third and more from run to run"))),
             Work::Open => names.extend(["both:0.3".into(), "both:0.5".into()]),
             Work::Locked => drop(skipped.insert("both".into(), json!("the CPU+GPU split takes no nodelocks"))),
             Work::Multiway => drop(skipped.insert("both".into(), json!("the CPU+GPU split is not on 3-way solves"))),
@@ -512,10 +542,26 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
         }
     }
     let mut paths = kept;
+    // A 3-way race times 16-bit solves of too few iterations to settle, and the kernels solve them in f32: the answers differ by the storage,
+    // on one device as on two (`multiway_check`). Whether the devices agree is asked of the same storage, before the solve amplifies anything.
+    let mut same_answer: Vec<Result<(), String>> = vec![Ok(()); paths.len()];
+    if spot.work == Work::Multiway {
+        let check: Vec<Answer> = paths.iter().map(|p| s.check().and_then(|()| run_once(s, spot.work, &multiway_check(&p.args))).map(|x| x.1)).collect::<Result<_, _>>()?;
+        same_answer = check.iter().map(|a| agrees(&check[0], a, 0.0)).collect();
+    }
     let reps = s.repeats().max(3);
+    // Behind after the first run by this much: settled, and not run again.
+    let mut stopped: Vec<bool> = vec![false; paths.len()];
     for r in 0..reps {
+        if r == 1 {
+            let first: Vec<f64> = paths.iter().map(|p| p.times.first().copied().unwrap_or(f64::INFINITY)).collect();
+            stopped = hopeless(&first);
+        }
         for k in 0..paths.len() {
             let i = (k + r) % paths.len();
+            if stopped[i] {
+                continue;
+            }
             s.check()?;
             match run_once(s, spot.work, &paths[i].args) {
                 Ok((t, ans, conv, it, ran)) => {
@@ -534,7 +580,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
         }
     }
     // Without every run of the CPU there is nothing to compare with: its median of fewer, or of none, would win.
-    if let Some(p) = paths.iter().find(|p| p.name == "cpu" && (p.note.is_some() || p.times.len() < reps)) {
+    if let Some((p, _)) = paths.iter().zip(&stopped).find(|(p, stopped)| p.name == "cpu" && (p.note.is_some() || p.times.len() < if **stopped { 1 } else { reps })) {
         return Ok(Err(format!("{class} not measured: a run on the CPU failed ({})", p.note.as_deref().unwrap_or("no time"))));
     }
     // The decision.
@@ -544,7 +590,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     let mut entries = Map::new();
     for (i, p) in paths.iter().enumerate() {
         let m = p.median();
-        let agree = if i == cpu { Ok(()) } else { paths[cpu].answers.iter().zip(&p.answers).try_for_each(|(a, b)| agrees(a, b, if spot.feature.contains('-') { 0.5 } else { 0.0 })) };
+        let agree = if i == cpu { Ok(()) } else if spot.work == Work::Multiway { same_answer[i].clone() } else { paths[cpu].answers.iter().zip(&p.answers).try_for_each(|(a, b)| agrees(a, b, if spot.feature.contains('-') { 0.5 } else { 0.0 })) };
         let need = DEVICE_MARGIN.max(2.0 * p.noise().max(paths[cpu].noise()));
         let win = 1.0 - m / c;
         let eligible = i != cpu && p.note.is_none() && p.converged && agree.is_ok() && p.times.len() >= 3 && win >= need;
@@ -554,6 +600,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
         entries.insert(p.name.clone(), json!({
             "median_ms": (m * 1e4).round() / 10.0, "runs_ms": p.times.iter().map(|t| (t * 1e4).round() / 10.0).collect::<Vec<_>>(),
             "noise": (p.noise() * 1e4).round() / 1e4, "win_vs_cpu": (win * 1e4).round() / 1e4, "margin_needed": if i == cpu { Value::Null } else { json!((need * 1e4).round() / 1e4) },
+            "stopped": stopped[i].then_some("over twice the fastest path's time after the first run: not run again"),
             "converged": p.converged, "iterations": p.iterations, "agrees": agree.is_ok(), "disagreement": agree.err(), "error": p.note,
             "ran": p.ran, "memory_est_mb": (p.memory_est / 1e6).round(), "peak_rss_mb_after": p.peak_after.map(|b| b >> 20),
         }));
@@ -592,23 +639,23 @@ pub(super) fn no_gpu_note() -> String {
 }
 
 /// CPU vs GPU vs both per tree class (street x size x feature x storage): see the module documentation.
-pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
+/// `dear_ones`: the spots that take seconds a run ([`dear`]) and the holdout, else the others.
+pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), String> {
     let identity = theta_study::spots::gpu_identity();
     let software = identity.as_ref().is_some_and(|g| g.software);
     if !crate::postflop::gpu_ready() {
-        s.knobs.insert(KNOB.into(), json!({"value": null, "measured": null, "note": no_gpu_note()}));
+        s.knobs.entry(KNOB).or_insert_with(|| json!({"value": null, "measured": null}))["note"] = json!(no_gpu_note());
         return Ok(());
     }
-    DEVICE_START.with(|c| c.set(Some(std::time::Instant::now())));
     let mut table = Map::new();
     let mut detail = Map::new();
     let mut costs = Map::new();
     let mut low = false;
-    for spot in class_spots(s.profile) {
+    for spot in class_spots(s.profile).into_iter().filter(|c| dear(c) == dear_ones) {
         s.check()?;
         if device_over_budget(s.profile) {
-            detail.insert(format!("{} {}", spot.args["board"].as_str().unwrap_or("?"), spot.feature), json!({"note": "not measured: the calibration's time was used up"}));
-            break;
+            detail.insert(s.with_chosen(|| sized(&spot)).map_or_else(|_| spot.feature.clone(), |x| x.class.key()), json!({"note": "not measured: the calibration's time was used up"}));
+            continue;
         }
         let d = match decide(s, &spot, software)? {
             Ok(d) => d,
@@ -632,15 +679,19 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
     if software {
         entry["note"] = json!("a software GPU: only the CPU is measured");
     }
-    s.knobs.insert(KNOB.into(), entry);
-    if !table.is_empty() {
-        s.chosen.push((KNOB.into(), Value::Object(table)));
+    // What the other parts measured before stays.
+    let (costs, detail) = (entry["costs"].take(), entry["classes"].take());
+    if let (Some(all), Value::Object(new)) = (s.knobs.entry(KNOB).or_insert_with(|| json!({"value": null})).as_object_mut(), entry) {
+        all.extend(new.into_iter().filter(|(k, v)| !["value", "costs", "classes"].contains(&k.as_str()) && !v.is_null()));
+        all.insert("low_confidence".into(), json!(low || s.low_confidence));
     }
+    let map = |v: Value| v.as_object().cloned().unwrap_or_default();
+    super::flops::merge(s, KNOB, table, map(costs), map(detail));
     if low {
         s.low_confidence = true;
     }
     // The holdout: other spots, every path, the regret of the choice the table makes for them.
-    let holdout = holdout_spots(s.profile);
+    let holdout = if dear_ones { holdout_spots(s.profile) } else { vec![] };
     if !holdout.is_empty() {
         let mut rows = Vec::new();
         for spot in holdout {
@@ -737,7 +788,7 @@ fn batch_race(s: &mut Session, locked: bool) -> Result<Result<(bool, Value), Str
     let model = if locked { json!({"model": {"name": "tune", "postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}}, "player": "ip"}) } else { Value::Null };
     let report = |device: &str| json!({"spot": spot, "flops": flops, "refresh": true, "lead_raise": "", "device": device, "villain_model": model});
     let run = |device: &str| -> Result<(f64, Value), String> { s.with_chosen(|| timed("postflop_report", &report(device))) };
-    let (busy, throttled) = machine_state();
+    let (busy, throttled) = machine_state(s);
     // Warm-up of both: it must run with a GPU worker, else both is not measured.
     let (_, warm) = run("both")?;
     if warm["run_device"]["used"] != "both" {
@@ -871,6 +922,35 @@ mod tests {
         assert_eq!(super::spot_class(4, 100 << 20, "exact-lowmem").key(), "solve/2/turn/medium/chipev/exact/lowmem");
         assert_eq!(super::written_under("solve/2/turn/small/chipev/exact/f32"), ["solve/2/turn/small/chipev/exact/f32", "solve/2/turn/small/icm/exact/f32"]);
         assert_eq!(super::written_under("solve/2/turn/small/icm/none/f32"), ["solve/2/turn/small/icm/none/f32"]);
+    }
+
+    /// The race itself, whichever device wins (CI: a software one, which a calibration never races): every path has a time and agrees with
+    /// the CPU, 3-way too, where the timed solves are too short to settle; a path far behind has one run and says so.
+    #[test]
+    fn a_race_decides_and_the_devices_agree() {
+        if !std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") || !crate::postflop::gpu_ready() {
+            return;
+        }
+        let mut s = Session::new(Profile::Default, super::super::Machine::now(), std::time::Duration::from_secs(3600), None);
+        let river = || to_target("Kh7d2c5s9h", 0.5, 3000, 2000);
+        for spot in [open("chipev", river()), open("marginal", marginal(river())), locked("chipev", river()), multiway(Tree3::RiverSmall, false), multiway(Tree3::RiverSmall, true), bunched(multiway(Tree3::RiverSmall, false))] {
+            let d = decide(&mut s, &spot, false).unwrap().unwrap();
+            let refused = &d.detail["skipped"]["gpu"];
+            for (name, p) in d.detail["paths"].as_object().unwrap() {
+                let runs = p["runs_ms"].as_array().unwrap().len();
+                assert!(p["agrees"] == true && p["error"].is_null(), "{} {name}: {p}", d.class);
+                assert_eq!(runs, if p["stopped"].is_null() { 3 } else { 1 }, "{} {name}: {p}", d.class);
+            }
+            assert!(d.detail["paths"]["gpu"].is_object() || refused.is_string(), "{}: {}", d.class, d.detail);
+            eprintln!("{}: {:?}, skipped {}", d.class, d.choice, d.detail["skipped"]);
+        }
+    }
+
+    /// Three times the fastest after one run each: no more runs. The CPU too, where the GPU is that much faster.
+    #[test]
+    fn a_race_already_decided_is_stopped() {
+        assert_eq!(super::hopeless(&[9.4, 4.2, 40.0]), [true, false, true]);
+        assert_eq!(super::hopeless(&[8.2, 15.0]), [false, false]);
     }
 
     #[test]

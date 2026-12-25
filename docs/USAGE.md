@@ -2501,7 +2501,7 @@ Metal device) is never measured and never chosen.
   version; off macOS CubeCL's runtime and device), and the CPU's river walk this build runs by default (`cpu_walk`). A Mac's file from a
   build with CubeCL before 2026-12-24, which could hold the WGSL route's times, is measured again. Any change measures again; a solve that found the file stale says so
   in `run.device_note`.
-- **Quiet machine**: the load and (macOS) the thermal state are read before each class; measured busy or throttled,
+- **Quiet machine**: the load other programs make (not the calibration's own) and (macOS) the thermal state are read before each class; measured busy or throttled,
   the file says `confidence: low` and every choice from it says so in `run.device_note`. For timings that matter, run
   `theta tune` on a quiet machine (here: under `scripts/bench.sh lock --quiet`).
 - **Holdout** (default and thorough profiles): other spots of the measured classes, every path on each; `device_holdout`

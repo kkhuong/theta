@@ -210,7 +210,7 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
     let mut detail = Map::new();
     // The Monte Carlo and FGS classes: measured, CPU or GPU (the nash classes below return early when they cannot be measured).
     super::preflop_mc::mc_classes(s, &mut table, &mut costs, &mut detail)?;
-    super::preflop_fgs::fgs_classes(s, &mut table, &mut costs, &mut detail)?;
+    super::preflop_fgs::fgs_classes(s, false, &mut table, &mut costs, &mut detail)?;
     // preflop.nash: the CPU for every class not measured below.
     table.insert("preflop.nash/*".into(), json!("cpu"));
     let skip = if s.profile == Profile::Quick {
@@ -238,7 +238,7 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
     for sp in spots(s.profile) {
         let (players, icm, iterations) = (sp.players, sp.icm, sp.iterations());
         s.check()?;
-        if s.over_budget() {
+        if super::device::device_over_budget(s.profile) {
             note(
                 s,
                 "preflop.nash classes: not all measured, the calibration's time was used up",

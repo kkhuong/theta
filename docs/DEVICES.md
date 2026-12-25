@@ -76,6 +76,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | flop | chip EV | none | lowmem | nodelocks | not timed: a flop takes minutes to time: nodelocks in these storages are timed on rivers and turns, or not at all |
 | 2-way | flop | chip EV | none | compact |  | not timed: a flop takes minutes to time: 16-bit and compact storage are timed on rivers and turns |
 | 2-way | flop | chip EV | none | compact | nodelocks | not timed: a flop takes minutes to time: nodelocks in these storages are timed on rivers and turns, or not at all |
+| 2-way | flop | chip EV | marginal | f32 |  | small: not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in; medium, large: timed by `theta tune --thorough` |
+| 2-way | flop | chip EV | marginal | f32 | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | flop | chip EV | marginal | 16bit |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | flop | chip EV | marginal | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | flop | chip EV | marginal | lowmem |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | flop | chip EV | marginal | lowmem | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | flop | chip EV | marginal | compact |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | flop | chip EV | marginal | compact | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
 | 2-way | flop | chip EV | exact | f32 |  | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
 | 2-way | flop | chip EV | exact | f32 | nodelocks | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
 | 2-way | flop | chip EV | exact | 16bit |  | the CPU: the GPU kernels take exact bunching in the other storages only |
@@ -84,6 +92,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | flop | chip EV | exact | lowmem | nodelocks | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
 | 2-way | flop | chip EV | exact | compact |  | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
 | 2-way | flop | chip EV | exact | compact | nodelocks | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
+| 2-way | flop | chip EV | separable | f32 |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | chip EV | separable | f32 | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | chip EV | separable | 16bit |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | chip EV | separable | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | flop | chip EV | separable | lowmem |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | chip EV | separable | lowmem | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | chip EV | separable | compact |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | chip EV | separable | compact | nodelocks | the CPU: separable bunching has no GPU kernel |
 | 2-way | flop | ICM, bounties, FGS | none | f32 |  | small: not timed: a flop tree under 64 MB: a solve too short to matter; medium, large: timed by `theta tune --thorough` |
 | 2-way | flop | ICM, bounties, FGS | none | f32 | nodelocks | small: not timed: a flop tree under 64 MB: a solve too short to matter; medium, large: not timed: a flop takes minutes to time: nodelocked ones are timed in chip EV |
 | 2-way | flop | ICM, bounties, FGS | none | 16bit |  | not timed: a flop takes minutes to time: 16-bit and compact storage are timed on rivers and turns |
@@ -92,6 +108,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | flop | ICM, bounties, FGS | none | lowmem | nodelocks | not timed: a flop takes minutes to time: nodelocks in these storages are timed on rivers and turns, or not at all |
 | 2-way | flop | ICM, bounties, FGS | none | compact |  | not timed: a flop takes minutes to time: 16-bit and compact storage are timed on rivers and turns |
 | 2-way | flop | ICM, bounties, FGS | none | compact | nodelocks | not timed: a flop takes minutes to time: nodelocks in these storages are timed on rivers and turns, or not at all |
+| 2-way | flop | ICM, bounties, FGS | marginal | f32 |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | flop | ICM, bounties, FGS | marginal | f32 | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | flop | ICM, bounties, FGS | marginal | 16bit |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | flop | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | flop | ICM, bounties, FGS | marginal | lowmem |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | flop | ICM, bounties, FGS | marginal | lowmem | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | flop | ICM, bounties, FGS | marginal | compact |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | flop | ICM, bounties, FGS | marginal | compact | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
 | 2-way | flop | ICM, bounties, FGS | exact | f32 |  | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
 | 2-way | flop | ICM, bounties, FGS | exact | f32 | nodelocks | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
 | 2-way | flop | ICM, bounties, FGS | exact | 16bit |  | the CPU: the GPU kernels take exact bunching in the other storages only |
@@ -100,6 +124,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | flop | ICM, bounties, FGS | exact | lowmem | nodelocks | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
 | 2-way | flop | ICM, bounties, FGS | exact | compact |  | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
 | 2-way | flop | ICM, bounties, FGS | exact | compact | nodelocks | not timed: a flop takes minutes to time: exact bunching is timed on rivers and turns |
+| 2-way | flop | ICM, bounties, FGS | separable | f32 |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | ICM, bounties, FGS | separable | f32 | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | ICM, bounties, FGS | separable | 16bit |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | ICM, bounties, FGS | separable | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | flop | ICM, bounties, FGS | separable | lowmem |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | ICM, bounties, FGS | separable | lowmem | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | ICM, bounties, FGS | separable | compact |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | flop | ICM, bounties, FGS | separable | compact | nodelocks | the CPU: separable bunching has no GPU kernel |
 | 2-way | turn | chip EV | none | f32 |  | timed by `theta tune` |
 | 2-way | turn | chip EV | none | f32 | nodelocks | timed by `theta tune --quick` |
 | 2-way | turn | chip EV | none | 16bit |  | timed by `theta tune` |
@@ -108,6 +140,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | turn | chip EV | none | lowmem | nodelocks | timed by `theta tune --thorough` |
 | 2-way | turn | chip EV | none | compact |  | timed by `theta tune` |
 | 2-way | turn | chip EV | none | compact | nodelocks | not timed: compact storage takes nodelocks before the river only |
+| 2-way | turn | chip EV | marginal | f32 |  | timed by `theta tune --quick` |
+| 2-way | turn | chip EV | marginal | f32 | nodelocks | timed by `theta tune` |
+| 2-way | turn | chip EV | marginal | 16bit |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | turn | chip EV | marginal | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | turn | chip EV | marginal | lowmem |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | turn | chip EV | marginal | lowmem | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | turn | chip EV | marginal | compact |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | turn | chip EV | marginal | compact | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
 | 2-way | turn | chip EV | exact | f32 |  | timed by `theta tune --quick` |
 | 2-way | turn | chip EV | exact | f32 | nodelocks | timed by `theta tune --thorough` |
 | 2-way | turn | chip EV | exact | 16bit |  | the CPU: the GPU kernels take exact bunching in the other storages only |
@@ -116,6 +156,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | turn | chip EV | exact | lowmem | nodelocks | not timed: nodelocks with exact bunching are timed in f32 storage |
 | 2-way | turn | chip EV | exact | compact |  | timed by `theta tune` |
 | 2-way | turn | chip EV | exact | compact | nodelocks | not timed: nodelocks with exact bunching are timed in f32 storage |
+| 2-way | turn | chip EV | separable | f32 |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | chip EV | separable | f32 | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | chip EV | separable | 16bit |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | chip EV | separable | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | turn | chip EV | separable | lowmem |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | chip EV | separable | lowmem | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | chip EV | separable | compact |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | chip EV | separable | compact | nodelocks | the CPU: separable bunching has no GPU kernel |
 | 2-way | turn | ICM, bounties, FGS | none | f32 |  | timed by `theta tune` |
 | 2-way | turn | ICM, bounties, FGS | none | f32 | nodelocks | timed by `theta tune` |
 | 2-way | turn | ICM, bounties, FGS | none | 16bit |  | timed by `theta tune` |
@@ -124,6 +172,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | turn | ICM, bounties, FGS | none | lowmem | nodelocks | not timed: nodelocks in low memory are timed in chip EV |
 | 2-way | turn | ICM, bounties, FGS | none | compact |  | timed by `theta tune --thorough` |
 | 2-way | turn | ICM, bounties, FGS | none | compact | nodelocks | not timed: compact storage takes nodelocks before the river only |
+| 2-way | turn | ICM, bounties, FGS | marginal | f32 |  | timed by `theta tune` |
+| 2-way | turn | ICM, bounties, FGS | marginal | f32 | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | turn | ICM, bounties, FGS | marginal | 16bit |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | turn | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | turn | ICM, bounties, FGS | marginal | lowmem |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | turn | ICM, bounties, FGS | marginal | lowmem | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | turn | ICM, bounties, FGS | marginal | compact |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | turn | ICM, bounties, FGS | marginal | compact | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
 | 2-way | turn | ICM, bounties, FGS | exact | f32 |  | timed by `theta tune --quick` |
 | 2-way | turn | ICM, bounties, FGS | exact | f32 | nodelocks | timed by `theta tune --thorough` |
 | 2-way | turn | ICM, bounties, FGS | exact | 16bit |  | the CPU: the GPU kernels take exact bunching in the other storages only |
@@ -132,6 +188,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | turn | ICM, bounties, FGS | exact | lowmem | nodelocks | not timed: nodelocks with exact bunching are timed in f32 storage |
 | 2-way | turn | ICM, bounties, FGS | exact | compact |  | timed by `theta tune` |
 | 2-way | turn | ICM, bounties, FGS | exact | compact | nodelocks | not timed: nodelocks with exact bunching are timed in f32 storage |
+| 2-way | turn | ICM, bounties, FGS | separable | f32 |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | ICM, bounties, FGS | separable | f32 | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | ICM, bounties, FGS | separable | 16bit |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | ICM, bounties, FGS | separable | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | turn | ICM, bounties, FGS | separable | lowmem |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | ICM, bounties, FGS | separable | lowmem | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | ICM, bounties, FGS | separable | compact |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | turn | ICM, bounties, FGS | separable | compact | nodelocks | the CPU: separable bunching has no GPU kernel |
 | 2-way | river | chip EV | none | f32 |  | timed by `theta tune --quick` |
 | 2-way | river | chip EV | none | f32 | nodelocks | timed by `theta tune --quick` |
 | 2-way | river | chip EV | none | 16bit |  | timed by `theta tune` |
@@ -140,6 +204,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | river | chip EV | none | lowmem | nodelocks | timed by `theta tune --thorough` |
 | 2-way | river | chip EV | none | compact |  | timed by `theta tune` |
 | 2-way | river | chip EV | none | compact | nodelocks | not timed: compact storage takes nodelocks before the river only |
+| 2-way | river | chip EV | marginal | f32 |  | timed by `theta tune --quick` |
+| 2-way | river | chip EV | marginal | f32 | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | river | chip EV | marginal | 16bit |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | river | chip EV | marginal | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | river | chip EV | marginal | lowmem |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | river | chip EV | marginal | lowmem | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | river | chip EV | marginal | compact |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | river | chip EV | marginal | compact | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
 | 2-way | river | chip EV | exact | f32 |  | timed by `theta tune --quick` |
 | 2-way | river | chip EV | exact | f32 | nodelocks | timed by `theta tune --thorough` |
 | 2-way | river | chip EV | exact | 16bit |  | the CPU: the GPU kernels take exact bunching in the other storages only |
@@ -148,6 +220,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | river | chip EV | exact | lowmem | nodelocks | not timed: nodelocks with exact bunching are timed in f32 storage |
 | 2-way | river | chip EV | exact | compact |  | timed by `theta tune` |
 | 2-way | river | chip EV | exact | compact | nodelocks | not timed: nodelocks with exact bunching are timed in f32 storage |
+| 2-way | river | chip EV | separable | f32 |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | chip EV | separable | f32 | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | chip EV | separable | 16bit |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | chip EV | separable | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | river | chip EV | separable | lowmem |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | chip EV | separable | lowmem | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | chip EV | separable | compact |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | chip EV | separable | compact | nodelocks | the CPU: separable bunching has no GPU kernel |
 | 2-way | river | ICM, bounties, FGS | none | f32 |  | timed by `theta tune --quick` |
 | 2-way | river | ICM, bounties, FGS | none | f32 | nodelocks | timed by `theta tune` |
 | 2-way | river | ICM, bounties, FGS | none | 16bit |  | timed by `theta tune` |
@@ -156,6 +236,14 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | river | ICM, bounties, FGS | none | lowmem | nodelocks | not timed: nodelocks in low memory are timed in chip EV |
 | 2-way | river | ICM, bounties, FGS | none | compact |  | timed by `theta tune --thorough` |
 | 2-way | river | ICM, bounties, FGS | none | compact | nodelocks | not timed: compact storage takes nodelocks before the river only |
+| 2-way | river | ICM, bounties, FGS | marginal | f32 |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | river | ICM, bounties, FGS | marginal | f32 | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | river | ICM, bounties, FGS | marginal | 16bit |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | river | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | river | ICM, bounties, FGS | marginal | lowmem |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | river | ICM, bounties, FGS | marginal | lowmem | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
+| 2-way | river | ICM, bounties, FGS | marginal | compact |  | not timed: marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in |
+| 2-way | river | ICM, bounties, FGS | marginal | compact | nodelocks | not timed: nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in |
 | 2-way | river | ICM, bounties, FGS | exact | f32 |  | timed by `theta tune --quick` |
 | 2-way | river | ICM, bounties, FGS | exact | f32 | nodelocks | timed by `theta tune --thorough` |
 | 2-way | river | ICM, bounties, FGS | exact | 16bit |  | the CPU: the GPU kernels take exact bunching in the other storages only |
@@ -164,78 +252,158 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | 2-way | river | ICM, bounties, FGS | exact | lowmem | nodelocks | not timed: nodelocks with exact bunching are timed in f32 storage |
 | 2-way | river | ICM, bounties, FGS | exact | compact |  | timed by `theta tune` |
 | 2-way | river | ICM, bounties, FGS | exact | compact | nodelocks | not timed: nodelocks with exact bunching are timed in f32 storage |
+| 2-way | river | ICM, bounties, FGS | separable | f32 |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | ICM, bounties, FGS | separable | f32 | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | ICM, bounties, FGS | separable | 16bit |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | ICM, bounties, FGS | separable | 16bit | nodelocks | the CPU: 16-bit storage takes no nodelocks on any device |
+| 2-way | river | ICM, bounties, FGS | separable | lowmem |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | ICM, bounties, FGS | separable | lowmem | nodelocks | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | ICM, bounties, FGS | separable | compact |  | the CPU: separable bunching has no GPU kernel |
+| 2-way | river | ICM, bounties, FGS | separable | compact | nodelocks | the CPU: separable bunching has no GPU kernel |
 | 3-way | flop | chip EV | none | f32 |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | flop | chip EV | none | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | flop | chip EV | none | 16bit |  | small, medium: not timed: a 3-way flop has more decisions than this; large: timed by `theta tune --thorough` |
 | 3-way | flop | chip EV | none | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | flop | chip EV | none | lowmem |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | flop | chip EV | none | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | flop | chip EV | marginal | f32 |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | flop | chip EV | marginal | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | flop | chip EV | marginal | 16bit |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | flop | chip EV | marginal | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | flop | chip EV | marginal | lowmem |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | flop | chip EV | marginal | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | flop | ICM, bounties, FGS | none | f32 |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | flop | ICM, bounties, FGS | none | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | flop | ICM, bounties, FGS | none | 16bit |  | small, medium: not timed: a 3-way flop has more decisions than this; large: timed by `theta tune --thorough` |
 | 3-way | flop | ICM, bounties, FGS | none | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | flop | ICM, bounties, FGS | none | lowmem |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | flop | ICM, bounties, FGS | none | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | flop | ICM, bounties, FGS | marginal | f32 |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | flop | ICM, bounties, FGS | marginal | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | flop | ICM, bounties, FGS | marginal | 16bit |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | flop | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | flop | ICM, bounties, FGS | marginal | lowmem |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | flop | ICM, bounties, FGS | marginal | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | turn | chip EV | none | f32 |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | turn | chip EV | none | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | turn | chip EV | none | 16bit |  | small: timed by `theta tune --thorough`; medium, large: timed by `theta tune` |
 | 3-way | turn | chip EV | none | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | turn | chip EV | none | lowmem |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | turn | chip EV | none | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | turn | chip EV | marginal | f32 |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | turn | chip EV | marginal | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | turn | chip EV | marginal | 16bit |  | small, medium: not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in; large: timed by `theta tune` |
+| 3-way | turn | chip EV | marginal | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | turn | chip EV | marginal | lowmem |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | turn | chip EV | marginal | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | turn | ICM, bounties, FGS | none | f32 |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | turn | ICM, bounties, FGS | none | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | turn | ICM, bounties, FGS | none | 16bit |  | small: timed by `theta tune --thorough`; medium, large: timed by `theta tune` |
 | 3-way | turn | ICM, bounties, FGS | none | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | turn | ICM, bounties, FGS | none | lowmem |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | turn | ICM, bounties, FGS | none | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | turn | ICM, bounties, FGS | marginal | f32 |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | turn | ICM, bounties, FGS | marginal | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | turn | ICM, bounties, FGS | marginal | 16bit |  | small, medium: not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in; large: timed by `theta tune --thorough` |
+| 3-way | turn | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | turn | ICM, bounties, FGS | marginal | lowmem |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | turn | ICM, bounties, FGS | marginal | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | river | chip EV | none | f32 |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | river | chip EV | none | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | river | chip EV | none | 16bit |  | timed by `theta tune` |
 | 3-way | river | chip EV | none | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | river | chip EV | none | lowmem |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | river | chip EV | none | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | river | chip EV | marginal | f32 |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | river | chip EV | marginal | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | river | chip EV | marginal | 16bit |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | river | chip EV | marginal | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | river | chip EV | marginal | lowmem |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | river | chip EV | marginal | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | river | ICM, bounties, FGS | none | f32 |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | river | ICM, bounties, FGS | none | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | river | ICM, bounties, FGS | none | 16bit |  | timed by `theta tune` |
 | 3-way | river | ICM, bounties, FGS | none | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 3-way | river | ICM, bounties, FGS | none | lowmem |  | not timed: 3-way solves are timed in 16-bit storage, the default one |
 | 3-way | river | ICM, bounties, FGS | none | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | river | ICM, bounties, FGS | marginal | f32 |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | river | ICM, bounties, FGS | marginal | f32 | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | river | ICM, bounties, FGS | marginal | 16bit |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | river | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
+| 3-way | river | ICM, bounties, FGS | marginal | lowmem |  | not timed: 3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in |
+| 3-way | river | ICM, bounties, FGS | marginal | lowmem | nodelocks | the CPU: the 3-way GPU kernels take no nodelocks |
 | 4-way | flop | chip EV | none | f32 |  | the CPU: no GPU kernel solves four players |
 | 4-way | flop | chip EV | none | f32 | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | flop | chip EV | none | 16bit |  | the CPU: no GPU kernel solves four players |
 | 4-way | flop | chip EV | none | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | flop | chip EV | none | lowmem |  | the CPU: no GPU kernel solves four players |
 | 4-way | flop | chip EV | none | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | flop | chip EV | marginal | f32 |  | the CPU: no GPU kernel solves four players |
+| 4-way | flop | chip EV | marginal | f32 | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | flop | chip EV | marginal | 16bit |  | the CPU: no GPU kernel solves four players |
+| 4-way | flop | chip EV | marginal | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | flop | chip EV | marginal | lowmem |  | the CPU: no GPU kernel solves four players |
+| 4-way | flop | chip EV | marginal | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | flop | ICM, bounties, FGS | none | f32 |  | the CPU: no GPU kernel solves four players |
 | 4-way | flop | ICM, bounties, FGS | none | f32 | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | flop | ICM, bounties, FGS | none | 16bit |  | the CPU: no GPU kernel solves four players |
 | 4-way | flop | ICM, bounties, FGS | none | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | flop | ICM, bounties, FGS | none | lowmem |  | the CPU: no GPU kernel solves four players |
 | 4-way | flop | ICM, bounties, FGS | none | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | flop | ICM, bounties, FGS | marginal | f32 |  | the CPU: no GPU kernel solves four players |
+| 4-way | flop | ICM, bounties, FGS | marginal | f32 | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | flop | ICM, bounties, FGS | marginal | 16bit |  | the CPU: no GPU kernel solves four players |
+| 4-way | flop | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | flop | ICM, bounties, FGS | marginal | lowmem |  | the CPU: no GPU kernel solves four players |
+| 4-way | flop | ICM, bounties, FGS | marginal | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | turn | chip EV | none | f32 |  | the CPU: no GPU kernel solves four players |
 | 4-way | turn | chip EV | none | f32 | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | turn | chip EV | none | 16bit |  | the CPU: no GPU kernel solves four players |
 | 4-way | turn | chip EV | none | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | turn | chip EV | none | lowmem |  | the CPU: no GPU kernel solves four players |
 | 4-way | turn | chip EV | none | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | turn | chip EV | marginal | f32 |  | the CPU: no GPU kernel solves four players |
+| 4-way | turn | chip EV | marginal | f32 | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | turn | chip EV | marginal | 16bit |  | the CPU: no GPU kernel solves four players |
+| 4-way | turn | chip EV | marginal | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | turn | chip EV | marginal | lowmem |  | the CPU: no GPU kernel solves four players |
+| 4-way | turn | chip EV | marginal | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | turn | ICM, bounties, FGS | none | f32 |  | the CPU: no GPU kernel solves four players |
 | 4-way | turn | ICM, bounties, FGS | none | f32 | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | turn | ICM, bounties, FGS | none | 16bit |  | the CPU: no GPU kernel solves four players |
 | 4-way | turn | ICM, bounties, FGS | none | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | turn | ICM, bounties, FGS | none | lowmem |  | the CPU: no GPU kernel solves four players |
 | 4-way | turn | ICM, bounties, FGS | none | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | turn | ICM, bounties, FGS | marginal | f32 |  | the CPU: no GPU kernel solves four players |
+| 4-way | turn | ICM, bounties, FGS | marginal | f32 | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | turn | ICM, bounties, FGS | marginal | 16bit |  | the CPU: no GPU kernel solves four players |
+| 4-way | turn | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | turn | ICM, bounties, FGS | marginal | lowmem |  | the CPU: no GPU kernel solves four players |
+| 4-way | turn | ICM, bounties, FGS | marginal | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | river | chip EV | none | f32 |  | the CPU: no GPU kernel solves four players |
 | 4-way | river | chip EV | none | f32 | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | river | chip EV | none | 16bit |  | the CPU: no GPU kernel solves four players |
 | 4-way | river | chip EV | none | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | river | chip EV | none | lowmem |  | the CPU: no GPU kernel solves four players |
 | 4-way | river | chip EV | none | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | river | chip EV | marginal | f32 |  | the CPU: no GPU kernel solves four players |
+| 4-way | river | chip EV | marginal | f32 | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | river | chip EV | marginal | 16bit |  | the CPU: no GPU kernel solves four players |
+| 4-way | river | chip EV | marginal | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | river | chip EV | marginal | lowmem |  | the CPU: no GPU kernel solves four players |
+| 4-way | river | chip EV | marginal | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | river | ICM, bounties, FGS | none | f32 |  | the CPU: no GPU kernel solves four players |
 | 4-way | river | ICM, bounties, FGS | none | f32 | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | river | ICM, bounties, FGS | none | 16bit |  | the CPU: no GPU kernel solves four players |
 | 4-way | river | ICM, bounties, FGS | none | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
 | 4-way | river | ICM, bounties, FGS | none | lowmem |  | the CPU: no GPU kernel solves four players |
 | 4-way | river | ICM, bounties, FGS | none | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | river | ICM, bounties, FGS | marginal | f32 |  | the CPU: no GPU kernel solves four players |
+| 4-way | river | ICM, bounties, FGS | marginal | f32 | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | river | ICM, bounties, FGS | marginal | 16bit |  | the CPU: no GPU kernel solves four players |
+| 4-way | river | ICM, bounties, FGS | marginal | 16bit | nodelocks | the CPU: no GPU kernel solves four players |
+| 4-way | river | ICM, bounties, FGS | marginal | lowmem |  | the CPU: no GPU kernel solves four players |
+| 4-way | river | ICM, bounties, FGS | marginal | lowmem | nodelocks | the CPU: no GPU kernel solves four players |
 | report | flop | chip EV | none | f32 |  | timed by `theta tune` |
 | report | flop | chip EV | none | f32 | nodelocks | timed by `theta tune --thorough` |
 | report | flop | ICM, bounties, FGS | none | f32 |  | timed by `theta tune` |
@@ -269,10 +437,23 @@ runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs
 | preflop.nash | preflop | ICM, bounties, FGS | folded | f32 | alg=fp, tree=pushfold | 2 players, 3 players, 4 players, 5 players, 7 players, 8 players: not timed: the enumerated engine is timed for 3, 6 and 9 players with the default bunching; 6 players: timed by `theta tune`; 9 players: timed by `theta tune --thorough` |
 | preflop.nash | preflop | ICM, bounties, FGS | folded | f32 | alg=fp, tree=raise | the CPU: fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU |
 | preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=1 | not timed: depth 1 has batches too small for a GPU |
-| preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=2 | 2 players, 3 players, 4 players, 8 players: not timed: FGS is timed at the automatic depths and for 6 players at depth 3; 5 players, 7 players, 9 players: timed by `theta tune --thorough`; 6 players: timed by `theta tune` |
-| preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=3 | 2 players, 3 players, 5 players, 7 players, 8 players, 9 players: not timed: FGS is timed at the automatic depths and for 6 players at depth 3; 4 players: timed by `theta tune`; 6 players: timed by `theta tune --thorough` |
+| preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=2 | 2 players, 3 players, 4 players, 8 players: not timed: FGS is timed at the automatic depths and for 6 players at depth 3; 5 players, 7 players: timed by `theta tune --thorough`; 6 players, 9 players: timed by `theta tune` |
+| preflop.fgs | preflop | ICM, bounties, FGS | none | f32 | depth=3 | 2 players, 3 players, 5 players, 7 players, 8 players, 9 players: not timed: FGS is timed at the automatic depths and for 6 players at depth 3; 4 players, 6 players: timed by `theta tune` |
 
 - **Chip EV with rake** (flop, preflop): A flop with rake inside a preflop solve (realization) is solved on the CPU only.
-- **Satellite, bounties (plain and progressive)** (turn): 3-way per iteration on an RTX A5000 the bounties and FGS kept the GPU's lead (results/3way_icm_gpu_2026-12-24).
 - **Other CFR variants, pruning** (every street): Preflop: CFR+ runs on Metal where no bunched three-way pot is in the tree, fictitious play on raise trees only when asked for by name (its rounding can break a tie the other way).
+
+Features without a class of their own: `auto` goes by another's.
+
+- **Chip EV with rake**: chip EV's: rake is three numbers more at a terminal, and the kernel is the same
+- **FGS depth 6**: depth 3's, as every deeper one
+- **FGS, automatic depth (3 with 2 to 4 players, 2 with 5 to 7, 1 with more)**: that of the depth it takes
+- **FGS with bounties**: FGS's own: the simulated hands are the same
+- **Suit symmetry, rainbow board**: the full tree's kind, by the size of the reduced tree
+- **Suit symmetry, two-tone board**: the full tree's kind, by the size of the reduced tree
+- **Suit symmetry, monotone board**: the full tree's kind, by the size of the reduced tree
+- **Suit symmetry, paired board**: the full tree's kind, by the size of the reduced tree
+- **Suit symmetry**: the full tree's kind, by the size of the reduced tree
+- **Dead-card rivers (cards no range holds)**: the same tree's without them, by the size of the merged tree
+- **Averaging t^4 (instead of t^2)**: the same storage's: one factor a pass is another number
 <!-- end of device grid -->

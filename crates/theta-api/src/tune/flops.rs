@@ -171,7 +171,7 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
     let mut detail = Map::new();
     for spot in spots(s.profile) {
         s.check()?;
-        if s.over_budget() {
+        if super::device::device_over_budget(s.profile) {
             note(s, "flop classes: not all measured, the calibration's time was used up");
             break;
         }
@@ -271,20 +271,24 @@ pub(super) fn note(s: &mut Session, why: &str) {
 /// Adds measured classes to the device table (`value`, `costs`, `classes`) and keeps the table in force for what is
 /// measured later.
 pub(super) fn merge(s: &mut Session, knob: &str, table: Map<String, Value>, costs: Map<String, Value>, detail: Map<String, Value>) {
-    if table.is_empty() {
+    if table.is_empty() && detail.is_empty() {
         return;
     }
     let e = s.knobs.entry(knob).or_insert_with(|| json!({"value": null}));
     let mut value = e["value"].as_object().cloned().unwrap_or_default();
     value.extend(table);
-    e["value"] = Value::Object(value.clone());
+    if !value.is_empty() {
+        e["value"] = Value::Object(value.clone());
+    }
     for (key, add) in [("costs", costs), ("classes", detail)] {
         let mut m = e[key].as_object().cloned().unwrap_or_default();
         m.extend(add);
         e[key] = Value::Object(m);
     }
     s.chosen.retain(|(k, _)| k != knob);
-    s.chosen.push((knob.into(), Value::Object(value)));
+    if !value.is_empty() {
+        s.chosen.push((knob.into(), Value::Object(value)));
+    }
 }
 
 #[cfg(test)]

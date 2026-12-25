@@ -124,6 +124,39 @@ pub fn load_average() -> Option<f64> {
     crate::os::load_average()
 }
 
+/// What other programs add to the load: the load average less this process's own share of it, kept from the CPU time it used since the last
+/// look. A calibration is busy itself, so the load average alone calls every machine busy after a minute of it (an M3 Pro, 2026-12-25).
+pub struct OthersLoad {
+    at: std::time::Instant,
+    cpu: f64,
+    own: f64,
+}
+
+impl OthersLoad {
+    /// Before the work whose load is to be left out.
+    pub fn start() -> OthersLoad {
+        OthersLoad { at: std::time::Instant::now(), cpu: process_cpu_seconds(), own: 0.0 }
+    }
+
+    /// Cores other programs keep busy, by the 1-minute load average. None where the system gives none.
+    pub fn now(&mut self) -> Option<f64> {
+        let (at, cpu) = (std::time::Instant::now(), process_cpu_seconds());
+        self.own = own_load(self.own, cpu - self.cpu, (at - self.at).as_secs_f64());
+        (self.at, self.cpu) = (at, cpu);
+        load_average().map(|l| (l - self.own).max(0.0))
+    }
+}
+
+/// This process's part of the 1-minute load average after `seconds` in which it used `cpu` seconds of CPU time: the average forgets with a
+/// time constant of a minute.
+fn own_load(own: f64, cpu: f64, seconds: f64) -> f64 {
+    if seconds <= 0.0 {
+        return own;
+    }
+    let keep = (-seconds / 60.0).exp();
+    own * keep + cpu / seconds * (1.0 - keep)
+}
+
 /// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix).
 /// Was theta-multiway's `json::cpu_seconds` (refactor phase 2).
 pub fn process_cpu_seconds() -> f64 {
@@ -545,6 +578,15 @@ mod tests {
     }
 
     use super::*;
+
+    /// Eleven threads for ten minutes are the whole load of 11; after a minute's rest e^-1 of it is left; a first minute counts 1 - e^-1.
+    #[test]
+    fn a_process_knows_its_own_load() {
+        assert!((own_load(0.0, 11.0 * 600.0, 600.0) - 11.0).abs() < 0.01);
+        assert!((own_load(11.0, 0.0, 60.0) - 11.0 * (-1.0f64).exp()).abs() < 1e-9);
+        assert!((own_load(0.0, 60.0, 60.0) - (1.0 - (-1.0f64).exp())).abs() < 1e-9);
+        assert_eq!(own_load(3.0, 1.0, 0.0), 3.0);
+    }
 
     #[test]
     fn meminfo() {

@@ -757,8 +757,8 @@
    "three": "unbuilt",
    "four": "unbuilt",
    "preflop": "unbuilt",
-   "cost": "the solve after a frequency target: 0.9x the open one; one nodelock, solved from the start: the same time (M3 Pro)",
-   "changes": "no: 1.34x to 1.23x with a target, 1.41x to 1.39x with a nodelock (M3 Pro)",
+   "cost": "the solve after one nodelock: 0.6x the open one, after a frequency target 0.9x (M3 Pro)",
+   "changes": "no: 1.34x to 1.28x with a nodelock, 1.23x with a target (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
    ],

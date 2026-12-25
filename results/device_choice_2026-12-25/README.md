@@ -14,7 +14,8 @@ turns, 0.5 % on flops, 1.5 % in reports; 3-way 100 iterations, flops 20. The tab
 - **Where the two stop at different checks** the whole times are of different work: the table gives the ratio an iteration beside it. On one turn `marginal`
   bunching (187 iterations on the CPU, 150 on the GPU) and `compact` (the same) look better for the GPU than they are, t^2 (120 and 150) worse.
 - **A monotone flop in 16 bits** is slow on the GPU: 4.68 s against 1.26 in 32 bits there and 1.00 on the CPU, as the tree is written out in full.
-- **One cell failed by the script's fault**: "2-way flop, one nodelock" named two frequencies for three actions. Corrected; its new run is not in this file.
+- **One cell failed by the script's fault**: "2-way flop, one nodelock" named two frequencies for three actions. Corrected and run again on d0c19cf39
+  (`m3pro_flop_nodelock.jsonl`): 1,582 ms on the CPU, 2,018 on the GPU.
 
 A first try let the CPU start from its last answer (one handle for every run) and is not used.
 
@@ -87,7 +88,7 @@ CPU code got faster on 2026-12-23 and GPU code on 2026-12-24: a ratio from befor
     node scripts/device-times.mjs target/release/theta-website OUT.jsonl --street flop --minutes 180
 
 - An NVIDIA card (CUDA, Vulkan): every cell above; what the tables say of one comes from the older folders.
-- The M3 Pro: one nodelock on a flop, solved after the open spot; rake, satellites, bounties, MTT ICM and FGS on flops; dead-card rivers.
+- The M3 Pro: rake, satellites, bounties, MTT ICM and FGS on flops; dead-card rivers.
 - Realization on anything but an M3 Pro.
 
 In no script yet: dead-card rivers on and off, whole equity realizations, Play, exact and separable bunching on flops, FGS on flops, 4-way turns and flops, peak memory,

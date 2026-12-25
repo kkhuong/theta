@@ -87,8 +87,8 @@ fn an_unmeasured_locked_solve_says_so() {
     for (table, want, why) in [
         (json!({OPEN: "gpu"}), "gpu", "where the GPU measured faster"),
         (json!({OPEN: "cpu"}), "cpu", "where the CPU measured faster"),
-        (json!({OPEN: {"both": 0.4}}), "cpu", "that split takes none"),
-        (json!({"solve/2/turn/small/chipev/none/f32": "gpu"}), "cpu", "not measured either"),
+        (json!({OPEN: {"both": 0.4}}), "cpu", "that split takes no nodelocks"),
+        (json!({"solve/2/turn/small/chipev/none/f32": "gpu"}), "cpu", "is not measured on this machine (`theta tune"),
     ] {
         with_override("device", table, || {
             let solved = call("postflop_solve", river("auto"));

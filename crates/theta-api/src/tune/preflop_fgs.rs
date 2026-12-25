@@ -29,11 +29,14 @@ use theta_runtime::device::{Choice, Decision, Source};
 /// within 4 decimals: this is far inside).
 const AGREEMENT: f64 = 1e-9;
 
-fn spots(profile: Profile) -> &'static [(usize, usize)] {
-    if profile == Profile::Thorough {
-        &[(4, 3), (6, 2), (5, 2), (7, 2), (6, 3), (9, 2)]
-    } else {
-        &[(4, 3), (6, 2)]
+///
+/// `dear`: the ones of 5 to 11 s a run, raced after every other kind of work had its turn. They are in the default profile, as there a GPU
+/// gains most of all preflop (M3 Pro: 12 % of a whole solve).
+fn spots(profile: Profile, dear: bool) -> &'static [(usize, usize)] {
+    match (profile, dear) {
+        (_, true) => &[(6, 3), (9, 2)],
+        (Profile::Thorough, _) => &[(4, 3), (6, 2), (5, 2), (7, 2)],
+        _ => &[(4, 3), (6, 2)],
     }
 }
 
@@ -104,12 +107,24 @@ fn build(players: usize, depth: usize, on_gpu: bool) -> Result<(f64, Vec<f64>, u
 /// The classes of the profile's spots.
 #[cfg(test)]
 pub(super) fn planned(profile: Profile) -> Vec<String> {
-    spots(profile).iter().map(|&(players, depth)| gpu::class(players, depth).key()).collect()
+    [false, true].iter().flat_map(|d| spots(profile, *d)).map(|&(players, depth)| gpu::class(players, depth).key()).collect()
+}
+
+/// The dear spots ([`spots`]), in a turn of their own.
+pub(super) fn dear_classes(s: &mut Session) -> Result<(), String> {
+    if s.profile == Profile::Quick {
+        return Ok(());
+    }
+    let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
+    fgs_classes(s, true, &mut table, &mut costs, &mut detail)?;
+    super::flops::merge(s, "device", table, costs, detail);
+    Ok(())
 }
 
 /// Adds the `preflop.fgs` classes to the device table (and costs and detail).
 pub(super) fn fgs_classes(
     s: &mut Session,
+    dear: bool,
     table: &mut Map<String, Value>,
     costs: &mut Map<String, Value>,
     detail: &mut Map<String, Value>,
@@ -132,9 +147,9 @@ pub(super) fn fgs_classes(
         "preflop.fgs/*".into(),
         json!({"choice": "cpu", "note": "classes not measured: the CPU"}),
     );
-    for &(players, depth) in spots(s.profile) {
+    for &(players, depth) in spots(s.profile, dear) {
         s.check()?;
-        if s.over_budget() {
+        if super::device::device_over_budget(s.profile) {
             note(
                 s,
                 "preflop.fgs classes: not all measured, the calibration's time was used up",
@@ -236,7 +251,7 @@ mod tests {
     /// The spots simulate hands, have the BB ante, and give the classes the decision looks up.
     #[test]
     fn spots_are_what_the_notes_say() {
-        for &(players, depth) in spots(Profile::Thorough) {
+        for &(players, depth) in [false, true].iter().flat_map(|d| spots(Profile::Thorough, *d)) {
             let (setup, model) = hand(players, depth);
             assert_eq!(
                 (setup.players(), setup.ante_type),
@@ -256,21 +271,9 @@ mod tests {
     /// spot's class gets a pick that follows its timings, and the device agreed with the CPU.
     #[test]
     fn the_race_records_a_pick_per_class() {
-        let mut s = Session {
-            profile: Profile::Default,
-            start: std::time::Instant::now(),
-            machine: crate::tune::Machine::now(),
-            deadline: std::time::Duration::from_secs(3600),
-            measured: 0,
-            cancel: None,
-            knobs: Map::new(),
-            speeds: Map::new(),
-            chosen: Vec::new(),
-            low_confidence: false,
-            holdout: None,
-        };
+        let mut s = Session::new(Profile::Default, crate::tune::Machine::now(), std::time::Duration::from_secs(3600), None);
         let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
-        fgs_classes(&mut s, &mut table, &mut costs, &mut detail).unwrap();
+        fgs_classes(&mut s, false, &mut table, &mut costs, &mut detail).unwrap();
         assert_eq!(table["preflop.fgs/*"], "cpu");
         if gpu::refusal(Compat::Fixed).is_some() || gpu::ready().is_err() {
             assert_eq!(table.len(), 1);
@@ -280,7 +283,7 @@ mod tests {
                 .contains("preflop.fgs: "));
             return;
         }
-        for &(players, depth) in spots(Profile::Default) {
+        for &(players, depth) in spots(Profile::Default, false) {
             let key = gpu::class(players, depth).key();
             let d = &detail[&key];
             eprintln!("{key}: {d}");

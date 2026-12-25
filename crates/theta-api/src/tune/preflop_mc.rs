@@ -82,7 +82,7 @@ pub(super) fn mc_classes(
     );
     for spot in spots(s.profile) {
         s.check()?;
-        if s.over_budget() {
+        if super::device::device_over_budget(s.profile) {
             note(
                 s,
                 "preflop.mc classes: not all measured, the calibration's time was used up",

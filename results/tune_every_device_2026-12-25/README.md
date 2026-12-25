@@ -86,5 +86,24 @@ solved spot. Now each run closes the last spot first, untimed, and a run that re
 ## The profiles' time
 
 Budgets for the device races: quick 2 minutes (as before), default 10 (was 8), thorough 45 (was 25); a class not started in time is listed as not measured.
-Added time **estimated** from the M3 Pro's solve times, not timed: quick 2 to 5 s, default 2 to 2.5 minutes. Thorough was not estimated. The box this was written on
-was too busy to time a profile.
+
+**Timed on the M3 Pro at d0c19cf39**: quick 30.2 s, default 666.6 s. Every choice was the one the whole-solve timings give, the holdout's regret 0 in 6 of 6. Three faults showed:
+
+| fault | now |
+|---|---|
+| the default profile's time was used up before any flop, Monte Carlo, FGS or enumerated class: exact bunching on turns alone took 305 of 432 s | the cheap classes of every kind first, the dear ones of any after; a path at over twice the fastest one's time after the first run is not run again (exact bunching on a turn: two runs of the CPU instead of four); the CPU+GPU split, whose times on turns varied by 33 to 134 %, is not raced there; FGS with 6 players at depth 3 and 9 at depth 2 is in the default profile |
+| "low confidence: busy" on a quiet machine: the load average was the calibration's own work | the load of other programs only: the average less this process's share, from its CPU time |
+| the 3-way river "differs": EVs 0.034 apart, gains 0.05 | it was the storage and an unsettled solve, not the device: see below |
+
+**3-way answers.** The race solves in 16 bits on the CPU and the kernels keep f32. On the CPU alone (that river, chips, pot 12; the largest gap of the three players):
+
+| iterations | 16 bits against f32: EV, gain | f32 with one hand's weight moved by 1e-6: EV, gain |
+|---|---|---|
+| 10 | 0.0229, 0.756 | 0.0000, 0.0000 |
+| 20 | 0.0477, 0.362 | 0.0000, 0.0000 |
+| 50 (the race) | 0.0270, 0.183 | 0.0167, 0.105 |
+| 200 | 0.0047, 0.003 | 0.0011, 0.001 |
+| 4,000 | 0.0003, 0.0001 | 0.0001, 0.0000 |
+
+So the devices are now compared on the same f32 solve after 10 iterations, with the bound as it was (0.1 % of the pot), and the race only times. The times of the
+changed profiles are not measured yet.

@@ -127,6 +127,8 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "label/2/flop/medium/icm/none/f32+target=2",
         "preflop.fgs/4/preflop/small/icm/none/f32+depth=3",
         "preflop.fgs/6/preflop/small/icm/none/f32+depth=2",
+        "preflop.fgs/6/preflop/small/icm/none/f32+depth=3",
+        "preflop.fgs/9/preflop/small/icm/none/f32+depth=2",
         "preflop.mc/6/preflop/small/chipev/none/f32+tree=pushfold",
         "preflop.mc/6/preflop/small/icm/none/f32+tree=pushfold",
         "preflop.nash/6/preflop/small/chipev/folded/f32+alg=cfrplus+tree=raise",
@@ -170,9 +172,7 @@ pub const MEASURED: &[(Level, &[&str])] = &[
     (Level::Thorough, &[
         "label/2/flop/medium/chipev/none/f32+target=2",
         "preflop.fgs/5/preflop/small/icm/none/f32+depth=2",
-        "preflop.fgs/6/preflop/small/icm/none/f32+depth=3",
         "preflop.fgs/7/preflop/small/icm/none/f32+depth=2",
-        "preflop.fgs/9/preflop/small/icm/none/f32+depth=2",
         "preflop.mc/3/preflop/small/chipev/none/f32+tree=raise",
         "preflop.mc/9/preflop/small/icm/none/f32+tree=pushfold",
         "preflop.nash/3/preflop/small/chipev/folded/f32+alg=fp+tree=pushfold",

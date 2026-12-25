@@ -113,9 +113,9 @@
             "neutral": "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order"
           },
           "device": {
-            "value": "not measured: the CPU; nodelocked, the device of the same tree without nodelocks; 3-way from 3,000 decisions, an NVIDIA GPU (THETA_TUNE=off: Metal with exact bunching too)",
+            "value": "not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too)",
             "source": "default",
-            "default": "not measured: the CPU; nodelocked, the device of the same tree without nodelocks; 3-way from 3,000 decisions, an NVIDIA GPU (THETA_TUNE=off: Metal with exact bunching too)",
+            "default": "not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too)",
             "what": "every path's device auto, per class path/players/street/size/payoff/bunching/storage (format 3; theta_runtime::device): cpu, gpu, a GPU kernel, both (with the GPU's share), or GPU workers beside the CPU workers of a batch",
             "neutral": "each path's GPU route has agreement tests vs the CPU (each_device); the CPU stays the referee of final readouts"
           }
@@ -140,6 +140,14 @@
               "why": "16-bit storage takes no nodelocks on any device"
             },
             {
+              "classes": "solve/2/*/*/*/separable/*",
+              "why": "separable bunching has no GPU kernel"
+            },
+            {
+              "classes": "solve/2/*/*/*/separable/f32|lowmem|compact+locked",
+              "why": "separable bunching has no GPU kernel"
+            },
+            {
               "classes": "solve/2/*/*/*/exact/16bit",
               "why": "the GPU kernels take exact bunching in the other storages only"
             },
@@ -148,11 +156,23 @@
               "why": "fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU"
             },
             {
-              "classes": "solve/3/*/*/*/*/f32|lowmem",
+              "classes": "solve/2/*/*/*/marginal/*",
+              "why": "marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in"
+            },
+            {
+              "classes": "solve/2/*/*/*/marginal/f32|lowmem|compact+locked",
+              "why": "nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in"
+            },
+            {
+              "classes": "solve/3/*/*/*/marginal/*",
+              "why": "3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in"
+            },
+            {
+              "classes": "solve/3/*/*/*/none/f32|lowmem",
               "why": "3-way solves are timed in 16-bit storage, the default one"
             },
             {
-              "classes": "solve/3/flop/small|medium/*/*/16bit",
+              "classes": "solve/3/flop/small|medium/*/none/16bit",
               "why": "a 3-way flop has more decisions than this"
             },
             {
@@ -304,10 +324,10 @@
         "<masked line>",
         "postflop.device    the GPU only with exact bunching (default)",
         "batch.device       CPU workers only (default)",
-        "device             not measured: the CPU; nodelocked, the device of the same tree without nodelocks; 3-way from 3,000 decisions, an NVIDIA GPU (THETA_TUNE=off: Metal with exact bunching too) (default)",
+        "device             not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too) (default)",
         "<masked line>",
         "<masked line>",
-        "device classes no profile measures, with the reasons: 26 (--json, docs/DEVICES.md)",
+        "device classes no profile measures, with the reasons: 31 (--json, docs/DEVICES.md)",
         "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"
       ]
     },
