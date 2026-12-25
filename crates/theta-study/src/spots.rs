@@ -1065,9 +1065,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
     let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
     // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
-    // with exact bunching, on device both (the CPU+GPU split) and in the 16-bit storage, which expand it (CubeCL too since
-    // 2026-12-22).
-    let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, sixteen, device::keeps_reduced_trees());
+    // with exact bunching and on device both (the CPU+GPU split), which expand it (CubeCL too since 2026-12-22, 16 bits since 2026-12-25).
+    let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, device::keeps_reduced_trees());
     let last_iterate_on = |reduced: bool| {
         // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
         // lever only.)
@@ -1083,10 +1082,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     };
     let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
     let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
-    // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
+    // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL): its class
     // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
     let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
-    let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
+    let sixteen_gpu = sixteen.then(|| {
+        let (rows, count) = if gpu_reduced { (est.bytes_isomorphic_compressed, &est.count_isomorphic) } else { (est.bytes_compressed, &est.count) };
+        ("16bit", rows as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
+    });
     // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
     let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)".to_string()));
     let cpu_why = cpu_why.or_else(|| {

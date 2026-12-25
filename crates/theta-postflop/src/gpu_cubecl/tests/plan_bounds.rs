@@ -19,7 +19,7 @@ fn built(g: Game, units: Option<usize>, tg: usize) -> Built {
 }
 
 fn built_with(mut g: Game, units: Option<usize>, tier: Option<(usize, usize)>, tg: usize) -> Built {
-    // As `with_variant`: a suit-isomorphic tree stays reduced except with exact bunching (and 16-bit rows: `prepare_full`).
+    // As `with_variant`: a suit-isomorphic tree stays reduced except with exact bunching.
     let keep_reduced = !subtree_plan::exact_bunching(&g);
     let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
     let order = subtree_plan::preorder(&g);
@@ -33,18 +33,35 @@ fn built_with(mut g: Game, units: Option<usize>, tier: Option<(usize, usize)>, t
     Built { plan, bun, shape, lens }
 }
 
-/// Both subtree kernels get a 16-bit tree written out in full, one that is reduced and half solved too: every left-out card then has
-/// rows of its own, and what was solved is in them.
+/// Both subtree kernels solve a 16-bit tree reduced, as it is; one whose suit twins come in with different codes gets them tied first,
+/// as the CPU's next iteration would, because nothing on the device brings them together again.
 #[test]
-fn a_16_bit_tree_is_written_out_for_every_kernel() {
-    let mut g = crate::bunching_spots::spots(false).into_iter().find(|s| s.name == "two-tone turn 16bit").unwrap().make(true);
-    (0..30).for_each(|_| g.iterate());
-    let before = g.exploitability_per_player();
-    assert!(g.is_isomorphic() && g.is_compressed());
-    subtree_plan::prepare_full(&mut g, true, true, true, false).unwrap();
-    assert!(!g.is_isomorphic() && g.is_compressed());
-    let after = g.exploitability_per_player();
-    assert!((0..2).all(|p| (before[p] - after[p]).abs() < 1e-6 * g.cfg.pot), "{before:?} before, {after:?} written out");
+fn a_16_bit_tree_stays_reduced_for_every_kernel() {
+    fn codes(n: &Node, out: &mut Vec<(i16, u16)>) {
+        match n {
+            Node::Action(a) => {
+                let pk = a.packed.as_deref().unwrap();
+                out.extend(pk.regrets.iter().copied().zip(pk.strat.iter().copied()));
+                a.children.iter().for_each(|c| codes(c, out));
+            }
+            Node::Chance(c) => c.built_children().iter().for_each(|c| codes(c, out)),
+            _ => {}
+        }
+    }
+    for untied in [false, true] {
+        let mut g = crate::bunching_spots::spots(false).into_iter().find(|s| s.name == "two-tone turn 16bit").unwrap().make(true);
+        g.untied = untied;
+        (0..30).for_each(|_| g.iterate());
+        g.untied = false;
+        assert_eq!(g.check_twin_codes().is_err(), untied);
+        let (mut before, mut after) = (vec![], vec![]);
+        codes(&g.root, &mut before);
+        subtree_plan::prepare_full(&mut g, true, true, true, false).unwrap();
+        codes(&g.root, &mut after);
+        assert!(g.is_isomorphic() && g.is_compressed());
+        assert_eq!(g.check_twin_codes(), Ok(()));
+        assert_eq!(before != after, untied, "tied rows stay as they are");
+    }
 }
 
 /// No kernel ties a river decision's hands: no card is dealt below it. (Until 2026-12-25 it cost two waits per action.)
@@ -414,6 +431,16 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
         }
         let i = b.plan.orb.len() - 1;
         b.plan.orb[i] = b.plan.maxh as u32;
+        true
+    });
+    // (Two ranges of different length.)
+    let ranges = || crate::bunching_spots::spots(false).into_iter().find(|s| s.name == "two-tone turn 16bit").unwrap().make(false);
+    refused("a first twin that is no hand of the player's", &ranges, &|b| {
+        let (Some(_), Some(q)) = (masked(b), (0..2).find(|&q| (b.plan.n[q] as usize) < b.plan.maxh)) else {
+            return false;
+        };
+        let at = q * 64 * b.plan.maxh;
+        b.plan.orb[at] = b.plan.n[q];
         true
     });
     refused("an orbit table too short for a decision's mask", &reduced, &|b| {

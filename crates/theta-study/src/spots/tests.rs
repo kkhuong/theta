@@ -199,10 +199,10 @@ fn a_nan_ends_the_solve_with_an_error() {
     }
 }
 
-/// What a GPU kernel gets for storage 16bit is the full tree from the start: it is built so and counted so, and the kernel, which writes
-/// a reduced one out in full (theta-postflop `subtree_plan::prepare_full`), has nothing to write out. An f32 spot stays reduced.
+/// A GPU solves storage 16bit on the reduced tree the CPU builds, as f32: the kernel does not write it out, and what the estimate counts
+/// covers the rows and what the kernel takes beside them.
 #[test]
-fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
+fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
     if !device::gpu_ready() {
         eprintln!("no GPU: skipped");
         return;
@@ -225,8 +225,8 @@ fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
     for board in ["Kh9h5d", "KsKd5h", "Kh9h5d2d"] {
         let (gpu, cpu, f32) = (spot(board, "16bit", "gpu_only"), spot(board, "16bit", "cpu"), spot(board, "f32", "gpu_only"));
         eprintln!("{board}: 16bit on the GPU {gpu:?}, on the CPU {cpu:?}; f32 on the GPU {f32:?} (reduced, bytes of rows, estimate)");
-        assert!(!gpu.0 && cpu.0 && f32.0, "{board}");
-        assert!(gpu.1 > cpu.1 && gpu.2 >= gpu.1, "{board}: {gpu:?} on the GPU, {cpu:?} on the CPU");
+        assert!(gpu.0 && cpu.0 && f32.0, "{board}");
+        assert!(gpu.1 == cpu.1 && gpu.2 >= gpu.1 && gpu.1 < f32.1, "{board}: {gpu:?} on the GPU, {cpu:?} on the CPU, {f32:?} in f32");
     }
 }
 

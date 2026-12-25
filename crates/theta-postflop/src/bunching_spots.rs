@@ -262,11 +262,16 @@ pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&m
         for bunched in [true, false] {
             let what = format!("{}, wide {}, ICM {}, bunching {bunched}", s.board, s.wide, s.icm);
             let mut g = s.make(bunched);
-            reduced += g.is_isomorphic() as u32;
+            let built = g.is_isomorphic();
+            reduced += built as u32;
             for (cpu, gpu) in [(0, 1), (0, 9), (2, 5)] {
                 (0..cpu).for_each(|_| g.iterate());
                 if let Err(e) = solve(&mut g, gpu) {
                     failed.push(format!("{what}: {e}"));
+                    break;
+                }
+                if g.is_isomorphic() != built {
+                    failed.push(format!("{what}: written out in full"));
                     break;
                 }
                 let before = g.left_out_walks();
@@ -283,7 +288,61 @@ pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&m
     assert!(failed.is_empty(), "suit twins parted in 16-bit storage:\n{}", failed.join("\n"));
 }
 
-/// The test above on the CPU: it passes as it is, and lists every reduced spot where the codes are not tied (what a kernel
+/// One iteration of `step` (a GPU kernel) from the CPU's 16-bit rows of each reduced spot, against the CPU's own next one: the strategy
+/// sums' codes at the flop and turn decisions, whose twins the CPU rounds alike at the first twin's place. The CPU without that (`untied`)
+/// shows what a kernel would give that rounds each hand at its own.
+pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, step: &mut dyn FnMut(&mut Game) -> Result<(), String>) {
+    fn codes(n: &Node, out: &mut Vec<u16>) {
+        match n {
+            Node::Action(a) if a.board.len() < 5 => {
+                out.extend(a.packed.as_deref().unwrap().strat.iter());
+                a.children.iter().for_each(|c| codes(c, out));
+            }
+            Node::Chance(c) => c.built_children().iter().for_each(|c| codes(c, out)),
+            _ => {}
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for mut s in spots(flops) {
+        (s.storage, s.lock) = ("16bit", false);
+        if s.wide || s.icm || !s.make(false).t.sym.contains(&true) || !seen.insert(s.board) {
+            continue;
+        }
+        for at in [1, 6] {
+            let after = |last: &mut dyn FnMut(&mut Game)| {
+                let mut g = s.make(false);
+                (0..at).for_each(|_| g.iterate());
+                last(&mut g);
+                let mut v = vec![];
+                codes(&g.root, &mut v);
+                v
+            };
+            let cpu = after(&mut |g| g.iterate());
+            let own = after(&mut |g| {
+                g.untied = true;
+                g.iterate();
+            });
+            let gpu = after(&mut |g| step(g).unwrap());
+            let other = |v: &[u16]| 100.0 * v.iter().zip(&cpu).filter(|(a, b)| a != b).count() as f64 / cpu.len() as f64;
+            eprintln!("{}: iteration {}: {:.3} % of {} codes are not the CPU's; {:.3} % rounded each at its own place", s.board, at + 1, other(&gpu), cpu.len(), other(&own));
+            assert!(gpu.len() == cpu.len() && 4.0 * other(&gpu) < other(&own), "{}: {} % against {} %", s.board, other(&gpu), other(&own));
+        }
+    }
+    assert!(seen.len() >= 1 + 2 * flops as usize, "{seen:?}");
+}
+
+/// A fault for the test above: the table of first twins names the second one of each group. Twins still get one code, so the check of
+/// what comes back passes; it is not the CPU's.
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+pub(crate) fn round_at_the_second_twin(p: &mut crate::subtree_plan::Plan) {
+    for row in p.orb.chunks_exact_mut(p.maxh) {
+        let first = row.to_vec();
+        let second = |r: u32| (0..first.len()).find(|&h| h as u32 != r && first[h] == r).map_or(r, |h| h as u32);
+        row.iter_mut().for_each(|x| *x = second(*x));
+    }
+}
+
+/// `sixteen_bit_twins_stay_alike` on the CPU: it passes as it is, and lists every reduced spot where the codes are not tied (what a kernel
 /// that rounds each hand by its own place gives back).
 #[test]
 fn sixteen_bit_codes_that_are_not_tied_are_caught() {

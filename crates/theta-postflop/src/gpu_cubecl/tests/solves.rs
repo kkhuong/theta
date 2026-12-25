@@ -968,7 +968,7 @@ fn marginal_suite<R: Runtime<Device: Default>>() {
     let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
     let list = spots(!small);
     agrees_with_the_cpu(&list, &mut |g, iters| {
-        let reduced = g.is_isomorphic() && !g.is_compressed();
+        let reduced = g.is_isomorphic();
         let mut s = CubeclSolver::new(client::<R>(), g)?;
         assert!(s.shape().mq && !s.shape().bx && s.shape().mr == reduced);
         s.iterate(iters)?;
@@ -1002,6 +1002,63 @@ fn sixteen_bit_twins_suite<R: Runtime<Device: Default>>() {
         s.iterate(iters)?;
         s.finish(g)
     });
+    // Both walks round at the first twin's place.
+    for flat in [false, true] {
+        crate::bunching_spots::sixteen_bit_codes_are_the_cpus(!small, &mut |g| {
+            let mut s = CubeclSolver::with_variant(client::<R>(), g, None, Variant { flat: Some(flat), ..Default::default() })?;
+            assert!(s.shape().mr && s.shape().r16 && s.shape().flat == flat);
+            s.iterate(1)?;
+            s.finish(g)
+        });
+    }
+}
+
+/// Rounding at the second twin's place is caught, though twins get one code.
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught() {
+    let Ok((client, _)) = crate::gpu_cubecl::device() else {
+        assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
+        return;
+    };
+    let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::bunching_spots::sixteen_bit_codes_are_the_cpus(false, &mut |g| {
+            TAMPER.set(Some(crate::bunching_spots::round_at_the_second_twin));
+            let mut s = CubeclSolver::new(client.clone(), g)?;
+            s.iterate(1)?;
+            s.finish(g)?;
+            assert_eq!(g.check_twin_codes(), Ok(()));
+            Ok(())
+        })
+    }));
+    assert!(said.unwrap_err().downcast::<String>().unwrap().contains("% against"));
+}
+
+/// A device that treats suit twins each on its own (every hand its own first twin) is an error when the rows come back, not an answer.
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_16bit_twins_that_come_back_apart_are_an_error() {
+    use crate::gpu_kernel::{Family, GpuRun};
+    if let Err(e) = crate::gpu_cubecl::device() {
+        assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+        return;
+    }
+    let spot = || crate::bunching_spots::spots(false).into_iter().find(|s| s.name == "two-tone turn 16bit").unwrap().make(false);
+    for broken in [false, true] {
+        let mut g = spot();
+        if broken {
+            TAMPER.set(Some(|p| {
+                let maxh = p.maxh;
+                p.orb.iter_mut().enumerate().for_each(|(i, x)| *x = (i % maxh) as u32);
+            }));
+        }
+        let mut run = GpuRun::start_with(&mut g, Family::Cubecl).unwrap();
+        run.iterate(5).unwrap();
+        for back in [run.sync_strategy_sums(&mut g), run.write_back(&mut g), run.finish(&mut g)] {
+            assert_eq!(back.is_err(), broken);
+            assert!(back.err().is_none_or(|e| e.contains("suit twins")));
+        }
+    }
 }
 
 #[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs

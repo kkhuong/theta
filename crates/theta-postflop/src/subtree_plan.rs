@@ -408,20 +408,10 @@ pub fn exact_bunching(game: &Game) -> bool {
 /// separable model is refused ([`bunching_refusal`]). `rows16`: the backend reads the 16-bit storage's rows
 /// ([`PlanOptions::rows16`]).
 ///
-/// A 16-bit tree is written out in full whatever `keep_reduced` says, on every kernel (theta-study's `gpu_solves_reduced`
-/// builds and counts it so). The kernels tie suit twins' values ([`orbit_table`]) and then round each hand's strategy sum at
-/// random by its own place in the row, so twins' codes part, and a reduced tree reads left-out cards through twins. The CPU gives
-/// the twins one code after each iteration (`Game::tie_suit_twins`).
-///
-/// **A stop-gap** (decided by the owner 2026-12-25): both kernels, Metal and CubeCL, are to tie the codes after rounding (each twin takes the
-/// first twin's code, as the CPU's `tie_codes`; none on rivers) and then keep 16-bit trees reduced. What changes together:
-/// - `encode16` in `gpu_subtree.rs` and in `gpu_cubecl.rs` (its flat walk calls the same one), and this function's condition;
-/// - theta-study's `device::gpu_solves_reduced` and the bytes counted for 16 bits (`sixteen_gpu` in `spots.rs`: the reduced tree's rows and nodes);
-/// - the bounds (`subtree_plan/bounds.rs::mirrors`): the encoder reads `orb` too;
-/// - a reduced 16-bit `.theta` opened for the GPU, which `save::install` refuses today because the full tree is built for it;
-/// - the tests that say "in full": `a_16_bit_tree_is_written_out_for_every_kernel`, `a_16_bit_gpu_solve_is_built_and_counted_in_full`.
-///
-/// (results/merge_2026-12-25-7, "Metal's 16-bit rows".)
+/// A 16-bit tree stays reduced as every other (2026-12-25). Its rows are rounded at random, and a reduced tree reads left-out cards
+/// through suit twins, so twins must get one code: both encoders draw a hand's rounding at its first twin's place ([`orbit_table`]),
+/// which gives the codes of the CPU (`Game::tie_suit_twins`, called here for rows that come in with twins apart: nothing on the device
+/// would bring them together again). What comes back is checked: `Game::check_twin_codes`, in `gpu_kernel::GpuRun`.
 pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
     // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
     if let Some(why) = tiny_compatible_mass(game) {
@@ -450,8 +440,10 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
     game.unpark_last_iterate();
     game.settle();
-    if !keep_reduced || game.is_compressed() {
+    if !keep_reduced {
         game.expand_isomorphic();
+    } else if game.is_compressed() {
+        game.tie_suit_twins();
     }
     game.unshare_rivers();
     game.unpark_last_iterate();

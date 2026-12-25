@@ -560,21 +560,24 @@ impl GpuRun {
     pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
         self.usable()?;
         crate::gpu_fault::copy_back()?;
-        each!(&self.inner, s => wrap(s.sync_strategy_sums(game)))
+        each!(&self.inner, s => wrap(s.sync_strategy_sums(game)))?;
+        game.check_twin_codes()
     }
 
     /// The regrets and sums into the game (it can then iterate on the CPU, be locked or saved).
     pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
         self.usable()?;
         crate::gpu_fault::copy_back()?;
-        each!(&self.inner, s => wrap(s.write_back(game)))
+        each!(&self.inner, s => wrap(s.write_back(game)))?;
+        game.check_twin_codes()
     }
 
     /// The end of the run: `write_back` and the iteration count into the game.
     pub fn finish(self, game: &mut Game) -> Result<(), String> {
         self.usable()?;
         crate::gpu_fault::copy_back()?;
-        each!(self.inner, s => wrap(s.finish(game)))
+        each!(self.inner, s => wrap(s.finish(game)))?;
+        game.check_twin_codes()
     }
 
     /// Bytes held on the GPU beyond the game's own storage (copies of the rows included).

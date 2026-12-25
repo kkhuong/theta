@@ -246,7 +246,7 @@ impl Game {
     /// (`tests/bunching_baseline_2way.rs`). A predictive variant's predictions are left alone: their noise is one iteration
     /// old and never adds up. The GPU kernels do the same with `subtree_plan::orbit_table`. A river decision deals no card:
     /// nothing to do there.
-    pub(super) fn tie_suit_twins(&mut self) {
+    pub(crate) fn tie_suit_twins(&mut self) {
         let Some(mut known) = self.orbits() else {
             return;
         };
@@ -309,6 +309,36 @@ impl Game {
             }
         }
         walk(&self.t, &mut self.root, self.trust.as_deref_mut().map(|t| &mut t.alt), &mut known);
+    }
+
+    /// Whether suit twins have one code in every 16-bit row of a flop or turn decision, as [`Game::tie_suit_twins`] leaves them: what a
+    /// GPU solve of a reduced tree must give back. An error names the first decision where they part.
+    pub(crate) fn check_twin_codes(&self) -> Result<(), String> {
+        fn apart<T: PartialEq>(row: &[T], n: usize, orbits: &[Vec<u32>]) -> bool {
+            row.chunks_exact(n).any(|row| orbits.iter().any(|o| o.iter().any(|&h| row[h as usize] != row[o[0] as usize])))
+        }
+        fn walk(g: &super::Tables, n: &Node, known: &mut Orbits) -> Result<(), String> {
+            match n {
+                Node::Action(a) => {
+                    let orbits = known.at(a.player, &a.board);
+                    if orbits.is_empty() && (a.board.len() == 5 || !live_pairs(&a.board[g.root_cards..], &g.sym).contains(&true)) {
+                        return Ok(());
+                    }
+                    let hands = g.hands[a.player].len();
+                    if a.packed.as_deref().is_some_and(|pk| apart(&pk.regrets, hands, orbits) || apart(&pk.strat, hands, orbits)) {
+                        let on: String = a.board.iter().map(|&c| crate::cards::card_str(c)).collect();
+                        return Err(format!("suit twins came back with different 16-bit codes at a decision on {on}"));
+                    }
+                    a.children.iter().try_for_each(|c| walk(g, c, known))
+                }
+                Node::Chance(c) if c.board.len() == 3 => c.built_children().iter().try_for_each(|c| walk(g, c, known)),
+                _ => Ok(()),
+            }
+        }
+        match self.orbits() {
+            Some(mut known) if self.is_compressed() => walk(&self.t, &self.root, &mut known),
+            _ => Ok(()),
+        }
     }
 
     /// Whether left-out cards are read through suit twins. Every such tree is tied, whatever its storage and weights: any of

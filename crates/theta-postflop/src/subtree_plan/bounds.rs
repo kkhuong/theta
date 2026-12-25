@@ -348,7 +348,7 @@ fn decision(plan: &Plan, s: &Limits, g: &GNode, na: usize, n: [usize; 2], lens: 
 
 /// A reduced tree's twin reads (CubeCL's `Shape::mr`, the retired WGSL kernel's `MRSIZE > 1`; 2026-12-22): a decision
 /// whose orbit mask `lc & 63` != 0 reads `orb[(ct * 64 + mask) * maxh + h]` (ct < 2, h < maxh), each entry a workgroup
-/// row index < maxh; a chance node's list `lc & 0xFF_FFFF` != 0 reads `mir[ml - 1]` = count and `mir[ml .. ml + count]`,
+/// row index < maxh, and a hand's first twin one of the player's hands (the 16-bit encoders round at its place); a chance node's list `lc & 0xFF_FFFF` != 0 reads `mir[ml - 1]` = count and `mir[ml .. ml + count]`,
 /// each entry's suit pair `(e >> 8) & 255` < `PERM_ROWS` (7: the six swaps and a dead-card river's identity) picks
 /// `perm[(ct * PERM_ROWS + pair) * maxh + h]`, each entry < maxh, and its card
 /// `e >> 16` < 52. A full tree (no `orb`, no `mir`) reads none of them.
@@ -360,7 +360,11 @@ fn mirrors(plan: &Plan) -> Result<(), String> {
     let fail = |what: String| Err(format!("the subtree kernel's bounds: {what}"));
     let perm_ok =
         plan.perm.len() >= 2 * PERM_ROWS * maxh && plan.perm.iter().all(|&x| (x as usize) < maxh);
-    let orb_ok = plan.orb.len() >= 2 * 64 * maxh && plan.orb.iter().all(|&x| (x as usize) < maxh);
+    let twins = |(i, &x): (usize, &u32)| {
+        let (n, h) = (plan.n[i / (64 * maxh)] as usize, i % maxh);
+        (x as usize) < if h < n { n } else { maxh }
+    };
+    let orb_ok = plan.orb.len() >= 2 * 64 * maxh && plan.orb[..2 * 64 * maxh].iter().enumerate().all(twins);
     let tables: [(&str, &[GNode]); 2] = [("nodes", &plan.nodes), ("top", if plan.single { &[] } else { &plan.topt })];
     for (name, t) in tables {
         for (v, g) in t.iter().enumerate() {
@@ -369,7 +373,7 @@ fn mirrors(plan: &Plan) -> Result<(), String> {
             }
             match g.kp & 15 {
                 ACTION if g.lc & 63 != 0 && !orb_ok => {
-                    return fail(format!("{name} node {v}: orbit mask {} with orb of {} entries for maxh {maxh}, or an entry >= maxh", g.lc & 63, plan.orb.len()));
+                    return fail(format!("{name} node {v}: orbit mask {} with orb of {} entries for maxh {maxh}, or an entry that is no hand", g.lc & 63, plan.orb.len()));
                 }
                 CHANCE if g.lc & 0xFF_FFFF != 0 => {
                     let ms = (g.lc & 0xFF_FFFF) as usize - 1;
