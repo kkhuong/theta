@@ -355,7 +355,7 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
     ];
     let (mut cells, mut wrong) = (0, vec![]);
     let rows = |s: &Spot| s.locked.iter().map(|p| s.engine.lock_at(p).unwrap().map(|l| format!("{l:?}"))).collect::<Vec<_>>();
-    // (16 bits hold no nodelock on any device.)
+    // (16 bits take no new nodelock on any device; one in a file: `a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit`.)
     for storage in ["f32", "low_memory", "compact", "compact_avg"] {
         for tree in TREES {
             for solved_on in if gpu { &["cpu", "gpu"][..] } else { &["cpu"][..] } {
@@ -437,7 +437,7 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
 }
 
 /// A 16-bit file of a GPU holds the reduced tree (since 2026-12-25; the full one before), as one of the CPU does. Opened for the CPU and for the GPU it goes on, on each, to the bits of the
-/// same spot never closed that goes on there. The matrix above asks the first of the two only; of a GPU it asks that it comes near the CPU. (16 bits hold no nodelock on any device: said so, the spot untouched,
+/// same spot never closed that goes on there. The matrix above asks the first of the two only; of a GPU it asks that it comes near the CPU. (16 bits take no new nodelock on any device: said so, the spot untouched,
 /// before the file and after.)
 #[test]
 fn a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu() {
@@ -449,7 +449,7 @@ fn a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu() {
         let handle = register(None, spot);
         let before = read(&mut get(&handle).unwrap().lock().unwrap());
         let e = lock(&json!({"handle": handle, "line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}, "max_iterations": 10})).map(|_| ()).unwrap_err();
-        assert!(e.contains("16"), "{e}");
+        assert!(e.contains("16bit cannot be nodelocked"), "{e}");
         assert_eq!(read(&mut get(&handle).unwrap().lock().unwrap()), before, "a refused nodelock changed the spot");
         spots().remove(&handle);
     };
@@ -466,8 +466,12 @@ fn a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu() {
                 let mut spot = solve();
                 let shape = |s: &Spot| s.engine.game(|g| (g.storage_name(), g.is_isomorphic(), g.has_dead_rivers())).unwrap();
                 let built = shape(&spot);
-                // (A rainbow board's reduced tree has merged rivers, unless `THETA_DEAD_RIVERS` turns them off.)
-                assert!(built.0 == "16bit" && built.1 == (tree == "reduced") || tree == "dead rivers", "{from}: {built:?}");
+                // (No suits to tie on the rainbow board: its tree is reduced by its rivers alone, unless `THETA_DEAD_RIVERS` turns that off or bunching builds them out.)
+                let dead = tree == "dead rivers";
+                assert!(built.0 == "16bit" && (dead || built.1 == (tree == "reduced")) && (dead || !built.2), "{from}: {built:?}");
+                if dead && bunching == "none" && std::env::var_os("THETA_DEAD_RIVERS").is_none() {
+                    assert!(built.1 && built.2, "{from}: {built:?}");
+                }
                 save_spot(&mut spot, &file, false).unwrap();
                 let index = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
                 assert_eq!(index.meta["isomorphic"], json!(built.1), "{from}");
@@ -495,6 +499,66 @@ fn a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu() {
         }
     }
     eprintln!("{cells} cells in 16 bits, GPU {gpu}");
+}
+
+/// A nodelocked f32 file where f32 does not fit the memory and 16 bits do: it opens in 16 bits with its nodelocks held, the answer says so, and it goes on on the CPU, for `gpu` with the
+/// reason and for `gpu_only` not at all. (Until 2026-12-25 nothing said it.)
+#[test]
+fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
+    let gpu = device::gpu_for_tests();
+    let dir = theta_runtime::tempdir::TempDir::new("locked-16bit");
+    let file = dir.join("spot.theta").to_string_lossy().into_owned();
+    let bytes = |storage: &str| {
+        let mut a = request(storage, "reduced", "none", "cpu");
+        a.estimate_only = true;
+        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+    };
+    let between = (bytes("f32") + bytes("16bit")) / 2.0;
+    let handle = nodelocked("f32", "reduced", "cpu", &json!({"line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}}), 40);
+    let spot = get(&handle).unwrap();
+    let mut spot = spot.lock().unwrap();
+    save_spot(&mut spot, &file, false).unwrap();
+    let (held, then) = (format!("{:?}", spot.engine.lock_at("r:0").unwrap().unwrap()), measured(&spot));
+    run_solver(&mut spot, 0.0, 100, None, None).unwrap();
+    let never_closed = measured(&spot);
+    for device in ["cpu", "gpu", "gpu_only"] {
+        let mut open = opening::open(&file, false, json!({"device": device, "memory_mb": between, "threads": 1})).unwrap_or_else(|e| panic!("{device}: {e}"));
+        assert_eq!(open.engine.game(|g| g.storage_name()).unwrap(), "16bit", "{device}");
+        let mut out = json!({});
+        let line = opening::say_storage(&file, false, &open, &mut out).unwrap();
+        let note = out["storage_note"].as_str().unwrap();
+        assert!(line.contains(note) && note.contains("solved in storage f32 and opened in 16bit") && note.contains("nodelocks hold"), "{device}: {note}");
+        let is_held = |s: &Spot| assert_eq!((&s.locked, format!("{:?}", s.engine.lock_at("r:0").unwrap().unwrap())), (&spot.locked, held.clone()), "{device}");
+        is_held(&open);
+        let now = measured(&open);
+        assert!((0..2).all(|p| (now.0[p] - then.0[p]).abs() < 0.01) && (now.1 - then.1).abs() < 0.01, "{device}: {now:?} for {then:?}");
+        let went = run_solver(&mut open, 0.0, 100, None, None);
+        is_held(&open);
+        if device == "gpu_only" {
+            let e = went.unwrap_err();
+            assert!(e.contains("gpu_only") && (!gpu || e.contains("over the memory limit")), "{e}");
+            continue;
+        }
+        went.unwrap_or_else(|e| panic!("{device}: {e}"));
+        let why = open.device.solve_note.clone().or(open.device.note.clone()).unwrap_or_default();
+        // (The GPU's working rows do not fit there either, and that is asked first.)
+        assert!(device == "cpu" || !gpu || why.contains("over the memory limit"), "{device}: {why}");
+        let now = measured(&open);
+        assert!((0..2).all(|p| (now.0[p] - never_closed.0[p]).abs() < now.1 + never_closed.1) && now.1 < then.1, "{device}: {now:?}, in f32 never closed {never_closed:?}");
+    }
+    // With the memory for it the kernel itself refuses the nodelock, and the CPU solves on.
+    if gpu {
+        let mut open = opening::open(&file, false, json!({"device": "cpu", "memory_mb": between, "threads": 1})).unwrap();
+        open.device = Device { gpu: true, ..Device::default() };
+        run_solver(&mut open, 0.0, 10, None, None).unwrap();
+        assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("node locks need f32")), "{:?}", open.device.solve_note);
+    }
+    // Where f32 fits nothing is said.
+    let open = load_native(&file, false, Some("cpu")).unwrap();
+    let mut out = json!({});
+    assert_eq!((opening::say_storage(&file, false, &open, &mut out).unwrap(), out), (String::new(), json!({})));
+    drop(spot);
+    spots().remove(&handle);
 }
 
 /// A nodelocked file solved on until it is settled, on a GPU and on the CPU: both come to the locked game's value. (Of two solves each EV is within its own gains of

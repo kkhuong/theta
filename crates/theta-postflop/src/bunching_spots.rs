@@ -333,7 +333,7 @@ fn sums_again(g: &Game, sum: Sum) -> Vec<u16> {
                 }
                 let mut new = pk.clone();
                 new.store_strat(&sums);
-                let mask = if w.g.is_isomorphic() { crate::subtree_plan::board_sym_mask(&a.board, &w.g.t) as usize } else { 0 };
+                let mask = if w.g.is_isomorphic() { crate::solver::symmetry::board_sym_mask(&a.board, &w.g.t) as usize } else { 0 };
                 let first = &w.twins[(p * 64 + mask) * w.maxh..];
                 w.out.extend((0..na * n).map(|i| new.strat[i / n * n + first[i % n] as usize]));
                 for (c, s) in a.children.iter().zip(play.chunks_exact(n)) {
@@ -353,7 +353,7 @@ fn sums_again(g: &Game, sum: Sum) -> Vec<u16> {
     }
     let maxh = g.t.hands[0].len().max(g.t.hands[1].len());
     let decay = crate::solver::averaging::factor(g.iteration + 1, g.kernel_options().variant.averaging().unwrap());
-    let mut w = Walk { g, twins: crate::subtree_plan::orbit_table(g, maxh), maxh, decay, sum, out: vec![] };
+    let mut w = Walk { g, twins: crate::solver::symmetry::orbit_table(g, maxh), maxh, decay, sum, out: vec![] };
     (0..2).for_each(|p| go(&mut w, &g.root, p, &g.t.weights[p]));
     w.out
 }
