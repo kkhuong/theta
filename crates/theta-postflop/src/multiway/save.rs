@@ -399,13 +399,14 @@ impl Index {
         if &header[..8] != MAGIC {
             return Err(theta_runtime::fault::said::file_unreadable("This file").text("not a .theta file"));
         }
-        if u16::from_le_bytes([header[8], header[9]]) != VERSION {
-            return Err(theta_runtime::fault::said::file_version(Some(u16::from_le_bytes([header[8], header[9]]) > VERSION)).text("a .theta file of another version"));
-        }
         match u16::from_le_bytes([header[10], header[11]]) {
             FLAG_MULTIWAY => {}
             1 => return Err(theta_runtime::fault::said::file_kind("a postflop spot with two players", Some("Postflop")).text("a heads-up postflop .theta file (open it with postflop_load), not a multiway game")),
             _ => return Err(theta_runtime::fault::said::file_kind("a hand solved from preflop", Some("Preflop")).text("a .theta file of a hand solved from before the flop, not a multiway game")),
+        }
+        let version = u16::from_le_bytes([header[8], header[9]]);
+        if version != VERSION {
+            return Err(crate::save::another_version(version, VERSION));
         }
         let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
         let len = u64::from_le_bytes(header[24..32].try_into().unwrap()) as usize;

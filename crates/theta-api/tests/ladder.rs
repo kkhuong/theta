@@ -37,6 +37,24 @@ fn hands(n: &Value) -> HashMap<String, (f64, Vec<f64>, Vec<f64>)> {
         .collect()
 }
 
+/// Two ladders into one folder: a step's tree is not written over by the other's.
+#[test]
+fn two_ladders_in_one_folder_keep_their_own_trees() {
+    let dir = TempDir::new("theta-ladder-shared");
+    call("postflop_solve", river("ld-shared"));
+    let run = |line: &str| {
+        call("postflop_ladder", json!({"handle": "ld-shared", "line": line, "steps": [5], "max_iterations": 50, "save_to": dir.path().to_string_lossy()}))["rows"][0]["file"].as_str().unwrap().to_string()
+    };
+    let (first, second) = (run("check, bet 50"), run("check, bet 100"));
+    let locked = |file: &str| {
+        call("postflop_load", json!({"file": file, "handle": "ld-shared-step"}));
+        call("postflop_locks", json!({"handle": "ld-shared-step"})).to_string()
+    };
+    assert_ne!(first, second);
+    assert_ne!(locked(&first), locked(&second));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "the private copies are gone, and lay elsewhere");
+}
+
 #[test]
 fn an_overfold_ladder_locks_the_whole_node_by_call_ev_and_the_earlier_node_at_theory() {
     let dir = TempDir::new("theta-ladder");
