@@ -356,3 +356,19 @@ export function limitArgs(f) {
   if (Object.keys(caps).length) out.caps = caps;
   return Object.assign(out, equityArgs(f));
 }
+
+// ---------- the tree's memory ----------
+/** Whether the form names a storage other than full precision itself. */
+export const chosenStorage = (storage) => !!storage && !['auto', 'f32'].includes(storage);
+
+/**
+ * What the solve will hold: `mb` is the tree in full precision, `e` the server's estimate with the form's own storage (null: not asked).
+ * A storage somebody chose is taken as it is; an automatic one only where it fits, else nothing does.
+ */
+export function treeSize(mb, e, storage) {
+  const own = e?.storage && e.storage !== 'f32' && e.memory_bytes > 0 && (chosenStorage(storage) || e.fits_in_memory);
+  return own ? { storage: e.storage, storageMb: e.memory_bytes / 1e6 } : { storage: 'f32', storageMb: mb };
+}
+
+/** Whether the tree, in the storage it is solved in, takes at most `share` of the free memory (unknown: yes). */
+export const treeFits = ({ availableMb, storageMb }, share) => !availableMb || storageMb <= availableMb * share;

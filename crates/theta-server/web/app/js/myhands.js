@@ -24,7 +24,7 @@ import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
-import { POSITIONS, spotForm, solveSpotFields } from './postflopform.js';
+import { POSITIONS, spotForm, solveSpotFields, treeFits } from './postflopform.js';
 import { REASONS, COSTS, partWords, baseOf, bestSide, handNames } from './whymodel.js';
 
 /** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */
@@ -473,7 +473,7 @@ export function myHandsPage() {
         const args = { ...s, bets: Object.fromEntries(Object.entries(levels[k]).map(([st, [b, ra]]) => [st, { bet: b, raise: ra }])), cap: Math.max(2, s.cap || 2) };
         delete args.handle;
         const m = await treeMemory(args);
-        if (!m.availableMb || m.mb <= m.availableMb * 0.7) {
+        if (treeFits(m, 0.7)) {
           bets = levels[k];
           note = ['the hand\'s sizes and the common ones', 'the hand\'s sizes and the common ones but the flop overbet', 'the hand\'s sizes, common ones on the flop and river', 'the hand\'s sizes, common ones on the flop', 'the hand\'s own sizes'][k];
           break;

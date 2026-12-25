@@ -1,13 +1,14 @@
-// Run by tests/postflop_form.rs: FGS in the Postflop form (web/app/js/postflopform.js): the seats a position has, a
+// Run by tests/postflop_form.rs: the Postflop form (web/app/js/postflopform.js), its memory, and FGS in it: the seats a position has, a
 // preflop spot's table handed over, a saved spot opened, and the request the form sends. Exits 1 and prints the failures.
 //
 //   node tests/postflop_form.mjs WEB_APP_JS_DIR
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir] = process.argv.slice(2);
-const { seatOf, positionOf, flopSpotFields, solveSpotFields, spotForm, limitArgs } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+const { seatOf, positionOf, flopSpotFields, solveSpotFields, spotForm, limitArgs, treeSize, treeFits } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
 const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
 const refuses = (name, form, says) => { try { limitArgs(form); bad.push(`${name}: not refused`); } catch (e) { if (!e.message.includes(says)) bad.push(`${name}: ${e.message}`); } };
@@ -58,5 +59,19 @@ for (const [straddle, model] of [['off', 'fgs'], ['single', undefined], ['button
 const dead = spotForm({}, solveSpotFields({ ...chips, table: { ...chips.table, table_stacks: [900, 1300, 700], seats: [2, 1] } }).fields);
 eq('opened after a dead small blind', [dead.oopPos, dead.ipPos, dead.deadSb, limitArgs(dead).table.seats], ['BB', 'BTN', true, [2, 1]]);
 eq('bounties', [pko.note, pko.fields.model, limitArgs(spotForm({}, pko.fields)).equity.bounty], [null, 'fgs', { type: 'knockout', amount: 5 }]);
+// What has to fit in the free memory is the tree in the storage it is solved in, not in full precision.
+const est = (storage, mb, fits_in_memory = true) => ({ storage, memory_bytes: mb * 1e6, fits_in_memory });
+eq('16-bit chosen', treeSize(4000, est('16bit', 2000), '16bit'), { storage: '16bit', storageMb: 2000 });
+eq('compact chosen', treeSize(4000, est('compact', 600), 'compact'), { storage: 'compact', storageMb: 600 });
+eq('chosen and too big: its own size', treeSize(40000, est('16bit', 20000, false), '16bit'), { storage: '16bit', storageMb: 20000 });
+eq('auto takes compact', treeSize(4000, est('compact', 600), 'auto'), { storage: 'compact', storageMb: 600 });
+eq('auto, nothing fits', treeSize(40000, est('compact', 6000, false)), { storage: 'f32', storageMb: 40000 });
+eq('full precision', [treeSize(400, null), treeSize(400, est('f32', 400), 'f32')], [{ storage: 'f32', storageMb: 400 }, { storage: 'f32', storageMb: 400 }]);
+eq('it fits', [treeFits({ availableMb: 3000, storageMb: 2000 }, 0.85), treeFits({ availableMb: 3000, storageMb: 4000 }, 0.85), treeFits({ availableMb: 0, storageMb: 4000 }, 0.85)], [true, false, true]);
+// (The pages ask treeFits, not the full-precision size.)
+const pages = ['postflop.js', 'myhands.js'].map((f) => readFileSync(path.join(jsDir, f), 'utf8'));
+eq('no page compares the full-precision size', pages.map((t) => /\.mb\s*[<>]=?\s*\w+\.availableMb \* 0\.(7|85)/.test(t)), [false, false]);
+eq('both pages ask', pages.map((t) => t.includes('treeFits(')), [true, true]);
+
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

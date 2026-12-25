@@ -38,7 +38,7 @@ import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange } from './postflopform.js';
+import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { isTournament } from './payouts.js';
@@ -229,7 +229,7 @@ export function postflopPage() {
 
   // ---------- memory: shown live, asked before a big tree ----------
   let memTimer = null;
-  let memInfo = null; // { mb, available }
+  let memInfo = null; // treeMemory's answer
   function memoryCheck() {
     clearTimeout(memTimer);
     memTimer = setTimeout(async () => {
@@ -237,8 +237,8 @@ export function postflopPage() {
         const args = argsOf();
         stale.form(args);
         memInfo = await treeMemory(args);
-        memEl.className = `small ${memInfo.mb > memInfo.availableMb * 0.7 ? 'err' : 'muted'}`;
-        memEl.textContent = `Tree ≈ ${fmtMb(memInfo.mb)}${memInfo.availableMb ? `, ${fmtMb(memInfo.availableMb)} ${args.memory_mb ? 'allowed' : 'free on this machine'}` : ''}`;
+        memEl.className = `small ${treeFits(memInfo, 0.7) ? 'muted' : 'err'}`;
+        memEl.textContent = `Tree ≈ ${fmtMb(memInfo.storageMb)}${memInfo.availableMb ? `, ${fmtMb(memInfo.availableMb)} ${args.memory_mb ? 'allowed' : 'free on this machine'}` : ''}`;
       } catch (e) { memInfo = null; memEl.textContent = ''; }
     }, 500);
   }
@@ -247,7 +247,7 @@ export function postflopPage() {
   async function estimateTime() {
     let args;
     try { args = argsOf(); } catch (e) { formError(e); return; }
-    if (memInfo && memInfo.availableMb && memInfo.mb > memInfo.availableMb * 0.85) { showProblem(formErr, new Problem('This tree does not fit in the free memory, so its time cannot be measured.', { fix: 'Use fewer bet sizes, a lower cap or narrower ranges.', field: 'bets' }), formBody); return; }
+    if (memInfo && !treeFits(memInfo, 0.85)) { showProblem(formErr, new Problem('This tree does not fit in the free memory, so its time cannot be measured.', { fix: 'Use fewer bet sizes, a lower cap or narrower ranges.', field: 'bets' }), formBody); return; }
     estEl.hidden = false;
     estEl.textContent = 'Building the tree and timing a few iterations…';
     estBtn.disabled = true;
@@ -296,7 +296,7 @@ export function postflopPage() {
       memInfo = await treeMemory(args);
       const big = memInfo.mb > 1000 || (memInfo.availableMb && memInfo.mb > memInfo.availableMb * 0.5);
       if (big) {
-        const fits = !memInfo.availableMb || memInfo.storageMb < memInfo.availableMb * 0.85;
+        const fits = treeFits(memInfo, 0.85);
         const ok = await dialog({
           title: fits ? 'This is a big tree' : 'This tree does not fit in memory',
           body: [h('dl', { class: 'kv' },
@@ -1685,7 +1685,10 @@ let studyPass = () => true;
 
 function shortLabel(l) { return l.replace(/\s*\(\d+%\)/, ''); }
 
-/** The tree's memory without building it (postflop_solve estimate_only, in full precision). */
+/**
+ * The tree's memory without building it (postflop_solve estimate_only): `mb` in full precision, `storage` and `storageMb` in the
+ * storage the solve takes, which is what has to fit (postflopform.js, treeSize and treeFits).
+ */
 export async function treeMemory(request) {
   // The size does not depend on the payouts, and the models that play the next hands are slow to set up.
   const { memory_mb: limitMb, ...args } = request;
@@ -1697,15 +1700,14 @@ export async function treeMemory(request) {
     availableMb = (s?.memory?.available || 0) / 1e6;
   } catch { /* unknown */ }
   if (limitMb) availableMb = availableMb ? Math.min(availableMb, limitMb) : limitMb;
-  // A big tree: the storage the solve will use (storage auto: f32, else 16bit, else compact by the memory limit).
-  let storage = 'f32', storageMb = mb;
-  if (mb > 1000 || (availableMb && mb > availableMb * 0.5)) {
+  // A storage of its own, or a big tree: what the solve will use (storage auto: f32, else 16bit, else compact by the memory limit).
+  let e = null;
+  if (chosenStorage(args.storage) || mb > 1000 || (availableMb && mb > availableMb * 0.5)) {
     try {
-      const e = (await run('postflop_solve', { ...args, ...(limitMb ? { memory_mb: limitMb } : {}), estimate_only: true })).estimate;
-      if (e?.storage && e.storage !== 'f32' && e.fits_in_memory) { storage = e.storage; storageMb = e.memory_bytes / 1e6; }
+      e = (await run('postflop_solve', { ...args, ...(limitMb ? { memory_mb: limitMb } : {}), estimate_only: true })).estimate;
     } catch { /* f32 */ }
   }
-  return { mb, availableMb, storage, storageMb };
+  return { mb, availableMb, ...treeSize(mb, e, args.storage) };
 }
 
 function fmtMb(mb) { if (mb < 1) return '< 1 MB'; return mb >= 1000 ? `${fmt.num(mb / 1000, 1)} GB` : `${fmt.num(mb, 0)} MB`; }
