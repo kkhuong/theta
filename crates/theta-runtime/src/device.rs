@@ -184,7 +184,7 @@ pub enum Kernel {
     MetalBf,
     /// Native Metal, subtree-major (`gpu_subtree::SubtreeSolver`).
     MetalSubtree,
-    /// CubeCL (CUDA, or its wgpu runtime: Vulkan, DX12; on macOS its own Metal runtime).
+    /// CubeCL (CUDA, or its wgpu runtime: Vulkan; on macOS its own Metal runtime).
     Cubecl,
 }
 

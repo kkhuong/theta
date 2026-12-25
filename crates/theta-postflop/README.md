@@ -482,14 +482,14 @@ Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over
 ### The portable GPU kernel (`gpu_cubecl`, feature `gpu-cubecl`)
 
 The subtree-major kernel (one workgroup walks one unit of the tree depth-first; results/gpu_subtree_2026-12-18) in
-CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan (SPIR-V) / DX12 (WGSL) through its wgpu runtime on Linux and Windows, or on a Mac its own Metal
+CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan (SPIR-V) through its wgpu runtime on Linux and Windows, or on a Mac its own Metal
 runtime (no wgpu in a Mac build since 2026-12-24). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare_full` (which games
 it takes, suit-isomorphic trees kept reduced), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build`
 (node and top tables, sweep layouts, terminal coefficients via `terminal_coefs`, the reduced tree's mirror tables).
 `CubeclSolver::new(&mut game)`, `iterate(n)`, `sync_strategy_sums`, `finish` (each returns the device's error, if any);
 rows go to the device and back in chunks of at most 32 MB. Tests: `gpu_cubecl` (against the CPU and native Metal) and
 `gpu_check` (every kernel built against the CPU: ICM, bounty, tiny ranges, flops, reduced trees); CI runs them on Mesa
-lavapipe and WARP (`.github/workflows/gpu.yml`). The hand-written WGSL kernel (`gpu_wgpu`, feature `gpu-wgpu`,
+lavapipe on Linux and Windows (`.github/workflows/gpu.yml`). The hand-written WGSL kernel (`gpu_wgpu`, feature `gpu-wgpu`,
 results/gpu_xplat_2026-12-19) was retired 2026-12-22: CubeCL does everything it did.
 
 ## Node locks

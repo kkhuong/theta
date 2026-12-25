@@ -829,14 +829,12 @@ fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Res
     }
     let why = if a.rng_state.is_some() {
         Some("rng_state is a state of the CPU's generator, to repeat a run of the CPU")
-    } else if nodelocks {
-        Some("the call's node locks or frequency targets")
     } else if requested == "gpu_only" && a.more.solves_branch() {
         Some(branch::BRANCH_ON_CPU)
     } else {
         None
     };
-    solver.choose_device(&requested, why.map(String::from))
+    solver.choose_device_with_locks(&requested, why.map(String::from), nodelocks)
 }
 
 /// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a

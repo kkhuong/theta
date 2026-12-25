@@ -3,7 +3,7 @@
 //! (`cubecl_backend::tests`, `metal::tests`) compare their logs with the twin's.
 
 use super::accuracy::{self, gap, spread};
-use super::reference::{run, strength7, Reference, Stream};
+use super::reference::{Reference, Stream, run, strength7};
 use super::*;
 use crate::mc::McSolver;
 
@@ -295,12 +295,22 @@ fn a_seed_gives_the_same_hand_whatever_the_batches_do() {
 #[test]
 fn the_twin_is_within_the_cpu_run_to_run_spread() {
     let all = std::env::var("THETA_MC_GPU_SPOTS").is_ok_and(|v| v == "all");
-    for spot in accuracy::spots(!all) {
+    within_the_cpus_spread(&accuracy::spots(!all));
+}
+
+/// The same with every form of a nodelock ([`accuracy::locked_spots`]).
+#[test]
+fn locked_hands_are_within_the_cpu_run_to_run_spread() {
+    within_the_cpus_spread(&accuracy::locked_spots());
+}
+
+fn within_the_cpus_spread(spots: &[accuracy::Spot]) {
+    for spot in spots {
         let mut cpu: Vec<McSolver> = (0..5u64).map(|i| spot.solver(100 + i, 8)).collect();
         for (i, s) in cpu.iter_mut().enumerate() {
             s.run_parallel(spot.deals, 1, 1000 + i as u64);
         }
-        let (mut gpu, plan) = plan_of(&spot, 8);
+        let (mut gpu, plan) = plan_of(spot, 8);
         gpu.run_gpu(&mut Reference, &plan, spot.deals, 77).unwrap();
         let (worst, mean_pair) = spread(&cpu);
         let gaps: Vec<_> = cpu.iter().map(|c| gap(&gpu, c)).collect();
@@ -324,6 +334,74 @@ fn the_twin_is_within_the_cpu_run_to_run_spread() {
             worst.strategy
         );
     }
+}
+
+/// How often the player takes `action` at `node`, over its whole range by the average strategy.
+fn frequency(s: &McSolver, node: usize, action: usize) -> f64 {
+    let (d, combos) = (s.nodes[node].decision().unwrap(), crate::hands::combos());
+    let of = |c: usize| combos.class_combos[c].len() as f64 * d.average(c)[action];
+    (0..CLASSES).map(of).sum::<f64>() / COMBOS as f64
+}
+
+/// A frequency lock on the device: the range takes the action as often as asked, as near as the CPU's does, whatever the share
+/// (the edges are moved by every update, not once per batch: a batch's delay would make them swing).
+#[test]
+fn a_frequency_target_is_reached_on_the_device() {
+    for wanted in [0.05, 0.3, 0.8] {
+        let new = || {
+            let mut s = accuracy::spots(true)[1].solver(1, 8);
+            let compat = s.setup.compat;
+            accuracy::decision(&mut s, 0)
+                .set_targets(&[None, Some(wanted)], &[0.0; 2], compat)
+                .unwrap();
+            s
+        };
+        let (mut cpu, mut twin) = (new(), new());
+        cpu.run_parallel(300_000, 1, 5);
+        let plan = twin.gpu_plan().unwrap();
+        twin.run_gpu(&mut Reference, &plan, 300_000, 5).unwrap();
+        let (c, t) = (frequency(&cpu, 0, 1), frequency(&twin, 0, 1));
+        let edge = |s: &McSolver| s.nodes[0].decision().unwrap().targets().unwrap()[1].1;
+        eprintln!(
+            "wanted {wanted}: CPU {c:.4}, device {t:.4}; edges {:.4}, {:.4}",
+            edge(&cpu),
+            edge(&twin)
+        );
+        assert!(
+            (t - wanted).abs() <= 2.0 * (c - wanted).abs() + 0.01,
+            "{t} for {wanted}, the CPU {c}"
+        );
+    }
+}
+
+/// Every action locked with a sum under 1: the CPU's sampler plays what is left as the first action, and so does the device; the
+/// strategy kept and shown is the lock.
+#[test]
+fn what_the_locks_leave_open_is_the_first_action() {
+    let mut s = accuracy::spots(true)[0].solver(1, 1);
+    let d = accuracy::decision(&mut s, 0);
+    d.lock(0, &[0.25; CLASSES]).unwrap();
+    d.lock(1, &[0.25; CLASSES]).unwrap();
+    let plan = s.gpu_plan().unwrap();
+    let launch = Launch {
+        key: [3, 4],
+        deals: 20_000,
+        capacity: 400_000,
+    };
+    let out = Reference
+        .run(&plan, &s.gpu_snapshot_for_tests(&plan), &launch)
+        .unwrap();
+    for e in out.entries.chunks(plan.stride()).filter(|e| e[0] == 0) {
+        assert_eq!((f32::from_bits(e[3]), f32::from_bits(e[4])), (0.75, 0.25));
+    }
+    s.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
+    let d = s.nodes[0].decision().unwrap();
+    assert_eq!(d.average(7), [0.25, 0.25]);
+    // The sums hold the lock's shares, not the filled row's: an unlocked hand shows one half each.
+    let d = accuracy::decision(&mut s, 0);
+    (d.unlock(0), d.unlock(1));
+    let shown = d.average(7);
+    assert!((shown[0] - 0.5).abs() < 1e-9, "{shown:?}");
 }
 
 /// [`accuracy::even_blinds_spot`] against the CPU engine, without the luck of one seed: each seat's mean EV over 12 twin
@@ -825,7 +903,10 @@ pub(crate) fn device_runs_are_the_twins(dev: &mut dyn Backend) {
             gaps.iter().map(|g| g.ev).sum::<f64>() / 4.0,
             gaps.iter().map(|g| g.strategy).sum::<f64>() / 4.0,
         );
-        eprintln!("{}: device vs cpu EV gap {gev:.2e} (cpu spread {:.2e}), strategy gap {gst:.3} (cpu spread {:.3})", spot.name, worst.ev, worst.strategy);
+        eprintln!(
+            "{}: device vs cpu EV gap {gev:.2e} (cpu spread {:.2e}), strategy gap {gst:.3} (cpu spread {:.3})",
+            spot.name, worst.ev, worst.strategy
+        );
         assert!(
             gev <= 3.0 * worst.ev && gst <= 2.0 * worst.strategy,
             "{}",
@@ -838,7 +919,7 @@ pub(crate) fn device_runs_are_the_twins(dev: &mut dyn Backend) {
 /// next run is good again.
 #[allow(dead_code)]
 pub(crate) fn device_dropped_launch_is_no_result(dev: &mut dyn Backend) {
-    use gpu_fault::{inject, Fault};
+    use gpu_fault::{Fault, inject};
     let (mut want, plan) = plan_of(&accuracy::spots(true)[0], 8);
     want.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
     for (fault, says) in [
@@ -897,8 +978,14 @@ fn explore_spread_statistics() {
         eprintln!(
             "{}: EV cpu-cpu mean {:.2e} max {:.2e}; gpu-cpu mean {:.2e} max {:.2e} | strat cpu-cpu mean {:.3} max {:.3}; gpu-cpu mean {:.3} max {:.3}",
             spot.name,
-            mean(&pairs, |g| g.ev), max(&pairs, |g| g.ev), mean(&cross, |g| g.ev), max(&cross, |g| g.ev),
-            mean(&pairs, |g| g.strategy), max(&pairs, |g| g.strategy), mean(&cross, |g| g.strategy), max(&cross, |g| g.strategy)
+            mean(&pairs, |g| g.ev),
+            max(&pairs, |g| g.ev),
+            mean(&cross, |g| g.ev),
+            max(&cross, |g| g.ev),
+            mean(&pairs, |g| g.strategy),
+            max(&pairs, |g| g.strategy),
+            mean(&cross, |g| g.strategy),
+            max(&cross, |g| g.strategy)
         );
     }
 }

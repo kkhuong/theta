@@ -25,19 +25,9 @@ fn makes() -> Vec<(&'static str, Box<dyn Fn() -> Game>)> {
         ("turn reduced", Box::new(|| super::plan_bounds::iso("Kh 9h 5d 2d", false))),
         ("turn reduced li", Box::new(|| super::plan_bounds::iso("Kh 9h 5d 2d", true))),
     ];
-    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only.
+    // `THETA_GPU_TEST_SPOTS=small`: rivers only.
     v.retain(|m| m.0.starts_with("river") || !crate::gpu_check::small_spots());
     v
-}
-
-/// The 16-bit storage is refused on WARP (an open bug, `CubeclSolver::with_options`): such a case is skipped there, as in
-/// solves.rs.
-fn warp_refused(client: &Client, e: &str, what: &str) -> bool {
-    let refused = is_warp(client) && e.contains("CubeCL on WARP");
-    if refused {
-        eprintln!("{what}: refused on WARP ({e})");
-    }
-    refused
 }
 
 fn readback<R: Runtime<Device: Default>>() {
@@ -47,10 +37,7 @@ fn readback<R: Runtime<Device: Default>>() {
     for (what, make) in makes() {
         // The solver's own game (the solver prepares its tree): the sums after the sums-only read, then after the full one.
         let mut g = make();
-        let mut s = match CubeclSolver::with_options(client::<R>(), &mut g, Some(6)) {
-            Err(e) if warp_refused(&client::<R>(), &e, what) => continue,
-            r => r.unwrap(),
-        };
+        let mut s = CubeclSolver::with_options(client::<R>(), &mut g, Some(6)).unwrap();
         s.iterate(7).unwrap();
         s.iterate(13).unwrap();
         let (mut x, mut y) = (vec![], vec![]);
@@ -71,10 +58,7 @@ fn unchecked<R: Runtime<Device: Default>>() {
     for (what, make) in makes() {
         // With the split sums the unchecked launch is refused (only the f32 sums are compared here).
         let mut g = make();
-        let s = match CubeclSolver::with_variant(client::<R>(), &mut g, Some(6), Variant { unchecked: Some(true), ..Default::default() }) {
-            Err(e) if warp_refused(&client::<R>(), &e, what) => continue,
-            r => r.unwrap(),
-        };
+        let s = CubeclSolver::with_variant(client::<R>(), &mut g, Some(6), Variant { unchecked: Some(true), ..Default::default() }).unwrap();
         assert!(!(s.split_sums() && s.is_unchecked()), "{what}: unchecked launch with split sums");
         drop(s);
         // The f32 sums: the unchecked launch gives the checked bits.

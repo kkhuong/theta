@@ -12,6 +12,7 @@
 //!
 //! A refusal is one of the list in `round_trip_tests.rs`; a new one fails that test until it is on the list with its reason.
 
+use super::notes::file_info;
 use super::*;
 
 /// `device`: where the reader wants a solve that goes on to run (None: as a new solve that names none). What the writer's settings said of a
@@ -59,6 +60,8 @@ pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>)
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
     spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
+    spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
+    spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
@@ -98,4 +101,64 @@ pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> 
         a.storage = Some(s.into());
     }
     a
+}
+
+// ---------------------------------------------------------------- postflop_load
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LoadArgs {
+    file: String,
+    #[serde(default)]
+    handle: Option<String>,
+    #[serde(default)]
+    resolve: bool,
+    #[serde(default)]
+    hands: bool,
+    #[serde(default)]
+    device: Option<String>,
+}
+
+pub fn load_schema() -> Value {
+    json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
+        "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
+        "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
+        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's."},
+        "hands": {"type": "boolean", "default": false},
+        "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "description": "Where a solve that goes on from the file runs (resolve, a nodelock), as postflop_solve's device; default auto. Reading needs no GPU. The file does not choose: it may come from another computer."},
+    }})
+}
+
+pub fn load(args: &Value) -> Result<Output, String> {
+    let a: LoadArgs = crate::parse(args)?;
+    let spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
+    opened(&a, spot)
+}
+
+/// `postflop_load` of a file of the solve cache: the answer of a solve, which goes on from the start where the file is a fast pack's.
+pub fn load_cached(args: &Value) -> Result<Output, String> {
+    let a: LoadArgs = crate::parse(args)?;
+    let mut spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
+    spot.from_cache = true;
+    opened(&a, spot)
+}
+
+fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
+    let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
+    let root = node_report(&mut spot, "r:0", vec![], a.hands)?;
+    let mut out = results_json(&spot);
+    out["handle"] = json!(handle);
+    out["pot"] = json!(spot.pot);
+    out["stack"] = json!(spot.stack);
+    out["board"] = json!(spot.board);
+    out["spot"] = spot.spec.clone();
+    // The averaging weight of what was read or solved again, as run.cfr_variant of a solve; not where a .cfr does not say it.
+    if let Some(v) = weight::named(&spot)? {
+        out["cfr_variant"] = json!(v);
+    }
+    out["file_info"] = file_info(&spot)?;
+    let text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    out["root"] = root;
+    register(Some(handle), spot);
+    Ok(Output { json: out, text })
 }

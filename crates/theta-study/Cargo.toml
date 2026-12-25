@@ -29,7 +29,7 @@ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 # The postflop sessions on the Apple GPU (Metal; theta-postflop's `gpu`, macOS only): theta-api's `gpu` turns it on.
 gpu = ["theta-postflop/gpu"]
 # The CubeCL kernel (theta-postflop `gpu-cubecl`): the GPU path off macOS since 2026-12-20 (CUDA with `gpu-cubecl-cuda`,
-# else Vulkan / DX12 through CubeCL's wgpu runtime); on a Mac its native Metal runtime (THETA_GPU_KERNEL=cubecl).
+# else Vulkan through CubeCL's wgpu runtime); on a Mac its native Metal runtime (THETA_GPU_KERNEL=cubecl).
 gpu-cubecl = ["theta-postflop/gpu-cubecl"]
 gpu-cubecl-cuda = ["gpu-cubecl", "theta-postflop/gpu-cubecl-cuda"]
 gpu-cubecl-metal = ["gpu-cubecl", "theta-postflop/gpu-cubecl-metal"]

@@ -35,6 +35,7 @@ pot, effective stack and the table's stacks, bet menus as resolved, rake, payoff
    A file of strategies only (`strategy16`, every fast pack's) goes into any storage, whatever its own spot was solved in: f32, or the first that fits. Saved again in f32 it stays such a file (`strategies_only`) and keeps the names of its solve.
 3. Put the numbers in (`save::install`): every decision's path, player, actions and hands must match, or nothing is changed.
 4. The settings stay the caller's: a spot that is saved again or solved anew does not inherit "full tree" from the machine that wrote it.
+   A nodelock no solve has followed yet stays that: the file says `averages_restart` and why its strategies are `stale`, and the next iteration starts the averages again.
 5. When a solve goes on: the device the reader asks for. A kernel that needs the full tree writes it out then; where both trees do not fit, the CPU goes on,
    with the reason.
 
@@ -82,6 +83,7 @@ Names of players typed into a 3-way spot are in its file: they are the spot's.
   read back in full when there is room again.
 - **Named layout:** the meta does not say yet which fields a record holds, in which order, nor the order of the hands; preflop hands and reports do not name every default.
 - **What free text a file can still carry:** notes (`read_from` and the like), the settings of every kind of preflop hand (realization, leaf nets, imported hands), reports: read through and tested one by one.
+- **A trusted read** (`postflop_trust`), and what `upi` commands set beside nodelocks and incentives, are in no file. Such a spot is not set aside for want of memory, and saving it says so (`warnings`), as a `.cfr` does of incentives.
 - **3-way files** open on the CPU only (`postflop_load_multiway` takes no `device`).
 - **A tree larger than the reader's memory:** two and more players are refused with the size it needs; opening it to read only is not there. A preflop hand is read whole, without a check.
 - **Other systems:** the tests' files are all from Linux x86-64. They are opened on Linux (both processors), Windows and macOS in CI; files written there are still to be added.
@@ -92,15 +94,19 @@ Names of players typed into a 3-way spot are in its file: they are the spot's.
 
 ## The tests
 
-They run in the ordinary tests on every system: job `test <system> n/3` of `.github/workflows/ci.yml` (Linux x86-64 and ARM, macOS, Windows); with a GPU in job `gpu cubecl linux-lavapipe` of `gpu.yml`,
-step "Saves and memory counts with a GPU".
+They run in the ordinary tests on every system: job `test <system> n/3` of `.github/workflows/ci.yml` (Linux x86-64 and ARM, macOS, Windows); with a GPU in the jobs `gpu cubecl linux-lavapipe` and
+`gpu cubecl windows-lavapipe (program)` of `gpu.yml`, step "Saves and memory counts with a GPU" (there a missing GPU is a failure, not a skip).
 
 | Test | What |
 |---|---|
 | `theta-study/src/spots/round_trip_tests.rs` | every storage x tree x bunching method, solved on the CPU and a GPU, opened for every device: read to the bit, solved on to the bit on the CPU, within both gains on a GPU. 300 cells without a GPU (under a minute), 600 with one (software Vulkan in `gpu.yml`; a Mac: `--features gpu`) |
 | the same file, `strategies_open_where_only_compact_fits`, `a_file_too_large_for_the_memory_opens_smaller_or_says_so` | the storage where the memory is short; `a_file_names_what_ran`: the names |
-| `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`), for ever; 3-way and 4-way in every storage, solved on |
+| the same file, `nodelocked_spots_open_as_they_were_saved_on_every_device` | nodelocks (a whole decision, part of a range, one suit, not solved yet) x storage x tree, solved on the CPU and a GPU, opened for every device: held, read and solved on as above. 16 bits hold no nodelock |
+| `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`), for ever; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
+| `theta-postflop`, `check_lock_saves` | a nodelocked 3-way solve of a GPU kernel (CubeCL: `gpu3_cubecl_nodelocked_solves_open_as_saved`, on software Vulkan with `THETA_GPU3_DF=0`; Metal: `gpu3_nodelocked_solves_open_as_saved`), saved, opened, solved on by the CPU and the device: to the bit |
+| `theta-api/tests/preflop_mc_gpu.rs`, `a_nodelocked_hand_of_the_device_opens_with_its_nodelocks` | a preflop hand nodelocked and dealt on the device (the kernel's safe twin), as `.theta` and `.hrcz`: read and sampled on, the nodelocks held |
 | `theta-api/tests/native_saves.rs` | `.cfr` of every storage or a refusal that keeps the tree; preflop `.theta` and `.hrcz`, there and back |
+| `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |
 | `theta-api/tests/multiway_save.rs`, `mc_load_seed.rs` | 3-way nodelocks and variants; a preflop hand sampled on from a file |
 
 Not covered: a file set aside by one program version and read by another of the same day; Metal's cells until a Mac has run them; 4-way turns (minutes each).

@@ -89,6 +89,18 @@ fn clean(r: &mut Report) {
             last["run"] = run;
         }
     }
+    // So are the notes on why a flop ran where it did.
+    let mut why = Map::new();
+    for row in r.flop.get_mut("flops").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+        let model = row.get_mut("villain_model").and_then(|v| v.get_mut("solved_again")).and_then(Value::as_object_mut).and_then(|m| m.shift_remove("note"));
+        let notes: Vec<Value> = [row.shift_remove("device_note"), model].into_iter().flatten().filter(Value::is_string).collect();
+        if let (Some(flop), false) = (row.get("flop").and_then(Value::as_str), notes.is_empty()) {
+            why.insert(flop.into(), Value::Array(notes));
+        }
+    }
+    if let Some(last) = r.flop.get_mut("solved_with").and_then(Value::as_array_mut).and_then(|l| l.last_mut()).filter(|l| l.is_object() && !why.is_empty()) {
+        last["flops"] = Value::Object(why);
+    }
     if let Some(v) = r.request.get_mut("villain_model").filter(|v| v.is_object()) {
         v["model"] = crate::models::for_a_file(&v["model"]);
     }
@@ -227,7 +239,7 @@ mod tests {
         let dir = TempDir::new("report-model");
         let path = dir.file("r.theta");
         let profile = json!({"name": "vault Bob", "kind": "vault", "description": "VAULT, Bob: 9 hands", "created": "2026-12-25T10:00:00Z",
-            "source": {"vault": {"db": "/Users/someone/vault.db", "who": "Bob"}}, "postflop": {"flop": {"cbet": {"value": 0.7, "evidence": "measured", "n": 41}}}});
+            "source": {"vault": {"db": "/Users/me/vault.db", "who": "Bob"}}, "postflop": {"flop": {"cbet": {"value": 0.7, "evidence": "measured", "n": 41}}}});
         let info = json!({"model": "vault Bob", "kind": "vault", "player": "IP", "decisions": 3});
         let flop = json!({"flops": [{"flop": "Kh7d2c", "villain_model": {"model": info}}], "villain_model": {"model": "vault Bob", "player": "ip"}});
         save(&json!({"path": path, "flop": flop, "request": {"villain_model": {"model": profile, "player": "ip"}}})).unwrap();

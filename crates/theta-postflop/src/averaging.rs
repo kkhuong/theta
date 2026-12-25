@@ -56,6 +56,16 @@ impl Game {
         self.averaging = built.unwrap_or_else(|| self.wanted_averaging());
     }
 
+    /// The averages start again at the next iteration: a nodelock changed and nothing was solved since.
+    pub(crate) fn averages_restart(&self) -> bool {
+        self.restart_pending
+    }
+
+    /// The same, from a file.
+    pub(crate) fn set_averages_restart(&mut self, pending: bool) {
+        self.restart_pending = pending;
+    }
+
     /// The exponent of the averaging weight the strategy sums were built with (2: the default).
     pub fn averaging(&self) -> u8 {
         self.averaging
@@ -349,7 +359,7 @@ mod tests {
             ("Kh7d2c", 100.0, CfrVariant::DcfrG4),
             ("Kh7h2c", 50.0, CfrVariant::Dcfr),
         ];
-        // CI's WARP runs the kernels on the processor: no flop there, as in the other suites (a flop took it over ten minutes).
+        // `small`: no flop, as in the other suites.
         let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
         for (board, stack, v) in cases {
             if board.len() == 6 {

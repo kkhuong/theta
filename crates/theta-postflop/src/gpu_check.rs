@@ -51,7 +51,7 @@ pub(crate) struct Gap {
     pub ref_freq: Option<f64>,
 }
 
-/// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
+/// `THETA_GPU_TEST_SPOTS`: `small` (bench_gpu.sh's quick mode) runs rivers only,
 /// `medium` (lavapipe) one board per chance class, else all.
 pub(crate) fn spots() -> &'static str {
     match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
@@ -65,6 +65,9 @@ pub(crate) fn spots() -> &'static str {
 pub(crate) fn small_spots() -> bool {
     spots() == "small"
 }
+
+#[cfg(feature = "gpu-cubecl")]
+pub(crate) use theta_runtime::cubecl_device::on_the_wanted_device;
 
 /// Every GPU kernel this build has and this machine runs (none: the checks are skipped with a note; with
 /// `THETA_GPU_TEST=1` a missing CubeCL device fails instead).
@@ -87,12 +90,15 @@ pub(crate) fn kernels() -> Vec<Kernel> {
     }
     #[cfg(feature = "gpu-cubecl")]
     match crate::gpu_cubecl::device() {
-        Ok(_) => v.push(("cubecl", |g, n| {
-            let (client, _) = crate::gpu_cubecl::device()?;
-            let mut s = crate::gpu_cubecl::CubeclSolver::new(client, g)?;
-            s.iterate(n)?;
-            s.finish(g)
-        })),
+        Ok((client, _)) => {
+            on_the_wanted_device(&client);
+            v.push(("cubecl", |g, n| {
+                let (client, _) = crate::gpu_cubecl::device()?;
+                let mut s = crate::gpu_cubecl::CubeclSolver::new(client, g)?;
+                s.iterate(n)?;
+                s.finish(g)
+            }))
+        }
         Err(e) => {
             assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
             eprintln!("no CubeCL device ({e}): CubeCL skipped");
@@ -335,7 +341,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU")]
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
-        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
+        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit")]);
     }
 
     /// The WGSL kernel's test spots (retired 2026-12-22), on every kernel: a river or turn with one 50 % bet, a 100 %

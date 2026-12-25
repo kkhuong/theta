@@ -19,6 +19,10 @@ use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
 
+mod saving;
+pub use saving::settings_of;
+pub(crate) use saving::without_the_call;
+
 /// theta-preflop's hand-end valuation as the postflop engine's [`EndValue`].
 pub struct PreflopValue {
     pub setup: HandSetup,
@@ -609,7 +613,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
         }
         let (solving, before) = (std::time::Instant::now(), g.iterations as u64);
-        let mut notes: Vec<String> = loaded.iter().flat_map(|i| [theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament), theta_runtime::file_notes::mode_note(&i.meta["game"]["mode"])]).flatten().collect();
+        let mut notes = saving::read_with(loaded.as_ref(), &g);
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / parsed.cfg.chip as f64;
         let log = std::cell::RefCell::new(vec![]);
@@ -642,41 +646,14 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
             log.borrow_mut().push(entry);
         })?;
-        let was = |i: &theta_postflop::multiway::save::Index| i.meta["compressed"].as_bool().filter(|c| *c != g.packed);
-        if let Some(was) = loaded.as_ref().and_then(was) {
-            let name = |sixteen: bool| if sixteen { "16bit" } else { "f32" };
-            let asked = !args["compress"].is_null() && args["compress"] != "auto";
-            let why = if asked { "asked for (compress)" } else { "it does not fit the memory limit here" };
-            g.notes.changed(before, "storage", name(was), name(g.packed), why);
-            notes.push(format!("solved in storage {}, opened in {}: {why}; the gains are measured again", name(was), name(g.packed)));
-        }
-        if g.iterations as u64 > before || routed.gpu_failure.is_some() {
-            let on_gpu = routed.backend != "cpu";
-            let asked = matches!(device, route::Device::Gpu | route::Device::GpuOnly);
-            if let Some(why) = &routed.gpu_failure {
-                g.notes.changed(before, "device", "gpu", "cpu", &format!("the GPU failed, solved again: {why}"));
-            } else if let Some(why) = routed.note.as_ref().filter(|_| asked && !on_gpu) {
-                g.notes.changed(before, "device", "gpu", "cpu", why);
-            }
-            g.notes.solved(theta_runtime::file_notes::Stretch {
-                device: if on_gpu { "gpu".into() } else { "cpu".into() },
-                gpu_kernel: on_gpu.then(|| routed.backend.to_string()),
-                not_on_the_gpu: routed.note.clone().filter(|_| !on_gpu),
-                gpu: on_gpu.then(theta_study::spots::gpu_identity).flatten().map(|g| g.text),
-                threads,
-                memory_limit: Some(max_mem as u64),
-                unit: "iterations",
-                iterations: (before, g.iterations as u64),
-                seconds: solving.elapsed().as_secs_f64(),
-            });
-        }
+        let ran = saving::Ran { device, threads, max_mem, before, seconds: solving.elapsed().as_secs_f64() };
+        notes.extend(saving::note(&mut g, &args, loaded.as_ref(), &routed, ran));
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
         let mut save_error = None;
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
-                let mut settings = settings_of(&args);
-                (settings["payoffs"], settings["mode"]) = (parsed.payoffs.clone(), json!(theta_runtime::compat::name()));
+                let settings = saving::in_words(settings_of(&args), &parsed);
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.
@@ -806,38 +783,6 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
     pool.install(run)
-}
-
-/// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
-/// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
-/// `device` (another machine may open the file).
-///
-/// Arguments that are about one call on one machine, not about the game: not in a file, which may be opened on another person's computer
-/// (docs/reference/saves.md), and not read from an older one.
-pub(crate) const OF_THE_CALL: [&str; 14] = [
-    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "max_memory_mb", "progress", "cache", "cache_pin", "refresh", "handle",
-];
-
-/// `settings` without [`OF_THE_CALL`].
-pub(crate) fn without_the_call(settings: &mut Value) {
-    if let Some(m) = settings.as_object_mut() {
-        OF_THE_CALL.iter().for_each(|k| drop(m.shift_remove(*k)));
-    }
-}
-
-/// The FGS depth is kept as the number it was solved with.
-pub fn settings_of(args: &Value) -> Value {
-    let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
-        Some(s) => s.clone(),
-        None => {
-            let mut s = args.clone();
-            without_the_call(&mut s);
-            s
-        }
-    };
-    theta_study::equity::name_fgs_depth(&mut s);
-    theta_study::inputs::without_paths(&mut s);
-    s
 }
 
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range
@@ -1026,7 +971,7 @@ pub fn schema() -> Value {
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching; node locks, mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for chip-EV tree sizes it measured faster on (tournament payoffs stay on the CPU). The answer's run.device says where it ran"},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for chip-EV tree sizes it measured faster on (tournament payoffs and nodelocked games stay on the CPU). The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},
             "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},

@@ -56,6 +56,21 @@ pub(super) fn ladder_of_a_file(mut l: Value) -> Value {
     l
 }
 
+/// What changes the answers of the spot and is not in its file: said by whoever saves it.
+fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
+    let mut out = vec![];
+    if spot.fast && !native_path(path) && !spot.engine.with_game(|g| g.incentives_set())?.is_empty() {
+        out.push("the bonuses on actions (postflop_incentives) are not in a .cfr: a solve that goes on from it goes without them. A .theta file keeps them".to_string());
+    }
+    if spot.engine.trust()?.is_some() {
+        out.push("the trusted read (postflop_trust) is not in the file: it shows the strategies solved with it, and a solve that goes on from it goes without it".into());
+    }
+    if spot.upi_touched {
+        out.push("upi commands ran on this spot: what they set beside nodelocks and bonuses is not in the file".into());
+    }
+    Ok(out)
+}
+
 /// Writes the spot. An error leaves it open as it was.
 ///
 /// The file may be opened on another person's computer (docs/reference/saves.md): nothing of this machine goes into it.
@@ -84,14 +99,18 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     if let Some(p) = &spot.payoffs {
         meta["table"] = p.table_in_words();
     }
-    if !spot.nodelocks.held.is_empty() {
-        // Only when there are some, as ladders: a save without them stays byte for byte as before.
-        meta["held"] = json!(spot.nodelocks.held);
-    }
-    if !spot.ladders.is_empty() {
-        // Only when there are some: a save without ladders stays byte for byte as before.
-        meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
-    }
+    // Named also where there is none (docs/reference/saves.md).
+    meta["held"] = json!(spot.nodelocks.held);
+    // Nodelocks changed and nothing solved them yet: what the file shows is the play before them.
+    meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
+    meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
+    let left_out = left_out(spot, path)?;
+    let said = |mut saved: Value| {
+        if !left_out.is_empty() {
+            saved["warnings"] = json!(left_out);
+        }
+        saved
+    };
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
         if !spot.spec.is_object() {
@@ -99,7 +118,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         }
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        return Ok(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes}));
+        return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));
     }
     if strategy16 {
         return Err(ONLY_THETA.into());
@@ -115,5 +134,5 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         let _ = std::fs::remove_file(&settings);
         format!("writing {settings}: {e}")
     })?;
-    Ok(json!({"file": path, "settings": sidecar(path)}))
+    Ok(said(json!({"file": path, "settings": sidecar(path)})))
 }

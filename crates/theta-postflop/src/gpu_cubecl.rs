@@ -1,4 +1,4 @@
-//! **One of two kernels.** This is the CubeCL subtree kernel (CUDA, Vulkan, DirectX 12), with a second walk in `gpu_cubecl/flat.rs`; its twin is `gpu_subtree.rs` (native Metal). A change to one is
+//! **One of two kernels.** This is the CubeCL subtree kernel (CUDA, Vulkan), with a second walk in `gpu_cubecl/flat.rs`; its twin is `gpu_subtree.rs` (native Metal). A change to one is
 //! made in the other too, or refused there with the reason. A rule both need (which games run, which trees stay reduced, the cut, the tables, the
 //! bounds) goes into `subtree_plan.rs`, which both use, wherever it can. The reference is the CPU (`fast.rs`; for suit twins
 //! `symmetry.rs::tie_suit_twins`). What holds the two together: `bunching_spots` (`agrees_with_the_cpu`, `sixteen_bit_twins_stay_alike`),
@@ -6,7 +6,7 @@
 //!
 //! The subtree-major DCFR walk written once in Rust with CubeCL (feature `gpu-cubecl`, off by default; an evaluation,
 //! results/gpu_cubecl_2026-12-20). CubeCL (github.com/tracel-ai/cubecl, MIT OR Apache-2.0, the Burn project's GPU
-//! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, the only one on macOS), WGSL,
+//! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, the only one on macOS),
 //! SPIR-V (Vulkan) or CUDA C++ at run time.
 //!
 //! The kernel is a line-for-line port of the hand-written WGSL kernel (`gpu_wgpu.wgsl`, retired 2026-12-22; the Metal original is
@@ -18,7 +18,7 @@
 //! - Module-level private variables are a `Ctx` struct.
 //!
 //! Since 2026-12-20 (the owner: native Metal stays on the Mac, CubeCL is the GPU kernel everywhere else) `gpu_kernel`
-//! routes `device: "gpu"` here off macOS (CUDA when built and its driver starts, else wgpu: Vulkan, DX12), and on the
+//! routes `device: "gpu"` here off macOS (CUDA when built and its driver starts, else wgpu: Vulkan), and on the
 //! Mac with `THETA_GPU_KERNEL=cubecl` (CubeCL's native Metal runtime: the proxy measurement). [`device`] is the
 //! process's one device. The bench (`examples/cubecl_bench.rs`) and the tests compare it with the CPU kernel and the
 //! hand-written kernels.
@@ -489,7 +489,7 @@ fn encode16(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, 
         wg.g[c.lid] = mm;
     }
     // Buffers too: every thread has read this row's old scale, which thread 0 overwrites below (`sync_cube` covers workgroup
-    // memory only on Vulkan, DX12 and Metal; results/gpu_visit_race_2026-12-25).
+    // memory only on Vulkan and Metal; results/gpu_visit_race_2026-12-25).
     sync_storage();
     let mut ss = 0.0f32;
     for i in 0..s.ng {
@@ -1998,9 +1998,7 @@ fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2]
 pub(crate) use theta_runtime::cubecl_device::device_error;
 #[cfg(not(target_os = "macos"))] // no wgpu in a Mac build
 pub use theta_runtime::cubecl_device::wgpu_client_minimal;
-#[cfg(all(test, not(target_os = "macos")))]
-use theta_runtime::cubecl_device::compiled_as_offered;
-pub use theta_runtime::cubecl_device::{client, device, pick_adapter, runtimes, AdapterKind, CubeBuf, DeviceInfo};
+pub use theta_runtime::cubecl_device::{client, device, runtimes, CubeBuf, DeviceInfo};
 
 /// `f`, a panic of the CubeCL runtime (some report a lost device or a failed allocation so) returned as an error. The
 /// solver is not used again after one (`gpu_kernel::GpuRun::failed`).
@@ -2021,14 +2019,6 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
         }
         std::thread::yield_now();
     }
-}
-
-/// Why bunching is not solved on WARP.
-pub(crate) const WARP_BUNCHING: &str = "CubeCL on WARP: bunching hangs or gives wrong values there (Windows' software D3D12 adapter), the CPU solves it";
-
-/// Whether `client` is WARP, Windows' software D3D12 adapter ("Microsoft Basic Render Driver").
-pub(crate) fn is_warp(client: &Client) -> bool {
-    client.properties().identity.name.contains("Microsoft Basic Render Driver")
 }
 
 impl CubeclSolver {
@@ -2062,29 +2052,9 @@ impl CubeclSolver {
         // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
         // bunching (its terminals' matrices are the full tree's) and, on every kernel, in the 16-bit storage
         // (`prepare_full`). theta-study's `gpu_solves_reduced` counts both as the full tree.
-        // On WARP (Windows' software D3D12 adapter) a nodelocked tree is written out in full too: its compiler does not come
-        // back from the kernel that has both the locks and a reduced tree's tables (public CI 51588252529, twice, no line for
-        // 27 minutes on Ks7d2c4h with a locked first decision; written out it takes half a minute). Dead-card rivers
-        // make every turn a reduced tree (2026-12-24), so a locked turn met that kernel there for the first time.
-        let warp_locks = is_warp(&client) && subtree_plan::has_locks(game);
         let exact = subtree_plan::exact_bunching(game);
-        let keep_reduced = !exact && !warp_locks;
-        let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
+        let li = subtree_plan::prepare_full(game, true, true, !exact, true)?;
         let mirrors = game.is_isomorphic();
-        // On WARP the walk inlined level by level gave other values under exact bunching at one cut of three (public CI 51682112225), did not
-        // come back on a small river without bunching, nor on the smallest with marginal weights (24 minutes). The same WGSL is right on software
-        // Vulkan, and CI's DXC makes the same instructions a level for the wrong kernel as for the right ones (results/gpu_merge_2026-12-24,
-        // "DirectX 12"): its compiler, by all signs. WARP walks with `flat` instead (below) and takes no bunching, whatever the method, in tests
-        // too; only the diagnostic that asks what WARP makes of each kernel (`one_kernel_against_the_cpu`, a process a case) gets past this.
-        if game.bunching().is_some() && is_warp(&client) && !(cfg!(test) && std::env::var_os("WARP_CASE").is_some()) {
-            return Err(WARP_BUNCHING.to_string());
-        }
-        // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
-        // the CPU since the split sums' kernel changes (GPU CI 51074117589 and 51176964601), with or without the probe;
-        // f32 storage there, and 16-bit on Metal, lavapipe and wgpu on Metal, match. Refused until it is found.
-        if game.is_compressed() && is_warp(&client) {
-            return Err("CubeCL on WARP: 16-bit storage gives wrong values there (an open bug), the CPU solves it".to_string());
-        }
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
         let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
@@ -2113,11 +2083,8 @@ impl CubeclSolver {
         // Workgroup memory: the sweep rows (two sets when 128 cached node records still fit beside them, as the native
         // kernel), then as many cached node records (8 words) and terminal coefficients (4 floats) as fit.
         // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (the owner's rule: GPU changes ship on by
-        // default only when measured better); the bits are the same either way (tests). Never on WARP (Windows' software
-        // D3D12 adapter): there the cached kernel gave wrong values on a turn (exploitability 51.5 for 4.89, depending on
-        // which kernels ran before it in the process) and one variant of it hung, while Metal, wgpu on Metal and lavapipe
-        // give the uncached bits on every shape, with workgroup memory poisoned too (results/gpu_cubecl_2026-12-20).
-        let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1")) && !is_warp(&client);
+        // default only when measured better); the bits are the same either way, with workgroup memory poisoned too (tests).
+        let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1"));
         let per_node = if cache { 48 } else { 0 };
         // Rows as long as the workgroup is wide: one kernel for every range of that size (`PlanOptions::row`). Not where only
         // the exact length leaves room for the split sums.
@@ -2131,10 +2098,6 @@ impl CubeclSolver {
             Some("f32 terminal sums: exact bunching's terminals have no split sums".to_string())
         } else if wide > wg_limit {
             Some(format!("f32 terminal sums: the split ones need {wide} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"))
-        } else if is_warp(&client) {
-            // WARP's compiler breaks the double-float products (its probe fails there): not offered, and the probe's
-            // kernel not run on a software adapter with a history of miscompiles (the cache below).
-            Some("f32 terminal sums: WARP (Windows' software D3D12 adapter) breaks double-float products".to_string())
         } else {
             crate::gpu_df_cube::df_refusal(&client).map(|why| format!("f32 terminal sums: {why}"))
         };
@@ -2152,7 +2115,7 @@ impl CubeclSolver {
         #[cfg(test)]
         let plan = tests::tampered(plan);
         debug_assert_eq!(plan.maxh, maxh);
-        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy || is_warp(&client), |v| v == "1"));
+        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy, |v| v == "1"));
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe, flat);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).

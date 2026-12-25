@@ -92,7 +92,6 @@ fn backend() -> &'static str {
             Ok("cuda") => "cubecl-cuda",
             Ok("metal") => "cubecl-metal",
             Ok("wgpu-vulkan-spirv") => "cubecl-vulkan",
-            Ok("wgpu-dx12") => "cubecl-dx12",
             _ => "cubecl",
         },
         _ => "",
@@ -162,7 +161,7 @@ pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
 }
 
 /// Run `game` per `plan` on the device asked for: the CPU (`multiway::run::run`) for `Cpu`, for anything the GPU
-/// refuses, for timed unlocks and (`Auto`) for spot classes not measured faster on the GPU, with the reason in `note`.
+/// refuses and (`Auto`) for spot classes not measured faster on the GPU, with the reason in `note`.
 ///
 /// When the GPU fails during the solve (the device's error, work it never wrote, values that are not numbers, or a
 /// final gain the CPU measures far above the GPU's: `gpu_multiway_plan::run`), the game may hold part of a GPU solve,
@@ -178,9 +177,9 @@ pub fn solve(
 ) -> Result<Routed, String> {
     let asked = match device {
         Device::Cpu => Err(None),
-        _ if !plan.unlock_at.is_empty() => Err(Some("timed unlocks run on the CPU".to_string())),
         // A refusal first: it says more than the size does.
-        Device::Auto => match gpu_refusal(game).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
+        // (`auto` was measured without nodelocks: a locked game stays on the CPU.)
+        Device::Auto => match gpu_refusal(game).or_else(|| crate::gpu_multiway_plan::auto_declines_locks(game)).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
             Some(why) => Err(Some(why)),
             None => match auto_declines_payoffs(game) {
                 None => start(game).map_err(Some),
@@ -280,7 +279,7 @@ mod tests {
                 }
             }
             #[cfg(feature = "gpu-cubecl")]
-            if let Some(client) = crate::gpu_cubecl::device().ok().map(|d| d.0).filter(|c| !crate::gpu_multiway_cubecl::warp_refuses(c, &make(true))) {
+            if let Some(client) = crate::gpu_cubecl::device().ok().map(|d| d.0) {
                 let mut g = make(true);
                 match crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(client, &g, false) {
                     Ok(mut k) => {

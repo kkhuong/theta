@@ -8,7 +8,7 @@
 //! - **Solved on, on a GPU:** each player's EV within both gains of the CPU's, and no left-out card walked on its own.
 //! - **Refused:** only what [`REFUSED`] lists; an entry nothing meets any more fails too.
 //!
-//! Without a GPU the GPU's cells open and go on on the CPU, as they do for a user. Vulkan: `--features gpu-cubecl`, `WGPU_BACKEND=vulkan`; a Mac:
+//! Without a GPU the GPU's cells open and go on on the CPU, as they do for a user. Vulkan: `--features gpu-cubecl`; a Mac:
 //! `--features gpu`.
 
 use super::*;
@@ -280,7 +280,7 @@ fn strategies_open_where_only_compact_fits() {
 
 #[test]
 fn every_spot_opens_as_it_was_saved_on_every_device() {
-    let gpu = device::gpu_ready();
+    let gpu = device::gpu_for_tests();
     let dir = theta_runtime::tempdir::TempDir::new("round-trip");
     let (mut wrong, mut met, mut cells) = (vec![], std::collections::BTreeSet::new(), 0);
     let mut note = |when: &str, cell: [&str; 3], what: &str, e: &str| match refusal(when, cell, gpu, e) {
@@ -346,4 +346,137 @@ fn every_spot_opens_as_it_was_saved_on_every_device() {
     eprintln!("{cells} cells, GPU {gpu}");
     let stale: Vec<_> = (0..REFUSED.len()).filter(|i| !met.contains(i) && REFUSED[*i].4.is_none_or(|g| g == gpu)).map(|i| REFUSED[i]).collect();
     assert!(wrong.is_empty() && stale.is_empty(), "{} not on the list:\n{}\nlisted, not met: {stale:?}", wrong.len(), wrong.join("\n"));
+}
+
+/// Nodelocks: a whole decision, half a range, one that treats suits differently (it writes the reduced tree out), solved again on the CPU or a GPU, or
+/// saved before anything solved them. Opened for every device they are held, read as they were, and solved on like the spot never closed.
+#[test]
+fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
+    let gpu = device::gpu_for_tests();
+    let dir = theta_runtime::tempdir::TempDir::new("round-trip-locks");
+    let whole = json!({"line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}});
+    let locks = [
+        ("whole", whole.clone(), 20),
+        ("partial", json!({"line": "c", "partial": true, "strategy": {"QQ": [0.25, 0.75], "T9s": [1.0, 0.0]}}), 20),
+        ("one suit", json!({"line": "", "partial": true, "strategy": {"AcKc": [0.0, 1.0]}}), 20),
+        ("not solved", whole, 0),
+    ];
+    let mut cells = 0;
+    let rows = |s: &Spot| s.locked.iter().map(|p| s.engine.lock_at(p).unwrap().map(|l| format!("{l:?}"))).collect::<Vec<_>>();
+    // (16 bits hold no nodelock on any device.)
+    for storage in ["f32", "low_memory", "compact", "compact_avg"] {
+        for tree in TREES {
+            for solved_on in if gpu { &["cpu", "gpu"][..] } else { &["cpu"][..] } {
+                for (name, lock_args, iterations) in &locks {
+                    let from = format!("{storage}, {tree}, nodelock {name}, solved on the {solved_on}");
+                    let (spot, _) = build_and_solve(&request(storage, tree, "none", solved_on), None).unwrap_or_else(|e| panic!("{from}: {e}"));
+                    let handle = register(None, spot);
+                    let mut a = lock_args.clone();
+                    a.as_object_mut().unwrap().extend(json!({"handle": handle, "max_iterations": iterations, "accuracy": 0.0}).as_object().unwrap().clone());
+                    lock(&a).unwrap_or_else(|e| panic!("{from}: {e}"));
+                    let spot = get(&handle).unwrap();
+                    let mut spot = spot.lock().unwrap();
+                    if *solved_on == "gpu" && storage != "compact_avg" {
+                        assert!(spot.device.gpu && spot.device.solve_note.is_none(), "{from}: {:?}", spot.device.solve_note);
+                    }
+                    let (want, held, unsolved) = (read(&mut spot), rows(&spot), spot.nodelocks.stale.clone());
+                    assert!(held.len() == 1 && held[0].is_some() && unsolved.is_some() == (*iterations == 0), "{from}");
+                    let file = dir.join("spot.theta").to_string_lossy().into_owned();
+                    save_spot(&mut spot, &file, false).unwrap();
+                    spot.device = Device::default();
+                    run_solver(&mut spot, 0.0, 10, None, None).unwrap_or_else(|e| panic!("{from}, never closed: {e}"));
+                    let (went_on, (ev, gain, _)) = (read(&mut spot), measured(&spot));
+                    for device in DEVICES {
+                        let what = format!("{from}, opened for {device}");
+                        cells += 1;
+                        let mut open = load_native(&file, false, Some(device)).unwrap_or_else(|e| panic!("{what}: {e}"));
+                        assert_eq!((&open.locked, rows(&open), &open.nodelocks.stale), (&spot.locked, held.clone(), &unsolved), "{what}");
+                        assert!(read(&mut open) == want, "{what}: other answers");
+                        if let Err(e) = run_solver(&mut open, 0.0, 10, None, None) {
+                            assert!(device == "gpu_only" && (!gpu || storage == "compact_avg"), "{what}: {e}");
+                            continue;
+                        }
+                        assert_eq!(rows(&open), held, "{what}, solved on");
+                        let (on_gpu, now) = (open.device.gpu && open.device.solve_note.is_none(), measured(&open));
+                        if on_gpu {
+                            assert!((0..2).all(|p| (now.0[p] - ev[p]).abs() <= gain + now.1) && now.1 <= 2.0 * gain + 1.0, "{what}: {now:?} for {:?}", (ev, gain));
+                        } else {
+                            assert!(read(&mut open) == went_on, "{what}: solved on to {now:?}, never closed {:?}", (ev, gain));
+                        }
+                        assert!(on_gpu || device != "gpu" || !gpu || storage == "compact_avg", "{what}: {:?}", open.device.solve_note);
+                    }
+                    drop(spot);
+                    spots().remove(&handle);
+                }
+            }
+        }
+    }
+    eprintln!("{cells} nodelocked cells, GPU {gpu}");
+}
+
+/// Bonuses on actions (`postflop_incentives`) go through a file, a spot set aside and a ladder's copy: listed, and solved on to the bit.
+#[test]
+fn incentives_are_in_the_file() {
+    let d = theta_runtime::tempdir::TempDir::new("incentives");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    for (storage, tree) in [("f32", "reduced"), ("f32", "full"), ("f32", "dead rivers"), ("low_memory", "reduced"), ("compact", "reduced")] {
+        for solved in [true, false] {
+            let what = format!("{storage}, {tree}, solved with them {solved}");
+            let (spot, _) = build_and_solve(&request(storage, tree, "none", "cpu"), None).unwrap();
+            let handle = register(None, spot);
+            let bonus = |line: &str, all: bool| incentives(&json!({"handle": handle, "line": line, "incentives": {"bet 66": 60}, "all_runouts": all})).unwrap().json["incentives"].clone();
+            bonus("", false);
+            let set = bonus("check, bet 66, call, 7c, check", true);
+            assert!(set.as_array().unwrap().len() > 2, "{what}: {set}");
+            let spot = get(&handle).unwrap();
+            let mut spot = spot.lock().unwrap();
+            if solved {
+                run_solver(&mut spot, 0.0, 10, None, None).unwrap();
+            }
+            let saved = save_spot(&mut spot, &file, false).unwrap();
+            assert!(saved.get("warnings").is_none() && spot.spillable(), "{what}");
+            let mut open = load_native(&file, false, None).unwrap();
+            let listed = |s: &Spot| {
+                let mut l = lock::incentive_list(s).as_array().unwrap().iter().map(|x| x.to_string()).collect::<Vec<_>>();
+                l.sort();
+                l
+            };
+            assert_eq!((listed(&open), &open.nodelocks.stale), (listed(&spot), &spot.nodelocks.stale), "{what}");
+            assert_eq!(read(&mut open), read(&mut spot), "{what}");
+            run_solver(&mut spot, 0.0, 10, None, None).unwrap();
+            run_solver(&mut open, 0.0, 10, None, None).unwrap();
+            assert_eq!(read(&mut open), read(&mut spot), "{what}: solved on");
+            drop(spot);
+            spots().remove(&handle);
+        }
+    }
+    // Pio's format has no place for them.
+    let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
+    spot.engine.set_incentives("r:0", Some(vec![0.0, 60.0])).unwrap();
+    let saved = save_spot(&mut spot, &d.join("spot.cfr").to_string_lossy(), false).unwrap();
+    assert!(saved["warnings"][0].as_str().unwrap().contains("bonuses"), "{saved}");
+}
+
+/// A small file nodelocked and solved on is a solve again, also where the clock, which goes back at a nodelock, comes to the file's own iteration.
+#[test]
+fn strategies_solved_on_after_a_nodelock_are_no_longer_strategies_only() {
+    let d = theta_runtime::tempdir::TempDir::new("strategies-locked");
+    let (small, again) = (d.join("small.theta").to_string_lossy().into_owned(), d.join("again.theta").to_string_lossy().into_owned());
+    let (mut spot, _) = build_and_solve(&request("f32", "reduced", "none", "cpu"), None).unwrap();
+    save_spot(&mut spot, &small, true).unwrap();
+    let handle = register(None, load_native(&small, false, None).unwrap());
+    lock(&json!({"handle": handle, "line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}, "max_iterations": 0})).unwrap();
+    let open = get(&handle).unwrap();
+    let mut open = open.lock().unwrap();
+    let index = |open: &mut Spot| {
+        save_spot(open, &again, false).unwrap();
+        theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap()
+    };
+    assert!(index(&mut open).strategies_only(), "nothing solved yet");
+    assert!(run_solver(&mut open, 0.0, 20, None, None).unwrap_err().contains("strategies only"));
+    // The solve cache's answer goes on from the start by itself, to the file's own count of iterations.
+    open.from_cache = true;
+    run_solver(&mut open, 0.0, 20, None, None).unwrap();
+    let i = index(&mut open);
+    assert_eq!((i.meta["iteration"].as_u64(), i.strategies_only()), (Some(20), false), "{}", i.meta);
 }

@@ -16,10 +16,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Whether the engine's 3-way best response keeps nodelocked rows. False on this branch: finding F1 of
-/// results/reference_solver_2026-12-23, fixed on `theta-3way-nodelocks`. Set to true when that branch is merged (the
-/// fuzz fails on the first nodelocked spot otherwise).
-pub const BEST_RESPONSE_HONOURS_LOCKS: bool = false;
+/// The engine's 3-way best response keeps nodelocked rows (finding F1 of results/reference_solver_2026-12-23, fixed 2026-12-25).
+pub const BEST_RESPONSE_HONOURS_LOCKS: bool = true;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Prizes {

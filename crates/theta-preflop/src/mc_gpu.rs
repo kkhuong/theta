@@ -23,9 +23,13 @@
 //! action), so the twin, Metal and CubeCL agree bit for bit. Weights and action values travel as f32 and are turned into
 //! f64 probabilities and payoffs by the host; the CPU engine's regrets stay f64.
 //!
-//! **Refusals**: HRC's compatibility mode (it promises HRC's own bits), node locks and frequency targets, trees with
-//! decisions after the flop, postflop (subtree) calculations, equity realization, abstractions other than the 169 hand
-//! classes, more than [`MAX_RUNOUTS`] runouts, a tree past the kernel's limits, no device, a build without a kernel; of a
+//! **Nodelocks** (2026-12-25, results/nodelock_gpu_2026-12-25). A decision with locked actions or a frequency target
+//! ([`FLAG_GIVEN`]) brings the strategy itself in place of its regrets, worked out by the host with the CPU engine's own function
+//! for every batch, and per class how often it is explored. The kernels play a given row as they play regrets (its values are
+//! weights already); that they did is proven by the log before anything of it is applied ([`check_out`]).
+//!
+//! **Refusals**: HRC's compatibility mode (it promises HRC's own bits), trees with decisions after the flop, postflop
+//! (subtree) calculations, equity realization, abstractions other than the 169 hand classes, more than [`MAX_RUNOUTS`] runouts, a tree past the kernel's limits, no device, a build without a kernel; of a
 //! call: a CPU generator's state (`rng_state`), the deals of a `solve_branch`. The hand is checked before every sampling,
 //! not once ([`crate::mc::McSolver::sample_deals`]).
 //!
@@ -55,6 +59,11 @@ pub const END: u32 = 1;
 /// Flags of a decision (word 0, bits 8 and up).
 pub const FLAG_CHECK_CONTINUES: u32 = 1 << 8;
 pub const FLAG_FOLD_DESPITE_CHECK: u32 = 1 << 9;
+/// The decision's rows are its strategy, not regrets (a nodelock or a frequency target), each one float longer
+/// ([`row_width`]): the probability that the class is explored, in place of the node's [`Snapshot::pexp`].
+pub const FLAG_GIVEN: u32 = 1 << 10;
+/// The flags a decision can have.
+const FLAGS: u32 = FLAG_CHECK_CONTINUES | FLAG_FOLD_DESPITE_CHECK | FLAG_GIVEN;
 /// Hand classes (the buckets of a preflop decision).
 pub const CLASSES: usize = crate::hands::NUM_CLASSES;
 /// Hole-card combinations.
@@ -67,6 +76,11 @@ pub const MAX_RUNOUTS: u32 = 16;
 pub const MAX_ACTIONS: usize = 16;
 /// Stack frames per deal (the longest path of decisions + 1) the kernel's arrays hold.
 pub const MAX_DEPTH: usize = 64;
+/// Floats of one class's row in [`Snapshot::regrets`], of a decision with node word 0 `flags` and `actions`.
+pub fn row_width(flags: u32, actions: usize) -> usize {
+    actions + usize::from(flags & FLAG_GIVEN != 0)
+}
+
 /// Draws a deal tries for a free card before it takes the first free one and flags the deal (never seen: a free card
 /// is drawn with probability above 1/52).
 pub const DEAL_TRIES: u32 = 1024;
@@ -171,6 +185,13 @@ impl Plan {
             .count()
     }
 
+    /// Whether some decision has a nodelock or a frequency target ([`FLAG_GIVEN`]).
+    pub fn has_given(&self) -> bool {
+        self.nodes
+            .chunks(NODE_STRIDE)
+            .any(|w| w[0] & 0xFF == DECISION && w[0] & FLAG_GIVEN != 0)
+    }
+
     /// Every index the kernel will read, checked (before any launch): sizes, children, offsets, end tables.
     pub fn check(&self) -> Result<(), String> {
         let bad = |what: String| Err(format!("preflop mc gpu plan: {what}"));
@@ -230,7 +251,9 @@ impl Plan {
                     if !(2..=self.amax).contains(&actions) || actor >= self.seats {
                         return bad(format!("decision {i}: {actions} actions, actor {actor}"));
                     }
-                    if w[0] >> 10 != 0 {
+                    // (Regret matching's rule about a fold is no rule for a strategy that is given.)
+                    let both = FLAG_GIVEN | FLAG_FOLD_DESPITE_CHECK;
+                    if w[0] & !(0xFF | FLAGS) != 0 || w[0] & both == both {
                         return bad(format!("decision {i}: flags {:#x}", w[0]));
                     }
                     let (kids, reg) = (w[2] as usize, w[3] as usize);
@@ -253,7 +276,7 @@ impl Plan {
                             return bad(format!("decision {i}: child {kid}"));
                         }
                     }
-                    regs += CLASSES * actions;
+                    regs += CLASSES * row_width(w[0], actions);
                     decisions += 1;
                 }
                 END => {
@@ -314,8 +337,9 @@ impl Plan {
     }
 }
 
-/// What changes between batches: the regrets of every decision (f32; `regrets[reg_off + class * actions + a]`) and the
-/// exploration probability of every node (0 for an end or for plain sampling).
+/// What changes between batches: the regrets of every decision (f32; `regrets[reg_off + class * actions + a]`), or its given
+/// strategy ([`FLAG_GIVEN`]; rows of `actions + 1`), and the exploration probability of every node (0 for an end, for plain
+/// sampling and where the rows have their own).
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     pub regrets: Vec<f32>,
@@ -340,7 +364,30 @@ impl Snapshot {
                 "preflop mc gpu snapshot: a NaN regret or a probability outside [0, 1]".into(),
             );
         }
+        for w in plan.nodes.chunks(NODE_STRIDE) {
+            if w[0] & 0xFF != DECISION || w[0] & FLAG_GIVEN == 0 {
+                continue;
+            }
+            let n = (w[1] & 0xFF) as usize;
+            let rows = &self.regrets[w[3] as usize..][..CLASSES * (n + 1)];
+            // (No -0 either: the kernels' `max` may change its sign, and the log is compared to the bit.)
+            let is_strategy = |row: &[f32]| {
+                row.iter()
+                    .all(|p| (0.0..=1.0).contains(p) && p.is_sign_positive())
+                    && row[..n].iter().sum::<f32>() > 0.0
+            };
+            if !rows.chunks(n + 1).all(is_strategy) {
+                return Err("preflop mc gpu snapshot: a nodelock's row is no strategy".into());
+            }
+        }
         Ok(())
+    }
+
+    /// The strategy given for `class` at `node`; `None` where the decision plays its regrets.
+    pub fn given<'a>(&'a self, plan: &Plan, node: usize, class: usize) -> Option<&'a [f32]> {
+        let w = &plan.nodes[node * NODE_STRIDE..(node + 1) * NODE_STRIDE];
+        let n = (w[1] & 0xFF) as usize;
+        (w[0] & FLAG_GIVEN != 0).then(|| &self.regrets[w[3] as usize + class * (n + 1)..][..n])
     }
 }
 
@@ -397,10 +444,15 @@ pub fn canonical(plan: &Plan, out: &BatchOut) -> Vec<usize> {
 
 /// What a launch of `deals` returned, checked before anything of it is applied, as proof that it ran: every EV written
 /// (the backends mark them with [`gpu_fault::UNWRITTEN`] first) and finite, the log as long as its count says, every entry
-/// of a decision, a deal and a hand class that exist with weights and values that are numbers, no update twice, and an
-/// update of the first decision by every deal (each deal walks through it, so a deal that did not run is missed). Returns
-/// the [`canonical`] order.
-pub fn check_out(plan: &Plan, deals: u32, out: &BatchOut) -> Result<Vec<usize>, String> {
+/// of a decision, a deal and a hand class that exist with weights and values that are numbers, no update twice, an
+/// update of the first decision by every deal (each deal walks through it, so a deal that did not run is missed), and every
+/// update of a nodelocked decision made with the strategy given in `snap`, to the bit. Returns the [`canonical`] order.
+pub fn check_out(
+    plan: &Plan,
+    snap: &Snapshot,
+    deals: u32,
+    out: &BatchOut,
+) -> Result<Vec<usize>, String> {
     use rayon::prelude::*;
     let bad = |what: String| {
         Err(format!(
@@ -451,6 +503,18 @@ pub fn check_out(plan: &Plan, deals: u32, out: &BatchOut) -> Result<Vec<usize>, 
     });
     if let Some(at) = wrong {
         return bad(format!("log entry {at} is not an update of this tree"));
+    }
+    if plan.has_given() {
+        let ignored = out.entries.par_chunks(stride).position_any(|e| {
+            let given = snap.given(plan, e[0] as usize, (e[2] & 0xFFFF) as usize);
+            given.is_some_and(|row| row.iter().zip(&e[3..]).any(|(p, &w)| p.to_bits() != w))
+        });
+        if let Some(at) = ignored {
+            return bad(format!(
+                "log entry {at} does not play the nodelock of decision {}",
+                out.entries[at * stride]
+            ));
+        }
     }
     let order = canonical(plan, out);
     let key = |at: usize| (out.entries[at], out.entries[at + 1]);
@@ -505,7 +569,7 @@ pub fn inject_backend(make: Option<MakeBackend>) {
 }
 
 /// The device to run on: native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else
-/// CubeCL (CUDA, Vulkan, DX12). Errors: no device.
+/// CubeCL (CUDA, Vulkan). Errors: no device.
 pub fn backend() -> Result<Box<dyn Backend>, String> {
     if let Some(make) = INJECTED.with(|i| i.borrow().clone()) {
         return make();

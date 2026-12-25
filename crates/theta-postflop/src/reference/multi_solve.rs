@@ -191,8 +191,8 @@ fn br_value(
 }
 
 /// Each player's best-response value (units) against the others' strategies in `prof`.
-/// `honour_locks`: a nodelocked hand plays its locked row in its own best response (as the heads-up engine does); false lets
-/// every hand deviate (what the 3-way engine does: its gains of a locked player count the deviation from the lock).
+/// `honour_locks`: a nodelocked hand plays its locked row in its own best response (as every engine does); false lets
+/// every hand deviate (what the 3-way engine did until 2026-12-25: a locked player's gain then counts what the lock costs).
 pub fn best_response(rg: &RefGame3, prof: &Profile3, honour_locks: bool) -> Vec<f64> {
     let honour = honour_locks;
     let deals = rg.deals();

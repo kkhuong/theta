@@ -220,19 +220,22 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   answer has a `run` block (`device`, `device_note`, `device_warning`, `gpu_kernel`, `gpu_failure`) when the device was
   asked for, the GPU took part, or the decision has a note.
 - **On the GPU** (Monte Carlo engine, 2026-12-23): the same `device` argument. Class
-  `preflop.mc/<players>/preflop/<size>/<chipev|icm>/none/f32+tree=<pushfold|raise>`. A batch of sampled deals (up to
+  `preflop.mc/<players>/preflop/<size>/<chipev|icm>/none/f32[+locked]+tree=<pushfold|raise>`. A batch of sampled deals (up to
   16,384, growing with the deals done, `THETA_MC_GPU_BATCH`) is dealt, evaluated and walked on the GPU against a snapshot of the
-  regrets, one thread per deal (Metal with build feature `gpu` on a Mac, CubeCL with `gpu-cubecl`: CUDA, Vulkan,
-  DX12); the CPU then applies the regret updates in a fixed order with the engine's own f64 store, so a seed gives the same hand
+  regrets, one thread per deal (Metal with build feature `gpu` on a Mac, CubeCL with `gpu-cubecl`: CUDA,
+  Vulkan); the CPU then applies the regret updates in a fixed order with the engine's own f64 store, so a seed gives the same hand
   on every device and run. It is a different sample from the CPU engine's (its own random stream, batches of deals that
   do not see each other's updates), so the bar is the CPU's own seed-to-seed spread (results/preflop_mc_gpu_2026-12-23).
   `auto` follows the tuning file (`theta tune` measures `preflop.mc` classes: 6-max chip EV and 6-handed ICM push/fold,
   more in `--thorough`); no file or an unmeasured class: the CPU. Refused (the CPU, with the reason in `run.device_note`):
-  HRC's mode, node locks and frequency locks, betting after the flop, a subtree calculation, equity realization, an
+  HRC's mode, betting after the flop, a subtree calculation, equity realization, an
   abstraction other than the hand classes, more than 16 runouts, a call with `rng_state` (it repeats a CPU run), no device.
-  The hand is checked again before every sampling: deals after a step that locks (`lock`, `set_strategy`,
-  `frequency_lock`, `best_response`) and the deals of a `solve_branch` run on the CPU, and `run` says `cpu` with the number
-  of deals the GPU ran before; `add_branch`, pruning, `target_ci` and watched jobs stay on the GPU. `gpu_only` makes a
+  Nodelocks and frequency locks run on the GPU (since 2026-12-25; results/nodelock_gpu_2026-12-25), those of a call
+  (`lock_after` deals before them) and those of a step (`lock`, `set_strategy`, `frequency_lock`, `best_response`): a locked
+  decision plays the strategy the CPU engine gives it, and a batch whose updates do not carry that strategy to the bit is an
+  error, not a result. A nodelocked hand is a class of its own (`+locked`): `auto` keeps it on the CPU until it is measured.
+  The hand is checked again before every sampling: the deals of a `solve_branch` run on the CPU, and `run` says `cpu` with
+  the number of deals the GPU ran before; `add_branch`, pruning, `target_ci` and watched jobs stay on the GPU. `gpu_only` makes a
   refusal or a GPU failure an error, never a CPU run in silence. A launch counts only after its result proved that it
   ran (every EV written, every deal's update of the first decision there, no broken entry); a failure mid-run under `gpu` /
   `auto` goes on on the CPU from that batch (`run.gpu_failure`). `load` and live sessions have no `device` argument:
@@ -241,7 +244,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   argument `"device": "gpu_only"`, and either with the leaf net, is refused before the first round.
 - **On the GPU** (FGS's future hands, both engines, 2026-12-24): the same `device` argument (`theta nash --device gpu`). Class
   `preflop.fgs/<players>/preflop/small/icm/none/f32+depth=<1|2|3>` (depths past 3 count as 3). FGS solves the different
-  hands of each depth as one batch; the GPU runs their push / call / overcall searches side by side (CUDA, Vulkan or DX12 with
+  hands of each depth as one batch; the GPU runs their push / call / overcall searches side by side (CUDA or Vulkan with
   build feature `gpu-cubecl`, Metal with `gpu` on a Mac) while the CPU works out the end states of the next batch (ICM, or
   the values of the hands after). **Same answers**: with f64 on the device (NVIDIA through CUDA) every value has the CPU's
   bits; without it (Metal, which has no doubles, and some Vulkan devices) the kernel works in double-float (about 48 bits) and values
@@ -1519,6 +1522,9 @@ ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets
 locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
 river, except a player model's, which hold on the river too); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+3-way solves (`postflop_solve_multiway`) take nodelocks and timed unlocks (`until_iteration`) on the GPU too since 2026-12-25
+(`device: "gpu"`; `auto` keeps them on the CPU until they are measured). A locked hand's best response is its locked row on every
+device, so a locked player's `best_response_gain` no longer counts leaving the lock, and a locked solve can stop at its target.
 **Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
 the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
 remainder to rounding. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and strategies up to 0.16)
@@ -1543,7 +1549,7 @@ bunching); a machine where the GPU is faster gets it from `auto`. `run.gpu_sums`
 `run.gpu_kernel_note` and on stderr. `THETA_GPU_SUMS=split` makes a kernel that would use f32 refuse the solve (the CPU
 solves it; `gpu_only` errors): use it for training labels. `THETA_GPU_SUMS=f32` forces the old sums (A/B only).
 
-**GPU kernel off the Mac: CubeCL** (decided 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
+**GPU kernel off the Mac: CubeCL** (decided 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan 1.2 or later; on Windows it comes with the graphics driver) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
 "cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (plan-checked)": Theta proved
 before the first launch that the kernel stays inside its buffers; CubeCL itself checks that on neither CUDA nor Vulkan),
@@ -1553,7 +1559,7 @@ with chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`, flops and s
 kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`); `metal-bf` or
 `metal-subtree` forces one Metal kernel (breadth-first or subtree) instead of the engine's routing (a tree the subtree
 kernel cannot take is refused loudly, not moved to the other one);
-`THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` (Linux, Windows: SPIR-V kernels on Vulkan, never WGSL; WGSL on DX12) or `metal` (macOS, the only one there) picks CubeCL's runtime. On a Mac
+`THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` (Linux, Windows: SPIR-V kernels on Vulkan) or `metal` (macOS, the only one there) picks CubeCL's runtime. On a Mac
 `wgpu` (CubeCL's WGSL route) is refused on every path, preflop included, with the two routes a Mac has: native Metal and CubeCL's Metal
 runtime (decided 2026-12-24). A value this build lacks is the reason of a
 loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".
@@ -2477,7 +2483,7 @@ path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Met
 breadth-first one; elsewhere the CubeCL kernel on its runtime's device: CUDA, or the adapter wgpu picks on Linux and Windows,
 `THETA_GPU_ADAPTER` to pick another; the kernel and device are part of the tuning file's fingerprint, so switching
 `THETA_GPU_KERNEL` measures again); `both`
-at the GPU's share 0.3 and 0.5. A software GPU (Mesa lavapipe / llvmpipe, WARP, a virtual machine's paravirtual
+at the GPU's share 0.3 and 0.5. A software GPU (Mesa lavapipe / llvmpipe, a virtual machine's paravirtual
 Metal device) is never measured and never chosen.
 - **Time to the target**, not per iteration: each run is a whole `postflop_solve` to an exploitability target (0.3 %
   of the pot, 0.5 % with exact bunching or the quick profile, 1 % for the quick profile's turn), so tree building, the
@@ -2763,7 +2769,7 @@ Reference: [updates](reference/updates.md).
 | `unknown operation` | `theta ops` lists the names |
 | a decision path is in `selection.missing` | use the action labels exactly as a result prints them |
 | results differ slightly between runs | Monte Carlo noise; use `threads: 1` and a `seed` to repeat a run exactly |
-| `run.device` is `cpu` although you asked for `"device": "gpu"` (`run.device_note`: built without the GPU, or no GPU adapter) | run `scripts/setup.sh` (Windows: `scripts\setup.ps1`): it builds with the GPU feature, installs the GPU's Vulkan driver of the running driver's version (Linux) or DXC (Windows), and its summary says what is still missing (docs/PLATFORMS.md, "Setup") |
+| `run.device` is `cpu` although you asked for `"device": "gpu"` (`run.device_note`: built without the GPU, or no GPU adapter) | run `scripts/setup.sh` (Windows: `scripts\setup.ps1`): it builds with the GPU feature, installs the GPU's Vulkan driver of the running driver's version (Linux), looks for Vulkan 1.2 (Windows: it comes with the graphics driver), and its summary says what is still missing (docs/PLATFORMS.md, "Setup") |
 | a result comes back instantly with `cached: true` | the solve cache (section 15) answered; `cache: false` or another `seed` to solve again |
 
 Differences from HRC and known gaps: [hrc-differences.md](reference/hrc-differences.md).

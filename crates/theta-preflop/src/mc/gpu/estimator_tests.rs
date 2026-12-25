@@ -67,6 +67,14 @@ impl Layout {
     }
 }
 
+/// What an update of a decision with a frequency target changes beside its rows.
+fn target_cells(t: &Target) -> impl Iterator<Item = &Cell> {
+    [&t.low, &t.high]
+        .into_iter()
+        .chain(&t.edge)
+        .chain(&t.edge_played)
+}
+
 /// `deals` of the CPU engine's walk, each on the same regrets: what a deal changed is read off its row and put back.
 fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments {
     let players = s.setup.players();
@@ -81,14 +89,23 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
         spare: None,
     };
     let mut m = Moments::new(layout.len(s.nodes.len()));
-    let decisions: Vec<(usize, &Decision, u64, f64, Vec<f64>)> = s
+    type Frozen<'a> = (usize, &'a Decision, u64, f64, Vec<f64>, Vec<f64>);
+    // The edges of a frequency target (and the spread of values that moves them) change with an update too.
+    let decisions: Vec<Frozen> = s
         .nodes
         .iter()
         .enumerate()
         .filter_map(|(i, n)| n.decision().map(|d| (i, d)))
         .map(|(i, d)| {
             let kept = d.store.data.iter().map(Cell::get).collect();
-            (i, d, d.visits(), d.store.data[0].get(), kept)
+            let edges = d
+                .store
+                .target
+                .iter()
+                .flat_map(target_cells)
+                .map(Cell::get)
+                .collect();
+            (i, d, d.visits(), d.store.data[0].get(), kept, edges)
         })
         .collect();
     let index = WalkIndex::new(&s.nodes);
@@ -98,7 +115,7 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
         for (seat, ev) in sums.iter().enumerate() {
             m.add(seat, *ev);
         }
-        for (node, d, visits, count, kept) in &decisions {
+        for (node, d, visits, count, kept, edges) in &decisions {
             if d.visits() == *visits {
                 continue;
             }
@@ -111,14 +128,21 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
             let n = d.store.actions;
             let row = d.store.regrets(class);
             let change = |at: usize| d.store.data[at].get() - kept[at];
-            // The weight beside the regrets grows by the update's time.
-            let time = change(row + n);
-            let gains: Vec<f64> = (0..n).map(|a| change(row + a) / time).collect();
+            // The weight beside the regrets grows by the update's time (with a frequency target by one: only the sums know the time).
+            let weight = change(row + n);
+            let gains: Vec<f64> = (0..n).map(|a| change(row + a) / weight).collect();
+            let time: f64 = (0..n).map(|a| change(row + n + 1 + a)).sum();
             let strategy: Vec<f64> = (0..n).map(|a| change(row + n + 1 + a) / time).collect();
             layout.update(&mut m, *node, class, &strategy, &gains);
             let cells = row..row + 2 * n + 1;
             for (cell, value) in d.store.data[cells.clone()].iter().zip(&kept[cells]) {
                 cell.set(*value);
+            }
+            if let Some(t) = &d.store.target {
+                target_cells(t).zip(edges).for_each(|(c, v)| c.set(*v));
+                for a in 0..n {
+                    d.store.data[1 + a].set(kept[1 + a]);
+                }
             }
             d.store.data[0].set(*count);
             d.store.visits.store(*visits, Ordering::Relaxed);
@@ -141,7 +165,7 @@ fn twin_moments(plan: &Plan, snap: &Snapshot, layout: &Layout, deals: u64, seed:
             capacity: batch * plan.decisions() as u32,
         };
         let out = Reference.run(plan, snap, &launch).unwrap();
-        g::check_out(plan, batch, &out).unwrap();
+        g::check_out(plan, snap, batch, &out).unwrap();
         for evs in out.ev.chunks(plan.seats) {
             for (seat, ev) in evs.iter().enumerate() {
                 m.add(seat, f64::from(*ev));

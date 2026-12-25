@@ -1,7 +1,7 @@
 //! The subtree-major GPU kernel's host side, shared by every backend (2026-12-19): which games it takes, the tree
 //! flattened in pre-order, the cut into units and top nodes, the sweep layouts, the terminal coefficients and the rows
 //! in and out of the game. Plain Rust, no GPU API: the Metal kernel (`gpu_subtree`, macOS) and the CubeCL kernel
-//! (`gpu_cubecl`, CUDA / Vulkan / DX12 / Metal) consume the same [`Plan`], so a new support (compact rows, locks,
+//! (`gpu_cubecl`, CUDA / Vulkan / Metal) consume the same [`Plan`], so a new support (compact rows, locks,
 //! bunching, ...) is added here once and each kernel reads the new tables.
 //!
 //! The design is results/gpu_subtree_2026-12-18/README.md ("The design"): the tree is cut into **units**, subtrees of

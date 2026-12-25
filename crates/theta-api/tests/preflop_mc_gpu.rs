@@ -102,34 +102,37 @@ fn gpu_and_gpu_only_deal_on_the_device() {
     assert!(out.get("run").is_none_or(|r| r["device"] == "cpu"), "{}", out["run"]);
 }
 
-/// Finding 1: nodelocks of the call. They hold on the CPU (`gpu`, with the reason) or the call is refused (`gpu_only`).
+/// How often the first decision jams: AA, and the whole range.
+fn jams(out: &Value) -> [f64; 2] {
+    let jam = &out["nodes"][0]["actions"][1];
+    let aa = (0..theta_preflop::hands::NUM_CLASSES).find(|&c| theta_preflop::hands::class_name(c) == "AA").unwrap();
+    [jam["strategy"][aa].as_f64().unwrap(), jam["frequency"].as_f64().unwrap()]
+}
+
+/// The nodelocks of a call: every deal on the device, before and after them, and they hold in the answer.
 #[test]
-fn nodelocks_are_never_ignored() {
+fn nodelocks_of_a_call_are_held_on_the_device() {
     let device = Device::new();
-    let first = |out: &Value| out["nodes"][0]["actions"].clone();
-    let locked = nash(json!({"device": "cpu", "locks": nodelock(), "lock_after": 1000})).unwrap();
-    let free = nash(json!({"device": "cpu"})).unwrap();
-    assert_ne!(first(&locked), first(&free));
-    for extra in [json!({"locks": nodelock(), "lock_after": 1000}), json!({"frequency_locks": [{"node": "", "targets": [-1.0, 0.3]}]})] {
-        let with = |device: &str| {
-            let mut e = extra.clone();
-            e["device"] = json!(device);
-            nash(e)
+    for asked in ["gpu", "gpu_only"] {
+        let with = |mut e: Value| {
+            e["device"] = json!(asked);
+            e["full"] = json!(true);
+            nash(e).unwrap()
         };
-        let (cpu, gpu) = (with("cpu").unwrap(), with("gpu").unwrap());
-        assert_eq!(device.deals(), 0, "{extra}");
-        assert_eq!((&gpu["ev"], first(&gpu)), (&cpu["ev"], first(&cpu)), "{extra}: the CPU's answer");
-        assert_eq!(gpu["run"]["device"], "cpu", "{}", gpu["run"]);
-        assert!(note(&gpu).contains("node locks"), "{}", gpu["run"]);
-        let e = with("gpu_only").unwrap_err();
-        assert!(e.starts_with(DEVICE_REFUSED) && e.contains("node locks"), "{e}");
-        assert_eq!(device.deals(), 0);
+        let out = with(json!({"locks": nodelock(), "lock_after": 1000}));
+        assert_eq!((device.deals(), &out["run"]["device"]), (4000, &json!("gpu")), "{}", out["run"]);
+        let [aa, all] = jams(&out);
+        assert!(aa == 1.0 && (all - 6.0 / 1326.0).abs() < 1e-9, "AA and nothing else: {aa} {all}");
+        let out = with(json!({"frequency_locks": [{"node": "", "targets": [-1.0, 0.3]}], "iterations": 100_000}));
+        assert_eq!((device.deals(), &out["run"]["device"]), (100_000, &json!("gpu")), "{}", out["run"]);
+        let [_, all] = jams(&out);
+        assert!((all - 0.3).abs() < 0.03, "{all}");
     }
 }
 
-/// Finding 1, in steps: every step that locks (lock, set_strategy, frequency_lock, best_response) followed by an iterate.
+/// Chunks (a call somebody watches) and every step that locks: the deals after it go on on the device.
 #[test]
-fn a_step_that_locks_ends_the_gpu_part() {
+fn a_step_that_locks_goes_on_on_the_device() {
     let device = Device::new();
     let iterate = json!({"iterate": {"iterations": 2000}});
     for step in [
@@ -138,15 +141,40 @@ fn a_step_that_locks_ends_the_gpu_part() {
         json!({"frequency_lock": {"node": "", "targets": [-1.0, 0.3]}}),
         json!({"best_response": {"node": "", "action": "R1000"}}),
     ] {
-        let call = |asked: &str| nash(json!({"device": asked, "steps": [step.clone(), iterate.clone()]}));
-        let out = call("gpu").unwrap_or_else(|e| panic!("{step}: {e}"));
-        assert_eq!(device.deals(), 3000, "{step}: the deals before the step only");
-        assert_eq!(out["run"]["device"], "cpu", "{}", out["run"]);
-        assert!(note(&out).contains("node locks") && note(&out).contains("3000"), "{}", out["run"]);
-        let e = call("gpu_only").unwrap_err();
-        assert!(e.starts_with(DEVICE_REFUSED) && e.contains("node locks"), "{step}: {e}");
-        device.deals();
+        for asked in ["gpu", "gpu_only"] {
+            let args = hand(json!({"device": asked, "steps": [step.clone(), iterate.clone()]}));
+            for watched in [false, true] {
+                let out = if watched { call_with("nash", &args, Control::default()) } else { theta_api::call("nash", &args) };
+                let out = out.unwrap_or_else(|e| panic!("{step}: {e}")).json;
+                assert_eq!((device.deals(), &out["run"]["device"]), (5000, &json!("gpu")), "{step}: {}", out["run"]);
+            }
+        }
     }
+}
+
+/// `auto` leaves a nodelocked call on the CPU where only hands without nodelocks were measured, and says so.
+#[test]
+fn auto_keeps_unmeasured_nodelocks_on_the_cpu() {
+    let device = Device::new();
+    let free = "preflop.mc/3/preflop/small/chipev/none/f32+tree=pushfold";
+    let call = |extra: Value| theta_runtime::tuning::with_override("device", json!({ free: "gpu" }), || nash(extra).unwrap());
+    let out = call(json!({}));
+    assert_eq!((device.deals(), &out["run"]["device"]), (3000, &json!("gpu")), "{}", out["run"]);
+    let out = call(json!({"locks": nodelock(), "lock_after": 1000}));
+    assert_eq!(device.deals(), 0);
+    assert_eq!(jams_cpu(), first(&out), "the CPU's answer");
+    let steps = json!([{"lock": {"node": "", "action": "R1000", "range": "AA"}}, {"iterate": {"iterations": 2000}}]);
+    let out = call(json!({"steps": steps}));
+    assert_eq!((device.deals(), &out["run"]["device"]), (3000, &json!("cpu")), "{}", out["run"]);
+    assert!(note(&out).contains("nodelocks") && note(&out).contains("+locked"), "{}", out["run"]);
+}
+
+fn first(out: &Value) -> Value {
+    out["nodes"][0]["actions"].clone()
+}
+
+fn jams_cpu() -> Value {
+    first(&nash(json!({"device": "cpu", "locks": nodelock(), "lock_after": 1000})).unwrap())
 }
 
 /// Finding 2: an added branch with its own deals, a pruned action before more deals: no panic, all of it on the device.
@@ -269,6 +297,36 @@ fn a_loaded_hand_starts_without_a_device() {
     let out = theta_api::call("load", &json!({"path": path, "iterations": 1000, "threads": 1})).unwrap().json;
     assert_eq!(device.deals(), 0);
     assert!(out.get("run").is_none_or(|r| r["device"] == "cpu"), "{}", out["run"]);
+}
+
+/// A nodelocked solve of the device in both file formats: read as it was, and sampled on (by the CPU) with its nodelocks held.
+#[test]
+fn a_nodelocked_hand_of_the_device_opens_with_its_nodelocks() {
+    let device = Device::new();
+    let td = theta_runtime::tempdir::TempDir::new("mc-gpu-locked");
+    for (name, locks, deals) in [
+        ("hands", json!({"locks": nodelock(), "lock_after": 1000}), 4000),
+        ("a frequency", json!({"frequency_locks": [{"node": "", "targets": [-1.0, 0.3]}], "iterations": 100_000}), 100_000),
+    ] {
+        for ext in ["theta", "hrcz"] {
+            let what = format!("{name}, .{ext}");
+            let path = td.join(format!("hand.{ext}"));
+            let path = path.to_str().unwrap();
+            let mut args = locks.clone();
+            args.as_object_mut().unwrap().extend(json!({"device": "gpu_only", "full": true, "save": path}).as_object().unwrap().clone());
+            let solved = jams(&nash(args).unwrap());
+            assert_eq!(device.deals(), deals, "{what}");
+            let load = |iterations: u64| jams(&theta_api::call("load", &json!({"path": path, "iterations": iterations, "threads": 1, "full": true})).unwrap().json);
+            let read = load(0);
+            assert!((0..2).all(|i| (read[i] - solved[i]).abs() < 1e-6), "{what}: {solved:?} saved, {read:?} read");
+            let [aa, all] = load(50_000);
+            if name == "hands" {
+                assert!(aa == 1.0 && (all - 6.0 / 1326.0).abs() < 1e-9, "{what}, sampled on: {aa} {all}");
+            } else {
+                assert!((all - 0.3).abs() < 0.03, "{what}, sampled on: {all}");
+            }
+        }
+    }
 }
 
 /// FGS on the device: its depth automatic and the next hands played from the real seats, as on the CPU. The ends are valued once,

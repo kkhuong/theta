@@ -32,10 +32,14 @@ pub mod storage;
 mod weight;
 use weight::kernel_options;
 mod saving;
+pub(crate) use notes::in_words;
+pub use opening::{load, load_cached, load_schema};
+use notes::{ may_solve_on, note_run};
 use saving::{check_save, native_path, save_spot, strategy16, without_machine};
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
 mod lock;
+mod notes;
 mod opening;
 use opening::load_native;
 pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
@@ -834,7 +838,7 @@ pub fn solve_schema() -> Value {
             "bunching": bunching::schema(),
             "seats": bunching::seats_schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
-                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it; the full tree with bunching, storage 16bit or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
+                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it; the full tree with bunching, storage 16bit or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
@@ -1528,54 +1532,6 @@ fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Value), String> {
 fn available_memory_mb(e: &mut Engine) -> Option<f64> {
     let text = e.cmd("show_memory").ok()?;
     text.lines().find_map(|l| l.strip_prefix("Available Phys Memory:")).and_then(|v| v.trim().trim_end_matches("MB").trim().parse::<f64>().ok())
-}
-
-/// The strategies of a file saved small are no solve to go on from: refused, with the way out. What the solve cache opened (a fast pack's
-/// answer) is nobody's file: true, it is solved again from the start.
-fn may_solve_on(spot: &Spot, max: u64) -> Result<bool, String> {
-    let notes = match spot.fast && max > 0 {
-        true => spot.engine.with_game(|g| g.notes.clone())?,
-        false => return Ok(false),
-    };
-    match notes.may_solve_on("postflop_resolve with from_start solves the spot again from the start, its nodelocks kept (or postflop_load with resolve)") {
-        Err(why) if !spot.from_cache => Err(why),
-        refused => Ok(refused.is_err()),
-    }
-}
-
-/// Notes the run for the spot's files (`theta_runtime::file_notes`): the machine, and what changed on the way.
-/// `from`: the iteration it began at; `reduced`: whether the tree was reduced then.
-fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
-    let said = |k: &str| run[k].as_str().map(String::from);
-    let device = said("device").unwrap_or_else(|| "cpu".into());
-    let on_gpu = device != "cpu";
-    let stretch = theta_runtime::file_notes::Stretch {
-        gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
-        gpu_kernel: said("gpu_kernel"),
-        not_on_the_gpu: said("device_note").filter(|_| !on_gpu),
-        threads: device::solve_threads(spot.threads).0,
-        memory_limit: theta_preflop::resources::memory_limit(None),
-        unit: "iterations",
-        iterations: (from, spot.iterations),
-        seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
-        device,
-    };
-    // A GPU that was asked for, or was there, and did not solve; one that failed on the way.
-    let asked = spot.spec["device"].as_str().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
-    let refused = match run["gpu_failure"]["error"].as_str() {
-        Some(e) => Some((run["gpu_failure"]["device"].as_str().unwrap_or("gpu").to_string(), format!("the GPU failed, solved again from the start: {e}"))),
-        None if !on_gpu && (asked.is_some() || run["device_warning"].is_string()) => said("device_note").map(|why| (asked.unwrap_or("gpu").to_string(), why)),
-        None => None,
-    };
-    let _ = spot.engine.with_game(|g| {
-        if let Some((was, why)) = refused {
-            g.notes.changed(from, "device", &was, "cpu", &why);
-        }
-        if reduced && !g.is_isomorphic() {
-            g.notes.changed(from, "tree", "reduced", "full", "the device solves the tree written out in full");
-        }
-        g.notes.solved(stretch)
-    });
 }
 
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
@@ -2857,7 +2813,8 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
     let ladders = meta.iter().flat_map(|m| m["ladders"].as_array()).flatten().cloned().map(saving::ladder_of_a_file).collect();
     let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
-    let nodelocks = lock::Book::with_held(held);
+    let mut nodelocks = lock::Book::with_held(held);
+    nodelocks.stale = meta.as_ref().and_then(|m| m["stale"].as_str()).map(String::from);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
     let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], payoffs };
@@ -2889,86 +2846,8 @@ pub fn save(args: &Value) -> Result<Output, String> {
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
     let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;
-    Ok(Output { text: format!("saved {} to {}", a.handle, a.save), json: saved })
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LoadArgs {
-    file: String,
-    #[serde(default)]
-    handle: Option<String>,
-    #[serde(default)]
-    resolve: bool,
-    #[serde(default)]
-    hands: bool,
-    #[serde(default)]
-    device: Option<String>,
-}
-
-pub fn load_schema() -> Value {
-    json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
-        "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
-        "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
-        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's."},
-        "hands": {"type": "boolean", "default": false},
-        "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "description": "Where a solve that goes on from the file runs (resolve, a nodelock), as postflop_solve's device; default auto. Reading needs no GPU. The file does not choose: it may come from another computer."},
-    }})
-}
-
-pub fn load(args: &Value) -> Result<Output, String> {
-    let a: LoadArgs = crate::parse(args)?;
-    let spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
-    opened(&a, spot)
-}
-
-/// `postflop_load` of a file of the solve cache: the answer of a solve, which goes on from the start where the file is a fast pack's.
-pub fn load_cached(args: &Value) -> Result<Output, String> {
-    let a: LoadArgs = crate::parse(args)?;
-    let mut spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
-    spot.from_cache = true;
-    opened(&a, spot)
-}
-
-fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
-    let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
-    let root = node_report(&mut spot, "r:0", vec![], a.hands)?;
-    let mut out = results_json(&spot);
-    out["handle"] = json!(handle);
-    out["pot"] = json!(spot.pot);
-    out["stack"] = json!(spot.stack);
-    out["board"] = json!(spot.board);
-    out["spot"] = spot.spec.clone();
-    // The averaging weight of what was read or solved again, as run.cfr_variant of a solve; not where a .cfr does not say it.
-    if let Some(v) = weight::named(&spot)? {
-        out["cfr_variant"] = json!(v);
-    }
-    out["file_info"] = file_info(&spot)?;
-    let text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
-    out["root"] = root;
-    register(Some(handle), spot);
-    Ok(Output { json: out, text })
-}
-
-/// The game of an open spot in words, as its file would name it, and its tournament: for a report's file.
-pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
-    let spot = get(handle).ok()?;
-    let spot = spot.lock().unwrap();
-    let mut settings = json!({"spot": spot.spec, "mode": theta_runtime::compat::name()});
-    if let Some(p) = &spot.payoffs {
-        settings["payoffs"] = p.in_words();
-    }
-    spot.engine.with_game(|g| (theta_postflop::save::named(g, &settings), g.notes.tournament.clone())).ok()
-}
-
-/// What the spot's file says of itself: full or strategies only, the machines it was solved on, changes of method, the tournament.
-/// A `.cfr` says none of it (its 16-bit strategies are gone on from as they always were).
-fn file_info(spot: &Spot) -> Result<Value, String> {
-    let mut info = spot.engine.with_game(|g| g.notes.told())?;
-    if !spot.file_notes.is_empty() {
-        info["notes"] = json!(spot.file_notes);
-    }
-    Ok(info)
+    let warned: String = saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("\nwarning: {w}")).collect();
+    Ok(Output { text: format!("saved {} to {}{warned}", a.handle, a.save), json: saved })
 }
 
 #[derive(Deserialize)]

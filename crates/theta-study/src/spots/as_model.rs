@@ -80,6 +80,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         return Ok(Output { text: format!("model off: {removed} decisions unlocked"), json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
     }
     let profile = resolve(args.get("model").ok_or("model: a name or a profile")?, args.get("dir").and_then(Value::as_str))?;
+    crate::models::must_play(&profile, "postflop")?;
     let p = player_index(args.get("player").and_then(Value::as_str).ok_or("player: oop or ip")?)?;
     let aggressor = match args.get("aggressor").and_then(Value::as_str).unwrap_or("none") {
         "none" => None,
@@ -96,7 +97,11 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if max_iterations == 0 || !matches!(info, Ok(Ok(_))) {
         spot.engine.release_pool();
     }
-    let info = info??;
+    let mut info = info??;
+    if info["decisions"] == 0 {
+        info["warning"] = json!("the model has no number for any decision of its player here: nothing is nodelocked");
+    }
+    let info = info;
     let who = if p == 0 { "OOP" } else { "IP" };
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
@@ -104,7 +109,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let run = if max_iterations > 0 { solve_against(&mut spot, p, accuracy, max_iterations, check_every, &handle)? } else { Value::Null };
     let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
-    if let Some(w) = info["size_warning"].as_str() {
+    for w in ["warning", "size_warning"].iter().filter_map(|k| info[*k].as_str()) {
         text.push_str(&format!("\nwarning: {w}"));
     }
     Ok(Output { json: json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)}), text })

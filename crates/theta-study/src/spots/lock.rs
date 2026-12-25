@@ -96,7 +96,7 @@ impl Earlier {
 pub(super) struct Book {
     pub(super) held: Vec<String>,
     /// Decisions given incentives by postflop_incentives.
-    incentives: Vec<String>,
+    pub(super) incentives: Vec<String>,
     edits: Vec<Edit>,
     /// Why the strategies shown are not yet those of the spot as it is nodelocked now: set when nodelocks change and
     /// no iteration follows (`max_iterations` 0; a nodelock writes its rows into the strategy sums and an undo cannot
@@ -858,7 +858,7 @@ pub fn locks(args: &Value) -> Result<Output, String> {
 }
 
 /// The decisions with incentives: `[{path, incentives}]` (theta's kernel only).
-fn incentive_list(spot: &Spot) -> Value {
+pub(super) fn incentive_list(spot: &Spot) -> Value {
     json!(spot.nodelocks.incentives.iter().filter_map(|p| spot.engine.incentives_at(p).ok().flatten().map(|v| json!({"path": p, "incentives": v}))).collect::<Vec<_>>())
 }
 

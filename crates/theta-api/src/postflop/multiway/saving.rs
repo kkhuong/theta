@@ -1,0 +1,96 @@
+//! What a 3-way file holds of a call and says of its solve (docs/reference/saves.md).
+
+use super::{route, Parsed};
+use serde_json::{json, Value};
+use theta_postflop::multiway::save::Index;
+use theta_postflop::multiway::solver::Game;
+
+/// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
+/// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
+/// `device` (another machine may open the file).
+///
+/// Arguments that are about one call on one machine, not about the game: not in a file, which may be opened on another person's computer
+/// (docs/reference/saves.md), and not read from an older one.
+pub(crate) const OF_THE_CALL: [&str; 14] = [
+    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "max_memory_mb", "progress", "cache", "cache_pin", "refresh", "handle",
+];
+
+/// `settings` without [`OF_THE_CALL`].
+pub(crate) fn without_the_call(settings: &mut Value) {
+    if let Some(m) = settings.as_object_mut() {
+        OF_THE_CALL.iter().for_each(|k| drop(m.shift_remove(*k)));
+    }
+}
+
+/// The FGS depth is kept as the number it was solved with.
+pub fn settings_of(args: &Value) -> Value {
+    let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
+        Some(s) => s.clone(),
+        None => {
+            let mut s = args.clone();
+            without_the_call(&mut s);
+            s
+        }
+    };
+    theta_study::equity::name_fgs_depth(&mut s);
+    theta_study::inputs::without_paths(&mut s);
+    s
+}
+
+/// The settings with what only the caller can spell out, for the file's words: the payoff model as used, HRC's mode.
+pub(super) fn in_words(mut settings: Value, parsed: &Parsed) -> Value {
+    (settings["payoffs"], settings["mode"]) = (parsed.payoffs.clone(), json!(theta_runtime::compat::name()));
+    settings
+}
+
+/// What opening the file has to say: words of it that its settings contradict, another mode.
+pub(super) fn read_with(loaded: Option<&Index>, g: &Game) -> Vec<String> {
+    let of = |i: &Index| [theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament), theta_runtime::file_notes::mode_note(&i.meta["game"]["mode"])];
+    loaded.into_iter().flat_map(of).flatten().collect()
+}
+
+/// How a call ran: the device asked for, its threads and memory limit, the iteration it began at.
+pub(super) struct Ran {
+    pub device: route::Device,
+    pub threads: usize,
+    pub max_mem: usize,
+    pub before: u64,
+    pub seconds: f64,
+}
+
+/// Notes the call for the game's files (`theta_runtime::file_notes`): another storage than the file's, a GPU that refused or failed, the machine.
+/// What of it the answer says besides.
+pub(super) fn note(g: &mut Game, args: &Value, loaded: Option<&Index>, routed: &route::Routed, ran: Ran) -> Vec<String> {
+    let mut said = vec![];
+    let packed = g.packed;
+    if let Some(was) = loaded.and_then(|i| i.meta["compressed"].as_bool()).filter(|c| *c != packed) {
+        let name = |sixteen: bool| if sixteen { "16bit" } else { "f32" };
+        let asked = !args["compress"].is_null() && args["compress"] != "auto";
+        let why = if asked { "asked for (compress)" } else { "it does not fit the memory limit here" };
+        g.notes.changed(ran.before, "storage", name(was), name(packed), why);
+        said.push(format!("solved in storage {}, opened in {}: {why}; the gains are measured again", name(was), name(packed)));
+    }
+    let now = u64::from(g.iterations);
+    if now <= ran.before && routed.gpu_failure.is_none() {
+        return said;
+    }
+    let on_gpu = routed.backend != "cpu";
+    let asked = matches!(ran.device, route::Device::Gpu | route::Device::GpuOnly);
+    if let Some(why) = &routed.gpu_failure {
+        g.notes.changed(ran.before, "device", "gpu", "cpu", &format!("the GPU failed, solved again: {why}"));
+    } else if let Some(why) = routed.note.as_ref().filter(|_| asked && !on_gpu) {
+        g.notes.changed(ran.before, "device", "gpu", "cpu", why);
+    }
+    g.notes.solved(theta_runtime::file_notes::Stretch {
+        device: if on_gpu { "gpu".into() } else { "cpu".into() },
+        gpu_kernel: on_gpu.then(|| routed.backend.to_string()),
+        not_on_the_gpu: routed.note.clone().filter(|_| !on_gpu),
+        gpu: on_gpu.then(theta_study::spots::gpu_identity).flatten().map(|g| g.text),
+        threads: ran.threads,
+        memory_limit: Some(ran.max_mem as u64),
+        unit: "iterations",
+        iterations: (ran.before, now),
+        seconds: ran.seconds,
+    });
+    said
+}

@@ -705,6 +705,7 @@ impl Game {
         self.root = root;
         self.restart_pending = false;
         // A changed state for `state_fingerprint` (the iteration number stays).
+        self.strategies_of = None;
         self.restarts += 1;
         Ok(())
     }
@@ -1350,6 +1351,8 @@ impl Game {
             self.park_last_iterate();
         }
         self.iteration = self.iteration.min(restart_at);
+        // (The clock may come to the file's iteration again.)
+        self.strategies_of = None;
         self.restarts += 1;
     }
 
@@ -1434,6 +1437,7 @@ impl Game {
             walk(&mut self.root, keep);
         }
         self.iteration = self.iteration.min(clock);
+        self.strategies_of = None;
         self.restart_pending = false;
         self.clear_trust_sums();
         self.restarts += 1;

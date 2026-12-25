@@ -204,7 +204,7 @@ fn a_nan_ends_the_solve_with_an_error() {
 /// (Until 2026-12-25 it was counted reduced: about half its rows.)
 #[test]
 fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
-    if !device::gpu_ready() {
+    if !device::gpu_for_tests() {
         eprintln!("no GPU: skipped");
         return;
     }

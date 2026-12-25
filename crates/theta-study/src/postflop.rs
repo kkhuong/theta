@@ -1431,6 +1431,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
         out["size_warning"] = json!(format!("the model's bet sizes come from solver noise on {} of {} flops ({}). {}: {}", guessed.len(), rows.len(),
             guessed.iter().filter_map(|r| r["flop"].as_str()).collect::<Vec<_>>().join(", "), first["flop"].as_str().unwrap_or(""), first["villain_model"]["size_warning"].as_str().unwrap_or("")));
     }
+    let unlocked = rows.iter().filter(|r| r["villain_model"]["model"]["decisions"] == 0).count();
+    if unlocked > 0 {
+        out["model_warning"] = json!(format!("the player model has no number for any decision of its player on {unlocked} of {} flops: nothing is nodelocked there", rows.len()));
+    }
     if let Some((mut game, tournament)) = in_words.into_inner().flatten() {
         game["board"] = json!("each of the flops");
         out["game"] = game;
@@ -1546,6 +1550,8 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
         return Err("villain_model: play as model needs theta's kernel (algorithm \"theta\", the default)".into());
     }
     model_player(vm).map_err(|e| format!("villain_model: {e}"))?;
+    let profile = crate::models::resolve(vm.get("model").unwrap_or(&Value::Null), vm.get("dir").and_then(Value::as_str));
+    profile.and_then(|p| crate::models::must_play(&p, "postflop")).map_err(|e| format!("villain_model: {e}"))?;
     if let Some(who) = vm.get("aggressor").and_then(Value::as_str).filter(|x| *x != "none") {
         crate::models::postflop::player_index(who).map_err(|_| format!("villain_model: aggressor \"{who}\": oop, ip or none"))?;
     }
@@ -1858,7 +1864,7 @@ fn report_text(v: &Value) -> String {
     if let Some(note) = v["storage_note"].as_str() {
         s.push_str(&format!("  note: {note}\n"));
     }
-    if let Some(w) = v["size_warning"].as_str() {
+    for w in ["model_warning", "size_warning"].iter().filter_map(|k| v[*k].as_str()) {
         s.push_str(&format!("  warning: {w}\n"));
     }
     if let Some(t) = crate::spots::faults::skipped_text(v) {

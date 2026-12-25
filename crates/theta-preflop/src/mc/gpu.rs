@@ -13,10 +13,15 @@ const BATCH_LIMIT: u64 = 65_535 * 64;
 /// Deals of the first batch: later ones grow with the deals already done (`done / 32`).
 const MIN_BATCH: u64 = 1024;
 
+/// The extra of a device class whose hands have nodelocks or frequency targets.
+const LOCKED: &str = "locked";
+
 /// The solver's GPU state ([`McSolver::use_gpu`]).
 pub struct GpuPath {
     plan: std::sync::Arc<Plan>,
     strict: bool,
+    /// `auto` chose the GPU for the hand without nodelocks: one that comes later is decided again.
+    unlocked_only: bool,
     /// A GPU launch failed during the run and the rest ran on the CPU: why.
     failure: Option<String>,
     /// Some deals ran on the CPU because the hand was outside the kernel by then (a lock put on, a branch solve): the first
@@ -50,6 +55,11 @@ impl GpuPath {
     pub fn plan_serial(&self) -> u64 {
         self.plan.serial
     }
+}
+
+/// Whether the kernel gets the strategy of `d` rather than its regrets ([`g::FLAG_GIVEN`]): locked actions, or a frequency target.
+fn given(d: &Decision) -> bool {
+    d.is_locked() || d.store.target.is_some()
 }
 
 /// A refusal of [`McSolver::gpu_refusal`] or [`Plan::check`], as the answers say it.
@@ -123,10 +133,7 @@ impl McSolver {
                 if d.street != 0 {
                     return Some("betting after the flop".into());
                 }
-                if d.is_locked() || d.store.target.is_some() {
-                    return Some("node locks or frequency targets".into());
-                }
-                if d.store.kind != StoreKind::BucketSums
+                if !matches!(d.store.kind, StoreKind::BucketSums | StoreKind::Target)
                     || d.store.actions != d.children.len()
                     || d.store.buckets() != g::CLASSES
                 {
@@ -140,8 +147,9 @@ impl McSolver {
         None
     }
 
-    /// The device class of this hand (`preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+tree=<pushfold|raise>`): the
-    /// size from the tree's memory, `tree` pushfold when every decision has two actions.
+    /// The device class of this hand (`preflop.mc/<players>/preflop/<size>/<payoff>/none/f32[+locked]+tree=<pushfold|raise>`):
+    /// the size from the tree's memory, `tree` pushfold when every decision has two actions, `locked` with a nodelock or a
+    /// frequency target (an unlocked hand's measurement says nothing of it: `auto` keeps the CPU until one is there).
     pub fn gpu_class(&self) -> theta_runtime::device::Class {
         let tournament = !matches!(
             self.valuation.model,
@@ -152,8 +160,13 @@ impl McSolver {
             .iter()
             .filter_map(Node::decision)
             .all(|d| d.children.len() <= 2);
-        g::class(self.setup.players(), self.allocated_bytes(), tournament)
-            .with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }))
+        let class = g::class(self.setup.players(), self.allocated_bytes(), tournament)
+            .with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }));
+        if self.nodes.iter().filter_map(Node::decision).any(given) {
+            class.with_extra(LOCKED)
+        } else {
+            class
+        }
     }
 
     /// The device of this hand's sampling (class [`Self::gpu_class`]): the shared decision with this engine's refusals
@@ -163,13 +176,31 @@ impl McSolver {
     /// again: the CPU with the reason, an error only under gpu_only. Kept on [`Self::run_device`] for the answer's `run`
     /// block, which is written when the device was asked for, the GPU takes part, or the decision has a note or a warning.
     pub fn choose_device(&mut self, requested: &str, call: Option<String>) -> Result<(), String> {
+        self.choose_device_with_locks(requested, call, false)
+    }
+
+    /// [`Self::choose_device`] for a call that puts nodelocks or frequency targets on the hand between its deals
+    /// (`locks`): `auto` then wants them measured from the first deal on.
+    pub fn choose_device_with_locks(
+        &mut self,
+        requested: &str,
+        call: Option<String>,
+        locks: bool,
+    ) -> Result<(), String> {
         self.forget_device();
-        let class = self.gpu_class();
+        let mut class = self.gpu_class();
+        if locks {
+            class = class.with_extra(LOCKED);
+        }
         let why = self.gpu_refusal().map(outside).or(call);
         let mut d = g::decide(requested, &class, self.setup.compat, why)?;
         if d.choice.uses_gpu() {
-            if let Err(why) = self.start_gpu(d.strict) {
-                d = g::decide(requested, &class, self.setup.compat, Some(why))?;
+            match self.start_gpu(d.strict) {
+                Ok(()) => {
+                    let path = self.gpu.as_mut().expect("started");
+                    path.unlocked_only = d.auto && !class.extras.iter().any(|e| e == LOCKED);
+                }
+                Err(why) => d = g::decide(requested, &class, self.setup.compat, Some(why))?,
             }
         }
         let run = theta_runtime::device::RunDevice::of(&d);
@@ -241,6 +272,7 @@ impl McSolver {
         self.gpu = Some(Box::new(GpuPath {
             plan,
             strict,
+            unlocked_only: false,
             failure: None,
             refused: None,
             device: String::new(),
@@ -283,7 +315,22 @@ impl McSolver {
         else {
             return Ok(None);
         };
+        let unlocked_only = self.gpu.as_ref().is_some_and(|g| g.unlocked_only);
         match self.gpu_plan() {
+            Ok(new) if unlocked_only && new.has_given() => {
+                let class = self.gpu_class();
+                let d = g::decide("auto", &class, self.setup.compat, None)?;
+                if !d.choice.uses_gpu() {
+                    let key = class.key();
+                    let why = format!(
+                        "auto: this hand has nodelocks now, and {key} is not measured faster on the GPU (device gpu runs it there)"
+                    );
+                    return self.leave_gpu(why).map(|()| None);
+                }
+                let new = std::sync::Arc::new(new);
+                self.gpu.as_mut().expect("in use").plan = new.clone();
+                Ok(Some(new))
+            }
             Ok(new) if new.same_tables(&old) => Ok(Some(old)),
             Ok(new) => {
                 let new = std::sync::Arc::new(new);
@@ -379,7 +426,10 @@ impl McSolver {
                     if d.check_continues {
                         flags |= g::FLAG_CHECK_CONTINUES;
                     }
-                    if d.fold_despite_check {
+                    if given(d) {
+                        // Its strategy comes from the host ([`Decision::current`]), the rule about the fold in it.
+                        flags |= g::FLAG_GIVEN;
+                    } else if d.fold_despite_check {
                         flags |= g::FLAG_FOLD_DESPITE_CHECK;
                     }
                     plan.nodes.extend([
@@ -392,7 +442,7 @@ impl McSolver {
                         plan.kids.push(child as u32);
                         depth[child] = depth[child].max(depth[i] + 1);
                     }
-                    plan.reg_len += g::CLASSES * n;
+                    plan.reg_len += g::CLASSES * g::row_width(flags, n);
                 }
                 NodeKind::End(end) => {
                     let k = end.players.len();
@@ -413,7 +463,19 @@ impl McSolver {
         Ok(plan)
     }
 
-    /// The regrets of every decision and each node's exploration probability, as the kernel reads them.
+    /// The strategy the kernel plays for `class` at a nodelocked decision (`out`: one weight per action), as the CPU engine
+    /// plays it now ([`Decision::current`], [`Self::sample`]), and whether the class is explored.
+    fn given_row(&self, d: &Decision, class: usize, out: &mut [f64]) -> bool {
+        d.current(class, out, self.setup.compat);
+        if d.locks.iter().all(Option::is_some) {
+            // What the locks leave open is the first action's: the sampler ends there.
+            out[0] += (1.0 - out.iter().sum::<f64>()).max(0.0);
+        }
+        !d.holds(class)
+    }
+
+    /// The regrets of every decision and each node's exploration probability, as the kernel reads them; of a nodelocked one
+    /// its strategy, and the exploration probability with it.
     fn gpu_snapshot(&self, plan: &Plan) -> Snapshot {
         let mut snap = Snapshot {
             regrets: vec![0.0; plan.reg_len],
@@ -424,24 +486,42 @@ impl McSolver {
         let mut jobs: Vec<(&Decision, &mut [f32], &mut f32)> = Vec::new();
         for (node, p) in self.nodes.iter().zip(snap.pexp.iter_mut()) {
             if let NodeKind::Decision(d) = &node.kind {
-                let (mine, tail) = rest.split_at_mut(g::CLASSES * d.children.len());
+                let width = d.children.len() + usize::from(given(d));
+                let (mine, tail) = rest.split_at_mut(g::CLASSES * width);
                 rest = tail;
                 jobs.push((d, mine, p));
             }
         }
         jobs.into_par_iter().for_each(|(d, out, p)| {
             let n = d.children.len();
+            // Values below f32's normal range are zero for the kernel: GPUs may flush denormals, the twin must not differ.
+            let word = |v: f64| {
+                let r = v as f32;
+                if r.abs() < f32::MIN_POSITIVE { 0.0 } else { r }
+            };
+            let explored = if explore {
+                (1.0 / (d.store.data[0].get() + 10000.0).sqrt()) as f32
+            } else {
+                0.0
+            };
+            if given(d) {
+                let mut row = vec![0f64; n];
+                for (class, out) in out.chunks_mut(n + 1).enumerate() {
+                    let free = self.given_row(d, class, &mut row);
+                    for (o, &v) in out.iter_mut().zip(&row) {
+                        *o = word(v);
+                    }
+                    out[n] = if free { explored } else { 0.0 };
+                }
+                return;
+            }
             for class in 0..g::CLASSES {
                 let base = d.store.regrets(class);
                 for a in 0..n {
-                    // Values below f32's normal range are zero for the kernel: GPUs may flush denormals, the twin must not differ.
-                    let r = d.store.data[base + a].get() as f32;
-                    out[class * n + a] = if r.abs() < f32::MIN_POSITIVE { 0.0 } else { r };
+                    out[class * n + a] = word(d.store.data[base + a].get());
                 }
             }
-            if explore {
-                *p = (1.0 / (d.store.data[0].get() + 10000.0).sqrt()) as f32;
-            }
+            *p = explored;
         });
         snap
     }
@@ -453,6 +533,11 @@ impl McSolver {
     }
 
     /// Applies one launch's log: entries in `(node, deal)` order, each node's by one thread, with [`Store::update`].
+    ///
+    /// A nodelocked decision's entries too: nothing of them changes what it plays, but the CPU engine keeps the action values
+    /// it shows, its count of updates and what it plays once unlocked. Where the strategy does not hang on the deal (a class
+    /// the locks fix, a frequency target) the update is made with the engine's own numbers, a target's as it stands at this
+    /// entry: its edges answer to every update, not to a batch's worth of them with a batch's delay, which makes them swing.
     fn gpu_apply(&self, plan: &Plan, out: &BatchOut, order: &[usize], seed: u64) -> u64 {
         let stride = plan.stride();
         let amax = plan.amax;
@@ -469,7 +554,7 @@ impl McSolver {
         runs.par_iter().for_each(|&(from, to)| {
             let node = node_of(order[from]);
             let d = self.decision_at(node);
-            let n = d.children.len();
+            let (n, held) = (d.children.len(), given(d));
             let mut rng = Rng::for_worker(seed, node as u64);
             let mut buffer = vec![0f64; 2 * n];
             for &at in &order[from..to] {
@@ -480,6 +565,9 @@ impl McSolver {
                     buffer[n + a] = f32::from_bits(e[3 + amax + a]) as f64;
                 }
                 let (class, kind) = ((e[2] & 0xFFFF) as usize, e[2] >> 16);
+                if held && (d.store.target.is_some() || d.holds(class)) {
+                    d.current(class, &mut buffer[..n], self.setup.compat);
+                }
                 let reach = if kind == 0 { 1.0 } else { 0.0 };
                 d.store
                     .update(&mut rng, &buffer, 0, class, 1.0, reach, false);
@@ -560,7 +648,10 @@ impl McSolver {
                     continue;
                 }
                 if out.fault != 0 {
-                    result = Err(format!("the preflop Monte Carlo kernel faulted (flags {:#x}: 1 stack, 2 dealing, 4 log)", out.fault));
+                    result = Err(format!(
+                        "the preflop Monte Carlo kernel faulted (flags {:#x}: 1 stack, 2 dealing, 4 log)",
+                        out.fault
+                    ));
                     break None;
                 }
                 break Some(out);
@@ -568,7 +659,7 @@ impl McSolver {
             let Some(out) = out else { break };
             let t2 = std::time::Instant::now();
             // Nothing of a launch is applied before all of it is checked.
-            let order = match g::check_out(plan, batch as u32, &out) {
+            let order = match g::check_out(plan, &snap, batch as u32, &out) {
                 Ok(order) => order,
                 Err(e) => {
                     result = Err(e);

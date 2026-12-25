@@ -438,6 +438,18 @@ pub fn inline(name: &str, args: &Value) -> Result<Value, String> {
     Ok(a)
 }
 
+/// Refuses a profile without a number in `part` ("preflop" or "postflop"): it would nodelock nothing, and the answer would pass for one
+/// against the model.
+pub fn must_play(profile: &Value, part: &str) -> Result<(), String> {
+    fn any(v: &Value) -> bool {
+        v.get("value").is_some_and(Value::is_number) || v.as_object().is_some_and(|m| m.values().any(any))
+    }
+    if any(&profile[part]) {
+        return Ok(());
+    }
+    Err(format!("the player model \"{}\" has no {part} number: nothing to nodelock", profile["name"].as_str().unwrap_or("inline")))
+}
+
 /// What a file calls a player model: its own name may be a person's (VAULT's default holds the player's).
 pub const IN_A_FILE: &str = "player model";
 
@@ -449,7 +461,11 @@ pub fn for_a_file(model: &Value) -> Value {
     }
     let mut streets = Map::new();
     for street in STREETS {
-        let of = |stat: &str| Some((stat.to_string(), json!(value(&model["postflop"][street][stat])?.0)));
+        // (A plain number too: a file's own model, read again.)
+        let of = |stat: &str| {
+            let x = &model["postflop"][street][stat];
+            Some((stat.to_string(), json!(x.as_f64().or_else(|| x["value"].as_f64())?)))
+        };
         let stats: Map<String, Value> = STATS.iter().filter_map(|s| of(s.0)).collect();
         if !stats.is_empty() {
             streets.insert(street.into(), Value::Object(stats));
@@ -460,7 +476,7 @@ pub fn for_a_file(model: &Value) -> Value {
 
 /// The same for what an answer says of a model, wherever `villain_model` stands in it (a report's, each of its flops').
 pub fn answers_for_a_file(v: &mut Value) {
-    const SAID: [&str; 8] = ["player", "player_index", "decisions", "free", "aggressor", "by_kind", "size_warning", "sizes_from_noise"];
+    const SAID: [&str; 9] = ["player", "player_index", "decisions", "free", "aggressor", "by_kind", "size_warning", "sizes_from_noise", "warning"];
     match v {
         Value::Object(m) => {
             for (k, x) in m.iter_mut() {

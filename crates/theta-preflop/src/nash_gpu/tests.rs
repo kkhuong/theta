@@ -3,9 +3,7 @@
 //! ICM, antes, a dead small blind; fictitious play and CFR+).
 
 use super::*;
-#[cfg(all(feature = "gpu", target_os = "macos"))]
-use crate::betting::AnteType;
-use crate::betting::HandSetup;
+use crate::betting::{AnteType, HandSetup};
 use crate::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_runtime::compat::Compat;
 
@@ -45,11 +43,7 @@ fn hands(g: &mut Lcg, share: f64, signed: bool) -> Vec<f64> {
                 return 0.0;
             }
             let v = g.next();
-            if signed {
-                v - 0.5
-            } else {
-                v
-            }
+            if signed { v - 0.5 } else { v }
         })
         .collect()
 }
@@ -89,7 +83,10 @@ fn rows_follow_the_table_layout() {
         assert_eq!(id, perm);
         for (k, &want) in r.iter().enumerate().take(OUT) {
             let got = join(tables.results[row * OUT + k]);
-            assert!((got - want).abs() <= want.abs() * 2f64.powi(-47), "({a}, {x}, {b}) outcome {k}: the double-float table keeps the f64 value to 48 bits");
+            assert!(
+                (got - want).abs() <= want.abs() * 2f64.powi(-47),
+                "({a}, {x}, {b}) outcome {k}: the double-float table keeps the f64 value to 48 bits"
+            );
         }
     }
 }
@@ -334,17 +331,23 @@ fn refusals_and_gpu_only() {
         );
     }
     assert!(!matches!(
-        decide("both", &c, Compat::Fixed, true, None).unwrap().choice,
+        decide("both", &c, Compat::Fixed, true, None)
+            .unwrap()
+            .choice,
         theta_runtime::device::Choice::Both(_)
     ));
     match ready() {
         Ok(()) => assert_eq!(
-            decide("gpu_only", &c, Compat::Fixed, true, None).unwrap().choice,
+            decide("gpu_only", &c, Compat::Fixed, true, None)
+                .unwrap()
+                .choice,
             theta_runtime::device::Choice::Gpu
         ),
-        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true, None)
-            .unwrap_err()
-            .contains(&why)),
+        Err(why) => assert!(
+            decide("gpu_only", &c, Compat::Fixed, true, None)
+                .unwrap_err()
+                .contains(&why)
+        ),
     }
     // The solver refuses HRC's mode too, whatever the caller decided.
     let setup = HandSetup::new(vec![100_000; 3], 10_000, 5_000, 0).with_compat(Compat::Hrc);
@@ -439,12 +442,16 @@ fn bunching_is_no_refusal() {
     );
     match ready() {
         Ok(()) => assert_eq!(
-            decide("gpu_only", &c, Compat::Fixed, true, None).unwrap().choice,
+            decide("gpu_only", &c, Compat::Fixed, true, None)
+                .unwrap()
+                .choice,
             Choice::Gpu
         ),
-        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true, None)
-            .unwrap_err()
-            .contains(&why)),
+        Err(why) => assert!(
+            decide("gpu_only", &c, Compat::Fixed, true, None)
+                .unwrap_err()
+                .contains(&why)
+        ),
     }
     for (name, setup, _, model) in bunched_spots_all() {
         let mut s = Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap();
@@ -599,7 +606,6 @@ fn bunched_spots_all() -> Vec<(&'static str, HandSetup, usize, EquityModel)> {
     ]
 }
 
-#[cfg(all(feature = "gpu", target_os = "macos"))]
 /// The spots of the whole-solve tests: (name, setup, model). Every one has three-way showdowns.
 pub(crate) fn spots() -> Vec<(&'static str, HandSetup, EquityModel)> {
     let fixed = |stacks: Vec<i64>, ante: i64| {
@@ -629,7 +635,6 @@ pub(crate) fn spots() -> Vec<(&'static str, HandSetup, EquityModel)> {
     ]
 }
 
-#[cfg(all(feature = "gpu", target_os = "macos"))]
 /// The largest gaps of two solves: (strategy, EV of a player relative to the largest |EV|, exploitability).
 pub(crate) fn gaps(a: &Solver, b: &Solver) -> (f64, f64, f64) {
     let mut strat = 0.0f64;
@@ -655,6 +660,118 @@ pub(crate) fn gaps(a: &Solver, b: &Solver) -> (f64, f64, f64) {
         .map(|p| (a.exploitability(p).unwrap() - b.exploitability(p).unwrap()).abs() / scale)
         .fold(0.0, f64::max);
     (strat, ev, ex)
+}
+
+thread_local! {
+    static TWIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the checked twin stands in for the device on this thread ([`with_twin`]).
+pub(crate) fn twin_stands_in() -> bool {
+    TWIN.with(|t| t.get())
+}
+
+/// The checked twin as a device, so that whole solves with a GPU part run on any machine.
+pub(crate) struct Twin;
+
+impl Backend for Twin {
+    fn run(&mut self, batch: &Batch) -> Result<Vec<Df>, String> {
+        static TABLES: std::sync::OnceLock<DfTables> = std::sync::OnceLock::new();
+        batch.check()?;
+        Ok(reference(
+            batch,
+            TABLES.get_or_init(|| DfTables::new(table())),
+        ))
+    }
+}
+
+/// Nodelocks beside the GPU part: a lock changes strategies, which stay on the CPU, and the device sums over the reaches that
+/// come out of them. One action per hand (always, 40 %, never) at the first decision, the last seat fixed everywhere, a
+/// lock after a solve and an unlock: the locked strategies stay to the bit what they were set to, and the solve is the CPU's.
+fn locked_solves_match_the_cpu() {
+    for (name, setup, model) in spots() {
+        for algorithm in [
+            AlgorithmKind::FictitiousPlay,
+            AlgorithmKind::CfrPlus { seed: 1 },
+        ] {
+            let mut cpu = Solver::new(setup.clone(), model.clone(), 3, algorithm).unwrap();
+            let mut gpu = cpu.clone();
+            gpu.use_gpu(true).unwrap();
+            gpu.set_gpu_min_work(0);
+            let last = setup.players() - 1;
+            let steps = if last > 3 { 3 } else { 10 };
+            let per_hand: Vec<f64> = (0..N).map(|h| [1.0, 0.4, 0.0][h % 3]).collect();
+            let of = |s: &Solver, node: usize| s.nodes[node].decision().unwrap().strategy.clone();
+            let own: Vec<usize> = (1..cpu.nodes.len())
+                .filter(|&i| {
+                    cpu.nodes[i]
+                        .decision()
+                        .is_some_and(|d| d.actor == last && d.children.len() > 1)
+                })
+                .collect();
+            let solve = |s: &mut Solver| {
+                s.iterate(2 * steps).unwrap();
+                s.lock(0, 1, &per_hand).unwrap();
+                own.iter().for_each(|&i| s.lock(i, 1, &per_hand).unwrap());
+                s.restart();
+                let at: Vec<_> = [0]
+                    .iter()
+                    .chain(&own)
+                    .map(|&i| of(s, i)[1].clone())
+                    .collect();
+                s.iterate(3 * steps).unwrap();
+                for (&i, before) in [0].iter().chain(&own).zip(&at) {
+                    assert!(
+                        before
+                            .iter()
+                            .zip(&per_hand)
+                            .all(|(a, b)| (a - b).abs() < 1e-12),
+                        "{name}: node {i} set"
+                    );
+                    assert_eq!(&of(s, i)[1], before, "{name}: node {i} moved");
+                }
+                s.unlock(0, 1).unwrap();
+                s.restart();
+                s.iterate(steps).unwrap();
+                assert_ne!(of(s, 0)[1], at[0], "{name}: unlocked, it learns again");
+            };
+            solve(&mut cpu);
+            solve(&mut gpu);
+            let state = gpu.gpu().unwrap();
+            assert!(
+                state.on && state.failure.is_none() && state.batches > 0 && state.cpu_flushes == 0,
+                "{name}: {state:?}"
+            );
+            let (strat, ev, ex) = gaps(&cpu, &gpu);
+            eprintln!(
+                "{name} {algorithm:?} locked: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}"
+            );
+            assert!(
+                ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE,
+                "{name} {algorithm:?}: EV gap {ev:e}, exploitability gap {ex:e}"
+            );
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "solves hands: too slow under Miri")]
+fn locked_solves_with_the_twin_match_the_cpu() {
+    TWIN.with(|t| t.set(true));
+    locked_solves_match_the_cpu();
+    TWIN.with(|t| t.set(false));
+}
+
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "Metal")]
+fn locked_solves_on_metal_match_the_cpu() {
+    let _gpu = gpu_tests();
+    if ready().is_err() {
+        eprintln!("no Metal device; skipping");
+        return;
+    }
+    locked_solves_match_the_cpu();
 }
 
 /// Metal against the checked twin, bit for bit, on the same batch.
@@ -716,7 +833,9 @@ fn whole_solves_match_the_cpu() {
                 "{name}: the GPU ran ({state:?})"
             );
             let (strat, ev, ex) = gaps(&cpu, &gpu);
-            eprintln!("{name} {algorithm:?} {iterations} it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}");
+            eprintln!(
+                "{name} {algorithm:?} {iterations} it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}"
+            );
             assert!(
                 ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE,
                 "{name} {algorithm:?}: EV gap {ev:e}, exploitability gap {ex:e}"
@@ -732,7 +851,7 @@ fn whole_solves_match_the_cpu() {
 #[cfg_attr(miri, ignore = "Metal")]
 fn a_gpu_failure_falls_back_or_fails_loudly() {
     let _gpu = gpu_tests();
-    use theta_runtime::gpu_fault::{inject, Fault};
+    use theta_runtime::gpu_fault::{Fault, inject};
     if ready().is_err() {
         return;
     }
@@ -878,7 +997,9 @@ fn raise_trees_match_the_cpu() {
         gpu.iterate(150).unwrap();
         assert!(gpu.gpu().unwrap().batches > 0);
         let (strat, ev, ex) = gaps(&cpu, &gpu);
-        eprintln!("chip3_raise {algorithm:?} 150 it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}");
+        eprintln!(
+            "chip3_raise {algorithm:?} 150 it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}"
+        );
         if matches!(algorithm, AlgorithmKind::CfrPlus { .. }) {
             assert!(
                 ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE,
@@ -932,7 +1053,10 @@ fn bunched_flushes_match_the_twin_bit_for_bit() {
                             a[0].to_bits() != b[0].to_bits() || a[1].to_bits() != b[1].to_bits()
                         })
                         .count();
-                    assert_eq!(differ, 0, "{name} {algorithm:?}: task {t}: {differ} of {len} results differ from the twin");
+                    assert_eq!(
+                        differ, 0,
+                        "{name} {algorithm:?}: task {t}: {differ} of {len} results differ from the twin"
+                    );
                     // The twin against the engine's f64 task: the task packed alone is the captured one (same
                     // lists, same hands), so the twin's results unpack against it.
                     let job = [f.jobs[t]];
@@ -957,7 +1081,9 @@ fn bunched_flushes_match_the_twin_bit_for_bit() {
             }
         }
     }
-    eprintln!("bunched flushes: {checked} tasks bit for bit; twin vs f64 worst gap {worst:e} of the terms' magnitudes");
+    eprintln!(
+        "bunched flushes: {checked} tasks bit for bit; twin vs f64 worst gap {worst:e} of the terms' magnitudes"
+    );
     assert!(worst <= AGREEMENT, "{worst:e}");
 }
 
@@ -991,7 +1117,9 @@ fn bunched_whole_solves_match_the_cpu() {
                 "{name}: {state:?}"
             );
             let (strat, ev, ex) = gaps(&cpu, &gpu);
-            eprintln!("bunched {name} {algorithm:?} {iterations} it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}");
+            eprintln!(
+                "bunched {name} {algorithm:?} {iterations} it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}"
+            );
             assert!(
                 ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE,
                 "{name} {algorithm:?}: EV gap {ev:e}, exploitability gap {ex:e}"

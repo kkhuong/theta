@@ -436,6 +436,11 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     // Nor where the averages are of no power of t: Pio's algorithms, the predictive variants (the weight of a .cfr's note, too).
     let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && pio(&meta["settings"]).is_none() && game.kernel_options().variant.averaging().is_some();
     meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
+    // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it (until 2026-12-25).
+    meta["averages_restart"] = game.averages_restart().into();
+    // The bonuses on actions (`Game::set_incentives`), by decision: until 2026-12-25 they were in no file, and a solve went on without them.
+    let bonuses = |(path, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"path": path, "per_action": a.incentives()?}));
+    meta["incentives"] = list.iter().filter_map(bonuses).collect();
     meta["game"] = named(game, &meta["settings"]);
     if let Some(s) = meta["settings"].as_object_mut() {
         // (In the game's words now.)
@@ -504,6 +509,14 @@ fn layout(game: &Game, precision: Precision) -> serde_json::Value {
 /// The one of Pio's algorithms the settings name; None: theta's own.
 fn pio(settings: &serde_json::Value) -> Option<&str> {
     settings["spot"]["algorithm"].as_str().filter(|a| *a != "theta").map(|a| if a == "auto" { "pio_auto" } else { a })
+}
+
+impl Game {
+    /// The decisions with incentives, by the paths a file names them with.
+    pub fn incentives_set(&self) -> Vec<String> {
+        let inst = instances(self);
+        decisions(self, &inst).into_iter().filter(|(_, a)| a.incentives().is_some()).map(|(p, _)| p).collect()
+    }
 }
 
 /// The game in words, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
@@ -1007,6 +1020,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         game.iteration = iteration as u32;
         // The sums' averaging weight (none: the default's); `settle` starts the averages again if the game asks for another.
         game.set_averaging(Some(index.meta["averaging"].as_u64().map_or(crate::solver::averaging::DEFAULT, |g| g as u8)));
+        game.set_averages_restart(index.meta["averages_restart"] == true);
     }
     // (A small file from before 2026-12-25 does not say how it was solved: null.)
     game.strategies_of = index.strategies_only().then(|| {
@@ -1045,6 +1059,11 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
     game.expand_if_asymmetric();
+    for b in index.meta["incentives"].as_array().into_iter().flatten() {
+        let row: Option<Vec<f32>> = b["per_action"].as_array().and_then(|r| r.iter().map(|x| x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())).collect());
+        let (Some(path), Some(row)) = (b["path"].as_str(), row) else { return Err("the file's incentives cannot be read".into()) };
+        game.set_incentives(path, Some(row))?;
+    }
     Ok(index)
 }
 

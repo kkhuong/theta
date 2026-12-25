@@ -832,7 +832,8 @@ impl Game {
         self.reported(self.net(Mode::Avg))
     }
 
-    /// Each player's best-response value against the others' average strategies (as `ev`).
+    /// Each player's best-response value against the others' average strategies (as `ev`). Nodelocked hands play their locked
+    /// rows, as in 2-way solves (until 2026-12-25 they took the best action, so a locked player's gain never reached 0).
     pub fn best_response(&self) -> Vec<f64> {
         self.reported(self.net(Mode::Best))
     }
@@ -871,7 +872,7 @@ impl Game {
     }
 
     /// Replace player `p`'s average strategy by a pure best response to the others' average
-    /// strategies (argmax per hand, lowest action on ties). Returns p's best-response value.
+    /// strategies (argmax per hand, lowest action on ties; nodelocked hands keep their rows). Returns p's best-response value.
     pub fn install_best_response(&mut self, p: usize) -> f64 {
         let mut out = vec![0f32; self.ctx.hands[p].len()];
         let reach = self.ctx.init.clone();
@@ -891,6 +892,9 @@ impl Game {
         if strategy.len() != na {
             return Err(format!("line '{line}' has {na} actions, the lock gives {}", strategy.len()));
         }
+        if hands.iter().any(|&c| mask[c as usize] && strategy.iter().any(|s| !s[c as usize].is_finite() || s[c as usize] < 0.0)) {
+            return Err(format!("the lock at '{line}' has a weight that is negative or not a number"));
+        }
         let nh = hands.len();
         let mut st = vec![0f32; na * nh];
         let mut m = vec![false; nh];
@@ -901,6 +905,9 @@ impl Game {
             let total: f32 = strategy.iter().map(|s| s[c as usize]).sum();
             if total <= 0.0 {
                 continue;
+            }
+            if !total.is_finite() {
+                return Err(format!("the lock at '{line}' has weights too large to add up"));
             }
             m[h] = true;
             for i in 0..na {
@@ -1381,6 +1388,8 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
                 for h in 0..nh {
                     out[h] = match mode {
                         Mode::Avg => (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum(),
+                        // A nodelocked hand has no choice: its best response is its locked row, as in 2-way solves.
+                        Mode::Best if a.locked(h) => (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum(),
                         // A value that is not a number stays one (`f32::max` would skip it, and a broken solve read as converged).
                         Mode::Best => (0..na).map(|i| results[i][h]).fold(f32::NEG_INFINITY, |m, x| if m.is_nan() || x.is_nan() { f32::NAN } else { m.max(x) }),
                     };
@@ -1464,10 +1473,10 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
     }
 }
 
-/// `values_both` at the traverser's decision `_a`, from its action rows (average values, best-response values): the
-/// average strategy `strat`, and the best action. The one place a decision's best response is taken for
+/// `values_both` at the traverser's decision `a`, from its action rows (average values, best-response values): the
+/// average strategy `strat`, and the best action (a nodelocked hand's: its locked row). The one place a decision's best response is taken for
 /// `exploitability`, on every street (`river::values_both` calls it too).
-pub(super) fn both_own(_a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), avg: &mut [f32], best: &mut [f32]) {
+pub(super) fn both_own(a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), avg: &mut [f32], best: &mut [f32]) {
     let nh = avg.len();
     avg.fill(-0.0); // where `Iterator::sum` of f32 starts
     best.fill(f32::NEG_INFINITY);
@@ -1478,6 +1487,10 @@ pub(super) fn both_own(_a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), a
         for (o, &x) in best.iter_mut().zip(vb) {
             *o = o.max(x);
         }
+    }
+    let Some(l) = &a.lock else { return };
+    for (h, o) in best.iter_mut().enumerate().filter(|&(h, _)| l.mask[h]) {
+        *o = rows.1.iter().skip(h).step_by(nh).zip(strat.iter().skip(h).step_by(nh)).map(|(&x, &p)| p * x).sum();
     }
 }
 
@@ -1543,13 +1556,18 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                 results.push(v);
             }
             if p == trav {
+                let locked: Vec<bool> = (0..nh).map(|h| a.locked(h)).collect();
                 let mut best = vec![0usize; nh];
                 for h in 0..nh {
+                    if locked[h] {
+                        out[h] = (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum();
+                        continue;
+                    }
                     best[h] = (0..na).fold(0, |b, i| if results[i][h] > results[b][h] { i } else { b });
                     out[h] = results[best[h]][h];
                 }
                 a.update(|_, strat_sum| {
-                    for h in 0..nh {
+                    for h in (0..nh).filter(|&h| !locked[h]) {
                         for i in 0..na {
                             strat_sum[i * nh + h] = (i == best[h]) as u8 as f32;
                         }
@@ -1888,6 +1906,74 @@ pub(crate) mod zero_reach_tests {
             assert!(d < 0.01, "{line}: the average is {d} from the regret match: the decision stopped averaging");
         }
     }
+
+    /// A locked solve reaches its target on its own, so the target waits for a timed unlock still to come (without that
+    /// the run stopped at the first check, the lock never lifted); one at or past the cap holds nothing.
+    #[test]
+    fn a_timed_unlock_comes_before_the_target_stops_the_run() {
+        for (unlock, end) in [(20u32, 25u32), (0, 5), (4, 5), (5, 10), (60, 5), (99, 5)] {
+            let mut g = river();
+            let na = node(&mut g, "").actions.len();
+            let strategy: Vec<Vec<f32>> = (0..na).map(|i| vec![(i == 0) as u8 as f32; 1326]).collect();
+            g.lock("", 0, &strategy, &[true; 1326]).unwrap();
+            let guard = crate::convergence::GuardConfig::for_last_iterate(false);
+            let plan = crate::multiway::run::Plan { iterations: 60, every: 5, target_pct: 100.0, stop_at_target: true, pot: 10.0, mccfr_samples: 0, unlock_at: vec![(unlock, String::new())], guard };
+            crate::multiway::run::run(&mut g, &plan, &mut |_| {}).unwrap();
+            assert_eq!((g.iterations, node(&mut g, "").lock.is_some()), (end, unlock >= 60), "unlock at {unlock}");
+        }
+        let mut g = river();
+        let huge = vec![vec![f32::MAX; 1326]; node(&mut g, "").actions.len()];
+        assert!(g.lock("", 0, &huge, &[true; 1326]).unwrap_err().contains("too large"));
+    }
+
+    /// The best response keeps nodelocked hands on their rows (finding F1 of the reference solver, 2026-12-23: it took
+    /// the best action, so this gain read 24 % of the pot and a locked solve never reached its target). Player 0 locked
+    /// everywhere has nothing to gain, exactly; locked to check at the root only, the solve converges; and the installed
+    /// best response is worth what `best_response` says, with the locked rows still played.
+    #[test]
+    fn the_best_response_keeps_nodelocked_hands_on_their_rows() {
+        let check = |g: &mut Game| {
+            let na = node(g, "").actions.len();
+            let strategy: Vec<Vec<f32>> = (0..na).map(|i| vec![(i == 0) as u8 as f32; 1326]).collect();
+            g.lock("", 0, &strategy, &[true; 1326]).unwrap();
+        };
+        let mut g = river();
+        g.iterate();
+        check(&mut g);
+        for _ in 0..400 {
+            g.iterate();
+        }
+        let (ev, gain) = g.exploitability();
+        assert_eq!((ev, gain.clone()), g.exploitability_two_walks());
+        eprintln!("root locked to check: gains {gain:?} chips (pot 10)");
+        assert!(gain.iter().all(|&x| (-1e-6..0.02).contains(&x)), "{gain:?}");
+        // Every decision of player 0 locked to its first action.
+        fn lock_all(n: &mut Node, nh: usize) {
+            match n {
+                Node::Action(a) => {
+                    if a.player == 0 {
+                        let strategy = (0..a.actions.len() * nh).map(|i| (i < nh) as u8 as f32).collect();
+                        a.lock = Some(Box::new(crate::multiway::tree::Lock { mask: vec![true; nh], strategy }));
+                    }
+                    a.children.iter_mut().for_each(|c| lock_all(c, nh));
+                }
+                Node::Chance(c) => c.children.iter_mut().for_each(|c| lock_all(c, nh)),
+                Node::Terminal(_) => {}
+            }
+        }
+        let mut all = river();
+        let nh = all.ctx.hands[0].len();
+        lock_all(&mut all.root, nh);
+        for _ in 0..5 {
+            all.iterate();
+        }
+        let gain = all.exploitability().1;
+        assert!(gain[0] == 0.0 && gain[1] > 0.0 && gain[2] > 0.0, "{gain:?}");
+        let best = g.best_response()[0];
+        assert!((g.install_best_response(0) - best).abs() < 1e-6);
+        assert!((g.ev()[0] - best).abs() < 1e-5, "{} vs {best}", g.ev()[0]);
+    }
+
 
     /// The free river (no lock) converges, and its solve does reach the case: decisions of a traverser that some
     /// opponent no longer reaches (regret matching gives exact zeros).
