@@ -352,3 +352,24 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
     }
     eprintln!("{cells} nodelocked cells, GPU {gpu}");
 }
+
+/// A small file nodelocked and solved on is a solve again, also where the clock, which goes back at a nodelock, comes to the file's own iteration.
+#[test]
+fn strategies_solved_on_after_a_nodelock_are_no_longer_strategies_only() {
+    let d = theta_runtime::tempdir::TempDir::new("strategies-locked");
+    let (small, again) = (d.join("small.theta").to_string_lossy().into_owned(), d.join("again.theta").to_string_lossy().into_owned());
+    let (mut spot, _) = build_and_solve(&request("f32", "reduced", "none", "cpu"), None).unwrap();
+    save_spot(&mut spot, &small, true).unwrap();
+    let handle = register(None, load_native(&small, false, None).unwrap());
+    lock(&json!({"handle": handle, "line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}, "max_iterations": 0})).unwrap();
+    let open = get(&handle).unwrap();
+    let mut open = open.lock().unwrap();
+    let index = |open: &mut Spot| {
+        save_spot(open, &again, false).unwrap();
+        theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap()
+    };
+    assert!(index(&mut open).strategies_only(), "nothing solved yet");
+    run_solver(&mut open, 0.0, 10, None, None).unwrap();
+    let i = index(&mut open);
+    assert_eq!((i.meta["iteration"].as_u64(), i.strategies_only()), (Some(20), false), "{}", i.meta);
+}

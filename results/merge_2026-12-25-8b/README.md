@@ -1,13 +1,16 @@
 # The eighth merge (saves) with the main that has no DirectX 12 (2026-12-25)
 
-`theta-merge-20261225-8` (`a9d358c70`, then its fixed head `3f9785442`) and main (`959ecbd8c`). What the eighth merge does is in `merge_2026-12-25-8/README.md`; this is only what meets.
+`theta-merge-20261225-8` (`a9d358c70`, `3f9785442`, last `68ec7b109`), main (`959ecbd8c`) and the nodelocks on the GPU (`theta-nodelock-gpu`, `e1a9eb1fc`). What the eighth merge does is in `merge_2026-12-25-8/README.md`; this is only what meets.
 
 ## Text conflicts
 
 | File | Settled |
 |---|---|
 | `.github/workflows/gpu.yml` | the step "Saves and memory counts with a GPU" goes into the job as main split it, on Linux and in the Windows job `program`, through `scripts/ci-gpu-tests.sh` |
-| `theta-cli/tests/golden/ops_json.txt` | recorded again, not merged by hand; `docs/operations.md` generated again |
+| `theta-cli/tests/golden/ops_json.txt` (at `3f9785442` and at the nodelocks) | recorded again, not merged by hand; `docs/operations.md` generated again |
+| `.github/workflows/gpu.yml` (the nodelocks), 3 places | the API programs of the GPU jobs: each side had added one to the same list, both stay (`gpu_multiway_locks`, `saved_without_vulkan`) |
+
+`68ec7b109` had no text conflict.
 
 ## What meets without a conflict
 
@@ -19,6 +22,23 @@
 | the count of the tree a GPU solve builds, and locks | WARP wrote a locked tree out in full, which the new count did not know | that case went with WARP: the kernels expand for exact bunching, 16 bits and the split only, as counted |
 | notes that name the card passed over, and "nothing of the writer's machine in a file" | another person's graphics card in a shared file | a spot's file: read, it takes ranges, settings, results and locks, never `run` or a device's note. **A report's file does carry one** (open, below) |
 | tuning files | an opened spot's `auto` on a file measured on DirectX 12 | such a file is stale by its fingerprint; the opener reads no device from the save |
+
+## Nodelocks and saves
+
+Nodelocked solves of the GPU come through a file, 2-way, 3-way and before the flop; no row of the round trip had one. Two faults showed, neither of them the GPU's:
+
+| Fault | Now | Row |
+|---|---|---|
+| **A nodelock no solve had followed yet** (`max_iterations` 0), saved or set aside for want of memory: opened again it went on with the averages of the game before the nodelock, and without the warning that the strategies are `stale`. After 10 more iterations of a small turn the EV was 0.4 % of the pot from the spot never closed | the file says `averages_restart` and `stale`, only where it is so | `nodelocked_spots_open_as_they_were_saved_on_every_device`, "not solved" |
+| **A small file** (`strategy16`) **nodelocked and solved on**: `68ec7b109` knows strategies without regrets by the file's iteration, and a nodelock sets the clock back, so the solve could come to that number again and be saved as `strategies_only` | the mark goes when the averages start again | `strategies_solved_on_after_a_nodelock_are_no_longer_strategies_only` |
+
+Both rows failed before the change. The new rows (docs/reference/saves.md lists them): 480 cells of two players with a GPU; 3-way and 4-way with a nodelock lifted before, at and after the save; the 3-way kernel in compensated f32 on software Vulkan, saved, opened and solved on
+to the same bits; a preflop hand as `.theta` and `.hrcz` (the kernel's safe twin). `postflop_load_multiway` and `load` go on on the CPU, so a 3-way or preflop file is solved on by a GPU in no operation.
+
+The two branches together made `theta-api/src/postflop/multiway.rs` 1,004 lines, over the 1,000 `check-arch.sh` allows: why `auto` keeps a nodelocked 3-way game on the CPU is asked by the router now (`gpu_multiway_route::solve`), no longer by its one caller;
+the answers are the same (`gpu_multiway_locks`; its `auto` on a card that takes 3-way solves needs an NVIDIA card or a Mac).
+
+**Open:** incentives (`postflop_incentives`) are in no file, so a spot with them that is saved or set aside goes on without them, silently. Read in the code, not tried; older than these branches.
 
 ## Checked (Linux, software Vulkan: Mesa 25.2.8, 4 shared cores)
 

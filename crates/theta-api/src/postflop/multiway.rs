@@ -618,10 +618,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             log.borrow_mut().clear();
             make().map(|(g, _, _)| g)
         };
-        // `auto` was measured without nodelocks: a locked game stays on the CPU, with that reason where a GPU could take it.
-        let locked = (device == route::Device::Auto).then(|| theta_postflop::gpu_multiway_plan::auto_declines_locks(&g)).flatten().filter(|_| route::gpu_refusal(&g).is_none());
-        let on = if locked.is_some() { route::Device::Cpu } else { device };
-        let mut routed = route::solve(&mut g, &plan, on, &mut restart, &mut |c| {
+        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
@@ -629,7 +626,6 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
             log.borrow_mut().push(entry);
         })?;
-        routed.note = routed.note.or(locked);
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
         let mut save_error = None;
         let saved = match args.get("save").and_then(Value::as_str) {
