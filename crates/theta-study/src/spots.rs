@@ -31,6 +31,8 @@ pub mod icm;
 pub mod storage;
 mod weight;
 use weight::kernel_options;
+mod saving;
+use saving::{check_save, native_path, save_spot, strategy16};
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
 mod lock;
@@ -2623,72 +2625,6 @@ pub fn node(args: &Value) -> Result<Output, String> {
 
 fn sidecar(path: &str) -> String {
     format!("{path}.theta.json")
-}
-
-/// Whether a save path asks for theta's native format: `.theta` or no extension (Pio's `.cfr` otherwise).
-fn native_path(path: &str) -> bool {
-    theta_save::native::wants_theta(path)
-}
-
-/// `save` and `save_precision` of a solve, before it runs: what is wrong with them must not be found out once the tree is solved.
-fn check_save(a: &SolveArgs) -> Result<(), String> {
-    let Some(path) = a.save.as_deref().filter(|_| !a.estimate_only) else { return Ok(()) };
-    let strategy16 = strategy16("save_precision", a.save_precision.as_deref())?;
-    if native_path(path) {
-        // (A .cfr makes the folders it needs, `dump_tree`.)
-        return theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| said::file(path, &e).text(format!("saving {path}: {e}")));
-    }
-    if strategy16 {
-        return Err(ONLY_THETA.into());
-    }
-    Ok(())
-}
-
-const ONLY_THETA: &str = "precision applies to .theta files; a .cfr always has 16-bit strategies";
-
-fn strategy16(name: &str, precision: Option<&str>) -> Result<bool, String> {
-    match precision {
-        None | Some("f32") => Ok(false),
-        Some("strategy16") => Ok(true),
-        Some(other) => Err(format!("{name} {other:?}: f32 or strategy16")),
-    }
-}
-
-/// Writes the spot. An error leaves it open as it was.
-fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
-    let meta = json!({
-        "format": "theta postflop 1", "spot": spot.spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
-        "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
-        "locked": spot.locked,
-    });
-    let mut meta = meta;
-    if !spot.nodelocks.held.is_empty() {
-        // Only when there are some, as ladders: a save without them stays byte for byte as before.
-        meta["held"] = json!(spot.nodelocks.held);
-    }
-    if !spot.ladders.is_empty() {
-        // Only when there are some: a save without ladders stays byte for byte as before.
-        meta["ladders"] = json!(spot.ladders);
-    }
-    if native_path(path) {
-        // The settings travel inside the file; no sidecar.
-        if !spot.spec.is_object() {
-            return Err("only a spot solved by theta (postflop_solve) can be saved as .theta; save it as .cfr".into());
-        }
-        spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
-        let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        return Ok(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes}));
-    }
-    if strategy16 {
-        return Err(ONLY_THETA.into());
-    }
-    if let Some(why) = spot.engine.with_game(|g| theta_pio::cfr_refusal(g))? {
-        return Err(why.into());
-    }
-    spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
-    weight::note(&mut meta, spot)?;
-    std::fs::write(sidecar(path), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| format!("writing {}: {e}", sidecar(path)))?;
-    Ok(json!({"file": path, "settings": sidecar(path)}))
 }
 
 /// The pot, board and effective stack of the tree in the engine (`show_tree_params`).
