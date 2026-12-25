@@ -62,7 +62,7 @@ export const MULTIWAY_SETTINGS = [
     help: 'Half the memory without averages, for about 1.25 times the iterations' },
   { key: 'memoryMb', arg: 'memory_limit_mb', group: 'memory', label: 'Memory limit', kind: 'num', def: '', unit: 'MB', min: 1, how: true, defText: () => 'the memory that is free', help: 'A tree that needs more is not solved' },
   { key: 'device', arg: 'device', group: 'device', label: 'Solve on', kind: 'select', def: '', how: true,
-    options: [['', 'CPU'], ['auto', 'Auto', 'The GPU for the trees it was measured faster on'], ['gpu', 'GPU', 'What it cannot solve goes to the CPU; the result says why']], help: 'The GPU takes three players, with nodelocks and tournament payouts too; Auto leaves those two to the CPU' },
+    options: [['', 'CPU'], ['auto', 'Auto', 'The one measured fastest on this computer; the result says when it was not measured'], ['gpu', 'GPU', 'What it cannot solve goes to the CPU; the result says why']], help: 'The GPU takes three players' },
   { key: 'algorithm', arg: 'algorithm', group: 'how', label: 'Algorithm', kind: 'select', def: 'dcfr', how: true,
     options: [['dcfr', 'DCFR'], ['dcfr-pf', 'DCFR, postflop-solver\'s'], ['cfr+', 'CFR+'], ['dcfr+', 'DCFR+'], ['pcfr+', 'PCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['linear', 'Linear'], ['vanilla', 'CFR'], ['mccfr', 'Sampled deals (MCCFR)', 'Deals cards at random: starts on trees too big for the others, never as accurate']],
     help: 'How iterations are weighted. The default was the fastest measured' },

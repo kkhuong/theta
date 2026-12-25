@@ -54,8 +54,9 @@ mod df_accept_tests;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
 /// When the GPU kernels last changed speed enough to move `auto`'s choices. In the tuning file's fingerprint: a CPU / GPU
-/// measurement made with older kernels is taken again (2026-12-24: results/gpu_speed_2026-12-24).
-pub const GPU_SPEED_SINCE: &str = "2026-12-24";
+/// measurement made with older kernels is taken again (2026-12-24: results/gpu_speed_2026-12-24; 2026-12-25: 16-bit trees are suit-reduced and suited
+/// boards wait less, results/sixteen_bit_reduced_2026-12-25: that also changes the size, and so the class, of a suited 16-bit spot).
+pub const GPU_SPEED_SINCE: &str = "2026-12-25";
 
 pub mod dead_rivers;
 /// Which kernel runs a `device: "gpu"` solve: on macOS the Metal subtree kernel, else the breadth-first fallback, and
@@ -68,6 +69,8 @@ pub mod each_device;
 /// `device: "both"`: the subtree kernel's units split between the GPU and the CPU each pass.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_split;
+/// What nodelocks a game holds.
+pub mod locks;
 /// The subtree-major kernel's host side (the cut into units, the sweep layouts), shared by the Metal and CubeCL kernels.
 #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
 pub mod subtree_plan;

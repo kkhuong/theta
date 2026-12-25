@@ -44,6 +44,7 @@ pub mod scoped;
 pub mod sysinfo;
 pub mod tempdir;
 pub mod tuning;
+pub mod tuning_plan;
 pub mod unsaved;
 pub mod device;
 pub mod workers;

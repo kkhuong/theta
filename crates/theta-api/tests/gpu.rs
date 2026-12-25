@@ -168,12 +168,12 @@ fn a_lock_after_a_gpu_solve_runs_on_the_gpu() {
     }
 }
 
-/// Auto keeps a locked solve on the CPU, with the reason, until locked solves are measured on the GPU; the same spot
-/// unlocked is back on auto's device. Exact bunching: the class auto sends to the GPU without a tuning file
-/// (THETA_TUNE=off, the test suite's setting).
+/// Without a measurement of the locked class auto solves it on the CPU and says so; the same spot unlocked is back on auto's
+/// device. Exact bunching: the class auto sends to the GPU without a tuning file (THETA_TUNE=off, the test suite's setting).
+/// (With one: tests/device_locked.rs.)
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
-fn auto_keeps_a_locked_solve_on_the_cpu() {
+fn auto_keeps_an_unmeasured_locked_solve_on_the_cpu() {
     let mut s = spot("Ks 7d 2c 5h 9s", "auto", 20);
     s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"});
     let solved = call("postflop_solve", s);
@@ -181,7 +181,8 @@ fn auto_keeps_a_locked_solve_on_the_cpu() {
     let h = solved["handle"].as_str().unwrap();
     let locked = call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 20}));
     assert_eq!(locked["run"]["device"], "cpu", "{}", locked["run"]);
-    assert!(locked["run"]["device_note"].as_str().unwrap().contains("node locks"), "{}", locked["run"]);
+    let note = locked["run"]["device_note"].as_str().unwrap();
+    assert!(note.contains("+locked is not measured on this machine") && note.contains("theta tune"), "{note}");
     let unlocked = call("postflop_lock", json!({"handle": h, "line": "", "unlock": true, "max_iterations": 20}));
     assert_eq!(unlocked["run"]["device"], "gpu", "{}", unlocked["run"]);
     assert_eq!(unlocked["run"]["device_note"], solved["run"]["device_note"]);
@@ -311,10 +312,10 @@ fn multiway_device() {
             let (a, b) = (f(&cpu["players"][p]["ev"]), f(&r["players"][p]["ev"]));
             assert!((a - b).abs() < 0.002 * 9.0, "player {p}: EV {a} on the CPU, {b} on the GPU");
         }
-        // `auto`: a tree this small stays on the CPU, with the reason.
+        // `auto` without a tuning file: a tree this small stays on the CPU by the default, and the note says that it was not measured.
         let r = call("postflop_solve_multiway", spot("auto"));
         assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
-        assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.contains("auto:")), "{}", r["run"]);
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.starts_with("auto chose the CPU") && n.contains("not measured on this machine")), "{}", r["run"]);
         let mut two = spot("gpu");
         two["players"].as_array_mut().unwrap().pop();
         let r = call("postflop_solve_multiway", two.clone());

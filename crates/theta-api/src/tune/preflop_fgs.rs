@@ -29,11 +29,14 @@ use theta_runtime::device::{Choice, Decision, Source};
 /// within 4 decimals: this is far inside).
 const AGREEMENT: f64 = 1e-9;
 
-fn spots(profile: Profile) -> &'static [(usize, usize)] {
-    if profile == Profile::Thorough {
-        &[(4, 3), (6, 2), (5, 2), (7, 2), (6, 3), (9, 2)]
-    } else {
-        &[(4, 3), (6, 2)]
+///
+/// `dear`: the ones of 5 to 11 s a run, raced after every other kind of work had its turn. They are in the default profile, as there a GPU
+/// gains most of all preflop (M3 Pro: 12 % of a whole solve).
+fn spots(profile: Profile, dear: bool) -> &'static [(usize, usize)] {
+    match (profile, dear) {
+        (_, true) => &[(6, 3), (9, 2)],
+        (Profile::Thorough, _) => &[(4, 3), (6, 2), (5, 2), (7, 2)],
+        _ => &[(4, 3), (6, 2)],
     }
 }
 
@@ -101,9 +104,28 @@ fn build(players: usize, depth: usize, on_gpu: bool) -> Result<(f64, Vec<f64>, u
     Ok((seconds, ends, run.stats().hands))
 }
 
+/// The classes of the profile's spots.
+#[cfg(test)]
+pub(super) fn planned(profile: Profile) -> Vec<String> {
+    [false, true].iter().flat_map(|d| spots(profile, *d)).map(|&(players, depth)| gpu::class(players, depth).key()).collect()
+}
+
+/// The dear spots ([`spots`]), in a turn of their own.
+pub(super) fn dear_classes(s: &mut Session) -> Result<(), String> {
+    if s.profile == Profile::Quick {
+        return Ok(());
+    }
+    let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
+    let ended = fgs_classes(s, true, &mut table, &mut costs, &mut detail);
+    s.measured += costs.len();
+    super::flops::merge(s, "device", table, costs, detail);
+    ended
+}
+
 /// Adds the `preflop.fgs` classes to the device table (and costs and detail).
 pub(super) fn fgs_classes(
     s: &mut Session,
+    dear: bool,
     table: &mut Map<String, Value>,
     costs: &mut Map<String, Value>,
     detail: &mut Map<String, Value>,
@@ -126,23 +148,26 @@ pub(super) fn fgs_classes(
         "preflop.fgs/*".into(),
         json!({"choice": "cpu", "note": "classes not measured: the CPU"}),
     );
-    for &(players, depth) in spots(s.profile) {
-        s.check()?;
-        if s.over_budget() {
+    for &(players, depth) in spots(s.profile, dear) {
+        let class = gpu::class(players, depth).key();
+        if s.take_class(&class, table, costs, detail) {
+            continue;
+        }
+        if s.device_time_up() {
             note(
                 s,
                 "preflop.fgs classes: not all measured, the calibration's time was used up",
             );
             break;
         }
-        let class = gpu::class(players, depth).key();
         let mut cpu_only = |why: String| {
             detail.insert(class.clone(), json!({"choice": "cpu", "note": why}));
             table.insert(class.clone(), json!("cpu"));
         };
         // Warm-up: both sides' tables, the kernels.
-        let (_, want, _) = build(players, depth, false)?;
-        let hands = match build(players, depth, true) {
+        let (_, want, _) = s.clean(|| build(players, depth, false))?;
+        let hands = match s.clean(|| build(players, depth, true)) {
+            Err(e) if super::ends(&e) => return Err(e),
             Err(e) => {
                 cpu_only(format!("the GPU failed: {e}"));
                 continue;
@@ -160,8 +185,7 @@ pub(super) fn fgs_classes(
         'reps: for rep in 0..reps {
             for k in 0..2 {
                 let i = (k + rep) % 2;
-                s.check()?;
-                match build(players, depth, i == 1) {
+                match s.clean(|| build(players, depth, i == 1)) {
                     Ok((t, ends, _)) => {
                         times[i].push(t);
                         gap = want
@@ -170,7 +194,7 @@ pub(super) fn fgs_classes(
                             .map(|(a, b)| (a - b).abs())
                             .fold(gap, f64::max);
                     }
-                    Err(e) if i == 1 => {
+                    Err(e) if i == 1 && !super::ends(&e) => {
                         failed = Some(e);
                         break 'reps;
                     }
@@ -230,7 +254,7 @@ mod tests {
     /// The spots simulate hands, have the BB ante, and give the classes the decision looks up.
     #[test]
     fn spots_are_what_the_notes_say() {
-        for &(players, depth) in spots(Profile::Thorough) {
+        for &(players, depth) in [false, true].iter().flat_map(|d| spots(Profile::Thorough, *d)) {
             let (setup, model) = hand(players, depth);
             assert_eq!(
                 (setup.players(), setup.ante_type),
@@ -250,21 +274,9 @@ mod tests {
     /// spot's class gets a pick that follows its timings, and the device agreed with the CPU.
     #[test]
     fn the_race_records_a_pick_per_class() {
-        let mut s = Session {
-            profile: Profile::Default,
-            start: std::time::Instant::now(),
-            machine: crate::tune::Machine::now(),
-            deadline: std::time::Duration::from_secs(3600),
-            measured: 0,
-            cancel: None,
-            knobs: Map::new(),
-            speeds: Map::new(),
-            chosen: Vec::new(),
-            low_confidence: false,
-            holdout: None,
-        };
+        let mut s = Session::new(Profile::Default, crate::tune::Machine::now(), std::time::Duration::from_secs(3600), None);
         let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
-        fgs_classes(&mut s, &mut table, &mut costs, &mut detail).unwrap();
+        fgs_classes(&mut s, false, &mut table, &mut costs, &mut detail).unwrap();
         assert_eq!(table["preflop.fgs/*"], "cpu");
         if gpu::refusal(Compat::Fixed).is_some() || gpu::ready().is_err() {
             assert_eq!(table.len(), 1);
@@ -274,7 +286,7 @@ mod tests {
                 .contains("preflop.fgs: "));
             return;
         }
-        for &(players, depth) in spots(Profile::Default) {
+        for &(players, depth) in spots(Profile::Default, false) {
             let key = gpu::class(players, depth).key();
             let d = &detail[&key];
             eprintln!("{key}: {d}");

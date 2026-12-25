@@ -58,8 +58,8 @@ the action values shown for the decision, its count of updates, and what the han
 
 ### Behaviour that changes for a user
 
-`device: "gpu"` and `"gpu_only"` now run a locked hand on the GPU where they fell back or refused. `auto` keeps the CPU and says that locked
-solves are not measured. Answers of unlocked solves do not change.
+`device: "gpu"` and `"gpu_only"` now run a locked hand on the GPU where they fell back or refused. `auto` goes by its
+measurement of locked solves, else of the same solve without locks (since theta-tune-every-device; this branch alone kept the CPU). Answers of unlocked solves do not change.
 
 ### Any number of players
 
@@ -157,9 +157,8 @@ double-float. CI's macOS job now compiles it too.
 ## 5. For whoever measures and merges
 
 - **Classes for `theta tune`** (another branch owns the rules): `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+locked+tree=<pushfold|raise>`, and
-  3-way postflop solves with the extra `locked` (chip EV and tournament payoffs, by storage). Today `auto` looks at the number of decisions for 3-way
-  solves, so theta-api asks `gpu_multiway_plan::auto_declines_locks` first and keeps a locked game on the CPU. A new rule for 3-way solves has to ask it too,
-  or carry the class.
+  3-way postflop solves with the extra `locked` (chip EV and tournament payoffs, by storage). Done on theta-tune-every-device: the class goes through
+  `theta_runtime::device::decide` with every other, and `auto_declines_locks` is gone.
 - **On the Mac:**
   `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- mc_gpu nash_gpu`,
   `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu --lib -- gpu3_ gpu_multiway --nocapture`,
