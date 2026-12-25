@@ -1226,7 +1226,8 @@ refuse: Pio's walks know no weights. Use `postflop_node` and `postflop_solve`, o
 
 A UPI script sets the board, pot, stacks, ranges and bet sizes, builds the tree, solves and queries it (`set_board`,
 `set_pot`, `set_eff_stack`, `set_range`, `set_bet_sizes`, `build_tree`, `go`, `wait_for_solver`, `show_strategy`,
-`calc_ev`, `lock_node`, ...; `help` lists all). Pio's preflop tables ship in `re/bin/`. On a server confined to a
+`calc_ev`, `lock_node`, ...; `help` lists all). `go` refuses a spot in which no two hands can be dealt (`ERROR: go no pair of
+live hands can be dealt on this board: ...`), where every value would read 0. Pio's preflop tables ship in `re/bin/`. On a server confined to a
 directory, the file commands (`dump_tree`, `load_tree`, ...) are confined too and `load_script` / `stdoutredi` are
 refused.
 
