@@ -171,7 +171,9 @@ fn assignment(m: &Value, names: &[String]) -> Result<Assignment, String> {
             continue;
         }
         let i = seat_index(names, k)?;
-        seats.push((i, names[i].clone(), resolve(v, dir)?));
+        let profile = resolve(v, dir)?;
+        super::must_play(&profile, "preflop").map_err(|e| format!("models.seats.{}: {e}", names[i]))?;
+        seats.push((i, names[i].clone(), profile));
     }
     seats.sort_by_key(|s| s.0);
     let hero = match o.get("hero").and_then(Value::as_str) {

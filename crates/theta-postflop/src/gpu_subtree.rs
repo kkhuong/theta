@@ -736,7 +736,7 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
                 // A 16-bit row: the new regret in place of the child's value, the new sum beside it (encoded below).
                 float y = x[k] * (x[k] > 0.0f ? c.p->pos : c.p->neg) + (buf[k][q] - vv);
                 // Metal fuses the decay into the addition; the CPU rounds the product first. Both are right, a unit in the last place apart, but the row's rounding is
-                // seeded by its sums (`seed16`), so the codes part from the CPU's (up to a quarter of a row's, by one). As CubeCL's `flat::close`, whose compiler
+                // seeded by its sums (`seed16`), so the codes part from the CPU's (up to a quarter of a tree's, each by one). As CubeCL's `flat::close`, whose compiler
                 // decides. Change it in both or not at all: `bunching_spots::Sum` holds the codes to one of the three ways.
                 sb[k][q] = float(c.s16[vn.roff + e]) * kk.sd * c.p->gamma + s[k] * rt.x[q];
                 buf[k][q] = y;
@@ -975,8 +975,8 @@ impl SubtreeSolver {
 
     /// Flatten `game` onto the GPU (chip EV or a utility table; marginal bunching; locks as the CPU's; f32 storage with or
     /// without strategy sums, the compact storage's 8-bit river rows or (2026-12-21) the 16-bit storage's rows), starting
-    /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced: its left-out
-    /// cards are read through their twins (`subtree_plan::Plan::mir`), as the CPU does.
+    /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced, its left-out
+    /// cards read through their twins (`subtree_plan::Plan::mir`) as the CPU does.
     pub fn new(game: &mut Game) -> Result<SubtreeSolver, String> {
         Self::build(game, true, None, true)
     }

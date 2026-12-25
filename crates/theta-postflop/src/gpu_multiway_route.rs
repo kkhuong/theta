@@ -178,7 +178,8 @@ pub fn solve(
     let asked = match device {
         Device::Cpu => Err(None),
         // A refusal first: it says more than the size does.
-        Device::Auto => match gpu_refusal(game).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
+        // (`auto` was measured without nodelocks: a locked game stays on the CPU.)
+        Device::Auto => match gpu_refusal(game).or_else(|| crate::gpu_multiway_plan::auto_declines_locks(game)).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
             Some(why) => Err(Some(why)),
             None => match auto_declines_payoffs(game) {
                 None => start(game).map_err(Some),

@@ -113,7 +113,7 @@ for CubeCL on software Vulkan (which rounds first, as the CPU):
 | | | 7, 15 | 0 | out | out |
 | Qh7h5h | 28,704 | 2, 4, 7, 15 | 0 | out | out |
 
-("out": the test stops asking once a way has failed.) The planted second twin: 244 of 2,930 at iteration 2, whichever way. **On the Mac the test has to say `FusedDecay`; that run is still to do.**
+("out": the test stops asking once a way has failed.) The planted second twin: 244 of 2,930 at iteration 2, whichever way. On the Mac the test says `FusedDecay` (59811960f), and the planted fault fails it there too.
 
 *Not proposed:* making Metal round first (contraction off in the kernel) would give the CPU's codes. It buys nothing but the same bits, and costs time in the innermost loop; no cost was measured.
 
@@ -237,10 +237,12 @@ CubeCL on software Vulkan: every kernel-class, storage, bunching, cut, walk, fau
 the API and CLI goldens; the 3-way lock and reference tests in compensated f32; the macOS type check of theta-postflop; the subtree shader's 64 variants with and without mirrors, 16-bit rows, tiers, split sums and bunching through a
 C++ compiler. **Not run:** Metal, CUDA, a real Vulkan card, double-float sums, Windows, any time that counts, the whole workspace.
 
-## 5. What meets the eighth merge (theta-merge-20261225-8)
+## 5. After the eighth merge (saved files)
 
-- `theta-study/src/spots.rs`: that branch moved the block with `gpu_reduced` and `sixteen_gpu` into `choose()`. Text conflict: keep its place, take these two statements from here.
-- The case of an opened save there (`a.opened`, "the GPU needs the saved tree written out in full") then no longer applies to 16 bits by itself: `gpu_reduced` is true.
-- `subtree_plan.rs`: its lines in the list above `prepare_full` go, with the list. `gpu_solves_reduced` has one argument less.
-- `round_trip_tests.rs` meets reduced 16-bit files from a GPU. A file saved in full (every 16-bit GPU solve so far) opens in full, as its `isomorphic` says.
-- **This branch lands after that merge.** Main without it cannot open a reduced 16-bit file from a GPU ("the other isomorphism setting"). The round-trip row for such a file comes with the merge.
+Main can open a spot as its file says since that merge; without it a reduced 16-bit file from a GPU was refused ("the other isomorphism setting"), so this branch goes on top of it.
+
+- The estimate, the figure beside it and the memory limit count the reduced tree for a 16-bit GPU solve, the tree that is built (`a_16_bit_gpu_solve_is_built_and_counted_reduced`).
+- A 16-bit file opened for a GPU no longer has to be written out in full when its solve goes on. That step remains for exact bunching and device both.
+- New row, `a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu`: reduced, full and dead-river trees, without bunching and with marginal, solved on the CPU and on a GPU, opened for each: the file's tree, the answers read, and ten more iterations are those
+  of the same spot never closed on the same device, to the bit (24 cells on software Vulkan). 16 bits hold no nodelock on any device: the row asks that one is refused and changes nothing, before the file and after it.
+- A file saved in full (every 16-bit GPU solve before this) opens in full and goes on so.

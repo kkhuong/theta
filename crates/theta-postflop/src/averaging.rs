@@ -56,6 +56,16 @@ impl Game {
         self.averaging = built.unwrap_or_else(|| self.wanted_averaging());
     }
 
+    /// The averages start again at the next iteration: a nodelock changed and nothing was solved since.
+    pub(crate) fn averages_restart(&self) -> bool {
+        self.restart_pending
+    }
+
+    /// The same, from a file.
+    pub(crate) fn set_averages_restart(&mut self, pending: bool) {
+        self.restart_pending = pending;
+    }
+
     /// The exponent of the averaging weight the strategy sums were built with (2: the default).
     pub fn averaging(&self) -> u8 {
         self.averaging
@@ -282,13 +292,13 @@ mod tests {
             (0..20).for_each(|_| other.iterate());
             assert_eq!((other.iteration, other.averaging()), (30, 2));
         }
-        // The default's file says nothing new.
+        // The default's file names its weight too (everything in a file is named, 2026-12-25).
         let mut g = game("Kh7d2c5s9h", false);
         g.iterate();
         let mut file = std::io::Cursor::new(Vec::new());
         crate::save::save(&g, "{}", &mut file, Default::default()).unwrap();
         let index = crate::save::Index::read(&mut file).unwrap();
-        assert!(index.meta.get("averaging").is_none());
+        assert_eq!(index.meta["averaging"], 2);
     }
 
     /// A nodelock mid-solve and a trusted read keep the game's own weight.

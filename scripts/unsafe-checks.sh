@@ -186,7 +186,7 @@ for f in "${files[@]}"; do
       # picked the tests that compile a Metal source as C++, on Linux too: Miri can neither make their folder nor start the
       # compiler (nightly 2026-12-25). Those tests hold no unsafe code of these modules and run in the ordinary suites.
       [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
-      todo+=("theta-preflop|gpu||metal::") ;;
+      todo+=("theta-preflop|gpu||metal:: nash_gpu::tests::metal nash_gpu::tests::locked_solves_on_metal") ;;
     crates/theta-runtime/src/*)
       todo+=("theta-runtime||os:: scoped::|os:: scoped::") ;;
     crates/theta-pio/src/os.rs)

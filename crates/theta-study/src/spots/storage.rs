@@ -80,6 +80,11 @@ pub enum Storage {
     Compact,
 }
 
+/// The memory limit where the call gives none: `THETA_MEMORY_MB`, else the memory available.
+pub(super) fn default_limit_mb(available_mb: Option<f64>) -> f64 {
+    theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
+}
+
 impl Storage {
     pub fn name(self) -> &'static str {
         match self {
@@ -187,6 +192,8 @@ pub struct Ask<'a> {
     pub low_memory: bool,
     /// Solved on the GPU or refused.
     pub gpu_required: bool,
+    /// A save being opened whose storage is `asked`: kept where it fits, else another that can hold its numbers. Some(averages).
+    pub opened: Option<bool>,
     /// The CFR variant by name; None: automatic.
     pub variant: Option<&'a str>,
     /// Held beside the tree in every storage (`bunching::Cost`), and the least any storage takes (the most before the tree is built).
@@ -236,9 +243,11 @@ pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_
         sixteen_ok: ask.fast && !ask.low_memory && after == After::Any,
         // No GPU kernel keeps its sums: not where the GPU is required.
         compact_avg_ok: ask.fast && variant_ok && !ask.low_memory && !ask.gpu_required && matches!(after, After::Nodelocks(_)),
-        compact_ok: ask.fast && variant_ok && !matches!(after, After::TrustedRead(_)),
+        compact_ok: ask.fast && variant_ok && !matches!(after, After::TrustedRead(_)) && ask.opened != Some(true),
     };
-    let (storage, bytes, reason) = choose(ask.asked, options, limit_mb);
+    let fits = |s: Storage| options.bytes[s as usize] as f64 / 1e6 <= limit_mb;
+    let asked = ask.asked.filter(|&s| ask.opened.is_none() || fits(s));
+    let (storage, bytes, reason) = choose(asked, options, limit_mb);
     Ok(if storage == Storage::CompactAvg {
         let reason = if ask.asked.is_some() { format!("compact_avg (prototype): {reason}") } else { reason };
         Plan { storage, bytes, reason, levers: CompactLevers::OFF, levers_reason: "off: compact_avg is built without them".into(), lock_bytes }

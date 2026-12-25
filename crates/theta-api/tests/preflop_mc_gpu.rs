@@ -299,6 +299,36 @@ fn a_loaded_hand_starts_without_a_device() {
     assert!(out.get("run").is_none_or(|r| r["device"] == "cpu"), "{}", out["run"]);
 }
 
+/// A nodelocked solve of the device in both file formats: read as it was, and sampled on (by the CPU) with its nodelocks held.
+#[test]
+fn a_nodelocked_hand_of_the_device_opens_with_its_nodelocks() {
+    let device = Device::new();
+    let td = theta_runtime::tempdir::TempDir::new("mc-gpu-locked");
+    for (name, locks, deals) in [
+        ("hands", json!({"locks": nodelock(), "lock_after": 1000}), 4000),
+        ("a frequency", json!({"frequency_locks": [{"node": "", "targets": [-1.0, 0.3]}], "iterations": 100_000}), 100_000),
+    ] {
+        for ext in ["theta", "hrcz"] {
+            let what = format!("{name}, .{ext}");
+            let path = td.join(format!("hand.{ext}"));
+            let path = path.to_str().unwrap();
+            let mut args = locks.clone();
+            args.as_object_mut().unwrap().extend(json!({"device": "gpu_only", "full": true, "save": path}).as_object().unwrap().clone());
+            let solved = jams(&nash(args).unwrap());
+            assert_eq!(device.deals(), deals, "{what}");
+            let load = |iterations: u64| jams(&theta_api::call("load", &json!({"path": path, "iterations": iterations, "threads": 1, "full": true})).unwrap().json);
+            let read = load(0);
+            assert!((0..2).all(|i| (read[i] - solved[i]).abs() < 1e-6), "{what}: {solved:?} saved, {read:?} read");
+            let [aa, all] = load(50_000);
+            if name == "hands" {
+                assert!(aa == 1.0 && (all - 6.0 / 1326.0).abs() < 1e-9, "{what}, sampled on: {aa} {all}");
+            } else {
+                assert!((all - 0.3).abs() < 0.03, "{what}, sampled on: {all}");
+            }
+        }
+    }
+}
+
 /// FGS on the device: its depth automatic and the next hands played from the real seats, as on the CPU. The ends are valued once,
 /// before the first deal, and both devices sample the same game: the same EVs as with the depth named (to the bit, the same
 /// deals), and the CPU's within the sampling's own spread. Valuing them is a GPU part of its own (`preflop.fgs`), which the twin

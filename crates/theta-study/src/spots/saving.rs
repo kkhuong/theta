@@ -32,22 +32,81 @@ pub(super) fn strategy16(name: &str, precision: Option<&str>) -> Result<bool, St
     }
 }
 
+/// Settings of a spot that belong to the machine it was solved on, not to the spot.
+const MACHINE: [&str; 4] = ["device", "gpu_share", "threads", "memory_mb"];
+
+/// Takes [`MACHINE`]'s settings out: of a file being written, and of an older file being opened.
+pub(super) fn without_machine(spec: &mut Value) {
+    if let Some(m) = spec.as_object_mut() {
+        MACHINE.iter().for_each(|k| drop(m.shift_remove(*k)));
+    }
+}
+
+/// A ladder as a file keeps it: without the folder and the files of its steps' trees, and with the day it was made.
+pub(super) fn ladder_of_a_file(mut l: Value) -> Value {
+    if let Some(m) = l.as_object_mut() {
+        m.shift_remove("save_to");
+        if let Some(t) = m.get("created").and_then(Value::as_u64) {
+            m.insert("created".into(), json!(t / 86_400 * 86_400));
+        }
+    }
+    for row in l.get_mut("rows").and_then(Value::as_array_mut).into_iter().flatten().filter(|r| r.is_object()) {
+        row["file"] = Value::Null;
+    }
+    l
+}
+
+/// What changes the answers of the spot and is not in its file: said by whoever saves it.
+fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
+    let mut out = vec![];
+    if spot.fast && !native_path(path) && !spot.engine.with_game(|g| g.incentives_set())?.is_empty() {
+        out.push("the bonuses on actions (postflop_incentives) are not in a .cfr: a solve that goes on from it goes without them. A .theta file keeps them".to_string());
+    }
+    if spot.engine.trust()?.is_some() {
+        out.push("the trusted read (postflop_trust) is not in the file: it shows the strategies solved with it, and a solve that goes on from it goes without it".into());
+    }
+    if spot.upi_touched {
+        out.push("upi commands ran on this spot: what they set beside nodelocks and bonuses is not in the file".into());
+    }
+    Ok(out)
+}
+
 /// Writes the spot. An error leaves it open as it was.
+///
+/// The file may be opened on another person's computer (docs/reference/saves.md): nothing of this machine goes into it.
 pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
+    let mut spec = spot.spec.clone();
+    without_machine(&mut spec);
+    crate::inputs::without_paths(&mut spec);
     let meta = json!({
-        "format": "theta postflop 1", "spot": spot.spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
+        "format": "theta postflop 1", "spot": &spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
         "locked": spot.locked,
     });
     let mut meta = meta;
-    if !spot.nodelocks.held.is_empty() {
-        // Only when there are some, as ladders: a save without them stays byte for byte as before.
-        meta["held"] = json!(spot.nodelocks.held);
+    let theirs = |k: &str| spec.get(k).filter(|v| !v.is_null()).cloned();
+    let (cards, fast) = (crate::mode::board_cards(&spot.board), spec["mode"].as_str().and_then(|m| crate::mode::Mode::parse(m).ok()) == Some(crate::mode::Mode::Fast));
+    let accuracy = if fast { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::default_accuracy_pct(cards) };
+    meta["target"] = json!({
+        "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(accuracy)),
+        "max_iterations": theirs("max_iterations").unwrap_or_else(|| json!(crate::mode::default_max_iterations(cards))),
+        "time_limit_s": theirs("time_limit").or(fast.then(|| json!(crate::mode::FAST_TIME_LIMIT_S))),
+    });
+    if let Some(p) = &spot.payoffs {
+        meta["table"] = p.table_in_words();
     }
-    if !spot.ladders.is_empty() {
-        // Only when there are some: a save without ladders stays byte for byte as before.
-        meta["ladders"] = json!(spot.ladders);
-    }
+    // Named also where there is none (docs/reference/saves.md).
+    meta["held"] = json!(spot.nodelocks.held);
+    // Nodelocks changed and nothing solved them yet: what the file shows is the play before them.
+    meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
+    meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
+    let left_out = left_out(spot, path)?;
+    let said = |mut saved: Value| {
+        if !left_out.is_empty() {
+            saved["warnings"] = json!(left_out);
+        }
+        saved
+    };
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
         if !spot.spec.is_object() {
@@ -55,7 +114,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         }
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        return Ok(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes}));
+        return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));
     }
     if strategy16 {
         return Err(ONLY_THETA.into());
@@ -65,6 +124,11 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     weight::note(&mut meta, spot)?;
-    std::fs::write(sidecar(path), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| format!("writing {}: {e}", sidecar(path)))?;
-    Ok(json!({"file": path, "settings": sidecar(path)}))
+    let settings = sidecar(path);
+    theta_runtime::files::write_over(settings.as_ref(), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| {
+        // The tree is the new one already: the settings of the file before it would be read as its own.
+        let _ = std::fs::remove_file(&settings);
+        format!("writing {settings}: {e}")
+    })?;
+    Ok(said(json!({"file": path, "settings": sidecar(path)})))
 }

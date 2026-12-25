@@ -287,8 +287,8 @@ impl Plan3 {
 }
 
 /// Why `auto` keeps a game with nodelocks on the CPU (`None`: it has none): its measurements are of games without
-/// (`gpu_multiway_route::auto_min_decisions`). **`gpu_multiway_route::solve` does not ask it**: a caller with `Device::Auto` asks first
-/// (theta-api `postflop/multiway.rs`, the only one), until `theta tune` measures locked games as a class of their own.
+/// (`gpu_multiway_route::auto_min_decisions`). `gpu_multiway_route::solve` asks it, until `theta tune` measures locked games as a class of
+/// their own.
 pub fn auto_declines_locks(game: &Game) -> Option<String> {
     let mut locked = false;
     walk_decisions(&game.root, &mut |a| locked |= a.lock.is_some());
