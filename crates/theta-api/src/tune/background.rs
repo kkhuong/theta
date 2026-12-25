@@ -7,29 +7,46 @@ use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use theta_preflop::tuning;
+use theta_runtime::device::Class;
+use theta_runtime::tuning_plan::{self, Level};
 
-/// For a class the valid tuning file lacks (theta_runtime::tuning::request_background, from a postflop solve's auto):
-/// measures the next longer profile in the background (quick, then default, then thorough), once per process.
-/// Returns whether a measurement was started; false when the file already holds the thorough profile.
-pub fn start_background_fill(why: &str) -> bool {
+/// For a class the valid tuning file lacks (theta_runtime::tuning::request_background, from auto; `class`: its key): the
+/// profile of [`fill_with`] in the background, once per process. Returns whether a measurement was started.
+pub fn start_background_fill(class: &str) -> bool {
     static FILLING: AtomicBool = AtomicBool::new(false);
     if tuning::disabled() || !AUTO.load(Ordering::Relaxed) {
         return false;
     }
-    if FILLING.load(Ordering::Relaxed) {
-        return true;
+    // Without a GPU to race there is nothing to learn.
+    if !crate::postflop::gpu_ready() || theta_study::spots::gpu_identity().is_some_and(|g| g.software) {
+        return false;
     }
-    let next = match tuning::state() {
-        tuning::State::Valid(doc) => match doc["profile"].as_str() {
-            Some("quick") => Profile::Default,
-            Some("default") => Profile::Thorough,
-            _ => return false,
-        },
-        _ => return false,
-    };
-    FILLING.store(true, Ordering::Relaxed);
-    start_background(why, next);
+    let tuning::State::Valid(doc) = tuning::state() else { return false };
+    let Some(next) = Class::parse(class).and_then(|c| fill_with(&doc, &c)) else { return false };
+    if !FILLING.swap(true, Ordering::Relaxed) {
+        start_background(&format!("{class} not measured"), next);
+    }
     true
+}
+
+/// The profile that may add `class` to the valid file `doc`: the next longer one than the file's, where some longer profile
+/// measures the class; the file's own again where it is from before that profile measured the class
+/// (`tuning_plan::VERSION`): nobody has to measure again, a machine that never meets such a class does not. None: the profile was
+/// run and could not (memory, time, a refusal), or none measures it.
+fn fill_with(doc: &Value, class: &Class) -> Option<Profile> {
+    let has = Level::parse(doc["profile"].as_str()?)?;
+    let needs = tuning_plan::measured_at(class).or_else(|| tuning_plan::measured_by(class))?;
+    Some(match has {
+        Level::Quick if needs > has => Profile::Default,
+        Level::Default if needs > has => Profile::Thorough,
+        _ if older_plan(doc) => Profile::parse(has.name()).ok()?,
+        _ => return None,
+    })
+}
+
+/// Whether the file is from a theta whose profiles measured fewer classes.
+fn older_plan(doc: &Value) -> bool {
+    doc["device_plan"].as_u64().unwrap_or(1) < tuning_plan::VERSION
 }
 
 /// Set in the background calibration's process (`theta tune --quick` started by [`start_background`]).
@@ -106,7 +123,7 @@ pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
             Some("default") => 1,
             _ => 0,
         };
-        if rank(doc["profile"].as_str()) >= rank(Some(profile.name())) {
+        if !older_plan(&doc) && rank(doc["profile"].as_str()) >= rank(Some(profile.name())) {
             return Err("already measured".into());
         }
     }
@@ -115,3 +132,37 @@ pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
     Ok(doc)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A valid file from before nodelocked and 3-way solves were raced keeps its choices; the first solve that meets such a class has the
+    /// file's own profile run again, once: the new file has the plan, and a class it still lacks is not tried for ever.
+    #[test]
+    fn an_older_file_is_filled_only_when_a_new_class_is_met() {
+        let class = |k: &str| Class::parse(k).unwrap();
+        let locked = class("solve/2/turn/small/icm/none/f32+locked");
+        let of = |profile: &str, plan: Option<u64>| {
+            let mut d = json!({"profile": profile});
+            if let Some(p) = plan {
+                d["device_plan"] = json!(p);
+            }
+            d
+        };
+        let now = Some(tuning_plan::VERSION);
+        assert_eq!(fill_with(&of("quick", None), &locked), Some(Profile::Default));
+        assert_eq!(fill_with(&of("default", None), &locked), Some(Profile::Default));
+        assert_eq!(fill_with(&of("thorough", None), &locked), Some(Profile::Thorough));
+        assert_eq!(fill_with(&of("quick", now), &locked), Some(Profile::Default));
+        assert_eq!(fill_with(&of("default", now), &locked), None, "raced and not measured: not again");
+        assert_eq!(fill_with(&of("thorough", now), &locked), None);
+        assert_eq!(fill_with(&of("default", now), &class("solve/2/flop/large/chipev/none/f32+locked")), Some(Profile::Thorough));
+        // Four players: no profile measures them, so nothing is started for them.
+        assert_eq!(fill_with(&of("quick", None), &class("solve/4/turn/large/chipev/none/16bit")), None);
+        assert_eq!(fill_with(&of("test", None), &locked), None);
+        // A size of its own in a longer profile: the smaller one's race does not stand for it.
+        assert_eq!(fill_with(&of("default", now), &class("solve/2/turn/medium/icm/none/f32")), Some(Profile::Thorough));
+        assert_eq!(fill_with(&of("default", now), &class("solve/2/turn/medium/icm/none/16bit")), None);
+    }
+}

@@ -811,7 +811,7 @@ pub fn solve_schema() -> Value {
             "bunching": bunching::schema(),
             "seats": bunching::seats_schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
-                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it; the full tree with bunching, storage 16bit or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
+                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it; the full tree with bunching, storage 16bit or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, lowmem / compact / 16bit, nodelocks; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the CPU (nodelocked: the device of the same tree without nodelocks), and run.device_note says so. A solve after postflop_lock or postflop_play_as_model is chosen again, for its nodelocked class. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
@@ -1112,22 +1112,34 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             }
             device.note = Some(format!("solved on the CPU: {why}"));
             device.warning = device::loud(&why);
+        } else if requested == "auto" && device::gpu_worth_telling() {
+            device.note = Some(format!("auto chose the CPU: {why}"));
         }
+        device.again.gpu_why = Some(why);
+    }
+    if gpu_reduced {
+        // A lock that breaks a suit symmetry builds the tree in full (`device::choose_again`).
+        device.again.full_bytes = est.bytes_uncompressed as u64;
+        device.again.run_bytes[1] = if last_iterate.is_some() { last_iterate_on(false).1 } else { est.bytes_uncompressed as u64 * 3 / 2 };
     }
     let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();
-    if device.gpu && !sums_on_gpu && !li_on_gpu {
+    if !sums_on_gpu && !li_on_gpu {
         let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact)";
         if let Some(d) = asked.filter(|_| strict) {
             return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
         }
-        device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+        let again = device::Again { gpu_why: Some(why.into()), ..device.again.clone() };
+        if device.gpu {
+            device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, auto: device.auto, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+        }
+        device.again = again;
     }
     if device.both.is_some() && gpu_reduced {
         // Auto picked both from the reduced tree's size: the split expands it, so the full one must fit.
         let need = if low_memory { last_iterate_on(false).1 as f64 } else { est.bytes_uncompressed as f64 * 1.5 } / 1e6;
         if need > limit_mb {
             let why = format!("the CPU+GPU split needs the full tree and its working rows, about {need:.0} MB, over the memory limit {limit_mb:.0} MB");
-            device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+            device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, auto: device.auto, again: device.again.clone(), warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
         }
     }
     if device.gpu && (!gpu_reduced || device.both.is_some()) {
@@ -1499,7 +1511,7 @@ impl From<String> for Stopped {
 /// The GPU failed in a solve: the game starts again from scratch (never from rows it left half updated) and is solved
 /// on the CPU, the answer saying so; a device that was required (`gpu_only`, [`with_required_device`]) is an error.
 fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, started: Instant, why: String) -> Result<Value, String> {
-    let device = if spot.device.strict { "gpu_only" } else { spot.device.name() };
+    let device = if spot.device.strict { "gpu_only" } else { spot.device.current().name() };
     spot.engine.restart_solve().map_err(|e| format!("the GPU failed during the solve ({why}); {e}"))?;
     spot.iterations = 0;
     spot.results = spot_results(spot)?;
@@ -1727,19 +1739,20 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         // Also where no iteration ran (max_iterations 0): the storage the tree is in.
         "estimate": est.or(memory),
         "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
-        "device_note": spot.device.solve_note.as_ref().or(spot.device.note.as_ref()),
+        "device_note": spot.device.solve_note.as_ref().or(spot.device.current().note.as_ref()),
         "checks": crate::spike_guard::checks_json(&gr.checks),
         "check_times": timeline,
         "iterate_ms": iterate_ms.round(),
     });
     engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
-    if spot.fast && !cancelled && spot.locked.is_empty() {
+    // A nodelocked solve counts for its own class (`device::start`), never for the open spot's; asked for by name it has none.
+    if spot.fast && !cancelled && (spot.device.now.is_some() || !spot.engine.has_nodelocks()?) {
         let (used, tuned) = device::solve_threads(spot.threads);
         let representative = device::representative(used, tuned, ticket.alone());
-        device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
+        device::observe_solve(spot.device.current(), on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
     }
     // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
-    let device_warning = spot.device.solve_note.as_deref().and_then(device::loud).or_else(|| spot.device.warning.clone());
+    let device_warning = spot.device.solve_note.as_deref().and_then(device::loud).or_else(|| spot.device.current().warning.clone());
     if let Some(w) = device_warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
         run["device_warning"] = json!(w);
         device::warn_once(w);

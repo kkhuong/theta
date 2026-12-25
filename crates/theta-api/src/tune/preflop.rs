@@ -190,6 +190,20 @@ fn agreement(a: &Solver, b: &Solver) -> Result<f64, String> {
     Ok(worst / scale)
 }
 
+/// The classes of the profile's preflop spots, the enumerated engine's, Monte Carlo's and FGS's, nothing solved.
+#[cfg(test)]
+pub(super) fn planned(profile: Profile) -> Result<Vec<String>, String> {
+    if profile == Profile::Quick {
+        return Ok(vec![]);
+    }
+    let mut out = super::preflop_mc::planned(profile);
+    out.extend(super::preflop_fgs::planned(profile));
+    for sp in spots(profile) {
+        out.push(spot(sp)?.gpu_class().key());
+    }
+    Ok(out)
+}
+
 pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
     let mut table = Map::new();
     let mut costs = Map::new();

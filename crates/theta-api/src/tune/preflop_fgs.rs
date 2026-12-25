@@ -101,6 +101,12 @@ fn build(players: usize, depth: usize, on_gpu: bool) -> Result<(f64, Vec<f64>, u
     Ok((seconds, ends, run.stats().hands))
 }
 
+/// The classes of the profile's spots.
+#[cfg(test)]
+pub(super) fn planned(profile: Profile) -> Vec<String> {
+    spots(profile).iter().map(|&(players, depth)| gpu::class(players, depth).key()).collect()
+}
+
 /// Adds the `preflop.fgs` classes to the device table (and costs and detail).
 pub(super) fn fgs_classes(
     s: &mut Session,

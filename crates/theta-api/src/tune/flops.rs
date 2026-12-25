@@ -147,6 +147,14 @@ fn one_step_spread(spot: &FlopSpot, cpu: &[FlopEvs]) -> Result<f64, String> {
     Ok(spread)
 }
 
+/// The classes of the profile's flop spots, nothing solved.
+#[cfg(test)]
+pub(super) fn planned(profile: Profile) -> Result<Vec<String>, String> {
+    let (b, r) = (bets(), ranges());
+    let class = |s: &FlopSpot| theta_postflop::flop_device::class(s.path, FLOPS[0], POT, EFF, &b, [&r[0], &r[1]], s.icm.is_some(), ROUNDS.pct).map(|c| c.key());
+    if profile == Profile::Quick { Ok(vec![]) } else { spots(profile).iter().map(class).collect() }
+}
+
 /// Measures the flop classes and adds them to the device table (`device`): see the module documentation.
 pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
     const KNOB: &str = "device";

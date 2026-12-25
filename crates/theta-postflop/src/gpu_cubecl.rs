@@ -2066,7 +2066,7 @@ impl CubeclSolver {
         // back from the kernel that has both the locks and a reduced tree's tables (public CI 51588252529, twice, no line for
         // 27 minutes on Ks7d2c4h with a locked first decision; written out it takes half a minute). Dead-card rivers
         // make every turn a reduced tree (2026-12-24), so a locked turn met that kernel there for the first time.
-        let warp_locks = is_warp(&client) && subtree_plan::has_locks(game);
+        let warp_locks = is_warp(&client) && crate::locks::has_locks(game);
         let exact = subtree_plan::exact_bunching(game);
         let keep_reduced = !exact && !warp_locks;
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;

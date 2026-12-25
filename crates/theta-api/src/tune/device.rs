@@ -19,6 +19,14 @@
 //!   recorded.
 //! - **Quiet machine**: the load and (macOS) the thermal state are read before each class; a class measured busy or
 //!   throttled is marked, and the file then says `confidence: low` (solves name it in `run.device_note`).
+//! - **Nodelocked solves** ([`Work::Locked`], classes `...+locked`): the spot is solved on the path first (not timed), OOP's first
+//!   decision is locked to an even mix of its actions, and the solve after the lock is timed, as a user has it: from the regrets there
+//!   are, so shorter, with the GPU's set-up weighing more. The CPU and the GPU race (the CPU+GPU split takes no locks).
+//! - **3-way solves** ([`Work::Multiway`], classes `solve/3/...`): a whole `postflop_solve_multiway` of [`MULTIWAY_ITERATIONS`]
+//!   iterations (under ICM it has no accuracy target), its set-up and final check in it, in the operation's own 16-bit storage. The
+//!   warm-up builds the GPU's kernels: a program's first 3-way GPU solve takes 1 to 2 s more on NVIDIA than what is timed.
+//! - **Which classes**: `theta_runtime::tuning_plan` lists them by profile; `the_plan_is_what_the_profiles_measure` holds it to
+//!   the spots here.
 //! - **Holdout** (default and thorough profiles): other spots of measured classes, each solved by every candidate;
 //!   the regret is the chosen path's median over the fastest one's, minus 1.
 
@@ -56,12 +64,12 @@ fn written_under(class: &str) -> Vec<String> {
 }
 
 /// The device measurements' own time (not the thread knobs' budget, which a busy machine uses up first): quick 2
-/// minutes, default 8, thorough 25, counted from the first class; a class not started in time is listed as not measured.
+/// minutes, default 10, thorough 45, counted from the first class; a class not started in time is listed as not measured.
 fn device_budget(profile: Profile) -> std::time::Duration {
     std::time::Duration::from_secs(match profile {
         Profile::Quick => 120,
-        Profile::Default => 480,
-        Profile::Thorough => 1500,
+        Profile::Default => 600,
+        Profile::Thorough => 2700,
     })
 }
 
@@ -76,10 +84,30 @@ fn device_over_budget(profile: Profile) -> bool {
     start.elapsed() > device_budget(profile)
 }
 
-/// A calibration spot: the class's feature and postflop_solve's arguments (to an accuracy target, with a cap).
+/// What of a calibration spot is timed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Work {
+    /// `postflop_solve`.
+    Open,
+    /// The solve after a nodelock on the solved spot (`postflop_lock`).
+    Locked,
+    /// `postflop_solve_multiway`.
+    Multiway,
+}
+
+/// A calibration spot: the class's feature and its operation's arguments (to an accuracy target, with a cap).
 struct ClassSpot {
+    work: Work,
     feature: String,
     args: Value,
+}
+
+fn open(feature: &str, args: Value) -> ClassSpot {
+    ClassSpot { work: Work::Open, feature: feature.into(), args }
+}
+
+fn locked(feature: &str, args: Value) -> ClassSpot {
+    ClassSpot { work: Work::Locked, feature: feature.into(), args }
 }
 
 fn to_target(board: &str, accuracy: f64, cap: u64, stack: u64) -> Value {
@@ -91,7 +119,9 @@ fn to_target(board: &str, accuracy: f64, cap: u64, stack: u64) -> Value {
 
 fn with_icm(mut a: Value) -> Value {
     a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
-    a["table"] = json!({"stacks": [2500, 2500], "other_stacks": [3000]});
+    // Both a little deeper than the hand's effective stack.
+    let stack = a["stack"].as_u64().unwrap_or(2000) + 500;
+    a["table"] = json!({"stacks": [stack, stack], "other_stacks": [3000]});
     a
 }
 
@@ -117,42 +147,120 @@ fn flop_small(accuracy: f64, cap: u64) -> Value {
     f
 }
 
-/// The class spots of a profile: quick (first use: the river's chip EV, payoffs and exact bunching, and the turn
-/// with exact bunching, where the GPU wins most), default (river and turn in every feature and storage: a few
-/// minutes) and thorough (also the flop).
+/// Iterations of a 3-way race: fewer than a real solve's, so the GPU's set-up weighs more than there and a win is a safe one.
+const MULTIWAY_ITERATIONS: u64 = 50;
+
+/// The 3-way trees, by their decisions ([`theta_runtime::device::MULTIWAY_SIZES`]), each near the lower end of its size class: a
+/// win there carries to bigger trees, never to smaller ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tree3 {
+    RiverSmall,
+    RiverMedium,
+    TurnSmall,
+    TurnMedium,
+    TurnLarge,
+    Flop,
+}
+
+/// A 3-way spot: BB, CO and BTN, no ante (the pot is dead money at the root); `icm`: 50/30/20 with a fourth stack at the table.
+fn multiway(tree: Tree3, icm: bool) -> ClassSpot {
+    let bets = |bet: &[u32], raise: &[u32], allin: bool| json!({"bet": bet, "raise": raise, "allin": allin});
+    let (board, menus, cap) = match tree {
+        Tree3::RiverSmall => ("Kc Qd 7h 4s 2h", json!({"river": bets(&[50], &[100], true)}), 2),
+        Tree3::RiverMedium => ("Kc Qd 7h 4s 2h", json!({"river": bets(&[25, 50, 75, 125], &[50, 75, 100], true)}), 3),
+        Tree3::TurnSmall => ("Kc Qd 7h 4s", json!({"turn": bets(&[], &[], false), "river": bets(&[75], &[], false)}), 1),
+        Tree3::TurnMedium => ("Kc Qd 7h 4s", json!({"turn": bets(&[], &[], false), "river": bets(&[50, 100], &[], false)}), 1),
+        Tree3::TurnLarge => ("Kc Qd 7h 4s", json!({"turn": bets(&[66], &[], false), "river": bets(&[75], &[], false)}), 1),
+        Tree3::Flop => ("Kc 7h 4s", json!({"flop": bets(&[66], &[], false), "turn": bets(&[], &[], false), "river": bets(&[75], &[], false)}), 1),
+    };
+    let iterations = if tree == Tree3::Flop { 20 } else { MULTIWAY_ITERATIONS };
+    let mut a = json!({
+        "board": board, "pot": 12, "cap": cap, "bets": menus, "iterations": iterations, "check_every": iterations, "target_exploitability": 0,
+        "players": [{"name": "BB", "stack": 60, "range": "QQ-22,AQs-A2s,K9s+,Q9s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,AJo-A9o,KTo+,QTo+,JTo"},
+                    {"name": "CO", "stack": 60, "range": "AA-55,A9s+,A5s-A3s,KTs+,QTs+,JTs,T9s,98s,87s,AJo+,KQo"},
+                    {"name": "BTN", "stack": 60, "range": "JJ-22,AJs-A6s,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AQo-ATo,KJo+,QJo"}]});
+    if icm {
+        a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+        a["others"] = json!([80]);
+    }
+    ClassSpot { work: Work::Multiway, feature: if icm { "payoffs" } else { "chipev" }.into(), args: a }
+}
+
+/// turn_srp with four bet sizes and a raise size: a tree of the medium class (64 MB to 1 GB).
+fn big_turn(accuracy: f64) -> Value {
+    let mut t = to_target("Kh7d2c5s", accuracy, 1000, 5000);
+    let menu = json!({"bet": "33,66,125,a", "raise": "60,a"});
+    t["bets"] = json!({"turn": menu, "river": menu});
+    t["cap"] = json!(3);
+    t
+}
+
+/// A turn at a fraction of turn_srp's time (75 % and all-in, cap 1): the quick profile's.
+fn one_size_turn(accuracy: f64) -> Value {
+    let mut t = to_target("Kh7d2c5s", accuracy, 1000, 2000);
+    t["bets"] = json!({"turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}});
+    t["cap"] = json!(1);
+    t
+}
+
+/// The class spots of a profile: quick (first use: the river's chip EV, payoffs and exact bunching, the turn
+/// with exact bunching, where the GPU wins most, and a nodelocked river and turn), default (river and turn in every feature and
+/// storage, nodelocked and 3-way ones too: some minutes) and thorough (also the flop, and the rarer combinations).
 fn class_spots(profile: Profile) -> Vec<ClassSpot> {
     let (river, turn) = ("Kh7d2c5s9h", "Kh7d2c5s");
     let acc = if profile == Profile::Quick { 0.5 } else { 0.3 };
     let mut v = vec![
-        ClassSpot { feature: "chipev".into(), args: to_target(river, acc, 3000, 2000) },
-        ClassSpot { feature: "payoffs".into(), args: with_icm(to_target(river, acc, 3000, 2000)) },
-        ClassSpot { feature: "exact".into(), args: exact(to_target(river, acc, 3000, 2000)) },
+        open("chipev", to_target(river, acc, 3000, 2000)),
+        open("payoffs", with_icm(to_target(river, acc, 3000, 2000))),
+        open("exact", exact(to_target(river, acc, 3000, 2000))),
+        locked("chipev", to_target(river, acc, 3000, 2000)),
     ];
     if profile == Profile::Quick {
-        // A one-size turn (75 % and all-in, cap 1): the same class (turn/small/exact) at a fraction of the time.
-        let mut t = exact(to_target(turn, 1.0, 1000, 2000));
-        t["bets"] = json!({"turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}});
-        t["cap"] = json!(1);
-        v.push(ClassSpot { feature: "exact".into(), args: t });
+        // The same classes (turn/small) at a fraction of the time. The nodelocked one first: it is cheap.
+        v.push(locked("chipev", one_size_turn(1.0)));
+        v.push(open("exact", exact(one_size_turn(1.0))));
         return v;
     }
-    v.push(ClassSpot { feature: "chipev".into(), args: to_target(turn, acc, 2000, 2000) });
-    v.push(ClassSpot { feature: "payoffs".into(), args: with_icm(to_target(turn, acc, 2000, 2000)) });
-    v.push(ClassSpot { feature: "exact".into(), args: exact(to_target(turn, 0.5, 2000, 2000)) });
+    v.push(open("chipev", to_target(turn, acc, 2000, 2000)));
+    v.push(open("payoffs", with_icm(to_target(turn, acc, 2000, 2000))));
+    v.push(open("exact", exact(to_target(turn, 0.5, 2000, 2000))));
+    v.push(locked("payoffs", with_icm(to_target(river, acc, 3000, 2000))));
+    v.push(locked("chipev", to_target(turn, acc, 2000, 2000)));
+    v.push(locked("payoffs", with_icm(to_target(turn, acc, 2000, 2000))));
+    // A turn past 64 MB: where a GPU has the work to win (the CPU's win on a small tree says nothing of it).
+    v.push(open("chipev", big_turn(0.5)));
+    v.push(locked("chipev", big_turn(0.5)));
+    for tree in [Tree3::RiverSmall, Tree3::TurnMedium, Tree3::TurnLarge] {
+        v.extend([multiway(tree, false), multiway(tree, true)]);
+    }
     for suffix in ["lowmem", "compact"] {
         for (board, cap) in [(river, 3000), (turn, 2000)] {
-            v.push(ClassSpot { feature: format!("chipev-{suffix}"), args: storage(to_target(board, acc, cap, 2000), suffix) });
-            v.push(ClassSpot { feature: format!("exact-{suffix}"), args: storage(exact(to_target(board, 0.5, cap, 2000)), suffix) });
+            v.push(open(&format!("chipev-{suffix}"), storage(to_target(board, acc, cap, 2000), suffix)));
+            v.push(open(&format!("exact-{suffix}"), storage(exact(to_target(board, 0.5, cap, 2000)), suffix)));
         }
     }
     // Storage 16bit on the subtree kernels (2026-12-21): chip EV and payoffs (16-bit with bunching runs on the CPU).
     for (board, cap) in [(river, 3000), (turn, 2000)] {
-        v.push(ClassSpot { feature: "chipev-16bit".into(), args: storage(to_target(board, acc, cap, 2000), "16bit") });
-        v.push(ClassSpot { feature: "payoffs-16bit".into(), args: storage(with_icm(to_target(board, acc, cap, 2000)), "16bit") });
+        v.push(open("chipev-16bit", storage(to_target(board, acc, cap, 2000), "16bit")));
+        v.push(open("payoffs-16bit", storage(with_icm(to_target(board, acc, cap, 2000)), "16bit")));
     }
     if profile == Profile::Thorough {
-        v.push(ClassSpot { feature: "chipev".into(), args: flop_small(0.5, 600) });
-        v.push(ClassSpot { feature: "chipev-lowmem".into(), args: storage(flop_small(0.5, 600), "lowmem") });
+        v.push(open("chipev", flop_small(0.5, 600)));
+        v.push(open("chipev-lowmem", storage(flop_small(0.5, 600), "lowmem")));
+        v.push(locked("chipev", flop_small(0.5, 600)));
+        v.push(open("payoffs", with_icm(flop_small(0.5, 600))));
+        v.push(open("payoffs", with_icm(big_turn(0.5))));
+        v.push(locked("payoffs", with_icm(big_turn(0.5))));
+        for (board, cap) in [(river, 3000), (turn, 2000)] {
+            v.push(locked("exact", exact(to_target(board, 0.5, cap, 2000))));
+            v.push(locked("chipev-lowmem", storage(to_target(board, 0.5, cap, 2000), "lowmem")));
+            for suffix in ["lowmem", "compact"] {
+                v.push(open(&format!("payoffs-{suffix}"), storage(with_icm(to_target(board, 0.5, cap, 2000)), suffix)));
+            }
+        }
+        for tree in [Tree3::RiverMedium, Tree3::TurnSmall, Tree3::Flop] {
+            v.extend([multiway(tree, false), multiway(tree, true)]);
+        }
     }
     v
 }
@@ -165,17 +273,50 @@ fn holdout_spots(profile: Profile) -> Vec<ClassSpot> {
     let mut wide = to_target("Qh9c4d2s7h", 0.3, 3000, 2000);
     wide["oop_range"] = json!("22+,A2s+,K2s+,Q6s+,J7s+,T7s+,97s+,86s+,75s+,64s+,54s,A2o+,K8o+,Q9o+,J9o+,T9o");
     let mut v = vec![
-        ClassSpot { feature: "chipev".into(), args: wide },
-        ClassSpot { feature: "chipev".into(), args: to_target("As8d5c3h", 0.3, 2000, 2000) },
-        ClassSpot { feature: "exact".into(), args: exact(to_target("Jc8s5d3h2c", 0.3, 3000, 2000)) },
-        ClassSpot { feature: "payoffs".into(), args: with_icm(to_target("Td6h3c2s", 0.3, 2000, 2000)) },
+        open("chipev", wide),
+        open("chipev", to_target("As8d5c3h", 0.3, 2000, 2000)),
+        open("exact", exact(to_target("Jc8s5d3h2c", 0.3, 3000, 2000))),
+        open("payoffs", with_icm(to_target("Td6h3c2s", 0.3, 2000, 2000))),
+        locked("chipev", to_target("As8d5c3h", 0.3, 2000, 2000)),
+        multiway(Tree3::TurnMedium, false),
     ];
+    v[5].args["board"] = json!("Js Td 6h 2c");
     if profile == Profile::Thorough {
         let mut f = flop_small(0.5, 600);
         f["board"] = json!("9s8s4d");
-        v.push(ClassSpot { feature: "chipev".into(), args: f });
+        v.push(open("chipev", f));
     }
     v
+}
+
+/// A spot's class with what its trees need: the CPU's bytes and the GPU's (its copies and working rows), and the bytes a cost is
+/// given per (3-way solves: none, a cost per iteration).
+struct Sized {
+    class: theta_runtime::device::Class,
+    cpu_need: f64,
+    gpu_need: f64,
+    tree_bytes: f64,
+}
+
+/// The class of `spot`, from its operation's estimate: nothing is built.
+fn sized(spot: &ClassSpot) -> Result<Sized, String> {
+    let mut a = spot.args.clone();
+    a["estimate_only"] = json!(true);
+    let cards = spot.args["board"].as_str().unwrap_or("").split_whitespace().collect::<String>().len() / 2;
+    if spot.work == Work::Multiway {
+        let e = crate::call_uncached("postflop_solve_multiway", &a)?.json;
+        let players = spot.args["players"].as_array().map_or(0, Vec::len);
+        let payoff = if spot.feature == "payoffs" { "icm" } else { "chipev" };
+        let class = theta_runtime::device::Class::multiway(players, cards, e["action_nodes"].as_u64().unwrap_or(0) as usize, payoff, "16bit");
+        // The kernels keep the rows as f32 with working rows beside them, whatever the storage: about three times those.
+        let (cpu, f32_rows) = (e["memory_mb_compressed"].as_f64().unwrap_or(0.0) * 1048576.0, e["bytes"].as_f64().unwrap_or(0.0));
+        return Ok(Sized { class, cpu_need: cpu, gpu_need: cpu + 3.0 * f32_rows, tree_bytes: 0.0 });
+    }
+    let e = &crate::call_uncached("postflop_solve", &a)?.json["estimate"];
+    let full = e["memory_bytes_full_tree"].as_f64().unwrap_or(0.0);
+    let class = spot_class(cards, full as u64, &spot.feature);
+    let class = if spot.work == Work::Locked { class.with_extra("locked") } else { class };
+    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need: full * 1.5, tree_bytes: full })
 }
 
 /// (busy, throttled): the 1-minute load over half the cores; macOS's thermal or performance warning (`pmset -g therm`
@@ -226,14 +367,48 @@ impl Path {
 }
 
 /// A run of a path: seconds, the answer, converged, iterations, what ran (device, kernel, share, loop seconds).
-fn run_once(s: &Session, args: &Value) -> Result<(f64, Answer, bool, u64, Value), String> {
-    let (t, j) = s.with_chosen(|| timed("postflop_solve", args))?;
+fn run_once(s: &Session, work: Work, args: &Value) -> Result<(f64, Answer, bool, u64, Value), String> {
     let f = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+    if work == Work::Multiway {
+        let (t, j) = s.with_chosen(|| timed("postflop_solve_multiway", args))?;
+        let players = |key: &str| j["players"].as_array().into_iter().flatten().map(|p| f(&p[key])).collect::<Vec<f64>>();
+        let ran = json!({"device": j["run"]["device"], "kernel": j["run"].get("gpu_kernel").cloned().unwrap_or(Value::Null), "note": j["run"]["device_note"], "loop_s": t});
+        return Ok((t, Answer::Players { ev: players("ev"), gain: players("best_response_gain"), pot: multiway_pot(args) }, true, j["iterations"].as_u64().unwrap_or(0), ran));
+    }
+    let (t, j) = match work {
+        // The spot solved on the path, then its first decision locked: only the solve after the lock counts.
+        Work::Locked => {
+            let (_, base) = s.with_chosen(|| timed("postflop_solve", args))?;
+            if base["run"]["device"] != args["device"] {
+                return Ok((f64::NAN, Answer::Exact(String::new()), false, 0, json!({"device": base["run"]["device"], "note": base["run"]["device_note"]})));
+            }
+            let actions = base["root"]["actions"].as_array().map_or(0, Vec::len).max(1);
+            let lock = json!({"handle": args["handle"], "line": "", "strategy": {"all": vec![1.0 / actions as f64; actions]}, "accuracy": args["accuracy"], "max_iterations": args["max_iterations"]});
+            let (t, mut j) = s.with_chosen(|| timed("postflop_lock", &lock))?;
+            for k in ["game_value", "exploitability", "pot_value"] {
+                j[k] = j["after"][k].clone();
+            }
+            (t, j)
+        }
+        _ => s.with_chosen(|| timed("postflop_solve", args))?,
+    };
     let run = &j["run"];
     let ran = json!({"device": run["device"], "kernel": run.get("gpu_kernel").cloned().unwrap_or(Value::Null), "gpu_share": run.get("gpu_share").cloned().unwrap_or(Value::Null), "note": run["device_note"],
                      "loop_s": run["elapsed_ms"].as_f64().map(|m| m / 1e3)});
     Ok((t, Answer::Postflop([f(&j["game_value"]["oop"]), f(&j["game_value"]["ip"]), f(&j["exploitability"])], f(&j["pot_value"])),
         run["converged"] == true, run["iterations"].as_u64().unwrap_or(0), ran))
+}
+
+/// What the pot of a 3-way spot is worth in the units of its EVs: chips, or its share of the prizes by its share of the chips.
+fn multiway_pot(args: &Value) -> f64 {
+    let n = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let sum = |v: &Value| v.as_array().into_iter().flatten().map(n).sum::<f64>();
+    let pot = n(&args["pot"]);
+    if args["equity"]["payouts"].is_null() {
+        return pot;
+    }
+    let chips = pot + sum(&args["others"]) + args["players"].as_array().into_iter().flatten().map(|p| n(&p["stack"])).sum::<f64>();
+    pot / chips * sum(&args["equity"]["payouts"])
 }
 
 /// The decision of one class spot: the paths measured and the choice.
@@ -253,16 +428,10 @@ fn over_room(need: f64, room: Option<f64>) -> Option<String> {
 /// may use); the calibration goes on with the next class.
 fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Result<Decision, String>, String> {
     s.check()?;
-    let mut est_args = spot.args.clone();
-    est_args["estimate_only"] = json!(true);
-    let est = s.with_chosen(|| crate::call_uncached("postflop_solve", &est_args))?;
-    let e = &est.json["estimate"];
-    let full = e["memory_bytes_full_tree"].as_f64().unwrap_or(0.0);
-    let cpu_need = e["memory_bytes"].as_f64().unwrap_or(full);
-    let cards = spot.args["board"].as_str().unwrap_or("").len() / 2;
-    let class = spot_class(cards, full as u64, &spot.feature).key();
+    let started = std::time::Instant::now();
+    let Sized { class, cpu_need, gpu_need, tree_bytes: full } = s.with_chosen(|| sized(spot))?;
+    let class = class.key();
     let room = memory_room(&s.machine).map(|r| r as f64);
-    let gpu_need = full * 1.5;
     let (busy, throttled) = machine_state();
     let mut names = vec!["cpu".to_string()];
     let mut skipped = Map::new();
@@ -270,8 +439,11 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
         skipped.insert("gpu".into(), json!("a software GPU: never measured, never chosen"));
     } else if crate::postflop::gpu_ready() {
         names.push("gpu".into());
-        names.push("both:0.3".into());
-        names.push("both:0.5".into());
+        match spot.work {
+            Work::Open => names.extend(["both:0.3".into(), "both:0.5".into()]),
+            Work::Locked => drop(skipped.insert("both".into(), json!("the CPU+GPU split takes no nodelocks"))),
+            Work::Multiway => drop(skipped.insert("both".into(), json!("the CPU+GPU split is not on 3-way solves"))),
+        }
     }
     let mut paths: Vec<Path> = Vec::new();
     for n in &names {
@@ -299,7 +471,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     let mut kept = Vec::new();
     for mut p in paths {
         s.check()?;
-        match run_once(s, &p.args) {
+        match run_once(s, spot.work, &p.args) {
             Ok((_, _, _, _, ran)) => {
                 let want = p.name.split(':').next().unwrap_or("").to_string();
                 if ran["device"] != want.as_str() {
@@ -321,7 +493,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
         for k in 0..paths.len() {
             let i = (k + r) % paths.len();
             s.check()?;
-            match run_once(s, &paths[i].args) {
+            match run_once(s, spot.work, &paths[i].args) {
                 Ok((t, ans, conv, it, ran)) => {
                     let p = &mut paths[i];
                     if let Some(l) = ran["loop_s"].as_f64().filter(|_| it > 0) {
@@ -364,12 +536,13 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     let detail = json!({
         "choice": choice.to_json(), "margin": (margin * 1e4).round() / 1e4, "paths": entries, "skipped": skipped,
         "target_pct": spot.args["accuracy"], "board": spot.args["board"], "tree_bytes": full as u64,
-        "busy": busy, "throttled": throttled, "low_confidence": low,
+        "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0, "busy": busy, "throttled": throttled, "low_confidence": low,
         "measured": paths.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
         // Each path's cost in the unit real solves record (seconds per iteration per GB of the full tree), so auto can
         // compare them with solves later (theta_runtime::tuning::learned_device).
-        "costs": paths.iter().filter(|p| !p.per_iteration.is_empty() && full > 0.0)
-            .map(|p| (p.name.clone(), json!((median(&mut p.per_iteration.clone()) / (full / 1e9) * 1e6).round() / 1e6))).collect::<Map<String, Value>>(),
+        // (3-way solves are not learned from: seconds per iteration.)
+        "costs": paths.iter().filter(|p| !p.per_iteration.is_empty())
+            .map(|p| (p.name.clone(), json!((median(&mut p.per_iteration.clone()) / if full > 0.0 { full / 1e9 } else { 1.0 } * 1e6).round() / 1e6))).collect::<Map<String, Value>>(),
         // The old keys (text tables, results scripts).
         "cpu_ms": entries.get("cpu").map(|e| e["median_ms"].clone()), "gpu_ms": entries.get("gpu").map(|e| e["median_ms"].clone()),
         "gpu_speedup": entries.get("gpu").map(|e| json!(((c / (e["median_ms"].as_f64().unwrap_or(f64::NAN) / 1e3)) * 1000.0).round() / 1000.0)),
@@ -424,8 +597,8 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
         detail.insert(d.class, d.detail);
     }
     let mut entry = json!({"value": if table.is_empty() { Value::Null } else { Value::Object(table.clone()) }, "default": "the GPU only with exact bunching (no tuning file); an unmeasured class: the CPU",
-        "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small with --thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact, 16-bit (chip EV and ICM; 16-bit with bunching runs on the CPU)",
-        "candidates": "cpu, gpu (the engine's kernel), both at the GPU's share 0.3 and 0.5; never a software GPU",
+        "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small with --thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact, 16-bit (chip EV and ICM; 16-bit with bunching runs on the CPU); +locked: the solve after OOP's first decision is nodelocked; solve/3: postflop_solve_multiway, 50 iterations (a flop 20)",
+        "candidates": "cpu, gpu (the engine's kernel), both at the GPU's share 0.3 and 0.5 (not nodelocked nor 3-way); never a software GPU",
         "rule": format!("medians of at least 3 runs after a warm-up; a path other than the CPU needs to agree, reach the target, and beat the CPU by max({:.0} %, twice the noise)", DEVICE_MARGIN * 100.0),
         "gpu": identity.as_ref().map(|g| json!({"name": g.text, "software": g.software})), "low_confidence": low, "costs": costs, "classes": detail});
     if software {
@@ -448,9 +621,8 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
                 break;
             }
             let Ok(d) = decide(s, &spot, software)? else { continue };
-            let cards = spot.args["board"].as_str().unwrap_or("").len() / 2;
-            let bytes = d.detail["tree_bytes"].as_u64().unwrap_or(0);
-            let chosen = s.with_chosen(|| tuning::tuned(&spot_class(cards, bytes, &spot.feature))).map_or(tuning::TunedDevice::Cpu, |x| x.0);
+            let class = theta_runtime::device::Class::parse(&d.class);
+            let chosen = class.and_then(|c| s.with_chosen(|| tuning::tuned(&c))).map_or(tuning::TunedDevice::Cpu, |x| x.0);
             let name = match chosen {
                 tuning::TunedDevice::Both(x) => format!("both:{}", if (x - 0.3).abs() < 0.05 { "0.3" } else { "0.5" }),
                 d => d.name().to_string(),
@@ -475,7 +647,8 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
 /// The batch device (`batch.device`): a 4-flop report (`postflop_report`, flop_small's tree, report accuracy 1.5 %
 /// of the pot) with the CPU worker alone vs with a GPU worker beside it (device both); both is kept only when every
 /// flop agrees with the CPU's (values within both exploitabilities + 0.2 % of the pot) and the report is faster by
-/// max(5 %, twice the noise). Not measured by the quick profile (auto then keeps the CPU worker alone).
+/// max(5 %, twice the noise). Not measured by the quick profile (auto then keeps the CPU worker alone). The thorough profile
+/// races the same report against a player model too (`flop+locked`: every flop solved a second time, nodelocked).
 pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
     const KNOB: &str = "batch.device";
     if !crate::postflop::gpu_ready() {
@@ -490,11 +663,35 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
         s.skip(KNOB, "not measured by the quick profile (theta tune measures it): the CPU worker alone");
         return Ok(());
     }
-    s.check()?;
-    if device_over_budget(s.profile) {
-        s.skip(KNOB, "not measured: the calibration's time was used up");
+    let mut entry = json!({"value": {}, "default": "CPU workers only"});
+    for locked in if s.profile == Profile::Thorough { &[false, true][..] } else { &[false] } {
+        s.check()?;
+        let name = if *locked { "flop+locked" } else { "flop" };
+        let race = if device_over_budget(s.profile) { Err("not measured: the calibration's time was used up".to_string()) } else { batch_race(s, *locked)? };
+        match race {
+            Ok((both, detail)) => {
+                entry["value"][name] = json!(if both { "both" } else { "cpu" });
+                if *locked {
+                    entry["locked"] = detail;
+                } else if let (Some(e), Value::Object(d)) = (entry.as_object_mut(), detail) {
+                    e.extend(d);
+                }
+            }
+            Err(why) if *locked => entry["locked"] = json!({"note": why}),
+            Err(why) => entry["note"] = json!(why),
+        }
+    }
+    if entry["value"].as_object().is_none_or(Map::is_empty) {
+        s.skip(KNOB, entry["note"].as_str().unwrap_or("not measured"));
         return Ok(());
     }
+    s.chosen.push((KNOB.into(), entry["value"].clone()));
+    s.knobs.insert(KNOB.into(), entry);
+    Ok(())
+}
+
+/// One race of [`batch_device`]: whether the GPU worker is kept, and the detail; the inner error: why it was not measured.
+fn batch_race(s: &mut Session, locked: bool) -> Result<Result<(bool, Value), String>, String> {
     let mut spot = flop_small(1.5, 600);
     spot.as_object_mut().unwrap().remove("handle");
     spot.as_object_mut().unwrap().remove("board");
@@ -503,14 +700,15 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
         spot["memory_mb"] = json!(room / 1_000_000);
     }
     let flops = ["Kh7d2c", "9s8s4d", "AhJc5d", "Qc6c3s"];
-    let report = |device: &str| json!({"spot": spot, "flops": flops, "refresh": true, "lead_raise": "", "device": device});
+    // IP bets and raises 60 % of the time; how he answers a bet is his own: the flop is solved again (no one-walk answer).
+    let model = if locked { json!({"model": {"name": "tune", "postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}}, "player": "ip"}) } else { Value::Null };
+    let report = |device: &str| json!({"spot": spot, "flops": flops, "refresh": true, "lead_raise": "", "device": device, "villain_model": model});
     let run = |device: &str| -> Result<(f64, Value), String> { s.with_chosen(|| timed("postflop_report", &report(device))) };
     let (busy, throttled) = machine_state();
     // Warm-up of both: it must run with a GPU worker, else both is not measured.
     let (_, warm) = run("both")?;
     if warm["run_device"]["used"] != "both" {
-        s.skip(KNOB, &format!("not measured: {}", warm["run_device"]["why"].as_str().unwrap_or("the GPU worker did not run")));
-        return Ok(());
+        return Ok(Err(format!("not measured: {}", warm["run_device"]["why"].as_str().unwrap_or("the GPU worker did not run"))));
     }
     let reps = 3;
     let mut times = [Vec::new(), Vec::new()];
@@ -547,27 +745,85 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
     let need = DEVICE_MARGIN.max(2.0 * noise(&times[0]).max(noise(&times[1])));
     let both = disagreement.is_none() && 1.0 - b / c >= need;
     let gpu_flops: u64 = outs[1].iter().map(|o| o["run_device"]["flops_by_device"]["gpu"].as_u64().unwrap_or(0)).sum();
-    let value = json!({"flop": if both { "both" } else { "cpu" }});
     if busy || throttled == Some(true) {
         s.low_confidence = true;
     }
-    s.knobs.insert(
-        KNOB.into(),
-        json!({"value": value, "default": "CPU workers only",
-               "workload": format!("postflop_report of {} flops (flop_small's tree: one 75 % bet per street, stack 3500) to 1.5 % of the pot, CPU worker alone vs a GPU worker beside it", flops.len()),
+    Ok(Ok((
+        both,
+        json!({"workload": format!("postflop_report of {} flops (flop_small's tree: one 75 % bet per street, stack 3500) to 1.5 % of the pot, CPU worker alone vs a GPU worker beside it", flops.len()),
                "cpu_ms": (c * 1e4).round() / 10.0, "both_ms": (b * 1e4).round() / 10.0, "speedup": (c / b * 1000.0).round() / 1000.0,
                "margin": ((1.0 - b / c) * 1e4).round() / 1e4, "margin_needed": (need * 1e4).round() / 1e4, "busy": busy, "throttled": throttled,
                "agrees": disagreement.is_none(), "disagreement": disagreement, "gpu_flops_per_report": gpu_flops as f64 / reps as f64,
                "workers": warm["run_device"]["workers"],
                "cpu_runs_ms": times[0].iter().map(|t| (t * 1e4).round() / 10.0).collect::<Vec<_>>(),
                "both_runs_ms": times[1].iter().map(|t| (t * 1e4).round() / 10.0).collect::<Vec<_>>()}),
-    );
-    s.chosen.push((KNOB.into(), value));
-    Ok(())
+    )))
+}
+
+/// The classes the profile's spots have ([`theta_runtime::tuning_plan::MEASURED`] is held to them), nothing solved.
+#[cfg(test)]
+pub(super) fn planned(profile: Profile) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for spot in class_spots(profile) {
+        out.extend(written_under(&sized(&spot)?.class.key()));
+    }
+    if profile != Profile::Quick {
+        out.push("report/2/flop/*".into());
+    }
+    if profile == Profile::Thorough {
+        out.push("report/2/flop/*+locked".into());
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// Every run of a race starts from nothing: a spot solved again under one handle takes the iterations of a first solve, on every
+    /// path. (The Mac, 2026-12-25: 62 iterations on a fresh handle, 10 when the CPU went on from its last answer, 62 on the GPU, which
+    /// never does.) With THETA_GPU_TEST=1 and a GPU, its paths are held to it too.
+    #[test]
+    fn every_run_of_a_race_starts_from_nothing() {
+        let s = Session::new(Profile::Default, super::super::Machine::now(), std::time::Duration::from_secs(3600), None);
+        let mut devices = vec!["cpu"];
+        if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") && crate::postflop::gpu_ready() {
+            devices.push("gpu");
+        }
+        let river = |c: &ClassSpot| c.work != Work::Multiway && c.args["board"].as_str().is_some_and(|b| b.len() == 10);
+        let mut spots: Vec<ClassSpot> = class_spots(Profile::Default).into_iter().filter(river).collect();
+        assert!(spots.len() >= 8, "{}", spots.len());
+        spots.extend([open("chipev", one_size_turn(1.0)), locked("chipev", one_size_turn(1.0))]);
+        let mut wrong = Vec::new();
+        for (n, spot) in spots.iter().enumerate() {
+            for device in &devices {
+                let mut a = spot.args.clone();
+                a["device"] = json!(device);
+                let mut fresh = a.clone();
+                fresh["handle"] = json!(format!("fresh-{n}-{device}"));
+                let (_, _, _, want, ran) = run_once(&s, spot.work, &fresh).unwrap();
+                crate::call_uncached("postflop_close", &json!({"handle": fresh["handle"]})).unwrap();
+                if ran["device"] != *device {
+                    continue; // refused there: not raced
+                }
+                let got: Vec<u64> = (0..3).map(|_| run_once(&s, spot.work, &a).unwrap().3).collect();
+                if got != [want; 3] {
+                    wrong.push(format!("{} {:?} {} on the {device}: {got:?}, a first solve {want}", spot.args["board"], spot.work, spot.feature));
+                }
+            }
+        }
+        // The thread and split races: a fixed number of iterations, so the same answer to the bit.
+        let thread_race = || match super::super::postflop(super::super::postflop_spot("Kh7d2c5s9h", 30, 2000)).unwrap().answer {
+            Answer::Postflop(v, _) => v,
+            _ => unreachable!(),
+        };
+        let (first, second) = (thread_race(), thread_race());
+        if first != second {
+            wrong.push(format!("the thread race: {first:?}, then {second:?}"));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// Calibration spots get format-3 classes; an exact-bunching choice is also written for tournament payoffs.
     #[test]
     fn spots_get_their_classes() {

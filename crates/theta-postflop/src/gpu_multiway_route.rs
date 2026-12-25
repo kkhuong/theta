@@ -1,24 +1,55 @@
 //! Where a 3-player solve runs (`device`: "cpu", "gpu", "auto"), as `gpu_kernel` routes heads-up solves: Metal on
 //! macOS (`gpu_multiway`), CubeCL off macOS (`gpu_multiway_cubecl`: CUDA; wgpu only where the device passes the
-//! double-float probe `gpu_df_cube::df_refusal`), else the CPU with the reason in the returned note. `auto` takes
-//! the GPU only for the spot classes measured faster than the CPU (results/gpu_3way_2026-12-21/README.md); an explicit
-//! `gpu` runs on the GPU whenever it can.
+//! double-float probe `gpu_df_cube::df_refusal`), else the CPU with the reason in the returned note. `auto` follows this
+//! machine's measurement of the solve's class (`theta tune`; [`class`]: street, size by decisions, payoff, storage), and a stated
+//! default where there is none ([`unmeasured`]); an explicit `gpu` runs on the GPU whenever it can.
 
 use crate::gpu_multiway_plan::Solver3;
 use crate::multiway::run::{self, Check, Outcome, Plan};
 use crate::multiway::solver::Game;
+use crate::multiway::tree::Node;
+use theta_runtime::device::{decide, Choice, Class, Context, Decision, Refusals, MULTIWAY_SIZES};
 
-/// From this many decisions `auto` takes `backend`: per backend, from whole solves (set-up included) measured against
-/// the CPU on the same machine. `None`: not measured, `auto` stays on the CPU.
-pub fn auto_min_decisions(backend: &str) -> Option<usize> {
-    match backend {
-        // RTX 3090 against 6 threads of a Ryzen 7 5800X (results/gpu_3way_cubecl_2026-12-21): a turn of 10,410
-        // decisions 3.6x, flop trees 2.9-4.6x, a river of 65 decisions 0.56x. Nothing was measured between 65 and
-        // 10,410 decisions: the break-even is somewhere in there, this is the smallest size known to win.
-        "cubecl-cuda" => Some(10_000),
-        // Metal: not measured on whole solves yet (results/gpu_3way_2026-12-21).
-        _ => None,
+/// The device class of a solve: `solve/3/<street>/<size>/<payoff>/none/<storage>`, the size by its decisions, `icm` for payoffs
+/// that depend on the order of the opponents' hands too (ICM, bounties, FGS: another terminal kernel), `+locked` with
+/// nodelocks (the kernels refuse those today).
+pub fn class(game: &Game) -> Class {
+    let payoff = if crate::gpu_multiway_plan::any_pairs(game) { "icm" } else { "chipev" };
+    let storage = if game.last_iterate { "lowmem" } else if game.packed { "16bit" } else { "f32" };
+    let class = Class::multiway(game.ctx.n, game.ctx.cfg.board.len(), game.action_nodes, payoff, storage);
+    if locked(&game.root) { class.with_extra("locked") } else { class }
+}
+
+/// Whether some decision is nodelocked: stops at the first.
+fn locked(n: &Node) -> bool {
+    match n {
+        Node::Action(a) => a.lock.is_some() || a.children.iter().any(locked),
+        Node::Chance(c) => c.children.iter().any(locked),
+        Node::Terminal(_) => false,
     }
+}
+
+/// What `auto` does with a class nobody measured on this machine, and why (the owner 2026-12-24, on whole solves of 12 to 10,410
+/// decisions on two NVIDIA cards, results/gpu_crossover_2026-12-24, and per iteration under ICM,
+/// results/3way_icm_gpu_2026-12-24): the GPU from 3,000 decisions on NVIDIA, else the CPU.
+pub fn unmeasured(backend: &str, decisions: usize) -> (Choice, String) {
+    let [small, large] = MULTIWAY_SIZES;
+    if decisions < small {
+        (Choice::Cpu, format!("{decisions} decisions go by the default, the CPU under {small}"))
+    } else if backend != "cubecl-cuda" {
+        (Choice::Cpu, format!("it goes by the default, the CPU: 3-way solves were timed on NVIDIA (CUDA) only, not on {backend}"))
+    } else if decisions < large {
+        (Choice::Cpu, format!("{decisions} decisions go by the default, the CPU under {large} (the first GPU solve of a run also builds its kernels)"))
+    } else {
+        (Choice::Gpu, format!("{decisions} decisions go by the default, the GPU from {large} on NVIDIA"))
+    }
+}
+
+/// What `auto` takes for a game the GPU can run.
+fn auto(class: &Class, backend: &str, decisions: usize) -> Result<Decision, String> {
+    let cx = Context { gpu_built: true, unmeasured: Some(unmeasured(backend, decisions)), ..Context::default() };
+    let refusals = Refusals { gpu: None, split: Some("the CPU+GPU split is not on 3-way solves".into()) };
+    decide("auto", class, &refusals, &cx)
 }
 
 /// The device asked for.
@@ -58,30 +89,14 @@ pub struct Routed {
     pub outcome: Outcome,
     /// "cpu", "metal", or the CubeCL runtime.
     pub backend: &'static str,
-    /// Why a GPU was asked for (or `auto` considered it) and not used; `None` when it ran where asked.
+    /// Why a GPU was asked for and not used, or how `auto` chose; `None` when it ran where asked.
     pub note: Option<String>,
     /// The GPU's error when it failed during the solve (the game was then built again and solved on the CPU).
     pub gpu_failure: Option<String>,
 }
 
-/// `auto` keeps payoffs that are not chip EV (ICM, bounties, FGS) on the CPU: `auto_min_decisions` was measured on chip
-/// EV, and taking the GPU for them is a default the owner sets (results/3way_icm_gpu_2026-12-24).
-fn auto_declines_payoffs(game: &Game) -> Option<String> {
-    crate::gpu_multiway_plan::any_pairs(game)
-        .then(|| "auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)".into())
-}
-
-/// Why `auto` keeps a tree of `decisions` on the CPU rather than on `backend` (`None`: it measured faster there).
-fn auto_declines(decisions: usize, backend: &str, min: Option<usize>) -> Option<String> {
-    match min {
-        None => Some(format!("auto: whole 3-way solves on {backend} are not measured against the CPU yet (device gpu runs there)")),
-        Some(m) if decisions < m => Some(format!("auto: {decisions} decisions, under the {m} from which {backend} measured faster")),
-        Some(_) => None,
-    }
-}
-
 /// The 3-way backend `gpu_kernel::family` picks ("" without one), by the name [`start`] returns: CubeCL by its runtime,
-/// as each has its own `auto` minimum.
+/// as the default without a measurement goes by it ([`unmeasured`]).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 fn backend() -> &'static str {
     use crate::gpu_kernel::{family, Family};
@@ -162,7 +177,7 @@ pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
 }
 
 /// Run `game` per `plan` on the device asked for: the CPU (`multiway::run::run`) for `Cpu`, for anything the GPU
-/// refuses, for timed unlocks and (`Auto`) for spot classes not measured faster on the GPU, with the reason in `note`.
+/// refuses, for timed unlocks and (`Auto`) where this machine measured the CPU faster ([`auto`]), with the reason in `note`.
 ///
 /// When the GPU fails during the solve (the device's error, work it never wrote, values that are not numbers, or a
 /// final gain the CPU measures far above the GPU's: `gpu_multiway_plan::run`), the game may hold part of a GPU solve,
@@ -176,16 +191,23 @@ pub fn solve(
     restart: &mut dyn FnMut() -> Result<Game, String>,
     on_check: &mut dyn FnMut(&Check),
 ) -> Result<Routed, String> {
+    // What `auto` says of its choice, also when it is the GPU.
+    let mut chosen = None;
     let asked = match device {
         Device::Cpu => Err(None),
         _ if !plan.unlock_at.is_empty() => Err(Some("timed unlocks run on the CPU".to_string())),
-        // A refusal first: it says more than the size does.
-        Device::Auto => match gpu_refusal(game).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
+        // A refusal first: it says more than the class does.
+        Device::Auto => match gpu_refusal(game) {
             Some(why) => Err(Some(why)),
-            None => match auto_declines_payoffs(game) {
-                None => start(game).map_err(Some),
-                why => Err(why),
-            },
+            None => {
+                let d = auto(&class(game), backend(), game.action_nodes)?;
+                if d.choice.uses_gpu() {
+                    chosen = d.note;
+                    start(game).map_err(Some)
+                } else {
+                    Err(d.note)
+                }
+            }
         },
         _ => start(game).map_err(Some),
     };
@@ -194,7 +216,7 @@ pub fn solve(
             // The answer's EVs and gains are the CPU's, from the written-back strategy: a failed GPU command cannot pass
             // for a solved spot.
             let failed = match crate::gpu_multiway_plan::run(s.as_mut(), game, plan, true, on_check) {
-                Ok(outcome) => return Ok(Routed { outcome, backend, note: None, gpu_failure: None }),
+                Ok(outcome) => return Ok(Routed { outcome, backend, note: chosen, gpu_failure: None }),
                 Err(why) => why,
             };
             drop(s);
@@ -214,23 +236,55 @@ pub fn solve(
 mod tests {
     use super::*;
 
+    /// A game's class: tournament payoffs apart, the size by decisions, the storage it is solved in.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     #[test]
     #[cfg_attr(miri, ignore = "builds a river: too slow under Miri")]
-    fn auto_keeps_tournament_payoffs_on_the_cpu() {
+    fn a_game_gets_its_class() {
         use crate::{gpu_multiway_check::river_wide, gpu_multiway_pays::river_icm};
-        assert!(auto_declines_payoffs(&river_wide().game(false)).is_none());
-        let g = river_icm().game(false);
-        assert!(auto_declines_payoffs(&g).unwrap().contains("ICM"));
+        assert_eq!(class(&river_wide().game(false)).key(), "solve/3/river/small/chipev/none/f32");
+        let g = river_icm().game(true);
+        assert_eq!(class(&g).key(), "solve/3/river/small/icm/none/16bit");
         assert_eq!(crate::gpu_multiway_plan::unsupported(&g), None);
     }
 
+    /// `auto` follows this machine's measurement, whatever the backend, the payoff or the size, and says so; nothing is learned from
+    /// a bigger tree, another payoff or a 2-way solve.
     #[test]
-    fn auto_needs_a_measured_minimum() {
-        assert!(auto_declines(1 << 30, "metal", None).unwrap().contains("not measured"));
-        assert!(auto_declines(65, "metal", Some(66)).unwrap().contains("under the 66"));
-        assert!(auto_declines(66, "metal", Some(66)).is_none());
-        assert_eq!(auto_min_decisions("a backend nobody measured"), None);
+    fn auto_follows_the_measurement() {
+        let _serial = theta_runtime::tuning::device_test_guard();
+        let of = |cards, decisions, payoff| Class::multiway(3, cards, decisions, payoff, "16bit");
+        let table = serde_json::json!({"solve/3/turn/medium/icm/none/16bit": "gpu", "solve/3/turn/medium/chipev/none/16bit": "cpu", "solve/2/river/small/chipev/none/16bit": "gpu"});
+        theta_runtime::tuning::with_override("device", table, || {
+            for backend in ["metal", "cubecl-vulkan", "cubecl-cuda"] {
+                let d = auto(&of(4, 700, "icm"), backend, 700).unwrap();
+                assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("measured on this machine"), "{backend}: {d:?}");
+                // A bigger tree of the class: the smaller one's win carries up.
+                assert_eq!(auto(&of(4, 50_000, "icm"), backend, 50_000).unwrap().choice, Choice::Gpu, "{backend}");
+                // The CPU measured faster, also where the default is the GPU.
+                let d = auto(&of(4, 50_000, "chipev"), backend, 50_000).unwrap();
+                assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains("measured fastest"), "{backend}: {d:?}");
+                for (cards, n, payoff) in [(4, 100, "icm"), (5, 700, "icm"), (5, 100, "chipev")] {
+                    let d = auto(&of(cards, n, payoff), backend, n).unwrap();
+                    assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains("not measured on this machine"), "{backend}: {d:?}");
+                }
+            }
+        });
+    }
+
+    /// Not measured: the CPU under 600 decisions, the GPU from 3,000 on NVIDIA (the owner 2026-12-24), the CPU elsewhere; each time
+    /// the note says that it was not measured, why this device, and what measures it.
+    #[test]
+    fn without_a_measurement_the_default_is_said() {
+        let _serial = theta_runtime::tuning::device_test_guard();
+        for (backend, n, gpu) in [("cubecl-cuda", 599, false), ("cubecl-cuda", 2_999, false), ("cubecl-cuda", 3_000, true), ("metal", 599, false), ("metal", 100_000, false), ("cubecl-vulkan", 100_000, false)] {
+            for payoff in ["chipev", "icm"] {
+                let d = auto(&Class::multiway(3, 4, n, payoff, "16bit"), backend, n).unwrap();
+                assert_eq!(d.choice.uses_gpu(), gpu, "{backend}, {n} decisions");
+                let note = d.note.unwrap();
+                assert!(note.contains("not measured on this machine") && note.contains("default") && note.contains("theta tune"), "{note}");
+            }
+        }
     }
 
     /// Bunching, under ICM and in chips: whatever answers, the weights are in the answer (they move it). A GPU's is a hundred times nearer to
@@ -295,7 +349,7 @@ mod tests {
         }
     }
 
-    /// `gpu` runs on this build's backend, `auto` there from its measured minimum; a game it refuses, or no device,
+    /// `gpu` runs on this build's backend, `auto` by its default without a tuning file; a game it refuses, or no device,
     /// runs on the CPU with the reason.
     #[cfg(feature = "gpu-cubecl")]
     #[test]
@@ -326,8 +380,8 @@ mod tests {
         assert_eq!(r.note, refusal);
         same(&r, &cpu);
         let r = run(Device::Auto, &|_| {});
-        let there = refusal.is_none() && auto_min_decisions(backend()).is_some_and(|m| g.action_nodes >= m);
-        assert!(if there { r.backend == backend() && r.note.is_none() } else { r.backend == "cpu" && r.note.is_some() });
+        let there = refusal.is_none() && unmeasured(backend(), g.action_nodes).0.uses_gpu();
+        assert!(r.backend == if there { backend() } else { "cpu" } && r.note.is_some(), "{} {:?}", r.backend, r.note);
         same(&r, &cpu);
         for device in [Device::Gpu, Device::Auto] {
             let r = run(device, &|g| g.algorithm = crate::multiway::solver::Algorithm::PcfrPlus);

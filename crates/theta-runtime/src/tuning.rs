@@ -107,7 +107,7 @@ pub const KNOBS: &[Knob] = &[
     Knob { name: "batch.device", env: &["THETA_BATCH_DEVICE"], default: "CPU workers only",
            what: "postflop_report device auto: the flops on the CPU only, or a GPU worker taking whole flops beside the CPU worker (both)",
            neutral: "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order" },
-    Knob { name: "device", env: &[], default: "the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off)",
+    Knob { name: "device", env: &[], default: "not measured: the CPU; nodelocked, the device of the same tree without nodelocks; 3-way from 3,000 decisions, an NVIDIA GPU (THETA_TUNE=off: Metal with exact bunching too)",
            what: "every path's device auto, per class path/players/street/size/payoff/bunching/storage (format 3; theta_runtime::device): cpu, gpu, a GPU kernel, both (with the GPU's share), or GPU workers beside the CPU workers of a batch",
            neutral: "each path's GPU route has agreement tests vs the CPU (each_device); the CPU stays the referee of final readouts" },
 ];
@@ -394,15 +394,16 @@ pub fn measured_margin(class: &str) -> Option<(f64, String)> {
 }
 
 /// Starts a background measurement for a class the tuning file lacks (set by the program: theta-api's
-/// `tune::start_background_fill`). Returns whether one was started (or is running); false without a starter.
+/// `tune::start_background_fill`), given the class's key. Returns whether one was started (or is running); false without a
+/// starter, or where no profile would measure it.
 static BACKGROUND: OnceLock<fn(&str) -> bool> = OnceLock::new();
 
 pub fn set_background_starter(f: fn(&str) -> bool) {
     let _ = BACKGROUND.set(f);
 }
 
-pub fn request_background(why: &str) -> bool {
-    BACKGROUND.get().is_some_and(|f| f(why))
+pub fn request_background(class: &str) -> bool {
+    BACKGROUND.get().is_some_and(|f| f(class))
 }
 
 // ------------------------------------------------------------- learning from solves
@@ -548,19 +549,21 @@ pub fn learned_from(costs: &HashMap<String, f64>, m: &Map<String, Value>, class:
 /// The batch device of `street` ("flop": postflop_report's flops): Some(("cpu" or "both", where it came from)) from
 /// `THETA_BATCH_DEVICE` (one value for every street), a calibration override (`batch.device`: `{"flop": "both"}`), or
 /// the device table's `report/2/<street>/*` (workers: "both"; format 2's `batch.device` is read as that); None: not
-/// measured (CPU workers only).
-pub fn batch_device(street: &str) -> Option<(String, Source)> {
+/// measured (CPU workers only). `locked`: a report against a player model, whose second solves are nodelocked: a class of its own
+/// (`report/2/<street>/*+locked`, the override `{"flop+locked": "both"}`), never the plain report's measurement.
+pub fn batch_device(street: &str, locked: bool) -> Option<(String, Source)> {
+    let measured = if locked { format!("{street}+locked") } else { street.to_string() };
     if let Some((v, src)) = value("batch.device") {
         let d = match &v {
             Value::String(s) => Some(s.clone()),
-            Value::Object(m) => m.get(street).and_then(Value::as_str).map(str::to_string),
+            Value::Object(m) => m.get(&measured).and_then(Value::as_str).map(str::to_string),
             _ => None,
         };
         if let Some(d) = d.filter(|d| ["cpu", "both"].contains(&d.as_str())) {
             return Some((d, src));
         }
     }
-    let class = crate::device::Class { path: "report".into(), players: 2, street: street.into(), size: "small".into(), payoff: String::new(), bunching: String::new(), storage: String::new(), extras: vec![] };
+    let class = crate::device::Class { path: "report".into(), players: 2, street: street.into(), size: "small".into(), payoff: String::new(), bunching: String::new(), storage: String::new(), extras: if locked { vec!["locked".into()] } else { vec![] } };
     let w = class.wildcard();
     let src = if overrides().read().unwrap().contains_key("device") { Source::Calibration } else { Source::Tuned };
     match device_table()?.get(&w).and_then(TunedDevice::parse)? {
@@ -627,8 +630,13 @@ fn hash_names<'a>(names: impl Iterator<Item = &'a str>) -> String {
     format!("{h:016x}")
 }
 
+/// How the races are run, compared as `races`: a file raced another way is measured again. 2 (2026-12-25): every run starts from
+/// nothing; before, from 2026-12-22 on (files of format 3), the CPU's repeats of a 2-way postflop spot went on from its last answer
+/// and the GPU's did not, so the CPU was chosen where the GPU was faster. Files of format 2 are from before head starts.
+pub const RACES: u64 = 2;
+
 /// The fields of the fingerprint that must match for a file to be used (with the fields of [`set_fingerprint_extra`]).
-pub const COMPARED: &[&str] = &["cpu", "cores", "performance_cores", "memory_gb", "os", "arch", "theta_version", "knobs"];
+pub const COMPARED: &[&str] = &["cpu", "cores", "performance_cores", "memory_gb", "os", "arch", "theta_version", "knobs", "races"];
 
 /// More fields the program adds to the fingerprint, all compared: the build's GPU features and the GPU adapter and
 /// its driver (theta-api: a measurement on another GPU, driver or build is not used). Computed once, on first use.
@@ -656,6 +664,7 @@ pub fn fingerprint() -> Value {
         "arch": std::env::consts::ARCH,
         "theta_version": theta_version(),
         "knobs": registry_hash(),
+        "races": RACES,
     });
     let mut f = f;
     for (k, v) in extra() {
@@ -704,6 +713,8 @@ pub fn check(doc: &Value) -> Result<(), String> {
     if format == Some(FORMAT_2) {
         // Its knob set as format 2 had it (knobs added since do not make it stale).
         here["knobs"] = json!(hash_names(FORMAT_2_KNOBS.iter().copied()));
+        // Raced before head starts were there: sound, and without the field.
+        here.as_object_mut().expect("an object").remove("races");
     }
     let there = doc.get("fingerprint").ok_or("no fingerprint")?;
     for key in COMPARED.iter().copied().chain(extra().keys().map(String::as_str)) {
@@ -995,6 +1006,17 @@ pub fn limits() -> Value {
     })
 }
 
+/// The device classes the profiles measure that the valid file (`have`) lacks, with the command that measures each, and those no profile
+/// measures, with the reason ([`crate::tuning_plan`]).
+fn device_classes(have: bool) -> Value {
+    use crate::tuning_plan::{MEASURED, REFUSED, UNTIMED};
+    let l = loaded();
+    let measured = |k: &str| l.device.contains_key(k) || k.starts_with("report/") && batch_device("flop", k.ends_with("+locked")).is_some();
+    let missing: Vec<Value> = MEASURED.iter().filter(|_| have).flat_map(|(level, keys)| keys.iter().map(move |k| (level, k)))
+        .filter(|(_, k)| !measured(k)).map(|(level, k)| json!({"class": k, "measured_by": level.command()})).collect();
+    json!({"not_measured": missing, "never": REFUSED.iter().chain(UNTIMED).map(|(p, why)| json!({"classes": p, "why": why})).collect::<Vec<_>>()})
+}
+
 /// The knobs as `--show` prints them: each knob's value now and where it comes from (env, file,
 /// default), with what the file measured.
 pub fn show() -> Value {
@@ -1028,6 +1050,7 @@ pub fn show() -> Value {
         "fingerprint": doc.as_ref().map_or_else(fingerprint, |d| d["fingerprint"].clone()),
         "speeds": doc.as_ref().map(|d| d["speeds"].clone()),
         "knobs": knobs,
+        "device_classes": device_classes(doc.is_some()),
         "limits": limits(),
         "excluded": EXCLUDED.iter().map(|(n, why)| json!({"setting": n, "why": why})).collect::<Vec<_>>(),
     })
@@ -1088,7 +1111,9 @@ mod tests {
             assert!(class.contains("nearest smaller"), "{class}");
             let report = crate::device::Class::postflop("report", 2, 3, 1 << 20, "chipev", "none", "f32");
             assert_eq!(tuned(&report).unwrap().0, TunedDevice::Workers { gpu: 1, cpu_threads: 0 });
-            assert_eq!(batch_device("flop").map(|x| x.0), Some("both".into()));
+            assert_eq!(batch_device("flop", false).map(|x| x.0), Some("both".into()));
+            // Against a player model: not measured by it.
+            assert_eq!(batch_device("flop", true), None);
         });
     }
 
@@ -1131,7 +1156,7 @@ mod tests {
         assert_eq!(doc["format"], 2);
         // As if tuned on this machine (only the machine fields; its knob hash stays format 2's).
         let here = fingerprint();
-        for k in COMPARED.iter().filter(|k| **k != "knobs") {
+        for k in COMPARED.iter().filter(|k| !["knobs", "races"].contains(k)) {
             doc["fingerprint"][*k] = here[*k].clone();
         }
         for (k, v) in extra() {
@@ -1141,6 +1166,12 @@ mod tests {
         let mut bad = doc.clone();
         bad["fingerprint"]["knobs"] = json!(registry_hash());
         assert!(check(&bad).is_err(), "a format-2 file with another knob set is stale");
+        // A format-3 file from before every race started from nothing (no `races`): measured again.
+        let new = json!({"format": FORMAT, "fingerprint": fingerprint(), "knobs": {}});
+        assert_eq!(check(&new), Ok(()));
+        let mut old = new;
+        old["fingerprint"].as_object_mut().unwrap().remove("races");
+        assert!(check(&old).unwrap_err().contains("races"));
         let l = parse(&doc);
         let old = doc["knobs"]["postflop.device"]["value"].as_object().unwrap();
         assert_eq!(old.len(), 10);
@@ -1285,10 +1316,11 @@ mod tests {
         assert_eq!(TunedDevice::parse(&json!("both")), None);
         assert_eq!(TunedDevice::parse(&json!({"both": 0})), None);
         with_override("batch.device", json!({"flop": "both"}), || {
-            assert_eq!(batch_device("flop"), Some(("both".into(), Source::Calibration)));
-            assert_eq!(batch_device("turn"), None);
+            assert_eq!(batch_device("flop", false), Some(("both".into(), Source::Calibration)));
+            assert_eq!(batch_device("flop", true), None);
+            assert_eq!(batch_device("turn", false), None);
         });
-        with_override("batch.device", json!({"flop": "gpu"}), || assert_eq!(batch_device("flop"), None));
+        with_override("batch.device", json!({"flop": "gpu"}), || assert_eq!(batch_device("flop", false), None));
     }
 
     #[test]

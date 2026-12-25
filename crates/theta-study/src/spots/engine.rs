@@ -646,6 +646,17 @@ impl Engine {
         })?
     }
 
+    /// Whether some decision is nodelocked in any way (as [`Engine::locked_paths`] lists them): stops at the first.
+    pub fn has_nodelocks(&self) -> Result<bool, String> {
+        self.game(|g| tp::locks::has_locks(g))
+    }
+
+    /// Bytes of one copy of the GPU's list of the nodelocks (theta-postflop `subtree_plan::lock_entry`: a flag per hand and the
+    /// strategy rows, 4 bytes each).
+    pub fn lock_list_bytes(&self) -> Result<u64, String> {
+        self.game(|g| tp::locks::lock_list_bytes(g))
+    }
+
     /// Every decision of the tree as built that is nodelocked in any way: a `lock_strategy` lock (postflop_lock), the
     /// whole-node flag (UPI `lock_node` / `lock_line` / `lock_up_to`) or frozen hands (UPI `combo_lock_node`); paths in
     /// tree order. One walk, a path string only grown and cut back; reads no rows.

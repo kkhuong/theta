@@ -45,6 +45,12 @@ fn spots(profile: Profile) -> Vec<accuracy::Spot> {
         .collect()
 }
 
+/// The classes of the profile's spots.
+#[cfg(test)]
+pub(super) fn planned(profile: Profile) -> Vec<String> {
+    spots(profile).iter().map(|s| s.solver(1, 8).gpu_class().key()).collect()
+}
+
 /// Adds the `preflop.mc` classes to the device table (and costs and detail).
 pub(super) fn mc_classes(
     s: &mut Session,

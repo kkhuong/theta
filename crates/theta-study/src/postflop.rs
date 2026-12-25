@@ -1481,15 +1481,12 @@ struct BatchPlan {
 }
 
 /// Why a report against the player model `vm` is not shared between the workers (None: it is). The GPU kernels run
-/// nodelocked solves (results/gpu_parity_2026-12-21), so only what they do not run, or what auto has no measurement
-/// for, is refused. A model that fixes every decision of its player is shared too: the flop's own solve is the GPU's,
+/// nodelocked solves (results/gpu_parity_2026-12-21), so only what they do not run is refused (what auto has no measurement
+/// for, it does not choose: `tuning::batch_device`). A model that fixes every decision of its player is shared too: the flop's own solve is the GPU's,
 /// the answer after it one walk on the CPU (whether a model does so is known only once the tree is built).
-fn model_refusal(vm: &Value, requested: &str) -> Option<String> {
-    if let Some(t) = vm.get("trust").and_then(Value::as_f64).filter(|t| *t < 1.0) {
-        return Some(format!("the villain_model is trusted {:.0}%: a partly trusted read is solved on the CPU (no GPU kernel runs that game)", t * 100.0));
-    }
-    // theta tune measures batch.device on a plain report.
-    (requested == "auto-both").then(|| "not for reports with a villain_model, whose nodelocked solves are not measured (device both shares them)".into())
+fn model_refusal(vm: &Value) -> Option<String> {
+    let trust = vm.get("trust").and_then(Value::as_f64).filter(|t| *t < 1.0)?;
+    Some(format!("the villain_model is trusted {:.0}%: a partly trusted read is solved on the CPU (no GPU kernel runs that game)", trust * 100.0))
 }
 
 fn partly_trusted(vm: &Value) -> bool {
@@ -1552,9 +1549,12 @@ fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
 /// - memory: each worker's memory_mb is the limit less the other's tree.
 fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args: &dyn Fn(&str, &str) -> Value) -> Result<BatchPlan, String> {
     let asked = a.device.clone().filter(|d| d != "auto");
+    // A report against a player model solves every flop twice, the second time nodelocked: a class of its own.
+    let model = a.villain_model.as_ref().filter(|v| !v.is_null());
+    let locked = model.is_some();
     let (requested, source) = match &asked {
         Some(d) => (d.clone(), "argument"),
-        None => match theta_preflop::tuning::batch_device("flop") {
+        None => match theta_preflop::tuning::batch_device("flop", locked) {
             Some((d, src)) => (if d == "both" { "auto-both".to_string() } else { "auto".to_string() }, src.name()),
             None => ("auto".to_string(), "default"),
         },
@@ -1592,7 +1592,10 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
                 None => cpu_only(Some("gpu"), None),
             });
         }
-        "auto" => return Ok(cpu_only(None, (source == "default").then(|| "a GPU worker only where theta tune measured it faster (batch.device)".into()))),
+        "auto" => return Ok(cpu_only(None, (source == "default").then(|| match locked {
+            false => "a GPU worker only where theta tune measured it faster (batch.device)".into(),
+            true => "a GPU worker only where theta tune measured it faster (batch.device), and reports against a player model are not measured on this machine: theta tune --thorough does it (device both shares them now)".into(),
+        }))),
         _ => {}
     }
     let label = if requested == "both" { "both refused" } else { "auto: both was measured faster, but" };
@@ -1600,8 +1603,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     if let Some(why) = crate::spots::gpu_unready_reason() {
         return refuse(why);
     }
-    let model = a.villain_model.as_ref().filter(|v| !v.is_null());
-    if let Some(why) = model.and_then(|vm| model_refusal(vm, &requested)) {
+    if let Some(why) = model.and_then(model_refusal) {
         return refuse(why);
     }
     if flops.len() < 2 {
@@ -1886,16 +1888,34 @@ mod tests {
         assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0)["verdict"], "ok");
     }
 
-    /// A report against a model is shared under device both, but not for a partly trusted read, and never by auto.
+    /// A report against a model is shared, but not for a partly trusted read.
     #[test]
     fn which_model_reports_are_shared() {
-        let why = |vm: Value, requested: &str| model_refusal(&vm, requested);
-        assert_eq!(why(json!({"model": "station"}), "both"), None);
-        assert_eq!(why(json!({"model": "station", "trust": 1}), "both"), None);
-        let partly = why(json!({"model": "station", "trust": 0.6}), "both").unwrap();
+        let why = |vm: Value| model_refusal(&vm);
+        assert_eq!(why(json!({"model": "station"})), None);
+        assert_eq!(why(json!({"model": "station", "trust": 1})), None);
+        let partly = why(json!({"model": "station", "trust": 0.6})).unwrap();
         assert!(partly.contains("trusted 60%") && partly.contains("solved on the CPU"), "{partly}");
-        assert!(why(json!({"model": "station", "trust": 0}), "auto-both").unwrap().contains("trusted 0%"));
-        assert!(why(json!({"model": "station"}), "auto-both").unwrap().contains("not measured"));
+        assert!(why(json!({"model": "station", "trust": 0})).unwrap().contains("trusted 0%"));
+    }
+
+    /// Under auto a report against a model goes by its own measurement: a plain report's says nothing of it, and that is said.
+    #[test]
+    fn auto_shares_a_model_report_only_where_that_was_measured() {
+        let _serial = theta_runtime::tuning::device_test_guard();
+        let plan = |table: Value, model: Value| {
+            let a: ReportArgs = serde_json::from_value(json!({"spot": {}, "villain_model": model})).unwrap();
+            // (One flop: a plan that goes on past the measurement is refused for it, or for want of a GPU.)
+            theta_runtime::tuning::with_override("batch.device", table, || batch_plan(&a, &[("Kh7d2c".into(), 1.0)], 4, &|_, _| Value::Null)).unwrap().report
+        };
+        let model = json!({"model": "station"});
+        let why = |r: &Value| r["why"].as_str().unwrap_or("").to_string();
+        let r = plan(json!({"flop": "both"}), model.clone());
+        assert!(r["source"] == "default" && why(&r).contains("against a player model are not measured") && why(&r).contains("theta tune --thorough"), "{r}");
+        for (table, vm) in [(json!({"flop": "both"}), Value::Null), (json!({"flop": "cpu", "flop+locked": "both"}), model)] {
+            let r = plan(table, vm);
+            assert!(r["source"] == "calibration" && why(&r).starts_with("auto: both was measured faster, but"), "{r}");
+        }
     }
 
     /// IP gets a sized raise against a lead only where its flop raises have none; sized raises are kept.

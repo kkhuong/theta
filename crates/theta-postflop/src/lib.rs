@@ -68,6 +68,8 @@ pub mod each_device;
 /// `device: "both"`: the subtree kernel's units split between the GPU and the CPU each pass.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_split;
+/// What nodelocks a game holds.
+pub mod locks;
 /// The subtree-major kernel's host side (the cut into units, the sweep layouts), shared by the Metal and CubeCL kernels.
 #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
 pub mod subtree_plan;
