@@ -5187,6 +5187,9 @@ impl Session {
         let ranges = self.built_ranges.as_ref().unwrap_or(&self.ranges);
         let bytes = {
             let slot = self.game_lock();
+            if let Some(why) = crate::cfr::refusal(slot.as_ref().expect("tree checked")) {
+                return Err(why.into());
+            }
             crate::cfr::encode(
                 slot.as_ref().expect("tree checked"),
                 [&ranges[0].0, &ranges[1].0],

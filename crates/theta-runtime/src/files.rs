@@ -94,6 +94,18 @@ pub fn write_whole_with<E>(
     written
 }
 
+/// Whether [`write_whole_with`] could write `path` now: its folder is there and takes a new file, and no folder has its name. Asked
+/// before a long solve that ends in a save.
+pub fn check_writable(path: &Path) -> std::io::Result<()> {
+    if path.is_dir() {
+        return Err(std::io::Error::new(std::io::ErrorKind::IsADirectory, "is a folder"));
+    }
+    let temporary = temporary_beside(path);
+    std::fs::File::create(&temporary)?;
+    let _ = std::fs::remove_file(&temporary);
+    Ok(())
+}
+
 /// Writes `path` whole ([`write_whole_with`], not durable).
 pub fn write_whole(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
     write_whole_with(path, false, |e| e, |out| out.write_all(bytes.as_ref()))

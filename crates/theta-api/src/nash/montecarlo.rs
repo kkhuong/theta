@@ -867,20 +867,28 @@ pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::
 
 /// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again.
 fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool) -> Result<Sampled, String> {
+    // A file that cannot be written is said before the sampling, not after it.
+    for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
+        theta_runtime::files::check_writable(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
+    }
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     choose_device(a, solver)?;
     let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
-    let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
+    let (ci, cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
-    if let Some(path) = &a.more.save_viewer {
-        theta_save::Save::of_solver(&*solver, settings.clone())?.viewer().write_file(path)?;
-    }
-    if let Some(path) = &a.save {
-        theta_save::Save::of_solver(&*solver, settings.clone())?.write_file(path)?;
+    // Written or not (a full disk), the answer is given.
+    let write = |path: &String, viewer: bool| {
+        let save = theta_save::Save::of_solver(&*solver, settings.clone())?;
+        if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
+    };
+    for (path, viewer) in [(&a.more.save_viewer, true), (&a.save, false)] {
+        if let Some(Err(e)) = path.as_ref().map(|p| write(p, viewer)) {
+            warnings.push(json!({"kind": "not_saved", "message": format!("not saved: {e}"), "error": e}));
+        }
     }
     Ok((ci, cancelled, warnings))
 }

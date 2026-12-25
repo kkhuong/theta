@@ -1048,6 +1048,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             if compact { format!("; compact levers {levers_reason}") } else { String::new() }
         )));
     }
+    if compact && a.save.as_deref().is_some_and(|p| !native_path(p)) {
+        return Err(theta_pio::CFR_NO_COMPACT.into());
+    }
     let mut kernel = kernel_options(a, compact)?;
     if compact_avg {
         // DCFR+ (or the regret-clipping variant asked) with its average: the sums are kept.
@@ -1827,6 +1830,7 @@ fn results_json(spot: &Spot) -> Value {
 pub fn solve(args: &Value) -> Result<Output, String> {
     let a: SolveArgs = crate::parse(&with_presets(&crate::inputs::resolve("postflop_solve", args)?)?)?;
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
+    check_save(&a)?;
     // Default on the handle of a Fast solve of the same question: continue it ("Exact", crate::mode).
     if !a.estimate_only && !is_fast(&a)? {
         if let Some(out) = continue_fast(&a, &handle)? {
@@ -1863,13 +1867,13 @@ pub fn solve(args: &Value) -> Result<Output, String> {
 /// The result of a solve (new or continued): saves where asked, reports the root, keeps the spot open.
 fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> Result<Output, String> {
     let mut saved = Value::Null;
+    let mut save_error = None;
     if let Some(path) = &a.save {
-        let strategy16 = match a.save_precision.as_deref() {
-            None | Some("f32") => false,
-            Some("strategy16") => true,
-            Some(other) => return Err(format!("save_precision {other:?}: f32 or strategy16")),
-        };
-        saved = save_spot(&mut spot, path, strategy16)?;
+        // The tree is solved: whatever the file does (a full disk), the answer is given and the spot stays open to be saved again.
+        match strategy16("save_precision", a.save_precision.as_deref()).and_then(|s| save_spot(&mut spot, path, s)) {
+            Ok(v) => saved = v,
+            Err(e) => save_error = Some(e),
+        }
     }
     let root = node_report(&mut spot, "r:0", vec![], a.hands)?;
     let mut out = results_json(&spot);
@@ -1917,6 +1921,15 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     }
     for w in info["warnings"].as_array().into_iter().flatten() {
         text.push_str(&format!("\nwarning: {}", w.as_str().unwrap_or("")));
+    }
+    if let Some(e) = save_error {
+        let warning = format!("not saved: {e}. The solved spot is open as \"{handle}\": save it again (postflop_save)");
+        text.push_str(&format!("\nwarning: {warning}"));
+        m.insert("save_error".into(), json!(e));
+        match m.get_mut("warnings").and_then(Value::as_array_mut) {
+            Some(list) => list.push(json!(warning)),
+            None => drop(m.insert("warnings".into(), json!([warning]))),
+        }
     }
     m.insert("root".into(), root);
     register(Some(handle), spot);
@@ -2617,6 +2630,31 @@ fn native_path(path: &str) -> bool {
     theta_save::native::wants_theta(path)
 }
 
+/// `save` and `save_precision` of a solve, before it runs: what is wrong with them must not be found out once the tree is solved.
+fn check_save(a: &SolveArgs) -> Result<(), String> {
+    let Some(path) = a.save.as_deref().filter(|_| !a.estimate_only) else { return Ok(()) };
+    let strategy16 = strategy16("save_precision", a.save_precision.as_deref())?;
+    if native_path(path) {
+        // (A .cfr makes the folders it needs, `dump_tree`.)
+        return theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| said::file(path, &e).text(format!("saving {path}: {e}")));
+    }
+    if strategy16 {
+        return Err(ONLY_THETA.into());
+    }
+    Ok(())
+}
+
+const ONLY_THETA: &str = "precision applies to .theta files; a .cfr always has 16-bit strategies";
+
+fn strategy16(name: &str, precision: Option<&str>) -> Result<bool, String> {
+    match precision {
+        None | Some("f32") => Ok(false),
+        Some("strategy16") => Ok(true),
+        Some(other) => Err(format!("{name} {other:?}: f32 or strategy16")),
+    }
+}
+
+/// Writes the spot. An error leaves it open as it was.
 fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
     let meta = json!({
         "format": "theta postflop 1", "spot": spot.spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
@@ -2642,7 +2680,10 @@ fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, Str
         return Ok(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes}));
     }
     if strategy16 {
-        return Err("precision applies to .theta files; a .cfr always has 16-bit strategies".into());
+        return Err(ONLY_THETA.into());
+    }
+    if let Some(why) = spot.engine.with_game(|g| theta_pio::cfr_refusal(g))? {
+        return Err(why.into());
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     weight::note(&mut meta, spot)?;
@@ -2808,12 +2849,7 @@ pub fn save(args: &Value) -> Result<Output, String> {
     let a: SaveArgs = crate::parse(args)?;
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
-    let strategy16 = match a.precision.as_deref() {
-        None | Some("f32") => false,
-        Some("strategy16") => true,
-        Some(other) => return Err(format!("precision {other:?}: f32 or strategy16")),
-    };
-    let saved = save_spot(&mut spot, &a.save, strategy16)?;
+    let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;
     Ok(Output { text: format!("saved {} to {}", a.handle, a.save), json: saved })
 }
 

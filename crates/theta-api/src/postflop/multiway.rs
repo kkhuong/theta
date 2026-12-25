@@ -464,10 +464,19 @@ pub fn solve(args: Value) -> Result<Value, String> {
     solve_with(args, None)
 }
 
+fn save_precision(args: &Value) -> Result<theta_postflop::multiway::save::Precision, String> {
+    theta_postflop::multiway::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))
+}
+
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
 pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
     let parsed = parse(&args)?;
+    // What is wrong with the save is said before the solve, not after it.
+    if let Some(path) = args.get("save").and_then(Value::as_str) {
+        save_precision(&args)?;
+        theta_runtime::files::check_writable(std::path::Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
+    }
     let names: Vec<&str> = parsed.names.iter().map(String::as_str).collect();
     let ranges: Vec<&[f32]> = parsed.ranges.iter().map(Vec::as_slice).collect();
     theta_postflop::deals::check(&names, &ranges, &parsed.cfg.board, bunching)?;
@@ -609,15 +618,22 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             log.borrow_mut().push(entry);
         })?;
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
+        let mut save_error = None;
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
-                let precision = theta_postflop::multiway::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))?;
+                let precision = save_precision(&args)?;
                 let settings = settings_of(&args);
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
-                let bytes = theta_postflop::multiway::save::save_file(&g, &settings, path, options)?;
-                json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision.name(), "bytes": bytes,
-                       "ms": started.elapsed().as_millis() as u64})
+                // A file that cannot be written after all (a full disk) must not take the solve's answer with it.
+                match theta_postflop::multiway::save::save_file(&g, &settings, path, options) {
+                    Ok(bytes) => json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision.name(), "bytes": bytes,
+                                        "ms": started.elapsed().as_millis() as u64}),
+                    Err(e) => {
+                        save_error = Some(e);
+                        Value::Null
+                    }
+                }
             }
             None => Value::Null,
         };
@@ -689,6 +705,14 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         }
         if !saved.is_null() {
             out["saved"] = saved;
+        }
+        if let Some(e) = save_error {
+            let warning = json!(format!("not saved: {e}"));
+            match out["warnings"].as_array_mut() {
+                Some(list) => list.push(warning),
+                None => out["warnings"] = json!([warning]),
+            }
+            out["save_error"] = json!(e);
         }
         if args.get("device").is_some_and(|d| !d.is_null()) {
             out["run"] = json!({"device": if routed.backend == "cpu" { "cpu" } else { "gpu" }, "device_note": routed.note});

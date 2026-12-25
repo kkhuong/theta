@@ -233,3 +233,37 @@ fn the_fgs_depth_is_keyed_by_its_number() {
     one_question("postflop_solve_multiway", &|e| json!({"pot": 5, "equity": e, "table_stacks": vec![10; 8]}), 1);
     assert_eq!(canonical("nash", &json!({"stacks": [10, 10], "equity": {"model": "icm", "payouts": [1]}}))["equity"], json!({"model": "icm", "payouts": [1]}));
 }
+
+/// The cache's own file cannot be written: the solve is answered all the same, with nothing of the cache in it. (Until 2026-12-25 the
+/// solved tree was lost.) First a cache folder that cannot be, then a file that fails after the solve.
+#[test]
+fn a_cache_that_cannot_be_written_costs_no_solve() {
+    let (td, good) = temp_cache("full");
+    std::fs::write(td.join("file"), "x").unwrap();
+    let bad = Cache { dir: td.join("file"), ..temp_cache("unused").1 };
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-full",
+                      "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
+    let out = bad.through("postflop_solve", &args, |a| {
+        assert!(a.get("save").is_none(), "{a}");
+        crate::call_uncached("postflop_solve", a)
+    });
+    assert_eq!(out.unwrap().json["handle"], "cache-full");
+    let out = good
+        .through("postflop_solve", &args, |a| {
+            let mut out = crate::call_uncached("postflop_solve", a)?;
+            out.json["save_error"] = json!("no room");
+            out.json["warnings"] = json!(["another", "not saved: no room"]);
+            out.text = "answer\nwarning: another\nwarning: not saved: no room".into();
+            Ok(out)
+        })
+        .unwrap();
+    assert!(out.json.get("save_error").is_none());
+    assert_eq!((&out.json["warnings"], out.text.as_str()), (&json!(["another"]), "answer\nwarning: another"));
+    let again = Cell::new(false);
+    good.through("postflop_solve", &args, |a| {
+        again.set(true);
+        crate::call_uncached("postflop_solve", a)
+    })
+    .unwrap();
+    assert!(again.get(), "an answer without its tree was kept");
+}

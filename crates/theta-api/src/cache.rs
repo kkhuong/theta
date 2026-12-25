@@ -202,8 +202,9 @@ impl Cache {
         let mut run_args = plan.args.clone();
         // postflop_solve keeps its tree: into the cache if the call does not save it.
         let injected = (plan.keeps_tree && plan.save.is_none()).then(|| self.artifact(&key, &format!("{}.tmp.theta", unique())));
+        // A folder that takes no file: solved without the cache.
+        let injected = injected.filter(|path| std::fs::create_dir_all(&self.dir).is_ok() && theta_runtime::files::check_writable(path).is_ok());
         if let Some(path) = &injected {
-            let _ = std::fs::create_dir_all(&self.dir);
             run_args["save"] = json!(path.to_string_lossy());
             // A fast pack's trees: 16-bit strategies, a quarter of the disk.
             if plan.pin.is_some() {
@@ -222,6 +223,24 @@ impl Cache {
                 return Err(e);
             }
         };
+        // The tree could not be written (a full disk): there is nothing to keep, and an old file at `save` is not this answer's. The
+        // caller did not ask for the cache's own file.
+        if out.json["save_error"].is_string() {
+            if injected.is_some() {
+                let warned = |w: &Value| w.as_str().is_some_and(|w| w.starts_with("not saved: "));
+                if let Some(m) = out.json.as_object_mut() {
+                    m.remove("save_error");
+                    if let Some(list) = m.get_mut("warnings").and_then(Value::as_array_mut) {
+                        list.retain(|w| !warned(w));
+                    }
+                    if m.get("warnings").is_some_and(|w| w == &json!([])) {
+                        m.remove("warnings");
+                    }
+                }
+                out.text = out.text.lines().filter(|l| !l.starts_with("warning: not saved: ")).collect::<Vec<_>>().join("\n");
+            }
+            return Ok(out);
+        }
         // A run stopped before its end (a cancelled job) is not the answer to the question: not kept. Nor is one with the cheap
         // bunching method where exact was refused (a memory limit): the same question gets exact where there is room.
         let second_best = out.json["run"]["bunching"].get("why_not_exact").is_some();

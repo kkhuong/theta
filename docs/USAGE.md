@@ -569,6 +569,7 @@ back, with the same numbers, the next time their handle is used.
   whose suits do not swap when only dead-card rivers are left out (before 2026-12-23 it was `false` there).
   `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
   `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
+  Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
@@ -1213,6 +1214,10 @@ and left out of the table and the patterns. Requests for a real spot (SRP BTN vs
 - `.cfr`: Pio's format (strategies in 16 bits) and `<file>.theta.json` (the settings); an isomorphic spot is expanded
   to the full tree first. Loading gives the strategies within 16/64800 per action (before 2026-12-14 a loaded `.cfr`
   played every non-argmax action at about 50%; fixed).
+  A spot in the compact storage (`compact`, `compact_avg`) is refused; save it as `.theta`.
+
+What is wrong with the file (no such folder, a wrong precision) is said before the solve. If it cannot be written afterwards (a full disk), the answer comes with
+`save_error` and a warning, the spot stays open to be saved again, and the `theta` program ends with status 1.
 
 `postflop_load` reads either (`resolve: true` solves it again from the saved settings for the exact tree);
 `postflop_node` takes `file` instead of `handle`.

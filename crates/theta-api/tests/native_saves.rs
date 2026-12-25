@@ -102,6 +102,91 @@ fn postflop_spot_as_theta_and_cfr() {
     }
 }
 
+/// Pio's format cannot hold the compact storage: said before the solve and by `postflop_save`, and the solved spot stays (until
+/// 2026-12-25 writing it panicked, and the tree was gone). The other storages save.
+#[test]
+fn a_cfr_of_every_storage_or_a_refusal_that_keeps_the_tree() {
+    let d = dir("cfr-storage");
+    for (storage, low) in [("f32", false), ("f32", true), ("16bit", false), ("compact", false), ("compact_avg", false)] {
+        let what = format!("{storage} low {low}");
+        let mut args = turn();
+        args["storage"] = json!(storage);
+        args["low_memory"] = json!(low);
+        args["handle"] = json!("cfr-storage");
+        let cfr = d.join(&format!("{storage}-{low}.cfr")).to_string_lossy().into_owned();
+        let compact = storage.starts_with("compact");
+        if compact {
+            let mut early = args.clone();
+            early["save"] = json!(cfr);
+            let e = theta_api::call("postflop_solve", &early).map(|o| o.text).unwrap_err();
+            assert!(e.contains(".theta") && !e.contains("internal error"), "{what}: {e}");
+            assert!(theta_api::call("postflop_node", &json!({"handle": "cfr-storage", "line": ""})).is_err(), "{what}: refused before it was solved");
+        }
+        call("postflop_solve", args);
+        let want = root_frequencies("cfr-storage");
+        let saved = theta_api::call("postflop_save", &json!({"handle": "cfr-storage", "save": cfr}));
+        if compact {
+            let e = saved.map(|o| o.text).unwrap_err();
+            assert!(e.contains(".theta") && !e.contains("internal error"), "{what}: {e}");
+            assert!(!std::path::Path::new(&cfr).exists());
+        } else {
+            saved.unwrap_or_else(|e| panic!("{what}: {e}"));
+            call("postflop_load", json!({"file": cfr, "handle": "cfr-back"}));
+            for (a, b) in root_frequencies("cfr-back").iter().zip(&want) {
+                assert!((a - b).abs() < 2e-3, "{what}: {a} for {b}");
+            }
+            call("postflop_close", json!({"handle": "cfr-back"}));
+        }
+        // The tree is still there, and saves in theta's own format.
+        assert_eq!(root_frequencies("cfr-storage"), want, "{what}");
+        let own = d.join(&format!("{storage}-{low}.theta"));
+        call("postflop_save", json!({"handle": "cfr-storage", "save": own.to_string_lossy()}));
+        call("postflop_close", json!({"handle": "cfr-storage"}));
+    }
+}
+
+/// What is wrong with the file a solve is to be saved in is said before the solve; what goes wrong after it leaves the answer and the
+/// open spot.
+#[test]
+fn a_save_that_fails_loses_no_solve() {
+    let d = dir("save-fails");
+    let refused = |op: &str, mut args: Value, more: Value| {
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        theta_api::call(op, &args).map(|o| o.json.to_string()).unwrap_err()
+    };
+    // Solves so long that the test would not end if they ran first.
+    let long = |mut a: Value| {
+        a["max_iterations"] = json!(100_000_000);
+        a
+    };
+    let nowhere = d.join("no such folder").join("x.theta").to_string_lossy().into_owned();
+    assert!(refused("postflop_solve", long(turn()), json!({"save": nowhere})).contains("no such folder"));
+    let ok = d.join("x.theta").to_string_lossy().into_owned();
+    assert!(refused("postflop_solve", long(turn()), json!({"save": ok, "save_precision": "f16"})).contains("save_precision"));
+    let cfr = d.join("x.cfr").to_string_lossy().into_owned();
+    assert!(refused("postflop_solve", long(turn()), json!({"save": cfr, "save_precision": "strategy16"})).contains(".theta"));
+    let three = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "iterations": 100_000_000,
+        "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
+    });
+    assert!(refused("postflop_solve_multiway", three.clone(), json!({"save": nowhere})).contains("no such folder"));
+    assert!(refused("postflop_solve_multiway", three, json!({"save": ok, "save_precision": "f16"})).contains("precision"));
+    let hand = json!({"stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100_000_000_000u64});
+    assert!(refused("nash", hand, json!({"save": nowhere})).contains("no such folder"));
+    assert!(!std::path::Path::new(&ok).exists());
+
+    // A .cfr below a file: found out only when it is written.
+    std::fs::write(d.join("file"), "x").unwrap();
+    let mut args = turn();
+    args["handle"] = json!("save-fails");
+    args["save"] = json!(d.join("file").join("x.cfr").to_string_lossy());
+    let out = theta_api::call("postflop_solve", &args).unwrap();
+    assert!(out.json["save_error"].is_string() && out.json["saved"].is_null(), "{}", out.json);
+    assert!(out.text.contains("not saved: ") && out.json["warnings"].to_string().contains("save-fails"), "{}", out.text);
+    call("postflop_save", json!({"handle": "save-fails", "save": ok}));
+    call("postflop_close", json!({"handle": "save-fails"}));
+}
+
 /// A multiway game saved by postflop_solve_multiway (with bunching and a cash preset, which only
 /// theta-api knows) opens with postflop_load_multiway: same values and strategies, and solves on.
 #[test]

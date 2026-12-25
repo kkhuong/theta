@@ -455,6 +455,15 @@ fn live_combos(board: &[Card]) -> Vec<usize> {
         .collect()
 }
 
+/// Why `game` cannot be written: Pio's format holds average strategies, which the compact storage's 8-bit rows do not give. Asked
+/// before a solve that is to be saved so, and before a solved tree is touched.
+pub const NO_COMPACT: &str = "a .cfr file cannot hold a tree in the compact storage (storage compact or compact_avg): save it as .theta, or solve with storage f32 or 16bit";
+
+/// [`NO_COMPACT`] for a game in that storage.
+pub fn refusal(game: &theta_postflop::Game) -> Option<&'static str> {
+    game.is_compact().then_some(NO_COMPACT)
+}
+
 /// Decision payload. The float matrix is the one `0x14013b4f0` hands to
 /// `0x140163160`: front rows are the average, and the last action is
 /// `max(0, 1 - sum)` for a hand in the list and 1 for a combo written as
@@ -475,7 +484,8 @@ fn write_strategy(
 ) {
     let n_act = a.actions.len();
     let owned = &hands[a.player];
-    let avg = average(&a.strat_sum, n_act, owned.len());
+    // (Decoded in the 16-bit storage, whose `strat_sum` is empty: writing it panicked until 2026-12-25.)
+    let avg = average(&a.sums(), n_act, owned.len());
     let mut at = [None; NUM_COMBOS];
     for (h, &(c1, c2)) in owned.iter().enumerate() {
         at[combo_index(c1, c2)] = Some(h);

@@ -2194,6 +2194,11 @@ fn main() {
             // A reader that stops early (`| head`) is not an error.
             use std::io::Write;
             let _ = writeln!(std::io::stdout().lock(), "{}", if cli.json { out.json.to_string() } else { out.text });
+            // The answer is there, the file asked for is not: a script must see that.
+            let unsaved = |w: &serde_json::Value| w["kind"] == "not_saved";
+            if out.json["save_error"].is_string() || out.json["warnings"].as_array().is_some_and(|l| l.iter().any(unsaved)) {
+                std::process::exit(1);
+            }
         }
         Err(message) => {
             if cli.json {

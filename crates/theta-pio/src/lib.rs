@@ -10,6 +10,7 @@ mod avx_approx;
 /// Pio's board text (`set_board`; was theta-cards' `parse_board_pio`).
 pub mod board;
 mod cfr;
+pub use cfr::{refusal as cfr_refusal, NO_COMPACT as CFR_NO_COMPACT};
 /// Pio's `calc_eq` equity of every combo against a range (was theta-cards' `equity`).
 pub mod equity;
 /// theta's `Game` with the Pio state beside it (`PioGame`).
