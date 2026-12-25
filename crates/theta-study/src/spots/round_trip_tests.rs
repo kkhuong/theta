@@ -137,19 +137,38 @@ fn a_file_carries_nothing_of_its_writers_machine() {
 /// A ladder's copy goes through a file, and is this user's spot all the same: what they asked of their machine comes with it, which the file does not say.
 #[test]
 fn a_copy_made_in_the_session_keeps_what_its_user_asked_of_the_machine() {
-    let d = theta_runtime::tempdir::TempDir::new("own-copy");
     for device in ["cpu", "gpu_only", "both"] {
         let mut a = request("f32", "reduced", "none", "cpu");
         (a.threads, a.memory_mb, a.low_memory) = (Some(3), Some(4000.0), Some(false));
         let (mut spot, _) = build_and_solve(&a, None).unwrap();
         // (As asked where there is a GPU.)
         (spot.spec["device"], spot.spec["gpu_share"]) = (json!(device), json!(0.25));
-        let (copy, ..) = ladder::private_copy(&mut spot, &d).unwrap();
+        let (copy, ..) = ladder::private_copy(&mut spot).unwrap();
         for k in ["device", "gpu_share", "low_memory", "storage"] {
             assert_eq!(copy.spec[k], spot.spec[k], "{device}: {k}");
         }
         assert_eq!((copy.threads, copy.memory_mb, copy.device.strict), (3, Some(4000.0), device == "gpu_only"), "{device}");
     }
+}
+
+/// A spot set aside whose file holds another one by now says so, and stays as it was.
+#[test]
+fn a_spot_set_aside_is_never_read_back_as_another() {
+    let set_aside = |device: &str, pot: f64| {
+        let (mut spot, _) = build_and_solve(&SolveArgs { pot, ..request("f32", "reduced", "none", device) }, None).unwrap();
+        let before = read(&mut spot);
+        spot.spill().unwrap();
+        (spot, before)
+    };
+    let ((mut one, before), (other, _)) = (set_aside("cpu", 100.0), set_aside("cpu", 120.0));
+    let file = |s: &Spot| s.spilled.as_ref().unwrap().file.clone();
+    assert_ne!(file(&one), file(&other));
+    let own = std::fs::read(file(&one)).unwrap();
+    std::fs::copy(file(&other), file(&one)).unwrap();
+    assert!(one.reload().unwrap_err().contains("holds another spot"));
+    std::fs::write(file(&one), own).unwrap();
+    one.reload().unwrap();
+    assert_eq!(read(&mut one), before);
 }
 
 /// A file names what it was solved with, also where the call named nothing.
