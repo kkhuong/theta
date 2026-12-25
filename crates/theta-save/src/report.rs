@@ -191,13 +191,7 @@ impl Report {
         if offset != HEADER as u64 || length > MAX_BODY {
             return Err(format!("{}: a damaged report file", path.display()));
         }
-        let mut packed = Vec::with_capacity(length as usize);
-        file.take(length)
-            .read_to_end(&mut packed)
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        if packed.len() as u64 != length {
-            return Err(format!("{}: the report file is cut short", path.display()));
-        }
+        let packed = theta_runtime::stored::read_at(&mut file, offset, length).map_err(|_| format!("{}: the report file is cut short", path.display()))?;
         let mut body = Vec::new();
         zstd::stream::read::Decoder::new(&packed[..])
             .and_then(|d| d.take(MAX_BODY).read_to_end(&mut body))

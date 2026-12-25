@@ -11,6 +11,7 @@
 //! - [`cache`]: theta's cache directory;
 //! - [`files`]: files written whole and renamed into place, and names every system accepts (what Windows does differently);
 //! - [`file_notes`]: what a `.theta` file says beside its game: full or strategies only, the machines, changes of method;
+//! - [`stored`]: reading the parts of such a file, whoever made it;
 //! - [`fault`]: what an error means to a person (code, field, plain sentence, fix), beside its text;
 //! - [`gains`]: the largest gain of a solve, an error when it is not a finite number;
 //! - [`rules`]: switches of the game's rules, shared by the engines;
@@ -43,6 +44,7 @@ pub mod registry;
 pub mod resources;
 pub mod rules;
 pub mod scoped;
+pub mod stored;
 pub mod sysinfo;
 pub mod tempdir;
 pub mod tuning;

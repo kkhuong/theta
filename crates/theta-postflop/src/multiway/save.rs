@@ -33,6 +33,7 @@ use crate::arena::Row;
 use crate::multiway::tree::{ActionNode, Lock, Node};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
+use theta_runtime::stored;
 
 pub const MAGIC: &[u8; 8] = b"THETASAV";
 pub const VERSION: u16 = 1;
@@ -437,13 +438,7 @@ impl Index {
             1 => return Err(theta_runtime::fault::said::file_kind("a postflop spot with two players", Some("Postflop")).text("a heads-up postflop .theta file (open it with postflop_load), not a multiway game")),
             _ => return Err(theta_runtime::fault::said::file_kind("a hand solved from preflop", Some("Preflop")).text("a .theta file of a hand solved from before the flop, not a multiway game")),
         }
-        let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
-        let len = u64::from_le_bytes(header[24..32].try_into().unwrap()) as usize;
-        let mut stored = vec![0u8; len];
-        r.seek(SeekFrom::Start(at)).map_err(io)?;
-        r.read_exact(&mut stored).map_err(io)?;
-        let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or("the directory has no size")?;
-        let dir = zstd::bulk::decompress(&stored, size as usize).map_err(|e| format!("the directory: {e}"))?;
+        let dir = stored::directory(r, &header)?;
         let mut c = &dir[..];
         let mut take = |n: usize| -> Result<&[u8], String> {
             let (h, t) = c.split_at_checked(n).ok_or("the directory ends early")?;
@@ -454,7 +449,7 @@ impl Index {
         let meta: Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
         let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
         let m = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
-        let mut chunks = Vec::with_capacity(m);
+        let mut chunks = Vec::with_capacity(m.min(dir.len() / 16));
         for _ in 0..m {
             let e = take(16)?;
             chunks.push((
@@ -463,8 +458,7 @@ impl Index {
                 u32::from_le_bytes(e[12..16].try_into().unwrap()),
             ));
         }
-        let mut places = Vec::with_capacity(n);
-        let mut paths = Vec::with_capacity(n);
+        let (mut places, mut paths) = (Vec::with_capacity(n.min(dir.len() / 14)), Vec::with_capacity(n.min(dir.len() / 14)));
         for _ in 0..n {
             let e = take(14)?;
             let word = |i: usize| u32::from_le_bytes(e[i..i + 4].try_into().unwrap());
@@ -495,10 +489,7 @@ impl Index {
         use rayon::prelude::*;
         let mut stored = Vec::with_capacity(self.chunks.len());
         for &(offset, len, _) in &self.chunks {
-            let mut b = vec![0u8; len as usize];
-            r.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
-            r.read_exact(&mut b).map_err(|e| format!("the file ends early: {e}"))?;
-            stored.push(b);
+            stored.push(stored::read_at(r, offset, len.into()).map_err(|e| format!("the file ends early: {e}"))?);
         }
         let raws: Vec<Result<Vec<u8>, String>> =
             stored.par_iter().zip(self.chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
@@ -507,18 +498,14 @@ impl Index {
             .iter()
             .map(|&(c, at, len)| {
                 let raw = raws.get(c as usize).ok_or("a decision points to a missing chunk")?;
-                parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)
+                parse(stored::part(raw, at, len).ok_or("a decision points outside its chunk")?)
             })
             .collect()
     }
 }
 
 fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
-    let raw = zstd::bulk::decompress(stored, raw_len as usize).map_err(|e| format!("zstd: {e}"))?;
-    if raw.len() != raw_len as usize {
-        return Err("a chunk has the wrong length".into());
-    }
-    Ok(unplanes(&raw))
+    Ok(unplanes(&stored::unpack(stored, raw_len.into(), stored::CHUNK_MAX)?))
 }
 
 fn parse(rec: &[u8]) -> Result<Decision, String> {
@@ -529,7 +516,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
         Ok(u32::from_le_bytes(h.try_into().unwrap()))
     };
     let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
-    let m = actions * hands;
+    let m = crate::save::entries(rec, actions, hands)?;
     let floats = |word: &mut dyn FnMut() -> Result<u32, String>, n: usize| -> Result<Vec<f32>, String> {
         (0..n).map(|_| word().map(f32::from_bits)).collect()
     };

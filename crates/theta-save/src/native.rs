@@ -40,6 +40,7 @@ use crate::{Body, DecisionData, EndData, Save, SavedNode};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
 use theta_runtime::file_notes::Notes;
+use theta_runtime::stored;
 
 pub const MAGIC: &[u8; 8] = b"THETASAV";
 pub const VERSION: u16 = 1;
@@ -323,7 +324,7 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
                     .map(|_| Ok((w.u32()? as usize, w.f32s(buckets)?)))
                     .collect::<Result<Vec<_>, String>>()?;
                 let has_node = w.u32()? == 1;
-                let total = (buckets + usize::from(has_node)) * actions;
+                let total = (buckets + usize::from(has_node)).checked_mul(actions).filter(|n| actions > 0 && n / 2 <= w.bytes.len()).ok_or("a node's record ends early")?;
                 let mut q = Vec::with_capacity(total + 1);
                 while q.len() < total {
                     let word = w.u32()?;
@@ -408,12 +409,14 @@ fn tree_bytes(nodes: &[SavedNode], out: &mut Vec<u8>) -> Result<(), String> {
 }
 
 fn parse_tree(c: &mut &[u8], count: usize) -> Result<Vec<SavedNode>, String> {
+    // (A node has 10 bytes and more.)
+    let room = c.len() / 10;
     let mut take = |n: usize| -> Result<&[u8], String> {
         let (head, tail) = c.split_at_checked(n).ok_or("the tree ends early")?;
         *c = tail;
         Ok(head)
     };
-    let mut nodes = Vec::with_capacity(count);
+    let mut nodes = Vec::with_capacity(count.min(room));
     for _ in 0..count {
         let parent = i32::from_le_bytes(take(4)?.try_into().unwrap());
         let h = take(6)?;
@@ -554,10 +557,7 @@ impl Save {
         let mut stored = Vec::with_capacity(index.chunks.len());
         for &(offset, len, _) in &index.chunks {
             theta_preflop::interrupt::check()?;
-            let mut bytes = vec![0u8; len as usize];
-            reader.seek(SeekFrom::Start(offset)).map_err(failed)?;
-            reader.read_exact(&mut bytes).map_err(failed)?;
-            stored.push(bytes);
+            stored.push(stored::read_at(&mut reader, offset, len.into()).map_err(failed)?);
         }
         let raws: Vec<Result<Vec<u8>, String>> = stored
             .into_par_iter()
@@ -572,8 +572,7 @@ impl Save {
             let raw = raws
                 .get(chunk as usize)
                 .ok_or_else(|| format!("node {id} points to a missing chunk"))?;
-            let record = raw
-                .get(at as usize..(at + len) as usize)
+            let record = stored::part(raw, at, len)
                 .ok_or_else(|| format!("node {id} points outside its chunk"))?;
             read_record(node, record).map_err(|e| format!("node {id}: {e}"))?;
         }
@@ -604,11 +603,7 @@ fn layout() -> Value {
 }
 
 fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
-    let raw = zstd::bulk::decompress(stored, raw_len as usize).map_err(|e| format!("zstd: {e}"))?;
-    if raw.len() != raw_len as usize {
-        return Err("a chunk has the wrong length".into());
-    }
-    Ok(unplanes(&raw))
+    Ok(unplanes(&stored::unpack(stored, raw_len.into(), stored::CHUNK_MAX)?))
 }
 
 /// A `.theta` file's directory: everything but the node data, which [`Index::node`] reads a
@@ -649,17 +644,7 @@ impl Index {
             2 => return Err(theta_runtime::fault::said::file_kind("a pot with three or more players", Some("3-way")).text("a multiway postflop game saved by theta (the 3-player mode's save); open it with postflop_load_multiway")),
             _ => return Err(theta_runtime::fault::said::file_kind("a postflop spot", Some("Postflop")).text("a postflop game saved by theta (theta_postflop::save); open it with postflop_load")),
         }
-        let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
-        let len = u64::from_le_bytes(header[24..32].try_into().unwrap());
-        let mut stored = vec![0u8; usize::try_from(len).map_err(|_| "directory too large")?];
-        reader.seek(SeekFrom::Start(at)).map_err(failed)?;
-        reader.read_exact(&mut stored).map_err(failed)?;
-        let size = zstd::zstd_safe::get_frame_content_size(&stored)
-            .ok()
-            .flatten()
-            .ok_or("the directory has no size")?;
-        let directory = zstd::bulk::decompress(&stored, size as usize)
-            .map_err(|e| format!("the directory: {e}"))?;
+        let directory = stored::directory(reader, &header)?;
         let mut c = &directory[..];
         let meta_len =
             u32::from_le_bytes(c.get(..4).ok_or("empty directory")?.try_into().unwrap()) as usize;
@@ -670,7 +655,7 @@ impl Index {
         let count = meta["nodes"].as_u64().ok_or("meta has no node count")? as usize;
         let chunks = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
         let mut tree = parse_tree(&mut c, count)?;
-        if c.len() != 16 * chunks + 12 * count {
+        if chunks.checked_mul(16).and_then(|n| n.checked_add(12 * count)) != Some(c.len()) {
             return Err("the directory's tables do not match its counts".into());
         }
         let word = |b: &[u8], i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
@@ -726,18 +711,11 @@ impl Index {
                 .chunks
                 .get(chunk as usize)
                 .ok_or("a node points to a missing chunk")?;
-            let mut stored = vec![0u8; stored_len as usize];
-            reader
-                .seek(SeekFrom::Start(offset))
-                .map_err(|e| e.to_string())?;
-            reader
-                .read_exact(&mut stored)
-                .map_err(|e| format!("the file ends early: {e}"))?;
+            let stored = stored::read_at(reader, offset, stored_len.into()).map_err(|e| format!("the file ends early: {e}"))?;
             self.cache = Some((chunk, decode_chunk(&stored, raw_len)?));
         }
         let raw = &self.cache.as_ref().unwrap().1;
-        let record = raw
-            .get(at as usize..(at + len) as usize)
+        let record = stored::part(raw, at, len)
             .ok_or_else(|| format!("node {id} points outside its chunk"))?;
         read_record(&mut node, record).map_err(|e| format!("node {id}: {e}"))?;
         Ok(node)
