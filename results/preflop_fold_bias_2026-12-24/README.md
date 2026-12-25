@@ -40,7 +40,8 @@ dead) / P(j folds)`: `s(h)` cancels, `s(x)` costs nothing to compute, no further
 to dealt cards (below). Side pots, ICM, tournament ICM, FGS, bounties and satellites are payoffs of the ends and take part in no
 weight. The enumerated engine values no flops: a hand not all-in is checked down.
 
-**Exact now** (folders independent of each other): the shares of every action with two ranges in the pot, and that all shares add up. HRC's
+**By the formula now** (folders independent of each other): the shares of every action with two ranges in the pot, and that all shares add up. With many folders "independent" is
+not exact: after seven folds the big blind raises 48.7 % against a small blind's limp by the engine and 50.9 % by dealt cards. HRC's
 bookkeeping check is strict again, everywhere, and the code that loosened it is gone. **Approximate:** folders independent; the last
 two rows of the table; EQ, and so EQR, by the plain tables.
 
@@ -118,8 +119,9 @@ How much play changes, by decision (weighted by how often it is reached, worst i
 1.8 to 2.8 (8.1 to 15.3); facing a re-raise 0.6 to 1.4 (2.5 to 26.2). Part of it is close hands after 200 iterations: the largest gain left was 0.08 to 0.39 chips before and
 0.10 to 0.27 now (1bb = 100). `tables.txt` has every table.
 
-**Where it is no closer to Monte Carlo:** the small blind's calls of an early open. K7o, Q8o, J8o and the like folded in the new solve and called in the other two, 7 to 10
-points. By 600,000 dealt hands per class (`class_values.txt`) the engine's value of those calls is right to 0.5 chips, 0.005bb, and it is
+**Where it is further from Monte Carlo:** the small blind's calls of an early open. K7o, Q8o, J8o and the like folded in the new solve and called in the other two, 7 to 10
+points. Monte Carlo is the nearer one there. The engine's values are right, but such ranges converge slowly: facing a U7 open the small blind folds 40.2 % after 150 iterations, 34.9 %
+after 450, and 23.4 % in Monte Carlo (corrected on 2026-12-25 by the independent review, which measured these). By 600,000 dealt hands per class (`class_values.txt`) the engine's value of those calls is right to 0.5 chips, 0.005bb, and it is
 negative or close to nothing: -4.9 for K7o by the engine, -4.8 dealt, against an open from the first seat. Monte Carlo has some 20,000 deals
 per class there, about 2 chips of noise. Pairs are the exception: 77 is worth 0.03 to 0.06bb less than the engine says, where three players can see a showdown: the
 plain three-way equities, unchanged.
