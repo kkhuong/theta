@@ -113,7 +113,7 @@ fn a_cfr_of_every_storage_or_a_refusal_that_keeps_the_tree() {
         args["storage"] = json!(storage);
         args["low_memory"] = json!(low);
         args["handle"] = json!("cfr-storage");
-        let cfr = d.join(&format!("{storage}-{low}.cfr")).to_string_lossy().into_owned();
+        let cfr = d.join(format!("{storage}-{low}.cfr")).to_string_lossy().into_owned();
         let compact = storage.starts_with("compact");
         if compact {
             let mut early = args.clone();
@@ -139,7 +139,7 @@ fn a_cfr_of_every_storage_or_a_refusal_that_keeps_the_tree() {
         }
         // The tree is still there, and saves in theta's own format.
         assert_eq!(root_frequencies("cfr-storage"), want, "{what}");
-        let own = d.join(&format!("{storage}-{low}.theta"));
+        let own = d.join(format!("{storage}-{low}.theta"));
         call("postflop_save", json!({"handle": "cfr-storage", "save": own.to_string_lossy()}));
         call("postflop_close", json!({"handle": "cfr-storage"}));
     }
@@ -303,7 +303,7 @@ fn a_full_disk_after_a_solve() {
         a
     };
     for (op, args) in [("postflop_solve", &two), ("postflop_solve_multiway", &three), ("nash", &hand)] {
-        let file = d.join(&format!("{op}.theta"));
+        let file = d.join(format!("{op}.theta"));
         full::set(&file, true);
         let out = theta_api::call(op, &with(args, "save", &file)).unwrap_or_else(|e| panic!("{op}: {e}"));
         full::set(&file, false);
@@ -323,9 +323,66 @@ fn a_full_disk_after_a_solve() {
         let e = theta_api::call(op, &with(&json!({from: source.to_string_lossy()}), key, &copy)).map(|o| o.text).unwrap_err();
         assert!(e.contains("No space"), "{op} {key}: {e}");
     }
+    // A selected branch is solved without a deal of the whole tree being counted: solved all the same.
+    let branch = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "solve_branch": {"node": 1, "iterations": 300}});
+    for threads in [1, 2] {
+        let mut a = with(&branch, "save", &copy);
+        a["threads"] = json!(threads);
+        let out = theta_api::call("load", &a).unwrap_or_else(|e| panic!("a solved branch was thrown away: {e}"));
+        assert!(unsaved::why(&out.json).is_some(), "{threads} threads");
+    }
+    // So is what a step found.
+    let steps = json!({"path": d.join("nash.theta").to_string_lossy(), "threads": 1, "steps": [{"best_response": {"node": 0, "action": 1}}]});
+    let out = theta_api::call("load", &with(&steps, "save", &copy)).unwrap_or_else(|e| panic!("a step's answer was thrown away: {e}"));
+    assert!(unsaved::why(&out.json).is_some());
     // Solved further: the answer again.
     let further = with(&json!({"file": d.join("postflop_solve_multiway.theta").to_string_lossy(), "iterations": 10}), "save", &copy);
     assert!(unsaved::why(&call("postflop_load_multiway", further)).is_some());
     full::set(&copy, false);
     assert_eq!(std::fs::read(&copy).unwrap(), b"another spot");
+}
+
+/// A file that is replaced stays whole when the new one cannot be written: Pio's format (which also removed it), its settings file,
+/// "Duplicate hand" over another.
+#[test]
+fn a_full_disk_keeps_the_older_file() {
+    use theta_runtime::files::full;
+    let d = dir("keeps-old");
+    let mut args = turn();
+    args["handle"] = json!("keeps-old");
+    call("postflop_solve", args);
+    let (cfr, settings) = (d.join("old.cfr"), d.join("old.cfr.theta.json"));
+    let save = || theta_api::call("postflop_save", &json!({"handle": "keeps-old", "save": cfr.to_string_lossy()}));
+    std::fs::write(&cfr, "an older spot").unwrap();
+    std::fs::write(&settings, "its settings").unwrap();
+    full::set(&cfr, true);
+    let e = save().map(|o| o.text).unwrap_err();
+    full::set(&cfr, false);
+    assert!(e.contains("No space"), "{e}");
+    assert_eq!((std::fs::read(&cfr).unwrap(), std::fs::read(&settings).unwrap()), (b"an older spot".to_vec(), b"its settings".to_vec()));
+    // The settings file cannot follow: the older one must not pass for this spot's.
+    full::set(&settings, true);
+    assert!(save().is_err());
+    full::set(&settings, false);
+    assert!(!settings.exists());
+    save().unwrap();
+    assert!(settings.exists() && std::fs::read_dir(&*d).unwrap().count() == 2, "no temporary file stays");
+    call("postflop_close", json!({"handle": "keeps-old"}));
+
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100});
+    let (one, two) = (d.join("one.theta"), d.join("two.theta"));
+    for f in [&one, &two] {
+        let mut a = hand.clone();
+        a["save"] = json!(f.to_string_lossy());
+        a["seed"] = json!(if f == &one { 1 } else { 2 });
+        call("nash", a);
+    }
+    let old = std::fs::read(&two).unwrap();
+    let copy = json!({"path": one.to_string_lossy(), "to": two.to_string_lossy(), "overwrite": true});
+    full::set(&two, true);
+    assert!(theta_api::call("duplicate_hand", &copy).is_err());
+    full::set(&two, false);
+    assert_eq!(std::fs::read(&two).unwrap(), old);
+    call("duplicate_hand", copy);
+    assert_eq!(std::fs::read(&two).unwrap(), std::fs::read(&one).unwrap());
 }

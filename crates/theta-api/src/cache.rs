@@ -51,7 +51,8 @@
 //! key, never passed to the operation) stores its entry with a `<key>.pin` file naming the pack. Pinned entries
 //! are never evicted and do not count toward the size limit; a pinned `postflop_solve` keeps its tree with 16-bit
 //! strategies (`save_precision: strategy16`, about 4x smaller, EVs within about 1e-4 of the pot when reopened); `theta cache clear` removes them too, and
-//! [`Cache::unpin`] (`fast_pack clear`) removes one pack's. They are still misses after theta is rebuilt or
+//! [`Cache::unpin`] (`fast_pack clear`) removes one pack's. A call with `cache_pin` is solved to be kept: where its answer
+//! cannot be (the cache is off, the call is one it does not answer, the disk is full) it is an error. They are still misses after theta is rebuilt or
 //! updated, like every entry: a pack is solved again after an update.
 
 use crate::Output;
@@ -59,7 +60,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use theta_runtime::files::{replace, write_whole};
+use theta_runtime::files::{write_whole, Staged};
 
 /// The operations the cache answers.
 pub const OPERATIONS: [&str; 5] = ["nash", "postflop_solve", "postflop_solve_multiway", "postflop_report", "postflop_patterns"];
@@ -187,14 +188,16 @@ impl Cache {
     /// `args` may carry `cache: false`; `solve` never sees `cache`.
     pub fn through(&self, name: &str, args: &Value, solve: impl FnOnce(&Value) -> Result<Output, String>) -> Result<Output, String> {
         let Some(plan) = Plan::of(name, args) else {
-            return solve(&strip_cache_flag(args));
+            let out = solve(&strip_cache_flag(args))?;
+            // (Said before the solve where it can be: [`through`].)
+            return if pin_of(args).is_some() { Err(unkept(&out, "the cache does not answer this call")) } else { Ok(out) };
         };
         let key = self.key(name, &plan.args);
         if !plan.refresh {
             if let Some(hit) = self.lookup(name, &key, &plan) {
                 // A pack that asks for an answer the cache had keeps it from now on.
-                if let Some(pack) = &plan.pin {
-                    let _ = std::fs::write(self.artifact(&key, "pin"), pack);
+                if let Some(Err(e)) = plan.pin.as_ref().map(|pack| self.keep_for(&key, pack)) {
+                    return Err(unkept(&hit, &e));
                 }
                 return Ok(hit);
             }
@@ -234,7 +237,7 @@ impl Cache {
         if let Some(why) = theta_runtime::unsaved::why(&out.json).map(str::to_string) {
             if injected.is_some() {
                 if plan.pin.is_some() {
-                    return Err(format!("solved, but the answer could not be kept in the solve cache: {why}"));
+                    return Err(unkept(&out, &why));
                 }
                 theta_runtime::unsaved::forget(&mut out.json, &mut out.text);
             }
@@ -249,6 +252,9 @@ impl Cache {
                 if let Some(m) = out.json.as_object_mut() {
                     m.remove("saved");
                 }
+            }
+            if let (true, true, Some(why)) = (second_best, plan.pin.is_some(), out.json["run"]["bunching"]["why_not_exact"].as_str()) {
+                return Err(unkept(&out, why));
             }
             return Ok(out);
         }
@@ -269,12 +275,12 @@ impl Cache {
             (None, Some(path)) => Some((PathBuf::from(path), plan.save_ext.clone(), false)),
             _ => None,
         };
-        // A cache that cannot be written is no reason to fail the call.
-        if let Some(pack) = &plan.pin {
-            let _ = std::fs::create_dir_all(&self.dir);
-            let _ = std::fs::write(self.artifact(&key, "pin"), pack);
+        // A cache that cannot be written is no reason to fail the call, but for a fast pack, which is solved to be kept.
+        if let Err(e) = self.store(name, &key, &plan, &stored, &out.text, seconds, artifact) {
+            if plan.pin.is_some() {
+                return Err(unkept(&out, &e));
+            }
         }
-        let _ = self.store(name, &key, &plan, &stored, &out.text, seconds, artifact);
         Ok(out)
     }
 
@@ -379,14 +385,28 @@ impl Cache {
             let opened = crate::postflop::load(&load).ok()?;
             json["handle"] = opened.json["handle"].clone();
         }
+        let mut unsaved = None;
         if let (Some(to), Some(from)) = (&plan.save, &artifact) {
-            let bytes = std::fs::copy(from, to).ok()?;
-            let mut saved = json!({"file": to, "bytes": bytes, "from_cache": true});
-            if plan.save_ext == "theta" || plan.save_ext.is_empty() {
-                saved["format"] = json!("theta");
+            match theta_runtime::files::copy_whole(from, to.as_ref()) {
+                Ok(bytes) => {
+                    let mut saved = json!({"file": to, "bytes": bytes, "from_cache": true});
+                    if plan.save_ext == "theta" || plan.save_ext.is_empty() {
+                        saved["format"] = json!("theta");
+                    }
+                    json["saved"] = saved;
+                }
+                // No such folder: the operation says so. A full disk: solving again would not make room.
+                Err(e) => {
+                    theta_runtime::files::check_writable(to.as_ref()).ok()?;
+                    unsaved = Some(format!("{to}: {e}"));
+                }
             }
-            json["saved"] = saved;
         }
+        let warning = unsaved.zip(json.as_object_mut()).map(|(e, m)| {
+            let monte_carlo = m.get("engine").is_some_and(|e| e == "monte_carlo");
+            let in_words = |w: &str| if monte_carlo { json!({"kind": "not_saved", "message": w}) } else { json!(w) };
+            format!("\nwarning: {}", theta_runtime::unsaved::mark(m, &e, "", in_words))
+        });
         // Renew the entry for the least-recently-used order.
         touch(&path);
         if let Some(a) = &artifact {
@@ -406,10 +426,11 @@ impl Cache {
             m.insert("cache".into(), info);
         }
         let text = format!(
-            "(cached: solved {} ago in {:.1} s; cache: false solves again)\n{}",
+            "(cached: solved {} ago in {:.1} s; cache: false solves again)\n{}{}",
             age_text(solved),
             seconds,
-            entry["text"].as_str().unwrap_or("")
+            entry["text"].as_str().unwrap_or(""),
+            warning.unwrap_or_default()
         );
         Some(Output { json, text })
     }
@@ -425,43 +446,77 @@ impl Cache {
         seconds: f64,
         artifact: Option<(PathBuf, String, bool)>,
     ) -> Result<(), String> {
-        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let mut ext_stored = Value::Null;
-        let mut artifact_sum = Value::Null;
+        // Everything is written beside its place first, and only then put there: a full disk leaves an older answer to this
+        // question as it was, with its tree and its pin, and nothing of this one.
+        let mut tree = None;
         if let Some((from, ext, moved)) = artifact {
             let ext = if ext.is_empty() { "theta".to_string() } else { ext };
             let to = self.artifact(key, &ext);
-            let ok = if moved {
-                replace(&from, &to).is_ok()
-            } else {
-                let tmp = self.artifact(key, &format!("{ext}.{}.tmp", unique()));
-                std::fs::copy(&from, &tmp).is_ok() && replace(&tmp, &to).is_ok()
-            };
-            if !ok {
-                if moved {
-                    let _ = std::fs::remove_file(&from);
-                }
-                return Err("could not keep the solved tree".into());
+            let made = if moved { from.clone() } else { self.artifact(key, &format!("{ext}.{}.tmp", unique())) };
+            let staged = Staged::made(made, &to);
+            std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+            if !moved {
+                std::fs::copy(&from, staged.file()).map_err(|e| format!("could not keep the solved tree: {e}"))?;
             }
-            ext_stored = json!(ext);
-            artifact_sum = std::fs::read(&to).map(|b| json!(sha256_hex(&b))).map_err(|e| e.to_string())?;
+            let sum = std::fs::read(staged.file()).map(|b| sha256_hex(&b)).map_err(|e| format!("could not keep the solved tree: {e}"))?;
+            tree = Some((staged, to, ext, sum));
         }
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let body = serde_json::to_string(&json!({"json": json, "text": text})).map_err(|e| e.to_string())?;
         let stored_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let entry = json!({
             "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_preflop::compat::name(),
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
-            "artifact": ext_stored, "artifact_sum": artifact_sum, "sum": sha256_hex(body.as_bytes()), "body": body,
+            "artifact": tree.as_ref().map(|t| &t.2), "artifact_sum": tree.as_ref().map(|t| &t.3), "sum": sha256_hex(body.as_bytes()), "body": body,
         });
-        write_whole(&self.entry(key), serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let path = self.entry(key);
+        let entry = Staged::new(&path, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let pin = plan.pin.as_ref().map(|pack| Staged::new(&self.artifact(key, "pin"), pack)).transpose().map_err(|e| e.to_string())?;
+        // From here on only names change. The entry's fails after its tree's (Windows, a program that holds it): a tree without an
+        // entry goes; under an older entry it stays, whose reader finds that the two do not fit.
+        if let Some((tree, to, ..)) = tree {
+            tree.place().map_err(|e| format!("could not keep the solved tree: {e}"))?;
+            if let Err(e) = entry.place() {
+                if !path.exists() {
+                    let _ = std::fs::remove_file(to);
+                }
+                return Err(e.to_string());
+            }
+        } else {
+            entry.place().map_err(|e| e.to_string())?;
+        }
+        if let Some(pin) = pin {
+            pin.place().map_err(|e| e.to_string())?;
+        }
         self.evict();
         Ok(())
     }
 
-    /// Removes an entry and its tree.
+    /// Pins the answer `key` for `pack`; one that a pack keeps already stays that pack's.
+    fn keep_for(&self, key: &str, pack: &str) -> Result<(), String> {
+        let pin = self.artifact(key, "pin");
+        if std::fs::read_to_string(&pin).is_ok_and(|p| !p.is_empty()) {
+            return Ok(());
+        }
+        write_whole(&pin, pack).map_err(|e| e.to_string())
+    }
+
+    /// Pins the answer the cache has to a call for `pack`, without solving. An error where it has none.
+    pub fn pin(&self, name: &str, args: &Value, pack: &str) -> Result<(), String> {
+        let plan = Plan::of(name, args).filter(|_| self.has(name, args)).ok_or("the solve cache has no answer to this call")?;
+        self.keep_for(&self.key(name, &plan.args), pack)
+    }
+
+    /// Removes an entry, its tree and its pin. A temporary file may be another process's, about to become an answer: it goes only
+    /// when it is an hour old, left behind by a program that ended (they live for the moment of a store).
     fn remove(&self, key: &str) {
+        let in_use = |path: &Path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            (name.ends_with(".tmp") || name.ends_with(".tmp.theta"))
+                && std::fs::metadata(path).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(true, |age| age.as_secs() < 3600))
+        };
         for (k, path) in self.files() {
-            if k == key {
+            if k == key && !in_use(&path) {
                 let _ = std::fs::remove_file(path);
             }
         }
@@ -553,7 +608,14 @@ pub fn through(name: &str, args: &Value, solve: impl FnOnce(&Value) -> Result<Ou
     if !OPERATIONS.contains(&name) {
         return solve(args);
     }
-    match Cache::from_env() {
+    let cache = Cache::from_env();
+    // A fast pack's call is solved to be kept: not at all where that is known not to happen.
+    if pin_of(args).is_some() {
+        if let Some(why) = if cache.is_none() { Some("the solve cache is off (THETA_CACHE)".to_string()) } else { bypass(name, args) } {
+            return Err(format!("not solved, the answer could not be kept: {why}"));
+        }
+    }
+    match cache {
         Some(cache) => cache.through(name, args, solve),
         None => solve(&strip_cache_flag(args)),
     }
@@ -571,6 +633,42 @@ pub(crate) fn document(list: &mut [crate::Operation]) {
             );
         }
     }
+}
+
+/// To a fast pack, whose answer is not kept: why, and the spot it opened is closed (a pack asks for hundreds of them).
+fn unkept(out: &Output, why: &str) -> String {
+    if let Some(h) = out.json["handle"].as_str() {
+        let _ = crate::postflop::close(&json!({"handle": h}));
+    }
+    format!("solved, but the answer could not be kept in the solve cache: {why}")
+}
+
+/// `cache_pin`: the fast pack that keeps the answer.
+fn pin_of(args: &Value) -> Option<&str> {
+    args["cache_pin"].as_str().filter(|p| !p.is_empty())
+}
+
+/// Why the cache does not answer a call, whatever it holds: an argument of it. (Nor one whose files cannot be read, [`Plan::of`].)
+fn bypass(name: &str, args: &Value) -> Option<String> {
+    let given = |k: &str| args.get(k).is_some_and(|v| !v.is_null());
+    if args.get("cache") == Some(&Value::Bool(false)) {
+        return Some("cache: false".into());
+    }
+    if truthy(args.get("estimate_only")) {
+        return Some("estimate_only solves nothing".into());
+    }
+    // `load` goes on from a saved game, which the key would hold by name only (and the file is as large as the game).
+    let writes = WRITES.iter().filter(|_| name == "nash");
+    if let Some(k) = writes.chain(["load"].iter()).find(|k| given(k)) {
+        return Some(format!("a call with {k} is not cached"));
+    }
+    let ext = args["save"].as_str().map(extension_of).unwrap_or_default();
+    (name == "postflop_solve" && !ext.is_empty() && ext != "theta").then(|| format!("a .{ext} file is not cached"))
+}
+
+/// The extension of a file name in lower case ("" for none).
+fn extension_of(file: &str) -> String {
+    Path::new(file).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
 }
 
 /// What the cache does with one call.
@@ -592,14 +690,7 @@ struct Plan {
 impl Plan {
     fn of(name: &str, args: &Value) -> Option<Plan> {
         let obj = args.as_object()?;
-        if obj.get("cache") == Some(&Value::Bool(false)) || truthy(obj.get("estimate_only")) {
-            return None;
-        }
-        if name == "nash" && WRITES.iter().any(|k| obj.get(*k).is_some_and(|v| !v.is_null())) {
-            return None;
-        }
-        // Goes on from a saved game, which the key would hold by name only (and the file is as large as the game).
-        if obj.get("load").is_some_and(|v| !v.is_null()) {
+        if bypass(name, args).is_some() {
             return None;
         }
         // The files the call names, read here once for the key and for the solve. One that cannot be read: not
@@ -607,14 +698,8 @@ impl Plan {
         crate::study_host::install();
         let args = &theta_study::inputs::resolve(name, args).ok()?;
         let save = obj.get("save").and_then(Value::as_str).map(str::to_string);
-        let save_ext = save
-            .as_deref()
-            .map(|s| Path::new(s).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default())
-            .unwrap_or_default();
+        let save_ext = save.as_deref().map(extension_of).unwrap_or_default();
         let keeps_tree = name == "postflop_solve";
-        if keeps_tree && save.is_some() && !(save_ext.is_empty() || save_ext == "theta") {
-            return None;
-        }
         let monte_carlo = name == "nash" && obj.get("engine").and_then(Value::as_str) == Some("monte_carlo");
         let provenance = if monte_carlo {
             let threads = obj.get("threads").and_then(Value::as_u64).unwrap_or(0);
@@ -636,7 +721,7 @@ impl Plan {
             save,
             save_ext: if keeps_tree && save_ext.is_empty() { "theta".into() } else { save_ext },
             provenance,
-            pin: obj.get("cache_pin").and_then(Value::as_str).filter(|p| !p.is_empty()).map(str::to_string),
+            pin: pin_of(args).map(str::to_string),
         })
     }
 }
