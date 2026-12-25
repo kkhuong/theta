@@ -20,6 +20,8 @@
   const vis = (e) => {
     const r = e.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0)) return false;
+    // The content of a closed <details> has a box but is not drawn.
+    if (e.checkVisibility && !e.checkVisibility()) return false;
     for (let x = e; x && x !== document.documentElement; x = x.parentElement) {
       const s = cs(x);
       if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) return false;
