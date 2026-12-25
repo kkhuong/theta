@@ -600,6 +600,9 @@ struct SolveArgs {
     /// Not an input: a save being opened (`opening`), whose tree and storage are the file's. Some(whether it holds averages).
     #[serde(skip)]
     opened: Option<bool>,
+    /// Not an input: a spot of this session read back (`opening::read_back`). Its tree was in memory here.
+    #[serde(skip)]
+    held: bool,
     #[serde(default)]
     save: Option<String>,
     #[serde(default)]
@@ -871,8 +874,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
     let limit_mb = a.memory_mb.unwrap_or_else(|| storage::default_limit_mb(available_mb));
+    // A nodelock may have made the tree of a spot read back larger than `memory_mb` since. The device is still chosen by the call's own limit.
+    let hold_mb = if a.held { limit_mb.max(storage::default_limit_mb(available_mb)) } else { limit_mb };
     // (As arguments of its own, so that a save names the count.)
-    if let Some(b) = bunching.and_then(|b| bunching::sampled_where_tight(b, limit_mb)) {
+    if let Some(b) = bunching.and_then(|b| bunching::sampled_where_tight(b, hold_mb)) {
         return build_and_solve(&SolveArgs { bunching: Some(b), ..a.clone() }, handle_hint);
     }
     // The method first, so that the estimate counts it.
@@ -906,7 +911,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err("storage 16bit keeps strategy sums: not with low_memory (f32 regrets only, or storage compact)".into());
     }
     let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, opened: a.opened, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto"), beside: cost.held, least: cost.building };
-    let storage::Plan { storage, bytes: mut need_bytes, reason: storage_reason, mut levers, mut levers_reason, mut lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, limit_mb)?;
+    let storage::Plan { storage, bytes: mut need_bytes, reason: storage_reason, mut levers, mut levers_reason, mut lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, hold_mb)?;
     let compact_avg = storage == Storage::CompactAvg;
     // The compact tree, with sums (compact_avg) or without.
     let compact = matches!(storage, Storage::Compact | Storage::CompactAvg);
@@ -999,7 +1004,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The tree that is built (a save's: the file's), and its bytes in this storage.
     let in_full = a.opened.is_none() && chosen.as_ref().is_ok_and(|(_, device, gpu_reduced, ..)| device.gpu && (!gpu_reduced || device.both.is_some()));
     if in_full && isomorphic {
-        let full = storage::plan(&est, false, board_len, storage::Ask { asked: Some(storage), ..ask }, limit_mb)?;
+        let full = storage::plan(&est, false, board_len, storage::Ask { asked: Some(storage), ..ask }, hold_mb)?;
         (need_bytes, levers, levers_reason, lock_bytes) = (full.bytes, full.levers, full.levers_reason, full.lock_bytes);
     }
     let isomorphic = isomorphic && !in_full;
@@ -1073,9 +1078,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(why) = cost.refused {
         return Err(format!("bunching: {why}"));
     }
-    if need_mb > limit_mb {
-        return Err(said::memory(need_mb, limit_mb).text(format!(
-            "the tree needs about {need_mb:.0} MB in storage {}, more than the memory limit {limit_mb:.0} MB ({}; {storage_reason}{}); use fewer bet sizes, a lower cap, \
+    if need_mb > hold_mb {
+        return Err(said::memory(need_mb, hold_mb).text(format!(
+            "the tree needs about {need_mb:.0} MB in storage {}, more than the memory limit {hold_mb:.0} MB ({}; {storage_reason}{}); use fewer bet sizes, a lower cap, \
              or set memory_mb. Estimate: {estimate}",
             storage.name(),
             match available_mb {

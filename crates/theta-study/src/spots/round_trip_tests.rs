@@ -171,6 +171,16 @@ fn a_spot_set_aside_is_never_read_back_as_another() {
     assert_eq!(read(&mut one), before);
 }
 
+/// The memory limit a call gave holds for the device of a spot read back; its tree, in memory until then, comes back also where it is larger by now.
+#[test]
+fn a_tree_grown_since_comes_back_under_its_calls_memory_limit() {
+    let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
+    spot.memory_mb = Some(1.0);
+    spot.spill().unwrap();
+    spot.reload().unwrap();
+    assert_eq!((spot.engine.with_game(|g| g.storage_name()).unwrap(), spot.exact.is_none()), ("f32", true));
+}
+
 /// A file names what it was solved with, also where the call named nothing.
 #[test]
 fn a_file_names_every_setting() {

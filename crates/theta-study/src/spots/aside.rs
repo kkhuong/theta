@@ -79,7 +79,7 @@ impl Spot {
     }
 
     /// The spot in `aside`, its own file: the tree is built from its settings and the file's numbers put in.
-    pub(super) fn read_aside(&mut self, aside: &Aside) -> Result<Spot, String> {
+    pub(super) fn read_aside(&self, aside: &Aside) -> Result<Spot, String> {
         aside.check()?;
         opening::read_back(self, &aside.file.to_string_lossy())
     }

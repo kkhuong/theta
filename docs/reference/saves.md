@@ -52,7 +52,8 @@ pot, effective stack and the table's stacks, bet menus as resolved, rake, payoff
 ## A spot's own file, read back in the same session
 
 Set aside for want of memory, or copied for a ladder, a spot is still its user's running spot. The file says nothing of the machine, so `opening::read_back` takes that from the open spot:
-`device` (`gpu_only` and `both` too), `gpu_share`, `threads`, `memory_mb` (or this machine's own limit where that is larger: the tree was in memory). The set-aside spot's own settings, with the files it was named from, never leave memory.
+`device` (`gpu_only` and `both` too), `gpu_share`, `threads`, `memory_mb`. The device is chosen by that limit; the tree, in memory until then, comes back also where a nodelock has made it larger since and this
+machine has the room. The set-aside spot's own settings, with the files it was named from, never leave memory.
 Such a file has a number for a name, never one made of the spot's, and what it says of its spot is compared with what was written (`aside.rs`): until 2026-12-25 "BTN vs BB" and "BTN_vs_BB" shared a file, and the first came back as the
 second. A ladder never writes over a step's tree in a folder it was given (`step-5-2.theta`). A spot opened from somebody's file keeps the `device` its reader opened it with. Not so yet: an answer of the solve cache is opened with the call's `device`, without its `threads`, `memory_mb`
 and `gpu_share`; the copy `postflop_exploit` solves aside (no file) has the spot's settings without `threads` and `memory_mb`.

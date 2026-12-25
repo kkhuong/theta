@@ -17,25 +17,18 @@ use super::*;
 /// `device`: where the reader wants a solve that goes on to run (None: as a new solve that names none). What the writer's settings said of a
 /// device is not read: the file may come from another person's computer.
 pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
-    open(path, resolve_again, json!({"device": device}))
+    open(path, resolve_again, json!({"device": device}), false)
 }
 
 /// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
 /// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
-pub(super) fn read_back(spot: &mut Spot, path: &str) -> Result<Spot, String> {
-    let available = available_memory_mb(&mut spot.engine);
-    let own = json!({
-        "device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": (spot.threads > 0).then_some(spot.threads),
-        // (Not less than a file opened without it gets: the spot was in memory, and a nodelock may have made its tree larger since.)
-        "memory_mb": spot.memory_mb.map(|m| m.max(storage::default_limit_mb(available))),
-    });
-    let mut copy = open(path, false, own)?;
-    copy.memory_mb = spot.memory_mb;
-    Ok(copy)
+pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
+    let threads = (spot.threads > 0).then_some(spot.threads);
+    open(path, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true)
 }
 
-/// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none.
-fn open(path: &str, resolve_again: bool, own: Value) -> Result<Spot, String> {
+/// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session.
+fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
     let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = saved_meta(index.settings().clone());
@@ -60,7 +53,7 @@ fn open(path: &str, resolve_again: bool, own: Value) -> Result<Spot, String> {
     let built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
     // A trusted read is walked in f32 with sums, and has rows of its own beside the tree.
     let after = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
-    let (mut spot, _) = with_storage_for(after, || build_and_solve(&as_built(a, built), None))?;
+    let (mut spot, _) = with_storage_for(after, || build_and_solve(&SolveArgs { held, ..as_built(a, built) }, None))?;
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
