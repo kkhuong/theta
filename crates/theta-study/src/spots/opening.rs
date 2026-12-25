@@ -58,7 +58,9 @@ fn open(path: &str, resolve_again: bool, own: Value) -> Result<Spot, String> {
     let a: SolveArgs = crate::parse(&spec)?;
     let settings = spec_of(&a);
     let built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
-    let (mut spot, _) = build_and_solve(&as_built(a, built), None)?;
+    // A trusted read is walked in f32 with sums, and has rows of its own beside the tree.
+    let after = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
+    let (mut spot, _) = with_storage_for(after, || build_and_solve(&as_built(a, built), None))?;
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;

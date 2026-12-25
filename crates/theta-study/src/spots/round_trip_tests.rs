@@ -144,7 +144,7 @@ fn a_copy_made_in_the_session_keeps_what_its_user_asked_of_the_machine() {
         let (mut spot, _) = build_and_solve(&a, None).unwrap();
         // (As asked where there is a GPU.)
         (spot.spec["device"], spot.spec["gpu_share"]) = (json!(device), json!(0.25));
-        let (copy, _) = ladder::private_copy(&mut spot, &d).unwrap();
+        let (copy, ..) = ladder::private_copy(&mut spot, &d).unwrap();
         for k in ["device", "gpu_share", "low_memory", "storage"] {
             assert_eq!(copy.spec[k], spot.spec[k], "{device}: {k}");
         }
@@ -473,6 +473,84 @@ fn a_nodelocked_file_settles_where_the_cpu_does() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A trusted read (`postflop_trust`) goes through a file with the free villain's own rows: read and solved on to the bit; a small file keeps
+/// it too. A ladder's private copy is such a file: until 2026-12-25 its steps were solved without the read.
+#[test]
+fn a_trusted_read_is_in_the_file() {
+    let d = theta_runtime::tempdir::TempDir::new("trusted-read");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    for (tree, bunching, hero) in [("reduced", "none", "oop"), ("full", "none", "ip"), ("dead rivers", "none", "oop"), ("reduced", "separable", "ip")] {
+        let what = format!("{tree}, bunching {bunching}, {hero} trusts");
+        let (spot, _) = build_and_solve(&request("f32", tree, bunching, "cpu"), None).unwrap();
+        let handle = register(None, spot);
+        let line = if hero == "oop" { "check" } else { "" };
+        lock(&json!({"handle": handle, "line": line, "strategy": {"all": [1, 3]}, "max_iterations": 0})).unwrap();
+        exploit::call("postflop_trust", &json!({"handle": handle, "trust": 0.3, "hero": hero, "accuracy": 0, "max_iterations": 20})).unwrap().unwrap();
+        let spot = get(&handle).unwrap();
+        let mut spot = spot.lock().unwrap();
+        let all = |s: &mut Spot| (read(s), format!("{:?} {:?}", s.engine.trust().unwrap(), s.engine.trust_readout(1).unwrap()));
+        let saved = save_spot(&mut spot, &file, false).unwrap();
+        assert!(saved.get("warnings").is_none() && spot.spillable(), "{what}: {saved}");
+        let mut open = load_native(&file, false, None).unwrap();
+        assert_eq!(all(&mut open), all(&mut spot), "{what}");
+        // Whatever the problem is made of (`Game::hash_problem` names every part): a new part that is in no file shows here.
+        let problem = |s: &Spot| s.engine.game(|g| g.problem_fingerprint()).unwrap();
+        assert!(bunching != "none" || problem(&open) == problem(&spot), "{what}: something of the spot is not in its file");
+        save_spot(&mut spot, &file, true).unwrap();
+        assert_eq!(load_native(&file, false, None).unwrap().engine.trust().unwrap(), spot.engine.trust().unwrap(), "{what}");
+        run_solver(&mut spot, 0.0, 10, None, None).unwrap();
+        run_solver(&mut open, 0.0, 10, None, None).unwrap();
+        assert_eq!(all(&mut open), all(&mut spot), "{what}, solved on");
+        run_solver(&mut spot, 0.0, 300, None, None).unwrap();
+        drop(spot);
+        // A step of a tenth of a point is next to nothing.
+        let r = ladder::call("postflop_ladder", &json!({"handle": handle, "line": "check, bet 66", "leak": "overfold", "steps": [0.1], "accuracy": 0, "max_iterations": 100, "save_to": d.join("steps").to_string_lossy()})).unwrap().unwrap();
+        let moved = r.json["rows"][0]["change"]["oop"].as_f64().unwrap();
+        assert!(moved.abs() < 0.1, "{what}: a step of 0.1 points moved the game value by {moved}");
+        assert!(r.json.get("warnings").is_none());
+        spots().remove(&handle);
+    }
+}
+
+/// Hands that do not learn (Pio's `combo_lock_node`, kept in a `.cfr`) and a solve by Pio's algorithms, through a `.theta`.
+#[test]
+fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
+    let d = theta_runtime::tempdir::TempDir::new("frozen");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
+    spot.engine.game(|g| {
+        let theta_postflop::tree::Node::Action(a) = &mut g.root else { panic!() };
+        let hands = g.t.hands[0].len();
+        a.set_frozen(Some((0..hands).map(|h| h % 3 == 0).collect()));
+    })
+    .unwrap();
+    save_spot(&mut spot, &at("frozen.theta"), false).unwrap();
+    let mut open = load_native(&at("frozen.theta"), false, None).unwrap();
+    assert_eq!(open.engine.game(|g| g.problem_fingerprint()).unwrap(), spot.engine.game(|g| g.problem_fingerprint()).unwrap());
+    for s in [&mut spot, &mut open] {
+        run_solver(s, 0.0, 10, None, None).unwrap();
+    }
+    assert_eq!(read(&mut open), read(&mut spot));
+    for algorithm in ["pio_cfr", "original_pio", "v4_large", "v4_small", "auto"] {
+        let mut a = request("f32", "full", "none", "cpu");
+        (a.algorithm, a.storage, a.low_memory, a.isomorphic) = (Some(algorithm.into()), None, None, None);
+        let (mut spot, _) = build_and_solve(&a, None).unwrap();
+        let saved = save_spot(&mut spot, &at("pio.theta"), false).unwrap();
+        let mut open = load_native(&at("pio.theta"), false, None).unwrap();
+        let shown = |s: &Spot| format!("{:?}", s.results);
+        assert_eq!(shown(&open), shown(&spot), "{algorithm}");
+        // The v4 algorithms go on with counters of their own, which no file holds: said.
+        assert_eq!(saved["warnings"].is_array(), !algorithm.contains("pio"), "{algorithm}: {saved}");
+        if saved["warnings"].is_array() {
+            continue;
+        }
+        for s in [&mut spot, &mut open] {
+            run_solver(s, 0.0, 10, None, None).unwrap();
+        }
+        assert_eq!(shown(&open), shown(&spot), "{algorithm}, solved on");
+    }
+}
+
 /// Bonuses on actions (`postflop_incentives`) go through a file, a spot set aside and a ladder's copy: listed, and solved on to the bit.
 #[test]
 fn incentives_are_in_the_file() {
@@ -502,6 +580,7 @@ fn incentives_are_in_the_file() {
             };
             assert_eq!((listed(&open), &open.nodelocks.stale), (listed(&spot), &spot.nodelocks.stale), "{what}");
             assert_eq!(read(&mut open), read(&mut spot), "{what}");
+            assert_eq!(open.engine.game(|g| g.problem_fingerprint()).unwrap(), spot.engine.game(|g| g.problem_fingerprint()).unwrap(), "{what}");
             run_solver(&mut spot, 0.0, 10, None, None).unwrap();
             run_solver(&mut open, 0.0, 10, None, None).unwrap();
             assert_eq!(read(&mut open), read(&mut spot), "{what}: solved on");

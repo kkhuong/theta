@@ -40,6 +40,37 @@ impl Alt {
         }
     }
 
+    /// The villain's rows by decision in the order of the tree (a decision of the hero: none), for a file.
+    pub(crate) fn rows<'a>(&'a self, out: &mut Vec<Option<(&'a [f32], &'a [f32])>>) {
+        match self {
+            Alt::Action { regrets, strat_sum, children } => {
+                out.push((!regrets.is_empty()).then_some((regrets, strat_sum)));
+                children.iter().for_each(|c| c.rows(out));
+            }
+            Alt::Chance(c) => c.iter().for_each(|c| c.rows(out)),
+            Alt::Leaf => {}
+        }
+    }
+
+    /// Puts a file's rows back, in the same order. False where they are of another tree.
+    fn put(&mut self, held: &mut impl Iterator<Item = Option<(Vec<f32>, Vec<f32>)>>) -> bool {
+        match self {
+            Alt::Action { regrets, strat_sum, children } => {
+                let fits = match held.next() {
+                    Some(Some((r, s))) if (r.len(), s.len()) == (regrets.len(), strat_sum.len()) => {
+                        (*regrets, *strat_sum) = (r, s);
+                        true
+                    }
+                    Some(None) => regrets.is_empty(),
+                    _ => false,
+                };
+                fits && children.iter_mut().all(|c| c.put(held))
+            }
+            Alt::Chance(c) => c.iter_mut().all(|c| c.put(held)),
+            Alt::Leaf => true,
+        }
+    }
+
     fn clear_sums(&mut self) {
         match self {
             Alt::Action { strat_sum, children, .. } => {
@@ -128,6 +159,29 @@ impl Game {
             self.restart_pending = true;
         }
         Ok(())
+    }
+
+    /// The dial as a file has it: `rows` the free villain's by decision (`Alt::rows`), none in a file of strategies alone, whose free
+    /// villain starts from the read as with [`Self::set_trust`]. Whether the averages start again is the caller's to set.
+    pub(crate) fn install_trust(&mut self, hero: usize, p: f64, rows: Option<Vec<Option<(Vec<f32>, Vec<f32>)>>>) -> Result<(), String> {
+        let pending = self.restart_pending;
+        self.set_trust(hero, p)?;
+        self.restart_pending = pending;
+        if let (Some(rows), Some(t)) = (rows, self.trust.as_mut()) {
+            if !t.alt.put(&mut rows.into_iter()) {
+                return Err("the file's trusted read is of another tree".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// The free villain's rows by decision (`Alt::rows`); empty while the dial is off.
+    pub(crate) fn trust_rows(&self) -> Vec<Option<(&[f32], &[f32])>> {
+        let mut out = vec![];
+        if let Some(t) = &self.trust {
+            t.alt.rows(&mut out);
+        }
+        out
     }
 
     /// Turn the dial off: the game is the plain locked game again (the free villain is dropped).

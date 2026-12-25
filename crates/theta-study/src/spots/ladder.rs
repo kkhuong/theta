@@ -344,24 +344,25 @@ fn ladder_dir(a: &LadderArgs) -> Result<PathBuf, String> {
 }
 
 /// A private copy of the spot, exact (a `.theta` file in f32 and back). When the machine has less free memory than
-/// the spot holds, the spot itself goes to the file while the copy runs (`spilled`: read it back at the end).
-pub(super) fn private_copy(spot: &mut Spot, dir: &Path) -> Result<(Spot, bool), String> {
+/// the spot holds, the spot itself goes to the file while the copy runs (`spilled`: read it back at the end). Last, what of the spot the
+/// copy has not (`saving::left_out`; null: nothing), for the answer.
+pub(super) fn private_copy(spot: &mut Spot, dir: &Path) -> Result<(Spot, bool, Value), String> {
     let file = dir.join("theory.theta");
     let path = file.to_string_lossy().into_owned();
     let need_mb = spot.resident_bytes() as f64 / 1048576.0;
     let free_mb = super::available_memory_mb(&mut spot.engine).unwrap_or(f64::INFINITY);
     if need_mb * 1.2 > free_mb {
         if !spot.spillable() {
-            return Err(format!("a ladder needs a second copy of the tree ({need_mb:.0} MB) and {free_mb:.0} MB are free; this spot cannot be set aside in a file (GPU, trust or upi state)"));
+            return Err(format!("a ladder needs a second copy of the tree ({need_mb:.0} MB) and {free_mb:.0} MB are free; this spot cannot be set aside in a file (GPU or upi state)"));
         }
         spot.spill(file.clone())?;
         let copy = read_back(spot, &path)?;
-        return Ok((copy, true));
+        return Ok((copy, true, Value::Null));
     }
-    save_spot(spot, &path, false)?;
+    let left_out = save_spot(spot, &path, false)?["warnings"].take();
     let copy = read_back(spot, &path);
     let _ = std::fs::remove_file(&file);
-    Ok((copy?, false))
+    Ok((copy?, false, left_out))
 }
 
 fn ladder(args: &Value) -> Result<Output, String> {
@@ -433,7 +434,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let labels: Vec<Vec<Value>> = street.iter().map(|(p, _, _)| freqs(&mut spot, p, false).map(|f| f.actions)).collect::<Result<_, _>>()?;
     let theory = read(&mut spot, &path, &replies, &street)?;
     let dir = ladder_dir(&a)?;
-    let (mut copy, spilled) = private_copy(&mut spot, &dir)?;
+    let (mut copy, spilled, left_out) = private_copy(&mut spot, &dir)?;
     let result = run_steps(&mut copy, &path, &earlier, &steps, &planned, accuracy, max, &replies, &street, &labels, &theory, top, &dir, a.keep_trees, strategy16);
     drop(copy);
     if spilled {
@@ -458,7 +459,12 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let mut out = record.clone();
     out["handle"] = json!(a.handle);
     out["index"] = json!(index);
-    Ok(Output { text: ladder_text(&record), json: out })
+    let mut text = ladder_text(&record);
+    if let Some(why) = left_out.as_array() {
+        out["warnings"] = why.iter().filter_map(Value::as_str).map(|w| json!(format!("the ladder's steps are solved without {w}"))).collect();
+        out["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|w| text.push_str(&format!("warning: {w}\n")));
+    }
+    Ok(Output { text, json: out })
 }
 
 #[allow(clippy::too_many_arguments)]

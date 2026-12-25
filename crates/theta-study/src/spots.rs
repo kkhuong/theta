@@ -209,7 +209,7 @@ type Spots = Registry<String, Arc<Mutex<Spot>>>;
 /// memory (at least 1 GB). Over it, the spots used longest ago that nobody is using are written to a `.theta`
 /// file in theta's cache directory (`spill/`) and their memory freed; one is read back when it is used again,
 /// with the same numbers (`.theta` keeps every regret and strategy sum, f32, and the locks). A spot that
-/// cannot go through a `.theta` file (Pio's algorithms, a `.cfr` without settings, the GPU, trust or `upi`
+/// cannot go through a `.theta` file (Pio's algorithms, a `.cfr` without settings, the GPU or `upi`
 /// state) stays in memory. Spots are never dropped: only `postflop_close` closes them.
 fn spots() -> &'static Spots {
     static SPOTS: OnceLock<&'static Spots> = OnceLock::new();
@@ -240,7 +240,6 @@ impl Spot {
             && self.spec.is_object()
             && !self.device.gpu
             && !self.upi_touched
-            && self.engine.trust().is_ok_and(|t| t.is_none())
     }
 
     /// Writes the spot to `file` (`.theta`, f32: exact) and frees its tree.
@@ -2813,7 +2812,7 @@ pub fn save(args: &Value) -> Result<Output, String> {
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
     let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;
-    let warned: String = saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("\nwarning: {w}")).collect();
+    let warned: String = saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("\nnot in the file: {w}")).collect();
     Ok(Output { text: format!("saved {} to {}{warned}", a.handle, a.save), json: saved })
 }
 
