@@ -599,6 +599,8 @@ impl Worker {
             status.iterations = worker.solver.iterations;
             status.bytes = worker.solver.memory_bytes();
         }
+        // A calibration in the background stops for the session's work, as it does for `nash`.
+        let solving = theta_runtime::tuning::solving();
         // The first run, then the steps of the call, as `nash` does them.
         let (done, cancelled) = worker.iterate(hand.first, hand.traced, None)?;
         let last = if cancelled {
@@ -607,6 +609,7 @@ impl Worker {
             worker.steps(&hand.steps)?.0
         };
         worker.settle(last, true);
+        drop(solving);
         while !worker.gone {
             let command = match worker.later.pop_front() {
                 Some(command) => command,
@@ -618,6 +621,7 @@ impl Worker {
             match command {
                 Command::Report(view, reply) => worker.report(view, reply),
                 Command::Steps(steps) => {
+                    let _solving = theta_runtime::tuning::solving();
                     let (last, changed) = worker.steps(&steps)?;
                     worker.settle(last, changed);
                 }

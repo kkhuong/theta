@@ -81,8 +81,7 @@ pub(super) fn mc_classes(
         0,
     );
     for spot in spots(s.profile) {
-        s.check()?;
-        if super::device::device_over_budget(s.profile) {
+        if s.device_time_up() {
             note(
                 s,
                 "preflop.mc classes: not all measured, the calibration's time was used up",
@@ -91,6 +90,9 @@ pub(super) fn mc_classes(
         }
         let mut base = spot.solver(1, 8);
         let class = base.gpu_class().key();
+        if s.take_class(&class, table, costs, detail) {
+            continue;
+        }
         let run = |gpu: bool, seed: u64| -> Result<(f64, theta_preflop::mc::McSolver), String> {
             let mut m = spot.solver(seed, 8);
             if gpu {
@@ -100,7 +102,10 @@ pub(super) fn mc_classes(
             m.sample_deals(DEALS, Some(threads), seed)?;
             Ok((t.elapsed().as_secs_f64(), m))
         };
-        if let Err(e) = base.use_gpu(true).and_then(|()| run(true, 1).map(|_| ())) {
+        if let Err(e) = base.use_gpu(true).and_then(|()| s.clean(|| run(true, 1)).map(|_| ())) {
+            if super::ends(&e) {
+                return Err(e);
+            }
             detail.insert(
                 class.clone(),
                 json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
@@ -108,7 +113,7 @@ pub(super) fn mc_classes(
             table.insert(class, json!("cpu"));
             continue;
         }
-        run(false, 1)?;
+        s.clean(|| run(false, 1))?;
         let reps = s.repeats().max(3);
         let mut times = [Vec::new(), Vec::new()];
         let mut first: [Option<theta_preflop::mc::McSolver>; 2] = [None, None];
@@ -116,13 +121,12 @@ pub(super) fn mc_classes(
         'reps: for rep in 0..reps {
             for k in 0..2 {
                 let i = (k + rep) % 2;
-                s.check()?;
-                match run(i == 1, 10 + rep as u64) {
+                match s.clean(|| run(i == 1, 10 + rep as u64)) {
                     Ok((t, m)) => {
                         times[i].push(t);
                         first[i].get_or_insert(m);
                     }
-                    Err(e) if i == 1 => {
+                    Err(e) if i == 1 && !super::ends(&e) => {
                         failed = Some(e);
                         break 'reps;
                     }
@@ -144,7 +148,7 @@ pub(super) fn mc_classes(
         }
         let [cpu, gpu] = first;
         let (cpu, gpu) = (cpu.expect("timed"), gpu.expect("timed"));
-        let other = run(false, 99)?.1;
+        let other = s.clean(|| run(false, 99))?.1;
         let (g, c) = (accuracy::gap(&gpu, &cpu), accuracy::gap(&other, &cpu));
         let agrees = g.ev <= (2.0 * c.ev).max(EV_FLOOR) && g.strategy <= 2.0 * c.strategy.max(1e-3);
         let noise = |t: &[f64]| {

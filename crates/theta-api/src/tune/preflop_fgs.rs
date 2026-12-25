@@ -116,9 +116,10 @@ pub(super) fn dear_classes(s: &mut Session) -> Result<(), String> {
         return Ok(());
     }
     let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
-    fgs_classes(s, true, &mut table, &mut costs, &mut detail)?;
+    let ended = fgs_classes(s, true, &mut table, &mut costs, &mut detail);
+    s.measured += costs.len();
     super::flops::merge(s, "device", table, costs, detail);
-    Ok(())
+    ended
 }
 
 /// Adds the `preflop.fgs` classes to the device table (and costs and detail).
@@ -148,8 +149,7 @@ pub(super) fn fgs_classes(
         json!({"choice": "cpu", "note": "classes not measured: the CPU"}),
     );
     for &(players, depth) in spots(s.profile, dear) {
-        s.check()?;
-        if super::device::device_over_budget(s.profile) {
+        if s.device_time_up() {
             note(
                 s,
                 "preflop.fgs classes: not all measured, the calibration's time was used up",
@@ -157,13 +157,17 @@ pub(super) fn fgs_classes(
             break;
         }
         let class = gpu::class(players, depth).key();
+        if s.take_class(&class, table, costs, detail) {
+            continue;
+        }
         let mut cpu_only = |why: String| {
             detail.insert(class.clone(), json!({"choice": "cpu", "note": why}));
             table.insert(class.clone(), json!("cpu"));
         };
         // Warm-up: both sides' tables, the kernels.
-        let (_, want, _) = build(players, depth, false)?;
-        let hands = match build(players, depth, true) {
+        let (_, want, _) = s.clean(|| build(players, depth, false))?;
+        let hands = match s.clean(|| build(players, depth, true)) {
+            Err(e) if super::ends(&e) => return Err(e),
             Err(e) => {
                 cpu_only(format!("the GPU failed: {e}"));
                 continue;
@@ -181,8 +185,7 @@ pub(super) fn fgs_classes(
         'reps: for rep in 0..reps {
             for k in 0..2 {
                 let i = (k + rep) % 2;
-                s.check()?;
-                match build(players, depth, i == 1) {
+                match s.clean(|| build(players, depth, i == 1)) {
                     Ok((t, ends, _)) => {
                         times[i].push(t);
                         gap = want
@@ -191,7 +194,7 @@ pub(super) fn fgs_classes(
                             .map(|(a, b)| (a - b).abs())
                             .fold(gap, f64::max);
                     }
-                    Err(e) if i == 1 => {
+                    Err(e) if i == 1 && !super::ends(&e) => {
                         failed = Some(e);
                         break 'reps;
                     }

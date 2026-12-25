@@ -25,7 +25,7 @@
 
 use super::flops::{merge, note};
 use super::{median, Profile, Session};
-use serde_json::{json, Map};
+use serde_json::{json, Map, Value};
 use theta_preflop::betting::{AnteType, HandSetup};
 use theta_preflop::bunching::Bunching;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
@@ -146,27 +146,24 @@ fn solve(base: &Solver, gpu: bool, iterations: usize) -> Result<(f64, Solver), S
 /// Times (CPU, GPU) and the first answer of each.
 type Timed = ([Vec<f64>; 2], [Solver; 2]);
 
-/// `reps` interleaved solves of `base` on the CPU and the GPU: the times and the first answer of each. The outer error
-/// stops the calibration (`check`: cancelled or out of time; a CPU failure); the inner one is a GPU failure, which
+/// `reps` interleaved solves on the CPU and the GPU (`run`: whether on the GPU): the times and the first answer of each. The outer error
+/// stops the calibration (cancelled, given up; a CPU failure); the inner one is a GPU failure, which
 /// leaves the class on the CPU.
 fn timed(
-    base: &Solver,
-    iterations: usize,
     reps: usize,
-    mut check: impl FnMut() -> Result<(), String>,
+    mut run: impl FnMut(bool) -> Result<(f64, Solver), String>,
 ) -> Result<Result<Timed, String>, String> {
     let mut times = [Vec::new(), Vec::new()];
     let mut answers: [Option<Solver>; 2] = [None, None];
     for rep in 0..reps {
         for k in 0..2 {
             let i = (k + rep) % 2;
-            check()?;
-            match solve(base, i == 1, iterations) {
+            match run(i == 1) {
                 Ok((t, solved)) => {
                     times[i].push(t);
                     answers[i].get_or_insert(solved);
                 }
-                Err(e) if i == 1 => return Ok(Err(e)),
+                Err(e) if i == 1 && !super::ends(&e) => return Ok(Err(e)),
                 Err(e) => return Err(e),
             }
         }
@@ -204,13 +201,19 @@ pub(super) fn planned(profile: Profile) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// The preflop classes; what is measured is kept whatever ends them.
 pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
-    let mut table = Map::new();
-    let mut costs = Map::new();
-    let mut detail = Map::new();
+    let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
+    let ended = classes(s, &mut table, &mut costs, &mut detail);
+    s.measured += costs.len();
+    merge(s, "device", table, costs, detail);
+    ended
+}
+
+fn classes(s: &mut Session, table: &mut Map<String, Value>, costs: &mut Map<String, Value>, detail: &mut Map<String, Value>) -> Result<(), String> {
     // The Monte Carlo and FGS classes: measured, CPU or GPU (the nash classes below return early when they cannot be measured).
-    super::preflop_mc::mc_classes(s, &mut table, &mut costs, &mut detail)?;
-    super::preflop_fgs::fgs_classes(s, false, &mut table, &mut costs, &mut detail)?;
+    super::preflop_mc::mc_classes(s, table, costs, detail)?;
+    super::preflop_fgs::fgs_classes(s, false, table, costs, detail)?;
     // preflop.nash: the CPU for every class not measured below.
     table.insert("preflop.nash/*".into(), json!("cpu"));
     let skip = if s.profile == Profile::Quick {
@@ -224,7 +227,6 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
             json!({"choice": "cpu", "note": format!("preflop.nash: {why}")}),
         );
         note(s, &format!("preflop.nash classes: {why}: the CPU"));
-        merge(s, "device", table, costs, detail);
         return Ok(());
     }
     detail.insert(
@@ -237,8 +239,7 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
     );
     for sp in spots(s.profile) {
         let (players, icm, iterations) = (sp.players, sp.icm, sp.iterations());
-        s.check()?;
-        if super::device::device_over_budget(s.profile) {
+        if s.device_time_up() {
             note(
                 s,
                 "preflop.nash classes: not all measured, the calibration's time was used up",
@@ -247,6 +248,9 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
         }
         let base = spot(sp)?;
         let class = base.gpu_class().key();
+        if s.take_class(&class, table, costs, detail) {
+            continue;
+        }
         // What the kernel does not take is the CPU's under every device, so it is no failure and nothing to time.
         if let Some(why) = base.gpu_refusal() {
             note(s, &format!("{class}: not measured, the CPU: {why}"));
@@ -258,8 +262,11 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
             continue;
         }
         // Warm-up: the GPU's shader and table on this thread, the CPU's three-way table.
-        let warm = solve(&base, false, iterations).and_then(|_| solve(&base, true, iterations));
+        let warm = s.clean(|| solve(&base, false, iterations)).and_then(|_| s.clean(|| solve(&base, true, iterations)));
         if let Err(e) = warm {
+            if super::ends(&e) {
+                return Err(e);
+            }
             detail.insert(
                 class.clone(),
                 json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
@@ -268,7 +275,7 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
             continue;
         }
         let reps = s.repeats().max(3);
-        let (times, answers) = match timed(&base, iterations, reps, || s.check())? {
+        let (times, answers) = match timed(reps, |gpu| s.clean(|| solve(&base, gpu, iterations)))? {
             Ok(m) => m,
             Err(e) => {
                 // A GPU failure mid-measurement: this class stays on the CPU, the calibration goes on.
@@ -322,7 +329,6 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
             "max_ev_gap": gap,
         }));
     }
-    merge(s, "device", table, costs, detail);
     Ok(())
 }
 
@@ -371,7 +377,7 @@ mod tests {
         let base = spot(spots(Profile::Thorough)[5]).unwrap();
         // The third GPU batch fails: inside the first GPU solve of the timed loop.
         inject(Some((2, Fault::Error)));
-        let r = timed(&base, ITERATIONS, 3, || Ok(()));
+        let r = timed(3, |gpu| solve(&base, gpu, ITERATIONS));
         inject(None);
         let Err(gpu_failed) = r.expect("the calibration goes on") else {
             panic!("the GPU did not fail");
@@ -381,7 +387,7 @@ mod tests {
             "{gpu_failed}"
         );
         // Without a fault: both paths timed.
-        let (times, _) = timed(&base, ITERATIONS, 1, || Ok(())).unwrap().unwrap();
+        let (times, _) = timed(1, |gpu| solve(&base, gpu, ITERATIONS)).unwrap().unwrap();
         assert_eq!((times[0].len(), times[1].len()), (1, 1));
     }
 }

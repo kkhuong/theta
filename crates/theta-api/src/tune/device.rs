@@ -11,8 +11,8 @@
 //! - **What is timed**: a whole `postflop_solve` to an exploitability target (not a time per iteration: a faster
 //!   iteration that needs more of them loses), so the tree's build, the copies to and from the GPU and the checks are
 //!   in it. A run that does not reach the target within its cap cannot be chosen.
-//! - **Statistics**: a warm-up, then at least 3 runs each, interleaved (the order rotates), but one for a path that then took over twice the
-//!   fastest one's time ([`hopeless`]); medians; each candidate's
+//! - **Statistics**: a warm-up, then at least 3 runs each, interleaved (the order rotates), but one for a path of
+//!   half a second and more that took over twice the fastest one's time in the warm-up and in its first run ([`hopeless`]); medians; each candidate's
 //!   noise is half its runs' spread over its median. A path other than the CPU is chosen only when it agrees with the
 //!   CPU and its median is below the CPU's by at least `max(5 %, twice the larger noise)`; ties go to the CPU.
 //! - **Memory**: a path whose estimated memory (the CPU's tree; the GPU's full tree and working rows) is over what the
@@ -68,28 +68,12 @@ fn written_under(class: &str) -> Vec<String> {
 
 /// The device measurements' own time (not the thread knobs' budget, which a busy machine uses up first): quick 2
 /// minutes, default 10, thorough 45, counted from the first class; a class not started in time is listed as not measured.
-fn device_budget(profile: Profile) -> std::time::Duration {
+pub(super) fn device_budget(profile: Profile) -> std::time::Duration {
     std::time::Duration::from_secs(match profile {
         Profile::Quick => 120,
         Profile::Default => 600,
         Profile::Thorough => 2700,
     })
-}
-
-thread_local! {
-    static DEVICE_START: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
-}
-
-/// Starts the device measurements' time.
-pub(super) fn start_clock() {
-    DEVICE_START.with(|c| c.set(Some(std::time::Instant::now())));
-}
-
-/// Whether the device measurements' time ([`device_budget`]) is used up (it starts at the first call).
-pub(super) fn device_over_budget(profile: Profile) -> bool {
-    let start = DEVICE_START.with(|c| *c.get().get_or_insert_with(std::time::Instant::now));
-    DEVICE_START.with(|c| c.set(Some(start)));
-    start.elapsed() > device_budget(profile)
 }
 
 /// What of a calibration spot is timed.
@@ -143,6 +127,14 @@ fn marginal(mut a: Value) -> Value {
     a
 }
 
+/// A 3-way spot whose first decision is nodelocked: BB bets its pairs and checks the rest.
+fn locked3(mut s: ClassSpot) -> ClassSpot {
+    let pairs = "QQ-22";
+    let rest = s.args["players"][0]["range"].as_str().unwrap_or("").strip_prefix("QQ-22,").unwrap_or("").to_string();
+    s.args["locks"] = json!([{"line": "", "player": "BB", "strategy": {"b8": pairs, "x": rest}}]);
+    s
+}
+
 /// The 3-way spot with five folds before it.
 fn bunched(mut s: ClassSpot) -> ClassSpot {
     s.args["bunching"] = json!({"default": "8max", "in_pot": ["CO", "BTN", "BB"], "depth_bb": 40});
@@ -176,6 +168,7 @@ const MULTIWAY_ITERATIONS: u64 = 50;
 enum Tree3 {
     RiverSmall,
     RiverMedium,
+    RiverLarge,
     TurnSmall,
     TurnMedium,
     TurnLarge,
@@ -188,6 +181,7 @@ fn multiway(tree: Tree3, icm: bool) -> ClassSpot {
     let (board, menus, cap) = match tree {
         Tree3::RiverSmall => ("Kc Qd 7h 4s 2h", json!({"river": bets(&[50], &[100], true)}), 2),
         Tree3::RiverMedium => ("Kc Qd 7h 4s 2h", json!({"river": bets(&[25, 50, 75, 125], &[50, 75, 100], true)}), 3),
+        Tree3::RiverLarge => ("Kc Qd 7h 4s 2h", json!({"river": bets(&[25, 33, 50, 75, 100, 150], &[50, 75, 100, 150], true)}), 3),
         Tree3::TurnSmall => ("Kc Qd 7h 4s", json!({"turn": bets(&[], &[], false), "river": bets(&[75], &[], false)}), 1),
         Tree3::TurnMedium => ("Kc Qd 7h 4s", json!({"turn": bets(&[], &[], false), "river": bets(&[50, 100], &[], false)}), 1),
         Tree3::TurnLarge => ("Kc Qd 7h 4s", json!({"turn": bets(&[66], &[], false), "river": bets(&[75], &[], false)}), 1),
@@ -199,6 +193,12 @@ fn multiway(tree: Tree3, icm: bool) -> ClassSpot {
         "players": [{"name": "BB", "stack": 60, "range": "QQ-22,AQs-A2s,K9s+,Q9s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,AJo-A9o,KTo+,QTo+,JTo"},
                     {"name": "CO", "stack": 60, "range": "AA-55,A9s+,A5s-A3s,KTs+,QTs+,JTs,T9s,98s,87s,AJo+,KQo"},
                     {"name": "BTN", "stack": 60, "range": "JJ-22,AJs-A6s,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AQo-ATo,KJo+,QJo"}]});
+    if tree == Tree3::RiverLarge {
+        // Deeper: with 60 behind the raises run out of chips before 3,000 decisions.
+        for p in a["players"].as_array_mut().expect("three players") {
+            p["stack"] = json!(100);
+        }
+    }
     if icm {
         a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
         a["others"] = json!([80]);
@@ -225,7 +225,7 @@ fn one_size_turn(accuracy: f64) -> Value {
 
 /// The class spots of a profile: quick (first use: the river's chip EV, payoffs and exact bunching, the turn
 /// with exact bunching, where the GPU wins most, and a nodelocked river and turn), default (river and turn in every feature and
-/// storage, nodelocked and 3-way ones too: some minutes) and thorough (also the flop, and the rarer combinations).
+/// storage, nodelocked and 3-way ones too, and one flop: some minutes) and thorough (the other flops, and the rarer combinations).
 fn class_spots(profile: Profile) -> Vec<ClassSpot> {
     let (river, turn) = ("Kh7d2c5s9h", "Kh7d2c5s");
     let acc = if profile == Profile::Quick { 0.5 } else { 0.3 };
@@ -260,6 +260,7 @@ fn class_spots(profile: Profile) -> Vec<ClassSpot> {
         v.extend([multiway(tree, false), multiway(tree, true)]);
     }
     v.push(bunched(multiway(Tree3::TurnLarge, false)));
+    v.push(locked3(multiway(Tree3::TurnLarge, false)));
     for suffix in ["lowmem", "compact"] {
         for (board, cap) in [(river, 3000), (turn, 2000)] {
             v.push(open(&format!("chipev-{suffix}"), storage(to_target(board, acc, cap, 2000), suffix)));
@@ -271,8 +272,9 @@ fn class_spots(profile: Profile) -> Vec<ClassSpot> {
         v.push(open("chipev-16bit", storage(to_target(board, acc, cap, 2000), "16bit")));
         v.push(open("payoffs-16bit", storage(with_icm(to_target(board, acc, cap, 2000)), "16bit")));
     }
+    // One flop, the last of the profile: minutes on some machines, and what most solves are.
+    v.push(open("chipev", flop_small(0.5, 600)));
     if profile == Profile::Thorough {
-        v.push(open("chipev", flop_small(0.5, 600)));
         v.push(open("chipev-lowmem", storage(flop_small(0.5, 600), "lowmem")));
         v.push(locked("chipev", flop_small(0.5, 600)));
         v.push(open("payoffs", with_icm(flop_small(0.5, 600))));
@@ -287,7 +289,7 @@ fn class_spots(profile: Profile) -> Vec<ClassSpot> {
                 v.push(open(&format!("payoffs-{suffix}"), storage(with_icm(to_target(board, 0.5, cap, 2000)), suffix)));
             }
         }
-        for tree in [Tree3::RiverMedium, Tree3::TurnSmall, Tree3::Flop] {
+        for tree in [Tree3::RiverMedium, Tree3::RiverLarge, Tree3::TurnSmall, Tree3::Flop] {
             v.extend([multiway(tree, false), multiway(tree, true)]);
         }
     }
@@ -338,6 +340,7 @@ fn sized(spot: &ClassSpot) -> Result<Sized, String> {
         let payoff = if spot.feature.starts_with("payoffs") { "icm" } else { "chipev" };
         let class = theta_runtime::device::Class::multiway(players, cards, e["action_nodes"].as_u64().unwrap_or(0) as usize, payoff, "16bit");
         let class = if spot.feature.ends_with("marginal") { class.with_bunching("marginal") } else { class };
+        let class = if spot.args["locks"].is_array() { class.with_extra("locked") } else { class };
         // The kernels keep the rows as f32 with working rows beside them, whatever the storage: about three times those.
         let (cpu, f32_rows) = (e["memory_mb_compressed"].as_f64().unwrap_or(0.0) * 1048576.0, e["bytes"].as_f64().unwrap_or(0.0));
         return Ok(Sized { class, cpu_need: cpu, gpu_need: cpu + 3.0 * f32_rows, tree_bytes: 0.0 });
@@ -453,10 +456,12 @@ fn over_room(need: f64, room: Option<f64>) -> Option<String> {
     room.filter(|r| need > *r).map(|r| format!("needs about {:.0} MB, more than the {:.0} MB the calibration may use", need / 1e6, r / 1e6))
 }
 
-/// Which paths are so far behind after one run each that more runs cannot change it: over twice the fastest one's time.
-fn hopeless(first: &[f64]) -> Vec<bool> {
-    let best = first.iter().copied().fold(f64::INFINITY, f64::min);
-    first.iter().map(|t| *t > 2.0 * best).collect()
+/// Which paths are so far behind after the warm-up (`warm`) and one run each (`first`) that more runs cannot change it: over twice the
+/// fastest one's time in both, the slower of its two against the faster of theirs. Only for runs of half a second and more: a hiccup of 50 ms
+/// is four times a river, and short runs cost nothing to repeat.
+fn hopeless(warm: &[f64], first: &[f64]) -> Vec<bool> {
+    let best = warm.iter().zip(first).map(|(w, f)| w.max(*f)).fold(f64::INFINITY, f64::min);
+    warm.iter().zip(first).map(|(w, f)| w.min(*f) >= 0.5 && w.min(*f) > 2.0 * best).collect()
 }
 
 /// The solve two devices are compared on for a 3-way race: the spot in f32 storage, the kernels' own, after few iterations. At the race's 50
@@ -479,7 +484,6 @@ fn dear(spot: &ClassSpot) -> bool {
 /// Ok(Err(why)): the class cannot be measured (the CPU path, the reference, does not fit in the memory the calibration
 /// may use); the calibration goes on with the next class.
 fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Result<Decision, String>, String> {
-    s.check()?;
     let started = std::time::Instant::now();
     let Sized { class, cpu_need, gpu_need, tree_bytes: full } = s.with_chosen(|| sized(spot))?;
     let (class, street) = (class.key(), class.street);
@@ -492,8 +496,8 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     } else if crate::postflop::gpu_ready() {
         names.push("gpu".into());
         match spot.work {
-            // On a turn the split's runs vary by a third to more than the solve itself (M3 Pro, 2026-12-25), so it never beat the noise.
-            Work::Open if street == "turn" => drop(skipped.insert("both".into(), json!("the CPU+GPU split is not raced on turns: its times vary by a third and more from run to run"))),
+            // On a turn the split's runs varied by a third to more than the solve itself (M3 Pro, 2026-12-25), so it never beat the noise there.
+            Work::Open if street == "turn" && s.profile != Profile::Thorough => drop(skipped.insert("both".into(), json!("the CPU+GPU split is raced on turns by the thorough profile only: its times vary by a third and more from run to run"))),
             Work::Open => names.extend(["both:0.3".into(), "both:0.5".into()]),
             Work::Locked => drop(skipped.insert("both".into(), json!("the CPU+GPU split takes no nodelocks"))),
             Work::Multiway => drop(skipped.insert("both".into(), json!("the CPU+GPU split is not on 3-way solves"))),
@@ -523,19 +527,21 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     }
     // Warm-up: Metal pipelines, tables; a path that does not run as asked (refused) is dropped with the reason.
     let mut kept = Vec::new();
+    let mut warm = Vec::new();
     for mut p in paths {
-        s.check()?;
-        match run_once(s, spot.work, &p.args) {
-            Ok((_, _, _, _, ran)) => {
+        match s.clean(|| run_once(s, spot.work, &p.args)) {
+            Ok((t, _, _, _, ran)) => {
                 let want = p.name.split(':').next().unwrap_or("").to_string();
                 if ran["device"] != want.as_str() {
                     skipped.insert(p.name.clone(), json!(format!("ran on the {}: {}", ran["device"].as_str().unwrap_or("?"), ran["note"].as_str().unwrap_or(""))));
                     continue;
                 }
                 p.ran = ran;
+                warm.push(t);
                 kept.push(p);
             }
-            Err(e) if p.name == "cpu" => return Err(e),
+            Err(e) if super::ends(&e) => return Err(e),
+            Err(e) if p.name == "cpu" => return Ok(Err(format!("{class} not measured: the CPU failed: {e}"))),
             Err(e) => {
                 skipped.insert(p.name.clone(), json!(e));
             }
@@ -546,8 +552,21 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     // on one device as on two (`multiway_check`). Whether the devices agree is asked of the same storage, before the solve amplifies anything.
     let mut same_answer: Vec<Result<(), String>> = vec![Ok(()); paths.len()];
     if spot.work == Work::Multiway {
-        let check: Vec<Answer> = paths.iter().map(|p| s.check().and_then(|()| run_once(s, spot.work, &multiway_check(&p.args))).map(|x| x.1)).collect::<Result<_, _>>()?;
-        same_answer = check.iter().map(|a| agrees(&check[0], a, 0.0)).collect();
+        let mut cpu: Option<Answer> = None;
+        for (p, same) in paths.iter().zip(&mut same_answer) {
+            *same = match s.clean(|| run_once(s, spot.work, &multiway_check(&p.args))) {
+                Err(e) if super::ends(&e) => return Err(e),
+                Err(e) => Err(format!("the comparing solve failed: {e}")),
+                // A fallback would compare the CPU with itself.
+                Ok((.., ran)) if ran["device"] != p.name.as_str() => Err(format!("the comparing solve ran on the {}: {}", ran["device"].as_str().unwrap_or("?"), ran["note"].as_str().unwrap_or(""))),
+                Ok((_, a, ..)) => cpu.as_ref().map_or(Ok(()), |c| agrees(c, &a, 0.0)).map(|()| {
+                    cpu.get_or_insert(a);
+                }),
+            };
+            if let (true, Err(why)) = (p.name == "cpu", &*same) {
+                return Ok(Err(format!("{class} not measured: {why}")));
+            }
+        }
     }
     let reps = s.repeats().max(3);
     // Behind after the first run by this much: settled, and not run again.
@@ -555,15 +574,15 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     for r in 0..reps {
         if r == 1 {
             let first: Vec<f64> = paths.iter().map(|p| p.times.first().copied().unwrap_or(f64::INFINITY)).collect();
-            stopped = hopeless(&first);
+            stopped = hopeless(&warm, &first);
         }
         for k in 0..paths.len() {
             let i = (k + r) % paths.len();
             if stopped[i] {
                 continue;
             }
-            s.check()?;
-            match run_once(s, spot.work, &paths[i].args) {
+            match s.clean(|| run_once(s, spot.work, &paths[i].args)) {
+                Err(e) if super::ends(&e) => return Err(e),
                 Ok((t, ans, conv, it, ran)) => {
                     let p = &mut paths[i];
                     if let Some(l) = ran["loop_s"].as_f64().filter(|_| it > 0) {
@@ -651,15 +670,32 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
     let mut detail = Map::new();
     let mut costs = Map::new();
     let mut low = false;
+    let mut ended = Ok(());
     for spot in class_spots(s.profile).into_iter().filter(|c| dear(c) == dear_ones) {
-        s.check()?;
-        if device_over_budget(s.profile) {
+        if s.device_time_up() {
             detail.insert(s.with_chosen(|| sized(&spot)).map_or_else(|_| spot.feature.clone(), |x| x.class.key()), json!({"note": "not measured: the calibration's time was used up"}));
             continue;
         }
-        let d = match decide(s, &spot, software)? {
-            Ok(d) => d,
-            Err(why) => {
+        let key = match s.with_chosen(|| sized(&spot)) {
+            Ok(x) => x.class.key(),
+            Err(e) => {
+                ended = Err(e);
+                break;
+            }
+        };
+        if s.take_class(&key, &mut table, &mut costs, &mut detail) {
+            for c in written_under(&key).into_iter().skip(1) {
+                s.take_class(&c, &mut table, &mut costs, &mut Map::new());
+            }
+            continue;
+        }
+        let d = match decide(s, &spot, software) {
+            Ok(Ok(d)) => d,
+            Err(e) => {
+                ended = Err(e);
+                break;
+            }
+            Ok(Err(why)) => {
                 detail.insert(format!("{} {}", spot.args["board"].as_str().unwrap_or("?"), spot.feature), json!({"note": why}));
                 continue;
             }
@@ -672,8 +708,8 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
         detail.insert(d.class, d.detail);
     }
     let mut entry = json!({"value": if table.is_empty() { Value::Null } else { Value::Object(table.clone()) }, "default": "the GPU only with exact bunching (no tuning file); an unmeasured class: the CPU",
-        "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small with --thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact, 16-bit (chip EV and ICM; 16-bit with bunching runs on the CPU); +locked: the solve after OOP's first decision is nodelocked; solve/3: postflop_solve_multiway, 50 iterations (a flop 20)",
-        "candidates": "cpu, gpu (the engine's kernel), both at the GPU's share 0.3 and 0.5 (not nodelocked nor 3-way); never a software GPU",
+        "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact, 16-bit (chip EV and ICM; 16-bit with bunching runs on the CPU); +locked: the solve after OOP's first decision is nodelocked; solve/3: postflop_solve_multiway, 50 iterations (a flop 20)",
+        "candidates": "cpu, gpu (the engine's kernel), both at the GPU's share 0.3 and 0.5 (not nodelocked nor 3-way; on turns by the thorough profile); never a software GPU",
         "rule": format!("medians of at least 3 runs after a warm-up; a path other than the CPU needs to agree, reach the target, and beat the CPU by max({:.0} %, twice the noise)", DEVICE_MARGIN * 100.0),
         "gpu": identity.as_ref().map(|g| json!({"name": g.text, "software": g.software})), "low_confidence": low, "costs": costs, "classes": detail});
     if software {
@@ -686,17 +722,19 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
         all.insert("low_confidence".into(), json!(low || s.low_confidence));
     }
     let map = |v: Value| v.as_object().cloned().unwrap_or_default();
+    let table_len = table.len();
     super::flops::merge(s, KNOB, table, map(costs), map(detail));
     if low {
         s.low_confidence = true;
     }
+    s.measured += table_len;
+    ended?;
     // The holdout: other spots, every path, the regret of the choice the table makes for them.
     let holdout = if dear_ones { holdout_spots(s.profile) } else { vec![] };
     if !holdout.is_empty() {
         let mut rows = Vec::new();
         for spot in holdout {
-            s.check()?;
-            if device_over_budget(s.profile) {
+            if s.device_time_up() {
                 break;
             }
             let Ok(d) = decide(s, &spot, software)? else { continue };
@@ -742,11 +780,13 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
         s.skip(KNOB, "not measured by the quick profile (theta tune measures it): the CPU worker alone");
         return Ok(());
     }
+    if s.take_knob(KNOB) {
+        return Ok(());
+    }
     let mut entry = json!({"value": {}, "default": "CPU workers only"});
     for locked in if s.profile == Profile::Thorough { &[false, true][..] } else { &[false] } {
-        s.check()?;
         let name = if *locked { "flop+locked" } else { "flop" };
-        let race = if device_over_budget(s.profile) { Err("not measured: the calibration's time was used up".to_string()) } else { batch_race(s, *locked)? };
+        let race = if s.device_time_up() { Err("not measured: the calibration's time was used up".to_string()) } else { batch_race(s, *locked)? };
         match race {
             Ok((both, detail)) => {
                 entry["value"][name] = json!(if both { "both" } else { "cpu" });
@@ -787,7 +827,7 @@ fn batch_race(s: &mut Session, locked: bool) -> Result<Result<(bool, Value), Str
     // IP bets and raises 60 % of the time; how he answers a bet is his own: the flop is solved again (no one-walk answer).
     let model = if locked { json!({"model": {"name": "tune", "postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}}, "player": "ip"}) } else { Value::Null };
     let report = |device: &str| json!({"spot": spot, "flops": flops, "refresh": true, "lead_raise": "", "device": device, "villain_model": model});
-    let run = |device: &str| -> Result<(f64, Value), String> { s.with_chosen(|| timed("postflop_report", &report(device))) };
+    let run = |device: &str| -> Result<(f64, Value), String> { s.clean(|| s.with_chosen(|| timed("postflop_report", &report(device)))) };
     let (busy, throttled) = machine_state(s);
     // Warm-up of both: it must run with a GPU worker, else both is not measured.
     let (_, warm) = run("both")?;
@@ -800,7 +840,6 @@ fn batch_race(s: &mut Session, locked: bool) -> Result<Result<(bool, Value), Str
     for r in 0..reps {
         for k in 0..2 {
             let i = (k + r) % 2;
-            s.check()?;
             let (t, out) = run(if i == 0 { "cpu" } else { "both" })?;
             // Each flop from nothing: the CPU's flops take the same iterations in every report.
             if let (0, Some(first)) = (i, outs[0].first()) {
@@ -939,18 +978,22 @@ mod tests {
             for (name, p) in d.detail["paths"].as_object().unwrap() {
                 let runs = p["runs_ms"].as_array().unwrap().len();
                 assert!(p["agrees"] == true && p["error"].is_null(), "{} {name}: {p}", d.class);
-                assert_eq!(runs, if p["stopped"].is_null() { 3 } else { 1 }, "{} {name}: {p}", d.class);
+                assert_eq!(runs, 3, "{} {name}, a river: {p}", d.class);
             }
             assert!(d.detail["paths"]["gpu"].is_object() || refused.is_string(), "{}: {}", d.class, d.detail);
             eprintln!("{}: {:?}, skipped {}", d.class, d.choice, d.detail["skipped"]);
         }
     }
 
-    /// Three times the fastest after one run each: no more runs. The CPU too, where the GPU is that much faster.
+    /// Over twice the fastest one's time, twice: no more runs. The CPU too, where the GPU is that much faster.
     #[test]
     fn a_race_already_decided_is_stopped() {
-        assert_eq!(super::hopeless(&[9.4, 4.2, 40.0]), [true, false, true]);
-        assert_eq!(super::hopeless(&[8.2, 15.0]), [false, false]);
+        assert_eq!(super::hopeless(&[9.5, 4.4, 40.0], &[9.4, 4.2, 41.0]), [true, false, true]);
+        assert_eq!(super::hopeless(&[8.2, 15.0], &[8.2, 15.0]), [false, false], "under twice");
+        // One slow run is no decision, long or short; nor is the first GPU solve, which builds its kernels.
+        assert_eq!(super::hopeless(&[0.012, 0.030], &[0.050, 0.023]), [false, false]);
+        assert_eq!(super::hopeless(&[1.0, 1.2], &[4.0, 1.2]), [false, false]);
+        assert_eq!(super::hopeless(&[1.0, 3.0], &[1.0, 1.2]), [false, false]);
     }
 
     #[test]

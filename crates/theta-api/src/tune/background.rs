@@ -2,7 +2,8 @@
 //! solve on a machine, after its fingerprint changed, or for a class the tuning file lacks starts it; it waits for a
 //! quiet machine. (Moved out of tune.rs.)
 
-use super::{calibrate, Profile, AUTO};
+use super::pause::{over, watched, MOST_TRIES};
+use super::{calibrate_with, Pause, Profile, AUTO};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -22,6 +23,10 @@ pub fn start_background_fill(class: &str) -> bool {
         return false;
     }
     let Some((profile, plan)) = tuning::file_profile() else { return false };
+    // Given up often enough on this machine.
+    if matches!(tuning::state(), tuning::State::Valid(doc) if doc["interrupted"]["times"].as_u64() >= Some(MOST_TRIES)) {
+        return background_runs();
+    }
     let Some(next) = Class::parse(class).and_then(|c| fill_with(&profile, plan, &c)) else { return false };
     if !FILLED.swap(true, Ordering::Relaxed) {
         start_background(&format!("{class} not measured"), next);
@@ -121,19 +126,11 @@ pub(super) fn start_background(why: &str, profile: Profile) {
 
 /// The background calibration: waits (up to `THETA_TUNE_BACKGROUND_WAIT` seconds, default 600) for a quiet machine (the
 /// 1-minute load under half the cores, no solve running in any Theta program), then measures the profile and saves it. A solve that starts
-/// meanwhile, in any Theta program, has the machine at once: the calibration stops at its next iteration, waits for the machine to be quiet
-/// again and starts over. A machine that never quiets
+/// meanwhile, in any Theta program, has the machine at once: the calibration stands still, keeps what it has and goes on when the machine is
+/// quiet again ([`super::pause`]). After too many such pauses, or an hour of them, it saves what it has beside what the file had; the next
+/// calibration in the background goes on from there, three times at most. A machine that never quiets
 /// down is not measured (low-confidence numbers would steer auto); the next solve starts it again.
 pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
-    loop {
-        if let Some(done) = calibrate_when_quiet(profile)? {
-            return Ok(done);
-        }
-    }
-}
-
-/// One try: None where a solve interrupted it.
-fn calibrate_when_quiet(profile: Profile) -> Result<Option<Value>, String> {
     let wait = std::env::var(BACKGROUND_WAIT_ENV).ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(600);
     let start = Instant::now();
     loop {
@@ -161,35 +158,19 @@ fn calibrate_when_quiet(profile: Profile) -> Result<Option<Value>, String> {
             return Err("already measured".into());
         }
     }
-    let doc = match interrupted_by(tuning::anyone_solving, |stop| calibrate(profile, Some(stop))) {
-        Some(done) => done?,
-        None => {
-            eprintln!("theta: a solve started: measuring the speed settings again when the machine is quiet");
-            return Ok(None);
-        }
+    let old = match tuning::state() {
+        tuning::State::Valid(doc) => Some(doc),
+        _ => None,
+    };
+    let kept = old.clone().filter(|d| d["interrupted"]["profile"] == profile.name());
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let doc = watched(&stop, tuning::anyone_solving, || calibrate_with(profile, None, Some(Pause::new(stop.clone(), tuning::anyone_solving)), kept))?;
+    let doc = match &old {
+        Some(old) if !doc["interrupted"].is_null() => over(old, doc),
+        _ => doc,
     };
     tuning::store(&doc)?;
-    Ok(Some(doc))
-}
-
-/// Runs `work` until `busy` says that something else wants the machine: then sets the work's stop flag and gives None, whatever it returned.
-fn interrupted_by<R>(busy: impl Fn() -> bool + Sync, work: impl FnOnce(std::sync::Arc<AtomicBool>) -> R) -> Option<R> {
-    let (stop, over) = (std::sync::Arc::new(AtomicBool::new(false)), AtomicBool::new(false));
-    std::thread::scope(|s| {
-        let watch = s.spawn(|| {
-            while !over.load(Ordering::Relaxed) {
-                if busy() {
-                    stop.store(true, Ordering::Relaxed);
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-        });
-        let done = work(stop.clone());
-        over.store(true, Ordering::Relaxed);
-        let _ = watch.join();
-        (!stop.load(Ordering::Relaxed)).then_some(done)
-    })
+    Ok(doc)
 }
 
 #[cfg(test)]
@@ -217,21 +198,5 @@ mod tests {
         // A size only the thorough profile has: the default one's smaller race, while the file is without it.
         assert_eq!(fill_with("quick", now, &class("solve/2/turn/medium/icm/none/f32")), Some(Profile::Default));
         assert_eq!(fill_with("default", now, &class("solve/2/turn/medium/icm/none/f32")), None);
-    }
-
-    /// A solve that starts in any program stops the work at once, and what it returned is not used; without one it is.
-    #[test]
-    fn a_solve_interrupts_the_background_run() {
-        let busy = AtomicBool::new(false);
-        let work = |stop: std::sync::Arc<AtomicBool>| {
-            busy.store(true, Ordering::Relaxed);
-            let t = Instant::now();
-            while !stop.load(Ordering::Relaxed) && t.elapsed() < Duration::from_secs(20) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            stop.load(Ordering::Relaxed)
-        };
-        assert_eq!(interrupted_by(|| busy.load(Ordering::Relaxed), work), None);
-        assert_eq!(interrupted_by(|| false, |_| 7), Some(7));
     }
 }
