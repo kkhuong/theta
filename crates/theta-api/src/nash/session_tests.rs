@@ -7,6 +7,51 @@ fn floats(v: &Value) -> Vec<f64> {
     v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()
 }
 
+/// What is read after a strategy was set by hand and no iteration run is that strategy's, the showdowns' bunching tables included: at
+/// the end of the steps, for a call's `locks`, and for a best response in the middle of them.
+#[test]
+fn a_nodelock_read_without_an_iteration_knows_its_folders() {
+    use super::{run_nash, Step};
+    let mut args = json!({"stacks": [1500, 1200, 2500, 1800], "big_blind": 100, "small_blind": 50, "iterations": 20});
+    let prepared = |args: &Value| match crate::nash::prepare(crate::parse(args).unwrap()).unwrap() {
+        crate::nash::Prepared::Enumerated(hand) => hand.solver,
+        crate::nash::Prepared::Done(_) => unreachable!(),
+    };
+    let steps = |v: Value| -> Vec<Step> { serde_json::from_value(v).unwrap() };
+    // The first player pushes every ace and pair and folds the rest.
+    let lock = json!({"node": 0, "action": 1, "range": "22+,A2s+,A2o+"});
+    let evs = |s: &theta_preflop::nash::Solver| (0..4).map(|p| s.ev(p).unwrap().to_bits()).collect::<Vec<_>>();
+    for bunching in ["folded", "none"] {
+        args["bunching"] = json!(bunching);
+        let mut s = prepared(&args);
+        s.iterate(20).unwrap();
+        let step = json!({"lock": lock});
+        let read = |steps: &[Step]| {
+            let mut s = s.clone();
+            assert!(!run_nash(steps, &mut s, 1, 1.0).unwrap());
+            s
+        };
+        let locked = read(&steps(json!([step])));
+        let mut fresh = locked.clone();
+        fresh.iterate(0).unwrap();
+        assert_eq!(evs(&locked), evs(&fresh), "{bunching}");
+        // The lock alone, as the engine leaves it: other numbers with folders, the same without.
+        let mut bare = s.clone();
+        let target: Vec<f64> = crate::nash::session::parse("22+,A2s+,A2o+").unwrap().iter().map(|&x| f64::from(x)).collect();
+        bare.lock(0, 1, &target).unwrap();
+        assert_eq!(evs(&bare) != evs(&locked), bunching == "folded");
+        // A best response in the middle of the steps is that to the strategies as they are.
+        let node = (0..s.nodes.len()).filter(|&i| s.nodes[i].decision().is_some()).position(|i| s.nodes[i].path_string() == "F,F").unwrap();
+        let best = json!({"best_response": {"node": node, "action": 1}});
+        let (once, twice) = (read(&steps(json!([step, best]))), {
+            let mut s = locked.clone();
+            run_nash(&steps(json!([best])), &mut s, 1, 1.0).unwrap();
+            s
+        });
+        assert_eq!(evs(&once), evs(&twice), "{bunching}");
+    }
+}
+
 /// The opt-in fields of `detail` and `display`, and a session of the enumerated engine.
 #[test]
 fn detail_display_and_steps() {
