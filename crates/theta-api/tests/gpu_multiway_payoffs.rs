@@ -144,11 +144,13 @@ fn tournament_payoffs_with_bunching_are_never_solved_without_the_weights() {
             let r = match ask(&equity, device, true) {
                 Ok(r) => r,
                 Err(e) => {
-                    assert!(device == "gpu_only" && !e.contains("bunching"), "{name} {device}: {e}");
+                    assert!(device == "gpu_only" && !e.contains("bunching") && !e.contains("failed during the solve"), "{name} {device}: {e}");
                     continue;
                 }
             };
             assert_eq!(r["bunching"]["method"], "marginal", "{name} {device}: {}", r["bunching"]);
+            // (A kernel that broke is not one that refused.)
+            assert!(r["run"]["gpu_failure"].is_null(), "{name} {device}: {}", r["run"]);
             if r["run"]["device"] == "gpu" {
                 let near = apart(&r);
                 eprintln!("{name} {device}: within {near:.5} of the CPU, without the weights {far:.5}");

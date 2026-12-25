@@ -75,6 +75,32 @@ fn icm_on_the_gpu_agrees_with_the_cpu() {
     }
 }
 
+/// The default bunching, 2-way, through the operation on whatever GPU this build has (Metal, CubeCL's; none: the CPU): the answer has the
+/// weights in it, in every storage. A GPU's EVs are nearer to the CPU's than a solve without the weights is; the CPU's own say why it was the CPU, and
+/// a kernel that broke is not one that refused.
+#[test]
+fn default_bunching_is_never_solved_without_its_weights() {
+    for storage in ["f32", "16bit", "compact"] {
+        let ask = |device: &str, method: &str| {
+            let mut s = spot("Ks 7d 2c 5h 9s", device, 20);
+            s["storage"] = json!(storage);
+            s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": method});
+            call("postflop_solve", s)
+        };
+        let (cpu, plain, gpu) = (ask("cpu", "marginal"), ask("cpu", "none"), ask("gpu", "marginal"));
+        assert_eq!(gpu["run"]["bunching"]["method"], "marginal", "{storage}: {}", gpu["run"]);
+        assert!(gpu["run"]["gpu_failure"].is_null(), "{storage}: {}", gpu["run"]);
+        let apart = |r: &Value| ["oop", "ip"].iter().map(|p| (f(&r["game_value"][p]) - f(&cpu["game_value"][p])).abs()).fold(0.0, f64::max);
+        let (near, far) = (apart(&gpu), apart(&plain));
+        eprintln!("{storage} on {}: {near:.6} from the CPU, without the weights {far:.4}", gpu["run"]["device"]);
+        if gpu["run"]["device"] == "gpu" {
+            assert!(far > 5.0 * near, "{storage}: {near} from the CPU, without the weights {far}");
+        } else {
+            assert!(near == 0.0 && far > 0.0 && gpu["run"]["device_note"].as_str().is_some_and(|n| !n.is_empty()), "{storage}: {}", gpu["run"]);
+        }
+    }
+}
+
 /// Exact bunching: auto puts it on the GPU (where it measured 4-8x faster), and the GPU and the
 /// CPU agree.
 #[cfg(all(feature = "gpu", target_os = "macos"))]

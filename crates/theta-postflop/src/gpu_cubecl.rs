@@ -2013,7 +2013,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
 pub(crate) const WARP_BUNCHING: &str = "CubeCL on WARP: bunching hangs or gives wrong values there (Windows' software D3D12 adapter), the CPU solves it";
 
 /// Whether `client` is WARP, Windows' software D3D12 adapter ("Microsoft Basic Render Driver").
-fn is_warp(client: &Client) -> bool {
+pub(crate) fn is_warp(client: &Client) -> bool {
     client.properties().identity.name.contains("Microsoft Basic Render Driver")
 }
 

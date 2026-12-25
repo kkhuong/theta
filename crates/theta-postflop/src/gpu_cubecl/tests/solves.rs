@@ -168,6 +168,8 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
             let marginal = g.bunching().is_some_and(|b| b.method == crate::bunching::BunchingMethod::Marginal);
             let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, units, v).unwrap();
             assert!(s.shape().flat == flat && s.shape().mq == marginal && !(s.shape().mq && s.shape().bx), "{what}");
+            // The marginal weights keep the split sums (only exact bunching's terminals have none).
+            assert!(!marginal || s.split_sums() || !s.sums_note().unwrap_or("").contains("bunching"), "{what}: {:?}", s.sums_note());
             // Two steps: the value rows and marks are used again.
             s.iterate(4).unwrap();
             s.iterate(3).unwrap();

@@ -2203,6 +2203,20 @@ pub(crate) fn df_off() -> bool {
     std::env::var("THETA_GPU3_DF").as_deref() == Ok("0")
 }
 
+/// Tests that run the kernel in f32 on a device the solver refuses (software Vulkan) do not on WARP, where 2-way bunching did not come back:
+/// there the refusal itself is what is asserted, and this is true.
+#[cfg(test)]
+pub(crate) fn warp_refuses(client: &Client, game: &Game) -> bool {
+    if !crate::gpu_cubecl::is_warp(client) {
+        return false;
+    }
+    let why = crate::gpu_df_cube::df_refusal(client).expect("WARP fails the double-float probe");
+    let e = GpuMultiwayCubecl::with_options(client.clone(), game, true).err().expect("a 3-way solve on WARP is refused");
+    assert_eq!(e, why);
+    eprintln!("WARP: a 3-way solve is refused: {why}");
+    true
+}
+
 /// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it; not on a
 /// Mac, whose build has CubeCL's Metal runtime only (wgpu's fast math on Metal broke the double-float sums too).
 #[cfg(test)]
@@ -2289,6 +2303,9 @@ mod tests {
     fn gpu3_cubecl_matches_the_cpu_with_bunching() {
         for (rt, c) in test_clients() {
             eprintln!("CubeCL {rt}");
+            if bunching_spots().iter().all(|(_, spot, k)| warp_refuses(&c, &bunched(spot, *k))) {
+                continue;
+            }
             // A device without exact double-float sums (lavapipe): the solver refuses it, but its f32 sums still show
             // whether the terminals read the right weights.
             if crate::gpu_df_cube::df_refusal(&c).is_some() {
@@ -2343,6 +2360,9 @@ mod tests {
                     ("bunched isomorphic turn", Box::new(move || weighed("isomorphic turn"))),
                 ];
                 for (what, make) in games {
+                    if what.starts_with("bunched") && warp_refuses(&client, &make()) {
+                        continue;
+                    }
                     let run = |fuse: bool, wide: bool| {
                         let g = make();
                         let mut s = GpuMultiwayCubecl::on(client.clone(), &g, df, plan::build_with(&g, fuse).unwrap()).unwrap();

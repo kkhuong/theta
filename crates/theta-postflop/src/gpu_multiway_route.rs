@@ -236,7 +236,7 @@ mod tests {
     /// Bunching, under ICM and in chips: whatever answers, the weights are in the answer (they move it). A GPU's is a hundred times nearer to
     /// the CPU's than a solve without them; the CPU's own, where the device or the kernel refuses, is the same to the bit and says why. The
     /// kernel itself too, in f32, so that a device the router refuses (software Vulkan) shows it.
-    #[cfg(feature = "gpu-cubecl")]
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     #[test]
     #[cfg_attr(miri, ignore = "GPU drivers cannot run under Miri")]
     fn bunching_is_never_solved_without_its_weights() {
@@ -264,29 +264,32 @@ mod tests {
             for device in [Device::Gpu, Device::GpuOnly, Device::Auto] {
                 match run(true, device) {
                     Ok(r) if r.backend == "cpu" => {
+                        // (A kernel that broke is not one that refused.)
+                        assert!(r.gpu_failure.is_none(), "{name} {device:?}: {:?}", r.gpu_failure);
                         let note = r.note.as_deref().unwrap_or_default();
-                        assert!(!note.is_empty() && note.contains("bunching") == (refused.is_some() && !note.starts_with("auto")), "{name} {device:?}: {note}");
+                        assert!(!note.is_empty() && !note.contains("bunching"), "{name} {device:?}: {note}");
                         assert_eq!(r.outcome.ev, cpu.outcome.ev, "{name} {device:?}");
                     }
                     Ok(r) => {
                         let near = apart(&r.outcome.ev);
                         eprintln!("{name} {device:?} on {}: {near:.1e} of {pot} from the CPU, without the weights {far:.1e}", r.backend);
-                        assert!(refused.is_none() && 100.0 * near < far, "{name} {device:?}: {near} apart, without the weights {far}");
+                        assert!(100.0 * near < far, "{name} {device:?}: {near} apart, without the weights {far}");
                     }
-                    // Only where nothing can answer: no device, or a kernel that refuses the game.
-                    Err(e) => assert!(device == Device::GpuOnly && refused.as_ref().is_none_or(|why| e.contains(why.as_str())), "{name} {device:?}: {e}"),
+                    // Only where no device can answer; a solve that failed on one is no refusal.
+                    Err(e) => assert!(device == Device::GpuOnly && !e.contains("failed during the solve") && gpu_refusal(&make(true)).is_some_and(|why| e.contains(&why)), "{name} {device:?}: {e}"),
                 }
             }
-            if let Ok((client, _)) = crate::gpu_cubecl::device() {
+            #[cfg(feature = "gpu-cubecl")]
+            if let Some(client) = crate::gpu_cubecl::device().ok().map(|d| d.0).filter(|c| !crate::gpu_multiway_cubecl::warp_refuses(c, &make(true))) {
                 let mut g = make(true);
                 match crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(client, &g, false) {
                     Ok(mut k) => {
                         crate::gpu_multiway_plan::solve_to(&mut k, &mut g, p.iterations).unwrap();
                         let near = apart(&g.exploitability().0);
                         eprintln!("{name}, the kernel in f32: {near:.1e} from the CPU, without the weights {far:.1e}");
-                        assert!(refused.is_none() && 100.0 * near < far, "{name}: {near} apart, without the weights {far}");
+                        assert!(100.0 * near < far, "{name}: {near} apart, without the weights {far}");
                     }
-                    Err(e) => assert!(refused.as_ref().is_some_and(|why| e.contains(why.as_str())), "{name}: the kernel itself: {e}"),
+                    Err(e) => panic!("{name}: the kernel itself: {e}"),
                 }
             }
         }
