@@ -35,29 +35,19 @@ fn a_calibrations_own_load_is_known_and_its_choices_are_shown() {
     tuning::store(&doc).unwrap();
     assert_eq!((&device()["value"], &device()["source"]), (&json!({class: "gpu"}), &json!("tuning file")));
 
-    // `auto` uses the choice, says so, and asks for one more measurement in the background; not once that was made.
+    // `auto` uses the choice and says so, and asks for no measurement by itself.
     use theta_runtime::device::{decide, Choice, Class, Context, Refusals};
-    static ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-    tuning::set_background_starter(|c| {
-        ASKED.lock().unwrap().push(c.into());
-        true
-    });
+    tuning::set_background_starter(|c| panic!("{c} is measured"));
     let auto = || {
         let d = decide("auto", &Class::parse(class).unwrap(), &Refusals::default(), &Context { gpu_built: true, ..Context::default() }).unwrap();
         assert_eq!(d.choice, Choice::Gpu);
         d.note.unwrap()
     };
     let note = auto();
-    assert!(note.contains("busy or throttled machine, being measured once more"), "{note}");
-    assert_eq!(*ASKED.lock().unwrap(), [class]);
+    assert!(note.contains("busy or throttled machine"), "{note}");
     let mut again = doc.clone();
-    again["knobs"]["device"]["classes"][class]["measured_again"] = json!(true);
-    tuning::store(&again).unwrap();
-    let note = auto();
-    assert!(note.contains("busy or throttled machine") && !note.contains("once more"), "{note}");
     // Measured on a quiet machine: nothing to say, whatever the rest of the file is.
     again["knobs"]["device"]["classes"][class] = json!({"low_confidence": false});
     tuning::store(&again).unwrap();
     assert!(!auto().contains("low confidence"));
-    assert_eq!(ASKED.lock().unwrap().len(), 1);
 }

@@ -578,13 +578,8 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         match tuned {
             Some((d, measured, source)) => {
                 let raced = measured.split(' ').next().unwrap_or("");
-                // Used all the same, and measured once more in the background where the program does that.
-                let again = source == Source::Tuned && crate::tuning::measured_low(raced) && crate::tuning::request_background(raced);
-                let low = match crate::tuning::class_low_confidence(raced) {
-                    true if again => "; low confidence: measured on a busy or throttled machine, being measured once more in the background",
-                    true => "; low confidence: measured on a busy or throttled machine",
-                    false => "",
-                };
+                // Used all the same: `theta tune` by hand on a quiet machine renews it.
+                let low = if crate::tuning::class_low_confidence(raced) { "; low confidence: measured on a busy or throttled machine" } else { "" };
                 let note = |what: &str| with(match source {
                     Source::Learned => format!("auto chose {what}: by the solves on this machine it is faster ({key})"),
                     _ => format!("auto chose {what} as measured on this machine (theta tune{low}; {measured})"),

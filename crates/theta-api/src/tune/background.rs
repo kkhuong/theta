@@ -2,7 +2,7 @@
 //! solve on a machine, after its fingerprint changed, or for a class the tuning file lacks starts it; it waits for a
 //! quiet machine. (Moved out of tune.rs.)
 
-use super::pause::{joined, standing, times, watched, MOST_TRIES};
+use super::pause::{joined, times, watched, MOST_TRIES};
 use super::{calibrate_with, Pause, Profile, AUTO, RUNNING};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,15 +24,13 @@ pub fn start_background_fill(class: &str) -> bool {
         return false;
     }
     let Some((profile, plan)) = tuning::file_profile() else { return false };
-    let again = tuning::measured_low(class);
-    let next = Class::parse(class).and_then(|c| if again { again_with(&profile, &c) } else { fill_with(&profile, plan, &c) });
-    let Some(next) = next else { return false };
+    let Some(next) = Class::parse(class).and_then(|c| fill_with(&profile, plan, &c)) else { return false };
     // Given up often enough on this machine.
     if matches!(tuning::state(), tuning::State::Valid(doc) if times(&doc, next) >= MOST_TRIES) {
         return background_runs();
     }
     if !FILLED.swap(true, Ordering::Relaxed) {
-        start_background(&format!("{class} {}", if again { "measured on a busy machine" } else { "not measured" }), next);
+        start_background(&format!("{class} not measured"), next);
     }
     background_runs()
 }
@@ -68,14 +66,6 @@ fn fill_with(profile: &str, plan: u64, class: &Class) -> Option<Profile> {
     }
 }
 
-/// The profile that measures `class` once more, which the file of `profile` has from a busy machine: the file's own, or the default one for what
-/// that added to a quick file. None: only the thorough profile does, or the file is a thorough one's: by hand.
-fn again_with(profile: &str, class: &Class) -> Option<Profile> {
-    let has = Level::parse(profile).filter(|l| *l < Level::Thorough)?;
-    let needs = tuning_plan::measured_at(class).filter(|l| *l < Level::Thorough)?;
-    Profile::parse(has.max(needs).name()).ok()
-}
-
 /// Set in the background calibration's process (`theta tune --quick` started by [`start_background`]).
 pub const BACKGROUND_ENV: &str = "THETA_TUNE_BACKGROUND";
 /// How long the background calibration waits for a quiet machine, in seconds (default 600); then it gives up and the
@@ -85,21 +75,25 @@ pub const BACKGROUND_WAIT_ENV: &str = "THETA_TUNE_BACKGROUND_WAIT";
 /// Starts the quick calibration in the background (the owner 2026-12-19: never block a solve, never make the user decide):
 /// a detached `theta tune --quick` at low priority when the `theta` program is beside this one, else a thread of this
 /// process (servers). It waits for a quiet machine ([`background_calibrate`]). Until it has saved its file, solves
-/// use the built-in thread counts and auto keeps postflop solves on the CPU (never a guess). Once per process; not
+/// use what a valid file has, else the built-in thread counts, and auto keeps postflop solves on the CPU (never a guess). Once per process; not
 /// while another process measures (its lock).
 pub(super) fn start_background(why: &str, profile: Profile) {
     static ONCE: AtomicBool = AtomicBool::new(false);
     if (profile == Profile::Quick && ONCE.swap(true, Ordering::Relaxed)) || std::env::var_os(BACKGROUND_ENV).is_some() {
         return;
     }
+    // (A killed one leaves its lock for ten minutes: not where it is known to be dead.)
+    tuning::clear_dead_background();
     let lock = tuning::path().map(|p| p.with_extension("json.lock"));
     let held = lock.as_ref().and_then(|l| std::fs::metadata(l).ok()).and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).is_some_and(|age| age < tuning::LOCK_STALE);
+    // (Only a class the valid file lacks: what it has stays in use.)
+    let meanwhile = if tuning::file_valid() { "the measurements there are" } else { "the built-in defaults (postflop on the CPU)" };
     if held {
-        eprintln!("theta: another theta is measuring the speed settings; this run uses the built-in defaults (postflop on the CPU)");
+        eprintln!("theta: another theta is measuring the speed settings; this run uses {meanwhile}");
         return;
     }
     let path = tuning::path().map_or("?".into(), |p| p.display().to_string());
-    eprintln!("theta: {why}: measuring speed settings in the background ({} profile, saved to {path}); until then the built-in defaults (postflop on the CPU while the GPU is being measured)", profile.name());
+    eprintln!("theta: {why}: measuring speed settings in the background ({} profile, saved to {path}); until then {meanwhile}", profile.name());
     let exe = std::env::current_exe().ok();
     let theta = exe.as_ref().and_then(|e| {
         let name = format!("{}{}", theta_runtime::programs::CLI, std::env::consts::EXE_SUFFIX);
@@ -138,8 +132,7 @@ pub(super) fn start_background(why: &str, profile: Profile) {
 /// The background calibration: waits (up to `THETA_TUNE_BACKGROUND_WAIT` seconds, default 600) for a quiet machine (the
 /// 1-minute load under half the cores, no solve running in any Theta program), then measures the profile and saves it. A solve that starts
 /// meanwhile, in any Theta program, has the machine at once, and so has another program that keeps half the cores busy: the calibration stands
-/// still, keeps what it has and goes on when the machine is quiet again ([`super::pause`]). A class the file has from a busy machine is
-/// measured once more. After too many such pauses, or an hour of them, it saves what it has beside what the file had; the next
+/// still, keeps what it has and goes on when the machine is quiet again ([`super::pause`]). After too many such pauses, or an hour of them, it saves what it has beside what the file had; the next
 /// calibration in the background goes on from there, three times at most. A machine that never quiets
 /// down is not measured (low-confidence numbers would steer auto); the next solve starts it again.
 pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
@@ -166,7 +159,7 @@ pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
             Some("default") => 1,
             _ => 0,
         };
-        if plan >= tuning_plan::VERSION && rank(Some(&has)) >= rank(Some(profile.name())) && !tuning::any_measured_low() {
+        if plan >= tuning_plan::VERSION && rank(Some(&has)) >= rank(Some(profile.name())) {
             return Err("already measured".into());
         }
     }
@@ -178,7 +171,7 @@ pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
     let _mark = tuning::in_background();
     let stop = std::sync::Arc::new(AtomicBool::new(false));
     let pause = Pause { end: tuning::asked_to_end, heeds_load: wait > 0, ..Pause::new(stop.clone(), tuning::anyone_solving) };
-    let doc = watched(&stop, || tuning::anyone_solving() || tuning::asked_to_end(), || calibrate_with(profile, None, Some(pause), old.as_ref().map(|o| standing(o, profile))))?;
+    let doc = watched(&stop, || tuning::anyone_solving() || tuning::asked_to_end(), || calibrate_with(profile, None, Some(pause), old.clone()))?;
     let doc = joined(old.as_ref(), doc);
     tuning::store(&doc)?;
     Ok(doc)
@@ -236,11 +229,5 @@ mod tests {
         // A size only the thorough profile has: the default one's smaller race, while the file is without it.
         assert_eq!(fill_with("quick", now, &class("solve/2/turn/medium/icm/none/f32")), Some(Profile::Default));
         assert_eq!(fill_with("default", now, &class("solve/2/turn/medium/icm/none/f32")), None);
-        // Measured on a busy machine: the file's own profile, or the one that added it; never the thorough one, nor a shorter one over its file.
-        assert_eq!(again_with("quick", &class("solve/2/river/small/chipev/none/f32")), Some(Profile::Quick));
-        assert_eq!(again_with("quick", &locked), Some(Profile::Default));
-        assert_eq!(again_with("default", &class("solve/2/river/small/chipev/none/f32")), Some(Profile::Default));
-        assert_eq!(again_with("default", &class("solve/2/turn/medium/icm/none/f32")), None);
-        assert_eq!(again_with("thorough", &class("solve/2/river/small/chipev/none/f32")), None);
     }
 }

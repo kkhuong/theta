@@ -5,7 +5,6 @@
 use super::{Profile, Session, HANDLE};
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
-use theta_runtime::tuning;
 use theta_runtime::tuning_plan::Level;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -125,33 +124,6 @@ impl Session<'_> {
             }
         }
         true
-    }
-}
-
-/// The file `doc` for a calibration of `profile` in the background to go on from: what of it stands. Of an interrupted one that is what it lists,
-/// of a whole one all it has (of one from before some class was raced nothing); but not a class measured on a busy machine, which is measured once more.
-pub(super) fn standing(doc: &Value, profile: Profile) -> Value {
-    let mut out = doc.clone();
-    let has = |v: &Value| v.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()).map(|(k, _)| k.clone()).collect::<Vec<_>>();
-    let mut names: Vec<String> = match doc["interrupted"]["profiles"][profile.name()]["measured"].as_array() {
-        Some(m) => m.iter().filter_map(Value::as_str).map(String::from).collect(),
-        None if doc["profile"] == profile.name() && doc["device_plan"].as_u64() >= Some(theta_runtime::tuning_plan::VERSION) => {
-            let knobs = doc["knobs"].as_object().into_iter().flatten().filter(|(k, v)| k.as_str() != "device" && !v["value"].is_null()).map(|(k, _)| k.clone());
-            knobs.chain(has(&doc["knobs"]["device"]["value"])).collect()
-        }
-        None => return out,
-    };
-    names.retain(|n| !tuning::to_measure_again(&doc["knobs"]["device"]["classes"][n.as_str()]));
-    out["interrupted"]["profiles"][profile.name()] = json!({"times": times(doc, profile), "measured": names});
-    out
-}
-
-/// Marks in the finished `classes` those the calibration was to measure once more and did: not a third time.
-pub(super) fn mark_again(s: &Session, classes: &mut Value) {
-    for (name, was) in s.kept.as_ref().and_then(|k| k["knobs"]["device"]["classes"].as_object()).into_iter().flatten() {
-        if tuning::to_measure_again(was) && classes[name.as_str()].is_object() {
-            classes[name.as_str()]["measured_again"] = json!(true);
-        }
     }
 }
 
@@ -308,35 +280,6 @@ mod tests {
         s.pause = None;
         assert!(s.others_busy());
         assert_eq!(s.clean(|| Ok(2)), Ok(2));
-    }
-
-    /// A class measured on a busy machine is all the next calibration in the background measures, once; the rest of the file stands.
-    #[test]
-    fn a_class_of_a_busy_machine_is_measured_once_more() {
-        let race = |low: bool| json!({"low_confidence": low});
-        let doc = json!({"profile": "default", "device_plan": theta_runtime::tuning_plan::VERSION, "knobs": {
-            "mc.threads": {"value": 4}, "icm.lanes": {"value": null},
-            "device": {"value": {"a": "cpu", "b": "gpu"}, "costs": {"a": {"cpu": 1.0}, "b": {"cpu": 1.0}}, "classes": {"a": race(false), "b": race(true)}}}});
-        let part = |doc: &Value| standing(doc, Profile::Default)["interrupted"]["profiles"]["default"].clone();
-        assert_eq!(part(&doc), json!({"times": 0, "measured": ["mc.threads", "a"]}));
-        let mut s = session(30, Duration::from_secs(60), || false);
-        s.kept = Some(standing(&doc, Profile::Default));
-        let (mut table, mut costs, mut detail) = Default::default();
-        assert!(s.take_class("a", &mut table, &mut costs, &mut detail) && !s.take_class("b", &mut table, &mut costs, &mut detail));
-        // Busy again: it stays, marked.
-        let mut classes = json!({"a": race(false), "b": race(true), "c": race(true)});
-        mark_again(&s, &mut classes);
-        assert_eq!(classes, json!({"a": race(false), "b": {"low_confidence": true, "measured_again": true}, "c": race(true)}));
-        let mut after = doc.clone();
-        after["knobs"]["device"]["classes"] = json!({"a": race(false), "b": classes["b"]});
-        assert_eq!(part(&after)["measured"], json!(["mc.threads", "a", "b"]), "not a third time");
-        // One that gave up keeps its count and its list, less that class; an older plan's file is measured whole.
-        let mut gave_up = doc.clone();
-        gave_up["interrupted"] = json!({"profiles": {"default": {"times": 2, "measured": ["a", "b"]}}});
-        assert_eq!(part(&gave_up), json!({"times": 2, "measured": ["a"]}));
-        let mut older = doc;
-        older["device_plan"] = json!(1);
-        assert!(part(&older).is_null());
     }
 
     /// A solve voids the run it touched and no other; the calibration goes on where it was, and its clock stood still.

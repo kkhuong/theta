@@ -7,11 +7,11 @@ solve asks `auto`: what `theta tune` timed faster on this machine.
 
 | caller | what it relied on | now |
 |---|---|---|
-| the app's 3-way page | sent nothing for "CPU", its default | "Auto" is its default, as on the 2-way page; "CPU" is sent by name; a choice kept from before stays what it was, but "CPU" was kept as nothing and becomes "Auto" |
+| the app's 3-way page | sent nothing for "CPU", its default | "Auto" is its default, as on the 2-way page; "CPU" is sent by name; a choice kept from before stays what it was; "CPU" was kept as nothing, which the page now reads as "Auto" (`multiwaymodel.js`, `settle`) |
 | MCP, the CLI, scripts of users | nothing named: the CPU | `auto`. An answer may come from the other device, within the accuracy asked; `run` says which. Fixed iterations and the same bits every time: `device: "cpu"` |
 | `postflop_load_multiway` going on from a file | the same default, and no way to say another | `auto`, and a `device` argument as `postflop_load` has. A file that is only read (no new iterations) is read on the CPU, as before |
 | `THETA_DEVICE` | 3-way solves did not look at it | they do, when the call names no device: who set it to `cpu` keeps the CPU for everything |
-| the solve cache | one answer for every value of `THETA_DEVICE` | the variable is in the key where it decides, as for the other solves. Without the variable the keys are what they were |
+| the solve cache | one answer for every value of `THETA_DEVICE` | the variable is in the key where it decides, as for the other solves. a call that names no device now has `auto` in its key: what the cache kept of such calls from before is solved again |
 | `theta tune`: the race of thread counts on a 3-way turn | compares answers to the bit on the CPU | names `cpu` |
 | `theta tune`: the race of the devices | names each device | unchanged |
 | `scripts/device-times.mjs` | names each device | unchanged |

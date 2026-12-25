@@ -759,8 +759,8 @@ struct Loaded {
     stale: Option<String>,
     /// [`low_confidence`].
     low_confidence: bool,
-    /// The classes measured on a busy or throttled machine, and whether they are to be measured once more; and all with a race in the file.
-    low: HashMap<String, bool>,
+    /// The classes measured on a busy or throttled machine; and all with a race in the file.
+    low: std::collections::HashSet<String>,
     raced: std::collections::HashSet<String>,
     /// [`file_valid`].
     valid: bool,
@@ -855,7 +855,7 @@ fn parse(doc: &Value) -> Loaded {
         for (class, c) in doc["knobs"]["device"]["classes"].as_object().into_iter().flatten().filter(|(_, c)| c["low_confidence"].is_boolean()) {
             out.raced.insert(class.clone());
             if c["low_confidence"] == true {
-                out.low.insert(class.clone(), to_measure_again(c));
+                out.low.insert(class.clone());
             }
         }
     }
@@ -890,20 +890,7 @@ pub fn low_confidence() -> bool {
 /// The same of one class's race; of a class whose race the file does not have, the file's.
 pub fn class_low_confidence(class: &str) -> bool {
     let l = loaded();
-    if l.raced.contains(class) { l.low.contains_key(class) } else { l.low_confidence }
-}
-
-/// Whether a class's entry in the file is of a busy or throttled machine and the calibration in the background has not measured it once more.
-pub fn to_measure_again(entry: &Value) -> bool {
-    entry["low_confidence"] == true && entry["measured_again"] != true
-}
-
-/// [`to_measure_again`] of `class`, of any class.
-pub fn measured_low(class: &str) -> bool {
-    loaded().low.get(class) == Some(&true)
-}
-pub fn any_measured_low() -> bool {
-    loaded().low.values().any(|again| *again)
+    if l.raced.contains(class) { l.low.contains(class) } else { l.low_confidence }
 }
 
 /// A resource limit from the tuning file's `limits` object (e.g. `open_solves_mb`), when the file is
@@ -1094,7 +1081,8 @@ pub fn in_background() -> Option<Background> {
     use std::io::Write;
     let path = background_path()?;
     let mut held = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&path).ok()?;
-    held.try_lock().ok()?;
+    // (Another program's look whether it lives holds it for a moment.)
+    (0..20).find(|_| held.try_lock().is_ok() || { std::thread::sleep(std::time::Duration::from_millis(5)); false })?;
     writeln!(held, "{}", std::process::id()).ok()?;
     Some(Background { path, _held: held })
 }
@@ -1111,6 +1099,15 @@ pub enum InBackground {
 
 /// Asks the calibration in the background, of any program, to end.
 pub fn end_background() -> InBackground {
+    look_at_background(true)
+}
+
+/// Takes the lock and the mark of a killed calibration in the background away; one that lives goes on.
+pub fn clear_dead_background() {
+    look_at_background(false);
+}
+
+fn look_at_background(end: bool) -> InBackground {
     let Some(p) = background_path() else { return InBackground::None };
     let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open(&p) else { return InBackground::None };
     let dead = f.try_lock().is_ok();
@@ -1120,6 +1117,9 @@ pub fn end_background() -> InBackground {
         std::io::Read::read_to_string(&mut &f, &mut text).ok().map(|_| text.trim().to_string())
     }).flatten().filter(|t| !t.is_empty());
     drop(f);
+    if !dead && !end {
+        return InBackground::None;
+    }
     let _ = std::fs::remove_file(&p);
     if !dead {
         return InBackground::Asked;

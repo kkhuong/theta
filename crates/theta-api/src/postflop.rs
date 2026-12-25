@@ -237,10 +237,10 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     Ok(Output { json: out, text })
 }
 
-/// `run` of a 3-way solve asked for on `device` (`named`: by the call, not by default).
+/// `run` of a 3-way solve asked for on `device` (`named`: by the call or `THETA_DEVICE`, not by default).
 fn multiway_run(backend: &str, note: Option<String>, gpu_failure: Option<String>, device: theta_postflop::gpu_multiway_route::Device, named: bool) -> Value {
     // A build without a GPU kernel has nothing to tell who named no device.
-    let note = note.filter(|_| named || cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")));
+    let note = note.filter(|_| named || device != theta_postflop::gpu_multiway_route::Device::Auto || cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")));
     let cpu = backend == "cpu";
     let mut run = json!({"device": if cpu { "cpu" } else { "gpu" }, "device_note": note});
     if !cpu {

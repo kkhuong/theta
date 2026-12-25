@@ -893,10 +893,7 @@ fn document(s: &Session, whole: bool) -> Result<Value, String> {
     if let Some(why) = crate::postflop::gpu_unready_reason() {
         fp["gpu_note"] = json!(why);
     }
-    let mut knobs = json!(s.knobs);
-    if knobs["device"]["classes"].is_object() {
-        pause::mark_again(s, &mut knobs["device"]["classes"]);
-    }
+    let knobs = json!(s.knobs);
     // Taken over from the file before too.
     let low = s.low_confidence || s.machine.busy || knobs["device"]["classes"].as_object().into_iter().flatten().any(|(_, c)| c["low_confidence"] == true);
     Ok(json!({

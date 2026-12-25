@@ -1596,15 +1596,14 @@ and are never left on the CPU silently when a GPU is there):
 - **No waiting**: the first solve on a machine (or after the hardware, driver, build or theta version changed) starts
   the quick calibration in the background (a detached `theta tune` at low priority, or a thread of a server), which
   waits up to 10 minutes for a quiet machine (`THETA_TUNE_BACKGROUND_WAIT` seconds) and saves the file; the solve
-  itself runs at once on the built-in thread counts with postflop on the CPU. A class the valid file lacks starts the
+  itself runs at once on the built-in thread counts with postflop on the CPU. (With a valid file its choices stay in use meanwhile.) A class the valid file lacks starts the
   default profile in the background where the file is a quick one's, or, when the file is from before that class was measured, its own profile
   again; once per process, and only where it measures the class and there is a GPU. The thorough profile runs only when you ask for it.
   A solve that starts meanwhile, in any Theta program, has the machine at once: the calibration stops at its next iteration (it watches
   `tuning.json.solving`, a lock beside the file that every solve holds), waits for a quiet machine and goes on where it was; only the run that was
   cut short is made again. It stands still the same way while other programs keep half the cores busy. After 30 such pauses, or an hour of waiting in all, it saves what it has beside what the file had (`interrupted` in the file
   names it); the next one goes on from there. After three such files Theta leaves it: `theta tune` measures the rest.
-  A class the file has from a busy or throttled machine is used with a note, and measured once more in the background on a later quiet start (not over a
-  `--thorough` file, nor one only `--thorough` measures). (`theta tune` by hand never waits for a calibration in the background: that
+  A class the file has from a busy or throttled machine is used with a note; nothing measures it again by itself, `theta tune` does. (`theta tune` by hand never waits for a calibration in the background: that
   one ends, with what it has saved. Nor for other programs: it measures and marks what it measured, and `theta tune --show` names those classes.) A running website takes
   the new file up by itself.
 - **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or

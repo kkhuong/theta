@@ -36,6 +36,8 @@ const order = (pos) => (pos === 'SB' ? -2 : pos === 'BB' ? -1 : -POSITIONS.index
 export function settle(f) {
   f.players.sort((a, b) => order(a.pos) - order(b.pos));
   f.live = f.players.map((p) => p.pos);
+  // Kept from before 2026-12-26, when nothing chosen was the CPU.
+  if (!f.device) f.device = 'auto';
   // Tournament stacks are the seats': a player's own is his seat's.
   if (f.model !== 'chip') {
     const t = numbersIn(f.table);
