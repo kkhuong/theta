@@ -54,6 +54,9 @@ pub struct Game {
     pub cfg: TreeConfig,
     /// What a file says of it beside the game: read by the writers and by what shows a file, never by a solve.
     pub notes: theta_runtime::file_notes::Notes,
+    /// Set while the numbers are a file's strategies alone, without regrets (`save::install`): the iteration they were read at and what their
+    /// solve was called, so that a file of them names that solve and not this game's settings. Nothing else reads it.
+    pub(crate) strategies_of: Option<(u32, serde_json::Value)>,
     pub t: Tables,
     pub root: Node,
     pub iteration: u32,
@@ -308,6 +311,7 @@ impl Game {
             parked: false,
             compact_sums: false,
             notes: Default::default(),
+            strategies_of: None,
             trust: None,
             restart_pending: false,
             restarts: 0,
@@ -496,6 +500,7 @@ impl Game {
         self.unpark_last_iterate();
         zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
         self.kernel.aux = None;
+        self.strategies_of = None;
         self.iteration = 0;
         self.notes.from_the_start();
         self.restart_pending = false;

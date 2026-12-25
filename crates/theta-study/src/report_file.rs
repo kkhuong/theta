@@ -83,6 +83,16 @@ fn clean(r: &mut Report) {
         }
     };
     own(&mut r.request);
+    // Where and with how much memory it ran: into the note of the machine, which nothing acts on.
+    if let Some(run) = r.flop.as_object_mut().and_then(|m| m.shift_remove("run_device")) {
+        if let Some(last) = r.flop.get_mut("solved_with").and_then(Value::as_array_mut).and_then(|l| l.last_mut()).filter(|l| l.is_object()) {
+            last["run"] = run;
+        }
+    }
+    if let Some(v) = r.request.get_mut("villain_model").filter(|v| v.is_object()) {
+        v["model"] = crate::models::for_a_file(&v["model"]);
+    }
+    [&mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(crate::models::answers_for_a_file);
     [&mut r.request, &mut r.flop].into_iter().filter_map(|v| v.get_mut("spot")).for_each(own);
 }
 
@@ -105,8 +115,23 @@ pub fn save(args: &Value) -> Result<Output, String> {
     }
     // The report may be opened on another person's computer: no path, nothing of this machine, the day and not the time.
     let mut request = a.request.unwrap_or(Value::Null);
-    if let Ok(read) = crate::inputs::resolve("postflop_report", &request).and_then(|r| crate::models::inline("postflop_report", &r)) {
-        request = read;
+    let mut warnings: Vec<String> = vec![];
+    // What its spot and its model name by a file goes in as what they hold; each by itself, and what cannot be read is said.
+    match crate::inputs::resolve("postflop_report", &request) {
+        Ok(read) => request = read,
+        // The spot as it was solved, with those files read, is in the report.
+        Err(e) if a.flop["spot"].is_object() => {
+            request["spot"] = a.flop["spot"].clone();
+            warnings.push(format!("a file the request names cannot be read now ({e}): the saved request has the spot as it was solved"));
+        }
+        Err(e) => {
+            request = Value::Null;
+            warnings.push(format!("the request is not in the file, the report cannot be run again from it: {e}"));
+        }
+    }
+    match crate::models::inline("postflop_report", &request) {
+        Ok(read) => request = read,
+        Err(e) => warnings.push(format!("the player model is not in the file, choose one to run the report again from it: {e}")),
     }
     crate::equity::name_fgs_depth(&mut request);
     let mut report = Report {
@@ -123,13 +148,18 @@ pub fn save(args: &Value) -> Result<Output, String> {
         "path": a.path, "bytes": bytes, "title": report.title, "flops": flops,
         "turn_reports": report.turn.len(), "river_reports": report.river.len(),
     });
-    let text = format!(
+    let mut json = json;
+    if !warnings.is_empty() {
+        json["warnings"] = json!(warnings);
+    }
+    let mut text = format!(
         "saved {} ({} flops, {} turn and {} river reports)",
         a.path,
         flops,
         report.turn.len(),
         report.river.len()
     );
+    warnings.iter().for_each(|w| text.push_str(&format!("\nwarning: {w}")));
     Ok(Output { json, text })
 }
 
@@ -190,6 +220,29 @@ pub fn kind(args: &Value) -> Result<Output, String> {
 mod tests {
     use super::*;
     use theta_runtime::tempdir::TempDir;
+
+    /// A player model is its numbers in a file: not whose they are, nor where they were counted.
+    #[test]
+    fn a_report_says_nothing_of_whose_model_it_was() {
+        let dir = TempDir::new("report-model");
+        let path = dir.file("r.theta");
+        let profile = json!({"name": "vault Bob", "kind": "vault", "description": "VAULT, Bob: 9 hands", "created": "2026-12-25T10:00:00Z",
+            "source": {"vault": {"db": "/Users/someone/vault.db", "who": "Bob"}}, "postflop": {"flop": {"cbet": {"value": 0.7, "evidence": "measured", "n": 41}}}});
+        let info = json!({"model": "vault Bob", "kind": "vault", "player": "IP", "decisions": 3});
+        let flop = json!({"flops": [{"flop": "Kh7d2c", "villain_model": {"model": info}}], "villain_model": {"model": "vault Bob", "player": "ip"}});
+        save(&json!({"path": path, "flop": flop, "request": {"villain_model": {"model": profile, "player": "ip"}}})).unwrap();
+        let (file, _) = Report::read_file(&path).unwrap();
+        let text = file.document(0).to_string();
+        assert!(!["Bob", "vault", "/Users", "2026-12"].iter().any(|w| text.contains(w)), "{text}");
+        assert_eq!(file.request["villain_model"]["model"]["postflop"], json!({"flop": {"cbet": 0.7}}));
+        assert_eq!(file.flop["flops"][0]["villain_model"]["model"]["decisions"], 3);
+        // The numbers are a model again.
+        crate::models::resolve(&file.request["villain_model"]["model"], None).unwrap();
+        // A model that is not there any more is said, and its name stays out.
+        let said = save(&json!({"path": path, "overwrite": true, "flop": flop, "request": {"villain_model": {"model": "Bob who left", "dir": dir.to_string_lossy()}}})).unwrap();
+        assert!(said.json["warnings"][0].as_str().unwrap().contains("player model is not in the file"));
+        assert!(!Report::read_file(&path).unwrap().0.request.to_string().contains("Bob"));
+    }
 
     #[test]
     fn save_load_kind() {

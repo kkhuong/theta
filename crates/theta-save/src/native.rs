@@ -519,7 +519,7 @@ impl Save {
         });
         meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
         meta["game"] = self.game.clone();
-        self.notes.write(&mut meta, small || !self.is_complete());
+        self.notes.write(&mut meta, small);
         meta["layout"] = layout();
         let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
         let mut directory = Vec::with_capacity(
