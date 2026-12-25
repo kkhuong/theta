@@ -109,6 +109,7 @@ fn compact_levers_follow_the_memory_limit() {
     assert!(est_tight["memory_bytes"].as_f64().unwrap() <= tight * 1e6, "{est_tight}");
     assert_eq!(estimate(on / 1e6 * 1.0001)["compact_levers"], "on");
     // Built: the tree has the chosen levers.
+    use theta_postflop::tree::CompactLevers;
     for (limit, want) in [(1e6, CompactLevers::OFF), (on / 1e6 * 1.0001, CompactLevers::ON)] {
         let mut a: SolveArgs = crate::parse(&req(limit)).unwrap();
         a.build_only = true;

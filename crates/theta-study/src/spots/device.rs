@@ -56,6 +56,10 @@ impl Device {
     pub(super) fn cpu(note: Option<String>) -> Device {
         Device { gpu: false, both: None, note, ..Device::default() }
     }
+    /// The CPU instead, because of `why`, for the class and the later choices this one was made for.
+    pub(super) fn left_for_the_cpu(self, why: &str) -> Device {
+        Device { class: self.class, tree_bytes: self.tree_bytes, auto: self.auto, again: self.again, warning: loud(why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) }
+    }
     pub(super) fn name(&self) -> &'static str {
         match (self.gpu, self.both) {
             (_, Some(_)) => "both",
@@ -219,6 +223,21 @@ pub fn solve_class(board_cards: usize, tree_bytes: u64, payoffs: bool, bunching:
     };
     let class = theta_runtime::device::Class::postflop("solve", 2, board_cards, tree_bytes, if payoffs { "icm" } else { "chipev" }, bunching, storage);
     if locked { class.with_extra("locked") } else { class }
+}
+
+/// A last-iterate run on the GPU (low memory, or `compact`): the class's storage, and the bytes of the tree in it and of the GPU's working rows.
+pub(super) fn last_iterate_run(est: &theta_postflop::estimate::Estimate, compact: bool, trim: bool, reduced: bool, board_cards: usize) -> (&'static str, u64) {
+    use theta_postflop::tree::CompactLevers;
+    // (The GPU builds the river subtrees for good: the trim lever only.)
+    let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim, share: false }).unwrap_or(0);
+    let storage_bytes = match (compact, reduced) {
+        (true, true) => est.bytes_isomorphic_compact_levers[at],
+        (true, false) => est.bytes_compact_levers[at],
+        (false, true) => est.bytes_isomorphic_low_memory,
+        (false, false) => est.bytes_low_memory,
+    };
+    let count = if reduced && !compact { &est.count_isomorphic } else if reduced { &est.count_isomorphic_unmerged } else { &est.count };
+    (if compact { "compact" } else { "lowmem" }, storage_bytes + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
 }
 
 /// What a GPU run of a tree of `bytes` takes in all: the last-iterate and 16-bit storages count it themselves.

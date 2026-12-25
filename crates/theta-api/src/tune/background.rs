@@ -172,6 +172,25 @@ pub fn background_calibrate(profile: Profile) -> Result<Value, String> {
     Ok(doc)
 }
 
+/// The calibration lock for a run somebody asked for: one in the background ends for it, with what it measured saved. None: another run
+/// somebody asked for has it.
+pub(super) fn by_hand() -> Option<tuning::Lock> {
+    let first = tuning::lock();
+    if first.is_some() || !tuning::end_background() {
+        return first;
+    }
+    eprintln!("theta: ending the measurement in the background");
+    // It stops at its next iteration; a solve that cannot stop takes seconds.
+    let asked = Instant::now();
+    while asked.elapsed() < Duration::from_secs(120) {
+        if let Some(lock) = tuning::lock() {
+            return Some(lock);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

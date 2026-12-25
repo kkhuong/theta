@@ -734,7 +734,6 @@ struct SolveArgs {
 
 use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact_with as tp_build_compact_with;
-use theta_postflop::tree::CompactLevers;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
 
@@ -1008,23 +1007,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         // with exact bunching, on device both (the CPU+GPU split) and in the 16-bit storage, which expand it (CubeCL too since
         // 2026-12-22).
         let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, sixteen, device::keeps_reduced_trees());
-        let last_iterate_on = |reduced: bool| {
-            // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
-            // lever only.)
-            let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0);
-            let storage_bytes = match (compact, reduced) {
-                (true, true) => est.bytes_isomorphic_compact_levers[at],
-                (true, false) => est.bytes_compact_levers[at],
-                (false, true) => est.bytes_isomorphic_low_memory,
-                (false, false) => est.bytes_low_memory,
-            };
-            let count = if reduced && !compact { &est.count_isomorphic } else if reduced { &est.count_isomorphic_unmerged } else { &est.count };
-            (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
-        };
+        let last_iterate_on = |reduced: bool| device::last_iterate_run(&est, compact, levers.trim, reduced, board_cards);
         let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
         let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
-        // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
-        // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
+        // The 16-bit storage on the GPU: the full tree and its working rows; where the GPU cannot take it, the CPU with the reason.
         let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
         let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
         // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
@@ -1080,7 +1066,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             let need = (if low_memory { last_iterate_on(false).1 as f64 } else { est.bytes_uncompressed as f64 * 1.5 } + cost.held as f64) / 1e6;
             if need > limit_mb {
                 let why = format!("the CPU+GPU split needs the full tree and its working rows, about {need:.0} MB, over the memory limit {limit_mb:.0} MB");
-                device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, auto: device.auto, again: device.again.clone(), warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+                device = device.left_for_the_cpu(&why);
             }
         }
         Ok((kernel, device, gpu_reduced, sixteen_gpu, low_memory.then(|| last_iterate_on(false).1)))
@@ -1191,8 +1177,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             let need = (reduced + full + cost.held) as f64 / 1e6;
             if isomorphic && need > limit_mb {
                 let why = format!("the GPU needs the saved tree written out in full, about {need:.0} MB while that is done, over the memory limit {limit_mb:.0} MB");
-                let again = device::Again { gpu_why: Some(why.clone()), ..device.again.clone() };
-                device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, auto: device.auto, again, warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+                device = device.left_for_the_cpu(&why);
+                device.again.gpu_why = Some(why);
             }
         } else {
             // A GPU run that needs the full tree (exact bunching, device both, 16 bits): build it so, rather than build the

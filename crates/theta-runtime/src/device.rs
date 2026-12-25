@@ -574,7 +574,7 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
             };
             Decision { choice, note: with(format!("auto chose {what}: {why}; {then} ({key} is not measured on this machine)")), source: Source::Unmeasured, ..base.clone() }
         };
-        let untimed = || (Choice::Cpu, if crate::tuning::disabled() { "the measurements are switched off" } else { "there is no measurement of the GPU for this kind of solve" }.to_string());
+        let untimed = || (Choice::Cpu, if crate::tuning::disabled() && !crate::tuning::file_valid() { "the measurements are switched off" } else { "there is no measurement of the GPU for this kind of solve" }.to_string());
         match tuned {
             Some((d, measured, source)) => {
                 let low = if crate::tuning::low_confidence() { "; low confidence: measured on a busy or throttled machine" } else { "" };
