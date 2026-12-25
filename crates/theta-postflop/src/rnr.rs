@@ -161,16 +161,14 @@ impl Game {
         Ok(())
     }
 
-    /// The dial as a file has it: `rows` the free villain's by decision (`Alt::rows`), none in a file of strategies alone, whose free
-    /// villain starts from the read as with [`Self::set_trust`]. Whether the averages start again is the caller's to set.
-    pub(crate) fn install_trust(&mut self, hero: usize, p: f64, rows: Option<Vec<Option<(Vec<f32>, Vec<f32>)>>>) -> Result<(), String> {
+    /// The dial as a file has it: `rows` the free villain's by decision (`Alt::rows`; of a file of strategies alone his averages, without
+    /// regrets). Whether the averages start again is the caller's to set.
+    pub(crate) fn install_trust(&mut self, hero: usize, p: f64, rows: Vec<Option<(Vec<f32>, Vec<f32>)>>) -> Result<(), String> {
         let pending = self.restart_pending;
         self.set_trust(hero, p)?;
         self.restart_pending = pending;
-        if let (Some(rows), Some(t)) = (rows, self.trust.as_mut()) {
-            if !t.alt.put(&mut rows.into_iter()) {
-                return Err("the file's trusted read is of another tree".into());
-            }
+        if self.trust.as_mut().is_some_and(|t| !t.alt.put(&mut rows.into_iter())) {
+            return Err("the free player of the file's trusted read is missing or of another tree".into());
         }
         Ok(())
     }

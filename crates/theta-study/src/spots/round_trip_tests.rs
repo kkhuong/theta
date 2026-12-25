@@ -508,9 +508,15 @@ fn a_nodelocked_file_settles_where_the_cpu_does() {
 fn a_trusted_read_is_in_the_file() {
     let d = theta_runtime::tempdir::TempDir::new("trusted-read");
     let file = d.join("spot.theta").to_string_lossy().into_owned();
-    for (tree, bunching, hero) in [("reduced", "none", "oop"), ("full", "none", "ip"), ("dead rivers", "none", "oop"), ("reduced", "separable", "ip")] {
-        let what = format!("{tree}, bunching {bunching}, {hero} trusts");
-        let (spot, _) = build_and_solve(&request("f32", tree, bunching, "cpu"), None).unwrap();
+    for (tree, bunching, hero, icm) in [("reduced", "none", "oop", false), ("full", "none", "ip", false), ("dead rivers", "none", "oop", false), ("reduced", "separable", "ip", false), ("reduced", "none", "oop", true)] {
+        let what = format!("{tree}, bunching {bunching}, {hero} trusts, icm {icm}");
+        let mut a = request("f32", tree, bunching, "cpu");
+        if icm {
+            let of: SolveArgs = crate::parse(&json!({"board": a.board, "pot": a.pot, "stack": a.stack, "oop_range": a.oop_range, "ip_range": a.ip_range,
+                "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}})).unwrap();
+            (a.equity, a.table) = (of.equity, of.table);
+        }
+        let (spot, _) = build_and_solve(&a, None).unwrap();
         let handle = register(None, spot);
         let line = if hero == "oop" { "check" } else { "" };
         lock(&json!({"handle": handle, "line": line, "strategy": {"all": [1, 3]}, "max_iterations": 0})).unwrap();
@@ -524,19 +530,36 @@ fn a_trusted_read_is_in_the_file() {
         assert_eq!(all(&mut open), all(&mut spot), "{what}");
         // Whatever the problem is made of (`Game::hash_problem` names every part): a new part that is in no file shows here.
         let problem = |s: &Spot| s.engine.game(|g| g.problem_fingerprint()).unwrap();
-        assert!(bunching != "none" || problem(&open) == problem(&spot), "{what}: something of the spot is not in its file");
-        save_spot(&mut spot, &file, true).unwrap();
-        assert_eq!(load_native(&file, false, None).unwrap().engine.trust().unwrap(), spot.engine.trust().unwrap(), "{what}");
+        // (It counts bunching weights and payoff tables by where they lie in memory.)
+        assert!(icm || bunching != "none" || problem(&open) == problem(&spot), "{what}: something of the spot is not in its file");
         run_solver(&mut spot, 0.0, 10, None, None).unwrap();
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
         assert_eq!(all(&mut open), all(&mut spot), "{what}, solved on");
         run_solver(&mut spot, 0.0, 300, None, None).unwrap();
+        // Written small: the same read, and the same accuracy to the file's rounding. An older program would pass over the free villain: not for it.
+        save_spot(&mut spot, &file, true).unwrap();
+        let mut small = load_native(&file, false, None).unwrap();
+        assert_eq!((std::fs::read(&file).unwrap()[8], small.engine.trust().unwrap()), (2, spot.engine.trust().unwrap()), "{what}");
+        let pct = |s: &mut Spot| 100.0 * spot_results(s).unwrap().exploitability / s.scale;
+        let same = |a: f64, b: f64| assert!((a - b).abs() < 0.01, "{what}: {a} % small, {b} % open");
+        same(pct(&mut small), pct(&mut spot));
         drop(spot);
         // A step of a tenth of a point is next to nothing.
         let r = ladder::call("postflop_ladder", &json!({"handle": handle, "line": "check, bet 66", "leak": "overfold", "steps": [0.1], "accuracy": 0, "max_iterations": 100, "save_to": d.join("steps").to_string_lossy()})).unwrap().unwrap();
         let moved = r.json["rows"][0]["change"]["oop"].as_f64().unwrap();
         assert!(moved.abs() < 0.1, "{what}: a step of 0.1 points moved the game value by {moved}");
         assert!(r.json.get("warnings").is_none());
+        let step = &r.json["rows"][0];
+        same(pct(&mut load_native(step["file"].as_str().unwrap(), false, None).unwrap()), step["run"]["exploitability_pct"].as_f64().unwrap());
+        // A bonus set after the read: the open spot says it is not solved with it, and is measured as its file.
+        let set = incentives(&json!({"handle": handle, "line": "", "incentives": {"bet 66": 60}})).unwrap().json;
+        assert!(set["stale"].is_string(), "{set}");
+        let spot = get(&handle).unwrap();
+        let mut spot = spot.lock().unwrap();
+        save_spot(&mut spot, &file, false).unwrap();
+        let shown = 100.0 * spot.results.exploitability / spot.scale;
+        same(pct(&mut load_native(&file, false, None).unwrap()), shown);
+        drop(spot);
         spots().remove(&handle);
     }
 }

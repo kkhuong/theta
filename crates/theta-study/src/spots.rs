@@ -1329,6 +1329,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "spike_grace", json!(a.spike_grace));
     opt(m, "settle", json!(a.settle));
     opt(m, "check_timing", json!(a.check_timing));
+    opt(m, "check_every", json!(a.check_every));
     crate::equity::name_fgs_depth(&mut v);
     v
 }
@@ -1381,7 +1382,7 @@ fn is_fast(a: &SolveArgs) -> Result<bool, String> {
 fn fast_question(spec: &Value) -> Value {
     let mut q = spec.clone();
     if let Some(m) = q.as_object_mut() {
-        for k in ["mode", "accuracy", "time_limit"] {
+        for k in ["mode", "accuracy", "time_limit", "check_every"] {
             m.remove(k);
         }
     }

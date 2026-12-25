@@ -67,13 +67,13 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 |---|---|---|
 | board, ranges, pot, stack, bet menus, runout rules, caps, chip unit, all-in rules, rake, payoffs and table, bunching with its folds, method and count | settings (`spot`), in words in `game` | `.cfr.theta.json` |
 | algorithm, averaging weight, pruning, storage, last iterate | settings, `game`, `averaging`, `storage` | settings, `averaging`; always f32 on the CPU |
-| target, iterations, time limit, spike guard, settling, check spacing | settings, `target` | settings |
+| target, iterations, time limit, spike guard, settling, check spacing (`check_timing`, `check_every`) | settings, `target` | settings |
 | regrets, averages, iteration; the predictions of the predictive variants | records, `iteration` | averages only: a solve goes on from the strategies |
 | averages that start again at the next iteration | `averages_restart` | they always do |
 | nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | whole decisions and hands, in Pio's bytes |
-| hands that do not learn (from a `.cfr` with some hands locked) | records | yes |
+| hands that do not learn (from a `.cfr` with some hands locked) | records; the file is version 2 | yes |
 | incentives | `incentives` | **no, said** |
-| a trusted read: who trusts, how much, the free villain's regrets and averages | `trusted_read`, records | **no, said** |
+| a trusted read: who trusts, how much, the free villain's regrets and averages (of a small file his averages: its accuracy is measured against them) | `trusted_read`, records; the file is version 2 | **no, said** |
 | the inner counters of Pio's v4 algorithms (`auto`, `v4_large`, `v4_small`) | **no, said** | **no, said** |
 | what `upi` commands set besides | **no, said**; such a spot is not set aside for want of memory | **no, said** |
 | the undo list of nodelocks, the name of a player model | no: they change no answer | no |
