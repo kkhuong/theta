@@ -20,7 +20,7 @@ Branch `theta-nodelock-gpu`, on 949fe178b. Asked for by the owner: nodelocks on 
 **3-way postflop.** The locked row replaces the hand's strategy, current and average, after regret matching and after the suit twins are tied
 (`ActionNode::apply_lock`). Regrets and strategy sums go on being updated (unlike 2-way, where a locked hand does not learn): an unlocked hand
 goes on "from where the regrets are". The best response of the locked player itself ignores its lock (`Mode::Best` takes the best action
-everywhere), so its gain is what the lock costs it. On the GPU: one more pass over the strategy rows, after `rm` / `avg` and `tie`. Nothing
+everywhere), so its gain is what the lock costs it (as it was; section 4 changes it on every device). On the GPU: one more pass over the strategy rows, after `rm` / `avg` and `tie`. Nothing
 else in the kernels reads a strategy from anywhere but those rows.
 
 **Preflop Monte Carlo.** `Decision::current` gives a locked decision's strategy per hand class: fixed where the locks leave one free action or
@@ -49,7 +49,7 @@ the action values shown for the decision, its count of updates, and what the han
 | marginal bunching | weights at the terminals, after the reaches | test: a lock with bunching |
 | 16-bit games (3-way) | decoded to f32 on the device, encoded on write-back; the lock is f32 on both | test |
 | predictive variants | refused on the GPU as before | the refusal's test |
-| timed unlocks (`until`) | the loop on the GPU does not lift a lock | refused as before, with the reason |
+| timed unlocks (`until_iteration`) | the loop on the GPU does not lift a lock | refused with the reason before; now lifted before the same iteration as on the CPU (section 4); test: the bits of a solver built again at each lift |
 | write-back and saves | regrets and sums go back; the lock stays in the game | test: write back, go on on the CPU, against the CPU alone |
 | WARP's compiler (2-way: locks and a reduced tree in one kernel) | here a lock is a small kernel of its own (3-way) or no new branch in a loop (Monte Carlo: an offset) | to be run on Windows |
 | an index past a buffer | new lists, new rows | `bounds` of each engine, a broken plan per new index |
@@ -142,3 +142,29 @@ plays one of them. Single iterations from the same state (`check_lock_steps`) ag
 on the turn (at most 5e-7 of the tree's largest), the strategy sums to the bit.
 
 **Refused before** (every one of these solves): "node locks run on the CPU (the 3-way GPU kernel has no locks yet)", "timed unlocks run on the CPU".
+
+**The independent reference solver** (`reference::fuzz`, its switch `BEST_RESPONSE_HONOURS_LOCKS` now on): 392 random multiway spots on the CPU,
+136 of them with nodelocks, and 28 random 3-way spots through the CubeCL kernels with 22 nodelocks: no mismatch; every regret and sum of a step
+within 0.04 of its bar there.
+
+**Metal.** The host code and its tests type-check for macOS. The three new shader kernels were compiled as C++ and gave a hand-worked
+example's numbers and the host's proof. They have not been compiled or run by Metal.
+
+## 5. For whoever measures and merges
+
+- **Classes for `theta tune`** (another branch owns the rules): `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+locked+tree=<pushfold|raise>`, and
+  3-way postflop solves with the extra `locked` (chip EV and tournament payoffs, by storage). Today `auto` looks at the number of decisions for 3-way
+  solves, so theta-api asks `gpu_multiway_plan::auto_declines_locks` first and keeps a locked game on the CPU. A new rule for 3-way solves has to ask it too,
+  or carry the class.
+- **On the Mac:**
+  `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- mc_gpu nash_gpu`,
+  `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu --lib -- gpu3_ gpu_multiway --nocapture`,
+  `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-api --features gpu --test gpu_multiway_locks --test preflop_mc_gpu -- --nocapture`.
+- **On NVIDIA:** the same with `--features gpu-cubecl-cuda` (theta-preflop: `gpu-cubecl` and `THETA_CUBECL_RUNTIME=cuda`), tests `gpu3_cubecl`, double-float on (no
+  `THETA_GPU3_DF`). Then the times: a 3-way turn and flop with one decision locked and with a player locked everywhere against the same tree
+  unlocked (what `hold` and `held` cost: expected within noise for one decision) and against the CPU; preflop Monte Carlo deals per second of the
+  `mc_gpu_bench` spots locked against unlocked (expected the same).
+- **WARP** (Windows' software adapter) has not compiled the new kernels: the 3-way solver is refused there by the double-float probe, and the Monte
+  Carlo kernel has one more offset and no new loop.
+- **Still refused:** 2-way locks on 16-bit rows (the CPU refuses them too) and on device `both`; locks after the flop in a preflop Monte Carlo tree
+  ("betting after the flop"); 4-way solves (no GPU solver).
