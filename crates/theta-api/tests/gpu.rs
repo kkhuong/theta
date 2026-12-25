@@ -296,11 +296,17 @@ fn multiway_device() {
     let r = call("postflop_solve_multiway", spot("gpu"));
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     let has_gpu = theta_postflop::gpu_multiway::GpuMultiway::available();
+    // CubeCL runs it on CUDA and on a Vulkan card, and refuses it on software Vulkan and WARP: there the answer says so.
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
-    let has_gpu = false;
+    let has_gpu = {
+        let var = |k: &str| std::env::var(k).unwrap_or_default();
+        let cuda = var("THETA_GPU_TEST") == "1" && var("THETA_CUBECL_RUNTIME") == "cuda";
+        cfg!(feature = "gpu-cubecl") && (cuda || r["run"]["device"] == "gpu")
+    };
     if has_gpu {
         assert_eq!(r["run"]["device"], "gpu", "{}", r["run"]);
-        assert_eq!(r["run"]["gpu_kernel"], "metal");
+        let kernel = r["run"]["gpu_kernel"].as_str().unwrap_or("");
+        assert!(kernel == "metal" || kernel.starts_with("cubecl-"), "{}", r["run"]);
         for p in 0..3 {
             let (a, b) = (f(&cpu["players"][p]["ev"]), f(&r["players"][p]["ev"]));
             assert!((a - b).abs() < 0.002 * 9.0, "player {p}: EV {a} on the CPU, {b} on the GPU");
