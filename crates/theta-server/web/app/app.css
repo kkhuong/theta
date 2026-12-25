@@ -2643,7 +2643,7 @@ dd.im-v-mistake { color: var(--danger); }
 .used .kv { margin: 4px 0 0; }
 .used-tip { display: block; white-space: pre-line; }
 @media (max-width: 640px), (pointer: coarse) {
-  .adv > summary, .used > summary { padding-top: 13px; padding-bottom: 13px; }
+  .adv > summary, .used > summary { padding-top: 14px; padding-bottom: 14px; }
   .adv-f select, .adv-f input, .adv-top input, .adv-top .btn, .po-seats .tbl input, .po-seats select, .po-seats .check { min-height: 44px; }
   .adv-back { height: 44px; padding: 0 10px; }
 }
