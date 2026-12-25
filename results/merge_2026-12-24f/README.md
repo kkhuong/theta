@@ -94,15 +94,20 @@ Nearest tests only; the full suite is public CI's and the owner's Mac's.
 | Type check with `gpu-cubecl`, all targets | pass, after one repair: `gpu_cubecl.rs` read a flag that only one side defined |
 | `pre-ci.sh` with clippy, `check-arch.sh --strict`, `check-windows.sh`, `check-docs.sh` | pass; warnings on rustfmt only |
 
-**The app's pages** (`APP_SMOKE_PAGES=all scripts/app-smoke.sh`, jsdom and Chromium, on a machine at 4 to 8 times its load): the server's own checks pass; 9 of the 43 pages failed in the one whole run, whose output named only the last of them.
-Of those found again on a second, unfinished run: `multiway`, `w7-stale`, `autosizing` pass with longer waits; `preflop` passes 11 of 12 so (its last check waits 60 s for a solve that takes about 110 s here); `hands` ran into its limit of 300 s and
-was not run with a longer one; `devices` fails in the same way with the app branch's own files (on a phone the tournament form's "Advanced" line is 43 px high for 44, and some of its texts overlap). The pages
-from `report-advanced` to `w6-dialogs` ran in the first run only: up to three of them failed and are not named. The whole smoke is owed on a quiet machine.
+**The app's pages** (`APP_SMOKE_PAGES=all scripts/app-smoke.sh`, jsdom and Chromium, on a machine at 4 to 8 times its load, so a page's time limit is often what fails): the server's own checks pass; 9 of the 43 pages failed in the one whole run.
+Page by page afterwards: `multiway`, `w7-stale` and `autosizing` pass with longer waits, `preflop` 11 of 12 (its last check waits 60 s for a solve of about 110 s here). Open:
+
+- `report-advanced` (7 of 8) and `hands` (0 of 5) ran into their limits of 60 and 300 s; not run with longer ones.
+- `devices` fails in the same way with the app branch's own files: on a phone the tournament form's "Advanced" line is 43 px high for 44, and some of its texts overlap.
+- `w5-import` (20 of 21) looks for the payouts beside the hand it hands over; they are in its `nash.equity`, which is all the form reads (`importer.js`). The page's check is out of date; nothing here changed `importer.js`.
 
 **Not run here:** Metal, CUDA, Vulkan, arm64, macOS, Windows, theta-check, timings.
 
 **Owed on a GPU:** `scripts/gpu-cloud/bunching_gpu.sh` (marginal bunching on trees with nodelocks and t^4, 2-way in every storage and 3-way), `turn_default_weight`, `a_16_bit_last_iterate_is_refused`, theta-api's `gpu` and `report_model_device`,
 the reference's GPU tests; on Metal the same with `--features gpu`.
+
+**WARP** (Windows' software DirectX 12 adapter): bunching is refused there, exact and marginal; the CPU solves it, `gpu_only` is an error. On public CI the marginal test did not come back on the smallest river in 24 minutes. Every other adapter
+is tested as before (software Vulkan here: both bunching suites and the router, passed). 3-way solves were refused there already: WARP fails the double-float probe.
 
 ## Not done
 
