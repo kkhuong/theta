@@ -667,3 +667,60 @@ fn strategies_solved_on_after_a_nodelock_are_no_longer_strategies_only() {
     let i = index(&mut open);
     assert_eq!((i.meta["iteration"].as_u64(), i.strategies_only()), (Some(20), false), "{}", i.meta);
 }
+/// Nodelocks through a `.cfr`: a whole decision, part of a range, a frequency, below a card. They bind again, the numbers are the spot's to the file's 16 bits, and a solve
+/// that goes on keeps them. An older file does not name the hands: the whole decision, said. Pio's own lock comes back as before: not at all.
+#[test]
+fn nodelocks_come_back_from_a_cfr() {
+    let d = theta_runtime::tempdir::TempDir::new("cfr-locks");
+    let file = d.join("x.cfr").to_string_lossy().into_owned();
+    for (name, how) in [
+        ("whole", json!({"line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}})),
+        ("partial", json!({"line": "c", "partial": true, "strategy": {"QQ": [0.25, 0.75], "T9s": [1.0, 0.0]}})),
+        ("frequency", json!({"line": "", "frequency": {"action": "bet 66", "frequency": 0.3}})),
+        ("below a card", json!({"line": "check, check, 7c", "partial": true, "strategy": {"AKs": [0.0, 1.0]}})),
+    ] {
+        let h = nodelocked("f32", "reduced", "cpu", &how, 200);
+        let spot = get(&h).unwrap();
+        let mut spot = spot.lock().unwrap();
+        save_spot(&mut spot, &file, false).unwrap();
+        let mut open = load_spot(&file, false, None).unwrap();
+        let near = |a: &Spot, b: &Spot, by: f64| (a.results.exploitability - b.results.exploitability).abs() < by;
+        let held = |s: &Spot| s.engine.lock_at(&spot.locked[0]).unwrap().unwrap();
+        let (was, is) = (held(&spot), held(&open));
+        assert_eq!((&was.1, &open.locked, &open.nodelocks.guessed), (&is.1, &spot.locked, &None), "{name}");
+        // (The rows of the hands left free say nothing.)
+        assert!(was.0.iter().zip(&is.0).all(|(a, b)| (0..NUM_COMBOS).filter(|&i| was.1[i]).all(|i| (a[i] - b[i]).abs() < 1e-3)), "{name}");
+        assert!(near(&open, &spot, 0.01), "{name}: {} for {}", open.results.exploitability, spot.results.exploitability);
+        run_solver(&mut open, 0.0, 200, None, None).unwrap();
+        assert!(near(&open, &spot, 0.2) && held(&open).0 == is.0, "{name}: {} after 200 more", open.results.exploitability);
+        if name == "whole" {
+            let mut meta: Value = serde_json::from_slice(&std::fs::read(sidecar(&file)).unwrap()).unwrap();
+            meta.as_object_mut().unwrap().remove(cfr_locks::KEY).unwrap();
+            std::fs::write(sidecar(&file), meta.to_string()).unwrap();
+            let older = load(&json!({"file": file})).unwrap().json;
+            assert!(older["warnings"][0].as_str().unwrap().contains("r:0") && (older["exploitability"].as_f64().unwrap() - spot.results.exploitability).abs() < 0.01, "{older}");
+            spots().remove(older["handle"].as_str().unwrap());
+        }
+        drop(spot);
+        spots().remove(&h);
+    }
+    let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
+    spot.engine.cmd("lock_node r:0").unwrap();
+    save_spot(&mut spot, &file, false).unwrap();
+    assert!(!std::fs::read_to_string(sidecar(&file)).unwrap().contains(cfr_locks::KEY));
+    assert!(load_spot(&file, false, None).unwrap().engine.locked_paths().unwrap().is_empty());
+}
+
+/// `upi` on an ICM spot leaves Theta's own numbers in payout units (Pio's text beside them counts chips).
+#[test]
+fn a_upi_command_keeps_the_spots_own_units() {
+    let mut a = request("f32", "reduced", "none", "cpu");
+    a.equity = serde_json::from_value(json!({"model": "icm", "payouts": [50, 30, 20]})).unwrap();
+    a.table = serde_json::from_value(json!({"stacks": [250, 250], "other_stacks": [300]})).unwrap();
+    let h = register(None, build_and_solve(&a, None).unwrap().0);
+    let own = get(&h).unwrap().lock().unwrap().results;
+    upi(&json!({"handle": h, "commands": "calc_results"})).unwrap();
+    let now = get(&h).unwrap().lock().unwrap().results;
+    assert_eq!(format!("{own:?}"), format!("{now:?}"));
+    spots().remove(&h);
+}

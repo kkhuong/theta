@@ -1265,7 +1265,7 @@ refuse: Pio's walks know no weights. Use `postflop_node` and `postflop_solve`, o
     theta upi < tools/upi-harness/scripts/river_polar.upi        # as theta-upi does
     theta-upi < tools/upi-harness/scripts/river_polar.upi
 
-`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks, the number the solve stops on (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high). A lock set by Pio's own commands (`lock_node`, `combo_lock_node`) is shown as Pio shows it.
+`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high); so do `calc_mes` and the accuracy at which `go` stops. Pio's text always counts chips: under a tournament model or a trusted read the solve stops on another number, the one in Theta's own answers. A lock set by Pio's own commands (`lock_node`, `combo_lock_node`) is shown as Pio shows it.
 
 A UPI script sets the board, pot, stacks, ranges and bet sizes, builds the tree, solves and queries it (`set_board`,
 `set_pot`, `set_eff_stack`, `set_range`, `set_bet_sizes`, `build_tree`, `go`, `wait_for_solver`, `show_strategy`,
@@ -1280,8 +1280,9 @@ navigation; being reworked by the GUI stream).
 Accuracy: solves stop at a target exploitability: % of the pot under chip EV (zero-sum), % of the two players'
 equity under a tournament model (general-sum; each player's `gain` too). Known limits: Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`); saved `.cfr` files
 store 16-bit strategies and load only with the settings they were built with (theta's `.theta.json`, or the same UPI
-settings before `load_tree`); a `.cfr` does not record tournament payoffs or strategy locks (`resolve: true` rebuilds
-from the settings, payoffs included, not locks). A `.theta` save records both.
+settings before `load_tree`); a `.cfr` holds neither tournament payoffs nor nodelocks: theta's `.theta.json` beside it does, and opening puts both back (nodelocks
+since 2026-12-25; a file from before does not say which hands were nodelocked, so the whole decision is, with a warning). `resolve: true` rebuilds from the settings, payoffs included, not
+nodelocks. A `.theta` save records everything.
 
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
 threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); the

@@ -37,6 +37,7 @@ use saving::{check_save, native_path, save_spot, strategy16, without_machine};
 mod aside;
 use aside::{make_room, Aside};
 mod caps;
+mod cfr_locks;
 mod lock;
 mod opening;
 use opening::load_native;
@@ -2710,12 +2711,14 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
     let mut nodelocks = lock::Book::with_held(held);
     nodelocks.stale = meta.as_ref().and_then(|m| m["stale"].as_str()).map(String::from);
+    let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
     let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
+    spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     Ok(spot)
 }
 
@@ -2784,7 +2787,11 @@ pub fn load(args: &Value) -> Result<Output, String> {
     if let Some(v) = weight::named(&spot)? {
         out["cfr_variant"] = json!(v);
     }
-    let text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    if let Some(w) = &spot.nodelocks.guessed {
+        out["warnings"] = json!([w]);
+        text.push_str(&format!("\nwarning: {w}"));
+    }
     out["root"] = root;
     register(Some(handle), spot);
     Ok(Output { json: out, text })
@@ -2893,9 +2900,11 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                     (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
                 }
             }
-            if let Ok(r) = spot.engine.results() {
+            // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
+            if let Ok(r) = spot_results(&mut spot) {
                 spot.results = r;
             }
+            spot.engine.release_pool();
             if let Ok(i) = spot.engine.iterations() {
                 spot.iterations = i;
             }
