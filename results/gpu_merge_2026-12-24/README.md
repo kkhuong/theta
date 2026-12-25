@@ -128,8 +128,11 @@ software adapter.
 
 Recommended: drop it for real solves once lavapipe runs on the Windows runner; until then keep the job, with DX12 for tests only.
 
+**Checked with these fixes** (Linux, software Vulkan): theta-postflop's 3-way modules 44 passed, bounds, cuts, bunching and router 32; theta-preflop FGS and Monte Carlo 64 (a CPU build); theta-api's FGS, Monte Carlo and
+feature pairs in a CPU build 33 and in a CubeCL build 19, with tournament payoffs 4. macOS and CUDA type-checked with their tests. Not run: Metal, CUDA, Windows, the whole workspace.
+
 ## Owed after these fixes
 
 - **Mac**: `scripts/check-mac-gpu.sh`, then `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu --lib -- gpu_multiway gpu3_ --test-threads 1` (the proof before Metal's launches, tournament payoffs included).
-- **CUDA**: nothing new to run: no kernel, buffer or plan table changed; two host checks moved.
+- **CUDA**: no kernel, buffer or plan table changed (two host checks moved). Worth a run: theta-api `fgs_gpu` and `preflop_mc_gpu`, for small FGS batches under `gpu_only`. The Mac too: `--test fgs_gpu --test preflop_mc_gpu` with feature `gpu`.
 - **Windows**: a `gpu/**` run of this commit.
