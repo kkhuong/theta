@@ -211,6 +211,7 @@ fn a_saved_flop_goes_on_with_its_weight() {
             let read = call("postflop_load", json!({"file": file, "handle": loaded}));
             let named = if name == "dcfr" { json!("dcfr") } else { json!("auto") };
             assert_eq!(read["spot"]["cfr_variant"], named, "{name} {ext}");
+            assert_eq!(read["cfr_variant"], want, "{name} {ext}: what was read says its weight");
             // Solved again from its settings: the same weight, so the same numbers.
             let again = call("postflop_load", json!({"file": file, "handle": format!("{loaded}-again"), "resolve": true}));
             assert_eq!(again["game_value"], solve(150.0, json!({"cfr_variant": want}))["game_value"], "{name} {ext}");
@@ -227,12 +228,68 @@ fn a_saved_flop_goes_on_with_its_weight() {
     }
 }
 
+/// A `.cfr` whose settings file does not say how it was averaged (saved before 2026-12-25) is solved with the default when it is
+/// solved again, from its settings or on from what was read, whatever it was built with; one that says it keeps it. As read, the
+/// answer names no weight that was not recorded, and saving it again does not make one up.
+#[test]
+fn a_cfr_without_a_note_is_solved_with_the_default() {
+    fixed();
+    let dir = theta_runtime::tempdir::TempDir::new("cfr-note");
+    let turn = json!({"board": "Ks7d2c5h"});
+    let river = json!({"board": "Ks7d2c5h9s", "bets": {"river": {"bet": "75"}}});
+    let lock = |h: &str| call("postflop_lock", json!({"handle": h, "line": "", "strategy": {"all": [0.3, 0.7]}, "accuracy": 0, "max_iterations": 15}));
+    // An SPR of 1.5, 1 and under 1; `built`: what the file was solved with.
+    for (k, (street, stack, built, default)) in
+        [(json!({}), 150.0, "dcfr", "dcfr-g4"), (json!({}), 100.0, "dcfr", "dcfr-g4"), (json!({}), 90.0, "dcfr-g4", "dcfr"), (turn, 50.0, "dcfr", "dcfr-g4"), (river, 150.0, "dcfr-g4", "dcfr")].into_iter().enumerate()
+    {
+        let on_flop = street.get("board").is_none();
+        let h = format!("cfr-note-{k}");
+        solve(stack, with(street.clone(), json!({"handle": h, "cfr_variant": built})));
+        let file = dir.join(format!("{k}.cfr")).to_string_lossy().into_owned();
+        call("postflop_save", json!({"handle": h, "save": file}));
+        forget_the_choice(&file, "cfr");
+        let open = |file: &str, resolve: bool| call("postflop_load", json!({"file": file, "handle": format!("{h}-{resolve}"), "resolve": resolve}));
+        let fresh = |v: &str| solve(stack, with(street.clone(), json!({"cfr_variant": v})))["game_value"].clone();
+        // With its note: the weight it was built with.
+        assert_eq!((&open(&file, false)["cfr_variant"], &open(&file, true)["game_value"]), (&json!(built), &fresh(built)), "{k}");
+        let noted = lock(&format!("{h}-false"));
+        assert_eq!(variant(&noted), built, "{k}");
+        // Without.
+        let side = format!("{file}.theta.json");
+        let mut meta: Value = serde_json::from_str(&std::fs::read_to_string(&side).unwrap()).unwrap();
+        assert!(meta.as_object_mut().unwrap().remove("averaging").is_some());
+        std::fs::write(&side, meta.to_string()).unwrap();
+        let read = open(&file, false);
+        assert!(read.get("cfr_variant").is_none() && read["spot"].get("cfr_variant").is_none(), "{k}: {}", read["cfr_variant"]);
+        let again = dir.join(format!("{k}-again.cfr")).to_string_lossy().into_owned();
+        call("postflop_save", json!({"handle": format!("{h}-false"), "save": again}));
+        let said: Value = serde_json::from_str(&std::fs::read_to_string(format!("{again}.theta.json")).unwrap()).unwrap();
+        assert!(said.get("averaging").is_none(), "{k}: {said}");
+        let resolved = open(&file, true);
+        assert_eq!(resolved["game_value"], fresh(default), "{k}");
+        assert_ne!(resolved["game_value"], fresh(built), "{k}: the test tells the weights apart");
+        // Named after a solve by the rule of `run.cfr_variant`: t^2 on turns and rivers goes without saying.
+        let says = (on_flop || default != "dcfr").then_some(default);
+        assert_eq!(resolved.get("cfr_variant").and_then(Value::as_str), says, "{k}");
+        open(&file, false);
+        let on = lock(&format!("{h}-false"));
+        assert_eq!(on["run"].get("cfr_variant").and_then(Value::as_str), says, "{k}: {}", on["run"]);
+        // The averages start again: nothing of the file's is left in the answer, the same as from a file built the other way.
+        let twin = format!("{h}-twin");
+        solve(stack, with(street.clone(), json!({"handle": twin, "cfr_variant": default})));
+        let theirs = dir.join(format!("{k}-twin.cfr")).to_string_lossy().into_owned();
+        call("postflop_save", json!({"handle": twin, "save": theirs}));
+        call("postflop_load", json!({"file": theirs, "handle": twin}));
+        assert_eq!(lock(&twin)["after"]["game_value"], on["after"]["game_value"], "{k}");
+    }
+}
+
 /// Takes `cfr_variant` out of a saved file's settings, as in the files of a default flop solved before 2026-12-24.
 fn forget_the_choice(file: &str, ext: &str) {
     if ext == "cfr" {
         let side = format!("{file}.theta.json");
         let mut meta: Value = serde_json::from_str(&std::fs::read_to_string(&side).unwrap()).unwrap();
-        assert!(meta.get("averaging").is_none());
+        assert!(meta["averaging"].is_u64(), "{meta}");
         assert!(meta["spot"].as_object_mut().unwrap().remove("cfr_variant").is_some());
         std::fs::write(&side, meta.to_string()).unwrap();
         return;

@@ -68,19 +68,54 @@ pub(super) fn keep(spec: &mut Value, built: Option<u8>) {
     }
 }
 
-/// Notes in a `.cfr`'s settings file the weight of its averages, where it is not t^2 (a `.theta` file says it itself); 0:
-/// it holds a last iterate (low memory, the compact storage), no averages.
-pub(super) fn note(meta: &mut Value, averaging: u8, last_iterate: bool) {
-    let g = if last_iterate { 0 } else { averaging };
-    if g != 2 {
+/// Notes in a `.cfr`'s settings file the weight of its averages (a `.theta` file says it itself); 0: it holds a last iterate
+/// (low memory, the compact storage), no averages. A spot opened from a `.cfr` and not solved since hands on what that file
+/// said (`Spot::built`), nothing where it said nothing.
+pub(super) fn note(meta: &mut Value, spot: &super::Spot) -> Result<(), String> {
+    let e = &spot.engine;
+    let g = match e.iteration()? {
+        0 => spot.built,
+        _ if e.last_iterate() => Some(0),
+        _ => Some(e.averaging()?),
+    };
+    if let Some(g) = g {
         meta["averaging"] = json!(g);
     }
+    Ok(())
 }
 
-/// The weight [`note`] left in a settings file (None: nothing was solved, or a last iterate).
+/// What [`note`] left in a settings file. None: a file from before 2026-12-25, which may hold either weight. Solving on starts
+/// the averages again whatever they were (Pio's format keeps no regrets: a loaded `.cfr` is at iteration 0, and iteration 1
+/// drops the sums), so such a file is solved with today's automatic weight, and no answer names the one it was built with.
 pub(super) fn noted(meta: &Value) -> Option<u8> {
-    let g = meta["averaging"].as_u64().map_or(2, |g| g as u8);
-    (meta["iterations"].as_u64().unwrap_or(0) > 0 && g > 0).then_some(g)
+    meta["averaging"].as_u64().map(|g| g as u8)
+}
+
+/// What a loaded `.cfr` is solved on with (a nodelock, trust, more iterations). Its tree always holds averages, so where the
+/// settings name no variant it is the automatic weight, also for a spot that was solved without averages. None: the settings
+/// name a variant outside the family, or one of Pio's algorithms.
+pub(super) fn after_load(spec: Option<&Value>, board: &str, pot: f64, stack: f64) -> Option<CfrVariant> {
+    let Some(s) = spec.filter(|s| s.is_object()) else { return Some(automatic(board, pot, stack)) };
+    let unnamed = s["cfr_variant"].as_str().is_none_or(|v| v == "auto") && s["algorithm"].as_str().is_none_or(|x| x == "theta");
+    of(s).or_else(|| unnamed.then(|| automatic(board, s["pot"].as_f64().unwrap_or(pot), s["stack"].as_f64().unwrap_or(stack))))
+}
+
+/// `cfr_variant` as an answer names it: where the settings name one, where the averages are weighted by another power than t^2, and on
+/// every flop, whose automatic weight depends on the SPR. A `.cfr` not solved since it was opened: what the file recorded, else none.
+pub(super) fn named(spot: &super::Spot) -> Result<Option<&'static str>, String> {
+    let chosen = spot.spec.get("cfr_variant").is_some();
+    let loaded = spot.engine.iteration()? == 0 && spot.iterations > 0;
+    let v = if loaded {
+        let settings = || spot.spec["cfr_variant"].as_str().filter(|v| *v != "auto").and_then(|v| CfrVariant::parse(v).ok());
+        match spot.built.and_then(CfrVariant::of_averaging).or_else(settings) {
+            Some(v) => v,
+            None => return Ok(None),
+        }
+    } else {
+        spot.engine.cfr_variant()?
+    };
+    let on_flop = crate::mode::board_cards(&spot.board) == 3;
+    Ok((chosen || spot.fast && v.averaging().is_some_and(|g| g != 2 || on_flop)).then(|| v.name()))
 }
 
 #[cfg(test)]
@@ -113,13 +148,16 @@ mod tests {
         for more in [json!({"low_memory": true}), json!({"storage": "compact"}), json!({"storage": "compact_avg"}), json!({"algorithm": "pio_cfr"})] {
             assert_eq!(kept(spec("Ks7d2c5h", more), Some(2)), None);
         }
-        // The settings file beside a .cfr.
-        let mut meta = json!({"iterations": 40});
-        assert_eq!(noted(&meta), Some(2));
-        note(&mut meta, 4, false);
-        assert_eq!(noted(&meta), Some(4));
-        note(&mut meta, 2, true);
-        assert_eq!(noted(&meta), None);
-        assert_eq!(noted(&json!({"iterations": 0})), None);
+        // The settings file beside a .cfr: no note is no weight, not t^2.
+        assert_eq!([json!({}), json!({"averaging": 2}), json!({"averaging": 0})].map(|m| noted(&m)), [None, Some(2), Some(0)]);
+        // Solving on after opening one: the settings' choice, else the automatic weight, also where the storage kept no averages.
+        let on = |more: Value, pot: f64, stack: f64| after_load(Some(&spec("Ks7d2c5h", more)), "Ks7d2c5h", pot, stack).map(|v| v.name());
+        assert_eq!(on(json!({}), 10.0, 20.0), Some("dcfr-g4"));
+        assert_eq!(on(json!({"cfr_variant": "dcfr"}), 10.0, 20.0), Some("dcfr"));
+        assert_eq!(on(json!({"storage": "compact"}), 10.0, 20.0), Some("dcfr-g4"));
+        assert_eq!(on(json!({"cfr_variant": "pcfr+"}), 10.0, 20.0), None);
+        assert_eq!(on(json!({"algorithm": "pio_cfr"}), 10.0, 20.0), None);
+        // A Pio file without settings.
+        assert_eq!([after_load(None, "Ks7d2c5h", 10.0, 20.0), after_load(None, "Ks7d2c5h9s", 10.0, 20.0)], [Some(CfrVariant::DcfrG4), Some(CfrVariant::Dcfr)]);
     }
 }

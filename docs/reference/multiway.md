@@ -326,15 +326,6 @@ A spot whose players cannot all hold a hand of their range at once is refused be
 that cannot come). The error says "no three hands can be dealt together on this board" (2-way: "no pair of live hands
 can be dealt on this board") and why: a player's range with no hand left on the board, two players whose hands
 all share a card with each other's, or folded players (`bunching`) who always hold a card a player needs. It is decided by the cards: a search
-for one hand per player, folded players included, not a sum of weights.
-
-## Spots in which nothing can be dealt
-
-A spot whose players cannot all hold a hand of their range at once is refused before it is built (`theta_postflop::deals`,
-2-way and 3-way alike, since 2026-12-24; it ended in "the solve broke down: ... is NaN" before, or in numbers for a pot
-that cannot come). The error says "no three hands can be dealt together on this board" (2-way: "no pair of live hands
-can be dealt on this board") and why: a player's range with no hand left on the board, two players whose hands
-all share a card with each other's, or folded players (`bunching`) who always hold a card a player needs. It is decided by the cards: a search
 for one hand per player, folded players included, not a sum of weights. `estimate_only` refuses the same spots. A flop
 report leaves such flops out and lists them (`skipped_flops`).
 
