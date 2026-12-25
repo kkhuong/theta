@@ -1,0 +1,1202 @@
+{
+ "about": "What each device runs and which is faster: the rows of the README's two tables and of docs/DEVICES.md. States: runs (and timed on some machine), untimed (runs, not measured), unbuilt (not built yet), no (on purpose, `why`), na (does not apply). Checked by crates/theta-runtime/tests/device_table.rs; THETA_UPDATE_DEVICES=1 writes the tables.",
+ "solve": [
+  {
+   "what": "2-way postflop",
+   "street": "river",
+   "metal": "runs",
+   "cuda": "runs",
+   "vulkan": "runs",
+   "faster": "CPU on an M3 Pro (1.9x, 12 against 23 ms). NVIDIA: from CPU 2.2x (RTX 4090 beside a fast desktop CPU) to GPU 1.3x (RTX 2000 Ada beside a server CPU)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_crossover_2026-12-24/README.md"
+   ],
+   "classes": "solve/2/river"
+  },
+  {
+   "what": "2-way postflop",
+   "street": "turn",
+   "metal": "runs",
+   "cuda": "runs",
+   "vulkan": "runs",
+   "faster": "CPU on an M3 Pro (1.5x, a bigger tree too). GPU on NVIDIA (RTX 4090 2.2x, RTX 2000 Ada 1.8x); Vulkan took 1.8x CUDA's time per iteration on a 4090",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_crossover_2026-12-24/README.md",
+    "results/gpu_cubecl_storage_2026-12-21/README.md"
+   ],
+   "classes": "solve/2/turn"
+  },
+  {
+   "what": "2-way postflop",
+   "street": "flop",
+   "metal": "runs",
+   "cuda": "runs",
+   "vulkan": "untimed",
+   "faster": "CPU on an M3 Pro (1.3x). GPU on NVIDIA (RTX 4090 2.8x, RTX 2000 Ada 1.7x)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_crossover_2026-12-24/README.md"
+   ],
+   "classes": "solve/2/flop"
+  },
+  {
+   "what": "Flop reports (many flops)",
+   "street": "flop",
+   "metal": "runs",
+   "cuda": "untimed",
+   "vulkan": "untimed",
+   "faster": "CPU and GPU sharing the flops on an M3 Pro (1.1x faster than the CPU alone, with a player model too); the GPU alone is 1.2x slower than the CPU",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "classes": "report/2/flop"
+  },
+  {
+   "what": "3-way postflop",
+   "street": "river",
+   "metal": "runs",
+   "cuda": "runs",
+   "vulkan": "untimed",
+   "faster": "CPU on an M3 Pro (2.1x). NVIDIA: GPU on most rivers (up to 5.6x), CPU on narrow ranges (1.6x, RTX 4090)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_crossover_2026-12-24/README.md"
+   ],
+   "classes": "solve/3/river",
+   "auto_note": "without `device` the CPU"
+  },
+  {
+   "what": "3-way postflop",
+   "street": "turn",
+   "metal": "runs",
+   "cuda": "runs",
+   "vulkan": "untimed",
+   "faster": "CPU on an M3 Pro (1.3x). GPU on NVIDIA (RTX 4090 3.5 to 5.1x, RTX 2000 Ada 2.7 to 4.4x)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_crossover_2026-12-24/README.md"
+   ],
+   "classes": "solve/3/turn",
+   "auto_note": "without `device` the CPU"
+  },
+  {
+   "what": "3-way postflop",
+   "street": "flop",
+   "metal": "runs",
+   "cuda": "runs",
+   "vulkan": "untimed",
+   "faster": "CPU on an M3 Pro (1.4x). GPU on NVIDIA (RTX 3090 2.9 to 4.6x, an older CPU code)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_3way_cubecl_2026-12-21/README.md"
+   ],
+   "classes": "solve/3/flop",
+   "auto_note": "without `device` the CPU"
+  },
+  {
+   "what": "4-way postflop",
+   "street": "flop, turn, river",
+   "metal": "unbuilt",
+   "cuda": "unbuilt",
+   "vulkan": "unbuilt",
+   "faster": "CPU only",
+   "sources": [],
+   "classes": "solve/4/flop solve/4/turn solve/4/river"
+  },
+  {
+   "what": "Preflop, enumerated engine",
+   "street": "preflop",
+   "metal": "runs",
+   "cuda": "unbuilt",
+   "vulkan": "unbuilt",
+   "faster": "M3 Pro, push/fold: level (the CPU 1.03x to 1.06x at 3, 6 and 9 players)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "classes": "preflop.nash/*/preflop"
+  },
+  {
+   "what": "Preflop, Monte Carlo",
+   "street": "preflop",
+   "metal": "runs",
+   "cuda": "runs",
+   "vulkan": "runs",
+   "faster": "CPU: M3 Pro 2.6 to 2.7x, and 1.4 to 2.6x against an NVIDIA L4 (15 threads), 3 to 3.8x against it through Vulkan",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/preflop_mc_gpu_2026-12-23/README.md"
+   ],
+   "classes": "preflop.mc/*/preflop"
+  },
+  {
+   "what": "Preflop under FGS: its simulated hands",
+   "street": "preflop",
+   "metal": "runs",
+   "cuda": "runs",
+   "vulkan": "runs",
+   "faster": "By depth: the CPU at depth 1, level at depth 2 with 6 players, the GPU deeper (RTX 4090 3.0 to 3.7x, M3 Pro 1.3 to 1.4x; the whole solve there 1.1x)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/fgs_gpu_2026-12-24/README.md"
+   ],
+   "classes": "preflop.fgs/*/preflop"
+  },
+  {
+   "what": "Preflop with solved flops (realization)",
+   "street": "flop",
+   "metal": "runs",
+   "cuda": "untimed",
+   "vulkan": "untimed",
+   "faster": "GPU on an M3 Pro (19 to 28 % less time than the CPU, 2-way flops; an older CPU code)",
+   "sources": [
+    "results/gpu_everywhere_1_2026-12-22/README.md"
+   ],
+   "classes": "realize/2/flop label/2/flop"
+  },
+  {
+   "what": "Play: Theta's own decisions in a hand",
+   "street": "every street",
+   "metal": "unbuilt",
+   "cuda": "unbuilt",
+   "vulkan": "unbuilt",
+   "faster": "CPU only",
+   "sources": [],
+   "auto": "the CPU"
+  },
+  {
+   "what": "Pio's algorithms, `theta-upi` commands",
+   "street": "flop, turn, river",
+   "metal": "no",
+   "cuda": "no",
+   "vulkan": "no",
+   "faster": "CPU only",
+   "sources": [],
+   "auto": "the CPU",
+   "why": "they reproduce Pio's own numbers"
+  }
+ ],
+ "features": [
+  {
+   "what": "Chip EV with rake",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time the same (M3 Pro)",
+   "changes": "2-way: the CPU's lead 1.9x to 2.6x; 3-way: no (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Chip EV with rake",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time the same (M3 Pro)",
+   "changes": "no (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Chip EV with rake",
+   "street": "flop, preflop",
+   "two": "untimed",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "untimed",
+   "cost": "not measured",
+   "changes": "not measured",
+   "sources": [],
+   "note": "A flop with rake inside a preflop solve (realization) is solved on the CPU only."
+  },
+  {
+   "what": "ICM",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time: 2-way 1.1x, 3-way 1.2x (M3 Pro)",
+   "changes": "yes, 3-way: the CPU's lead 2.1x to 5.4x; 2-way 1.9x to 2.2x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "ICM",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time: 2-way 1.4x (more iterations to the same accuracy), 3-way 1.4x (M3 Pro)",
+   "changes": "little: 2-way 1.45x to 1.33x, 3-way 1.31x to 1.59x for the CPU (M3 Pro); the same GPU lead 3-way on an RTX A5000",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/3way_icm_gpu_2026-12-24/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "ICM",
+   "street": "flop",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time: 2-way 1.3x, 3-way 1.4x (M3 Pro)",
+   "changes": "little: 2-way 1.34x to 1.29x, 3-way 1.41x to 1.52x for the CPU (M3 Pro); 3-way GPU 6.0x to 5.3x (RTX A5000)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/3way_icm_gpu_2026-12-24/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "ICM",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "the same time (M3 Pro)",
+   "changes": "no",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/preflop_mc_gpu_2026-12-23/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "Satellite, bounties (plain and progressive)",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time 1.0 to 1.2x (M3 Pro)",
+   "changes": "as ICM: 3-way the CPU 5.4 to 5.5x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "Satellite, bounties (plain and progressive)",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time 1.2 to 1.5x (M3 Pro)",
+   "changes": "as ICM: the CPU 1.3 to 1.4x 2-way, 1.6x 3-way (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ],
+   "note": "3-way per iteration on an RTX A5000 the bounties and FGS kept the GPU's lead (results/3way_icm_gpu_2026-12-24)."
+  },
+  {
+   "what": "Satellite, bounties (plain and progressive)",
+   "street": "flop",
+   "two": "untimed",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "not measured",
+   "changes": "not measured",
+   "sources": [],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "Satellite, bounties (plain and progressive)",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "satellite 0.8x (enumerated), else the same time (M3 Pro)",
+   "changes": "no",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "MTT ICM (DE-ICM, other tables)",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time 1.2x, 200 other players (M3 Pro)",
+   "changes": "as ICM: 2-way 1.9x, 3-way 5.1x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "MTT ICM (DE-ICM, other tables)",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time: 2-way 1.2x, 3-way 1.4x, 200 other players (M3 Pro)",
+   "changes": "as ICM: 1.3x and 1.6x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "MTT ICM (DE-ICM, other tables)",
+   "street": "flop",
+   "two": "untimed",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "not measured",
+   "changes": "not measured",
+   "sources": [],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "MTT ICM (DE-ICM, other tables)",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "the same time, 200 other players (M3 Pro)",
+   "changes": "no",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "FGS depth 1",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "no",
+   "cost": "the same time as chip EV (M3 Pro)",
+   "changes": "no",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/fgs_gpu_2026-12-24/README.md"
+   ],
+   "why": "its batches are too small for a GPU",
+   "fields": [
+    "extra=depth=1"
+   ]
+  },
+  {
+   "what": "FGS depth 2",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "6 players 1.1x, 9 players 2.8x the chip EV solve (M3 Pro CPU)",
+   "changes": "whole solves on an M3 Pro: 9 players GPU 1.1x, 6 players CPU 1.1x. The simulated hands alone on an RTX 4090: GPU 3.0x and 1.5x",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/fgs_gpu_2026-12-24/README.md"
+   ],
+   "fields": [
+    "extra=depth=2"
+   ]
+  },
+  {
+   "what": "FGS depth 3",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "6 players 3.5x the chip EV solve, 3 players the same (M3 Pro CPU)",
+   "changes": "6 players, whole solves on an M3 Pro: GPU 1.1x. The simulated hands alone on an RTX 4090: 3.7x",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/fgs_gpu_2026-12-24/README.md"
+   ],
+   "fields": [
+    "extra=depth=3"
+   ]
+  },
+  {
+   "what": "FGS depth 6",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "3 players 1.2x the chip EV solve (M3 Pro CPU)",
+   "changes": "3 players: level (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "FGS, automatic depth (3 with 2 to 4 players, 2 with 5 to 7, 1 with more)",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "as those depths",
+   "changes": "little: the CPU is nearly always enough",
+   "sources": [
+    "results/fgs_gpu_2026-12-24/README.md",
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "FGS with bounties",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "6 players, depth 2: 1.1x FGS without them (M3 Pro)",
+   "changes": "no: CPU 1.1x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "FGS depth 1 and 2",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "25 to 160 ms more, nearly all of it set-up (M3 Pro)",
+   "changes": "the set-up is the CPU's on both, so the lead shrinks: 2-way 1.1 to 1.7x, 3-way 3.1 to 4.5x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "FGS depth 1 and 2",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time 1.9 to 2.1x (M3 Pro)",
+   "changes": "2-way: level; 3-way: the CPU 1.2x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "FGS depth 3",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "about 0.8 s (2-way) and 1.1 s (3-way) more set-up (M3 Pro)",
+   "changes": "the set-up is most of the time: 2-way level, 3-way the CPU 1.4x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "FGS depth 3",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time: 2-way 7.4x (1.8 s), 3-way 3.0x (M3 Pro)",
+   "changes": "2-way level, 3-way the CPU 1.1x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "FGS, any depth",
+   "street": "flop",
+   "two": "untimed",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "not measured",
+   "changes": "not measured",
+   "sources": [],
+   "fields": [
+    "payoff=icm"
+   ]
+  },
+  {
+   "what": "Bunching `marginal` (the default)",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time: 2-way 1.5x (6 ms more), 3-way 0.9x (M3 Pro)",
+   "changes": "little: 2-way 1.9x to 1.6x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Bunching `marginal` (the default)",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time: 2-way 2.4x (1.6x an iteration, and more of them), 3-way 1.6x (M3 Pro)",
+   "changes": "towards the GPU: 2-way 0.86x the CPU's time in fewer iterations (150 against 187), 1.06x an iteration; 3-way 0.93x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Bunching `marginal` (the default)",
+   "street": "flop",
+   "two": "runs",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time 1.3x (M3 Pro)",
+   "changes": "a little: 1.34x to 1.15x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Bunching `separable`",
+   "street": "flop, turn, river",
+   "two": "no",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "CPU time: river 4x, turn 9.7x (M3 Pro)",
+   "changes": "CPU only",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "why": "`marginal` is close and 4 times faster"
+  },
+  {
+   "what": "Bunching `exact`",
+   "street": "river",
+   "two": "runs",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "CPU time 27x, GPU 6.6x (M3 Pro)",
+   "changes": "yes: GPU 2.2x, with ICM 2.0x (M3 Pro); 6.2x per iteration (RTX 4090)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_cubecl_storage_2026-12-21/README.md"
+   ],
+   "fields": [
+    "bunching=exact"
+   ]
+  },
+  {
+   "what": "Bunching `exact`",
+   "street": "turn",
+   "two": "runs",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "CPU time 56x (14 s), GPU 16x (6 s) (M3 Pro)",
+   "changes": "yes: GPU 2.4x, with ICM 2.2x (M3 Pro); 9.1x per iteration (RTX 4090)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_cubecl_storage_2026-12-21/README.md"
+   ],
+   "fields": [
+    "bunching=exact"
+   ]
+  },
+  {
+   "what": "Bunching `exact`",
+   "street": "flop",
+   "two": "untimed",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "not measured (needs gigabytes)",
+   "changes": "not measured",
+   "sources": [],
+   "fields": [
+    "bunching=exact"
+   ]
+  },
+  {
+   "what": "Bunching, enumerated engine (`folded`)",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "6 players push/fold 3.2x the solve without bunching (M3 Pro CPU)",
+   "changes": "little: without it the GPU is 1.1x faster, with it level (M3 Pro). A raise tree with bunched three-way pots stays on the CPU",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "bunching=folded"
+   ]
+  },
+  {
+   "what": "Nodelocks, frequency targets",
+   "street": "river",
+   "two": "runs",
+   "three": "unbuilt",
+   "four": "unbuilt",
+   "preflop": "unbuilt",
+   "cost": "the solve after one nodelock: 1.1x the open one, a frequency target 1.6x (2 to 7 ms more, M3 Pro)",
+   "changes": "a little, towards the GPU: 1.9x to 1.5x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "extra=locked"
+   ]
+  },
+  {
+   "what": "Nodelocks, frequency targets",
+   "street": "turn",
+   "two": "runs",
+   "three": "unbuilt",
+   "four": "unbuilt",
+   "preflop": "unbuilt",
+   "cost": "the solve after one nodelock: 0.5x the open one, a frequency target 0.7x (M3 Pro)",
+   "changes": "no: 1.45x to 1.41x for the CPU; a frequency target 1.2x, 1.6x an iteration (62 against 50) (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "extra=locked"
+   ]
+  },
+  {
+   "what": "Nodelocks, frequency targets",
+   "street": "flop",
+   "two": "runs",
+   "three": "unbuilt",
+   "four": "unbuilt",
+   "preflop": "unbuilt",
+   "cost": "the solve after a frequency target: 0.9x the open one; one nodelock, solved from the start: the same time (M3 Pro)",
+   "changes": "no: 1.34x to 1.23x with a target, 1.41x to 1.39x with a nodelock (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "extra=locked"
+   ]
+  },
+  {
+   "what": "Player models",
+   "street": "river",
+   "two": "runs",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "the solve against the model: 0.4x the open one (M3 Pro)",
+   "changes": "a little: 1.9x to 2.2x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "extra=locked"
+   ]
+  },
+  {
+   "what": "Player models",
+   "street": "turn",
+   "two": "runs",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "the solve against the model: 0.4x the open one (M3 Pro)",
+   "changes": "no: 1.45x to 1.54x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "extra=locked"
+   ]
+  },
+  {
+   "what": "Player models",
+   "street": "flop",
+   "two": "runs",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "the solve against the model: 0.6x the open one; a report of 4 flops 1.5x (M3 Pro)",
+   "changes": "no: 1.34x to 1.39x for the CPU; sharing a report still wins 1.1x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "extra=locked"
+   ]
+  },
+  {
+   "what": "Read trusted below 100 %, incentives, `least exploitable` fit",
+   "street": "flop, turn, river",
+   "two": "unbuilt",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "not measured",
+   "changes": "CPU only",
+   "sources": []
+  },
+  {
+   "what": "Suit symmetry, rainbow board",
+   "street": "flop",
+   "two": "runs",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "nothing to save on a flop of three ranks",
+   "changes": "no",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Suit symmetry, two-tone board",
+   "street": "flop",
+   "two": "runs",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time 0.66x, GPU 0.69x (M3 Pro); memory 0.63x",
+   "changes": "no (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/iso_api_2026-12-14.md"
+   ]
+  },
+  {
+   "what": "Suit symmetry, monotone board",
+   "street": "flop",
+   "two": "runs",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time 0.38x, GPU 0.37x (M3 Pro); memory 0.31x",
+   "changes": "32-bit: no. 16-bit: the GPU writes the tree out in full and takes 4.7x the CPU's time, 3.7x its own in 32-bit (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/iso_api_2026-12-14.md"
+   ]
+  },
+  {
+   "what": "Suit symmetry, paired board",
+   "street": "flop",
+   "two": "runs",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "CPU time 0.68x, GPU 0.72x (M3 Pro); memory 0.63x; trips 0.32x",
+   "changes": "no (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gtopen_port_2026-12-20/README.md"
+   ]
+  },
+  {
+   "what": "Suit symmetry",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "nothing on the two-tone turns timed (Kh7h2c5s, Qh9h5d2s)",
+   "changes": "no (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Suit symmetry",
+   "street": "river",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "",
+   "changes": "",
+   "sources": []
+  },
+  {
+   "what": "Dead-card rivers (cards no range holds)",
+   "street": "flop, turn",
+   "two": "untimed",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "a narrow 4-bet pot: memory 0.62x, time 0.55x; wide ranges: nothing",
+   "changes": "not measured",
+   "sources": [
+    "results/dead_rivers_gpu_2026-12-23/README.md"
+   ]
+  },
+  {
+   "what": "Dead-card rivers",
+   "street": "river",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "",
+   "changes": "",
+   "sources": []
+  },
+  {
+   "what": "Storage 32-bit (2-way default)",
+   "street": "flop, turn, river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "the yardstick (3-way: twice the memory of 16-bit, the same time)",
+   "changes": "no",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "storage=f32"
+   ]
+  },
+  {
+   "what": "Storage 16-bit (3-way default)",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "half the memory, the same time (M3 Pro)",
+   "changes": "no on an M3 Pro (1.8x for the CPU); towards the GPU on an RTX 4090 pod: 0.8x to 1.5x per iteration",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_cubecl_storage_2026-12-21/README.md"
+   ],
+   "fields": [
+    "storage=16bit"
+   ]
+  },
+  {
+   "what": "Storage 16-bit (3-way default)",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "half the memory; 2-way: CPU time 1.1x, GPU 1.4x (M3 Pro)",
+   "changes": "2-way: towards the CPU on an M3 Pro (1.45x to 1.9x), towards the GPU on an RTX 4090 pod (1.8x to 3.0x per iteration)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md",
+    "results/gpu_cubecl_storage_2026-12-21/README.md"
+   ],
+   "fields": [
+    "storage=16bit"
+   ]
+  },
+  {
+   "what": "Storage 16-bit (3-way default)",
+   "street": "flop",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "half the memory; 2-way: CPU time 1.1x, GPU 1.4x (M3 Pro)",
+   "changes": "towards the CPU: 1.34x to 1.7x (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "storage=16bit"
+   ]
+  },
+  {
+   "what": "Low memory",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "half the memory; CPU time 1.1x, 3-way the same (M3 Pro)",
+   "changes": "2-way: the CPU's lead 1.9x to 2.6x; 3-way: no (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "storage=lowmem"
+   ]
+  },
+  {
+   "what": "Low memory",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "half the memory; CPU time 1.4x (more iterations), 3-way the same (M3 Pro)",
+   "changes": "no (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "storage=lowmem"
+   ]
+  },
+  {
+   "what": "Low memory",
+   "street": "flop",
+   "two": "runs",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "half the memory; CPU time 1.1x (M3 Pro)",
+   "changes": "no (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "storage=lowmem"
+   ]
+  },
+  {
+   "what": "Storage `compact`",
+   "street": "river",
+   "two": "runs",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "about an eighth of the memory; CPU time 1.2x (M3 Pro)",
+   "changes": "a little: 1.9x to 2.4x for the CPU (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "storage=compact"
+   ]
+  },
+  {
+   "what": "Storage `compact`",
+   "street": "turn",
+   "two": "runs",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "CPU time 1.7x (more iterations), GPU 1.3x (M3 Pro)",
+   "changes": "the CPU 1.1x (187 iterations against 150), 1.4x an iteration: as in 32-bit (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "storage=compact"
+   ]
+  },
+  {
+   "what": "Storage `compact`",
+   "street": "flop",
+   "two": "runs",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "CPU time 1.3x, GPU 1.4x (M3 Pro)",
+   "changes": "the CPU 1.4x (62 iterations against 77), 1.2x an iteration (M3 Pro)",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "storage=compact"
+   ]
+  },
+  {
+   "what": "Storage `compact_avg`",
+   "street": "flop, turn, river",
+   "two": "unbuilt",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "2.4x the memory of `compact`; CPU time against 32-bit: river 1.0x, turn 1.5x, flop 1.2x (M3 Pro)",
+   "changes": "CPU only",
+   "sources": [
+    "results/storage_compare_2026-12-20/README.md",
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Averaging t^4 (instead of t^2)",
+   "street": "turn",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "8.9 % less time to 0.3 % of the pot on many turns",
+   "changes": "no: the same loop. On the turn timed, t^2 took the GPU 150 iterations and the CPU 120",
+   "sources": [
+    "results/averaging_weight_fast_2026-12-24/README.md",
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Averaging t^4 (instead of t^2)",
+   "street": "flop",
+   "two": "runs",
+   "three": "untimed",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "8.1 % less time to 0.3 % of the pot on many flops, 16 % on the one timed here; slower on very shallow flops",
+   "changes": "no (M3 Pro)",
+   "sources": [
+    "results/averaging_weight_fast_2026-12-24/README.md",
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Averaging t^4 (instead of t^2)",
+   "street": "river",
+   "two": "runs",
+   "three": "runs",
+   "four": "unbuilt",
+   "preflop": "na",
+   "cost": "faster at the median, up to 1.8x slower on polar rivers: t^2 stays",
+   "changes": "no: the same loop",
+   "sources": [
+    "results/averaging_weight_fast_2026-12-24/README.md",
+    "results/device_choice_2026-12-25/README.md"
+   ]
+  },
+  {
+   "what": "Other CFR variants, pruning",
+   "street": "every street",
+   "two": "unbuilt",
+   "three": "unbuilt",
+   "four": "unbuilt",
+   "preflop": "untimed",
+   "cost": "not measured",
+   "changes": "CPU only",
+   "sources": [],
+   "note": "Preflop: CFR+ runs on Metal where no bunched three-way pot is in the tree, fictitious play on raise trees only when asked for by name (its rounding can break a tie the other way).",
+   "fields": [
+    "extra=alg=cfrplus",
+    "extra=alg=fp"
+   ]
+  },
+  {
+   "what": "Push/fold and raise trees",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "not measured against each other",
+   "changes": "Monte Carlo: raise trees favour the CPU more (NVIDIA L4 0.69x to 0.40x of the CPU)",
+   "sources": [
+    "results/preflop_mc_gpu_2026-12-23/README.md"
+   ],
+   "fields": [
+    "extra=tree=pushfold",
+    "extra=tree=raise"
+   ]
+  },
+  {
+   "what": "Equity realization",
+   "street": "preflop with flops",
+   "two": "runs",
+   "three": "unbuilt",
+   "four": "na",
+   "preflop": "runs",
+   "cost": "minutes instead of seconds: whole flops are solved",
+   "changes": "its 2-way flops: the GPU 19 to 28 % less time (M3 Pro)",
+   "sources": [
+    "results/gpu_everywhere_1_2026-12-22/README.md"
+   ],
+   "fields": [
+    "extra=target="
+   ]
+  },
+  {
+   "what": "HRC mode",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "no",
+   "cost": "6 players push/fold: 0.54 s; Theta's own mode 1.97 s, 0.62 s without bunching (M3 Pro)",
+   "changes": "CPU only",
+   "sources": [
+    "results/device_choice_2026-12-25/README.md"
+   ],
+   "why": "it reproduces HRC's numbers to the last bit"
+  },
+  {
+   "what": "A hand that blocks nearly all of the other range (under 0.1 % left)",
+   "street": "flop, turn, river",
+   "two": "no",
+   "three": "na",
+   "four": "na",
+   "preflop": "na",
+   "cost": "not measured",
+   "changes": "CPU only",
+   "sources": [],
+   "why": "the GPU's 32-bit sums lose what is left"
+  }
+ ]
+}

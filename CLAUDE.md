@@ -38,6 +38,8 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   - reduced trees: suit twins must play alike, or the answer AND its reported accuracy are wrong together; dead-card rivers;
   - bunching (each method), nodelocks, frozen hands, trust the read, warm starts, spike guard;
   - readers: node EVs, WHY, reports, exports, Play, My Hands, the app's forms; saves old and new, cache keys;
+  - `auto`: a feature that runs on a GPU brings its tuning class (`theta_runtime::tuning_plan`: the profile that races it, or the reason why none does); no fixed rule beside
+    `device::decide`. A feature that starts, stops or changes device changes its row in `docs/devices.json` and adds its measurement (docs/DEVICES.md);
   - copies of the same logic (kernels and their second walks, engine and app, schemas, docs, a number typed by hand).
   Then test the new feature together with at least two others it meets, not only alone: features each right alone have been wrong together.
   Measure accuracy at least once on the tree with every suit written out, or by brute force on a small spot.
