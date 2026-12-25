@@ -177,7 +177,7 @@ Nothing is slower or bigger, so Metal keeps the reduced tree everywhere. NVIDIA 
 ### Is the gain worse on the reduced tree?
 
 In that run the three suited turns had a gain 1.4 to 3.2 % worse on the reduced tree after 100 iterations (Ks7s2c4c 1.0535 / 1.0873, Kh9h5d2d 0.8425 / 0.8540, Kh9h5h2h 1.2046 / 1.2255 % of the pot); the flops, after 20, were equal. One pair per board. It is not the shared
-rounding place: the CPU has always rounded twins there, and its two trees agree to 0.0002 in every pair below, with the same iterations to 0.3 %. What does differ on a GPU is the last bit of f32 values, as the two trees add the river cards up in another order; and the last bit
+rounding place: the CPU has always rounded twins there, and its two trees agree to 0.0004 in every pair below, with the same iterations to 0.3 %. What does differ on a GPU is the last bit of f32 values, as the two trees add the river cards up in another order; and the last bit
 alone moves the gain by as much:
 
 | CPU, 16 bits, eight copies of each turn | Mean gain after 100, full and reduced | Reduced worse in | One tree over the eight copies | Iterations to 0.3 %, both trees | Mean time to 0.3 %, full, reduced | The Mac's one pair |
