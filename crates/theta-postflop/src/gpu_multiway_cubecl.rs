@@ -210,6 +210,137 @@ pub fn tie(
     }
 }
 
+/// The nodelocks (`gpu_multiway_plan::locks`): the decision at `list[lo + y]` has an entry at `locks[tpay[lo + y]]`, a flag per hand
+/// (0: it learns), then its rows; a locked hand's strategy is its row.
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+pub fn hold(
+    list: &[u32],
+    tpay: &[u32],
+    player: &[u32],
+    nch: &[u32],
+    soff: &[u32],
+    locks: &[f32],
+    strat: &mut [f32],
+    lo: u32,
+    count: u32,
+    n0: u32,
+    n1: u32,
+    n2: u32,
+    hcubes: u32,
+) {
+    let cl = cube_lin();
+    let y = cl / hcubes;
+    let h = (cl % hcubes) * CUBE_DIM_X + UNIT_POS_X;
+    if y < count {
+        let v = list[(lo + y) as usize] as usize;
+        let n = np(player[v], n0, n1, n2);
+        if h < n {
+            let at = tpay[(lo + y) as usize];
+            if locks[(at + h) as usize] != 0.0f32 {
+                let o = soff[v];
+                for a in 0..nch[v] {
+                    strat[(o + a * n + h) as usize] = locks[(at + n + a * n + h) as usize];
+                }
+            }
+        }
+    }
+}
+
+/// One locked number mixed with its place (`locks::word`).
+#[cube]
+fn lock_word(v: f32, at: u32) -> u32 {
+    let mut x = u32::reinterpret(v) + at * 0x9E37_79B9u32;
+    x = x ^ (x >> 16u32);
+    x = x * 0x7feb_352du32;
+    x = x ^ (x >> 15u32);
+    x = x * 0x846c_a68bu32;
+    x ^ (x >> 16u32)
+}
+
+/// After `up` in mode 2: a locked hand's best response is its locked row. The traverser's locked decisions of one depth; their
+/// children's values are still there (depths two apart share memory). A dead node keeps the 0 `up` wrote. Each locked hand's row
+/// goes into `proof[0]` as well (`locks::expected`).
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+pub fn hold_best(
+    list: &[u32],
+    tpay: &[u32],
+    fc: &[u32],
+    nch: &[u32],
+    vs: &[u32],
+    locks: &[f32],
+    val: &mut [f32],
+    nz: &[u32],
+    nzi: &[u32],
+    proof: &mut [Atomic<u32>],
+    lo: u32,
+    count: u32,
+    trav: u32,
+    n: u32,
+    hcubes: u32,
+) {
+    let cl = cube_lin();
+    let y = cl / hcubes;
+    let h = (cl % hcubes) * CUBE_DIM_X + UNIT_POS_X;
+    if y < count && h < n {
+        let v = list[(lo + y) as usize];
+        let at = tpay[(lo + y) as usize];
+        if locks[(at + h) as usize] != 0.0f32 {
+            let f0 = fc[v as usize];
+            let mut acc = 0.0f32;
+            let mut sum = 0u32;
+            for a in 0..nch[v as usize] {
+                let e = at + n + a * n + h;
+                acc += locks[e as usize] * val[(vs[(f0 + a) as usize] + h) as usize];
+                sum += lock_word(locks[e as usize], e);
+            }
+            if alive(nz, nzi, v, trav) {
+                val[(vs[v as usize] + h) as usize] = acc;
+            }
+            proof[0].fetch_add(sum);
+        }
+    }
+}
+
+/// The proof that the strategy rows hold the nodelocks: one unit per decision adds what its locked hands' rows hold, mixed with
+/// their place (`locks::word`), to `proof[0]`.
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+pub fn held(
+    list: &[u32],
+    tpay: &[u32],
+    player: &[u32],
+    nch: &[u32],
+    soff: &[u32],
+    locks: &[f32],
+    strat: &[f32],
+    proof: &mut [Atomic<u32>],
+    lo: u32,
+    count: u32,
+    n0: u32,
+    n1: u32,
+    n2: u32,
+) {
+    let y = cube_lin() * CUBE_DIM_X + UNIT_POS_X;
+    if y < count {
+        let v = list[(lo + y) as usize] as usize;
+        let n = np(player[v], n0, n1, n2);
+        let na = nch[v];
+        let o = soff[v];
+        let at = tpay[(lo + y) as usize];
+        let mut sum = 0u32;
+        for h in 0..n {
+            if locks[(at + h) as usize] != 0.0f32 {
+                for a in 0..na {
+                    sum += lock_word(strat[(o + a * n + h) as usize], at + n + a * n + h);
+                }
+            }
+        }
+        proof[0].fetch_add(sum);
+    }
+}
+
 /// One row down: `dst[h] = src[h] * w(h)` for this cube's units, with the "any nonzero" flag into `nz[at]`.
 /// `mode` 0: w = `strat[so + h]`; 1: w = 0 where the hand holds `card`, else 1.
 #[cube]
@@ -1437,6 +1568,8 @@ struct Bufs {
     regrets: Buf,
     ssum: Buf,
     strat: Buf,
+    /// The nodelocks' entries (one unread word without).
+    locks: Buf,
     /// One value row (the largest range's hands): what `row` reads back; `marks` the proof-of-work marks
     /// (`gpu_fault::UNWRITTEN`) put on the root's row before a run.
     row: Buf,
@@ -1684,6 +1817,7 @@ impl GpuMultiwayCubecl {
             regrets: up_f32(c, &regrets),
             ssum: up_f32(c, &sums),
             strat: zeros(c, len),
+            locks: up_f32(c, if p.locks.is_empty() { &[0.0] } else { &p.locks.table }),
             row: zeros(c, maxn),
             marks: up_f32(c, &vec![crate::gpu_fault::UNWRITTEN; maxn]),
         };
@@ -1762,6 +1896,9 @@ impl GpuMultiwayCubecl {
         let fault = next();
         let root = last.map(|t| (self.plan.vs[0], self.plan.n[t as usize]));
         no_panic(|| {
+            // `held`'s counter, a new one each time.
+            let proof = (!self.plan.locks.is_empty()).then(|| up_u32(&self.client, &[0]));
+            let mut expected = 0;
             if let Some((at, n)) = root {
                 put_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&self.b.marks), arg(&self.b.val), at, n);
             }
@@ -1779,11 +1916,15 @@ impl GpuMultiwayCubecl {
                     pmq0: self.plan.ptab.len() as u32,
                     profile: self.profile.as_mut(),
                     failed: None,
+                    proof: proof.as_ref(),
+                    expected: 0,
+                    locks: &self.plan.locks,
                 };
                 f(&self.plan, &mut e, &mut self.state);
                 if let Some(why) = e.failed {
                     return Err(why);
                 }
+                expected = e.expected;
             }
             sync(&self.client)?;
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
@@ -1793,6 +1934,9 @@ impl GpuMultiwayCubecl {
                 Some((at, n)) => {
                     let v = self.row(at, n)?;
                     written(&v, "the root's values")?;
+                    if let Some(proof) = &proof {
+                        plan::locks::proven(expected, proof.read_u32(&self.client, 1)?[0])?;
+                    }
                     Ok(v)
                 }
                 None => Ok(vec![]),
@@ -1863,6 +2007,16 @@ impl GpuMultiwayCubecl {
         self.row(self.plan.vs[v], self.plan.n[trav as usize])
     }
 
+    /// Take `game`'s nodelocks again (`plan::Solver3::relock`): the next iteration matches every decision.
+    pub fn relock(&mut self, game: &Game) -> Result<(), String> {
+        self.plan.locks = plan::locks_again(game, &self.plan)?;
+        if !self.plan.locks.is_empty() {
+            self.b.locks = no_panic(|| Ok(up_f32(&self.client, &self.plan.locks.table)))?;
+        }
+        self.state.changed = 3;
+        Ok(())
+    }
+
     /// Copy the device's regrets, strategy sums and iteration count back into `game` (the game it was built from).
     pub fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
         crate::gpu_fault::copy_back()?;
@@ -1896,6 +2050,10 @@ struct Enc<'a> {
     profile: Option<&'a mut Profile>,
     /// A profiling wait's error: `run` returns it.
     failed: Option<String>,
+    /// The nodelocks' counter (with nodelocks), and what it must read (`locks::expected`).
+    proof: Option<&'a Buf>,
+    expected: u32,
+    locks: &'a plan::locks::Locks,
 }
 
 pub(crate) fn arg(b: &Buf) -> BufferArg {
@@ -2040,6 +2198,40 @@ impl Dispatch for Enc<'_> {
         let b = self.b;
         let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
         tie::launch(self.client, cnt, dim, arg(&b.list), arg(&b.tpay), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.perm), arg(&b.strat), p.lo, p.count, p.n0, p.n1, p.n2, hc);
+        self.cut(0, t0);
+    }
+
+    fn hold(&mut self, p: &Params) {
+        let t0 = self.start();
+        let b = self.b;
+        let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
+        hold::launch(self.client, cnt, dim, arg(&b.list), arg(&b.tpay), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.locks), arg(&b.strat), p.lo, p.count, p.n0, p.n1, p.n2, hc);
+        self.cut(0, t0);
+    }
+
+    fn hold_best(&mut self, p: &Params) {
+        let Some(proof) = self.proof else {
+            self.failed.get_or_insert("the nodelocks' proof has no counter".into());
+            return;
+        };
+        let t0 = self.start();
+        let b = self.b;
+        let n = [p.n0, p.n1, p.n2][p.trav as usize];
+        let (cnt, dim, hc) = self.hand_grid(n, p.count);
+        hold_best::launch(self.client, cnt, dim, arg(&b.list), arg(&b.tpay), arg(&b.fc), arg(&b.nch), arg(&b.vs), arg(&b.locks), arg(&b.val), arg(&b.nz), arg(&b.nzi), arg(proof), p.lo, p.count, p.trav, n, hc);
+        self.cut(3, t0);
+    }
+
+    fn held(&mut self, p: &Params) {
+        let Some(proof) = self.proof else {
+            self.failed.get_or_insert("the nodelocks' proof has no counter".into());
+            return;
+        };
+        let t0 = self.start();
+        let b = self.b;
+        let tg = self.tg[2];
+        held::launch(self.client, grid(p.count.div_ceil(tg)), CubeDim::new_1d(tg), arg(&b.list), arg(&b.tpay), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.locks), arg(&b.strat), arg(proof), p.lo, p.count, p.n0, p.n1, p.n2);
+        self.expected = self.expected.wrapping_add(self.locks.expected(p));
         self.cut(0, t0);
     }
 
@@ -2188,6 +2380,9 @@ impl plan::Solver3 for GpuMultiwayCubecl {
     }
     fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
         GpuMultiwayCubecl::exploitability(self, game, norm)
+    }
+    fn relock(&mut self, game: &Game) -> Result<(), String> {
+        GpuMultiwayCubecl::relock(self, game)
     }
     fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
         GpuMultiwayCubecl::write_back(self, game)
@@ -2486,6 +2681,39 @@ mod tests {
     #[test]
     fn gpu3_cubecl_matches_the_cpu_stress() {
         solve("river_stress", river_stress, 60, false, 0.2);
+    }
+
+    /// Every kind of nodelock (`check_locks`).
+    #[test]
+    fn gpu3_cubecl_nodelocks_match_the_cpu() {
+        for (rt, c) in solver_clients() {
+            eprintln!("CubeCL {rt}");
+            check_locks(&move |g: &mut Game, it: u32| solve_to(c.clone(), g, it));
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_nodelock_steps_match_the_cpu() {
+        for (_, c) in solver_clients() {
+            check_lock_steps(if df_off() { 1e-4 } else { 2e-6 }, &move |g| Box::new(GpuMultiwayCubecl::new(c.clone(), g).unwrap()));
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_timed_unlocks_match_the_cpu() {
+        for (_, c) in solver_clients() {
+            check_timed_unlocks(&move |g| Box::new(GpuMultiwayCubecl::new(c.clone(), g).unwrap()));
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_an_ignored_nodelock_is_an_error() {
+        for (_, c) in solver_clients() {
+            check_ignored_locks(&move |g, mut p| {
+                p.df = !df_off();
+                Box::new(GpuMultiwayCubecl::from_plan(c.clone(), g, p).unwrap())
+            });
+        }
     }
 
     #[test]

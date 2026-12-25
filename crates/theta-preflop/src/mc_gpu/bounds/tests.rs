@@ -3,7 +3,7 @@
 
 use super::super::accuracy;
 use super::super::reference::run;
-use super::super::tests::{plan_of, sanitizer, CppShim};
+use super::super::tests::{CppShim, plan_of, sanitizer};
 use super::*;
 
 const LAUNCH: Launch = Launch {
@@ -42,7 +42,7 @@ fn broken_plans_are_refused() {
     let snap = snapshot(&plan);
     assert_eq!(refusal(&plan, &snap, &LAUNCH), None);
     type Edit = fn(&mut Plan);
-    let cases: [(&str, bool, Edit); 25] = [
+    let cases: [(&str, bool, Edit); 27] = [
         ("child", true, |p| p.kids[0] = 1 << 27),
         ("child", false, |p| p.kids[0] = 0),
         ("children", true, |p| p.nodes[2] = 1 << 28),
@@ -50,7 +50,12 @@ fn broken_plans_are_refused() {
         ("actions", true, |p| p.nodes[1] |= 200),
         ("actions", false, |p| p.nodes[1] &= !0xFF),
         ("actor", true, |p| p.nodes[1] |= 200 << 8),
-        ("flags", false, |p| p.nodes[0] |= 1 << 10),
+        ("flags", false, |p| p.nodes[0] |= 1 << 11),
+        // A nodelock's longer rows that nobody counted, and its flag beside the rule for regrets.
+        ("regrets", false, |p| p.nodes[0] |= FLAG_GIVEN),
+        ("flags", false, |p| {
+            p.nodes[0] |= FLAG_GIVEN | FLAG_FOLD_DESPITE_CHECK
+        }),
         ("regrets at", true, |p| p.nodes[3] = 1 << 28),
         ("regrets", false, |p| p.reg_len -= 1),
         ("kind 2", false, |p| in_an_end(p, 0, 2)),
@@ -131,6 +136,24 @@ fn broken_launches_are_refused() {
     let mut short = snap.clone();
     short.pexp.pop();
     refused(&plan, &short, LAUNCH, "snapshot");
+    // A nodelock's row that is no strategy: nothing to play, a share over 1, a negative zero, an exploration past 1.
+    let (s, locked) = plan_of(&accuracy::locked_spots()[0], 8);
+    let rows = s.gpu_snapshot_for_tests(&locked);
+    let proof = Proven::of(&locked).unwrap();
+    proof.admit(&locked, &rows, &LAUNCH).unwrap();
+    let n = (locked.nodes[1] & 0xFF) as usize;
+    for (at, value) in [(0, f32::NAN), (1, 1.5), (0, -0.0), (n, 1.5)] {
+        let mut wrong = rows.clone();
+        wrong.regrets[at] = value;
+        assert!(
+            proof.admit(&locked, &wrong, &LAUNCH).is_err(),
+            "{value} at {at}"
+        );
+    }
+    let mut wrong = rows.clone();
+    wrong.regrets[..n].fill(0.0);
+    let why = proof.admit(&locked, &wrong, &LAUNCH).unwrap_err();
+    assert!(why.contains("no strategy"), "{why}");
     // The tables on the device are the old plan's: a plan changed since is refused whether or not it would pass by itself.
     let edits: [fn(&mut Plan); 9] = [
         |p| p.serial += 1,

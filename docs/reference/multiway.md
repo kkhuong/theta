@@ -98,7 +98,10 @@ weights): each combo's weights are normalised over the actions. Only the combos 
 iterations and the solve continues from the regrets it has. From Rust: `Game::lock(line, player, strategy, mask)`,
 `Game::unlock(line)`, then `iterate()` again.
 
-The locked player's `best_response_gain` measures what the lock costs it (its best response may leave the lock).
+A locked hand's best response is its locked row (since 2026-12-25, as in 2-way solves), so the locked player's
+`best_response_gain` counts only what its free hands and decisions could gain and falls to the target like the others'.
+It no longer says what the lock costs: for that, compare the player's `ev` with a solve without the lock. The target
+does not stop a run while an `until_iteration` below `iterations` is still to come.
 
 ## Estimate before solving
 

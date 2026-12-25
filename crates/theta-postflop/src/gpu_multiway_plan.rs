@@ -36,6 +36,7 @@ use crate::multiway::tree::{ActionNode, Node};
 /// Every index of the kernels in range, before the first launch.
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub(crate) mod bounds;
+pub mod locks;
 
 pub const ACTION: u32 = 0;
 pub const CHANCE: u32 = 1;
@@ -153,8 +154,15 @@ pub struct Plan3 {
     /// and `act_q`.
     pub tie_all: (u32, u32),
     pub tie_q: [(u32, u32); 3],
+    /// The decisions with nodelocked hands, as `act_all` and `act_q`, and their entries ([`locks`]).
+    pub hold_all: (u32, u32),
+    pub hold_q: [(u32, u32); 3],
+    /// Per player and depth, its locked decisions there (`Dispatch::hold_best`).
+    pub hold_at: [Vec<(u32, u32)>; 3],
+    pub locks: locks::Locks,
     /// Per entry of `list`: for terminals (in the `term` ranges) their payoff index and river context (0 elsewhere).
-    /// In the `tie` ranges `tpay` is where the decision's row of twins starts in `perm`.
+    /// In the `tie` ranges `tpay` is where the decision's row of twins starts in `perm`, in the `hold` ranges where its
+    /// entry starts in `locks.table`.
     pub tpay: Vec<u32>,
     pub tctx: Vec<u32>,
     /// Bunching (`multiway::bunching`, the marginal model; both empty without it). `mq`: per distinct terminal board a
@@ -272,10 +280,19 @@ impl Plan3 {
         let tables = (self.seg.len() + self.sego.len() + self.ctxs.len() * 4) as u64 * 4
             + (self.gstr.len() + self.hg.len() + self.cstr.len() + self.rank.len()) as u64 * 2
             + self.rofs.len() as u64 * 4
-            + (self.perm.len() + self.tbd.len() + self.mq.len()) as u64 * 4;
+            + (self.perm.len() + self.tbd.len() + self.mq.len() + self.locks.table.len()) as u64 * 4;
         let scratch = slots as u64 * (self.term_table_floats() + self.total_floats()) as u64 * f;
         state + rows + nodes + tables + scratch
     }
+}
+
+/// Why `auto` keeps a game with nodelocks on the CPU (`None`: it has none): its measurements are of games without
+/// (`gpu_multiway_route::auto_min_decisions`). **`gpu_multiway_route::solve` does not ask it**: a caller with `Device::Auto` asks first
+/// (theta-api `postflop/multiway.rs`, the only one), until `theta tune` measures locked games as a class of their own.
+pub fn auto_declines_locks(game: &Game) -> Option<String> {
+    let mut locked = false;
+    walk_decisions(&game.root, &mut |a| locked |= a.lock.is_some());
+    locked.then(|| "auto: 3-way solves with nodelocks are not measured on the GPU yet (device gpu runs them there)".into())
 }
 
 /// Why the GPU does not take this game (`None`: it does). The CPU solves the others (`run.device_note`).
@@ -304,9 +321,7 @@ pub fn unsupported(game: &Game) -> Option<String> {
         }
         match n {
             Node::Action(a) => {
-                if a.lock.is_some() {
-                    *why = Some("node locks run on the CPU (the 3-way GPU kernel has no locks yet)".into());
-                } else if !a.pred.is_empty() || !a.acc.is_empty() {
+                if !a.pred.is_empty() || !a.acc.is_empty() {
                     *why = Some("predictive CFR state runs on the CPU".into());
                 }
                 a.children.iter().for_each(|c| walk(c, why));
@@ -567,6 +582,7 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
                 if state_len > u32::MAX as u64 {
                     return Err(too_big("regrets"));
                 }
+                p.locks.add(v, a)?;
                 p.decisions.push(v);
                 for (i, c) in a.children.iter().enumerate() {
                     queue.push_back((c, v, i as u32, depth + 1, board));
@@ -692,6 +708,14 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
     for q in 0..3u32 {
         p.tie_q[q as usize] = range(&mut list, p.decisions.iter().copied().filter(|v| tied(v) && p.player[*v as usize] == q));
     }
+    // (`locks.at` is in the order of the decisions.)
+    p.hold_all = range(&mut list, p.locks.at.iter().map(|&(v, _)| v));
+    for q in 0..3u32 {
+        p.hold_q[q as usize] = range(&mut list, p.locks.at.iter().map(|&(v, _)| v).filter(|&v| p.player[v as usize] == q));
+        for &(lo, hi) in &p.levels {
+            p.hold_at[q as usize].push(range(&mut list, p.locks.at.iter().map(|&(v, _)| v).filter(|&v| (lo..hi).contains(&v) && p.player[v as usize] == q)));
+        }
+    }
     for d in 0..=maxd {
         for trav in 0..3 {
             let ids: Vec<u32> = (p.levels[d].0..p.levels[d].1)
@@ -703,6 +727,10 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
     p.tpay = list.iter().map(|&v| tinfo[v as usize].0).collect();
     for i in p.tie_all.0..p.tie_q[2].1 {
         p.tpay[i as usize] = (18 + set_of[list[i as usize] as usize]) * maxn;
+    }
+    let entry: std::collections::HashMap<u32, u32> = p.locks.at.iter().copied().collect();
+    for (a, b) in p.hold_q.iter().chain(p.hold_at.iter().flatten()).copied().chain([p.hold_all]) {
+        (a..b).for_each(|i| p.tpay[i as usize] = entry[&list[i as usize]]);
     }
     p.tctx = list.iter().map(|&v| tinfo[v as usize].1).collect();
     if ctx.bunching.is_some() {
@@ -840,6 +868,17 @@ fn one_class_payoffs(p: &Plan3) -> Result<(), String> {
     Ok(())
 }
 
+/// `p.locks` filled again from the game as it is now ([`Solver3::relock`]).
+pub fn locks_again(game: &Game, p: &Plan3) -> Result<locks::Locks, String> {
+    p.locks.again(|f| {
+        let mut k = 0usize;
+        walk_decisions(&game.root, &mut |a| {
+            f(p.decisions[k], a);
+            k += 1;
+        });
+    })
+}
+
 /// Every decision's regrets and strategy sums (decoded from 16-bit storage), at the plan's `soff`.
 pub fn gather_state(game: &Game, p: &Plan3, regrets: &mut [f32], sums: &mut [f32]) {
     let mut k = 0usize;
@@ -886,7 +925,7 @@ pub fn walk_decisions(root: &Node, f: &mut dyn FnMut(&ActionNode)) {
     }
 }
 
-fn walk_decisions_mut(root: &mut Node, f: &mut dyn FnMut(&mut ActionNode)) {
+pub(crate) fn walk_decisions_mut(root: &mut Node, f: &mut dyn FnMut(&mut ActionNode)) {
     let mut queue = std::collections::VecDeque::new();
     queue.push_back(root);
     while let Some(n) = queue.pop_front() {
@@ -922,6 +961,15 @@ pub trait Dispatch {
     /// hand; the entries are a `tie` range's). The CPU ties the stored rows (`ActionNode::tie`); here the regrets of a
     /// copied hand are never read, its reach and strategy sums come out equal, and `scatter_state` ties what goes back.
     fn tie(&mut self, p: &Params);
+    /// Nodelocked hands' entries of the current-strategy rows replaced by the locked ones, after `rm` or `avg` and `tie` (one thread
+    /// per decision and hand; the entries are a `hold` range's). Never called for a game without nodelocks, nor is `held`.
+    fn hold(&mut self, p: &Params);
+    /// After `up` of a best response: the traverser's locked decisions of one depth valued by their locked rows (one thread per
+    /// decision and hand), which it adds to the counter of `held`.
+    fn hold_best(&mut self, p: &Params);
+    /// The proof ([`locks`]): adds what the locked hands' strategy rows hold to the backend's counter (one thread per decision),
+    /// which its next wait compares with [`locks::Locks::expected`] ([`locks::proven`]).
+    fn held(&mut self, p: &Params);
     /// Reach rows of one depth (one threadgroup per node).
     fn down(&mut self, p: &Params);
     /// Terminal values of one depth (one threadgroup per terminal).
@@ -958,9 +1006,24 @@ fn with(base: &Params, r: (u32, u32)) -> Params {
     Params { lo: r.0, count: r.1 - r.0, ..*base }
 }
 
-fn tie(d: &mut dyn Dispatch, base: &Params, r: (u32, u32)) {
+/// After the strategies of `only` (3: everyone's) were matched or averaged: the suit twins made equal, then the nodelocks put
+/// on, in the CPU's order (`ActionNode::current_strategy`).
+fn tie_and_hold(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: u32) {
+    let of = |all: (u32, u32), q: &[(u32, u32); 3]| if only == 3 { all } else { q[only as usize] };
+    let r = of(plan.tie_all, &plan.tie_q);
     if r.1 > r.0 {
         d.tie(&with(base, r));
+    }
+    let r = of(plan.hold_all, &plan.hold_q);
+    if r.1 > r.0 {
+        d.hold(&with(base, r));
+    }
+}
+
+/// The proof that the strategies the passes just read hold the nodelocks.
+fn held(plan: &Plan3, d: &mut dyn Dispatch, base: &Params) {
+    if !plan.locks.is_empty() {
+        d.held(&with(base, plan.hold_all));
     }
 }
 
@@ -1008,6 +1071,11 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
         if r.1 > r.0 {
             d.up(&with(base, r));
         }
+        // (No lock: no list has an entry.)
+        let r = plan.hold_at[base.trav as usize][depth];
+        if base.mode == 2 && r.1 > r.0 {
+            d.hold_best(&with(base, r));
+        }
     }
 }
 
@@ -1024,10 +1092,12 @@ pub fn iterate(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState) {
         if acts.1 > acts.0 {
             d.rm(&with(&base, acts));
         }
-        tie(d, &base, if only == 3 { plan.tie_all } else { plan.tie_q[only as usize] });
+        tie_and_hold(plan, d, &base, only);
         down_and_up(plan, d, &base, Some(only));
         s.changed = trav;
     }
+    // Every player's rows are still the ones the passes above read.
+    held(plan, d, &plan.params(2));
 }
 
 /// Traverser `trav`'s pass of the values of the average strategies (`mode` 1) or of its best response to the others'
@@ -1039,9 +1109,10 @@ pub fn values_one(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState, mode: u
     let base = Params { mode, ..plan.params(trav) };
     if trav == 0 {
         d.avg(&with(&base, plan.act_all));
-        tie(d, &base, plan.tie_all);
+        tie_and_hold(plan, d, &base, 3);
     }
     down_and_up(plan, d, &base, (trav == 0).then_some(3));
+    held(plan, d, &base);
     s.changed = 3;
 }
 
@@ -1059,6 +1130,8 @@ pub trait Solver3 {
     }
     /// Every player's EV and best-response gain against the average strategies (chips; `norm`: `Game::norm`).
     fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String>;
+    /// Take `game`'s nodelocks again (some of those the backend was built with were lifted: `Game::unlock`).
+    fn relock(&mut self, game: &Game) -> Result<(), String>;
     /// The regrets, strategy sums and iteration count back into `game` (the game the backend was built from).
     fn write_back(&mut self, game: &mut Game) -> Result<(), String>;
 }
@@ -1122,8 +1195,8 @@ pub(crate) fn agree(gpu: f64, cpu: f64, (pot, top): (f64, f64), iteration: u32) 
 /// The solve loop of `multiway::run::run` on a GPU backend: iterate, measure every player's gain every `plan.every`
 /// iterations from the backend's own values, stop at the target or the count, with the spike guard; then write the
 /// state back. `cpu_final`: the returned EVs and gains are measured again by the CPU from the written-back game (f64
-/// terminal sums; costs about two CPU iterations), else the last GPU measurement. Timed unlocks are the CPU's (the
-/// caller refuses them; `unsupported` refuses nodelocking).
+/// terminal sums; costs about two CPU iterations), else the last GPU measurement. Timed unlocks (`plan.unlock_at`) lift the
+/// lock in `game` and on the backend before the same iteration as the CPU's loop.
 ///
 /// A backend whose commands failed may return zeros, stale values or NaN, so its own word is not enough to call a
 /// spot solved: gains that are not finite are an error, a largest gain of exactly 0 (a failed evaluation, or a tree
@@ -1136,23 +1209,30 @@ pub fn run<S: Solver3 + ?Sized>(
     cpu_final: bool,
     on_check: &mut dyn FnMut(&crate::multiway::run::Check),
 ) -> Result<crate::multiway::run::Outcome, String> {
-    use crate::convergence::{Guard, Limit};
+    use crate::convergence::Limit;
     use crate::multiway::run::{Check, Outcome};
-    if !plan.unlock_at.is_empty() {
-        return Err("timed unlocks run on the CPU".into());
-    }
     let norm: Vec<Vec<f64>> = (0..3).map(|p| game.norm(p)).collect();
     let every = plan.every.max(1);
     let (mut ev, mut gain) = (vec![], vec![]);
-    let mut guard = Guard::new(plan.guard, if plan.stop_at_target { plan.target_pct } else { 0.0 });
+    let mut guard = plan.new_guard();
     let mut cap = plan.iterations;
     let mut next_check: Option<u32> = None;
     let t0 = std::time::Instant::now();
     while s.iteration() < cap {
         // The iterations up to the next check, as many a call as the backend takes: nothing is read between them.
         let now = s.iteration();
+        let mut lifted = false;
+        for line in plan.unlocks(now) {
+            game.unlock(line)?;
+            lifted = true;
+        }
+        if lifted {
+            s.relock(game)?;
+            guard = plan.new_guard();
+        }
         let stop = next_check.unwrap_or((now / every + 1) * every).max(now + 1).min(cap);
         let stop = if next_check.is_none() && now < plan.iterations { stop.min(plan.iterations) } else { stop };
+        let stop = plan.next_unlock(now).map_or(stop, |u| stop.min(u));
         s.iterate((stop - now).min(s.most_per_call().max(1)))?;
         let it = s.iteration();
         let check = match next_check {
@@ -1171,10 +1251,11 @@ pub fn run<S: Solver3 + ?Sized>(
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: it, max_gain: worst, max_gain_pct_pot: pct });
             guard.record(it as u64, pct);
-            if plan.stop_at_target && pct <= plan.target_pct {
+            let pending = plan.unlock_pending(it);
+            if plan.stop_at_target && pct <= plan.target_pct && !pending {
                 break;
             }
-            if guard.settled() {
+            if guard.settled() && !pending {
                 break;
             }
             if it >= cap && guard.extend(Limit::Iterations, it as u64, t0.elapsed().as_secs_f64(), plan.iterations as u64, None) {
@@ -1256,6 +1337,9 @@ mod tests {
         fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
             Ok((vec![self.says; 3], vec![self.says; 3]))
         }
+        fn relock(&mut self, _: &Game) -> Result<(), String> {
+            Ok(())
+        }
         fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
             game.iterations = self.done;
             Ok(())
@@ -1279,6 +1363,15 @@ mod tests {
         fn avg(&mut self, _: &Params) {}
         fn down(&mut self, _: &Params) {}
         fn tie(&mut self, _: &Params) {}
+        fn hold(&mut self, p: &Params) {
+            self.got.push(("hold", p.lo, p.count));
+        }
+        fn hold_best(&mut self, p: &Params) {
+            self.got.push(("hold_best", p.lo, p.count));
+        }
+        fn held(&mut self, p: &Params) {
+            self.got.push(("held", p.lo, p.count));
+        }
         fn term(&mut self, p: &Params) {
             self.got.push(("term", p.lo, p.count));
         }
@@ -1355,6 +1448,120 @@ mod tests {
         a.iterate();
         b.iterate();
         assert!(regrets(&a) != regrets(&b), "no effect at its iteration");
+    }
+
+    /// The passes of a locked game: the locks are put on right after the strategies they change, before anything reads them, the
+    /// locked decisions of a best response are valued after `up` of their depth, and every pass ends with the proof. A game
+    /// without a lock dispatches none of it.
+    /// Metal reads a source from the top: a function used above its definition does not compile, and then no 3-way solve runs on a
+    /// Mac. (2026-12-25: `hold_best` stood above `alive`; no machine without a Mac compiles this file.)
+    #[test]
+    fn gpu3_metal_functions_are_defined_before_they_are_used() {
+        // The first function of `source` used above its definition.
+        fn early(source: &str) -> Option<&str> {
+            let code: Vec<&str> = source.lines().map(|l| l.split("//").next().unwrap()).collect();
+            let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            let defined = |l: &'_ str| l.starts_with("inline ").then(|| l.split('(').next().unwrap().rsplit(|c| !word(c)).next().unwrap().len());
+            code.iter().find_map(|l| {
+                let head = l.split('(').next().unwrap();
+                let name = &head[head.len() - defined(l).filter(|&n| n > 0)?..];
+                let first = code.iter().find(|l| l.match_indices(name).any(|(at, _)| !l[..at].ends_with(word) && l[at + name.len()..].starts_with('('))).unwrap();
+                (defined(first) != Some(name.len()) || !first.split('(').next().unwrap().ends_with(name)).then_some(name)
+            })
+        }
+        assert_eq!(early("kernel void k() {\n    if (f(1)) return;\n}\ninline bool f(uint x) {"), Some("f"));
+        assert_eq!(early(include_str!("gpu_multiway.metal")), None);
+        assert_eq!(early(include_str!("gpu_df.metal")), None);
+    }
+
+    #[test]
+    fn gpu3_nodelocks_are_in_every_pass() {
+        use crate::gpu_multiway_check::{lock_game, river_growing, LockAt};
+        let calls = |g: &Game| {
+            let p = build_with(g, true).unwrap();
+            let mut all = vec![];
+            for mode in 0..3u32 {
+                let mut d = Calls { slots: [1000, 1000], got: vec![] };
+                let mut s = PassState::new(0);
+                if mode == 0 {
+                    iterate(&p, &mut d, &mut s);
+                } else {
+                    (0..3).for_each(|trav| values_one(&p, &mut d, &mut s, mode, trav));
+                }
+                all.push(d.got);
+            }
+            (p, all)
+        };
+        let mut g = river_growing().game(false);
+        let locks = ["hold", "hold_best", "held"];
+        assert!(calls(&g).1.iter().flatten().all(|c| !locks.contains(&c.0)));
+        lock_game(&mut g, LockAt::Player(1), &|c| c % 2 == 0, false);
+        let (p, all) = calls(&g);
+        let of = |mode: usize, what: &str| all[mode].iter().filter(|c| c.0 == what).map(|c| (c.1, c.2)).collect::<Vec<_>>();
+        let range = |r: (u32, u32)| (r.0, r.1 - r.0);
+        // An iteration: everyone's strategies at first, then the ones player 1 changed (the others have no lock).
+        assert_eq!(of(0, "hold"), [range(p.hold_all), range(p.hold_q[1])]);
+        assert_eq!((of(1, "hold"), of(2, "hold")), (vec![range(p.hold_all)], vec![range(p.hold_all)]));
+        assert_eq!(all[0][0].0, "hold", "before the terminals and the values");
+        for (mode, runs) in [(0, 1), (1, 3), (2, 3)] {
+            assert_eq!(of(mode, "held"), vec![range(p.hold_all); runs]);
+            assert_eq!(all[mode].last().unwrap().0, "held");
+        }
+        let depths = p.hold_at[1].iter().filter(|r| r.1 > r.0).count();
+        assert!(depths > 1 && of(0, "hold_best").is_empty() && of(1, "hold_best").is_empty());
+        assert_eq!(of(2, "hold_best").len(), depths);
+        for w in all[2].windows(2).filter(|w| w[1].0 == "hold_best") {
+            assert_eq!(w[0].0, "up");
+        }
+    }
+
+    /// A solve whose gain (chips) follows `gain(iteration, lifts so far)`.
+    struct Scripted {
+        done: u32,
+        lifts: u32,
+        gain: fn(u32, u32) -> f64,
+    }
+
+    impl Solver3 for Scripted {
+        fn iteration(&self) -> u32 {
+            self.done
+        }
+        fn iterate(&mut self, count: u32) -> Result<(), String> {
+            self.done += count;
+            Ok(())
+        }
+        fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
+            Ok((vec![0.0; 3], vec![(self.gain)(self.done, self.lifts); 3]))
+        }
+        fn relock(&mut self, _: &Game) -> Result<(), String> {
+            self.lifts += 1;
+            Ok(())
+        }
+        fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
+            game.iterations = self.done;
+            Ok(())
+        }
+    }
+
+    /// (iterations run, lifts, whether the guard extended the run, whether it warned)
+    fn guarded(unlock: u32, gain: fn(u32, u32) -> f64) -> (u32, u32, bool, bool) {
+        let mut g = crate::gpu_multiway_check::river_growing().game(false);
+        let guard = crate::convergence::GuardConfig::for_last_iterate(true);
+        let plan = Plan { iterations: 100, every: 10, target_pct: 0.1, stop_at_target: false, pot: 9.0, mccfr_samples: 0, unlock_at: vec![(unlock, String::new())], guard };
+        let mut s = Scripted { done: 0, lifts: 0, gain };
+        let o = run(&mut s, &mut g, &plan, false, &mut |_| {}).unwrap();
+        (s.done, s.lifts, o.guard.extension.is_some(), o.guard.warning.is_some())
+    }
+
+    /// The spike guard and timed unlocks: an unlock at or past the limit does not come while the guard extends the run
+    /// (it lifted the lock for the last iterations and lost the warning), and the jump of the gain after a lift is no spike.
+    #[test]
+    #[cfg_attr(miri, ignore = "builds a river: too slow under Miri")]
+    fn gpu3_the_spike_guard_and_timed_unlocks() {
+        for unlock in [100, 110, 999] {
+            assert_eq!(guarded(unlock, |it, _| if it < 100 { 0.05 } else { 0.9 }), (125, 0, true, true), "unlock at {unlock}");
+        }
+        assert_eq!(guarded(95, |_, lifts| if lifts == 0 { 0.05 } else { 0.9 }), (100, 1, false, false));
     }
 
     #[test]

@@ -936,6 +936,20 @@ impl Decision {
         self.locks.iter().any(Option::is_some)
     }
 
+    /// The first action is a fold although checking is free (it is never played then, unless it is locked).
+    #[cfg(test)]
+    pub(crate) fn folds_beside_a_check(&self) -> bool {
+        self.fold_despite_check
+    }
+
+    /// Whether the locks fix all that a bucket's hands do here.
+    fn holds(&self, bucket: usize) -> bool {
+        self.is_locked() && {
+            let total: f64 = self.locks.iter().flatten().map(|f| f[bucket]).sum();
+            total >= 1.0 || self.locks.iter().all(Option::is_some)
+        }
+    }
+
     /// Which actions are locked, their frequencies for a bucket, and the sum of those.
     fn locked_at(&self, bucket: usize) -> (Vec<bool>, Vec<f64>, f64) {
         let locked: Vec<bool> = self.locks.iter().map(Option::is_some).collect();
@@ -1882,11 +1896,8 @@ impl McSolver {
         // A hand whose every action is locked learns nothing here, so it is not explored: it plays its lock (until
         // 2026-12-22 it took a random action now and then, 0.6 % of deals at 20,000 visits, and the others learnt
         // against that). HRC explores it.
-        if d.is_locked() && !self.setup.compat.is_hrc() {
-            let total: f64 = d.locks.iter().flatten().map(|f| f[bucket]).sum();
-            if total >= 1.0 || d.locks.iter().all(Option::is_some) {
-                return self.sample(worker, at, n, f64::INFINITY);
-            }
+        if !self.setup.compat.is_hrc() && d.holds(bucket) {
+            return self.sample(worker, at, n, f64::INFINITY);
         }
         self.sample(worker, at, n, d.store.data[0].get())
     }

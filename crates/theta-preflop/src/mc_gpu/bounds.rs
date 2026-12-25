@@ -19,6 +19,7 @@
 //! | `hashoff` | `(sig >> 18) & 63` | the mask; 64 entries |
 //! | `evtab` | `(111541 ^ r) >> 1`; `(sig ^ hashoff[sig >> 18]) >> 1` | constants (below); `Plan::check`: `hashoff[k] >> 18 == k` leaves 18 bits, 17 after the shift |
 //! | `regrets` | `reg_off + class * n + a` | class < 169 (`Plan::check`), `a` < `n` actions, at least 2 (`weights` reads actions 1 and 2, the second behind `n == 3`) |
+//! | `regrets`, a nodelocked decision | `reg_off + class * (n + 1) + a`, `a` up to `n` | the same; `Plan::check` counts its rows with `row_width` |
 //! | `pexp` | `node` | as `nodes` |
 //! | `out_ev` | `deal * seats + seat` | `deal` < `deals`, tested before anything else |
 //! | `log` | `slot * stride + 0..stride` | `slot` < `capacity`, tested before the write; `stride = 3 + 2 amax` |

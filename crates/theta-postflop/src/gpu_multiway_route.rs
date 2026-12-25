@@ -12,7 +12,7 @@ use theta_runtime::device::{decide, Choice, Class, Context, Decision, Refusals, 
 
 /// The device class of a solve: `solve/3/<street>/<size>/<payoff>/<none or marginal>/<storage>`, the size by its decisions, `icm` for payoffs
 /// that depend on the order of the opponents' hands too (ICM, bounties, FGS: another terminal kernel), `+locked` with
-/// nodelocks (the kernels refuse those today).
+/// nodelocks, those lifted on the way (`until_iteration`) too.
 pub fn class(game: &Game) -> Class {
     let payoff = if crate::gpu_multiway_plan::any_pairs(game) { "icm" } else { "chipev" };
     let storage = if game.last_iterate { "lowmem" } else if game.packed { "16bit" } else { "f32" };
@@ -37,15 +37,15 @@ fn locked(n: &Node) -> bool {
 pub fn unmeasured(backend: &str, decisions: usize, first: bool) -> (Choice, String) {
     let [small, large] = MULTIWAY_SIZES;
     if decisions < small {
-        (Choice::Cpu, format!("{decisions} decisions go by the default, the CPU under {small}"))
+        (Choice::Cpu, "it is the default for small 3-way solves".into())
     } else if backend != "cubecl-cuda" {
-        (Choice::Cpu, format!("it goes by the default, the CPU: 3-way solves were timed on NVIDIA (CUDA) only, not on {backend}"))
+        (Choice::Cpu, "it is the default for 3-way solves on this kind of GPU".into())
     } else if decisions < large && first {
-        (Choice::Cpu, format!("{decisions} decisions go by the default on NVIDIA, under {large} the CPU for the first 3-way solve of a run (the GPU would also build its kernels) and the GPU for later ones"))
+        (Choice::Cpu, "it is the default for the first 3-way solve of this size, while the GPU has its set-up to do".into())
     } else if decisions < large {
-        (Choice::Gpu, format!("{decisions} decisions go by the default on NVIDIA, from {small} the GPU after the first 3-way solve of a run"))
+        (Choice::Gpu, "it is the default for 3-way solves of this size after the first one".into())
     } else {
-        (Choice::Gpu, format!("{decisions} decisions go by the default, the GPU from {large} on NVIDIA"))
+        (Choice::Gpu, "it is the default for big 3-way solves".into())
     }
 }
 
@@ -180,7 +180,7 @@ pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
 }
 
 /// Run `game` per `plan` on the device asked for: the CPU (`multiway::run::run`) for `Cpu`, for anything the GPU
-/// refuses, for timed unlocks and (`Auto`) where this machine measured the CPU faster ([`auto`]), with the reason in `note`.
+/// refuses and (`Auto`) where this machine measured the CPU faster ([`auto`]), with the reason in `note`.
 ///
 /// When the GPU fails during the solve (the device's error, work it never wrote, values that are not numbers, or a
 /// final gain the CPU measures far above the GPU's: `gpu_multiway_plan::run`), the game may hold part of a GPU solve,
@@ -201,14 +201,14 @@ pub fn solve(
     let mut chosen = None;
     let asked = match device {
         Device::Cpu => Err(None),
-        _ if !plan.unlock_at.is_empty() => Err(Some("timed unlocks run on the CPU".to_string())),
         // A refusal first: it says more than the class does.
         Device::Auto => match gpu_refusal(game) {
             Some(why) => Err(Some(why)),
             None => {
                 let d = auto(&class(game), backend(), game.action_nodes, first)?;
                 if d.choice.uses_gpu() {
-                    chosen = d.note;
+                    // The kernels work in f32, the CPU in the storage asked for: before a solve settles the two part.
+                    chosen = d.note.map(|n| format!("{n}; after few iterations its answer can differ a little from the CPU's"));
                     start(game).map_err(Some)
                 } else {
                     Err(d.note)
@@ -286,14 +286,14 @@ mod tests {
         });
     }
 
-    /// A river of 5,000 decisions on NVIDIA after `theta tune`, which races a small river only: still the GPU, and the note says that no
-    /// profile measures this size.
+    /// A river of 5,000 decisions on NVIDIA after `theta tune`, which races a small river only: still the GPU, and the note says what
+    /// measures this size.
     #[test]
     fn a_small_river_does_not_speak_for_a_big_one() {
         let _serial = theta_runtime::tuning::device_test_guard();
         theta_runtime::tuning::with_override("device", serde_json::json!({"solve/3/river/small/chipev/none/16bit": "cpu"}), || {
             let d = auto(&Class::multiway(3, 5, 5_000, "chipev", "16bit"), "cubecl-cuda", 5_000, false).unwrap();
-            assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("none this size"), "{d:?}");
+            assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("theta tune --thorough"), "{d:?}");
         });
     }
 
@@ -348,7 +348,9 @@ mod tests {
                         // (A kernel that broke is not one that refused.)
                         assert!(r.gpu_failure.is_none(), "{name} {device:?}: {:?}", r.gpu_failure);
                         let note = r.note.as_deref().unwrap_or_default();
-                        assert!(!note.is_empty() && !note.contains("bunching"), "{name} {device:?}: {note}");
+                        // auto's choice names what was not measured, bunching with it; a refusal must have another reason.
+                        let chosen = device == Device::Auto && note.contains("is not measured on this machine");
+                        assert!(!note.is_empty() && (chosen || !note.contains("bunching")), "{name} {device:?}: {note}");
                         assert_eq!(r.outcome.ev, cpu.outcome.ev, "{name} {device:?}");
                     }
                     Ok(r) => {
@@ -373,6 +375,30 @@ mod tests {
                     Err(e) => panic!("{name}: the kernel itself: {e}"),
                 }
             }
+        }
+    }
+
+    /// What `theta tune` holds the devices of a 3-way race to: after 10 iterations in f32 the EVs and the gains are within 0.1 % of the pot.
+    /// The kernel itself with compensated f32 sums, so that a device the router refuses for its double-float (software Vulkan) shows it too.
+    #[cfg(feature = "gpu-cubecl")]
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU drivers cannot run under Miri")]
+    fn the_devices_agree_after_ten_iterations() {
+        use crate::{gpu_multiway_check::{river_wide, turn_small}, gpu_multiway_pays::river_icm};
+        let Ok((client, _)) = crate::gpu_cubecl::device() else { return };
+        // Under ICM the pot is worth one to two of the prize pool's units: the smaller.
+        for (name, spot, pot) in [("river", river_wide as fn() -> crate::gpu_multiway_check::Spot, 9.0), ("river, ICM", river_icm, 1.0), ("turn", turn_small, 12.0)] {
+            let guard = crate::convergence::GuardConfig::for_last_iterate(false);
+            let p = Plan { iterations: 10, every: 10, target_pct: 0.0, stop_at_target: false, pot, mccfr_samples: 0, unlock_at: vec![], guard };
+            let mut g = spot().game(false);
+            let cpu = run::run(&mut g, &p, &mut |_| {}).unwrap();
+            let mut g = spot().game(false);
+            let mut k = crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(client.clone(), &g, false).unwrap();
+            let gpu = crate::gpu_multiway_plan::run(&mut k, &mut g, &p, true, &mut |_| {}).unwrap();
+            let apart = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
+            let (ev, gain) = (apart(&cpu.ev, &gpu.ev), apart(&cpu.gain, &gpu.gain));
+            eprintln!("{name}: EV {ev:.6} %, gain {gain:.6} % of the pot apart");
+            assert!(ev < 0.1 && gain < 0.1, "{name}: EV {ev} %, gain {gain} % of the pot apart");
         }
     }
 
