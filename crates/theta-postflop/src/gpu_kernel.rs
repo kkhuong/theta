@@ -893,6 +893,16 @@ mod cubecl_tests {
         let mut run = GpuRun::start_with(&mut g, Family::Cubecl).unwrap();
         assert_eq!((run.kernel(), run.kernel().name()), (Kernel::Cubecl, "cubecl"));
         assert!(run.note().is_some_and(|n| n.starts_with("CubeCL ")), "{:?}", run.note());
+        // Windows' software adapter takes no bunching: refused with the reason, there and nowhere else.
+        let warp = run.note().is_some_and(|n| n.contains("Microsoft Basic Render Driver"));
+        let bunched = |g: &mut Game, what: &str| match GpuRun::start_with(g, Family::Cubecl) {
+            Err(e) if warp => assert!(e.contains(crate::gpu_cubecl::WARP_BUNCHING), "{what}: {e}"),
+            Err(e) => panic!("{what} on CubeCL: {e}"),
+            Ok(run) => {
+                assert!(!warp && run.kernel() == Kernel::Cubecl, "{what}");
+                run.finish(g).unwrap();
+            }
+        };
         assert!(!run.is_shared() && run.bytes() > 0);
         run.iterate(30).unwrap();
         run.iterate(30).unwrap();
@@ -908,9 +918,7 @@ mod cubecl_tests {
         // Exact bunching runs on CubeCL (2026-12-21, branch theta-gpu-cubecl-storage); the separable model does not.
         let mut g = game(board);
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
-        let run = GpuRun::start_with(&mut g, Family::Cubecl).unwrap_or_else(|e| panic!("exact bunching on CubeCL: {e}"));
-        assert_eq!(run.kernel(), Kernel::Cubecl);
-        run.finish(&mut g).unwrap();
+        bunched(&mut g, "exact bunching");
         let mut g = game(board);
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
@@ -924,8 +932,7 @@ mod cubecl_tests {
         // Marginal bunching runs in both storages.
         for mut g in [game(board), crate::tree::build_16bit(|| game(board))] {
             g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Marginal).unwrap()).unwrap();
-            let run = GpuRun::start_with(&mut g, Family::Cubecl).unwrap_or_else(|e| panic!("marginal bunching on CubeCL: {e}"));
-            run.finish(&mut g).unwrap();
+            bunched(&mut g, "marginal bunching");
         }
     }
 }

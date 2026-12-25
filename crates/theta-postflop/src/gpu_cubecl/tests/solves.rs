@@ -293,6 +293,18 @@ fn compact_suite<R: Runtime<Device: Default>>() {
     }
 }
 
+/// On WARP a game with bunching is refused, with the reason; anywhere else this is false and the suites solve.
+fn warp_refuses_bunching<R: Runtime<Device: Default>>(make: &mut dyn FnMut() -> Game) -> bool {
+    if !is_warp(&client::<R>()) {
+        return false;
+    }
+    let mut g = make();
+    assert!(g.bunching().is_some());
+    let e = CubeclSolver::new(client::<R>(), &mut g).err().expect("bunching on WARP is refused");
+    assert_eq!(e, WARP_BUNCHING);
+    true
+}
+
 /// Exact bunching on CubeCL agrees with the CPU kernel (the breadth-first Metal kernel's bars,
 /// `gpu::tests::gpu_matches_the_cpu_kernel_with_exact_bunching`): exploitability, values and per-hand EVs at the
 /// root; river and turn, DCFR with sums and low_memory; every cut gives the same bits.
@@ -327,6 +339,9 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 g.set_bunching(&b).unwrap();
                 g
             };
+            if warp_refuses_bunching::<R>(&mut || game()) {
+                continue;
+            }
             // The turn's last iterate is compared early: from about iteration 20 rounding decides where it is. At 80 the
             // CPU alone ends anywhere from 0.25 to 0.81 when the pot moves by 1e-6 of itself, at 10 within 0.001 of 9.26
             // (results/zero_reach_landing_2026-12-23.md).
@@ -550,6 +565,10 @@ fn marginal_suite<R: Runtime<Device: Default>>() {
     }
     let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
     let list = spots(!small);
+    if is_warp(&client::<R>()) {
+        assert!(list.iter().all(|s| warp_refuses_bunching::<R>(&mut || s.make(true))));
+        return;
+    }
     agrees_with_the_cpu(&list, &mut |g, iters| {
         let reduced = g.is_isomorphic() && !g.is_compressed();
         let mut s = CubeclSolver::new(client::<R>(), g)?;

@@ -1926,6 +1926,9 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+/// Why bunching is not solved on WARP.
+pub(crate) const WARP_BUNCHING: &str = "CubeCL on WARP: bunching hangs or gives wrong values there (Windows' software D3D12 adapter), the CPU solves it";
+
 /// Whether `client` is WARP, Windows' software D3D12 adapter ("Microsoft Basic Render Driver").
 fn is_warp(client: &Client) -> bool {
     client.properties().identity.name.contains("Microsoft Basic Render Driver")
@@ -1970,6 +1973,12 @@ impl CubeclSolver {
         let keep_reduced = !exact && !game.is_compressed() && !warp_locks;
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
         let mirrors = game.is_isomorphic();
+        // On WARP the kernels with bunching's weights do not all come back (marginal on the smallest river: 24 minutes on public CI) and
+        // exact ones gave other values at another cut (results/gpu_merge_2026-12-24 of branch theta-gpu-merge-fixes): its compiler, by all signs,
+        // as every other adapter gives the CPU's answer. Refused, whatever the method.
+        if game.bunching().is_some() && is_warp(&client) {
+            return Err(WARP_BUNCHING.to_string());
+        }
         // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
         // the CPU since the split sums' kernel changes (GPU CI 51074117589 and 51176964601), with or without the probe;
         // f32 storage there, and 16-bit on Metal, lavapipe and wgpu on Metal, match. Refused until it is found.
