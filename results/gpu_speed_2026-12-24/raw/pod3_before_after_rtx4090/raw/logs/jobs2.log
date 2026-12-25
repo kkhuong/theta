@@ -1,0 +1,11 @@
+[jobs 03:18:33] the code before, and the tests
+    Finished `release` profile [optimized] target(s) in 3m 11s
+    Finished `release` profile [optimized] target(s) in 3m 56s
+  Executable unittests src/lib.rs (/root/test-target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+[jobs 03:22:30] before / after, CUDA
+[jobs 03:32:41] CPU
+[jobs 03:32:49] tests on CUDA
+ls: cannot access '/root/test-target/fast-test/deps/theta_postflop-*': No such file or directory
+tests exit 127
+[jobs 03:32:49] whole solves, rounding
+[jobs 03:39:32] before / after, Vulkan

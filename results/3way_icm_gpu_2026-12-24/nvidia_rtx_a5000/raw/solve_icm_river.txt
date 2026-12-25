@@ -1,0 +1,6 @@
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+solve gpu: set-up 0.01 s, iterations 1.17 s, write-back 0.00 s
+solve gpu: 300 iterations 1.17 s, with the CPU's exploitability check 1.18 s; EV [20.7731, 16.3175, 18.9069], largest gain 0.0010 chips
+solve cpu (7 threads): 300 iterations 0.76 s, with the CPU's exploitability check 0.77 s; EV [20.7732, 16.3175, 18.9069], largest gain 0.0009 chips
+solve: gpu 0.65x

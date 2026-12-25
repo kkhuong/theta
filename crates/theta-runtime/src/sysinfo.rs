@@ -181,6 +181,17 @@ pub fn gpu() -> Option<String> {
     }
 }
 
+/// The GPU's core count where the system tells it (Apple silicon, from [`gpu`]'s text). Read once a process.
+pub fn gpu_cores() -> Option<usize> {
+    static CORES: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    *CORES.get_or_init(|| gpu().as_deref().and_then(cores_in))
+}
+
+/// The core count in [`gpu`]'s text ("Apple M3 Pro, 14 cores").
+fn cores_in(gpu: &str) -> Option<usize> {
+    gpu.rsplit_once(", ")?.1.strip_suffix(" cores")?.parse().ok().filter(|&n| n > 0)
+}
+
 /// A GPU found in the machine's hardware, usable or not (2026-12-19: a cloud machine had an NVIDIA L4 with driver
 /// 595.112.13 but no Vulkan driver, so wgpu found no adapter and every GPU solve silently ran on the CPU).
 #[derive(Clone, Debug, PartialEq)]
@@ -473,6 +484,13 @@ mod tests {
         let t = "NVRM version: NVIDIA UNIX x86_64 Kernel Module  595.112.13  Wed Nov 12 00:00:00 UTC 2026\nGCC version:  gcc 13";
         assert_eq!(super::parse_nvidia_version(t).as_deref(), Some("595.112.13"));
         assert_eq!(super::parse_nvidia_version("nothing"), None);
+    }
+
+    #[test]
+    fn gpu_core_count_from_the_gpus_text() {
+        assert_eq!(super::cores_in("Apple M3 Pro, 14 cores"), Some(14));
+        assert_eq!(super::cores_in("Apple M2"), None);
+        assert_eq!(super::cores_in("Apple M9, 0 cores"), None);
     }
 
     use super::*;

@@ -1,0 +1,7 @@
+{"spot":"turn_tiny","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":21,"hands":[419,325],"game_mb":3,"build_ms":2.1}
+{"spot":"turn_tiny","mode":"cpu","threads":21,"iters":3000,"ms":0.39510}
+{"spot":"turn_tiny","mode":"variants","kernel":"default","ms":0.14838,"min":0.14835,"max":0.16433,"reps":3,"units":146,"walks":[3, 1],"top":7,"largest":5,"terminals":722,"nodes":1305,"tg":448,"hpt":1,"split":true,"unchecked":false,"iters":525,"bits":"d09e68a1e5af13fb"}
+{"spot":"turn_tiny","mode":"variants","kernel":"visit_full","ms":0.15161,"min":0.14844,"max":0.16434,"reps":3,"units":146,"walks":[3, 1],"top":7,"largest":5,"terminals":722,"nodes":1305,"tg":448,"hpt":1,"split":true,"unchecked":false,"iters":562,"bits":"d09e68a1e5af13fb"}
+{"spot":"turn_tiny","mode":"variants","kernel":"flat_full","ms":0.14991,"min":0.14980,"max":0.16034,"reps":3,"units":146,"walks":[3, 1],"top":7,"largest":5,"terminals":722,"nodes":1305,"tg":448,"hpt":1,"split":true,"unchecked":false,"iters":539,"bits":"d09e68a1e5af13fb"}
+{"spot":"turn_tiny","mode":"variants","kernel":"flat_tg256","ms":0.13842,"min":0.13840,"max":0.13853,"reps":3,"units":146,"walks":[3, 1],"top":7,"largest":5,"terminals":722,"nodes":1305,"tg":224,"hpt":2,"split":true,"unchecked":false,"iters":577,"bits":"d09e68a1e5af13fb"}
+{"spot":"turn_tiny","mode":"variants","kernel":"tg256","ms":0.15219,"min":0.15218,"max":0.16834,"reps":3,"units":146,"walks":[3, 1],"top":7,"largest":5,"terminals":722,"nodes":1305,"tg":224,"hpt":2,"split":true,"unchecked":false,"iters":115,"bits":"d09e68a1e5af13fb"}

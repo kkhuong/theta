@@ -1,0 +1,6 @@
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 0.09 s, 33 MB of buffers (1690 nodes, 10 depths, 804 terminal tables in flight)
+gpu: 0.002560 s per iteration (100 iterations, double-float true)
+gpu: 0.002200 s per iteration, one iteration a call
+gpu: exploitability check 0.039 s (largest gain 0.0387 chips)

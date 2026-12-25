@@ -1,6 +1,6 @@
 //! Tests of the 3-player GPU kernels against the CPU engine (`multiway`), backend-agnostic: every check takes the
 //! backend as a closure or a [`TermEval`], so the Metal kernel (`gpu_multiway`) and the CubeCL one run the same
-//! checks. Spots are built here without theta-api (chip EV as a plain [`EndValue`]).
+//! checks. Spots are built here without theta-api (chip EV and the tournament payoffs of `gpu_multiway_pays`).
 //!
 //! - `check_terminals`: every terminal and traverser of a game, random reaches with zeros, against the CPU's
 //!   `Terminal::eval` (f64 sums), within `1e-6` of the terminal's largest |value|.
@@ -11,23 +11,11 @@
 
 use crate::cards::parse_board;
 use crate::gpu_multiway_plan::{self as plan, Plan3};
-use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
+use crate::gpu_multiway_pays::Pays;
+use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{Kind, Terminal};
 use crate::multiway::solver::Game;
 use crate::multiway::tree::{StreetMenu, TreeConfig, UNIT};
-use std::sync::Arc;
-
-/// Chip EV: each seat's final stack in chips.
-struct ChipEv;
-
-impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
-        Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
-    }
-    fn chip_ev(&self) -> bool {
-        true
-    }
-}
 
 /// Small deterministic generator.
 pub(crate) struct Rng(pub u64);
@@ -92,6 +80,7 @@ pub(crate) struct Spot {
     pub cap: u32,
     pub ranges: [Vec<f32>; 3],
     pub rake: bool,
+    pub pays: Pays,
 }
 
 pub(crate) fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetMenu {
@@ -111,6 +100,7 @@ impl Spot {
     fn game_with(&self, compress: bool, iso: bool) -> Game {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
         let stacks: Vec<i64> = self.stacks.iter().map(|&s| u(s)).collect();
+        let (value, behind, baseline) = self.pays.model(&stacks);
         let cfg = TreeConfig {
             board: parse_board(self.board).unwrap(),
             pot: u(self.pot),
@@ -125,12 +115,12 @@ impl Spot {
             iso_swaps: [iso; 6],
         };
         let payoff = PayoffModel {
-            value: Arc::new(ChipEv),
+            value,
             seat: vec![0, 1, 2],
-            behind: stacks.clone(),
+            behind,
             pot: u(self.pot),
             rake: self.rake.then_some(crate::multiway::payoff::RakeRule { fraction: 0.05, cap: u(3.0) }),
-            baseline: self.stacks.to_vec(),
+            baseline,
         };
         Game::new_with(cfg, &self.ranges, &payoff, Kind::Fast, 8 << 30, Some(compress)).unwrap()
     }
@@ -146,6 +136,7 @@ pub(crate) fn river_wide() -> Spot {
         cap: 2,
         ranges: [range(1, 0.35, false), range(2, 0.25, false), range(3, 0.2, false)],
         rake: true,
+        pays: Pays::Chips,
     }
 }
 
@@ -166,6 +157,7 @@ pub(crate) fn river_stress() -> Spot {
         cap: 2,
         ranges: [range(21, 0.3, false), range_stress(22, 0.3, 4), range_stress(23, 0.3, 3)],
         rake: false,
+        pays: Pays::Chips,
     }
 }
 
@@ -179,6 +171,7 @@ pub(crate) fn turn_small() -> Spot {
         cap: 1,
         ranges: [range(4, 0.08, false), range(5, 0.06, false), range(6, 0.07, false)],
         rake: false,
+        pays: Pays::Chips,
     }
 }
 
@@ -193,6 +186,7 @@ pub(crate) fn flop_label_small() -> Spot {
         cap: 2,
         ranges: [range(7, 0.025, false), range(8, 0.02, false), range(9, 0.02, false)],
         rake: false,
+        pays: Pays::Chips,
     }
 }
 
@@ -206,6 +200,7 @@ pub(crate) fn turn_iso() -> Spot {
         cap: 1,
         ranges: [range(10, 0.07, true), range(11, 0.06, true), range(12, 0.06, true)],
         rake: false,
+        pays: Pays::Chips,
     }
 }
 
@@ -250,6 +245,11 @@ pub(crate) fn check_bunching(eval: &mut dyn FnMut(&Game) -> Box<dyn TermEval>, s
         eprintln!("{name}: after {EARLY} iterations the GPU is {near:.6} % of the pot away, no bunching {far:.3} %");
         assert!(near < 1e-3 && far > 100.0 * near, "{name}: {near} % of the pot from the CPU, no bunching {far}");
     }
+}
+
+/// The starting pot in the payoff's unit: chips, or what it is worth in $ (`plan::stakes`).
+pub(crate) fn pot_worth(g: &Game) -> f64 {
+    if plan::any_pairs(g) { plan::stakes(g).0 } else { g.ctx.cfg.pot as f64 / UNIT as f64 }
 }
 
 /// A backend's single-terminal evaluation (`GpuMultiway::eval_terminal`).
@@ -382,7 +382,7 @@ pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: 
     prep(&mut again);
     solve(&mut again, iters).unwrap();
     assert!(state_bits(&gpu) == state_bits(&again), "{name}: two GPU runs differ");
-    let pot = cpu.ctx.cfg.pot as f64 / UNIT as f64;
+    let pot = pot_worth(&cpu);
     let (ev_c, gain_c) = cpu.exploitability();
     let (ev_g, gain_g) = gpu.exploitability();
     let pct = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
@@ -464,7 +464,7 @@ pub(crate) fn check_zero_reach(name: &str, solve: &dyn Fn(&mut Game, u32) -> Res
 /// river a whole solve cannot be compared: its last iterate at 60 iterations ends 0.07 to 2.9 % of the pot from the
 /// converged EVs on the CPU alone when the starting weights move by 1e-6 (`gpu3_low_memory_spread`), so it is compared
 /// step by step.
-pub(crate) fn check_low_memory_steps(gpu: &dyn Fn(&mut Game, u32)) {
+pub(crate) fn check_low_memory_steps(bar: f64, gpu: &dyn Fn(&mut Game, u32)) {
     for at in [0u32, 1, 5, 20, 45, 59] {
         let state = |on_gpu: bool| {
             let mut g = river_wide().game(false);
@@ -487,7 +487,7 @@ pub(crate) fn check_low_memory_steps(gpu: &dyn Fn(&mut Game, u32)) {
             worst = c[o..o + len].iter().zip(&m[o..o + len]).fold(worst, |w, (&a, &b)| w.max((a as f64 - b as f64).abs() / scale));
         }
         eprintln!("low-memory step {at}: regrets within {worst:.2e} of the decision's largest, {flips} of {} change sign", c.len());
-        assert!(worst < 1e-6 && flips == 0, "step {at}: {worst:.2e}, {flips} signs");
+        assert!(worst < bar && flips == 0, "step {at}: {worst:.2e}, {flips} signs");
     }
 }
 
@@ -590,7 +590,7 @@ pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool,
     let full = run(spot().game_full(), true);
     let cpu_full = run(spot().game_full(), false);
     assert!(twin_swaps(&full).is_empty(), "{name}: the full tree kept a swap");
-    let pot = red.ctx.cfg.pot as f64 / UNIT as f64;
+    let pot = pot_worth(&red);
     let (ev_r, gain_r) = red.exploitability();
     let pct = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
     let (ec, gc) = cpu_full.exploitability();
@@ -861,7 +861,7 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_low_memory_steps_match_the_cpu() {
         if gpu() {
-            check_low_memory_steps(&|g, it| solve_to(g, it).unwrap());
+            check_low_memory_steps(1e-6, &|g, it| solve_to(g, it).unwrap());
         }
     }
 
@@ -990,7 +990,7 @@ mod metal {
 
 /// The double-float canary (any backend: `sum` adds the slice in one GPU thread with the shared double-float header
 /// and returns (hi, lo)): 1 + 1000 x 2^-30 needs more than f32's 24 bits; the low word must carry it and the pair
-/// must be exact. Fails under fast math (wgpu on Metal: expected to fail, not run).
+/// must be exact. Fails under fast math.
 pub(crate) fn check_df_canary(sum: impl Fn(&[f32]) -> Result<(f32, f32), String>) {
     let tiny = (-30f32).exp2();
     let mut xs = vec![1.0f32];

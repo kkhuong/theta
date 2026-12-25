@@ -813,8 +813,8 @@ pub(crate) fn gpu_family_error() -> Option<String> {
 }
 
 impl Engine {
-    /// Puts the built game on the GPU; an error says why it cannot run there: separable or marginal bunching, 16-bit
-    /// storage with bunching or locks, compact storage with sums, a CFR variant other than dcfr or dcfr+ for the last
+    /// Puts the built game on the GPU; an error says why it cannot run there: separable bunching, 16-bit
+    /// storage with exact bunching or locks, compact storage with sums, a CFR variant other than dcfr or dcfr+ for the last
     /// iterate, pruning, a hand with almost no compatible opponent range, no device; and what the kernel in use lacks.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {

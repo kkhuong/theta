@@ -273,25 +273,51 @@ fn a_loaded_hand_starts_without_a_device() {
 
 /// FGS on the device: its depth automatic and the next hands played from the real seats, as on the CPU. The ends are valued once,
 /// before the first deal, and both devices sample the same game: the same EVs as with the depth named (to the bit, the same
-/// deals), and the CPU's within the sampling's own spread.
+/// deals), and the CPU's within the sampling's own spread. Valuing them is a GPU part of its own (`preflop.fgs`), which the twin
+/// does not stand in for: without its kernel `gpu` values them on the CPU, says so, and still deals every hand on the device;
+/// `gpu_only` asks for both parts and is refused before the first deal.
 #[test]
 fn fgs_at_the_automatic_depth_is_the_same_game_on_the_device() {
     let device = Device::new();
-    let ev = |device: &str, depth: Option<u32>, seed: u64| {
-        let mut e = json!({"stacks": [1500, 700, 1100], "ante": 0, "ante_type": "regular", "device": device, "iterations": 60000, "seed": seed,
+    let ask = |asked: &str, depth: Option<u32>, seed: u64| {
+        let mut e = json!({"stacks": [1500, 700, 1100], "ante": 0, "ante_type": "regular", "device": asked, "iterations": 60000, "seed": seed,
             "equity": {"model": "fgs", "payouts": [50, 30, 20]}});
         if let Some(d) = depth {
             e["equity"]["depth"] = json!(d);
         }
-        let out = nash(e).unwrap();
-        out["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>()
+        nash(e)
     };
-    let auto = ev("gpu_only", None, 1);
-    assert_eq!(device.deals(), 60000);
-    assert_eq!(auto, ev("gpu_only", Some(3), 1));
-    let icm = ev("gpu_only", Some(0), 1);
+    let evs = |out: &Value| out["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>();
+    let ev = |asked: &str, depth: Option<u32>, seed: u64| {
+        let out = ask(asked, depth, seed).unwrap();
+        // Every deal on the device asked for, and the answer names it.
+        let (deals, name) = if asked == "cpu" { (0, "cpu") } else { (60000, "gpu") };
+        assert_eq!((device.deals(), &out["run"]["device"]), (deals, &json!(name)), "{}", out["run"]);
+        assert!(out["run"]["gpu_failure"].is_null(), "{}", out["run"]);
+        (evs(&out), out["run"]["fgs"].clone())
+    };
+    let (auto, future) = ev("gpu", None, 1);
+    use theta_preflop::fgs::gpu;
+    match gpu::refusal(theta_runtime::compat::Compat::Fixed).or_else(|| gpu::ready().err()) {
+        None => {
+            // Every future hand on the device, though `gpu` leaves so few to the CPU; in double-float their last digits may differ.
+            let (strict, future) = ev("gpu_only", None, 1);
+            assert!(future["device"] == "gpu" && future["cpu_small_batch_hands"] == 0, "{future}");
+            assert!(strict.iter().zip(&auto).all(|(a, b)| (a - b).abs() < 1e-6), "{strict:?}, {auto:?}");
+        }
+        Some(why) => {
+            assert!(future["device"] == "cpu" && future["device_note"].as_str().unwrap().contains(&why), "{why}: {future}");
+            let e = ask("gpu_only", None, 1).unwrap_err();
+            assert!(e.starts_with(DEVICE_REFUSED) && e.contains(&why), "{why}: {e}");
+            assert_eq!(device.deals(), 0);
+        }
+    }
+    assert_eq!(auto, ev("gpu", Some(3), 1).0);
+    // Depth 0 is ICM: no future hands, so `gpu_only` runs on any machine.
+    let (icm, future) = ev("gpu_only", Some(0), 1);
+    assert!(future.is_null(), "{future}");
     let gap = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
-    let cpu: Vec<Vec<f64>> = (1..=4).map(|seed| ev("cpu", None, seed)).collect();
+    let cpu: Vec<Vec<f64>> = (1..=4).map(|seed| ev("cpu", None, seed).0).collect();
     let spread = cpu[1..].iter().map(|x| gap(x, &cpu[0])).fold(0.0, f64::max);
     let off = cpu.iter().map(|x| gap(x, &auto)).fold(f64::INFINITY, f64::min);
     println!("device {auto:?}, CPU {cpu:?}: {off:.4} apart, the CPU's own seeds {spread:.4}, depth 0 {:.4}", gap(&auto, &icm));
