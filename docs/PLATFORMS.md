@@ -700,9 +700,14 @@ the GPU where the driver passes the double-float probe (`gpu_df_cube::df_refusal
 
 **No DirectX 12** (decided 2026-12-25, results/drop_dx12_2026-12-25). Off the Mac the GPU means CUDA or Vulkan 1.2 or later. Theta takes the
 best Vulkan adapter (discrete, integrated, virtual, then software). A card without a usable Vulkan driver is passed over: beside an integrated GPU that has one,
-the integrated GPU is the GPU, and `run.gpu_kernel_note` (and stderr) names the card; `auto` uses it only where `theta tune` measured it
+the integrated GPU is the GPU, and `run.gpu_kernel_note` (and stderr) names the card; Theta knows such cards from DirectX 12's list on Windows and from the PCI
+bus on Linux (NVIDIA, AMD, Intel). `auto` uses it only where `theta tune` measured it
 faster than the CPU. Where nothing is left, the CPU solves and the reason names the card and says to update the graphics driver; `gpu_only` is an error with
-the same words. A software adapter never stands in for a card, and a card that fails for another reason (lost, no memory) is not replaced by another.
+the same words. A software adapter never stands in for a card unless
+`THETA_GPU_ADAPTER` or `THETA_GPU_FALLBACK=1` asks for it; on a machine without any card, `gpu` still runs on it. **Not known:** a card on another bus (some ARM
+boards) is not seen, so nothing is said of it; a container sees its host's cards, also one it was not given; and why Vulkan does not list a card (no
+driver, one that does not start, no right to open the device) is not told apart. A card that fails for another reason (lost, no memory) is not replaced by another.
+On Linux the reason ends in the package to install where the driver is missing, and is told as it is otherwise.
 `WGPU_BACKEND` without Vulkan in it (`dx12`) is refused by name; a tuning file measured on DirectX 12 is measured again.
 
 **Routing** (`gpu_kernel`, 2026-12-20; branch theta-cubecl-router). `device: "gpu"` / `"both"` / `"auto"` (when auto

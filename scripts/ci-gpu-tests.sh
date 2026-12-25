@@ -1,5 +1,5 @@
 #!/bin/bash
-# One group of theta-postflop's GPU tests in CI, for the Windows lavapipe jobs (gpu.yml; results/vulkan_windows_2026-12-25). As
+# One group of theta-postflop's GPU tests in CI, for the lavapipe jobs (gpu.yml; results/vulkan_windows_2026-12-25). As
 # `cargo test ... -- FILTERS --nocapture --test-threads 1`, and:
 # - a run in which no test passed fails (a filter that matches nothing is "ok" to cargo);
 # - after a crash (a process that ended without "test result:") each test of the group runs again in a process of its own, with its
@@ -7,13 +7,14 @@
 #
 #   scripts/ci-gpu-tests.sh CARGO_ARGS... -- FILTERS...
 #
-# THETA_ALONE_SECONDS (240): the most one test may take in that second round.
+# THETA_TEST_PACKAGE (theta-postflop): the crate. THETA_ALONE_SECONDS (240): the most one test may take in that second round.
 set -uo pipefail
 cargo_args=()
 while [ $# -gt 0 ] && [ "$1" != -- ]; do cargo_args+=("$1"); shift; done
 [ $# -gt 1 ] || { sed -n '2,/^set /p' "$0" | grep '^#'; exit 2; }
 shift
-tests() { cargo test --profile fast-test --locked -p theta-postflop "${cargo_args[@]}" -- "$@"; }
+pkg=${THETA_TEST_PACKAGE:-theta-postflop}
+tests() { cargo test --profile fast-test --locked -p "$pkg" "${cargo_args[@]}" -- "$@"; }
 log=$(mktemp)
 t0=$SECONDS
 tests "$@" --nocapture --test-threads 1 2>&1 | tee "$log"
@@ -31,12 +32,12 @@ echo "== the process ended early: each test alone"
 one=$(mktemp)
 tests "$@" --list 2> /dev/null | tr -d '\r' | sed -n 's/: test$//p' | while IFS= read -r t; do
   s=$SECONDS
-  timeout -k 5 "${THETA_ALONE_SECONDS:-240}" cargo test --profile fast-test --locked -p theta-postflop "${cargo_args[@]}" -- \
+  timeout -k 5 "${THETA_ALONE_SECONDS:-240}" cargo test --profile fast-test --locked -p "$pkg" "${cargo_args[@]}" -- \
     --exact "$t" --nocapture --test-threads 1 > "$one" 2>&1 < /dev/null
   code=$?
   # `timeout` ends cargo; on Windows the test's own process would run on.
   if [ "$code" -ge 124 ] && command -v taskkill > /dev/null; then
-    MSYS_NO_PATHCONV=1 taskkill /F /FI 'IMAGENAME eq theta_postflop*' > /dev/null 2>&1
+    MSYS_NO_PATHCONV=1 taskkill /F /FI "IMAGENAME eq ${pkg//-/_}*" > /dev/null 2>&1
   fi
   case $code in 0) how=ok ;; 124 | 137) how="no answer" ;; *) how="FAILED" ;; esac
   grep -q '^test result: ok. 0 passed; 0 failed; 1 ignored' "$one" && how=ignored

@@ -143,7 +143,8 @@ function Check-Vulkan {
     if ($info) { try { $summary = (& $info --summary 2>$null | Out-String) } catch { $summary = '' } }
     $why = Get-VulkanProblem $loader $summary
     $script:VulkanWhy = $why
-    if ($why) { Say "vulkan: $why"; Set-Problem $why $VulkanFix } else { Say "vulkan: $loader" }
+    # (Told as the problem at the end only: a failed build or solve has a reason of its own, and Set-Problem keeps the first.)
+    Say "vulkan: $(if ($why) { $why } else { $loader })"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -213,8 +214,6 @@ if (-not $script:Fail -and -not $DryRun -and -not $NoVerify -and $feature) {
     if ($res -and $res.run.device -eq 'gpu') {
         $k = if ($res.run.gpu_kernel) { " ($($res.run.gpu_kernel) kernel)" } else { '' }
         $gpuLine = "ACTIVE: a postflop solve with device gpu ran on the GPU$k"
-        # The solve is the better witness.
-        if ($script:VulkanWhy -and $script:Problem -eq $script:VulkanWhy) { $script:Problem = $null; $script:Fix = $null }
     }
     else {
         $note = if ($res) { "$($res.run.device_note)" } else { "no answer from theta.exe: $(($raw | Out-String).Trim())" }
@@ -226,6 +225,7 @@ if (-not $script:Fail -and -not $DryRun -and -not $NoVerify -and $feature) {
 # ---------------------------------------------------------------------------------------------------------------
 # Summary.
 if (-not $gpuLine) {
+    if ($script:VulkanWhy) { Set-Problem $script:VulkanWhy $VulkanFix }
     $gpuLine = if (-not $wantGpu) { "none: CPU build ($whyFeature)" } elseif ($script:Problem) { 'NOT ACTIVE' } `
         elseif ($DryRun) { 'not checked (dry run)' } else { 'not checked (-NoVerify)' }
 }

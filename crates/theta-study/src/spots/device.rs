@@ -298,7 +298,9 @@ pub fn gpu_unused_reason() -> Option<String> {
         if usable || hw.is_empty() {
             return None;
         }
-        let g = &hw[0];
+        let why = if engine::gpu_built() { engine::gpu_unavailable_reason() } else { String::new() };
+        // The card the reason is about, where it names one.
+        let g = hw.iter().find(|h| why.contains(h.vendor)).unwrap_or(&hw[0]);
         let found = match &g.driver {
             Some(d) => format!("{} (driver {d}) found", g.name),
             None => format!("{} found", g.name),
@@ -308,9 +310,9 @@ pub fn gpu_unused_reason() -> Option<String> {
         } else if let Some(e) = engine::gpu_family_error() {
             e
         } else if cfg!(target_os = "macos") {
-            engine::gpu_unavailable_reason()
+            why
         } else {
-            vulkan_fix(cfg!(windows), g, gpu_ready(), &engine::gpu_unavailable_reason())
+            vulkan_fix(cfg!(windows), g, gpu_ready(), &why)
         };
         Some(format!("{found}, but {fix}; solving on the CPU"))
     }).clone()
@@ -318,9 +320,9 @@ pub fn gpu_unused_reason() -> Option<String> {
 
 /// What the card `g` lacks where CubeCL found no device (`why`), or only a software one (`software`), and what to do.
 fn vulkan_fix(windows: bool, g: &theta_runtime::sysinfo::GpuHardware, software: bool, why: &str) -> String {
-    // On Windows the reason is about the adapters it found, in plain words; elsewhere the package is more use, unless a setting is
-    // at fault and not the driver.
-    if !software && (windows || why.contains("WGPU_BACKEND")) {
+    // The reason as it is (too old a driver, a device that failed, a setting), except where a driver is missing off Windows: there the
+    // package to install is more use.
+    if !software && (windows || !why.contains("no Vulkan driver")) {
         return why.trim_start_matches("CubeCL wgpu: ").to_string();
     }
     let major = g.driver.as_deref().and_then(|d| d.split('.').next()).unwrap_or("NNN");
@@ -616,12 +618,22 @@ mod tests {
     #[test]
     fn a_card_without_vulkan_gets_a_plain_reason() {
         let g = theta_runtime::sysinfo::GpuHardware { vendor: "NVIDIA", name: "NVIDIA GeForce GTX 480".into(), driver: Some("391.35".into()) };
-        let why = "CubeCL wgpu: NVIDIA GeForce GTX 480 has no Vulkan driver here. Theta's GPU kernels need Vulkan 1.2 or later: update the graphics driver";
+        let why = "CubeCL wgpu: NVIDIA GeForce GTX 480: no Vulkan driver here offers it. Theta's GPU kernels need Vulkan 1.2 or later: update the graphics driver";
         assert_eq!(vulkan_fix(true, &g, false, why), why["CubeCL wgpu: ".len()..]);
         assert!(vulkan_fix(true, &g, true, "").contains("software") && vulkan_fix(true, &g, true, "").contains("update the graphics driver"));
-        assert!(vulkan_fix(false, &g, false, why).contains("libnvidia-gl-391"));
-        for windows in [false, true] {
-            assert!(vulkan_fix(windows, &g, false, "WGPU_BACKEND=dx12: Theta runs on Vulkan").starts_with("WGPU_BACKEND=dx12"));
+        for missing in [why, "CubeCL wgpu: no Vulkan driver found. Theta's GPU kernels need Vulkan 1.2 or later"] {
+            assert!(vulkan_fix(false, &g, false, missing).contains("libnvidia-gl-391"));
+        }
+        // Any other reason is told as it is, on both: the package would not help.
+        for other in [
+            "WGPU_BACKEND=dx12: Theta runs on Vulkan",
+            "NVIDIA GeForce GTX 480: its Vulkan driver is too old (it lacks buffer device addresses)",
+            "no device on NVIDIA GeForce GTX 480 (lost)",
+            "no adapter named like \"radeon\" (THETA_GPU_ADAPTER; found: NVIDIA GeForce GTX 480 (Vulkan))",
+        ] {
+            for windows in [false, true] {
+                assert_eq!(vulkan_fix(windows, &g, false, &format!("CubeCL wgpu: {other}")), other);
+            }
         }
     }
 }

@@ -52,6 +52,10 @@ pub enum AdapterKind {
 /// What a GPU needs to run Theta's kernels, for the person at the machine.
 pub const NEEDS_VULKAN: &str = "Theta's GPU kernels need Vulkan 1.2 or later: update the graphics driver (from the card's maker)";
 
+/// What is known of a card that Vulkan does not list: no driver for it, or one that does not start (a container without the
+/// device, a user without the right to open it).
+const NOT_OFFERED: &str = "no Vulkan driver here offers it";
+
 /// Why a Vulkan device is refused (the owner 2026-12-24: no WGSL): CubeCL would fall back to WGSL there without a word.
 const NO_SPIRV: &str = "its Vulkan driver is too old (it lacks the Vulkan memory model with device scope, or buffer device addresses)";
 
@@ -66,10 +70,10 @@ pub fn backend_refusal(asked: &str) -> Option<String> {
     Some(format!("WGPU_BACKEND={asked}: Theta runs on Vulkan{gone}. Unset WGPU_BACKEND. {NEEDS_VULKAN}"))
 }
 
-/// The Vulkan adapters among `adapters` (name, kind, backend name as wgpu prints it: "Vulkan", "Dx12"), best first: with `want`
+/// The Vulkan adapters among `adapters` (name, kind, who sees it: "Vulkan"; "Dx12" or "pci" for a card Vulkan may lack), best first: with `want`
 /// (`THETA_GPU_ADAPTER`, case ignored) the first whose name contains it and no other, else by kind: discrete, integrated, virtual,
-/// then software (`fallback`, `THETA_GPU_FALLBACK=1`: software first). Without one, the reason: a card that only DirectX 12 sees is
-/// named with what it lacks.
+/// then software (`fallback`, `THETA_GPU_FALLBACK=1`: software first). Without one, the reason: a card that Vulkan
+/// does not list is named with what it lacks. A software adapter never stands in for such a card; it takes `want` or `fallback`.
 pub fn pick_adapter(
     adapters: &[(String, AdapterKind, String)],
     want: Option<&str>,
@@ -83,7 +87,7 @@ pub fn pick_adapter(
             return Ok(vec![i]);
         }
         if let Some(i) = all().find(named) {
-            return Err(format!("CubeCL wgpu: {} has no Vulkan driver here (THETA_GPU_ADAPTER={w}). {NEEDS_VULKAN}", adapters[i].0));
+            return Err(format!("CubeCL wgpu: {}: {NOT_OFFERED} (THETA_GPU_ADAPTER={w}). {NEEDS_VULKAN}", adapters[i].0));
         }
         let found: Vec<String> = adapters.iter().map(|(n, _, b)| format!("{n} ({b})")).collect();
         return Err(format!("CubeCL wgpu: no adapter named like {w:?} (THETA_GPU_ADAPTER; found: {})", found.join(", ")));
@@ -95,11 +99,26 @@ pub fn pick_adapter(
     let card = all().filter(|i| !software(i)).min_by_key(|&i| rank(adapters[i].1, false));
     match card {
         Some(i) if order.iter().all(software) && (order.is_empty() || !fallback) => {
-            Err(format!("CubeCL wgpu: {} has no Vulkan driver here. {NEEDS_VULKAN}", adapters[i].0))
+            Err(format!("CubeCL wgpu: {}: {NOT_OFFERED}. {NEEDS_VULKAN}", adapters[i].0))
         }
         None if order.is_empty() => Err(format!("CubeCL wgpu: no Vulkan driver found. {NEEDS_VULKAN}")),
         _ => Ok(order),
     }
+}
+
+/// The PCI `cards` that are no adapter of `listed` (vendor and device numbers), as [`pick_adapter`] takes them. The bus does not say
+/// what is integrated: an Intel GPU on bus 0 is; anything else counts as a card of its own.
+#[cfg(any(test, not(target_os = "macos")))]
+fn cards_not_listed(cards: &[crate::sysinfo::PciCard], listed: &[(u32, u32)]) -> Vec<(String, AdapterKind, String)> {
+    cards
+        .iter()
+        .filter(|c| !listed.contains(&(c.vendor_id, c.device_id)))
+        .map(|c| {
+            let integrated = c.vendor_id == 0x8086 && c.slot.starts_with("0000:00:");
+            let kind = if integrated { AdapterKind::Integrated } else { AdapterKind::Discrete };
+            (c.name.clone(), kind, "pci".to_string())
+        })
+        .collect()
 }
 
 /// The order of the kinds: the lowest is taken.
@@ -123,7 +142,7 @@ pub enum NotOpened {
 }
 
 /// Opens the adapters of [`pick_adapter`] in turn until one has what the kernels need: the opened device, its place in the list, and
-/// the better cards passed over on the way with the reason (too old a Vulkan driver, or none: seen by DirectX 12 only). A software
+/// the better cards passed over on the way with the reason (too old a Vulkan driver, or none). A software
 /// adapter never stands in for a card that was passed over: that is an error, and the CPU solves.
 pub fn first_usable<T>(
     adapters: &[(String, AdapterKind, String)],
@@ -146,7 +165,7 @@ pub fn first_usable<T>(
                 };
                 let mut passed = old;
                 if want.is_none_or(str::is_empty) {
-                    passed.extend(adapters.iter().filter(better).map(|a| format!("{}: it has no Vulkan driver here", a.0)));
+                    passed.extend(adapters.iter().filter(better).map(|a| format!("{}: {NOT_OFFERED}", a.0)));
                 }
                 let note = (!passed.is_empty()).then(|| format!("not on {}. {NEEDS_VULKAN}", passed.join("; ")));
                 return Ok((device, i, note));
@@ -191,11 +210,12 @@ fn wgpu_client_and_note() -> Result<(Client, Option<String>), String> {
     if let Some(why) = std::env::var("WGPU_BACKEND").ok().and_then(|b| backend_refusal(&b)) {
         return Err(why);
     }
-    // DirectX 12 is asked for names only: a card it alone sees is one to tell about. No device is made on it.
+    // DirectX 12 is asked for names only: a card it alone sees is one to tell about. (wgpu's listing opens each adapter there for a
+    // moment to see what it can do; Theta makes no device on it and runs nothing.)
     let backends = wgpu::Backends::VULKAN | wgpu::Backends::DX12;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
     let mut all = block_on(instance.enumerate_adapters(backends));
-    let described: Vec<(String, AdapterKind, String)> = all
+    let mut described: Vec<(String, AdapterKind, String)> = all
         .iter()
         .map(|a| {
             let i = a.get_info();
@@ -209,6 +229,9 @@ fn wgpu_client_and_note() -> Result<(Client, Option<String>), String> {
             (i.name.clone(), kind, format!("{:?}", i.backend))
         })
         .collect();
+    // Linux has no second API to ask: the cards on the PCI bus that no Vulkan adapter is.
+    let listed: Vec<(u32, u32)> = all.iter().map(|a| a.get_info()).map(|i| (i.vendor, i.device)).collect();
+    described.extend(cards_not_listed(&crate::sysinfo::pci_cards(), &listed));
     let want = std::env::var("THETA_GPU_ADAPTER").ok();
     let fallback = std::env::var("THETA_GPU_FALLBACK").is_ok_and(|v| v == "1");
     let ((device, queue), pick, note) = first_usable(&described, want.as_deref(), fallback, |i| {
@@ -728,6 +751,27 @@ mod tests {
         let l = list(&[(RTX, Discrete, "Vulkan"), (UHD, Integrated, "Vulkan")]);
         let e = first_usable(&l, None, false, |_| Err::<(), _>(NotOpened::Failed("lost".into()))).unwrap_err();
         assert_eq!(e, "lost");
+    }
+
+    /// Linux: the cards on the PCI bus that Vulkan does not list are told about as DirectX 12's are on Windows, and a software adapter
+    /// does not stand in for them unless it is asked for.
+    #[test]
+    fn a_card_on_the_bus_without_vulkan_is_known() {
+        let card = |vendor_id, device_id, slot: &str, name: &str| crate::sysinfo::PciCard { vendor_id, device_id, slot: slot.into(), name: name.into() };
+        let cards = [card(0x8086, 0x4680, "0000:00:02.0", "Intel GPU"), card(0x10de, 0x2684, "0000:01:00.0", RTX)];
+        // Vulkan has both: nothing to add.
+        assert!(cards_not_listed(&cards, &[(0x10de, 0x2684), (0x8086, 0x4680), (0x10005, 0)]).is_empty());
+        let mut l = list(&[(UHD, Integrated, "Vulkan"), (LAVA, Cpu, "Vulkan")]);
+        l.extend(cards_not_listed(&cards, &[(0x8086, 0x4680), (0x10005, 0)]));
+        let (_, i, note) = first_usable(&l, None, false, Ok).unwrap();
+        assert!(l[i].0 == UHD && note.as_deref().is_some_and(|n| n.contains(RTX) && n.contains(NEEDS_VULKAN)), "{note:?}");
+        // Beside llvmpipe alone: an error that names the best card; llvmpipe by name or with the fallback.
+        let mut l = list(&[(LAVA, Cpu, "Vulkan")]);
+        l.extend(cards_not_listed(&cards, &[(0x10005, 0)]));
+        let e = first_usable(&l, None, false, Ok).unwrap_err();
+        assert!(e.contains(RTX) && e.contains(NOT_OFFERED), "{e}");
+        assert_eq!(first_usable(&l, Some("llvmpipe"), false, Ok).unwrap().1, 0);
+        assert_eq!(first_usable(&l, None, true, Ok).unwrap().1, 0);
     }
 
     /// `WGPU_BACKEND` without Vulkan is refused by name: DirectX 12 is gone, and the setting is what to change.

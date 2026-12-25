@@ -24,34 +24,42 @@ kernels wrongly that every other device solves right (`gpu_merge_2026-12-24`, `g
 - **Setup**: the DXC download, its hashes, `-DxcDir`, `-DepsOnly` (it only fetched DXC), its entry in `NOTICE`.
 - **CI**: `windows-warp` in `gpu.yml` and `setup.yml`. In their place: the three `windows-lavapipe` jobs, and a real `setup.ps1` run on lavapipe.
 
-wgpu is still asked **which cards** DirectX 12 sees, for one purpose: to name the card that has no Vulkan driver. No device is made on it. `THETA_GPU_TEST_SPOTS=small` stays: `bench_gpu.sh`'s quick mode uses it.
+wgpu is still asked **which cards** DirectX 12 sees, for one purpose: to name the card that has no Vulkan driver. (To list them wgpu opens each for a moment; Theta makes no device on it and runs nothing.) `THETA_GPU_TEST_SPOTS=small` stays: `bench_gpu.sh`'s quick mode uses it.
 
 ## What a user sees
 
 | Machine or setting | Now |
 |---|---|
 | A card with Vulkan 1.2 or later | as before |
-| The only card has no Vulkan driver, or too old a one | CPU: "NVIDIA GeForce GTX 480 has no Vulkan driver here. Theta's GPU kernels need Vulkan 1.2 or later: update the graphics driver (from the card's maker)". `gpu_only`: an error with these words |
-| That card beside an integrated GPU with Vulkan | the integrated one; the note and stderr say "not on NVIDIA ...: it has no Vulkan driver here", and the same advice. `auto` uses it only where `theta tune` measured it faster than the CPU |
+| The only card has no Vulkan driver, or too old a one | CPU: "NVIDIA GeForce GTX 480: no Vulkan driver here offers it. Theta's GPU kernels need Vulkan 1.2 or later: update the graphics driver (from the card's maker)". `gpu_only`: an error with these words |
+| That card beside an integrated GPU with Vulkan | the integrated one; the note and stderr say "not on NVIDIA ...: no Vulkan driver here offers it", and the same advice. `auto` uses it only where `theta tune` measured it faster than the CPU |
 | The same, but `THETA_GPU_ADAPTER` names the card | that card or the error, never another |
 | Only software adapters beside such a card | CPU and the reason. (`THETA_GPU_FALLBACK=1` still takes the software one) |
 | `WGPU_BACKEND=dx12` | "WGPU_BACKEND=dx12: Theta runs on Vulkan and no longer on DirectX 12. Unset WGPU_BACKEND. ..." |
 | `THETA_CUBECL_RUNTIME=dx12` | an error with the runtimes there are |
 | A tuning file from DirectX 12 | measured again |
-| `setup.ps1` | looks for `vulkan-1.dll` and, where the driver brought `vulkaninfo`, for a version of 1.2 or more; else says so with the fix, and exits with 3. It still builds: the solve at the end is the better witness |
+| `setup.ps1` | looks for `vulkan-1.dll` and, where the driver brought `vulkaninfo`, for a version of 1.2 or more; else says so. It still builds. A failed build or solve is told with its own reason; without one, the missing Vulkan is the problem named at the end, with the fix |
+
+**Linux** has no second API that lists cards, so Theta reads the PCI bus (`sysinfo::pci_cards`: a few files in `/sys` and NVIDIA's `/proc` entry, no program started) and matches it with Vulkan's adapters by vendor and device number. So the table holds there too:
+an NVIDIA card without its Vulkan driver beside Mesa's llvmpipe is an error with the package to install, where llvmpipe used to solve. The package is named only where a driver is missing; a driver that is too old, a device that failed or a wrong setting is told as it is.
+
+**Not known**: a card on another bus (some ARM boards) is not seen; a container sees its host's cards, also one it was not given; whether Vulkan does not list a card for want of a driver, because the driver does not start, or because the user may not open the
+device. What is integrated is a guess there: an Intel GPU on bus 0 is, everything else counts as a card. A machine without any card still runs `gpu` on a software adapter; `auto` never does.
 
 One change beyond DirectX: **a card whose Vulkan is too old is now passed over for an integrated GPU too**, on Linux as well. Before, that was an error and the CPU solved. The two cases would otherwise differ for no reason a user could see.
 
 ## Checked
 
-- **Run here**: the adapter rule, the reasons, the `WGPU_BACKEND` refusal and the message for a card without Vulkan: the same functions and their 6 tests, taken out of the crates into a file of their own and run. `setup.ps1`: parsed by PowerShell 7.4 on Linux; its Vulkan
-  check run on six made-up machines, five of them the step `setup.yml` runs.
-- **Type-checked only**: theta-runtime, theta-postflop (tests and examples), theta-study, theta-api with `gpu-cubecl`, and the Mac build (`check-mac-gpu.sh --type-check`). Clippy: nothing new.
-- **Not run**: every test in its crate, the solves on software Vulkan after this change, the goldens (`ops_json` and `docs/operations.md` were edited by hand, two phrases each), the new `WGPU_BACKEND=dx12` step, `setup.ps1` as a whole, Windows PowerShell 5.1, CUDA.
+- **Run here**: the adapter rule, the reasons, the `WGPU_BACKEND` refusal and the message for a card without Vulkan: the same functions with the cards of a made-up PCI bus, and their 8 tests, taken out of the crates into a file of their own and run. `setup.ps1`: parsed by PowerShell 7.4 on Linux; its Vulkan
+  check run on six made-up machines, five of them the step `setup.yml` runs, and which reason its summary gives in five cases.
+- **Type-checked only**: theta-runtime, theta-postflop, theta-study with `gpu-cubecl` and their tests; theta-api and the Mac build before the reader's fixes.
+- **In CI since the fixes**: `cubecl_device`'s tests in the Linux and the Windows job (they sit behind the feature `cubecl`, and no job ran them).
+- **Not run**: every test in its crate, the solves on software Vulkan after this change, the goldens (`ops_json` and `docs/operations.md` were edited by hand, two phrases each: record them again at the merge), the new `WGPU_BACKEND=dx12` step, `setup.ps1` as a whole, Windows PowerShell 5.1, CUDA.
 - No real Windows card, as before.
 
 ## Left as it was
 
-- The solver guide (`docs/guide/theta_solver.tex`, its PDF) still describes the retired hand-written WGSL kernel and WARP in the past of 2026-12-19. It needs a rebuild of the PDF and is not touched here.
+- The solver guide still describes the hand-written WGSL kernel, now with the date it was retired; DirectX 12 and WARP are out of the text, and the PDF is built again (`scripts/build-pdfs.sh`, tectonic 0.15). It also picks up the section on 3-way GPU solves, which the text had
+  and the old PDF lacked.
 - Older entries in `docs/ROADMAP.md`, and `results/`: they tell what was done then.
 - Windows on ARM, remote desktop and shared GPUs in a VM: which of them show a usable Vulkan is not known. Without one they solve on the CPU and say why.

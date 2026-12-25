@@ -90,9 +90,10 @@ fn bit_diff(x: &[u32], y: &[u32]) -> String {
 }
 
 /// The cut (one walk over 256 units at most, or tiers of any size) and the walk without recursion change no bit: every
-/// storage, reduced trees, locks, rake, tournament payouts, exact and marginal bunching, on a river and a turn.
+/// storage, reduced trees, locks, rake, tournament payouts, on a river and a turn; `bunched`: the games with exact and marginal
+/// bunching, a test of their own (together they took 15 minutes on CI's Windows runner, half each).
 #[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
-fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
+fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>(bunched: bool) {
     use crate::tree::CompactLevers;
     if !gpu_or_skip::<R>() {
         return;
@@ -158,9 +159,12 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
     for s in crate::bunching_spots::spots(false) {
         makes.push((format!("marginal bunching, {}", s.name), Box::new(move || s.make(true))));
     }
-    if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+    makes.retain(|m| m.0.contains("bunch") == bunched);
+    if crate::gpu_check::small_spots() {
+        makes.retain(|m| m.0 == "bunched river" || m.0.starts_with("Ks 7d 2c 5h 9s"));
         makes.truncate(2);
     }
+    assert!(!makes.is_empty());
     for (what, make) in &makes {
         let run = |units: Option<usize>, tier: Option<(usize, usize)>, flat: bool| {
             let mut g = make();
@@ -196,13 +200,26 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgpu_cut_and_flat_keep_the_bits() {
-    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime>();
+    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime>(false);
+}
+
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgpu_cut_and_flat_keep_the_bits_with_bunching() {
+    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime>(true);
 }
 
 #[cfg(feature = "gpu-cubecl-cuda")]
 #[test]
 fn gpu_cubecl_cuda_cut_and_flat_keep_the_bits() {
-    cut_and_flat_keep_the_bits::<cubecl::cuda::CudaRuntime>();
+    cut_and_flat_keep_the_bits::<cubecl::cuda::CudaRuntime>(false);
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+fn gpu_cubecl_cuda_cut_and_flat_keep_the_bits_with_bunching() {
+    cut_and_flat_keep_the_bits::<cubecl::cuda::CudaRuntime>(true);
 }
 
 /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep, at the

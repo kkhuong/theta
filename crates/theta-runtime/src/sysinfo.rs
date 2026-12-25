@@ -219,6 +219,57 @@ pub fn parse_nvidia_version(text: &str) -> Option<String> {
     line.split_whitespace().find(|w| w.chars().next().is_some_and(|c| c.is_ascii_digit()) && w.contains('.')).map(str::to_string)
 }
 
+/// A display device on the PCI bus.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PciCard {
+    pub vendor_id: u32,
+    pub device_id: u32,
+    /// "0000:01:00.0".
+    pub slot: String,
+    /// "NVIDIA GeForce RTX 4090" where NVIDIA's driver says it, else "AMD GPU at 0000:03:00.0".
+    pub name: String,
+}
+
+/// NVIDIA's, AMD's and Intel's GPUs on this machine's PCI bus, whatever drivers there are: a few small files, no program started. A
+/// container sees its host's. Empty off Linux.
+pub fn pci_cards() -> Vec<PciCard> {
+    if cfg!(target_os = "linux") {
+        pci_cards_in(std::path::Path::new("/sys/bus/pci/devices"), std::path::Path::new("/proc/driver/nvidia/gpus"))
+    } else {
+        Vec::new()
+    }
+}
+
+/// [`pci_cards`] of a `/sys/bus/pci/devices` and a `/proc/driver/nvidia/gpus`. Without a card handed to a virtual machine.
+fn pci_cards_in(devices: &std::path::Path, nvidia: &std::path::Path) -> Vec<PciCard> {
+    let mut out: Vec<PciCard> = std::fs::read_dir(devices)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let hex = |file: &str| {
+                let text = std::fs::read_to_string(e.path().join(file)).ok()?;
+                u32::from_str_radix(text.trim().trim_start_matches("0x"), 16).ok()
+            };
+            // Class 0x03: display (VGA, 3D, other).
+            let vendor = gpu_vendor(hex("vendor")?).filter(|_| hex("class").is_some_and(|c| c >> 16 == 3))?;
+            let driver = std::fs::read_link(e.path().join("driver")).ok();
+            if driver.is_some_and(|d| d.ends_with("vfio-pci") || d.ends_with("pci-stub")) {
+                return None;
+            }
+            let slot = e.file_name().to_string_lossy().to_string();
+            let model = std::fs::read_to_string(nvidia.join(&slot).join("information")).ok().and_then(|t| {
+                let line = t.lines().find_map(|l| l.strip_prefix("Model:"))?;
+                Some(line.trim().to_string()).filter(|m| !m.is_empty())
+            });
+            let name = model.unwrap_or_else(|| format!("{vendor} GPU at {slot}"));
+            Some(PciCard { vendor_id: hex("vendor")?, device_id: hex("device")?, slot, name })
+        })
+        .collect();
+    out.sort_by(|a, b| a.slot.cmp(&b.slot));
+    out
+}
+
 /// The GPUs in the machine, found without a GPU API (so also when no driver theta can use is installed): Linux from
 /// `nvidia-smi`, `/proc/driver/nvidia/version` and `/sys/class/drm` (vendor ids), names from `lspci` where present;
 /// macOS the Apple GPU (I/O registry); Windows the video controllers (`wmic`, else PowerShell). Spawns programs: call it
@@ -707,6 +758,36 @@ mod tests {
         let big_cache = MacPages { external: 500_000, ..at_1405 };
         assert_eq!(mac_available(big_cache), 4_458 + 2_667 + 2 + 500_000 - 139_471);
         assert_eq!(mac_available(MacPages { filecache_min: None, ..at_1405 }), mac_available(at_1405));
+    }
+
+    /// The cards of a made-up bus: GPUs by class and vendor, NVIDIA's name from its driver, none that belongs to a virtual machine.
+    #[cfg(target_os = "linux")] // (the bus is Linux', and its names have colons)
+    #[test]
+    fn pci_cards_of_a_made_up_bus() {
+        let d = crate::tempdir::TempDir::new("pci");
+        let (bus, nvidia) = (d.path().join("devices"), d.path().join("gpus"));
+        let add = |slot: &str, class: &str, vendor: &str, device: &str, driver: &str| {
+            let p = bus.join(slot);
+            std::fs::create_dir_all(&p).unwrap();
+            for (file, text) in [("class", class), ("vendor", vendor), ("device", device)] {
+                std::fs::write(p.join(file), format!("{text}\n")).unwrap();
+            }
+            if !driver.is_empty() {
+                std::os::unix::fs::symlink(d.path().join(driver), p.join("driver")).unwrap();
+            }
+        };
+        add("0000:01:00.0", "0x030000", "0x10de", "0x2684", "nvidia");
+        add("0000:01:00.1", "0x040300", "0x10de", "0x22ba", "snd_hda_intel");
+        add("0000:00:02.0", "0x030000", "0x8086", "0x4680", "i915");
+        add("0000:03:00.0", "0x030000", "0x1002", "0x73bf", "vfio-pci");
+        add("0000:04:00.0", "0x030000", "0x1a03", "0x2000", "ast");
+        add("0000:05:00.0", "0x038000", "0x1002", "0x744c", "");
+        std::fs::create_dir_all(nvidia.join("0000:01:00.0")).unwrap();
+        std::fs::write(nvidia.join("0000:01:00.0/information"), "Model: \t\t NVIDIA GeForce RTX 4090\nIRQ: 5\n").unwrap();
+        let found: Vec<_> = pci_cards_in(&bus, &nvidia).into_iter().map(|c| (c.vendor_id, c.device_id, c.name)).collect();
+        let want = [(0x8086, 0x4680, "Intel GPU at 0000:00:02.0"), (0x10de, 0x2684, "NVIDIA GeForce RTX 4090"), (0x1002, 0x744c, "AMD GPU at 0000:05:00.0")];
+        assert_eq!(found, want.map(|(v, d, n)| (v, d, n.to_string())));
+        assert!(pci_cards_in(&d.path().join("none"), &nvidia).is_empty());
     }
 
     #[test]

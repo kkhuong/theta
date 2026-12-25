@@ -31,7 +31,7 @@ jobs:
   cubecl:
     name: gpu cubecl linux-lavapipe
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       # lavapipe ran four reduced trees past the step's limit (2026-12-20): two of them.
       THETA_GPU_TEST_SPOTS: medium
@@ -47,14 +47,36 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
       - name: Build the kernel's tests
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run
+      # Which adapter is taken, what is said of the others, buffers (theta-runtime `cubecl_device`, behind its feature `cubecl`).
+      - name: The device choice
+        timeout-minutes: 15
+        run: THETA_TEST_PACKAGE=theta-runtime bash scripts/ci-gpu-tests.sh --features cubecl --lib -- cubecl_device pci_cards
+      # The whole solves in four steps (one step of all took 13 to 40 minutes, by the runner). The first takes what the others do not
+      # name, so a new test is in one of them.
+      - name: "The CubeCL kernel against the CPU: whole solves without bunching"
+        timeout-minutes: 40
+        run: |
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_cubecl::tests::solves --skip cut_and_flat --skip wgpu_bunching --skip wgpu_marginal_bunching
+      - name: "The CubeCL kernel against the CPU: whole solves with bunching"
+        timeout-minutes: 40
+        run: |
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- solves::gpu_cubecl_wgpu_bunching solves::gpu_cubecl_wgpu_marginal_bunching
+      - name: "The CubeCL kernel at every cut and in both walks"
+        timeout-minutes: 40
+        run: |
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- solves::gpu_cubecl_wgpu_cut_and_flat --skip with_bunching
+      - name: "The CubeCL kernel at every cut and in both walks, with bunching"
+        timeout-minutes: 40
+        run: |
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- solves::gpu_cubecl_wgpu_cut_and_flat_keep_the_bits_with_bunching
       # reference:: has its own step below (its test's name holds "gpu_kernel"). gpu_lock_tests (node locks) since 2026-12-21; gpu_check: the classes every kernel is checked on against the CPU
       # (f32 and 16-bit, and the retired WGSL kernel's: ICM, bounty, tiny ranges, flops, reduced trees; 2026-12-22);
       # subtree_plan: the shared host side; gpu_fault_tests: a failed step is never a result; gpu_dead_rivers_tests: rivers
       # that differ only in a dead card (medium leaves out the slowest, the solved flop).
-      - name: The CubeCL kernel against the CPU, node locks, and the router
+      - name: Every kernel class against the CPU, node locks, faults, dead-card rivers and the router
         timeout-minutes: 40
         run: |
-          cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --skip reference:: --nocapture --test-threads 1
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --skip reference:: --skip gpu_cubecl::tests::solves
       # Tournament payoffs, dead-card rivers, reduced suits, nodelocks and the storages on together (2026-12-24): each right
       # alone can be wrong with another, without a git conflict.
       - name: Features together on the CubeCL kernel
@@ -105,7 +127,7 @@ jobs:
 
   # The linux-lavapipe job's suites on Windows, on Vulkan as Theta's Windows users have it (2026-12-25; results/vulkan_windows_2026-12-25):
   # the same Mesa version (25.2.8, scripts/ci-lavapipe-windows.sh), so a kernel that fails here and passes there points at Windows.
-  # Three jobs side by side, since these runners are slower: what one Linux step does in up to 23 minutes is three steps here.
+  # Three jobs side by side, since these runners are slower: no step should take over 20 minutes.
   # THETA_GPU_ADAPTER leaves Theta's choice llvmpipe on Vulkan (with SPIR-V) or an error, and THETA_GPU_TEST_DEVICE fails a test on
   # any other device or on none.
   cubecl-windows-vulkan:
@@ -145,15 +167,31 @@ jobs:
         timeout-minutes: 5
         run: bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_cubecl_the_adapters_and_the_device another_device_than_the_wanted_one_is_seen
 
-      # linux-lavapipe's first step in three (`!cancelled()`: one that fails or runs out of time does not hide the next).
-      - name: The CubeCL kernel against the CPU, compact storage and averaging
+      - name: The device choice
+        if: ${{ !cancelled() && matrix.part == 'suites' }}
+        timeout-minutes: 20
+        run: THETA_TEST_PACKAGE=theta-runtime bash scripts/ci-gpu-tests.sh --features cubecl --lib -- cubecl_device
+      # As on Linux (`!cancelled()`: a step that fails or runs out of time does not hide the next).
+      - name: "The CubeCL kernel against the CPU: whole solves without bunching"
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'solves' }}
         timeout-minutes: 40
-        run: bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- solves::gpu_cubecl_wgpu_compact solves::gpu_cubecl_wgpu_averaging
-      - name: The CubeCL kernel against the CPU, every other solve
+        run: |
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_cubecl::tests::solves --skip cut_and_flat --skip wgpu_bunching --skip wgpu_marginal_bunching
+      - name: "The CubeCL kernel against the CPU: whole solves with bunching"
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'solves' }}
         timeout-minutes: 40
-        run: bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_cubecl::tests::solves --skip solves::gpu_cubecl_wgpu_compact --skip solves::gpu_cubecl_wgpu_averaging
+        run: |
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- solves::gpu_cubecl_wgpu_bunching solves::gpu_cubecl_wgpu_marginal_bunching
+      - name: "The CubeCL kernel at every cut and in both walks"
+        if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'solves' }}
+        timeout-minutes: 40
+        run: |
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- solves::gpu_cubecl_wgpu_cut_and_flat --skip with_bunching
+      - name: "The CubeCL kernel at every cut and in both walks, with bunching"
+        if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'solves' }}
+        timeout-minutes: 40
+        run: |
+          bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- solves::gpu_cubecl_wgpu_cut_and_flat_keep_the_bits_with_bunching
       - name: Every kernel class against the CPU, node locks, faults, dead-card rivers and the router
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'suites' }}
         timeout-minutes: 40
@@ -194,7 +232,7 @@ jobs:
             '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
           rm args_cpu.json args_gpu.json solve_cpu.json solve_gpu.json
       - name: sqlite3 (a golden case makes a database with it)
-        if: ${{ matrix.part == 'program' }}
+        if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'program' }}
         run: choco install sqlite --no-progress -y
       - name: Build the API's tests
         id: api
