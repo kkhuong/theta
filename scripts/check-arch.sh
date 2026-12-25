@@ -266,12 +266,13 @@ say "== 4 unsafe: outside the allowed modules (docs/ARCHITECTURE.md, Guardrails)
 #   theta-postflop  sweep.rs                                          the showdown sweep's unchecked reads (measured faster)
 #   theta-preflop   native/mapped.rs                                  the preflop tables' file mapping
 #   theta-preflop   mc_gpu/metal.rs                                   the Monte Carlo kernel's Metal host (feature gpu, macOS; 2026-12-23)
+#   theta-preflop   fgs/gpu/metal.rs                                  FGS's kernel's Metal host (feature gpu, macOS; 2026-12-24)
 #   theta-runtime   cubecl_device.rs                                  CubeBuf::arg, the CubeCL buffer's one unsafe call (moved from theta-postflop 2026-12-23)
 #   theta-runtime   os.rs                                             OS calls: memory, CPU time, stop signals
 #   theta-runtime   scoped.rs                                         a borrowed callback lent to deeper calls
 #   theta-pio       os.rs                                             the UPI session's OS calls (memory, cycles, strerror)
 #   theta-script    snapshot.rs                                       a position that owns its hand setup (self-reference)
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-preflop/src/nash_gpu/metal\.rs$|^crates/theta-preflop/src/mc_gpu/metal\.rs$|^crates/theta-runtime/src/(os|scoped|cubecl_device)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-preflop/src/nash_gpu/metal\.rs$|^crates/theta-preflop/src/(mc_gpu|fgs/gpu)/metal\.rs$|^crates/theta-runtime/src/(os|scoped|cubecl_device)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')

@@ -53,6 +53,10 @@ mod df_accept_tests;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
+/// When the GPU kernels last changed speed enough to move `auto`'s choices. In the tuning file's fingerprint: a CPU / GPU
+/// measurement made with older kernels is taken again (2026-12-24: results/gpu_speed_2026-12-24).
+pub const GPU_SPEED_SINCE: &str = "2026-12-24";
+
 pub mod dead_rivers;
 /// Which kernel runs a `device: "gpu"` solve: on macOS the Metal subtree kernel, else the breadth-first fallback, and
 /// why; elsewhere the CubeCL kernel (feature `gpu-cubecl`).
@@ -81,6 +85,9 @@ pub mod gpu_df_cube;
 /// The 3-player kernels in CubeCL (feature `gpu-cubecl`) over the native Metal 3-way solver's host plan (2026-12-21).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_multiway_cubecl;
+/// Tests: one iteration of a GPU kernel against the CPU's from the same state (2026-12-24).
+#[cfg(test)]
+pub(crate) mod gpu_step_check;
 /// Node locks on the GPU kernels against the CPU (Metal, CubeCL; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_lock_tests;
@@ -93,7 +100,7 @@ pub(crate) mod gpu_check;
 /// The 3-player GPU solve's host plan, backend-free (flattening, tables, pass order; Metal and CubeCL; 2026-12-21).
 pub mod gpu_multiway_route;
 pub mod gpu_multiway_plan;
-/// 3-player postflop DCFR on Metal (chip EV; results/gpu_3way_2026-12-21).
+/// 3-player postflop DCFR on Metal (results/gpu_3way_2026-12-21; ICM, bounties, FGS: results/3way_icm_gpu_2026-12-24).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_multiway;
 /// Tests: the 3-way GPU kernels against the CPU engine (every terminal, solves), backend-agnostic (Metal, CubeCL).
@@ -105,6 +112,9 @@ pub(crate) mod gpu_dead_rivers_tests;
 /// Tests: payoffs, dead-card rivers, reduced suits, nodelocks and storages together on every GPU kernel (2026-12-24).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_feature_pairs_tests;
+/// Tests: the same kernels under payoffs that are not chip EV (ICM, tournament ICM, bounties, any).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+pub(crate) mod gpu_multiway_pays;
 /// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_fault_tests;

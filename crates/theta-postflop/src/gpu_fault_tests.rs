@@ -129,6 +129,10 @@ fn a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve() {
         g.set_compression(true);
         g
     });
+    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only.
+    if crate::gpu_check::small_spots() {
+        return;
+    }
     for storage in [Storage::Iso, Storage::Compact] {
         check(&format!("turn {storage:?}"), &|| game(TURN, storage));
     }

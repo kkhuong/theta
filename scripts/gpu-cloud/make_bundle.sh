@@ -7,6 +7,7 @@
 # scripts/gpu-cloud. Tracked files only (committed or not).
 #
 #   scripts/gpu-cloud/make_bundle.sh [--api] OUT.tgz
+#   THETA_BUNDLE_EXAMPLES="fgs_bench fgs_gpu_bench" scripts/gpu-cloud/make_bundle.sh OUT.tgz   (default: mc_gpu_bench)
 set -euo pipefail
 API=0; [ "${1:-}" = --api ] && { API=1; shift; }
 OUT=${1:?usage: make_bundle.sh [--api] OUT.tgz}
@@ -20,7 +21,7 @@ CRATES="theta-runtime theta-cards theta-payout theta-postflop theta-preflop"
 [ "$API" = 1 ] && CRATES="$CRATES theta-save theta-hrc theta-script theta-library theta-play theta-history theta-study theta-pio theta-ledger theta-api"
 for c in $CRATES; do
   git ls-files "crates/$c" | grep -v '/tests/\|/fixtures/\|\.md$\|/data/\|/examples/\|/benches/' > "$tmp/list"
-  [ "$c" = theta-preflop ] && git ls-files crates/theta-preflop/examples/mc_gpu_bench.rs >> "$tmp/list"
+  [ "$c" = theta-preflop ] && for e in ${THETA_BUNDLE_EXAMPLES:-mc_gpu_bench}; do git ls-files "crates/theta-preflop/examples/$e.rs" >> "$tmp/list"; done
   [ "$c" = theta-api ] && git ls-files crates/theta-api/tests/preflop_gpu.rs >> "$tmp/list"
   # Tests inside src/ that are modules of the crate, and the small data files the sources include. A big file (tables,
   # abstractions, HRC's data; bunch2.tbn, which only the bunching tables read) is an empty stand-in, so the include compiles:

@@ -460,6 +460,8 @@ fn the_gpu_follows_the_same_rule() {
         ("two-tone", json!({"board": "Kh7h2c"})),
         ("16bit", json!({"storage": "16bit"})),
         ("bunching", json!({"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"}})),
+        // (The default bunching: weights at every terminal, with t^4 averages from an SPR of 1 on.)
+        ("marginal bunching", json!({"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "marginal"}})),
         ("both", json!({"device": "both"})),
     ];
     for (name, more) in cases {

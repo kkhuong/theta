@@ -203,6 +203,8 @@ mod tests {
         strat: usize,
         regrets: usize,
         lk: usize,
+        mqoff: Vec<u32>,
+        mq: usize,
     }
 
     fn small() -> T {
@@ -229,6 +231,8 @@ mod tests {
             strat: 20,
             regrets: 20,
             lk: 0,
+            mqoff: vec![],
+            mq: 0,
         }
     }
 
@@ -257,8 +261,8 @@ mod tests {
             slots: 1,
             li: t.li,
             bunching: false,
-            mqoff: &[],
-            mq: 0,
+            mqoff: &t.mqoff,
+            mq: t.mq,
             strat: t.strat,
             regrets: t.regrets,
             ssum: t.regrets,
@@ -293,6 +297,11 @@ mod tests {
             let e = run(&t).expect_err(what);
             assert!(e.contains(want), "{what}: {e}");
         }
+        // Marginal bunching: a block of 10 + 10 weights a board. The second terminal's block one weight past the end, or a node without one.
+        let weighed = |second: u32, nodes: usize| T { mqoff: vec![0, 0, second][..nodes].to_vec(), mq: 40, ..small() };
+        assert_eq!(run(&weighed(20, 3)), Ok(()));
+        assert!(run(&weighed(21, 3)).expect_err("a block past the weights").contains("bunching weights"));
+        assert!(run(&weighed(20, 2)).is_err());
         // A lock entry that fits: 10 flags and 2 x 10 rows.
         let mut t = small();
         t.lkoff[0] = 0;

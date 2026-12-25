@@ -1,0 +1,9 @@
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+device: CubeCL cuda: NVIDIA GeForce RTX 4090
+gpu: set-up 6.01 s, 4273 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.133999 s per iteration (5 iterations, double-float true)
+gpu: 0.170975 s per iteration, one iteration a call
+set-up: 0.73 s of it the shared host plan
+gpu profile (1 iteration): rm 0.002108 s, down 0.005610 s, term 0.171291 s, up 0.014272 s; total 0.193282 s in 282 launches
+gpu: exploitability check 0.555 s (largest gain 1.7596 chips)
+cpu (27 threads): 0.6587 s per iteration; gpu 4.92x

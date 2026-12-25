@@ -64,6 +64,13 @@ pub struct Routed {
     pub gpu_failure: Option<String>,
 }
 
+/// `auto` keeps payoffs that are not chip EV (ICM, bounties, FGS) on the CPU: `auto_min_decisions` was measured on chip
+/// EV, and taking the GPU for them is a default the owner sets (results/3way_icm_gpu_2026-12-24).
+fn auto_declines_payoffs(game: &Game) -> Option<String> {
+    crate::gpu_multiway_plan::any_pairs(game)
+        .then(|| "auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)".into())
+}
+
 /// Why `auto` keeps a tree of `decisions` on the CPU rather than on `backend` (`None`: it measured faster there).
 fn auto_declines(decisions: usize, backend: &str, min: Option<usize>) -> Option<String> {
     match min {
@@ -84,7 +91,7 @@ fn backend() -> &'static str {
         Ok(Family::Cubecl) => match crate::gpu_cubecl::device().map(|(_, info)| info.runtime).as_deref() {
             Ok("cuda") => "cubecl-cuda",
             Ok("metal") => "cubecl-metal",
-            Ok("wgpu-vulkan") => "cubecl-vulkan",
+            Ok("wgpu-vulkan-spirv") => "cubecl-vulkan",
             Ok("wgpu-dx12") => "cubecl-dx12",
             _ => "cubecl",
         },
@@ -175,7 +182,10 @@ pub fn solve(
         // A refusal first: it says more than the size does.
         Device::Auto => match gpu_refusal(game).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
             Some(why) => Err(Some(why)),
-            None => start(game).map_err(Some),
+            None => match auto_declines_payoffs(game) {
+                None => start(game).map_err(Some),
+                why => Err(why),
+            },
         },
         _ => start(game).map_err(Some),
     };
@@ -195,7 +205,7 @@ pub fn solve(
             let note = format!("the GPU failed during the solve ({failed}); solved again from the start on the CPU");
             Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note: Some(note), gpu_failure: Some(failed) })
         }
-        Err(Some(why)) if device == Device::GpuOnly => Err(format!("device gpu_only refused: {why}")),
+        Err(Some(why)) if device == Device::GpuOnly => Err(theta_runtime::fault::said::gpu().text(format!("device gpu_only refused: {why}"))),
         Err(note) => Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note, gpu_failure: None }),
     }
 }
@@ -204,12 +214,85 @@ pub fn solve(
 mod tests {
     use super::*;
 
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    #[test]
+    #[cfg_attr(miri, ignore = "builds a river: too slow under Miri")]
+    fn auto_keeps_tournament_payoffs_on_the_cpu() {
+        use crate::{gpu_multiway_check::river_wide, gpu_multiway_pays::river_icm};
+        assert!(auto_declines_payoffs(&river_wide().game(false)).is_none());
+        let g = river_icm().game(false);
+        assert!(auto_declines_payoffs(&g).unwrap().contains("ICM"));
+        assert_eq!(crate::gpu_multiway_plan::unsupported(&g), None);
+    }
+
     #[test]
     fn auto_needs_a_measured_minimum() {
         assert!(auto_declines(1 << 30, "metal", None).unwrap().contains("not measured"));
         assert!(auto_declines(65, "metal", Some(66)).unwrap().contains("under the 66"));
         assert!(auto_declines(66, "metal", Some(66)).is_none());
         assert_eq!(auto_min_decisions("a backend nobody measured"), None);
+    }
+
+    /// Bunching, under ICM and in chips: whatever answers, the weights are in the answer (they move it). A GPU's is a hundred times nearer to
+    /// the CPU's than a solve without them; the CPU's own, where the device or the kernel refuses, is the same to the bit and says why. The
+    /// kernel itself too, in f32, so that a device the router refuses (software Vulkan) shows it.
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU drivers cannot run under Miri")]
+    fn bunching_is_never_solved_without_its_weights() {
+        use crate::{gpu_multiway_check::river_wide, gpu_multiway_pays::river_icm};
+        // Folded hands with fewer aces and kings than random ones.
+        let rho = |dead: u64| 1.0 / (1.0 + (dead >> 44).count_ones() as f64);
+        let guard = crate::convergence::GuardConfig::for_last_iterate(false);
+        let p = Plan { iterations: 20, every: 20, target_pct: 0.0, stop_at_target: false, pot: 12.0, mccfr_samples: 0, unlock_at: vec![], guard };
+        for (name, spot) in [("ICM", river_icm as fn() -> crate::gpu_multiway_check::Spot), ("chips", river_wide)] {
+            let make = |bunched: bool| {
+                let mut g = spot().game(false);
+                if bunched {
+                    g.set_bunching(3, &rho);
+                }
+                g
+            };
+            let run = |bunched: bool, device: Device| solve(&mut make(bunched), &p, device, &mut || Ok(make(bunched)), &mut |_| {});
+            let (cpu, plain) = (run(true, Device::Cpu).unwrap(), run(false, Device::Cpu).unwrap());
+            assert_ne!(cpu.outcome.ev, plain.outcome.ev, "{name}: the weights should move this spot");
+            let pot = p.pot;
+            let apart = |ev: &[f64]| ev.iter().zip(&cpu.outcome.ev).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+            let far = apart(&plain.outcome.ev);
+            let refused = crate::gpu_multiway_plan::unsupported(&make(true));
+            assert_eq!(refused, None, "{name}: the 3-way kernels take bunching under every payoff");
+            for device in [Device::Gpu, Device::GpuOnly, Device::Auto] {
+                match run(true, device) {
+                    Ok(r) if r.backend == "cpu" => {
+                        // (A kernel that broke is not one that refused.)
+                        assert!(r.gpu_failure.is_none(), "{name} {device:?}: {:?}", r.gpu_failure);
+                        let note = r.note.as_deref().unwrap_or_default();
+                        assert!(!note.is_empty() && !note.contains("bunching"), "{name} {device:?}: {note}");
+                        assert_eq!(r.outcome.ev, cpu.outcome.ev, "{name} {device:?}");
+                    }
+                    Ok(r) => {
+                        let near = apart(&r.outcome.ev);
+                        eprintln!("{name} {device:?} on {}: {near:.1e} of {pot} from the CPU, without the weights {far:.1e}", r.backend);
+                        assert!(100.0 * near < far, "{name} {device:?}: {near} apart, without the weights {far}");
+                    }
+                    // Only where no device can answer; a solve that failed on one is no refusal.
+                    Err(e) => assert!(device == Device::GpuOnly && !e.contains("failed during the solve") && gpu_refusal(&make(true)).is_some_and(|why| e.contains(&why)), "{name} {device:?}: {e}"),
+                }
+            }
+            #[cfg(feature = "gpu-cubecl")]
+            if let Some(client) = crate::gpu_cubecl::device().ok().map(|d| d.0).filter(|c| !crate::gpu_multiway_cubecl::warp_refuses(c, &make(true))) {
+                let mut g = make(true);
+                match crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(client, &g, false) {
+                    Ok(mut k) => {
+                        crate::gpu_multiway_plan::solve_to(&mut k, &mut g, p.iterations).unwrap();
+                        let near = apart(&g.exploitability().0);
+                        eprintln!("{name}, the kernel in f32: {near:.1e} from the CPU, without the weights {far:.1e}");
+                        assert!(100.0 * near < far, "{name}: {near} apart, without the weights {far}");
+                    }
+                    Err(e) => panic!("{name}: the kernel itself: {e}"),
+                }
+            }
+        }
     }
 
     /// `gpu` runs on this build's backend, `auto` there from its measured minimum; a game it refuses, or no device,

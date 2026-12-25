@@ -1,0 +1,34 @@
+SAME fgs 2p depth 3 icm each | cpu None 0
+SAME fgs 2p depth 3 satellite bb_ante_first | cpu None 0
+SAME fgs 2p depth 3 knockout bb_blind_first | cpu None 0
+SAME fgs 2p depth 3 pko none | cpu None 0
+SAME fgs 2p depth 5 icm bb_ante_first | cpu None 0
+SAME fgs 2p depth 5 satellite bb_blind_first | cpu None 0
+SAME fgs 2p depth 5 knockout none | cpu None 0
+SAME fgs 2p depth 5 pko each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 104
+SAME fgs 2p depth 7 icm bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 134
+SAME fgs 2p depth 7 satellite none | cpu None 0
+SAME fgs 2p depth 7 knockout each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 1138
+SAME fgs 2p depth 7 pko bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 198
+SAME fgs 3p depth 3 icm each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 335
+SAME fgs 3p depth 3 satellite bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 270
+SAME fgs 3p depth 3 knockout bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 270
+SAME fgs 3p depth 3 pko none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 292
+SAME fgs 3p depth 4 icm bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 1419
+SAME fgs 3p depth 4 satellite bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 1422
+SAME fgs 3p depth 4 knockout none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 1232
+SAME fgs 3p depth 4 pko each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 2401
+SAME fgs 4p depth 2 icm none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 270
+SAME fgs 4p depth 2 satellite each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 283
+SAME fgs 4p depth 2 knockout bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 274
+SAME fgs 4p depth 2 pko bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 277
+SAME fgs 4p depth 3 icm each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 3335
+SAME fgs 4p depth 3 satellite bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 2736
+SAME fgs 4p depth 3 knockout bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 2736
+SAME fgs 4p depth 3 pko none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 3165
+SAME fgs 5p depth 2 icm bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 1020
+SAME fgs 5p depth 2 satellite none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 1006
+SAME fgs 5p depth 2 knockout each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 1074
+SAME fgs 5p depth 2 pko bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 1045
+SAME fgs 6p depth 2 icm each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 2972
+SAME fgs 7p depth 2 pko bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (DoubleFloat) 6779

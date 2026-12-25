@@ -1,0 +1,320 @@
+== tests cuda: exit 0
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... cubecl-cuda planted: the opponents' order ignored: 9.10e-2 (sound 1.19e-7)
+cubecl-cuda planted: beating and tying swapped: 1.01e1 (sound 1.38e-6)
+cubecl-cuda planted: ties between the opponents ignored: 1.29e0 (sound 1.38e-6)
+cubecl-cuda planted: both weaker than the traverser ignored: 2.64e-2 (sound 1.03e-7)
+cubecl-cuda planted: the class part of b stronger, c weaker as it was: 2.98e0 (sound 6.09e-7)
+cubecl-cuda planted: the opponents' classes transposed: 2.42e-1 (sound 6.09e-7)
+cubecl-cuda planted: one traverser's payoffs for another's: 8.60e-2 (sound 1.03e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_rivers_match_the_cpu ... gpu3-vs-cpu river_icm cubecl-cuda: Gap3 { ev_pct: 0.0015740565072803173, gain_pct: 0.0007868177323493226, freq: 0.3895928568877091 }
+gpu3-vs-cpu river_pko cubecl-cuda: Gap3 { ev_pct: 0.012803856426478803, gain_pct: 0.010744019926351957, freq: 1.8620646200326385 }
+gpu3-vs-cpu river_ties_pko cubecl-cuda: Gap3 { ev_pct: 0.009416120223089769, gain_pct: 0.0029899230824514287, freq: 0.2819095057198129 }
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... cubecl-cuda river_icm step 0: regrets within 4.77e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_icm step 1: regrets within 8.65e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_icm step 5: regrets within 8.64e-7 of the decision's largest, strategy sums 1.09e-7
+cubecl-cuda river_icm step 20: regrets within 1.71e-6 of the decision's largest, strategy sums 1.08e-7
+cubecl-cuda river_icm step 100: regrets within 1.38e-6 of the decision's largest, strategy sums 1.15e-7
+cubecl-cuda river_pko step 1: regrets within 8.54e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_pko step 20: regrets within 1.44e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_pko step 100: regrets within 1.28e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_any step 1: regrets within 4.48e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_any step 20: regrets within 1.51e-7 of the decision's largest, strategy sums 1.18e-7
+cubecl-cuda river_any step 100: regrets within 1.51e-7 of the decision's largest, strategy sums 1.13e-7
+cubecl-cuda river_ties step 1: regrets within 3.45e-5 of the decision's largest, strategy sums 1.52e-5
+cubecl-cuda river_ties step 20: regrets within 1.44e-4 of the decision's largest, strategy sums 1.54e-5
+cubecl-cuda turn_mtt_net step 1: regrets within 5.56e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda turn_mtt_net step 10: regrets within 4.66e-7 of the decision's largest, strategy sums 1.19e-7
+cubecl-cuda turn_iso_icm_net step 1: regrets within 8.07e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda turn_iso_icm_net step 10: regrets within 2.99e-7 of the decision's largest, strategy sums 1.19e-7
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_streets_match_the_cpu ... gpu3-vs-cpu turn_mtt cubecl-cuda: Gap3 { ev_pct: 0.0007273283006660316, gain_pct: 0.0009694972954357179, freq: 0.02120495848968451 }
+gpu3-vs-cpu turn_iso_icm_net cubecl-cuda: Gap3 { ev_pct: 0.07808862094492719, gain_pct: 0.04458989016816708, freq: 0.2072198074505871 }
+gpu3-vs-cpu flop_pko cubecl-cuda: Gap3 { ev_pct: 0.0015807951312992276, gain_pct: 0.005646716141578161, freq: 0.00774462585103608 }
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_suit_twins ... twins turn_iso_icm_net cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.818e-5, CPU 1.609e-6
+twins turn_iso_icm_net cubecl-cuda: reduced vs CPU full tree: EV 0.0672 % gain 0.0602 % of the pot
+twins turn_iso_icm_net cubecl-cuda: reduced vs backend full tree: EV 0.0063 % gain 0.0588 % of the pot
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... cubecl-cuda river_icm: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda river_pko: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda river_any: worst 9.05e-7 of the terminal's largest value
+cubecl-cuda river_stress_any: worst 5.12e-7 of the terminal's largest value
+cubecl-cuda river_ties: worst 1.08e-6 of the terminal's largest value
+cubecl-cuda river_all_tie: worst 1.37e-7 of the terminal's largest value
+cubecl-cuda river_tiny: worst 8.03e-7 of the terminal's largest value
+cubecl-cuda turn_mtt: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda turn_iso_icm: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda flop_pko: worst 1.15e-7 of the terminal's largest value
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_values_match_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL cuda: failed steps are errors
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... gpu3-vs-cpu turn_small_low_memory cubecl-cuda: Gap3 { ev_pct: 0.007387430778194037, gain_pct: 0.08181542785672773, freq: 0.05136765034012836 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... low-memory step 0: regrets within 2.24e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 1: regrets within 1.51e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 5: regrets within 1.78e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 20: regrets within 1.17e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 45: regrets within 1.11e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 59: regrets within 1.16e-7 of the decision's largest, 0 of 44862 change sign
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... river_zero_reach cubecl-cuda: 6 decisions below lines an opponent left at iteration 100
+gpu3-vs-cpu river_zero_reach cubecl-cuda: Gap3 { ev_pct: 4.8718131027136735e-5, gain_pct: 5.32176097234327e-5, freq: 0.00044710532800043556 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.0011629300991522484, gain_pct: 0.004535652115325028, freq: 0.017046620725186257 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.00453757945276677, gain_pct: 0.008151650005351464, freq: 0.08093544531894148 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL cuda: terminals 267 checked, worst 1.35e-9 of the largest value
+gpu3-vs-cpu river_growing cubecl-cuda: Gap3 { ev_pct: 0.0006520033623225174, gain_pct: 0.0071817479886505785, freq: 0.07521190478264606 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.02234973687577524, gain_pct: 0.011542019309944695, freq: 0.27877792217247954 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.0013358951096738754, gain_pct: 0.003057996827182663, freq: 0.018963533954527434 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.0015334243541209602, gain_pct: 0.008690267285951236, freq: 0.08461128484162916 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... twins turn_iso cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.237e-6, CPU 1.132e-6
+twins turn_iso cubecl-cuda: reduced vs CPU full tree: EV 0.0040 % gain 0.0310 % of the pot
+twins turn_iso cubecl-cuda: reduced vs backend full tree: EV 0.0023 % gain 0.0295 % of the pot
+twins turn_iso_low_memory cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.028e-6, CPU 1.609e-6
+twins turn_iso_low_memory cubecl-cuda: reduced vs CPU full tree: EV 0.0259 % gain 0.1017 % of the pot
+twins turn_iso_low_memory cubecl-cuda: reduced vs backend full tree: EV 0.2329 % gain 0.7024 % of the pot
+twins turn_iso_low_memory cubecl-cuda: backend vs CPU full tree: EV 0.2070 % gain 0.6376 %; the CPU's band under 1e-6 moves EV 0.1627 % gain 0.5625 % of the pot
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL cuda: terminals 267 checked, worst 1.58e-11 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL cuda: terminals 177 checked, worst 4.14e-8 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL cuda: terminals 22338 checked, worst 7.97e-10 of the largest value
+test gpu_multiway_pays::a_failed_backend_is_an_error_in_dollars ... ok
+test gpu_multiway_pays::gpu3_dump_for_the_metal_twin ... ignored, a tool: writes THETA_TWIN_DUMP
+test gpu_multiway_pays::only_payoffs_that_need_pairs_get_them ... ok
+test gpu_multiway_pays::split_payoffs_add_up ... ok
+test gpu_multiway_plan::tests::gpu3_a_failed_backend_is_an_error_not_a_solved_spot ... ok
+test gpu_multiway_route::tests::auto_keeps_tournament_payoffs_on_the_cpu ... ok
+test gpu_multiway_route::tests::auto_needs_a_measured_minimum ... ok
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+test result: ok. 29 passed; 0 failed; 1 ignored; 0 measured; 230 filtered out; finished in 97.54s
+nproc 96; the CPU timings use every one of them
+== bench PAYS=icm river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.05 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0039 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0001 s, term 0.0029 s, pairs 0.0014 s, up 0.0005 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.067 s (largest gain 0.0019 chips)
+cpu (7 threads): 0.0040 s per iteration; gpu 1.01x
+== bench PAYS=icm river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0067 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0004 s, term 0.0049 s, pairs 0.0027 s, up 0.0010 s; total 0.0090 s in 106 launches
+gpu: exploitability check 0.046 s (largest gain 0.0096 chips)
+cpu (7 threads): 0.0173 s per iteration; gpu 2.58x
+== bench PAYS=icm turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.18 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0095 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0061 s, pairs 0.0033 s, up 0.0012 s; total 0.0115 s in 119 launches
+gpu: exploitability check 0.053 s (largest gain 0.0067 chips)
+cpu (7 threads): 0.0741 s per iteration; gpu 7.79x
+== bench PAYS=icm turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.41 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0259 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0158 s, pairs 0.0094 s, up 0.0016 s; total 0.0277 s in 165 launches
+gpu: exploitability check 0.111 s (largest gain 0.1570 chips)
+cpu (7 threads): 0.1969 s per iteration; gpu 7.60x
+== bench PAYS=icm flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.92 s, 4287 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.4897 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0050 s, down 0.0094 s, term 0.3796 s, pairs 0.2492 s, up 0.0246 s; total 0.6678 s in 457 launches
+gpu: exploitability check 2.598 s (largest gain 0.7112 chips)
+cpu (7 threads): 2.9264 s per iteration; gpu 5.98x
+== bench PAYS=icm label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.47 s, 3079 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.6608 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0058 s, term 0.4743 s, pairs 0.3513 s, up 0.0156 s; total 0.8502 s in 510 launches
+gpu: exploitability check 2.757 s (largest gain 0.5711 chips)
+cpu (7 threads): 6.1374 s per iteration; gpu 9.29x
+== bench PAYS=pko river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0041 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0001 s, term 0.0029 s, pairs 0.0014 s, up 0.0004 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.035 s (largest gain 0.0022 chips)
+cpu (7 threads): 0.0041 s per iteration; gpu 1.00x
+== bench PAYS=pko river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0067 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0003 s, term 0.0045 s, pairs 0.0024 s, up 0.0006 s; total 0.0079 s in 106 launches
+gpu: exploitability check 0.044 s (largest gain 0.0115 chips)
+cpu (7 threads): 0.0165 s per iteration; gpu 2.47x
+== bench PAYS=pko turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.18 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0095 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0005 s, term 0.0058 s, pairs 0.0032 s, up 0.0010 s; total 0.0106 s in 119 launches
+gpu: exploitability check 0.049 s (largest gain 0.0067 chips)
+cpu (7 threads): 0.0739 s per iteration; gpu 7.80x
+== bench PAYS=pko turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.35 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0265 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0169 s, pairs 0.0098 s, up 0.0016 s; total 0.0293 s in 165 launches
+gpu: exploitability check 0.112 s (largest gain 0.1974 chips)
+cpu (7 threads): 0.1924 s per iteration; gpu 7.26x
+== bench PAYS=pko flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.56 s, 4287 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.6020 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0051 s, down 0.0096 s, term 0.4217 s, pairs 0.2702 s, up 0.0248 s; total 0.7313 s in 457 launches
+gpu: exploitability check 2.595 s (largest gain 0.6425 chips)
+cpu (7 threads): 3.2168 s per iteration; gpu 5.34x
+== bench PAYS=pko label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.28 s, 3079 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.7841 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0056 s, term 0.5003 s, pairs 0.3666 s, up 0.0157 s; total 0.8915 s in 510 launches
+gpu: exploitability check 2.755 s (largest gain 0.7845 chips)
+cpu (7 threads): 6.1336 s per iteration; gpu 7.82x
+== bench PAYS=mtt river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0040 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0002 s, term 0.0028 s, pairs 0.0014 s, up 0.0005 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.035 s (largest gain 0.0061 chips)
+cpu (7 threads): 0.0041 s per iteration; gpu 1.04x
+== bench PAYS=mtt river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0068 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0004 s, term 0.0049 s, pairs 0.0026 s, up 0.0009 s; total 0.0088 s in 106 launches
+gpu: exploitability check 0.046 s (largest gain 0.0438 chips)
+cpu (7 threads): 0.0171 s per iteration; gpu 2.51x
+== bench PAYS=mtt turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.16 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0097 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0005 s, term 0.0060 s, pairs 0.0033 s, up 0.0010 s; total 0.0109 s in 119 launches
+gpu: exploitability check 0.053 s (largest gain 0.0304 chips)
+cpu (7 threads): 0.0718 s per iteration; gpu 7.41x
+== bench PAYS=mtt turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.39 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0239 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0165 s, pairs 0.0071 s, up 0.0017 s; total 0.0261 s in 163 launches
+gpu: exploitability check 0.104 s (largest gain 0.4847 chips)
+cpu (7 threads): 0.1761 s per iteration; gpu 7.38x
+== bench PAYS=mtt flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.94 s, 4282 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.4740 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0051 s, down 0.0095 s, term 0.4081 s, pairs 0.1830 s, up 0.0251 s; total 0.6307 s in 398 launches
+gpu: exploitability check 2.242 s (largest gain 1.9972 chips)
+cpu (7 threads): 2.6239 s per iteration; gpu 5.54x
+== bench PAYS=mtt label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.44 s, 3077 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.6137 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0056 s, term 0.4953 s, pairs 0.2608 s, up 0.0153 s; total 0.7803 s in 443 launches
+gpu: exploitability check 2.397 s (largest gain 1.7007 chips)
+cpu (7 threads): 5.1503 s per iteration; gpu 8.39x
+== whole solves PAYS=icm river
+solve gpu: set-up 0.01 s, iterations 1.17 s, write-back 0.00 s
+solve gpu: 300 iterations 1.17 s, with the CPU's exploitability check 1.18 s; EV [20.7731, 16.3175, 18.9069], largest gain 0.0010 chips
+solve cpu (7 threads): 300 iterations 0.76 s, with the CPU's exploitability check 0.77 s; EV [20.7732, 16.3175, 18.9069], largest gain 0.0009 chips
+solve: gpu 0.65x
+== whole solves PAYS=icm turn
+solve gpu: set-up 0.20 s, iterations 6.05 s, write-back 0.05 s
+solve gpu: 300 iterations 6.30 s, with the CPU's exploitability check 6.79 s; EV [17.5339, 17.6124, 17.6496], largest gain 0.0014 chips
+solve cpu (7 threads): 300 iterations 40.60 s, with the CPU's exploitability check 40.93 s; EV [17.5339, 17.6125, 17.6496], largest gain 0.0016 chips
+solve: gpu 6.44x
+chip EV river 400 base 1: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d 
+chip EV river 400 new 1: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d 
+chip EV river 400 base 2: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d 
+chip EV river 400 new 2: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d 
+chip EV river 400 base 3: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d 
+chip EV river 400 new 3: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d 
+chip EV turn_mid 60 base 1: gpu: 0.0062 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b 
+chip EV turn_mid 60 new 1: gpu: 0.0063 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b 
+chip EV turn_mid 60 base 2: gpu: 0.0064 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b 
+chip EV turn_mid 60 new 2: gpu: 0.0063 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b 
+chip EV turn_mid 60 base 3: gpu: 0.0064 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b 
+chip EV turn_mid 60 new 3: gpu: 0.0065 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b 
+chip EV turn 30 base 1: gpu: 0.0179 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53 
+chip EV turn 30 new 1: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53 
+chip EV turn 30 base 2: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53 
+chip EV turn 30 new 2: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53 
+chip EV turn 30 base 3: gpu: 0.0180 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53 
+chip EV turn 30 new 3: gpu: 0.0180 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53 
+chip EV label 6 base 1: gpu: 0.4864 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e 
+chip EV label 6 new 1: gpu: 0.4870 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e 
+chip EV label 6 base 2: gpu: 0.4874 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e 
+chip EV label 6 new 2: gpu: 0.4873 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e 
+chip EV label 6 base 3: gpu: 0.4876 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e 
+chip EV label 6 new 3: gpu: 0.4880 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e 
+== tests api: exit 101
+test every_valuation_steps_as_on_the_cpu ... icm step 0: regrets within 4.12e-7 of the largest (double-float true)
+icm step 1: regrets within 5.66e-7 of the largest (double-float true)
+icm step 10: regrets within 9.08e-7 of the largest (double-float true)
+icm step 100: regrets within 6.57e-7 of the largest (double-float true)
+pko step 0: regrets within 5.21e-7 of the largest (double-float true)
+pko step 1: regrets within 2.67e-7 of the largest (double-float true)
+pko step 10: regrets within 6.60e-7 of the largest (double-float true)
+pko step 100: regrets within 6.45e-7 of the largest (double-float true)
+knockout step 0: regrets within 4.76e-7 of the largest (double-float true)
+knockout step 1: regrets within 3.89e-7 of the largest (double-float true)
+knockout step 10: regrets within 1.35e-6 of the largest (double-float true)
+knockout step 100: regrets within 7.24e-7 of the largest (double-float true)
+satellite step 0: regrets within 2.10e-7 of the largest (double-float true)
+satellite step 1: regrets within 5.42e-7 of the largest (double-float true)
+satellite step 10: regrets within 4.27e-7 of the largest (double-float true)
+satellite step 100: regrets within 2.56e-7 of the largest (double-float true)
+mtt_icm step 0: regrets within 3.17e-7 of the largest (double-float true)
+mtt_icm step 1: regrets within 2.11e-7 of the largest (double-float true)
+mtt_icm step 10: regrets within 3.41e-7 of the largest (double-float true)
+mtt_icm step 100: regrets within 3.64e-7 of the largest (double-float true)
+fgs step 0: regrets within 4.14e-7 of the largest (double-float true)
+fgs step 1: regrets within 5.69e-7 of the largest (double-float true)
+fgs step 10: regrets within 9.19e-7 of the largest (double-float true)
+fgs step 100: regrets within 1.16e-6 of the largest (double-float true)
+fgs_pko step 0: regrets within 5.29e-7 of the largest (double-float true)
+fgs_pko step 1: regrets within 2.66e-7 of the largest (double-float true)
+fgs_pko step 10: regrets within 4.50e-7 of the largest (double-float true)
+fgs_pko step 100: regrets within 6.06e-7 of the largest (double-float true)
+test the_operation_runs_tournament_payoffs_on_the_gpu ... 
+thread 'the_operation_runs_tournament_payoffs_on_the_gpu' (36872) panicked at crates/theta-api/tests/gpu_multiway_payoffs.rs:102:9:
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.22s
+== tests vulkan: exit 0
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_rivers_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_streets_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_suit_twins ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_values_match_the_cpus ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 253 filtered out; finished in 1.86s
+== tests vulkan_f32: exit 0
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... cubecl-wgpu planted: the opponents' order ignored: 9.10e-2 (sound 4.72e-7)
+cubecl-wgpu planted: beating and tying swapped: 1.01e1 (sound 4.77e-6)
+cubecl-wgpu planted: ties between the opponents ignored: 1.29e0 (sound 4.77e-6)
+cubecl-wgpu planted: both weaker than the traverser ignored: 2.64e-2 (sound 4.56e-7)
+cubecl-wgpu planted: the class part of b stronger, c weaker as it was: 2.98e0 (sound 4.75e-6)
+cubecl-wgpu planted: the opponents' classes transposed: 2.42e-1 (sound 4.75e-6)
+cubecl-wgpu planted: one traverser's payoffs for another's: 8.60e-2 (sound 4.56e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... cubecl-wgpu river_icm step 0: regrets within 5.57e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_icm step 1: regrets within 2.55e-6 of the decision's largest, strategy sums 1.86e-7
+cubecl-wgpu river_icm step 5: regrets within 5.46e-6 of the decision's largest, strategy sums 1.25e-7
+cubecl-wgpu river_icm step 20: regrets within 3.42e-6 of the decision's largest, strategy sums 1.08e-7
+cubecl-wgpu river_icm step 100: regrets within 2.75e-6 of the decision's largest, strategy sums 1.15e-7
+cubecl-wgpu river_pko step 1: regrets within 2.21e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 20: regrets within 4.03e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 100: regrets within 2.56e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_any step 1: regrets within 3.28e-6 of the decision's largest, strategy sums 1.66e-7
+cubecl-wgpu river_any step 20: regrets within 2.27e-7 of the decision's largest, strategy sums 1.18e-7
+cubecl-wgpu river_any step 100: regrets within 2.14e-7 of the decision's largest, strategy sums 1.13e-7
+cubecl-wgpu river_ties step 1: regrets within 3.43e-5 of the decision's largest, strategy sums 1.54e-5
+cubecl-wgpu river_ties step 20: regrets within 1.44e-4 of the decision's largest, strategy sums 1.54e-5
+cubecl-wgpu turn_mtt_net step 1: regrets within 5.03e-5 of the decision's largest, strategy sums 3.35e-7
+cubecl-wgpu turn_mtt_net step 10: regrets within 1.66e-6 of the decision's largest, strategy sums 2.05e-7
+cubecl-wgpu turn_iso_icm_net step 1: regrets within 5.05e-5 of the decision's largest, strategy sums 2.95e-7
+cubecl-wgpu turn_iso_icm_net step 10: regrets within 2.36e-6 of the decision's largest, strategy sums 1.81e-7
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... cubecl-wgpu river_icm: worst 5.66e-7 of the terminal's largest value
+cubecl-wgpu river_pko: worst 4.60e-7 of the terminal's largest value
+cubecl-wgpu river_any: worst 4.22e-6 of the terminal's largest value
+cubecl-wgpu river_stress_any: worst 5.96e-6 of the terminal's largest value
+cubecl-wgpu river_ties: worst 5.28e-6 of the terminal's largest value
+cubecl-wgpu river_all_tie: worst 6.47e-7 of the terminal's largest value
+cubecl-wgpu river_tiny: worst 4.00e-6 of the terminal's largest value
+cubecl-wgpu turn_mtt: worst 4.73e-7 of the terminal's largest value
+cubecl-wgpu turn_iso_icm: worst 5.41e-7 of the terminal's largest value
+cubecl-wgpu flop_pko: worst 4.39e-7 of the terminal's largest value
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 257 filtered out; finished in 14.09s

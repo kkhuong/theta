@@ -1,0 +1,2 @@
+  device: Stats { hands: 25285, batches: 10, seconds: 5.081100214, wall: 5.384021123, failed: None }
+ft9 2 mode=default threads=15 median 5.490s min 5.490s max 5.490s (n=1) checksum 1.967572570637e5 ends 129

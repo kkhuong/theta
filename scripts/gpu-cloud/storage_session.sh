@@ -56,7 +56,7 @@ tests() {
     --nocapture --test-threads 1 > "$OUT/raw/tests_cuda.txt" 2>&1
   echo "tests_cuda_exit: $?" >> "$OUT/machine.txt"
   say "tests: CubeCL wgpu (Vulkan)"
-  THETA_GPU_TEST=1 cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- gpu_cubecl_wgsl \
+  THETA_GPU_TEST=1 cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- gpu_cubecl_wgpu \
     --nocapture --test-threads 1 > "$OUT/raw/tests_vulkan.txt" 2>&1
   echo "tests_vulkan_exit: $?" >> "$OUT/machine.txt"
   say "tests: the shared GPU-vs-CPU check and the locks on CubeCL (default device)"

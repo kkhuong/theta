@@ -1,0 +1,12 @@
+debconf: delaying package configuration, since apt-utils is not installed
+apt done
+rust done
+/opt/theta/crates/theta-preflop/data/3wh.tdat: OK
+
+
+warning: build failed, waiting for other jobs to finish...
+
+real	1m19.409s
+user	7m17.204s
+sys	1m21.889s
+BUILD-DONE

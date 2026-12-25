@@ -74,6 +74,8 @@ Options:
           enumerated (exact, at most three players per pot) or mc (Monte Carlo CFR, any number) [default: enumerated] [possible values: enumerated, mc]
       --threads <THREADS>
           Worker threads for everything the solve runs in parallel (Monte Carlo sampling, end valuation, FGS, DE-ICM); 0 = THETA_THREADS, else all cores; 1 = repeatable Monte Carlo [default: 0]
+      --device <DEVICE>
+          auto (default: the CPU unless `theta tune` measured the GPU faster), cpu, gpu (the CPU, with the reason, where it cannot run) or gpu_only (the GPU or an error): the engine's updates and, with --fgs, the simulated hands. docs/USAGE.md, "On the GPU" [possible values: auto, cpu, gpu, gpu_only]
       --memory-mb <MEMORY_MB>
           With --engine mc: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else the memory available)
       --sampling <SAMPLING>

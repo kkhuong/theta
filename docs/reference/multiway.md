@@ -317,7 +317,8 @@ build time), and the model is theta-postflop's `Marginal`: per board `B` the wei
 heads-up that moves per-hand EVs by about 5 % of the bunching effect, 3-way (test `tests/bunching.rs`: river
 check-down, one folded player) A's EV change is 0.0109 chips vs 0.0123 by the definition (pot 30). The JSON
 interface takes it through `solve_with(args, Some(&tables))` (theta-api). MCCFR refuses bunching. The 3-player GPU kernels (Metal, CubeCL) take it since 2026-12-24: the same
-weights in a table, one block per board and player (`gpu_multiway_plan`'s `mq`). On through theta-api when the ranges name one closed preflop line or `seats` say who sat where; else off, with the reason in the answer.
+weights in a table, one block per board and player (`gpu_multiway_plan`'s `mq`), read by the terminal kernels and, with ICM, bounties or FGS, by
+`pairs` (`results/3way_icm_bunching_2026-12-24`). On through theta-api when the ranges name one closed preflop line or `seats` say who sat where; else off, with the reason in the answer.
 
 ## Spots in which nothing can be dealt
 
@@ -383,12 +384,15 @@ deal's weight from street to street, so the size of what is paid mattered. Net p
 
 ## GPU
 
-`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player chip-EV solve on the Apple GPU. In theta-postflop:
+`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player solve on the Apple GPU, or on an NVIDIA one through CubeCL. In theta-postflop:
 `gpu_multiway_plan` (the host plan: the tree as flat tables, the pass order behind the `Dispatch` trait, the solve loop
 behind `Solver3`; no GPU code), `gpu_multiway` + `gpu_multiway.metal` (the Metal backend), `gpu_df.metal` (the
 double-float header), `gpu_multiway_route` (device choice and the CPU fallback) and `gpu_multiway_check` (the tests'
 comparisons, generic over the backend). Terminals with at most two hands live use a cheaper formula than those with
-three. `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
+three. Payoffs that depend on who beats whom among the opponents (ICM, bounties, FGS) go through the same two kernels with
+their part by class (`split_payoff`, the `semi` split above) and then a third, `pairs`, which adds the four masses of
+ordered pairs times their weights; one opponent folded, or chip EV: nothing to add, and the kernel does not run
+(`results/3way_icm_gpu_2026-12-24`: the sums, their cost, the agreement with the CPU). `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
 
 ## Limits
 

@@ -80,15 +80,15 @@ fn main() {
     let t = Instant::now();
     s.iterate(gpu_iters).unwrap();
     let gpu_s = t.elapsed().as_secs_f64() / gpu_iters as f64;
-    println!("gpu: {:.4} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, env("THETA_GPU3_DF").as_deref() != Some("0"));
+    println!("gpu: {:.6} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, env("THETA_GPU3_DF").as_deref() != Some("0"));
     if env("PROFILE").as_deref() == Some("1") {
         s.set_profile(true);
         s.iterate(1).unwrap();
         let pr = s.profile().unwrap();
-        let tot = pr.rm + pr.down + pr.term + pr.up;
+        let tot = pr.rm + pr.down + pr.term + pr.pairs + pr.up;
         println!(
-            "gpu profile (1 iteration): rm {:.4} s, down {:.4} s, term {:.4} s, up {:.4} s; total {:.4} s in {} dispatches",
-            pr.rm, pr.down, pr.term, pr.up, tot, pr.dispatches
+            "gpu profile (1 iteration): rm {:.4} s, down {:.4} s, term {:.4} s, pairs {:.4} s, up {:.4} s; total {:.4} s in {} dispatches",
+            pr.rm, pr.down, pr.term, pr.pairs, pr.up, tot, pr.dispatches
         );
     }
     let t = Instant::now();

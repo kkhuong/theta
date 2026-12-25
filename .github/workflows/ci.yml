@@ -442,6 +442,10 @@ jobs:
         run: bash scripts/test-integrate.sh
       - name: unsafe-checks.sh's Kani step at any hour (scripts/test-unsafe-checks.sh, a fake cargo-kani, seconds)
         run: bash scripts/test-unsafe-checks.sh
+      # The macOS jobs build without GPU features (a hosted Mac has only a paravirtual Metal device), so a WGSL route or
+      # a type error in the Mac's GPU code would reach users unseen (the owner 2026-12-24: no WGSL on a Mac).
+      - name: The Mac GPU build has no wgpu and type-checks (scripts/check-mac-gpu.sh --type-check)
+        run: rustup target add aarch64-apple-darwin && bash scripts/check-mac-gpu.sh --type-check
       - run: cargo fmt --all --check
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness

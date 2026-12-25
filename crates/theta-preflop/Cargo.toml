@@ -18,9 +18,9 @@ checked-kernels = []
 gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/metal"]
 # The preflop Monte Carlo kernel in CubeCL (`mc_gpu::cubecl_backend`; class `preflop.mc`): CUDA on NVIDIA, wgpu (Vulkan, DX12) elsewhere,
 # through theta-runtime's `cubecl_device` (the device choice theta-postflop shares). Off by default. Macs use the native Metal kernel (feature `gpu`).
-gpu-cubecl = ["dep:cubecl", "cubecl/wgpu", "theta-runtime/cubecl"]
+gpu-cubecl = ["dep:cubecl", "theta-runtime/cubecl"]
 gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
-gpu-cubecl-metal = ["gpu-cubecl", "cubecl/metal-native", "theta-runtime/cubecl-metal"]
+gpu-cubecl-metal = ["gpu-cubecl"]
 
 [dependencies]
 theta-runtime = { path = "../theta-runtime" }
@@ -45,14 +45,18 @@ rayon = "1"
 # Realization's settings and cache files (src/realize.rs), Play's gadget kinds (src/play_matrix.rs).
 serde = { version = "1", features = ["derive"] }
 
-# The CubeCL kernel's runtime and device choice (feature `gpu-cubecl`); pinned as in theta-postflop (alpha: breaking changes between minors).
-cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std"] }
+# CubeCL (feature `gpu-cubecl`), pinned as in theta-postflop. Its runtime depends on the system: wgpu (Vulkan, DX12) off
+# macOS, CubeCL's own Metal runtime on macOS, where wgpu is not in the build (scripts/check-mac-gpu.sh; never write
+# `cubecl/wgpu` in a feature, it applies to every system).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu-spirv"] }
 
 [dev-dependencies]
 # float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "metal-native"] }
 objc2 = { version = "0.6", optional = true }
 objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSString", "NSError"] }
 objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice", "MTLLibrary", "MTLResource", "MTLTypes", "block2"] }
@@ -60,3 +64,7 @@ objc2-metal = { version = "0.3.2", optional = true, default-features = false, fe
 [[example]]
 name = "nash_gpu_bench"
 required-features = ["gpu"]
+
+[[example]]
+name = "fgs_gpu_bench"
+required-features = ["gpu-cubecl"]

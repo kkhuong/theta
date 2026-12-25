@@ -1,8 +1,9 @@
 //! 3-player postflop DCFR on Metal (feature `gpu`, macOS): the host plan of `gpu_multiway_plan` uploaded into shared
 //! buffers and the kernels of `gpu_multiway.metal` dispatched in the plan's pass order (`gpu_multiway_plan::iterate`,
-//! `values`). Chip EV (side pots, rake), any menu, suit isomorphism, f32 and 16-bit games (16-bit rows are decoded in
+//! `values`). Any payoff: chip EV (side pots, rake), ICM, bounties, FGS (`pairs`; results/3way_icm_gpu_2026-12-24). Any
+//! menu, suit isomorphism, f32 and 16-bit games (16-bit rows are decoded in
 //! and re-encoded on `write_back`; the GPU keeps f32), DCFR with sums or the low-memory last iterate. The rest
-//! (ICM, bounties, FGS, locks, bunching, predictive CFR, 2 or 4 players) solves on the CPU, with the reason
+//! (locks, predictive CFR, 2 or 4 players) solves on the CPU, with the reason
 //! (`gpu_multiway_plan::unsupported`). Design: docs/design/gpu_multiway_2026-12-21.md; measurements:
 //! results/gpu_3way_2026-12-21/README.md.
 //!
@@ -51,6 +52,8 @@ struct Bufs {
     tpay: Shared<u32>,
     tctx: Shared<u32>,
     utab: Shared<f32>,
+    /// The pair weights (`Plan3::ptab`).
+    ptab: Shared<f32>,
     ctxs: Shared<u32>,
     gstr: Shared<u16>,
     hg: Shared<u16>,
@@ -82,12 +85,17 @@ pub struct GpuMultiway {
     down: Pipeline,
     term: Pipeline,
     term3: Pipeline,
+    /// Compiled only for a game that has such payoffs.
+    pairs: Option<Pipeline>,
     up: Pipeline,
     tie: Pipeline,
     b: Bufs,
     plan: Plan3,
     state: PassState,
     slots: u32,
+    /// Tables of `pairs` in flight (they share `tab` with the terminals').
+    pair_slots: u32,
+    tab_floats: usize,
     /// Threads per threadgroup: terminals, reach rows, the per-hand passes.
     tg_term: usize,
     tg_down: usize,
@@ -101,6 +109,8 @@ pub struct Profile {
     pub rm: f64,
     pub down: f64,
     pub term: f64,
+    /// `pairs` (0 for chip EV).
+    pub pairs: f64,
     pub up: f64,
     pub dispatches: u64,
 }
@@ -120,26 +130,26 @@ impl GpuMultiway {
     /// `new` with the terminal kernel's sums in double-float (`df`, the default; `THETA_GPU3_DF=0` turns it off in
     /// `new`) or in compensated f32.
     pub fn with_options(game: &Game, df: u32) -> Result<GpuMultiway, String> {
-        let mut p = plan::build(game)?;
-        p.df = df > 0;
+        let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
+        let p = plan::build_within(game, df > 0, SCRATCH_BYTES, dev.recommendedMaxWorkingSetSize() as u64)?;
+        Self::from_plan(game, p)
+    }
+
+    /// `with_options` from a host plan already made (tests plant faults in it).
+    pub(crate) fn from_plan(game: &Game, p: Plan3) -> Result<GpuMultiway, String> {
+        let df = p.df as u32;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
         let lib = compile_df(&dev, df, &format!("#define MARG {}\n{SHADER}", !p.mq.is_empty() as u32), "3-way")?;
         let pipe = |name: &str| -> Result<Pipeline, String> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
-        let per_slot = ((p.term_table_floats() + p.total_floats()) * 4).max(1);
-        let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
-        let slots = (SCRATCH_BYTES / per_slot).clamp(1, terms.max(1)).min(65535) as u32;
-        let need = p.bytes(slots as usize);
+        let plan::Room { slots, pair_slots, tab_floats, need } = p.room(SCRATCH_BYTES);
         let limit = dev.recommendedMaxWorkingSetSize() as u64;
         if need > limit / 2 {
-            return Err(format!(
-                "the 3-way GPU solve needs {} MB of GPU memory, over half the GPU's working set ({} MB)",
-                need >> 20,
-                limit >> 20
-            ));
+            return Err(plan::too_large(need, limit));
         }
+        plan::bounds::metal(&p, slots, pair_slots, tab_floats)?;
         let mut regrets = Shared::zeros(&dev, p.state_len as usize)?;
         // Without sums (the last iterate) the kernels still get a buffer to bind.
         let mut ssum = Shared::zeros(&dev, if p.sums { p.state_len as usize } else { 1 })?;
@@ -172,6 +182,7 @@ impl GpuMultiway {
             tpay: Shared::new(&dev, &p.tpay)?,
             tctx: Shared::new(&dev, &p.tctx)?,
             utab: Shared::new(&dev, &p.utab)?,
+            ptab: Shared::new(&dev, &p.ptab)?,
             ctxs: Shared::new(&dev, &ctx_words)?,
             gstr: Shared::new(&dev, &p.gstr)?,
             hg: Shared::new(&dev, &p.hg)?,
@@ -185,7 +196,7 @@ impl GpuMultiway {
             hcombo: Shared::new(&dev, &p.hcombo)?,
             cidx: Shared::new(&dev, &p.cidx)?,
             cc: Shared::new(&dev, &p.cc)?,
-            tab: Shared::zeros(&dev, (slots as usize * p.term_table_floats()).max(1))?,
+            tab: Shared::zeros(&dev, tab_floats)?,
             atab: Shared::zeros(&dev, (slots as usize * p.total_floats()).max(1))?,
             reach,
             val: Shared::zeros(&dev, p.value_len as usize)?,
@@ -200,12 +211,15 @@ impl GpuMultiway {
             down: pipe("down")?,
             term: pipe("term")?,
             term3: pipe("term3")?,
+            pairs: if pair_slots > 0 { Some(pipe("pairs")?) } else { None },
             up: pipe("up")?,
             tie: pipe("tie")?,
             b,
             state: PassState::new(game.iterations),
             plan: p,
             slots,
+            pair_slots,
+            tab_floats,
             tg_term: 64,
             tg_down: 128,
             tg_hand: 64,
@@ -220,7 +234,9 @@ impl GpuMultiway {
 
     /// Bytes of GPU buffers (shared memory).
     pub fn bytes(&self) -> u64 {
-        self.plan.bytes(self.slots as usize)
+        let table = self.slots as usize * self.plan.term_table_floats();
+        // (`pairs` shares the terminals' tables; what it needs past them.)
+        self.plan.bytes(self.slots as usize) + 4 * self.tab_floats.saturating_sub(table) as u64
     }
 
     /// Terminal tables in flight (terminals per dispatch at most).
@@ -265,7 +281,9 @@ impl GpuMultiway {
                 pass: Pass::new(&self.queue)?,
                 failed: None,
                 slots: self.slots,
+                pair_slots: self.pair_slots,
                 pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3, &self.tie],
+                pairs: self.pairs.as_ref(),
                 tg: [self.tg_term, self.tg_down, self.tg_hand],
                 profile: self.profile.as_mut(),
             };
@@ -329,7 +347,14 @@ impl GpuMultiway {
         }
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
         let full = self.plan.term.iter().zip(&self.plan.term3).any(|(r, &m)| m <= at && at < r.1);
-        self.run(None, |_, d, _| if full { d.term3(&base) } else { d.term(&base) }).expect("the terminal kernel");
+        let pair = self.plan.pair_entry(v as u32, trav);
+        self.run(None, |_, d, _| {
+            if full { d.term3(&base) } else { d.term(&base) }
+            if let Some(lo) = pair {
+                d.pairs(&Params { lo, ..base });
+            }
+        })
+        .expect("the terminal kernel");
         let n = self.plan.n[trav as usize] as usize;
         let o = self.plan.vs[v] as usize;
         self.b.val.view()[o..o + n].to_vec()
@@ -352,7 +377,9 @@ struct Enc<'a> {
     /// The first error (a profiled cut that failed): later dispatches are skipped and `run` returns it.
     failed: Option<String>,
     slots: u32,
+    pair_slots: u32,
     pipes: [&'a Pipeline; 7],
+    pairs: Option<&'a Pipeline>,
     tg: [usize; 3],
     profile: Option<&'a mut Profile>,
 }
@@ -381,6 +408,7 @@ impl<'a> Enc<'a> {
             0 => prof.rm += t,
             1 => prof.down += t,
             2 => prof.term += t,
+            4 => prof.pairs += t,
             _ => prof.up += t,
         }
         prof.dispatches += 1;
@@ -458,6 +486,31 @@ impl Dispatch for Enc<'_> {
 
     fn term3(&mut self, p: &Params) {
         self.terminals(5, p);
+    }
+
+    fn pair_slots(&self) -> u32 {
+        self.pair_slots
+    }
+
+    fn pairs(&mut self, p: &Params) {
+        let b = self.b;
+        let Some(pipe) = self.pairs else {
+            self.failed.get_or_insert("the pairs kernel was not compiled for this game".into());
+            return;
+        };
+        if self.failed.is_some() {
+            return;
+        }
+        self.pass.bind(
+            pipe,
+            &p.words(),
+            &[
+                &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.ptab, &b.ctxs, &b.hg, &b.seg, &b.sego, &b.cstr,
+                &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.nzi, &b.rank, &b.rofs, &b.tbd, &b.mq,
+            ],
+        );
+        self.groups(p.count, self.tg[0]);
+        self.cut(4);
     }
 
     fn up(&mut self, p: &Params) {

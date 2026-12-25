@@ -1,0 +1,8 @@
+
+running 1 test
+test gpu_kernel::cubecl_tests::routes_to_the_cubecl_kernel ... theta gpu: Cubecl kernel, f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 1.80s
+

@@ -1,7 +1,7 @@
 //! CPU fast DCFR vs the Metal paths (`--features gpu`, macOS) on the theta-check river and turn spots: time per
 //! iteration and agreement (exploitability, EV) after the same iterations.
 //!
-//! `cargo run --release -p theta-postflop --features gpu --example gpu_bench -- [SPOT|both] [iterations] [plain|icm|exact] [f32|li|compact]`
+//! `cargo run --release -p theta-postflop --features gpu --example gpu_bench -- [SPOT|both] [iterations] [plain|icm|exact] [f32|li|compact|16]`
 //! Spots: river (theta-check's river_srp: Kh7d2c5s9h, BB defend vs BTN open, stack 2000, bets 33 / 75 % + all-in, cap
 //! 2), river_polar (theta-check's: KcQd7h4s2c, KK,65s vs QQ, pot 100, stack 100, bet 100 % + all-in), river_big
 //! (river_srp's board and ranges, bets 25 / 33 / 50 / 75 / 100 / 150 % + all-in, raises 50 / 100 % + all-in, cap 3),
@@ -9,7 +9,7 @@
 //! (Kh7d2c, one 75 % bet per street, no raises, cap 1); both = river and turn. icm: 50/30/20 with a third stack of
 //! 2000 chips; exact: exact bunching of two folded players (U8 and U7 opens of an 8-max 20bb table, roughly). Storage:
 //! f32 (DCFR with strategy sums, the default), li (low_memory: f32 regrets, no sums, DCFR+ last iterate), compact (li
-//! with 8-bit river regrets). `ONLY=cpu` or `ONLY=gpu` runs one side (for /usr/bin/time -l's peak memory).
+//! with 8-bit river regrets), 16 (16-bit, subtree kernel only). `ONLY=cpu` or `ONLY=gpu` runs one side (for /usr/bin/time -l's peak memory).
 //! `GPU_COPY=1`: the GPU gets copies of the regrets and sums instead of the game's own arenas. `GPU_SUBTREE=1`: the
 //! subtree-major kernel (`gpu_subtree`) instead of the breadth-first one (`GPU_SUBTREE_UNITS` its unit target, else the best cut).
 //! `GPU_SPLIT=SHARE` (0-1) or `GPU_SPLIT=auto`: the CPU and the GPU together (`gpu_split`, device "both"): the GPU's
@@ -21,12 +21,14 @@
 //! Spots flop_paired (7c7dAh), flop_trips (7c7d7h): the flop's tree; turn_twotone (Kh9h5d2d): the turn's. `ISO=1`
 //! builds the suit-isomorphic (reduced) tree, which the GPU kernels solve as it is (2026-12-20); without it the full
 //! tree (what postflop_solve built for the GPU before).
-//! `BOARD=AhKh2h7c`: the spot's tree and ranges on that board; `MENU=big`: river_big's bet menu on any spot;
+//! `BOARD=AhKh2h7c`: the spot's tree and ranges on that board; `STACK=500`: other chips behind; `MENU=big`: river_big's bet menu on any spot;
 //! `RANGES=wide`: every hand for both players (the spread of results/gpu_speed_2026-12-20).
 //! `GPU_TGW=N`: the breadth-first kernel's threadgroup width along the hands (default 64); `GPU_PROFILE=1`: its GPU
 //! time per phase (reaches, terminals, values), each phase in a command buffer of its own. `GPU_FUSE=1`: regret
 //! matching fused into its values pass (`set_fused_regret_matching`).
 //! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`; both sides solve the locked game).
+//! `TARGET=0.3`: instead, whole solves to that mean gain (% of the pot), a check every 25 iterations on the CPU, on the CPU
+//! and on both Metal kernels in turn, `REPS` times (3): set-up, copies and checks in the time, the tree's building not.
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -56,6 +58,7 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
         _ => (sizes, cap),
     };
     let ranges = if std::env::var("RANGES").is_ok_and(|v| v == "wide") { [ALL, ALL] } else { ranges };
+    let stack = std::env::var("STACK").ok().map_or(stack, |v| v.parse().expect("STACK: chips"));
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot, eff_stack: stack, cap, ..Default::default() };
     for p in 0..2 {
         for s in 0..3 {
@@ -73,7 +76,7 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
         "compact" => theta_postflop::tree::build_compact(build),
         _ => build(),
     };
-    if storage != "f32" {
+    if storage != "f32" && storage != "16" {
         use theta_postflop::kernel::{CfrVariant, KernelOptions};
         g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
     }
@@ -91,6 +94,9 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
         _ => {}
     }
     apply_locks(&mut g);
+    if storage == "16" {
+        g.set_compression(true);
+    }
     g
 }
 
@@ -116,13 +122,59 @@ fn apply_locks(g: &mut Game) {
     g.lock_strategy("r:0:c", &st, None).unwrap();
 }
 
+/// `TARGET`: one line a solve, kernel, iterations, gain reached, milliseconds.
+fn whole_solves(name: &str, board: &str, payoff: &str, storage: &str, target: f64) {
+    let gain = |g: &Game| g.exploitability_per_player().iter().sum::<f64>() / 2.0 / g.cfg.pot * 100.0;
+    let reps: usize = std::env::var("REPS").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
+    let only = std::env::var("ONLY").unwrap_or_default();
+    // Repeat 0 is not to be counted: it compiles the shaders.
+    for rep in 0..=reps {
+        for kernel in ["cpu", "levels", "subtree"] {
+            if !only.is_empty() && (only == "cpu") != (kernel == "cpu") {
+                continue;
+            }
+            let mut g = game(name, board, payoff, storage);
+            let t0 = Instant::now();
+            let mut reached = f64::MAX;
+            match kernel {
+                "cpu" => {
+                    while reached > target && g.iteration < 2000 {
+                        (0..25).for_each(|_| g.iterate());
+                        reached = gain(&g);
+                    }
+                }
+                "levels" => {
+                    let mut s = GpuSolver::new(&mut g).unwrap();
+                    while reached > target && g.iteration < 2000 {
+                        s.iterate(25).unwrap();
+                        s.sync_strategy_sums(&mut g);
+                        reached = gain(&g);
+                    }
+                    s.finish(&mut g).unwrap();
+                }
+                _ => {
+                    let mut s = SubtreeSolver::new(&mut g).unwrap();
+                    while reached > target && g.iteration < 2000 {
+                        s.iterate(25).unwrap();
+                        s.sync_strategy_sums(&mut g);
+                        reached = gain(&g);
+                    }
+                    s.finish(&mut g);
+                }
+            }
+            let ms = 1e3 * t0.elapsed().as_secs_f64();
+            println!("SOLVE {name} {board} stack {} {storage} {kernel} rep {rep}: {} iterations, {reached:.4} %, {ms:.1} ms ({} threads)", g.cfg.eff_stack, g.iteration, rayon::current_num_threads());
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let which = a.first().map(String::as_str).unwrap_or("both");
     let iters: u32 = a.get(1).and_then(|x| x.parse().ok()).unwrap_or(100);
     let payoff = a.get(2).map(String::as_str).unwrap_or("plain");
     let storage = a.get(3).map(String::as_str).unwrap_or("f32");
-    assert!(["f32", "li", "compact"].contains(&storage), "storage: f32, li or compact");
+    assert!(["f32", "li", "compact", "16"].contains(&storage), "storage: f32, li, compact or 16");
     let only = std::env::var("ONLY").unwrap_or_default();
     let subtree = std::env::var("GPU_SUBTREE").is_ok_and(|v| v == "1");
     let spots = [
@@ -143,6 +195,10 @@ fn main() {
             continue;
         }
         let board = board_env.as_deref().unwrap_or(board);
+        if let Some(target) = std::env::var("TARGET").ok().and_then(|v| v.parse().ok()) {
+            whole_solves(name, board, payoff, storage, target);
+            continue;
+        }
         // Mean gain in % of the pot.
         let gain = |g: &Game| g.exploitability_per_player().iter().sum::<f64>() / 2.0 / g.cfg.pot * 100.0;
         let (mut tc, mut ec, mut vc) = (f64::NAN, f64::NAN, [f64::NAN; 2]);
