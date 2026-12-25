@@ -216,8 +216,8 @@ fn gpu_why_not(fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit
         Some("separable bunching is not on the GPU (methods \"marginal\" and \"exact\" are)".into())
     } else if gpu_mb > limit_mb {
         Some(match last_iterate {
-            Some(_) => format!("the GPU needs the full tree and its working rows, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
-            None => format!("the GPU needs the full tree and its own copy, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
+            Some(_) => format!("the GPU needs the tree and its working rows, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
+            None => format!("the GPU needs the tree and its own copy, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
         })
     } else {
         None

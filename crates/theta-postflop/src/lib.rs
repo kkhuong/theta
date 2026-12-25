@@ -97,10 +97,10 @@ mod gpu_unreached_tests;
 /// Tests: the shared GPU-vs-CPU comparison (every kernel against a CPU solve, gaps per class; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_check;
-/// The 3-player GPU solve's host plan, backend-free (flattening, tables, pass order; Metal and CubeCL; 2026-12-21).
 /// Tests: the Metal kernels' sources, read as text on every machine (2026-12-25).
 #[cfg(test)]
 mod metal_source_tests;
+/// The 3-player GPU solve's host plan, backend-free (flattening, tables, pass order; Metal and CubeCL; 2026-12-21).
 pub mod gpu_multiway_route;
 pub mod gpu_multiway_plan;
 /// 3-player postflop DCFR on Metal (results/gpu_3way_2026-12-21; ICM, bounties, FGS: results/3way_icm_gpu_2026-12-24).

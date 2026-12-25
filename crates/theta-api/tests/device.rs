@@ -123,6 +123,20 @@ fn report_both_without_a_gpu() {
     assert_eq!(r["run_device"]["flops_by_device"]["cpu"], 3);
 }
 
+/// A report on the GPU whose flops cannot run there (this cfr_variant is the CPU's): each says that the CPU solved it, and why.
+#[test]
+fn report_gpu_says_why_a_flop_ran_on_the_cpu() {
+    if !theta_study::spots::gpu_ready() {
+        return;
+    }
+    let mut spot = report_spot();
+    spot["cfr_variant"] = json!("pcfr+");
+    let r = call("postflop_report", json!({"spot": spot, "flops": ["Kh7d2c"], "refresh": true, "lead_raise": "", "device": "gpu"}));
+    let row = &r["flops"][0];
+    assert_eq!((&r["run_device"]["used"], &row["device"]), (&json!("gpu"), &json!("cpu")), "{}", r["run_device"]);
+    assert!(row["device_note"].as_str().is_some_and(|n| n.contains("cfr_variant")), "{row}");
+}
+
 /// Without a GPU a report asked for it says that the CPU solved every flop, and why (until 2026-12-24 it said "gpu" and no reason).
 #[test]
 fn report_gpu_without_a_gpu_says_why() {

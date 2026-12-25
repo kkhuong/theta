@@ -199,8 +199,8 @@ fn a_nan_ends_the_solve_with_an_error() {
     }
 }
 
-/// A GPU solves storage 16bit on the reduced tree the CPU builds, as f32: the kernel does not write it out, and what the estimate counts
-/// covers the rows and what the kernel takes beside them.
+/// A GPU solves storage 16bit on the reduced tree the CPU builds, as f32: the kernel does not write it out, and the estimate
+/// counts that tree's rows at least.
 #[test]
 fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
     if !device::gpu_ready() {
