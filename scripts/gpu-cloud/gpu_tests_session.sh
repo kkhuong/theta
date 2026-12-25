@@ -2,7 +2,7 @@
 # The GPU tests on a real NVIDIA card, run INSIDE the container by scripts/gpu-cloud/runpod.sh: the CUDA tests of theta-postflop
 # and theta-preflop (what a merge must pass), a few timings, then theta-api's GPU tests while the time lasts. No ante: postflop.
 set -uo pipefail
-MINUTES=${THETA_BENCH_MINUTES:-40}
+MINUTES=${THETA_BENCH_MINUTES:-60}
 THETA=$(cd "$(dirname "$0")/../.." && pwd)
 # `launch --quick`: the review's runs.
 JOBS=gpu_speed_jobs.sh; [ "${THETA_BENCH_QUICK:-0}" = 1 ] && JOBS=gpu_speed_review_jobs.sh
@@ -60,10 +60,31 @@ suite postflop theta-postflop gpu-cubecl,gpu-cubecl-cuda --lib -- gpu_cubecl_cud
 suite preflop theta-preflop gpu-cubecl,gpu-cubecl-cuda --lib -- mc_gpu nash_gpu fgs::gpu cubecl
 say "timings"
 timeout "$(left)" cargo build --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --example cubecl_bench > /root/build.log 2>&1
+BENCH=$CARGO_TARGET_DIR/release/examples/cubecl_bench
 for r in 1 2 3; do for s in "river 3000" "turn 400" "turn_big 60" "flop 40"; do
-  timeout 100 "$CARGO_TARGET_DIR/release/examples/cubecl_bench" $s plain f32 cc_cuda 2>&1 | grep '^RESULT ' >> "$OUT/raw/timings.txt"
+  timeout 100 "$BENCH" $s plain f32 cc_cuda 2>&1 | grep '^RESULT ' >> "$OUT/raw/timings.txt"
 done; done
-suite api theta-api gpu-cubecl,gpu-cubecl-cuda --test gpu_multiway_payoffs --test gpu_multiway_brute --test multiway_bunching --test postflop_bunching --test preflop_gpu --test preflop_mc_gpu --test fgs_gpu --test device --
+# The packed rows' encoders (16 bits, compact) with their storage barrier and as they were without it: built side by side, run in turn.
+# Without: the `sync_storage` lines of encode8 and encode16 taken out where they stand beside the workgroup barriers (3 and 5), made
+# workgroup barriers where they took one's place. No such line in the tree: only the timings after.
+K=crates/theta-postflop/src/gpu_cubecl.rs
+barriers() { awk '
+  /^fn encode(8|16)\(/ { n = /encode16/ ? 5 : 3; at = 1; k = 0; m = 0 }
+  at { line[k++] = $0; if (/sync_(cube|storage)\(\)/) m++
+       if (/^}/) { for (i = 0; i < k; i++) { if (line[i] ~ /sync_storage\(\)/) { if (m > n) { m--; continue } sub(/sync_storage/, "sync_cube", line[i]) } print line[i] } at = 0 }
+       next }
+  { print }' "$1"; }
+cp "$BENCH" /root/bench_after; cp "$K" /root/kernel_after.rs; barriers "$K" > /root/kernel_before.rs
+RUNS=after
+if ! cmp -s "$K" /root/kernel_before.rs; then
+  cp /root/kernel_before.rs "$K"
+  timeout "$(left)" cargo build --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --example cubecl_bench >> /root/build.log 2>&1 && cp "$BENCH" /root/bench_before && RUNS="before after"
+  cp /root/kernel_after.rs "$K"
+fi
+for r in 1 2 3; do for s in "river 3000" "turn 400"; do for storage in 16 compact; do for b in $RUNS; do
+  timeout 60 "/root/bench_$b" $s plain $storage cc_cuda 2>&1 | grep '^RESULT ' | sed "s/^/$b /" >> "$OUT/raw/timings_barrier.txt"
+done; done; done; done
+suite api theta-api gpu-cubecl,gpu-cubecl-cuda --test gpu_multiway_payoffs --test gpu_multiway_brute --test multiway_bunching --test postflop_bunching --test gpu --test preflop_gpu --test preflop_mc_gpu --test fgs_gpu --test device --
 print_results
 touch /root/session-ready
 if [ "${THETA_BENCH_DEV:-0}" = 1 ]; then

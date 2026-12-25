@@ -176,3 +176,31 @@ the folds are known, so a kernel that does not read the weights is wrong **on an
 - **Averaging**: every kernel takes the host's factor (`averaging::factor`, or 3-way `discounts`); no `r * r` is left in one.
 - **Golden `ops_json`**: three texts, each a device's: `nash` names FGS on the GPU; `postflop_solve` and `postflop_solve_multiway` with 3 players name tournament payoffs, bunching and NVIDIA cards.
 - **Two lines of the FGS tests** start a C++ compiler; merge 4's Windows check had not seen them. They say now what happens there.
+- **After the independent reading** (7c0e5a2c, READY): a kernel that broke is not taken for one that refused (`gpu_failure`, `gpu_only`); the same proof 2-way through the operation (`default_bunching_is_never_solved_without_its_weights`) and on Metal's
+  3-way route; on WARP the 3-way tests in f32 assert the refusal; a broken block is refused by the breadth-first proof; the cuts test asserts that marginal weights keep the split sums.
+
+## Checked on merge 4
+
+Linux, 4 cores shared with other work, software Vulkan (lavapipe, SPIR-V), `fast-test`:
+
+| Tests | Result |
+|---|---|
+| `cut_and_flat_keep_the_bits`, 33 cases, 12 of them marginal bunching (every storage, a reduced turn, ICM, a nodelock; dead-card rivers, a nodelock and t^4 together) | passed |
+| Marginal bunching against the CPU: 17 spots, every storage, two flops | passed |
+| The bounds proofs, 2-way and 3-way, with every broken entry; terminals at once with bunching in chips, under ICM and bounties | passed |
+| 3-way `pairs` with bunching in compensated f32: terminals, planted weights, solves, steps | passed |
+| Metal's 3-way shader as C++ (`../3way_icm_gpu_2026-12-24/metal_as_cpp/run.sh`) | 2.4e-7 with bunching in double-float (bar 1e-6), 4.4e-7 in f32 (bar 3e-5) |
+| theta-api in a CubeCL build: 3-way payoffs 6, the count of dealt hands 2, bunching 38 in three files, goldens 8, features together 4, FGS 3, Monte Carlo 12, device 8, `gpu` 3 | passed |
+| The router and the kernel with the weights | ICM 6.6e-5 from the CPU (1.5e-2 without the weights), chips 6.2e-6 (9.0e-2) |
+| 2-way through the operation, a river, distance of the EVs from the CPU's | f32 0.000001, 16 bits 0.00005, compact 0.042; without the weights 0.43, 0.43 and 1.1 |
+| macOS (`check-mac-gpu.sh --type-check`) and CUDA type checks, clippy, check-arch --strict, check-docs, check-windows, path and secret scans | passed |
+
+**To know:** a test program started by hand needs the variables of `.cargo/config.toml`. Without `THETA_CACHE=off` four Monte Carlo tests failed here: they got saved answers.
+
+## Owed on merge 4
+
+- **The Mac**: `scripts/check-mac-gpu.sh`, then with `THETA_GPU_TEST=1`
+  `cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib -- gpu:: gpu_subtree gpu_split gpu_kernel gpu_check gpu_cubecl_metal gpu_multiway gpu3_ gpu_dead gpu_feature gpu_lock gpu_step --test-threads 1`
+  and `cargo test --profile fast-test -p theta-api --features gpu --test gpu --test gpu_multiway_payoffs --test multiway_bunching --test device --test fgs_gpu --test preflop_mc_gpu`. New there: `tiers_keep_the_bits` with marginal bunching.
+- **One NVIDIA card**, an hour: `scripts/gpu-cloud/gpu_tests_session.sh` (tests, then 16-bit and compact timings with and without the encoders' storage barrier).
+- **Windows**: a public CI run.
