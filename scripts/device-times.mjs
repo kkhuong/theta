@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Times what Theta solves, and each feature against the same solve without it, on the CPU and the GPU: the numbers of docs/DEVICES.md
 // and the README's two tables (results/device_choice_2026-12-25). One theta-website process answers every call, so the kernels are
-// built once; each cell has a warm-up, then REPS runs, the devices in turn. Nothing is read from or written to the user's tuning file
+// built once; each cell has a warm-up, then REPS runs, the devices in turn. Every run starts from nothing: a handle of its own, closed
+// after it, and no head start (docs/USAGE.md "Edited spots start from the last answer": the CPU has one, the GPU not). A cell whose
+// devices' iterations differ by more than a check step is marked `uneven`: its times are of different work, no ratio. Nothing is read from or written to the user's tuning file
 // or solve cache. Runs anywhere node and theta-website do.
 //
 //   node scripts/device-times.mjs THETA_WEBSITE OUT.jsonl [--only REGEX] [--street LIST] [--minutes N] [--reps N] [--hrc] [--tiny]
@@ -22,6 +24,7 @@ const has = (n) => rest.includes(`--${n}`);
 const [only, reps, tiny, hrc] = [new RegExp(opt('only', '.')), Number(opt('reps', 3)), has('tiny'), has('hrc')];
 const ORDER = ['river', 'turn', 'preflop', 'flop'];
 const streets = opt('street', ORDER.join(',')).split(',');
+const CHECK_STEP = 10; // a 2-way solve's shortest distance between two exploitability checks
 const deadline = Date.now() + 60e3 * Number(opt('minutes', 120));
 
 // ---------------------------------------------------------------- the spots
@@ -94,7 +97,7 @@ if (hrc) {
     cell(`${base}, averaging t^4`, 'postflop_solve', two(board, { cfr_variant: 'dcfr-g4' }), { base });
     // After the solve: only the solve after the change is timed.
     const lock = (l) => ['postflop_lock', { line: '', accuracy: tiny ? 0 : 0.3, max_iterations: tiny ? 4 : 2000, ...l }];
-    cell(`${base}, one nodelock`, 'postflop_solve', two(board), { base, after: lock({ strategy: { all: at === 'flop' ? [0.5, 0.5] : [0.4, 0.2, 0.2, 0.2] } }) });
+    cell(`${base}, one nodelock`, 'postflop_solve', two(board), { base, after: lock({ strategy: { all: at === 'flop' ? [0.5, 0.25, 0.25] : [0.4, 0.2, 0.2, 0.2] } }) });
     cell(`${base}, frequency target`, 'postflop_solve', two(board), { base, after: lock({ frequency: { action: 'check', frequency: 0.5 } }) });
     cell(`${base}, player model`, 'postflop_solve', two(board), { base, after: ['postflop_play_as_model', { model, player: 'ip', accuracy: tiny ? 0 : 0.3, max_iterations: tiny ? 4 : 2000 }] });
   }
@@ -143,7 +146,7 @@ if (hrc) {
 
 // ---------------------------------------------------------------- running them
 const scratch = mkdtempSync(join(tmpdir(), 'theta-times-'));
-const env = { ...process.env, THETA_TUNE: 'off', THETA_CACHE: 'off', THETA_TUNING_FILE: join(scratch, 'tuning.json'), THETA_COMPAT: hrc ? 'hrc' : 'fixed', THETA_NO_UPDATE_CHECK: '1' };
+const env = { ...process.env, THETA_TUNE: 'off', THETA_CACHE: 'off', THETA_HEAD_START: '0', THETA_TUNING_FILE: join(scratch, 'tuning.json'), THETA_COMPAT: hrc ? 'hrc' : 'fixed', THETA_NO_UPDATE_CHECK: '1' };
 for (const k of ['THETA_DEVICE', 'THETA_BATCH_DEVICE', 'THETA_THREADS']) delete env[k];
 const port = 20000 + (process.pid % 20000);
 const server = spawn(bin, ['http', '--addr', `127.0.0.1:${port}`, '--root', scratch], { env, stdio: 'ignore' });
@@ -161,13 +164,19 @@ for (let i = 0; ; i++) {
   try { await fetch(`http://127.0.0.1:${port}/api/operations`); break; } catch (e) { if (i > 100) { console.error(e.message); end(1); } await new Promise((r) => setTimeout(r, 100)); }
 }
 const median = (v) => { const s = [...v].sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
-/** One run of a cell on a device: what ran and its times. */
+let runNo = 0;
+/** One run of a cell on a device, from nothing: what ran and its times. */
 async function once(c, device) {
-  let [wall, r] = await call(c.op, { ...c.args, device, handle: c.op === 'postflop_solve' ? 'times' : undefined });
+  const handle = c.op === 'postflop_solve' ? `times-${++runNo}` : undefined;
+  try { return await timedRun(c, device, handle); } finally { if (handle) await call('postflop_close', { handle }).catch(() => {}); }
+}
+async function timedRun(c, device, handle) {
+  let [wall, r] = await call(c.op, { ...c.args, device, handle });
+  if (r.run?.head_start) throw new Error(`the run did not start from nothing: ${JSON.stringify(r.run.head_start)}`);
   if (c.after) {
     const [op, args] = c.after;
     if (r.run.device !== device) return { ran: r.run.device, note: r.run.device_note };
-    [wall, r] = await call(op, { ...args, handle: 'times' });
+    [wall, r] = await call(op, { ...args, handle });
   }
   const run = r.run || r.run_device || {};
   const fgs = run.fgs || r.fgs;
@@ -203,11 +212,13 @@ for (const [name, c] of Object.entries(cells).sort(([, a], [, b]) => ORDER.index
   }
   for (const [d, v] of Object.entries(runs)) {
     const has = v.every((x) => x.solve != null);
-    row.devices[d] = { wall_ms: median(v.map((x) => x.wall)), solve_ms: has ? median(v.map((x) => x.solve)) : null, walls: v.map((x) => Math.round(x.wall * 10) / 10), iterations: v[0].iterations, memory_mb: v[0].memory_mb, kernel: v[0].kernel, fgs: v[0].fgs, by: v.map((x) => x.by), exact_answer: v[0].exact_answer };
+    row.devices[d] = { wall_ms: median(v.map((x) => x.wall)), solve_ms: has ? median(v.map((x) => x.solve)) : null, walls: v.map((x) => Math.round(x.wall * 10) / 10), iterations: v[0].iterations, runs_iterations: v.map((x) => x.iterations), memory_mb: v[0].memory_mb, kernel: v[0].kernel, fgs: v[0].fgs, by: v.map((x) => x.by), exact_answer: v[0].exact_answer };
   }
+  const its = Object.values(row.devices).flatMap((x) => x.runs_iterations || []).filter((x) => x != null);
+  if (its.length && Math.max(...its) - Math.min(...its) > CHECK_STEP) row.uneven = `${Math.min(...its)} to ${Math.max(...its)} iterations: the times are of different work, no ratio`;
   row.at = new Date().toISOString();
   appendFileSync(out, `${JSON.stringify(row)}\n`);
-  console.log(`${name}: ${Object.entries(row.devices).map(([d, x]) => `${d} ${x.wall_ms == null ? (x.refused || x.error).slice(0, 110) : `${x.wall_ms.toFixed(1)} ms${x.iterations ? `, ${x.iterations} it` : ''}`}`).join(' | ')}`);
+  console.log(`${name}: ${Object.entries(row.devices).map(([d, x]) => `${d} ${x.wall_ms == null ? (x.refused || x.error).slice(0, 110) : `${x.wall_ms.toFixed(1)} ms${x.iterations ? `, ${x.iterations} it` : ''}`}`).join(' | ')}${row.uneven ? ` | UNEVEN: ${row.uneven}` : ''}`);
 }
 if (left) console.log(`${left} cells left: run it again with the same OUT`);
 server.removeAllListeners('exit');
