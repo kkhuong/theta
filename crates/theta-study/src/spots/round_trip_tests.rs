@@ -668,7 +668,7 @@ fn strategies_solved_on_after_a_nodelock_are_no_longer_strategies_only() {
     assert_eq!((i.meta["iteration"].as_u64(), i.strategies_only()), (Some(20), false), "{}", i.meta);
 }
 /// Nodelocks through a `.cfr`: a whole decision, part of a range, a frequency, below a card. They bind again, the numbers are the spot's to the file's 16 bits, and a solve
-/// that goes on keeps them. An older file does not name the hands: the whole decision, said. Pio's own lock comes back as before: not at all.
+/// that goes on keeps them. An older file does not name the hands: the whole decision, said. Pio's own locks come back too.
 #[test]
 fn nodelocks_come_back_from_a_cfr() {
     let d = theta_runtime::tempdir::TempDir::new("cfr-locks");
@@ -704,19 +704,42 @@ fn nodelocks_come_back_from_a_cfr() {
         drop(spot);
         spots().remove(&h);
     }
-    // A nodelock on a spot of Pio's algorithms is Pio's: none comes back, and the file is not taken for an older one.
-    let mut a = request("f32", "full", "none", "cpu");
-    (a.algorithm, a.storage, a.low_memory, a.isomorphic) = (Some("pio_cfr".into()), None, None, None);
-    let h = register(None, build_and_solve(&a, None).unwrap().0);
-    lock(&json!({"handle": h, "line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}, "max_iterations": 10, "accuracy": 0})).unwrap();
-    save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
-    assert_eq!(load_spot(&file, false, None).unwrap().nodelocks.guessed, None);
-    spots().remove(&h);
+    // A spot of Pio's algorithms: `postflop_lock` sets Pio's own locks there. The opened spot says what the saved one said, and goes on with the hands held.
+    for (name, how) in [
+        ("whole", json!({"line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}})),
+        ("partial", json!({"line": "c", "partial": true, "strategy": {"QQ": [0.25, 0.75], "T9s": [1.0, 0.0]}})),
+        ("frequency", json!({"line": "", "frequency": {"action": "bet 66", "frequency": 0.3}})),
+    ] {
+        let mut a = request("f32", "full", "none", "cpu");
+        (a.algorithm, a.storage, a.low_memory, a.isomorphic) = (Some("pio_cfr".into()), None, None, None);
+        let h = register(None, build_and_solve(&a, None).unwrap().0);
+        let mut args = how.clone();
+        args.as_object_mut().unwrap().extend(json!({"handle": h, "max_iterations": 200, "accuracy": 0}).as_object().unwrap().clone());
+        lock(&args).unwrap();
+        let spot = get(&h).unwrap();
+        let mut spot = spot.lock().unwrap();
+        save_spot(&mut spot, &file, false).unwrap();
+        let mut open = load_spot(&file, false, None).unwrap();
+        let (was, now) = (spot.results.exploitability, open.results.exploitability);
+        assert!((was - now).abs() < 0.02 && open.nodelocks.guessed.is_none() && open.locked == spot.locked, "pio_cfr, {name}: {was} saved, {now} opened");
+        assert_eq!(open.engine.locked_paths().unwrap(), spot.locked, "pio_cfr, {name}");
+        let hands: Vec<usize> = if name == "partial" { spot.engine.pio_lock_at(&spot.locked[0]).unwrap().unwrap() } else { (0..NUM_COMBOS).collect() };
+        let (rows, path) = (open.strategy(&spot.locked[0]).unwrap(), spot.locked[0].clone());
+        for s in [&mut *spot, &mut open] {
+            run_solver(s, 0.0, 200, None, None).unwrap();
+        }
+        let after = open.strategy(&path).unwrap();
+        assert!(hands.iter().all(|&i| (0..rows.len()).all(|k| rows[k][i].is_nan() || (rows[k][i] - after[k][i]).abs() < 1e-3)), "pio_cfr, {name}: a held hand moved");
+        let (was, now) = (spot.results.exploitability, open.results.exploitability);
+        assert!((was - now).abs() < 0.3, "pio_cfr, {name}, solved on: {was} never closed, {now} opened");
+        drop(spot);
+        spots().remove(&h);
+    }
+    // Pio's `lock_node` on a spot of Theta's kernel, which `postflop_lock` never listed.
     let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
     spot.engine.cmd("lock_node r:0").unwrap();
     save_spot(&mut spot, &file, false).unwrap();
-    assert!(!std::fs::read_to_string(sidecar(&file)).unwrap().contains(cfr_locks::KEY));
-    assert!(load_spot(&file, false, None).unwrap().engine.locked_paths().unwrap().is_empty());
+    assert_eq!(load_spot(&file, false, None).unwrap().engine.locked_paths().unwrap(), ["r:0"]);
 }
 
 /// `upi` on an ICM spot leaves Theta's own numbers in payout units (Pio's text beside them counts chips).
