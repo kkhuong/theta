@@ -109,7 +109,8 @@ fn a_report_against_a_model_that_does_not_fit_in_f32_keeps_the_average() {
     );
 }
 
-/// compact_avg runs on the CPU: a report asked onto the GPU says so in the row, and a plain one keeps 16-bit.
+/// compact_avg runs on the CPU: a report asked onto the GPU says so in the row (where there is no GPU, the report says why), and a plain
+/// one keeps 16-bit.
 #[test]
 fn the_storage_of_a_report_that_does_not_fit_in_f32() {
     let a = args(json!({}));
@@ -125,12 +126,20 @@ fn the_storage_of_a_report_that_does_not_fit_in_f32() {
         "16bit"
     );
     a["device"] = json!("gpu");
-    let row = run(&a).0.unwrap()["flops"][0].clone();
+    let report = run(&a).0.unwrap();
+    let row = report["flops"][0].clone();
     assert_eq!(
         (&row["storage"], &row["device"]),
         (&json!("compact_avg"), &json!("cpu")),
         "{row}"
     );
+    // Without a GPU the report itself says once why nothing ran there; its flops were asked for on the CPU.
+    if !theta_study::spots::gpu_ready() {
+        let d = &report["run_device"];
+        assert_eq!((&d["requested"], &d["used"]), (&json!("gpu"), &json!("cpu")), "{d}");
+        assert!(d["why"].as_str().unwrap().starts_with("gpu refused: "), "{d}");
+        return;
+    }
     assert!(
         row["device_note"]
             .as_str()
