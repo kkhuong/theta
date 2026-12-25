@@ -29,6 +29,8 @@ fn call(args: &Value) -> Result<Value, String> {
     let mut a = args.clone();
     a["cache"] = json!(false);
     a["threads"] = json!(1);
+    // Compared to the bit.
+    a["device"] = json!("cpu");
     Ok(theta_api::call("postflop_solve_multiway", &a)?.json)
 }
 

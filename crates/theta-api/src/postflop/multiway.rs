@@ -505,7 +505,9 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         Some(Value::String(x)) if x == "auto" => None,
         _ => return Err("compress: true, false or \"auto\"".into()),
     };
-    let device = route::Device::parse(args.get("device").and_then(Value::as_str).unwrap_or("cpu"))?;
+    // Absent: auto (the owner 2026-12-25; before, the CPU).
+    let named = args.get("device").and_then(Value::as_str);
+    let device = route::Device::asked(named)?;
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
@@ -618,6 +620,9 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             log.borrow_mut().clear();
             make().map(|(g, _, _)| g)
         };
+        // Nothing to iterate (a save that is only read): the CPU's readout, whatever the device.
+        let solves = g.iterations < plan.iterations;
+        let device = if solves || named.is_some() { device } else { route::Device::Cpu };
         let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
@@ -720,14 +725,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         if let (Some(e), Some(m)) = (save_error, out.as_object_mut()) {
             theta_runtime::unsaved::mark(m, &e, "", |w| json!(w));
         }
-        if args.get("device").is_some_and(|d| !d.is_null()) {
-            out["run"] = json!({"device": if routed.backend == "cpu" { "cpu" } else { "gpu" }, "device_note": routed.note});
-            if routed.backend != "cpu" {
-                out["run"]["gpu_kernel"] = json!(routed.backend);
-            }
-            if let Some(why) = &routed.gpu_failure {
-                out["run"]["gpu_failure"] = json!({"device": device.name(), "error": why});
-            }
+        if solves || named.is_some() {
+            out["run"] = super::multiway_run(routed.backend, routed.note, routed.gpu_failure, device, named.is_some());
         }
         if let Some(x) = theta_study::spike_guard::extension_json(&guard) {
             out["spike_guard"] = x;
@@ -977,7 +976,7 @@ pub fn schema() -> Value {
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. The answer's run.device says where it ran"},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},
             "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},

@@ -37,7 +37,6 @@ Everything else a table marks "not built yet" is open, not decided against.
 | Rule | Why it is not measured |
 |---|---|
 | What a kernel cannot do, or must not (above), runs on the CPU | nothing to race |
-| `postflop_solve_multiway` without `device` is the CPU | as it always was; `auto` has to be asked for there |
 | Not timed: 3-way on NVIDIA by decisions (600 and 3,000) | a default until `theta tune` has run, from two cards; the machine's own race goes before it |
 | `THETA_TUNE=off`: the CPU, but the GPU for exact bunching on a Mac | the measurements are switched off; the race it stands on is 2.2 to 2.4x |
 | The GPU must win by 5 %, or twice the noise | under that a race can fall either way the next day |

@@ -72,9 +72,9 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | 2-way postflop | turn | yes | yes | yes | CPU on an M3 Pro (1.5x, a bigger tree too). GPU on NVIDIA (RTX 4090 2.2x, RTX 2000 Ada 1.8x); Vulkan took 1.8x CUDA's time per iteration on a 4090 | the one `theta tune` timed faster |
 | 2-way postflop | flop | yes | yes | yes, not measured | CPU on an M3 Pro (1.3x; 2.1 to 2.2x on 100bb trees of 2.5 and 4 GB). GPU on NVIDIA (RTX 4090 2.8x, RTX 2000 Ada 1.7x) | the one `theta tune` timed faster |
 | Flop reports (many flops) | flop | yes | yes, not measured | yes, not measured | CPU and GPU sharing the flops on an M3 Pro (1.1x faster than the CPU alone, with a player model too); the GPU alone is 1.2x slower than the CPU | the one `theta tune` timed faster |
-| 3-way postflop | river | yes | yes | yes, not measured | CPU on an M3 Pro (2.1x). NVIDIA: GPU on most rivers (up to 5.6x), CPU on narrow ranges (1.6x, RTX 4090) | the one `theta tune` timed faster; without `device` the CPU |
-| 3-way postflop | turn | yes | yes | yes, not measured | CPU on an M3 Pro (1.3x). GPU on NVIDIA (RTX 4090 3.5 to 5.1x, RTX 2000 Ada 2.7 to 4.4x) | the one `theta tune` timed faster; without `device` the CPU |
-| 3-way postflop | flop | yes | yes | yes, not measured | CPU on an M3 Pro (1.4x). GPU on NVIDIA (RTX 3090 2.9 to 4.6x, an older CPU code) | the one `theta tune --thorough` timed faster; without `device` the CPU |
+| 3-way postflop | river | yes | yes | yes, not measured | CPU on an M3 Pro (2.1x). NVIDIA: GPU on most rivers (up to 5.6x), CPU on narrow ranges (1.6x, RTX 4090) | the one `theta tune` timed faster |
+| 3-way postflop | turn | yes | yes | yes, not measured | CPU on an M3 Pro (1.3x). GPU on NVIDIA (RTX 4090 3.5 to 5.1x, RTX 2000 Ada 2.7 to 4.4x) | the one `theta tune` timed faster |
+| 3-way postflop | flop | yes | yes | yes, not measured | CPU on an M3 Pro (1.4x). GPU on NVIDIA (RTX 3090 2.9 to 4.6x, an older CPU code) | the one `theta tune --thorough` timed faster |
 | 4-way postflop | flop, turn, river | **not built yet** | **not built yet** | **not built yet** | CPU only | the CPU |
 | Preflop, enumerated engine | preflop | yes | **not built yet** | **not built yet** | M3 Pro, push/fold: level (the CPU 1.03x to 1.06x at 3, 6 and 9 players) | the one `theta tune` timed faster |
 | Preflop, Monte Carlo | preflop | yes | yes | yes | CPU: M3 Pro 2.6 to 2.7x, and 1.4 to 2.6x against an NVIDIA L4 (15 threads), 3 to 3.8x against it through Vulkan | the one `theta tune` timed faster |

@@ -1668,11 +1668,11 @@ and the error names the player or the cards that are the reason.
 3-player spot on the native Metal kernel (off macOS on an NVIDIA card, `--features gpu-cubecl-cuda`): every `equity` model
 (chip EV with rake, ICM, tournament ICM, satellites, bounties, FGS; side pots and unequal stacks included), any betting menu, every
 storage (16-bit games are solved in f32 on the GPU and written back in 16 bits), `low_memory`, and the `dcfr`,
-`dcfr-pf`, `dcfr+`, `cfr+`, `linear` and `vanilla` algorithms, and `bunching` under every one of these models. Nodelocking, other
+`dcfr-pf`, `dcfr+`, `cfr+`, `linear` and `vanilla` algorithms, and `bunching` under every one of these models, nodelocks included. Other
 algorithms, 2 or 4 players, and spots over half the GPU's working memory solve on the CPU, with the reason in
-`run.device_note`. `"gpu_only"` is an error instead of that fallback, `"auto"` takes the GPU from the tree size where
-whole solves measured faster on that kind of GPU (without a measurement: the CPU) and only in chip EV (ICM, bounties and FGS
-stay on the CPU, with the reason), `"cpu"` and leaving it out use the CPU. With `device` given the answer has `run.device`, and
+`run.device_note`. `"gpu_only"` is an error instead of that fallback, `"auto"`, the default since 2026-12-25 (`THETA_DEVICE` sets another), takes what `theta tune` timed faster
+for the class of the solve, and without a measurement the CPU, or on NVIDIA the GPU for trees of some size (docs/DEVICES.md). `"cpu"` is the CPU, with the
+same bits on every run: name it to compare solves of a fixed number of iterations. The answer has `run.device` (not where a file is only read), and
 `run.gpu_kernel` (`metal`) after a GPU solve. When the GPU fails during the solve (a device error, work it never
 wrote, values that are not numbers, or a final gain far above what it measured), the spot is built again and solved
 from the start on the CPU, with `run.gpu_failure` and the reason in `run.device_note`; under `gpu_only` it is an error. `THETA_GPU_KERNEL` applies as in section 9. `THETA_GPU3_DF=0` sums the

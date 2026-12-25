@@ -75,7 +75,7 @@ pub(crate) fn multiway_schema() -> Value {
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
             "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available)."},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "Where the solve iterates (absent: the CPU). gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda), bunching, nodelocks and timed unlocks included; what it does not run (mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so."},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "Where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda), bunching, nodelocks and timed unlocks included; what it does not run (mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so."},
             "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
         }
@@ -106,6 +106,8 @@ struct MultiwayLoadArgs {
     save: Option<String>,
     #[serde(default)]
     save_precision: Option<String>,
+    #[serde(default)]
+    device: Option<String>,
 }
 
 pub(crate) fn multiway_load_schema() -> Value {
@@ -117,6 +119,7 @@ pub(crate) fn multiway_load_schema() -> Value {
         "lines": {"type": "array", "items": {"type": "string"}, "description": "Full reports of these decisions (as postflop_solve_multiway)."},
         "hand_evs": {"type": "boolean"}, "detail_depth": {"type": "integer"}, "threads": {"type": "integer"},
         "memory_limit_mb": {"type": "number"},
+        "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "Where the new iterations run, as postflop_solve_multiway's (the file does not say what solved it)."},
         "save": {"type": "string", "description": "Write the game again (after the new iterations) to this .theta file."},
         "save_precision": {"enum": ["f32", "strategy16"]},
     }})
@@ -156,6 +159,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("memory_limit_mb", json!(a.memory_limit_mb));
     put("save", json!(a.save));
     put("save_precision", json!(a.save_precision));
+    put("device", json!(a.device));
     let mut out = multiway(&spot)?;
     out.json["file"] = json!(a.file);
     out.json["spot"] = settings;
@@ -231,4 +235,19 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     };
     let text = serde_json::to_string_pretty(&out).unwrap_or_default();
     Ok(Output { json: out, text })
+}
+
+/// `run` of a 3-way solve asked for on `device` (`named`: by the call, not by default).
+fn multiway_run(backend: &str, note: Option<String>, gpu_failure: Option<String>, device: theta_postflop::gpu_multiway_route::Device, named: bool) -> Value {
+    // A build without a GPU kernel has nothing to tell who named no device.
+    let note = note.filter(|_| named || cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")));
+    let cpu = backend == "cpu";
+    let mut run = json!({"device": if cpu { "cpu" } else { "gpu" }, "device_note": note});
+    if !cpu {
+        run["gpu_kernel"] = json!(backend);
+    }
+    if let Some(why) = gpu_failure {
+        run["gpu_failure"] = json!({"device": device.name(), "error": why});
+    }
+    run
 }

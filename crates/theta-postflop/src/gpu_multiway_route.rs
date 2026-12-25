@@ -82,6 +82,15 @@ impl Device {
         }
     }
 
+    /// The device of a call that names `named`; none: `THETA_DEVICE`, else auto, as every other solve.
+    pub fn asked(named: Option<&str>) -> Result<Device, String> {
+        match theta_runtime::device::requested(named).as_str() {
+            // The variable's `both` is another path's: no split solves 3-way.
+            "both" if named != Some("both") => Ok(Device::Auto),
+            d => Device::parse(d),
+        }
+    }
+
     /// The name `parse` reads.
     pub fn name(self) -> &'static str {
         match self {
@@ -184,7 +193,8 @@ pub fn start(game: &Game) -> Result<(&'static str, Box<dyn Solver3>), String> {
     }
 }
 
-/// Run `game` per `plan` on the device asked for: the CPU (`multiway::run::run`) for `Cpu`, for anything the GPU
+/// Run `game` per `plan` on the device asked for (`postflop_solve_multiway` and `postflop_load_multiway` ask for `Auto` where the call names none,
+/// the owner 2026-12-25; before, for the CPU): the CPU (`multiway::run::run`) for `Cpu`, for anything the GPU
 /// refuses and (`Auto`) where this machine measured the CPU faster ([`auto`]), with the reason in `note`.
 ///
 /// When the GPU fails during the solve (the device's error, work it never wrote, values that are not numbers, or a

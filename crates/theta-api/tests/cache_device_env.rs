@@ -136,10 +136,10 @@ fn realized_flops_are_of_the_same_device_setting() {
     assert!(own(&strict), "the rounds' files: {strict}");
 }
 
-/// `postflop_solve_multiway` reads its `device` argument only (absent: the CPU), so the variable neither refuses its CPU
-/// solve nor costs it a cache hit. No ante: the pot is dead money at the root.
+/// `postflop_solve_multiway` without a `device` asks the variable, as every solve: `gpu_only` is not answered by a CPU's solve in the cache; one
+/// that names the CPU is the CPU's whatever the variable says, and stays a cache hit. No ante: the pot is dead money at the root.
 #[test]
-fn a_multiway_solve_does_not_depend_on_the_variable() {
+fn a_multiway_solve_asks_the_variable_only_without_a_device() {
     let river = json!({"board": "Ks 7d 2c 9h 4s", "pot": 10, "players": [
             {"name": "A", "stack": 10, "range": "KK,77,A9s,QJs"},
             {"name": "B", "stack": 10, "range": "22,AKs,JTs"},
@@ -149,14 +149,18 @@ fn a_multiway_solve_does_not_depend_on_the_variable() {
     let dir = TempDir::new("cache-device-multiway");
     let first = answer(&dir, None, name, &river);
     assert_eq!(first["cached"], json!(false), "{first}");
-    assert_eq!(
-        answer(&dir, Some("gpu_only"), name, &river)["cached"],
-        json!(true)
-    );
-    let mut fresh = river.clone();
-    fresh["cache"] = json!(false);
-    let strict = answer(&dir, Some("gpu_only"), name, &fresh);
-    assert_eq!(strict["cached"], json!(false), "it solves: {strict}");
+    assert_eq!(answer(&dir, None, name, &river)["cached"], json!(true));
+    // The variable's own question: refused, or the GPU's where one takes it.
+    let strict = answer(&dir, Some("gpu_only"), name, &river);
+    match strict["error"].as_str() {
+        Some(e) => assert!(e.contains("gpu_only refused") || e.contains(theta_runtime::device::DEVICE_REFUSED), "{e}"),
+        None => assert_eq!((&strict["cached"], &strict["run"]["device"]), (&json!(false), &json!("gpu")), "{strict}"),
+    }
+    let mut named = river.clone();
+    named["device"] = json!("cpu");
+    let first = answer(&dir, Some("gpu_only"), name, &named);
+    assert_eq!((&first["cached"], &first["run"]["device"]), (&json!(false), &json!("cpu")), "{first}");
+    assert_eq!(answer(&dir, None, name, &named)["cached"], json!(true));
 }
 
 /// A flop report asked for on another device in the same process is not the report in memory: `run_device` and each row say

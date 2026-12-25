@@ -677,7 +677,7 @@ fn multiway_spot(iterations: u64) -> Value {
            "players": [{"name": "BB", "stack": 100, "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"},
                        {"name": "CO", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"},
                        {"name": "BTN", "stack": 100, "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"}],
-           "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": iterations, "check_every": 100000})
+           "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": iterations, "check_every": 100000, "device": "cpu"})
 }
 
 /// Others for MTT ICM: `n` stacks, a different set per repeat (DE-ICM keeps fields it worked out).

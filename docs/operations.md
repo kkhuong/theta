@@ -1668,7 +1668,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `estimate_only` | boolean |  | `false` | Size and time first, nothing allocated. |
 | `memory_limit_mb` | number |  |  | Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available). |
 | `threads` | integer |  |  | 0 or absent: THETA_THREADS, else every core. |
-| `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  |  | Where the solve iterates (absent: the CPU). gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda), bunching, nodelocks and timed unlocks included; what it does not run (mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. |
+| `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | Where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda), bunching, nodelocks and timed unlocks included; what it does not run (mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. |
 | `save` | string |  |  | After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it. |
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
@@ -1707,6 +1707,7 @@ Open a multiway game saved by postflop_solve_multiway (save: a .theta file of ki
 | `detail_depth` | integer |  |  |  |
 | `threads` | integer |  |  |  |
 | `memory_limit_mb` | number |  |  |  |
+| `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | Where the new iterations run, as postflop_solve_multiway's (the file does not say what solved it). |
 | `save` | string |  |  | Write the game again (after the new iterations) to this .theta file. |
 | `save_precision` | "f32" \| "strategy16" |  |  |  |
 

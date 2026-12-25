@@ -890,14 +890,13 @@ pub fn fingerprint_schema() -> Value {
 
 /// The key's line for a device that only `THETA_DEVICE` asks for: `gpu_only` must refuse what the GPU does not run, not
 /// answer from a CPU's solve, and an answer says where it was solved. Empty without the variable, so those keys stay as
-/// they were, and where the answer does not depend on it: a `device` argument decides before it, and
-/// `postflop_solve_multiway` reads only its argument. The flops of a hand with realization ask the variable alone, so
+/// they were, and where the answer does not depend on it: a `device` argument decides before it. The flops of a hand with realization ask the variable alone, so
 /// there it counts beside the argument.
 fn device_from_env(name: &str, canon: &Value) -> String {
     let post = &canon["postflop"];
     let flops = name == "nash" && (post["type"] == "realization" || post == "realization");
     let named = canon["device"].as_str().is_some_and(|d| d != "auto");
-    if name == "postflop_solve_multiway" || (named && !flops) {
+    if named && !flops {
         return String::new();
     }
     match theta_runtime::device::requested(None) {

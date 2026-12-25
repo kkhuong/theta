@@ -64,8 +64,7 @@
     "results/device_choice_2026-12-25/README.md",
     "results/gpu_crossover_2026-12-24/README.md"
    ],
-   "classes": "solve/3/river",
-   "auto_note": "without `device` the CPU"
+   "classes": "solve/3/river"
   },
   {
    "what": "3-way postflop",
@@ -78,8 +77,7 @@
     "results/device_choice_2026-12-25/README.md",
     "results/gpu_crossover_2026-12-24/README.md"
    ],
-   "classes": "solve/3/turn",
-   "auto_note": "without `device` the CPU"
+   "classes": "solve/3/turn"
   },
   {
    "what": "3-way postflop",
@@ -92,8 +90,7 @@
     "results/device_choice_2026-12-25/README.md",
     "results/gpu_3way_cubecl_2026-12-21/README.md"
    ],
-   "classes": "solve/3/flop",
-   "auto_note": "without `device` the CPU"
+   "classes": "solve/3/flop"
   },
   {
    "what": "4-way postflop",
