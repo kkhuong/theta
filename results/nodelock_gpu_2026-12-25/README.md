@@ -151,7 +151,8 @@ within 0.04 of its bar there.
 **Metal.** The host code and its tests type-check for macOS. The three new shader kernels were compiled as C++ and gave a hand-worked
 example's numbers and the host's proof. They have not been compiled or run by Metal. **Up to 3e1156ffa the file could not compile there:** `hold_best` used `alive` above its
 definition, so no 3-way solve would have started on a Mac. Since then the whole file passes a C++ compiler's check (its two thread-limit attributes apart),
-and `gpu3_metal_functions_are_defined_before_they_are_used` guards the order on every machine.
+and `metal_source_tests` guards the order in every build (at first in GPU builds only). At e1a9eb1fc the file compiled on the Mac and all lock tests passed there, in
+double-float. CI's macOS job now compiles it too.
 
 ## 5. For whoever measures and merges
 

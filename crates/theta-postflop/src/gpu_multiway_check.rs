@@ -521,8 +521,9 @@ pub(crate) enum LockAt {
     Player(usize),
 }
 
-/// Locks the decisions of `at` for the combos `mask` picks. `pure`: 0 % and 100 % (the last action always); else each hand's
-/// own mix of all actions. Every lock is made by `Game::lock`, as a caller's.
+/// Locks the decisions of `at` for the combos `mask` picks. `pure`: 0 % and 100 % (one action always); else each hand's
+/// own mix of all actions. The rows go by the line too, so that a lock on another decision than its own shows. Every lock is made by
+/// `Game::lock`, as a caller's.
 pub(crate) fn lock_game(g: &mut Game, at: LockAt, mask: &dyn Fn(usize) -> bool, pure: bool) {
     use crate::multiway::tree::Node;
     let chip = g.ctx.cfg.chip;
@@ -550,7 +551,8 @@ pub(crate) fn lock_game(g: &mut Game, at: LockAt, mask: &dyn Fn(usize) -> bool, 
     });
     let mask: Vec<bool> = (0..1326).map(mask).collect();
     for (line, player, na) in found {
-        let of = |a: usize, c: usize| if pure { f32::from(u8::from(a + 1 == na)) } else { 1.0 + ((a * 7 + c) % 5) as f32 };
+        let k = line.bytes().fold(7usize, |k, b| (k * 31 + b as usize) % 10_007);
+        let of = |a: usize, c: usize| if pure { f32::from(u8::from(a == k % na)) } else { 1.0 + ((a * 7 + c + k) % 5) as f32 };
         let rows: Vec<Vec<f32>> = (0..na).map(|a| (0..1326).map(|c| of(a, c)).collect()).collect();
         g.lock(&line, player, &rows, &mask).unwrap();
     }
@@ -680,7 +682,6 @@ pub(crate) fn check_lock_steps(bar: f64, start: &dyn Fn(&Game) -> Box<dyn plan::
     type Case<'a> = (&'a str, &'a dyn Fn() -> Game, Option<&'a dyn Fn() -> Game>, &'a [u32], f64);
     let wide = || river_wide().game(false);
     let packed = || river_wide().game(true);
-    // (Decisions of a turn whose regrets are nearly 0 show more rounding, with and without locks.)
     let cases: [Case; 6] = [
         ("river", &wide, None, &[0, 1, 7, 20], bar),
         ("river, low memory", &low, None, &[0, 7, 20], bar),
@@ -724,10 +725,13 @@ pub(crate) fn check_lock_steps(bar: f64, start: &dyn Fn(&Game) -> Box<dyn plan::
                 (r, q, p)
             };
             let ((cr, cs, p), (gr, gs, _)) = (step(false), step(true));
+            // A gap goes by its decision's largest number, or by 1e-4 of the tree's where that is more: a decision hardly reached is all
+            // rounding (a turn: 4e-5 off where the decision's largest is 0.17 and the tree's 43,000; without locks up to 1 % that way).
             let worst = |c: &[f32], m: &[f32]| {
+                let floor = 1e-4 * c.iter().fold(1e-26f64, |a, &x| a.max(x.abs() as f64));
                 p.decisions.iter().fold(0f64, |w, &v| {
                     let (o, len) = (p.soff[v as usize] as usize, (p.nch[v as usize] * p.n[p.player[v as usize] as usize]) as usize);
-                    let scale = c[o..o + len].iter().fold(1e-30f64, |a, &x| a.max(x.abs() as f64));
+                    let scale = c[o..o + len].iter().fold(floor, |a, &x| a.max(x.abs() as f64));
                     c[o..o + len].iter().zip(&m[o..o + len]).fold(w, |w, (&a, &b)| w.max((a as f64 - b as f64).abs() / scale))
                 })
             };

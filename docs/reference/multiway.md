@@ -396,6 +396,8 @@ three. Payoffs that depend on who beats whom among the opponents (ICM, bounties,
 their part by class (`split_payoff`, the `semi` split above) and then a third, `pairs`, which adds the four masses of
 ordered pairs times their weights; one opponent folded, or chip EV: nothing to add, and the kernel does not run
 (`results/3way_icm_gpu_2026-12-24`: the sums, their cost, the agreement with the CPU). `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
+Nodelocks and timed unlocks (since 2026-12-25) are tested in double-float on the Mac only; on NVIDIA that run is still owed. Software Vulkan (CI) runs them in
+compensated f32 (`THETA_GPU3_DF=0`), because it fails the double-float probe (`results/nodelock_gpu_2026-12-25`).
 
 ## Limits
 

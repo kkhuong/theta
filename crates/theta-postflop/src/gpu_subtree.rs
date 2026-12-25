@@ -2369,6 +2369,23 @@ mod tests {
         });
     }
 
+    /// The kernel compiles for every storage, with and without bunching, on a rainbow and a reduced turn. CI's macOS job runs this: no
+    /// other job compiles it.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_kernel_compiles() {
+        let Some(dev) = MTLCreateSystemDefaultDevice() else {
+            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no Metal device");
+            return;
+        };
+        for s in crate::bunching_spots::spots(false) {
+            for bunched in [false, true] {
+                SubtreeSolver::new(&mut s.make(bunched)).unwrap_or_else(|e| panic!("{}, bunching {bunched}: {e}", s.name));
+                println!("subtree kernel compiled on {}: {}, bunching {bunched}", dev.name(), s.name);
+            }
+        }
+    }
+
     /// 16-bit rows of every spot of `bunching_spots`: suit twins play alike in what the kernel gives back.
     #[test]
     #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
