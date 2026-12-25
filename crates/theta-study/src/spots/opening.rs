@@ -7,7 +7,7 @@
 //! CPU did not open where its settings led to a GPU.
 //!
 //! What may still differ from the file: the storage, where the file's does not fit the memory limit and another holds its numbers (f32
-//! averages into 16 bits, a last iterate into compact). The device: a kernel that needs the full tree writes it out when a solve goes on,
+//! averages into 16 bits, a last iterate into compact): the answer says so ([`say_storage`]). The device: a kernel that needs the full tree writes it out when a solve goes on,
 //! or the CPU goes on where both trees do not fit.
 //!
 //! A refusal is one of the list in `round_trip_tests.rs`; a new one fails that test until it is on the list with its reason.
@@ -17,25 +17,18 @@ use super::*;
 /// `device`: where the reader wants a solve that goes on to run (None: as a new solve that names none). What the writer's settings said of a
 /// device is not read: the file may come from another person's computer.
 pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
-    open(path, resolve_again, json!({"device": device}))
+    open(path, resolve_again, json!({"device": device}), false)
 }
 
 /// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
 /// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
-pub(super) fn read_back(spot: &mut Spot, path: &str) -> Result<Spot, String> {
-    let available = available_memory_mb(&mut spot.engine);
-    let own = json!({
-        "device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": (spot.threads > 0).then_some(spot.threads),
-        // (Not less than a file opened without it gets: the spot was in memory, and a nodelock may have made its tree larger since.)
-        "memory_mb": spot.memory_mb.map(|m| m.max(storage::default_limit_mb(available))),
-    });
-    let mut copy = open(path, false, own)?;
-    copy.memory_mb = spot.memory_mb;
-    Ok(copy)
+pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
+    let threads = (spot.threads > 0).then_some(spot.threads);
+    open(path, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true)
 }
 
-/// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none.
-fn open(path: &str, resolve_again: bool, own: Value) -> Result<Spot, String> {
+/// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session.
+pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
     let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = saved_meta(index.settings().clone());
@@ -58,7 +51,9 @@ fn open(path: &str, resolve_again: bool, own: Value) -> Result<Spot, String> {
     let a: SolveArgs = crate::parse(&spec)?;
     let settings = spec_of(&a);
     let built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
-    let (mut spot, _) = build_and_solve(&as_built(a, built), None)?;
+    // A trusted read is walked in f32 with sums, and has rows of its own beside the tree.
+    let after = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
+    let (mut spot, _) = with_storage_for(after, || build_and_solve(&SolveArgs { held, ..as_built(a, built) }, None))?;
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
@@ -71,6 +66,31 @@ fn open(path: &str, resolve_again: bool, own: Value) -> Result<Spot, String> {
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// What the answer of `postflop_load` says where `spot` is held in another storage than `path` was solved in (the file's did not fit the memory): `storage_note`
+/// in `out`, and a line of its text. Nothing for a file of strategies alone, as well in any storage, nor for settings solved anew (`resolve_again`).
+pub(super) fn say_storage(path: &str, resolve_again: bool, spot: &Spot, out: &mut Value) -> Result<String, String> {
+    if resolve_again || !theta_save::native::is_theta_file(path) {
+        return Ok(String::new());
+    }
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+    let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let mut spec = saved_meta(index.settings().clone())["spot"].clone();
+    bunching::of_a_save(&mut spec);
+    let a = as_built(crate::parse(&spec)?, built);
+    let was = if a.low_memory == Some(true) { "low_memory" } else { a.storage.as_deref().unwrap_or("f32") };
+    let now = spot.engine.with_game(|g| g.storage_name())?;
+    if built.anywhere || was == now {
+        return Ok(String::new());
+    }
+    let mut note = format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones");
+    if now == "16bit" && !spot.locked.is_empty() {
+        note += ". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)";
+    }
+    out["storage_note"] = json!(note);
+    Ok(format!("\n{note}"))
 }
 
 /// The settings `a` of a file with its tree and storage as `built`.

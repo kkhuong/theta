@@ -13,7 +13,7 @@ turns, 0.5 % on flops, 1.5 % in reports; 3-way 100 iterations, flops 20. The tab
 - **Sharing a report** between the two: 1.1x, with a player model too.
 - **Where the two stop at different checks** the whole times are of different work: the table gives the ratio an iteration beside it. On one turn `marginal`
   bunching (187 iterations on the CPU, 150 on the GPU) and `compact` (the same) look better for the GPU than they are, t^2 (120 and 150) worse.
-- **A monotone flop in 16 bits** is slow on the GPU: 4.68 s against 1.26 in 32 bits there and 1.00 on the CPU, as the tree is written out in full.
+- **A monotone flop in 16 bits** is slow on the GPU: 4.68 s against 1.26 in 32 bits there and 1.00 on the CPU, as the tree is written out in full. **No longer so:** since the reduced 16-bit trees (`results/sixteen_bit_reduced_2026-12-25`) the GPU solves the suit-reduced tree in 16 bits too, 3.07x faster an iteration on such a flop. This row, and every 16-bit time on a suited or paired turn or flop from before, is to be measured again; rainbow boards are as they were.
 - **One cell failed by the script's fault**: "2-way flop, one nodelock" named two frequencies for three actions. Corrected and run again on d0c19cf39
   (`m3pro_flop_nodelock.jsonl`): 1,582 ms on the CPU, 2,018 on the GPU.
 

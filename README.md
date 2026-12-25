@@ -131,7 +131,7 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | Read trusted below 100 %, incentives, `least exploitable` fit | flop, turn, river | **not built yet** | – | – | – | not measured | CPU only |
 | Suit symmetry, rainbow board | flop | yes | yes, not measured | **not built yet** | – | nothing to save on a flop of three ranks | no |
 | Suit symmetry, two-tone board | flop | yes | yes, not measured | **not built yet** | – | CPU time 0.66x, GPU 0.69x (M3 Pro); memory 0.63x | no (M3 Pro) |
-| Suit symmetry, monotone board | flop | yes | yes, not measured | **not built yet** | – | CPU time 0.38x, GPU 0.37x (M3 Pro); memory 0.31x | 32-bit: no. 16-bit: the GPU writes the tree out in full and takes 4.7x the CPU's time, 3.7x its own in 32-bit (M3 Pro) |
+| Suit symmetry, monotone board | flop | yes | yes, not measured | **not built yet** | – | CPU time 0.38x, GPU 0.37x (M3 Pro); memory 0.31x | 32-bit: no. 16-bit: the GPU's iteration is 3.07x faster than on the full tree it solved until 2026-12-25 (M3 Pro); against the CPU to be timed again |
 | Suit symmetry, paired board | flop | yes | yes, not measured | **not built yet** | – | CPU time 0.68x, GPU 0.72x (M3 Pro); memory 0.63x; trips 0.32x | no (M3 Pro) |
 | Suit symmetry | turn | yes | yes | **not built yet** | – | nothing on the two-tone turns timed (Kh7h2c5s, Qh9h5d2s) | no (M3 Pro) |
 | Suit symmetry | river | – | – | – | – | – | – |
@@ -158,8 +158,8 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | A hand that blocks nearly all of the other range (under 0.1 % left) | flop, turn, river | **on purpose not**: the GPU's 32-bit sums lose what is left | – | – | – | not measured | CPU only |
 <!-- end of device tables -->
 
-Together rather than apart: exact bunching with 16-bit storage runs on the CPU only; 16-bit storage takes no nodelocks on any device, and `compact`
-none on the river (8-bit rows); on a GPU a suited board in 16-bit storage is written out in full, as exact bunching always is;
+Together rather than apart: exact bunching with 16-bit storage runs on the CPU only; 16-bit storage takes no new nodelocks on any device, and `compact`
+none on the river (8-bit rows); on a GPU a suited board is written out in full with exact bunching only;
 nodelocks do not run on CPU and GPU together (`device: both`, a Mac's 2-way turns and flops). Every combination, the reasons and how to decide for a new
 feature: [docs/DEVICES.md](docs/DEVICES.md). The measurements: [results/device_choice_2026-12-25](results/device_choice_2026-12-25/README.md).
 

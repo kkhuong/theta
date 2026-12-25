@@ -102,7 +102,7 @@ eq('a file without positions: asked', P.asksFolds(M.spotForm(null, unnamed.field
 eq('typed ranges: asked who folded, whatever the algorithm', ['dcfr', 'mccfr'].map((algorithm) => P.asksFolds(form({ bunching: 'auto', algorithm, posGuess: true }))), [true, true]);
 // A form this browser kept from before 2026-12-26: nothing chosen for the device, which was the CPU then.
 const old = { ...structuredClone(M.DEFAULT_FORM), ...BASE, device: '' };
-eq('an old form', [M.settle(structuredClone(old)).device, M.spotForm(old, { board: 'Kh7d2c' }).device, M.requestOf(old).device], ['auto', 'auto', 'auto']);
+eq('an old form', [M.settle(structuredClone(old)).device, M.spotForm(old, { board: 'Kh7d2c' }).device, M.requestOf(old).device ?? 'left out'], ['auto', 'auto', 'left out']);
 eq('an old form with a device', M.requestOf({ ...old, device: 'cpu' }).device, 'cpu');
 refuses('one seat twice', () => M.requestOf(form({ players: [PLAYERS[0], PLAYERS[1], { ...PLAYERS[2], pos: 'CO' }] })), 'players', 'Two players are in the CO');
 refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '50 | a'] } })), 'bets', 'without "|"');

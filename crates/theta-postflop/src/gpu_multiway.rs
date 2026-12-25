@@ -680,6 +680,20 @@ pub fn run(
 mod tests {
     use super::*;
 
+    /// The kernels' source compiles in each form a solve asks for. CI's macOS job runs this: no other job compiles it.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_metal_source_compiles() {
+        let Some(dev) = MTLCreateSystemDefaultDevice() else {
+            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no Metal device");
+            return;
+        };
+        for (df, marg) in [(1, 0), (1, 1), (0, 0), (0, 1)] {
+            compile_df(&dev, df, &format!("#define MARG {marg}\n{SHADER}"), "3-way").unwrap_or_else(|e| panic!("DF {df}, MARG {marg}: {e}"));
+            println!("3-way Metal kernels compiled on {}: DF {df}, MARG {marg}", dev.name());
+        }
+    }
+
     /// Profiling (a command buffer per dispatch) changes no bit and times every kernel kind.
     #[test]
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]

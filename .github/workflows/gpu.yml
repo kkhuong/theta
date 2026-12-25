@@ -318,6 +318,16 @@ jobs:
           set -euo pipefail
           cargo test --profile fast-test --locked -p theta-preflop --features gpu --lib -- fgs::gpu --nocapture --test-threads 1 2>&1 | tee fgs.log
           grep "FGS kernel on Metal" fgs.log | sort | uniq -c
+      # The 3-way kernels and the 2-way subtree kernel only have to compile here (2026-12-25: a function used above its definition reached
+      # a branch, and no job compiled the file). Their solves are the owner's Mac command.
+      - name: The postflop Metal kernels compile
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --profile fast-test --locked -p theta-postflop --features gpu --lib -- gpu3_metal_source_compiles subtree_kernel_compiles --nocapture --test-threads 1 2>&1 | tee postflop.log
+          grep "Metal kernels compiled on" postflop.log | sort | uniq -c
+          grep "subtree kernel compiled on" postflop.log | sort | uniq -c
 
   # scripts/gpu-cloud/bench_gpu.sh end to end, exactly as a rented GPU pod runs it (the pod's start command: clone the
   # public mirror at this commit, build, the kernel's tests, the timings, the results tarball printed between markers),

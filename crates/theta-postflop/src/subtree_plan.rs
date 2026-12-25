@@ -277,58 +277,7 @@ pub fn prepare(game: &mut Game) -> Result<bool, String> {
     prepare_rows8(game, false)
 }
 
-/// The suit swaps a node on `board` keeps (`tree::live_pairs`, the tree builder's own rule) as a 6-bit mask: the
-/// symmetries a reduced tree's values must keep there.
-pub fn board_sym_mask(board: &[crate::cards::Card], g: &crate::solver::Tables) -> u32 {
-    let live = crate::tree::live_pairs(&board[g.root_cards..], &g.sym);
-    (0..6).filter(|&k| live[k]).map(|k| 1 << k).sum()
-}
-
-/// Each player's orbit representative (the smallest hand index) of every hand under the group the swaps of each mask
-/// generate: `orb[(q * 64 + mask) * maxh + h]` (`h` itself past the player's hands, and under swaps whose range is not
-/// symmetric).
-///
-/// Why (2026-12-20): a reduced tree reads a left-out card's subtree through its twin with the hands' suits swapped,
-/// which is exact only while the strategies stay symmetric under the swap. The CPU keeps them so (its f64 sums give
-/// twin hands the same f32 values); the GPU's f32 sums in other orders did not: on KsKd5h's last iterate the root's
-/// twin regrets drifted 50 % apart by iteration 600 and exploitability ended 5x the CPU's
-/// (`gpu::tests::li_reduced_symmetry`, ignored). The GPU kernels therefore give every hand its orbit
-/// representative's value where the strategy is formed (a decision's children's values for the traverser).
-pub fn orbit_table(game: &Game, maxh: usize) -> Vec<u32> {
-    let mut orb = vec![0u32; 2 * 64 * maxh];
-    for q in 0..2 {
-        let n = game.t.hands[q].len();
-        for mask in 0..64usize {
-            let row = &mut orb[(q * 64 + mask) * maxh..(q * 64 + mask + 1) * maxh];
-            for (h, x) in row.iter_mut().enumerate() {
-                *x = h as u32;
-            }
-            // The smallest index reachable by the swaps, to a fixed point (at most 6 elements per orbit).
-            loop {
-                let mut changed = false;
-                for k in 0..6 {
-                    if mask & 1 << k == 0 {
-                        continue;
-                    }
-                    let Some(pm) = game.t.suit_perm[q].get(k).and_then(|x| x.as_ref()) else { continue };
-                    for h in 0..n {
-                        let (a, b) = (row[h], row[pm[h] as usize]);
-                        let m = a.min(b);
-                        if row[h] != m || row[pm[h] as usize] != m {
-                            row[h] = m;
-                            row[pm[h] as usize] = m;
-                            changed = true;
-                        }
-                    }
-                }
-                if !changed {
-                    break;
-                }
-            }
-        }
-    }
-    orb
-}
+pub use crate::solver::symmetry::{board_sym_mask, orbit_table};
 
 /// Rows per player in [`hand_perms`]: one per suit pair (`tree::SUIT_PAIRS`), then the identity
 /// (`tree::IDENTITY_PAIR`, a dead-card river's mirror: the same hands, no suit swapped). The kernels' stride
@@ -392,22 +341,10 @@ pub fn exact_bunching(game: &Game) -> bool {
 /// separable model is refused ([`bunching_refusal`]). `rows16`: the backend reads the 16-bit storage's rows
 /// ([`PlanOptions::rows16`]).
 ///
-/// A 16-bit tree is written out in full whatever `keep_reduced` says, on every kernel (theta-study's `gpu_solves_reduced`
-/// builds and counts it so). The kernels tie suit twins' values ([`orbit_table`]) and then round each hand's strategy sum at
-/// random by its own place in the row, so twins' codes part, and a reduced tree reads left-out cards through twins. The CPU gives
-/// the twins one code after each iteration (`Game::tie_suit_twins`).
-///
-/// **A stop-gap** (decided by the owner 2026-12-25): both kernels, Metal and CubeCL, are to tie the codes after rounding (each twin takes the
-/// first twin's code, as the CPU's `tie_codes`; none on rivers) and then keep 16-bit trees reduced. What changes together:
-/// - `encode16` in `gpu_subtree.rs` and in `gpu_cubecl.rs` (its flat walk calls the same one), and this function's condition;
-/// - theta-study's `device::gpu_solves_reduced` and the bytes counted for 16 bits (`sixteen_gpu` in `spots.rs`: the reduced tree's rows and nodes);
-/// - the bounds (`subtree_plan/bounds.rs::mirrors`): the encoder reads `orb` too;
-/// - a reduced 16-bit `.theta` opened for the GPU: it opens as it was saved and is written out when a solve goes on (`spots/opening.rs`);
-/// - the tests that say "in full": `a_16_bit_tree_is_written_out_for_every_kernel`, `a_16_bit_gpu_solve_is_built_and_counted_in_full`,
-///   theta-study's `a_gpu_run_is_sized_on_the_tree_it_builds` (`spots/device.rs`), `marginal_suite` in `gpu_cubecl/tests/solves.rs`
-///   (`reduced`), and the round trip of saves (`spots/round_trip_tests.rs`), which then meets reduced 16-bit files from a GPU.
-///
-/// (results/merge_2026-12-25-7, "Metal's 16-bit rows".)
+/// A 16-bit tree stays reduced as every other (2026-12-25). Its rows are rounded at random, and a reduced tree reads left-out cards
+/// through suit twins, so twins must get one code: both encoders draw a hand's rounding at its first twin's place ([`orbit_table`]),
+/// which gives the codes of the CPU (`Game::tie_suit_twins`, called here for rows that come in with twins apart: nothing on the device
+/// would bring them together again). What comes back is checked: `Game::check_twin_codes`, in `gpu_kernel::GpuRun`.
 pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
     // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
     if let Some(why) = tiny_compatible_mass(game) {
@@ -436,8 +373,10 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
     game.unpark_last_iterate();
     game.settle();
-    if !keep_reduced || game.is_compressed() {
+    if !keep_reduced {
         game.expand_isomorphic();
+    } else if game.is_compressed() {
+        game.tie_suit_twins();
     }
     game.unshare_rivers();
     game.unpark_last_iterate();

@@ -874,12 +874,13 @@
    "four": "unbuilt",
    "preflop": "na",
    "cost": "CPU time 0.38x, GPU 0.37x (M3 Pro); memory 0.31x",
-   "changes": "32-bit: no. 16-bit: the GPU writes the tree out in full and takes 4.7x the CPU's time, 3.7x its own in 32-bit (M3 Pro)",
+   "changes": "32-bit: no. 16-bit: the GPU's iteration is 3.07x faster than on the full tree it solved until 2026-12-25 (M3 Pro); against the CPU to be timed again",
    "sources": [
     "results/device_choice_2026-12-25/README.md",
-    "results/iso_api_2026-12-14.md"
+    "results/iso_api_2026-12-14.md",
+    "results/sixteen_bit_reduced_2026-12-25/README.md"
    ],
-   "shares": "the full tree's kind, by the size of the reduced tree. Not measured apart in 16-bit storage, where a monotone flop is 4.7x slower on an M3 Pro's GPU and a rainbow one 1.7x: a GPU that wins the rainbow one narrowly can lose it"
+   "shares": "the full tree's kind, by the size of the reduced tree, in every storage"
   },
   {
    "what": "Suit symmetry, paired board",

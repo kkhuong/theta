@@ -48,6 +48,19 @@ fn idle_spots_spill_and_come_back_the_same() {
     // It keeps solving from where it was: a lock and a resolve work on the reloaded tree.
     let r = theta_api::call("postflop_resolve", &json!({"handle": "a", "max_iterations": 5, "accuracy": 0}));
     assert!(r.is_ok(), "{r:?}");
+    // Two names that are one file name after every sign in it became "_": each comes back as itself.
+    for (one, other) in [("BTN vs BB", "BTN_vs_BB"), ("K♠7♦2♣", "K♥7♦2♣")] {
+        solve(one, 140);
+        solve(other, 160);
+        let read = || [node(one, ""), node(one, "bet 50"), node(other, ""), node(other, "bet 50")];
+        let before = read();
+        node("a", "");
+        assert!(registry("postflop.spots").spilled >= 3, "both are set aside");
+        assert_eq!(before, read(), "{one}, {other}");
+        for h in [one, other] {
+            theta_api::call("postflop_close", &json!({"handle": h})).unwrap();
+        }
+    }
     // Less memory than its storage needs when it is read back: a smaller one, said, and the exact numbers stay while it is open.
     let wide = |more: Value| {
         let range = "22+,A2s+,K8s+,Q9s+,J9s+,T9s,98s,87s,A9o+,KTo+,QJo";

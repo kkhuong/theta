@@ -67,6 +67,8 @@ use crate::Game;
 /// as Rust's saturating cast. Contraction off in these helpers only (`x * f + d` must round the product first, as the
 /// CPU does); the kernels around them compile as before. Twin: `gpu_cubecl.rs::code16`; a change here is made there too. Needs `rotl64` (`crate::gpu::FP8_METAL`) before it.
 pub(crate) const FP16_METAL: &str = r#"
+// The bits of the row's largest, first and last value: where one of the three moves by a unit in the last place (a sum added up with a fused
+// product, `visit`), the whole row is rounded again.
 inline ulong seed16(float scale, float first, float last) {
     ulong z = (ulong(as_type<uint>(scale)) << 32) ^ ulong(as_type<uint>(first)) ^ rotl64(ulong(as_type<uint>(last)), 17)
             ^ 0x9E3779B97F4A7C15ul;
@@ -497,8 +499,8 @@ inline void encode8(thread Ctx &c, GNode n, uint na, uint np, thread const Keep 
 // every thread read the old scales in `keep_of`, so lane 0 writes the new ones after.
 //
 // Twin: `gpu_cubecl.rs::encode16`; a change here is made there too. The reference is `tree.rs::Packed::store_regrets` / `store_strat` and then
-// `symmetry.rs::tie_suit_twins`, which gives suit twins one code: neither encoder does that yet, so `subtree_plan::prepare_full` lets no reduced
-// tree in.
+// `symmetry.rs::tie_suit_twins`, which gives suit twins the first twin's code. Here each hand is rounded at its first twin's place (`MIRRORS`):
+// twins come in with equal numbers, so that is the same code, without another wait.
 inline void encode16(thread Ctx &c, GNode n, uint na, uint np, float y[AMAX][HPT], float z[AMAX][HPT]) {
     float mr = 0.0f, ms = 0.0f;
     threadgroup float *r = c.red + c.par * RH;
@@ -525,13 +527,21 @@ inline void encode16(thread Ctx &c, GNode n, uint na, uint np, float y[AMAX][HPT
     ulong ks = STOCH != 0 ? seed16(ss, sf, sl) : 0ul;
     device short *rw = c.r16 + n.roff;
     device ushort *sw = c.s16 + n.roff;
+#if MIRRORS
+    uint swaps = n.lc & 63u;
+    device const uint *ob = c.orb + (c.t * 64u + swaps) * MAXH;
+#endif
     for (uint q = 0; q < HPT; q++) {
         uint h = c.lid + q * TG;
         if (h >= np) continue;
+        uint first = h;
+#if MIRRORS
+        if (swaps != 0u) first = ob[h];
+#endif
         for (uint a = 0; a < na; a++) {
-            uint e = a * np + h;
-            rw[e] = code16r(y[a][q], er, kr, e, STOCH == 1, EXACT16 != 0);
-            sw[e] = code16s(z[a][q], es, ks, e, STOCH != 0, EXACT16 != 0);
+            uint e = a * np + h, d = a * np + first;
+            rw[e] = code16r(y[a][q], er, kr, d, STOCH == 1, EXACT16 != 0);
+            sw[e] = code16s(z[a][q], es, ks, d, STOCH != 0, EXACT16 != 0);
         }
     }
     if (c.lid == 0) { c.sc16[n.aux] = sr; c.ss16[n.aux] = ss; }
@@ -725,6 +735,9 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
 #elif R16ROWS
                 // A 16-bit row: the new regret in place of the child's value, the new sum beside it (encoded below).
                 float y = x[k] * (x[k] > 0.0f ? c.p->pos : c.p->neg) + (buf[k][q] - vv);
+                // Metal fuses the decay into the addition; the CPU rounds the product first. Both are right, a unit in the last place apart, but the row's rounding is
+                // seeded by its sums (`seed16`), so the codes part from the CPU's (up to a quarter of a tree's, each by one). As CubeCL's `flat::close`, whose compiler
+                // decides. Change it in both or not at all: `bunching_spots::Sum` holds the codes to one of the three ways.
                 sb[k][q] = float(c.s16[vn.roff + e]) * kk.sd * c.p->gamma + s[k] * rt.x[q];
                 buf[k][q] = y;
 #else
@@ -963,7 +976,7 @@ impl SubtreeSolver {
     /// Flatten `game` onto the GPU (chip EV or a utility table; marginal bunching; locks as the CPU's; f32 storage with or
     /// without strategy sums, the compact storage's 8-bit river rows or (2026-12-21) the 16-bit storage's rows), starting
     /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced, its left-out
-    /// cards read through their twins (`subtree_plan::Plan::mir`) as the CPU does; in 16 bits it is written out in full (`prepare_full`).
+    /// cards read through their twins (`subtree_plan::Plan::mir`) as the CPU does.
     pub fn new(game: &mut Game) -> Result<SubtreeSolver, String> {
         Self::build(game, true, None, true)
     }
@@ -2369,6 +2382,23 @@ mod tests {
         });
     }
 
+    /// The kernel compiles for every storage, with and without bunching, on a rainbow and a reduced turn. CI's macOS job runs this: no
+    /// other job compiles it.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_kernel_compiles() {
+        let Some(dev) = MTLCreateSystemDefaultDevice() else {
+            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no Metal device");
+            return;
+        };
+        for s in crate::bunching_spots::spots(false) {
+            for bunched in [false, true] {
+                SubtreeSolver::new(&mut s.make(bunched)).unwrap_or_else(|e| panic!("{}, bunching {bunched}: {e}", s.name));
+                println!("subtree kernel compiled on {}: {}, bunching {bunched}", dev.name(), s.name);
+            }
+        }
+    }
+
     /// 16-bit rows of every spot of `bunching_spots`: suit twins play alike in what the kernel gives back.
     #[test]
     #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
@@ -2383,6 +2413,73 @@ mod tests {
             s.finish(g);
             Ok(())
         });
+    }
+
+    /// Their codes are the CPU's from the same rows: rounded at the first twin's place, with the tiers and without.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_16bit_codes_are_the_cpus() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        // (An explicit unit target: one top walk, no tiers.)
+        for units in [None, Some(48)] {
+            crate::bunching_spots::sixteen_bit_codes_are_the_cpus(true, &mut |g| {
+                let mut s = SubtreeSolver::with_options(g, false, units)?;
+                s.iterate(1)?;
+                s.finish(g);
+                Ok(())
+            });
+        }
+    }
+
+    /// Rounding at the second twin's place is caught, though twins get one code.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_16bit_rounding_at_the_second_twin_is_caught() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let said = std::panic::catch_unwind(|| {
+            crate::bunching_spots::sixteen_bit_codes_are_the_cpus(false, &mut |g| {
+                TAMPER.with(|t| *t.borrow_mut() = Some(Box::new(crate::bunching_spots::round_at_the_second_twin)));
+                let mut s = SubtreeSolver::new(g)?;
+                s.iterate(1)?;
+                s.finish(g);
+                assert_eq!(g.check_twin_codes(), Ok(()));
+                Ok(())
+            })
+        });
+        assert!(said.unwrap_err().downcast::<String>().unwrap().contains("however the sum is added up"));
+    }
+
+    /// A device that treats suit twins each on its own (every hand its own first twin) is an error when the rows come back.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_16bit_twins_that_come_back_apart_are_an_error() {
+        use crate::gpu_kernel::{Family, GpuRun};
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        for broken in [false, true] {
+            let mut g = crate::bunching_spots::spots(false).into_iter().find(|s| s.name == "two-tone turn 16bit").unwrap().make(false);
+            if broken {
+                let own: Tamper = Box::new(|p| {
+                    let maxh = p.maxh;
+                    p.orb.iter_mut().enumerate().for_each(|(i, x)| *x = (i % maxh) as u32);
+                });
+                TAMPER.with(|t| *t.borrow_mut() = Some(own));
+            }
+            let mut run = GpuRun::start_with(&mut g, Family::Metal).unwrap();
+            run.iterate(5).unwrap();
+            for back in [run.sync_strategy_sums(&mut g), run.write_back(&mut g), run.finish(&mut g)] {
+                assert_eq!(back.is_err(), broken);
+                assert!(back.err().is_none_or(|e| e.contains("suit twins")));
+            }
+        }
     }
 
     /// The compact storage (DCFR+ last iterate, 8-bit river rows encoded in the kernel) on the subtree kernel tracks

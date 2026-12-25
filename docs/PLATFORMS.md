@@ -602,7 +602,8 @@ section 9):
   - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): the tree cut into units of about equal work, one
     threadgroup walking each unit depth-first with the terminal sweep fused in, then the nodes above the cut in tiers of walks
     side by side (2026-12-24, `THETA_METAL_TIERS=0`: one threadgroup as before; M3 Pro: flops 1.6-1.8x, turns 1.1-1.2x). f32 storage with sums (DCFR) or without (low_memory, DCFR+), the compact storage's 8-bit rows, the
-    16-bit storage (2026-12-21, results/gpu_cubecl_storage_2026-12-21: the CPU's rounding bit for bit per row), chip
+    16-bit storage (2026-12-21, results/gpu_cubecl_storage_2026-12-21: the CPU's rounding bit for bit per row; on the suit-reduced
+    tree since 2026-12-25, results/sixteen_bit_reduced_2026-12-25), chip
     EV, rake, ICM and bounty payoff tables, chance nodes. About 16x less GPU working memory than the breadth-first
     kernel (1.8 vs 29.6 MB on a turn), so it runs where the breadth-first kernel's working rows
     (`gpu_kernel::breadth_first_bytes`, an upper bound of `GpuSolver::bytes`) would not fit half the available memory,

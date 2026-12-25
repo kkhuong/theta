@@ -11,7 +11,10 @@
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
 //! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`).
-//! `BOARD=9h8h5d`: another board for the spot; `STACK=500`: other chips behind.
+//! `BOARD=9h8h5d`: another board for the spot; `STACK=500`: other chips behind; `ISO=0`: the full tree, no suit reduction and no
+//! merged dead-card rivers; `RANGES=narrow`: ranges that leave most low cards out, so that rainbow boards have such rivers (`rows_mb` and `gpu_mb` in the line: the game's rows, all the device holds).
+//! `POT=1000.002`: another pot (a copy of the spot a last bit away). `TARGET=0.3`: iterate on after ITERS, ten at a time, to that gain in % of the pot
+//! (`target_iterations` and `target_ms`, the iterations' own time, in the line; null: under it before ITERS, or not by 2000).
 //! No ante: the spots start postflop with the dead money in the pot (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -47,13 +50,16 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
     let board_env = std::env::var("BOARD").ok();
     let board = board_env.as_deref().unwrap_or(board);
     let stack = std::env::var("STACK").ok().map_or(stack, |v| v.parse().expect("STACK: chips"));
+    let pot = std::env::var("POT").ok().map_or(pot, |v| v.parse().expect("POT: chips"));
+    let ranges = if std::env::var("RANGES").is_ok_and(|v| v == "narrow") { ["99+,AJs+,KQs,AQo+", "TT+,AQs+,AKo,A5s,A4s"] } else { ranges };
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot, eff_stack: stack, cap, ..Default::default() };
     for p in 0..2 {
         for s in 0..3 {
             cfg.sizes[p][s] = sizes.clone();
         }
     }
-    let build = || Game::new(cfg.clone(), [&Range::parse(ranges[0]).unwrap(), &Range::parse(ranges[1]).unwrap()]).unwrap();
+    let opts = theta_postflop::solver::BuildOptions { compressed: false, isomorphic: std::env::var("ISO").map_or(true, |v| v != "0") };
+    let build = || Game::with_options(cfg.clone(), [&Range::parse(ranges[0]).unwrap(), &Range::parse(ranges[1]).unwrap()], opts).unwrap();
     let mut g = match storage {
         "li" => theta_postflop::tree::build_without_sums(build),
         "compact" => theta_postflop::tree::build_compact_with(theta_postflop::tree::CompactLevers::ON, build),
@@ -133,6 +139,7 @@ fn bits(g: &Game) -> u64 {
 }
 
 trait Path {
+    fn bytes(&self) -> usize;
     fn iterate(&mut self, n: u32);
     fn sync(&self, g: &mut Game);
     fn finish(self: Box<Self>, g: &mut Game);
@@ -140,6 +147,9 @@ trait Path {
 }
 
 impl Path for theta_postflop::gpu_cubecl::CubeclSolver {
+    fn bytes(&self) -> usize {
+        theta_postflop::gpu_cubecl::CubeclSolver::bytes(self)
+    }
     fn iterate(&mut self, n: u32) {
         theta_postflop::gpu_cubecl::CubeclSolver::iterate(self, n).unwrap()
     }
@@ -156,6 +166,9 @@ impl Path for theta_postflop::gpu_cubecl::CubeclSolver {
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
+    fn bytes(&self) -> usize {
+        theta_postflop::gpu_subtree::SubtreeSolver::bytes(self)
+    }
     fn iterate(&mut self, n: u32) {
         theta_postflop::gpu_subtree::SubtreeSolver::iterate(self, n).unwrap()
     }
@@ -197,6 +210,25 @@ fn js(x: f64) -> String {
     }
 }
 
+/// Iterates on from `done` iterations, ten at a time, until `measure` says `TARGET` or less: the iterations then, and the milliseconds spent since.
+fn to_target(done: u32, g: &mut Game, iterate: &mut dyn FnMut(&mut Game), measure: &mut dyn FnMut(&mut Game) -> f64) -> Option<(u32, f64)> {
+    let target: f64 = std::env::var("TARGET").ok()?.parse().expect("TARGET: % of the pot");
+    let (mut n, mut ms) = (done, 0.0);
+    if measure(g) <= target {
+        return None;
+    }
+    while n < 2000 {
+        let t0 = Instant::now();
+        iterate(g);
+        ms += 1e3 * t0.elapsed().as_secs_f64();
+        n += 10;
+        if measure(g) <= target {
+            return Some((n, ms));
+        }
+    }
+    None
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let spot = a.first().map(String::as_str).unwrap_or("river");
@@ -207,8 +239,8 @@ fn main() {
     let gain = |g: &Game| g.exploitability_per_player().iter().sum::<f64>() / 2.0 / g.cfg.pot * 100.0;
     let mut g = game(spot, payoff, storage);
     let (mut cold, mut warm, mut first, mut per, mut sync) = (f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN);
-    let mut units = 0usize;
-    let mut err = String::new();
+    let (mut units, mut on_gpu, rows) = (0usize, 0usize, g.storage_bytes());
+    let (mut err, mut at_iters, mut target) = (String::new(), None, None);
     if path == "cpu" {
         let t0 = Instant::now();
         g.iterate();
@@ -218,6 +250,11 @@ fn main() {
             g.iterate();
         }
         per = 1e3 * t0.elapsed().as_secs_f64() / (iters - 1) as f64;
+        target = to_target(iters, &mut g, &mut |g| (0..10).for_each(|_| g.iterate()), &mut |g| {
+            let e = gain(g);
+            at_iters.get_or_insert(e);
+            e
+        });
     } else {
         let t0 = Instant::now();
         match solver(path, &mut g) {
@@ -242,7 +279,16 @@ fn main() {
                 }
                 v.sort_by(f64::total_cmp);
                 sync = v[2];
+                let s2 = std::cell::RefCell::new(s);
+                target = to_target(iters, &mut g, &mut |_| s2.borrow_mut().iterate(10), &mut |g| {
+                    s2.borrow().sync(g);
+                    let e = gain(g);
+                    at_iters.get_or_insert(e);
+                    e
+                });
+                let s = s2.into_inner();
                 units = s.units();
+                on_gpu = s.bytes();
                 s.finish(&mut g);
             }
         }
@@ -252,16 +298,22 @@ fn main() {
         g.set_compression(false);
     }
     let (e, v) = if err.is_empty() { (gain(&g), g.ev_fast()) } else { (f64::NAN, [f64::NAN; 2]) };
+    // (With TARGET the game is further on: the gain is the one at ITERS.)
+    let e = at_iters.unwrap_or(e);
+    let (target_n, target_ms) = target.map_or(("null".into(), f64::NAN), |(n, ms): (u32, f64)| (n.to_string(), first + per * (iters - 1) as f64 + ms));
     println!(
         "RESULT {{\"spot\":\"{spot}\",\"payoff\":\"{payoff}\",\"storage\":\"{storage}\",\"path\":\"{path}\",\"iterations\":{iters},\
-         \"build_cold_ms\":{},\"build_warm_ms\":{},\"first_iter_ms\":{},\"ms_per_iter\":{},\"sync_ms\":{},\"units\":{units},\
-         \"gain_pct\":{},\"ev_oop\":{},\"ev_ip\":{},\"bits\":\"{h:016x}\",\"error\":\"{}\"}}",
+         \"build_cold_ms\":{},\"build_warm_ms\":{},\"first_iter_ms\":{},\"ms_per_iter\":{},\"sync_ms\":{},\"units\":{units},\"rows_mb\":{:.2},\"gpu_mb\":{:.2},\
+         \"gain_pct\":{},\"target_iterations\":{target_n},\"target_ms\":{},\"ev_oop\":{},\"ev_ip\":{},\"bits\":\"{h:016x}\",\"error\":\"{}\"}}",
         js(cold),
         js(warm),
         js(first),
         js(per),
         js(sync),
+        rows as f64 / 1e6,
+        on_gpu as f64 / 1e6,
         js(e),
+        js(target_ms),
         js(v[0]),
         js(v[1]),
         err.replace('"', "'").replace('\n', " ")

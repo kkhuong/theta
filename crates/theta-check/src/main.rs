@@ -103,7 +103,6 @@ fn run_hiros(s: &Spot) -> Out {
     let mut expl = f64::MAX;
     #[allow(unused_mut)]
     let mut done = false;
-    // (On the GPU 16 bits are written out in full first: the line after says so.)
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     if std::env::var("THETA_CHECK_GPU").is_ok_and(|v| v == "1") {
         done = true;

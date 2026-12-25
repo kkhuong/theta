@@ -467,7 +467,7 @@ Features without a class of their own: `auto` goes by another's.
 - **FGS with bounties**: FGS's own: the simulated hands are the same
 - **Suit symmetry, rainbow board**: the full tree's kind, by the size of the reduced tree
 - **Suit symmetry, two-tone board**: the full tree's kind, by the size of the reduced tree
-- **Suit symmetry, monotone board**: the full tree's kind, by the size of the reduced tree. Not measured apart in 16-bit storage, where a monotone flop is 4.7x slower on an M3 Pro's GPU and a rainbow one 1.7x: a GPU that wins the rainbow one narrowly can lose it
+- **Suit symmetry, monotone board**: the full tree's kind, by the size of the reduced tree, in every storage
 - **Suit symmetry, paired board**: the full tree's kind, by the size of the reduced tree
 - **Suit symmetry**: the full tree's kind, by the size of the reduced tree
 - **Dead-card rivers (cards no range holds)**: the same tree's without them, by the size of the merged tree

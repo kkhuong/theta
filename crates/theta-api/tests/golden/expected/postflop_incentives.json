@@ -922,7 +922,8 @@
               0.0
             ]
           }
-        ]
+        ],
+        "stale": "incentives changed without a solve: solve again (postflop_resolve)"
       },
       "text": [
         "1 decision(s) with incentives"
@@ -941,7 +942,8 @@
               0.0
             ]
           }
-        ]
+        ],
+        "stale": "incentives changed without a solve: solve again (postflop_resolve)"
       },
       "text": [
         "1 decision(s) with incentives"
@@ -951,7 +953,8 @@
       "op": "postflop_incentives",
       "json": {
         "handle": "g-inc",
-        "incentives": []
+        "incentives": [],
+        "stale": "incentives changed without a solve: solve again (postflop_resolve)"
       },
       "text": [
         "0 decision(s) with incentives"
@@ -961,7 +964,8 @@
       "op": "postflop_incentives",
       "json": {
         "handle": "g-inc",
-        "incentives": []
+        "incentives": [],
+        "stale": "incentives changed without a solve: solve again (postflop_resolve)"
       },
       "text": [
         "0 decision(s) with incentives"

@@ -343,6 +343,8 @@ fn dec16s(w: u32, f: f32) -> f32 {
 
 /// tree.rs's `dither_seed` (the 16-bit rows' rounding) from the row's scale and first and last values: the 64-bit seed
 /// as (low, high) words.
+/// The bits of the row's largest, first and last value: where one of the three moves by a unit in the last place (a sum added up with a fused product,
+/// `flat::close`), the whole row is rounded again.
 #[cube]
 fn seed16(scale: f32, first: f32, last: f32) -> (u32, u32) {
     let s = u32::reinterpret(scale);
@@ -435,11 +437,12 @@ fn code16(x: f32, f: f32, lo: u32, hi: u32, e: u32, stoch: bool, exact: bool, mi
 /// writes the new ones at the end.
 ///
 /// Twin: `encode16` in `gpu_subtree.rs` (Metal); a change here is made there too. The reference is `tree.rs::Packed::store_regrets` /
-/// `store_strat` and then `symmetry.rs::tie_suit_twins`, which gives suit twins one code: neither encoder does that yet, so
-/// `subtree_plan::prepare_full` lets no reduced tree in.
+/// `store_strat` and then `symmetry.rs::tie_suit_twins`, which gives suit twins the first twin's code. Here each hand is rounded at its
+/// first twin's place (`swaps`: those the node's board keeps, 0 on a full tree): twins come in with equal numbers, so that is the same
+/// code, without another wait.
 #[cube]
 #[allow(clippy::too_many_arguments)]
-fn encode16(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, kk: &Keep, roff: usize, aux: usize, na: usize, buf: &Array<f32>, sb: &Array<f32>, #[comptime] s: Shape) {
+fn encode16(tab: &[u32], fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, swaps: usize, kk: &Keep, roff: usize, aux: usize, na: usize, buf: &Array<f32>, sb: &Array<f32>, #[comptime] s: Shape) {
     sync_cube();
     let mut mr = 0.0f32;
     let mut ms = 0.0f32;
@@ -510,10 +513,17 @@ fn encode16(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, 
     for q in 0..s.hpt {
         let j = kk.j[q];
         if j != NONE32 {
+            let mut first = j;
+            if comptime!(s.mr) {
+                if swaps != 0 {
+                    first = tab[c.off_orb + ((c.ct as usize) * 64 + swaps) * s.maxh + j as usize];
+                }
+            }
             for a in 0..na {
                 let e = a * k + j as usize;
-                let cr = code16(buf[a * s.hpt + q], er, rl, rh, e as u32, comptime!((s.stoch & 3) == 1), comptime!((s.stoch & 4) != 0), f32::new(-32768.0_f32), f32::new(32767.0_f32));
-                let cs = code16(sb[a * s.hpt + q], es, sl, sh, e as u32, comptime!((s.stoch & 3) != 0), comptime!((s.stoch & 4) != 0), 0.0f32, f32::new(65535.0_f32));
+                let d = (a * k) as u32 + first;
+                let cr = code16(buf[a * s.hpt + q], er, rl, rh, d, comptime!((s.stoch & 3) == 1), comptime!((s.stoch & 4) != 0), f32::new(-32768.0_f32), f32::new(32767.0_f32));
+                let cs = code16(sb[a * s.hpt + q], es, sl, sh, d, comptime!((s.stoch & 3) != 0), comptime!((s.stoch & 4) != 0), 0.0f32, f32::new(65535.0_f32));
                 fp8[roff + e].store(cr | (cs << 16u32));
             }
         }
@@ -1395,7 +1405,7 @@ fn visit(
             } else if !travdec {
                 copy_row(&acc, out, s);
             } else {
-                flat::close(tab, regrets, ssum, fp8, sc8, c, wg, kp, &kk, roff, aux8, na, &den, rt, &mut buf, 0usize, out, s);
+                flat::close(tab, regrets, ssum, fp8, sc8, c, wg, kp, &kk, roff, aux8, na, &den, rt, &mut buf, 0usize, v, out, s);
             }
         }
     }
@@ -2050,8 +2060,7 @@ impl CubeclSolver {
     pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, String> {
         // The compact storage's 8-bit rows, exact bunching and the 16-bit storage too (2026-12-21); locks run elsewhere.
         // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
-        // bunching (its terminals' matrices are the full tree's) and, on every kernel, in the 16-bit storage
-        // (`prepare_full`). theta-study's `gpu_solves_reduced` counts both as the full tree.
+        // bunching (its terminals' matrices are the full tree's). theta-study's `gpu_solves_reduced` counts that as the full tree.
         let exact = subtree_plan::exact_bunching(game);
         let li = subtree_plan::prepare_full(game, true, true, !exact, true)?;
         let mirrors = game.is_isomorphic();

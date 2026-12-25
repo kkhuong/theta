@@ -1335,8 +1335,8 @@ pub fn report(args: &Value) -> Result<Output, String> {
         if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
             row["villain_model"]["fitted_to"] = json!("last strategy");
         }
-        // Solved on the CPU though a GPU was asked for (compact_avg, no room for the nodelocks): why.
-        if with_model && r["run"]["device_note"].is_string() {
+        // Solved on the CPU though a GPU was asked for (compact_avg, no room for the nodelocks; the GPU refused this flop or failed on it): why.
+        if (with_model || plan.report["used"] == "gpu" && r["run"]["device"] == "cpu") && r["run"]["device_note"].is_string() {
             row["device_note"] = r["run"]["device_note"].clone();
         }
         // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of

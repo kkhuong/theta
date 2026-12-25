@@ -614,16 +614,16 @@ impl Index {
         if !is_theta(&header) {
             return Err(theta_runtime::fault::said::file_unreadable("This file").text("not a .theta file"));
         }
-        let version = u16::from_le_bytes([header[8], header[9]]);
-        if version != VERSION {
-            return Err(theta_runtime::fault::said::file_version(Some(version > VERSION)).text(format!(
-                ".theta version {version}; this program reads version {VERSION}"
-            )));
-        }
         match u16::from_le_bytes([header[10], header[11]]) {
             0 => {}
             2 => return Err(theta_runtime::fault::said::file_kind("a pot with three or more players", Some("3-way")).text("a multiway postflop game saved by theta (the 3-player mode's save); open it with postflop_load_multiway")),
             _ => return Err(theta_runtime::fault::said::file_kind("a postflop spot", Some("Postflop")).text("a postflop game saved by theta (theta_postflop::save); open it with postflop_load")),
+        }
+        let version = u16::from_le_bytes([header[8], header[9]]);
+        if version != VERSION {
+            return Err(theta_runtime::fault::said::file_version(Some(version > VERSION)).text(format!(
+                ".theta version {version}; this program reads version {VERSION}{}", if version > VERSION { ": update Theta" } else { "" }
+            )));
         }
         let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
         let len = u64::from_le_bytes(header[24..32].try_into().unwrap());
