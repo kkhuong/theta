@@ -51,7 +51,7 @@ left() { echo $(( END - $(date +%s) )); }
 suite() { # NAME PACKAGE FEATURE TARGETS -- FILTERS
   local name=$1 p=$2 f=$3; shift 3
   say "$name"
-  timeout "$(left)" cargo test --profile fast-test --locked -p "$p" --features "$f" "$@" --nocapture --test-threads 1 > "$OUT/raw/$name.txt" 2>&1
+  timeout "$(left)" cargo test --profile fast-test --locked --no-fail-fast -p "$p" --features "$f" "$@" --nocapture --test-threads 1 > "$OUT/raw/$name.txt" 2>&1
   echo "exit $?" >> "$OUT/raw/$name.txt"
   grep -aE "FAILED|^test result|^exit|^error" "$OUT/raw/$name.txt" | cut -c1-200
 }

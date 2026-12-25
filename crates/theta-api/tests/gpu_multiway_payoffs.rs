@@ -127,8 +127,10 @@ fn the_operation_runs_tournament_payoffs_on_the_gpu() {
 fn tournament_payoffs_with_bunching_are_never_solved_without_the_weights() {
     let ask = |equity: &Value, device: &str, bunched: bool| {
         let mut a = spot(equity, device);
-        a["iterations"] = json!(50);
-        a["check_every"] = json!(50);
+        // Few iterations: between 30 and 100 this spot is unsettled, and the CPU's own EVs move by up to 0.038 when the bounty moves by 1e-5
+        // (knockout, RTX 4090 at 50: 0.029 from the CPU; both 0.00000 at 10 and 0.0001 at 1000).
+        a["iterations"] = json!(10);
+        a["check_every"] = json!(10);
         if bunched {
             a["bunching"] = json!({"default": "8max", "in_pot": ["CO", "SB", "BB"], "depth_bb": 40});
         }
@@ -154,7 +156,7 @@ fn tournament_payoffs_with_bunching_are_never_solved_without_the_weights() {
             if r["run"]["device"] == "gpu" {
                 let near = apart(&r);
                 eprintln!("{name} {device}: within {near:.5} of the CPU, without the weights {far:.5}");
-                assert!(device != "auto" && near < 0.01 && far > 2.0 * near, "{name} {device}: {near} from the CPU, without the weights {far}");
+                assert!(device != "auto" && near < 0.001 && far > 10.0 * near, "{name} {device}: {near} from the CPU, without the weights {far}");
             } else {
                 let note = r["run"]["device_note"].as_str().unwrap_or("");
                 assert!(device != "gpu_only" && !note.is_empty() && !note.contains("bunching"), "{name} {device}: {}", r["run"]);
