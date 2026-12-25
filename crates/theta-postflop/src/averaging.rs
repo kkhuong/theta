@@ -349,9 +349,15 @@ mod tests {
             ("Kh7d2c", 100.0, CfrVariant::DcfrG4),
             ("Kh7h2c", 50.0, CfrVariant::Dcfr),
         ];
+        // CI's WARP runs the kernels on the processor: no flop there, as in the other suites (a flop took it over ten minutes).
+        let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
         for (board, stack, v) in cases {
             if board.len() == 6 {
                 assert_eq!(CfrVariant::automatic(3, 100.0, stack), v);
+                if small {
+                    eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (the flop {board})");
+                    continue;
+                }
             }
             let mut cpu: Option<(Vec<Vec<f32>>, f64)> = None;
             crate::each_device::each_device(|d| {
