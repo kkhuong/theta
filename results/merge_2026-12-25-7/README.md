@@ -73,7 +73,7 @@ Conflicts git showed: `nash.rs` (`set_bunching` lives in `folded.rs` now, with m
 | a | a nodelock read without an iteration had the showdown tables of the strategies before | `run_nash` ends with a refresh, a `best_response` step begins with one (`theta-api/src/nash/session.rs`) | `a_nodelock_read_without_an_iteration_knows_its_folders`, `a_lock_moves_the_tilt` |
 | b | range plots brought every tilt up to date after each of 169 classes | once (`Solver::set_class_strategies`) | `a_whole_strategy_refreshes_the_tilts_once` |
 | c | two sentences of the fold bias README | corrected there | - |
-| e | a file opened in 16 bits without sums set twins apart | `save.rs`, `install_one` | `a_file_in_16_bits_without_sums_keeps_twins_together` |
+| e | a file opened in 16 bits without sums set twins apart, where regrets are rounded at random (`THETA_STOCHASTIC_ROUNDING=1`; by default they go to the nearest code and stay equal) | `save.rs`, `install_one` | `tests/rounding_twins.rs`; the first test ran with the default and could not fail |
 | f | sums below 2.9e-39 made `results_line` NaN | those hands are divided; all others keep `x * (1/t)` and so their bits. `1 / scale` of the 8-bit rows (`fp8.rs`, the kernels) gives the largest code there, never NaN: left | `tiny_sums_are_shares_too` |
 | h | saving a compact solve as `.cfr` panicked and lost the tree; so did a 16-bit one | compact is refused before anything is touched; 16 bits are written | `a_cfr_of_every_storage_or_a_refusal_that_keeps_the_tree` |
 | h | an error of the save after a solve threw the solve away, the solve cache's own file included | checked before the solve; after it, the next section | `a_save_that_fails_loses_no_solve` |
