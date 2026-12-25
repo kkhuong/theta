@@ -1,3 +1,9 @@
+//! **One of two kernels.** This is the native Metal subtree kernel; its twin is `gpu_cubecl.rs` (CubeCL: CUDA, Vulkan, DirectX 12), with a second walk in `gpu_cubecl/flat.rs`. A change to one is
+//! made in the other too, or refused there with the reason. A rule both need (which games run, which trees stay reduced, the cut, the tables, the
+//! bounds) goes into `subtree_plan.rs`, which both use, wherever it can. The reference is the CPU (`fast.rs`; for suit twins
+//! `symmetry.rs::tie_suit_twins`). What holds the two together: `bunching_spots` (`agrees_with_the_cpu`, `sixteen_bit_twins_stay_alike`),
+//! `gpu_check::all_kernels` and `gpu_feature_pairs_tests` run the same spots on both.
+//!
 //! Subtree-major Metal kernel (ROADMAP item 4, 2026-12-18; feature `gpu`, macOS): the DCFR iteration as a depth-first
 //! walk per threadgroup instead of the breadth-first levels of `crate::gpu`.
 //!
@@ -59,7 +65,7 @@ use crate::Game;
 /// (`dither_seed`), the per-entry uniform number (`dither`) and one code from a value and the row's encoding factor
 /// (32767 / scale, 65535 / scale): to nearest (`round`, half away from zero as Rust's) or `floor(x + dither)`, clamped
 /// as Rust's saturating cast. Contraction off in these helpers only (`x * f + d` must round the product first, as the
-/// CPU does); the kernels around them compile as before. Needs `rotl64` (`crate::gpu::FP8_METAL`) before it.
+/// CPU does); the kernels around them compile as before. Twin: `gpu_cubecl.rs::code16`; a change here is made there too. Needs `rotl64` (`crate::gpu::FP8_METAL`) before it.
 pub(crate) const FP16_METAL: &str = r#"
 inline ulong seed16(float scale, float first, float last) {
     ulong z = (ulong(as_type<uint>(scale)) << 32) ^ ulong(as_type<uint>(first)) ^ rotl64(ulong(as_type<uint>(last)), 17)
@@ -489,6 +495,10 @@ inline void encode8(thread Ctx &c, GNode n, uint na, uint np, thread const Keep 
 // (STOCH 0), with the CPU's seed from the row's scale and its first and last entries (action 0's first hand, the last
 // action's last hand) and the entry's index: the CPU's bits given the same new values. One barrier (the reductions);
 // every thread read the old scales in `keep_of`, so lane 0 writes the new ones after.
+//
+// Twin: `gpu_cubecl.rs::encode16`; a change here is made there too. The reference is `tree.rs::Packed::store_regrets` / `store_strat` and then
+// `symmetry.rs::tie_suit_twins`, which gives suit twins one code: neither encoder does that yet, so `subtree_plan::prepare_full` lets no reduced
+// tree in.
 inline void encode16(thread Ctx &c, GNode n, uint na, uint np, float y[AMAX][HPT], float z[AMAX][HPT]) {
     float mr = 0.0f, ms = 0.0f;
     threadgroup float *r = c.red + c.par * RH;

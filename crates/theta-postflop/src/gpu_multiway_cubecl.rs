@@ -1,3 +1,7 @@
+//! **One of two kernels.** The 3-way kernels in CubeCL; their twin is native Metal's `gpu_multiway.metal` (`gpu_multiway.rs`). A change to one is made in the other too, or refused
+//! there with the reason; a rule both need goes into `gpu_multiway_plan.rs`, which both use, wherever it can. The reference is the CPU engine
+//! (`multiway`; for suit twins `ActionNode::tie`). `gpu_multiway_check` runs the same spots on both.
+//!
 //! 3-player postflop DCFR on the GPU through CubeCL (feature `gpu-cubecl`; CUDA on NVIDIA, wgpu elsewhere): the
 //! kernels of the native Metal 3-way solver (`gpu_multiway.metal`; design: docs/design/gpu_multiway_2026-12-21.md)
 //! written as `#[cube]` functions over the **same host plan** (`gpu_multiway`'s flattening, tables and buffers). Only

@@ -1,3 +1,7 @@
+//! **One of two kernels, and a reference.** `mc_gpu/mc.metal` (native Metal) and `mc_gpu/cubecl_backend.rs` (CubeCL): a change to one is made in the
+//! other and in `mc_gpu/reference.rs` too, or refused there with the reason; what all share goes into this file or `bounds.rs`. The tests hold
+//! each kernel's log to the reference's, bit for bit, and the reference to the CPU engine (`mc.rs`).
+//!
 //! The preflop Monte Carlo engine's deals on the GPU (class `preflop.mc`; GPU everywhere plan item 9, 2026-12-23).
 //! Design and measurements: results/preflop_mc_gpu_2026-12-23/README.md.
 //!

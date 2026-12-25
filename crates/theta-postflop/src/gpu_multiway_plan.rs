@@ -1,3 +1,6 @@
+//! **For two kernels**: `gpu_multiway.metal` (native Metal) and `gpu_multiway_cubecl.rs` (CubeCL). A rule both need goes here; a change to one
+//! kernel is made in the other too, or refused there with the reason. `gpu_multiway_check` compares both with the CPU engine (`multiway`).
+//!
 //! The 3-player GPU solve's host plan, backend-free (compiled on every platform; Metal: `gpu_multiway`, CubeCL: the
 //! same tables and pass order): the `multiway::Game` tree flattened breadth-first into flat tables, the reach-row and
 //! value-slot layout, the per-depth work lists, the terminals' payoff-by-class tables, the per-river hand tables the

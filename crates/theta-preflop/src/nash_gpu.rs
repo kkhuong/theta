@@ -1,3 +1,6 @@
+//! **One kernel so far.** `nash_gpu/nash3.metal` (native Metal) has no CubeCL twin: elsewhere the CPU solves, with the reason. A change to it is made in
+//! `reference` too, which the tests hold it to bit for bit; a CubeCL kernel, when there is one, takes the same batch and the same tests.
+//!
 //! The enumerated engine's three-way updates on the GPU (class `preflop.nash`; GPU everywhere plan item 9, the first
 //! preflop kernel, 2026-12-22).
 //!

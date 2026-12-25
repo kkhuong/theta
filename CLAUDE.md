@@ -33,7 +33,8 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   - payoffs: chip EV, rake, ICM, tournament ICM, satellite, bounties, FGS, utility tables; amounts under a hundredth of a chip;
   - storage: f32, 16-bit, low memory and the last iterate, compact, compact_avg; averaging weights;
   - devices: CPU (each fast path), Metal, CubeCL (Metal, Vulkan, DirectX 12), CUDA, the CPU+GPU split. The CPU and GPU answers must
-    still agree: compare them in a test, or refuse the feature on the device with a reason;
+    still agree: compare them in a test, or refuse the feature on the device with a reason. Every GPU change names both kernels (Metal and
+    CubeCL; their files say which is whose twin), or says why one is not touched;
   - reduced trees: suit twins must play alike, or the answer AND its reported accuracy are wrong together; dead-card rivers;
   - bunching (each method), nodelocks, frozen hands, trust the read, warm starts, spike guard;
   - readers: node EVs, WHY, reports, exports, Play, My Hands, the app's forms; saves old and new, cache keys;

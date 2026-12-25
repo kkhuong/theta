@@ -71,7 +71,7 @@ software Vulkan fails like the Mac, on every reduced board of the list and with 
 | Considered | Why (not) |
 |---|---|
 | written out in full, in the one shared place (chosen) | what CubeCL did and what `postflop_solve` builds for any 16-bit GPU solve, so no solve of the program, the API or the app changes in speed, memory or bits; no line of a shader changes |
-| the first twin's code copied after the encoder (the CPU's bits, rivers skipped) | right, and the way to keep such trees reduced. It adds a barrier and a pass over device memory to each flop and turn decision, for trees no caller builds, and nothing but a Mac can run it. The thing to do if `gpu_solves_reduced` is ever to allow 16 bits |
+| the first twin's code copied after the encoder (the CPU's bits, rivers skipped) | right, and the way to keep such trees reduced. It adds a barrier and a pass over device memory to each flop and turn decision, for trees no caller builds, and nothing but a Mac can run it. Decided by the owner on 2026-12-25 as the next step, in both kernels, on a branch of its own after this merge; until then the line above is a stop-gap (the list of what changes together is at `prepare_full`) |
 | the dither of the orbit's first hand | the CPU's bits only while the stored codes are equal already; a game that comes in with parted rows stays parted |
 | a tie on the host in `write_back_keeping` | the device goes on from its own parted rows between checks: what is measured is not what goes on |
 

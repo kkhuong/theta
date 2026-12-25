@@ -1,3 +1,7 @@
+//! **One of two kernels.** `fgs/gpu/fgs.metal` (native Metal) and `fgs/gpu/cubecl_backend.rs` (CubeCL): a change to one is made in the other too, or
+//! refused there with the reason; what both share goes into this file or `bounds.rs`. The reference is the CPU's `ThresholdSolver`; the tests
+//! hold both to it.
+//!
 //! FGS's threshold solver on the GPU (class `preflop.fgs`; results/fgs_gpu_2026-12-24).
 //!
 //! **What moves.** A breadth-first valuation ([`Calculator::prepare`]) solves the different future hands of each depth as

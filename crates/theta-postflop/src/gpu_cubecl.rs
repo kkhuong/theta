@@ -1,3 +1,9 @@
+//! **One of two kernels.** This is the CubeCL subtree kernel (CUDA, Vulkan, DirectX 12), with a second walk in `gpu_cubecl/flat.rs`; its twin is `gpu_subtree.rs` (native Metal). A change to one is
+//! made in the other too, or refused there with the reason. A rule both need (which games run, which trees stay reduced, the cut, the tables, the
+//! bounds) goes into `subtree_plan.rs`, which both use, wherever it can. The reference is the CPU (`fast.rs`; for suit twins
+//! `symmetry.rs::tie_suit_twins`). What holds the two together: `bunching_spots` (`agrees_with_the_cpu`, `sixteen_bit_twins_stay_alike`),
+//! `gpu_check::all_kernels` and `gpu_feature_pairs_tests` run the same spots on both.
+//!
 //! The subtree-major DCFR walk written once in Rust with CubeCL (feature `gpu-cubecl`, off by default; an evaluation,
 //! results/gpu_cubecl_2026-12-20). CubeCL (github.com/tracel-ai/cubecl, MIT OR Apache-2.0, the Burn project's GPU
 //! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, the only one on macOS), WGSL,
@@ -386,6 +392,7 @@ fn round_away(u: f32) -> f32 {
 
 /// One 16-bit code (`Packed::store_regrets` / `store_strat`): `x` times the row's encoding factor `f`, to nearest or
 /// `floor(x f + dither)` (`stoch`), clamped to [lo, hi] as Rust's saturating cast; as the u16 bits.
+/// Twin: `code16r` / `code16s` of `gpu_subtree.rs` (`FP16_METAL`); a change here is made there too.
 #[cube]
 #[allow(clippy::too_many_arguments)]
 #[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them
@@ -426,6 +433,10 @@ fn code16(x: f32, f: f32, lo: u32, hi: u32, e: u32, stoch: bool, exact: bool, mi
 /// entries. Each entry's regret and sum are one u32 word only this thread writes. Five barriers: before (the sweep
 /// that may have just read `t1` / `g`), and two per maximum. Every thread read the old scales in `keep_of`; lane 0
 /// writes the new ones at the end.
+///
+/// Twin: `encode16` in `gpu_subtree.rs` (Metal); a change here is made there too. The reference is `tree.rs::Packed::store_regrets` /
+/// `store_strat` and then `symmetry.rs::tie_suit_twins`, which gives suit twins one code: neither encoder does that yet, so
+/// `subtree_plan::prepare_full` lets no reduced tree in.
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn encode16(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, kk: &Keep, roff: usize, aux: usize, na: usize, buf: &Array<f32>, sb: &Array<f32>, #[comptime] s: Shape) {

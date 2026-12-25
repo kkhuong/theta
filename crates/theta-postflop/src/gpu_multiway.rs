@@ -1,3 +1,7 @@
+//! **One of two kernels.** The 3-way kernels in native Metal (`gpu_multiway.metal`); their twin is `gpu_multiway_cubecl.rs`. A change to one is made in the other too, or refused
+//! there with the reason; a rule both need goes into `gpu_multiway_plan.rs`, which both use, wherever it can. The reference is the CPU engine
+//! (`multiway`; for suit twins `ActionNode::tie`). `gpu_multiway_check` runs the same spots on both.
+//!
 //! 3-player postflop DCFR on Metal (feature `gpu`, macOS): the host plan of `gpu_multiway_plan` uploaded into shared
 //! buffers and the kernels of `gpu_multiway.metal` dispatched in the plan's pass order (`gpu_multiway_plan::iterate`,
 //! `values`). Any payoff: chip EV (side pots, rake), ICM, bounties, FGS (`pairs`; results/3way_icm_gpu_2026-12-24). Any
