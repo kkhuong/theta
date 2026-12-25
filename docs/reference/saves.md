@@ -67,6 +67,8 @@ No user name, computer name or path was found in the files written for the tests
 
 - **`tournament`:** with tournament payoffs, by name: the FGS depth as used (now in `game.payoffs`, not that the automatic rule chose it), players left, average and total chips, blinds and
   ante, places paid, prizes, bounties; entries and buy-in where they were given, else null.
+- **`contents`:** `full` (can be solved further) or `strategy` (to study only), in every kind, said on opening; what a strategy-only file cannot do refused with that reason. Today only `precision`
+  and `written_as` tell, and a solve that goes on from such a file starts without regrets.
 - **`solved_with`:** a note of the machine a file was solved on (device, threads, cores, processor, GPU, memory, system, program version, iterations and seconds, one entry per stretch), for finding
   faults. The machine is a note, never an instruction: nothing reads it for a decision.
 - **A switch of method said and written down:** a heads-up file whose storage does not fit opens in another and is measured again on opening, but neither the answer nor the file says so yet; nor for 3-way

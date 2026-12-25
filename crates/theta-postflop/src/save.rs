@@ -564,8 +564,8 @@ impl Decision {
 }
 
 impl Index {
-    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file does not name the
-    /// default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
+    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file from before
+    /// 2026-12-25 does not name the default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
     pub fn averaging<R: Read + Seek>(&mut self, r: &mut R) -> Result<Option<u8>, String> {
         if self.meta["iteration"].as_u64().unwrap_or(0) == 0 {
             return Ok(None);
