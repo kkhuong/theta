@@ -54,7 +54,7 @@ fn folds() -> Vec<Range> {
 fn bunched(g: &mut Game, board: &str) {
     let folds = folds();
     let b = Bunching::build(&folds, &parse_board(board).unwrap(), BunchingMethod::Marginal, Counting::Sampled(500_000)).unwrap();
-    g.set_bunching(folds.len(), &|dead| b.rho_mask(dead));
+    g.set_bunching(folds.len(), &|dead| b.rho_mask(dead)).unwrap();
 }
 
 #[test]

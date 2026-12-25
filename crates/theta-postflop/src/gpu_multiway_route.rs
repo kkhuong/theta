@@ -247,7 +247,7 @@ mod tests {
             let make = |bunched: bool| {
                 let mut g = spot().game(false);
                 if bunched {
-                    g.set_bunching(3, &rho);
+                    g.set_bunching(3, &rho).unwrap();
                 }
                 g
             };

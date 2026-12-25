@@ -67,7 +67,7 @@ fn every_valuation_steps_as_on_the_cpu() {
             let make = || {
                 let mut g = game(&equity);
                 if bunched {
-                    g.set_bunching(3, &|dead| tables.rho_mask(dead));
+                    g.set_bunching(3, &|dead| tables.rho_mask(dead)).unwrap();
                 }
                 g
             };

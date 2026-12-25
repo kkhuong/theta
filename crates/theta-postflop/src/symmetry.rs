@@ -313,6 +313,7 @@ impl Game {
 
     /// Whether suit twins have one code in every 16-bit row of a flop or turn decision, as [`Game::tie_suit_twins`] leaves them: what a
     /// GPU solve of a reduced tree must give back. An error names the first decision where they part.
+    #[cfg_attr(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")), allow(dead_code))]
     pub(crate) fn check_twin_codes(&self) -> Result<(), String> {
         fn apart<T: PartialEq>(row: &[T], n: usize, orbits: &[Vec<u32>]) -> bool {
             row.chunks_exact(n).any(|row| orbits.iter().any(|o| o.iter().any(|&h| row[h as usize] != row[o[0] as usize])))

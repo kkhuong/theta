@@ -18,10 +18,11 @@ use super::showdown::Route;
 use super::solver::{
     both_own, both_theirs, cfr_node, learn, play, sum_rows, terminal_refs, Ctx, Disc, PAR_WORK,
 };
-use super::solver::{chance_factor, chance_sum_rows, values_both as both_values};
+use super::solver::{chance_factor, chance_sum_rows, deal, values_both as both_values};
 use super::tree::{ChanceNode, Node, TerminalNode};
 use crate::cards::Card;
 use crate::simd::v;
+use crate::twins::Own;
 
 /// Players of the lane kernels.
 const N: usize = 3;
@@ -184,6 +185,8 @@ struct Walk<'a> {
     ctx: &'a Ctx,
     trav: usize,
     board: u64,
+    /// `values_both`: left-out cards are valued on their own where suit twins part (`Ctx::left_out`).
+    measure: bool,
 }
 
 /// The thread's scratch with the root's reaches in it: their offsets, the root's values (offset 0) and what is used.
@@ -212,7 +215,7 @@ pub(super) fn values_both(
     board: u64,
 ) {
     let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| &reach[p][..]));
-    let w = Walk { ctx, trav, board };
+    let w = Walk { ctx, trav, board, measure: true };
     let par = matches!(node, Node::Action(a) if a.work > PAR_WORK);
     let mut deals = vec![];
     w.values_down(node, &mut s, &mut ra, &mut va, at, 0, &mut deals);
@@ -265,7 +268,7 @@ pub(super) fn cfr(
     board: u64,
 ) {
     let (mut s, at, mut ra, mut va) = start(ctx, trav, std::array::from_fn(|p| reach[p]));
-    let w = Walk { ctx, trav, board };
+    let w = Walk { ctx, trav, board, measure: false };
     let par = matches!(node, Node::Action(a) if a.work > PAR_WORK);
     let mut deals = vec![];
     w.down(node, d, &mut s, &mut ra, &mut va, at, 0, &mut deals);
@@ -395,6 +398,7 @@ impl Walk<'_> {
                     ctx,
                     trav: self.trav,
                     board: self.board | 1 << card,
+                    measure: false, // (no card comes after this one)
                 };
                 let mut s = SCRATCH.with_borrow_mut(|s| s.pop()).unwrap_or_default();
                 s.jobs.clear();
@@ -442,10 +446,28 @@ impl Walk<'_> {
                     row.copy_from_slice(&river[k * nt..(k + 1) * nt]);
                 }
                 let out = &mut vals[d.out..d.out + nt];
-                chance_sum_rows(ctx, d.node, self.trav, &rows, out);
+                let own = if self.measure { self.left_out(d, reach) } else { Own::NONE };
+                chance_sum_rows(ctx, d.node, self.trav, &rows, |k| own.row(k).map(|r| &r[..]), out);
                 out.iter_mut().for_each(|o| *o *= f);
             }
         }
+    }
+
+    /// The left-out cards of an all-in runout whose twin does not stand for them.
+    fn left_out(&self, d: &Deal<&ChanceNode>, reach: &[f32]) -> Own<Vec<f32>> {
+        if d.node.iso.is_empty() {
+            return Own::NONE;
+        }
+        let reach: Vec<Vec<f32>> = self.refs(reach, d.reach).iter().map(|r| r.to_vec()).collect();
+        self.ctx.left_out(d.node, self.trav, &reach, |child, card, reach| {
+            let nt = self.hands(self.trav);
+            let (mut v, mut best) = (vec![0.0; nt], vec![0.0; nt]);
+            both_values(self.ctx, child, self.trav, &deal(self.ctx, reach, card), &mut v, &mut best, self.board | 1 << card);
+            for &h in &self.ctx.card_hands[self.trav][card as usize] {
+                v[h as usize] = 0.0;
+            }
+            v
+        })
     }
 
     /// The jobs' values: those of one kernel and opponents several at a time (`v::batches`). `par`: the batches across threads (a

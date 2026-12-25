@@ -207,7 +207,7 @@ pub(crate) fn bunched(spot: &Spot, k: usize) -> Game {
 pub(crate) fn bunched_in(spot: &Spot, k: usize, compress: bool) -> Game {
     let mut g = spot.game(compress);
     let b = crate::bunching_spots::weights(spot.board, k);
-    g.set_bunching(k, &|dead| b.rho_mask(dead));
+    g.set_bunching(k, &|dead| b.rho_mask(dead)).unwrap();
     g
 }
 

@@ -14,6 +14,7 @@ use theta_postflop::multiway::run;
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{Algorithm, Game};
 use theta_postflop::multiway::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig};
+use theta_postflop::multiway::twins;
 use theta_postflop::range::Range;
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
@@ -468,10 +469,54 @@ fn save_precision(args: &Value) -> Result<theta_postflop::multiway::save::Precis
     theta_postflop::multiway::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))
 }
 
+/// What an answer says whose suit twins do not play alike (`Game::left_out_walks`).
+const TWINS_APART: &str = "Matching hands (the same cards in other suits) were played differently in this solve, which should not happen. The EVs and \
+    gains given are right: they were measured with every suit written out. Solve again with \"isomorphism\": false for an answer that treats the suits one by one.";
+
+/// An entry of the answer's `warnings`.
+fn said_of(code: &str, message: String) -> Value {
+    json!({"code": code, "message": message})
+}
+
+/// Solves nobody has tested with cards left out of the tree (`multiway::twins::tested`) get the tree with every suit written out, and a warning that says so.
+/// Where that does not fit in `max_memory` and the reduced one does, the reduced one stays, and the warning says that (whether it should is a question
+/// for the owner: results/twin_check_multiway_2026-12-25). A save (`load`) opens as it was solved.
+fn suits_written_out(parsed: &mut Parsed, ask: &twins::Ask, max_memory: usize, load: Option<&str>) -> Result<(), String> {
+    use theta_postflop::multiway::solver::{estimate, range_swaps};
+    let Err(what) = twins::tested(ask) else { return Ok(()) };
+    let swaps = theta_postflop::tree::board_pairs(&parsed.cfg.board, &range_swaps(&parsed.cfg, &parsed.ranges));
+    if parsed.cfg.board.len() == 5 || !swaps.contains(&true) {
+        return Ok(());
+    }
+    if let Some(path) = load {
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+        if theta_postflop::multiway::save::Index::read(&mut file)?.meta["isomorphic"] == true {
+            return Ok(());
+        }
+    }
+    let mut full = parsed.cfg.clone();
+    full.iso_swaps = [false; 6];
+    let need = estimate(&full, &parsed.ranges, &parsed.payoff)?;
+    // As `Game::new_with` chooses and refuses.
+    let need = if ask.packed.unwrap_or(need.bytes > max_memory) { need.bytes_packed } else { need.bytes };
+    let said = format!("Solving alike suits once has not been tested with {what}");
+    if need > max_memory {
+        parsed.warnings.push(said_of("suits_untested", format!(
+            "{said}. The tree with every suit written out needs {:.0} MB of memory and the limit is {:.0} MB, so suits were solved once all the same. The EVs and gains given are checked for it.",
+            need as f64 / 1048576.0,
+            max_memory as f64 / 1048576.0
+        )));
+    } else {
+        parsed.warnings.push(said_of("suits_written_out", format!("{said}, so every suit was solved on its own: a larger tree and a slower solve.")));
+        parsed.cfg = full;
+    }
+    Ok(())
+}
+
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
 pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
-    let parsed = parse(&args)?;
+    let mut parsed = parse(&args)?;
     // What is wrong with the save is said before the solve, not after it.
     if let Some(path) = args.get("save").and_then(Value::as_str) {
         save_precision(&args)?;
@@ -507,6 +552,24 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
     };
     let device = route::Device::parse(args.get("device").and_then(Value::as_str).unwrap_or("cpu"))?;
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
+    let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
+    let ask = twins::Ask {
+        players: parsed.ranges.len(),
+        kind,
+        algorithm,
+        packed: compress,
+        low_memory,
+        payoff: if !parsed.chip_ev {
+            twins::Payoff::Tournament
+        } else if parsed.payoff.rake.is_some() {
+            twins::Payoff::Rake
+        } else {
+            twins::Payoff::Chips
+        },
+        bunching: bunching.is_some(),
+    };
+    suits_written_out(&mut parsed, &ask, max_mem, args.get("load").and_then(Value::as_str))?;
+    let parsed = parsed;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
         let cores = threads as f64;
@@ -537,7 +600,6 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         }
         return Ok(out);
     }
-    let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
     // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
     // the solve (`route::solve` then solves it from the start on the CPU).
     // The game, its timed unlocks and the save it was loaded from.
@@ -556,7 +618,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             g.set_last_iterate();
         }
         if let Some(b) = bunching {
-            g.set_bunching(b.folded(), &|m| b.rho_mask(m));
+            g.set_bunching(b.folded(), &|m| b.rho_mask(m))?;
         }
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {
@@ -706,8 +768,12 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             "nodes": nodes,
             "lines": lines,
         });
-        if !parsed.warnings.is_empty() {
-            out["warnings"] = json!(parsed.warnings);
+        let mut warnings = parsed.warnings.clone();
+        if g.left_out_walks() > 0 {
+            warnings.push(said_of("suits_apart", TWINS_APART.into()));
+        }
+        if !warnings.is_empty() {
+            out["warnings"] = json!(warnings);
         }
         if !saved.is_null() {
             out["saved"] = saved;
@@ -974,7 +1040,7 @@ pub fn schema() -> Value {
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core"},
             "detail_depth": {"type": "integer", "default": 1},
             "lines": {"type": "array", "items": {"type": "string"}},
-            "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr)"},
+            "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so)"},
             "hand_evs": {"type": "boolean", "default": false},
             "save": {"type": "string", "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing"},

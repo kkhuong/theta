@@ -430,10 +430,10 @@ fn check(
             use theta_postflop::bunching::{Bunching, BunchingMethod, Counting};
             let ranges: Vec<_> = folds.iter().map(|r| theta_postflop::range::Range::parse(r).unwrap()).collect();
             let b = Bunching::build(&ranges, &cards, BunchingMethod::Marginal, Counting::Auto).unwrap();
-            g.set_bunching(folds.len(), &|dead| b.rho_mask(dead));
+            g.set_bunching(folds.len(), &|dead| b.rho_mask(dead)).unwrap();
         } else {
             // (The engine samples or groups more than three: the kernels get this count.)
-            g.set_bunching(folds.len(), &|dead| dealt.rho(dead));
+            g.set_bunching(folds.len(), &|dead| dealt.rho(dead)).unwrap();
         }
     }
     let host = plan::build(&g).unwrap();

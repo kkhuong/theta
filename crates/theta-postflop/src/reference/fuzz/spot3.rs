@@ -541,7 +541,7 @@ impl Spec3 {
                 BunchingMethod::Marginal,
                 super::spot2::counting(*group),
             )?;
-            g.set_bunching(folded.len(), &|m| b.rho_mask(m));
+            g.set_bunching(folded.len(), &|m| b.rho_mask(m)).unwrap();
         }
         Ok(g)
     }
