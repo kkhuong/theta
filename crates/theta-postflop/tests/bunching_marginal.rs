@@ -253,6 +253,12 @@ fn check(name: &str, g: &mut Game, pays: Pays, unit: f64, sums_to: Option<f64>, 
         for (x, y) in hand[p].iter().zip(&h[p]) {
             assert!((x - y).abs() < 10.0 * tol, "{name}: a hand's EV {x}, by hand {y}");
         }
+        // The node reader (the app, `postflop_node`) in the same units: the payoffs' zero added back.
+        let node = j.g.node_hand_evs("r:0", p).unwrap().0;
+        assert!(node.iter().any(|x| x.is_finite()), "{name}: no EV at the root");
+        for (x, y) in node.iter().zip(&h[p]).filter(|(x, _)| x.is_finite()) {
+            assert!((x - y).abs() < 10.0 * tol, "{name}: a hand's EV at its node {x}, by hand {y}");
+        }
     }
     assert!((mean - (b[0] - e[0] + b[1] - e[1]) / 2.0).abs() < tol, "{name}: reported gain {mean}");
     if let Some((sum, off)) = sums_to.map(|s| (s, e[0] + e[1] - s)) {
