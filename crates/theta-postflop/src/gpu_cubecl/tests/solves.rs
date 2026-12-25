@@ -91,6 +91,7 @@ fn bit_diff(x: &[u32], y: &[u32]) -> String {
 
 /// The cut (one walk over 256 units at most, or tiers of any size) and the walk without recursion change no bit: every
 /// storage, reduced trees, locks, rake, tournament payouts, exact and marginal bunching, on a river and a turn.
+#[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
 fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
     use crate::tree::CompactLevers;
     if !gpu_or_skip::<R>() {
@@ -531,6 +532,7 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
 
 /// Every (decision, hand) of two solves of one tree in pre-order: how far the strategies regret matching gives are apart, and
 /// a line with the regrets of both.
+#[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
 fn parted(g: &Game, x: &Node, y: &Node, path: String, out: &mut Vec<(f32, String)>) {
     match (x, y) {
         (Node::Action(a), Node::Action(b)) => {
@@ -560,6 +562,7 @@ fn parted(g: &Game, x: &Node, y: &Node, path: String, out: &mut Vec<(f32, String
 }
 
 /// The (decision, hand) rows where an action's regret is above zero in one solve and not in the other.
+#[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
 fn seeds_of(g: &Game, x: &Node, y: &Node, path: String, out: &mut Vec<String>) {
     match (x, y) {
         (Node::Action(a), Node::Action(b)) => {
@@ -654,6 +657,7 @@ fn gpu_cubecl_cuda_averaging_matches_the_cpu() {
 
 /// Diagnostic, not a check: the bunching suite's spot iteration by iteration, exploitability (the CPU's best response) of
 /// the CPU, of the CPU with rounding-sized nudges, and of CubeCL. `BUN=0`: without bunching. `BOARD`, `NUDGES` (12), `AT`.
+#[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
 fn bunching_trace<R: Runtime<Device: Default>>() {
     use crate::bunching::{Bunching, BunchingMethod};
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or(d.to_string());
@@ -955,6 +959,7 @@ fn gpu_cubecl_wgpu_compact_matches_the_cpu_kernel() {
 
 /// Marginal bunching (`Shape::mq`) against the CPU kernel on every storage, reduced trees, ICM and a nodelock
 /// (`bunching_spots`), with the same bits for any cut of a turn. `THETA_GPU_TEST_SPOTS=small`: no flops.
+#[cfg_attr(target_os = "macos", allow(dead_code))] // (a Mac build without `gpu-cubecl-metal` or CUDA)
 fn marginal_suite<R: Runtime<Device: Default>>() {
     use crate::bunching_spots::{agrees_with_the_cpu, spots};
     if !gpu_or_skip::<R>() {

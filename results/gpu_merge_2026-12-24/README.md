@@ -162,3 +162,17 @@ the folds are known, so a kernel that does not read the weights is wrong **on an
 | WGSL tests of merge 4, no WGSL on Vulkan here | text only | test names | a test of a compiler that is gone | they run on wgpu's SPIR-V, one name per runtime |
 | Texts: what a device refuses | yes | schema, operations.md, USAGE, PLATFORMS, golden | the docs name a refusal that is gone | check-docs, the golden |
 | `bunching_is_never_solved_without_its_weights` asks for refusals | none | | deleted because it fails | its successor proves the weights are used where no route refuses |
+
+## How each was settled
+
+- **The two walks** value a terminal in one function, `terminal` in `gpu_cubecl.rs`: exact matrices, marginal weights or the plain sweep. `visit` and `flat` differ in the order of the walk only.
+- **Tiers and rounded rows** needed no code: a terminal's block number is copied with its record, a leaf is read before its kind is looked at, and the blocks are counted in hands. The cuts test shows it (tiers of one or two terminals).
+- **`pairs`** was refused with bunching in the first merge's commit, so that no commit of this branch answers wrongly; the second brings the kernel and takes the refusal out.
+- **The 3-way proof** covers the weights for Metal and CubeCL (whole blocks, every terminal's and every pair's block), then for CubeCL the packed boards and both buffers' uploaded lengths.
+- **The 3-way test spots had payoffs of their own**: whole equities, which no solve has had since payoffs are counted from losing the pot. They would have passed on a payoff nobody plays. They use `PayoffModel::new` now, and the count
+  with the folded hands dealt out takes the same zero off (`add_back`), so `IcmNet` and `MttNet` are gone.
+- **Refusal tests** became proofs that the weights are used: `bunching_is_never_solved_without_its_weights` (the router and the kernel) and `tournament_payoffs_with_bunching_are_never_solved_without_the_weights` (the operation).
+- **WARP** refuses any bunching, in tests too, before it refuses 16-bit storage. The diagnostic `one_kernel_against_the_cpu` alone gets past it (`WARP_CASE`).
+- **Averaging**: every kernel takes the host's factor (`averaging::factor`, or 3-way `discounts`); no `r * r` is left in one.
+- **Golden `ops_json`**: three texts, each a device's: `nash` names FGS on the GPU; `postflop_solve` and `postflop_solve_multiway` with 3 players name tournament payoffs, bunching and NVIDIA cards.
+- **Two lines of the FGS tests** start a C++ compiler; merge 4's Windows check had not seen them. They say now what happens there.
