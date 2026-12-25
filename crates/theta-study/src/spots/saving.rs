@@ -42,12 +42,27 @@ pub(super) fn without_machine(spec: &mut Value) {
     }
 }
 
+/// A ladder as a file keeps it: without the folder and the files of its steps' trees, and with the day it was made.
+pub(super) fn ladder_of_a_file(mut l: Value) -> Value {
+    if let Some(m) = l.as_object_mut() {
+        m.shift_remove("save_to");
+        if let Some(t) = m.get("created").and_then(Value::as_u64) {
+            m.insert("created".into(), json!(t / 86_400 * 86_400));
+        }
+    }
+    for row in l.get_mut("rows").and_then(Value::as_array_mut).into_iter().flatten().filter(|r| r.is_object()) {
+        row["file"] = Value::Null;
+    }
+    l
+}
+
 /// Writes the spot. An error leaves it open as it was.
 ///
 /// The file may be opened on another person's computer (docs/reference/saves.md): nothing of this machine goes into it.
 pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
     let mut spec = spot.spec.clone();
     without_machine(&mut spec);
+    crate::inputs::without_paths(&mut spec);
     let meta = json!({
         "format": "theta postflop 1", "spot": &spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
@@ -55,17 +70,23 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     });
     let mut meta = meta;
     let theirs = |k: &str| spec.get(k).filter(|v| !v.is_null()).cloned();
+    let (cards, fast) = (crate::mode::board_cards(&spot.board), spec["mode"].as_str().and_then(|m| crate::mode::Mode::parse(m).ok()) == Some(crate::mode::Mode::Fast));
+    let accuracy = if fast { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::default_accuracy_pct(cards) };
     meta["target"] = json!({
-        "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(crate::mode::default_accuracy_pct(crate::mode::board_cards(&spot.board)))),
-        "max_iterations": theirs("max_iterations").unwrap_or_else(|| json!(crate::mode::default_max_iterations(crate::mode::board_cards(&spot.board)))),
+        "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(accuracy)),
+        "max_iterations": theirs("max_iterations").unwrap_or_else(|| json!(crate::mode::default_max_iterations(cards))),
+        "time_limit_s": theirs("time_limit").or(fast.then(|| json!(crate::mode::FAST_TIME_LIMIT_S))),
     });
+    if let Some(p) = &spot.payoffs {
+        meta["table"] = p.table_in_words();
+    }
     if !spot.nodelocks.held.is_empty() {
         // Only when there are some, as ladders: a save without them stays byte for byte as before.
         meta["held"] = json!(spot.nodelocks.held);
     }
     if !spot.ladders.is_empty() {
         // Only when there are some: a save without ladders stays byte for byte as before.
-        meta["ladders"] = json!(spot.ladders);
+        meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
     }
     if native_path(path) {
         // The settings travel inside the file; no sidecar.

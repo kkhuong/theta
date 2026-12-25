@@ -46,8 +46,29 @@ fn files_of_earlier_days_open_and_say_the_same() {
             }
         }
     }
-    assert!(files >= 19, "{files} files");
+    assert!(files >= 35, "{files} files");
     assert!(wrong.is_empty(), "{} of {files}:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// The rake a 3-way file names is the one that was paid, wherever the call gave it.
+#[test]
+fn a_three_way_file_names_its_rake() {
+    let d = theta_runtime::tempdir::TempDir::new("multiway-rake");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    let seats: Vec<Value> = [("A", "KK,QQ"), ("B", "AA,KJ"), ("C", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
+    for (more, want) in [
+        (json!({}), json!("none")),
+        (json!({"rake": {"fraction": 0.05, "cap": 3}}), json!({"fraction": 0.05, "cap": 3.0})),
+        (json!({"rake": {"fraction": 0.05}}), json!({"fraction": 0.05, "cap": null})),
+        (json!({"equity": {"model": "chip_ev", "rake": {"fraction": 0.04, "cap": 2}}, "max_memory_mb": 900}), json!({"fraction": 0.04, "cap": 2.0})),
+    ] {
+        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "iterations": 5, "threads": 1, "players": seats, "save": file});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call("postflop_solve_multiway", &a).unwrap();
+        let index = theta_postflop::multiway::save::Index::read_file(&file).unwrap();
+        assert_eq!(index.meta["game"]["rake"], want);
+        assert!(index.settings().get("max_memory_mb").is_none());
+    }
 }
 
 /// Saved after 20 iterations, opened, 20 more: the 40 iterations of a solve that was never closed, to the bit, in the storage of the file.

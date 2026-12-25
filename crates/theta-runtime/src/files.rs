@@ -282,10 +282,24 @@ pub fn check_writable(path: &Path) -> std::io::Result<()> {
     if std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().readonly()) {
         return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "is read-only"));
     }
-    let temporary = temporary_beside(path);
+    let temporary = temporary_beside(&linked(path).unwrap_or_else(|| path.to_path_buf()));
     std::fs::File::create(&temporary)?;
     let _ = std::fs::remove_file(&temporary);
     Ok(())
+}
+
+/// [`write_whole_with`] for a save a person names: through a link to the file it names, refused where that file is marked read-only, and on
+/// the disk before it takes an older one's place (where none was there, nothing can be lost).
+pub fn save_with<E>(path: &Path, io: impl Fn(std::io::Error) -> E, write: impl FnOnce(&mut BufWriter<std::fs::File>) -> Result<(), E>) -> Result<(), E> {
+    let to = linked(path).unwrap_or_else(|| path.to_path_buf());
+    let old = std::fs::metadata(&to).ok().filter(|m| m.is_file());
+    if old.as_ref().is_some_and(|m| m.permissions().readonly()) {
+        return Err(io(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "is read-only")));
+    }
+    if full::is(path) {
+        return Err(io(full::error()));
+    }
+    write_whole_with(&to, old.is_some(), io, write)
 }
 
 /// Writes `path` whole ([`write_whole_with`], not durable).
@@ -387,6 +401,12 @@ mod tests {
         set(&real, 0o440);
         assert_eq!(write_over(&real, "no").unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
         assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        // A person's save as well, and asked before the solve.
+        let save = |p: &Path| save_with(p, |e| e, |out| out.write_all(b"saved"));
+        assert_eq!((save(&real).unwrap_err().kind(), save(&link).unwrap_err().kind()), (std::io::ErrorKind::PermissionDenied, std::io::ErrorKind::PermissionDenied));
+        assert!(check_writable(&link).is_err());
+        save(&d.join("early")).unwrap();
+        assert!(d.join("early").is_symlink() && std::fs::read_to_string(d.join("later")).unwrap() == "saved");
         write_over(Path::new("/dev/null"), "x").unwrap();
         // An open file by its number: a pipe, and a file another program goes on writing.
         use std::os::fd::AsRawFd;

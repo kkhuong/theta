@@ -10,13 +10,14 @@ ask for, or stays as it is and says why.** No opener works out the tree or the s
 memory of the machine it runs on.
 
 **A file is opened on another person's computer.** Users share them. So nothing of the writer's machine or person goes into one (no path, device, thread
-count, memory limit, user or computer name, no time of day), and an older file that has such a thing is opened without it. The device, the threads and the memory are
+count, memory limit, user or computer name, no time of day), and an older file that has such a thing is opened without it. Arguments that name a file go in as what the
+file held (`inputs::resolve`); `inputs::without_paths` then takes the names themselves out, on the way into a file and out of an older one. The device, the threads and the memory are
 the reader's: `postflop_load` takes a `device`, and without one a solve that goes on runs where a new one would.
 
 No path, serial number, user name or computer name is ever written into a `.theta` file.
 
 **Everything in a `.theta` file is named**, also where it is today's default: a file leaves nothing to the defaults of the day it is opened. The meta's `game` says it in words (players, board,
-pot, stacks, bet menus as resolved, rake, payoffs, bunching or "none", algorithm); `storage` is what the numbers were solved in, `written_as` what lies on the disk. A new setting gets its name there.
+pot, effective stack and the table's stacks, bet menus as resolved, rake, payoffs, bunching or "none", algorithm); `storage` is what the numbers were solved in, `written_as` what lies on the disk. A new setting gets its name there.
 
 | File | It says | Written by | Opened by |
 |---|---|---|---|
@@ -31,6 +32,7 @@ pot, stacks, bet menus as resolved, rake, payoffs, bunching or "none", algorithm
    f32 and a last iterate means compact.
 2. Build it: that tree, that storage, that bunching method, that averaging weight. The one exception: a storage that does not fit the memory limit here
    gives way to another that holds the same numbers (f32 averages into 16 bits, regrets alone into compact).
+   A file of strategies only (`strategy16`, every fast pack's) goes into any storage, whatever its own spot was solved in: f32, or the first that fits.
 3. Put the numbers in (`save::install`): every decision's path, player, actions and hands must match, or nothing is changed.
 4. The settings stay the caller's: a spot that is saved again or solved anew does not inherit "full tree" from the machine that wrote it.
 5. When a solve goes on: the device the reader asks for. A kernel that needs the full tree writes it out then; where both trees do not fit, the CPU goes on,
@@ -59,9 +61,12 @@ cannot run the spot. For the matrix below the list is `REFUSED` in `round_trip_t
 | `.theta` of two players, `.cfr.theta.json` | `device` and `gpu_share` where the solve named them; a file from a `gpu_only` solve did not open without a GPU | neither; dropped from an older file |
 | `.theta` of three or more | `threads`, `memory_limit_mb`, `progress`, `handle`, cache switches, as the call had them; the reader's solve ran with them | none; dropped from an older file |
 | `.theta` and `.hrcz` before the flop | hand, equity model, tree, engine, numbers. The time stamps inside a `.hrcz` are always 1980 | the same |
-| all | `writer`: the program's version. Files named by a call (ranges, bet rules, folded ranges) are in as what they held, not as paths | the same |
+| `.theta` and `.cfr.theta.json` with bunching from a GTO Wizard file or a saved hand (also where both ranges name one such file) | the path of that file (`bunching.read_from.file`) beside the ranges it held | the kind of source and the line |
+| `.theta` of two players with a ladder | the folder and files of its steps' trees, the time it was made | the day; a step's tree is opened from the spot that made it |
+| reports | the request as it was sent: files its spot named, a models folder, `device`, `threads`; the time it was saved | what the files held; the day |
+| all | `writer`: the program's version | the same |
 
-No user name, computer name or path was found in the files written for the tests. Names of players typed into a 3-way spot are in its file: they are the spot's.
+Names of players typed into a 3-way spot are in its file: they are the spot's.
 
 ## Not done yet (`theta-shared-files`)
 
@@ -73,6 +78,8 @@ No user name, computer name or path was found in the files written for the tests
   faults. The machine is a note, never an instruction: nothing reads it for a decision.
 - **A switch of method said and written down:** a heads-up file whose storage does not fit opens in another and is measured again on opening, but neither the answer nor the file says so yet; nor for 3-way
   and 4-way files (16 bits for f32). A GPU's refusal is said (`run.device_note`) and not written into the file. Preflop hands: not read through for these rules.
+- **A spot set aside for want of memory** and read back where only a smaller storage fits goes on in it; its exact file stays until the spot is closed and the answers say so (`storage_note`), but it is not
+  read back in full when there is room again.
 - **Named layout:** the meta does not say yet which fields a record holds, in which order, nor the order of the hands; preflop hands and reports do not name every default.
 - **What free text a file can still carry:** notes (`read_from` and the like), the settings of every kind of preflop hand (realization, leaf nets, imported hands), reports: read through and tested one by one.
 - **3-way files** open on the CPU only (`postflop_load_multiway` takes no `device`).
@@ -91,6 +98,7 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | Test | What |
 |---|---|
 | `theta-study/src/spots/round_trip_tests.rs` | every storage x tree x bunching method, solved on the CPU and a GPU, opened for every device: read to the bit, solved on to the bit on the CPU, within both gains on a GPU. 300 cells without a GPU (under a minute), 600 with one (software Vulkan in `gpu.yml`; a Mac: `--features gpu`) |
+| the same file, `strategies_open_where_only_compact_fits`, `a_file_too_large_for_the_memory_opens_smaller_or_says_so` | the storage where the memory is short; `a_file_names_what_ran`: the names |
 | `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`), for ever; 3-way and 4-way in every storage, solved on |
 | `theta-api/tests/native_saves.rs` | `.cfr` of every storage or a refusal that keeps the tree; preflop `.theta` and `.hrcz`, there and back |
 | `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |

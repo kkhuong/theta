@@ -934,7 +934,7 @@ one call:
   `precision` strategy16 by default; `postflop_load` opens it, its locks listed) and `run`.
 - The ladder is kept with the spot: `postflop_ladders` lists them (`index`), returns one (`index`) as JSON or CSV
   (`format`; `file` writes it), or forgets one (`remove`). `postflop_save` to a `.theta` file keeps them (the save's
-  settings, `ladders`), `postflop_load` reads them back.
+  settings, `ladders`), `postflop_load` reads them back (without `save_to` and `file`: a file never holds a path).
 
 **Study tools** (GTO Wizard / Pio style; on any open spot, `handle` or `file`):
 

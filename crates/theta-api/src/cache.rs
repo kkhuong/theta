@@ -369,7 +369,10 @@ impl Cache {
         if let Some(a) = &artifact {
             let whole = std::fs::read(a).ok().is_some_and(|b| entry["artifact_sum"].as_str() == Some(sha256_hex(&b).as_str()));
             if !whole {
-                self.remove(key);
+                // Another program may be between placing the tree and its entry: both are good in a moment.
+                if !self.being_stored(key) && std::fs::read(&path).is_ok_and(|now| now == bytes) {
+                    self.remove(key);
+                }
                 return None;
             }
         }
@@ -513,16 +516,23 @@ impl Cache {
         self.keep_for(&self.key(name, &plan.args), pack)
     }
 
+    /// Whether a store of `key` is under way: its entry lies beside its place (`Staged`) until the tree is in its own.
+    fn being_stored(&self, key: &str) -> bool {
+        self.files().iter().any(|(k, path)| k == key && Self::in_use(path))
+    }
+
+    /// A temporary file of a store that may still run.
+    fn in_use(path: &Path) -> bool {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        (name.ends_with(".tmp") || name.ends_with(".tmp.theta"))
+            && std::fs::metadata(path).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(true, |age| age.as_secs() < 3600))
+    }
+
     /// Removes an entry, its tree and its pin. A temporary file may be another process's, about to become an answer: it goes only
     /// when it is an hour old, left behind by a program that ended (they live for the moment of a store).
     fn remove(&self, key: &str) {
-        let in_use = |path: &Path| {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            (name.ends_with(".tmp") || name.ends_with(".tmp.theta"))
-                && std::fs::metadata(path).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(true, |age| age.as_secs() < 3600))
-        };
         for (k, path) in self.files() {
-            if k == key && !in_use(&path) {
+            if k == key && !Self::in_use(&path) {
                 let _ = std::fs::remove_file(path);
             }
         }

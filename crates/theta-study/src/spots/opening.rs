@@ -46,7 +46,7 @@ pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>)
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
     spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
-    spot.ladders = serde_json::from_value(meta["ladders"].clone()).unwrap_or_default();
+    spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
     Ok(spot)
@@ -69,7 +69,7 @@ pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> 
             a.low_memory = Some(false);
             Some(s)
         }
-        None if asked.is_none() && !low => Some(if built.averages { "f32" } else { "compact" }),
+        None if asked.is_none() && !low => Some(if built.averages || built.anywhere { "f32" } else { "compact" }),
         None => None,
     };
     if let Some(s) = storage {

@@ -3942,7 +3942,7 @@
           "format": "theta",
           "kind": "multiway",
           "precision": "f32",
-          "bytes": 26861,
+          "bytes": 26874,
           "ms": "<masked>"
         },
         "bunching": {
@@ -5529,7 +5529,7 @@
             "format": "theta",
             "kind": "multiway",
             "precision": "f32",
-            "bytes": 26861,
+            "bytes": 26874,
             "ms": "<masked>"
           },
           "bunching": {

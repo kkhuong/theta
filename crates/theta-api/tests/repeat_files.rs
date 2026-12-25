@@ -136,6 +136,13 @@ fn a_saved_spot_does_not_follow_a_file_edited_later() {
     let (two, three) = (td.file("two.theta"), td.file("three.theta"));
     let solved = call("postflop_solve", &with(river(), json!({"bunching": bunching, "save": two})));
     let solved3 = call("postflop_solve_multiway", &with(multiway(), json!({"bunching": bunching, "save": three})));
+    // Nor its path, which would tell others of this computer.
+    let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&two).unwrap()).unwrap().meta;
+    let meta3 = theta_postflop::multiway::save::Index::read_file(&three).unwrap().meta;
+    for m in [&meta["settings"]["spot"], &meta3["settings"]] {
+        assert_eq!(m["bunching"]["read_from"], json!({"source": "from_gtow", "line": "F"}));
+        assert!(!m.to_string().contains("tree.json"));
+    }
     std::fs::write(&gtow, tree(90.0, 10.0)).unwrap();
     let loaded = call("postflop_load", &json!({"file": two}));
     assert_eq!(numbers("postflop_solve", &solved), numbers("postflop_solve", &loaded));
