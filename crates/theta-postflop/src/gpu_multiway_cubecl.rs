@@ -2351,7 +2351,8 @@ mod tests {
                     let (_, spot, k) = crate::gpu_multiway_pays::bunched_pairs().into_iter().find(|s| s.0.starts_with(name)).unwrap();
                     bunched(&spot, k)
                 };
-                let games: [(&str, Box<dyn Fn() -> Game>); 6] = [
+                type Make = Box<dyn Fn() -> Game>;
+                let games: [(&str, Make); 6] = [
                     ("bunched river, ICM", Box::new(move || paid("river, ICM"))),
                     ("bunched turn, bounties", Box::new(move || paid("turn, bounties"))),
                     ("river", Box::new(|| check::river_growing().game(false))),

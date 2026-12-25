@@ -1888,7 +1888,8 @@ mod tests {
             return;
         }
         let mut tiered = 0;
-        let mut makes: Vec<(String, Box<dyn Fn() -> Game>)> = vec![];
+        type Make = Box<dyn Fn() -> Game>;
+        let mut makes: Vec<(String, Make)> = vec![];
         for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false)] {
             makes.push((format!("{board} li {li}"), Box::new(move || reduced_game(board, li))));
         }
