@@ -462,6 +462,7 @@
           "max_iterations": 80,
           "isomorphic": true
         },
+        "cfr_variant": "dcfr-g4",
         "root": {
           "path": "r:0",
           "line": [],
@@ -1307,6 +1308,7 @@
           "max_iterations": 80,
           "isomorphic": true
         },
+        "cfr_variant": "dcfr-g4",
         "root": {
           "path": "r:0",
           "line": [],
@@ -1649,6 +1651,7 @@
           "accuracy": 0.0,
           "max_iterations": 80
         },
+        "cfr_variant": "dcfr-g4",
         "root": {
           "path": "r:0",
           "line": [],
@@ -2727,6 +2730,7 @@
           "accuracy": 0.0,
           "max_iterations": 80
         },
+        "cfr_variant": "dcfr-g4",
         "root": {
           "path": "r:0",
           "line": [],
