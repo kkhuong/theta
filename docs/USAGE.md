@@ -1244,7 +1244,8 @@ What is wrong with the file (no such folder, a wrong precision) is said before t
 same call (`postflop_solve`, `postflop_solve_multiway`, `postflop_load_multiway` with more iterations, `nash` and `load` of the Monte Carlo engine) is still answered, with
 `save_error` and a warning: do not read the file then, an older one may lie there. A 2-way spot stays open to be saved again, the solve cache keeps neither answer nor file, and
 the `theta` program ends with status 1. A call that solves nothing and only writes (`postflop_save`, a copy of a 3-way spot, a viewer file) fails, and so does a live
-Monte Carlo session whose working file cannot be written when it starts: its hand is what that file holds.
+Monte Carlo session whose working file cannot be written when it starts: its hand is what that file holds. A file that is replaced stays whole until the new one is
+(saves, `.cfr`, a cached answer's file, `duplicate_hand`), so for a moment the disk needs room for both.
 
 `postflop_load` reads either (`resolve: true` solves it again from the saved settings for the exact tree);
 `postflop_node` takes `file` instead of `handle`.
@@ -2647,8 +2648,12 @@ Postflop page → Packs…):
   16-bit strategies (`save_precision: "strategy16"`, about a quarter of the exact save: 0.5 GB instead of 1.8 GB for a
   40bb SRP flop; reopened, EVs within about 1e-4bb of the exact solve). Like every cache entry they are misses after
   theta is rebuilt or updated: run the pack again after an update (`status` says how many spots are ready).
+  Answers the cache already had are pinned too (one another pack keeps stays that pack's). A spot whose answer cannot be
+  kept (the cache is off, `cache: false`, `load` or an export in its arguments, a full disk) is listed under `failed` with the reason.
 
 ### Solve cache
+
+A `save` over a file marked read-only is refused, before anything is solved, whether the answer is new or from the cache.
 
 A question solved once is answered from disk the next time, instantly: `nash` (enumerated and Monte Carlo),
 `postflop_solve`, `postflop_solve_multiway` and `postflop_report`, through any front end (CLI `theta call`, HTTP, MCP,

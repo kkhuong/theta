@@ -103,13 +103,21 @@ fn run_hiros(s: &Spot) -> Out {
     let mut expl = f64::MAX;
     #[allow(unused_mut)]
     let mut done = false;
+    // (On the GPU 16 bits are written out in full first: the line after says so.)
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     if std::env::var("THETA_CHECK_GPU").is_ok_and(|v| v == "1") {
         done = true;
         // The `device: "gpu"` kernel (subtree-major, else breadth-first; theta_postflop::gpu_kernel): 10 iterations
         // per command buffer, state written back for the check.
         let mut gpu = theta_postflop::gpu_kernel::GpuRun::start(&mut g).unwrap();
-        println!("  theta on the GPU ({} kernel{}, {} MB)", gpu.kernel().name(), gpu.note().map(|n| format!(": {n}")).unwrap_or_default(), gpu.bytes() >> 20);
+        println!(
+            "  theta on the GPU ({} kernel{}, {} MB; the {} tree, {} MB of rows)",
+            gpu.kernel().name(),
+            gpu.note().map(|n| format!(": {n}")).unwrap_or_default(),
+            gpu.bytes() >> 20,
+            if g.is_isomorphic() { "reduced" } else { "full" },
+            g.storage_bytes() >> 20
+        );
         while it < MAX_ITERS {
             gpu.iterate(10).unwrap();
             it += 10;

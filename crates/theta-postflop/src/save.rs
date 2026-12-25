@@ -419,15 +419,23 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         "settings": settings,
     });
     let mut meta = meta;
-    if game.has_dead_rivers() {
-        // Only then: a save without dead-card rivers stays byte for byte as before. The loader builds the game the
-        // same way (`Game::with_dead_rivers`), whatever `THETA_DEAD_RIVERS` says then.
-        meta["dead_rivers"] = serde_json::json!(true);
+    // How the game was built ([`Built`], read by whoever opens the file). A new storage or tree shape gets its word here, a row in the
+    // round-trip test (theta-study `spots/round_trip_tests.rs`) and a file in its fixtures (docs/reference/saves.md).
+    // Everything by its name, also what is the default today: a file leaves nothing to the defaults of the day it is opened.
+    let storage = game.storage_name();
+    meta["storage"] = storage.into();
+    meta["written_as"] = match (options.precision, storage) {
+        (Precision::Strategy16, _) => "average strategies in 16 bits",
+        (_, "16bit") => "16-bit regrets and sums with their scales",
+        (_, "compact" | "compact_avg") => "the f32 numbers the storage's codes stand for",
+        _ => "f32 regrets and sums",
     }
-    if game.averaging() != crate::solver::averaging::DEFAULT {
-        // Only then: a default solve's file stays byte for byte as before.
-        meta["averaging"] = game.averaging().into();
-    }
+    .into();
+    meta["dead_rivers"] = game.has_dead_rivers().into();
+    // None: no averages (nothing solved yet, or a last iterate).
+    let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage);
+    meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
+    meta["game"] = named(game, &settings);
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
     dir.extend((meta.len() as u32).to_le_bytes());
@@ -446,6 +454,70 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     w.seek(SeekFrom::Start(0)).map_err(io)?;
     w.write_all(&header).map_err(io)?;
     w.flush().map_err(io)
+}
+
+/// The game in words, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
+fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
+    use serde_json::json;
+    let c = &game.cfg;
+    let cards = |b: &[crate::cards::Card]| b.iter().map(|&x| crate::cards::card_str(x)).collect::<String>();
+    let menu = |s: &crate::tree::StreetSizes| json!({"bet_pct": s.bet, "raise_pct": s.raise, "reraise_pct": s.reraise, "donk_pct": s.donk, "allin": s.allin});
+    let rules: Vec<_> = c.runout.rules.iter().map(|r| {
+        let dealt: Vec<_> = r.cards.iter().map(|x| x.map(crate::cards::card_str)).collect();
+        let street = ["flop", "turn", "river"][r.street.min(2)];
+        json!({"street": street, "cards": dealt, "line": r.line, "spr": r.spr, "players": [r.sizes[0].as_ref().map(menu), r.sizes[1].as_ref().map(menu)]})
+    }).collect();
+    let k = game.kernel_options();
+    let equity = &settings["spot"]["equity"];
+    json!({
+        "players": 2, "board": cards(&c.board), "pot": c.pot, "stacks": [c.eff_stack, c.eff_stack],
+        "bets": c.sizes.iter().map(|p| json!({"flop": menu(&p[0]), "turn": menu(&p[1]), "river": menu(&p[2])})).collect::<Vec<_>>(),
+        "runout_rules": rules, "bets_and_raises_per_street": c.cap, "chip_unit": c.chip_unit, "allin_threshold": c.allin_threshold, "allin_commit": c.allin_commit,
+        "caps": {"max_bet": c.caps.max_bet, "max_bet_total": c.caps.max_bet_total, "max_raises": c.caps.max_raises, "bet_increment": c.caps.bet_increment, "min_bet": c.caps.min_bet},
+        "rake": {"fraction": game.rake_fraction, "cap": Some(game.rake_cap).filter(|x| x.is_finite()), "folds": game.rake_folds},
+        "payoffs": if equity.is_object() { equity.clone() } else { json!({"model": if game.payoff.is_some() { "table" } else { "chip_ev" }}) },
+        "bunching": game.bunching().map_or("none".into(), |b| format!("{:?}", b.method).to_lowercase()),
+        "algorithm": k.variant.name(), "pruning": k.prune.is_some(), "answer": if k.last_iterate { "last iterate" } else { "average" },
+    })
+}
+
+/// How the game in a file was built: what an opener builds before it puts the numbers in, whatever today's settings, device or memory
+/// would choose (docs/reference/saves.md, "The opening order").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Built {
+    /// Suit-isomorphic cards left out, dead-card rivers merged (`Mirror`s of either kind make a tree "isomorphic").
+    pub isomorphic: bool,
+    pub dead_rivers: bool,
+    /// [`Game::storage_name`]. None: a file from before 2026-12-25 that does not say, or one for viewing (`Strategy16`), which goes into any.
+    pub storage: Option<&'static str>,
+    /// Whether the rows are average strategies: the storages without sums cannot hold them.
+    pub averages: bool,
+}
+
+/// The storages by name, as postflop_solve's `storage` calls them (`low_memory`: f32 without sums).
+pub const STORAGES: [&str; 5] = ["f32", "low_memory", "16bit", "compact", "compact_avg"];
+
+impl Game {
+    /// Which of [`STORAGES`] this game keeps its numbers in.
+    pub fn storage_name(&self) -> &'static str {
+        fn no_sums(n: &Node) -> bool {
+            match n {
+                // (A parked last iterate has its regrets in the sums' place.)
+                Node::Action(a) => a.packed.is_none() && (a.strat_sum.is_empty() || a.regrets.is_empty()),
+                Node::Chance(c) => c.built_children().iter().any(no_sums),
+                _ => false,
+            }
+        }
+        if self.is_compressed() {
+            "16bit"
+        } else if self.is_compact() {
+            if self.has_compact_sums() { "compact_avg" } else { "compact" }
+        } else if no_sums(&self.root) {
+            "low_memory"
+        } else {
+            "f32"
+        }
+    }
 }
 
 /// A postflop save's directory; [`Index::decision`] reads one decision's chunk.
@@ -492,8 +564,8 @@ impl Decision {
 }
 
 impl Index {
-    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file does not name the
-    /// default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
+    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file from before
+    /// 2026-12-25 does not name the default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
     pub fn averaging<R: Read + Seek>(&mut self, r: &mut R) -> Result<Option<u8>, String> {
         if self.meta["iteration"].as_u64().unwrap_or(0) == 0 {
             return Ok(None);
@@ -508,6 +580,25 @@ impl Index {
             }
         }
         Ok(None)
+    }
+
+    /// How the game was built. A file from before 2026-12-25 does not name its storage: 16 bits it shows (`compressed`), of the others
+    /// only whether they are averages.
+    pub fn built<R: Read + Seek>(&mut self, r: &mut R) -> Result<Built, String> {
+        let viewing = self.meta["precision"] == "strategy16";
+        let named = self.meta["storage"].as_str();
+        let storage = match named {
+            Some(name) => Some(*STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
+                theta_runtime::fault::said::file_version(Some(true)).text(format!("the file's storage {name:?} is not one this theta knows: a newer version made it; update theta"))
+            })?),
+            None => (self.meta["compressed"] == true).then_some("16bit"),
+        };
+        let averages = match storage {
+            _ if viewing || self.meta["iteration"] == 0 => true,
+            Some(s) => !["low_memory", "compact"].contains(&s),
+            None => self.averaging(r)?.is_some(),
+        };
+        Ok(Built { isomorphic: self.meta["isomorphic"].as_bool().unwrap_or(true), dead_rivers: self.dead_rivers(), storage: storage.filter(|_| !viewing), averages })
     }
 
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {

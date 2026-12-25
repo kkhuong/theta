@@ -32,10 +32,12 @@ pub mod storage;
 mod weight;
 use weight::kernel_options;
 mod saving;
-use saving::{check_save, native_path, save_spot, strategy16};
+use saving::{check_save, native_path, save_spot, strategy16, without_machine};
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
 mod lock;
+mod opening;
+use opening::load_native;
 pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
 use lock::{action_index, LockArgs};
 mod preset;
@@ -254,7 +256,7 @@ impl Spot {
     /// Reads a spilled spot back: the tree is built from its settings and the file's numbers put in.
     fn reload(&mut self) -> Result<(), String> {
         let Some(file) = self.spilled.clone() else { return Ok(()) };
-        let mut loaded = load_native(&file.to_string_lossy(), false)?;
+        let mut loaded = load_native(&file.to_string_lossy(), false, self.spec["device"].as_str())?;
         self.engine = std::mem::replace(&mut loaded.engine, Engine::new());
         self.spilled = None;
         let _ = std::fs::remove_file(&file);
@@ -338,7 +340,7 @@ fn spot_for(handle: &Option<String>, file: &Option<String>) -> Result<(String, A
             if let Ok(s) = get(&key) {
                 return Ok((key, s));
             }
-            let spot = load_spot(f, false)?;
+            let spot = load_spot(f, false, None)?;
             register(Some(key.clone()), spot);
             Ok((key.clone(), get(&key)?))
         }
@@ -654,9 +656,12 @@ struct SolveArgs {
     /// Not an input: the settings of a save, solved with the bunching method they name (no switch to exact, `bunching::narrow`).
     #[serde(skip)]
     saved: bool,
-    /// Not an input: a native save's dead-card river setting, forced on the rebuilt tree (`load_native`).
+    /// Not an input: a native save's dead-card river setting, forced on the rebuilt tree (`opening`).
     #[serde(skip)]
     dead_rivers: Option<bool>,
+    /// Not an input: a save being opened (`opening`), whose tree and storage are the file's. Some(whether it holds averages).
+    #[serde(skip)]
+    opened: Option<bool>,
     #[serde(default)]
     save: Option<String>,
     #[serde(default)]
@@ -943,11 +948,6 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The estimate, from the settings alone: nothing of the tree is allocated yet.
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let cost = bunching::cost(bunching, est.hands, board_len)?;
-    let (nodes, seconds_per_iteration) = if isomorphic {
-        (est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
-    } else {
-        (est.count.nodes(), est.seconds_per_iteration)
-    };
     // The storage (spots::storage): asked, or auto, the first that fits. Low memory: regrets only, 4 bytes per entry
     // in f32, as much as 16-bit regrets and sums.
     // storage compact_avg (results/storage_compare_2026-12-20): compact without the levers, plus strategy sums (u16 beside
@@ -962,23 +962,122 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let low_asked = a.low_memory.unwrap_or(false) && fast;
     let requested = device::requested_device(a.device.as_deref());
-    let strict = REQUIRED.with(|r| r.get()) || requested == "gpu_only";
+    // Opening a save needs no GPU: `gpu_only` holds for a solve that goes on from it (`device::start`).
+    let gpu_only = requested == "gpu_only";
+    let requested = if gpu_only && a.opened.is_some() { "gpu".to_string() } else { requested };
+    let strict = a.opened.is_none() && (REQUIRED.with(|r| r.get()) || gpu_only);
     if low_asked && asked == Some(Storage::Sixteen) {
         return Err("storage 16bit keeps strategy sums: not with low_memory (f32 regrets only, or storage compact)".into());
     }
+    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, opened: a.opened, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto"), beside: cost.held, least: cost.building };
+    let storage::Plan { storage, bytes: mut need_bytes, reason: storage_reason, mut levers, mut levers_reason, mut lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, limit_mb)?;
+    let compact_avg = storage == Storage::CompactAvg;
+    // The compact tree, with sums (compact_avg) or without.
+    let compact = matches!(storage, Storage::Compact | Storage::CompactAvg);
+    let sixteen = storage == Storage::Sixteen;
+    let low_memory = (low_asked || compact) && fast;
+    // The kernel and the device, before the tree is counted: a GPU run can need the full one where the CPU solves the reduced one. What is
+    // refused here is refused below, after the memory; an estimate alone then counts the CPU's tree.
+    let choose = || -> Result<_, String> {
+        let mut kernel = kernel_options(a, compact)?;
+        if compact_avg {
+            // DCFR+ (or the regret-clipping variant asked) with its average: the sums are kept.
+            kernel.last_iterate = false;
+        }
+        if !fast && kernel != Default::default() {
+            return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
+        }
+        let board_cards = board.split_whitespace().collect::<String>().len() / 2;
+        // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
+        let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
+        // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
+        // with exact bunching, on device both (the CPU+GPU split) and in the 16-bit storage, which expand it (CubeCL too since
+        // 2026-12-22).
+        let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, sixteen, device::keeps_reduced_trees());
+        let last_iterate_on = |reduced: bool| {
+            // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
+            // lever only.)
+            let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0);
+            let storage_bytes = match (compact, reduced) {
+                (true, true) => est.bytes_isomorphic_compact_levers[at],
+                (true, false) => est.bytes_compact_levers[at],
+                (false, true) => est.bytes_isomorphic_low_memory,
+                (false, false) => est.bytes_low_memory,
+            };
+            let count = if reduced && !compact { &est.count_isomorphic } else if reduced { &est.count_isomorphic_unmerged } else { &est.count };
+            (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
+        };
+        let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
+        let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
+        // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
+        // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
+        let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
+        let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
+        // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
+        let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)".to_string()));
+        let cpu_why = cpu_why.or_else(|| {
+            let run = last_iterate.or(sixteen_gpu).map_or(gpu_tree_bytes as f64 * 1.5, |(_, bytes)| bytes as f64) + cost.held as f64;
+            device::gpu_locks_why(run, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, &requested, limit_mb)
+        });
+        let mut device = choose_device(
+            if cpu_why.is_some() { Some("cpu") } else if a.opened.is_some() { Some(requested.as_str()) } else { a.device.as_deref() },
+            fast,
+            bunching,
+            gpu_tree_bytes as u64,
+            limit_mb,
+            board_cards,
+            payoffs.is_some(),
+            last_iterate.or(sixteen_gpu),
+            cost.held,
+            a.gpu_share,
+        )?;
+        let asked = Some(requested.as_str()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+        if let Some(why) = cpu_why {
+            if let Some(d) = asked {
+                if strict {
+                    return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
+                }
+                device.note = Some(format!("solved on the CPU: {why}"));
+                device.warning = device::loud(&why);
+            }
+        }
+        let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();
+        if device.gpu && !sums_on_gpu && !li_on_gpu {
+            let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact)";
+            if let Some(d) = asked.filter(|_| strict) {
+                return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
+            }
+            device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+        }
+        if device.both.is_some() && gpu_reduced {
+            // Auto picked both from the reduced tree's size: the split expands it, so the full one must fit.
+            let need = (if low_memory { last_iterate_on(false).1 as f64 } else { est.bytes_uncompressed as f64 * 1.5 } + cost.held as f64) / 1e6;
+            if need > limit_mb {
+                let why = format!("the CPU+GPU split needs the full tree and its working rows, about {need:.0} MB, over the memory limit {limit_mb:.0} MB");
+                device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+            }
+        }
+        Ok((kernel, device, gpu_reduced, sixteen_gpu, low_memory.then(|| last_iterate_on(false).1)))
+    };
+    let chosen = choose();
+    // The tree that is built (a save's: the file's), and its bytes in this storage.
+    let in_full = a.opened.is_none() && chosen.as_ref().is_ok_and(|(_, device, gpu_reduced, ..)| device.gpu && (!gpu_reduced || device.both.is_some()));
+    if in_full && isomorphic {
+        let full = storage::plan(&est, false, board_len, storage::Ask { asked: Some(storage), ..ask }, limit_mb)?;
+        (need_bytes, levers, levers_reason, lock_bytes) = (full.bytes, full.levers, full.levers_reason, full.lock_bytes);
+    }
+    let isomorphic = isomorphic && !in_full;
     // The compact storage does not merge dead-card rivers.
     let count_of = |compact: bool| match (isomorphic, compact) {
         (true, true) => &est.count_isomorphic_unmerged,
         (true, false) => &est.count_isomorphic,
         _ => &est.count,
     };
-    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto"), beside: cost.held, least: cost.building };
-    let storage::Plan { storage, bytes: need_bytes, reason: storage_reason, levers, levers_reason, lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, limit_mb)?;
-    let compact_avg = storage == Storage::CompactAvg;
-    // The compact tree, with sums (compact_avg) or without.
-    let compact = matches!(storage, Storage::Compact | Storage::CompactAvg);
-    let sixteen = storage == Storage::Sixteen;
-    let low_memory = (low_asked || compact) && fast;
+    let (nodes, seconds_per_iteration) = if isomorphic {
+        (est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
+    } else {
+        (est.count.nodes(), est.seconds_per_iteration)
+    };
     // This machine's measured speed against the model's (theta tune): measured / predicted
     // seconds per iteration on the calibration's turn, kept within 4x either way.
     let speed_scale = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
@@ -1053,89 +1152,28 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if compact && a.save.as_deref().is_some_and(|p| !native_path(p)) {
         return Err(theta_pio::CFR_NO_COMPACT.into());
     }
-    let mut kernel = kernel_options(a, compact)?;
-    if compact_avg {
-        // DCFR+ (or the regret-clipping variant asked) with its average: the sums are kept.
-        kernel.last_iterate = false;
-    }
-    if !fast && kernel != Default::default() {
-        return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
-    }
-    let board_cards = board.split_whitespace().collect::<String>().len() / 2;
-    // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
-    let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
-    // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
-    // with exact bunching, on device both (the CPU+GPU split) and in the 16-bit storage, which expand it (CubeCL too since
-    // 2026-12-22).
-    let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, sixteen, device::keeps_reduced_trees());
-    let last_iterate_on = |reduced: bool| {
-        // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
-        // lever only.)
-        let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0);
-        let storage_bytes = match (compact, reduced) {
-            (true, true) => est.bytes_isomorphic_compact_levers[at],
-            (true, false) => est.bytes_compact_levers[at],
-            (false, true) => est.bytes_isomorphic_low_memory,
-            (false, false) => est.bytes_low_memory,
-        };
-        let count = if reduced && !compact { &est.count_isomorphic } else if reduced { &est.count_isomorphic_unmerged } else { &est.count };
-        (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
-    };
-    let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
-    let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
-    // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
-    // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
-    let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
-    let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
-    // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
-    let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)".to_string()));
-    let cpu_why = cpu_why.or_else(|| {
-        let run = last_iterate.or(sixteen_gpu).map_or(gpu_tree_bytes as f64 * 1.5, |(_, bytes)| bytes as f64);
-        device::gpu_locks_why(run, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, &requested, limit_mb)
-    });
-    let mut device = choose_device(
-        if cpu_why.is_some() { Some("cpu") } else { a.device.as_deref() },
-        fast,
-        bunching,
-        gpu_tree_bytes as u64,
-        limit_mb,
-        board_cards,
-        payoffs.is_some(),
-        last_iterate.or(sixteen_gpu),
-        a.gpu_share,
-    )?;
-    let asked = Some(requested.as_str()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
-    if let Some(why) = cpu_why {
-        if let Some(d) = asked {
-            if strict {
-                return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
-            }
-            device.note = Some(format!("solved on the CPU: {why}"));
-            device.warning = device::loud(&why);
-        }
-    }
-    let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();
-    if device.gpu && !sums_on_gpu && !li_on_gpu {
-        let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact)";
-        if let Some(d) = asked.filter(|_| strict) {
-            return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
-        }
-        device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
-    }
-    if device.both.is_some() && gpu_reduced {
-        // Auto picked both from the reduced tree's size: the split expands it, so the full one must fit.
-        let need = if low_memory { last_iterate_on(false).1 as f64 } else { est.bytes_uncompressed as f64 * 1.5 } / 1e6;
-        if need > limit_mb {
-            let why = format!("the CPU+GPU split needs the full tree and its working rows, about {need:.0} MB, over the memory limit {limit_mb:.0} MB");
-            device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
-        }
-    }
+    let (kernel, mut device, gpu_reduced, sixteen_gpu, last_iterate_full) = chosen?;
     if device.gpu && (!gpu_reduced || device.both.is_some()) {
-        // A GPU run that needs the full tree (exact bunching, device both): build it so, rather than build the reduced one
-        // and expand it.
-        e.set_isomorphic_build(false);
-        estimate["isomorphic"] = json!(false);
+        if a.opened.is_some() {
+            // The tree the file holds. The kernels write a reduced one out in full when a solve goes on (`subtree_plan::prepare_full` and
+            // its like), with both trees held for a moment: where they do not fit, the CPU solves on.
+            let (reduced, full) = match (sixteen_gpu, low_memory) {
+                (Some((_, bytes)), _) => (est.bytes_isomorphic_compressed, bytes),
+                (_, true) => (est.bytes_isomorphic_low_memory, last_iterate_full.unwrap_or(0)),
+                _ => (est.bytes_isomorphic, est.bytes_uncompressed + est.bytes_uncompressed / 2),
+            };
+            let need = (reduced + full + cost.held) as f64 / 1e6;
+            if isomorphic && need > limit_mb {
+                let why = format!("the GPU needs the saved tree written out in full, about {need:.0} MB while that is done, over the memory limit {limit_mb:.0} MB");
+                device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: device::loud(&why), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
+            }
+        } else {
+            // A GPU run that needs the full tree (exact bunching, device both, 16 bits): build it so, rather than build the
+            // reduced one and expand it. (`in_full`: counted so above.)
+            e.set_isomorphic_build(false);
+        }
     }
+    device.strict |= gpu_only;
     estimate["device"] = json!(device.name());
     let _building = theta_runtime::control::building();
     // Low memory: no strategy sums are ever allocated.
@@ -2640,53 +2678,28 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
 
 /// A native save (`.theta`): the tree is built from the settings in the file, then the file's
 /// numbers are put in (exact with precision f32), or with `resolve_again` solved anew.
-fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
-    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
-    let mut index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
-    let meta = saved_meta(index.settings().clone());
-    let mut spec = meta["spot"].clone();
-    bunching::of_a_save(&mut spec);
-    // A solve goes on, or is solved again, with the averaging weight it was started with, whatever is automatic now.
-    weight::keep(&mut spec, index.averaging(&mut file).map_err(|e| format!("{path}: {e}"))?);
-    if resolve_again {
-        spec["max_iterations"] = meta["iterations"].clone();
-        spec["accuracy"] = json!(0);
-        let a = SolveArgs { saved: true, ..crate::parse(&spec)? };
-        return Ok(build_and_solve(&a, None)?.0);
-    }
-    let mut a: SolveArgs = crate::parse(&spec)?;
-    (a.build_only, a.saved) = (true, true);
-    a.isomorphic = Some(index.meta["isomorphic"].as_bool().unwrap_or(true));
-    // Built as it was saved (a file from before dead-card rivers, or saved without them, has none).
-    a.dead_rivers = Some(index.dead_rivers());
-    let (mut spot, _) = build_and_solve(&a, None)?;
-    spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
-    spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
-    spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
-    spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
-    spot.ladders = serde_json::from_value(meta["ladders"].clone()).unwrap_or_default();
-    spot.results = spot_results(&mut spot)?;
-    spot.engine.release_pool();
-    Ok(spot)
-}
-
-fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
+fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
     if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
         return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
-        return load_native(path, resolve_again);
+        return load_native(path, resolve_again, device);
     }
     let mut meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
     let built = meta.as_ref().and_then(weight::noted);
     if let Some(m) = &mut meta {
+        without_machine(&mut m["spot"]);
         weight::keep(&mut m["spot"], built.filter(|g| *g > 0));
     }
     if resolve_again {
         let meta = meta.ok_or_else(|| format!("{} is missing: only a tree saved by theta can be solved again", sidecar(path)))?;
         let mut spec = meta["spot"].clone();
         bunching::of_a_save(&mut spec);
+        if let Some(d) = device {
+            spec["device"] = json!(d);
+        }
+        spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
         let a = SolveArgs { saved: true, ..crate::parse(&spec)? };
@@ -2794,6 +2807,8 @@ struct LoadArgs {
     resolve: bool,
     #[serde(default)]
     hands: bool,
+    #[serde(default)]
+    device: Option<String>,
 }
 
 pub fn load_schema() -> Value {
@@ -2802,12 +2817,13 @@ pub fn load_schema() -> Value {
         "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
         "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's."},
         "hands": {"type": "boolean", "default": false},
+        "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "description": "Where a solve that goes on from the file runs (resolve, a nodelock), as postflop_solve's device; default auto. Reading needs no GPU. The file does not choose: it may come from another computer."},
     }})
 }
 
 pub fn load(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
-    let mut spot = load_spot(&a.file, a.resolve)?;
+    let mut spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     let root = node_report(&mut spot, "r:0", vec![], a.hands)?;
     let mut out = results_json(&spot);
@@ -2960,3 +2976,5 @@ pub fn upi(args: &Value) -> Result<Output, String> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod round_trip_tests;

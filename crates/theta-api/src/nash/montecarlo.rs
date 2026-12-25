@@ -888,13 +888,13 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
-    let before = solver.iterations;
     let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
-    // Not written after all (a full disk): what was sampled is answered, marked as not saved. A call that sampled nothing was only to
-    // write the file: an error.
-    let solved = solver.iterations != before || !a.view.steps.is_empty();
+    // Not written after all (a full disk): what was sampled or found by a step (a best response) is answered, marked as not saved. A
+    // call without either was only to write the file: an error. (By what was asked, not by the solver's count of deals: a branch's
+    // deals are not in it.)
+    let solved = a.samples() || !a.view.steps.is_empty();
     let mut unsaved = None;
     let write = |path: &String, viewer: bool| {
         let save = theta_save::Save::of_solver(&*solver, settings.clone())?;

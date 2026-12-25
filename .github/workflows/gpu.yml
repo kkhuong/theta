@@ -82,6 +82,11 @@ jobs:
       - name: Features together on the CubeCL kernel
         timeout-minutes: 15
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device --nocapture --test-threads 1
+      # theta-study with a GPU: saves of every shape opened for every device (docs/reference/saves.md), and a GPU solve counted as the tree it
+      # builds.
+      - name: Saves and memory counts with a GPU
+        timeout-minutes: 20
+        run: THETA_TEST_PACKAGE=theta-study bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- round_trip_tests gpu_solve_is_built a_gpu_run_is_sized
       # The answer of a suit-reduced CubeCL solve, written out on the full tree.
       - name: Suit twins on the CubeCL kernel
         timeout-minutes: 15
@@ -123,7 +128,7 @@ jobs:
       # preflop Monte Carlo's device path.
       - name: The API goldens and features together in a GPU build
         timeout-minutes: 25
-        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu
+        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu --test saved_without_vulkan
 
   # The linux-lavapipe job's suites on Windows, on Vulkan as Theta's Windows users have it (2026-12-25; results/vulkan_windows_2026-12-25):
   # the same Mesa version (25.2.8, scripts/ci-lavapipe-windows.sh), so a kernel that fails here and passes there points at Windows.
@@ -165,7 +170,7 @@ jobs:
       - name: The device is llvmpipe on Vulkan, with SPIR-V
         id: device
         timeout-minutes: 5
-        run: bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_cubecl_the_adapters_and_the_device another_device_than_the_wanted_one_is_seen
+        run: bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_cubecl_the_adapters_and_the_device
 
       - name: The device choice
         if: ${{ !cancelled() && matrix.part == 'suites' }}
@@ -231,6 +236,10 @@ jobs:
           jq -e -n --slurpfile c solve_cpu.json --slurpfile g solve_gpu.json \
             '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
           rm args_cpu.json args_gpu.json solve_cpu.json solve_gpu.json
+      - name: Saves and memory counts with a GPU
+        if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'program' }}
+        timeout-minutes: 30
+        run: THETA_TEST_PACKAGE=theta-study bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- round_trip_tests gpu_solve_is_built a_gpu_run_is_sized
       - name: sqlite3 (a golden case makes a database with it)
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'program' }}
         run: choco install sqlite --no-progress -y
@@ -238,11 +247,11 @@ jobs:
         id: api
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'program' }}
         timeout-minutes: 35
-        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu --no-run
+        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu --test saved_without_vulkan --no-run
       - name: The API goldens and features together in a GPU build
         if: ${{ !cancelled() && steps.api.outcome == 'success' && matrix.part == 'program' }}
         timeout-minutes: 30
-        run: cargo test --profile fast-test --locked --no-fail-fast -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu
+        run: cargo test --profile fast-test --locked --no-fail-fast -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu --test saved_without_vulkan
 
   # The preflop Monte Carlo kernel (theta-preflop `mc_gpu`, class `preflop.mc`, 2026-12-23): CubeCL on the software adapters
   # (its log equals the safe twin's entry for entry, whole runs equal the twin's and sit within the CPU engine's run-to-run

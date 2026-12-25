@@ -5208,8 +5208,7 @@ impl Session {
                 }
             }
         }
-        if let Err(e) = std::fs::write(path, bytes) {
-            let _ = std::fs::remove_file(path);
+        if let Err(e) = theta_runtime::files::write_over(std::path::Path::new(path), bytes) {
             return Err(format!("couldn't open {path}: {}", c_strerror(&e)));
         }
         Ok("dump_tree ok!".into())

@@ -2226,7 +2226,7 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
         }
         // (A CI job passed six 3-way tests this way on 2026-12-25: a job that names its device fails.)
         Err(e) => {
-            assert_eq!(crate::gpu_check::wanted_device(), None, "THETA_GPU_TEST_DEVICE is set and there is no device: {e}");
+            assert_eq!(theta_runtime::cubecl_device::wanted_device(), None, "THETA_GPU_TEST_DEVICE is set and there is no device: {e}");
             eprintln!("{e}: skipped")
         }
     }
