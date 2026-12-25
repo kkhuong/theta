@@ -114,6 +114,8 @@ fn the_update_endpoints() {
     updater.build = Box::new({
         let fails = Arc::clone(&build_fails);
         move |_, line| {
+            // The test can have seen the build before this one again after its flag was taken (seen on a slow Windows machine).
+            BUILDING_SEEN.store(false, Ordering::SeqCst);
             line("   Compiling theta-preflop v0.1.0 (/somewhere)");
             // Wait until the test has seen the step this line set (at most 30 s).
             let started = Instant::now();
