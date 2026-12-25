@@ -64,7 +64,8 @@ BENCH=$CARGO_TARGET_DIR/release/examples/cubecl_bench
 for r in 1 2 3; do for s in "river 3000" "turn 400" "turn_big 60" "flop 40"; do
   timeout 100 "$BENCH" $s plain f32 cc_cuda 2>&1 | grep '^RESULT ' >> "$OUT/raw/timings.txt"
 done; done
-# The packed rows' encoders (16 bits, compact) with their storage barrier and as they were without it: built side by side, run in turn.
+# The packed rows' encoders (16 bits, compact; f32, which has none, as the control) with their storage barrier and as they were without it: built
+# side by side, run in turn (scripts/gpu-encoder-barrier-ab.sh for a machine with this repository's history, which a pod has not).
 # Without: the `sync_storage` lines of encode8 and encode16 taken out where they stand beside the workgroup barriers (3 and 5), made
 # workgroup barriers where they took one's place. No such line in the tree: only the timings after.
 K=crates/theta-postflop/src/gpu_cubecl.rs
@@ -81,7 +82,7 @@ if ! cmp -s "$K" /root/kernel_before.rs; then
   timeout "$(left)" cargo build --release --locked -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --example cubecl_bench >> /root/build.log 2>&1 && cp "$BENCH" /root/bench_before && RUNS="before after"
   cp /root/kernel_after.rs "$K"
 fi
-for r in 1 2 3; do for s in "river 3000" "turn 400"; do for storage in 16 compact; do for b in $RUNS; do
+for r in 1 2 3; do for s in "turn 400" "flop 40"; do for storage in f32 16 compact; do for b in $RUNS; do
   timeout 60 "/root/bench_$b" $s plain $storage cc_cuda 2>&1 | grep '^RESULT ' | sed "s/^/$b /" >> "$OUT/raw/timings_barrier.txt"
 done; done; done; done
 suite api theta-api gpu-cubecl,gpu-cubecl-cuda --test gpu_multiway_payoffs --test gpu_multiway_brute --test multiway_bunching --test postflop_bunching --test gpu --test preflop_gpu --test preflop_mc_gpu --test fgs_gpu --test device --

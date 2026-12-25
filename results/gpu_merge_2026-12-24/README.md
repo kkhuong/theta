@@ -97,18 +97,20 @@ Written before the first edit (the owner's standing order):
 
 **What failed.** Exact bunching on a river, units 1 against units 6: 3,656 of 3,920 words, relative 1.94. Not rounding: 20 iterations on the CPU and on software Vulkan part by 8e-4 at most. The
 solver's own cut (5 units) agreed with the CPU on the same machine. The same job then hung in `every_gpu_kernel_against_the_reference` on its **first, plain river** (34 minutes; 2.7 s before the
-merge), so it is not about bunching. Both kernels are `visit` with 4 levels and rows of 3 actions; 3 and 5 levels, 4 levels with 4 actions, 4 levels with 320 threads, and every `flat` kernel were right.
+merge), so it is not about bunching. **Corrected 2026-12-25** (this file first blamed the 4-level kernel for the wrong values): the Windows run of these fixes put every kernel against the CPU by itself, on the
+runner's WARP and on Microsoft's newer one, with the same result. **Wrong: `visit` with 5 levels** (bunching at units 1 and 48; the plain river at 5). **Hangs: `visit` with 4 levels** on the plain river;
+the 4-level bunched kernel (units 6) is right. Every `flat` kernel is right, and so is `visit` once workgroup memory is filled first.
 
 | Suspect | Test here | Result |
 |---|---|---|
 | Our kernel or plan | the bounds proof; software Vulkan (SPIR-V); CUDA (RTX 4090, the same test body, units 1 / 6 / 48) | right, the same bits at every cut |
 | Memory read before it is written | workgroup memory filled with 1e30 first, 4 cuts, both walks, both storages | the same bits |
-| A missing barrier | read by hand: one barrier between every write and read of a row, two rows in turn; reach flags cleared a barrier ahead | none found; no tool checked it |
+| A missing barrier | read by hand; since 2026-12-25 also by a checker that runs the kernel's DXIL thread by thread in several orders | none in either kernel. One in the 8-bit and 16-bit rows, which these kernels do not have: fixed (`results/gpu_visit_race_2026-12-25`) |
 | CubeCL's WGSL | the same WGSL on software Vulkan (a temporary build) | the same bits at every cut; 0 of 3,920 words differ |
-| DXC (1.8.2502.8, CI's release, under Wine) on naga's HLSL | the hanging kernel compiles in 4 s; the wrong kernel (4 levels) against 3 and 5 levels | per level the same 450 instructions, constants included |
+| DXC (1.8.2502.8, CI's release, under Wine) on naga's HLSL | the hanging kernel compiles in 4 s; 3, 4 and 5 levels against each other | per level the same 450 instructions, constants included; run on the host, that DXIL gives software Vulkan's values |
 | WARP | cannot run here | **what is left**: its own compiler from DXIL. It has failed before on cached records, 16-bit rows, locks with reduced trees and double-float |
 
-So: most likely WARP, not proven. What would prove it is in `gpu.yml` ("What WARP makes of each kernel", on `gpu/**` only): 48 cases, each a process of its own against the CPU, with the runner's WARP
+So: most likely WARP, not proven (the runner's own DXC output has not been compared with ours). The cases are in `gpu.yml` ("What WARP makes of each kernel", on `gpu/**` only): 48 cases, each a process of its own against the CPU, with the runner's WARP
 and with Microsoft's newer one (the same DXIL, another WARP). **Vulkan, CUDA and Metal** use other compilers from the same source and passed the cuts test (Metal: the bunching test is owed on a Mac at this commit).
 A real DX12 card gets the same DXIL through its own driver; none was ever tried.
 
