@@ -103,3 +103,12 @@ export function stopText(r) {
   if (by === 'iterations' || (run.converged === false && !by)) return `Out of iterations. The strategy is ${at}.`;
   return null;
 }
+
+/**
+ * An operation's answer, unless its file was not written (`save_error`, theta-runtime unsaved.rs): the solve is done, but what a page does
+ * next (reads the file, deletes the one before, says "Saved") would be about another file or none. Every call of a page goes through here (api.js).
+ */
+export function written(result) {
+  if (!result?.save_error) return result;
+  throw new Problem('The result could not be saved, so it cannot be shown or kept.', { fix: 'Make room on the disk or choose another folder, then try again.', code: 'not_saved', details: result.save_error });
+}

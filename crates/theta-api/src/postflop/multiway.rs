@@ -629,6 +629,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
                 match theta_postflop::multiway::save::save_file(&g, &settings, path, options) {
                     Ok(bytes) => json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision.name(), "bytes": bytes,
                                         "ms": started.elapsed().as_millis() as u64}),
+                    // Nothing solved in this call ("Save as" of an open spot): it was only to write the file.
+                    Err(e) if loaded.as_ref().is_some_and(|i| i.iteration() as u64 == g.iterations as u64) => return Err(e),
                     Err(e) => {
                         save_error = Some(e);
                         Value::Null
@@ -706,13 +708,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         if !saved.is_null() {
             out["saved"] = saved;
         }
-        if let Some(e) = save_error {
-            let warning = json!(format!("not saved: {e}"));
-            match out["warnings"].as_array_mut() {
-                Some(list) => list.push(warning),
-                None => out["warnings"] = json!([warning]),
-            }
-            out["save_error"] = json!(e);
+        if let (Some(e), Some(m)) = (save_error, out.as_object_mut()) {
+            theta_runtime::unsaved::mark(m, &e, "", |w| json!(w));
         }
         if args.get("device").is_some_and(|d| !d.is_null()) {
             out["run"] = json!({"device": if routed.backend == "cpu" { "cpu" } else { "gpu" }, "device_note": routed.note});

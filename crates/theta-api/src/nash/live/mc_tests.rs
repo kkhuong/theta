@@ -534,3 +534,26 @@ fn a_failed_run_leaves_the_hand_as_it_was() {
     assert_eq!(status(&id).unwrap()["dirty"], true);
     assert!(close(&id));
 }
+
+/// A session's hand is the file `nash` writes for it. Where that file cannot be written and another hand lies at the path (the app uses
+/// one working file again and again), the session ends with the reason; it never opens the other hand. Solved in the call or only built.
+#[test]
+fn a_session_never_opens_an_older_hand() {
+    use theta_runtime::files::full;
+    let _serial = serial();
+    let dir = theta_runtime::tempdir::TempDir::new("live-old-hand");
+    let work = scratch(&dir, "work.hrcz");
+    let hand = |stack: u64, iterations: u64| json!({"stacks": [stack, stack], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": iterations});
+    crate::call("nash", &merged(&hand(300, 0), json!({"save": work.to_string_lossy()}))).unwrap();
+    let old = std::fs::read(&work).unwrap();
+    for iterations in [0, 500] {
+        full::set(&work, true);
+        let id = create(&merged(&hand(1000, iterations), json!({"work": work.to_string_lossy(), "autosave_seconds": 0}))).unwrap();
+        let ended = wait(&id).unwrap();
+        full::set(&work, false);
+        assert_eq!(ended["state"], "failed", "{iterations} deals: {ended}");
+        assert!(ended["error"].to_string().contains("No space"), "{ended}");
+        assert!(close(&id));
+        assert_eq!(std::fs::read(&work).unwrap(), old, "the older hand is as it was");
+    }
+}

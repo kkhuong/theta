@@ -2202,8 +2202,7 @@ fn main() {
             use std::io::Write;
             let _ = writeln!(std::io::stdout().lock(), "{}", if cli.json { out.json.to_string() } else { out.text });
             // The answer is there, the file asked for is not: a script must see that.
-            let unsaved = |w: &serde_json::Value| w["kind"] == "not_saved";
-            if out.json["save_error"].is_string() || out.json["warnings"].as_array().is_some_and(|l| l.iter().any(unsaved)) {
+            if theta_runtime::unsaved::why(&out.json).is_some() {
                 std::process::exit(1);
             }
         }

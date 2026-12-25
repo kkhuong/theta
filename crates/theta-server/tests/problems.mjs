@@ -76,6 +76,22 @@ quick.stacks = quick.stacks.map((s, i) => (i === 1 ? 0 : s));
 eq('quick: a seat without a stack', await later(() => T.requestOf(quick, null)), [true, 'stacks.1', true]);
 eq('quick: no big blind', await later(() => T.requestOf({ ...quick, bb: 0 }, null)), [true, 'big_blind', true]);
 
+// A solve whose file was not written is no answer to a page: what a page does next (show the file, delete the one before, say "Saved")
+// happens only after a file was really written. In one place for every call.
+const kept = { ev: 1 };
+eq('written', P.written(kept) === kept, true);
+let unwritten; try { P.written({ ev: 1, save_error: 'x.theta: No space left on device' }); } catch (e) { unwritten = e; }
+eq('not written', [unwritten instanceof P.Problem, unwritten?.code, unwritten?.details, !!unwritten?.fix], [true, 'not_saved', 'x.theta: No space left on device', true]);
+const A = await load('api.js');
+const answer = (body) => { globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) }); };
+const failsWith = (f) => f().then(() => null, (e) => e.code);
+answer({ result: { save_error: 'No space' } });
+eq('a call', [await failsWith(() => A.run('postflop_load_multiway', {})), await failsWith(() => A.call('load', {}))], ['not_saved', 'not_saved']);
+answer({ state: 'done', result: { save_error: 'No space' } });
+eq('a job', await failsWith(() => A.jobs.status(1)), 'not_saved');
+answer({ state: 'done', result: kept });
+eq('a job that wrote its file', (await A.jobs.status(1)).result, kept);
+
 // An event of the app's own that is sent has somebody who listens (theta:show-arg had nobody).
 const code = readdirSync(jsDir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(path.join(jsDir, f), 'utf8')).join('\n');
 const sentEvents = [...code.matchAll(/new CustomEvent\('([^']+)'/g)].map((m) => m[1]);

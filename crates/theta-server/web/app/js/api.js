@@ -1,7 +1,7 @@
 // The HTTP API of theta-website. Every calculation in the GUI goes through call()
 // or, for the ones that take long, through jobs; files through fs.
 
-import { OFFLINE, Problem, problemOf } from './problem.js';
+import { OFFLINE, Problem, problemOf, written } from './problem.js';
 
 /** A refused call: a Problem (what is wrong, what to do, the field, the technical text) with the HTTP status. */
 export class ApiError extends Problem {}
@@ -47,9 +47,9 @@ export async function schemaOf(name) {
   return op.input_schema;
 }
 
-/** Runs an operation and resolves to {result, text}. Rejects with ApiError. */
+/** Runs an operation and resolves to {result, text}. Rejects with ApiError, or a Problem when its file was not written. */
 export function call(name, args, { signal } = {}) {
-  return request('api/' + encodeURIComponent(name), { ...json(args), signal });
+  return request('api/' + encodeURIComponent(name), { ...json(args), signal }).then((body) => { written(body.result); return body; });
 }
 
 /** The same, resolving to the result alone. */
@@ -58,7 +58,11 @@ export const run = (name, args, options) => call(name, args, options).then((body
 /** Background jobs (theta_api::control): start one, ask where it stands, stop it, forget it. */
 export const jobs = {
   start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(args)).then((body) => body.job),
-  status: (id) => request(`api/jobs/${id}`),
+  status: async (id) => {
+    const s = await request(`api/jobs/${id}`);
+    if (s.state === 'done') try { written(s.result); } catch (e) { jobs.forget(id); throw e; }
+    return s;
+  },
   cancel: (id) => request(`api/jobs/${id}/cancel`, { method: 'POST' }),
   forget: (id) => request(`api/jobs/${id}`, { method: 'DELETE' }).catch(() => {}),
 };

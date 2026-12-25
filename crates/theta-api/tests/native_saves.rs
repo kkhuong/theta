@@ -283,3 +283,49 @@ fn a_save_keeps_its_bunching_in_hrc_mode() {
         assert_eq!(own["bunching"].get("by_default"), None, "{solve}");
     }
 }
+
+/// The disk is full when the solve is done: it is answered, and every kind of solve says so in the same place. A call that solved
+/// nothing and was only to write its file is an error.
+#[test]
+fn a_full_disk_after_a_solve() {
+    use theta_runtime::{files::full, unsaved};
+    let d = dir("full-disk");
+    let three = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "iterations": 10,
+        "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
+    });
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    let mut two = turn();
+    two["handle"] = json!("full-disk");
+    let with = |a: &Value, k: &str, file: &std::path::Path| {
+        let mut a = a.clone();
+        a[k] = json!(file.to_string_lossy());
+        a
+    };
+    for (op, args) in [("postflop_solve", &two), ("postflop_solve_multiway", &three), ("nash", &hand)] {
+        let file = d.join(&format!("{op}.theta"));
+        full::set(&file, true);
+        let out = theta_api::call(op, &with(args, "save", &file)).unwrap_or_else(|e| panic!("{op}: {e}"));
+        full::set(&file, false);
+        assert!(unsaved::why(&out.json).is_some_and(|e| e.contains("No space")) && out.json["saved"].is_null(), "{op}: {}", out.json);
+        assert!(out.json["warnings"].to_string().contains("not saved: ") && out.text.contains("not saved: "), "{op}: {}", out.text);
+        assert!(!file.exists());
+        let out = call(op, with(args, "save", &file));
+        assert!(unsaved::why(&out).is_none() && file.exists(), "{op}");
+    }
+    call("postflop_close", json!({"handle": "full-disk"}));
+    // Only to be written: "Save as" of the 3-way page, the viewer file.
+    let copy = d.join("copy.theta");
+    std::fs::write(&copy, "another spot").unwrap();
+    full::set(&copy, true);
+    for (op, from, key) in [("postflop_load_multiway", "file", "save"), ("load", "path", "save"), ("load", "path", "save_viewer")] {
+        let source = d.join(if op == "load" { "nash.theta" } else { "postflop_solve_multiway.theta" });
+        let e = theta_api::call(op, &with(&json!({from: source.to_string_lossy()}), key, &copy)).map(|o| o.text).unwrap_err();
+        assert!(e.contains("No space"), "{op} {key}: {e}");
+    }
+    // Solved further: the answer again.
+    let further = with(&json!({"file": d.join("postflop_solve_multiway.theta").to_string_lossy(), "iterations": 10}), "save", &copy);
+    assert!(unsaved::why(&call("postflop_load_multiway", further)).is_some());
+    full::set(&copy, false);
+    assert_eq!(std::fs::read(&copy).unwrap(), b"another spot");
+}

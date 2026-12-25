@@ -66,6 +66,36 @@ pub fn temporary_beside(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+/// Tests: a disk that is full when a file is written, though [`check_writable`] found it fit a moment before.
+#[doc(hidden)]
+pub mod full {
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+
+    static ANY: AtomicBool = AtomicBool::new(false);
+    static PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    /// Writing `path` fails from now on (`on`), or no more.
+    pub fn set(path: &Path, on: bool) {
+        let mut paths = PATHS.lock().unwrap_or_else(|e| e.into_inner());
+        paths.retain(|p| p != path);
+        if on {
+            paths.push(path.to_path_buf());
+        }
+        ANY.store(!paths.is_empty(), Ordering::Release);
+    }
+
+    pub(super) fn is(path: &Path) -> bool {
+        ANY.load(Ordering::Acquire)
+            && PATHS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .any(|p| p == path)
+    }
+}
+
 /// Writes `path` whole through [`temporary_beside`]. `write`'s own error comes back as it is; the file system's go
 /// through `io`. `durable`: on the disk before it replaces `path` (a person's save; it costs tens of milliseconds, so
 /// not for caches and the like).
@@ -75,6 +105,12 @@ pub fn write_whole_with<E>(
     io: impl Fn(std::io::Error) -> E,
     write: impl FnOnce(&mut BufWriter<std::fs::File>) -> Result<(), E>,
 ) -> Result<(), E> {
+    if full::is(path) {
+        return Err(io(std::io::Error::new(
+            std::io::ErrorKind::StorageFull,
+            "No space left on device",
+        )));
+    }
     let temporary = temporary_beside(path);
     let written = (|| {
         let mut out =

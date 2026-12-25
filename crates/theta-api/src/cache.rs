@@ -201,9 +201,14 @@ impl Cache {
         }
         let mut run_args = plan.args.clone();
         // postflop_solve keeps its tree: into the cache if the call does not save it.
-        let injected = (plan.keeps_tree && plan.save.is_none()).then(|| self.artifact(&key, &format!("{}.tmp.theta", unique())));
-        // A folder that takes no file: solved without the cache.
-        let injected = injected.filter(|path| std::fs::create_dir_all(&self.dir).is_ok() && theta_runtime::files::check_writable(path).is_ok());
+        let mut injected = (plan.keeps_tree && plan.save.is_none()).then(|| self.artifact(&key, &format!("{}.tmp.theta", unique())));
+        // A folder that takes no file: solved without the cache; a fast pack, which is solved to be kept, is not solved at all.
+        if let Some(e) = injected.as_ref().and_then(|p| std::fs::create_dir_all(&self.dir).and_then(|()| theta_runtime::files::check_writable(p)).err()) {
+            if plan.pin.is_some() {
+                return Err(format!("the solve cache takes no file, so the answer cannot be kept: {}: {e}", self.dir.display()));
+            }
+            injected = None;
+        }
         if let Some(path) = &injected {
             run_args["save"] = json!(path.to_string_lossy());
             // A fast pack's trees: 16-bit strategies, a quarter of the disk.
@@ -223,21 +228,15 @@ impl Cache {
                 return Err(e);
             }
         };
-        // The tree could not be written (a full disk): there is nothing to keep, and an old file at `save` is not this answer's. The
-        // caller did not ask for the cache's own file.
-        if out.json["save_error"].is_string() {
+        // A file that was not written (a full disk): what lies at `save` may be another spot's, and an answer that says "not saved" is
+        // not to be repeated. Neither is kept. The cache's own file nobody asked for: nothing is said of it, but to a fast pack,
+        // which is solved to be kept.
+        if let Some(why) = theta_runtime::unsaved::why(&out.json).map(str::to_string) {
             if injected.is_some() {
-                let warned = |w: &Value| w.as_str().is_some_and(|w| w.starts_with("not saved: "));
-                if let Some(m) = out.json.as_object_mut() {
-                    m.remove("save_error");
-                    if let Some(list) = m.get_mut("warnings").and_then(Value::as_array_mut) {
-                        list.retain(|w| !warned(w));
-                    }
-                    if m.get("warnings").is_some_and(|w| w == &json!([])) {
-                        m.remove("warnings");
-                    }
+                if plan.pin.is_some() {
+                    return Err(format!("solved, but the answer could not be kept in the solve cache: {why}"));
                 }
-                out.text = out.text.lines().filter(|l| !l.starts_with("warning: not saved: ")).collect::<Vec<_>>().join("\n");
+                theta_runtime::unsaved::forget(&mut out.json, &mut out.text);
             }
             return Ok(out);
         }

@@ -267,3 +267,50 @@ fn a_cache_that_cannot_be_written_costs_no_solve() {
     .unwrap();
     assert!(again.get(), "an answer without its tree was kept");
 }
+
+/// A Monte Carlo hand whose file cannot be written, with another hand's file at that path: that file is not this answer's. (On
+/// 2026-12-25 the cache kept it and gave it out as the hand asked for.) Neither is an answer kept that says it was not saved.
+#[test]
+fn an_old_file_is_never_this_answers() {
+    use theta_runtime::files::full;
+    let (td, cache) = temp_cache("old-file");
+    let hand = |stack: u64, save: &std::path::Path| {
+        json!({"stacks": [stack, stack], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()})
+    };
+    let stack_in = |file: &std::path::Path| crate::call_uncached("load", &json!({"path": file.to_string_lossy()})).unwrap().json["start_equity"][0].clone();
+    let solve = |a: &Value| crate::call_uncached("nash", a);
+    let (file, other) = (td.join("hand.theta"), td.join("copy.theta"));
+    crate::call_uncached("nash", &hand(300, &file)).unwrap();
+    let old = stack_in(&file);
+    full::set(&file, true);
+    let out = cache.through("nash", &hand(1000, &file), solve).unwrap();
+    full::set(&file, false);
+    assert!(theta_runtime::unsaved::why(&out.json).is_some_and(|e| e.contains("No space")), "{}", out.json["warnings"]);
+    assert!(out.text.contains("not saved"), "{}", out.text);
+    assert_eq!(stack_in(&file), old, "the old file is as it was");
+    let again = cache.through("nash", &hand(1000, &other), solve).unwrap();
+    assert!(again.json["cached"].is_null() && theta_runtime::unsaved::why(&again.json).is_none(), "{}", again.json);
+    assert_ne!(stack_in(&other), old, "another hand's file was given out");
+    // Written this time, so kept: the third call is answered with this hand's file.
+    let third = td.join("third.theta");
+    let kept = cache.through("nash", &hand(1000, &third), |_| panic!("solved again")).unwrap();
+    assert_eq!(kept.json["cached"], json!(true));
+    assert_eq!(stack_in(&third), stack_in(&other));
+}
+
+/// A fast pack exists to be kept: an answer that cannot be is a failure of the pack, not a spot solved.
+#[test]
+fn a_pack_whose_answer_cannot_be_kept_says_so() {
+    let (td, good) = temp_cache("pack");
+    std::fs::write(td.join("file"), "x").unwrap();
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-pack",
+                      "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1, "cache_pin": "p"});
+    let bad = Cache { dir: td.join("file"), ..temp_cache("pack-unused").1 };
+    assert!(bad.through("postflop_solve", &args, |_| panic!("solved for nothing")).is_err());
+    let full = good.through("postflop_solve", &args, |a| {
+        let mut out = crate::call_uncached("postflop_solve", a)?;
+        out.json["save_error"] = json!("no room");
+        Ok(out)
+    });
+    assert!(full.unwrap_err().contains("no room"));
+}

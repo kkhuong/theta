@@ -394,7 +394,7 @@ fn view_of(
     if let Some(path) = &options.more.save_viewer {
         Save::of_solver(solver, settings.clone())?.viewer().write_file(path)?;
     }
-    let mut out = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), iterations_before, (None, false, Vec::new()))?;
+    let mut out = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), iterations_before, (None, false, Vec::new(), None))?;
     out.json["settings"] = settings.clone();
     Ok(json!({"result": out.json, "text": out.text}))
 }
@@ -565,7 +565,12 @@ impl Worker {
                         std::env::temp_dir().join(format!("theta-live-{}.hrcz", self.id)).to_string_lossy().into_owned()
                     });
                     args["save"] = json!(target);
-                    crate::call("nash", &args)?;
+                    let out = crate::call("nash", &args)?;
+                    // The hand is what the file holds. Not written, another hand may lie there (a working file is used again): the
+                    // session ends with the reason, and a hand solved in this call goes with it.
+                    if let Some(why) = theta_runtime::unsaved::why(&out.json) {
+                        return Err(why.to_string());
+                    }
                     let hand = open(&target);
                     if work.is_none() {
                         let _ = std::fs::remove_file(&target);
@@ -797,9 +802,10 @@ impl Worker {
             // During a long run the working file is written too: the hand as it is between two chunks.
             if !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
                 if let Some(work) = self.work.clone() {
-                    let _ = look(solver, |solver| write(solver, settings, None, &work, false, false));
+                    let written = look(solver, |solver| write(solver, settings, None, &work, false, false)).is_ok();
+                    // (A failed write is tried again after the next interval; the status goes on saying when the last good one was.)
                     self.since = Instant::now();
-                    if let Some(mc) = &mut self.shared.status.lock().unwrap().mc {
+                    if let Some(mc) = self.shared.status.lock().unwrap().mc.as_mut().filter(|_| written) {
                         mc.written = Some(Instant::now());
                     }
                 }

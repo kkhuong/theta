@@ -755,8 +755,8 @@ fn finish_after_locks(
 }
 
 /// What [`sample_monte_carlo`] found on the way: the convergence indicator, whether it was
-/// stopped, HRC's warnings.
-pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>);
+/// stopped, HRC's warnings, and why a file that was asked for is not written (`theta_runtime::unsaved`).
+pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>);
 
 /// The part of [`finish_monte_carlo`] that changes the hand: locks, sampling, branches, steps,
 /// and the files asked for.
@@ -888,20 +888,27 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
-    let (ci, cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
+    let before = solver.iterations;
+    let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
-    // Written or not (a full disk), the answer is given.
+    // Not written after all (a full disk): what was sampled is answered, marked as not saved. A call that sampled nothing was only to
+    // write the file: an error.
+    let solved = solver.iterations != before || !a.view.steps.is_empty();
+    let mut unsaved = None;
     let write = |path: &String, viewer: bool| {
         let save = theta_save::Save::of_solver(&*solver, settings.clone())?;
         if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
     };
     for (path, viewer) in [(&a.more.save_viewer, true), (&a.save, false)] {
         if let Some(Err(e)) = path.as_ref().map(|p| write(p, viewer)) {
-            warnings.push(json!({"kind": "not_saved", "message": format!("not saved: {e}"), "error": e}));
+            if !solved {
+                return Err(e);
+            }
+            unsaved.get_or_insert(e);
         }
     }
-    Ok((ci, cancelled, warnings))
+    Ok((ci, cancelled, warnings, unsaved))
 }
 
 /// The part of [`finish_monte_carlo`] that shows the hand. `iterations_before` is the count of
@@ -913,7 +920,7 @@ pub(super) fn report_monte_carlo(
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
     iterations_before: u64,
-    (ci, cancelled, warnings): Sampled,
+    (ci, cancelled, warnings, unsaved): Sampled,
 ) -> Result<Output, String> {
     use theta_preflop::mc::NodeKind as McNode;
     let n = solver.setup.players();
@@ -1018,6 +1025,10 @@ pub(super) fn report_monte_carlo(
     detail.describe(&solver.setup, &mut value);
     if !warnings.is_empty() {
         value["warnings"] = Value::Array(warnings);
+    }
+    if let (Some(e), Some(m)) = (unsaved, value.as_object_mut()) {
+        let warning = theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w}));
+        text.push_str(&format!("warning: {warning}\n"));
     }
     if a.full {
         value["ev_sum"] = json!(detail.in_chips(solver.ev_sum()));

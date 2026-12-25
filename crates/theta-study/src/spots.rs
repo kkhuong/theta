@@ -1925,13 +1925,8 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
         text.push_str(&format!("\nwarning: {}", w.as_str().unwrap_or("")));
     }
     if let Some(e) = save_error {
-        let warning = format!("not saved: {e}. The solved spot is open as \"{handle}\": save it again (postflop_save)");
-        text.push_str(&format!("\nwarning: {warning}"));
-        m.insert("save_error".into(), json!(e));
-        match m.get_mut("warnings").and_then(Value::as_array_mut) {
-            Some(list) => list.push(json!(warning)),
-            None => drop(m.insert("warnings".into(), json!([warning]))),
-        }
+        let then = format!("The solved spot is open as \"{handle}\": save it again (postflop_save)");
+        text.push_str(&format!("\nwarning: {}", theta_runtime::unsaved::mark(m, &e, &then, |w| json!(w))));
     }
     m.insert("root".into(), root);
     register(Some(handle), spot);
