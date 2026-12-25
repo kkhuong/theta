@@ -51,7 +51,7 @@ the action values shown for the decision, its count of updates, and what the han
 | predictive variants | refused on the GPU as before | the refusal's test |
 | timed unlocks (`until_iteration`) | the loop on the GPU does not lift a lock | refused with the reason before; now lifted before the same iteration as on the CPU (section 4); test: the bits of a solver built again at each lift |
 | write-back and saves | regrets and sums go back; the lock stays in the game | test: write back, go on on the CPU, against the CPU alone |
-| WARP's compiler (2-way: locks and a reduced tree in one kernel) | here a lock is a small kernel of its own (3-way) or no new branch in a loop (Monte Carlo: an offset) | to be run on Windows |
+| Windows (Vulkan; DirectX 12 is gone since the same day) | here a lock is a small kernel of its own (3-way) or no new branch in a loop (Monte Carlo: an offset) | the lavapipe job on Windows, below |
 | an index past a buffer | new lists, new rows | `bounds` of each engine, a broken plan per new index |
 | memory | rows of the locked decisions, one more float per class and locked decision (Monte Carlo) | counted in `Plan3::bytes`; the Monte Carlo snapshot is sized by the plan |
 | an unlocked solve changes | same kernels | its plan, passes and seeds' results must be the same bits |
@@ -107,8 +107,9 @@ best response got one too (`hold_best`) instead of two more buffers for `up`, wh
 
 **A solve proves that it held its locks.** `held` runs at the end of every iteration and of every pass of values, on the rows those passes
 read: each locked number, mixed with its place, is added up on the device, and the host compares the sum with the one from the game's own
-locks. `check_ignored_locks` plants the faults: locks never put on, one hand left out, one hand too many, one number changed, an empty table. Each is
-an error at the next wait, and the solve then starts again on the CPU (`gpu`) or fails (`gpu_only`).
+locks. `hold_best` adds the rows it values a locked hand by to the same counter, and the host expects them after every best response: without it the device's gain
+would count the lock's cost again and the solve run to its limit. `check_ignored_locks` plants the faults: locks never put on, one hand left out, one hand too
+many, one number changed, an empty table, a best response without its locks at every depth and at one. Each is an error at the next wait, and the solve then starts again on the CPU (`gpu`) or fails (`gpu_only`).
 
 **A CPU behaviour that changes:** a locked player's gain (`best_response_gain`) counts what its free hands and decisions could still win, no longer what
 the lock costs it. River Ks7d2c9h4s (pot 1,000 units, player 0 locked to check): 240 units before, 0.005 now, and 0.005 by the independent reference
@@ -148,7 +149,9 @@ on the turn (at most 5e-7 of the tree's largest), the strategy sums to the bit.
 within 0.04 of its bar there.
 
 **Metal.** The host code and its tests type-check for macOS. The three new shader kernels were compiled as C++ and gave a hand-worked
-example's numbers and the host's proof. They have not been compiled or run by Metal.
+example's numbers and the host's proof. They have not been compiled or run by Metal. **Up to 3e1156ffa the file could not compile there:** `hold_best` used `alive` above its
+definition, so no 3-way solve would have started on a Mac. Since then the whole file passes a C++ compiler's check (its two thread-limit attributes apart),
+and `gpu3_metal_functions_are_defined_before_they_are_used` guards the order on every machine.
 
 ## 5. For whoever measures and merges
 
@@ -160,12 +163,17 @@ example's numbers and the host's proof. They have not been compiled or run by Me
   `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- mc_gpu nash_gpu`,
   `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu --lib -- gpu3_ gpu_multiway --nocapture`,
   `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-api --features gpu --test gpu_multiway_locks --test preflop_mc_gpu -- --nocapture`.
+  Then Monte Carlo deals per second **without** locks, this branch against main: every decision asks one more flag and selects its row and its exploration probability by it
+  (`mc.metal`, `cubecl_backend.rs`).
 - **On NVIDIA:** the same with `--features gpu-cubecl-cuda` (theta-preflop: `gpu-cubecl` and `THETA_CUBECL_RUNTIME=cuda`), tests `gpu3_cubecl`, double-float on (no
   `THETA_GPU3_DF`). Then the times: a 3-way turn and flop with one decision locked and with a player locked everywhere against the same tree
   unlocked (what `hold` and `held` cost: expected within noise for one decision) and against the CPU; preflop Monte Carlo deals per second of the
   `mc_gpu_bench` spots locked against unlocked (expected the same).
-- **WARP** (Windows' software adapter) has not compiled the new kernels: the 3-way solver is refused there by the double-float probe, and the Monte
-  Carlo kernel has one more offset and no new loop.
+- **In CI** (`gpu.yml`, software Vulkan on Linux and Windows): the four `gpu3_cubecl_*` lock tests have a step of their own with `THETA_GPU3_DF=0` (64 s here
+  under a load of 14 on 4 cores): without it lavapipe's double-float fails the probe, and they would skip and pass. `gpu_multiway_locks` runs with the API's goldens;
+  there the operation refuses the device and solves on the CPU, which the test checks too. The plan's and the locks' host tests run in the 3-way step, the Monte
+  Carlo lock tests in `preflop-mc` (Linux). In the 3-way step the same tests say "refused by the 3-way solver, skipped" with the probe's reason: double-float locks
+  need a real card, so the Mac and NVIDIA runs above are their only test.
 - **Still refused:** 2-way locks on 16-bit rows (the CPU refuses them too) and on device `both`; locks after the flop in a preflop Monte Carlo tree
   ("betting after the flop"); 4-way solves (no GPU solver).
 
@@ -179,4 +187,6 @@ its random search (CPU and CubeCL), ten integration tests of locks, bunching, sa
 **One test fails, and did before this branch:** `gpu3_cubecl_suit_twins_keep_one_strategy` with `THETA_GPU3_DF=0`, no lock in it: the low-memory gain is 0.9171 % of the
 pot against a bar of 0.7131 %. The base 949fe178b gives the same numbers to the last digit. Without the variable it is skipped on lavapipe, so no CI job sees it.
 
-**Not run:** Metal, CUDA, double-float on any device, WARP, the whole workspace, any timing.
+**Without a GPU feature** `cargo test -p theta-postflop` and `-p theta-preflop` build and pass too (the first reader found that the former did not compile).
+
+**Not run:** Metal, CUDA, double-float on any device, Windows, the whole workspace, any timing.

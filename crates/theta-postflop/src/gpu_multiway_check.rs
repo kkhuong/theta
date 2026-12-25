@@ -680,7 +680,7 @@ pub(crate) fn check_lock_steps(bar: f64, start: &dyn Fn(&Game) -> Box<dyn plan::
     type Case<'a> = (&'a str, &'a dyn Fn() -> Game, Option<&'a dyn Fn() -> Game>, &'a [u32], f64);
     let wide = || river_wide().game(false);
     let packed = || river_wide().game(true);
-    // (Decisions of a turn whose regrets are nearly 0 show more rounding, with and without locks: results/3way_nodelocks_2026-12-23.)
+    // (Decisions of a turn whose regrets are nearly 0 show more rounding, with and without locks.)
     let cases: [Case; 6] = [
         ("river", &wide, None, &[0, 1, 7, 20], bar),
         ("river, low memory", &low, None, &[0, 7, 20], bar),
@@ -806,7 +806,9 @@ pub(crate) fn check_ignored_locks(make: &dyn Fn(&Game, Plan3) -> Box<dyn plan::S
     lock_game(&mut g, LockAt::Player(1), &|c| c.is_multiple_of(2), false);
     let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
     type Fault = fn(&mut Plan3);
-    let faults: [(&str, Fault); 5] = [
+    let faults: [(&str, Fault); 7] = [
+        ("best response without them", |p| p.hold_at.iter_mut().flatten().for_each(|r| *r = (0, 0))),
+        ("best response without the last depth's", |p| *p.hold_at[1].iter_mut().rfind(|r| r.1 > r.0).unwrap() = (0, 0)),
         ("never put on", |p| p.hold_q = [(0, 0); 3]),
         ("one hand left out", |p| *p.locks.table.iter_mut().find(|f| **f == plan::locks::HELD).unwrap() = plan::locks::FREE),
         ("one hand more", |p| *p.locks.table.iter_mut().find(|f| **f == plan::locks::FREE).unwrap() = plan::locks::HELD),
@@ -824,7 +826,12 @@ pub(crate) fn check_ignored_locks(make: &dyn Fn(&Game, Plan3) -> Box<dyn plan::S
     assert_eq!(run(None), (None, None));
     for (what, fault) in faults {
         let (steps, values) = run(Some(fault));
-        assert!(steps.as_deref().is_some_and(|e| e.contains("nodelocks")), "{what}, iterations: {steps:?}");
+        // (Iterations have no best response.)
+        if what.starts_with("best response") {
+            assert_eq!(steps, None, "{what}, iterations");
+        } else {
+            assert!(steps.as_deref().is_some_and(|e| e.contains("nodelocks")), "{what}, iterations: {steps:?}");
+        }
         // (The values put every player's locks on at once, `hold_all`.)
         if what != "never put on" {
             assert!(values.as_deref().is_some_and(|e| e.contains("nodelocks")), "{what}, values: {values:?}");

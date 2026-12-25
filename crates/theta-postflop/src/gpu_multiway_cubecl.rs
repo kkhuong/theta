@@ -247,8 +247,20 @@ pub fn hold(
     }
 }
 
+/// One locked number mixed with its place (`locks::word`).
+#[cube]
+fn lock_word(v: f32, at: u32) -> u32 {
+    let mut x = u32::reinterpret(v) + at * 0x9E37_79B9u32;
+    x = x ^ (x >> 16u32);
+    x = x * 0x7feb_352du32;
+    x = x ^ (x >> 15u32);
+    x = x * 0x846c_a68bu32;
+    x ^ (x >> 16u32)
+}
+
 /// After `up` in mode 2: a locked hand's best response is its locked row. The traverser's locked decisions of one depth; their
-/// children's values are still there (depths two apart share memory). A dead node keeps the 0 `up` wrote.
+/// children's values are still there (depths two apart share memory). A dead node keeps the 0 `up` wrote. Each locked hand's row
+/// goes into `proof[0]` as well (`locks::expected`).
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn hold_best(
@@ -261,6 +273,7 @@ pub fn hold_best(
     val: &mut [f32],
     nz: &[u32],
     nzi: &[u32],
+    proof: &mut [Atomic<u32>],
     lo: u32,
     count: u32,
     trav: u32,
@@ -273,13 +286,19 @@ pub fn hold_best(
     if y < count && h < n {
         let v = list[(lo + y) as usize];
         let at = tpay[(lo + y) as usize];
-        if locks[(at + h) as usize] != 0.0f32 && alive(nz, nzi, v, trav) {
+        if locks[(at + h) as usize] != 0.0f32 {
             let f0 = fc[v as usize];
             let mut acc = 0.0f32;
+            let mut sum = 0u32;
             for a in 0..nch[v as usize] {
-                acc += locks[(at + n + a * n + h) as usize] * val[(vs[(f0 + a) as usize] + h) as usize];
+                let e = at + n + a * n + h;
+                acc += locks[e as usize] * val[(vs[(f0 + a) as usize] + h) as usize];
+                sum += lock_word(locks[e as usize], e);
             }
-            val[(vs[v as usize] + h) as usize] = acc;
+            if alive(nz, nzi, v, trav) {
+                val[(vs[v as usize] + h) as usize] = acc;
+            }
+            proof[0].fetch_add(sum);
         }
     }
 }
@@ -314,12 +333,7 @@ pub fn held(
         for h in 0..n {
             if locks[(at + h) as usize] != 0.0f32 {
                 for a in 0..na {
-                    let mut x = u32::reinterpret(strat[(o + a * n + h) as usize]) + (at + n + a * n + h) * 0x9E37_79B9u32;
-                    x = x ^ (x >> 16u32);
-                    x = x * 0x7feb_352du32;
-                    x = x ^ (x >> 15u32);
-                    x = x * 0x846c_a68bu32;
-                    sum += x ^ (x >> 16u32);
+                    sum += lock_word(strat[(o + a * n + h) as usize], at + n + a * n + h);
                 }
             }
         }
@@ -1884,7 +1898,7 @@ impl GpuMultiwayCubecl {
         no_panic(|| {
             // `held`'s counter, a new one each time.
             let proof = (!self.plan.locks.is_empty()).then(|| up_u32(&self.client, &[0]));
-            let mut proofs = 0;
+            let mut expected = 0;
             if let Some((at, n)) = root {
                 put_f32::launch(&self.client, grid(n.div_ceil(64)), CubeDim::new_1d(64), arg(&self.b.marks), arg(&self.b.val), at, n);
             }
@@ -1903,13 +1917,14 @@ impl GpuMultiwayCubecl {
                     profile: self.profile.as_mut(),
                     failed: None,
                     proof: proof.as_ref(),
-                    proofs: 0,
+                    expected: 0,
+                    locks: &self.plan.locks,
                 };
                 f(&self.plan, &mut e, &mut self.state);
                 if let Some(why) = e.failed {
                     return Err(why);
                 }
-                proofs = e.proofs;
+                expected = e.expected;
             }
             sync(&self.client)?;
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
@@ -1920,7 +1935,7 @@ impl GpuMultiwayCubecl {
                     let v = self.row(at, n)?;
                     written(&v, "the root's values")?;
                     if let Some(proof) = &proof {
-                        plan::locks::proven(self.plan.locks.proof, proofs, proof.read_u32(&self.client, 1)?[0])?;
+                        plan::locks::proven(expected, proof.read_u32(&self.client, 1)?[0])?;
                     }
                     Ok(v)
                 }
@@ -2035,9 +2050,10 @@ struct Enc<'a> {
     profile: Option<&'a mut Profile>,
     /// A profiling wait's error: `run` returns it.
     failed: Option<String>,
-    /// `held`'s counter (with nodelocks), and its runs.
+    /// The nodelocks' counter (with nodelocks), and what it must read (`locks::expected`).
     proof: Option<&'a Buf>,
-    proofs: u32,
+    expected: u32,
+    locks: &'a plan::locks::Locks,
 }
 
 pub(crate) fn arg(b: &Buf) -> BufferArg {
@@ -2194,11 +2210,15 @@ impl Dispatch for Enc<'_> {
     }
 
     fn hold_best(&mut self, p: &Params) {
+        let Some(proof) = self.proof else {
+            self.failed.get_or_insert("the nodelocks' proof has no counter".into());
+            return;
+        };
         let t0 = self.start();
         let b = self.b;
         let n = [p.n0, p.n1, p.n2][p.trav as usize];
         let (cnt, dim, hc) = self.hand_grid(n, p.count);
-        hold_best::launch(self.client, cnt, dim, arg(&b.list), arg(&b.tpay), arg(&b.fc), arg(&b.nch), arg(&b.vs), arg(&b.locks), arg(&b.val), arg(&b.nz), arg(&b.nzi), p.lo, p.count, p.trav, n, hc);
+        hold_best::launch(self.client, cnt, dim, arg(&b.list), arg(&b.tpay), arg(&b.fc), arg(&b.nch), arg(&b.vs), arg(&b.locks), arg(&b.val), arg(&b.nz), arg(&b.nzi), arg(proof), p.lo, p.count, p.trav, n, hc);
         self.cut(3, t0);
     }
 
@@ -2211,7 +2231,7 @@ impl Dispatch for Enc<'_> {
         let b = self.b;
         let tg = self.tg[2];
         held::launch(self.client, grid(p.count.div_ceil(tg)), CubeDim::new_1d(tg), arg(&b.list), arg(&b.tpay), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.locks), arg(&b.strat), arg(proof), p.lo, p.count, p.n0, p.n1, p.n2);
-        self.proofs += 1;
+        self.expected = self.expected.wrapping_add(self.locks.expected(p));
         self.cut(0, t0);
     }
 

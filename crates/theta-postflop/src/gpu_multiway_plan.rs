@@ -287,7 +287,8 @@ impl Plan3 {
 }
 
 /// Why `auto` keeps a game with nodelocks on the CPU (`None`: it has none): its measurements are of games without
-/// (`gpu_multiway_route::auto_min_decisions`), so a caller asks this before `auto` decides.
+/// (`gpu_multiway_route::auto_min_decisions`). **`gpu_multiway_route::solve` does not ask it**: a caller with `Device::Auto` asks first
+/// (theta-api `postflop/multiway.rs`, the only one), until `theta tune` measures locked games as a class of their own.
 pub fn auto_declines_locks(game: &Game) -> Option<String> {
     let mut locked = false;
     walk_decisions(&game.root, &mut |a| locked |= a.lock.is_some());
@@ -964,10 +965,10 @@ pub trait Dispatch {
     /// per decision and hand; the entries are a `hold` range's). Never called for a game without nodelocks, nor is `held`.
     fn hold(&mut self, p: &Params);
     /// After `up` of a best response: the traverser's locked decisions of one depth valued by their locked rows (one thread per
-    /// decision and hand).
+    /// decision and hand), which it adds to the counter of `held`.
     fn hold_best(&mut self, p: &Params);
     /// The proof ([`locks`]): adds what the locked hands' strategy rows hold to the backend's counter (one thread per decision),
-    /// which its next wait compares ([`locks::proven`]).
+    /// which its next wait compares with [`locks::Locks::expected`] ([`locks::proven`]).
     fn held(&mut self, p: &Params);
     /// Reach rows of one depth (one threadgroup per node).
     fn down(&mut self, p: &Params);
@@ -1452,6 +1453,27 @@ mod tests {
     /// The passes of a locked game: the locks are put on right after the strategies they change, before anything reads them, the
     /// locked decisions of a best response are valued after `up` of their depth, and every pass ends with the proof. A game
     /// without a lock dispatches none of it.
+    /// Metal reads a source from the top: a function used above its definition does not compile, and then no 3-way solve runs on a
+    /// Mac. (2026-12-25: `hold_best` stood above `alive`; no machine without a Mac compiles this file.)
+    #[test]
+    fn gpu3_metal_functions_are_defined_before_they_are_used() {
+        // The first function of `source` used above its definition.
+        fn early(source: &str) -> Option<&str> {
+            let code: Vec<&str> = source.lines().map(|l| l.split("//").next().unwrap()).collect();
+            let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+            let defined = |l: &'_ str| l.starts_with("inline ").then(|| l.split('(').next().unwrap().rsplit(|c| !word(c)).next().unwrap().len());
+            code.iter().find_map(|l| {
+                let head = l.split('(').next().unwrap();
+                let name = &head[head.len() - defined(l).filter(|&n| n > 0)?..];
+                let first = code.iter().find(|l| l.match_indices(name).any(|(at, _)| !l[..at].ends_with(word) && l[at + name.len()..].starts_with('('))).unwrap();
+                (defined(first) != Some(name.len()) || !first.split('(').next().unwrap().ends_with(name)).then_some(name)
+            })
+        }
+        assert_eq!(early("kernel void k() {\n    if (f(1)) return;\n}\ninline bool f(uint x) {"), Some("f"));
+        assert_eq!(early(include_str!("gpu_multiway.metal")), None);
+        assert_eq!(early(include_str!("gpu_df.metal")), None);
+    }
+
     #[test]
     fn gpu3_nodelocks_are_in_every_pass() {
         use crate::gpu_multiway_check::{lock_game, river_growing, LockAt};

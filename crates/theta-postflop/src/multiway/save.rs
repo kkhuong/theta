@@ -521,7 +521,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
                 }
             }
         }
-        // (As `Game::lock` refuses them; the GPU's lock rows mark a free hand with a negative number.)
+        // (As `Game::lock` refuses them.)
         if strategy.iter().any(|x| !x.is_finite() || *x < 0.0) {
             return Err("a nodelock in the file has a frequency that is negative or not a number".into());
         }

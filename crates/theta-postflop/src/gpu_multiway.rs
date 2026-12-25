@@ -292,13 +292,14 @@ impl GpuMultiway {
             self.b.val.view()[r].fill(crate::gpu_fault::UNWRITTEN);
         }
         self.b.proof.view()[0] = 0;
-        let proofs;
+        let expected;
         {
             let mut e = Enc {
                 b: &self.b,
                 pass: Pass::new(&self.queue)?,
                 failed: None,
-                proofs: 0,
+                expected: 0,
+                locks: &self.plan.locks,
                 slots: self.slots,
                 pair_slots: self.pair_slots,
                 pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3, &self.tie, &self.hold, &self.held, &self.hold_best],
@@ -307,14 +308,14 @@ impl GpuMultiway {
                 profile: self.profile.as_mut(),
             };
             f(&self.plan, &mut e, &mut self.state);
-            let Enc { pass, failed, proofs: n, .. } = e;
+            let Enc { pass, failed, expected: n, .. } = e;
             if let Some(why) = failed {
                 return Err(why);
             }
             pass.finish()?;
-            proofs = n;
+            expected = n;
         }
-        plan::locks::proven(self.plan.locks.proof, proofs, self.b.proof.view()[0])?;
+        plan::locks::proven(expected, self.b.proof.view()[0])?;
         match root {
             Some(r) => crate::gpu_fault::written(&self.b.val.view()[r], "the root's values"),
             None => Ok(()),
@@ -407,8 +408,9 @@ struct Enc<'a> {
     pass: Pass<'a>,
     /// The first error (a profiled cut that failed): later dispatches are skipped and `run` returns it.
     failed: Option<String>,
-    /// Runs of `held`.
-    proofs: u32,
+    /// What the nodelocks' counter must read (`locks::expected`).
+    expected: u32,
+    locks: &'a plan::locks::Locks,
     slots: u32,
     pair_slots: u32,
     pipes: [&'a Pipeline; 10],
@@ -515,7 +517,7 @@ impl Dispatch for Enc<'_> {
 
     fn hold_best(&mut self, p: &Params) {
         let b = self.b;
-        if !self.bind(9, p, &[&b.list, &b.tpay, &b.fc, &b.nch, &b.vs, &b.locks, &b.val, &b.nz, &b.nzi]) {
+        if !self.bind(9, p, &[&b.list, &b.tpay, &b.fc, &b.nch, &b.vs, &b.locks, &b.val, &b.nz, &b.nzi, &b.proof]) {
             return;
         }
         self.grid(p.maxn, p.count, self.tg[2]);
@@ -527,7 +529,7 @@ impl Dispatch for Enc<'_> {
         if !self.bind(8, p, &[&b.list, &b.tpay, &b.player, &b.nch, &b.soff, &b.locks, &b.strat, &b.proof]) {
             return;
         }
-        self.proofs += 1;
+        self.expected = self.expected.wrapping_add(self.locks.expected(p));
         self.grid(p.count, 1, self.tg[2]);
         self.cut(0);
     }

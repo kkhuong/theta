@@ -13,7 +13,8 @@
 //! another binding.) A third one, `held`, proves it: at the end of every iteration and of every
 //! pass of values it reads the rows back that the passes used and adds [`word`] of each into one counter, which the host
 //! compares with the same sum over the game's own locks ([`Locks::proof`]). A lock that was not uploaded right, not put on, or
-//! put on for some hands only is an error, not an answer.
+//! put on for some hands only is an error, not an answer. `hold_best` adds the rows it values a locked hand by to the same counter:
+//! a best response that left it out would count what the lock costs as a gain.
 
 use crate::multiway::tree::ActionNode;
 
@@ -31,6 +32,8 @@ pub struct Locks {
     pub at: Vec<(u32, u32)>,
     /// What one run of `held` over all of them adds to its counter.
     pub proof: u32,
+    /// What `hold_best` adds to it over one player's best response: that player's part of `proof`.
+    pub proof_of: [u32; 3],
 }
 
 /// One locked number as `held` counts it: `bits` of the strategy at place `at` of the table, mixed (lowbias32) so that a wrong
@@ -96,7 +99,9 @@ impl Locks {
             }
             for i in 0..na {
                 let at = start + n + i * n + h;
-                self.proof = self.proof.wrapping_add(word(self.table[at].to_bits(), at as u32));
+                let w = word(self.table[at].to_bits(), at as u32);
+                self.proof = self.proof.wrapping_add(w);
+                self.proof_of[a.player] = self.proof_of[a.player].wrapping_add(w);
             }
         }
         self.at.push((k, start as u32));
@@ -106,6 +111,12 @@ impl Locks {
     pub fn is_empty(&self) -> bool {
         self.at.is_empty()
     }
+
+    /// What the counter gains by the passes a run of `held` with `p` closes: `held`'s own part, and after a best response
+    /// (mode 2) the traverser's from `hold_best`. From the game's locks and the pass alone, never from what was dispatched.
+    pub fn expected(&self, p: &super::Params) -> u32 {
+        self.proof.wrapping_add(if p.mode == 2 { self.proof_of[p.trav as usize] } else { 0 })
+    }
 }
 
 /// Whether an entry at `at` for `n` hands and `na` actions lies in `table` and has nothing but the two flags.
@@ -113,15 +124,16 @@ pub fn entry_fits(table: &[f32], at: usize, n: usize, na: usize) -> bool {
     at + n * (na + 1) <= table.len() && table[at..at + n].iter().all(|&f| f == FREE || f == HELD)
 }
 
-/// The counter `read` after `runs` runs of `held`: an error unless every one found the locks of the game (`proof`).
-pub fn proven(proof: u32, runs: u32, read: u32) -> Result<(), String> {
-    if read == proof.wrapping_mul(runs) {
+/// The counter `read` after passes that should have brought it to `expected` (the sum of [`Locks::expected`]).
+pub fn proven(expected: u32, read: u32) -> Result<(), String> {
+    if read == expected {
         return Ok(());
     }
     Err("the GPU solve did not hold the nodelocks: the strategies it played are not the locked ones".into())
 }
 
-#[cfg(test)]
+// (`gpu_multiway_check` has the spots: a GPU build's.)
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod tests {
     use super::*;
     use crate::multiway::solver::Game;
@@ -154,16 +166,19 @@ mod tests {
             (0..n).filter(|&h| table[h] == HELD).flat_map(|h| (1..4).map(move |i| i * n + h)).fold(0u32, |s, at| s.wrapping_add(word(play(at).to_bits(), at as u32)))
         };
         let sum = count(&l.table, &|at| l.table[at]);
-        assert_eq!(sum, l.proof);
+        assert_eq!((sum, [sum, 0, 0]), (l.proof, l.proof_of));
+        // Player 0's best response counts its rows twice; another player's, and any other pass, once.
+        let pass = |mode, trav| l.expected(&crate::gpu_multiway_plan::Params { mode, trav, ..Default::default() });
+        assert_eq!([pass(0, 2), pass(1, 0), pass(2, 1), pass(2, 0)], [sum, sum, sum, sum.wrapping_mul(2)]);
         for runs in [1u32, 2, 1024] {
-            proven(l.proof, runs, sum.wrapping_mul(runs)).unwrap();
+            proven(l.proof.wrapping_mul(runs), sum.wrapping_mul(runs)).unwrap();
             let first = l.table.iter().position(|&f| f == HELD).unwrap();
             let moved = count(&l.table, &|at| if at == n + first { 0.250_000_03 } else { l.table[at] });
             let swapped = count(&l.table, &|at| l.table[if at < 2 * n { at + n } else if at < 3 * n { at - n } else { at }]);
             let mut fewer = l.table.clone();
             fewer[first] = FREE;
             for (what, wrong) in [("moved", moved), ("swapped", swapped), ("one hand less", count(&fewer, &|at| l.table[at])), ("none", 0)] {
-                assert!(proven(l.proof, runs, wrong.wrapping_mul(runs)).unwrap_err().contains("nodelocks"), "{what}, {runs} runs");
+                assert!(proven(l.proof.wrapping_mul(runs), wrong.wrapping_mul(runs)).unwrap_err().contains("nodelocks"), "{what}, {runs} runs");
             }
         }
     }

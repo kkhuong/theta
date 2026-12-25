@@ -355,7 +355,7 @@ mod three {
         .unwrap();
         eprintln!(
             "locked player's gain: engine {:.3}, reference (locks honoured) {:.3}, pot {}",
-            o.gain_engine[0], o.gain_honouring_locks[0], o.pot
+            o.gain_engine[0], o.gain_reference[0], o.pot
         );
         assert!(
             o.gain_engine[0] < 0.0015 * o.pot,
