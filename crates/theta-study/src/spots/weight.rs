@@ -76,6 +76,8 @@ pub(super) fn note(meta: &mut Value, spot: &super::Spot) -> Result<(), String> {
     let g = match e.iteration()? {
         0 => spot.built,
         _ if e.last_iterate() => Some(0),
+        // Another variant's averages, or those of Pio's algorithms, are of no power of t: the settings name them.
+        _ if !spot.fast || e.cfr_variant()?.averaging().is_none() => None,
         _ => Some(e.averaging()?),
     };
     if let Some(g) = g {

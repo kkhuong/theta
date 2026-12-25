@@ -284,6 +284,33 @@ fn a_cfr_without_a_note_is_solved_with_the_default() {
     }
 }
 
+/// A `.cfr` of a variant outside t^2, t^3 and t^4, or of one of Pio's algorithms: no weight is noted (it said t^2), and the
+/// opened spot names what its settings name.
+#[test]
+fn a_cfr_of_another_variant_notes_no_weight() {
+    fixed();
+    let dir = theta_runtime::tempdir::TempDir::new("cfr-other");
+    for (k, more) in [
+        json!({"cfr_variant": "pcfr+"}),
+        json!({"cfr_variant": "pdcfr+"}),
+        json!({"cfr_variant": "dcfr-pf"}),
+        json!({"cfr_variant": "linear"}),
+        json!({"algorithm": "pio_cfr"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let h = format!("cfr-other-{k}");
+        solve(150.0, with(more.clone(), json!({"handle": h, "device": "cpu"})));
+        let file = dir.join(format!("{k}.cfr")).to_string_lossy().into_owned();
+        call("postflop_save", json!({"handle": h, "save": file}));
+        let meta: Value = serde_json::from_str(&std::fs::read_to_string(format!("{file}.theta.json")).unwrap()).unwrap();
+        assert!(meta.get("averaging").is_none(), "{more}: {}", meta["averaging"]);
+        let read = call("postflop_load", json!({"file": file, "handle": format!("{h}-read")}));
+        assert_eq!(read.get("cfr_variant").and_then(Value::as_str), more["cfr_variant"].as_str(), "{more}");
+    }
+}
+
 /// Takes `cfr_variant` out of a saved file's settings, as in the files of a default flop solved before 2026-12-24.
 fn forget_the_choice(file: &str, ext: &str) {
     if ext == "cfr" {
