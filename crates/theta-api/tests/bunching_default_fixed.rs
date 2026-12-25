@@ -532,6 +532,19 @@ fn narrow_folds_are_warned_of() {
         assert!((per(e) / e["bunching"]["time_factor"].as_f64().unwrap() - 1.0).abs() < 1e-9, "{e}");
         assert!(e["memory_bytes"].as_u64().unwrap() >= e["bunching"]["tables_bytes_peak"].as_u64().unwrap(), "{e}");
     }
+    // The seconds the folded cards take to count are in the estimate (six folds, a river: 0.006 s was said for some 6).
+    let seated_e = |method: &str| {
+        let mut a = seated(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "big_blind": 100}));
+        (a["bunching"], a["estimate_only"]) = (json!({"method": method}), json!(true));
+        call("postflop_solve", a)["estimate"].clone()
+    };
+    for m in ["marginal", "exact"] {
+        let e = seated_e(m);
+        let s = |v: &Value| v.as_f64().unwrap();
+        let counting = s(&e["bunching"]["tables_seconds"]);
+        assert!(counting > 0.0 && (s(&e["est_seconds"]) - counting - s(&e["seconds_per_iteration"]) * s(&e["est_iterations"])).abs() < 1e-9, "{m}: {e}");
+        assert!(s(&e["est_seconds_range"][0]) < s(&e["est_seconds"]) && s(&e["est_seconds_range"][1]) > counting, "{m}: {e}");
+    }
     // AK against KQ with KK folded, alone: no deal of the spot can come.
     for board in ["Kh7d2c5s9h", "Kh7d2c5s", "Kh7d2c"] {
         for m in ["marginal", "separable", "exact"] {

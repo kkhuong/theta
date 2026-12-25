@@ -803,6 +803,8 @@ pub(super) struct Cost {
     pub held: u64,
     /// The most the building of those tables takes, before the tree exists.
     pub building: u64,
+    /// Counting the folded players' cards, before the first iteration.
+    pub seconds: f64,
     /// Time per iteration against the same solve without.
     pub time_factor: f64,
     /// Why `exact` cannot run (its weights over `THETA_BUNCHING_EXACT_MB`).
@@ -810,13 +812,23 @@ pub(super) struct Cost {
 }
 
 pub(super) fn cost(v: Option<&Value>, hands: [usize; 2], board_len: usize) -> Result<Cost, String> {
-    let Some(v) = v else { return Ok(Cost { held: 0, building: 0, time_factor: 1.0, refused: None }) };
+    let Some(v) = v else { return Ok(Cost { held: 0, building: 0, seconds: 0.0, time_factor: 1.0, refused: None }) };
     let folds = folded(v)?.0.len();
     let e = theta_postflop::bunching::estimate_game(folds, method(v)?.ok_or("bunching is off")?, hands, board_len);
     let sampled = Bunching::estimate_sampled(folds);
     // Counted by sampled deals where the call says so (or, above three folds, by itself).
-    let tables = if v["counting"]["samples"].is_u64() { sampled } else { e.tables };
-    Ok(Cost { held: e.weight_bytes + tables.kept_bytes, building: tables.peak_bytes, time_factor: e.time_factor, refused: e.refused })
+    let tables = if v["counting"]["samples"].is_u64() { &sampled } else { &e.tables };
+    Ok(Cost { held: e.weight_bytes + tables.kept_bytes, building: tables.peak_bytes, seconds: e.tables.seconds, time_factor: e.time_factor, refused: e.refused })
+}
+
+/// [`cost`] of the method that will run ([`settle`]'s choice, without solving), for a spot whose ranges are set in `e`; `v` as given, off too.
+pub(super) fn expected_cost(v: Option<&Value>, board: &str, e: &mut super::Engine, hands: [usize; 2], cards: usize) -> Result<Cost, String> {
+    let v = v.filter(|b| matches!(method(b), Ok(Some(_))));
+    let instead = v.filter(|b| may_switch(b, cards)).map(|b| Ok::<_, String>(narrow_of(b, board, e)?.and_then(|n| n.instead(b)))).transpose()?.flatten();
+    match instead.map(|b| cost(Some(&b), hands, cards)).transpose()? {
+        Some(c) if c.refused.is_none() => Ok(c),
+        _ => cost(v, hands, cards),
+    }
 }
 
 /// The program's own marginal counts up to three folded players exactly, which takes 240 MB for a moment: over the solve's memory limit it

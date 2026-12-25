@@ -336,6 +336,19 @@ fn arguments_resolved_twice_keep_the_folds() {
     }
 }
 
+/// HRC mode promises HRC's kind of numbers: on narrow folds it keeps the fast method and warns, and never takes exact by itself.
+#[test]
+fn hrc_mode_only_warns_on_narrow_folds() {
+    assert!(theta_preflop::compat::hrc());
+    for board in ["Kh7d2c5s9h", "Kh7d2c5s"] {
+        let a = json!({"board": board, "pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 20, "accuracy": 0, "device": "cpu",
+            "bets": {"turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}}, "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}});
+        let used = call("postflop_solve", a)["run"]["bunching"].clone();
+        assert_eq!(used["method"], "marginal", "{board}");
+        assert!(used["warning"].is_string() && used.get("why_exact").is_none() && used.get("why_not_exact").is_none(), "{board}: {used}");
+    }
+}
+
 /// The solve cache's key holds the method a call is solved with, also when the call leaves it out.
 #[test]
 fn the_resolved_arguments_name_the_method() {

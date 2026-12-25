@@ -939,8 +939,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let limit_mb = a.memory_mb.unwrap_or_else(|| {
         theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
     });
-    let sampled = bunching.and_then(|b| bunching::sampled_where_tight(b, limit_mb));
-    let bunching = sampled.as_ref().or(bunching);
+    // (As arguments of its own, so that a save names the count.)
+    if let Some(b) = bunching.and_then(|b| bunching::sampled_where_tight(b, limit_mb)) {
+        return build_and_solve(&SolveArgs { bunching: Some(b), ..a.clone() }, handle_hint);
+    }
     // The method first, so that the estimate counts it.
     let narrow = match bunching.map(|b| bunching::settle(b, a, &mut e, board_len, handle_hint)).transpose()? {
         Some(bunching::Settled::Exact(answer)) => return Ok(*answer),
@@ -993,6 +995,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let need_mb = need_bytes as f64 / 1e6;
     let max_iterations = a.max_iterations.unwrap_or(crate::mode::default_max_iterations(crate::mode::board_cards(&a.board)));
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
+    let est_seconds = cost.seconds + seconds_per_iteration * iterations as f64;
     let mut estimate = json!({
         "memory_bytes": need_bytes, "memory_bytes_compressed": if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed },
         "isomorphic": isomorphic, "memory_bytes_full_tree": est.bytes_uncompressed, "low_memory": low_memory,
@@ -1001,8 +1004,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         "fits_in_memory": need_mb <= limit_mb, "threads": est.threads,
         "nodes": nodes, "hands": est.hands,
         "seconds_per_iteration": seconds_per_iteration, "est_iterations": iterations,
-        "est_seconds": seconds_per_iteration * iterations as f64,
-        "est_seconds_range": [seconds_per_iteration * iterations as f64 * 0.5, seconds_per_iteration * iterations as f64 * 1.5],
+        "est_seconds": est_seconds, "est_seconds_range": [est_seconds * 0.5, est_seconds * 1.5],
         "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the \
                    storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, \
                    only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata \
@@ -1418,8 +1420,8 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
     let cards = a.board.split_whitespace().collect::<String>().len() / 2;
-    let on = a.bunching.as_ref().filter(|b| matches!(bunching::method(b), Ok(Some(_))));
-    Ok(per * scale * bunching::cost(on, est.hands, cards)?.time_factor * est.iterations as f64)
+    let cost = bunching::expected_cost(a.bunching.as_ref(), &a.board, &mut e, est.hands, cards)?;
+    Ok(cost.seconds + per * scale * cost.time_factor * est.iterations as f64)
 }
 
 /// Fast mode's tree: the call's own when theta's estimate reaches the Fast target within a third of the
