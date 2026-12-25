@@ -207,7 +207,7 @@ export function clearProblem(el, scope = null) {
 /**
  * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-arg has the
  * error's `field` (or the part of it the form has: "bets.river.bet", else "bets.river", else "bets"). A closed section it
- * is in opens, and it scrolls into view. The mark goes at the next edit in it. A form that draws a field only when it is
+ * is in opens, it scrolls into view and has the cursor. The mark goes at the next edit in it. A form that draws a field only when it is
  * asked for hears of it by the document's event "theta:show-arg" (detail.name) and gets a second look.
  */
 export function showProblem(el, e, scope = null) {
@@ -234,6 +234,8 @@ export function showProblem(el, e, scope = null) {
     x.addEventListener('input', off, { once: true });
   }
   hit[0]?.scrollIntoView?.({ block: 'center' }); // (nearest would leave it under the form's sticky Solve bar)
+  const box = 'input:not(:disabled), select:not(:disabled), textarea:not(:disabled)';
+  (hit[0]?.matches(box) ? hit[0] : hit[0]?.querySelector(box))?.focus({ preventScroll: true });
 }
 
 /** Names a control for showProblem: the API's name of the argument it fills (several with spaces between them). */

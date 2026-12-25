@@ -207,7 +207,7 @@ export async function argsOf(form) {
     }
     if (isMilestone(form)) {
       const target = Number(form.satTarget);
-      if (!(target > 0)) throw new Problem('The target stack of the satellite has to be above 0.', { fix: 'Enter it in big blinds, or leave it blank.', field: 'equity.milestone.target' });
+      if (!(target > 0)) throw new Problem('Satellite: the target stack is above 0, in big blinds.', { fix: 'Correct it, or leave it blank for none.', field: 'equity.milestone.target' });
       const extra = payouts.slice(seats);
       equity = { model: 'satellite', seats, seat_value: Number(form.satValue) || 1, ...(extra.length ? { extra } : {}), milestone: { target: Math.round(target * CHIPS) } };
     } else if (form.model === 'continuation') {
