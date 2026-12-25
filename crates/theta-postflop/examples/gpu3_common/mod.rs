@@ -125,18 +125,19 @@ pub fn game(class: &str) -> Game {
     };
     let ranges: Vec<Vec<f32>> = (0..3).map(|p| if class == "turn_iso" { symmetric_range(p as u64 + 1, dens[p]) } else { range(p as u64 + 1, dens[p]) }).collect();
     let pays = std::env::var("PAYS").unwrap_or_default();
-    let (value, behind, baseline): (Arc<dyn EndValue>, Vec<i64>, Vec<f64>) = match pays.as_str() {
-        "" | "chips" => (Arc::new(ChipEv), st, stacks.to_vec()),
+    let (value, behind): (Arc<dyn EndValue>, Vec<i64>) = match pays.as_str() {
+        "" | "chips" => (Arc::new(ChipEv), st),
         "icm" | "pko" | "mtt" => {
             let mut all = st;
             if pays != "mtt" {
                 all.extend(OUT.iter().map(|&s| u(s)));
             }
             let kind = if pays == "icm" { "icm" } else if pays == "pko" { "pko" } else { "mtt" };
-            (Arc::new(Tournament(all.clone(), kind)), all, vec![0.0; 3])
+            (Arc::new(Tournament(all.clone(), kind)), all)
         }
         _ => panic!("PAYS: chips | icm | pko | mtt"),
     };
-    let payoff = PayoffModel { value, seat: vec![0, 1, 2], behind, pot: u(pot), rake: None, baseline };
+    // As every solve's: counted from losing the pot.
+    let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(pot), None, UNIT).unwrap();
     Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 12 << 30, Some(compress)).unwrap()
 }

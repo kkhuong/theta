@@ -1,0 +1,82 @@
+# CubeCL, software Vulkan (lavapipe), compensated f32 (THETA_GPU3_DF=0), bars 3e-5
+cubecl-wgpu river, ICM, 2 folded: terminals within 3.50e-7
+cubecl-wgpu river, ICM, 2 folded: after 2 iterations the GPU is 0.000036 % of the pot away, no bunching 0.834 %
+cubecl-wgpu river, satellite, 4 folded: terminals within 3.74e-7
+cubecl-wgpu river, satellite, 4 folded: after 2 iterations the GPU is 0.000052 % of the pot away, no bunching 0.713 %
+cubecl-wgpu river, bounties, 6 folded: terminals within 5.05e-7
+cubecl-wgpu river, bounties, 6 folded: after 2 iterations the GPU is 0.000010 % of the pot away, no bunching 0.872 %
+cubecl-wgpu turn, ICM, 4 folded: terminals within 3.01e-7
+cubecl-wgpu turn, ICM, 4 folded: after 2 iterations the GPU is 0.000010 % of the pot away, no bunching 0.339 %
+cubecl-wgpu turn, satellite, 6 folded: terminals within 3.69e-7
+cubecl-wgpu turn, satellite, 6 folded: after 2 iterations the GPU is 0.000004 % of the pot away, no bunching 1.391 %
+cubecl-wgpu turn, bounties, 2 folded: terminals within 3.61e-7
+cubecl-wgpu turn, bounties, 2 folded: after 2 iterations the GPU is 0.000015 % of the pot away, no bunching 0.324 %
+cubecl-wgpu isomorphic turn, ICM, 6 folded: terminals within 3.26e-7
+cubecl-wgpu isomorphic turn, ICM, 6 folded: after 2 iterations the GPU is 0.000008 % of the pot away, no bunching 1.655 %
+cubecl-wgpu isomorphic turn, satellite, 2 folded: terminals within 3.50e-7
+cubecl-wgpu isomorphic turn, satellite, 2 folded: after 2 iterations the GPU is 0.000004 % of the pot away, no bunching 0.395 %
+cubecl-wgpu isomorphic turn, bounties, 4 folded: terminals within 3.10e-7
+cubecl-wgpu isomorphic turn, bounties, 4 folded: after 2 iterations the GPU is 0.000014 % of the pot away, no bunching 2.543 %
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_bunching_matches_the_cpu ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 265 filtered out; finished in 45.67s
+cubecl-wgpu planted: the opponents' order ignored: 9.10e-2 (sound 3.45e-7)
+cubecl-wgpu planted: beating and tying swapped: 6.36e-1 (sound 4.48e-7)
+cubecl-wgpu planted: ties between the opponents ignored: 2.27e-1 (sound 4.48e-7)
+cubecl-wgpu planted: the weights left out: 1.07e0 (sound 3.13e-7)
+cubecl-wgpu planted: both weaker than the traverser ignored: 2.64e-2 (sound 3.35e-7)
+cubecl-wgpu planted: the weights used twice: 1.74e-1 (sound 3.13e-7)
+cubecl-wgpu planted: another board's weights: 1.02e0 (sound 3.13e-7)
+cubecl-wgpu planted: the class part of b stronger, c weaker as it was: 4.23e-1 (sound 3.28e-7)
+cubecl-wgpu planted: the opponents' classes transposed: 8.45e-2 (sound 3.28e-7)
+cubecl-wgpu planted: one player's weights left out: 1.07e0 (sound 3.13e-7)
+cubecl-wgpu planted: one traverser's payoffs for another's: 8.60e-2 (sound 3.35e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... ok
+cubecl-wgpu planted: the board's own weight left out: 5.93e-2 (sound 3.13e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_weights_are_caught ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 264 filtered out; finished in 6.48s
+cubecl-wgpu river_icm: worst 4.44e-7 of the terminal's scale
+cubecl-wgpu river_pko: worst 3.39e-7 of the terminal's scale
+cubecl-wgpu river_any: worst 4.85e-7 of the terminal's scale
+cubecl-wgpu river_stress_any: worst 6.06e-7 of the terminal's scale
+cubecl-wgpu river_ties: worst 4.53e-7 of the terminal's scale
+cubecl-wgpu river_all_tie: worst 4.95e-7 of the terminal's scale
+cubecl-wgpu river_tiny: worst 3.74e-7 of the terminal's scale
+cubecl-wgpu turn_mtt: worst 3.07e-7 of the terminal's scale
+cubecl-wgpu turn_iso_icm: worst 3.24e-7 of the terminal's scale
+cubecl-wgpu flop_pko: worst 2.44e-7 of the terminal's scale
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 265 filtered out; finished in 9.22s
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_bunching_solves_match_the_cpu ... gpu3-vs-cpu river, satellite, 4 folded cubecl-wgpu: Gap3 { ev_pct: 0.027923131868635126, gain_pct: 0.020400426597772692, freq: 1.0820753189704435 }
+gpu3-vs-cpu turn, bounties, 2 folded cubecl-wgpu: Gap3 { ev_pct: 0.016619762864621374, gain_pct: 0.012631939631469533, freq: 0.24740725062375457 }
+gpu3-vs-cpu isomorphic turn, ICM, 6 folded cubecl-wgpu: Gap3 { ev_pct: 0.03871364191035255, gain_pct: 0.019682728479380112, freq: 0.3121336461977875 }
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... cubecl-wgpu planted: the opponents' order ignored: 9.10e-2 (sound 3.45e-7)
+cubecl-wgpu planted: beating and tying swapped: 1.01e1 (sound 4.40e-6)
+cubecl-wgpu planted: ties between the opponents ignored: 1.29e0 (sound 4.40e-6)
+cubecl-wgpu planted: both weaker than the traverser ignored: 2.64e-2 (sound 3.35e-7)
+cubecl-wgpu planted: the class part of b stronger, c weaker as it was: 2.98e0 (sound 3.54e-6)
+cubecl-wgpu planted: the opponents' classes transposed: 2.42e-1 (sound 3.54e-6)
+cubecl-wgpu planted: one traverser's payoffs for another's: 8.60e-2 (sound 3.35e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_weights_are_caught ... cubecl-wgpu planted: the weights left out: 1.07e0 (sound 3.13e-7)
+cubecl-wgpu planted: the weights used twice: 1.74e-1 (sound 3.13e-7)
+cubecl-wgpu planted: another board's weights: 1.02e0 (sound 3.13e-7)
+cubecl-wgpu planted: one player's weights left out: 1.07e0 (sound 3.13e-7)
+cubecl-wgpu planted: the board's own weight left out: 5.93e-2 (sound 3.13e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... cubecl-wgpu river_icm step 0: regrets within 1.72e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_icm step 1: regrets within 2.09e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_icm step 5: regrets within 1.99e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_icm step 20: regrets within 2.28e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_icm step 100: regrets within 2.75e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 1: regrets within 2.24e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 20: regrets within 1.23e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 100: regrets within 2.13e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_any step 1: regrets within 1.39e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_any step 20: regrets within 3.03e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_any step 100: regrets within 3.03e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_ties step 1: regrets within 3.47e-5 of the decision's largest, strategy sums 1.52e-5
+cubecl-wgpu river_ties step 20: regrets within 1.44e-4 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu turn_mtt_net step 1: regrets within 4.92e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu turn_mtt_net step 10: regrets within 2.22e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu turn_iso_icm_net step 1: regrets within 1.63e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu turn_iso_icm_net step 10: regrets within 3.31e-6 of the decision's largest, strategy sums 0.00e0
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_with_bunching ... CubeCL wgpu
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 262 filtered out; finished in 216.18s

@@ -100,7 +100,7 @@ impl Spot {
     fn game_with(&self, compress: bool, iso: bool) -> Game {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
         let stacks: Vec<i64> = self.stacks.iter().map(|&s| u(s)).collect();
-        let (value, behind, baseline) = self.pays.model(&stacks);
+        let (value, behind) = self.pays.model(&stacks);
         let cfg = TreeConfig {
             board: parse_board(self.board).unwrap(),
             pot: u(self.pot),
@@ -114,14 +114,8 @@ impl Spot {
             sit_out: vec![false; 3],
             iso_swaps: [iso; 6],
         };
-        let payoff = PayoffModel {
-            value,
-            seat: vec![0, 1, 2],
-            behind,
-            pot: u(self.pot),
-            rake: self.rake.then_some(crate::multiway::payoff::RakeRule { fraction: 0.05, cap: u(3.0) }),
-            baseline,
-        };
+        let rake = self.rake.then_some(crate::multiway::payoff::RakeRule { fraction: 0.05, cap: u(3.0) });
+        let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(self.pot), rake, crate::multiway::tree::UNIT).unwrap();
         Game::new_with(cfg, &self.ranges, &payoff, Kind::Fast, 8 << 30, Some(compress)).unwrap()
     }
 }
@@ -206,7 +200,12 @@ pub(crate) fn turn_iso() -> Spot {
 
 /// `spot`'s game with `k` folded players' cards modelled (`Game::set_bunching`, the marginal weights).
 pub(crate) fn bunched(spot: &Spot, k: usize) -> Game {
-    let mut g = spot.game(false);
+    bunched_in(spot, k, false)
+}
+
+/// The same, in 16-bit storage with `compress`.
+pub(crate) fn bunched_in(spot: &Spot, k: usize, compress: bool) -> Game {
+    let mut g = spot.game(compress);
     let b = crate::bunching_spots::weights(spot.board, k);
     g.set_bunching(k, &|dead| b.rho_mask(dead));
     g

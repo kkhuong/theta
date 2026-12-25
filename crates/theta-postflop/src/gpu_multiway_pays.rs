@@ -17,6 +17,8 @@ use theta_payout::bounty::Bounty;
 const SEATED_OUT: [f64; 3] = [20.0, 45.0, 110.0];
 /// ICM and bounties: six places left, $.
 const PAYOUTS: [f64; 6] = [40.0, 25.0, 15.0, 10.0, 6.0, 4.0];
+/// A satellite: three seats of $ 50 for the six players left.
+const SEATS: [f64; 3] = [50.0; 3];
 /// Progressive knockout: the bounty on each of the six heads, $; half is paid out, half goes on the winner's own.
 const BOUNTIES: [f64; 6] = [12.0, 4.0, 7.0, 5.0, 5.0, 9.0];
 /// Tournament ICM: the 21 stacks at other tables, chips, and the 15 places paid, $.
@@ -30,16 +32,12 @@ pub(crate) enum Pays {
     Chips,
     /// ICM of the table (`PAYOUTS`, `SEATED_OUT`).
     Icm,
-    /// The same less each player's equity before the pot is paid. Without it a value is a player's whole equity (about
-    /// $15 here, the pot being worth about $1), whose f32 rounding splits hands that tie exactly: suit twins on a reduced
-    /// tree end up to 0.7 apart in strategy on the CPU alone (turn_iso_icm, 40 iterations), 2e-6 apart with it.
-    IcmNet,
+    /// Three equal seats for the six players (`SEATS`): a satellite.
+    Seats,
     /// ICM with progressive bounties (`BOUNTIES`): who busts whom is paid.
     Pko,
     /// ICM of a field (`FIELD`, `FIELD_PAYOUTS`).
     Mtt,
-    /// The same less each player's equity before the pot is paid.
-    MttNet,
     /// Any number for any hand end, by seat (a hash of the stacks, who busted whom, splits and players in): harsher than
     /// every real payoff, FGS among them (theta-api's tests solve real FGS).
     Any(u64),
@@ -48,23 +46,14 @@ pub(crate) enum Pays {
 struct Paid(Pays, Vec<i64>);
 
 impl Pays {
-    /// The valuation, every seat's stack behind at the start (units) and the players' baselines.
-    pub fn model(self, stacks: &[i64]) -> (Arc<dyn EndValue>, Vec<i64>, Vec<f64>) {
+    /// The valuation and every seat's stack behind at the start (units). The payoffs are `PayoffModel::new`'s, as every solve's: counted
+    /// from losing the pot (until 2026-12-25 these spots kept whole equities, which no solve has any more).
+    pub fn model(self, stacks: &[i64]) -> (Arc<dyn EndValue>, Vec<i64>) {
         let mut behind = stacks.to_vec();
-        if matches!(self, Pays::Icm | Pays::IcmNet | Pays::Pko) {
+        if matches!(self, Pays::Icm | Pays::Seats | Pays::Pko) {
             behind.extend(SEATED_OUT.iter().map(|&s| (s * UNIT as f64) as i64));
         }
-        let start = || {
-            let end = HandEnd { stacks: behind.clone(), split: false, busted_by: vec![None; behind.len()], contestants: 3 };
-            Paid(self, behind.clone()).value(&end).unwrap()[..3].to_vec()
-        };
-        // The operation takes nothing off tournament values (theta-api `postflop::multiway`): so do the spots here.
-        let baseline = match self {
-            Pays::Chips => stacks.iter().map(|&s| s as f64 / UNIT as f64).collect(),
-            Pays::IcmNet | Pays::MttNet => start(),
-            _ => vec![0.0; 3],
-        };
-        (Arc::new(Paid(self, behind.clone())), behind, baseline)
+        (Arc::new(Paid(self, behind.clone())), behind)
     }
 }
 
@@ -73,13 +62,14 @@ impl EndValue for Paid {
         let icm = || theta_payout::equity::icm_end(&PAYOUTS, &self.1, &end.stacks, true, false);
         Ok(match self.0 {
             Pays::Chips => end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect(),
-            Pays::Icm | Pays::IcmNet => icm(),
+            Pays::Icm => icm(),
+            Pays::Seats => theta_payout::equity::icm_end(&SEATS, &self.1, &end.stacks, true, false),
             Pays::Pko => {
                 let b = Bounty::Progressive { bounties: BOUNTIES.to_vec(), factor: 0.5 };
                 let (paid, kept) = b.awards(&end.busted_by);
                 icm().iter().zip(paid.iter().zip(&kept)).map(|(v, (p, k))| v + p + 0.5 * k).collect()
             }
-            Pays::Mtt | Pays::MttNet => {
+            Pays::Mtt => {
                 let chips = |s: i64| s as f64 / UNIT as f64;
                 let left: Vec<f64> = end.stacks.iter().filter(|&&s| s > 0).map(|&s| chips(s)).collect();
                 let mut eq = theta_payout::mtt_de::equities(&FIELD_PAYOUTS, &left, &FIELD)?.into_iter();
@@ -139,37 +129,37 @@ pub(crate) fn river_tiny() -> Spot {
 pub(crate) fn turn_mtt() -> Spot {
     Spot { pays: Pays::Mtt, ..turn_small() }
 }
-pub(crate) fn turn_mtt_net() -> Spot {
-    Spot { pays: Pays::MttNet, ..turn_small() }
-}
 pub(crate) fn turn_iso_icm() -> Spot {
     Spot { pays: Pays::Icm, stacks: [50.0, 35.0, 60.0], ..turn_iso() }
-}
-pub(crate) fn turn_iso_icm_net() -> Spot {
-    Spot { pays: Pays::IcmNet, ..turn_iso_icm() }
 }
 pub(crate) fn flop_pko() -> Spot {
     Spot { pays: Pays::Pko, ..flop_label_small() }
 }
 
+pub(crate) fn flop_icm() -> Spot {
+    Spot { pays: Pays::Icm, ..flop_label_small() }
+}
+
 type SpotFn = fn() -> Spot;
-/// Called with an entry, its three reach rows and the reference's values.
-type Each<'a> = &'a mut dyn FnMut(&Entry, &[Vec<f32>], &[f32]);
+/// Called with an entry, its three reach rows, the reference's values and the terminal's scale (`pair_error`).
+type Each<'a> = &'a mut dyn FnMut(&Entry, &[Vec<f32>], &[f32], f64);
 type Solve<'a> = &'a dyn Fn(&mut Game, u32) -> Result<(), String>;
 /// A whole solve to compare: name, spot, iterations, the low-memory last iterate.
 type Case = (&'static str, SpotFn, u32, bool);
+type Fault = fn(&mut Plan3);
 /// (list entry, traverser, payoff, river context) of up to `limit` pair terminals.
 type Entry = (u32, u32, u32, u32);
 
-/// The backend's largest error, relative to the terminal's largest |value|, over up to `limit` of `game`'s terminals of
+/// The backend's largest error, relative to the terminal's scale: its largest |value|, or what the pot is worth times the
+/// opponents' largest mass when that is more (payoffs net of a baseline cancel to under 1 % of it where every hand ties, but the
+/// f32 payoff cells do not get finer). Over up to `limit` of `game`'s terminals of
 /// `Plan3::pair` (spread over the tree), every traverser that has it there, random reaches with zeros. The CPU's
 /// evaluator is the reference (`semi`, `folded_showdown`; f64), with small ranges the sum over every pair of hands
 /// (`brute`). Requires both kinds, three hands live and the traverser folded, and that the CPU and brute force agree.
 pub(crate) fn pair_error(game: &Game, be: &mut dyn TermEval, seed: u64, limit: usize) -> f64 {
     let mut worst = 0f64;
     let entries = pair_entries(game, be.plan(), limit);
-    pair_cases(game, &entries, seed, &mut |&(at, trav, ..), reach, cpu| {
-        let scale = cpu.iter().fold(1e-30f64, |a, x| a.max(x.abs() as f64));
+    pair_cases(game, &entries, seed, &mut |&(at, trav, ..), reach, cpu, scale| {
         let got = be.eval(at, trav, [&reach[0], &reach[1], &reach[2]]);
         worst = got.iter().zip(cpu).fold(worst, |w, (x, y)| w.max((*x as f64 - *y as f64).abs() / scale));
         assert!(got.iter().all(|x| x.is_finite()));
@@ -205,6 +195,7 @@ fn pair_cases(game: &Game, entries: &[Entry], seed: u64, each: Each) {
     let ctx = &game.ctx;
     let mut rng = Rng(seed);
     let small = ctx.hands.iter().all(|h| h.len() < 100);
+    let (worth, ones) = (plan::stakes(game).0, vec![1f32; ctx.payoffs[0].len()]);
     for (n, entry) in entries.iter().enumerate() {
         let &(_, trav, pay, cx) = entry;
         // Every fourth terminal with every reach positive, the others with three hands in ten at zero.
@@ -224,16 +215,21 @@ fn pair_cases(game: &Game, entries: &[Entry], seed: u64, each: Each) {
             order: Some(&river.order),
         };
         let mut cpu = vec![0f32; ctx.hands[trav as usize].len()];
-        t.eval(Kind::Fast, &mut cpu);
+        let weights = ctx.bunching.as_deref();
+        crate::multiway::bunching::eval(weights, &t, Kind::Fast, &mut cpu);
         if small {
             let scale = cpu.iter().fold(1e-30f64, |a, x| a.max(x.abs() as f64));
             let gap = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (*x as f64 - *y as f64).abs()).fold(0.0, f64::max) / scale;
             let mut plain = vec![0f32; cpu.len()];
-            t.eval(Kind::Brute, &mut plain);
+            crate::multiway::bunching::eval(weights, &t, Kind::Brute, &mut plain);
             assert!(gap(&cpu, &plain) < 1e-6, "the CPU's evaluator is off the plain sum by {:.2e}", gap(&cpu, &plain));
             cpu = plain;
         }
-        each(entry, &reach, &cpu);
+        // (A payoff of 1 everywhere: each hand's mass, with the cards taken out and the bunching weights.)
+        let mut mass = vec![0f32; cpu.len()];
+        crate::multiway::bunching::eval(weights, &Terminal { table: &ones, ..t }, Kind::Fast, &mut mass);
+        let largest = |v: &[f32]| v.iter().fold(0f64, |a, x| a.max(x.abs() as f64));
+        each(entry, &reach, &cpu, largest(&cpu).max(worth * largest(&mass)).max(1e-30));
     }
 }
 
@@ -250,7 +246,7 @@ pub(crate) fn check_pair_terminals(name: &str, bar: f64, make: &dyn Fn(&Game) ->
         let g = f().game(false);
         let bar = bar_of(&g, bar);
         let e = pair_error(&g, make(&g).as_mut(), 0x9e37_79b9_7f4a_7c15 ^ i as u64, 90);
-        eprintln!("{name} {spot}: worst {e:.2e} of the terminal's largest value");
+        eprintln!("{name} {spot}: worst {e:.2e} of the terminal's scale");
         assert!(e <= bar, "{name} {spot}: {e:.2e}, bar {bar:.0e}");
     }
 }
@@ -332,28 +328,74 @@ pub(crate) fn check_pair_solves(name: &str, spots: &[Case], solve: Solve) {
 pub(crate) const RIVERS: [Case; 3] =
     [("river_icm", river_icm, 300, false), ("river_pko", river_pko, 300, false), ("river_ties_pko", river_ties_pko, 300, false)];
 pub(crate) const STREETS: [Case; 3] =
-    [("turn_mtt", turn_mtt, 40, false), ("turn_iso_icm_net", turn_iso_icm_net, 40, false), ("flop_pko", flop_pko, 12, false)];
+    [("turn_mtt", turn_mtt, 40, false), ("turn_iso_icm", turn_iso_icm, 40, false), ("flop_pko", flop_pko, 12, false)];
+
+/// (name, spot, folded players whose cards are modelled, 16 bits, low memory, the iterations to step from)
+type Steps = (&'static str, SpotFn, usize, bool, bool, &'static [u32]);
+pub(crate) const STEPS: [Steps; 6] = [
+    ("river_icm", river_icm, 0, false, false, &[0, 1, 5, 20, 100]),
+    ("river_pko", river_pko, 0, false, true, &[1, 20, 100]),
+    ("river_any", river_any, 0, false, false, &[1, 20, 100]),
+    ("river_ties", river_ties, 0, true, false, &[1, 20]),
+    ("turn_mtt", turn_mtt, 0, false, false, &[1, 10]),
+    ("turn_iso_icm", turn_iso_icm, 0, false, false, &[1, 10]),
+];
+/// With bunching: every storage on the rivers, reduced suits, and a flop (its turns' folds and every river have weights of
+/// their own). No 16 bits below a river: there the CPU rounds each player's regrets before the next one's turn, so a hand whose
+/// positive regrets round to 0 goes from one action to all of them, and one step is up to 0.3 of a decision's largest regret
+/// apart, bunching or not (`check_16_bit_bunching` instead).
+pub(crate) const BUNCHED_STEPS: [Steps; 7] = [
+    ("river_icm, 4 folded, 16 bits", river_icm, 4, true, false, &[1, 20]),
+    ("river_pko, 6 folded, low memory", river_pko, 6, false, true, &[1, 20, 100]),
+    ("river_any, 3 folded, 16 bits and low memory", river_any, 3, true, true, &[1, 20]),
+    ("turn_mtt, 5 folded, low memory", turn_mtt, 5, false, true, &[1, 10]),
+    ("turn_iso_icm, 6 folded", turn_iso_icm, 6, false, false, &[1, 10]),
+    // (Later a dozen of its 258,568 decisions have regrets within f32 rounding of 0, and split there, without bunching too.)
+    ("flop_icm, 3 folded", flop_icm, 3, false, false, &[1]),
+    ("flop_icm, 6 folded, low memory", flop_icm, 6, false, true, &[1]),
+];
+
+/// A 16-bit game with bunching: the device solves it in f32, so what it writes back is its solve of the f32 game, rounded
+/// (1 / 32767 of an action row's largest). Low memory too.
+pub(crate) fn check_16_bit_bunching(name: &str, solve: Solve) {
+    for (what, spot, k, low) in [("river", river_icm as SpotFn, 4, false), ("isomorphic turn", turn_iso_icm, 6, false), ("turn", turn_mtt, 2, true), ("flop", flop_pko, 3, true)] {
+        let state = |compress: bool| {
+            let mut g = bunched_in(&spot(), k, compress);
+            if low {
+                g.set_last_iterate();
+            }
+            solve(&mut g, 6).unwrap();
+            let p = plan::build(&g).unwrap();
+            let mut r = vec![0f32; p.state_len as usize];
+            let mut s = if p.sums { r.clone() } else { vec![] };
+            plan::gather_state(&g, &p, &mut r, &mut s);
+            (r, s, p)
+        };
+        let ((r, s, p), (r16, s16, _)) = (state(false), state(true));
+        let mut worst = 0f64;
+        for (full, short) in [(&r, &r16), (&s, &s16)].into_iter().filter(|(f, _)| !f.is_empty()) {
+            assert!(full != short, "{name} {what}: nothing was rounded");
+            for &v in &p.decisions {
+                let (o, n) = (p.soff[v as usize] as usize, p.nch[v as usize] as usize * p.n[p.player[v as usize] as usize] as usize);
+                let top = full[o..o + n].iter().fold(0f64, |m, &x| m.max(x.abs() as f64));
+                worst = full[o..o + n].iter().zip(&short[o..o + n]).fold(worst, |w, (&a, &b)| w.max((a as f64 - b as f64).abs() / top.max(1e-30)));
+            }
+        }
+        eprintln!("{name} {what}, {k} folded, low memory {low}: 16 bits within {worst:.2e} of f32");
+        assert!(worst < 3.2e-5, "{name} {what}: {worst:.2e}");
+    }
+}
 
 /// One iteration from the same state, at points along the CPU's solve: every decision's regrets and strategy sums
 /// against the CPU's, in f32, 16-bit and low-memory games. The strict check of a solve: no convergence hides or grows an
 /// error. The gaps are relative to the
 /// largest entry of the decision, or a thousandth of the tree's largest where that is more: a decision whose regrets nearly
-/// cancel shows only the last f32 bit of its values (turn_mtt_net at iteration 1: 1e-3 of regrets that small).
-pub(crate) fn check_pair_steps(name: &str, bar: f64, solve: Solve) {
-    // (name, spot, 16 bits, low memory, the iterations to step from)
-    type Steps = (&'static str, SpotFn, bool, bool, &'static [u32]);
-    let spots: [Steps; 6] = [
-        ("river_icm", river_icm, false, false, &[0, 1, 5, 20, 100]),
-        ("river_pko", river_pko, false, true, &[1, 20, 100]),
-        ("river_any", river_any, false, false, &[1, 20, 100]),
-        ("river_ties", river_ties, true, false, &[1, 20]),
-        ("turn_mtt_net", turn_mtt_net, false, false, &[1, 10]),
-        ("turn_iso_icm_net", turn_iso_icm_net, false, false, &[1, 10]),
-    ];
-    for (what, spot, compress, low, points) in spots {
+/// cancel shows only the last f32 bit of its values (turn_mtt at iteration 1: 1e-3 of regrets that small).
+pub(crate) fn check_pair_steps(name: &str, bar: f64, spots: &[Steps], solve: Solve) {
+    for &(what, spot, folded, compress, low, points) in spots {
         for &at in points {
             let state = |gpu: bool| {
-                let mut g = spot().game(compress);
+                let mut g = if folded > 0 { bunched_in(&spot(), folded, compress) } else { spot().game(compress) };
                 if low {
                     g.set_last_iterate();
                 }
@@ -414,29 +456,37 @@ fn gpu3_dump_for_the_metal_twin() {
     let u32s = |o: &mut Vec<u8>, x: &[u32]| put(o, x.len(), x.iter().flat_map(|v| v.to_le_bytes()));
     let u16s = |o: &mut Vec<u8>, x: &[u16]| put(o, x.len(), x.iter().flat_map(|v| v.to_le_bytes()));
     let f32s = |o: &mut Vec<u8>, x: &[f32]| put(o, x.len(), x.iter().flat_map(|v| v.to_le_bytes()));
-    let mut o = vec![];
-    u32s(&mut o, &[SPOTS.len() as u32]);
-    for (i, (name, f)) in SPOTS.iter().enumerate() {
-        let g = f().game(false);
-        let p = plan::build(&g).unwrap();
-        u32s(&mut o, &name.bytes().map(u32::from).collect::<Vec<_>>());
-        u32s(&mut o, &[p.n[0], p.n[1], p.n[2], p.maxn, p.tabg, p.value_len as u32, p.reach_len as u32, p.nodes, plan::SNAP.to_bits(), bar_of(&g, 1.0) as u32]);
-        [&p.list, &p.tpay, &p.tctx, &p.rr, &p.nzi, &p.vs].into_iter().for_each(|x| u32s(&mut o, x));
-        [&p.utab, &p.ptab].into_iter().for_each(|x| f32s(&mut o, x));
-        u32s(&mut o, &p.ctxs.iter().flat_map(|c| [c.goff, c.ng, c.hgoff, c.segoff]).collect::<Vec<_>>());
-        [&p.gstr, &p.hg].into_iter().for_each(|x| u16s(&mut o, x));
-        [&p.seg, &p.sego, &p.rofs].into_iter().for_each(|x| u32s(&mut o, x));
-        [&p.cstr, &p.hcombo, &p.cidx, &p.cc, &p.rank].into_iter().for_each(|x| u16s(&mut o, x));
-        let entries = pair_entries(&g, &p, 90);
-        u32s(&mut o, &[entries.len() as u32]);
-        pair_cases(&g, &entries, 0x9e37_79b9_7f4a_7c15 ^ i as u64, &mut |&(at, trav, ..), reach, cpu| {
-            let full = p.term.iter().zip(&p.term3).any(|(r, &m)| m <= at && at < r.1);
-            u32s(&mut o, &[at, trav, full as u32, p.pair_entry(p.list[at as usize], trav).unwrap()]);
-            reach.iter().for_each(|r| f32s(&mut o, r));
-            f32s(&mut o, cpu);
-        });
+    let path = std::env::var("THETA_TWIN_DUMP").expect("THETA_TWIN_DUMP: the file to write");
+    // Without bunching, and (`.bunched`) with it: the shader is compiled for one or the other.
+    let plain: Vec<(String, Game)> = SPOTS.iter().map(|(n, f)| (n.to_string(), f().game(false))).collect();
+    let weighted: Vec<(String, Game)> = bunched_pairs().into_iter().map(|(n, s, k)| (n, bunched(&s, k))).collect();
+    for (file, games) in [(path.clone(), plain), (path + ".bunched", weighted)] {
+        let mut o = vec![];
+        u32s(&mut o, &[games.len() as u32]);
+        for (i, (name, g)) in games.into_iter().enumerate() {
+            let p = plan::build(&g).unwrap();
+            u32s(&mut o, &name.bytes().map(u32::from).collect::<Vec<_>>());
+            u32s(&mut o, &[p.n[0], p.n[1], p.n[2], p.maxn, p.tabg, p.value_len as u32, p.reach_len as u32, p.nodes, plan::SNAP.to_bits(), bar_of(&g, 1.0) as u32]);
+            [&p.list, &p.tpay, &p.tctx, &p.rr, &p.nzi, &p.vs].into_iter().for_each(|x| u32s(&mut o, x));
+            [&p.utab, &p.ptab].into_iter().for_each(|x| f32s(&mut o, x));
+            u32s(&mut o, &p.ctxs.iter().flat_map(|c| [c.goff, c.ng, c.hgoff, c.segoff]).collect::<Vec<_>>());
+            [&p.gstr, &p.hg].into_iter().for_each(|x| u16s(&mut o, x));
+            [&p.seg, &p.sego, &p.rofs].into_iter().for_each(|x| u32s(&mut o, x));
+            [&p.cstr, &p.hcombo, &p.cidx, &p.cc, &p.rank].into_iter().for_each(|x| u16s(&mut o, x));
+            u32s(&mut o, &p.tbd);
+            f32s(&mut o, &p.mq);
+            let entries = pair_entries(&g, &p, 90);
+            u32s(&mut o, &[entries.len() as u32]);
+            pair_cases(&g, &entries, 0x9e37_79b9_7f4a_7c15 ^ i as u64, &mut |&(at, trav, ..), reach, cpu, scale| {
+                let full = p.term.iter().zip(&p.term3).any(|(r, &m)| m <= at && at < r.1);
+                u32s(&mut o, &[at, trav, full as u32, p.pair_entry(p.list[at as usize], trav).unwrap()]);
+                reach.iter().for_each(|r| f32s(&mut o, r));
+                f32s(&mut o, cpu);
+                f32s(&mut o, &[scale as f32]);
+            });
+        }
+        std::fs::write(file, o).unwrap();
     }
-    std::fs::write(std::env::var("THETA_TWIN_DUMP").expect("THETA_TWIN_DUMP: the file to write"), o).unwrap();
 }
 
 /// `split_payoff` is the payoff: for every weak order of the hands, every fold pattern and random tables.
@@ -495,6 +545,107 @@ fn only_payoffs_that_need_pairs_get_them() {
                 assert!(!has || live == 3 || (live == 2 && folded[trav]), "trav {trav} folded {folded:?}");
             }
         }
+    }
+}
+
+/// Bunching under tournament payoffs: ICM, a satellite and bounties, each with two, four and six folded players, on a river, a
+/// turn and a turn with reduced suits, every pairing of two of the three once. (name, spot, folded players)
+pub(crate) fn bunched_pairs() -> Vec<(String, Spot, usize)> {
+    let boards: [(&str, SpotFn); 3] = [("river", river_growing), ("turn", turn_small), ("isomorphic turn", turn_iso)];
+    let pays = [("ICM", Pays::Icm), ("satellite", Pays::Seats), ("bounties", Pays::Pko)];
+    let mut out = vec![];
+    for (i, (board, spot)) in boards.into_iter().enumerate() {
+        for (j, (pay, pays)) in pays.into_iter().enumerate() {
+            let k = [2, 4, 6][(i + j) % 3];
+            out.push((format!("{board}, {pay}, {k} folded"), Spot { pays, rake: false, ..spot() }, k));
+        }
+    }
+    out
+}
+
+/// `check_bunching` for the kernel `pairs`, on each of `bunched_pairs`: its terminals (three hands live, and the traverser
+/// folded) within `bar` of the CPU's `bunching::eval`, on the rivers every other terminal too; after two iterations the solve
+/// at least a hundred times nearer to the CPU's than the CPU's without bunching.
+pub(crate) fn check_pair_bunching(name: &str, bar: f64, make: &dyn Fn(&Game) -> Box<dyn TermEval>, solve: Solve) {
+    for (i, (what, spot, k)) in bunched_pairs().into_iter().enumerate() {
+        let g = bunched(&spot, k);
+        let mut be = make(&g);
+        assert!(!be.plan().mq.is_empty() && be.plan().pair_terminals() > 0);
+        let e = pair_error(&g, be.as_mut(), 0x2545_f491 ^ i as u64, 90);
+        eprintln!("{name} {what}: terminals within {e:.2e}");
+        assert!(e <= bar, "{name} {what}: terminals {e:.2e}, bar {bar:.0e}");
+        if i < 3 {
+            check_terminals(&g, be.as_mut(), 77, bar);
+        }
+        let (mut on, mut off, mut gpu) = (bunched(&spot, k), spot.game(false), bunched(&spot, k));
+        for _ in 0..2 {
+            on.iterate();
+            off.iterate();
+        }
+        solve(&mut gpu, 2).unwrap();
+        let (pot, evs) = (pot_worth(&on), on.exploitability().0);
+        let apart = |g: &Game| g.exploitability().0.iter().zip(&evs).map(|(x, y)| (x - y).abs() / pot * 100.0).fold(0.0, f64::max);
+        let (near, far) = (apart(&gpu), apart(&off));
+        eprintln!("{name} {what}: after 2 iterations the GPU is {near:.6} % of the pot away, no bunching {far:.3} %");
+        assert!(far > 100.0 * near, "{name} {what}: {near} % of the pot from the CPU, no bunching {far}");
+    }
+}
+
+/// Whole solves with bunching under each payoff, one per board (`check_solve`; the rivers' iterations as in `RIVERS`), the
+/// turn with reduced suits under plain ICM.
+pub(crate) fn check_pair_bunching_solves(name: &str, solve: Solve) {
+    for (at, iters) in [(1, 300), (5, 40), (6, 40)] {
+        let (what, spot, k) = bunched_pairs().swap_remove(at);
+        check_solve(&format!("{what} {name}"), &|| bunched(&spot, k), iters, false, solve, 0.2);
+    }
+}
+
+/// Faults planted in the plan's bunching weights: each must take `pair_error` past a hundred bars.
+pub(crate) fn check_planted_weights(name: &str, bar: f64, make: &dyn Fn(&Game, Plan3) -> Box<dyn TermEval>) {
+    let spot = Spot { pays: Pays::Icm, ..turn_small() };
+    let g = bunched(&spot, 4);
+    let build = || {
+        let mut p = plan::build(&g).unwrap();
+        p.df = std::env::var("THETA_GPU3_DF").as_deref() != Ok("0");
+        p
+    };
+    let sound = pair_error(&g, make(&g, build()).as_mut(), 0x51_7cc1, 60);
+    assert!(sound <= bar, "{name}: sound {sound:.2e}");
+    let faults: [(&str, Fault); 5] = [
+        ("the weights left out", |p| p.mq.fill(1.0)),
+        ("the weights used twice", |p| p.mq.iter_mut().for_each(|x| *x *= *x)),
+        ("another board's weights", |p| {
+            let n = (p.mq.len() / p.mq_block()) as u32;
+            p.tbd.iter_mut().for_each(|b| *b = (*b + 1) % n);
+        }),
+        ("one player's weights left out", |p| {
+            let (block, n) = (p.mq_block(), p.n);
+            p.mq.chunks_mut(block).for_each(|b| b[n[0] as usize..][..n[1] as usize].fill(1.0));
+        }),
+        ("the board's own weight left out", |p| {
+            let block = p.mq_block();
+            p.mq.chunks_mut(block).for_each(|b| b[block - 1] = 1.0);
+        }),
+    ];
+    for (what, fault) in faults {
+        let mut p = build();
+        fault(&mut p);
+        let e = pair_error(&g, make(&g, p).as_mut(), 0x51_7cc1, 60);
+        eprintln!("{name} planted: {what}: {e:.2e} (sound {sound:.2e})");
+        assert!(e > 100.0 * bar, "{name}: {what} was not caught: {e:.2e}");
+    }
+}
+
+/// Bunching and a payoff that needs `pairs` run together, as each does alone.
+#[test]
+#[cfg_attr(miri, ignore = "counts folded hands: too slow under Miri")]
+fn bunching_with_tournament_payoffs_has_a_plan() {
+    assert_eq!(plan::unsupported(&bunched(&river_wide(), 2)), None);
+    assert_eq!(plan::unsupported(&river_icm().game(false)), None);
+    for spot in [river_icm, river_pko] {
+        let g = bunched(&spot(), 2);
+        assert_eq!(plan::unsupported(&g), None);
+        assert!(plan::build(&g).is_ok());
     }
 }
 
@@ -568,7 +719,26 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_pairs_steps_match_the_cpu() {
         if gpu() {
-            check_pair_steps("metal", 1e-4, &solve_to);
+            check_pair_steps("metal", 1e-4, &STEPS, &solve_to);
+            check_pair_steps("metal", 1e-4, &BUNCHED_STEPS, &solve_to);
+            check_16_bit_bunching("metal", &solve_to);
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_pairs_bunching_matches_the_cpu() {
+        if gpu() {
+            check_pair_bunching("metal", 1e-6, &|g| Box::new(GpuMultiway::new(g).unwrap()), &solve_to);
+            check_planted_weights("metal", 1e-6, &|g, p| Box::new(GpuMultiway::from_plan(g, p).unwrap()));
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_pairs_bunching_solves_match_the_cpu() {
+        if gpu() {
+            check_pair_bunching_solves("metal", &solve_to);
         }
     }
 
@@ -576,7 +746,7 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_pairs_suit_twins_and_values() {
         if gpu() {
-            check_twins("turn_iso_icm_net metal", turn_iso_icm_net, 40, false, &solve_to, 1e-4, 0.2);
+            check_twins("turn_iso_icm metal", turn_iso_icm, 40, false, &solve_to, 1e-4, 0.2);
             check_pair_values("metal", &|g| Box::new(GpuMultiway::new(g).unwrap()));
         }
     }

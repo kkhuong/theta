@@ -260,6 +260,7 @@ mod tests {
             let apart = |ev: &[f64]| ev.iter().zip(&cpu.outcome.ev).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
             let far = apart(&plain.outcome.ev);
             let refused = crate::gpu_multiway_plan::unsupported(&make(true));
+            assert_eq!(refused, None, "{name}: the 3-way kernels take bunching under every payoff");
             for device in [Device::Gpu, Device::GpuOnly, Device::Auto] {
                 match run(true, device) {
                     Ok(r) if r.backend == "cpu" => {

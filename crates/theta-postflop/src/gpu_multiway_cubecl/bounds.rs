@@ -173,7 +173,8 @@ mod tests {
     /// the weights, weights that are not whole blocks, a packed word that is not the plan's or a buffer one float short is refused.
     #[test]
     fn a_3way_bunching_block_out_of_range_is_refused() {
-        for (name, spot, k) in check3::bunching_spots() {
+        let chips = check3::bunching_spots().into_iter().map(|(name, spot, k)| (name.to_string(), spot, k));
+        for (i, (name, spot, k)) in chips.chain(crate::gpu_multiway_pays::bunched_pairs()).enumerate() {
             let g = check3::bunched(&spot, k);
             for fuse in [false, true] {
                 let sound = || plan::build_with(&g, fuse).unwrap();
@@ -184,7 +185,11 @@ mod tests {
                 let of: std::collections::HashMap<u32, u32> = p.term.iter().flat_map(|r| r.0..r.1).map(|i| node(i as usize)).map(|(b, v)| (v, b)).collect();
                 assert!(p.fused.iter().flatten().flat_map(|r| r.0..r.1).all(|i| of[&p.list[i as usize]] == p.tbd[i as usize]), "{name}: a terminal of two blocks");
                 type Break = fn(&mut Plan3, usize);
-                let breaks: [(&str, Break); 4] = [
+                let breaks: [(&str, Break); 5] = [
+                    ("a pair's block", |p, i| {
+                        let at = p.pair.iter().flatten().find(|r| r.1 > r.0).map_or(i, |r| r.0 as usize);
+                        p.tbd[at] = (p.mq.len() / p.mq_block()) as u32;
+                    }),
                     ("a block", |p, i| p.tbd[i] = (p.mq.len() / p.mq_block()) as u32),
                     ("weights that are not whole blocks", |p, _| p.mq.truncate(p.mq.len() - 1)),
                     ("no weights behind the blocks", |p, _| p.mq.clear()),
@@ -199,12 +204,16 @@ mod tests {
                 let (rank, rank_base, gstr) = rank_table(&p).unwrap();
                 let (tab, len) = (7 * (p.tabg + 53) as usize * 3 * p.words(), p.state_len as usize);
                 let tctx = packed_boards(&p).unwrap();
-                let run = |tctx: &[u32], utab: usize| {
-                    check(&p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, tctx, utab, ptab: p.ptab.len() + p.mq.len(), slots: 7, tab, pair_slots: 7, row: p.maxn as usize, regrets: len, ssum: len })
+                let (pairs, whole) = (p.pair_terminals() > 0, [p.utab.len() + p.mq.len(), p.ptab.len() + p.mq.len()]);
+                assert_eq!(pairs, i > 2, "{name}");
+                let tab = if pairs { tab.max(7 * super::super::pairs::slot_values(p.tabg, p.maxn) * p.words()) } else { tab };
+                let run = |tctx: &[u32], [utab, ptab]: [usize; 2]| {
+                    check(&p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, tctx, utab, ptab, slots: 7, tab, pair_slots: 7, row: p.maxn as usize, regrets: len, ssum: len })
                 };
-                let whole = p.utab.len() + p.mq.len();
                 run(&tctx, whole).unwrap();
-                assert!(run(&tctx, whole - 1).is_err() && run(&p.tctx, whole).is_err() == p.tbd.iter().any(|&b| b != 0), "{name}");
+                assert!(run(&tctx, [whole[0] - 1, whole[1]]).is_err() && run(&p.tctx, whole).is_err() == p.tbd.iter().any(|&b| b != 0), "{name}");
+                // `pairs` reads the copy behind its own payoffs; chip EV has none there.
+                assert_eq!(run(&tctx, [whole[0], whole[1] - 1]).is_err(), pairs, "{name}");
             }
         }
     }

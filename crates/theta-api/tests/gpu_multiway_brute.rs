@@ -4,6 +4,10 @@
 //! table or an evaluator that is wrong on the CPU and the GPU alike shows here. FGS, which plays the next hands, has
 //! its own check (`gpu_multiway_payoffs`).
 //!
+//! With folded players (bunching) their hands are dealt out too, every disjoint deal of them (`Folds`), and give each
+//! hand and board its weight in the marginal model: the kernels, and the engine's tables up to three folded players
+//! (exact there), against that count.
+//!
 //! Rivers, turns with the river to come and all-in run-outs; stacks unequal, equal (two players busting at once from the
 //! same stack) and short; no ante, the dead money is in the pot.
 #![cfg(feature = "gpu-cubecl")]
@@ -239,6 +243,45 @@ impl Model {
     }
 }
 
+/// The folded players' hands dealt out: the weight of each set of cards they can hold between them.
+struct Folds {
+    flop: u64,
+    deals: std::collections::HashMap<u64, f64>,
+    players: usize,
+}
+
+impl Folds {
+    fn deal(ranges: &[&str], flop: u64) -> Folds {
+        let mut deals = std::collections::HashMap::from([(0u64, 1f64)]);
+        for r in ranges {
+            let r = theta_postflop::range::Range::parse(r).unwrap();
+            let hands: Vec<(u64, f64)> = (0..1326)
+                .map(|i| (combo_cards(i), r.0[i] as f64))
+                .map(|((a, b), w)| (1u64 << a | 1 << b, w))
+                .filter(|&(m, w)| w > 0.0 && m & flop == 0)
+                .collect();
+            let mut next = std::collections::HashMap::new();
+            for (used, w) in &deals {
+                for (m, x) in hands.iter().filter(|(m, _)| m & used == 0) {
+                    *next.entry(used | m).or_insert(0.0) += w * x;
+                }
+            }
+            deals = next;
+        }
+        Folds { flop, deals, players: ranges.len() }
+    }
+
+    /// The deals' weight that leaves `dead` in the deck, against random folded hands' (1 with nothing dead but the flop).
+    fn rho(&self, dead: u64) -> f64 {
+        let dead = dead & !self.flop;
+        let pairs = |left: u32| (left * (left - 1) / 2) as f64;
+        let random = |n: u32| (0..self.players as u32).map(|i| pairs(49 - n - 2 * i)).product::<f64>();
+        let free: f64 = self.deals.iter().filter(|(m, _)| *m & dead == 0).map(|(_, w)| w).sum();
+        let all: f64 = self.deals.values().sum();
+        free / all / (random(dead.count_ones()) / random(0))
+    }
+}
+
 struct Spot {
     board: &'static str,
     stacks: [f64; 3],
@@ -355,10 +398,11 @@ fn terminals(g: &Game, board: &[u8]) -> Vec<Option<([i64; 3], [bool; 3], Vec<u8>
     out
 }
 
-/// The largest gap, relative to the terminal's largest value, and in the pot's worth (x the opponents' mass).
+/// The largest gap, relative to the terminal's scale (its largest value, or the pot's worth times the opponents' mass), and in the pot's worth (x the opponents' mass).
 fn check(
     m: &Model,
     s: &Spot,
+    folds: &[&str],
     make: &dyn Fn(&Game) -> GpuMultiwayCubecl,
     shapes: &mut Shapes,
 ) -> (f64, f64) {
@@ -369,7 +413,7 @@ fn check(
     let args = json!({"board": s.board, "pot": 9.01, "players": players, "others": [20, 45, 110], "equity": m.equity, "bets": s.bets, "cap": 2, "round_to": 0.01});
     let p = theta_api::postflop::multiway::parse(&args).unwrap();
     let (behind, pot) = (p.payoff.behind.clone(), p.cfg.pot);
-    let g = Game::new_with(
+    let mut g = Game::new_with(
         p.cfg,
         &p.ranges,
         &p.payoff,
@@ -378,6 +422,20 @@ fn check(
         Some(false),
     )
     .unwrap();
+    let cards = parse_board(s.board).unwrap();
+    let dealt = Folds::deal(folds, cards[..3].iter().fold(0, |m, &c| m | 1 << c));
+    if !folds.is_empty() {
+        assert!(!dealt.deals.is_empty());
+        if folds.len() <= 3 {
+            use theta_postflop::bunching::{Bunching, BunchingMethod, Counting};
+            let ranges: Vec<_> = folds.iter().map(|r| theta_postflop::range::Range::parse(r).unwrap()).collect();
+            let b = Bunching::build(&ranges, &cards, BunchingMethod::Marginal, Counting::Auto).unwrap();
+            g.set_bunching(folds.len(), &|dead| b.rho_mask(dead));
+        } else {
+            // (The engine samples or groups more than three: the kernels get this count.)
+            g.set_bunching(folds.len(), &|dead| dealt.rho(dead));
+        }
+    }
     let host = plan::build(&g).unwrap();
     let ends = terminals(&g, &parse_board(s.board).unwrap());
     assert_eq!(ends.len(), host.nodes as usize);
@@ -403,15 +461,23 @@ fn check(
     };
     let (mut worst, mut in_pots) = (0f64, 0f64);
     let mut done = std::collections::HashSet::new();
-    for at in host.term.iter().flat_map(|&(a, b)| a..b) {
+    let mut weights = std::collections::HashMap::new();
+    // From the last: the boards of a flop with the highest numbers (their weights' places in the tables) come up.
+    let all: Vec<u32> = host.term.iter().flat_map(|&(a, b)| a..b).collect();
+    for at in all.into_iter().rev() {
         let (put, folded, board) = ends[host.list[at as usize] as usize].clone().unwrap();
         // One terminal per way to end; on a turn a few rivers of each.
         let river = *board.last().unwrap() % 13;
+        // (Nines: the cards `folded` takes out whole.)
+        let nine = !folds.is_empty() && board[cards.len()..].iter().any(|c| c / 4 == 7);
         if !done.insert((
+            nine,
             put,
             folded,
             if board.len() == 5 && s.board.len() == 8 {
                 river / 5
+            } else if s.board.len() == 6 {
+                board.len() as u8 * 8 + river / 7
             } else {
                 0
             },
@@ -450,6 +516,24 @@ fn check(
                     .collect()
             })
             .collect();
+        // The board's weight, and each hand's on it.
+        let (whole, own) = weights.entry(dead).or_insert_with(|| {
+            let whole = if folds.is_empty() { 1.0 } else { dealt.rho(dead) };
+            let own: Vec<Vec<f64>> = (0..3)
+                .map(|p| {
+                    let w = |h| match bits(p, h) {
+                        m if m & dead != 0 => 0.0,
+                        _ if folds.is_empty() => 1.0,
+                        _ if whole == 0.0 => 0.0,
+                        m => dealt.rho(dead | m) / whole,
+                    };
+                    (0..g.ctx.hands[p].len()).map(w).collect()
+                })
+                .collect();
+            shapes.blocked += own.iter().enumerate().flat_map(|(p, v)| v.iter().enumerate().map(move |(h, w)| (p, h, w))).filter(|&(p, h, w)| *w == 0.0 && bits(p, h) & dead == 0).count() as u64;
+            shapes.dead_boards += (whole == 0.0) as u64;
+            (whole, own)
+        });
         // Each order of the three hands is valued once.
         let mut table = std::collections::HashMap::new();
         for trav in 0..3 {
@@ -485,15 +569,17 @@ fn check(
                             .entry(order)
                             .or_insert_with(|| m.value(&behind, pot, put, hand));
                         shapes.see(&behind, put, hand);
-                        *v += *rb as f64 * *rc as f64 * x[trav];
+                        *v += *rb as f64 * own[opp[0]][b] * *rc as f64 * own[opp[1]][c] * (x[trav] - g.ctx.add_back[trav]);
                     }
                 }
+                *v *= *whole * own[trav][h];
             }
-            let top = want.iter().fold(1e-30f64, |a, x| a.max(x.abs()));
             let mass: f64 = opp
                 .iter()
-                .map(|&p| reach[p].iter().map(|&x| x as f64).sum::<f64>())
+                .map(|&p| reach[p].iter().zip(&own[p]).map(|(&x, w)| x as f64 * w).sum::<f64>())
                 .product();
+            // (Counted from losing the pot a value can nearly cancel; the f32 payoffs do not get finer with it.)
+            let top = want.iter().fold((mass * *whole * worth).max(1e-30), |a, x| a.max(x.abs()));
             for (h, (a, b)) in got
                 .iter()
                 .zip(&want)
@@ -503,7 +589,7 @@ fn check(
                 let gap = (*a as f64 - b).abs();
                 assert!(gap / top < 1e-3, "{} {} put {put:?} folded {folded:?} trav {trav} hand {h}: {a} vs {b} (top {top})", m.name, s.board);
                 worst = worst.max(gap / top);
-                in_pots = in_pots.max(gap / (mass * worth));
+                in_pots = in_pots.max(gap / (mass * *whole * worth).max(1e-30));
             }
         }
     }
@@ -518,6 +604,9 @@ struct Shapes {
     split: u64,
     three_way_tie: u64,
     folded_put_in: u64,
+    /// Bunching: live hands the folded players leave no room for, and whole boards.
+    blocked: u64,
+    dead_boards: u64,
 }
 
 impl Shapes {
@@ -535,10 +624,13 @@ impl Shapes {
     }
 }
 
-#[test]
-fn gpu3_terminals_match_the_rules_written_out() {
-    let client = match theta_postflop::gpu_cubecl::device() {
-        Ok((c, _)) => c,
+/// What puts a game on the device, and whether its sums are double-float (software Vulkan: compensated f32).
+fn device() -> Option<(impl Fn(&Game) -> GpuMultiwayCubecl, bool)> {
+    match theta_postflop::gpu_cubecl::device() {
+        Ok((c, _)) => {
+            let df = theta_postflop::gpu_df_cube::df_refusal(&c).is_none();
+            Some((move |g: &Game| GpuMultiwayCubecl::with_options(c.clone(), g, df).unwrap(), df))
+        }
         Err(e) => {
             assert_ne!(
                 std::env::var("THETA_GPU_TEST").as_deref(),
@@ -546,11 +638,14 @@ fn gpu3_terminals_match_the_rules_written_out() {
                 "no device: {e}"
             );
             eprintln!("skipped: {e}");
-            return;
+            None
         }
-    };
-    let df = theta_postflop::gpu_df_cube::df_refusal(&client).is_none();
-    let make = |g: &Game| GpuMultiwayCubecl::with_options(client.clone(), g, df).unwrap();
+    }
+}
+
+#[test]
+fn gpu3_terminals_match_the_rules_written_out() {
+    let Some((make, df)) = device() else { return };
     let mut shapes = Shapes::default();
     // (And two of them with prizes 100,000 times as large.)
     for scale in [1.0, 1e5] {
@@ -559,8 +654,8 @@ fn gpu3_terminals_match_the_rules_written_out() {
             .filter(|m| scale == 1.0 || matches!(m.name, "pko" | "satellite"))
         {
             for (i, s) in spots().iter().enumerate() {
-                let (e, pots) = check(&m, s, &make, &mut shapes);
-                eprintln!("{} x{scale} spot {i} {}: {e:.2e} of the largest value, {pots:.2e} of the pot's worth (double-float {df})", m.name, s.board);
+                let (e, pots) = check(&m, s, &[], &make, &mut shapes);
+                eprintln!("{} x{scale} spot {i} {}: {e:.2e} of the terminal's scale, {pots:.2e} of the pot's worth (double-float {df})", m.name, s.board);
                 // The tournament ICM of the engine is an integral good to about 1e-9.
                 assert!(
                     e < if df { 1e-6 } else { 1e-5 },
@@ -578,4 +673,45 @@ fn gpu3_terminals_match_the_rules_written_out() {
             && shapes.three_way_tie > 0
             && shapes.folded_put_in > 0
     );
+}
+
+/// Folded players whose hands leave some live hands less likely, and some impossible.
+fn folded() -> Vec<Vec<&'static str>> {
+    vec![
+        vec!["88,QQ,A5s,KJ:0.4,T9s"],
+        vec!["77,JJ,QT", "88,A9s:0.3,K6s"],
+        vec!["66,J9s,A3s", "55,QTs:0.5,K7s", "88,T8s", "99,A6s"],
+        vec!["66,J9s", "55,Q9s", "88:0.7,T8s", "99,A6s", "33,J5s:0.2", "22,Q6s"],
+        // Every nine and every five, and 8s that leave no 88 on a board with one: hands and rivers that cannot be.
+        vec!["99", "99", "88"],
+        vec!["55", "99", "99", "55"],
+    ]
+}
+
+/// With one, two, three, four and six folded players, whose hands are dealt out here.
+#[test]
+fn gpu3_terminals_match_the_rules_with_the_folded_hands_dealt() {
+    let Some((make, df)) = device() else { return };
+    let mut shapes = Shapes::default();
+    let mut spots = spots();
+    spots.push(Spot {
+        board: "Jc7c6d",
+        stacks: [20.0, 35.0, 28.0],
+        bets: json!({"bet": [], "raise": [], "allin": true}),
+        ranges: ["JJ,AcJd,87s", "77,QJs,Tc9c", "66,AcKc,KJs"],
+    });
+    for (n, folds) in folded().iter().enumerate() {
+        for (j, m) in models(1.0).into_iter().enumerate() {
+            for (i, s) in spots.iter().enumerate() {
+                if (i + j + n) % 3 != 0 {
+                    continue;
+                }
+                let (e, pots) = check(&m, s, folds, &make, &mut shapes);
+                eprintln!("{} folded, {} spot {i} {}: {e:.2e} of the terminal's scale, {pots:.2e} of the pot's worth (double-float {df})", folds.len(), m.name, s.board);
+                assert!(e < if df { 1e-6 } else { 1e-5 }, "{} folded, {} spot {i}: {e:.2e}", folds.len(), m.name);
+            }
+        }
+    }
+    eprintln!("{shapes:?}");
+    assert!(shapes.two_bust > 0 && shapes.split > 0 && shapes.three_way_tie > 0 && shapes.folded_put_in > 0 && shapes.blocked > 0 && shapes.dead_boards > 0);
 }

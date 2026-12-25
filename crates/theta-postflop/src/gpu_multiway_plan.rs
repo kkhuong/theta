@@ -291,10 +291,6 @@ pub fn unsupported(game: &Game) -> Option<String> {
     if ctx.hands.iter().any(|h| h.is_empty() || h.len() > 1326) {
         return Some("a player without hands".into());
     }
-    // `pairs` does not read the bunching weights: never an answer without them.
-    if ctx.bunching.is_some() && any_pairs(game) {
-        return Some("bunching with ICM, bounties or FGS runs on the CPU (the 3-way GPU kernel's order of the opponents does not read the weights yet)".into());
-    }
     let mut why = None;
     fn walk(n: &Node, why: &mut Option<String>) {
         if why.is_some() {

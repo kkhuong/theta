@@ -1,0 +1,8 @@
+# CubeCL on lavapipe, compensated f32; Ks 8s 4d 7d, 10; 50 / 50 / 50, suits reduced, 40 iterations; Icm: whole equities, IcmNet: less the equity
+# before the pot. % of the pot's worth. CPU twins: the largest strategy difference between suit twins.
+control Icm folded 0: CPU against itself moved by 1e-6 EV 0.0079 %, GPU against CPU 0.4636 %; CPU twins 3.16e-2
+test gpu_multiway_pays::tmp_control has been running for over 60 seconds
+control Icm folded 6: CPU against itself moved by 1e-6 EV 0.0975 %, GPU against CPU 1.1205 %; CPU twins 6.31e-1
+control IcmNet folded 0: CPU against itself moved by 1e-6 EV 0.0315 %, GPU against CPU 0.2303 %; CPU twins 4.77e-7
+control IcmNet folded 6: CPU against itself moved by 1e-6 EV 0.0092 %, GPU against CPU 0.0387 %; CPU twins 1.01e-6
+test gpu_multiway_pays::tmp_control ... ok

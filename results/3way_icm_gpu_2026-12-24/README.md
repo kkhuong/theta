@@ -209,6 +209,7 @@ Program and output: `review/cpu_whole_equities.rs`, `review/cpu_whole_equities.t
 
 Bunching, predictive CFR and MCCFR, 2 and 4 players, and (until `theta-3way-nodelocks` merges) nodelocks still go to the CPU,
 with the reason, whatever the payoff.
+Since then bunching runs too, with every payoff: `results/3way_icm_bunching_2026-12-24`.
 
 ## Not checked
 

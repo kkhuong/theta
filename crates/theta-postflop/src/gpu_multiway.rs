@@ -3,7 +3,7 @@
 //! `values`). Any payoff: chip EV (side pots, rake), ICM, bounties, FGS (`pairs`; results/3way_icm_gpu_2026-12-24). Any
 //! menu, suit isomorphism, f32 and 16-bit games (16-bit rows are decoded in
 //! and re-encoded on `write_back`; the GPU keeps f32), DCFR with sums or the low-memory last iterate. The rest
-//! (locks, bunching, predictive CFR, 2 or 4 players) solves on the CPU, with the reason
+//! (locks, predictive CFR, 2 or 4 players) solves on the CPU, with the reason
 //! (`gpu_multiway_plan::unsupported`). Design: docs/design/gpu_multiway_2026-12-21.md; measurements:
 //! results/gpu_3way_2026-12-21/README.md.
 //!
@@ -506,7 +506,7 @@ impl Dispatch for Enc<'_> {
             &p.words(),
             &[
                 &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.ptab, &b.ctxs, &b.hg, &b.seg, &b.sego, &b.cstr,
-                &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.nzi, &b.rank, &b.rofs,
+                &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.nzi, &b.rank, &b.rofs, &b.tbd, &b.mq,
             ],
         );
         self.groups(p.count, self.tg[0]);

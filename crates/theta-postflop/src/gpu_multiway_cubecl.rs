@@ -1625,7 +1625,9 @@ impl GpuMultiwayCubecl {
         // Bunching: the blocks of weights behind the payoffs (no binding more: the terminal kernels already have 21).
         let tctx = bounds::packed_boards(&p)?;
         let utab = [&p.utab[..], &p.mq[..]].concat();
-        let own = bounds::Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, tctx: &tctx, utab: utab.len(), ptab: p.ptab.len(), slots: slots as usize, tab: tab_floats, pair_slots: pair_slots as usize, row: maxn, regrets: len, ssum: sums.len() };
+        // (`pairs` reads its own copy; chip EV never runs it.)
+        let ptab = [&p.ptab[..], if p.pair_terminals() > 0 { &p.mq[..] } else { &[] }].concat();
+        let own = bounds::Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, tctx: &tctx, utab: utab.len(), ptab: ptab.len(), slots: slots as usize, tab: tab_floats, pair_slots: pair_slots as usize, row: maxn, regrets: len, ssum: sums.len() };
         bounds::check(&p, &own)?;
         plan::gather_state(game, &p, &mut regrets, &mut sums);
         let mut reach = vec![0f32; p.reach_len as usize];
@@ -1661,7 +1663,7 @@ impl GpuMultiwayCubecl {
             tpay: up_u32(c, &p.tpay),
             tctx: up_u32(c, &tctx),
             utab: up_f32(c, &utab),
-            ptab: up_f32(c, &p.ptab),
+            ptab: up_f32(c, &ptab),
             ctxs: up_u32(c, &ctx_words),
             gstr: up_u32(c, &gstr),
             hg: up_u16(c, &p.hg),
@@ -1696,7 +1698,8 @@ impl GpuMultiwayCubecl {
         // The rank table and one more table entry per card segment are this backend's own.
         let table = self.slots as usize * (self.plan.tabg + 53) as usize * 3 * self.plan.words();
         // `pairs` shares the terminals' tables; what it needs past them is its own too (0 for chip EV).
-        let own = self.b.rank.len() + self.slots as usize * 53 * 3 * self.plan.words() + (self.b.tab.len() - table);
+        let weights = if self.plan.pair_terminals() > 0 { self.plan.mq.len() } else { 0 };
+        let own = self.b.rank.len() + self.slots as usize * 53 * 3 * self.plan.words() + (self.b.tab.len() - table) + weights;
         self.plan.bytes(self.slots as usize) + own as u64 * 4
     }
 
@@ -1769,6 +1772,7 @@ impl GpuMultiwayCubecl {
                     df: self.plan.df,
                     split: self.split,
                     mq0: if self.plan.mq.is_empty() { 0 } else { self.plan.utab.len() as u32 },
+                    pmq0: self.plan.ptab.len() as u32,
                     profile: self.profile.as_mut(),
                     failed: None,
                 };
@@ -1883,6 +1887,8 @@ struct Enc<'a> {
     split: bool,
     /// Where the bunching weights start in `Bufs::utab` (0: none).
     mq0: u32,
+    /// And in `Bufs::ptab`, where `pairs` reads them.
+    pmq0: u32,
     profile: Option<&'a mut Profile>,
     /// A profiling wait's error: `run` returns it.
     failed: Option<String>,
@@ -2109,7 +2115,9 @@ impl Dispatch for Enc<'_> {
             p.tabg + 53,
             p.maxn,
             p.snap,
+            self.pmq0,
             self.df,
+            self.mq0 != 0,
         );
         self.cut(4, t0);
     }
@@ -2321,7 +2329,14 @@ mod tests {
                     let (_, spot, k) = check::bunching_spots().into_iter().find(|s| s.0 == name).unwrap();
                     bunched(&spot, k)
                 };
-                let games: [(&str, Box<dyn Fn() -> Game>); 4] = [
+                // (Terminals at once, then `pairs`, both on the weights.)
+                let paid = |name: &str| {
+                    let (_, spot, k) = crate::gpu_multiway_pays::bunched_pairs().into_iter().find(|s| s.0.starts_with(name)).unwrap();
+                    bunched(&spot, k)
+                };
+                let games: [(&str, Box<dyn Fn() -> Game>); 6] = [
+                    ("bunched river, ICM", Box::new(move || paid("river, ICM"))),
+                    ("bunched turn, bounties", Box::new(move || paid("turn, bounties"))),
                     ("river", Box::new(|| check::river_growing().game(false))),
                     ("turn", Box::new(|| check::turn_small().game(false))),
                     ("bunched river", Box::new(move || weighed("river"))),
