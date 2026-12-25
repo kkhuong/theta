@@ -158,8 +158,8 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | A hand that blocks nearly all of the other range (under 0.1 % left) | flop, turn, river | **on purpose not**: the GPU's 32-bit sums lose what is left | – | – | – | not measured | CPU only |
 <!-- end of device tables -->
 
-Together rather than apart: exact bunching with 16-bit storage runs on the CPU only; 16-bit storage takes no nodelocks on any device, and `compact`
-none on the river (8-bit rows); on a GPU a suited board in 16-bit storage is written out in full, as exact bunching always is;
+Together rather than apart: exact bunching with 16-bit storage runs on the CPU only; 16-bit storage takes no new nodelocks on any device, and `compact`
+none on the river (8-bit rows); on a GPU a suited board is written out in full with exact bunching only;
 nodelocks do not run on CPU and GPU together (`device: both`, a Mac's 2-way turns and flops). Every combination, the reasons and how to decide for a new
 feature: [docs/DEVICES.md](docs/DEVICES.md). The measurements: [results/device_choice_2026-12-25](results/device_choice_2026-12-25/README.md).
 
