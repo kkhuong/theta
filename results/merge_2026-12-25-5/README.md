@@ -86,10 +86,38 @@ ladder steps, trust levels and an opened spot name their averaging weight (`cfr_
 |---|---|---|
 | `my_hands`, `my_hands_icm`, `postflop_report`, `postflop_report_settle_off`, `postflop_turn_cards` | t^4 on flops | the five expected, no other solve moved |
 | `postflop_save_load` | an opened turn names `dcfr-g4` | four added lines, no number |
+| `golden_formats`, `cfr.write.sidecar.averaging` | the settings file of a `.cfr` always says how it was averaged | pinned on its own; the rest of the file still has the digest pinned before. An older Theta reads the file as untyped JSON and ignores the note (read) |
 | `postflop_locks`, `ranges_roundtrip` | "AK-A8", recorded on its own branch | not one moved in the merge |
 | `ops_json`, `docs/operations.md` | texts | read |
 
+## Gates
+
+On a machine at 5 to 9 times its load, nearest tests only; public CI and the owner's Mac run the rest.
+
+| Gate | Result |
+|---|---|
+| theta-postflop library (before the last commits, which do not touch it) | 256 passed |
+| theta-study library | 119 passed |
+| theta-api: golden_api, golden_formats, golden_ranges, no_deal, range_typos, flop_default_weight and its HRC twin, turn_default_weight, postflop_bunching, bunching_default_fixed, bunching_exact_refused, native_saves, merged_pairs, fgs_seating, report_model_storage, report_model_memory, report_bunching_memory, stop_and_resume | pass |
+| theta-cli, all; `check-docs.sh` with the `fast-test` build | pass |
+| theta-server, every file, the last repairs over three runs (`problems`, `payouts`, `preflop_settings` again after them) | pass |
+| theta-pio, theta-play, theta-cards, theta-runtime, theta-save | pass |
+| Type check with `gpu-cubecl`, all targets, on 9121d10d0 | pass |
+| clippy, the workspace | no warning on a line this merge adds |
+| Type check for macOS (aarch64) with `gpu`, all targets, on 82f3c5fca | pass |
+| `check-arch.sh --strict`, `check-windows.sh`, `secret-scan.sh`, `path-scan.sh` | pass |
+| Every tracked shell script read (`-n`) by a bash 3.2.57 built for it | pass; `bench.sh` and `same-bits.sh` failed before the fix |
+| Pages (jsdom and Chromium): home, parity, preflop-advanced, page-settings, postflop, multiway, w3-postflop-form, w5-import, devices, sims-reports | pass |
+| Pages: autosizing (stopping a run, 30 s), tourney (a solve, 120 s) | one timed check each did not come in time; the rest of both passes. Not run again |
+
+**Not run here:** theta-preflop's tests, theta-postflop's integration tests, the other theta-api tests (library, ladder, exploit, spill, reports among them), every GPU.
+
+**On the Mac beside the usual script:** the averaging commands of `../averaging_flop_check_2026-12-24` (`flop_default_weight` and `gpu_kernels_use_the_weight` with `gpu`, `averaging_bench flop-default gpu`).
+
 ## Known, not changed
+
+- The bar of the `compact_avg` test (`fast.rs`, 0.0055) stays: it lies between the largest average measured, 0.0050, and the smallest last iterate, 0.0059, and the test's rounding is the same on every run.
+- Two probes proposed after the third merge are not written: pruning on a reduced against the full tree; a 16-bit last iterate expanded and continued. A symlinked range or model file still becomes a plain file on saving.
 
 - `solve_partial` (a Pio command) still answers ok! for a spot in which nothing can be dealt.
 - The page of 2026-12-24 on clear errors says that the app has no 3-way page: true of its branch.
