@@ -7,7 +7,8 @@ use super::*;
 /// In the settings: `{path: "all"}` or the hands of a nodelock on part of the range.
 pub(super) const KEY: &str = "nodelocked_hands";
 
-/// Every nodelock of Theta's (`postflop_lock`, a player model); Pio's own locks are not among them. None without any.
+/// Every nodelock of Theta's (`postflop_lock`, a player model); Pio's own locks are not among them, nor what `postflop_lock` sets on a spot of Pio's algorithms
+/// (Pio's locks too): empty then, so that the file does not pass for one from before. None without any.
 pub(super) fn written(spot: &Spot) -> Result<Option<Value>, String> {
     let mut out = serde_json::Map::new();
     for path in spot.engine.locked_paths()? {
@@ -18,7 +19,7 @@ pub(super) fn written(spot: &Spot) -> Result<Option<Value>, String> {
         let named: Vec<&String> = (0..NUM_COMBOS).filter(|&i| mask[i]).map(|i| &spot.hands[i]).collect();
         out.insert(path, if dealt.iter().all(|&i| mask[i]) { json!("all") } else { json!(named) });
     }
-    Ok((!out.is_empty()).then_some(Value::Object(out)))
+    Ok((!out.is_empty() || !spot.locked.is_empty()).then_some(Value::Object(out)))
 }
 
 /// Puts them back on an opened `.cfr`, their rows the file's strategies. A file from before names the decisions only: the whole decision then, and that is said.

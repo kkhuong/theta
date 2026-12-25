@@ -2866,6 +2866,17 @@ fn guarded(line: &str) -> Result<String, String> {
     Ok(line.to_string())
 }
 
+/// A decision locked by Pio's `lock_node` / `lock_line` / `lock_up_to` somewhere below.
+fn holds_pios_lock(n: &theta_postflop::tree::Node) -> bool {
+    use theta_postflop::tree::Node;
+    match n {
+        Node::Action(a) => a.locked || a.children.iter().any(holds_pios_lock),
+        // (Shared river subtrees hold no locks.)
+        Node::Chance(c) => c.built_children().iter().any(holds_pios_lock),
+        _ => false,
+    }
+}
+
 pub fn upi(args: &Value) -> Result<Output, String> {
     let a: UpiArgs = crate::parse(args)?;
     let lines: Vec<String> = match &a.commands {
@@ -2901,7 +2912,14 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 }
             }
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
-            if let Ok(r) = spot_results(&mut spot) {
+            // But a decision locked by Pio's `lock_node`, which Theta's measure does not know: Pio's number then, where both count chips.
+            let chips = !spot.general && spot.engine.trust().is_ok_and(|t| t.is_none());
+            let now = if chips && spot.engine.with_game(|g| holds_pios_lock(&g.root)).unwrap_or(false) {
+                spot.engine.results().inspect(|r| spot.gaps = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]])
+            } else {
+                spot_results(&mut spot)
+            };
+            if let Ok(r) = now {
                 spot.results = r;
             }
             spot.engine.release_pool();

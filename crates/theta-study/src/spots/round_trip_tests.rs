@@ -704,6 +704,14 @@ fn nodelocks_come_back_from_a_cfr() {
         drop(spot);
         spots().remove(&h);
     }
+    // A nodelock on a spot of Pio's algorithms is Pio's: none comes back, and the file is not taken for an older one.
+    let mut a = request("f32", "full", "none", "cpu");
+    (a.algorithm, a.storage, a.low_memory, a.isomorphic) = (Some("pio_cfr".into()), None, None, None);
+    let h = register(None, build_and_solve(&a, None).unwrap().0);
+    lock(&json!({"handle": h, "line": "", "ranges": {"check": "QQ+,A5s,JTs", "bet 66": "AKs"}, "max_iterations": 10, "accuracy": 0})).unwrap();
+    save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
+    assert_eq!(load_spot(&file, false, None).unwrap().nodelocks.guessed, None);
+    spots().remove(&h);
     let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
     spot.engine.cmd("lock_node r:0").unwrap();
     save_spot(&mut spot, &file, false).unwrap();
@@ -723,4 +731,31 @@ fn a_upi_command_keeps_the_spots_own_units() {
     let now = get(&h).unwrap().lock().unwrap().results;
     assert_eq!(format!("{own:?}"), format!("{now:?}"));
     spots().remove(&h);
+}
+
+/// After Pio's `lock_node` a chip spot shows Pio's number, which honours that lock; Theta's own measure does not know it. Under ICM Theta's own number stays.
+#[test]
+fn a_upi_command_after_pios_lock_shows_pios_number() {
+    for icm in [false, true] {
+        let mut a = request("f32", "full", "none", "cpu");
+        if icm {
+            a.equity = serde_json::from_value(json!({"model": "icm", "payouts": [50, 30, 20]})).unwrap();
+            a.table = serde_json::from_value(json!({"stacks": [250, 250], "other_stacks": [300]})).unwrap();
+        }
+        let h = register(None, build_and_solve(&a, None).unwrap().0);
+        let text = upi(&json!({"handle": h, "commands": "lock_node r:0\ncalc_results"})).unwrap().text;
+        let pio: f64 = text.lines().find_map(|l| l.strip_prefix("Exploitable for: ")).unwrap().trim().parse().unwrap();
+        let spot = get(&h).unwrap();
+        let mut spot = spot.lock().unwrap();
+        let shown = results_json(&spot);
+        let own = spot_results(&mut spot).unwrap().exploitability;
+        assert!((pio - own).abs() > 0.05, "ICM {icm}: the two agree here ({pio}, {own}): the test shows nothing");
+        assert_eq!(shown["exploitability"], json!(if icm { own } else { pio }), "ICM {icm}");
+        if !icm {
+            let gain = |p: &str| shown["gain"][p].as_f64().unwrap();
+            assert!(((gain("oop") + gain("ip")) / 2.0 - pio).abs() < 2e-3, "{shown}");
+        }
+        drop(spot);
+        spots().remove(&h);
+    }
 }
