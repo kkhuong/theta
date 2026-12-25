@@ -56,6 +56,8 @@ impl Game {
             reduced: _, stamp: _, parked: _,
             // What the walks found, not the problem.
             apart: _,
+            // What its files say of it.
+            strategies_of: _,
             #[cfg(test)]
             untied: _,
             // `state_fingerprint`.

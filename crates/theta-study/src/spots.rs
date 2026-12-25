@@ -262,15 +262,17 @@ impl Spot {
         let mut loaded = load_native(&file.to_string_lossy(), false, self.spec["device"].as_str())?;
         self.engine = std::mem::replace(&mut loaded.engine, Engine::new());
         self.spilled = None;
-        let set_aside = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).map_err(|e| e.to_string())?)?.meta["storage"].clone();
+        // (None: strategies alone, as well in any storage.)
+        let mut saved = std::fs::File::open(&file).map_err(|e| e.to_string())?;
+        let set_aside = theta_postflop::save::Index::read(&mut saved)?.built(&mut saved)?.storage;
         let now = self.engine.with_game(|g| g.storage_name())?;
-        if set_aside == now || self.exact.is_some() {
+        if set_aside.is_none_or(|s| s == now) || self.exact.is_some() {
             let _ = std::fs::remove_file(&file);
             return Ok(());
         }
         let kept = file.with_extension("exact.theta");
         theta_runtime::files::replace(&file, &kept).map_err(|e| format!("{}: {e}", kept.display()))?;
-        let note = format!("set aside for want of memory in {} and read back in {now}: the exact numbers are in {} until this spot is closed", set_aside.as_str().unwrap_or("its storage"), kept.display());
+        let note = format!("set aside for want of memory in {} and read back in {now}: the exact numbers are in {} until this spot is closed", set_aside.unwrap_or("its storage"), kept.display());
         self.exact = Some((kept, note));
         Ok(())
     }
