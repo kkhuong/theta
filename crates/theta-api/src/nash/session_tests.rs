@@ -41,7 +41,8 @@ fn a_nodelock_read_without_an_iteration_knows_its_folders() {
         bare.lock(0, 1, &target).unwrap();
         assert_eq!(evs(&bare) != evs(&locked), bunching == "folded");
         // A best response in the middle of the steps is that to the strategies as they are.
-        let node = (0..s.nodes.len()).filter(|&i| s.nodes[i].decision().is_some()).position(|i| s.nodes[i].path_string() == "F,F").unwrap();
+        let second = s.nodes[0].decision().unwrap().children[0];
+        let node = (0..s.nodes.len()).filter(|&i| s.nodes[i].decision().is_some()).position(|i| i == second).unwrap();
         let best = json!({"best_response": {"node": node, "action": 1}});
         let (once, twice) = (read(&steps(json!([step, best]))), {
             let mut s = locked.clone();
