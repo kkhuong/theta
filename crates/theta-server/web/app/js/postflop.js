@@ -404,7 +404,7 @@ export function postflopPage() {
     return null;
   }
 
-  /** The averaging the solve used, where the run names it (a choice, or Automatic on a turn). */
+  /** The averaging the solve used, where the run names it (a choice, or Automatic on a flop or a turn). */
   function averagingBadge(r) {
     const used = averagingLabel(r?.run);
     return used ? h('span', { class: 'pill', title: `Averaging: iteration t counts ${used} in the average strategy` }, used) : null;

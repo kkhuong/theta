@@ -1251,10 +1251,17 @@ bounties) with per-player exploitability.
 `iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr-g3` /
 `dcfr-g4` and `dcfr+` for the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
 theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
-`postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr-g4` for a solve that starts on the turn, `dcfr` for a flop or a river, `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
+`postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr-g4` for a solve that starts on the turn, or on a flop with at least one pot behind; `dcfr` for a shallower flop or a river; `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with any other falls back to the CPU with `run.device_note`). The solver is DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count; 2-way solves that start on the turn average with t^4 (since 2026-12-24: about 9 % less time
-over 551 turns), and `run.cfr_variant` then says `dcfr-g4`. Flops (reports too, whose trees start on the flop), rivers, 3-way solves and Play's own turn re-solves keep t^2.
+over 551 turns), and so do 2-way solves that start on a **flop with at least one pot behind** (9 % less time over 156 flops, CPU solves; `results/averaging_flop_check_2026-12-24`). `run.cfr_variant` then says `dcfr-g4`.
+Shallower flops, rivers, 3-way solves and Play's own re-solves keep t^2 (Play solves flops with another method), and HRC mode (`THETA_COMPAT=hrc`) keeps it on every flop.
+- **One pot behind** is the call's `stack` over its `pot` at the root: the effective stack, so with uneven stacks the shorter one (`table.stacks` only price the payouts). A stack of exactly the pot is one pot. Bet rounding (`chip_unit`) does not enter; a stack
+  less than a millionth of the pot short of it, as a sum of decimals can be, counts as the pot.
+- **Every solve that starts on a flop says which it ran** in `run.cfr_variant` (`dcfr` or `dcfr-g4`; not in the storages without averages): `postflop_solve`, nodelocks and the other re-solves of its handle, each row of `postflop_report` and of `postflop_patterns`' drill-down, the solves of `postflop_auto_sizing`, each postflop decision of My Hands.
+- **A saved solve keeps the weight it was started with**, `.theta` and `.cfr` alike: a flop saved with t^2 before this default goes on with t^2 (its `spot` then names `cfr_variant` `dcfr`), also with `resolve: true`. One exception: a turn saved as `.cfr` on 2026-12-24, between that day's default for turns and this note in the settings file, holds t^4 averages without saying so; it opens named `dcfr` (its strategies are right, solving on starts the averages again). A head start between edited spots carries no averages, so the new spot runs its own weight.
+- The GPU kernels take the weight as a number, so the rule is the same there.
+
 At the same number of iterations t^4 is usually the more accurate as well (126 of 128 turns after 200 iterations). Under either weight the average can get worse again for a while late in a solve, below about 0.5 % of the pot: with t^4 on more turns
 (13 of 96, against 6) and by more (the largest from 0.10 to 0.96 % of the pot). A solve that reaches its `accuracy` stops at a strategy it has just measured; one that ends at `max_iterations`, at `time_limit` or by a cancel can stop inside such a rise. The reported
 exploitability is always that of the strategy returned.

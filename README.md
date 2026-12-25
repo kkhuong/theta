@@ -144,7 +144,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>A heavier average for late iterations</b> · 2026-12-24 · Shipped (default on turns)</summary>
+<summary><b>A heavier average for late iterations</b> · 2026-12-24 · Shipped (default on turns, and on flops from one pot behind)</summary>
 
 **Question:** DCFR weights iteration t by t^2 when it averages the strategy. Do larger exponents reach the same accuracy sooner?
 
@@ -155,15 +155,16 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] We fixed a rule first: total time lower, and at most about 5 % of spots over 10 % slower at 0.3 % and 0.1 % of the pot.
 - [Theta] **Turns pass** (551 random spots with rake, ICM, bounties, nodelocks and bunching among them): 9 % less time, 1.6 % of spots over 10 % slower.
 - [Theta] **Flops narrowly miss** (213 spots): 8-9 % less time, but 6.1 % of spots over 10 % slower at 0.3 %. All of those have half a pot behind.
+- [Theta] **Flops with one pot or more behind pass**, on a fresh set drawn for that question (156 spots, large trees included): 9 % less time, none over 10 % slower at 0.3 % and two at 0.1 %. With half a pot behind, 4 of 36 were too slow again.
 - [Theta] **Rivers** can go the other way: of 2,000 with polarised ranges, 102 needed more iterations (to 0.1 %), up to 1.8 times as many.
 - [Theta] A solve checks its accuracy only every 10 to 50 iterations, so about half of the turns stop at the same check as before; the rest are faster.
 - [Theta] At the same number of iterations t^4 is usually the more accurate too: on 126 of 128 turns after 200 iterations, 75 of 86 after 600. Its cost: the average can get worse again for a while late in a solve, and with t^4 that happened on more turns (13 of 96, against 6 with t^2) and went further.
 
-**Verdict:** Default on turns: a 2-way solve that starts on the turn averages with t^4. Flops, rivers and 3-way solves keep t^2. `cfr_variant` (`dcfr`, `dcfr-g3`, `dcfr-g4`) sets it, on the CPU and the GPU.
+**Verdict:** Default on turns, and on flops with at least one pot behind: a 2-way solve that starts there averages with t^4. Shallower flops, rivers and 3-way solves keep t^2. `cfr_variant` (`dcfr`, `dcfr-g3`, `dcfr-g4`) sets it, on the CPU and the GPU.
 
-**Our take (opinion):** A small, free gain where it was tested widely. Flops need a fresh set with the larger trees that this one left out.
+**Our take (opinion):** A small, free gain where it was tested widely. The flop times are CPU times.
 
-**Sources:** [paper](results/averaging_weight_2026-12-23/paper/heavier_average.pdf), [first results](results/averaging_weight_2026-12-23/README.md), [wider test](results/averaging_weight_fast_2026-12-24/README.md); papers [1809.04040](https://arxiv.org/abs/1809.04040), [2404.09097](https://arxiv.org/abs/2404.09097), [2404.13891](https://arxiv.org/abs/2404.13891).
+**Sources:** [paper](results/averaging_weight_2026-12-23/paper/heavier_average.pdf), [first results](results/averaging_weight_2026-12-23/README.md), [wider test](results/averaging_weight_fast_2026-12-24/README.md), [fresh flops](results/averaging_flop_check_2026-12-24/README.md); papers [1809.04040](https://arxiv.org/abs/1809.04040), [2404.09097](https://arxiv.org/abs/2404.09097), [2404.13891](https://arxiv.org/abs/2404.13891).
 
 </details>
 

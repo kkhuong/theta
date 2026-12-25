@@ -807,6 +807,10 @@ fn postflop_review(
                         if actions[i]["to"].is_number() && (tree_amount - added_now).abs() > 0.1 * added_now.max(1e-9) {
                             d["mapped"] = json!(format!("graded as {}, the nearest size in the solved tree", label(i)));
                         }
+                        // The averaging weight the flop was solved with (run.cfr_variant).
+                        if let Some(v) = solved.json["run"].get("cfr_variant") {
+                            d["cfr_variant"] = v.clone();
+                        }
                         if let Some(t) = tree_note {
                             d["tree_note"] = json!(t);
                         }

@@ -1318,6 +1318,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
         if let Some(w) = r["run"]["bunching"].get("warning") {
             row["bunching_warning"] = w.clone();
         }
+        // The averaging weight (cfr_variant) the flop ran: the storages without averages name none.
+        if let Some(v) = r["run"].get("cfr_variant") {
+            row["cfr_variant"] = v.clone();
+        }
         if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
             row["villain_model"]["fitted_to"] = json!("last strategy");
         }

@@ -847,7 +847,8 @@ compressed game, or `strategy16`), the whole-node lock flag and any strategy loc
 tree is stored as built (only the representative cards); loading builds the game from the
 settings with the same isomorphism, checks every decision's shape and installs the numbers, so
 `postflop_load` gives back exactly the solved spot. A 2-way turn
-saved with t^2 averages, before t^4 became the default there (2026-12-24), starts its averages again under t^4 when it is solved on: the regrets stay. Pio's `.cfr` stays available for Pio.
+or flop saved with t^2 averages, before t^4 became the default there (2026-12-24), goes on with t^2 when it is solved on, and
+`run.cfr_variant` says so (`dcfr`). Pio's `.cfr` stays available for Pio.
 The format did not change with the arena layout below (the version stays 1): a decision's record is
 its row, written from and installed into the tree's arenas, so files from before load as they were.
 Since 2026-12-23 an exact save of a predictive variant (`pcfr+` and its family) also holds what the variant keeps between

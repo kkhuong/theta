@@ -387,6 +387,11 @@ impl Engine {
         self.game(|g| g.kernel_options().variant)
     }
 
+    /// The exponent of the averaging weight the strategy sums were built with (`Game::averaging`).
+    pub fn averaging(&self) -> Result<u8, String> {
+        self.game(|g| g.averaging())
+    }
+
     /// The fast kernel's CFR variant and pruning (theta-postflop `kernel`) for the built game.
     pub fn set_kernel_options(&self, o: tp::kernel::KernelOptions) -> Result<(), String> {
         self.game(|g| g.set_kernel_options(o))
