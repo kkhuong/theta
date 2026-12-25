@@ -505,7 +505,7 @@ pub fn inject_backend(make: Option<MakeBackend>) {
 }
 
 /// The device to run on: native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else
-/// CubeCL (CUDA, Vulkan, DX12). Errors: no device.
+/// CubeCL (CUDA, Vulkan). Errors: no device.
 pub fn backend() -> Result<Box<dyn Backend>, String> {
     if let Some(make) = INJECTED.with(|i| i.borrow().clone()) {
         return make();

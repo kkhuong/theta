@@ -74,7 +74,9 @@ If values are wrong on Windows and right on Linux, no kernel is changed before i
 - The three steps of the split cover the 54 tests of the Linux step once each (2, 9 and 43, counted from that run's log).
 - `check-arch.sh --strict`, `check-windows.sh`: 0 findings.
 
-# Step 2, the plan: no DirectX 12 (nothing of it is done)
+# Step 2, the plan: no DirectX 12
+
+**Done the same day, without waiting for the condition below** (the owner): `drop_dx12_2026-12-25`. The plan is kept as it was written; its line numbers are of f863b3c26.
 
 **When:** the three Windows jobs green twice, and the Monte Carlo and FGS suites on Windows Vulkan too.
 

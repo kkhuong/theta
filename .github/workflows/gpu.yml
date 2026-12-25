@@ -1,6 +1,6 @@
 # The portable GPU kernel (theta-postflop feature `gpu-cubecl`: the subtree-major DCFR walk in CubeCL, the GPU path off
 # macOS since 2026-12-20) built and tested on GitHub's GPU-less runners through software adapters and CubeCL's wgpu
-# runtime: Mesa lavapipe (Vulkan, SPIR-V kernels) on Linux and on Windows, WARP (DX12, WGSL: its only compiler) on Windows. The same tests run on a real GPU with
+# runtime: Mesa lavapipe (Vulkan, SPIR-V kernels) on Linux and on Windows. The same tests run on a real GPU with
 # `THETA_GPU_TEST=1 cargo test -p theta-postflop --features gpu-cubecl --lib gpu_cubecl gpu_check` (docs/PLATFORMS.md).
 # Called by ci.yml on every push it runs (main, ci/**: a merge train's gate) and runs on its own for a push to gpu/**
 # (`scripts/ci-branch.sh REF --prefix gpu`), which runs nothing else. results/gpu_cubecl_2026-12-20/README.md. The
@@ -29,93 +29,43 @@ jobs:
   # adapters through CubeCL's wgpu runtime: its CPU-agreement suite, the router (`THETA_GPU_KERNEL`), and theta's
   # postflop_solve with device gpu running it.
   cubecl:
-    name: gpu cubecl ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    name: gpu cubecl linux-lavapipe
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: linux-lavapipe
-            os: ubuntu-24.04
-            backend: vulkan
-            # lavapipe ran four reduced trees past the step's limit (2026-12-20): two of them.
-            spots: medium
-            # What the tests' device must call itself (gpu_check::on_the_wanted_device): another one, or none, fails.
-            device: "wgpu<spirv> llvmpipe"
-          - name: windows-warp
-            os: windows-2025
-            backend: dx12
-            spots: small
     env:
-      WGPU_BACKEND: ${{ matrix.backend }}
-      THETA_GPU_TEST_SPOTS: ${{ matrix.spots }}
-      THETA_GPU_TEST_DEVICE: ${{ matrix.device }}
+      # lavapipe ran four reduced trees past the step's limit (2026-12-20): two of them.
+      THETA_GPU_TEST_SPOTS: medium
+      # What the tests' device must call itself (gpu_check::on_the_wanted_device): another one, or none, fails.
+      THETA_GPU_TEST_DEVICE: "wgpu<spirv> llvmpipe"
     steps:
-      - name: Keep LF line endings (Windows)
-        if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: gpu-cubecl-${{ matrix.name }}
+          shared-key: gpu-cubecl-linux-lavapipe
       - name: Mesa lavapipe (a Vulkan driver on the CPU)
-        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
-      - name: DXC (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v1.8.2502 -R microsoft/DirectXShaderCompiler -p 'dxc_*.zip' -O dxc.zip
-          7z x -odxc dxc.zip > /dev/null
-          echo "$(cygpath -w "$PWD/dxc/bin/x64")" >> "$GITHUB_PATH"
       - name: Build the kernel's tests
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run
-      # Only on gpu/** (2026-12-25; results/gpu_merge_2026-12-24, "DirectX 12"): which walks, cuts and trees WARP runs wrongly or
-      # never finishes, each in a process of its own, with the runner's WARP and with a newer one from Microsoft's package.
-      - name: What WARP makes of each kernel (Windows, gpu/** only)
-        if: runner.os == 'Windows' && startsWith(github.ref, 'refs/heads/gpu/')
-        continue-on-error: true
-        timeout-minutes: 60
-        shell: bash
-        run: |
-          exe=$(cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "theta_postflop") | .executable' | tail -1)
-          exe=$(cygpath -u "$exe")
-          for warp in runner 1.0.17; do
-            if [ "$warp" != runner ]; then
-              curl -fsSL -o warp.zip "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/$warp/microsoft.direct3d.warp.$warp.nupkg"
-              unzip -qo warp.zip -d warp && cp warp/build/native/bin/x64/d3d10warp.dll "$(dirname "$exe")/"
-            fi
-            for spot in bunched river1 small; do for units in 1 6 48 0; do for walk in visit flat; do for memory in as_is poison; do
-              c="$spot $units $walk $memory"
-              WARP_CASE="$c" timeout 90 "$exe" one_kernel_against_the_cpu --ignored --nocapture 2>&1 | grep "^CASE" || echo "CASE $c: no answer within 90 s"
-            done; done; done; done | sed "s/^/WARP $warp: /"
-          done
-          rm -f "$(dirname "$exe")/d3d10warp.dll" warp.zip; rm -rf warp
       # reference:: has its own step below (its test's name holds "gpu_kernel"). gpu_lock_tests (node locks) since 2026-12-21; gpu_check: the classes every kernel is checked on against the CPU
       # (f32 and 16-bit, and the retired WGSL kernel's: ICM, bounty, tiny ranges, flops, reduced trees; 2026-12-22);
       # subtree_plan: the shared host side; gpu_fault_tests: a failed step is never a result; gpu_dead_rivers_tests: rivers
-      # that differ only in a dead card. On WARP (THETA_GPU_TEST_SPOTS=small) rivers only, so the dead-card river tests
-      # (turns and flops) skip there; on lavapipe (medium) they leave out the slowest, the solved flop.
+      # that differ only in a dead card (medium leaves out the slowest, the solved flop).
       - name: The CubeCL kernel against the CPU, node locks, and the router
         timeout-minutes: 40
         run: |
           cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --skip reference:: --nocapture --test-threads 1
       # Tournament payoffs, dead-card rivers, reduced suits, nodelocks and the storages on together (2026-12-24): each right
-      # alone can be wrong with another, without a git conflict. All of it needs a river deal, which WARP leaves out.
-      - name: Features together on the CubeCL kernel (Linux)
-        if: runner.os == 'Linux'
+      # alone can be wrong with another, without a git conflict.
+      - name: Features together on the CubeCL kernel
         timeout-minutes: 15
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device --nocapture --test-threads 1
-      # The answer of a suit-reduced CubeCL solve, written out on the full tree (turns: skipped on WARP).
+      # The answer of a suit-reduced CubeCL solve, written out on the full tree.
       - name: Suit twins on the CubeCL kernel
         timeout-minutes: 15
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --test suit_twins_2way -- gpu_ --nocapture
       # 3-way on CubeCL (2026-12-22): the double-float probe and every gpu_multiway_ module: the host plan, the bounds proofs (Metal's
-      # too), the router, and the kernels, which a runtime whose double-float the probe refuses (lavapipe, WARP) skips with the reason.
+      # too), the router, and the kernels, which a runtime whose double-float the probe refuses (lavapipe) skips with the reason.
       - name: 3-way on the CubeCL kernel against the CPU
         timeout-minutes: 30
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_df gpu_multiway_ --nocapture --test-threads 1
@@ -125,8 +75,7 @@ jobs:
       - name: The CubeCL kernels against the reference solver
         timeout-minutes: 20
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl,reference --lib -- reference::gpu_tests --nocapture --test-threads 1
-      - name: theta postflop_solve with device gpu runs the CubeCL kernel and agrees with the CPU (Linux)
-        if: runner.os == 'Linux'
+      - name: theta postflop_solve with device gpu runs the CubeCL kernel and agrees with the CPU
         shell: bash
         run: |
           cargo build --profile fast-test --locked -p theta-cli --features gpu-cubecl
@@ -139,20 +88,26 @@ jobs:
           jq -e -n --slurpfile c solve_cpu.json --slurpfile g solve_gpu.json \
             '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
           rm solve_cpu.json solve_gpu.json
+          # A setting from the time of DirectX 12: gpu solves on the CPU and says why, gpu_only is an error that says it too.
+          for d in gpu gpu_only; do
+            WGPU_BACKEND=dx12 target/fast-test/theta --json call postflop_solve "$(echo "$args" | jq -c --arg d $d '. + {device: $d}')" > dx12_$d.txt 2>&1 && ok=1 || ok=0
+            grep -o 'WGPU_BACKEND=dx12: [^"]*' dx12_$d.txt | sort -u
+            grep -q 'no longer on DirectX 12' dx12_$d.txt
+            [ $ok = $([ $d = gpu ] && echo 1 || echo 0) ] || { cat dx12_$d.txt; exit 1; }
+          done
+          rm dx12_gpu.txt dx12_gpu_only.txt
       # What an answer says of the device may differ in a GPU build only as golden_api allows (results/gpu_build_goldens_2026-12-24).
       # The same build: features of several branches together at the operations (reports under FGS on cpu, gpu and both), and the
       # preflop Monte Carlo's device path.
-      - name: The API goldens and features together in a GPU build (Linux)
-        if: runner.os == 'Linux'
+      - name: The API goldens and features together in a GPU build
         timeout-minutes: 25
         run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu --test fgs_gpu
 
   # The linux-lavapipe job's suites on Windows, on Vulkan as Theta's Windows users have it (2026-12-25; results/vulkan_windows_2026-12-25):
   # the same Mesa version (25.2.8, scripts/ci-lavapipe-windows.sh), so a kernel that fails here and passes there points at Windows.
   # Three jobs side by side, since these runners are slower: what one Linux step does in up to 23 minutes is three steps here.
-  # The device is held three times: WGPU_BACKEND and THETA_GPU_ADAPTER leave Theta's own choice llvmpipe on Vulkan or an
-  # error; Theta refuses Vulkan without SPIR-V; and THETA_GPU_TEST_DEVICE fails the tests that let CubeCL choose (it looks at neither
-  # variable and goes on to DX12 when Vulkan has nothing). A CUDA runtime is not in this build.
+  # THETA_GPU_ADAPTER leaves Theta's choice llvmpipe on Vulkan (with SPIR-V) or an error, and THETA_GPU_TEST_DEVICE fails a test on
+  # any other device or on none.
   cubecl-windows-vulkan:
     name: gpu cubecl windows-lavapipe (${{ matrix.part }})
     runs-on: windows-2025
@@ -162,9 +117,7 @@ jobs:
       matrix:
         part: [solves, suites, program]
     env:
-      WGPU_BACKEND: vulkan
       THETA_GPU_ADAPTER: llvmpipe
-      THETA_CUBECL_RUNTIME: wgpu
       THETA_GPU_TEST_DEVICE: "wgpu<spirv> llvmpipe"
       THETA_GPU_TEST_SPOTS: medium
     defaults:
@@ -175,11 +128,11 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # The kernels' tests are windows-warp's build; the programs have a cache of their own.
+      # One cache for the kernels' tests (`suites` builds all of it), one for the programs.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ${{ matrix.part == 'program' && 'gpu-cubecl-windows-lavapipe-program' || 'gpu-cubecl-windows-warp' }}
-          save-if: ${{ matrix.part == 'program' }}
+          shared-key: ${{ matrix.part == 'program' && 'gpu-cubecl-windows-lavapipe-program' || 'gpu-cubecl-windows-lavapipe' }}
+          save-if: ${{ matrix.part != 'solves' }}
       - name: Mesa lavapipe and the Vulkan loader (pinned, SHA-256 checked)
         timeout-minutes: 10
         run: bash scripts/ci-lavapipe-windows.sh

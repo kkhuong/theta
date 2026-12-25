@@ -774,7 +774,7 @@ impl Engine {
 
 // ------------------------------------------------------------ the GPU (feature `gpu`, macOS; `gpu-cubecl` elsewhere)
 //
-// Off macOS `GpuRun` is the same subtree walk written in CubeCL (feature `gpu-cubecl`: CUDA, else Vulkan / DX12 through
+// Off macOS `GpuRun` is the same subtree walk written in CubeCL (feature `gpu-cubecl`: CUDA, else Vulkan through
 // wgpu; 2026-12-20), with copies of the rows instead of shared arenas and no breadth-first fallback. (The hand-written
 // WGSL kernel, `gpu-wgpu`, was retired 2026-12-22: CubeCL does all it did.)
 //
@@ -810,7 +810,7 @@ pub(crate) fn gpu_available() -> bool {
 }
 
 /// Why the GPU kernel has no device (`THETA_GPU_KERNEL` naming a kernel this build lacks, no Metal device, no CUDA /
-/// Vulkan / DX12 device for CubeCL, no wgpu adapter).
+/// Vulkan device for CubeCL).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub(crate) fn gpu_unavailable_reason() -> String {
     tp::gpu_kernel::GpuRun::unavailable_reason().unwrap_or_else(|| "no GPU device".into())

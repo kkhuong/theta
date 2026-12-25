@@ -349,7 +349,7 @@ mod tests {
             ("Kh7d2c", 100.0, CfrVariant::DcfrG4),
             ("Kh7h2c", 50.0, CfrVariant::Dcfr),
         ];
-        // CI's WARP runs the kernels on the processor: no flop there, as in the other suites (a flop took it over ten minutes).
+        // `small`: no flop, as in the other suites.
         let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
         for (board, stack, v) in cases {
             if board.len() == 6 {

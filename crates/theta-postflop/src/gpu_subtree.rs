@@ -1,4 +1,4 @@
-//! **One of two kernels.** This is the native Metal subtree kernel; its twin is `gpu_cubecl.rs` (CubeCL: CUDA, Vulkan, DirectX 12), with a second walk in `gpu_cubecl/flat.rs`. A change to one is
+//! **One of two kernels.** This is the native Metal subtree kernel; its twin is `gpu_cubecl.rs` (CubeCL: CUDA, Vulkan), with a second walk in `gpu_cubecl/flat.rs`. A change to one is
 //! made in the other too, or refused there with the reason. A rule both need (which games run, which trees stay reduced, the cut, the tables, the
 //! bounds) goes into `subtree_plan.rs`, which both use, wherever it can. The reference is the CPU (`fast.rs`; for suit twins
 //! `symmetry.rs::tie_suit_twins`). What holds the two together: `bunching_spots` (`agrees_with_the_cpu`, `sixteen_bit_twins_stay_alike`),

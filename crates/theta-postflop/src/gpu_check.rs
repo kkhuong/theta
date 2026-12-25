@@ -51,7 +51,7 @@ pub(crate) struct Gap {
     pub ref_freq: Option<f64>,
 }
 
-/// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
+/// `THETA_GPU_TEST_SPOTS`: `small` (bench_gpu.sh's quick mode) runs rivers only,
 /// `medium` (lavapipe) one board per chance class, else all.
 pub(crate) fn spots() -> &'static str {
     match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
@@ -79,8 +79,7 @@ fn missing_word<'a>(wanted: &'a str, device: &str) -> Option<&'a str> {
     wanted.split_whitespace().find(|w| !device.contains(w))
 }
 
-/// Fails on another device than [`wanted_device`]. CubeCL picks its own for the `gpu_cubecl_wgpu_*` tests and knows neither
-/// `WGPU_BACKEND` nor `THETA_GPU_ADAPTER`: on Windows it goes on to DX12 (WGSL) without a word when Vulkan has no adapter.
+/// Fails on another device than [`wanted_device`].
 #[cfg(feature = "gpu-cubecl")]
 pub(crate) fn on_the_wanted_device(client: &cubecl::prelude::Client) {
     let Some(wanted) = wanted_device() else { return };
@@ -94,7 +93,6 @@ fn another_device_than_the_wanted_one_is_seen() {
     let wanted = "wgpu<spirv> llvmpipe";
     assert_eq!(missing_word(wanted, "wgpu<spirv> on llvmpipe (LLVM 21.1.7, 256 bits)"), None);
     assert_eq!(missing_word(wanted, "wgpu<wgsl> on llvmpipe (LLVM 21.1.7, 256 bits)"), Some("wgpu<spirv>"));
-    assert_eq!(missing_word(wanted, "wgpu<wgsl> on Microsoft Basic Render Driver"), Some("wgpu<spirv>"));
     assert_eq!(missing_word(wanted, "wgpu<spirv> on SwiftShader Device"), Some("llvmpipe"));
 }
 
@@ -370,7 +368,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU")]
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
-        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
+        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit")]);
     }
 
     /// The WGSL kernel's test spots (retired 2026-12-22), on every kernel: a river or turn with one 50 % bet, a 100 %

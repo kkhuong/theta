@@ -57,7 +57,7 @@ CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md), "Setup").
 ## CPU and GPU: what still runs only on the CPU
 
 Every solve works on the CPU. With `device: gpu`, a solve the GPU cannot take runs on the CPU and says why; `gpu_only` refuses
-instead. (The preflop Monte Carlo engine refuses `gpu` too.) The GPU means Metal on a Mac and CubeCL (NVIDIA CUDA, Vulkan, DX12)
+instead. (The preflop Monte Carlo engine refuses `gpu` too.) The GPU means Metal on a Mac and CubeCL (NVIDIA CUDA, Vulkan)
 elsewhere. State of 2026-12-24:
 
 | Area | Only on the CPU | GPU version |
