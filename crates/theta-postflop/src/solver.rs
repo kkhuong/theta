@@ -389,7 +389,11 @@ impl Game {
     fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
         self.averaging = averaging;
-        Discount::weighted(self.iteration, averaging)
+        let mut d = Discount::weighted(self.iteration, averaging);
+        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) {
+            d.pos = 1.0;
+        }
+        d
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless

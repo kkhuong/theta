@@ -1,0 +1,4 @@
+// The table "what a stop returns" (README): guard_replay TRACES.jsonl TARGET | node stop_table.mjs NAME. Stops in a jump as a share of all stops, those that reached the target included.
+import {readFileSync} from 'node:fs';const g={};
+for(const l of readFileSync(0,'utf8').trim().split('\n')){const r=JSON.parse(l);const s=g[r.cancel?'cancel':'cap']??={n:0,f:[],un:0,un2:0,reach:0,w:0,ww:''};s.n++;if(r.target){s.reach++;continue}const f=r.pct/r.best;if(f>=1.25&&r.pct>=r.best+.02){s.f.push(f);if(!r.flagged){s.un++;if(f>=2)s.un2++;if(f>s.w){s.w=f;s.ww=`${r.best.toFixed(3)}->${r.pct.toFixed(3)} ${r.board} ${r.behind}bb @${r.stopped}`}}}}
+for(const k in g){const s=g[k];s.f.sort((a,b)=>a-b);console.log(process.argv[2],k,`n ${s.n} reached ${s.reach} jumped ${s.f.length} = ${(100*s.f.length/s.n).toFixed(1)}% median ${s.f[s.f.length>>1]?.toFixed(2)} unflagged ${s.un}, >=2x ${s.un2}; worst unflagged ${s.ww}`)}

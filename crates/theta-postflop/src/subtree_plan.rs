@@ -249,6 +249,9 @@ pub fn terminal_coefs(game: &Game, node: &Node) -> [[f32; 4]; 2] {
 pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
     use crate::kernel::{CfrVariant, KernelOptions};
     let o = game.kernel_options();
+    if game.regret_hold().is_some() {
+        return Err("regrets kept whole from an iteration on (set_regret_hold) run on the CPU only".into());
+    }
     // Storage compact_avg: no GPU kernel reads or writes the sums beside the 8-bit rows (the API runs it on the CPU).
     if game.has_compact_sums() {
         return Err("compact storage with strategy sums (compact_avg) runs on the CPU only".into());
