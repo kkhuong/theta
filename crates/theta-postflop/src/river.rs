@@ -864,25 +864,15 @@ mod tests {
                                     walk_k_nodes(&g.t, &mut g.root, None, trav, rt, ro, k, pay, out)
                                 }),
                             }
-                            let br = if phases { br_walk } else { br_nodes };
                             let mut more = vec![];
                             for avg in [false, true] {
                                 let mut v = vec![3.0f32; n];
-                                let mut one = || {
-                                    br(
-                                        &g.t,
-                                        &g.root,
-                                        trav,
-                                        &g.t.weights[1 - trav],
-                                        pay,
-                                        avg,
-                                        &mut v,
-                                    )
-                                };
+                                let (g, ro) = (&*g, &g.t.weights[1 - trav]);
                                 if phases {
-                                    one()
+                                    br_walk(&g.t, &g.root, trav, ro, pay, avg, &mut v)
                                 } else {
-                                    node_by_node(one)
+                                    let how = super::super::Measure { avg, apart: &Default::default() };
+                                    node_by_node(|| br_nodes(&g.t, &g.root, trav, ro, pay, how, &mut v))
                                 }
                                 more.extend(bits(&v));
                             }
@@ -956,7 +946,7 @@ mod tests {
                 let (rt, ro) = (&g.t.weights[trav], &g.t.weights[1 - trav]);
                 super::super::walk_nodes(&g.t, &mut g.root, trav, rt, ro, d, pay, out);
                 let mut br = vec![3.0f32; n];
-                super::super::br_nodes(&g.t, &g.root, trav, ro, pay, false, &mut br);
+                super::super::br_nodes(&g.t, &g.root, trav, ro, pay, super::super::Measure { avg: false, apart: &Default::default() }, &mut br);
                 bits(&br)
             };
             SCRATCH.set(None);

@@ -46,7 +46,84 @@ pub(super) fn in_frame(e: &NodeExtra, perm: &[u32]) -> NodeExtra {
     }
 }
 
+/// The hands of each orbit with two or more, under the swaps `live`.
+fn orbits(perms: &[Option<Vec<u32>>], live: &[bool; 6], n: usize) -> Vec<Vec<u32>> {
+    let mut seen = vec![false; n];
+    let mut out = vec![];
+    for h in 0..n {
+        if seen[h] {
+            continue;
+        }
+        seen[h] = true;
+        let mut orbit = vec![h as u32];
+        let mut at = 0;
+        while at < orbit.len() {
+            for k in (0..6).filter(|&k| live[k]) {
+                let q = perms[k].as_ref().expect("a swap of the problem")[orbit[at] as usize];
+                if !std::mem::replace(&mut seen[q as usize], true) {
+                    orbit.push(q);
+                }
+            }
+            at += 1;
+        }
+        if orbit.len() > 1 {
+            out.push(orbit);
+        }
+    }
+    out
+}
+
+/// The hands that must play alike at each decision of a tree that reads left-out cards through suit twins, found once per
+/// player and set of swaps.
+pub(crate) struct Orbits {
+    swaps: [Vec<Option<Vec<u32>>>; 2],
+    sym: [bool; 6],
+    root: usize,
+    known: std::collections::HashMap<(usize, [bool; 6]), Vec<Vec<u32>>>,
+}
+
+impl Orbits {
+    /// At `player`'s decision on `board`: the groups of two or more. None on the river, where no card is dealt any more.
+    fn at(&mut self, player: usize, board: &[crate::cards::Card]) -> &[Vec<u32>] {
+        let live = live_pairs(&board[self.root..], &self.sym);
+        if board.len() == 5 || !live.contains(&true) {
+            return &[];
+        }
+        let swaps = &self.swaps[player];
+        self.known.entry((player, live)).or_insert_with(|| orbits(swaps, &live, swaps[crate::tree::IDENTITY_PAIR as usize].as_ref().map_or(0, Vec::len)))
+    }
+
+    /// After numbers of `regrets` and `sums` were rounded into 16-bit rows (each entry at random by its place): twins whose numbers
+    /// were equal get equal codes again, so that the rounding does not set apart what the solve had tied.
+    pub(crate) fn round_alike(&mut self, player: usize, board: &[crate::cards::Card], pk: &mut crate::tree::Packed, regrets: &[f32], sums: &[f32]) {
+        fn go<T: Copy>(codes: &mut [T], from: &[f32], n: usize, orbits: &[Vec<u32>]) {
+            for (codes, from) in codes.chunks_exact_mut(n).zip(from.chunks_exact(n)) {
+                for o in orbits {
+                    let first = o[0] as usize;
+                    if o.iter().all(|&h| from[h as usize].to_bits() == from[first].to_bits()) {
+                        o.iter().for_each(|&h| codes[h as usize] = codes[first]);
+                    }
+                }
+            }
+        }
+        let n = self.swaps[player].last().and_then(Option::as_ref).map_or(1, Vec::len).max(1);
+        let orbits = self.at(player, board);
+        go(&mut pk.regrets, regrets, n, orbits);
+        go(&mut pk.strat, sums, n, orbits);
+    }
+}
+
 impl Game {
+    /// The twins of this game's decisions (`Orbits`), or none where nothing is read through them.
+    pub(crate) fn orbits(&self) -> Option<Orbits> {
+        self.reads_through_twins().then(|| Orbits {
+            swaps: self.t.suit_perm.clone(),
+            sym: self.t.sym,
+            root: self.t.root_cards,
+            known: Default::default(),
+        })
+    }
+
     /// The reduced tree without its dead-card rivers (`Builder::dead_rivers`): each merged river built again with its
     /// twin's rows (the identity: the same numbers), the suit-isomorphic mirrors kept. For what tells such rivers apart
     /// (the bunching effect: the folded players' card removal differs between them). A no-op without dead rivers.
@@ -170,34 +247,12 @@ impl Game {
     /// old and never adds up. The GPU kernels do the same with `subtree_plan::orbit_table`. A river decision deals no card:
     /// nothing to do there.
     pub(super) fn tie_suit_twins(&mut self) {
-        if !self.reads_through_twins() {
+        let Some(mut known) = self.orbits() else {
             return;
-        }
-        /// The hands of each orbit with two or more, under the swaps `live`.
-        fn orbits(perms: &[Option<Vec<u32>>], live: &[bool; 6], n: usize) -> Vec<Vec<u32>> {
-            let mut seen = vec![false; n];
-            let mut out = vec![];
-            for h in 0..n {
-                if seen[h] {
-                    continue;
-                }
-                seen[h] = true;
-                let mut orbit = vec![h as u32];
-                let mut at = 0;
-                while at < orbit.len() {
-                    for k in (0..6).filter(|&k| live[k]) {
-                        let q = perms[k].as_ref().expect("a swap of the problem")[orbit[at] as usize];
-                        if !std::mem::replace(&mut seen[q as usize], true) {
-                            orbit.push(q);
-                        }
-                    }
-                    at += 1;
-                }
-                if orbit.len() > 1 {
-                    out.push(orbit);
-                }
-            }
-            out
+        };
+        #[cfg(test)]
+        if self.untied {
+            return;
         }
         /// f32 rows: the twins' mean.
         fn tie(row: &mut [f32], n: usize, orbits: &[Vec<u32>]) {
@@ -217,20 +272,16 @@ impl Game {
                 }
             }
         }
-        type Known = std::collections::HashMap<(usize, [bool; 6]), Vec<Vec<u32>>>;
         /// `free`: the free villain's rows below `n` ("trust the read").
-        fn walk(g: &super::Tables, n: &mut Node, free: Option<&mut Alt>, known: &mut Known) {
+        fn walk(g: &super::Tables, n: &mut Node, free: Option<&mut Alt>, known: &mut Orbits) {
             match n {
                 Node::Action(a) => {
-                    let live = live_pairs(&a.board[g.root_cards..], &g.sym);
-                    if a.board.len() == 5 || !live.contains(&true) {
+                    let hands = g.hands[a.player].len();
+                    let orbits = known.at(a.player, &a.board);
+                    if a.board.len() == 5 || !live_pairs(&a.board[g.root_cards..], &g.sym).contains(&true) {
                         // The streets below keep no swap this one does not.
                         return;
                     }
-                    let hands = g.hands[a.player].len();
-                    let orbits = known
-                        .entry((a.player, live))
-                        .or_insert_with(|| orbits(&g.suit_perm[a.player], &live, hands));
                     tie(&mut a.regrets, hands, orbits);
                     tie(&mut a.strat_sum, hands, orbits);
                     if let Some(pk) = a.packed.as_deref_mut() {
@@ -257,7 +308,7 @@ impl Game {
                 _ => {}
             }
         }
-        walk(&self.t, &mut self.root, self.trust.as_deref_mut().map(|t| &mut t.alt), &mut Known::new());
+        walk(&self.t, &mut self.root, self.trust.as_deref_mut().map(|t| &mut t.alt), &mut known);
     }
 
     /// Whether left-out cards are read through suit twins. Every such tree is tied, whatever its storage and weights: any of

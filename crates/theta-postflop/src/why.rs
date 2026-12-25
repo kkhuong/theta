@@ -477,7 +477,7 @@ impl Game {
                         r[j] = reach_o[j];
                     }
                     let mut b = vec![0f32; np];
-                    fast::br_walk(&self.t, &a.children[base], p, &r, pay, true, &mut b);
+                    fast::br_walk(&self.t, &a.children[base], p, &r, pay, self.measure(true), &mut b);
                     let (replies, folded) = (0..nr)
                         .map(|k| {
                             let mut rk = vec![0f32; no];
@@ -486,7 +486,7 @@ impl Game {
                             }
                             let walk = |node: &Node| {
                                 let mut out = vec![0f32; np];
-                                fast::br_walk(&self.t, node, p, &rk, pay, true, &mut out);
+                                fast::br_walk(&self.t, node, p, &rk, pay, self.measure(true), &mut out);
                                 out
                             };
                             (walk(after(k)), folds[k].map(walk))

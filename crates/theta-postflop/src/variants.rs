@@ -9,7 +9,7 @@ use rayon::prelude::*;
 
 use super::super::averaging::DEFAULT;
 use super::super::{Discount, Game, Rake, Tables};
-use super::{chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Pay, PayKind};
+use super::{chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Own, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
 use crate::tree::Node;
 
@@ -438,7 +438,7 @@ pub(super) fn walk_k_nodes(
                     row[h as usize] = 0.0;
                 }
             });
-            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
+            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors, &Own::NONE);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -950,12 +950,12 @@ fn walk_si(
                         }
                     }
                 });
-            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
+            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors, &Own::NONE);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
             if let Some(t) = tl {
-                let sum = chance_sum(g, trav, &cfv2, n, reps.as_deref(), &ch.mirrors);
+                let sum = chance_sum(g, trav, &cfv2, n, reps.as_deref(), &ch.mirrors, &Own::NONE);
                 for (o, s) in t.out.iter_mut().zip(&sum) {
                     *o = (s * ch.weight) as f32;
                 }

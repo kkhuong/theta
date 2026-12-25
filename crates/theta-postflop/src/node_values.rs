@@ -85,11 +85,11 @@ impl Game {
         let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
         let pay = if chips { self.pay_chips(&tree_board) } else { self.pay_at(&tree_board) };
         match &v.perm {
-            None => fast::br_walk(&self.t, v.node, player, opp, pay, avg, &mut out),
+            None => fast::br_walk(&self.t, v.node, player, opp, pay, self.measure(avg), &mut out),
             Some(q) => {
                 let o = permute_in(opp, &q[1 - player]);
                 let mut w = vec![0.0f32; out.len()];
-                fast::br_walk(&self.t, v.node, player, &o, pay, avg, &mut w);
+                fast::br_walk(&self.t, v.node, player, &o, pay, self.measure(avg), &mut w);
                 for (h, x) in out.iter_mut().enumerate() {
                     *x = w[q[player][h] as usize];
                 }
