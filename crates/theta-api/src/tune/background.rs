@@ -139,13 +139,15 @@ fn calibrate_when_quiet(profile: Profile) -> Result<Option<Value>, String> {
     loop {
         let cores = theta_preflop::sysinfo::cores() as f64;
         let quiet = theta_runtime::sysinfo::load_average().is_none_or(|l| l < 0.5 * cores);
-        if (quiet && !tuning::anyone_solving()) || wait == 0 {
+        // A solve is sat out whatever the wait (0: whatever the load); one of more than ten minutes ends the try.
+        let solving = tuning::anyone_solving();
+        if !solving && (quiet || wait == 0) {
             break;
         }
-        if start.elapsed() > Duration::from_secs(wait) {
+        if start.elapsed() > Duration::from_secs(if solving { wait.max(600) } else { wait }) {
             return Err(format!("the machine stayed busy for {wait} s: not measured (the next solve tries again)"));
         }
-        std::thread::sleep(Duration::from_secs(5));
+        std::thread::sleep(Duration::from_secs(if solving { 1 } else { 5 }));
     }
     let _lock = tuning::lock().ok_or("another theta is measuring")?;
     // Measured meanwhile (another process), at least as long a profile: nothing to do.
