@@ -308,3 +308,26 @@ fn gpu_runs_count_a_models_nodelocks() {
     assert!(device::gpu_locks_refusal(1e9, &locks, with - 1.0).unwrap().contains(&format!("about {with:.0} MB")));
     assert_eq!(device::gpu_locks_refusal(1e9, &locks, 999.0), None, "too big without them: the device choice's reason");
 }
+
+/// Bunching that is off for a reason (`{"method": "none", "reason": ..}`, what a spot whose folds are not known carries) leaves the
+/// dead-card rivers merged, so the tree is counted merged; with a method it is counted built out.
+#[test]
+fn bunching_that_is_off_counts_the_merged_tree() {
+    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+        return;
+    }
+    let bytes = |bunching: Value| {
+        let mut a: SolveArgs = crate::parse(&json!({
+            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}},
+            "storage": "f32", "device": "cpu", "threads": 1, "bunching": bunching,
+        }))
+        .unwrap();
+        a.estimate_only = true;
+        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_u64().unwrap()
+    };
+    let plain = bytes(Value::Null);
+    assert_eq!(bytes(json!("none")), plain);
+    assert_eq!(bytes(bunching::none_because("who folded is not known")), plain);
+    assert!(bytes(json!({"folded": [{"seat": "CO", "range": "22+"}], "method": "marginal"})) > plain);
+}

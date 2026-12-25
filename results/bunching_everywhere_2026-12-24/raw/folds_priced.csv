@@ -1,0 +1,82 @@
+spot,board,pot_bb,behind_bb,folds,lost,own_gap,iterations,seconds,folded
+3bet cev8_40 CO-BTN,Ts6d2c,14.50,34.00,none,0.717,0.273,120,87.8,
+3bet cev8_40 CO-BTN,Ts6d2c,14.50,34.00,right,0.271,0.265,140,107.1,
+3bet cev8_40 CO-BTN,Ts6d2c,14.50,34.00,charts,0.354,0.288,120,43.0,"[""U8"" ""U7"" ""LJ"" ""HJ""] | random [""SB"" ""BB""] | 40.0bb"
+3bet cev8_40 CO-BTN,Ts6d2c,14.50,34.00,as raised,0.598,0.239,140,89.2,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""SB"" ""BB""] | random null | 40.0bb"
+3bet cev8_40 HJ-CO,Ah8d3c,14.50,34.00,none,0.691,0.260,160,62.5,
+3bet cev8_40 HJ-CO,Ah8d3c,14.50,34.00,right,0.280,0.274,160,90.1,
+3bet cev8_40 HJ-CO,Ah8d3c,14.50,34.00,charts,0.374,0.278,160,49.1,"[""U8"" ""U7"" ""LJ""] | random [""BTN"" ""SB"" ""BB""] | 40.0bb"
+3bet cev8_40 HJ-CO,Ah8d3c,14.50,34.00,as raised,0.683,0.289,180,59.3,"[""U8"" ""U7"" ""LJ"" ""BTN"" ""SB"" ""BB""] | random null | 40.0bb"
+bubble8_25 CO-BB,Ah8d3c,5.50,22.00,none,1.353,0.263,240,240.8,
+bubble8_25 CO-BB,Ah8d3c,5.50,22.00,right,0.283,0.276,240,396.3,
+bubble8_25 CO-BB,Ah8d3c,5.50,22.00,charts,0.572,0.274,240,423.4,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""BTN"" ""SB""] | random null | 25.0bb"
+bubble8_25 U8-BB,9h9d4c,5.50,22.00,none,0.863,0.268,200,97.6,
+bubble8_25 U8-BB,9h9d4c,5.50,22.00,right,0.270,0.267,200,146.6,
+bubble8_25 U8-BB,9h9d4c,5.50,22.00,charts,0.322,0.267,180,122.3,"[""U7"" ""LJ"" ""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
+cev6_25 BTN-BB,7h6d4c,5.50,22.00,none,1.166,0.230,140,189.9,
+cev6_25 BTN-BB,7h6d4c,5.50,22.00,right,0.263,0.258,140,513.7,
+cev6_25 BTN-BB,7h6d4c,5.50,22.00,charts,0.297,0.249,140,300.0,"[""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 25.0bb"
+cev6_25 BTN-BB,7h6d4c,5.50,22.00,8 players,0.290,0.238,140,196.7,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 25.0bb"
+cev6_25 LJ-BB,QhJh7c,5.50,22.00,none,0.392,0.234,140,43.7,
+cev6_25 LJ-BB,QhJh7c,5.50,22.00,right,0.269,0.265,160,83.3,
+cev6_25 LJ-BB,QhJh7c,5.50,22.00,charts,0.228,0.220,140,73.1,"[""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
+cev6_25 LJ-BB,QhJh7c,5.50,22.00,8 players,0.313,0.287,160,85.4,"[""U8"" ""U7"" ""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
+cev8_100 BTN-BB,Ah8d3c,6.10,96.70,none,1.223,0.289,400,628.2,
+cev8_100 BTN-BB,Ah8d3c,6.10,96.70,right,0.294,0.292,400,1029.2,
+cev8_100 BTN-BB,Ah8d3c,6.10,96.70,charts,0.373,0.286,440,1129.5,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 100.0bb"
+cev8_10 BTN-BB,9d9c5s,5.50,7.00,none,0.299,0.166,60,24.5,
+cev8_10 BTN-BB,9d9c5s,5.50,7.00,right,0.170,0.166,60,41.7,
+cev8_10 BTN-BB,9d9c5s,5.50,7.00,charts,0.149,0.167,60,37.3,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 10.0bb"
+cev8_20 BTN-BB,Kh7d2c,5.50,17.00,none,0.771,0.289,120,186.1,
+cev8_20 BTN-BB,Kh7d2c,5.50,17.00,right,0.258,0.256,120,437.9,
+cev8_20 BTN-BB,Kh7d2c,5.50,17.00,charts,0.323,0.276,140,287.3,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 20.0bb"
+cev8_40 CO-BB,8h7h4c,5.50,37.00,none,1.574,0.291,260,126.3,
+cev8_40 CO-BB,8h7h4c,5.50,37.00,right,0.303,0.293,280,324.7,
+cev8_40 CO-BB,8h7h4c,5.50,37.00,charts,0.368,0.286,280,516.9,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""BTN"" ""SB""] | random null | 40.0bb"
+cev8_40 U8-BB,QhJh7c,5.50,37.00,none,0.428,0.217,160,57.9,
+cev8_40 U8-BB,QhJh7c,5.50,37.00,right,0.240,0.235,160,101.1,
+cev8_40 U8-BB,QhJh7c,5.50,37.00,charts,0.246,0.222,160,103.1,"[""U7"" ""LJ"" ""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 40.0bb"
+cev9_30 BTN-BB,KhKd5c,5.50,27.00,none,1.116,0.258,160,95.3,
+cev9_30 BTN-BB,KhKd5c,5.50,27.00,right,0.270,0.266,200,182.4,
+cev9_30 BTN-BB,KhKd5c,5.50,27.00,charts,0.333,0.282,180,155.9,"[""U9"" ""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 30.0bb"
+cev9_30 BTN-BB,KhKd5c,5.50,27.00,U9 random,0.377,0.271,160,132.9,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 30.0bb"
+cev9_30 U9-BB,Kh8h4h,5.50,27.00,none,0.612,0.291,240,45.2,
+cev9_30 U9-BB,Kh8h4h,5.50,27.00,right,0.294,0.294,220,77.1,
+cev9_30 U9-BB,Kh8h4h,5.50,27.00,charts,0.325,0.296,220,73.1,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 30.0bb"
+ft6_uneq BTN-BB,Kh7d2c,5.50,15.00,none,0.601,0.262,180,335.2,
+ft6_uneq BTN-BB,Kh7d2c,5.50,15.00,right,0.282,0.277,160,366.6,
+ft6_uneq BTN-BB,Kh7d2c,5.50,15.00,charts,0.268,0.260,160,288.4,"[""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 20.0bb"
+ft6_uneq HJ-BB,8h4h2c,5.50,15.00,none,0.415,0.213,120,42.9,
+ft6_uneq HJ-BB,8h4h2c,5.50,15.00,right,0.302,0.296,100,81.6,
+ft6_uneq HJ-BB,8h4h2c,5.50,15.00,charts,0.321,0.298,100,86.7,"[""LJ"" ""CO"" ""BTN"" ""SB""] | random null | 20.0bb"
+ft9_uneq CO-BB,7h6h3h,5.50,24.00,none,1.059,0.290,200,60.6,
+ft9_uneq CO-BB,7h6h3h,5.50,24.00,right,0.290,0.280,200,103.4,
+ft9_uneq CO-BB,7h6h3h,5.50,24.00,charts,0.437,0.281,200,104.8,"[""U9"" ""U8"" ""U7"" ""LJ"" ""HJ"" ""BTN"" ""SB""] | random null | 25.0bb"
+ft9_uneq LJ-BB,Td9d4s,5.50,24.00,none,0.766,0.283,200,109.9,
+ft9_uneq LJ-BB,Td9d4s,5.50,24.00,right,0.285,0.280,180,168.1,
+ft9_uneq LJ-BB,Td9d4s,5.50,24.00,charts,0.337,0.261,200,198.5,"[""U9"" ""U8"" ""U7"" ""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
+limped cev6 BTN-BB,Qs7s3s,3.50,23.00,none,0.950,0.270,320,158.7,
+limped cev6 BTN-BB,Qs7s3s,3.50,23.00,right,0.295,0.289,300,309.2,
+limped cev6 BTN-BB,Qs7s3s,3.50,23.00,charts,0.422,0.293,280,280.9,"[""LJ"" ""HJ"" ""CO"" ""SB""] | random null | 25.0bb"
+limped cev6 CO-BB,9s8d3c,3.50,23.00,none,0.930,0.286,200,264.6,
+limped cev6 CO-BB,9s8d3c,3.50,23.00,right,0.287,0.282,220,527.6,
+limped cev6 CO-BB,9s8d3c,3.50,23.00,charts,0.570,0.260,240,563.2,"[""LJ"" ""HJ"" ""BTN"" ""SB""] | random null | 25.0bb"
+limped cev6 CO-BB,9s8d3c,3.50,23.00,vs an open,0.393,0.293,200,522.4,"[""LJ"" ""HJ"" ""BTN"" ""SB""] | random null | 25.0bb"
+limped cev6 CO-BB,9s8d3c,3.50,23.00,behind random,0.603,0.274,220,577.9,"[""LJ"" ""HJ""] | random [""BTN"" ""SB""] | 25.0bb"
+limped cev6 HJ-BB,8h8d3c,3.50,23.00,none,1.003,0.292,160,178.5,
+limped cev6 HJ-BB,8h8d3c,3.50,23.00,right,0.292,0.289,160,289.7,
+limped cev6 HJ-BB,8h8d3c,3.50,23.00,charts,0.381,0.283,160,306.8,"[""LJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
+limped cev6 LJ-BB,Kh7d2c,3.50,23.00,none,0.611,0.278,160,214.9,
+limped cev6 LJ-BB,Kh7d2c,3.50,23.00,right,0.284,0.280,160,357.9,
+limped cev6 LJ-BB,Kh7d2c,3.50,23.00,charts,0.755,0.274,160,368.2,"[""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
+limped cev6 LJ-BB,Kh7d2c,3.50,23.00,vs an open,0.331,0.286,160,374.6,"[""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 25.0bb"
+limped cev6 LJ-BB,Kh7d2c,3.50,23.00,behind random,0.611,0.278,160,159.6,null | random null | nullbb
+sat8_20 HJ-BB,Qs7d3d,5.50,16.00,none,0.568,0.248,160,77.7,
+sat8_20 HJ-BB,Qs7d3d,5.50,16.00,right,0.289,0.284,140,118.0,
+sat8_20 HJ-BB,Qs7d3d,5.50,16.00,charts,0.333,0.276,160,132.6,"[""U8"" ""U7"" ""LJ"" ""CO"" ""BTN"" ""SB""] | random null | 20.0bb"
+uneq8_cev CO-BB,7h6d4c,5.50,28.00,none,2.414,0.258,180,128.1,
+uneq8_cev CO-BB,7h6d4c,5.50,28.00,right,0.278,0.267,180,233.5,
+uneq8_cev CO-BB,7h6d4c,5.50,28.00,charts,0.386,0.263,180,216.6,"[""U8"" ""U7"" ""LJ"" ""HJ"" ""BTN"" ""SB""] | random null | 30.0bb"
+uneq8_cev LJ-BB,AsJd6s,5.50,35.00,none,0.794,0.281,160,55.5,
+uneq8_cev LJ-BB,AsJd6s,5.50,35.00,right,0.274,0.271,180,104.2,
+uneq8_cev LJ-BB,AsJd6s,5.50,35.00,charts,0.332,0.297,160,96.8,"[""U8"" ""U7"" ""HJ"" ""CO"" ""BTN"" ""SB""] | random null | 40.0bb"
