@@ -1665,7 +1665,8 @@ impl Game {
     /// Average EV and lock-aware MES for one player, in chips per hand pair.
     ///
     /// MES takes the max at an unlocked node of this player and the average
-    /// strategy at a locked one. One traversal fills both.
+    /// strategy at a locked one (`ActionNode::locked`, Pio's lock) and for the hands of a
+    /// nodelock (`lock_strategy`). One traversal fills both.
     pub fn player_results(&self, player: usize) -> (f64, f64) {
         let n = self.pair_weight();
         if n == 0.0 {

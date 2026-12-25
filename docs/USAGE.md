@@ -1265,6 +1265,8 @@ refuse: Pio's walks know no weights. Use `postflop_node` and `postflop_solve`, o
     theta upi < tools/upi-harness/scripts/river_polar.upi        # as theta-upi does
     theta-upi < tools/upi-harness/scripts/river_polar.upi
 
+`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks, the number the solve stops on (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high). A lock set by Pio's own commands (`lock_node`, `combo_lock_node`) is shown as Pio shows it.
+
 A UPI script sets the board, pot, stacks, ranges and bet sizes, builds the tree, solves and queries it (`set_board`,
 `set_pot`, `set_eff_stack`, `set_range`, `set_bet_sizes`, `build_tree`, `go`, `wait_for_solver`, `show_strategy`,
 `calc_ev`, `lock_node`, ...; `help` lists all). `go` refuses a spot in which no two hands can be dealt (`ERROR: go no pair of

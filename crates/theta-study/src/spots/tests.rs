@@ -391,3 +391,16 @@ fn bunching_that_is_off_counts_the_merged_tree() {
     assert_eq!(bytes(bunching::none_because("who folded is not known")), plain);
     assert!(bytes(json!({"folded": [{"seat": "CO", "range": "22+"}], "method": "marginal"})) > plain);
 }
+
+/// `calc_results` over `upi` on a spot nodelocked by `postflop_lock`: the exploitability the spot itself shows (until 2026-12-25 a nodelocked hand could leave its row there).
+#[test]
+fn pios_text_agrees_on_a_nodelocked_spot() {
+    let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ,AJs", "bets": {"river": {"bet": "100"}}, "max_iterations": 40, "accuracy": 0, "threads": 1});
+    let h = solve(&spot).unwrap().json["handle"].as_str().unwrap().to_string();
+    let locked = lock(&json!({"handle": h, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 40, "accuracy": 0})).unwrap().json;
+    let shown = locked["after"]["exploitability"].as_f64().unwrap();
+    let said = upi(&json!({"handle": h, "commands": "calc_results"})).unwrap().text;
+    let pio: f64 = said.lines().find_map(|l| l.strip_prefix("Exploitable for: ")).unwrap().trim().parse().unwrap();
+    assert!((pio - shown).abs() < 2e-3, "{pio} in {said:?}, shown {shown}");
+    spots().remove(&h);
+}

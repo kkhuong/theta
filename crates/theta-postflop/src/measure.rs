@@ -233,7 +233,8 @@ pub(super) fn values(
 /// Average EV and lock-aware MES of `trav` in one traversal.
 ///
 /// The average component matches `values` in `Mode::Average`. MES takes the
-/// max at an unlocked node of `trav` and the average strategy at a locked one.
+/// max at an unlocked node of `trav` and the average strategy at a locked one;
+/// a hand of Theta's own nodelock (`strategy_lock`) plays its locked row.
 /// `par` fans chance nodes the same way, and action children when it is set.
 pub fn both_values(
     g: &Tables,
@@ -360,6 +361,13 @@ pub(super) fn both_values_counted(
                         } else {
                             mes[h] = theta_runtime::gains::max64(mes[h], cm[h]);
                         }
+                    }
+                }
+                // Theta's own nodelock: its hands play their rows, as in `values` (until 2026-12-25 they took the best action here, and Pio's
+                // `calc_results` said 214.6 chips where 5.6 were to be won). Pio's locks (`locked` above, frozen hands) stay as Pio shows them.
+                if let (false, Some(l)) = (a.locked, a.strategy_lock()) {
+                    for h in (0..n).filter(|&h| l.mask[h]) {
+                        mes[h] = (0..parts.len()).map(|i| l.strategy[i * n + h] as f64 * parts[i].1[h]).sum();
                     }
                 }
                 (ev, mes)
