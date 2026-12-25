@@ -43,7 +43,7 @@ pub(super) struct Again {
     pub(super) gpu_why: Option<String>,
     /// The tree written out in full, in bytes of the class's measure: a lock that breaks a suit symmetry builds it.
     pub(super) full_bytes: u64,
-    /// What a GPU run takes of the reduced tree (if the spot was built so) and of the full one, in bytes.
+    /// What a GPU run takes of the reduced tree (if the spot was built so) and of the full one, the bunching's tables with it, in bytes.
     pub(super) run_bytes: [u64; 2],
     pub(super) limit_mb: f64,
 }
@@ -162,6 +162,7 @@ pub(super) fn choose_device(
     board_cards: usize,
     payoffs: bool,
     last_iterate: Option<(&str, u64)>,
+    held: u64,
     gpu_share: Option<f32>,
 ) -> Result<Device, String> {
     if let Some(x) = gpu_share.filter(|x| !(*x > 0.0 && *x < 1.0)) {
@@ -175,7 +176,7 @@ pub(super) fn choose_device(
     let method = [BunchingMethod::Marginal, BunchingMethod::Exact, BunchingMethod::Separable].into_iter().find(|m| bunching::is(bunching, *m));
     let class = solve_class(board_cards, full_tree_bytes, payoffs, method, last_iterate.map_or("f32", |(storage, _)| storage), false);
     // Explicit CPU solves need no GPU probe (recorded under their class too: real data for auto).
-    let why_not = if requested == "cpu" { None } else { gpu_why_not(fast, bunching, full_tree_bytes, limit_mb, last_iterate) };
+    let why_not = if requested == "cpu" { None } else { gpu_why_not(fast, bunching, full_tree_bytes, limit_mb, last_iterate, held) };
     // Both: the GPU's reasons first, then the split engine's own (the 16-bit storage's here too: auto may pick both from
     // the tuning file, after the caller's check of the device asked for).
     let sixteen = last_iterate.is_some_and(|(storage, _)| storage == "16bit");
@@ -203,7 +204,7 @@ pub(super) fn choose_device(
         strict: d.strict,
         auto: d.auto,
         solve_note: None,
-        again: Again { gpu_why, full_bytes: full_tree_bytes, run_bytes: [run_bytes(full_tree_bytes, last_iterate); 2], limit_mb },
+        again: Again { gpu_why, full_bytes: full_tree_bytes, run_bytes: [run_bytes(full_tree_bytes, last_iterate) + held; 2], limit_mb },
         now: None,
     })
 }
@@ -257,7 +258,7 @@ const NO_LOCKS_ON_SPLIT: &str = "node locks are not on the CPU+GPU split (device
 
 /// Why the GPU cannot run this heads-up spot (None: it can): the hardware's own line first (which GPU is there and what
 /// it lacks, probed only when the GPU is unusable), the build, Pio's algorithms, separable bunching, memory.
-fn gpu_why_not(fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit_mb: f64, last_iterate: Option<(&str, u64)>) -> Option<String> {
+fn gpu_why_not(fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit_mb: f64, last_iterate: Option<(&str, u64)>, held: u64) -> Option<String> {
     // The GPU uses the game's own regret and strategy-sum arenas (no copies) and keeps the
     // current strategy (4 bytes per entry), reaches and a value row per node: about 1.5 times the
     // full tree in all (measured: a flop of 0.72 GB solves in 1.03 GB peak on the GPU, 2.05 GB
@@ -267,7 +268,7 @@ fn gpu_why_not(fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit
     let gpu_mb = match last_iterate {
         Some((_, bytes)) => bytes as f64 / 1e6,
         None => full_tree_bytes as f64 * 1.5 / 1e6,
-    };
+    } + held as f64 / 1e6;
     let unusable = !engine::gpu_built() || !gpu_available_cached();
     if let Some(why) = unusable.then(gpu_unused_reason).flatten() {
         Some(why)
@@ -568,6 +569,11 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
     // Both: the CPU and the GPU on one solve (theta-postflop gpu_split).
     let mut both: Option<engine::Both> = None;
     spot.device.solve_note = None;
+    // (Only a save opened where its GPU is not: `gpu_only` refuses a new solve before its tree is built.)
+    if spot.device.strict && !spot.device.gpu {
+        let why = spot.device.note.as_deref().unwrap_or("no GPU here").trim_start_matches("solved on the CPU: ");
+        return Err(theta_runtime::fault::said::gpu().text(format!("{DEVICE_REFUSED}gpu_only: {why}")));
+    }
     spot.device.now = None;
     // Every nodelock counts, whoever set it: a player model's and UPI's are not in `spot.locked`.
     if spot.device.class.is_some() && (spot.device.auto || spot.device.both.is_some()) && spot.engine.has_nodelocks()? {
@@ -603,6 +609,20 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
         }
     }
     Ok((gpu, both))
+}
+
+/// Whether the tests here have a GPU. With `THETA_GPU_TEST=1` (a CI job for the GPU) a build with a kernel and no device fails, and so does another device than
+/// `THETA_GPU_TEST_DEVICE` names: the tests below would pass on the CPU alone.
+#[cfg(test)]
+pub(super) fn gpu_for_tests() -> bool {
+    let ready = gpu_ready();
+    let must = engine::gpu_built() && std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1");
+    assert!(ready || !must, "THETA_GPU_TEST=1 and no GPU: {}", gpu_unready_reason().unwrap_or_default());
+    #[cfg(feature = "gpu-cubecl")]
+    if let (true, Ok((client, _))) = (ready, theta_postflop::gpu_cubecl::device()) {
+        theta_runtime::cubecl_device::on_the_wanted_device(&client);
+    }
+    ready
 }
 
 #[cfg(test)]

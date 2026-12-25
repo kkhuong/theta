@@ -122,3 +122,36 @@ fn a_device_by_name_and_a_refusal_win_over_the_table() {
         assert!(note.contains("incentives"), "{note}");
     });
 }
+
+/// A spot opened from its file asks auto for the device of a solve that goes on, as a new one does, nodelocked or not, whatever solved it before;
+/// and the file says nothing of the machine it was solved on: no device, no class, no measurement.
+#[test]
+fn a_loaded_spot_asks_auto_like_a_new_one() {
+    if no_gpu() {
+        return;
+    }
+    let _serial = device_test_guard();
+    let dir = theta_runtime::tempdir::TempDir::new("loaded-auto");
+    for (open, locked) in [("cpu", "gpu"), ("gpu", "cpu")] {
+        // Solved and nodelocked on a machine where the devices were the other way round.
+        let file = dir.file(&format!("{open}.theta"));
+        with_override("device", json!({OPEN: locked, LOCKED: open}), || {
+            let solved = call("postflop_solve", river("auto"));
+            assert_eq!(device(&lock(&solved["handle"])).0, open);
+            call("postflop_save", json!({"handle": solved["handle"], "save": file}));
+        });
+        let text = String::from_utf8_lossy(&std::fs::read(&file).unwrap()).into_owned();
+        for word in ["solve/2/", "+locked", "measured", "theta tune", "device", "gpu", "seconds_per_iteration", "speed_scale"] {
+            assert!(!text.contains(word), "{word:?} is in the file");
+        }
+        with_override("device", json!({OPEN: open, LOCKED: locked}), || {
+            let loaded = call("postflop_load", json!({"file": file}));
+            let h = &loaded["handle"];
+            let l = lock(h);
+            assert_eq!(device(&l).0, locked, "{}", l["run"]);
+            assert!(device(&l).1.contains(LOCKED), "{}", l["run"]);
+            let u = call("postflop_lock", json!({"handle": h, "line": "", "unlock": true, "max_iterations": 40, "accuracy": 0}));
+            assert_eq!(device(&u).0, open, "{}", u["run"]);
+        });
+    }
+}

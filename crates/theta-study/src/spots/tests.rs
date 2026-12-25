@@ -201,9 +201,10 @@ fn a_nan_ends_the_solve_with_an_error() {
 
 /// What a GPU kernel gets for storage 16bit is the full tree from the start: it is built so and counted so, and the kernel, which writes
 /// a reduced one out in full (theta-postflop `subtree_plan::prepare_full`), has nothing to write out. An f32 spot stays reduced.
+/// (Until 2026-12-25 it was counted reduced: about half its rows.)
 #[test]
 fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
-    if !device::gpu_ready() {
+    if !device::gpu_for_tests() {
         eprintln!("no GPU: skipped");
         return;
     }
@@ -220,13 +221,41 @@ fn a_16_bit_gpu_solve_is_built_and_counted_in_full() {
             drop(spot.engine.gpu_start().unwrap());
             assert_eq!(start(&spot), built, "{board} {storage}: the kernel built another tree");
         }
-        (built.0, built.1, info["estimate"]["memory_bytes"].as_u64().unwrap())
+        let e = &info["estimate"];
+        assert_eq!(e["isomorphic"], built.0, "{board} {storage} {device}: the estimate's tree is not the one built");
+        // The rows alone: the megabytes beside them, the same for any tree, would hide a small tree's difference.
+        (built.0, built.1, e["memory_parts"]["rows"].as_u64().unwrap())
     };
     for board in ["Kh9h5d", "KsKd5h", "Kh9h5d2d"] {
         let (gpu, cpu, f32) = (spot(board, "16bit", "gpu_only"), spot(board, "16bit", "cpu"), spot(board, "f32", "gpu_only"));
         eprintln!("{board}: 16bit on the GPU {gpu:?}, on the CPU {cpu:?}; f32 on the GPU {f32:?} (reduced, bytes of rows, estimate)");
         assert!(!gpu.0 && cpu.0 && f32.0, "{board}");
-        assert!(gpu.1 > cpu.1 && gpu.2 >= gpu.1, "{board}: {gpu:?} on the GPU, {cpu:?} on the CPU");
+        for (what, (_, built, counted)) in [("16bit on the GPU", gpu), ("16bit on the CPU", cpu), ("f32 on the GPU", f32)] {
+            assert!(counted.abs_diff(built) * 50 <= built, "{board}, {what}: {built} bytes of rows, {counted} counted");
+        }
+        assert!(gpu.1 > cpu.1, "{board}");
+    }
+    // The estimate alone, the figure beside it and the limit are of that tree too; so with exact bunching.
+    let ask = |more: Value| {
+        let mut v = json!({"board": "KsKd5h", "pot": 100, "stack": 200, "oop_range": "22+,A2s+,K9s+,QTs+", "ip_range": "22+,A2s+,K9s+,QTs+",
+            "bets": {"flop": {"bet": "66"}, "turn": {"bet": "66"}, "river": {"bet": "66", "raise": "a"}}, "threads": 2, "estimate_only": true});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let a: SolveArgs = crate::parse(&v).unwrap();
+        build_and_solve(&a, None).unwrap().1["estimate"].clone()
+    };
+    let exact = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+,ATo+"}], "method": "exact"});
+    for more in [json!({"storage": "16bit"}), json!({"storage": "f32", "bunching": exact})] {
+        let on = |device: &str| {
+            let mut m = more.clone();
+            m["device"] = json!(device);
+            ask(m)
+        };
+        let (gpu, cpu) = (on("gpu_only"), on("cpu"));
+        assert!(gpu["isomorphic"] == false && cpu["isomorphic"] == true, "{more}");
+        let rows = |e: &Value| e["memory_parts"]["rows"].as_f64().unwrap();
+        assert!(rows(&gpu) > 1.3 * rows(&cpu), "{more}: {} on the GPU, {} on the CPU", rows(&gpu), rows(&cpu));
+        assert!(gpu["memory_bytes"].as_f64() > cpu["memory_bytes"].as_f64());
+        assert_eq!(gpu["memory_bytes"].as_f64() <= gpu["memory_limit"].as_f64().or(Some(f64::INFINITY)), gpu["fits_in_memory"] == true);
     }
 }
 

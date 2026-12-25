@@ -962,8 +962,8 @@ impl SubtreeSolver {
 
     /// Flatten `game` onto the GPU (chip EV or a utility table; marginal bunching; locks as the CPU's; f32 storage with or
     /// without strategy sums, the compact storage's 8-bit river rows or (2026-12-21) the 16-bit storage's rows), starting
-    /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced: its left-out
-    /// cards are read through their twins (`subtree_plan::Plan::mir`), as the CPU does.
+    /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced, its left-out
+    /// cards read through their twins (`subtree_plan::Plan::mir`) as the CPU does; in 16 bits it is written out in full (`prepare_full`).
     pub fn new(game: &mut Game) -> Result<SubtreeSolver, String> {
         Self::build(game, true, None, true)
     }

@@ -52,6 +52,9 @@ use std::sync::atomic::AtomicU64;
 
 pub struct Game {
     pub cfg: TreeConfig,
+    /// Set while the numbers are a file's strategies alone, without regrets (`save::install`): the iteration they were read at and what their
+    /// solve was called, so that a file of them names that solve and not this game's settings. Nothing else reads it.
+    pub(crate) strategies_of: Option<(u32, serde_json::Value)>,
     pub t: Tables,
     pub root: Node,
     pub iteration: u32,
@@ -305,6 +308,7 @@ impl Game {
             last_iterate: false,
             parked: false,
             compact_sums: false,
+            strategies_of: None,
             trust: None,
             restart_pending: false,
             restarts: 0,
@@ -493,6 +497,7 @@ impl Game {
         self.unpark_last_iterate();
         zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
         self.kernel.aux = None;
+        self.strategies_of = None;
         self.iteration = 0;
         self.restart_pending = false;
         Ok(())
@@ -696,6 +701,7 @@ impl Game {
         self.root = root;
         self.restart_pending = false;
         // A changed state for `state_fingerprint` (the iteration number stays).
+        self.strategies_of = None;
         self.restarts += 1;
         Ok(())
     }
@@ -1341,6 +1347,8 @@ impl Game {
             self.park_last_iterate();
         }
         self.iteration = self.iteration.min(restart_at);
+        // (The clock may come to the file's iteration again.)
+        self.strategies_of = None;
         self.restarts += 1;
     }
 
@@ -1425,6 +1433,7 @@ impl Game {
             walk(&mut self.root, keep);
         }
         self.iteration = self.iteration.min(clock);
+        self.strategies_of = None;
         self.restart_pending = false;
         self.clear_trust_sums();
         self.restarts += 1;

@@ -419,14 +419,41 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         "settings": settings,
     });
     let mut meta = meta;
-    if game.has_dead_rivers() {
-        // Only then: a save without dead-card rivers stays byte for byte as before. The loader builds the game the
-        // same way (`Game::with_dead_rivers`), whatever `THETA_DEAD_RIVERS` says then.
-        meta["dead_rivers"] = serde_json::json!(true);
+    // How the game was built ([`Built`], read by whoever opens the file). A new storage or tree shape gets its word here, a row in the
+    // round-trip test (theta-study `spots/round_trip_tests.rs`) and a file in its fixtures (docs/reference/saves.md).
+    // Everything by its name, also what is the default today: a file leaves nothing to the defaults of the day it is opened.
+    let storage = game.storage_name();
+    meta["storage"] = storage.into();
+    meta["written_as"] = match (options.precision, storage) {
+        (Precision::Strategy16, _) => "average strategies in 16 bits",
+        (_, "16bit") => "16-bit regrets and sums with their scales",
+        (_, "compact" | "compact_avg") => "the f32 numbers the storage's codes stand for",
+        _ => "f32 regrets and sums",
     }
-    if game.averaging() != crate::solver::averaging::DEFAULT {
-        // Only then: a default solve's file stays byte for byte as before.
-        meta["averaging"] = game.averaging().into();
+    .into();
+    meta["dead_rivers"] = game.has_dead_rivers().into();
+    // None: no averages (nothing solved yet, or a last iterate).
+    // Nor where the averages are of no power of t: Pio's algorithms, the predictive variants (the weight of a .cfr's note, too).
+    let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && pio(&meta["settings"]).is_none() && game.kernel_options().variant.averaging().is_some();
+    meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
+    // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it (until 2026-12-25).
+    meta["averages_restart"] = game.averages_restart().into();
+    // The bonuses on actions (`Game::set_incentives`), by decision: until 2026-12-25 they were in no file, and a solve went on without them.
+    let bonuses = |(path, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"path": path, "per_action": a.incentives()?}));
+    meta["incentives"] = list.iter().filter_map(bonuses).collect();
+    meta["game"] = named(game, &meta["settings"]);
+    if let Some((_, solve)) = game.strategies_of.as_ref().filter(|(at, _)| *at == game.iteration) {
+        // Read from a small file and not solved since: the names are those of the solve the strategies came from.
+        meta["strategies_only"] = true.into();
+        if options.precision == Precision::F32 {
+            meta["written_as"] = "strategies alone, as f32 sums: no regrets of a solve".into();
+        }
+        for k in ["storage", "averaging"] {
+            meta[k] = solve[k].clone();
+        }
+        for k in ["algorithm", "answer", "pruning"] {
+            meta["game"][k] = solve[k].clone();
+        }
     }
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
@@ -446,6 +473,87 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     w.seek(SeekFrom::Start(0)).map_err(io)?;
     w.write_all(&header).map_err(io)?;
     w.flush().map_err(io)
+}
+
+/// The one of Pio's algorithms the settings name; None: theta's own.
+fn pio(settings: &serde_json::Value) -> Option<&str> {
+    settings["spot"]["algorithm"].as_str().filter(|a| *a != "theta").map(|a| if a == "auto" { "pio_auto" } else { a })
+}
+
+impl Game {
+    /// The decisions with incentives, by the paths a file names them with.
+    pub fn incentives_set(&self) -> Vec<String> {
+        let inst = instances(self);
+        decisions(self, &inst).into_iter().filter(|(_, a)| a.incentives().is_some()).map(|(p, _)| p).collect()
+    }
+}
+
+/// The game in words, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
+fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
+    use serde_json::json;
+    let c = &game.cfg;
+    let cards = |b: &[crate::cards::Card]| b.iter().map(|&x| crate::cards::card_str(x)).collect::<String>();
+    let menu = |s: &crate::tree::StreetSizes| json!({"bet_pct": s.bet, "raise_pct": s.raise, "reraise_pct": s.reraise, "donk_pct": s.donk, "allin": s.allin});
+    let rules: Vec<_> = c.runout.rules.iter().map(|r| {
+        let dealt: Vec<_> = r.cards.iter().map(|x| x.map(crate::cards::card_str)).collect();
+        let street = ["flop", "turn", "river"][r.street.min(2)];
+        json!({"street": street, "cards": dealt, "line": r.line, "spr": r.spr, "players": [r.sizes[0].as_ref().map(menu), r.sizes[1].as_ref().map(menu)]})
+    }).collect();
+    let k = game.kernel_options();
+    let equity = &settings["spot"]["equity"];
+    json!({
+        "players": 2, "board": cards(&c.board), "pot": c.pot, "effective_stack": c.eff_stack,
+        // The players' own stacks and the others' at the table, which tournament payoffs go by (`settings.table`, the caller's).
+        "table": if settings["table"].is_object() { settings["table"].clone() } else { "none".into() },
+        "bets": c.sizes.iter().map(|p| json!({"flop": menu(&p[0]), "turn": menu(&p[1]), "river": menu(&p[2])})).collect::<Vec<_>>(),
+        "runout_rules": rules, "bets_and_raises_per_street": c.cap, "chip_unit": c.chip_unit, "allin_threshold": c.allin_threshold, "allin_commit": c.allin_commit,
+        "caps": {"max_bet": c.caps.max_bet, "max_bet_total": c.caps.max_bet_total, "max_raises": c.caps.max_raises, "bet_increment": c.caps.bet_increment, "min_bet": c.caps.min_bet},
+        "rake": {"fraction": game.rake_fraction, "cap": Some(game.rake_cap).filter(|x| x.is_finite()), "folds": game.rake_folds},
+        "payoffs": if equity.is_object() { equity.clone() } else { json!({"model": if game.payoff.is_some() { "table" } else { "chip_ev" }}) },
+        "bunching": game.bunching().map_or("none".into(), |b| format!("{:?}", b.method).to_lowercase()),
+        "algorithm": pio(settings).unwrap_or(k.variant.name()), "pruning": k.prune.is_some(), "answer": if k.last_iterate { "last iterate" } else { "average" },
+    })
+}
+
+/// How the game in a file was built: what an opener builds before it puts the numbers in, whatever today's settings, device or memory
+/// would choose (docs/reference/saves.md, "The opening order").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Built {
+    /// Suit-isomorphic cards left out, dead-card rivers merged (`Mirror`s of either kind make a tree "isomorphic").
+    pub isomorphic: bool,
+    pub dead_rivers: bool,
+    /// [`Game::storage_name`]. None: a file from before 2026-12-25 that does not say, or one for viewing (`Strategy16`), which goes into any.
+    pub storage: Option<&'static str>,
+    /// Whether the rows are averages with the regrets they came from: the storages without sums cannot hold them.
+    pub averages: bool,
+    /// Strategies alone, for viewing, or nothing solved yet: any storage holds them.
+    pub anywhere: bool,
+}
+
+/// The storages by name, as postflop_solve's `storage` calls them (`low_memory`: f32 without sums).
+pub const STORAGES: [&str; 5] = ["f32", "low_memory", "16bit", "compact", "compact_avg"];
+
+impl Game {
+    /// Which of [`STORAGES`] this game keeps its numbers in.
+    pub fn storage_name(&self) -> &'static str {
+        fn no_sums(n: &Node) -> bool {
+            match n {
+                // (A parked last iterate has its regrets in the sums' place.)
+                Node::Action(a) => a.packed.is_none() && (a.strat_sum.is_empty() || a.regrets.is_empty()),
+                Node::Chance(c) => c.built_children().iter().any(no_sums),
+                _ => false,
+            }
+        }
+        if self.is_compressed() {
+            "16bit"
+        } else if self.is_compact() {
+            if self.has_compact_sums() { "compact_avg" } else { "compact" }
+        } else if no_sums(&self.root) {
+            "low_memory"
+        } else {
+            "f32"
+        }
+    }
 }
 
 /// A postflop save's directory; [`Index::decision`] reads one decision's chunk.
@@ -492,14 +600,20 @@ impl Decision {
 }
 
 impl Index {
-    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file does not name the
-    /// default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
+    /// Whether the file holds strategies and no regrets: written small, or such a file saved again in f32.
+    pub fn strategies_only(&self) -> bool {
+        self.meta["precision"] == "strategy16" || self.meta["strategies_only"] == true
+    }
+
+    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file from before
+    /// 2026-12-25 does not name the default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
     pub fn averaging<R: Read + Seek>(&mut self, r: &mut R) -> Result<Option<u8>, String> {
         if self.meta["iteration"].as_u64().unwrap_or(0) == 0 {
             return Ok(None);
         }
-        if let Some(g) = self.meta["averaging"].as_u64() {
-            return Ok(Some(g as u8));
+        // (Null: the file says that it holds none, or averages of no power of t.)
+        if let Some(g) = self.meta.get("averaging") {
+            return Ok(g.as_u64().map(|g| g as u8));
         }
         // A last iterate says so in every record; one record that does not is enough (a nodelocked one can hold zeros only).
         for i in 0..self.paths.len().min(64) {
@@ -508,6 +622,26 @@ impl Index {
             }
         }
         Ok(None)
+    }
+
+    /// How the game was built. A file from before 2026-12-25 does not name its storage: 16 bits it shows (`compressed`), of the others
+    /// only whether they are averages.
+    pub fn built<R: Read + Seek>(&mut self, r: &mut R) -> Result<Built, String> {
+        let viewing = self.strategies_only();
+        let named = self.meta["storage"].as_str();
+        let storage = match named {
+            Some(name) => Some(*STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
+                theta_runtime::fault::said::file_version(Some(true)).text(format!("the file's storage {name:?} is not one this theta knows: a newer version made it; update theta"))
+            })?),
+            None => (self.meta["compressed"] == true).then_some("16bit"),
+        };
+        let anywhere = viewing || self.meta["iteration"] == 0;
+        let averages = match storage {
+            _ if anywhere => false,
+            Some(s) => !["low_memory", "compact"].contains(&s),
+            None => self.averaging(r)?.is_some(),
+        };
+        Ok(Built { isomorphic: self.meta["isomorphic"].as_bool().unwrap_or(true), dead_rivers: self.dead_rivers(), storage: storage.filter(|_| !viewing), averages, anywhere })
     }
 
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
@@ -841,7 +975,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
                 // sums: they hold a last iterate to 4 significant bits, and a file of average strategies (an f32
                 // record whose sums are not its floored regrets, a 16-bit one) would not show as saved. (A
                 // Strategy16 file, for viewing, goes in to those 4 bits.)
-                let average_file = d.packed.is_some() || (d.regrets.is_some() && !d.last_iterate());
+                let average_file = !index.strategies_only() && (d.packed.is_some() || (d.regrets.is_some() && !d.last_iterate()));
                 if a.packed.as_ref().is_some_and(|p| p.is_fp8() && !p.has_sums8()) && average_file {
                     return Err(format!(
                         "{path}: the file holds average strategies, the compact storage only a last iterate in 8 bits: open it with another storage"
@@ -854,7 +988,14 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         game.iteration = iteration as u32;
         // The sums' averaging weight (none: the default's); `settle` starts the averages again if the game asks for another.
         game.set_averaging(Some(index.meta["averaging"].as_u64().map_or(crate::solver::averaging::DEFAULT, |g| g as u8)));
+        game.set_averages_restart(index.meta["averages_restart"] == true);
     }
+    // (A small file from before 2026-12-25 does not say how it was solved: null.)
+    game.strategies_of = index.strategies_only().then(|| {
+        let (m, g) = (&index.meta, &index.meta["game"]);
+        let solve = serde_json::json!({"storage": m["storage"], "averaging": m["averaging"], "algorithm": g["algorithm"], "answer": g["answer"], "pruning": g["pruning"]});
+        (game.iteration, solve)
+    });
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut next_batch = 0usize;
     let mut failed: Option<String> = None;
@@ -885,6 +1026,11 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     game.set_predictions(aux);
     // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
     game.expand_if_asymmetric();
+    for b in index.meta["incentives"].as_array().into_iter().flatten() {
+        let row: Option<Vec<f32>> = b["per_action"].as_array().and_then(|r| r.iter().map(|x| x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())).collect());
+        let (Some(path), Some(row)) = (b["path"].as_str(), row) else { return Err("the file's incentives cannot be read".into()) };
+        game.set_incentives(path, Some(row))?;
+    }
     Ok(index)
 }
 

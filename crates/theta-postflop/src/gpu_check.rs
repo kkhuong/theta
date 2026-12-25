@@ -66,35 +66,8 @@ pub(crate) fn small_spots() -> bool {
     spots() == "small"
 }
 
-/// `THETA_GPU_TEST_DEVICE`: words that must all stand in the runtime's and the device's name (gpu.yml: `wgpu<spirv> llvmpipe`;
-/// CubeCL has SPIR-V on Vulkan only). Unset: any device will do.
 #[cfg(feature = "gpu-cubecl")]
-pub(crate) fn wanted_device() -> Option<String> {
-    std::env::var("THETA_GPU_TEST_DEVICE").ok().filter(|w| !w.trim().is_empty())
-}
-
-/// The first word of `wanted` that `device` lacks.
-#[cfg(feature = "gpu-cubecl")]
-fn missing_word<'a>(wanted: &'a str, device: &str) -> Option<&'a str> {
-    wanted.split_whitespace().find(|w| !device.contains(w))
-}
-
-/// Fails on another device than [`wanted_device`].
-#[cfg(feature = "gpu-cubecl")]
-pub(crate) fn on_the_wanted_device(client: &cubecl::prelude::Client) {
-    let Some(wanted) = wanted_device() else { return };
-    let device = format!("{} on {}", client.name(), client.properties().identity.name);
-    assert_eq!(missing_word(&wanted, &device), None, "THETA_GPU_TEST_DEVICE={wanted}, and the tests run on {device}");
-}
-
-#[cfg(feature = "gpu-cubecl")]
-#[test]
-fn another_device_than_the_wanted_one_is_seen() {
-    let wanted = "wgpu<spirv> llvmpipe";
-    assert_eq!(missing_word(wanted, "wgpu<spirv> on llvmpipe (LLVM 21.1.7, 256 bits)"), None);
-    assert_eq!(missing_word(wanted, "wgpu<wgsl> on llvmpipe (LLVM 21.1.7, 256 bits)"), Some("wgpu<spirv>"));
-    assert_eq!(missing_word(wanted, "wgpu<spirv> on SwiftShader Device"), Some("llvmpipe"));
-}
+pub(crate) use theta_runtime::cubecl_device::on_the_wanted_device;
 
 /// Every GPU kernel this build has and this machine runs (none: the checks are skipped with a note; with
 /// `THETA_GPU_TEST=1` a missing CubeCL device fails instead).

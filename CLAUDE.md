@@ -37,7 +37,12 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
     CubeCL; their files say which is whose twin), or says why one is not touched;
   - reduced trees: suit twins must play alike, or the answer AND its reported accuracy are wrong together; dead-card rivers;
   - bunching (each method), nodelocks, frozen hands, trust the read, warm starts, spike guard;
-  - readers: node EVs, WHY, reports, exports, Play, My Hands, the app's forms; saves old and new, cache keys;
+  - readers: node EVs, WHY, reports, exports, Play, My Hands, the app's forms; saves old and new, cache keys. The file decides how
+    it is opened (its tree and storage, not today's settings); a change to a storage, tree shape or default adds its row to the round trip of
+    saves (`theta-study/src/spots/round_trip_tests.rs`); a file is opened on another person's computer: nothing of the writer's machine or
+    person in it (never a path, serial number, user or computer name), the reader's device, threads and memory; everything in it is
+    explicitly named, defaults too. Going on with a saved solve keeps the game always and the method where it can run, and says every switch
+    (docs/reference/saves.md);
   - `auto`: a feature that runs on a GPU brings its tuning class (`theta_runtime::tuning_plan`: the profile that races it, or the reason why none does); no fixed rule beside
     `device::decide`. A feature that starts, stops or changes device changes its row in `docs/devices.json` and adds its measurement (docs/DEVICES.md);
   - copies of the same logic (kernels and their second walks, engine and app, schemas, docs, a number typed by hand).

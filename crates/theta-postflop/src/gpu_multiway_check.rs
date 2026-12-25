@@ -738,6 +738,57 @@ pub(crate) fn check_lock_steps(bar: f64, start: &dyn Fn(&Game) -> Box<dyn plan::
     }
 }
 
+/// A nodelocked solve of a device saved and opened again (docs/reference/saves.md): every number and nodelock of the file is the solve's, and both go on
+/// to the same bits, on the CPU and on the device; the locks come from the file, not from the game it is put into.
+pub(crate) fn check_lock_saves(start: &dyn Fn(&Game) -> Box<dyn plan::Solver3>) {
+    use crate::multiway::save;
+    let low = || {
+        let mut g = river_growing().game(false);
+        g.set_last_iterate();
+        g
+    };
+    let cases: [(&str, &dyn Fn() -> Game); 4] =
+        [("river", &|| river_growing().game(false)), ("river, 16-bit", &|| river_growing().game(true)), ("river, low memory", &low), ("reduced turn", &|| turn_iso().game(false))];
+    let locks = |g: &Game| {
+        let mut all = vec![];
+        plan::walk_decisions(&g.root, &mut |a| all.push(a.lock.as_ref().map(|l| (l.mask.clone(), l.strategy.iter().map(|x| x.to_bits()).collect::<Vec<_>>()))));
+        all
+    };
+    for (name, make) in cases {
+        let solved = || {
+            let mut g = make();
+            // (Ranks only: suit twins are locked alike.)
+            let cc = crate::multiway::showdown::combo_cards_table();
+            lock_game(&mut g, LockAt::Player(1), &|c| (cc[c].0 / 4 + cc[c].1 / 4) % 2 == 0, false);
+            plan::solve_to(start(&g).as_mut(), &mut g, 6).unwrap();
+            g
+        };
+        let mut file = std::io::Cursor::new(vec![]);
+        let closed = solved();
+        save::save(&closed, &serde_json::json!({}), &mut file, Default::default()).unwrap();
+        let open = || {
+            let mut g = make();
+            save::install(&mut g, &mut std::io::Cursor::new(file.get_ref())).unwrap();
+            g
+        };
+        let g = open();
+        assert!(locks(&g).iter().any(Option::is_some), "{name}: nothing locked");
+        assert!(g.iterations == 6 && locks(&g) == locks(&closed) && state_bits(&g) == state_bits(&closed), "{name}: the file is not the solve");
+        for on_device in [false, true] {
+            let on = |mut g: Game| {
+                if on_device {
+                    plan::solve_to(start(&g).as_mut(), &mut g, 9).unwrap();
+                } else {
+                    (0..3).for_each(|_| g.iterate());
+                }
+                assert!(locked_rows_hold(name, &g) > 0, "{name}");
+                state_bits(&g)
+            };
+            assert!(on(open()) == on(solved()), "{name}: solved on (on the device: {on_device}) to other numbers than the solve never closed");
+        }
+    }
+}
+
 /// Timed unlocks through the shared solve loop on a backend (`start`): the same bits as a backend built again at every lift, the
 /// CPU's own loop near it, and a target that waits for a lift still to come (the locked game reaches it on its own) but
 /// not for one past the cap.
@@ -1074,6 +1125,14 @@ mod metal {
     fn gpu3_nodelock_steps_match_the_cpu() {
         if gpu() {
             check_lock_steps(2e-6, &|g| Box::new(GpuMultiway::new(g).unwrap()));
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_nodelocked_solves_open_as_saved() {
+        if gpu() {
+            check_lock_saves(&|g| Box::new(GpuMultiway::new(g).unwrap()));
         }
     }
 

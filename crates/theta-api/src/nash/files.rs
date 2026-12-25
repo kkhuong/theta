@@ -140,7 +140,7 @@ pub fn duplicate(a: DuplicateArgs) -> Result<Output, String> {
     if extension(&from) != ".json" {
         theta_hrc::viewer::Viewer::open(&from).map(|_| ())?;
     }
-    std::fs::copy(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+    theta_runtime::files::copy_whole(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
     let value = json!({"path": to.to_string_lossy(), "name": format!("Copy of {}", hand_name(&from)), "original": a.path});
     Ok(Output { json: value, text: format!("copied to {}", to.display()) })
 }

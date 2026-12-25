@@ -63,6 +63,28 @@ fn pack_answers_fast_questions_from_the_cache() {
     let cleared = call("fast_pack", &json!({"action": "clear", "pack": pack}));
     assert_eq!(cleared["removed"], 3);
     assert_eq!(call("fast_pack", &json!({"action": "status", "pack": pack}))["ready"], 0);
+
+    // Answers the cache had before the pack are the pack's too, and stay.
+    std::env::set_var("THETA_CACHE_MB", "100");
+    let hand = &shown["list"][2]["args"];
+    call("nash", hand);
+    let small = json!({"name": "small", "items": [{"operation": "nash", "args": hand}]});
+    let run = call("fast_pack", &json!({"action": "run", "pack": small}));
+    assert_eq!((&run["already"], run["solved"].as_array().unwrap().len(), run["failed"].as_array().unwrap().len()), (&json!(1), 0, 0), "{run}");
+    assert!(call("fast_pack", &json!({"action": "status", "pack": small}))["disk_bytes"].as_u64().unwrap() > 0, "not pinned");
+    // Items whose answers the cache does not keep, and a cache that is off: said, before anything is solved.
+    let mut unkept = hand.clone();
+    unkept["cache"] = json!(false);
+    let mut written = hand.clone();
+    written["json_export"] = json!(dir.join("x.json").to_string_lossy());
+    let odd = json!({"name": "odd", "items": [{"operation": "nash", "args": unkept}, {"operation": "nash", "args": written}]});
+    let run = call("fast_pack", &json!({"action": "run", "pack": odd}));
+    assert_eq!((run["solved"].as_array().unwrap().len(), run["failed"].as_array().unwrap().len()), (0, 2), "{run}");
+    assert!(run["failed"][0]["error"].as_str().unwrap().contains("cache: false") && run["failed"][1]["error"].as_str().unwrap().contains("json_export"), "{run}");
+    std::env::set_var("THETA_CACHE", "off");
+    let run = call("fast_pack", &json!({"action": "run", "pack": small}));
+    std::env::set_var("THETA_CACHE", "on");
+    assert_eq!((run["solved"].as_array().unwrap().len(), run["failed"].as_array().unwrap().len()), (0, 1), "{run}");
     // The built-in pack lists and expands.
     let list = call("fast_pack", &json!({}));
     assert!(list["packs"].as_array().unwrap().iter().any(|p| p["name"] == "mtt-40bb" && p["spots"].as_u64() == Some(26)));
