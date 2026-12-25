@@ -80,6 +80,11 @@ pub enum Storage {
     Compact,
 }
 
+/// The memory limit where the call gives none: `THETA_MEMORY_MB`, else the memory available.
+pub(super) fn default_limit_mb(available_mb: Option<f64>) -> f64 {
+    theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
+}
+
 impl Storage {
     pub fn name(self) -> &'static str {
         match self {

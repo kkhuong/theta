@@ -63,3 +63,9 @@ The third read of the eighth merge, fixed here: loading a report emptied its pla
 `report_file::clean` takes the device, threads and memory out of the request, not out of the answer beside it. `flop.run_device` still has the workers' threads and memory and, where a GPU was asked for and refused, why
 ("gpu refused: NVIDIA GeForce ... (driver ...) found, but ..."); a row with a player model has `device_note`, and `villain_model.solved_again.note`. Older than either branch; the reasons name the card more often since the DirectX 12 removal. Read, not tried.
 Not changed here: the saves branch is working in that file.
+
+## A spot set aside keeps what its user asked of the machine
+
+Found on the Mac: `spill` failed on 11 cores. A spot solved with 2 threads was read back without them, its working memory counted for every core (42 MB for 37), and so it came back in 16 bits where the limit lay between.
+The threads and `memory_mb` were lost before these branches too (no file ever named them). New since the eighth merge, which takes the machine out of the file: a ladder's copy lost `gpu_share`, so on `both` it split the work
+as measured, not as asked. All four now come from the open spot in memory (`opening::read_back`). The test counts 11 threads on every machine; `THETA_THREADS` sets another number.
