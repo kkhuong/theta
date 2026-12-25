@@ -439,7 +439,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     meta["game"] = named(game, &meta["settings"]);
     if let Some(s) = meta["settings"].as_object_mut() {
         // (In the game's words now.)
-        s.remove("payoffs");
+        ["payoffs", "mode"].iter().for_each(|k| drop(s.remove(*k)));
     }
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     meta["layout"] = layout(game, options.precision);
@@ -517,7 +517,7 @@ pub fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
         "rake": {"fraction": game.rake_fraction, "cap": Some(game.rake_cap).filter(|x| x.is_finite()), "folds": game.rake_folds},
         "payoffs": if equity.is_object() { equity.clone() } else { json!({"model": if game.payoff.is_some() { "table" } else { "chip_ev" }}) },
         "bunching": game.bunching().map_or("none".into(), |b| format!("{:?}", b.method).to_lowercase()),
-        "algorithm": pio(settings).unwrap_or(k.variant.name()), "pruning": k.prune.is_some(), "answer": if k.last_iterate { "last iterate" } else { "average" },
+        "mode": settings["mode"], "algorithm": pio(settings).unwrap_or(k.variant.name()), "pruning": k.prune.is_some(), "answer": if k.last_iterate { "last iterate" } else { "average" },
     })
 }
 

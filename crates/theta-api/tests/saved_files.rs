@@ -50,6 +50,72 @@ fn files_of_earlier_days_open_and_say_the_same() {
     assert!(wrong.is_empty(), "{} of {files}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// A file saved small says so, before the flop and 3-way too, is refused for what needs regrets, and is solved again from the start.
+#[test]
+fn strategies_are_for_study() {
+    let d = theta_runtime::tempdir::TempDir::new("for-study");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let seats: Vec<Value> = [("A", "KK,QQ"), ("B", "AA,KJ"), ("C", "TT,22")].iter().map(|(n, r)| json!({"name": n, "stack": 60, "range": r})).collect();
+    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "cap": 1, "iterations": 5, "threads": 1, "players": seats});
+    for (precision, contents) in [("f32", "full"), ("strategy16", "strategy")] {
+        let mut a = three.clone();
+        (a["save"], a["save_precision"]) = (json!(at("three.theta")), json!(precision));
+        call("postflop_solve_multiway", &a).unwrap();
+        let open = |more: u32| call("postflop_load_multiway", &json!({"file": at("three.theta"), "threads": 1, "iterations": more}));
+        let info = open(0).unwrap()["file_info"].clone();
+        assert_eq!((&info["contents"], &info["solved_with"][0]["iterations_to"]), (&json!(contents), &json!(5)));
+        match open(5) {
+            Ok(_) => assert_eq!(contents, "full"),
+            Err(e) => assert!(contents == "strategy" && e.contains("strategies only"), "{e}"),
+        }
+    }
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "sampling": "plain", "save": at("hand.theta")});
+    call("nash", &hand).unwrap();
+    call("convert", &json!({"input": at("hand.theta"), "output": at("small.theta"), "precision": "strategy16"})).unwrap();
+    let load = |file: &str, more: Value| {
+        let mut a = json!({"path": at(file), "threads": 1});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call("load", &a)
+    };
+    assert_eq!(load("hand.theta", json!({})).unwrap()["file_info"]["contents"], "full");
+    assert_eq!(load("small.theta", json!({})).unwrap()["file_info"]["contents"], "strategy");
+    assert!(load("small.theta", json!({"iterations": 100})).unwrap_err().contains("strategies only"));
+    load("small.theta", json!({"iterations": 100, "reset": "all", "save": at("again.theta")})).unwrap();
+    assert_eq!(load("again.theta", json!({})).unwrap()["file_info"]["contents"], "full");
+    // Sampled on as it was, and every stretch noted.
+    load("hand.theta", json!({"iterations": 100, "save": at("on.theta")})).unwrap();
+    let meta = theta_save::native::Index::read(&mut std::fs::File::open(at("on.theta")).unwrap()).unwrap().meta;
+    assert_eq!(meta["game"]["method"]["sampling"], "plain");
+    assert_eq!((&meta["solved_with"][0]["iterations_to"], &meta["solved_with"][0]["unit"], &meta["solved_with"][0]["stretches"]), (&json!(600), &json!("deals"), &json!(2)), "{}", meta["solved_with"]);
+    for k in ["table", "payoff", "tree", "bunching", "method"] {
+        assert!(!meta["game"][k].is_null(), "{k}");
+    }
+}
+
+/// A 3-way file whose storage does not fit goes on in the other one, and the answer and the next file say so.
+#[test]
+fn a_change_of_storage_is_said_and_written() {
+    let d = theta_runtime::tempdir::TempDir::new("storage-said");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    let range = "22+,A2s+,KTs+,QTs+,JTs,ATo+,KQo";
+    let seats: Vec<Value> = ["A", "B", "C"].iter().map(|n| json!({"name": n, "stack": 60, "range": range})).collect();
+    let spot = |more: Value| {
+        let mut a = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50, 100]}, "iterations": 2, "threads": 2, "players": seats, "compress": false});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call("postflop_solve_multiway", &a).unwrap()
+    };
+    let size = spot(json!({"estimate_only": true}));
+    let limit = (size["memory_mb"].as_f64().unwrap() + size["memory_mb_compressed"].as_f64().unwrap()) / 2.0;
+    spot(json!({"save": file}));
+    let open = |limit: Option<f64>| call("postflop_load_multiway", &json!({"file": file, "threads": 2, "memory_limit_mb": limit, "iterations": 1, "save": file})).unwrap()["file_info"].clone();
+    assert!(open(None).get("changes").is_none());
+    let info = open(Some(limit));
+    let change = &info["changes"][0];
+    assert_eq!((&change["what"], &change["from"], &change["to"], &change["at_iteration"]), (&json!("storage"), &json!("f32"), &json!("16bit"), &json!(3)), "{info}");
+    assert!(info["notes"][0].as_str().unwrap().contains("16bit"));
+    assert_eq!(open(None)["changes"], info["changes"]);
+}
+
 /// The rake a 3-way file names is the one that was paid, wherever the call gave it.
 #[test]
 fn a_three_way_file_names_its_rake() {

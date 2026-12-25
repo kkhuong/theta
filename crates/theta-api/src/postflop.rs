@@ -103,6 +103,8 @@ struct MultiwayLoadArgs {
     #[serde(default)]
     memory_limit_mb: Option<f64>,
     #[serde(default)]
+    device: Option<String>,
+    #[serde(default)]
     save: Option<String>,
     #[serde(default)]
     save_precision: Option<String>,
@@ -117,6 +119,7 @@ pub(crate) fn multiway_load_schema() -> Value {
         "lines": {"type": "array", "items": {"type": "string"}, "description": "Full reports of these decisions (as postflop_solve_multiway)."},
         "hand_evs": {"type": "boolean"}, "detail_depth": {"type": "integer"}, "threads": {"type": "integer"},
         "memory_limit_mb": {"type": "number"},
+        "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "Where more iterations run, as postflop_solve_multiway's device (absent: the CPU). The file does not choose: it may come from another computer."},
         "save": {"type": "string", "description": "Write the game again (after the new iterations) to this .theta file."},
         "save_precision": {"enum": ["f32", "strategy16"]},
     }})
@@ -138,6 +141,8 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     crate::postflop_bunching::keep_solved(&mut spot);
     let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
+    // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
+    m.shift_remove("compress");
     m.insert("load".into(), json!(a.file));
     m.insert("iterations".into(), json!(index.iteration() as u64 + a.iterations.unwrap_or(0)));
     let mut put = |k: &str, v: Value| {
@@ -154,6 +159,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("detail_depth", json!(a.detail_depth));
     put("threads", json!(a.threads));
     put("memory_limit_mb", json!(a.memory_limit_mb));
+    put("device", json!(a.device));
     put("save", json!(a.save));
     put("save_precision", json!(a.save_precision));
     let mut out = multiway(&spot)?;

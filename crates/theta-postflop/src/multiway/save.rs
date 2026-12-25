@@ -319,7 +319,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     });
     if let Some(s) = meta["settings"].as_object_mut() {
         // (In the game's words.)
-        s.remove("payoffs");
+        ["payoffs", "mode"].iter().for_each(|k| drop(s.remove(*k)));
     }
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     meta["layout"] = layout(game, options.precision);
@@ -382,7 +382,7 @@ fn named(game: &Game, settings: &Value) -> Value {
         // As used, spelled out by the caller (this crate knows the values of a payoff model only).
         "payoffs": given("payoffs", given("equity", json!({"model": "chip_ev"}))),
         "bunching": if game.ctx.bunching.is_some() { "marginal" } else { "none" },
-        "algorithm": format!("{:?}", game.algorithm).to_lowercase(), "answer": if game.last_iterate { "last iterate" } else { "average" },
+        "mode": settings["mode"], "algorithm": format!("{:?}", game.algorithm).to_lowercase(), "answer": if game.last_iterate { "last iterate" } else { "average" },
     })
 }
 

@@ -72,6 +72,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     if let Some(p) = &spot.payoffs {
         meta["payoffs"] = p.in_words();
     }
+    meta["mode"] = json!(theta_runtime::compat::name());
     let theirs = |k: &str| spec.get(k).filter(|v| !v.is_null()).cloned();
     let (cards, fast) = (crate::mode::board_cards(&spot.board), spec["mode"].as_str().and_then(|m| crate::mode::Mode::parse(m).ok()) == Some(crate::mode::Mode::Fast));
     let accuracy = if fast { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::default_accuracy_pct(cards) };

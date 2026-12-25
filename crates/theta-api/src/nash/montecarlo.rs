@@ -920,6 +920,11 @@ fn note_stretch(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: 
     let run = solver.run_block().unwrap_or_default();
     let said = |k: &str| run[k].as_str().map(String::from);
     let gpu = solver.gpu().filter(|g| g.deals() > 0).map(|g| g.device().to_string());
+    let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only"].contains(d));
+    let refused = match run["gpu_failure"]["error"].as_str() {
+        Some(e) => Some(format!("the GPU failed, the CPU went on: {e}")),
+        None => said("device_note").filter(|_| asked.is_some() && gpu.is_none()),
+    };
     let before = solver.notes.solved_with.last().and_then(|l| l["iterations_to"].as_u64()).unwrap_or(0);
     solver.notes.solved(theta_runtime::file_notes::Stretch {
         device: if gpu.is_some() { "gpu".into() } else { "cpu".into() },
@@ -932,6 +937,9 @@ fn note_stretch(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: 
         iterations: (before, before.saturating_add(deals)),
         seconds,
     });
+    if let Some(why) = refused {
+        solver.notes.changed(before, "device", "gpu", "cpu", &why);
+    }
 }
 
 /// The part of [`finish_monte_carlo`] that shows the hand. `iterations_before` is the count of

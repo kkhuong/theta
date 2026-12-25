@@ -46,6 +46,14 @@ pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>)
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
+    // Another storage than the file's: only for want of memory, and never without a word.
+    let now = spot.engine.with_game(|g| g.storage_name())?;
+    if let Some(was) = built.storage.filter(|was| *was != now) {
+        let why = "it does not fit the memory limit here";
+        spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "storage", was, now, why))?;
+        spot.file_notes.push(format!("solved in storage {was}, opened in {now}: {why}; the accuracy is measured again"));
+    }
+    spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"]));
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);

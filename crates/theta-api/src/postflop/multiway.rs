@@ -609,7 +609,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
         }
         let (solving, before) = (std::time::Instant::now(), g.iterations as u64);
-        let mut notes: Vec<String> = loaded.as_ref().and_then(|i| theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament)).into_iter().collect();
+        let mut notes: Vec<String> = loaded.iter().flat_map(|i| [theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament), theta_runtime::file_notes::mode_note(&i.meta["game"]["mode"])]).flatten().collect();
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / parsed.cfg.chip as f64;
         let log = std::cell::RefCell::new(vec![]);
@@ -642,8 +642,22 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
             log.borrow_mut().push(entry);
         })?;
+        let was = |i: &theta_postflop::multiway::save::Index| i.meta["compressed"].as_bool().filter(|c| *c != g.packed);
+        if let Some(was) = loaded.as_ref().and_then(was) {
+            let name = |sixteen: bool| if sixteen { "16bit" } else { "f32" };
+            let asked = !args["compress"].is_null() && args["compress"] != "auto";
+            let why = if asked { "asked for (compress)" } else { "it does not fit the memory limit here" };
+            g.notes.changed(before, "storage", name(was), name(g.packed), why);
+            notes.push(format!("solved in storage {}, opened in {}: {why}; the gains are measured again", name(was), name(g.packed)));
+        }
         if g.iterations as u64 > before || routed.gpu_failure.is_some() {
             let on_gpu = routed.backend != "cpu";
+            let asked = matches!(device, route::Device::Gpu | route::Device::GpuOnly);
+            if let Some(why) = &routed.gpu_failure {
+                g.notes.changed(before, "device", "gpu", "cpu", &format!("the GPU failed, solved again: {why}"));
+            } else if let Some(why) = routed.note.as_ref().filter(|_| asked && !on_gpu) {
+                g.notes.changed(before, "device", "gpu", "cpu", why);
+            }
             g.notes.solved(theta_runtime::file_notes::Stretch {
                 device: if on_gpu { "gpu".into() } else { "cpu".into() },
                 gpu_kernel: on_gpu.then(|| routed.backend.to_string()),
@@ -662,7 +676,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             Some(path) => {
                 let precision = save_precision(&args)?;
                 let mut settings = settings_of(&args);
-                settings["payoffs"] = parsed.payoffs.clone();
+                (settings["payoffs"], settings["mode"]) = (parsed.payoffs.clone(), json!(theta_runtime::compat::name()));
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.

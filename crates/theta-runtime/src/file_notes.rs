@@ -130,11 +130,11 @@ impl Notes {
         self.solved_with = newest(std::mem::take(&mut self.solved_with));
     }
 
-    /// Notes a change of the method, once.
+    /// Notes a change of the method or a device that refused, once in a row.
     pub fn changed(&mut self, at_iteration: u64, what: &str, from: &str, to: &str, why: &str) {
-        let e = json!({"at_iteration": at_iteration, "what": what, "from": from, "to": to, "why": why});
-        if self.changes.last() != Some(&e) {
-            self.changes.push(e);
+        let same = |l: &Value| l["what"] == what && l["from"] == from && l["to"] == to && l["why"] == why;
+        if !self.changes.last().is_some_and(same) {
+            self.changes.push(json!({"at_iteration": at_iteration, "what": what, "from": from, "to": to, "why": why}));
             self.changes = newest(std::mem::take(&mut self.changes));
         }
     }
@@ -165,6 +165,13 @@ impl Notes {
         }
         told
     }
+}
+
+/// A file solved in the other mode (`compat`): the game goes by the program's, so its numbers are of slightly other rules.
+pub fn mode_note(said: &Value) -> Option<String> {
+    let here = crate::compat::name();
+    let said = said.as_str().filter(|m| ["fixed", "hrc"].contains(m) && *m != here)?;
+    Some(format!("solved in mode {said}, this program runs in mode {here} (HRC's own bugs reproduced or not): measured by this one's rules"))
 }
 
 fn round(seconds: f64) -> f64 {

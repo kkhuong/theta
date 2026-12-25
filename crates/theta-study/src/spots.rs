@@ -1542,7 +1542,8 @@ fn may_solve_on(spot: &Spot, max: u64) -> Result<bool, String> {
 }
 
 /// Notes the run for the spot's files (`theta_runtime::file_notes`): the machine, and what changed on the way.
-fn note_run(spot: &mut Spot, run: &Value, from: u64) {
+/// `from`: the iteration it began at; `reduced`: whether the tree was reduced then.
+fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
     let said = |k: &str| run[k].as_str().map(String::from);
     let device = said("device").unwrap_or_else(|| "cpu".into());
     let on_gpu = device != "cpu";
@@ -1557,7 +1558,22 @@ fn note_run(spot: &mut Spot, run: &Value, from: u64) {
         seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
         device,
     };
-    let _ = spot.engine.with_game(|g| g.notes.solved(stretch));
+    // A GPU that was asked for, or was there, and did not solve; one that failed on the way.
+    let asked = spot.spec["device"].as_str().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let refused = match run["gpu_failure"]["error"].as_str() {
+        Some(e) => Some((run["gpu_failure"]["device"].as_str().unwrap_or("gpu").to_string(), format!("the GPU failed, solved again from the start: {e}"))),
+        None if !on_gpu && (asked.is_some() || run["device_warning"].is_string()) => said("device_note").map(|why| (asked.unwrap_or("gpu").to_string(), why)),
+        None => None,
+    };
+    let _ = spot.engine.with_game(|g| {
+        if let Some((was, why)) = refused {
+            g.notes.changed(from, "device", &was, "cpu", &why);
+        }
+        if reduced && !g.is_isomorphic() {
+            g.notes.changed(from, "tree", "reduced", "full", "the device solves the tree written out in full");
+        }
+        g.notes.solved(stretch)
+    });
 }
 
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
@@ -1566,14 +1582,14 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         spot.engine.restart_solve()?;
         spot.iterations = 0;
     }
-    let before = spot.iterations;
+    let (before, reduced) = (spot.iterations, spot.engine.is_isomorphic().unwrap_or(false));
     let mut run = run_solver_guarded(spot, limits, handle, memory)?;
     if again {
         run["solved_from_the_start"] = json!("the cached answer held the strategies only");
     }
     if limits.max > 0 && spot.fast {
         let from = if run["gpu_failure"].is_null() { before.min(spot.iterations) } else { 0 };
-        note_run(spot, &run, from);
+        note_run(spot, &run, from, reduced);
     }
     Ok(run)
 }
@@ -2936,7 +2952,7 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
 pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
     let spot = get(handle).ok()?;
     let spot = spot.lock().unwrap();
-    let mut settings = json!({"spot": spot.spec});
+    let mut settings = json!({"spot": spot.spec, "mode": theta_runtime::compat::name()});
     if let Some(p) = &spot.payoffs {
         settings["payoffs"] = p.in_words();
     }
