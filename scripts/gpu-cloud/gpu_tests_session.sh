@@ -85,7 +85,7 @@ fi
 for r in 1 2 3; do for s in "turn 400" "flop 40"; do for storage in f32 16 compact; do for b in $RUNS; do
   timeout 60 "/root/bench_$b" $s plain $storage cc_cuda 2>&1 | grep '^RESULT ' | sed "s/^/$b /" >> "$OUT/raw/timings_barrier.txt"
 done; done; done; done
-suite api theta-api gpu-cubecl,gpu-cubecl-cuda --test gpu_multiway_payoffs --test gpu_multiway_brute --test multiway_bunching --test postflop_bunching --test gpu --test preflop_gpu --test preflop_mc_gpu --test fgs_gpu --test device --
+suite api theta-api gpu-cubecl,gpu-cubecl-cuda --test gpu_multiway_payoffs --test gpu_multiway_brute --test multiway_bunching --test postflop_bunching --test gpu --test preflop_gpu --test preflop_mc_gpu --test fgs_gpu --test device --test flop_default_weight --
 print_results
 touch /root/session-ready
 if [ "${THETA_BENCH_DEV:-0}" = 1 ]; then

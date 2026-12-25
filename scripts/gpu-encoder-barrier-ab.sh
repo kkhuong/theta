@@ -10,7 +10,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 FIX=$(git log -1 --format=%H --grep='the packed rows. encoders' -- crates/theta-postflop/src/gpu_cubecl.rs)
 BEFORE=${1:-$FIX^}; REPS=${2:-5}; OUT=${3:-/tmp/encoder_barrier}
-if [ "$(uname -s)" = Darwin ]; then FEATURES=gpu; KERNEL=metal_sub; else FEATURES=gpu-cubecl,gpu-cubecl-cuda; KERNEL=cc_cuda; fi
+if [ "$(uname -s)" = Darwin ]; then FEATURES=gpu,gpu-cubecl,gpu-cubecl-metal; KERNEL=metal_sub; else FEATURES=gpu-cubecl,gpu-cubecl-cuda; KERNEL=cc_cuda; fi
+# Python as in bench.sh: `snake` on a Mac that has it, else python3 / python. (Asked before the builds; no loop inside ${..}: bash 3.2.)
+PY=${BENCH_PYTHON:-}
+if [ -z "$PY" ]; then for p in snake python3 python; do if "$p" -c '' 2> /dev/null; then PY=$p; break; fi; done; fi
+if [ -z "$PY" ]; then echo "no Python for the medians (snake, python3 or python; or set BENCH_PYTHON)" >&2; exit 2; fi
 OLD=$(mktemp -d)/before
 mkdir -p "$OUT"; : > "$OUT/runs.txt"
 git worktree add -q --detach "$OLD" "$BEFORE"
@@ -31,7 +35,7 @@ for spec in "river 2000" "turn 400" "turn_big 100" "flop 60"; do
     done
   done
 done
-python3 - "$OUT/runs.txt" <<'P' || echo "no medians: see $OUT/runs.txt and $OUT/errors.txt"
+"$PY" - "$OUT/runs.txt" <<'P' || echo "no medians: see $OUT/runs.txt and $OUT/errors.txt"
 import json, statistics, sys
 runs = {}
 for line in open(sys.argv[1]):
