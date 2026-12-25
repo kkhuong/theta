@@ -40,6 +40,7 @@ RULES = {
     "python-name": "Windows has `python`; its `python3` opens the Store. Choose the one that runs (scripts/bench.sh, PY)",
     "git-line-ends": "Git for Windows checks files out with `\\r\\n` unless told otherwise. Clone with -c core.autocrlf=false",
     "bash-time": "Git Bash's `time` can write 3.000 s as `2.:00`. Read it as scripts/bench.sh's stats does",
+    "mac-bash": "(macOS, not Windows) its bash is 3.2: no loop or `case` in `${x:-$(..)}`, no mapfile, `${x,,}`, declare -A, `&>>`. Write plain lines",
     "stale-reason": "this `windows:` reason allows nothing any more. Remove it",
     "file-name": "Windows cannot check this file out (`< > : \" | ? *`, a device's name, a dot or space at the end, over 180 characters, or two names that differ in case)",
 }
@@ -286,7 +287,19 @@ def python(s, text=None, base=0):
             s.report("python-encoding", s.line_of(base + m.start()))
 
 
+# What macOS's bash 3.2 cannot read, or has not (a file that does not parse fails before its first line: scripts/bench.sh, 2026-12-24).
+OLD_BASH = re.compile(r"\$\{\w+:?[-+=]\"?\$\(\s*(?:for|while|until|if|case|\{)\b|\b(?:mapfile|readarray)\s|\$\{\w+(?:\[[^]]*\])?(?:,,?|\^\^?)\}"
+                      r"|\b(?:declare|local|typeset)\s+-[a-zA-Z]*[An]|&>>")
+
+
+def mac_bash(s):
+    for i, line in enumerate(s.lines):
+        if OLD_BASH.search(re.sub(r"(^|\s)#.*", "", line)):
+            s.report("mac-bash", i)
+
+
 def shell(s):
+    mac_bash(s)
     for i, line in enumerate(s.lines):
         code = re.sub(r"(^|\s)#.*", "", line)
         if re.search(r"(?:^|[;&|(])\s*python3\s|command -v (?:snake \|\| command -v )?python3", code):
@@ -349,6 +362,7 @@ EXAMPLES = {
     "python-name": ("scripts/bench.sh", "python3 a.py\n", "$PY a.py # python3 a.py\n"),
     "git-line-ends": ("crates/a/tests/x.rs", T % 'sh(&["clone", a, b]);', T % 'sh(&["clone", "-c", "core.autocrlf=false", a, b]);'),
     "bash-time": ("scripts/bench.sh", "TIMEFORMAT=%R\n", "# TIMEFORMAT=%R\n"),
+    "mac-bash": ("scripts/slot.sh", "P=${Q:-$(for p in a b; do echo $p; done)}\n", "P=${Q:-$(date)}\n# mapfile -t x\n"),
     "stale-reason": ("crates/a/src/x.rs", "// windows: nothing here needs it\nfn f() {}", "// Windows needs nothing here\nfn f() {}"),
     "file-name": ("docs/r:0", "x", None),
 }
@@ -398,6 +412,9 @@ def look(root, f):
     elif f in WINDOWS_SCRIPTS:
         s = Source(root, f)
         (python if f.endswith(".py") else shell)(s)
+    elif re.match(r"scripts/[^/]+\.sh$", f):
+        s = Source(root, f)
+        mac_bash(s)
     elif f.startswith(".github/workflows/") and f.endswith(".yml"):
         s = Source(root, f)
         workflow(s)

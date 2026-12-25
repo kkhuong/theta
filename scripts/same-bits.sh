@@ -29,7 +29,9 @@ for d in "$A" "$B"; do for p in theta theta-upi; do
   [ -x "$d/$p$EXE" ] || { echo "same-bits.sh: $d/$p$EXE not found" >&2; exit 2; }
 done; done
 # The first Python that runs: Windows puts a `python3` on the PATH that only opens the Store.
-PY=${BENCH_PYTHON:-$(for p in snake python3 python; do "$p" -c '' 2> /dev/null && { echo "$p"; break; }; done)}
+# (Not inside ${..:-$(..)}: macOS's bash 3.2 does not parse a loop there.)
+PY=${BENCH_PYTHON:-}
+if [ -z "$PY" ]; then for p in snake python3 python; do if "$p" -c '' 2> /dev/null; then PY=$p; break; fi; done; fi
 [ -n "$PY" ] || { echo "same-bits.sh: needs Python (snake, python3 or python) to compare the JSON answers" >&2; exit 2; }
 
 W="${SAME_BITS_KEEP:-$(mktemp -d)}"; mkdir -p "$W"
