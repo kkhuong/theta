@@ -26,9 +26,10 @@ Everything else a table marks "not built yet" is open, not decided against.
 
 1. A refusal by the kernel comes first, with its reason.
 2. Then this machine's measurement of the solve's **class**: path, players, street, size of the tree, payoff, bunching, storage, nodelocks.
-   A smaller tree of the same class stands in for a bigger one, never the other way, and never another class.
-3. Not timed here: the CPU, and the note says so and what times it. Two stated defaults: a nodelocked 2-way solve goes by the same tree without
-   nodelocks; a 3-way solve goes to the GPU from 3,000 decisions on NVIDIA (CUDA). The background measurement then runs if a profile has the class.
+   The GPU's win on a smaller tree of the same class carries to a bigger one, as a GPU gains with the size; the CPU's only where no default says GPU.
+3. Not timed here: the CPU, and the note says so and what times it. Three stated defaults: nodelocks go by the same tree without them; so does
+   `marginal` bunching; on NVIDIA (CUDA) a 3-way solve goes to the GPU from 3,000 decisions, and from 600 after the first 3-way solve of a run
+   (the first GPU solve also builds the kernels). The background measurement then runs, if the default profile has the class.
 4. `postflop_solve_multiway` without `device` is the CPU; `auto` has to be asked for there.
 
 A few numbers decide *inside* the GPU's path and are not measured per machine, as the race times the path with them in: which Metal kernel

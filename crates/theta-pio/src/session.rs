@@ -5899,7 +5899,10 @@ impl Session {
             None => i32::MAX as u32,
         };
         self.gate.begin();
+        // A calibration in the background stops for it.
+        let solving = theta_runtime::tuning::solving();
         let handle = thread::spawn(move || {
+            let _solving = solving;
             gate.mark_started();
             let _running = Running {
                 gate: Arc::clone(&gate),

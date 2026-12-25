@@ -170,15 +170,15 @@ pub(super) fn choose_device(
     let requested = requested_device(requested);
     let exact = bunching::is(bunching, BunchingMethod::Exact);
     // The class (theta_runtime::device::Class): heads-up postflop_solve, the tree's street and size, chip EV or a
-    // tournament payoff, exact bunching or none (marginal weights are the plain kernels and one multiplication per hand
-    // and terminal on either device: its class is none's), the storage.
+    // tournament payoff, the bunching (marginal weights are one multiplication per hand and terminal, but not the same one on
+    // either device: 1.6x an iteration on an M3 Pro's CPU, 1.15x on its GPU, results/device_choice_2026-12-25), the storage.
     let class = theta_runtime::device::Class::postflop(
         "solve",
         2,
         board_cards,
         full_tree_bytes,
         if payoffs { "icm" } else { "chipev" },
-        if exact { "exact" } else { "none" },
+        [(BunchingMethod::Marginal, "marginal"), (BunchingMethod::Exact, "exact"), (BunchingMethod::Separable, "separable")].into_iter().find(|(m, _)| bunching::is(bunching, *m)).map_or("none", |x| x.1),
         last_iterate.map_or("f32", |(storage, _)| storage),
     );
     // Explicit CPU solves need no GPU probe (recorded under their class too: real data for auto).
@@ -220,21 +220,6 @@ fn run_bytes(bytes: u64, last_iterate: Option<(&str, u64)>) -> u64 {
     last_iterate.map_or(bytes + bytes / 2, |(_, all)| all)
 }
 
-/// What a nodelocked solve takes while its own class (`open` with nodelocks) was not measured here, and why, for the note: the device
-/// measured for the same tree without nodelocks, else the CPU. The kernels do the same walks with one table read more at a locked
-/// decision, and timed side by side the ratio of the two devices moved little on flops, more on turns, and towards the CPU
-/// (results/tune_every_device_2026-12-25): a CPU that won without nodelocks wins with them, and a GPU that won may lose only a
-/// narrow win. Rivers and turns, where that matters most, have a race of their own in every profile.
-fn locked_default(open: &theta_runtime::device::Class) -> (theta_runtime::device::Choice, String) {
-    use theta_runtime::device::Choice;
-    match theta_runtime::tuning::tuned(open) {
-        Some((c @ (Choice::Gpu | Choice::GpuKernel(_)), class)) => (c, format!("it goes by the same tree without nodelocks, where the GPU measured faster ({class})")),
-        Some((Choice::Cpu, class)) => (Choice::Cpu, format!("it goes by the same tree without nodelocks, where the CPU measured faster ({class})")),
-        Some((_, class)) => (Choice::Cpu, format!("it stays on the CPU (without nodelocks the CPU and the GPU together measured fastest, {class}, and that split takes none)")),
-        None => (Choice::Cpu, "a nodelocked solve stays on the CPU (the same tree without nodelocks is not measured either)".into()),
-    }
-}
-
 /// The device of the solve that is about to run on a spot with nodelocks (`postflop_lock`, a player model's, UPI's): the choice the
 /// spot was built with is the open spot's, and nodelocks make it another class (`...+locked`), with another measurement. The
 /// tree is taken as it is now: a lock that broke a suit symmetry has built it in full. `requested`: auto, or both where the
@@ -246,8 +231,7 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
     let class = own.class.as_deref().and_then(Class::parse).ok_or("the spot has no device class")?;
     let expanded = a.full_bytes > own.tree_bytes && !spot.engine.is_isomorphic()?;
     let bytes = if expanded { a.full_bytes } else { own.tree_bytes };
-    let open = class.at_size(device::size_bucket(bytes));
-    let class = open.clone().with_extra("locked");
+    let class = class.at_size(device::size_bucket(bytes)).with_extra("locked");
     let gpu = a.gpu_why.clone().or_else(|| {
         let need = (a.run_bytes[expanded as usize] + crate::postflop::GPU_LOCK_LISTS * spot.engine.lock_list_bytes().unwrap_or(0)) as f64 / 1e6;
         (need > a.limit_mb).then(|| format!("the GPU needs the tree, its working rows and the nodelocks, about {need:.0} MB, over the memory limit {:.0} MB", a.limit_mb))
@@ -258,7 +242,6 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
         gpu_built: engine::gpu_built(),
         warn_on_refusal: spot.fast,
         required: REQUIRED.with(|r| r.get()),
-        unmeasured: Some(locked_default(&open)),
         ..Context::default()
     };
     let d = device::decide(requested, &class, &refusals, &cx)?;
@@ -574,8 +557,6 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
     if spot.device.class.is_some() && (spot.device.auto || spot.device.both.is_some()) && spot.engine.has_nodelocks()? {
         let requested = if spot.device.auto { "auto" } else { "both" };
         spot.device.now = Some(Box::new(choose_again(spot, requested)?));
-    } else if spot.device.class.is_none() && gpu_worth_telling() {
-        spot.device.solve_note = Some("solved on the CPU: the spot was opened from a file, without a device (solve it anew for the GPU)".into());
     }
     // Both: the CPU and the GPU on one solve (theta-postflop gpu_split), when the spot was built for it.
     {

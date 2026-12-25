@@ -41,12 +41,14 @@ pub const DEVICE_MARGIN: f64 = 0.05;
 const KNOB: &str = "device";
 
 /// The class of a calibration spot: heads-up postflop_solve, its board's street, the full tree's size, and its legacy
-/// feature read as payoff, bunching and storage (chipev | payoffs | exact, `-lowmem` | `-compact` | `-16bit`).
+/// feature read as payoff, bunching and storage (chipev | payoffs | exact | marginal | payoffs_marginal, `-lowmem` | `-compact` | `-16bit`).
 pub(super) fn spot_class(cards: usize, full_tree_bytes: u64, feature: &str) -> theta_runtime::device::Class {
     let (base, storage) = feature.split_once('-').unwrap_or((feature, "f32"));
     let (payoff, bunching) = match base {
         "payoffs" => ("icm", "none"),
         "exact" => ("chipev", "exact"),
+        "marginal" => ("chipev", "marginal"),
+        "payoffs_marginal" => ("icm", "marginal"),
         _ => ("chipev", "none"),
     };
     theta_runtime::device::Class::postflop("solve", 2, cards, full_tree_bytes, payoff, bunching, storage)
@@ -128,6 +130,18 @@ fn with_icm(mut a: Value) -> Value {
 fn exact(mut a: Value) -> Value {
     a["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"});
     a
+}
+
+fn marginal(mut a: Value) -> Value {
+    a["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "marginal"});
+    a
+}
+
+/// The 3-way spot with five folds before it.
+fn bunched(mut s: ClassSpot) -> ClassSpot {
+    s.args["bunching"] = json!({"default": "8max", "in_pot": ["CO", "BTN", "BB"], "depth_bb": 40});
+    s.feature = if s.feature == "payoffs" { "payoffs_marginal" } else { "marginal" }.into();
+    s
 }
 
 fn storage(mut a: Value, suffix: &str) -> Value {
@@ -214,25 +228,32 @@ fn class_spots(profile: Profile) -> Vec<ClassSpot> {
         open("payoffs", with_icm(to_target(river, acc, 3000, 2000))),
         open("exact", exact(to_target(river, acc, 3000, 2000))),
         locked("chipev", to_target(river, acc, 3000, 2000)),
+        open("marginal", marginal(to_target(river, acc, 3000, 2000))),
     ];
     if profile == Profile::Quick {
         // The same classes (turn/small) at a fraction of the time. The nodelocked one first: it is cheap.
         v.push(locked("chipev", one_size_turn(1.0)));
+        v.push(open("marginal", marginal(one_size_turn(1.0))));
         v.push(open("exact", exact(one_size_turn(1.0))));
         return v;
     }
     v.push(open("chipev", to_target(turn, acc, 2000, 2000)));
     v.push(open("payoffs", with_icm(to_target(turn, acc, 2000, 2000))));
     v.push(open("exact", exact(to_target(turn, 0.5, 2000, 2000))));
+    v.push(open("marginal", marginal(to_target(turn, acc, 2000, 2000))));
+    v.push(open("payoffs_marginal", marginal(with_icm(to_target(turn, acc, 2000, 2000)))));
+    v.push(locked("marginal", marginal(to_target(turn, acc, 2000, 2000))));
     v.push(locked("payoffs", with_icm(to_target(river, acc, 3000, 2000))));
     v.push(locked("chipev", to_target(turn, acc, 2000, 2000)));
     v.push(locked("payoffs", with_icm(to_target(turn, acc, 2000, 2000))));
     // A turn past 64 MB: where a GPU has the work to win (the CPU's win on a small tree says nothing of it).
     v.push(open("chipev", big_turn(0.5)));
     v.push(locked("chipev", big_turn(0.5)));
+    v.push(open("marginal", marginal(big_turn(0.5))));
     for tree in [Tree3::RiverSmall, Tree3::TurnMedium, Tree3::TurnLarge] {
         v.extend([multiway(tree, false), multiway(tree, true)]);
     }
+    v.push(bunched(multiway(Tree3::TurnLarge, false)));
     for suffix in ["lowmem", "compact"] {
         for (board, cap) in [(river, 3000), (turn, 2000)] {
             v.push(open(&format!("chipev-{suffix}"), storage(to_target(board, acc, cap, 2000), suffix)));
@@ -249,6 +270,8 @@ fn class_spots(profile: Profile) -> Vec<ClassSpot> {
         v.push(open("chipev-lowmem", storage(flop_small(0.5, 600), "lowmem")));
         v.push(locked("chipev", flop_small(0.5, 600)));
         v.push(open("payoffs", with_icm(flop_small(0.5, 600))));
+        v.push(open("marginal", marginal(flop_small(0.5, 600))));
+        v.push(bunched(multiway(Tree3::TurnLarge, true)));
         v.push(open("payoffs", with_icm(big_turn(0.5))));
         v.push(locked("payoffs", with_icm(big_turn(0.5))));
         for (board, cap) in [(river, 3000), (turn, 2000)] {
@@ -306,8 +329,9 @@ fn sized(spot: &ClassSpot) -> Result<Sized, String> {
     if spot.work == Work::Multiway {
         let e = crate::call_uncached("postflop_solve_multiway", &a)?.json;
         let players = spot.args["players"].as_array().map_or(0, Vec::len);
-        let payoff = if spot.feature == "payoffs" { "icm" } else { "chipev" };
+        let payoff = if spot.feature.starts_with("payoffs") { "icm" } else { "chipev" };
         let class = theta_runtime::device::Class::multiway(players, cards, e["action_nodes"].as_u64().unwrap_or(0) as usize, payoff, "16bit");
+        let class = if spot.feature.ends_with("marginal") { class.with_bunching("marginal") } else { class };
         // The kernels keep the rows as f32 with working rows beside them, whatever the storage: about three times those.
         let (cpu, f32_rows) = (e["memory_mb_compressed"].as_f64().unwrap_or(0.0) * 1048576.0, e["bytes"].as_f64().unwrap_or(0.0));
         return Ok(Sized { class, cpu_need: cpu, gpu_need: cpu + 3.0 * f32_rows, tree_bytes: 0.0 });
@@ -509,6 +533,10 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
             }
         }
     }
+    // Without every run of the CPU there is nothing to compare with: its median of fewer, or of none, would win.
+    if let Some(p) = paths.iter().find(|p| p.name == "cpu" && (p.note.is_some() || p.times.len() < reps)) {
+        return Ok(Err(format!("{class} not measured: a run on the CPU failed ({})", p.note.as_deref().unwrap_or("no time"))));
+    }
     // The decision.
     let cpu = paths.iter().position(|p| p.name == "cpu").expect("the CPU path");
     let c = paths[cpu].median();
@@ -690,6 +718,11 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
     Ok(())
 }
 
+/// The iterations of a report's flops, in order.
+fn flop_iterations(report: &Value) -> Vec<Option<u64>> {
+    report["flops"].as_array().into_iter().flatten().map(|f| f["iterations"].as_u64()).collect()
+}
+
 /// One race of [`batch_device`]: whether the GPU worker is kept, and the detail; the inner error: why it was not measured.
 fn batch_race(s: &mut Session, locked: bool) -> Result<Result<(bool, Value), String>, String> {
     let mut spot = flop_small(1.5, 600);
@@ -718,6 +751,12 @@ fn batch_race(s: &mut Session, locked: bool) -> Result<Result<(bool, Value), Str
             let i = (k + r) % 2;
             s.check()?;
             let (t, out) = run(if i == 0 { "cpu" } else { "both" })?;
+            // Each flop from nothing: the CPU's flops take the same iterations in every report.
+            if let (0, Some(first)) = (i, outs[0].first()) {
+                if flop_iterations(first) != flop_iterations(&out) {
+                    return Err(format!("the report's CPU flops did not all start from nothing: {:?}, then {:?} iterations", flop_iterations(first), flop_iterations(&out)));
+                }
+            }
             times[i].push(t);
             outs[i].push(out);
         }

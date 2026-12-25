@@ -152,6 +152,16 @@ fn features(macos: bool) -> Vec<&'static str> {
     features
 }
 
+/// Held while operation `name` solves: a calibration in the background, of any program, stops for it.
+pub fn mark_solving(name: &str, args: &Value) -> Option<std::fs::File> {
+    const MORE: &[&str] = &[
+        "postflop_lock", "postflop_play_as_model", "postflop_ladder", "postflop_resolve", "postflop_trust", "postflop_auto_sizing", "postflop_best_size",
+        "postflop_turn_cards", "postflop_exploit", "my_hands", "play_new", "play_act",
+    ];
+    let solves = SOLVES.contains(&name) || MORE.contains(&name);
+    (solves && args.get("estimate_only").and_then(Value::as_bool) != Some(true)).then(tuning::solving).flatten()
+}
+
 /// Before a solving operation: when the tuning file is missing or not valid for this machine and
 /// theta, runs the quick profile and writes it (see the module documentation). Does nothing with
 /// `THETA_TUNE=off`, `--no-tune`, for `estimate_only` calls, or inside a calibration.
@@ -206,7 +216,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let save = args.get("save").and_then(Value::as_bool).unwrap_or(true);
     let _lock = if save { Some(tuning::lock().ok_or("another theta is measuring the speed settings now; try again when it is done")?) } else { None };
     let cancel = control::current().map(|c| c.cancel);
-    let doc = calibrate(profile, cancel.as_deref())?;
+    let doc = calibrate(profile, cancel)?;
     let mut text = table_text(&doc);
     let mut out = doc.clone();
     if save {
@@ -629,7 +639,7 @@ fn others(n: usize, rep: usize) -> Value {
 }
 
 /// Runs a calibration of `profile`; the tuning document (not saved).
-pub fn calibrate(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Value, String> {
+pub fn calibrate(profile: Profile, cancel: Option<std::sync::Arc<AtomicBool>>) -> Result<Value, String> {
     struct Running;
     impl Drop for Running {
         fn drop(&mut self) {
@@ -642,7 +652,9 @@ pub fn calibrate(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Value,
     let _running = Running;
     // The inner operations report no progress to the caller's job and see no thread budget.
     // An outer budget (a call's `threads`) would hide every thread candidate.
-    let out = control::under(Control::default(), || theta_preflop::resources::without_budget(|| calibrate_inner(profile, cancel)));
+    // They stop where the calibration is stopped.
+    let inner = Control { cancel: cancel.clone().unwrap_or_default(), progress: None };
+    let out = tuning::own_solves(|| control::under(inner, || theta_preflop::resources::without_budget(|| calibrate_inner(profile, cancel.as_deref()))));
     // The solved spots stay open under one handle: close them.
     let _ = crate::call_uncached("postflop_close", &json!({"handle": HANDLE}));
     out

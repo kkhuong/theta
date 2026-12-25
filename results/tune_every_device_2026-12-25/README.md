@@ -51,7 +51,8 @@ Places at 949fe178b. **Tuning**: measured per machine now. **Refusal**: the kern
 | `GPU_MIN_WORK`, `min_hands`, `MIN_BREADTH_FIRST_RIVER_NODES` | the GPU paths | **stays**: inside the GPU's path, timed with it |
 
 **Not measured yet on a machine**, always said in `run.device_note` with what times it: a nodelocked 2-way solve goes by the same tree without nodelocks (the M3 Pro's
-ratios hardly move, `../device_choice_2026-12-25`); a 3-way solve goes to the GPU from 3,000 decisions on CUDA (`../gpu_crossover_2026-12-24`); all else the CPU.
+ratios hardly move, `../device_choice_2026-12-25`); `marginal` bunching by the tree without it; on CUDA a 3-way solve goes to the GPU from 3,000 decisions, and between 600 and
+3,000 from a process's second 3-way solve on (the owner's rule of 2026-12-24, `../gpu_crossover_2026-12-24`); all else the CPU.
 
 ## The races gave the CPU a head start (found on the Mac by `scripts/device-times.mjs`, the same day)
 
@@ -71,6 +72,16 @@ solved spot. Now each run closes the last spot first, untimed, and a run that re
 - **Files**: a new compared fingerprint field, `races`, has every format-3 file measured again. Format 2 is from before head starts.
 - **Not hit, by the code**: the preflop races (a new solver a run), reports (a handle of their own per flop, closed after it), the realization's flops, 3-way
   solves (no handle), `scripts/bench.sh` (a process per case).
+
+## After the first reading
+
+| fault | now |
+|---|---|
+| a CPU win on a small tree stood against a GPU default for a big one: a 3-way river of 5,000 decisions on CUDA left the GPU after `theta tune`, a medium nodelocked turn left it though the open one had won there | it does not (`device::decide`, `stand_in`); `how` says whether a profile times this size or a smaller one |
+| `marginal` bunching, the default method, was measured and learned from as no bunching | a class of its own, 2-way and 3-way, with races; `separable` too, so its CPU solves teach nothing else |
+| an unasked calibration could be the thorough one, and ran on beside a solve | never past the default profile; it stops for any solve of any Theta program and starts over when the machine is quiet |
+| a running website kept its old tuning until it was started again; "being measured in the background" was said of a run that had ended | the file is looked at again every 2 seconds at most; said only while a run waits or runs |
+| a CPU run that failed in a repeat could win on an empty median | the class is then not measured |
 
 ## The profiles' time
 

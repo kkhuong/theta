@@ -388,7 +388,7 @@ deal's weight from street to street, so the size of what is paid mattered. Net p
 `gpu_multiway_plan` (the host plan: the tree as flat tables, the pass order behind the `Dispatch` trait, the solve loop
 behind `Solver3`; no GPU code), `gpu_multiway` + `gpu_multiway.metal` (the Metal backend), `gpu_df.metal` (the
 double-float header), `gpu_multiway_route` (device choice and the CPU fallback: `auto` follows `theta tune`'s measurement of the class `solve/3/<street>/<size by
-decisions>/<chipev|icm>/none/<storage>`; not measured, the GPU from 3,000 decisions on NVIDIA, else the CPU, said in `run.device_note`) and `gpu_multiway_check` (the tests'
+decisions>/<chipev|icm>/<none|marginal>/<storage>`; not measured, on NVIDIA the GPU from 3,000 decisions, and from 600 after a process's first 3-way solve, else the CPU, said in `run.device_note`) and `gpu_multiway_check` (the tests'
 comparisons, generic over the backend). Terminals with at most two hands live use a cheaper formula than those with
 three. Payoffs that depend on who beats whom among the opponents (ICM, bounties, FGS) go through the same two kernels with
 their part by class (`split_payoff`, the `semi` split above) and then a third, `pairs`, which adds the four masses of

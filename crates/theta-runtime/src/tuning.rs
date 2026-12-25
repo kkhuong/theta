@@ -107,7 +107,7 @@ pub const KNOBS: &[Knob] = &[
     Knob { name: "batch.device", env: &["THETA_BATCH_DEVICE"], default: "CPU workers only",
            what: "postflop_report device auto: the flops on the CPU only, or a GPU worker taking whole flops beside the CPU worker (both)",
            neutral: "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order" },
-    Knob { name: "device", env: &[], default: "not measured: the CPU; nodelocked, the device of the same tree without nodelocks; 3-way from 3,000 decisions, an NVIDIA GPU (THETA_TUNE=off: Metal with exact bunching too)",
+    Knob { name: "device", env: &[], default: "not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too)",
            what: "every path's device auto, per class path/players/street/size/payoff/bunching/storage (format 3; theta_runtime::device): cpu, gpu, a GPU kernel, both (with the GPU's share), or GPU workers beside the CPU workers of a batch",
            neutral: "each path's GPU route has agreement tests vs the CPU (each_device); the CPU stays the referee of final readouts" },
 ];
@@ -748,6 +748,8 @@ pub fn state() -> State {
 
 #[derive(Default)]
 struct Loaded {
+    profile: String,
+    plan: u64,
     knobs: HashMap<String, Value>,
     speeds: HashMap<String, f64>,
     /// Resource limits (`limits`: open solves' memory budget, cache sizes, idle times;
@@ -772,7 +774,32 @@ fn cell() -> &'static RwLock<Option<Arc<Loaded>>> {
     L.get_or_init(Default::default)
 }
 
+/// When the file was last looked at, and what it was then (time of writing, length).
+type Seen = (std::time::Instant, Option<(std::time::SystemTime, u64)>);
+fn stamp() -> &'static std::sync::Mutex<Option<Seen>> {
+    static S: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
+    &S
+}
+
+/// Drops what was loaded where another program wrote the file since (a calibration in a process of its own, beside a running website):
+/// looked at every [`LOOK_AGAIN`] at most.
+fn look_again() {
+    let mut s = stamp().lock().unwrap_or_else(|e| e.into_inner());
+    if s.as_ref().is_some_and(|(at, _)| at.elapsed() < LOOK_AGAIN) {
+        return;
+    }
+    let now = path().and_then(|p| std::fs::metadata(p).ok()).and_then(|m| Some((m.modified().ok()?, m.len())));
+    if s.as_ref().is_some_and(|(_, was)| *was != now) {
+        *cell().write().unwrap() = None;
+        *observed().write().unwrap() = None;
+    }
+    *s = Some((std::time::Instant::now(), now));
+}
+
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
+
 fn loaded() -> Arc<Loaded> {
+    look_again();
     if let Some(l) = cell().read().unwrap().as_ref() {
         return l.clone();
     }
@@ -786,7 +813,7 @@ fn loaded() -> Arc<Loaded> {
 }
 
 fn parse(doc: &Value) -> Loaded {
-    let mut out = Loaded { low_confidence: doc["confidence"] == "low", valid: true, ..Loaded::default() };
+    let mut out = Loaded { low_confidence: doc["confidence"] == "low", valid: true, profile: doc["profile"].as_str().unwrap_or("").into(), plan: doc["device_plan"].as_u64().unwrap_or(1), ..Loaded::default() };
     if let Some(knobs) = doc["knobs"].as_object() {
         for (name, entry) in knobs {
             if knob(name).is_some() {
@@ -857,8 +884,55 @@ pub fn limit(name: &str) -> Option<u64> {
     loaded().limits.get(name).copied()
 }
 
+/// Held while a solve runs, by any program: a shared lock on `tuning.json.solving` beside the file, which the system lets go when the process
+/// ends, however it ends. A calibration in the background stops for it ([`anyone_solving`]). None: no place for the file, or tuning is off.
+pub fn solving() -> Option<std::fs::File> {
+    if disabled() || OWN.with(|o| o.get()) {
+        return None;
+    }
+    let f = solving_file(&path()?)?;
+    f.lock_shared().ok()?;
+    Some(f)
+}
+
+/// Whether some program is solving now ([`solving`]).
+pub fn anyone_solving() -> bool {
+    path().is_some_and(|p| locked_by_someone(&p))
+}
+
+fn locked_by_someone(tuning: &std::path::Path) -> bool {
+    solving_file(tuning).is_some_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+}
+
+fn solving_file(tuning: &std::path::Path) -> Option<std::fs::File> {
+    std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(tuning.with_extension("json.solving")).ok()
+}
+
+thread_local! {
+    static OWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs a calibration's work: what this thread solves meanwhile is its own, not a solve it should stop for ([`solving`]).
+pub fn own_solves<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            OWN.with(|o| o.set(self.0));
+        }
+    }
+    let _restore = Restore(OWN.with(|o| o.replace(true)));
+    f()
+}
+
+/// The profile and the plan (`device_plan`) of the file in force.
+pub fn file_profile() -> Option<(String, u64)> {
+    let l = loaded();
+    l.valid.then(|| (l.profile.clone(), l.plan))
+}
+
 /// Reads the file again (after a calibration wrote it, or a reset).
 pub fn reload() {
+    *stamp().lock().unwrap_or_else(|e| e.into_inner()) = None;
     *cell().write().unwrap() = None;
     *observed().write().unwrap() = None;
 }
@@ -1138,6 +1212,27 @@ mod tests {
             assert_eq!(tuned(&solve(4, 3 << 30, "chipev", "exact", "f32")).unwrap().0, TunedDevice::Both(0.3));
             assert!(file_valid());
         });
+    }
+
+    /// A solve in progress is seen from any handle, two at once too, and its end; the calibration's own are not marked.
+    #[test]
+    #[cfg_attr(miri, ignore = "file locks")]
+    fn a_solve_is_seen_while_it_runs() {
+        let dir = crate::tempdir::TempDir::new("solving");
+        let p = dir.path().join("tuning.json");
+        let run = || {
+            let f = solving_file(&p).unwrap();
+            f.lock_shared().unwrap();
+            f
+        };
+        assert!(!locked_by_someone(&p));
+        let (one, two) = (run(), run());
+        assert!(locked_by_someone(&p));
+        drop(one);
+        assert!(locked_by_someone(&p));
+        drop(two);
+        assert!(!locked_by_someone(&p));
+        assert!(own_solves(solving).is_none());
     }
 
     /// The format-2 knob set's hash is the one real format-2 files carry (results/device_both_2026-12-19).

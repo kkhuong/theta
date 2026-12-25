@@ -10,13 +10,14 @@ use crate::multiway::solver::Game;
 use crate::multiway::tree::Node;
 use theta_runtime::device::{decide, Choice, Class, Context, Decision, Refusals, MULTIWAY_SIZES};
 
-/// The device class of a solve: `solve/3/<street>/<size>/<payoff>/none/<storage>`, the size by its decisions, `icm` for payoffs
+/// The device class of a solve: `solve/3/<street>/<size>/<payoff>/<none or marginal>/<storage>`, the size by its decisions, `icm` for payoffs
 /// that depend on the order of the opponents' hands too (ICM, bounties, FGS: another terminal kernel), `+locked` with
 /// nodelocks (the kernels refuse those today).
 pub fn class(game: &Game) -> Class {
     let payoff = if crate::gpu_multiway_plan::any_pairs(game) { "icm" } else { "chipev" };
     let storage = if game.last_iterate { "lowmem" } else if game.packed { "16bit" } else { "f32" };
     let class = Class::multiway(game.ctx.n, game.ctx.cfg.board.len(), game.action_nodes, payoff, storage);
+    let class = if game.ctx.bunching.is_some() { class.with_bunching("marginal") } else { class };
     if locked(&game.root) { class.with_extra("locked") } else { class }
 }
 
@@ -31,23 +32,26 @@ fn locked(n: &Node) -> bool {
 
 /// What `auto` does with a class nobody measured on this machine, and why (the owner 2026-12-24, on whole solves of 12 to 10,410
 /// decisions on two NVIDIA cards, results/gpu_crossover_2026-12-24, and per iteration under ICM,
-/// results/3way_icm_gpu_2026-12-24): the GPU from 3,000 decisions on NVIDIA, else the CPU.
-pub fn unmeasured(backend: &str, decisions: usize) -> (Choice, String) {
+/// results/3way_icm_gpu_2026-12-24): on NVIDIA the CPU under 600 decisions, the GPU from 3,000, and between them the CPU for the `first`
+/// 3-way solve of a process, whose GPU run would also build the kernels (1 to 2 s, more than such a solve gains), then the GPU. Else the CPU.
+pub fn unmeasured(backend: &str, decisions: usize, first: bool) -> (Choice, String) {
     let [small, large] = MULTIWAY_SIZES;
     if decisions < small {
         (Choice::Cpu, format!("{decisions} decisions go by the default, the CPU under {small}"))
     } else if backend != "cubecl-cuda" {
         (Choice::Cpu, format!("it goes by the default, the CPU: 3-way solves were timed on NVIDIA (CUDA) only, not on {backend}"))
+    } else if decisions < large && first {
+        (Choice::Cpu, format!("{decisions} decisions go by the default on NVIDIA, under {large} the CPU for the first 3-way solve of a run (the GPU would also build its kernels) and the GPU for later ones"))
     } else if decisions < large {
-        (Choice::Cpu, format!("{decisions} decisions go by the default, the CPU under {large} (the first GPU solve of a run also builds its kernels)"))
+        (Choice::Gpu, format!("{decisions} decisions go by the default on NVIDIA, from {small} the GPU after the first 3-way solve of a run"))
     } else {
         (Choice::Gpu, format!("{decisions} decisions go by the default, the GPU from {large} on NVIDIA"))
     }
 }
 
 /// What `auto` takes for a game the GPU can run.
-fn auto(class: &Class, backend: &str, decisions: usize) -> Result<Decision, String> {
-    let cx = Context { gpu_built: true, unmeasured: Some(unmeasured(backend, decisions)), ..Context::default() };
+fn auto(class: &Class, backend: &str, decisions: usize, first: bool) -> Result<Decision, String> {
+    let cx = Context { gpu_built: true, unmeasured: Some(unmeasured(backend, decisions, first)), ..Context::default() };
     let refusals = Refusals { gpu: None, split: Some("the CPU+GPU split is not on 3-way solves".into()) };
     decide("auto", class, &refusals, &cx)
 }
@@ -191,6 +195,9 @@ pub fn solve(
     restart: &mut dyn FnMut() -> Result<Game, String>,
     on_check: &mut dyn FnMut(&Check),
 ) -> Result<Routed, String> {
+    // Whether this process has started no 3-way solve yet ([`unmeasured`]).
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let first = !STARTED.swap(true, std::sync::atomic::Ordering::Relaxed);
     // What `auto` says of its choice, also when it is the GPU.
     let mut chosen = None;
     let asked = match device {
@@ -200,7 +207,7 @@ pub fn solve(
         Device::Auto => match gpu_refusal(game) {
             Some(why) => Err(Some(why)),
             None => {
-                let d = auto(&class(game), backend(), game.action_nodes)?;
+                let d = auto(&class(game), backend(), game.action_nodes, first)?;
                 if d.choice.uses_gpu() {
                     chosen = d.note;
                     start(game).map_err(Some)
@@ -246,6 +253,9 @@ mod tests {
         let g = river_icm().game(true);
         assert_eq!(class(&g).key(), "solve/3/river/small/icm/none/16bit");
         assert_eq!(crate::gpu_multiway_plan::unsupported(&g), None);
+        let mut g = river_wide().game(true);
+        g.set_bunching(3, &|dead: u64| 1.0 / (1.0 + dead.count_ones() as f64));
+        assert_eq!(class(&g).key(), "solve/3/river/small/chipev/marginal/16bit");
     }
 
     /// `auto` follows this machine's measurement, whatever the backend, the payoff or the size, and says so; nothing is learned from
@@ -257,13 +267,18 @@ mod tests {
         let table = serde_json::json!({"solve/3/turn/medium/icm/none/16bit": "gpu", "solve/3/turn/medium/chipev/none/16bit": "cpu", "solve/2/river/small/chipev/none/16bit": "gpu"});
         theta_runtime::tuning::with_override("device", table, || {
             for backend in ["metal", "cubecl-vulkan", "cubecl-cuda"] {
+                let auto = |c: &Class, backend: &str, n: usize| auto(c, backend, n, true);
                 let d = auto(&of(4, 700, "icm"), backend, 700).unwrap();
                 assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("measured on this machine"), "{backend}: {d:?}");
                 // A bigger tree of the class: the smaller one's win carries up.
                 assert_eq!(auto(&of(4, 50_000, "icm"), backend, 50_000).unwrap().choice, Choice::Gpu, "{backend}");
-                // The CPU measured faster, also where the default is the GPU.
-                let d = auto(&of(4, 50_000, "chipev"), backend, 50_000).unwrap();
+                // The CPU measured faster at this size: also where the default for later solves is the GPU. On a smaller tree only: not
+                // against a GPU default, and the note says what was measured.
+                let d = super::auto(&of(4, 700, "chipev"), backend, 700, false).unwrap();
                 assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains("measured fastest"), "{backend}: {d:?}");
+                let d = auto(&of(4, 50_000, "chipev"), backend, 50_000).unwrap();
+                assert_eq!(d.choice == Choice::Gpu, backend == "cubecl-cuda", "{backend}: {d:?}");
+                assert!(d.note.as_deref().unwrap().contains(if backend == "cubecl-cuda" { "not measured on this machine" } else { "nearest smaller class" }), "{d:?}");
                 for (cards, n, payoff) in [(4, 100, "icm"), (5, 700, "icm"), (5, 100, "chipev")] {
                     let d = auto(&of(cards, n, payoff), backend, n).unwrap();
                     assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains("not measured on this machine"), "{backend}: {d:?}");
@@ -272,14 +287,27 @@ mod tests {
         });
     }
 
-    /// Not measured: the CPU under 600 decisions, the GPU from 3,000 on NVIDIA (the owner 2026-12-24), the CPU elsewhere; each time
+    /// A river of 5,000 decisions on NVIDIA after `theta tune`, which races a small river only: still the GPU, and the note says that no
+    /// profile measures this size.
+    #[test]
+    fn a_small_river_does_not_speak_for_a_big_one() {
+        let _serial = theta_runtime::tuning::device_test_guard();
+        theta_runtime::tuning::with_override("device", serde_json::json!({"solve/3/river/small/chipev/none/16bit": "cpu"}), || {
+            let d = auto(&Class::multiway(3, 5, 5_000, "chipev", "16bit"), "cubecl-cuda", 5_000, false).unwrap();
+            assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("none this size"), "{d:?}");
+        });
+    }
+
+    /// Not measured: the CPU under 600 decisions, the GPU from 3,000 on NVIDIA and from 600 after a process's first 3-way solve (the owner 2026-12-24), the CPU elsewhere; each time
     /// the note says that it was not measured, why this device, and what measures it.
     #[test]
     fn without_a_measurement_the_default_is_said() {
         let _serial = theta_runtime::tuning::device_test_guard();
-        for (backend, n, gpu) in [("cubecl-cuda", 599, false), ("cubecl-cuda", 2_999, false), ("cubecl-cuda", 3_000, true), ("metal", 599, false), ("metal", 100_000, false), ("cubecl-vulkan", 100_000, false)] {
+        let nvidia = [(599, true, false), (599, false, false), (600, true, false), (600, false, true), (2_999, true, false), (2_999, false, true), (3_000, true, true)];
+        let elsewhere = ["metal", "cubecl-vulkan"].into_iter().flat_map(|b| [(b, 599, false, false), (b, 2_000, false, false), (b, 100_000, false, false)]);
+        for (backend, n, first, gpu) in nvidia.into_iter().map(|(n, f, g)| ("cubecl-cuda", n, f, g)).chain(elsewhere) {
             for payoff in ["chipev", "icm"] {
-                let d = auto(&Class::multiway(3, 4, n, payoff, "16bit"), backend, n).unwrap();
+                let d = auto(&Class::multiway(3, 4, n, payoff, "16bit"), backend, n, first).unwrap();
                 assert_eq!(d.choice.uses_gpu(), gpu, "{backend}, {n} decisions");
                 let note = d.note.unwrap();
                 assert!(note.contains("not measured on this machine") && note.contains("default") && note.contains("theta tune"), "{note}");
@@ -380,7 +408,7 @@ mod tests {
         assert_eq!(r.note, refusal);
         same(&r, &cpu);
         let r = run(Device::Auto, &|_| {});
-        let there = refusal.is_none() && unmeasured(backend(), g.action_nodes).0.uses_gpu();
+        let there = refusal.is_none() && unmeasured(backend(), g.action_nodes, false).0.uses_gpu();
         assert!(r.backend == if there { backend() } else { "cpu" } && r.note.is_some(), "{} {:?}", r.backend, r.note);
         same(&r, &cpu);
         for device in [Device::Gpu, Device::Auto] {

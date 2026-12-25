@@ -1752,7 +1752,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         device::observe_solve(spot.device.current(), on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
     }
     // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
-    let device_warning = spot.device.solve_note.as_deref().and_then(device::loud).or_else(|| spot.device.current().warning.clone());
+    let device_warning = spot.device.solve_note.as_deref().and_then(|n| device::loud(n.trim_start_matches("solved on the CPU: "))).or_else(|| spot.device.current().warning.clone());
     if let Some(w) = device_warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
         run["device_warning"] = json!(w);
         device::warn_once(w);

@@ -1098,6 +1098,8 @@ fn with_lead_raise(bets: &mut Value, lead: &str) {
 }
 
 pub fn report(args: &Value) -> Result<Output, String> {
+    // The queue's too: a calibration in the background stops for it.
+    let _solving = theta_runtime::tuning::solving();
     // The files the spot names are read once, for every flop and for the key below.
     let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
     let spot = report_spot(&a)?;

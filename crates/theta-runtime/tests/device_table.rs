@@ -53,13 +53,22 @@ fn state(code: &str, why: &str) -> String {
     }
 }
 
+/// The solve a row of the first table is about: none of the features of the second (preflop has its default bunching, FGS its payoff).
+fn plain(c: &Class) -> bool {
+    fields(c).iter().all(|f| match f.as_str() {
+        "payoff=icm" => c.path == "preflop.fgs",
+        "bunching=folded" => true,
+        f => f != "extra=locked" && !f.starts_with("bunching=") && !f.starts_with("storage="),
+    })
+}
+
 /// What `auto` does with the kinds of solve a row is about.
 fn auto(row: &Value) -> String {
     let places = text(row, "classes");
     if places.is_empty() {
         return text(row, "auto");
     }
-    let all: Vec<Class> = every_class().into_iter().filter(|c| places.split(' ').any(|p| is_of(p, c))).collect();
+    let all: Vec<Class> = every_class().into_iter().filter(|c| places.split(' ').any(|p| is_of(p, c)) && plain(c)).collect();
     let said = match all.iter().filter_map(measured_by).min() {
         Some(l) => format!("the one `{}` timed faster", l.command()),
         None => "the CPU".into(),
@@ -137,6 +146,15 @@ fn grid(doc: &Value) -> String {
     for r in rows(doc, "features").iter().filter(|r| r["note"].is_string()) {
         out += &format!("- **{}** ({}): {}\n", text(r, "what"), text(r, "street"), text(r, "note"));
     }
+    out += "\nFeatures without a class of their own: `auto` goes by another's.\n\n";
+    let mut said: Vec<(String, String)> = Vec::new();
+    for r in rows(doc, "features").iter().filter(|r| r["shares"].is_string()) {
+        let line = (text(r, "what"), text(r, "shares"));
+        if !said.contains(&line) {
+            out += &format!("- **{}**: {}\n", line.0, line.1);
+            said.push(line);
+        }
+    }
     out
 }
 
@@ -205,6 +223,10 @@ fn every_number_has_its_source() {
         let timed = states.iter().any(|s| s == "runs");
         let number = ["faster", "cost", "changes"].iter().any(|k| text(&r, k).contains("x ") || text(&r, k).contains('%'));
         assert!(!sources.is_empty() || !(timed || number), "{what}: timed or a number, and no source");
+        // What a GPU runs is measured in some class: its own, or one it shares, with the reason.
+        let on_a_gpu = states.iter().any(|s| s == "runs" || s == "untimed");
+        let class = !text(&r, "classes").is_empty() || r["fields"].as_array().is_some_and(|f| !f.is_empty()) || text(&r, "shares").len() > 10;
+        assert!(!on_a_gpu || class, "{what}: a GPU runs it and it names no class (`fields`) nor why it shares one (`shares`)");
         assert!(!states.iter().any(|s| s == "no") || !text(&r, "why").is_empty(), "{what}: on purpose not, and no reason");
     }
 }

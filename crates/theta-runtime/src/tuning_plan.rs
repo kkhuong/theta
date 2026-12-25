@@ -60,8 +60,8 @@ const TABLES: &[u8] = &[2, 3, 4, 5, 6, 7, 8, 9];
 
 /// Every class `auto` can meet.
 pub const AXES: &[Axes] = &[
-    Axes { path: "solve", players: &[2], streets: STREETS, payoffs: PAYOFFS, bunchings: &["none", "exact"], storages: &["f32", "16bit", "lowmem", "compact"], extras: &[&[], &["locked"]] },
-    Axes { path: "solve", players: &[3, 4], streets: STREETS, payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32", "16bit", "lowmem"], extras: &[&[], &["locked"]] },
+    Axes { path: "solve", players: &[2], streets: STREETS, payoffs: PAYOFFS, bunchings: &["none", "marginal", "exact", "separable"], storages: &["f32", "16bit", "lowmem", "compact"], extras: &[&[], &["locked"]] },
+    Axes { path: "solve", players: &[3, 4], streets: STREETS, payoffs: PAYOFFS, bunchings: &["none", "marginal"], storages: &["f32", "16bit", "lowmem"], extras: &[&[], &["locked"]] },
     Axes { path: "report", players: &[2], streets: &["flop"], payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32"], extras: &[&[], &["locked"]] },
     Axes { path: "realize", players: &[2], streets: &["flop"], payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32"], extras: &[&["target="]] },
     Axes { path: "label", players: &[2], streets: &["flop"], payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32"], extras: &[&["target="]] },
@@ -120,6 +120,8 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "solve/2/turn/small/icm/exact/f32",
         "solve/2/river/small/chipev/none/f32+locked",
         "solve/2/turn/small/chipev/none/f32+locked",
+        "solve/2/river/small/chipev/marginal/f32",
+        "solve/2/turn/small/chipev/marginal/f32",
     ]),
     (Level::Default, &[
         "label/2/flop/medium/icm/none/f32+target=2",
@@ -141,6 +143,7 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "solve/2/river/small/icm/exact/lowmem",
         "solve/2/river/small/icm/none/16bit",
         "solve/2/river/small/icm/none/f32+locked",
+        "solve/2/turn/medium/chipev/marginal/f32",
         "solve/2/turn/medium/chipev/none/f32",
         "solve/2/turn/medium/chipev/none/f32+locked",
         "solve/2/turn/small/chipev/exact/compact",
@@ -149,6 +152,8 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "solve/2/turn/small/chipev/none/compact",
         "solve/2/turn/small/chipev/none/f32",
         "solve/2/turn/small/chipev/none/lowmem",
+        "solve/2/turn/small/chipev/marginal/f32+locked",
+        "solve/2/turn/small/icm/marginal/f32",
         "solve/2/turn/small/icm/exact/compact",
         "solve/2/turn/small/icm/exact/lowmem",
         "solve/2/turn/small/icm/none/16bit",
@@ -158,6 +163,7 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "solve/3/river/small/icm/none/16bit",
         "solve/3/turn/large/chipev/none/16bit",
         "solve/3/turn/large/icm/none/16bit",
+        "solve/3/turn/large/chipev/marginal/16bit",
         "solve/3/turn/medium/chipev/none/16bit",
         "solve/3/turn/medium/icm/none/16bit",
     ]),
@@ -176,6 +182,7 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "report/2/flop/*+locked",
         "solve/2/flop/medium/chipev/none/f32",
         "solve/2/flop/medium/chipev/none/f32+locked",
+        "solve/2/flop/medium/chipev/marginal/f32",
         "solve/2/flop/medium/chipev/none/lowmem",
         "solve/2/flop/medium/icm/none/f32",
         "solve/2/river/small/chipev/exact/f32+locked",
@@ -191,6 +198,7 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "solve/2/turn/small/icm/none/compact",
         "solve/2/turn/small/icm/none/lowmem",
         "solve/3/flop/large/chipev/none/16bit",
+        "solve/3/turn/large/icm/marginal/16bit",
         "solve/3/flop/large/icm/none/16bit",
         "solve/3/river/medium/chipev/none/16bit",
         "solve/3/river/medium/icm/none/16bit",
@@ -206,6 +214,8 @@ pub const REFUSED: &[(&str, &str)] = &[
     ("solve/4/*/*/*/*/*+locked", "no GPU kernel solves four players"),
     ("solve/3/*/*/*/*/*+locked", "the 3-way GPU kernels take no nodelocks"),
     ("solve/2/*/*/*/*/16bit+locked", "16-bit storage takes no nodelocks on any device"),
+    ("solve/2/*/*/*/separable/*", "separable bunching has no GPU kernel"),
+    ("solve/2/*/*/*/separable/f32|lowmem|compact+locked", "separable bunching has no GPU kernel"),
     ("solve/2/*/*/*/exact/16bit", "the GPU kernels take exact bunching in the other storages only"),
     ("preflop.nash/*/*/*/*/*/f32+alg=fp+tree=raise", "fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU"),
 ];
@@ -213,8 +223,11 @@ pub const REFUSED: &[(&str, &str)] = &[
 /// What a GPU runs and no profile times, a race costing more than it tells: patterns as in [`REFUSED`]. Such a class runs on the CPU,
 /// or where the caller has a stated default on that, and the note says so.
 pub const UNTIMED: &[(&str, &str)] = &[
-    ("solve/3/*/*/*/*/f32|lowmem", "3-way solves are timed in 16-bit storage, the default one"),
-    ("solve/3/flop/small|medium/*/*/16bit", "a 3-way flop has more decisions than this"),
+    ("solve/2/*/*/*/marginal/*", "marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in"),
+    ("solve/2/*/*/*/marginal/f32|lowmem|compact+locked", "nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in"),
+    ("solve/3/*/*/*/marginal/*", "3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in"),
+    ("solve/3/*/*/*/none/f32|lowmem", "3-way solves are timed in 16-bit storage, the default one"),
+    ("solve/3/flop/small|medium/*/none/16bit", "a 3-way flop has more decisions than this"),
     ("solve/2/flop/small/*/none/f32|lowmem", "a flop tree under 64 MB: a solve too short to matter"),
     ("solve/2/flop/small/*/none/f32+locked", "a flop tree under 64 MB: a solve too short to matter"),
     ("solve/2/flop/*/icm/none/f32+locked", "a flop takes minutes to time: nodelocked ones are timed in chip EV"),
@@ -279,10 +292,14 @@ pub fn not_tuned(c: &Class) -> Option<&'static str> {
     refused(c).or_else(|| UNTIMED.iter().find(|(p, _)| matches(p, c)).map(|(_, why)| *why))
 }
 
-/// For a note: what measures the class, or why nothing does.
+/// For a note: what measures the class at its size, at a smaller one only, or why nothing does.
 pub fn how(c: &Class) -> String {
     match measured_by(c) {
-        Some(l) => format!("`{}` measures it", l.command()),
+        Some(l) if measured_at(c).is_some_and(|own| own == l) || MEASURED.iter().any(|(_, k)| k.contains(&c.wildcard().as_str())) => format!("`{}` measures it", l.command()),
+        Some(l) => match measured_at(c) {
+            Some(own) => format!("`{}` measures it (`{}` a smaller tree of it)", own.command(), l.command()),
+            None => format!("`{}` measures a smaller tree of it, none this size", l.command()),
+        },
         None => format!("`theta tune` does not measure this class: {}", not_tuned(c).unwrap_or("not on its list")),
     }
 }

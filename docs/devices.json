@@ -189,7 +189,8 @@
    "changes": "2-way: the CPU's lead 1.9x to 2.6x; 3-way: no (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "chip EV's: rake is three numbers more at a terminal, and the kernel is the same"
   },
   {
    "what": "Chip EV with rake",
@@ -202,7 +203,8 @@
    "changes": "no (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "chip EV's: rake is three numbers more at a terminal, and the kernel is the same"
   },
   {
    "what": "Chip EV with rake",
@@ -214,7 +216,8 @@
    "cost": "not measured",
    "changes": "not measured",
    "sources": [],
-   "note": "A flop with rake inside a preflop solve (realization) is solved on the CPU only."
+   "note": "A flop with rake inside a preflop solve (realization) is solved on the CPU only.",
+   "shares": "chip EV's: rake is three numbers more at a terminal, and the kernel is the same"
   },
   {
    "what": "ICM",
@@ -240,7 +243,7 @@
    "four": "unbuilt",
    "preflop": "na",
    "cost": "CPU time: 2-way 1.4x (more iterations to the same accuracy), 3-way 1.4x (M3 Pro)",
-   "changes": "little: 2-way 1.45x to 1.33x, 3-way 1.31x to 1.59x for the CPU (M3 Pro); the same GPU lead 3-way on an RTX A5000",
+   "changes": "little: 2-way 1.45x to 1.33x, 3-way 1.31x to 1.59x for the CPU (M3 Pro). An RTX A5000 under ICM, 3-way: GPU 7.6 to 7.8x an iteration",
    "sources": [
     "results/device_choice_2026-12-25/README.md",
     "results/3way_icm_gpu_2026-12-24/README.md"
@@ -257,7 +260,7 @@
    "four": "unbuilt",
    "preflop": "na",
    "cost": "CPU time: 2-way 1.3x, 3-way 1.4x (M3 Pro)",
-   "changes": "little: 2-way 1.34x to 1.29x, 3-way 1.41x to 1.52x for the CPU (M3 Pro); 3-way GPU 6.0x to 5.3x (RTX A5000)",
+   "changes": "little: 2-way 1.34x to 1.29x, 3-way 1.41x to 1.52x for the CPU (M3 Pro). An RTX A5000 under ICM, 3-way: GPU 6.0x an iteration",
    "sources": [
     "results/device_choice_2026-12-25/README.md",
     "results/3way_icm_gpu_2026-12-24/README.md"
@@ -307,25 +310,27 @@
    "four": "unbuilt",
    "preflop": "na",
    "cost": "CPU time 1.2 to 1.5x (M3 Pro)",
-   "changes": "as ICM: the CPU 1.3 to 1.4x 2-way, 1.6x 3-way (M3 Pro)",
+   "changes": "as ICM: the CPU 1.3 to 1.4x 2-way, 1.6x 3-way (M3 Pro); bounties 3-way on an RTX A5000: GPU 7.3 to 7.8x an iteration",
    "sources": [
-    "results/device_choice_2026-12-25/README.md"
+    "results/device_choice_2026-12-25/README.md",
+    "results/3way_icm_gpu_2026-12-24/README.md"
    ],
    "fields": [
     "payoff=icm"
-   ],
-   "note": "3-way per iteration on an RTX A5000 the bounties and FGS kept the GPU's lead (results/3way_icm_gpu_2026-12-24)."
+   ]
   },
   {
    "what": "Satellite, bounties (plain and progressive)",
    "street": "flop",
    "two": "untimed",
-   "three": "untimed",
+   "three": "runs",
    "four": "unbuilt",
    "preflop": "na",
    "cost": "not measured",
-   "changes": "not measured",
-   "sources": [],
+   "changes": "bounties 3-way on an RTX A5000: GPU 5.3x an iteration; a Mac: not measured",
+   "sources": [
+    "results/3way_icm_gpu_2026-12-24/README.md"
+   ],
    "fields": [
     "payoff=icm"
    ]
@@ -370,9 +375,10 @@
    "four": "unbuilt",
    "preflop": "na",
    "cost": "CPU time: 2-way 1.2x, 3-way 1.4x, 200 other players (M3 Pro)",
-   "changes": "as ICM: 1.3x and 1.6x for the CPU (M3 Pro)",
+   "changes": "as ICM: 1.3x and 1.6x for the CPU (M3 Pro); 3-way on an RTX A5000: GPU 7.4x an iteration",
    "sources": [
-    "results/device_choice_2026-12-25/README.md"
+    "results/device_choice_2026-12-25/README.md",
+    "results/3way_icm_gpu_2026-12-24/README.md"
    ],
    "fields": [
     "payoff=icm"
@@ -382,12 +388,14 @@
    "what": "MTT ICM (DE-ICM, other tables)",
    "street": "flop",
    "two": "untimed",
-   "three": "untimed",
+   "three": "runs",
    "four": "unbuilt",
    "preflop": "na",
    "cost": "not measured",
-   "changes": "not measured",
-   "sources": [],
+   "changes": "3-way on an RTX A5000: GPU 5.5x an iteration; a Mac: not measured",
+   "sources": [
+    "results/3way_icm_gpu_2026-12-24/README.md"
+   ],
    "fields": [
     "payoff=icm"
    ]
@@ -471,7 +479,8 @@
    "changes": "3 players: level (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "depth 3's, as every deeper one"
   },
   {
    "what": "FGS, automatic depth (3 with 2 to 4 players, 2 with 5 to 7, 1 with more)",
@@ -485,7 +494,8 @@
    "sources": [
     "results/fgs_gpu_2026-12-24/README.md",
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "that of the depth it takes"
   },
   {
    "what": "FGS with bounties",
@@ -498,7 +508,8 @@
    "changes": "no: CPU 1.1x (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "FGS's own: the simulated hands are the same"
   },
   {
    "what": "FGS depth 1 and 2",
@@ -589,6 +600,9 @@
    "changes": "little: 2-way 1.9x to 1.6x for the CPU (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "bunching=marginal"
    ]
   },
   {
@@ -602,6 +616,9 @@
    "changes": "towards the GPU: 2-way 0.86x the CPU's time in fewer iterations (150 against 187), 1.06x an iteration; 3-way 0.93x (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "bunching=marginal"
    ]
   },
   {
@@ -615,6 +632,9 @@
    "changes": "a little: 1.34x to 1.15x for the CPU (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
+   ],
+   "fields": [
+    "bunching=marginal"
    ]
   },
   {
@@ -629,7 +649,10 @@
    "sources": [
     "results/device_choice_2026-12-25/README.md"
    ],
-   "why": "`marginal` is close and 4 times faster"
+   "why": "`marginal` is close and 4 times faster",
+   "fields": [
+    "bunching=separable"
+   ]
   },
   {
    "what": "Bunching `exact`",
@@ -813,7 +836,8 @@
    "changes": "no",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "the full tree's kind, by the size of the reduced tree"
   },
   {
    "what": "Suit symmetry, two-tone board",
@@ -827,7 +851,8 @@
    "sources": [
     "results/device_choice_2026-12-25/README.md",
     "results/iso_api_2026-12-14.md"
-   ]
+   ],
+   "shares": "the full tree's kind, by the size of the reduced tree"
   },
   {
    "what": "Suit symmetry, monotone board",
@@ -841,7 +866,8 @@
    "sources": [
     "results/device_choice_2026-12-25/README.md",
     "results/iso_api_2026-12-14.md"
-   ]
+   ],
+   "shares": "the full tree's kind, by the size of the reduced tree"
   },
   {
    "what": "Suit symmetry, paired board",
@@ -855,7 +881,8 @@
    "sources": [
     "results/device_choice_2026-12-25/README.md",
     "results/gtopen_port_2026-12-20/README.md"
-   ]
+   ],
+   "shares": "the full tree's kind, by the size of the reduced tree"
   },
   {
    "what": "Suit symmetry",
@@ -868,7 +895,8 @@
    "changes": "no (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "the full tree's kind, by the size of the reduced tree"
   },
   {
    "what": "Suit symmetry",
@@ -892,7 +920,8 @@
    "changes": "not measured",
    "sources": [
     "results/dead_rivers_gpu_2026-12-23/README.md"
-   ]
+   ],
+   "shares": "the same tree's without them, by the size of the merged tree"
   },
   {
    "what": "Dead-card rivers",
@@ -1093,7 +1122,8 @@
    "sources": [
     "results/averaging_weight_fast_2026-12-24/README.md",
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "the same storage's: one factor a pass is another number"
   },
   {
    "what": "Averaging t^4 (instead of t^2)",
@@ -1107,7 +1137,8 @@
    "sources": [
     "results/averaging_weight_fast_2026-12-24/README.md",
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "the same storage's: one factor a pass is another number"
   },
   {
    "what": "Averaging t^4 (instead of t^2)",
@@ -1121,7 +1152,8 @@
    "sources": [
     "results/averaging_weight_fast_2026-12-24/README.md",
     "results/device_choice_2026-12-25/README.md"
-   ]
+   ],
+   "shares": "the same storage's: one factor a pass is another number"
   },
   {
    "what": "Other CFR variants, pruning",
