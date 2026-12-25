@@ -168,3 +168,15 @@ example's numbers and the host's proof. They have not been compiled or run by Me
   Carlo kernel has one more offset and no new loop.
 - **Still refused:** 2-way locks on 16-bit rows (the CPU refuses them too) and on device `both`; locks after the flop in a preflop Monte Carlo tree
   ("betting after the flop"); 4-way solves (no GPU solver).
+
+## 6. Suites run
+
+theta-preflop library (207 passed), its Monte Carlo and nodelock tests on the CubeCL kernel (lavapipe); theta-postflop: `multiway`, the reference solver and
+its random search (CPU and CubeCL), ten integration tests of locks, bunching, saves and spikes, the 3-way CubeCL tests in compensated f32, the lock tests also with
+`THETA_GPU3_FUSE=0`; theta-api: `golden_api`, `multiway_correctness`, `multiway_save`, `gpu_multiway_locks`, `preflop_mc_gpu` and four more; the CLI golden;
+`check-arch.sh`, `check-windows.sh`, the path and secret scans.
+
+**One test fails, and did before this branch:** `gpu3_cubecl_suit_twins_keep_one_strategy` with `THETA_GPU3_DF=0`, no lock in it: the low-memory gain is 0.9171 % of the
+pot against a bar of 0.7131 %. The base 949fe178b gives the same numbers to the last digit. Without the variable it is skipped on lavapipe, so no CI job sees it.
+
+**Not run:** Metal, CUDA, double-float on any device, WARP, the whole workspace, any timing.
