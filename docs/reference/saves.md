@@ -52,9 +52,42 @@ pot, effective stack and the table's stacks, bet menus as resolved, rake, payoff
 ## A spot's own file, read back in the same session
 
 Set aside for want of memory, or copied for a ladder, a spot is still its user's running spot. The file says nothing of the machine, so `opening::read_back` takes that from the open spot:
-`device` (`gpu_only` and `both` too), `gpu_share`, `threads`, `memory_mb` (or this machine's own limit where that is larger: the tree was in memory). The set-aside spot's own settings, with the files it was
-named from, never leave memory. A spot opened from somebody's file keeps the `device` its reader opened it with. Not so yet: an answer of the solve cache is opened with the call's `device`, without its `threads`, `memory_mb`
+`device` (`gpu_only` and `both` too), `gpu_share`, `threads`, `memory_mb`. The device is chosen by that limit; the tree, in memory until then, comes back also where a nodelock has made it larger since and this
+machine has the room. The set-aside spot's own settings, with the files it was named from, never leave memory.
+Such a file has a number for a name, never one made of the spot's, and what it says of its spot is compared with what was written (`aside.rs`): until 2026-12-25 "BTN vs BB" and "BTN_vs_BB" shared a file, and the first came back as the
+second. A ladder never writes over a step's tree in a folder it was given (`step-5-2.theta`). A spot opened from somebody's file keeps the `device` its reader opened it with. Not so yet: an answer of the solve cache is opened with the call's `device`, without its `threads`, `memory_mb`
 and `gpu_share`; the copy `postflop_exploit` solves aside (no file) has the spot's settings without `threads` and `memory_mb`.
+
+## Everything that changes an answer, and where it is in the file
+
+The list to go through when something new can be set on a spot. For two players it follows `Game::hash_problem` (`theta-postflop/src/problem.rs`), which takes every field of the game apart by name, so a new one does not compile until
+it is placed; the round trip compares `problem_fingerprint` of the saved and the opened spot. What cannot go into the file is said by the save (`warnings`, `saving::left_out`), and by a ladder, whose private copy is such a file.
+
+| Two players | In the `.theta` | In a `.cfr` |
+|---|---|---|
+| board, ranges, pot, stack, bet menus, runout rules, caps, chip unit, all-in rules, rake, payoffs and table, bunching with its folds, method and count | settings (`spot`), in words in `game` | `.cfr.theta.json` |
+| algorithm, averaging weight, pruning, storage, last iterate | settings, `game`, `averaging`, `storage` | settings, `averaging`; always f32 on the CPU |
+| target, iterations, time limit, spike guard, settling, check spacing (`check_timing`, `check_every`) | settings, `target` | settings |
+| regrets, averages, iteration; the predictions of the predictive variants | records, `iteration` | averages only: a solve goes on from the strategies |
+| averages that start again at the next iteration | `averages_restart` | they always do |
+| nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | whole decisions and hands, in Pio's bytes |
+| hands that do not learn (from a `.cfr` with some hands locked) | records; the file is version 2 | yes |
+| incentives | `incentives` | **no, said** |
+| a trusted read: who trusts, how much, the free villain's regrets and averages (of a small file his averages: its accuracy is measured against them) | `trusted_read`, records; the file is version 2 | **no, said** |
+| the inner counters of Pio's v4 algorithms (`auto`, `v4_large`, `v4_small`) | **no, said** | **no, said** |
+| what `upi` commands set besides | **no, said**; such a spot is not set aside for want of memory | **no, said** |
+| the undo list of nodelocks, the name of a player model | no: they change no answer | no |
+
+| Three or more | In the file |
+|---|---|
+| the whole call but for `OF_THE_CALL` (files, device, threads, memory, handles): table, ranges, bets, payoffs, bunching, algorithm, low memory, nodelocks with their `until_iteration` | settings |
+| regrets, averages, iteration, predictions, nodelocks as set | records |
+| the random numbers of `mccfr` | no: a solve goes on with others (read in the code, not compared) |
+
+Before the flop the file holds the hand, the payoffs, the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are not in it: a hand is sampled on with the call's or the
+defaults. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand.
+
+Set for the whole program and in no file: HRC's mode, and the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
 
 ## What may be refused
 
@@ -90,7 +123,6 @@ Names of players typed into a 3-way spot are in its file: they are the spot's.
   read back in full when there is room again.
 - **Named layout:** the meta does not say yet which fields a record holds, in which order, nor the order of the hands; preflop hands and reports do not name every default.
 - **What free text a file can still carry:** notes (`read_from` and the like), the settings of every kind of preflop hand (realization, leaf nets, imported hands), reports: read through and tested one by one.
-- **A trusted read** (`postflop_trust`), and what `upi` commands set beside nodelocks and incentives, are in no file. Such a spot is not set aside for want of memory, and saving it says so (`warnings`), as a `.cfr` does of incentives.
 - **3-way files** open on the CPU only (`postflop_load_multiway` takes no `device`).
 - **A tree larger than the reader's memory:** two and more players are refused with the size it needs; opening it to read only is not there. A preflop hand is read whole, without a check.
 - **Other systems:** the tests' files are all from Linux x86-64. They are opened on Linux (both processors), Windows and macOS in CI; files written there are still to be added.

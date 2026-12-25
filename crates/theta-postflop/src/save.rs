@@ -6,7 +6,7 @@
 //! header flag 1 ("postflop").
 //!
 //! ```text
-//! header (32 bytes): magic "THETASAV" | version u16 = 1 | flags u16 = 1 | 0 u32 | directory offset u64 | length u64
+//! header (32 bytes): magic "THETASAV" | version u16 = 1, or 2 ([`VERSION_READ`]) | flags u16 = 1 | 0 u32 | directory offset u64 | length u64
 //! chunks: zstd frames (byte planes of 32-bit words) from byte 32
 //! directory (zstd): meta length u32 | meta JSON | per chunk: offset u64, stored u32, raw u32
 //!                   | per decision: chunk u32, offset u32, length u32, path length u16, path (UTF-8)
@@ -28,7 +28,9 @@
 //!
 //! and with flag bit 1 the lock: `actions x hands` floats and a mask of `hands` bits; then, since 2026-12-23, what the
 //! predictive variants (PCFR+ and its family) keep between iterations, in an exact save: with bit 2 the predictions,
-//! `actions x hands` floats, with bit 3 the adaptive step's sums, `2 x hands` floats. Without them a loaded solve went
+//! `actions x hands` floats, with bit 3 the adaptive step's sums, `2 x hands` floats; and since 2026-12-25 with bit 4 the regrets and the
+//! strategy sums of the free villain of a trusted read (`rnr`; the meta's `trusted_read`), `actions x hands` floats each (kind 3: his average strategy, u16s as the record's), with bit 5 a mask of
+//! `hands` bits: the hands that do not learn (`NodeExtra::frozen`, from a `.cfr` with some hands of a decision locked). A file with one of these two is version 2. Without the predictions a loaded solve went
 //! on as if its last iteration had predicted nothing. An older program reads a record without looking past the lock.
 
 use crate::kernel::Aux;
@@ -38,6 +40,9 @@ use std::io::{Read, Seek, SeekFrom, Write};
 
 pub const MAGIC: &[u8; 8] = b"THETASAV";
 pub const VERSION: u16 = 1;
+/// A file with rows an older program would pass over without a word, and go on to another answer: a trusted read, hands that do not learn. Every
+/// other file is still [`VERSION`], which programs from before 2026-12-26 read too.
+pub const VERSION_READ: u16 = 2;
 /// Header flag of a postflop save.
 pub const FLAG_POSTFLOP: u16 = 1;
 const HEADER: usize = 32;
@@ -240,7 +245,16 @@ fn aux_tree(node: &Node, held: &mut impl Iterator<Item = (Vec<f32>, Vec<f32>)>) 
     }
 }
 
-fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, precision: Precision, out: &mut Vec<u8>) {
+/// The refusal of a `.theta` file of a `version` this program does not read, `newest` the last it does.
+pub(crate) fn another_version(version: u16, newest: u16) -> String {
+    let what = if version > newest { format!("a .theta file of a newer version ({version}; this Theta reads up to {newest}): update Theta") } else { format!("a .theta file of another version ({version})") };
+    theta_runtime::fault::said::file_version(Some(version > newest)).text(what)
+}
+
+/// A decision's rows of the free villain: regrets, sums.
+type Free<T> = Option<(T, T)>;
+
+fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, free: Free<&[f32]>, precision: Precision, out: &mut Vec<u8>) {
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
         (_, Precision::Strategy16) => KIND_STRATEGY16,
@@ -258,7 +272,7 @@ fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, precision: Precision, 
     put(out, hands as u32);
     let aux = aux.filter(|_| kind != KIND_STRATEGY16);
     let acc = aux.is_some_and(|x| !x.acc.is_empty());
-    put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1 | u32::from(aux.is_some()) << 2 | u32::from(acc) << 3);
+    put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1 | u32::from(aux.is_some()) << 2 | u32::from(acc) << 3 | u32::from(free.is_some()) << 4 | u32::from(a.frozen().is_some()) << 5);
     match kind {
         KIND_F32 if a.packed.is_some() => {
             // 8-bit: the decoded regrets, and as the sums the decoded sums (storage compact_avg, `has_sums8`) or, with
@@ -311,20 +325,32 @@ fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, precision: Precision, 
     }
     if let Some(lock) = a.strategy_lock() {
         put_f32s(out, &lock.strategy);
-        let mut words = vec![0u32; hands.div_ceil(32)];
-        for (h, &m) in lock.mask.iter().enumerate() {
-            if m {
-                words[h / 32] |= 1 << (h % 32);
-            }
-        }
-        for w in words {
-            put(out, w);
-        }
+        put_mask(out, &lock.mask);
     }
     if let Some(x) = aux {
         put_f32s(out, &x.pred);
         put_f32s(out, &x.acc);
     }
+    match free {
+        // (His average, as the record's own: the accuracy of a trusted read is measured against it.)
+        Some((_, s)) if kind == KIND_STRATEGY16 => put_u16s(out, quantize(&average(s, actions, hands), actions, hands)),
+        Some((r, s)) => {
+            put_f32s(out, r);
+            put_f32s(out, s);
+        }
+        None => {}
+    }
+    if let Some(mask) = a.frozen() {
+        put_mask(out, mask);
+    }
+}
+
+fn put_mask(out: &mut Vec<u8>, mask: &[bool]) {
+    let mut words = vec![0u32; mask.len().div_ceil(32)];
+    for (h, _) in mask.iter().enumerate().filter(|(_, m)| **m) {
+        words[h / 32] |= 1 << (h % 32);
+    }
+    words.into_iter().for_each(|w| put(out, w));
 }
 
 fn planes(words: &[u8]) -> Vec<u8> {
@@ -356,6 +382,8 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let inst = instances(game);
     let list = decisions(game, &inst);
     let kept = predictions(game);
+    let free = game.trust_rows();
+    let version = if free.is_empty() && list.iter().all(|(_, a)| a.frozen().is_none()) { VERSION } else { VERSION_READ };
     let mut groups = Vec::new();
     let (mut start, mut size) = (0usize, 0usize);
     for (i, (_, a)) in list.iter().enumerate() {
@@ -374,7 +402,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         let mut places = Vec::new();
         for (i, (_, node)) in list[a..b].iter().enumerate() {
             let at = raw.len();
-            record(node, kept.get(a + i).copied().flatten(), options.precision, &mut raw);
+            record(node, kept.get(a + i).copied().flatten(), free.get(a + i).copied().flatten(), options.precision, &mut raw);
             places.push((at as u32, (raw.len() - at) as u32));
         }
         let stored = zstd::bulk::compress(&planes(&raw), options.level).map_err(|e| format!("zstd: {e}"))?;
@@ -411,7 +439,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         }
     }
     let meta = serde_json::json!({
-        "format": "theta-save", "version": VERSION, "kind": "postflop",
+        "format": "theta-save", "version": version, "kind": "postflop",
         "precision": if options.precision == Precision::F32 { "f32" } else { "strategy16" },
         "decisions": list.len(), "chunks": groups.len(), "planes": true,
         "isomorphic": game.is_isomorphic(), "compressed": game.is_compressed(), "iteration": game.iteration,
@@ -440,6 +468,11 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     meta["averages_restart"] = game.averages_restart().into();
     // The bonuses on actions (`Game::set_incentives`), by decision: until 2026-12-25 they were in no file, and a solve went on without them.
     let bonuses = |(path, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"path": path, "per_action": a.incentives()?}));
+    // The trusted read (`Game::set_trust`): in no file until 2026-12-25 either.
+    meta["trusted_read"] = game.trust().map_or("none".into(), |(hero, trust)| {
+        let hero = if hero == 0 { "OOP" } else { "IP" };
+        serde_json::json!({"hero": hero, "trust": trust})
+    });
     meta["incentives"] = list.iter().filter_map(bonuses).collect();
     meta["game"] = named(game, &meta["settings"]);
     if let Some((_, solve)) = game.strategies_of.as_ref().filter(|(at, _)| *at == game.iteration) {
@@ -465,7 +498,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     w.write_all(&dir).map_err(io)?;
     let mut header = Vec::with_capacity(HEADER);
     header.extend(MAGIC);
-    header.extend(VERSION.to_le_bytes());
+    header.extend(version.to_le_bytes());
     header.extend(FLAG_POSTFLOP.to_le_bytes());
     header.extend(0u32.to_le_bytes());
     header.extend(offset.to_le_bytes());
@@ -587,6 +620,10 @@ pub struct Decision {
     /// where the file has none.
     pub pred: Vec<f32>,
     pub acc: Vec<f32>,
+    /// The free villain's regrets and sums (`actions x hands` each) of a trusted read, at his decisions.
+    pub free: Free<Vec<f32>>,
+    /// The hands that do not learn.
+    pub frozen: Option<Vec<bool>>,
 }
 
 impl Decision {
@@ -600,6 +637,19 @@ impl Decision {
 }
 
 impl Index {
+    /// The trusted read the game was solved with: the player who trusts it (0 OOP, 1 IP) and how much. None: none, or a file from before
+    /// 2026-12-25, which did not say.
+    pub fn trusted_read(&self) -> Result<Option<(usize, f64)>, String> {
+        let t = &self.meta["trusted_read"];
+        if t.is_null() || t == "none" {
+            return Ok(None);
+        }
+        match (t["hero"].as_str(), t["trust"].as_f64()) {
+            (Some(hero @ ("OOP" | "IP")), Some(p)) => Ok(Some((usize::from(hero == "IP"), p))),
+            _ => Err(theta_runtime::fault::said::file_unreadable("This file").text("the file's trusted read cannot be read")),
+        }
+    }
+
     /// Whether the file holds strategies and no regrets: written small, or such a file saved again in f32.
     pub fn strategies_only(&self) -> bool {
         self.meta["precision"] == "strategy16" || self.meta["strategies_only"] == true
@@ -652,8 +702,9 @@ impl Index {
         if &header[..8] != MAGIC {
             return Err(theta_runtime::fault::said::file_unreadable("This file").text("not a .theta file"));
         }
-        if u16::from_le_bytes([header[8], header[9]]) != VERSION {
-            return Err(theta_runtime::fault::said::file_version(Some(u16::from_le_bytes([header[8], header[9]]) > VERSION)).text("a .theta file of another version"));
+        let version = u16::from_le_bytes([header[8], header[9]]);
+        if ![VERSION, VERSION_READ].contains(&version) {
+            return Err(another_version(version, VERSION_READ));
         }
         if u16::from_le_bytes([header[10], header[11]]) != FLAG_POSTFLOP {
             return Err(theta_runtime::fault::said::file_kind("a hand solved from preflop", Some("Preflop")).text("a .theta file of a hand solved from before the flop, not a postflop game"));
@@ -803,7 +854,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
     let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
     let n = actions * hands;
     let mut floats = |k: usize| -> Result<Vec<f32>, String> { (0..k).map(|_| word().map(f32::from_bits)).collect() };
-    let mut d = Decision { player, actions, hands, locked: flags & 1 != 0, regrets: None, strat_sum: None, packed: None, strategy: Vec::new(), lock: None, pred: Vec::new(), acc: Vec::new() };
+    let mut d = Decision { player, actions, hands, locked: flags & 1 != 0, regrets: None, strat_sum: None, packed: None, strategy: Vec::new(), lock: None, pred: Vec::new(), acc: Vec::new(), free: None, frozen: None };
     let halves = |words: Vec<f32>, k: usize| -> Vec<u16> {
         words.iter().flat_map(|w| {
             let b = w.to_bits();
@@ -843,6 +894,18 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
     if flags & 8 != 0 {
         d.acc = floats(2 * hands)?;
     }
+    if flags & 16 != 0 {
+        d.free = Some(if kind == KIND_STRATEGY16 {
+            let s: Vec<f32> = halves(floats(n.div_ceil(2))?, n).into_iter().map(|v| f32::from(v) / 65535.0).collect();
+            (vec![0.0; n], s)
+        } else {
+            (floats(n)?, floats(n)?)
+        });
+    }
+    if flags & 32 != 0 {
+        let words = floats(hands.div_ceil(32))?;
+        d.frozen = Some((0..hands).map(|h| words[h / 32].to_bits() >> (h % 32) & 1 == 1).collect());
+    }
     Ok(d)
 }
 
@@ -850,6 +913,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision, twins: &mut Option<crate::solver::Orbits>) {
     a.locked = d.locked;
     a.set_strategy_lock(d.lock.take());
+    a.set_frozen(d.frozen.take());
     // A decision without sums (low memory, the compact storage's rows; unparked by `install`) answers with the regret
     // match of its regrets: they get the file's answer, the regrets of a last-iterate file (its sums are its regrets
     // floored at 0) or else the file's average strategy, whose regret match is itself (8-bit rows: to their 4
@@ -1001,6 +1065,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     let mut failed: Option<String> = None;
     let mut twins = game.orbits();
     let mut kept: Vec<(Vec<f32>, Vec<f32>)> = Vec::new();
+    let mut free: Vec<Free<Vec<f32>>> = Vec::new();
     for_each_decision(game, &mut |a| {
         if failed.is_some() {
             return;
@@ -1017,6 +1082,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         }
         let mut d = pending.pop_front().expect("as many decisions as checked");
         kept.push((std::mem::take(&mut d.pred), std::mem::take(&mut d.acc)));
+        free.push(d.free.take());
         install_one(a, d, &mut twins);
     });
     if let Some(e) = failed {
@@ -1026,9 +1092,21 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     game.set_predictions(aux);
     // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
     game.expand_if_asymmetric();
-    for b in index.meta["incentives"].as_array().into_iter().flatten() {
+    match index.trusted_read()? {
+        Some((hero, trust)) => game.install_trust(hero, trust, free)?,
+        None if free.iter().any(Option::is_some) => {
+            return Err(theta_runtime::fault::said::file_unreadable("This file").text("the file holds the free player of a trusted read and does not say who trusts it, or how much (trusted_read)"));
+        }
+        None => {}
+    }
+    let unread = || -> String { theta_runtime::fault::said::file_unreadable("This file").text("the file's incentives cannot be read") };
+    let bonuses = match index.meta.get("incentives") {
+        None => &[][..],
+        Some(list) => list.as_array().ok_or_else(unread)?,
+    };
+    for b in bonuses {
         let row: Option<Vec<f32>> = b["per_action"].as_array().and_then(|r| r.iter().map(|x| x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())).collect());
-        let (Some(path), Some(row)) = (b["path"].as_str(), row) else { return Err("the file's incentives cannot be read".into()) };
+        let (Some(path), Some(row)) = (b["path"].as_str(), row) else { return Err(unread()) };
         game.set_incentives(path, Some(row))?;
     }
     Ok(index)
