@@ -1244,7 +1244,8 @@ What is wrong with the file (no such folder, a wrong precision) is said before t
 same call (`postflop_solve`, `postflop_solve_multiway`, `postflop_load_multiway` with more iterations, `nash` and `load` of the Monte Carlo engine) is still answered, with
 `save_error` and a warning: do not read the file then, an older one may lie there. A 2-way spot stays open to be saved again, the solve cache keeps neither answer nor file, and
 the `theta` program ends with status 1. A call that solves nothing and only writes (`postflop_save`, a copy of a 3-way spot, a viewer file) fails, and so does a live
-Monte Carlo session whose working file cannot be written when it starts: its hand is what that file holds.
+Monte Carlo session whose working file cannot be written when it starts: its hand is what that file holds. A file that is replaced stays whole until the new one is
+(saves, `.cfr`, a cached answer's file, `duplicate_hand`), so for a moment the disk needs room for both.
 
 `postflop_load` reads either (`resolve: true` solves it again from the saved settings for the exact tree);
 `postflop_node` takes `file` instead of `handle`.

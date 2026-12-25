@@ -314,3 +314,46 @@ fn a_pack_whose_answer_cannot_be_kept_says_so() {
     });
     assert!(full.unwrap_err().contains("no room"));
 }
+
+/// A cached answer copied over an older file on a full disk: that file stays whole, and the answer comes with the mark, not after another
+/// solve.
+#[test]
+fn a_cached_file_never_cuts_an_older_one() {
+    use theta_runtime::files::full;
+    let (td, cache) = temp_cache("cut");
+    let args = |save: &std::path::Path| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()});
+    cache.through("nash", &args(&td.join("first.theta")), |a| crate::call_uncached("nash", a)).unwrap();
+    let file = td.join("older.theta");
+    std::fs::write(&file, "an older hand").unwrap();
+    let again = |file: &std::path::Path| cache.through("nash", &args(file), |a| crate::call_uncached("nash", a).map(|_| panic!("solved again")));
+    full::set(&file, true);
+    let out = again(&file).unwrap();
+    full::set(&file, false);
+    assert_eq!(std::fs::read(&file).unwrap(), b"an older hand");
+    assert!(theta_runtime::unsaved::why(&out.json).is_some() && out.text.contains("not saved: ") && out.json["saved"].is_null(), "{}", out.json);
+    assert!(theta_runtime::unsaved::why(&again(&file).unwrap().json).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), std::fs::read(td.join("first.theta")).unwrap());
+    // A folder that is not there is the call's mistake: the operation says so.
+    assert!(cache.through("nash", &args(&td.join("none").join("x.theta")), |a| crate::call_uncached("nash", a)).is_err());
+}
+
+/// The tree is in the cache, its answer is not: nothing to open the tree by. For a pack a failure, and the tree does not stay behind.
+#[test]
+fn a_pack_whose_entry_cannot_be_kept_says_so() {
+    use theta_runtime::files::full;
+    let (_td, cache) = temp_cache("entry");
+    let mut args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-entry",
+                          "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1, "cache_pin": "p"});
+    let key = cache.key("postflop_solve", &Plan::of("postflop_solve", &args).unwrap().args);
+    let solve = |a: &Value| crate::call_uncached("postflop_solve", a);
+    full::set(&cache.entry(&key), true);
+    assert!(cache.through("postflop_solve", &args, solve).unwrap_err().contains("No space"));
+    assert_eq!(cache.files().iter().filter(|(k, _)| *k == key).count(), 0, "the tree of an answer that is not there");
+    // Without a pack the answer is what was asked for.
+    args.as_object_mut().unwrap().remove("cache_pin");
+    assert!(cache.through("postflop_solve", &args, solve).is_ok());
+    full::set(&cache.entry(&key), false);
+    args["cache_pin"] = json!("p");
+    assert!(cache.through("postflop_solve", &args, solve).is_ok());
+    assert!(cache.answer("postflop_solve", &args).is_some());
+}

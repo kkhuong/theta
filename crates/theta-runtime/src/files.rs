@@ -4,6 +4,8 @@
 //! - [`write_whole`] / [`write_whole_with`]: a temporary file of its own beside the target, then [`replace`]d into
 //!   place, and removed when anything fails. A reader sees the old file or the whole new one, and two writers of
 //!   one path never share a temporary file.
+//! - [`copy_whole`] / [`write_over`]: the same over a file a person chose, which may be a link, a device, or in a folder that takes no
+//!   new file. The older file stays whole when the disk is full, so for a moment both need room.
 //! - [`replace`]: a rename over a file that may be there. Windows refuses it while another program (a virus scanner,
 //!   the search indexer, a cloud drive, a spreadsheet) has either file open without sharing it; most let go within
 //!   moments, so it is tried again for [`PATIENCE`] there.
@@ -86,6 +88,10 @@ pub mod full {
         ANY.store(!paths.is_empty(), Ordering::Release);
     }
 
+    pub(super) fn error() -> std::io::Error {
+        std::io::Error::new(std::io::ErrorKind::StorageFull, "No space left on device")
+    }
+
     pub(super) fn is(path: &Path) -> bool {
         ANY.load(Ordering::Acquire)
             && PATHS
@@ -106,10 +112,7 @@ pub fn write_whole_with<E>(
     write: impl FnOnce(&mut BufWriter<std::fs::File>) -> Result<(), E>,
 ) -> Result<(), E> {
     if full::is(path) {
-        return Err(io(std::io::Error::new(
-            std::io::ErrorKind::StorageFull,
-            "No space left on device",
-        )));
+        return Err(io(full::error()));
     }
     let temporary = temporary_beside(path);
     let written = (|| {
@@ -128,6 +131,76 @@ pub fn write_whole_with<E>(
         let _ = std::fs::remove_file(&temporary);
     }
     written
+}
+
+/// Copies `from` over `to` ([`over`]); the bytes copied.
+pub fn copy_whole(from: &Path, to: &Path) -> std::io::Result<u64> {
+    let mut bytes = 0;
+    over(to, |at| {
+        bytes = std::fs::copy(from, at)?;
+        Ok(())
+    })?;
+    Ok(bytes)
+}
+
+/// Writes `bytes` over `to` ([`over`]).
+pub fn write_over(to: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+    over(to, |at| std::fs::write(at, bytes.as_ref()))
+}
+
+/// What a plain write to `to` does, but a file that is there stays whole until the new one is: `make` writes a temporary file beside it,
+/// which then takes its place and its permissions.
+///
+/// As a plain write: through a link to the file it names; a file that may not be written is an error; a device or a pipe is written itself.
+/// So is a file whose folder takes no new file, or that is a file system of its own (a single file mounted into a container), where
+/// nothing can take its place. A full disk is never a reason to write the older file itself.
+fn over(to: &Path, mut make: impl FnMut(&Path) -> std::io::Result<()>) -> std::io::Result<()> {
+    use std::io::ErrorKind::{CrossesDevices, PermissionDenied, ResourceBusy};
+    if full::is(to) {
+        return Err(full::error());
+    }
+    let to = &linked(to);
+    let old = std::fs::metadata(to).ok();
+    if old.as_ref().is_some_and(|m| !m.is_file()) {
+        return make(to);
+    }
+    if old.as_ref().is_some_and(|m| m.permissions().readonly()) {
+        return Err(PermissionDenied.into());
+    }
+    let temporary = temporary_beside(to);
+    // (made, error): whether the new file was whole.
+    let done = match make(&temporary) {
+        Err(e) => Err((false, e)),
+        Ok(()) => {
+            if let Some(m) = &old {
+                let _ = std::fs::set_permissions(&temporary, m.permissions());
+            }
+            replace(&temporary, to).map_err(|e| (true, e))
+        }
+    };
+    let Err((made, e)) = done else { return Ok(()) };
+    let _ = std::fs::remove_file(&temporary);
+    let itself = if made {
+        matches!(e.kind(), CrossesDevices | ResourceBusy)
+    } else {
+        e.kind() == PermissionDenied
+    };
+    if old.is_some() && itself {
+        return make(to);
+    }
+    Err(e)
+}
+
+/// The file a link names, link after link (also one that is not there yet); else `path` itself.
+fn linked(path: &Path) -> PathBuf {
+    let mut at = path.to_path_buf();
+    for _ in 0..40 {
+        let Ok(next) = std::fs::read_link(&at) else {
+            return at;
+        };
+        at = at.parent().unwrap_or(Path::new("")).join(next);
+    }
+    path.to_path_buf()
 }
 
 /// Whether [`write_whole_with`] could write `path` now: its folder is there and takes a new file, and no folder has its name. Asked
@@ -194,6 +267,59 @@ pub fn portable_name(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::tempdir::TempDir;
+
+    #[test]
+    fn a_file_that_is_there_stays_whole_until_the_new_one_is() {
+        let d = TempDir::new("files-over");
+        let (from, to) = (d.join("from"), d.join("to"));
+        std::fs::write(&from, "new").unwrap();
+        std::fs::write(&to, "old").unwrap();
+        full::set(&to, true);
+        assert_eq!(copy_whole(&from, &to).unwrap_err().kind(), std::io::ErrorKind::StorageFull);
+        full::set(&to, false);
+        // The new one breaks off halfway.
+        let half = over(&to, |at| {
+            std::fs::write(at, "ne")?;
+            Err(std::io::ErrorKind::StorageFull.into())
+        });
+        assert!(half.is_err());
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "old");
+        assert_eq!(names(&d), ["from", "to"]);
+        assert_eq!(copy_whole(&from, &to).unwrap(), 3);
+        write_over(&d.join("fresh"), "x").unwrap();
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "new");
+        assert!(write_over(&d.join("no/x"), "x").is_err() && write_over(&d, "x").is_err());
+        assert_eq!(names(&d), ["fresh", "from", "to"]);
+    }
+
+    /// Links, permissions and devices as a plain write has them.
+    #[cfg(unix)]
+    #[test]
+    fn over_a_link_a_locked_file_and_a_device() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let d = TempDir::new("files-over-unix");
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let set = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        let (real, link) = (d.join("real"), d.join("link"));
+        std::fs::write(&real, "old").unwrap();
+        set(&real, 0o640);
+        symlink("real", &link).unwrap();
+        write_over(&link, "new").unwrap();
+        assert!(link.is_symlink());
+        assert_eq!((std::fs::read_to_string(&real).unwrap().as_str(), mode(&real)), ("new", 0o640));
+        // A link to a file that is not there yet makes that file.
+        symlink("later", d.join("early")).unwrap();
+        write_over(&d.join("early"), "x").unwrap();
+        assert_eq!(std::fs::read_to_string(d.join("later")).unwrap(), "x");
+        set(&real, 0o440);
+        assert_eq!(write_over(&real, "no").unwrap_err().kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        write_over(Path::new("/dev/null"), "x").unwrap();
+        // (Links in a circle end.)
+        symlink("a", d.join("b")).unwrap();
+        symlink("b", d.join("a")).unwrap();
+        assert!(write_over(&d.join("a"), "x").is_err() || d.join("a").is_file());
+    }
 
     fn names(dir: &Path) -> Vec<String> {
         let mut n: Vec<String> = std::fs::read_dir(dir)

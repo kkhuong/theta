@@ -234,7 +234,7 @@ impl Cache {
         if let Some(why) = theta_runtime::unsaved::why(&out.json).map(str::to_string) {
             if injected.is_some() {
                 if plan.pin.is_some() {
-                    return Err(format!("solved, but the answer could not be kept in the solve cache: {why}"));
+                    return Err(not_kept(&why));
                 }
                 theta_runtime::unsaved::forget(&mut out.json, &mut out.text);
             }
@@ -249,6 +249,9 @@ impl Cache {
                 if let Some(m) = out.json.as_object_mut() {
                     m.remove("saved");
                 }
+            }
+            if let (true, true, Some(why)) = (second_best, plan.pin.is_some(), out.json["run"]["bunching"]["why_not_exact"].as_str()) {
+                return Err(not_kept(why));
             }
             return Ok(out);
         }
@@ -269,12 +272,17 @@ impl Cache {
             (None, Some(path)) => Some((PathBuf::from(path), plan.save_ext.clone(), false)),
             _ => None,
         };
-        // A cache that cannot be written is no reason to fail the call.
-        if let Some(pack) = &plan.pin {
-            let _ = std::fs::create_dir_all(&self.dir);
-            let _ = std::fs::write(self.artifact(&key, "pin"), pack);
+        // A cache that cannot be written is no reason to fail the call, but for a fast pack, which is solved to be kept.
+        let pinned = plan.pin.as_ref().map_or(Ok(()), |pack| {
+            std::fs::create_dir_all(&self.dir).and_then(|()| write_whole(&self.artifact(&key, "pin"), pack)).map_err(|e| e.to_string())
+        });
+        if let Err(e) = pinned.and_then(|()| self.store(name, &key, &plan, &stored, &out.text, seconds, artifact)) {
+            // What is there of it (the tree, the pin) is of no use without the entry, and the disk may be full.
+            self.remove(&key);
+            if plan.pin.is_some() {
+                return Err(not_kept(&e));
+            }
         }
-        let _ = self.store(name, &key, &plan, &stored, &out.text, seconds, artifact);
         Ok(out)
     }
 
@@ -379,14 +387,28 @@ impl Cache {
             let opened = crate::postflop::load(&load).ok()?;
             json["handle"] = opened.json["handle"].clone();
         }
+        let mut unsaved = None;
         if let (Some(to), Some(from)) = (&plan.save, &artifact) {
-            let bytes = std::fs::copy(from, to).ok()?;
-            let mut saved = json!({"file": to, "bytes": bytes, "from_cache": true});
-            if plan.save_ext == "theta" || plan.save_ext.is_empty() {
-                saved["format"] = json!("theta");
+            match theta_runtime::files::copy_whole(from, to.as_ref()) {
+                Ok(bytes) => {
+                    let mut saved = json!({"file": to, "bytes": bytes, "from_cache": true});
+                    if plan.save_ext == "theta" || plan.save_ext.is_empty() {
+                        saved["format"] = json!("theta");
+                    }
+                    json["saved"] = saved;
+                }
+                // No such folder: the operation says so. A full disk: solving again would not make room.
+                Err(e) => {
+                    theta_runtime::files::check_writable(to.as_ref()).ok()?;
+                    unsaved = Some(format!("{to}: {e}"));
+                }
             }
-            json["saved"] = saved;
         }
+        let warning = unsaved.zip(json.as_object_mut()).map(|(e, m)| {
+            let monte_carlo = m.get("engine").is_some_and(|e| e == "monte_carlo");
+            let in_words = |w: &str| if monte_carlo { json!({"kind": "not_saved", "message": w}) } else { json!(w) };
+            format!("\nwarning: {}", theta_runtime::unsaved::mark(m, &e, "", in_words))
+        });
         // Renew the entry for the least-recently-used order.
         touch(&path);
         if let Some(a) = &artifact {
@@ -406,10 +428,11 @@ impl Cache {
             m.insert("cache".into(), info);
         }
         let text = format!(
-            "(cached: solved {} ago in {:.1} s; cache: false solves again)\n{}",
+            "(cached: solved {} ago in {:.1} s; cache: false solves again)\n{}{}",
             age_text(solved),
             seconds,
-            entry["text"].as_str().unwrap_or("")
+            entry["text"].as_str().unwrap_or(""),
+            warning.unwrap_or_default()
         );
         Some(Output { json, text })
     }
@@ -571,6 +594,11 @@ pub(crate) fn document(list: &mut [crate::Operation]) {
             );
         }
     }
+}
+
+/// To a fast pack.
+fn not_kept(why: &str) -> String {
+    format!("solved, but the answer could not be kept in the solve cache: {why}")
 }
 
 /// What the cache does with one call.
