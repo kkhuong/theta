@@ -113,7 +113,7 @@ fn a_cfr_of_every_storage_or_a_refusal_that_keeps_the_tree() {
         args["storage"] = json!(storage);
         args["low_memory"] = json!(low);
         args["handle"] = json!("cfr-storage");
-        let cfr = d.join(&format!("{storage}-{low}.cfr")).to_string_lossy().into_owned();
+        let cfr = d.join(format!("{storage}-{low}.cfr")).to_string_lossy().into_owned();
         let compact = storage.starts_with("compact");
         if compact {
             let mut early = args.clone();
@@ -139,7 +139,7 @@ fn a_cfr_of_every_storage_or_a_refusal_that_keeps_the_tree() {
         }
         // The tree is still there, and saves in theta's own format.
         assert_eq!(root_frequencies("cfr-storage"), want, "{what}");
-        let own = d.join(&format!("{storage}-{low}.theta"));
+        let own = d.join(format!("{storage}-{low}.theta"));
         call("postflop_save", json!({"handle": "cfr-storage", "save": own.to_string_lossy()}));
         call("postflop_close", json!({"handle": "cfr-storage"}));
     }
@@ -303,7 +303,7 @@ fn a_full_disk_after_a_solve() {
         a
     };
     for (op, args) in [("postflop_solve", &two), ("postflop_solve_multiway", &three), ("nash", &hand)] {
-        let file = d.join(&format!("{op}.theta"));
+        let file = d.join(format!("{op}.theta"));
         full::set(&file, true);
         let out = theta_api::call(op, &with(args, "save", &file)).unwrap_or_else(|e| panic!("{op}: {e}"));
         full::set(&file, false);
