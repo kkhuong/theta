@@ -185,6 +185,7 @@ impl Solver {
                 self.push_reach(children[i], actor, &delta)?;
             }
         }
+        self.refresh_tilts(node);
         Ok(())
     }
 

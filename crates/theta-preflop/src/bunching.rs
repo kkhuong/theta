@@ -30,9 +30,8 @@
 //! reads the plain three-way table only, and a solve with a bunched end that has three-way updates stays on the CPU
 //! (`Solver::gpu_refusal`).
 //!
-//! The solver normalises the weights per class (`m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`), so a
-//! class reaches every end node as often as without bunching: the folders change only whom it meets
-//! there and what the board brings ([`crate::nash`]).
+//! These tables value the showdowns. How often each action before them is taken, the folders move too: the solver
+//! weighs a decision's actions, the fold as well, by [`FolderModel::single`] of the actor's classes (`nash/tilt.rs`).
 
 use crate::hands::{class_of_cards, class_weight, combos, NUM_CLASSES};
 use std::sync::OnceLock;
@@ -385,22 +384,15 @@ pub fn board_outcomes(board: &BoardTable, a: usize, b: usize, r: [f64; 3], eps: 
     n.map(|v| v.max(0.0))
 }
 
-/// The bunched two-way table of one showdown: `table[(a * N + b) * 3 + k]` is the weight of classes
-/// `a` and `b` meeting there with outcome `k` (tie, `a` wins, `b` wins), and `norm[a]` the factor that
-/// makes the weights of `a` sum to what they are without bunching (the solver divides by it).
-pub struct TwoWay {
-    pub table: Vec<f64>,
-    pub norm: Vec<f64>,
-}
-
-/// Builds [`TwoWay`] from the plain two-way table (`results[(a * N + b) * 3 + k]`, the engine's
-/// `two_way`), the folders, and the board table.
-pub fn two_way(results: &[f64], folders: &[FolderModel], board: &BoardTable) -> TwoWay {
+/// The bunched two-way table of one showdown, `[(a * N + b) * 3 + k]`: the weight of classes `a` and `b` meeting there with
+/// outcome `k` (tie, `a` wins, `b` wins), from the plain two-way table (`results`, laid out alike: the engine's `two_way`),
+/// the folders, and the board table. Its weights sum to the plain ones'.
+pub fn two_way(results: &[f64], folders: &[FolderModel], board: &BoardTable) -> Vec<f64> {
     two_way_parts(results, folders, Some(board))
 }
 
 /// [`two_way`] with or without the board part (`None`: only who meets whom; for the checks).
-pub fn two_way_parts(results: &[f64], folders: &[FolderModel], board: Option<&BoardTable>) -> TwoWay {
+pub fn two_way_parts(results: &[f64], folders: &[FolderModel], board: Option<&BoardTable>) -> Vec<f64> {
     let pairs = pair_weights(folders);
     let eps = board_weights(&removed_per_card(folders));
     let mut table = vec![0.0; N * N * 3];
@@ -440,19 +432,7 @@ pub fn two_way_parts(results: &[f64], folders: &[FolderModel], board: Option<&Bo
     for v in table.iter_mut() {
         *v *= z;
     }
-    let mut norm = vec![1.0; N];
-    for (a, n) in norm.iter_mut().enumerate() {
-        let (mut with, mut without) = (0.0, 0.0);
-        for b in 0..N {
-            let i = (a * N + b) * 3;
-            with += table[i] + table[i + 1] + table[i + 2];
-            without += results[i] + results[i + 1] + results[i + 2];
-        }
-        if with > 0.0 && without > 0.0 {
-            *n = with / without;
-        }
-    }
-    TwoWay { table, norm }
+    table
 }
 
 /// The separable weight of each class at a three-way showdown: `prod_j P(j folds | its cards dead) /

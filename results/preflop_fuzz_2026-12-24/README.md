@@ -311,6 +311,9 @@ Compared with dealt cards (150,000 deals a node, every folder with cards of thei
 
 Example, nine players, big blind ante 1bb: `[F, F, F, F, F, C100, F, R220, F, R900]`, a pot reached in 17 % of hands: the last player folds 29.8 % in the solve, 36.5 % dealt, 40.5 % without conditioning.
 
+**Decided by the owner and done, 2026-12-24** (`results/preflop_fold_bias_2026-12-24`): the bias is gone. Not by the form asked about below, which is
+closer to dealt cards than before but takes the folders out of the call as well; the fold and the call now both know them. The question as it was:
+
 **A question, nothing was changed:** should a class's weight at a bunched showdown be divided by its norm over the ranges that are there, not over all hands? Then each class reaches every end as
 often as with the plain tables, which is what solver.md says is meant, the folders still change whom it meets and the board, the strict check holds again, and the values above come
 closer to the dealt ones. It would change the numbers of every default solve with folders a little. The bias is older than this branch; Monte Carlo solves do not have it.

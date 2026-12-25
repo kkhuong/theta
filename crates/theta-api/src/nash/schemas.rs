@@ -249,8 +249,8 @@ pub(super) fn nash_schema() -> Value {
                 "description": "Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of \
                                 the players who folded on the way to a showdown leave the deck, drawn from their fold \
                                 ranges in the strategy being solved, as GTO Wizard and the monte_carlo engine deal every \
-                                seat. none: only the live hands leave the deck (HRC's model). Two-way showdowns; \
-                                three-way showdowns keep the plain tables. The result's bunching says which was used."
+                                seat. none: only the live hands leave the deck (HRC's model). The folders change how often each \
+                                action after them is taken, and two-way showdowns; three-way showdowns keep the plain tables. The result's bunching says which was used."
             },
             "check_nodes": {
                 "enum": ["auto", "plain", "check_down", "fold_tree", "fold"], "default": "auto",

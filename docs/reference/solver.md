@@ -236,24 +236,31 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   outcomes, enumerated over every board of every matchup by `theta-data gen2-bunch`. Random folders give `eps = 0`
   and change nothing. A first-order version (the change per removed card) recovered only 65-90 % of the Monte
   Carlo's shift (small pairs worst); the second order is what ships.
-- **Weights.** The solver divides each class's weights by `m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`: a class
-  reaches each end node as often as without the bunching effect, and the folders change only whom it meets there
-  and what the board brings. The end node's total keeps the joint weights. Children of a decision are then
-  conditioned on different folders, so HRC's bookkeeping check that a decision's children do not outweigh it
-  is loose with the bunching effect on: half the node's weight more, or, where that fails, what the node's own tables can do.
-  Each folder raises a weight by up to 1326 / 1128 = 1.18 times, so the excess grows with the folders (measured: 9 % of the node
-  with one, 72 % with four, 101 % with seven). A test puts the plain tables back into solved hands and applies the strict check.
-  A fold's weight is not conditioned, so next to a bunched call it is too small: see
-  `results/preflop_fuzz_2026-12-24/README.md`, "What the excess does to the values".
+- **How often an action is taken** (since 2026-12-24, `nash/tilt.rs`). To the other players, a decision is worth
+  `sum_c P(c | h) EV_c(h)` for their class `h`. Both parts know the folders: `EV_c` through the tables above, `P(c | h)` through a
+  tilt. A folder `j` leaves class `x` in the deck `P(j folds | x dead) / P(j folds)` times as often as chance (exact per folder),
+  `s(x)` is the product over those who folded before the decision, and an action taken with the range `R_c` (the actor's reach
+  times its frequency) has the share `sum_x R_c(x) s(x) co(h, x)`, divided by the sum over all actions, the fold included. With
+  two ranges in the pot that is the whole formula. With three, the plain weights know all three ranges and are multiplied by
+  `sum_x R_c s co / sum_x R_c co` before the division. The totals (a player's EV) use the same shares over all hands.
+- **Weights.** The end nodes count classes by the plain tables, folders or not, so HRC's bookkeeping check that a decision's
+  children do not outweigh it is as strict as without the bunching effect. Until 2026-12-24 a bunched showdown's weight carried
+  the folders' effect and the fold beside it did not: the last player folded too seldom (7 points at common decisions of
+  tables of 7 to 9) and the check had to be loose. `results/preflop_fold_bias_2026-12-24` has the maths, the forms
+  compared and the distances to dealt cards.
+- **What stays approximate:** the folders are independent of each other; three-way showdowns' equities (below) and, in pots of
+  three, how one folder's cards block two ranges at once; EQ, which the EQR is measured against, is by the plain tables.
 - **Refresh.** The folders' tables follow the strategies: before every iteration each set of folders whose ranges
   moved by more than 0.002 in some class since its table was built gets a new table (in parallel; each table on
   one thread, so the numbers do not depend on the thread count), shared by every showdown with those folders, which
   then recompute their tables from their players' reach. Fictitious play moves the ranges less every iteration, so
-  late iterations rebuild little.
+  late iterations rebuild little. The tilts follow by the same rule, and after a nodelock at once. The tables and tilts are
+  brought up to date once more when the iterations asked for are done, so the EVs reported go with the strategies reported.
 - **A third player who put chips in.** A two-way showdown after a third player raised (or called) and then folded
   counts that player as a folder whose range is the product of their actions on the way (the raise or call
   frequency, then the fold frequency), next to the players who only folded (since 2026-12-22, branch
-  `theta-bunching-3way`). The hand weights there still come from the three players' exact card removal.
+  `theta-bunching-3way`). The hand weights there come from the three players' exact card removal; that player is no folder
+  in the tilt.
 - **Left out: three-way showdowns** keep the plain three-way table. Against an independent Monte Carlo (8-max 20bb,
   big blind facing a CO jam and a BTN call after four folds and the SB's fold) the folders move the big blind's
   three-way equity by 0.002-0.008; the cheapest model a solver can afford per end node (each class's outcome
@@ -264,7 +271,9 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
 
 Checks: `crates/theta-preflop/src/bunching.rs` tests (inclusion-exclusion against brute force, random folders change
 nothing, the board table sums to zero), `crates/theta-preflop/tests/pushfold_bunching.rs` (heads-up unchanged,
-the direction of the effect, off again gives the plain engine), the example `bunching_equity` (the model's all-in
+the direction of the effect, off again gives the plain engine), `tests/dealt.rs` (seats' values and the last player's folds
+against dealt cards), `nash/bunching_tests.rs` (the bookkeeping, the best response, every way to read a node), the example
+`bunching_dealt` (many hands against dealt cards), the example `bunching_equity` (the model's all-in
 equity against an independent Monte Carlo that deals every folder), and `results/pushfold_bunching_2026-12-22/`
 (against the Monte Carlo and GTO Wizard's saved call-vs-jam spots; timings).
 
