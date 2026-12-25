@@ -499,7 +499,7 @@ impl Save {
             "format": "theta-save", "version": VERSION, "kind": "preflop", "precision": options.precision.name(),
             "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
             "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
-            "settings": self.settings, "state": self.state,
+            "settings": without_free_text(&self.settings), "state": self.state,
         });
         meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
         meta["game"] = self.game.clone();
@@ -553,6 +553,9 @@ impl Save {
     pub fn read_theta<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
         use rayon::prelude::*;
         let mut index = Index::read(&mut reader)?;
+        // Unpacked, and as numbers beside that: said before any of it is.
+        let raw: u64 = index.chunks.iter().map(|c| u64::from(c.2)).sum();
+        stored::fits(raw.saturating_mul(2), ": load with lazy and nodes shows it decision by decision without loading it")?;
         let mut nodes = std::mem::take(&mut index.tree);
         // All chunks, read in order and decoded side by side.
         let failed = |e: std::io::Error| format!("the file ends early: {e}");
@@ -580,6 +583,24 @@ impl Save {
         }
         Ok(Save { notes: Notes::read(&index.meta), game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes })
     }
+}
+
+/// A hand's settings without what somebody may have typed into HRC (the name of a payout structure): a file is shared, and nothing reads it.
+fn without_free_text(settings: &Value) -> Value {
+    fn clean(v: &mut Value) {
+        match v {
+            Value::Object(m) => {
+                ["name", "title", "description", "comment", "note", "notes"].iter().for_each(|k| drop(m.shift_remove(*k)));
+                m.values_mut().for_each(clean);
+            }
+            Value::Array(a) => a.iter_mut().filter(|v| v.is_object()).for_each(clean),
+            _ => {}
+        }
+    }
+    let mut s = settings.clone();
+    s.as_object_mut().into_iter().flatten().filter(|(k, _)| *k != "engine").for_each(|(_, v)| clean(v));
+    ["name", "title", "description", "comment", "note", "notes"].iter().for_each(|k| drop(s.as_object_mut().map(|m| m.shift_remove(*k))));
+    s
 }
 
 /// How the records lie in the file, in the file's own words: another program can read it by them.

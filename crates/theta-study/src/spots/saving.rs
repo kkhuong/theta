@@ -81,6 +81,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     let mut spec = spot.spec.clone();
     without_machine(&mut spec);
     crate::inputs::without_paths(&mut spec);
+    let names = crate::inputs::without_names(&mut spec);
     let meta = json!({
         "format": "theta postflop 1", "spot": &spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
@@ -107,7 +108,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     // Nodelocks changed and nothing solved them yet: what the file shows is the play before them.
     meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
     meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
-    let left_out = left_out(spot, path)?;
+    let mut left_out = left_out(spot, path)?;
+    left_out.extend(crate::inputs::names_note(&names));
     let said = |mut saved: Value| {
         if !left_out.is_empty() {
             saved["warnings"] = json!(left_out);

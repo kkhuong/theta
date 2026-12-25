@@ -233,6 +233,8 @@ pub struct Payoffs {
     behind: Vec<i64>,
     /// The places of OOP and IP in it.
     seats: [usize; 2],
+    /// The call named the big blind; else `setup` has a tenth of the pot.
+    blinds_given: bool,
     /// Amounts of the table that no count of the chips holds.
     pub warnings: Vec<String>,
     cache: Mutex<HashMap<EndState, [f64; 2]>>,
@@ -265,7 +267,7 @@ impl Payoffs {
         setup.moving_button = table.moving_button.unwrap_or(false);
         let valuation = Valuation::new(model, &setup)?;
         let warnings = crate::equity::rounding_warnings(&amounts, grain).iter().filter_map(|w| w["message"].as_str().map(str::to_string)).collect();
-        Ok(Payoffs { valuation, setup, behind, seats: seating.seats, warnings, cache: Mutex::default() })
+        Ok(Payoffs { valuation, setup, behind, seats: seating.seats, blinds_given: table.big_blind.is_some(), warnings, cache: Mutex::default() })
     }
 
     /// The payoff model with every number it was solved with.
@@ -275,17 +277,24 @@ impl Payoffs {
 
     /// The `tournament` block of a file (`theta_preflop::named`).
     pub fn tournament(&self, automatic_depth: bool, before: &Value) -> Value {
-        theta_preflop::named::tournament(&self.setup, &self.valuation.model, 0.0, automatic_depth, before)
+        self.known(theta_preflop::named::tournament(&self.setup, &self.valuation.model, 0.0, automatic_depth, before))
+    }
+
+    fn known(&self, mut words: Value) -> Value {
+        if !self.blinds_given {
+            theta_preflop::named::unknown_blinds(&mut words, &self.valuation.model);
+        }
+        words
     }
 
     /// The table in words for a file: every stack behind when the spot starts, who of them is OOP and IP, the blinds of the hands that follow.
     pub fn table_in_words(&self) -> Value {
         let c = |u: i64| self.setup.grain.chips(u);
-        json!({
+        self.known(json!({
             "stacks": self.behind.iter().map(|&s| c(s)).collect::<Vec<_>>(), "oop": self.seats[0], "ip": self.seats[1],
             "small_blind": c(self.setup.small_blind), "big_blind": c(self.setup.big_blind), "ante": c(self.setup.ante),
             "ante_type": format!("{:?}", self.setup.ante_type), "moving_button": self.setup.moving_button,
-        })
+        }))
     }
 
     pub fn is_chip_ev(&self) -> bool {

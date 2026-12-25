@@ -42,6 +42,17 @@ pub fn unpack(stored: &[u8], size: u64, most: u64) -> Result<Vec<u8>, String> {
     }
 }
 
+/// Refuses a file whose numbers need `need` bytes where the memory limit here is less; `instead`: what can be done with it all the same.
+pub fn fits(need: u64, instead: &str) -> Result<(), String> {
+    match crate::resources::default_memory_limit() {
+        Some(limit) if need > limit => {
+            let (need, limit) = (need as f64 / 1e6, limit as f64 / 1e6);
+            Err(crate::fault::said::memory_file(need, limit).text(format!("the file needs about {need:.0} MB of memory, more than the {limit:.0} MB allowed here ({}, or the memory available){instead}", crate::resources::MEMORY_ENV)))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The most a summary takes.
 const SUMMARY_MAX: u64 = 1 << 20;
 
@@ -55,13 +66,21 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
     let pay = first(&[&game["payoffs"], &game["payoff"]]);
     let bounties = !(pay["bounty"].is_null() || pay["bounty"] == "none") || pay["bounties"].is_object();
     let deals = &meta["solved_with"].as_array().and_then(|l| l.last()).map_or(Value::Null, |l| l["iterations_to"].clone());
+    let report = meta["kind"] == "report";
+    let stacks = first(&[&more["stacks"], &game["stacks"], &table["stacks"]]);
+    // Of any number of players: what the second largest stack can win or lose.
+    let second = stacks.as_array().and_then(|l| {
+        let mut l: Vec<f64> = l.iter().filter_map(Value::as_f64).collect();
+        l.sort_by(|a, b| b.total_cmp(a));
+        l.get(1).copied()
+    });
     let mut s = json!({
         "kind": meta["kind"], "players": first(&[&game["players"], &table["players"]]),
-        "stacks": first(&[&more["stacks"], &game["stacks"], &table["stacks"]]), "effective_stack": game["effective_stack"],
+        "stacks": stacks, "effective_stack": first(&[&game["effective_stack"], &json!(second)]),
         "big_blind": first(&[&more["big_blind"], &table["big_blind"]]), "positions": first(&[&more["positions"], &table["positions"]]),
         "board": first(&[&game["board"], &json!("none")]), "pot": game["pot"],
         "payoffs": {"model": first(&[&pay["model"], &json!("chip_ev")]), "fgs_depth": pay["depth"], "bounties": bounties},
-        "contents": meta["contents"], "storage": first(&[&meta["storage"], &meta["precision"]]), "iterations": first(&[&meta["iteration"], deals]),
+        "contents": meta["contents"], "storage": first(&[&meta["storage"], &meta["precision"]]), "iterations": if report { Value::Null } else { first(&[&meta["iteration"], deals]) },
         "saved_on": today(), "writer": meta["writer"],
     });
     for k in ["table_stacks", "line_before_the_flop", "pot_type", "accuracy"] {
@@ -109,6 +128,10 @@ pub fn directory<R: Read + Seek>(r: &mut R, header: &[u8]) -> Result<Vec<u8>, St
     let word = |at: usize| header.get(at..at + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap())).ok_or("no header");
     let stored = read_at(r, word(16)?, word(24)?).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}")))?;
     let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or("the directory has no size")?;
+    if size <= DIRECTORY_MAX {
+        // (Its lists take about as much again.)
+        fits(size.saturating_mul(2), "")?;
+    }
     unpack(&stored, size, DIRECTORY_MAX).map_err(|e| format!("the directory: {e}"))
 }
 

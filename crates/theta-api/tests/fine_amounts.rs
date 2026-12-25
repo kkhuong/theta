@@ -354,7 +354,9 @@ fn a_saved_hand_keeps_the_callers_chips() {
             call("nash", &with(larger(&args, 2), json!({"save": large}))).unwrap();
             let chips = equity["model"] == "chip_ev";
             let same = |op: &str, extra: Value| {
-                let (a, b) = (call(op, &with(json!({"path": small}), extra.clone())).unwrap(), call(op, &with(json!({"path": large}), larger(&extra, 2))).unwrap());
+                let (mut a, mut b) = (call(op, &with(json!({"path": small}), extra.clone())).unwrap(), call(op, &with(json!({"path": large}), larger(&extra, 2))).unwrap());
+                // (The machine at the moment each was solved.)
+                [&mut a, &mut b].into_iter().filter_map(|v| v["file_info"].as_object_mut()).for_each(|m| drop(m.remove("solved_with")));
                 let mut out = Vec::new();
                 differences(&a, &b, 2, chips, op, &mut out);
                 assert!(out.is_empty(), "{model}, {op} {extra}\n{}", out.iter().take(8).cloned().collect::<Vec<_>>().join("\n"));

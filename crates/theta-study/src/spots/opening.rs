@@ -18,18 +18,24 @@ use super::*;
 /// `device`: where the reader wants a solve that goes on to run (None: as a new solve that names none). What the writer's settings said of a
 /// device is not read: the file may come from another person's computer.
 pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
-    open(path, resolve_again, json!({"device": device}), false)
+    open(path, resolve_again, json!({"device": device}), false, false)
+}
+
+/// A file's strategies alone, to study: in the smallest memory there is for them, whatever the file holds.
+fn load_for_study(path: &str, device: Option<&str>) -> Result<Spot, String> {
+    open(path, false, json!({"device": device}), false, true)
 }
 
 /// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
 /// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
 pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
     let threads = (spot.threads > 0).then_some(spot.threads);
-    open(path, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true)
+    open(path, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true, false)
 }
 
-/// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session.
-pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot, String> {
+/// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session. `study`: the
+/// strategies alone.
+pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, study: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
     let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = saved_meta(index.settings().clone());
@@ -56,15 +62,26 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> R
     }
     let (a, passed_over) = known(&mut spec, &index.meta)?;
     let settings = spec_of(&a);
-    let built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let full = !index.strategies_only();
+    let mut built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };
+    if study {
+        built = studied(built);
+    }
     // A trusted read is walked in f32 with sums, and has rows of its own beside the tree.
     let after = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
-    let args = SolveArgs { held, ..as_built(a, built) };
+    let args = SolveArgs { held, ..as_built(a.clone(), built) };
     let was = solved_in(&args);
-    let (mut spot, _) = with_storage_for(after, || build_and_solve(&args, None))?;
+    let (mut spot, _) = with_storage_for(after, || build_and_solve(&args, None)).map_err(|e| {
+        let smaller = (full && !study).then(|| SolveArgs { held, ..as_built(a, studied(built)) });
+        too_large(path, &args, smaller.as_ref(), after, e)
+    })?;
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
-    spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
+    if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
+    if study && full {
+        spot.file_notes.push(format!("opened to study: the strategies alone, held in {}; the file itself has the full solve", spot.engine.with_game(|g| g.storage_name())?));
+    }
     // Another storage than the file's: only for want of memory, and never without a word.
     let now = spot.engine.with_game(|g| g.storage_name())?;
     if !built.anywhere && was != now {
@@ -88,6 +105,39 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> R
     }
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// `e`, where it says that the tree of `path` does not fit, in the words of somebody who opens a file: its bets are what they are. What each
+/// storage that holds its numbers takes, and `smaller`, the strategies alone, where they fit.
+fn too_large(path: &str, args: &SolveArgs, smaller: Option<&SolveArgs>, after: After, e: String) -> String {
+    use theta_runtime::fault;
+    if !fault::of(&e).is_some_and(|f| f.code == fault::Code::Memory) {
+        return e;
+    }
+    let size = |a: &SolveArgs| {
+        let est = with_storage_for(after, || build_and_solve(&SolveArgs { estimate_only: true, build_only: false, ..a.clone() }, None)).ok()?.1["estimate"].take();
+        Some((est["memory_bytes"].as_f64()? / 1e6, est["memory_limit"].as_f64()? / 1e6, est["storage"].as_str().unwrap_or("f32").to_string()))
+    };
+    let Some((_, limit, _)) = size(args) else { return e };
+    // (f32, 16 bits and compact by name: which of them hold this file is `build_and_solve`'s to say.)
+    let mut sizes: Vec<(f64, String)> = ["f32", "16bit", "compact"].iter()
+        .filter_map(|s| {
+            let (mb, _, got) = size(&SolveArgs { storage: Some(s.to_string()), low_memory: args.low_memory.filter(|_| *s == "f32"), memory_mb: Some(1e9), ..args.clone() })?;
+            (got == *s && !(*s == "compact" && args.opened == Some(true))).then_some((mb, got))
+        })
+        .collect();
+    sizes.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let least = sizes.last().map_or(0.0, |s| s.0);
+    let list: Vec<String> = sizes.iter().map(|(mb, s)| format!("{mb:.0} MB in {s}")).collect();
+    let study = smaller.and_then(size).filter(|(mb, limit, _)| mb <= limit);
+    let instead = match &study {
+        Some((mb, _, storage)) => format!("; its strategies alone, to study, fit ({mb:.0} MB in {storage}): postflop_load with contents \"strategy\""),
+        None => String::new(),
+    };
+    fault::said::memory_file(least, limit).text(format!(
+        "{path}: its tree needs {}, more than the memory limit {limit:.0} MB (THETA_MEMORY_MB, or the memory available){instead}. Else close other spots, or open it on a computer with more memory",
+        list.join(" or ")
+    ))
 }
 
 /// The settings of a file, and what of them was passed over (`file_notes::unknown_setting`).
@@ -169,6 +219,8 @@ struct LoadArgs {
     hands: bool,
     #[serde(default)]
     device: Option<String>,
+    #[serde(default)]
+    contents: Option<String>,
 }
 
 pub fn load_schema() -> Value {
@@ -177,13 +229,20 @@ pub fn load_schema() -> Value {
         "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
         "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's."},
         "hands": {"type": "boolean", "default": false},
+        "contents": {"type": "string", "enum": ["strategy"], "description": "Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed."},
         "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "description": "Where a solve that goes on from the file runs (resolve, a nodelock), as postflop_solve's device; default auto. Reading needs no GPU. The file does not choose: it may come from another computer."},
     }})
 }
 
 pub fn load(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
-    let spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
+    let spot = match a.contents.as_deref() {
+        None => load_spot(&a.file, a.resolve, a.device.as_deref())?,
+        Some("strategy") if a.resolve => return Err("contents \"strategy\" reads the file, resolve solves it again: one of them".into()),
+        Some("strategy") if theta_save::native::is_theta_file(&a.file) => load_for_study(&a.file, a.device.as_deref())?,
+        Some("strategy") => return Err(format!("{}: contents is for .theta files (a .cfr has strategies only)", a.file)),
+        Some(other) => return Err(format!("contents {other:?}: \"strategy\", or leave it out")),
+    };
     opened(&a, spot)
 }
 

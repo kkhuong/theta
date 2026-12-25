@@ -102,6 +102,11 @@ pub(crate) fn agrees(whole: &Value, part: &Value, open: &[String], selected: Opt
     rest_whole.remove("nodes");
     rest_part.remove("nodes");
     rest_part.remove("selection");
+    // (What a file says of itself, a live session has no file for.)
+    if !(rest_whole.contains_key("file_info") && rest_part.contains_key("file_info")) {
+        rest_whole.remove("file_info");
+        rest_part.remove("file_info");
+    }
     // The lookup tables are the process's, loaded by whichever test needs them first.
     for rest in [&mut rest_whole, &mut rest_part] {
         if let Some(memory) = rest.get_mut("memory").and_then(Value::as_object_mut) {

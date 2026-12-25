@@ -589,7 +589,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     run_solver(&mut spot, 0.0, 100, None, None).unwrap();
     let never_closed = measured(&spot);
     for device in ["cpu", "gpu", "gpu_only"] {
-        let mut open = opening::open(&file, false, json!({"device": device, "memory_mb": between, "threads": 1}), false).unwrap_or_else(|e| panic!("{device}: {e}"));
+        let mut open = opening::open(&file, false, json!({"device": device, "memory_mb": between, "threads": 1}), false, false).unwrap_or_else(|e| panic!("{device}: {e}"));
         assert_eq!(open.engine.game(|g| g.storage_name()).unwrap(), "16bit", "{device}");
         let out = results_json(&open);
         let note = out["storage_note"].as_str().unwrap();
@@ -619,7 +619,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     }
     // With the memory for it the kernel itself refuses the nodelock, and the CPU solves on.
     if gpu {
-        let mut open = opening::open(&file, false, json!({"device": "cpu", "memory_mb": between, "threads": 1}), false).unwrap();
+        let mut open = opening::open(&file, false, json!({"device": "cpu", "memory_mb": between, "threads": 1}), false, false).unwrap();
         open.device = Device { gpu: true, ..Device::default() };
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
         assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("node locks need f32")), "{:?}", open.device.solve_note);
@@ -835,4 +835,81 @@ fn strategies_solved_on_after_a_nodelock_are_no_longer_strategies_only() {
     run_solver(&mut open, 0.0, 20, None, None).unwrap();
     let i = index(&mut open);
     assert_eq!((i.meta["iteration"].as_u64(), i.strategies_only()), (Some(20), false), "{}", i.meta);
+}
+
+/// A full file whose regrets do not fit: refused with what it takes and what fits, and opened to study it is a file of strategies in every
+/// storage, as if it had been saved small. The file stays the full solve.
+#[test]
+fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
+    let d = theta_runtime::tempdir::TempDir::new("to-study");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let bytes = |storage: &str| {
+        let mut a = request(storage, "reduced", "none", "cpu");
+        a.estimate_only = true;
+        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+    };
+    let little = (bytes("compact") + bytes("16bit").min(bytes("low_memory"))) / 2.0;
+    for storage in STORAGES {
+        let (mut spot, _) = build_and_solve(&request(storage, "reduced", "marginal", "cpu"), None).unwrap();
+        let (full, small) = (at("full.theta"), at("small.theta"));
+        save_spot(&mut spot, &full, false).unwrap();
+        save_spot(&mut spot, &small, true).unwrap();
+        let own = |mb: f64| json!({"memory_mb": mb, "threads": 1});
+        if ["f32", "16bit", "compact_avg"].contains(&storage) {
+            let e = opening::open(&full, false, own(little), false, false).err().unwrap();
+            assert!(e.contains(" MB in 16bit, more than the memory limit") && e.contains("contents \"strategy\"") && !e.contains("fewer bet sizes"), "{storage}: {e}");
+            assert_eq!(theta_runtime::fault::of(&e).unwrap().code, theta_runtime::fault::Code::Memory);
+            // Not offered where they do not fit either.
+            assert!(!opening::open(&full, false, own(0.5), false, false).err().unwrap().contains("contents"), "{storage}");
+        }
+        let before = std::fs::read(&full).unwrap();
+        for memory in [little, 1e6] {
+            let what = format!("{storage} with {memory} MB");
+            let mut study = opening::open(&full, false, own(memory), false, true).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let mut as_small = opening::open(&small, false, own(memory), false, false).unwrap();
+            let name = |s: &Spot| s.engine.game(|g| g.storage_name()).unwrap();
+            assert_eq!(name(&study), name(&as_small), "{what}");
+            // (The 8 bits of compact round the strategies of either once more.)
+            let (x, y) = (measured(&study), measured(&as_small));
+            assert!((0..2).all(|p| (x.0[p] - y.0[p]).abs() < 0.02) && (x.1 - y.1).abs() < 0.1, "{what}: {x:?}, saved small {y:?}");
+            assert_eq!(notes::file_info(&study).unwrap()["contents"], "strategy");
+            assert!(notes::file_info(&study).unwrap()["notes"].to_string().contains("opened to study"), "{what}");
+            assert!(may_solve_on(&study, 20).unwrap_err().contains("strategies only"), "{what}");
+            assert!(read(&mut study).len() > 1000 && read(&mut as_small).len() > 1000);
+            save_spot(&mut study, &at("again.theta"), false).unwrap();
+            assert!(theta_postflop::save::Index::read(&mut std::fs::File::open(at("again.theta")).unwrap()).unwrap().strategies_only(), "{what}");
+        }
+        assert!(before == std::fs::read(&full).unwrap(), "{storage}: the file was changed");
+    }
+}
+
+/// A file kept open by its name is read again when it was written again; the answer says so once.
+#[test]
+fn a_file_written_again_is_read_again() {
+    let d = theta_runtime::tempdir::TempDir::new("written-again");
+    for name in ["spot.theta", "spot.cfr"] {
+        let file = d.join(name).to_string_lossy().into_owned();
+        let look = || {
+            let n = node(&json!({"file": file, "line": ""})).unwrap().json;
+            (n["results"]["exploitability"].as_f64().unwrap(), n["file_notes"].to_string().contains("read again"))
+        };
+        let mut a = request("f32", "reduced", "none", "cpu");
+        let mut write = |iterations: u64| {
+            a.max_iterations = Some(iterations);
+            let mut spot = build_and_solve(&a, None).unwrap().0;
+            save_spot(&mut spot, &file, false).unwrap();
+            spot.results.exploitability
+        };
+        let first = write(20);
+        assert!((look().0 - first).abs() < 0.01 && !look().1, "{name}");
+        let second = write(60);
+        assert!((first - second).abs() > 0.05, "{first} {second}");
+        let (now, said) = look();
+        assert!((now - second).abs() < 0.01 && said, "{name}: {now}, the file has {second}, before {first}");
+        assert_eq!(look().0, now);
+        // Gone: as it was opened.
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(look().0, now, "{name}");
+        spots().remove(&format!("file:{file}"));
+    }
 }

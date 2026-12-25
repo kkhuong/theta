@@ -73,6 +73,7 @@ impl Report {
             "format": "theta-report",
             "version": DOCUMENT_VERSION,
             "kind": "report",
+            "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
             // A report is read, never solved on.
             "contents": "strategy",
             "game": flop("game"),
@@ -90,7 +91,7 @@ impl Report {
                 "turn": "turn reports by flop", "river": "river reports by flop and turn", "request": "the arguments it was made with",
                 "frequencies": "shares of 1", "ev": "chips, or the payoff model's unit", "eqr": "EV / (equity x pot)",
             },
-            "title": self.title,
+            "title": Some(&self.title).filter(|t| !t.is_empty()),
             "saved_at": saved_at,
             "request": self.request,
             "flop": self.flop,
@@ -138,15 +139,12 @@ impl Report {
     }
 
     /// Writes the report to `path` (whole, then renamed over the old file, so a failed write
-    /// never leaves half a report). Returns the bytes written.
-    pub fn write_file(&self, path: impl AsRef<Path>, saved_at: u64) -> Result<u64, String> {
+    /// never leaves half a report). `more`: what the summary takes from the spot ([`theta_runtime::stored::summary`]). Returns the bytes written.
+    pub fn write_file(&self, path: impl AsRef<Path>, saved_at: u64, more: &Value) -> Result<u64, String> {
         let path = path.as_ref();
         let doc = self.document(saved_at);
-        let mut words = doc.clone();
-        words["kind"] = json!("report");
-        words["contents"] = json!("strategy");
         let flops = self.flop["flops"].as_array().map_or(0, Vec::len);
-        let mut summary = theta_runtime::stored::summary(&words, &Value::Null);
+        let mut summary = theta_runtime::stored::summary(&doc, more);
         summary["board"] = json!(format!("{flops} flops"));
         let summary = serde_json::to_vec(&summary).map_err(|e| e.to_string())?;
         let body = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
@@ -242,7 +240,7 @@ mod tests {
         let dir = TempDir::new("report-rt");
         let path = dir.join("r.theta");
         let report = sample();
-        let bytes = report.write_file(&path, 1_766_000_000).unwrap();
+        let bytes = report.write_file(&path, 1_766_000_000, &Value::Null).unwrap();
         assert_eq!(bytes, std::fs::metadata(&path).unwrap().len());
         assert_eq!(
             std::fs::read_dir(&*dir).unwrap().count(),
@@ -277,7 +275,7 @@ mod tests {
             .contains("a postflop tree"));
         // Cut short.
         let path = dir.join("r.theta");
-        sample().write_file(&path, 0).unwrap();
+        sample().write_file(&path, 0, &Value::Null).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         std::fs::write(&path, &bytes[..bytes.len() - 5]).unwrap();
         assert!(Report::read_file(&path).unwrap_err().contains("cut short"));

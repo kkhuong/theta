@@ -138,6 +138,8 @@ struct Spot {
     file_notes: Vec<String>,
     /// Held in another storage than its file was solved in (the file's did not fit the memory): what every answer says of it.
     storage_note: Option<String>,
+    /// Of a spot kept open under its file's name ([`spot_for`]): the file as it was read.
+    file_stamp: Option<Stamp>,
 }
 
 /// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
@@ -280,16 +282,41 @@ fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
     })
 }
 
+/// What tells one writing of a file from the next: its length, its time and, where the system has them, its number (a file is written beside the
+/// old one and takes its place). With it the settings beside a `.cfr`.
+type Stamp = [Option<(u64, std::time::SystemTime, u64)>; 2];
+
+fn stamp(path: &str) -> Option<Stamp> {
+    let of = |p: &str| {
+        let m = std::fs::metadata(p).ok()?;
+        #[cfg(unix)]
+        let number = std::os::unix::fs::MetadataExt::ino(&m);
+        #[cfg(not(unix))]
+        let number = 0;
+        Some((m.len(), m.modified().ok()?, number))
+    };
+    of(path).map(|s| [Some(s), of(&sidecar(path))])
+}
+
 /// The spot of `handle`, or the tree loaded from `file` (kept open under the file's name).
 fn spot_for(handle: &Option<String>, file: &Option<String>) -> Result<(String, Arc<Mutex<Spot>>), String> {
     match (handle, file) {
         (Some(h), _) => Ok((h.clone(), get(h)?)),
         (None, Some(f)) => {
             let key = format!("file:{f}");
+            let now = stamp(f);
+            let mut again = None;
             if let Ok(s) = get(&key) {
-                return Ok((key, s));
+                // (A file that is gone, or cannot be looked at: the spot as it was opened.)
+                let was = s.lock().unwrap().file_stamp;
+                if now.is_none() || was == now {
+                    return Ok((key, s));
+                }
+                again = Some("the file was written again since it was opened: read again".to_string());
             }
-            let spot = load_spot(f, false, None)?;
+            let mut spot = load_spot(f, false, None)?;
+            spot.file_stamp = now;
+            spot.file_notes.extend(again);
             register(Some(key.clone()), spot);
             Ok((key.clone(), get(&key)?))
         }
@@ -1082,7 +1109,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1205,7 +1232,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         nodelocks: Default::default(),
         fast_run: None,
         from_cache: false,
-        file_notes: vec![], storage_note: None,
+        file_notes: vec![], storage_note: None, file_stamp: None,
         payoffs,
     };
     if let Some(p) = &spot.payoffs {
@@ -2618,7 +2645,7 @@ pub fn node_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string", "description": "A spot solved by postflop_solve (or loaded)."},
-            "file": {"type": "string", "description": "Instead of handle: a saved .cfr file (kept open under \"file:<path>\")."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta or .cfr file, kept open under \"file:<path>\" and read again when it was written again."},
             "line": {"type": "string", "description": "The actions from the root, comma separated: \"check, bet 33, call, Ah, bet 75\" (\"bet 33\" is the size nearest 33% of the pot, \"b120\" bets to 120 chips invested, \"allin\", \"x\"/\"check\", \"c\"/\"call\", \"f\"/\"fold\", a card for a chance node), or a Pio path \"r:0:c:b33:c:Ah\". \"\" is the root."},
             "hands": {"type": "boolean", "default": false, "description": "Also every hand: weight, strategy, EV, equity, EV of each action, and both players' 1326 rows."},
         }
@@ -2633,6 +2660,9 @@ pub fn node(args: &Value) -> Result<Output, String> {
     let mut n = node_report(&mut spot, &path, labels, a.hands)?;
     n["handle"] = json!(handle);
     n["results"] = results_json(&spot);
+    if a.handle.is_none() && !spot.file_notes.is_empty() {
+        n["file_notes"] = json!(spot.file_notes);
+    }
     let text = node_text(&n);
     Ok(Output { json: n, text })
 }
@@ -2748,7 +2778,7 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     nodelocks.stale = meta.as_ref().and_then(|m| m["stale"].as_str()).map(String::from);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
@@ -2901,7 +2931,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, memory_mb: None, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, payoffs: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, memory_mb: None, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, payoffs: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

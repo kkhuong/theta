@@ -421,7 +421,10 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let depth = |k: &str| args["equity"].get(k).is_some_and(|v| !v.is_null());
     let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
     let dead = grain.chips((units(pot) - invested.iter().sum::<i64>()).max(0));
-    let tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, !depth("depth") || depth("depth_rules"), &Value::Null);
+    let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, !depth("depth") || depth("depth_rules"), &Value::Null);
+    if blinds["big_blind"].is_null() {
+        theta_preflop::named::unknown_blinds(&mut tournament, &valuation.model);
+    }
     // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
     let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation }), seat, behind, units(pot), rake, grain.per_chip())?;
     Ok(Parsed { cfg, ranges, names, payoff, chip_ev, warnings, payoffs, tournament })
@@ -563,7 +566,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         let build = || match saved.map(|c| new(Some(c))) {
             Some(Ok(g)) => Ok(g),
             _ => new(compress),
-        };
+        }
+        .map_err(|e| saving::too_large(args.get("load").and_then(Value::as_str), &parsed, max_mem, e));
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         if g.packed && algorithm == Algorithm::Mccfr {
             return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
@@ -653,13 +657,19 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
-                let settings = saving::in_words(settings_of(&args), &parsed, (g.iterations > 0).then_some((&gain[..], pot)));
+                let (settings, names) = settings_of(&args);
+                let settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)));
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.
                 match theta_postflop::multiway::save::save_file(&g, &settings, path, options) {
-                    Ok(bytes) => json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision.name(), "bytes": bytes,
-                                        "ms": started.elapsed().as_millis() as u64}),
+                    Ok(bytes) => {
+                        let mut saved = json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision.name(), "bytes": bytes, "ms": started.elapsed().as_millis() as u64});
+                        if let Some(note) = theta_study::inputs::names_note(&names) {
+                            saved["warnings"] = json!([note]);
+                        }
+                        saved
+                    }
                     // Nothing solved in this call ("Save as" of an open spot): it was only to write the file.
                     Err(e) if loaded.as_ref().is_some_and(|i| i.iteration() as u64 == g.iterations as u64) => return Err(e),
                     Err(e) => {

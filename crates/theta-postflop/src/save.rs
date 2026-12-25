@@ -1019,6 +1019,17 @@ fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32], twins: &
 /// the compact storage's 8-bit rows cannot hold a file of average strategies.
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
+    install_from(game, r, index, false)
+}
+
+/// [`install`] of the strategies alone, to study a full file where its regrets do not fit: into any storage, as a file of strategies.
+pub fn install_strategies<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
+    let mut index = Index::read(r)?;
+    index.meta["contents"] = "strategy".into();
+    install_from(game, r, index, true)
+}
+
+fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strategies: bool) -> Result<Index, String> {
     // The file's rows are read through this game's suit swaps from now on.
     game.verify_twins()?;
     // A parked low-memory game keeps its regrets in `strat_sum`: back where `install_one` looks for them.
@@ -1103,6 +1114,11 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
             next_batch += 1;
         }
         let mut d = pending.pop_front().expect("as many decisions as checked");
+        if strategies {
+            (d.regrets, d.strat_sum, d.packed) = (None, None, None);
+            d.pred.clear();
+            d.acc.clear();
+        }
         kept.push((std::mem::take(&mut d.pred), std::mem::take(&mut d.acc)));
         free.push(d.free.take());
         install_one(a, d, &mut twins);

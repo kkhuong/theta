@@ -3,12 +3,12 @@
 
 use super::Spot;
 use serde_json::{json, Value};
-use theta_postflop::bunching::SEATS_9MAX;
+pub(crate) use theta_postflop::bunching::SEATS_9MAX as SEATS;
 
 /// `spec`: the settings (`seats`, `bunching`, `table`, `players`, `blinds`).
 pub fn of_settings(spec: &Value) -> Value {
     let (seats, bunching, table) = (&spec["seats"], &spec["bunching"], &spec["table"]);
-    let is_seat = |s: &Value| s.as_str().is_some_and(|s| crate::models::preflop::is_seat_name(s) || SEATS_9MAX.contains(&s));
+    let is_seat = |s: &Value| s.as_str().is_some_and(|s| crate::models::preflop::is_seat_name(s) || SEATS.contains(&s));
     let list = |v: Vec<&Value>| v.iter().all(|s| is_seat(s)).then(|| json!(v)).unwrap_or_default();
     // (Names typed into a spot of three and more that are no seats may be people's: not here.)
     let positions = match (spec["players"].as_array(), seats["in_pot"].as_array()) {

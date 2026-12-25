@@ -488,23 +488,26 @@ impl Index {
         self.meta["iteration"].as_u64().unwrap_or(0) as u32
     }
 
-    /// Every decision, chunks decompressed side by side.
-    pub fn all<R: Read + Seek>(&self, r: &mut R) -> Result<Vec<Decision>, String> {
+    /// The decisions of the chunks from `chunk` on, as many chunks as are decompressed side by side, in file order: read in turn they take the
+    /// memory of one batch, not of the file. Second: the chunk after them.
+    fn batch<R: Read + Seek>(&self, r: &mut R, chunk: usize) -> Result<(Vec<Decision>, usize), String> {
         use rayon::prelude::*;
-        let mut stored = Vec::with_capacity(self.chunks.len());
-        for &(offset, len, _) in &self.chunks {
+        let end = (chunk + 4 * rayon::current_num_threads().max(1)).min(self.chunks.len());
+        let chunks = self.chunks.get(chunk..end).ok_or("a decision points to a missing chunk")?;
+        let mut stored = Vec::with_capacity(chunks.len());
+        for &(offset, len, _) in chunks {
             stored.push(stored::read_at(r, offset, len.into()).map_err(|e| format!("the file ends early: {e}"))?);
         }
-        let raws: Vec<Result<Vec<u8>, String>> =
-            stored.par_iter().zip(self.chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
+        let raws: Vec<Result<Vec<u8>, String>> = stored.par_iter().zip(chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
         let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
-        self.places
+        // (Written chunk by chunk: `install` checks it.)
+        let first = self.places.partition_point(|&(c, _, _)| (c as usize) < chunk);
+        let decisions = self.places[first..]
             .iter()
-            .map(|&(c, at, len)| {
-                let raw = raws.get(c as usize).ok_or("a decision points to a missing chunk")?;
-                parse(stored::part(raw, at, len).ok_or("a decision points outside its chunk")?)
-            })
-            .collect()
+            .take_while(|&&(c, _, _)| (c as usize) < end)
+            .map(|&(c, at, len)| parse(stored::part(&raws[c as usize - chunk], at, len).ok_or("a decision points outside its chunk")?))
+            .collect::<Result<_, String>>()?;
+        Ok((decisions, end))
     }
 }
 
@@ -589,12 +592,14 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if file != here && [file, here.as_str()].iter().any(|a| ["dcfrg3", "dcfrg4"].contains(a)) {
         return Err(format!("the file was solved with algorithm {file}, this game uses {here}: averages of two weights do not mix"));
     }
-    let records = index.all(r)?;
+    if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
+        return Err("the decisions are not in the order of their chunks".into());
+    }
     let paths: Vec<String> = decisions(&game.root, game.ctx.cfg.chip).into_iter().map(|(p, _)| p).collect();
-    if paths.len() != records.len() {
+    if paths.len() != index.paths.len() {
         return Err(format!(
             "the file has {} decisions, the tree built from its settings {}: not the same game (isomorphism or theta version?)",
-            records.len(),
+            index.paths.len(),
             paths.len()
         ));
     }
@@ -603,9 +608,20 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     }
     // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
     let no_sums = game.last_iterate;
-    let mut next = records.into_iter().zip(paths);
+    let mut paths = paths.into_iter();
+    let (mut read, mut chunk) = (vec![].into_iter(), 0);
     for_each_decision(&mut game.root, &mut |a| {
-        let (d, path) = next.next().ok_or("more decisions than the file")?;
+        let path = paths.next().ok_or("more decisions than the file")?;
+        let d = loop {
+            match read.next() {
+                Some(d) => break d,
+                None if chunk < index.chunks.len() => {
+                    let (batch, after) = index.batch(r, chunk)?;
+                    (read, chunk) = (batch.into_iter(), after);
+                }
+                None => return Err("a decision points to a missing chunk".into()),
+            }
+        };
         let hands = hands_of(a);
         if d.player != a.player || d.actions != a.actions.len() || d.hands != hands {
             return Err(format!(

@@ -233,7 +233,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
         "iterations": 0, "nodes": nodes, "lazy": true, "deals": deals,
         "selection": {"root": file.label(0), "decisions": null, "missing": missing},
-        "settings": save.settings,
+        "settings": save.settings, "file_info": file.viewer.notes().told(),
     });
     detail.describe(&setup, &mut value);
     if let Some(export) = &a.export {

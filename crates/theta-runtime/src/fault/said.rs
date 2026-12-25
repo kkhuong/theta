@@ -274,6 +274,15 @@ pub fn memory_preflop(need_mb: f64, limit_mb: f64) -> Fault {
     .field("tree")
 }
 
+/// A saved file that does not fit.
+pub fn memory_file(need_mb: f64, limit_mb: f64) -> Fault {
+    say(
+        Code::Memory,
+        format!("This file needs about {} of memory to open and {} can be used.", size(need_mb), size(limit_mb)),
+        "Close other spots and programs, allow Theta more memory, or open it on a computer that has more.",
+    )
+}
+
 pub fn gpu() -> Fault {
     say(
         Code::Gpu,
@@ -534,6 +543,7 @@ mod tests {
             exact_bunching(9.0, 4.0),
             memory(1400.0, 300.0),
             memory_preflop(1400.0, 300.0),
+            memory_file(1400.0, 300.0),
             gpu(),
             storage_lock(),
             strategy_only(),

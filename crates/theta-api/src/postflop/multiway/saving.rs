@@ -29,8 +29,8 @@ pub(crate) fn unknown(settings: &Value) -> Vec<String> {
     settings.as_object().into_iter().flat_map(|m| m.keys()).filter(|k| !known(k)).cloned().collect()
 }
 
-/// The FGS depth is kept as the number it was solved with.
-pub fn settings_of(args: &Value) -> Value {
+/// The FGS depth is kept as the number it was solved with. Second: what the caller called players who go by their place in the file.
+pub fn settings_of(args: &Value) -> (Value, Vec<String>) {
     let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
         Some(s) => s.clone(),
         None => {
@@ -45,7 +45,8 @@ pub fn settings_of(args: &Value) -> Value {
     }
     theta_study::equity::name_fgs_depth(&mut s);
     theta_study::inputs::without_paths(&mut s);
-    s
+    let names = theta_study::inputs::without_names(&mut s);
+    (s, names)
 }
 
 /// The settings with what only the caller can spell out, for the file's words: the payoff model as used, HRC's mode, its part of the summary.
@@ -58,6 +59,22 @@ pub(super) fn in_words(mut settings: Value, parsed: &Parsed, gain: Option<(&[f64
     }
     (settings["payoffs"], settings["mode"], settings["summary"]) = (parsed.payoffs.clone(), json!(theta_runtime::compat::name()), summary);
     settings
+}
+
+/// `e`, where it says that the tree of the file `path` does not fit, in the words of somebody who opens a file: its bets are what they are.
+pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: String) -> String {
+    use theta_runtime::fault;
+    let sizes = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff);
+    match (path, sizes) {
+        (Some(path), Ok(s)) if fault::of(&e).is_some_and(|f| f.code == fault::Code::Memory) => {
+            let mb = |b: usize| b as f64 / 1e6;
+            fault::said::memory_file(mb(s.bytes.min(s.bytes_packed)), mb(max_mem)).text(format!(
+                "{path}: its tree needs {:.0} MB in f32 or {:.0} MB in 16 bits, more than the memory limit {:.0} MB (memory_limit_mb, or the memory available). Close other spots, or open it on a computer with more memory",
+                mb(s.bytes), mb(s.bytes_packed), mb(max_mem)
+            ))
+        }
+        _ => e,
+    }
 }
 
 /// What opening the file has to say: words of it that its settings contradict, another mode.
