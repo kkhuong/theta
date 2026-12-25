@@ -245,6 +245,41 @@ fn report_against_a_player_model() {
     assert_eq!(r["villain_model"]["player"], "ip");
 }
 
+/// A report against a model, through the operations a person uses: saved, loaded, saved and loaded again, its request runs the same report.
+#[test]
+fn a_saved_report_runs_again_against_the_same_model() {
+    let call = |op: &str, a: Value| theta_api::call(op, &a).unwrap_or_else(|e| panic!("{op}: {e}")).json;
+    let d = theta_runtime::tempdir::TempDir::new("report-model-again");
+    let spot = json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK", "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "50", "raise": ""}, "river": {"bet": "", "raise": ""}},
+                      "accuracy": 5, "max_iterations": 40, "threads": 2, "settle": false});
+    let model = json!({"name": "vault Bob", "kind": "vault", "postflop": {"any": {"stab": {"value": 0.33, "evidence": "measured", "n": 41}, "fold_to_bet": 0.6}}});
+    let mut request = json!({"spot": spot, "flops": ["Kh7d2c", "9s8s4d"], "villain_model": {"model": model, "player": "ip"}});
+    let first = call("postflop_report", request.clone());
+    let decisions = |r: &Value| r["flops"].as_array().unwrap().iter().map(|f| f["villain_model"]["model"]["decisions"].as_u64().unwrap()).collect::<Vec<_>>();
+    assert!(decisions(&first).iter().all(|&n| n > 0));
+    let file = d.join("r.theta").to_string_lossy().into_owned();
+    let mut flop = first.clone();
+    for _ in 0..2 {
+        call("postflop_report_save", json!({"path": file, "flop": flop, "request": request, "overwrite": true}));
+        let loaded = call("postflop_report_load", json!({"path": file}));
+        (flop, request) = (loaded["flop"].clone(), loaded["request"].clone());
+        assert_eq!(decisions(&flop), decisions(&first));
+    }
+    request["refresh"] = json!(true);
+    request["spot"]["threads"] = json!(2);
+    let again = call("postflop_report", request.clone());
+    assert_eq!(decisions(&again), decisions(&first));
+    for (a, b) in again["flops"].as_array().unwrap().iter().zip(first["flops"].as_array().unwrap()) {
+        for k in ["flop", "oop", "ip", "exploitability_pct", "iterations"] {
+            assert_eq!(a[k], b[k], "{k}");
+        }
+    }
+    // A model without a number is no model.
+    request["villain_model"]["model"] = json!({"postflop": {}});
+    let e = theta_api::call("postflop_report", &request).map(|_| ()).unwrap_err();
+    assert!(e.contains("no postflop number"), "{e}");
+}
+
 fn river_spot(handle: &str) {
     theta_api::call("postflop_solve", &json!({
         "handle": handle, "board": "Ks9d5c2h2d", "pot": 20, "stack": 40,

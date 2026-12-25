@@ -38,7 +38,11 @@ to the same bits; a preflop hand as `.theta` and `.hrcz` (the kernel's safe twin
 The two branches together made `theta-api/src/postflop/multiway.rs` 1,004 lines, over the 1,000 `check-arch.sh` allows: why `auto` keeps a nodelocked 3-way game on the CPU is asked by the router now (`gpu_multiway_route::solve`), no longer by its one caller;
 the answers are the same (`gpu_multiway_locks`; its `auto` on a card that takes 3-way solves needs an NVIDIA card or a Mac).
 
-**Open:** incentives (`postflop_incentives`) are in no file, so a spot with them that is saved or set aside goes on without them, silently. Read in the code, not tried; older than these branches.
+**Incentives** (`postflop_incentives`) were in no file, so a spot with them that was saved, set aside or copied for a ladder went on without them, silently (older than these branches). They are in the file by decision now (`incentives`, an empty
+list where there are none; heads-up only, as the operation), with a row in the round trip (`incentives_are_in_the_file`). A `.cfr` has no place for them: saving one says so, and so it does of a trusted read and of what `upi` commands set.
+
+The third read of the eighth merge, fixed here: loading a report emptied its player model (`for_a_file` did not read its own output): `a_saved_report_runs_again_against_the_same_model` goes through the operations, twice over. A player model without a number is refused, one that nodelocks nothing on a spot is said.
+`averages_restart`, `stale`, `held` and `ladders` are named also where there is nothing to say.
 
 ## Checked (Linux, software Vulkan: Mesa 25.2.8, 4 shared cores)
 

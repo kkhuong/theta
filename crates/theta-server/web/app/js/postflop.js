@@ -1349,7 +1349,7 @@ export function postflopPage() {
       recent.add({ path: target.path, kind: 'postflop', format: target.precision ? `theta ${target.precision}` : target.format });
       if (target.format === 'theta' && target.precision !== 'strategy16') treeFile = target.path;
       markTree(false);
-      toast(`Saved ${r.file || target.path}${r.bytes ? ` (${(r.bytes / 1e6).toFixed(1)} MB)` : ''}`);
+      toast(`Saved ${r.file || target.path}${r.bytes ? ` (${(r.bytes / 1e6).toFixed(1)} MB)` : ''}${(r.warnings || []).map((w) => `. Not in the file: ${w}`).join('')}`);
     } catch (e) { toast(e, 'error'); }
   }
   async function openSaved() {

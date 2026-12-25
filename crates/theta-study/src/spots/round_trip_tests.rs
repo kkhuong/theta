@@ -177,6 +177,29 @@ fn a_file_names_what_ran() {
     assert_eq!((&icm["game"]["effective_stack"], &icm["game"]["table"]["stacks"]), (&json!(200.0), &json!([200.0, 900.0, 400.0])));
 }
 
+/// Strategies that were nodelocked and solved on are a solve again, also where the count of iterations comes back to the file's.
+#[test]
+fn strategies_solved_on_are_no_strategies_file() {
+    let d = theta_runtime::tempdir::TempDir::new("strategies-solved-on");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    for (storage, nodelock) in [("f32", true), ("f32", false), ("compact", true), ("compact", false)] {
+        let mut a = request(storage, "reduced", "none", "cpu");
+        a.max_iterations = Some(if nodelock { 40 } else { 10 });
+        let (mut spot, _) = build_and_solve(&a, None).unwrap();
+        save_spot(&mut spot, &at("small.theta"), true).unwrap();
+        load(&json!({"file": at("small.theta"), "handle": "solved-on"})).unwrap();
+        if nodelock {
+            lock(&json!({"handle": "solved-on", "line": "r:0:c", "strategy": {"all": [1, 1]}, "accuracy": 0, "max_iterations": 30})).unwrap();
+        } else {
+            exploit::call("postflop_resolve", &json!({"handle": "solved-on", "accuracy": 0, "max_iterations": 30})).unwrap().unwrap();
+        }
+        save(&json!({"handle": "solved-on", "save": at("on.theta")})).unwrap();
+        close(&json!({"handle": "solved-on"})).unwrap();
+        let i = theta_postflop::save::Index::read(&mut std::fs::File::open(at("on.theta")).unwrap()).unwrap();
+        assert_eq!((i.meta["iteration"].as_u64(), i.strategies_only()), (Some(40), false), "{storage}");
+    }
+}
+
 /// A file of strategies goes into every storage, also the only one that fits, whatever storage they were solved in (fast packs are such files).
 #[test]
 fn strategies_open_where_only_compact_fits() {
@@ -351,6 +374,49 @@ fn nodelocked_spots_open_as_they_were_saved_on_every_device() {
         }
     }
     eprintln!("{cells} nodelocked cells, GPU {gpu}");
+}
+
+/// Bonuses on actions (`postflop_incentives`) go through a file, a spot set aside and a ladder's copy: listed, and solved on to the bit.
+#[test]
+fn incentives_are_in_the_file() {
+    let d = theta_runtime::tempdir::TempDir::new("incentives");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    for (storage, tree) in [("f32", "reduced"), ("f32", "full"), ("f32", "dead rivers"), ("low_memory", "reduced"), ("compact", "reduced")] {
+        for solved in [true, false] {
+            let what = format!("{storage}, {tree}, solved with them {solved}");
+            let (spot, _) = build_and_solve(&request(storage, tree, "none", "cpu"), None).unwrap();
+            let handle = register(None, spot);
+            let bonus = |line: &str, all: bool| incentives(&json!({"handle": handle, "line": line, "incentives": {"bet 66": 60}, "all_runouts": all})).unwrap().json["incentives"].clone();
+            bonus("", false);
+            let set = bonus("check, bet 66, call, 7c, check", true);
+            assert!(set.as_array().unwrap().len() > 2, "{what}: {set}");
+            let spot = get(&handle).unwrap();
+            let mut spot = spot.lock().unwrap();
+            if solved {
+                run_solver(&mut spot, 0.0, 10, None, None).unwrap();
+            }
+            let saved = save_spot(&mut spot, &file, false).unwrap();
+            assert!(saved.get("warnings").is_none() && spot.spillable(), "{what}");
+            let mut open = load_native(&file, false, None).unwrap();
+            let listed = |s: &Spot| {
+                let mut l = lock::incentive_list(s).as_array().unwrap().iter().map(|x| x.to_string()).collect::<Vec<_>>();
+                l.sort();
+                l
+            };
+            assert_eq!((listed(&open), &open.nodelocks.stale), (listed(&spot), &spot.nodelocks.stale), "{what}");
+            assert_eq!(read(&mut open), read(&mut spot), "{what}");
+            run_solver(&mut spot, 0.0, 10, None, None).unwrap();
+            run_solver(&mut open, 0.0, 10, None, None).unwrap();
+            assert_eq!(read(&mut open), read(&mut spot), "{what}: solved on");
+            drop(spot);
+            spots().remove(&handle);
+        }
+    }
+    // Pio's format has no place for them.
+    let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
+    spot.engine.set_incentives("r:0", Some(vec![0.0, 60.0])).unwrap();
+    let saved = save_spot(&mut spot, &d.join("spot.cfr").to_string_lossy(), false).unwrap();
+    assert!(saved["warnings"][0].as_str().unwrap().contains("bonuses"), "{saved}");
 }
 
 /// A small file nodelocked and solved on is a solve again, also where the clock, which goes back at a nodelock, comes to the file's own iteration.

@@ -83,7 +83,7 @@ Names of players typed into a 3-way spot are in its file: they are the spot's.
   read back in full when there is room again.
 - **Named layout:** the meta does not say yet which fields a record holds, in which order, nor the order of the hands; preflop hands and reports do not name every default.
 - **What free text a file can still carry:** notes (`read_from` and the like), the settings of every kind of preflop hand (realization, leaf nets, imported hands), reports: read through and tested one by one.
-- **Incentives** (`postflop_incentives`) are in no file: a spot saved with them, or set aside for want of memory, goes on without them and says nothing. Read in the code 2026-12-25, not tried.
+- **A trusted read** (`postflop_trust`), and what `upi` commands set beside nodelocks and incentives, are in no file. Such a spot is not set aside for want of memory, and saving it says so (`warnings`), as a `.cfr` does of incentives.
 - **3-way files** open on the CPU only (`postflop_load_multiway` takes no `device`).
 - **A tree larger than the reader's memory:** two and more players are refused with the size it needs; opening it to read only is not there. A preflop hand is read whole, without a check.
 - **Other systems:** the tests' files are all from Linux x86-64. They are opened on Linux (both processors), Windows and macOS in CI; files written there are still to be added.

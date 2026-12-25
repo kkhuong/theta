@@ -2813,7 +2813,8 @@ pub fn save(args: &Value) -> Result<Output, String> {
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
     let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;
-    Ok(Output { text: format!("saved {} to {}", a.handle, a.save), json: saved })
+    let warned: String = saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("\nwarning: {w}")).collect();
+    Ok(Output { text: format!("saved {} to {}{warned}", a.handle, a.save), json: saved })
 }
 
 #[derive(Deserialize)]

@@ -701,6 +701,7 @@ impl Game {
         self.root = root;
         self.restart_pending = false;
         // A changed state for `state_fingerprint` (the iteration number stays).
+        self.strategies_of = None;
         self.restarts += 1;
         Ok(())
     }
