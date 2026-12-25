@@ -845,7 +845,13 @@ fn flop_default(device: &str, target: f64) {
             g.settle();
             let mut kernel = "cpu".to_string();
             #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-            let mut run = (device == "gpu").then(|| GpuRun::start(&mut g).unwrap());
+            let mut run = match (device == "gpu").then(|| GpuRun::start(&mut g)).transpose() {
+                Ok(run) => run,
+                Err(why) => {
+                    println!("{name}\t{behind}\trefused: {why}");
+                    break;
+                }
+            };
             #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
             if let Some(r) = &run {
                 kernel = r.kernel().name().into();
