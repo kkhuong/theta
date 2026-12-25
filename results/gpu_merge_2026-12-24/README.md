@@ -54,9 +54,20 @@ gate (206 sites), check-docs, path and secret scans: clean. `ops_json.txt` recor
 **3-way in compensated f32** (`THETA_GPU3_DF=0`, which the solver itself refuses; the only way to run that kernel on lavapipe): everything run passes but the two tests the rehearsal named, the pairs' suit twins with the
 same 0.2022 % against 0.2000. Both stop at 40 iterations with bars meant for double-float sums, and must pass on a CUDA card. The label-tree tests are too slow there and were not finished.
 
+### On an NVIDIA card (CUDA)
+
+This tree exactly (ab512d46c, the public mirror's 1b96ebff), RTX 4090, driver 595.112.13, Threadripper PRO 3955WX (quota 5.1 CPUs); raw: `raw/rtx4090`, script `scripts/gpu-cloud/gpu_tests_session.sh`:
+
+- **theta-postflop: 99 passed, 4 ignored; every CUDA test passes**, exact bunching too (it failed on main until now). One test counts as failed: `gpu_cubecl_wgpu_averaging_matches_the_cpu`, a Vulkan test on a machine
+  without Vulkan, which the script's filter took in by its name (corrected); its CUDA twin passes.
+- **The two 3-way tests that missed in single precision pass in double-float**: the pairs' suit twins 0.047 % EV and 0.071 % gain (bars 0.2); low_memory's twins 0.019 and 0.064 (bars 0.213 and 0.713), its full trees 0.207 and 0.638.
+- theta-preflop, Monte Carlo and FGS: 74 passed, 4 ignored. theta-api, device, FGS, tournament payoffs, preflop: 31 passed.
+- The speed held, ms per iteration: turn 0.403, turn_big 1.86, flop 8.30, small river 0.063 (before the merge, on another host: 0.391, 1.83, 8.18, 0.063).
+
+Cost: $0.475 (32 minutes, ledger estimate).
+
 ## Not checked, owed
 
-- **No real card has run this tree**: CUDA (`tie`, `pairs`, FGS, Monte Carlo, SPIR-V on NVIDIA, the loop walk with all of them), and the Mac (native Metal with the tiers and fused terminals on by default, now together with
-  tournament payoffs' `pairs`). The parts ran on cards on their own branches.
+- **The Mac**: native Metal with the tiers and fused terminals on by default, now together with tournament payoffs' `pairs`. The parts ran there on their own branches.
 - An independent review of these merge commits; the full workspace suite without GPU features; public CI.
 - Bunching by default (`theta-bunching-default-everywhere`) is not in the base. **When it comes, the 2-way kernels' marginal bunching must go into both walks**; `cut_and_flat_keep_the_bits` needs a case for it.

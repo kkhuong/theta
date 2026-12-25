@@ -93,3 +93,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-24T08:28:47Z	6i9i2c6knzoui6	NVIDIA L4	secure	0.69	8	0.092	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	run
 2026-12-24T01:48:28Z	xnaicvkdjv0h63	NVIDIA RTX A5000	secure	0.27	32	0.144	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	
 2026-12-24T02:05:33Z	d8yy19hnmwly3j	NVIDIA RTX A5000	secure	0.27	11	0.050	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	run
+2026-12-25T00:05:14Z	fddjag2udny57x	NVIDIA GeForce RTX 4090	secure	0.89	32	0.475	estimate (rate x minutes)	1b96ebffaa254ec27bbd33ce15f631d3c7ffe04c	
