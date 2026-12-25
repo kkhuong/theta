@@ -389,3 +389,64 @@ pub(super) fn has_dead_rivers(n: &Node) -> bool {
         _ => false,
     }
 }
+
+// The kernels' tables of suit twins (`subtree_plan` gives them on), here because the CPU's tests read them in every build.
+
+/// The suit swaps a node on `board` keeps (`tree::live_pairs`, the tree builder's own rule) as a 6-bit mask: the
+/// symmetries a reduced tree's values must keep there. None on a river: no card is dealt below it, so nothing is read through its
+/// twins (as [`Orbits::at`]).
+#[cfg(any(test, feature = "gpu", feature = "gpu-cubecl"))]
+pub fn board_sym_mask(board: &[crate::cards::Card], g: &crate::solver::Tables) -> u32 {
+    if board.len() == 5 {
+        return 0;
+    }
+    let live = crate::tree::live_pairs(&board[g.root_cards..], &g.sym);
+    (0..6).filter(|&k| live[k]).map(|k| 1 << k).sum()
+}
+
+/// Each player's orbit representative (the smallest hand index) of every hand under the group the swaps of each mask
+/// generate: `orb[(q * 64 + mask) * maxh + h]` (`h` itself past the player's hands, and under swaps whose range is not
+/// symmetric).
+///
+/// Why (2026-12-20): a reduced tree reads a left-out card's subtree through its twin with the hands' suits swapped,
+/// which is exact only while the strategies stay symmetric under the swap. The CPU keeps them so (its f64 sums give
+/// twin hands the same f32 values); the GPU's f32 sums in other orders did not: on KsKd5h's last iterate the root's
+/// twin regrets drifted 50 % apart by iteration 600 and exploitability ended 5x the CPU's
+/// (`gpu::tests::li_reduced_symmetry`, ignored). The GPU kernels therefore give every hand its orbit
+/// representative's value where the strategy is formed (a decision's children's values for the traverser).
+#[cfg(any(test, feature = "gpu", feature = "gpu-cubecl"))]
+pub fn orbit_table(game: &Game, maxh: usize) -> Vec<u32> {
+    let mut orb = vec![0u32; 2 * 64 * maxh];
+    for q in 0..2 {
+        let n = game.t.hands[q].len();
+        for mask in 0..64usize {
+            let row = &mut orb[(q * 64 + mask) * maxh..(q * 64 + mask + 1) * maxh];
+            for (h, x) in row.iter_mut().enumerate() {
+                *x = h as u32;
+            }
+            // The smallest index reachable by the swaps, to a fixed point (at most 6 elements per orbit).
+            loop {
+                let mut changed = false;
+                for k in 0..6 {
+                    if mask & 1 << k == 0 {
+                        continue;
+                    }
+                    let Some(pm) = game.t.suit_perm[q].get(k).and_then(|x| x.as_ref()) else { continue };
+                    for h in 0..n {
+                        let (a, b) = (row[h], row[pm[h] as usize]);
+                        let m = a.min(b);
+                        if row[h] != m || row[pm[h] as usize] != m {
+                            row[h] = m;
+                            row[pm[h] as usize] = m;
+                            changed = true;
+                        }
+                    }
+                }
+                if !changed {
+                    break;
+                }
+            }
+        }
+    }
+    orb
+}
