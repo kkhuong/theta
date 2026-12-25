@@ -47,6 +47,29 @@ fn a_16_bit_tree_is_written_out_for_every_kernel() {
     assert!((0..2).all(|p| (before[p] - after[p]).abs() < 1e-6 * g.cfg.pot), "{before:?} before, {after:?} written out");
 }
 
+/// No kernel ties a river decision's hands: no card is dealt below it. (Until 2026-12-25 it cost two waits per action.)
+#[test]
+fn a_river_decision_keeps_no_swap() {
+    fn walk(n: &Node, g: &Game, seen: &mut [usize; 3]) {
+        match n {
+            Node::Action(a) => {
+                let mask = subtree_plan::board_sym_mask(&a.board, &g.t);
+                let live = crate::tree::live_pairs(&a.board[g.t.root_cards..], &g.t.sym).contains(&true);
+                let river = a.board.len() == 5;
+                assert_eq!(mask != 0, live && !river);
+                seen[if !live { 0 } else { 1 + river as usize }] += 1;
+                a.children.iter().for_each(|c| walk(c, g, seen));
+            }
+            Node::Chance(c) => c.built_children().iter().for_each(|c| walk(c, g, seen)),
+            _ => {}
+        }
+    }
+    let g = iso("Kh 9h 5d 2d", false);
+    let mut seen = [0; 3];
+    walk(&g.root, &g, &mut seen);
+    assert!(seen.iter().all(|&n| n > 0), "{seen:?}: no swap, a turn's, a river's");
+}
+
 impl Built {
     fn check(&self) -> Result<(), String> {
         check(&self.plan, &self.shape, self.bun.as_ref(), self.lens)

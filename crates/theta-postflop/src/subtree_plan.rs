@@ -290,8 +290,12 @@ pub fn prepare(game: &mut Game) -> Result<bool, String> {
 }
 
 /// The suit swaps a node on `board` keeps (`tree::live_pairs`, the tree builder's own rule) as a 6-bit mask: the
-/// symmetries a reduced tree's values must keep there.
+/// symmetries a reduced tree's values must keep there. None on a river: no card is dealt below it, so nothing is read through its
+/// twins (the CPU's `symmetry::Orbits::at`).
 pub fn board_sym_mask(board: &[crate::cards::Card], g: &crate::solver::Tables) -> u32 {
+    if board.len() == 5 {
+        return 0;
+    }
     let live = crate::tree::live_pairs(&board[g.root_cards..], &g.sym);
     (0..6).filter(|&k| live[k]).map(|k| 1 << k).sum()
 }
