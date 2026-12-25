@@ -49,6 +49,13 @@ pot, effective stack and the table's stacks, bet menus as resolved, rake, payoff
 - **The averaging weight never changes by itself.** Who asks for another on a loaded solve starts the average anew and keeps the regrets.
 - A `.cfr` without a note of its averaging is solved on with today's default.
 
+## A spot's own file, read back in the same session
+
+Set aside for want of memory, or copied for a ladder, a spot is still its user's running spot. The file says nothing of the machine, so `opening::read_back` takes that from the open spot:
+`device` (`gpu_only` and `both` too), `gpu_share`, `threads`, `memory_mb` (or this machine's own limit where that is larger: the tree was in memory). The set-aside spot's own settings, with the files it was
+named from, never leave memory. A spot opened from somebody's file keeps the `device` its reader opened it with. Not so yet: an answer of the solve cache is opened with the call's `device`, without its `threads`, `memory_mb`
+and `gpu_share`; the copy `postflop_exploit` solves aside (no file) has the spot's settings without `threads` and `memory_mb`.
+
 ## What may be refused
 
 Opening: a file that is damaged, of another kind, or from a newer theta (a storage it does not know); a tree larger than the memory limit in every storage that

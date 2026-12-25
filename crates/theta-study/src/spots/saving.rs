@@ -33,7 +33,7 @@ pub(super) fn strategy16(name: &str, precision: Option<&str>) -> Result<bool, St
 }
 
 /// Settings of a spot that belong to the machine it was solved on, not to the spot.
-const MACHINE: [&str; 2] = ["device", "gpu_share"];
+const MACHINE: [&str; 4] = ["device", "gpu_share", "threads", "memory_mb"];
 
 /// Takes [`MACHINE`]'s settings out: of a file being written, and of an older file being opened.
 pub(super) fn without_machine(spec: &mut Value) {

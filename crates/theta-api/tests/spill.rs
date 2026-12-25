@@ -27,6 +27,10 @@ fn registry(name: &str) -> theta_runtime::registry::Stats {
 #[test]
 fn idle_spots_spill_and_come_back_the_same() {
     std::env::set_var("THETA_OPEN_SOLVES_MB", "1");
+    // As on a machine of 11 cores, whatever this one has: what a spot needs goes with its threads, and these ask for 2.
+    if std::env::var_os("THETA_THREADS").is_none() {
+        std::env::set_var("THETA_THREADS", "11");
+    }
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
     let cache = TempDir::new("spill");
@@ -54,6 +58,15 @@ fn idle_spots_spill_and_come_back_the_same() {
     };
     let size = |storage: &str| wide(json!({"storage": storage, "estimate_only": true}))["estimate"]["memory_bytes"].as_f64().unwrap() / 1048576.0;
     let (f32, sixteen) = (size("f32"), size("16bit"));
+    // Read back where there is room for it with the threads and the limit it was asked with, and only just: as it was.
+    for (what, more, room) in [("its threads", json!({}), f32.ceil()), ("its memory limit", json!({"memory_mb": 1000}), sixteen.floor())] {
+        wide(more);
+        node("a", "");
+        std::env::set_var("THETA_MEMORY_MB", room.to_string());
+        let n = node("wide", "");
+        std::env::remove_var("THETA_MEMORY_MB");
+        assert!(n["results"].get("storage_note").is_none_or(Value::is_null), "{what}, {room} MB: {}", n["results"]);
+    }
     let between = ((f32 + sixteen) / 2.0).round();
     assert!(sixteen < between && between < f32, "{sixteen} {f32}");
     wide(json!({}));

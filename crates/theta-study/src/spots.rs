@@ -37,7 +37,7 @@ use saving::{check_save, native_path, save_spot, strategy16, without_machine};
 mod caps;
 mod lock;
 mod opening;
-use opening::load_native;
+use opening::{load_native, read_back};
 pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
 use lock::{action_index, LockArgs};
 mod preset;
@@ -97,6 +97,8 @@ struct Spot {
     /// Pio's algorithms through UPI `go`.
     fast: bool,
     threads: usize,
+    /// The memory limit the call gave.
+    memory_mb: Option<f64>,
     /// Terminals pay a tournament model's values (general-sum): values are in payout units.
     general: bool,
     /// The tournament model of a general-sum spot built here (not one read from a file): the ICM EV units
@@ -259,7 +261,7 @@ impl Spot {
     /// Reads a spilled spot back: the tree is built from its settings and the file's numbers put in.
     fn reload(&mut self) -> Result<(), String> {
         let Some(file) = self.spilled.clone() else { return Ok(()) };
-        let mut loaded = load_native(&file.to_string_lossy(), false, self.spec["device"].as_str())?;
+        let mut loaded = read_back(self, &file.to_string_lossy())?;
         self.engine = std::mem::replace(&mut loaded.engine, Engine::new());
         self.spilled = None;
         // (None: strategies alone, as well in any storage.)
@@ -946,9 +948,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let board_len = board.split_whitespace().collect::<String>().len() / 2;
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
-    let limit_mb = a.memory_mb.unwrap_or_else(|| {
-        theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
-    });
+    let limit_mb = a.memory_mb.unwrap_or_else(|| storage::default_limit_mb(available_mb));
     // (As arguments of its own, so that a save names the count.)
     if let Some(b) = bunching.and_then(|b| bunching::sampled_where_tight(b, limit_mb)) {
         return build_and_solve(&SolveArgs { bunching: Some(b), ..a.clone() }, handle_hint);
@@ -1144,7 +1144,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             estimate["cannot_run"] = json!(why);
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
-                          iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
+                          iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
                           fast_run: None, payoffs: None },
                    json!({"estimate": estimate})));
     }
@@ -1253,6 +1253,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         ladders: vec![],
         fast,
         threads,
+        memory_mb: a.memory_mb,
         general,
         gaps: [0.0; 2],
         scale: match &payoffs {
@@ -2694,8 +2695,7 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
     Ok((pot, stack, board))
 }
 
-/// A native save (`.theta`): the tree is built from the settings in the file, then the file's
-/// numbers are put in (exact with precision f32), or with `resolve_again` solved anew.
+/// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
     if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
@@ -2784,7 +2784,7 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     nodelocks.stale = meta.as_ref().and_then(|m| m["stale"].as_str()).map(String::from);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
@@ -2982,7 +2982,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, payoffs: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, memory_mb: None, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, payoffs: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)
