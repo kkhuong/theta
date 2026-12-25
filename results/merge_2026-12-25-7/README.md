@@ -39,3 +39,16 @@ the suit check (`theta-suit-check`: a measuring walk compares suit twins and wal
 
 `ops_json` and `operations.md` (the `bunching` description). The seven theta-api and two theta-cli goldens of the fold bias branch come recorded; `study_modes` was also moved by merge 5, so it is
 recorded again if the two do not add up. Everything else is traced before it is recorded. Bits of postflop solves: none (`twins_check bits` against merge 5).
+
+### Written before merge 6 came in (`theta-merge-20261225-gpu` fc11f750b)
+
+| Pair | What could be wrong without an error | What notices |
+|---|---|---|
+| suit check, a GPU's rows read back into a reduced game | the kernels tie twins by their own orbit table; one that left them a bit apart would now be measured rightly but at up to a full tree's cost on every check, and nobody would see it | `left_out_walks` is 0 after a CubeCL solve of a reduced tree (new assertion; the same on Metal, owed) |
+| suit check, payoffs counted from losing the pot (also on the GPU) | nothing: the f32 walks take the payoffs of the game, the f64 walks chips, as before; merge 6 does not touch `solver.rs` or `save.rs` | read; `twins_check bits` |
+| suit check, 3-way tournament payoffs and bunching on the GPU | the final figure is the CPU's 3-way walk, which copies twins and does not ask | not covered: USAGE names 3-way solves (g) |
+| `normalise` (f) | the kernels regret-match on the device, where a subnormal sum can be flushed to 0 (a uniform row); the CPU's walks divide. Older than both branches | the agreement tests of each kernel |
+| fold bias, FGS on the GPU | none: FGS values the hands to come with ranges and tables of its own; the tilts weigh decisions of this hand. The refresh without an iteration (a) asks the device nothing | `fgs_batch`, `nash_fgs_depth1`, the FGS kernels' reference tests |
+| fold bias, `device: gpu` with bunching | `set_bunching` moved to `folded.rs`: its refusal of the GPU has to be the one with a code | read |
+| a save checked before the solve (h), FGS on the GPU | the check comes after the tree is built, so after FGS's work: a wrong folder is said late, nothing is lost | read |
+| texts of `device`, of `bunching` | `ops_json` from both sides | recorded again; only those texts |
