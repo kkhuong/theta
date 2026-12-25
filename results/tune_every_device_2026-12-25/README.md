@@ -77,9 +77,9 @@ solved spot. Now each run closes the last spot first, untimed, and a run that re
 
 | fault | now |
 |---|---|
-| a CPU win on a small tree stood against a GPU default for a big one: a 3-way river of 5,000 decisions on CUDA left the GPU after `theta tune`, a medium nodelocked turn left it though the open one had won there | it does not (`device::decide`, `stand_in`); `how` says whether a profile times this size or a smaller one |
+| a CPU win on a small tree stood against a GPU default for a big one: a 3-way river of 5,000 decisions on CUDA left the GPU after `theta tune`, a medium nodelocked turn left it though the open one had won there | it does not (`device::decide`, `stand_in`); the note says whether a profile times this size or a smaller one |
 | `marginal` bunching, the default method, was measured and learned from as no bunching | a class of its own, 2-way and 3-way, with races; `separable` too, so its CPU solves teach nothing else |
-| an unasked calibration could be the thorough one, and ran on beside a solve | never past the default profile; it stops for any solve of any Theta program and starts over when the machine is quiet |
+| an unasked calibration could be the thorough one, and ran on beside a solve | never past the default profile; it stops for any solve of any Theta program and goes on when the machine is quiet (after the second reading: with what it has) |
 | a running website kept its old tuning until it was started again; "being measured in the background" was said of a run that had ended | the file is looked at again every 2 seconds at most; said only while a run waits or runs |
 | a CPU run that failed in a repeat could win on an empty median | the class is then not measured |
 
@@ -91,7 +91,7 @@ Budgets for the device races: quick 2 minutes (as before), default 10 (was 8), t
 
 | fault | now |
 |---|---|
-| the default profile's time was used up before any flop, Monte Carlo, FGS or enumerated class: exact bunching on turns alone took 305 of 432 s | the cheap classes of every kind first, the dear ones of any after; a path at over twice the fastest one's time after the first run is not run again (exact bunching on a turn: two runs of the CPU instead of four); the CPU+GPU split, whose times on turns varied by 33 to 134 %, is not raced there; FGS with 6 players at depth 3 and 9 at depth 2 is in the default profile |
+| the default profile's time was used up before any flop, Monte Carlo, FGS or enumerated class: exact bunching on turns alone took 305 of 432 s | the cheap classes of every kind first, the dear ones of any after; a path of half a second and more at over twice the fastest one's time, in the warm-up and in the first run, is not run again (exact bunching on a turn: two runs of the CPU instead of four); the CPU+GPU split, whose times on turns varied by 33 to 134 %, is raced there by `--thorough` only; FGS with 6 players at depth 3 and 9 at depth 2 is in the default profile |
 | "low confidence: busy" on a quiet machine: the load average was the calibration's own work | the load of other programs only: the average less this process's share, from its CPU time |
 | the 3-way river "differs": EVs 0.034 apart, gains 0.05 | it was the storage and an unsettled solve, not the device: see below |
 
@@ -106,4 +106,25 @@ Budgets for the device races: quick 2 minutes (as before), default 10 (was 8), t
 | 4,000 | 0.0003, 0.0001 | 0.0001, 0.0000 |
 
 So the devices are now compared on the same f32 solve after 10 iterations, with the bound as it was (0.1 % of the pot), and the race only times. The times of the
-changed profiles are not measured yet.
+changed profiles are not measured yet. The kernel itself passes that bound on software Vulkan with compensated f32 (`the_devices_agree_after_ten_iterations`): EV and
+gain apart by 0.000006 and 0.00002 % of the pot on a river, 0.009 and 0.041 % on a turn. A user's solve of few iterations can still differ between the devices, and
+`run.device_note` says so.
+
+## After the second reading, and the first real GPU
+
+| fault | now |
+|---|---|
+| a calibration nobody asked for started from nothing after every solve, without end | it stands still during a solve and keeps every class it has; 30 pauses or an hour of them end it; the file then has what was measured, the next one takes that over, and after three it is left to `theta tune` (`tune/pause.rs`) |
+| one slow run could stop a path: a river of 12 ms with a hiccup of 50 | only where the runs take half a second and the warm-up agrees (`hopeless`) |
+| five real solves that said "CPU" were thrown away where a default said "GPU" | a result learned from solves counts as a race at its own size (`Reach`, `theta-runtime/tests/learned.rs`) |
+| a small nodelocked turn's GPU win went before the open medium turn's CPU win | a race at the solve's own size first, both ways round |
+| a live preflop hand in the app, and a saved spot opened by solving it again, did not stop a calibration; a batch of flops ran to its end | they do; it stops at its next flop |
+| Windows has no load average, so a machine was never busy | the processors' busy time from the system, averaged over a minute the same way (not run on Windows yet) |
+| a 3-way check that fell back to the CPU compared it with itself; a failed one ended the calibration | the device is looked at; the path or the class is left out, with the reason |
+| no flop in the default profile; the CPU+GPU split never on turns; no 3-way river from 3,000 decisions; no 3-way nodelock | a flop last in the default profile; the other two with `--thorough`; a nodelocked 3-way turn in the default one |
+| two calibrations waiting at once could take each other's look at the lock for a solve | a solve is one that is still there at four looks out of step |
+| "measured 0.8x faster" | "the better choice" where the CPU's lead is under 5 % |
+| with `THETA_TUNE=off` a GPU's work went to the CPU without a word (exact bunching with a nodelock) | the note says it was never timed, and what times it |
+| notes of three lines | a sentence, what times it, and the class in brackets |
+
+**Nodelocks everywhere, one rule** (with theta-nodelock-gpu): a class of its own; not timed, the same solve without them stands in, 2-way, 3-way and preflop.

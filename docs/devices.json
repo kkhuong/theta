@@ -34,7 +34,7 @@
    "metal": "runs",
    "cuda": "runs",
    "vulkan": "untimed",
-   "faster": "CPU on an M3 Pro (1.3x). GPU on NVIDIA (RTX 4090 2.8x, RTX 2000 Ada 1.7x)",
+   "faster": "CPU on an M3 Pro (1.3x; 2.1 to 2.2x on 100bb trees of 2.5 and 4 GB). GPU on NVIDIA (RTX 4090 2.8x, RTX 2000 Ada 1.7x)",
    "sources": [
     "results/device_choice_2026-12-25/README.md",
     "results/gpu_crossover_2026-12-24/README.md"
@@ -722,9 +722,9 @@
    "what": "Nodelocks, frequency targets",
    "street": "river",
    "two": "runs",
-   "three": "unbuilt",
+   "three": "untimed",
    "four": "unbuilt",
-   "preflop": "unbuilt",
+   "preflop": "na",
    "cost": "the solve after one nodelock: 1.1x the open one, a frequency target 1.6x (2 to 7 ms more, M3 Pro)",
    "changes": "a little, towards the GPU: 1.9x to 1.5x for the CPU (M3 Pro)",
    "sources": [
@@ -738,9 +738,9 @@
    "what": "Nodelocks, frequency targets",
    "street": "turn",
    "two": "runs",
-   "three": "unbuilt",
+   "three": "untimed",
    "four": "unbuilt",
-   "preflop": "unbuilt",
+   "preflop": "na",
    "cost": "the solve after one nodelock: 0.5x the open one, a frequency target 0.7x (M3 Pro)",
    "changes": "no: 1.45x to 1.41x for the CPU; a frequency target 1.2x, 1.6x an iteration (62 against 50) (M3 Pro)",
    "sources": [
@@ -754,14 +754,29 @@
    "what": "Nodelocks, frequency targets",
    "street": "flop",
    "two": "runs",
-   "three": "unbuilt",
+   "three": "untimed",
    "four": "unbuilt",
-   "preflop": "unbuilt",
+   "preflop": "na",
    "cost": "the solve after one nodelock: 0.6x the open one, after a frequency target 0.9x (M3 Pro)",
    "changes": "no: 1.34x to 1.28x with a nodelock, 1.23x with a target (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
    ],
+   "fields": [
+    "extra=locked"
+   ]
+  },
+  {
+   "what": "Nodelocks, frequency targets",
+   "street": "preflop",
+   "two": "na",
+   "three": "na",
+   "four": "na",
+   "preflop": "untimed",
+   "cost": "not measured",
+   "changes": "not measured",
+   "sources": [],
+   "note": "Monte Carlo and the enumerated engine, one decision or many; not after the flop.",
    "fields": [
     "extra=locked"
    ]
@@ -867,7 +882,7 @@
     "results/device_choice_2026-12-25/README.md",
     "results/iso_api_2026-12-14.md"
    ],
-   "shares": "the full tree's kind, by the size of the reduced tree"
+   "shares": "the full tree's kind, by the size of the reduced tree. Not measured apart in 16-bit storage, where a monotone flop is 4.7x slower on an M3 Pro's GPU and a rainbow one 1.7x: a GPU that wins the rainbow one narrowly can lose it"
   },
   {
    "what": "Suit symmetry, paired board",
@@ -1088,7 +1103,7 @@
    "four": "na",
    "preflop": "na",
    "cost": "CPU time 1.3x, GPU 1.4x (M3 Pro)",
-   "changes": "the CPU 1.4x (62 iterations against 77), 1.2x an iteration (M3 Pro)",
+   "changes": "the CPU 1.4x (62 iterations against 77), 1.2x an iteration; 1.8 to 2.3x on 100bb trees of 2.5 to 21.6 GB (M3 Pro)",
    "sources": [
     "results/device_choice_2026-12-25/README.md"
    ],

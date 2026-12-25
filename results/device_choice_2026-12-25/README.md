@@ -48,6 +48,23 @@ River, compact, without nodelocks: 4.8 / 13.7 / 2.9. With one it is refused: 8-b
 
 The answers agree everywhere. One board and one pair (3-way: one set) of ranges a street.
 
+## M3 Pro, 2-way flops of 100bb (2026-12-25)
+
+Kh7d2c, pot 610, 9,670 behind (100bb; the pot is dead money, no ante posted inside the solve), to 0.5 % of the pot, commit 949fe178b; one run each.
+Raw: `raw/device_times/m3pro_big.jsonl` (its one 40bb flop has the GPU's side only so far).
+
+| Tree | Storage | Full tree | CPU s | GPU s | GPU over CPU | Iterations, CPU / GPU |
+|---|---|---|---|---|---|---|
+| 1 bet size, 2 bets a street | 32-bit | 2.5 GB | 20.2 | 42.4 | 2.10 | 96 / 96 |
+| 1 bet size, 2 bets a street | compact | 2.5 GB | 33.1 | 58.3 | 1.76 (2.31 an iteration) | 150 / 120 |
+| 1 bet size, 3 bets a street | 32-bit | 4.0 GB | 46.9 | 105 | 2.24 | 150 / 150 |
+| 1 bet size, 3 bets a street | compact | 4.0 GB | 81.5 | 149 | 1.82 (2.35 an iteration) | 233 / 187 |
+| 2 bet sizes, 2 bets a street | compact | 13.6 GB | 314 | 668 | 2.13 | 283 / 283 |
+| 2 bet sizes, 3 bets a street | compact | 21.6 GB | 587 | 1,329 | 2.26 | 333 / 333 |
+
+Size does not turn the winner on this Mac: the small flop's CPU lead of 1.3x grows to about 2x. The memory check refused the GPU runs in `compact` but the smallest until its
+limit was raised by hand (`raised`): it counts too much there.
+
 ## Earlier Mac timings used in the tables
 
 M3 Pro, quiet, from the Mac test log of 2026-12-23 to 25 (branch `theta-mac-checks-1224`, `results/mac_checks_2026-12-23`: not on main; its raw logs are named).

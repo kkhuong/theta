@@ -233,7 +233,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   Nodelocks and frequency locks run on the GPU (since 2026-12-25; results/nodelock_gpu_2026-12-25), those of a call
   (`lock_after` deals before them) and those of a step (`lock`, `set_strategy`, `frequency_lock`, `best_response`): a locked
   decision plays the strategy the CPU engine gives it, and a batch whose updates do not carry that strategy to the bit is an
-  error, not a result. A nodelocked hand is a class of its own (`+locked`): `auto` keeps it on the CPU until it is measured.
+  error, not a result. A nodelocked hand is a class of its own (`+locked`); no profile times it, so `auto` goes by the same hand without nodelocks.
   The hand is checked again before every sampling: the deals of a `solve_branch` run on the CPU, and `run` says `cpu` with
   the number of deals the GPU ran before; `add_branch`, pruning, `target_ci` and watched jobs stay on the GPU. `gpu_only` makes a
   refusal or a GPU failure an error, never a CPU run in silence. A launch counts only after its result proved that it
@@ -1523,7 +1523,7 @@ locked hands playing their rows exactly, per combo, class or range; a lock that 
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
 river, except a player model's, which hold on the river too); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
 3-way solves (`postflop_solve_multiway`) take nodelocks and timed unlocks (`until_iteration`) on the GPU too since 2026-12-25
-(`device: "gpu"`; `auto` keeps them on the CPU until they are measured). A locked hand's best response is its locked row on every
+(`auto`: `theta tune` times a nodelocked turn; else the same tree without nodelocks decides). A locked hand's best response is its locked row on every
 device, so a locked player's `best_response_gain` no longer counts leaving the lock, and a locked solve can stop at its target.
 **Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
 the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
@@ -1599,7 +1599,9 @@ and are never left on the CPU silently when a GPU is there):
   default profile in the background where the file is a quick one's, or, when the file is from before that class was measured, its own profile
   again; once per process, and only where it measures the class and there is a GPU. The thorough profile runs only when you ask for it.
   A solve that starts meanwhile, in any Theta program, has the machine at once: the calibration stops at its next iteration (it watches
-  `tuning.json.solving`, a lock beside the file that every solve holds), waits for a quiet machine again and starts over. A running website takes
+  `tuning.json.solving`, a lock beside the file that every solve holds), waits for a quiet machine and goes on where it was; only the run that was
+  cut short is made again. After 30 such pauses, or an hour of waiting in all, it saves what it has beside what the file had (`interrupted` in the file
+  names it); the next one goes on from there. After three such files Theta leaves it: `theta tune` measures the rest. A running website takes
   the new file up by itself.
 - **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or
   more) and alone in its process records its cost (seconds per iteration per GB of the full tree) under its class and
@@ -2416,9 +2418,9 @@ in memory, never an answer.
 theta's speed-only settings ("knobs": they never change an answer beyond what is already accepted) are measured on
 each machine and saved in a tuning file; every later call uses them when the setting is not given or is `auto`.
 
-    theta tune                 # measure every knob and the device classes of the river and turn (a few minutes)
+    theta tune                 # measure every knob and the device classes of river, turn and a flop (some minutes)
     theta tune --quick         # the short profile (~15 s, about a minute with a GPU; what runs before the first solve)
-    theta tune --thorough      # the full mode: more candidates and repeats, larger workloads, the flop device classes
+    theta tune --thorough      # the full mode: more candidates and repeats, larger workloads, flops of every kind
     theta tune --show          # the file, and each knob's value now and where it comes from
     theta tune --reset         # delete the file
     theta tune --no-save       # measure and report only
@@ -2514,7 +2516,8 @@ Metal device) is never measured and never chosen.
   reports the regret of the table's choice (its median over the fastest path's, minus 1).
 - **Profiles**: quick (first use, about a minute: the river's chip EV, payoffs and exact bunching, the turn with exact
   bunching, a nodelocked river and turn, both with `marginal` bunching), default (some minutes: river and turn in every feature and storage, turns past 64 MB, nodelocks
-  under chip EV and ICM, 3-way rivers and turns, the batch device, the holdout), thorough (the full mode: also flops, nodelocked and 3-way ones too, reports
+  under chip EV and ICM, 3-way rivers and turns, a nodelocked 3-way turn, the batch device, one 2-way flop, the holdout), thorough (the full mode: also
+  flops under ICM, with bunching, nodelocked and 3-way, 3-way rivers from 3,000 decisions, the CPU and the GPU together on turns, reports
   against a player model, and the rarer combinations). `theta tune --show` lists the classes this machine's file has no measurement for, and
   the ones no profile measures with the reason. Every file made before 2026-12-25 is measured again
   (`races` below). A file whose profiles measured fewer classes than this theta's (`device_plan`) stays valid: the first solve that meets a new class has

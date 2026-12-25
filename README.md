@@ -70,7 +70,7 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 |---|---|---|---|---|---|---|
 | 2-way postflop | river | yes | yes | yes | CPU on an M3 Pro (1.9x, 12 against 23 ms). NVIDIA: from CPU 2.2x (RTX 4090 beside a fast desktop CPU) to GPU 1.3x (RTX 2000 Ada beside a server CPU) | the one `theta tune --quick` timed faster |
 | 2-way postflop | turn | yes | yes | yes | CPU on an M3 Pro (1.5x, a bigger tree too). GPU on NVIDIA (RTX 4090 2.2x, RTX 2000 Ada 1.8x); Vulkan took 1.8x CUDA's time per iteration on a 4090 | the one `theta tune` timed faster |
-| 2-way postflop | flop | yes | yes | yes, not measured | CPU on an M3 Pro (1.3x). GPU on NVIDIA (RTX 4090 2.8x, RTX 2000 Ada 1.7x) | the one `theta tune --thorough` timed faster |
+| 2-way postflop | flop | yes | yes | yes, not measured | CPU on an M3 Pro (1.3x; 2.1 to 2.2x on 100bb trees of 2.5 and 4 GB). GPU on NVIDIA (RTX 4090 2.8x, RTX 2000 Ada 1.7x) | the one `theta tune` timed faster |
 | Flop reports (many flops) | flop | yes | yes, not measured | yes, not measured | CPU and GPU sharing the flops on an M3 Pro (1.1x faster than the CPU alone, with a player model too); the GPU alone is 1.2x slower than the CPU | the one `theta tune` timed faster |
 | 3-way postflop | river | yes | yes | yes, not measured | CPU on an M3 Pro (2.1x). NVIDIA: GPU on most rivers (up to 5.6x), CPU on narrow ranges (1.6x, RTX 4090) | the one `theta tune` timed faster; without `device` the CPU |
 | 3-way postflop | turn | yes | yes | yes, not measured | CPU on an M3 Pro (1.3x). GPU on NVIDIA (RTX 4090 3.5 to 5.1x, RTX 2000 Ada 2.7 to 4.4x) | the one `theta tune` timed faster; without `device` the CPU |
@@ -121,9 +121,10 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | Bunching `exact` | turn | yes | – | – | – | CPU time 56x (14 s), GPU 16x (6 s) (M3 Pro) | yes: GPU 2.4x, with ICM 2.2x (M3 Pro); 9.1x per iteration (RTX 4090) |
 | Bunching `exact` | flop | yes, not measured | – | – | – | not measured (needs gigabytes) | not measured |
 | Bunching, enumerated engine (`folded`) | preflop | – | – | – | yes | 6 players push/fold 3.2x the solve without bunching (M3 Pro CPU) | little: without it the GPU is 1.1x faster, with it level (M3 Pro). A raise tree with bunched three-way pots stays on the CPU |
-| Nodelocks, frequency targets | river | yes | **not built yet** | **not built yet** | **not built yet** | the solve after one nodelock: 1.1x the open one, a frequency target 1.6x (2 to 7 ms more, M3 Pro) | a little, towards the GPU: 1.9x to 1.5x for the CPU (M3 Pro) |
-| Nodelocks, frequency targets | turn | yes | **not built yet** | **not built yet** | **not built yet** | the solve after one nodelock: 0.5x the open one, a frequency target 0.7x (M3 Pro) | no: 1.45x to 1.41x for the CPU; a frequency target 1.2x, 1.6x an iteration (62 against 50) (M3 Pro) |
-| Nodelocks, frequency targets | flop | yes | **not built yet** | **not built yet** | **not built yet** | the solve after one nodelock: 0.6x the open one, after a frequency target 0.9x (M3 Pro) | no: 1.34x to 1.28x with a nodelock, 1.23x with a target (M3 Pro) |
+| Nodelocks, frequency targets | river | yes | yes, not measured | **not built yet** | – | the solve after one nodelock: 1.1x the open one, a frequency target 1.6x (2 to 7 ms more, M3 Pro) | a little, towards the GPU: 1.9x to 1.5x for the CPU (M3 Pro) |
+| Nodelocks, frequency targets | turn | yes | yes, not measured | **not built yet** | – | the solve after one nodelock: 0.5x the open one, a frequency target 0.7x (M3 Pro) | no: 1.45x to 1.41x for the CPU; a frequency target 1.2x, 1.6x an iteration (62 against 50) (M3 Pro) |
+| Nodelocks, frequency targets | flop | yes | yes, not measured | **not built yet** | – | the solve after one nodelock: 0.6x the open one, after a frequency target 0.9x (M3 Pro) | no: 1.34x to 1.28x with a nodelock, 1.23x with a target (M3 Pro) |
+| Nodelocks, frequency targets | preflop | – | – | – | yes, not measured | not measured | not measured |
 | Player models | river | yes | – | – | – | the solve against the model: 0.4x the open one (M3 Pro) | a little: 1.9x to 2.2x for the CPU (M3 Pro) |
 | Player models | turn | yes | – | – | – | the solve against the model: 0.4x the open one (M3 Pro) | no: 1.45x to 1.54x for the CPU (M3 Pro) |
 | Player models | flop | yes | – | – | – | the solve against the model: 0.6x the open one; a report of 4 flops 1.5x (M3 Pro) | no: 1.34x to 1.39x for the CPU; sharing a report still wins 1.1x (M3 Pro) |
@@ -145,7 +146,7 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | Low memory | flop | yes | yes, not measured | **not built yet** | – | half the memory; CPU time 1.1x (M3 Pro) | no (M3 Pro) |
 | Storage `compact` | river | yes | – | – | – | about an eighth of the memory; CPU time 1.2x (M3 Pro) | a little: 1.9x to 2.4x for the CPU (M3 Pro) |
 | Storage `compact` | turn | yes | – | – | – | CPU time 1.7x (more iterations), GPU 1.3x (M3 Pro) | the CPU 1.1x (187 iterations against 150), 1.4x an iteration: as in 32-bit (M3 Pro) |
-| Storage `compact` | flop | yes | – | – | – | CPU time 1.3x, GPU 1.4x (M3 Pro) | the CPU 1.4x (62 iterations against 77), 1.2x an iteration (M3 Pro) |
+| Storage `compact` | flop | yes | – | – | – | CPU time 1.3x, GPU 1.4x (M3 Pro) | the CPU 1.4x (62 iterations against 77), 1.2x an iteration; 1.8 to 2.3x on 100bb trees of 2.5 to 21.6 GB (M3 Pro) |
 | Storage `compact_avg` | flop, turn, river | **not built yet** | – | – | – | 2.4x the memory of `compact`; CPU time against 32-bit: river 1.0x, turn 1.5x, flop 1.2x (M3 Pro) | CPU only |
 | Averaging t^4 (instead of t^2) | turn | yes | yes | **not built yet** | – | 8.9 % less time to 0.3 % of the pot on many turns | no: the same loop. On the turn timed, t^2 took the GPU 150 iterations and the CPU 120 |
 | Averaging t^4 (instead of t^2) | flop | yes | yes, not measured | **not built yet** | – | 8.1 % less time to 0.3 % of the pot on many flops, 16 % on the one timed here; slower on very shallow flops | no (M3 Pro) |
