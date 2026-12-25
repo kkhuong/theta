@@ -21,6 +21,7 @@ of 3) is NaN". Every such spot is refused now before its tree is solved, 2-way a
 It is decided by the cards: a search for one hand per player, folded players included, checked against every deal on 20,000 random small
 cases, and by the reviewer on 1.5 million. It counts the cards left and remembers positions that failed; after 100,000 steps it gives up and
 solves the spot (not seen since). The check comes before the tree is built, in `estimate_only` too. A second look, once the folded cards are counted, refuses a spot whose hands are possible but came in none of the deals the folded cards were counted from (folded weights of 1e-14: a report does not leave such a flop out, it ends there).
+The Pio commands solved such a spot and printed 0. `go` refuses it now with the same words (the owner, 2026-12-24); the commands that only read are as they were.
 Tests: `theta-api/tests/no_deal.rs` (six of its first seven failed before: 2-way, 3-way, f32 and 16 bits, low memory, ICM, a nodelock, a saved spot).
 
 ## 2. How an error travels
