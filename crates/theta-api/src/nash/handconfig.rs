@@ -599,7 +599,7 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
 pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
     let grain = super::amounts::grain(a)?;
     if a.stacks.len() < 2 {
-        return Err("Enter two or more stacks".into());
+        return Err(theta_runtime::fault::said::players().text("Enter two or more stacks"));
     }
     let units = |chips: f64| grain.units(chips);
     let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante))

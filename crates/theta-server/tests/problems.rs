@@ -119,7 +119,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             with("storage", json!("32")),
             "bad_request",
             "storage",
-            "auto, f32, 16bit or compact",
+            "auto, f32, 16bit, compact_avg or compact",
         ),
         (
             "postflop_solve",
@@ -320,21 +320,21 @@ fn answers_say_what_is_wrong_beside_the_text() {
             nash(json!({"stacks": [1000]})),
             "stacks",
             "stacks",
-            "between 2 and 10 players",
+            "Enter two or more stacks",
         ),
         (
             "nash",
             nash(json!({"stacks": [1000, 0, 1000]})),
             "stacks",
             "stacks",
-            "stacks must be positive",
+            "must be a positive number of chips",
         ),
         (
             "nash",
             nash(json!({"ante": -5})),
             "blinds",
             "ante",
-            "blinds must be positive",
+            "ante must be a finite number of chips, 0 or more",
         ),
         (
             "nash",
@@ -367,11 +367,16 @@ fn answers_say_what_is_wrong_beside_the_text() {
             "above the memory limit",
         ),
         (
-            "nash",
-            nash(json!({"engine": "monte_carlo", "device": "gpu_only"})),
+            // (A variant no GPU kernel has: refused on a machine with a GPU too.)
+            "postflop_solve",
+            {
+                let mut v = with("device", json!("gpu_only"));
+                v["cfr_variant"] = json!("pcfr+");
+                v
+            },
             "gpu",
             "device",
-            "runs on the CPU",
+            "device refused",
         ),
     ];
     for (op, args, code, field, text) in cases {
