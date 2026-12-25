@@ -60,3 +60,65 @@ same 0.2022 % against 0.2000. Both stop at 40 iterations with bars meant for dou
   tournament payoffs' `pairs`). The parts ran on cards on their own branches.
 - An independent review of these merge commits; the full workspace suite without GPU features; public CI.
 - Bunching by default (`theta-bunching-default-everywhere`) is not in the base. **When it comes, the 2-way kernels' marginal bunching must go into both walks**; `cut_and_flat_keep_the_bits` needs a case for it.
+
+## Fixes after the review and public CI (branch `theta-gpu-merge-fixes`)
+
+Written before the first edit (the owner's standing order):
+
+| Change | What else it touches | Written twice | Could go wrong silently | What must not change | Which test notices |
+|---|---|---|---|---|---|
+| FGS by sampling under `gpu_only` (the CI failure) | `nash` with either engine, FGS only; `load` and sessions have no `device` | two devices in one call: the future hands (`preflop.fgs`), then the deals (`preflop.mc`) | the hands on the CPU while the answer says "gpu" | the route: `gpu_only` is for the whole call (docs/USAGE.md) | `preflop_mc_gpu`, with and without a GPU build |
+| The two-hand terminals' guard for Metal too | every plan: Metal, CubeCL, tests; none on the CPU | `term` (Metal) and `term2` (CubeCL) both read one opponent's class | a payoff of both opponents, valued by one of them | sound games are planned as before, tournament payoffs too | a payoff table broken on purpose is refused by `build_with` |
+| The bounds proof for Metal | the plan's part of `gpu_multiway_cubecl::bounds` serves both; each backend proves its own tables | table sizes: `room`, the shader, the proof | a check lost in the move; a length compared with itself | CubeCL refuses what it refused | its tests, untouched; Metal's with the shader's lengths by hand |
+| CI's filters, the A/B script, docs, `unproven_refusal` | nothing at run time | the variables' defaults: code, script, METAL.md | a filter that matches no test passes | | the step's own test count |
+| WARP walks with `flat`, refuses bunching (public CI, below) | the 2-way CubeCL kernel on that one adapter; no other device | the two walks (`visit`, `flat`) | wrong values from a driver, no error | every other device's kernel | the bunching suite, not refused in tests; the reference's river |
+
+- **The CI failure was the test's, not a lost route.** The test asked for `gpu_only` with a stand-in for the Monte Carlo device alone. With `theta-fgs-gpu`, FGS's future hands
+  are a GPU part of their own, and `gpu_only` is about the whole call (docs/USAGE.md). `gpu` still deals every hand on the device. Every build with one of the two kernels has the other, but a
+  device that fails FGS's start-up check, or `THETA_FGS=classic`, now makes `gpu_only` an error where main dealt on the GPU and said nothing of the future hands.
+- **`gpu_only` sends FGS's small batches to the device too.** The size a batch needs (64 hands per CPU thread) is about speed, and `gpu_only` left smaller ones on the CPU. The kernel is tested on batches of any size
+  (its tests ask for 1 hand). `gpu`, `auto` and what `theta tune` times keep the size. A small hand under `gpu_only` may be slower than before.
+- **Native Metal's 3-way launches are proven** as CubeCL's are: `gpu_multiway_plan::bounds::check` for the plan's tables (moved, not changed), `metal` for the rank rows, the hands' order (which only
+  Metal reads by position) and the table sizes. Host-tested here; **no Mac has run it**. Still unproven there: that the shader computes only the indices the proof assumes (read by eye, as for CubeCL).
+- **The guard against a two-hand payoff that depends on both opponents** is in `build_with` now: Metal had none and would have valued it by one of them.
+
+## DirectX 12: bunching gave other values at another cut (public CI 51682112225, Windows, WARP)
+
+**What failed.** Exact bunching on a river, units 1 against units 6: 3,656 of 3,920 words, relative 1.94. Not rounding: 20 iterations on the CPU and on software Vulkan part by 8e-4 at most. The
+solver's own cut (5 units) agreed with the CPU on the same machine. The same job then hung in `every_gpu_kernel_against_the_reference` on its **first, plain river** (34 minutes; 2.7 s before the
+merge), so it is not about bunching. Both kernels are `visit` with 4 levels and rows of 3 actions; 3 and 5 levels, 4 levels with 4 actions, 4 levels with 320 threads, and every `flat` kernel were right.
+
+| Suspect | Test here | Result |
+|---|---|---|
+| Our kernel or plan | the bounds proof; software Vulkan (SPIR-V); CUDA (RTX 4090, the same test body, units 1 / 6 / 48) | right, the same bits at every cut |
+| Memory read before it is written | workgroup memory filled with 1e30 first, 4 cuts, both walks, both storages | the same bits |
+| A missing barrier | read by hand: one barrier between every write and read of a row, two rows in turn; reach flags cleared a barrier ahead | none found; no tool checked it |
+| CubeCL's WGSL | the same WGSL on software Vulkan (a temporary build) | the same bits at every cut; 0 of 3,920 words differ |
+| DXC (1.8.2502.8, CI's release, under Wine) on naga's HLSL | the hanging kernel compiles in 4 s; the wrong kernel (4 levels) against 3 and 5 levels | per level the same 450 instructions, constants included |
+| WARP | cannot run here | **what is left**: its own compiler from DXIL. It has failed before on cached records, 16-bit rows, locks with reduced trees and double-float |
+
+So: most likely WARP, not proven. What would prove it is in `gpu.yml` ("What WARP makes of each kernel", on `gpu/**` only): 48 cases, each a process of its own against the CPU, with the runner's WARP
+and with Microsoft's newer one (the same DXIL, another WARP). **Vulkan, CUDA and Metal** use other compilers from the same source and passed the cuts test (Metal: the bunching test is owed on a Mac at this commit).
+A real DX12 card gets the same DXIL through its own driver; none was ever tried.
+
+**Can a product solve meet it?** Yes. No solve asks for units by number, but the cut always follows the tree, and the plain river that hung used the solver's own cut of 2. Small trees took `visit` on every
+device; from 320 terminals on DX12 the walk is `flat`. Reaching WARP takes a Windows machine with no other adapter (or `THETA_GPU_FALLBACK=1`) and `device: "gpu"` or `"gpu_only"`; `auto` never picks a
+software adapter.
+
+**Now:** WARP walks with `flat` always, and refuses exact bunching (the CPU solves and says why; `gpu_only` is an error) until a Windows run is green. The tests are not refused, so that run decides.
+
+**For the owner: keep DirectX 12 or drop it for real solves?**
+
+| | Keep | Drop (Vulkan or CUDA, else the CPU) |
+|---|---|---|
+| Who it serves | Windows with a GPU driver without Vulkan 1.2: virtual machines, remote desktops, very old drivers. NVIDIA, AMD and Intel ship Vulkan, and Theta prefers it on the same card | those machines solve on the CPU, with the reason |
+| Quality | no real DX12 card ever tested; six special cases for WARP in `gpu_cubecl.rs` (locks, 16-bit, cache, split sums, `flat`, bunching) | the special cases, WGSL, DXC in `setup.ps1` and the WGSL route go |
+| CI | the Windows job took 28 minutes, and now hangs or fails on WARP's faults | Mesa's lavapipe for Windows (Vulkan) could test the code Windows users run; not tried |
+
+Recommended: drop it for real solves once lavapipe runs on the Windows runner; until then keep the job, with DX12 for tests only.
+
+## Owed after these fixes
+
+- **Mac**: `scripts/check-mac-gpu.sh`, then `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu --lib -- gpu_multiway gpu3_ --test-threads 1` (the proof before Metal's launches, tournament payoffs included).
+- **CUDA**: nothing new to run: no kernel, buffer or plan table changed; two host checks moved.
+- **Windows**: a `gpu/**` run of this commit.

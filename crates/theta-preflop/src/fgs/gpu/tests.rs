@@ -861,6 +861,21 @@ fn small_batches_and_refusals() {
         block["device_note"].as_str().unwrap().contains("1000000"),
         "{block}"
     );
+    // `gpu_only` leaves none of them to the CPU; `gpu` leaves those that do not pay.
+    let of = |strict: bool| {
+        let d = Decision {
+            choice: theta_runtime::device::Choice::Gpu,
+            note: None,
+            warning: None,
+            source: theta_runtime::device::Source::Argument,
+            class: String::new(),
+            auto: false,
+            strict,
+        };
+        Run::of(&d, true).min_hands
+    };
+    assert_eq!((of(true), of(false)), (1, hands_that_pay()));
+    assert!(hands_that_pay() >= MIN_HANDS_PER_THREAD);
     assert!(refusal(Compat::Hrc).unwrap().contains("HRC"));
     let before = set_mode(Some(FgsMode::Classic));
     assert!(refusal(Compat::Fixed).unwrap().contains("classic"));

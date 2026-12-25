@@ -238,18 +238,6 @@ pub fn wgpu_refused_here() -> Option<String> {
     )
 }
 
-/// Why `kernel` does not run on CubeCL's `runtime` before it has its own proof that every buffer index is in range: on Vulkan
-/// (SPIR-V) CubeCL's checked launch checks none, and an index past a buffer writes into its neighbour
-/// (results/no_wgsl_2026-12-24, "Bounds checks"). A kernel with a proof (the 2-way postflop one) does not ask.
-pub fn unproven_refusal(kernel: &str, runtime: &str) -> Option<String> {
-    (runtime == "wgpu-vulkan-spirv").then(|| {
-        format!(
-            "the {kernel} kernel does not run on Vulkan yet: CubeCL checks no buffer index there (SPIR-V) \
-             and this kernel has no bounds proof of its own"
-        )
-    })
-}
-
 /// What a class runs on, as the tuning file names it (format 3): `"cpu"`, `"gpu"`, `{"gpu": "<kernel>"}`,
 /// `{"both": share}` (the CPU and the GPU on one solve, the GPU's share of each iteration), or
 /// `{"workers": {"gpu": n, "cpu_threads": t}}` (a batch: n GPU workers beside the CPU workers, which get t threads;
@@ -733,16 +721,6 @@ mod tests {
             assert_eq!((d.choice, d.note.clone(), d.source), (Choice::Cpu, None, Source::Argument));
             assert!(decide("fast", &river, &none, &cx()).is_err());
         });
-    }
-
-    /// A kernel without a bounds proof is refused on Vulkan, by name and with the reason; CUDA, Metal and DX12 are not asked here.
-    #[test]
-    fn a_kernel_without_a_bounds_proof_is_refused_on_vulkan() {
-        let why = unproven_refusal("FGS", "wgpu-vulkan-spirv").unwrap();
-        assert!(why.contains("FGS") && why.contains("bounds proof"), "{why}");
-        for other in ["cuda", "metal", "wgpu-dx12"] {
-            assert_eq!(unproven_refusal("FGS", other), None);
-        }
     }
 
     /// CubeCL's WGSL route on a Mac: refused by the variable that names it, with both routes that exist in the reason;

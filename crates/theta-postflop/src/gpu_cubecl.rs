@@ -2027,6 +2027,13 @@ impl CubeclSolver {
         if game.is_compressed() && is_warp(&client) {
             return Err("CubeCL on WARP: 16-bit storage gives wrong values there (an open bug), the CPU solves it".to_string());
         }
+        // On WARP the walk inlined level by level gave other values under exact bunching at one cut of three, and did not come back
+        // on a small river without it (public CI 51682112225). The same WGSL is right on software Vulkan, and CI's DXC makes the same
+        // instructions a level for the wrong kernel as for the right ones (results/gpu_merge_2026-12-24, "DirectX 12"). WARP walks
+        // with `flat` instead (below); bunching stays refused there until a Windows run has passed with it. Tests run it: they decide.
+        if !cfg!(test) && game.bunching().is_some() && is_warp(&client) {
+            return Err("CubeCL on WARP: exact bunching gave wrong values there (Windows' software D3D12 adapter), the CPU solves it".to_string());
+        }
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
         let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
@@ -2094,7 +2101,7 @@ impl CubeclSolver {
         #[cfg(test)]
         let plan = tests::tampered(plan);
         debug_assert_eq!(plan.maxh, maxh);
-        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy, |v| v == "1"));
+        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy || is_warp(&client), |v| v == "1"));
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe, flat);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).

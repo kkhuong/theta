@@ -248,7 +248,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   depth 3 (an RTX 4090 against 10 server cores: 9 players depth 2 16.4 to 5.5 s, 6 players depth 3 9.5 to 2.6 s). Up to 6 players to
   depth 2, or 4 to depth 3, the CPU takes about half a second or less and the GPU gains little or nothing; a program's first GPU
   solve adds 0.4 to 0.8 s (results/fgs_gpu_2026-12-24; not measured on a Mac); depth 1 is faster on the CPU. A batch under 64 hands per CPU
-  thread stays on the CPU, under `gpu_only` too (`cpu_small_batch_hands`). `auto` follows the tuning file (`theta tune` races 4 players to depth 3 and 6
+  thread stays on the CPU (`cpu_small_batch_hands`), but not under `gpu_only`, which sends every batch to the GPU even where that is slower. `auto` follows the tuning file (`theta tune` races 4 players to depth 3 and 6
   to depth 2, `--thorough` also 5 and 7 players to depth 2, 6 to depth 3 and 9 to depth 2); no file or a class not measured: the CPU. Bounties,
   blind levels (`next_level`), dead small blinds, blinds all-in, busted players, every ante type and every depth are covered: they
   change a hand's end states, which the CPU works out. Node locks do not reach the simulated hands on any device. Refused (the

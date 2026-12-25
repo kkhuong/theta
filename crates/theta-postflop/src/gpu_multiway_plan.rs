@@ -30,6 +30,10 @@ use crate::multiway::showdown::Route;
 use crate::multiway::solver::{Algorithm, Game};
 use crate::multiway::tree::{ActionNode, Node};
 
+/// Every index of the kernels in range, before the first launch.
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+pub(crate) mod bounds;
+
 pub const ACTION: u32 = 0;
 pub const CHANCE: u32 = 1;
 pub const TERM: u32 = 2;
@@ -429,13 +433,17 @@ pub(crate) struct Room {
 
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 impl Plan3 {
+    /// Floats of one table of Metal's `pairs`: four prefix tables, 212 totals, four values per hand (the shader's layout).
+    pub(crate) fn pair_table_floats(&self) -> usize {
+        (4 * self.tabg as usize + 212 + 4 * self.maxn as usize) * self.words()
+    }
+
     /// The room for this plan with at most `scratch` bytes of tables in flight.
     pub(crate) fn room(&self, scratch: usize) -> Room {
         let per_slot = ((self.term_table_floats() + self.total_floats()) * 4).max(1);
         let terms = self.term.iter().chain(self.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (scratch / per_slot).clamp(1, terms).min(65535) as u32;
-        // `pairs`' slot: four prefix tables, 212 totals, four values per hand (the shader's layout).
-        let pair_floats = (4 * self.tabg as usize + 212 + 4 * self.maxn as usize) * self.words();
+        let pair_floats = self.pair_table_floats();
         let pair_slots = (scratch / (pair_floats * 4)).max(1).min(self.pair_terminals() as usize).min(65535) as u32;
         let own = slots as usize * self.term_table_floats();
         let tab_floats = own.max(pair_slots as usize * pair_floats).max(1);
@@ -779,7 +787,27 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
         return Err(too_big("strength ranks"));
     }
     p.init = ctx.init.clone();
+    one_class_payoffs(&p)?;
     Ok(p)
+}
+
+/// The kernels of terminals with at most two hands live (Metal's `term`, CubeCL's `term2`) read one opponent's class: every
+/// payoff they get must depend on no more than one, exactly. Refused otherwise (the CPU solves) rather than solved wrong.
+fn one_class_payoffs(p: &Plan3) -> Result<(), String> {
+    for (&(lo, _), &mid) in p.term.iter().zip(&p.term3) {
+        for i in lo..mid {
+            let pay = p.tpay[i as usize] as usize;
+            for trav in 0..3 {
+                let u = &p.utab[(pay * 3 + trav) * 10..][..9];
+                let by_j = (0..3).any(|z| u[z] != u[3 + z] || u[z] != u[6 + z]);
+                let by_k = (0..3).any(|x| u[x * 3] != u[x * 3 + 1] || u[x * 3] != u[x * 3 + 2]);
+                if by_j && by_k {
+                    return Err(format!("payoff {pay} with at most two hands live depends on both opponents' hands"));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Every decision's regrets and strategy sums (decoded from 16-bit storage), at the plan's `soff`.
@@ -1161,6 +1189,23 @@ mod tests {
             assert_eq!(fused(once - 1), Ok(false));
             assert_eq!(fused(by_depth), Ok(false));
             assert!(fused(by_depth - 1).unwrap_err().contains("over half"));
+        }
+    }
+
+    /// The kernels value a terminal with two hands live by one opponent's class. A payoff there that depends on both opponents, though its
+    /// route says it does not, is refused when the plan is made, for every backend.
+    #[test]
+    fn a_two_hand_payoff_of_both_opponents_is_refused_in_every_plan() {
+        let mut g = crate::gpu_multiway_check::river_growing().game(false);
+        build_with(&g, true).unwrap();
+        let folds = |g: &Game, pay: usize| (0..3).find(|&q| g.ctx.folded[pay][q] && !needs_pairs(g, pay, q)).filter(|_| g.ctx.folded[pay].iter().filter(|f| **f).count() == 1);
+        let (pay, trav) = (0..g.ctx.folded.len()).find_map(|pay| folds(&g, pay).map(|q| (pay, q))).expect("a showdown of two");
+        // The folded player's payoff by who wins the showdown: another number for each order of the two.
+        for (code, cell) in g.ctx.payoffs[pay].chunks_mut(3).enumerate() {
+            cell[trav] = code as f32;
+        }
+        for fuse in [false, true] {
+            assert!(build_with(&g, fuse).unwrap_err().contains("both opponents"));
         }
     }
 

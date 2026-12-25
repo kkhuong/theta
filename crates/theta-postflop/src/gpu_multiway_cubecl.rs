@@ -1450,25 +1450,6 @@ fn rank_table(p: &Plan3) -> Result<RankTable, String> {
     Ok((rank, base, gstr))
 }
 
-/// `term2` reads one opponent's class: every payoff of the terminals it gets (at most two hands live) must depend on no
-/// more than one, exactly. Refused otherwise (the CPU solves) rather than solved wrong.
-fn one_class_payoffs(p: &Plan3) -> Result<(), String> {
-    for (&(lo, _), &mid) in p.term.iter().zip(&p.term3) {
-        for i in lo..mid {
-            let pay = p.tpay[i as usize] as usize;
-            for trav in 0..3 {
-                let u = &p.utab[(pay * 3 + trav) * 10..][..9];
-                let by_j = (0..3).any(|z| u[z] != u[3 + z] || u[z] != u[6 + z]);
-                let by_k = (0..3).any(|x| u[x * 3] != u[x * 3 + 1] || u[x * 3] != u[x * 3 + 2]);
-                if by_j && by_k {
-                    return Err(format!("payoff {pay} with at most two hands live depends on both opponents' hands"));
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
 /// A 16-bit table widened to u32 (WGSL has no 16-bit integers; NO16 stays 0xFFFF).
 fn up_u16(client: &Client, x: &[u16]) -> Buf {
     Buf::from_words(client, x.len(), |i| x[i] as u32)
@@ -1590,7 +1571,6 @@ impl GpuMultiwayCubecl {
 
     /// `build` from a host plan already made (tests plant faults in it).
     pub(crate) fn from_plan(client: Client, game: &Game, p: Plan3) -> Result<GpuMultiwayCubecl, String> {
-        one_class_payoffs(&p)?;
         let table_floats = (p.tabg + 53) as usize * 3 * p.words();
         let per_slot = table_floats * 4;
         let (rank, rank_base, gstr) = rank_table(&p)?;

@@ -23,7 +23,10 @@ fn has_device() -> bool {
     let ready = theta_preflop::fgs::gpu::ready();
     let wanted = std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1");
     if let Err(e) = &ready {
-        assert!(!wanted || !cfg!(feature = "gpu-cubecl"), "THETA_GPU_TEST=1: {e}");
+        assert!(
+            !wanted || !cfg!(feature = "gpu-cubecl"),
+            "THETA_GPU_TEST=1: {e}"
+        );
     }
     ready.is_ok()
 }
@@ -77,14 +80,25 @@ fn the_answer_says_where_the_future_hands_ran() {
 
 #[test]
 fn gpu_only_is_an_error_where_it_cannot_run() {
-    let e = call(&hand(1, "gpu_only")).unwrap_err();
-    // Without Metal the enumerated engine itself has no GPU: said before anything is simulated.
-    if !cfg!(all(feature = "gpu", target_os = "macos")) {
-        assert!(
-            e.contains("device refused") && e.contains("gpu_only"),
-            "{e}"
+    let answer = call(&hand(1, "gpu_only"));
+    if cfg!(all(feature = "gpu", target_os = "macos")) && has_device() {
+        // Metal runs the whole hand: its few future hands too, though `gpu` would leave them to the CPU as too few to pay.
+        let run = &answer.unwrap()["run"];
+        assert_eq!(
+            (&run["device"], &run["fgs"]["device"]),
+            (&json!("gpu"), &json!("gpu")),
+            "{run}"
         );
+        assert!(run["fgs"]["gpu_hands"].as_u64().unwrap() > 0, "{run}");
+        assert_eq!(run["fgs"]["cpu_small_batch_hands"], 0, "{run}");
+        return;
     }
+    // Without Metal the enumerated engine itself has no GPU: said before anything is simulated.
+    let e = answer.unwrap_err();
+    assert!(
+        e.contains("device refused") && e.contains("gpu_only"),
+        "{e}"
+    );
 }
 
 #[test]

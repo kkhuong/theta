@@ -146,6 +146,7 @@ impl GpuMultiway {
         if need > limit / 2 {
             return Err(plan::too_large(need, limit));
         }
+        plan::bounds::metal(&p, slots, pair_slots, tab_floats)?;
         let mut regrets = Shared::zeros(&dev, p.state_len as usize)?;
         // Without sums (the last iterate) the kernels still get a buffer to bind.
         let mut ssum = Shared::zeros(&dev, if p.sums { p.state_len as usize } else { 1 })?;

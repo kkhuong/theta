@@ -139,7 +139,7 @@ With `theta-gpu-speed-1224`: `merge/resolve_speed.mjs` ("Independent review", 6)
 
 ## Independent review (2026-12-24)
 
-By session_01NocKKNm2HjAXKk63GWdD9M (the branch is session_01NocKKNaNqMwdrLqLT8foJg's), of ab9123dc: what is new after `theta-mac-no-wgsl-review` bec02dd12 and `theta-cuda-bunching-low-memory`
+By another session than the branch's, of ab9123dc: what is new after `theta-mac-no-wgsl-review` bec02dd12 and `theta-cuda-bunching-low-memory`
 43027ea93, then the commits up to fc60e6edd (item 9). Read and run on Linux with software Vulkan (Mesa 25.2.8 lavapipe; also SwiftShader); no card, no Mac, nothing run on Windows. **The review's own commits are unread.**
 
 **1. Never WGSL on Vulkan: holds.** `postflop_solve` with `auto`, `gpu`, `gpu_only` and `both`; no driver; `THETA_GPU_KERNEL` = wgsl, wgpu, cubecl, metal, spirv; `THETA_CUBECL_RUNTIME` = wgpu, wgsl, cuda, spirv, metal;
