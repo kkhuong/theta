@@ -292,10 +292,13 @@ impl Solver {
         for &i in &ruled {
             copy.set_strategy(i, self.trust_rows(i).expect("ruled").0)?;
         }
+        // The showdowns' bunching tables go with these strategies too, not with the mixture's.
+        copy.iterate(0)?;
         let ev_vs_read = copy.ev(hero)?;
         for &i in &ruled {
             copy.set_strategy(i, self.trust_rows(i).expect("ruled").1)?;
         }
+        copy.iterate(0)?;
         let ev_vs_adapting = copy.ev(hero)?;
         Ok(TrustReadout { trust: r.p, ev_vs_read, ev_vs_mix, ev_vs_adapting })
     }
@@ -388,6 +391,33 @@ mod tests {
             }
             assert!(e1 <= 1e-9 || !fp);
             assert!(e0 <= 1e-9 || !fp);
+        }
+    }
+
+    /// Each number of the readout is that of a solver with those strategies: the showdowns' bunching tables too, which hold what the ruled
+    /// player folds. (Until 2026-12-25 they were the mixture's.)
+    #[test]
+    fn the_readout_knows_what_each_type_folds() {
+        let setup = HandSetup::new(vec![120_000; 4], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Fixed);
+        let mut s = Solver::with_rules(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay, &TreeRules::PushFold, CheckRules::default()).unwrap();
+        s.set_bunching(crate::bunching::Bunching::Folded).unwrap();
+        let read = reads(&s, 0);
+        s.set_trust(&read, 0.5).unwrap();
+        s.iterate(60).unwrap();
+        let said = s.trust_readout(3).unwrap();
+        for (free, said) in [(false, said.ev_vs_read), (true, said.ev_vs_adapting)] {
+            let mut of = s.clone();
+            of.clear_trust();
+            for (i, _) in &read {
+                let (r, f) = s.trust_rows(*i).unwrap();
+                of.set_strategy(*i, if free { f } else { r }).unwrap();
+            }
+            let stale = of.ev(3).unwrap();
+            of.iterate(0).unwrap();
+            let (now, before) = ((of.ev(3).unwrap() - said).abs(), (stale - said).abs());
+            println!("free {free}: {before} chips off with the mixture's tables");
+            // (The readout sets one type after the other: the last bits may differ.)
+            assert!(now < 1e-9 && before > 1e-3, "free {free}: {now} chips off, with the mixture's tables {before}");
         }
     }
 
