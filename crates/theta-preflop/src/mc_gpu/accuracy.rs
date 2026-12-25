@@ -18,6 +18,8 @@ pub struct Spot {
     pub rules: TreeRules,
     /// Deals of the accuracy runs.
     pub deals: u64,
+    /// Puts the spot's nodelocks on its solver.
+    pub locks: Option<fn(&mut McSolver)>,
 }
 
 /// What the spot's ante is and how it was posted, for the report.
@@ -88,6 +90,7 @@ pub(crate) fn even_blinds_spot() -> Spot {
         max_active: 3,
         rules: TreeRules::General(limp),
         deals: 400_000,
+        locks: None,
     }
 }
 
@@ -103,16 +106,109 @@ pub(crate) fn deep_spot() -> Spot {
         max_active: 3,
         rules: TreeRules::General(Default::default()),
         deals: 200_000,
+        locks: None,
     }
 }
 
-/// The spots on which every form of the kernel must be the twin: the small [`spots`], [`deep_spot`] and
-/// [`even_blinds_spot`].
+/// The decision at `node`, for a lock.
+#[cfg(test)]
+pub(crate) fn decision(s: &mut McSolver, node: usize) -> &mut crate::mc::Decision {
+    match &mut s.nodes[node].kind {
+        NodeKind::Decision(d) => d,
+        NodeKind::End(_) => panic!("node {node} is an end"),
+    }
+}
+
+/// The decisions of `s` for which `pick` holds.
+#[cfg(test)]
+pub(crate) fn decisions(s: &McSolver, pick: impl Fn(&crate::mc::Decision) -> bool) -> Vec<usize> {
+    (0..s.nodes.len())
+        .filter(|&i| s.nodes[i].decision().is_some_and(&pick))
+        .collect()
+}
+
+/// Every form of a nodelock, on the spots of the kernels' tests: the first decision with one action locked per hand (always, 40 %
+/// and never: a hand locked at 100 % beside hands that go on learning) and a second one with one action left free; a decision
+/// that is rarely reached, whole, at 0 % and 100 %; a fold locked beside a free check; one frequency over the whole range; and
+/// one seat everywhere, beside another seat's frequency.
+#[cfg(test)]
+pub(crate) fn locked_spots() -> Vec<Spot> {
+    fn first(s: &mut McSolver) {
+        let of = |c: usize| [1.0, 0.4, 0.0][c % 3];
+        let d = decision(s, 0);
+        assert!(d.children.len() > 2);
+        d.lock(
+            1,
+            &std::array::from_fn::<f64, { crate::hands::NUM_CLASSES }, _>(of),
+        )
+        .unwrap();
+        let second = decisions(s, |d| d.children.len() > 2)[1];
+        let d = decision(s, second);
+        for a in 1..d.children.len() {
+            d.lock(a, &[0.8 / a as f64 / 2.0; crate::hands::NUM_CLASSES])
+                .unwrap();
+        }
+    }
+    fn rare(s: &mut McSolver) {
+        let deepest = decisions(s, |d| d.children.len() > 1)
+            .into_iter()
+            .max_by_key(|&i| s.nodes[i].path.len())
+            .unwrap();
+        let d = decision(s, deepest);
+        for a in 0..d.children.len() {
+            d.lock(a, &[f64::from(u8::from(a == 1)); crate::hands::NUM_CLASSES])
+                .unwrap();
+        }
+    }
+    fn fold(s: &mut McSolver) {
+        for node in decisions(s, |d| d.folds_beside_a_check()) {
+            decision(s, node)
+                .lock(0, &[0.3; crate::hands::NUM_CLASSES])
+                .unwrap();
+        }
+    }
+    fn target(s: &mut McSolver) {
+        let compat = s.setup.compat;
+        decision(s, 0)
+            .set_targets(&[None, Some(0.3)], &[0.0; 2], compat)
+            .unwrap();
+    }
+    fn seat(s: &mut McSolver) {
+        target(s);
+        for node in decisions(s, |d| d.actor == 5) {
+            let d = decision(s, node);
+            let of = |c: usize| f64::from(u8::from(c.is_multiple_of(4)));
+            for a in 0..2 {
+                let f: Vec<f64> = (0..crate::hands::NUM_CLASSES)
+                    .map(|c| if a == 1 { of(c) } else { 1.0 - of(c) })
+                    .collect();
+                d.lock(a, &f).unwrap();
+            }
+        }
+    }
+    let small = spots(true);
+    let with = |spot: &Spot, name: &str, locks: fn(&mut McSolver)| Spot {
+        name: format!("{} {name}", spot.name),
+        locks: Some(locks),
+        ..spot.clone()
+    };
+    vec![
+        with(&small[2], "locked per hand", first),
+        with(&deep_spot(), "a rare decision locked", rare),
+        with(&even_blinds_spot(), "a fold locked beside a check", fold),
+        with(&small[1], "a frequency", target),
+        with(&small[3], "one seat locked, another's frequency", seat),
+    ]
+}
+
+/// The spots on which every form of the kernel must be the twin: the small [`spots`], [`deep_spot`],
+/// [`even_blinds_spot`] and the [`locked_spots`].
 #[cfg(test)]
 pub(crate) fn kernel_spots() -> Vec<Spot> {
     let mut v = spots(true);
     v.push(deep_spot());
     v.push(even_blinds_spot());
+    v.extend(locked_spots());
     v
 }
 
@@ -134,6 +230,7 @@ pub fn spots(small: bool) -> Vec<Spot> {
             max_active,
             rules: rules.clone(),
             deals,
+            locks: None,
         });
     };
     let reg = AnteType::Regular;
@@ -285,6 +382,9 @@ impl Spot {
         )
         .unwrap_or_else(|e| panic!("{}: {e}", self.name));
         s.set_runouts(runouts);
+        if let Some(lock) = self.locks {
+            lock(&mut s);
+        }
         s
     }
 }

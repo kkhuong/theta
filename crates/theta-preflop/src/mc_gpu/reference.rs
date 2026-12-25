@@ -576,19 +576,20 @@ fn walk_deal(
             let kids = nw[2] as usize;
             if st_state[t] == ENTER {
                 let class = class_of(&walk, actor);
-                let base = nw[3] as usize + class as usize * n;
+                // A nodelocked decision's rows are its strategy, then how often the class is explored.
+                let given = nw[0] & FLAG_GIVEN != 0;
+                let base = nw[3] as usize + class as usize * (n + usize::from(given));
+                let pexp = if given {
+                    snap.regrets[base + n]
+                } else {
+                    snap.pexp[node]
+                };
                 let total = weights(
                     &snap.regrets[base..base + n],
                     nw[0] & FLAG_FOLD_DESPITE_CHECK != 0,
                     &mut w[t * amax..t * amax + n],
                 );
-                let sampled = sample(
-                    plan,
-                    &mut walk.rng,
-                    snap.pexp[node],
-                    &w[t * amax..t * amax + n],
-                    total,
-                );
+                let sampled = sample(plan, &mut walk.rng, pexp, &w[t * amax..t * amax + n], total);
                 st_class[t] = class;
                 st_sampled[t] = sampled;
                 st_a[t] = 0;

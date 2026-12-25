@@ -17,7 +17,7 @@
 
 use super::*;
 use cubecl::prelude::*;
-use theta_runtime::cubecl_device::{device, CubeBuf, DeviceInfo};
+use theta_runtime::cubecl_device::{CubeBuf, DeviceInfo, device};
 
 // The per-deal scratch (`me`), in words: the twin's `Walk` fields.
 const HANDS: usize = 0; // MAX_SEATS combos
@@ -570,18 +570,19 @@ pub fn walk(
                 if state == 0u32 {
                     // A decision entered: the strategy's weights and the sampled action.
                     let class = ctab[(3u32 * me[HANDS + actor as usize] + 2u32) as usize];
-                    let base = (nodes[nb + 3] + class * n) as usize;
+                    // A nodelocked decision's rows are its strategy, then how often the class is explored (`FLAG_GIVEN`).
+                    let mut width = n;
+                    if (w0 & 1024u32) != 0u32 {
+                        width = n + 1u32;
+                    }
+                    let base = (nodes[nb + 3] + class * width) as usize;
+                    let mut explore = pexp[node as usize];
+                    if (w0 & 1024u32) != 0u32 {
+                        explore = regrets[base + n as usize];
+                    }
                     let never_first = (w0 & 512u32) != 0u32;
                     let total = weights(regrets, base, n, never_first, &mut wv, t * amax);
-                    let sampled = sample(
-                        &mut me,
-                        &wv,
-                        t * amax,
-                        n,
-                        total,
-                        pexp[node as usize],
-                        sampling,
-                    );
+                    let sampled = sample(&mut me, &wv, t * amax, n, total, explore, sampling);
                     stk[F_CLASS * d + t] = class;
                     stk[F_SAMPLED * d + t] = sampled;
                     stk[F_A * d + t] = 0u32;

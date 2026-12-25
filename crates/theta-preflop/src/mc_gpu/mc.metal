@@ -467,10 +467,13 @@ static inline void walk_one_deal(uint deal, thread const Tables& t, constant Par
             if (state == 0u) {
                 // A decision entered: the strategy's weights and the sampled action.
                 uint cls = t.ctab[3u * me[HANDS + actor] + 2u];
-                uint base = t.nodes[nb + 3] + cls * n;
+                // A nodelocked decision's rows are its strategy, then how often the class is explored (FLAG_GIVEN).
+                bool given = (w0 & 1024u) != 0u;
+                uint base = t.nodes[nb + 3] + cls * (given ? n + 1u : n);
+                float explore = given ? regrets[base + n] : pexp[node];
                 bool never_first = (w0 & 512u) != 0u;
                 float total = weights(regrets, base, n, never_first, wv, tt * amax);
-                uint sampled = sample(me, wv, tt * amax, n, total, pexp[node], p.sampling);
+                uint sampled = sample(me, wv, tt * amax, n, total, explore, p.sampling);
                 stk[F_CLASS * d + tt] = cls;
                 stk[F_SAMPLED * d + tt] = sampled;
                 stk[F_A * d + tt] = 0u;

@@ -40,6 +40,9 @@ enum Break {
     Value,
     /// The log is shorter than its count says.
     Short,
+    /// The device did not hold a nodelock on the first decision: in no deal, or not in the last one.
+    Unlocked,
+    LastUnlocked,
 }
 
 const BREAKS: [Break; 14] = [
@@ -64,6 +67,8 @@ const BREAKS: [Break; 14] = [
 struct Script {
     launches: Vec<u32>,
     keys: Vec<[u32; 2]>,
+    /// The weights of the first decision's first action and the second's in the last launch, when all its entries agree.
+    locked: [f32; 2],
     broken: Option<(usize, Break)>,
 }
 
@@ -84,6 +89,17 @@ impl Backend for Faulty {
         let mut script = self.0.borrow_mut();
         script.launches.push(launch.deals);
         script.keys.push(launch.key);
+        let mut roots = out
+            .entries
+            .chunks(plan.stride())
+            .filter(|e| e[0] == 0)
+            .map(|e| [f32::from_bits(e[3]), f32::from_bits(e[4])]);
+        let one = roots.next().unwrap();
+        script.locked = if roots.all(|r| r == one) {
+            one
+        } else {
+            [0.0; 2]
+        };
         let at = script.launches.len() - 1;
         let Some((_, how)) = script.broken.filter(|&(good, _)| good == at) else {
             return Ok(out);
@@ -133,6 +149,17 @@ impl Backend for Faulty {
             Break::Weights => out.entries[last + 3..last + 3 + plan.amax].fill(0),
             Break::Value => out.entries[last + 3 + plan.amax] = f32::NAN.to_bits(),
             Break::Short => out.entries.truncate(last),
+            Break::Unlocked | Break::LastUnlocked => {
+                let from = if how == Break::Unlocked {
+                    0
+                } else {
+                    launch.deals - 1
+                };
+                let of = |e: &&mut [u32]| e[0] == 0 && e[1] >= from;
+                for e in out.entries.chunks_mut(stride).filter(of) {
+                    e[3..5].fill(1f32.to_bits());
+                }
+            }
         }
         Ok(out)
     }
@@ -196,44 +223,99 @@ fn lock(s: &mut McSolver, node: usize, lock: bool) {
     }
 }
 
-/// Finding 1: a lock put on after the GPU was chosen (a nodelock of the call, a session's step). The deals after it run on
-/// the CPU with the reason, or are an error under gpu_only; once it is off again the GPU goes on.
+/// A nodelock put on, lifted and put on again between two samplings: the device goes on with each game's own rows, and every
+/// strategy it logs for the locked decision is the lock. (Until 2026-12-25 the CPU dealt a locked hand.)
 #[test]
-fn a_lock_after_the_choice_ends_the_gpu_part() {
+fn a_lock_made_mid_run_is_held_on_the_device() {
+    for asked in ["gpu", "gpu_only"] {
+        let device = Device::new(None);
+        let mut s = hand(0);
+        s.choose_device(asked, None).unwrap();
+        sample(&mut s, 2000).unwrap();
+        let root = |s: &McSolver, c: usize| s.nodes[0].decision().unwrap().average(c);
+        for round in 0..2 {
+            lock(&mut s, 0, true);
+            let visits = s.nodes[0].decision().unwrap().visits();
+            sample(&mut s, 3000).unwrap();
+            assert!((0..CLASSES).all(|c| root(&s, c) == [0.25, 0.75]));
+            let now = s.nodes[0].decision().unwrap().visits();
+            assert_eq!(now - visits, 3000, "a locked decision counts its updates");
+            assert_eq!(device.0.borrow().locked, [0.25, 0.75], "what was played");
+            lock(&mut s, 0, false);
+            sample(&mut s, 1000).unwrap();
+            assert_eq!(device.deals(), 2000 + 4000 * (round + 1));
+            assert_ne!(device.0.borrow().locked, [0.25, 0.75], "the lock is off");
+        }
+        assert_eq!(s.iterations, 10_000);
+        assert_eq!(
+            s.run_block().unwrap()["device"],
+            "gpu",
+            "{:?}",
+            s.run_block()
+        );
+    }
+}
+
+/// A launch whose updates do not carry the locked strategy (a device that ignored the lock, or held half of it) is no
+/// result: nothing of it is applied.
+#[test]
+fn a_lock_the_device_ignored_is_never_a_result() {
+    for how in [Break::Unlocked, Break::LastUnlocked] {
+        let _device = Device::new(Some((1, how)));
+        let mut s = hand(0);
+        lock(&mut s, 0, true);
+        s.choose_device("gpu_only", None).unwrap();
+        let e = sample(&mut s, 5000).unwrap_err();
+        assert!(e.contains("nodelock"), "{how:?}: {e}");
+        assert_eq!(s.iterations, 1024, "{how:?}: only the good launch counts");
+    }
+}
+
+/// `auto` never takes a nodelocked hand on the word of a measurement without nodelocks: a class of its own, decided before
+/// the first deal and again when a lock comes in between.
+#[test]
+fn auto_wants_locked_hands_measured() {
     let device = Device::new(None);
     let mut s = hand(0);
-    s.choose_device("gpu", None).unwrap();
-    sample(&mut s, 2000).unwrap();
-    assert_eq!(device.deals(), 2000);
-    assert_eq!(s.run_block().unwrap()["device"], "gpu");
+    let free = s.gpu_class().key();
     lock(&mut s, 0, true);
-    sample(&mut s, 3000).unwrap();
+    let locked = s.gpu_class().key();
     assert_eq!(
-        (device.deals(), s.iterations),
-        (2000, 5000),
-        "the locked deals ran on the CPU"
+        locked,
+        format!(
+            "{}+locked{}",
+            free.split('+').next().unwrap(),
+            &free[free.find('+').unwrap()..]
+        )
     );
-    let run = s.run_block().unwrap();
-    assert_eq!(run["device"], "cpu", "{run}");
-    let note = run["device_note"].as_str().unwrap();
-    assert!(
-        note.contains("node locks") && note.contains("2000"),
-        "{note}"
-    );
-    lock(&mut s, 0, false);
-    sample(&mut s, 1000).unwrap();
-    assert_eq!((device.deals(), s.iterations), (3000, 6000));
-
-    let mut s = hand(0);
-    s.choose_device("gpu_only", None).unwrap();
-    sample(&mut s, 2000).unwrap();
-    lock(&mut s, 0, true);
-    let e = sample(&mut s, 3000).unwrap_err();
-    assert!(
-        e.starts_with(DEVICE_REFUSED) && e.contains("node locks"),
-        "{e}"
-    );
-    assert_eq!(s.iterations, 2000, "nothing ran on the CPU");
+    let table = serde_json::json!({ free.clone(): "gpu" });
+    theta_runtime::tuning::with_override("device", table, || {
+        s.choose_device("auto", None).unwrap();
+        sample(&mut s, 1000).unwrap();
+        assert_eq!(device.deals(), 0, "locked from the start");
+        lock(&mut s, 0, false);
+        s.choose_device("auto", None).unwrap();
+        sample(&mut s, 1000).unwrap();
+        assert_eq!(device.deals(), 1000);
+        lock(&mut s, 0, true);
+        sample(&mut s, 1000).unwrap();
+        assert_eq!(device.deals(), 1000, "locked in between");
+        let run = s.run_block().unwrap();
+        let note = run["device_note"].as_str().unwrap();
+        assert!(run["device"] == "cpu" && note.contains("nodelock"), "{run}");
+        // The caller knows of locks to come.
+        lock(&mut s, 0, false);
+        s.choose_device_with_locks("auto", None, true).unwrap();
+        sample(&mut s, 1000).unwrap();
+        assert_eq!(device.deals(), 1000);
+    });
+    let table = serde_json::json!({ locked: "gpu" });
+    theta_runtime::tuning::with_override("device", table, || {
+        lock(&mut s, 0, true);
+        s.choose_device("auto", None).unwrap();
+        sample(&mut s, 1000).unwrap();
+        assert_eq!(device.deals(), 2000, "measured with nodelocks");
+    });
 }
 
 /// Finding 2: the tree changes between two samplings (an added branch, a pruned action): the next deals walk the new tree.
