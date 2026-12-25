@@ -25,7 +25,7 @@ pub(crate) fn read<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
 
 pub(crate) fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, String> {
     let path = path.as_ref();
-    let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
     read(std::io::BufReader::new(file)).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -80,13 +80,13 @@ fn read_meta_precision(path: &str) -> String {
 /// of a `.theta` file written as JSON, without reading the nodes.
 pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String, String> {
     let path = path.as_ref();
-    let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
     if is_theta_file(path) {
         let index = Index::read(&mut file).map_err(|e| format!("{}: {e}", path.display()))?;
         return serde_json::to_string_pretty(&index.settings).map_err(|e| e.to_string());
     }
     let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file))
-        .map_err(|e| format!("{}: not a save file: {e}", path.display()))?;
+        .map_err(|e| theta_runtime::fault::said::file_unreadable(&path.display().to_string()).text(format!("{}: not a save file: {e}", path.display())))?;
     let mut text = String::new();
     zip.by_name("settings.json")
         .map_err(|e| format!("settings.json: {e}"))?

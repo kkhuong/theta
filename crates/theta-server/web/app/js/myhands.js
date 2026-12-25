@@ -19,7 +19,7 @@
 
 import { pageAdvanced } from './pageadvanced.js';
 import { MY_HANDS_SETTINGS } from './pagesettings.js';
-import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv } from './ui.js';
+import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv, showProblem } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
@@ -96,7 +96,7 @@ export function myHandsPage() {
       nashById = null;
       fileInfo.textContent = paths.length === 1 ? fileName : `${paths.length} files from the theta folder`;
       fileInfo.title = fileName;
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   input.addEventListener('change', () => readFiles(input.files));
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
@@ -136,7 +136,7 @@ export function myHandsPage() {
       args.payouts = payouts;
       if (pref.postflopIcm === false) args.postflop_icm = false;
     }
-    try { adv.send(args); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
+    try { adv.send(args); } catch (e) { showProblem(err, e); return; }
     runBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(null, 'Reading the hands and solving…');
     job = runJob('my_hands', args, (p) => pb.set(p.fraction ?? null, p.status || 'Solving…'));
@@ -149,7 +149,7 @@ export function myHandsPage() {
       draw();
       if (result.duplicates) fileInfo.textContent = `${fileInfo.textContent ? `${fileInfo.textContent}, ` : ''}${result.duplicates} repeated hand${result.duplicates === 1 ? '' : 's'} skipped`;
       toast(`${result.hands} hands${result.duplicates ? ` (${result.duplicates} repeats skipped)` : ''}, ${result.graded} decisions graded, ${fmt.num(result.loss_bb, 2)} bb lost`);
-    } catch (e) { err.textContent = e.message; err.hidden = false; } finally {
+    } catch (e) { showProblem(err, e); } finally {
       job = null; runBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
     }
   }
@@ -501,7 +501,7 @@ export function myHandsPage() {
       handoff.spot = spotHandoff(x, payouts.length > 1 ? { payouts } : {});
       toast(`Hand ${r.hand}: its stacks and blinds are in the Preflop spot form`);
       location.hash = '#/preflop';
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   function onKey(e) {

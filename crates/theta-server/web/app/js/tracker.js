@@ -8,7 +8,7 @@
 //   trackerImportDialog() -> { tracker, time_offset, rows, title } | { hands, title } | null
 
 import { run, fs } from './api.js';
-import { h, field, num, button, dialog, store, toast, copyText } from './ui.js';
+import { h, field, num, button, dialog, store, toast, copyText, showProblem } from './ui.js';
 import { trackerSettings } from './settingsdialog.js';
 import { pickServerFile } from './filebrowser.js';
 
@@ -83,7 +83,7 @@ export async function trackerImportDialog() {
         command.textContent = `theta-tracker import ${tracker} ${quote(JSON.stringify({ ...s, password: 'YOUR PASSWORD' }))} ${quote(JSON.stringify({ ...filter(), include_text: true }))} > tracker-hands.json`;
         errEl.hidden = true;
       } catch (e) {
-        if (mine === seq) { sql.textContent = ''; command.textContent = ''; errEl.textContent = e.message; errEl.hidden = false; }
+        if (mine === seq) { sql.textContent = ''; command.textContent = ''; showProblem(errEl, e); }
       }
     }, 200);
   };
@@ -112,7 +112,7 @@ export async function trackerImportDialog() {
       button('From the theta folder…', async () => {
         const p = await pickServerFile({ title: 'Rows or hands from the tracker', exts: ['json'] });
         if (!p) return;
-        try { pasted.value = await fs.readText(p); fromFile = p; toast(`${p.split(/[\\/]/).pop()} read`); } catch (e) { toast(e.message, 'error'); }
+        try { pasted.value = await fs.readText(p); fromFile = p; toast(`${p.split(/[\\/]/).pop()} read`); } catch (e) { toast(e, 'error'); }
       }, { kind: 'sm' })),
     errEl,
   ];
@@ -128,8 +128,7 @@ export async function trackerImportDialog() {
       const title = `${tracker === 'pt4' ? 'PT4' : 'HM2'}${s.database ? ` (${s.database})` : ''}${fromFile ? ` ${fromFile.split(/[\\/]/).pop()}` : ''}`;
       return rows ? { tracker, time_offset: value(timeOffset) || 0, rows, title } : { hands, title };
     } catch (e) {
-      errEl.textContent = e.message;
-      errEl.hidden = false;
+      showProblem(errEl, e);
     }
   }
 }

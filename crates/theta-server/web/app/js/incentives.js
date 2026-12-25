@@ -18,14 +18,14 @@ export const listBonuses = (handle) => run('postflop_incentives', { handle }).th
 
 export async function openBonus({ handle, path, actions, laterStreet = false, solve }) {
   let list = [];
-  try { list = await listBonuses(handle); } catch (e) { toast(e.message, 'error'); return false; }
+  try { list = await listBonuses(handle); } catch (e) { toast(e, 'error'); return false; }
   const own = list.find((x) => x.path === path)?.incentives || [];
   const inputs = actions.map((a, i) => num(own[i] || '', { step: 0.1, label: `Bonus for ${a.label}`, placeholder: '0' }));
   const all = h('input', { type: 'checkbox' });
   const others = h('div', { class: 'small' });
   let changed = false;
   const drawOthers = () => clear(others, list.length ? [h('span', null, `${bonusText(list)}. `), button('Take all away', async () => {
-    try { await run('postflop_incentives', { handle, clear: true }); list = []; changed = true; for (const x of inputs) x.value = ''; drawOthers(); } catch (e) { toast(e.message, 'error'); }
+    try { await run('postflop_incentives', { handle, clear: true }); list = []; changed = true; for (const x of inputs) x.value = ''; drawOthers(); } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm' })] : null);
   drawOthers();
   const ok = await dialog({
@@ -38,7 +38,7 @@ export async function openBonus({ handle, path, actions, laterStreet = false, so
   try {
     if (ok === 'clear') { await run('postflop_incentives', { handle, line: path, clear: true, ...(all.checked ? { all_runouts: true } : {}) }); changed = true; }
     if (ok === 'set') { await run('postflop_incentives', bonusArgs(handle, path, inputs.map((x) => x.value), all.checked)); changed = true; }
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) { toast(e, 'error'); }
   if (changed) await solve();
   return changed;
 }

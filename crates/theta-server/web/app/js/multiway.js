@@ -5,13 +5,13 @@
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
 import { run, fs, joinPath, splitPath } from './api.js';
-import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob } from './ui.js';
+import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
 import { boardPicker, rangeInput } from './spotparts.js';
 import { payoutSection } from './payoutform.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
-import { advancedSection, showArg } from './advanced.js';
+import { advancedSection } from './advanced.js';
 import { POSITIONS, isTournament, seatOf, numbersIn } from './payouts.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
@@ -64,11 +64,7 @@ export function multiwayPage() {
   const simHost = h('div', { class: 'sm-host', hidden: true });
   const el = h('div', { class: 'pf-page' }, setup, simHost);
 
-  function formError(e) {
-    formErr.textContent = e.message;
-    formErr.hidden = false;
-    if (e.arg) showArg(e.arg);
-  }
+  const formError = (e) => showProblem(formErr, e, formBody);
   const save = () => { store.set('multiway.form', f); estimate(); advanced.refresh(); stale(); };
   const redraw = () => { M.settle(f); store.set('multiway.form', f); drawForm(); estimate(); stale(); };
   const advanced = advancedSection({ id: 'multiway', settings: MULTIWAY_SETTINGS, groups: GROUPS, form: () => f, onChange: (k, v) => { f[k] = v; save(); } });
@@ -77,12 +73,12 @@ export function multiwayPage() {
 
   function playersSection() {
     const tournament = isTournament(f);
-    const rows = f.players.map((p, i) => h('div', { class: 'mw-player', 'data-arg': 'players' },
+    const rows = f.players.map((p, i) => h('div', { class: 'mw-player', 'data-arg': `players players.${i}` },
       h('div', { class: 'row' },
         field(['Acts first', 'Second', 'Third', 'Fourth'][i], select(POSITIONS.map((x) => [x, x]), p.pos, (v) => { movePlayer(p, v); }, { label: `Position of player ${i + 1}` })),
         tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { change(() => { p.stack = v; }); } })),
         tournament ? field('Put in before (bb)', num(p.put, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: fmt.num(Number(f.pot) / f.players.length, 2), title: 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot', onInput: (v) => { p.put = v ?? ''; save(); } })) : null),
-      rangeInput(p, 'range', p.pos, save, (src) => { takeRange(f, p, src); redraw(); })));
+      rangeInput(p, 'range', p.pos, save, (src) => { takeRange(f, p, src); redraw(); }, `players.${i}.range`)));
     const count = select([[3, '3 players'], [4, '4 players']], f.players.length, (v) => {
       if (Number(v) === 4 && f.players.length === 3) {
         const free = POSITIONS.find((x) => !f.live.includes(x) && seatOf(x, isTournament(f) ? numbersIn(f.table).length : 8, f.deadSb) >= 0);
@@ -181,7 +177,7 @@ export function multiwayPage() {
 
   async function solve() {
     if (job) return;
-    formErr.hidden = true;
+    clearProblem(formErr, formBody);
     let args;
     try { args = M.requestOf(f); } catch (e) { formError(e); return; }
     const before = JSON.stringify([f.folded, f.bunching, f.live]);
@@ -263,7 +259,7 @@ export function multiwayPage() {
     if (!ok) return;
     const old = solved;
     let ask;
-    try { ask = M.furtherArgs(old.file, its.value, target.value); } catch (e) { toast(e.message, 'error'); return; }
+    try { ask = M.furtherArgs(old.file, its.value, target.value); } catch (e) { toast(e, 'error'); return; }
     busy(true);
     pb.set(null, 'Reading the solution…');
     try {
@@ -382,7 +378,7 @@ export function multiwayPage() {
     setup.hidden = true;
     simHost.hidden = false;
     setCrumbs(['Postflop', '#/postflop'], ['3-way'], [String(solved.args.board)]);
-    sims.open('').catch((e) => toast(e.message, 'error'));
+    sims.open('').catch((e) => toast(e, 'error'));
   }
   function showSetup() { simHost.hidden = true; setup.hidden = false; setCrumbs(['Postflop', '#/postflop'], ['3-way']); drawMiddle(); }
 
@@ -397,11 +393,11 @@ export function multiwayPage() {
       const r = await run('postflop_load_multiway', { file: solved.file, detail_depth: 0, save: target.path, ...(target.precision ? { save_precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'multiway', format: 'theta' });
       toast(`Saved ${r.saved?.file || target.path}${r.saved?.bytes ? ` (${(r.saved.bytes / 1e6).toFixed(1)} MB)` : ''}`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   async function openSaved() {
     const path = await openDialog({ kind: 'multiway' });
-    if (path) try { await routeOpen(path, 'multiway', openFile); } catch (e) { toast(e.message, 'error'); }
+    if (path) try { await routeOpen(path, 'multiway', openFile); } catch (e) { toast(e, 'error'); }
   }
   async function openFile(path) {
     setStatus(`Opening ${path}…`);
@@ -416,7 +412,7 @@ export function multiwayPage() {
       recent.add({ path, kind: 'multiway', format: 'theta' });
       if (note) toast(`The form was set up without everything: ${note}.`);
       showSims();
-    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+    } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
 
   drawForm();

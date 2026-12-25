@@ -198,7 +198,7 @@ export async function changeAbstraction(ctx) {
     h('p', { class: 'small warn' }, after <= before ? `Frees about ${fmt.num((1 - after / before) * 100, 0)}% of the postflop data.` : `Needs about ${fmt.num((after / before - 1) * 100, 0)}% more postflop data.`, ' The decisions of every changed street start from nothing again.'));
     return wanted;
   }
-  controls.forEach((c) => c.addEventListener('change', () => check().catch((e) => toast(e.message, 'error'))));
+  controls.forEach((c) => c.addEventListener('change', () => check().catch((e) => toast(e, 'error'))));
   const done = workDialog({
     title: 'Change postflop abstraction', width: 620,
     body: [h('p', { class: 'small muted' }, 'More buckets tell more hands apart after the flop and need more memory and samples. The streets whose abstraction changes are reset; the rest of the hand keeps what it learned.'),
@@ -262,5 +262,5 @@ export async function averagesWarning(ctx) {
   try { report = await call('add_postflop_data', { path: handPathOf(ctx), check: true }); } catch { return null; }
   if (!report.without_averages) return null;
   return h('div', { class: 'ht-note small', role: 'note' }, `${fmt.num(report.without_averages, 0)} of ${fmt.num(report.postflop_decisions, 0)} postflop decisions store no averaged strategy per bucket and may show poor mixes. `,
-    h('button', { type: 'button', class: 'btn ghost sm', onclick: () => addPostflopData(ctx).catch((e) => toast(e.message, 'error')) }, 'Add postflop strategy data…'));
+    h('button', { type: 'button', class: 'btn ghost sm', onclick: () => addPostflopData(ctx).catch((e) => toast(e, 'error')) }, 'Add postflop strategy data…'));
 }

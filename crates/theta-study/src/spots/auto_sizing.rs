@@ -949,6 +949,8 @@ struct Figures {
     ev: [f64; 2],
     exploitability_pct: f64,
     iterations: u64,
+    /// `run.cfr_variant`: the averaging weight, where the solve names it.
+    cfr_variant: Value,
     seconds: f64,
     nodes: f64,
     /// [`decisions_json`] of the solve.
@@ -1154,6 +1156,7 @@ fn solve(
         ev: r.ev,
         exploitability_pct: r.exploitability / spot.scale * 100.0,
         iterations: spot.iterations,
+        cfr_variant: info["run"]["cfr_variant"].clone(),
         seconds,
         nodes: info["tree"]["nodes"].as_f64().unwrap_or(0.0),
         decisions,
@@ -1556,7 +1559,11 @@ fn ev_lost_json(lost: [f64; 2], pot: f64, bb: f64) -> Value {
 }
 
 fn solved_json(s: &Figures, pot: f64, bb: f64) -> Value {
-    json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions})
+    let mut out = json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions});
+    if !s.cfr_variant.is_null() {
+        out["cfr_variant"] = s.cfr_variant.clone();
+    }
+    out
 }
 
 fn round_json(

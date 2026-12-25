@@ -40,13 +40,13 @@ pub fn card_index(r: char, s: char) -> Option<u8> {
 pub fn board_arg(text: &str) -> Result<Vec<u8>, String> {
     let c: Vec<char> = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
     if c.len() % 2 != 0 || !(6..=10).contains(&c.len()) {
-        return Err(format!("a board has 3 to 5 cards: \"{text}\""));
+        return Err(theta_runtime::fault::said::board(&format!("\"{}\" is not a board of 3 to 5 cards.", text.trim())).text(format!("a board has 3 to 5 cards: \"{text}\"")));
     }
     let mut out = Vec::new();
     for p in c.chunks(2) {
-        let card = card_index(p[0], p[1]).ok_or_else(|| format!("not a card: \"{}{}\"", p[0], p[1]))?;
+        let card = card_index(p[0], p[1]).ok_or_else(|| theta_runtime::fault::said::board(&format!("\"{}{}\" is not a card.", p[0], p[1])).text(format!("not a card: \"{}{}\"", p[0], p[1])))?;
         if out.contains(&card) {
-            return Err(format!("{}{} twice on the board", p[0], p[1]));
+            return Err(theta_runtime::fault::said::board("A card is on the board twice.").text(format!("{}{} twice on the board", p[0], p[1])));
         }
         out.push(card);
     }
@@ -939,7 +939,7 @@ fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
         list.truncate(n.max(1));
     }
     if list.is_empty() {
-        return Err("no flops".into());
+        return Err(theta_runtime::fault::said::no_flops().text("no flops"));
     }
     Ok(list)
 }
@@ -1101,10 +1101,13 @@ pub fn report(args: &Value) -> Result<Output, String> {
     // The files the spot names are read once, for every flop and for the key below.
     let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
     let spot = report_spot(&a)?;
-    let flops = flop_list(&a)?;
+    let asked = flop_list(&a)?;
+    let n_asked = asked.len();
     // The device asked for too: the report says where its flops were solved.
     let device = a.device.as_deref().filter(|d| *d != "auto");
-    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why, "villain_model": a.villain_model, "device": device})).unwrap_or_default();
+    let key = serde_json::to_string(&json!({"spot": spot, "flops": asked, "why": a.why, "villain_model": a.villain_model, "device": device})).unwrap_or_default();
+    // Before anything is solved: the flops no hands can be dealt on are left out, and listed.
+    let crate::spots::faults::Dealable { flops, skipped } = crate::spots::faults::dealable(&spot, asked)?;
     let threads = a.threads.unwrap_or(0);
     let solve_args = |flop: &str, handle: &str| -> Value {
         let mut s = spot.clone();
@@ -1130,10 +1133,14 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let per = est["est_seconds"].as_f64().unwrap_or(f64::NAN);
         // Monotone and paired flops differ; flops44 is mostly two-tone and rainbow: the first flop stands for all.
         let total = per * flops.len() as f64;
-        let out = json!({"estimate_only": true, "flops": flops.len(), "per_flop_seconds": round(per, 1),
+        let mut out = json!({"estimate_only": true, "flops": flops.len(), "per_flop_seconds": round(per, 1),
             "total_seconds": round(total, 0), "memory_bytes": est["memory_bytes"], "fits_in_memory": est["fits_in_memory"],
             "threads": est["threads"], "cached": cache().contains(key.as_str()), "estimate": est});
-        let text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6);
+        let mut text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6);
+        if !skipped.is_empty() {
+            out["skipped_flops"] = json!(skipped);
+            text.push_str(&crate::spots::faults::skipped_text(&out).map_or(String::new(), |t| format!("\n{t}")));
+        }
         return Ok(Output { json: out, text });
     }
     if !a.refresh {
@@ -1166,6 +1173,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let progress = outer.as_ref().and_then(|c| c.progress.clone());
         let flop_s = flop.clone();
         let rows_p = rows.clone();
+        let skipped_p = skipped.clone();
         let done_p = done.clone();
         let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
         let acc = spot["accuracy"].as_f64().unwrap_or(1.5);
@@ -1176,7 +1184,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let inner = |again: bool| Control {
             cancel: cancel.clone(),
             progress: progress.clone().map(|p| {
-                let (flop_s, rows_p, done_p) = (flop_s.clone(), rows_p.clone(), done_p.clone());
+                let (flop_s, rows_p, done_p, skipped_p) = (flop_s.clone(), rows_p.clone(), done_p.clone(), skipped_p.clone());
                 let f: control::ProgressFn = Arc::new(move |v: &Value| {
                     let it = v["iterations"].as_f64().unwrap_or(0.0);
                     let ex = v["exploitability_pct"].as_f64().unwrap_or(f64::NAN);
@@ -1190,9 +1198,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     let done = done_p.load(Ordering::Relaxed) as f64 + frac;
                     let el = elapsed0.max(started.elapsed().as_secs_f64());
                     let left = if done > 0.05 { el / done * (n as f64 - done) } else { f64::NAN };
-                    p(&json!({"status": format!("flop {}/{} {}{}{}", k + 1, n, flop_s, if again { " vs the model" } else { "" }, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
+                    p(&with_skipped(json!({"status": format!("flop {}/{} {}{}{}", k + 1, n, flop_s, if again { " vs the model" } else { "" }, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
                               "done_flops": done_p.load(Ordering::Relaxed), "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
-                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}));
+                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
                 });
                 f
             }),
@@ -1209,7 +1217,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
             Ok(o) => o.json,
             Err(e) => {
                 let _ = crate::spots::close(&json!({"handle": handle}));
-                return Err(format!("{flop}: {e}"));
+                return Err(theta_runtime::fault::within(flop, &e));
             }
         };
         if r["run"]["cancelled"] == true || cancel.load(Ordering::Relaxed) {
@@ -1236,7 +1244,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     }
                     Err(e) => {
                         let _ = crate::spots::close(&json!({"handle": handle}));
-                        return Err(format!("{flop}: villain_model: {e}"));
+                        return Err(theta_runtime::fault::within(flop, &format!("villain_model: {e}")));
                     }
                 }
             }
@@ -1318,6 +1326,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
         if let Some(w) = r["run"]["bunching"].get("warning") {
             row["bunching_warning"] = w.clone();
         }
+        // The averaging weight (cfr_variant) the flop ran: the storages without averages name none.
+        if let Some(v) = r["run"].get("cfr_variant") {
+            row["cfr_variant"] = v.clone();
+        }
         if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
             row["villain_model"]["fitted_to"] = json!("last strategy");
         }
@@ -1353,9 +1365,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
                 done.store(finished, Ordering::Relaxed);
                 if let Some(pr) = outer.as_ref().and_then(|c| c.progress.clone()) {
                     let el = started.elapsed().as_secs_f64();
-                    pr(&json!({"status": format!("{finished}/{n} flops"), "fraction": finished as f64 / n as f64, "done_flops": finished, "flops": n,
+                    pr(&with_skipped(json!({"status": format!("{finished}/{n} flops"), "fraction": finished as f64 / n as f64, "done_flops": finished, "flops": n,
                                "elapsed_s": round(el, 1), "remaining_s": round(el / finished as f64 * (n - finished) as f64, 0),
-                               "partial": in_order(&rs)}));
+                               "partial": in_order(&rs)}), &skipped));
                 }
                 Job::Done(())
             }
@@ -1400,7 +1412,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if !narrow.is_empty() {
         out["narrow_fold_flops"] = json!(narrow);
     }
-    out["flops_asked"] = json!(n);
+    out["flops_asked"] = json!(n_asked);
+    if !skipped.is_empty() {
+        out["skipped_flops"] = json!(skipped);
+    }
     let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
     rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
     out["flops_by_storage"] = json!(by_storage);
@@ -1423,6 +1438,14 @@ pub fn report(args: &Value) -> Result<Output, String> {
     }
     let text = report_text(&out);
     Ok(Output { json: out, text })
+}
+
+/// A running report's progress with the flops it left out, if any: they are known before the first is solved.
+fn with_skipped(mut progress: Value, skipped: &[Value]) -> Value {
+    if !skipped.is_empty() {
+        progress["skipped_flops"] = json!(skipped);
+    }
+    progress
 }
 
 /// The rows of the flops solved so far, in flop order (workers finish out of order).
@@ -1813,6 +1836,9 @@ fn report_text(v: &Value) -> String {
     }
     if let Some(w) = v["size_warning"].as_str() {
         s.push_str(&format!("  warning: {w}\n"));
+    }
+    if let Some(t) = crate::spots::faults::skipped_text(v) {
+        s.push_str(&format!("  {t}\n"));
     }
     let line = |name: &str, x: &Value| -> String {
         let f = |k: &str, l: &[String]| -> String {

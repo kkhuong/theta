@@ -612,10 +612,10 @@ impl Run {
     /// The error of a calculation that may not leave its device.
     pub(super) fn strict_failure(&self) -> Option<String> {
         let why = self.strict.then(|| self.lock().failed.clone()).flatten()?;
-        Some(format!(
+        Some(theta_runtime::fault::said::gpu().text(format!(
             "{}gpu_only: FGS on the GPU failed: {why}",
             theta_runtime::device::DEVICE_REFUSED
-        ))
+        )))
     }
 
     /// The answer's `run.fgs`: the decision and what the device did, a failure included (the CPU valued the rest).

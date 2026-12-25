@@ -5,7 +5,7 @@
 // theta folder. The list takes one tab stop: arrows move, Enter opens, Ctrl/⌘+D downloads.
 
 import { fs, splitPath } from './api.js';
-import { h, clear, button, segmented, store, toast } from './ui.js';
+import { h, clear, button, segmented, store, toast, problemEl } from './ui.js';
 import { routeOpen, OPEN_EXTS } from './files.js';
 import { downloadFile, uploadFiles, fmtSize, fmtAgo } from './filebrowser.js';
 
@@ -84,7 +84,7 @@ export function libraryPage() {
       return;
     }
     if (!OPEN_EXTS.includes(ext)) { toast(`${f.name}: not a file the app opens (download it instead)`); return; }
-    routeOpen(f.path, 'files', null).catch((e) => toast(e.message, 'error'));
+    routeOpen(f.path, 'files', null).catch((e) => toast(e, 'error'));
   }
 
   function draw() {
@@ -125,7 +125,7 @@ export function libraryPage() {
       root = r.root;
       el.querySelector('.fp-root').textContent = root;
       draw();
-    } catch (e) { clear(list, h('p', { class: 'err' }, e.message)); }
+    } catch (e) { clear(list, problemEl(e)); }
   }
   load();
 

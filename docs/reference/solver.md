@@ -869,7 +869,9 @@ compressed game, or `strategy16`), the whole-node lock flag and any strategy loc
 tree is stored as built (only the representative cards); loading builds the game from the
 settings with the same isomorphism, checks every decision's shape and installs the numbers, so
 `postflop_load` gives back exactly the solved spot. A 2-way turn
-saved with t^2 averages, before t^4 became the default there (2026-12-24), starts its averages again under t^4 when it is solved on: the regrets stay. Pio's `.cfr` stays available for Pio.
+or flop saved with t^2 averages, before t^4 became the default there (2026-12-24), goes on with t^2 when it is solved on, and
+`run.cfr_variant` says so (`dcfr`). Pio's `.cfr` stays available for Pio; its settings file names the weight since 2026-12-25, one
+without it is solved again with the default.
 The format did not change with the arena layout below (the version stays 1): a decision's record is
 its row, written from and installed into the tree's arenas, so files from before load as they were.
 Since 2026-12-23 an exact save of a predictive variant (`pcfr+` and its family) also holds what the variant keeps between
@@ -1469,7 +1471,9 @@ misread comes back with every operation that reads a range as `range_warnings`
 weight above 1 that is cut to 1, a hand given twice, a group whose closing weight differs, a
 percentage HRC reads as nothing (`"100%"`; outside HRC mode a text that is just a percentage is
 that share of hands, see "HRC bugs fixed"), characters dropped by the clean-up, text after
-`"100.0%"`. The key is there only when there is something to say (`warnings` is taken by other
+`"100.0%"`. A solve does not go on without a hand it was given (2026-12-24): a range, a folded player's range, a locked range or
+strategy with a part that cannot be read (a token that is no hand, a weight that is none, a dropped character) is refused, naming
+the part; HRC mode solves with the rest, as HRC. The key is there only when there is something to say (`warnings` is taken by other
 remarks of some operations). The live sessions put them in `last` (steps and runs); the GUI
 shows them under each range input (range editor, saved ranges, Range Equity, the postflop
 wizard's ranges, the tracker filter) and as a toast after a lock or a paste.

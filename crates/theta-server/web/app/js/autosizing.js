@@ -6,7 +6,7 @@
 
 import { pageAdvanced } from './pageadvanced.js';
 import { AUTO_SIZE_SETTINGS } from './pagesettings.js';
-import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
+import { h, clear, store, kv, runJob, progressBar, toast, showProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { limitArgs, foldArgs, bunchingLabel } from './postflopform.js';
 import { askFolds } from './bunchingform.js';
@@ -208,7 +208,7 @@ export function autoSizingPage() {
     if (form.board && !await askFolds(form)) return;
     if (JSON.stringify([form.oopPos, form.ipPos, form.bunching]) !== before) store.set('postflop.form', form);
     let req;
-    try { req = adv.send(requestOf(form, state, { ...limitArgs(form), ...foldArgs(form) })); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
+    try { req = adv.send(requestOf(form, state, { ...limitArgs(form), ...foldArgs(form) })); } catch (e) { showProblem(err, e); return; }
     const started = Date.now();
     const askedPreset = req.preset ? state.preset : null; // the settings can change while it runs
     runBtn.textContent = 'Stop';
@@ -228,7 +228,7 @@ export function autoSizingPage() {
       right.hidden = false;
       drawResult();
     } catch (e) {
-      if (!job.cancelled) { err.textContent = e.message; err.hidden = false; } else if (!gone) toast('Stopped');
+      if (!job.cancelled) { showProblem(err, e); } else if (!gone) toast('Stopped');
     } finally {
       clearInterval(tick);
       pb.el.hidden = true;

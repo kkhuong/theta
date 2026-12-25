@@ -1,5 +1,5 @@
 // theta app: the Postflop form's data, without the page: its defaults and the one rule by which a spot comes into it
-// from elsewhere. No DOM and no imports but the cash games, so tests/study_units.mjs runs it in node.
+// from elsewhere. No DOM and no imports but the cash games and problem.js, so tests/study_units.mjs runs it in node.
 //
 // The rule (spotForm): a spot handed to the form replaces the whole form. What the spot does not give goes back to the
 // form's default; nothing is left over from the spot solved before. Only how to solve (accuracy, iterations, threads)
@@ -15,6 +15,7 @@ export { AVERAGING };
 import { defaultsOf, readSettings } from './advancedmodel.js';
 
 export { ANTES, POSITIONS, inBb, seatOf, positionOf };
+import { Problem } from './problem.js';
 
 /** The sizes of a fresh form: a single-raised pot. */
 export const SRP_SIZES = { bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 };
@@ -338,7 +339,7 @@ const numberIn = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? 
 /** Rake, bet limits and the payout model of a form as postflop_solve takes them. A cash game's dollars become big blinds here. */
 export function limitArgs(f) {
   const game = f.cash ? cashGame(f.cash) : null;
-  if (f.cash && !game) throw new Error(`Unknown cash game ${f.cash}.`);
+  if (f.cash && !game) throw new Problem('This cash game is not in the list any more.', { fix: 'Choose another preset, or None.', details: String(f.cash) });
   const dollars = (x) => (game ? inBb(x, game.bb) : null);
   const out = {};
   // What the form says wins over the cash game's own; a rake of 0 is no rake.

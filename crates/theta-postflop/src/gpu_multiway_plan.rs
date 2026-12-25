@@ -288,6 +288,9 @@ pub fn unsupported(game: &Game) -> Option<String> {
         Algorithm::Dcfr | Algorithm::DcfrG3 | Algorithm::DcfrG4 | Algorithm::DcfrPf | Algorithm::CfrPlus | Algorithm::Linear | Algorithm::Vanilla | Algorithm::DcfrPlus => {}
         a => return Some(format!("algorithm {a:?} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)")),
     }
+    if game.hold_from.is_some() {
+        return Some("regrets kept whole from an iteration on (hold_from) run on the CPU".into());
+    }
     if ctx.hands.iter().any(|h| h.is_empty() || h.len() > 1326) {
         return Some("a player without hands".into());
     }
@@ -1323,6 +1326,32 @@ mod tests {
         let guard = crate::convergence::GuardConfig::for_last_iterate(false);
         let plan = Plan { iterations: 20, every: 10, target_pct: 0.3, stop_at_target: stop, pot: 9.0, mccfr_samples: 0, unlock_at: vec![], guard };
         run(&mut Broken { done: 0, says }, &mut g, &plan, true, &mut |_| {})
+    }
+
+    /// `hold_from`: the same solve up to its iteration, another after it, and never on the GPU.
+    #[test]
+    #[cfg_attr(miri, ignore = "solves a river: too slow under Miri")]
+    fn hold_from_starts_at_its_iteration_and_stays_on_the_cpu() {
+        let new = |hold| {
+            let mut g = crate::gpu_multiway_check::river_growing().game(false);
+            g.hold_from = hold;
+            g
+        };
+        let (mut a, mut b) = (new(None), new(Some(9)));
+        assert!(unsupported(&a).is_none());
+        assert!(unsupported(&b).is_some_and(|w| w.contains("hold_from")));
+        let regrets = |g: &Game| match &g.root {
+            Node::Action(n) => n.regrets.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+            _ => panic!("the root decides"),
+        };
+        for _ in 0..8 {
+            a.iterate();
+            b.iterate();
+        }
+        assert!(regrets(&a) == regrets(&b), "changed before its iteration");
+        a.iterate();
+        b.iterate();
+        assert!(regrets(&a) != regrets(&b), "no effect at its iteration");
     }
 
     #[test]

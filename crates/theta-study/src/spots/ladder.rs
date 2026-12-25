@@ -510,7 +510,7 @@ fn run_steps(
             Value::Null
         };
         let d = |x: f64, y: f64| num(y - x);
-        rows.push(json!({
+        let mut row = json!({
             "points": pts, "applied": num(plan.applied), "available": num(plan.available),
             "node": r.node,
             "game_value": {"oop": num(r.game_value[0]), "ip": num(r.game_value[1])},
@@ -519,7 +519,11 @@ fn run_steps(
             "node_ev_change": {"oop": d(theory.node_ev[0], r.node_ev[0]), "ip": d(theory.node_ev[1], r.node_ev[1])},
             "replies": r.replies, "lines": lines, "file": file,
             "run": {"iterations": run["iterations"], "exploitability_pct": run["exploitability_pct"], "seconds": num(started.elapsed().as_secs_f64())},
-        }));
+        });
+        if let Some(v) = run.get("cfr_variant") {
+            row["run"]["cfr_variant"] = v.clone();
+        }
+        rows.push(row);
         if run["cancelled"] == true {
             return Ok((rows, true));
         }

@@ -267,8 +267,8 @@ export async function pioExport(ctx) {
       for (const n of good) if (!spots.has(n.export_path ?? n.path)) spots.set(n.export_path ?? n.path, n);
       clear(listBox, h('p', { class: 'small muted' }, `${spots.size} spot${spots.size === 1 ? '' : 's'} can be exported (${good.length} of ${all.nodes.length} nodes lead to one).`),
         h('div', { class: 'ht-scroll' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Actions before the flop'), h('th', null))),
-          h('tbody', null, [...spots.entries()].map(([spot, n]) => h('tr', null, h('td', { class: 'mono' }, nodeRef(spot)), h('td', null, button('Export', () => exportNode(nodeRef(n.path)).catch((e) => toast(e.message, 'error')), { kind: 'sm' }))))))));
-    } catch (e) { clear(listBox); toast(e.message, 'error'); } finally { listBtn.disabled = false; }
+          h('tbody', null, [...spots.entries()].map(([spot, n]) => h('tr', null, h('td', { class: 'mono' }, nodeRef(spot)), h('td', null, button('Export', () => exportNode(nodeRef(n.path)).catch((e) => toast(e, 'error')), { kind: 'sm' }))))))));
+    } catch (e) { clear(listBox); toast(e, 'error'); } finally { listBtn.disabled = false; }
   }, { kind: 'sm' });
   listBtn.disabled = !mc;
   if (!mc) listBtn.title = 'Full-tree (Monte Carlo) hands';
@@ -336,7 +336,7 @@ export async function handHistories(ctx) {
     try {
       const r = await call('hand_histories', argsOf(3));
       clear(summary, textResult(r.text, { name: 'sample.txt', rows: 12 }).el);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }, { kind: 'sm' });
   return workDialog({
     title: `Self-play hand histories: ${nameOf(ctx)}`, width: 700,

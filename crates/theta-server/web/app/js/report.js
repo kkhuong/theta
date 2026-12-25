@@ -17,7 +17,8 @@
 //                                                 (the Sims report page, simsreport.js, runs its reports with them)
 
 import { decorate } from './actions.js';
-import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast } from './ui.js';
+import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast, problemEl } from './ui.js';
+import { about, problemOf, skippedText } from './problem.js';
 import { run as call } from './api.js';
 import { advancedSection } from './advanced.js';
 import { isChanged } from './advancedmodel.js';
@@ -87,7 +88,7 @@ export function openReport({ spot, onPick, pos = {} }) {
   const sizeBtn = h('button', { type: 'button', class: 'btn', title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
   sizeBtn.addEventListener('click', () => bestSize());
   const patBtn = h('button', { type: 'button', class: 'btn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card' }, 'Patterns…');
-  patBtn.addEventListener('click', () => { try { openPatterns({ args: args(), pos }); } catch (e) { toast(e.message, 'error'); } });
+  patBtn.addEventListener('click', () => { try { openPatterns({ args: args(), pos }); } catch (e) { toast(e, 'error'); } });
   // The Advanced section (reportsettings.js): what differs from the defaults is in `pref.more`, so the Sims report page has it too.
   let adv = null;
   const advBox = h('div');
@@ -137,7 +138,7 @@ export function openReport({ spot, onPick, pos = {} }) {
     try {
       const r = await runJob('postflop_report', { ...args(), estimate_only: true }).promise;
       estEl.textContent = r.cached ? 'This report is in the cache: Run shows it at once.' : `${r.flops} flops, about ${fmtSec(r.per_flop_seconds)} each, ${fmtSec(r.total_seconds)} in all, ${fmt.num((r.memory_bytes || 0) / 1e6, 0)} MB per tree${r.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
-    } catch (e) { estEl.textContent = e.message; }
+    } catch (e) { clear(estEl, problemEl(e)); }
   }
 
   // ---------- the queue (report_queue on the server) ----------
@@ -149,7 +150,7 @@ export function openReport({ spot, onPick, pos = {} }) {
       watching.add(r.id); saveWatch();
       toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
       refresh();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   function watchQueue() { refresh(); poll = setInterval(refresh, 1000); }
   async function refresh() {
@@ -165,16 +166,16 @@ export function openReport({ spot, onPick, pos = {} }) {
         pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? `, ${fmtSec(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? `, ~${fmtSec(p.remaining_s)} left` : ''}`);
         if (watching.has(running.id) && shownId == null) {
           const st = await call('report_queue', { action: 'result', id: running.id });
-          if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true });
+          if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops });
         }
       }
       clear(queueEl, (q.waiting || []).length ? [h('b', null, 'Waiting'), h('ul', { class: 'rp-wait' }, q.waiting.map((w) => h('li', null, w.label, ' ',
-        h('button', { type: 'button', class: 'btn ghost sm icon-only', 'aria-label': `Take report ${w.id} out of the queue`, title: 'Take it out of the queue', onclick: async () => { try { await call('report_queue', { action: 'remove', id: w.id }); refresh(); } catch (e) { toast(e.message, 'error'); } } }, '×'))))] : null);
+        h('button', { type: 'button', class: 'btn ghost sm icon-only', 'aria-label': `Take report ${w.id} out of the queue`, title: 'Take it out of the queue', onclick: async () => { try { await call('report_queue', { action: 'remove', id: w.id }); refresh(); } catch (e) { toast(e, 'error'); } } }, '×'))))] : null);
       // A report of this page finished: show it (the newest), keep it for Compare.
       for (const dn of [...(q.done || [])].reverse()) { // oldest first: the newest is drawn last
         if (!watching.has(dn.id)) continue;
         watching.delete(dn.id); saveWatch();
-        if (!dn.ok) { toast(`Report failed: ${dn.error}`, 'error'); continue; }
+        if (!dn.ok) { toast(about('Report', problemOf(dn)), 'error'); continue; }
         const r = await call('report_queue', { action: 'result', id: dn.id });
         if (!r.cancelled) { DONE.unshift({ label: `${new Date().toLocaleTimeString()}, ${r.flops?.length} flops, pot ${fmt.bb(r.spot?.pot)}, stack ${fmt.bb(r.spot?.stack)}`, report: r }); DONE.length = Math.min(DONE.length, 8); }
         shownId = dn.id;
@@ -189,13 +190,13 @@ export function openReport({ spot, onPick, pos = {} }) {
   }
   stopBtn.addEventListener('click', async () => {
     if (job) { job.cancel(); return; } // Best size runs as a job of its own.
-    try { await call('report_queue', { action: 'stop' }); refresh(); } catch (e) { toast(e.message, 'error'); }
+    try { await call('report_queue', { action: 'stop' }); refresh(); } catch (e) { toast(e, 'error'); }
   });
 
   async function bestSize() {
     if (job) return;
     let best;
-    try { const a = args(); best = addBestSize({ spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, pref.more); } catch (e) { toast(e.message, 'error'); return; }
+    try { const a = args(); best = addBestSize({ spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, pref.more); } catch (e) { toast(e, 'error'); return; }
     runBtn.disabled = true; estBtn.disabled = true; sizeBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(0, 'Best size: starting…');
     job = runJob('postflop_best_size', best, (p) => pb.set(p.fraction ?? null, p.status || ''));
@@ -212,7 +213,7 @@ export function openReport({ spot, onPick, pos = {} }) {
           h('thead', null, h('tr', null, h('th', null, 'Flop'), h('th', { class: 'num' }, 'Best'), sizes.map((sz) => h('th', { class: 'num' }, `${sz}%`)))),
           h('tbody', null, (r.flops || []).map((x) => h('tr', null, h('td', { class: 'mono' }, x.flop), h('td', { class: 'num' }, `${x.best}%`),
             sizes.map((sz) => { const e = x.sizes.find((y) => y.size === sz); const tie = x.tie.includes(sz); return h('td', { class: `num${sz === x.best ? ' rp-best' : ''}`, title: e ? `EV ${fmt.num(e.ev, 3)} (±${fmt.num(e.exploitability, 3)})` : '' }, e ? `${tie && sz !== x.best ? '≈ ' : ''}${fmt.signed(e.ev - x.best_ev, 2)}` : '–'); })))))));
-    } catch (e) { toast(e.message, 'error'); } finally {
+    } catch (e) { toast(e, 'error'); } finally {
       job = null; runBtn.disabled = false; estBtn.disabled = false; sizeBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
     }
   }
@@ -294,7 +295,7 @@ export function openReport({ spot, onPick, pos = {} }) {
         DONE.filter((d) => d.report !== r).length ? h('label', { class: 'small muted row', style: { alignItems: 'center', gap: '4px' } }, 'Compare with', select([['', 'none'], ...DONE.filter((d) => d.report !== r).map((d, i) => [String(i), d.label])], compareWith == null ? '' : String(compareWith), (v) => { compareWith = v === '' ? null : Number(v); drawResults(last); })) : null) : null,
       groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
       agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
-      h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows), unsureCount(rows)), h('div', { class: 'rp-scroll' }, flopTable),
+      h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows), unsureCount(rows)), skippedText(r) ? h('p', { class: 'small muted' }, skippedText(r)) : null, h('div', { class: 'rp-scroll' }, flopTable),
       r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot${r.spot?.settle === false ? '' : ', settled'}; cap ${r.spot?.max_iterations} it a flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}`));
   }
 }

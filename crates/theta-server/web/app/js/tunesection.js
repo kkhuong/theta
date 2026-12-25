@@ -26,13 +26,13 @@ export function tuneSection() {
     if (job) { job.cancel(); return; }
     pb.el.hidden = false; pb.set(null, 'Measuring: leave the computer alone meanwhile'); measure.textContent = 'Stop';
     job = runJob('tune', { profile: profile.value }, (p) => pb.set(p.fraction ?? null, p.status || 'Measuring'));
-    try { await job.promise; toast('Measured'); } catch (e) { toast(e.message, 'error'); } finally { job = null; pb.el.hidden = true; measure.textContent = 'Measure'; }
+    try { await job.promise; toast('Measured'); } catch (e) { toast(e, 'error'); } finally { job = null; pb.el.hidden = true; measure.textContent = 'Measure'; }
     show();
   }, { kind: 'sm' });
   const reset = button('Forget', async () => {
     const ok = await dialog({ title: 'Forget what was measured?', body: h('p', null, 'The built-in choices are used until it is measured again; the next long solve may measure on its own.'), buttons: [['Cancel', null], ['Forget', true, 'danger']] });
     if (!ok) return;
-    try { await run('tune', { reset: true }); } catch (e) { toast(e.message, 'error'); }
+    try { await run('tune', { reset: true }); } catch (e) { toast(e, 'error'); }
     show();
   }, { kind: 'ghost sm' });
   async function show() {

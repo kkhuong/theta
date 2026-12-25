@@ -1,5 +1,5 @@
 // theta app: the Sims reports' model (flop, turn and river reports; the redesign's StudyReport / TurnReport /
-// RiverReport boards). No DOM; imports only simsmodel.js, so tests run it in plain node
+// RiverReport boards). No DOM; imports only simsmodel.js and problem.js, so tests run it in plain node
 // (crates/theta-server/tests/sims_report_model.rs).
 //
 // A report is a **doc**: { kind: 'flop'|'turn'|'river', pot, behind, first, reply, rows, settle, ... } where first is
@@ -19,6 +19,7 @@
 //   keepRow, sortRows, average, columnsOf, groupRowsOf   the views' filters, sorting and weighted averages
 
 import { orderActions, bb } from './simsmodel.js';
+import { skippedText } from './problem.js';
 
 const RANKS = 'AKQJT98765432';
 const LOW = '23456789TJQKA';
@@ -134,7 +135,7 @@ export function fromFlopReport(r, ctx = {}) {
   return {
     kind: 'flop', pot, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
     n: rows.length, accuracy: r.spot?.accuracy ?? null, settleOn: r.spot?.settle !== false,
-    unsettled: rows.filter((x) => x.settled === false).map((x) => x.id),
+    unsettled: rows.filter((x) => x.settled === false).map((x) => x.id), skipped: skippedText(r),
     // Flops where the default bunching can be clearly wrong (the server's measure).
     unsure: flops.filter((x) => x.bunching_warning).map((x) => x.flop),
   };

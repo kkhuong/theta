@@ -434,7 +434,7 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
     if required && requested != "auto" {
         let why = if requested == "both" { &both_why } else { &why_not };
         if let Some(why) = why {
-            return Err(format!("{DEVICE_REFUSED}{requested}: {why}"));
+            return Err(crate::fault::said::gpu().text(format!("{DEVICE_REFUSED}{requested}: {why}")));
         }
     }
     // auto between the CPU and the GPU (and both or workers where measured and possible); `prefix` goes before its note.

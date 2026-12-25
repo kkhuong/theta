@@ -224,7 +224,7 @@ impl EquityArgs {
                 check_payouts(&payouts)?;
                 check_bounty(&bounty, other_bounty)?;
                 if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
-                    return Err("other_stacks must be positive numbers".into());
+                    return Err(theta_runtime::fault::said::other_stacks("equity.other_stacks").text("other_stacks must be positive numbers"));
                 }
                 let method = match method {
                     MttMethodArg::Auto => theta_preflop::mtt_de::MttMethod::Auto,
@@ -264,7 +264,7 @@ impl EquityArgs {
                 match other_stacks {
                     Some(other_stacks) => {
                         if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
-                            return Err("other_stacks must be positive numbers".into());
+                            return Err(theta_runtime::fault::said::other_stacks("equity.other_stacks").text("other_stacks must be positive numbers"));
                         }
                         EquityModel::MttIcm {
                             payouts,
@@ -357,7 +357,7 @@ pub enum RakeKind {
 /// Payouts as the equity models take them: at least one, none negative.
 pub fn check_payouts(payouts: &[f64]) -> Result<(), String> {
     if payouts.is_empty() || payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err("payouts must be non-negative numbers".into());
+        return Err(theta_runtime::fault::said::payouts("equity.payouts").text("payouts must be non-negative numbers"));
     }
     Ok(())
 }
@@ -406,22 +406,25 @@ pub fn table_amounts(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64
 /// The amounts of a table before a hand is set up from them ([`amount`] of each): positive stacks and big blind, a small
 /// blind no larger than the big blind, at most ten players.
 pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, splash: f64, grain: Grain) -> Result<(), String> {
+    use theta_runtime::fault::said;
     if stacks.len() > 10 {
-        return Err(format!("stacks: {} players are too many (2 to 10)", stacks.len()));
+        return Err(said::players().text(format!("stacks: {} players are too many (2 to 10)", stacks.len())));
     }
     for (i, &s) in stacks.iter().enumerate() {
-        if amount(&format!("stacks[{i}]"), s, grain)? == 0 {
-            return Err(format!("stacks[{i}] must be a positive number of chips"));
+        let n = amount(&format!("stacks[{i}]"), s, grain).map_err(|e| if s > 0.0 { e } else { said::seat_stacks().text(e) })?;
+        if n == 0 {
+            return Err(said::seat_stacks().text(format!("stacks[{i}] must be a positive number of chips")));
         }
     }
-    let (bb, sb) = (amount("big_blind", big_blind, grain)?, amount("small_blind", small_blind, grain)?);
+    let blind = |name: &str, x: f64| amount(name, x, grain).map_err(|e| if x > 0.0 { e } else { said::blinds(name).text(e) });
+    let (bb, sb) = (blind("big_blind", big_blind)?, blind("small_blind", small_blind)?);
     if bb == 0 {
-        return Err("big_blind must be a positive number of chips".into());
+        return Err(said::blinds("big_blind").text("big_blind must be a positive number of chips"));
     }
     if sb > bb {
         return Err(format!("small_blind ({small_blind}) is larger than big_blind ({big_blind})"));
     }
-    amount("ante", ante, grain)?;
+    blind("ante", ante)?;
     amount("splash", splash, grain)?;
     Ok(())
 }

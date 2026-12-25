@@ -14,6 +14,8 @@
 //   blank    what a blank field means where the default is not blank (it is then not sent); shown as the placeholder
 //   send(value, args, f)  how it is sent when that is not args[arg] = value
 
+import { Problem } from './problem.js';
+
 const blank = (x) => x == null || (typeof x === 'string' && x.trim() === '');
 
 /** The settings' defaults, as form fields. */
@@ -64,11 +66,11 @@ export function problemOf(s, f) {
   return s.check?.(v, f) || '';
 }
 
-/** The first mistake as an Error with `arg`, or null. */
+/** The first mistake as a Problem on its field, or null. */
 export function firstProblem(settings, f) {
   for (const s of settings) {
     const text = problemOf(s, f);
-    if (text) return Object.assign(new Error(text), { arg: s.arg });
+    if (text) return new Problem(text, { field: s.arg });
   }
   return null;
 }

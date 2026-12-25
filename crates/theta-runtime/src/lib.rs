@@ -10,6 +10,7 @@
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
 //! - [`cache`]: theta's cache directory;
 //! - [`files`]: files written whole and renamed into place, and names every system accepts (what Windows does differently);
+//! - [`fault`]: what an error means to a person (code, field, plain sentence, fix), beside its text;
 //! - [`gains`]: the largest gain of a solve, an error when it is not a finite number;
 //! - [`rules`]: switches of the game's rules, shared by the engines;
 //! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to
@@ -27,6 +28,7 @@ pub mod files;
 /// A failed GPU step never passes for one that ran: proof-of-work marks and injected failures (every GPU kernel;
 /// moved from theta-postflop on 2026-12-22, shared with theta-preflop).
 pub mod gpu_fault;
+pub mod fault;
 pub mod gains;
 pub mod interrupt;
 pub mod jmath;

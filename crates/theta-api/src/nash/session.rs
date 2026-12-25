@@ -182,7 +182,7 @@ pub(crate) fn steps_schema() -> Value {
 
 /// A range text as single-precision frequencies per class.
 fn parse(range: &str) -> Result<[f32; NUM_CLASSES], String> {
-    theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).ok_or_else(|| format!("\"{range}\" is not a valid range"))
+    theta_preflop::range::parse_whole(range, theta_preflop::compat::mode())
 }
 
 /// `PasteHandler.m592_a`: a range that counts the reach, as a strategy.

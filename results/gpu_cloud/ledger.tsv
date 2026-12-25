@@ -96,3 +96,6 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-24T01:48:28Z	xnaicvkdjv0h63	NVIDIA RTX A5000	secure	0.27	32	0.144	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	
 2026-12-24T02:05:33Z	d8yy19hnmwly3j	NVIDIA RTX A5000	secure	0.27	11	0.050	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	run
 2026-12-25T00:05:14Z	fddjag2udny57x	NVIDIA GeForce RTX 4090	secure	0.89	32	0.475	estimate (rate x minutes)	1b96ebffaa254ec27bbd33ce15f631d3c7ffe04c	
+2026-12-24T05:48:12Z	x410s9wn00h3w2	CPU cpu5g x16	secure	0.736	177	1.4539871904999018	runpod billing	-	
+2026-12-24T08:43:23Z	35gh7n7cp9qo2q	CPU cpu5g x16	secure	0.736	175	1.4345099609345198	runpod billing	-	
+2026-12-24T06:35:03Z	uouyqvda47jwet	CPU cpu3g x16	secure	0.64	112	1.195	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	averaging weights, fresh flop check (the billing API showed 0.55 at the end, it lags)

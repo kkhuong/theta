@@ -211,7 +211,7 @@ fn folded_ranges_that_hold_a_whole_rank() {
         assert!((oop + ip - 550.0).abs() < 1.0 && oop > 50.0, "{method}: {oop} {ip}");
         a["board"] = json!("Kh7d2c5sAs");
         let e = theta_api::call("postflop_solve", &a).map(|o| o.json.to_string()).unwrap_err();
-        assert!(e.contains("cannot come"), "{e}");
+        assert!(e.contains("the folded players' ranges cannot all be dealt on it"), "{e}");
         call("postflop_close", json!({"handle": "aces"}));
     }
 }

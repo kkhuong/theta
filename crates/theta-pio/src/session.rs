@@ -5841,6 +5841,22 @@ impl Session {
             return Err(RUNNING.into());
         }
         let (steps, seconds) = parse_go(args)?;
+        // Theta's own answer, not Pio's: with no two hands to deal every value is 0 / 0, which the replies print as an EV
+        // and an exploitability of 0. The tree's own ranges, not a later `set_range`.
+        {
+            let board = self
+                .game_lock()
+                .as_ref()
+                .map(|g| g.cfg.board.clone())
+                .unwrap_or_default();
+            let ranges = self.built_ranges.as_ref().unwrap_or(&self.ranges);
+            theta_postflop::deals::check(
+                &["OOP", "IP"],
+                &[&ranges[0].0, &ranges[1].0],
+                &board,
+                None,
+            )?;
+        }
         // hiros-rs (ae95663) clears `locked` on every decision directly under a turn or river
         // chance here (`theta_postflop::solver::clear_chance_locks`). Not taken in theta: it
         // silently drops a `lock_node` on a turn or river first decision (theta-api's
@@ -16028,6 +16044,46 @@ mod tests {
         assert_eq!(text(s.execute("is_ready")), "is_ready ok!\n");
         assert!(text(s.execute("set_end_string")).starts_with("ERROR: set_end_string "));
         assert_eq!(s.execute("exit"), Outcome::Exit);
+    }
+
+    /// A spot in which no two hands can be dealt: every value would be 0 / 0, printed as 0. `go` refuses it with the
+    /// reason, in the words of theta's own solves, starts nothing and leaves the session usable.
+    #[test]
+    fn go_refuses_a_spot_nothing_can_be_dealt_in() {
+        let spot = |oop: &str, ip: &str| {
+            let mut s = Session::new();
+            tiny(&mut s);
+            for c in [
+                &format!("set_range OOP {oop}"),
+                &format!("set_range IP {ip}"),
+                "set_board Kh7d2c5s9h",
+                "build_tree",
+            ] {
+                assert!(text(s.execute(c)).contains("ok!"), "{c}");
+            }
+            s
+        };
+        // Three kings are left: one player can hold two of them, not both.
+        let mut s = spot("KK", "KK");
+        let want = "ERROR: go no pair of live hands can be dealt on this board: every hand of OOP shares a card with every hand of IP\n";
+        for go in ["go", "go 10 steps", "go 1 seconds"] {
+            assert_eq!(text(s.execute(go)), want, "{go}");
+        }
+        assert!(s.worker.is_none() && s.gate.state() != 1);
+        assert_eq!(s.game_lock().as_ref().unwrap().iteration, 0);
+        // The arguments are read first, as before.
+        assert_ne!(text(s.execute("go some steps")), want);
+        // The tree's own ranges count, not a `set_range` for the next tree; that tree then solves.
+        assert!(text(s.execute("set_range IP QQ")).contains("ok!"));
+        assert_eq!(text(s.execute("go 10 steps")), want);
+        assert!(text(s.execute("build_tree")).contains("ok!"));
+        assert!(text(s.execute("set_range IP KK")).contains("ok!"));
+        assert_eq!(text(s.execute("go 10 steps")), "go ok!\n");
+        assert!(text(s.execute("wait_for_solver")).contains("ok!"));
+        // One matchup is enough.
+        let mut s = spot("AK", "KQ,AsKs");
+        assert_eq!(text(s.execute("go 10 steps")), "go ok!\n");
+        assert!(text(s.execute("wait_for_solver")).contains("ok!"));
     }
 
     #[test]

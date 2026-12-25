@@ -30,8 +30,9 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
     }
     apply_caps(e, a);
     runout::apply(e, a)?;
-    // Every way in (a solve, an estimate, a model's memory) refuses a spot no hands can be dealt in.
-    e.check_deals(None)?;
+    // Every way in (a solve, an estimate, a model's memory) refuses a spot no hands can be dealt in, by the cards alone: before the
+    // folds are measured, exact is tried or a table is counted.
+    e.check_deals(&bunching::folded_hands(a.bunching.as_ref())?)?;
     Ok(TreeSetup { board, isomorphic })
 }
 

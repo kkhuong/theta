@@ -234,7 +234,7 @@ fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
 
 /// Reads a `.hrcz` (or `.hrcv`) file; [`crate::files::read`] reads either format.
 pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
-    let mut zip = zip::ZipArchive::new(reader).map_err(|e| format!("not a save file: {e}"))?;
+    let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("not a save file: {e}")))?;
     let mut entry = |name: &str| -> Result<Vec<u8>, String> {
         let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
         let mut bytes = Vec::with_capacity(file.size().min(1 << 30) as usize);

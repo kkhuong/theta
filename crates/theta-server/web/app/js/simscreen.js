@@ -33,7 +33,7 @@
 //   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
-import { h, clear, toast, kv } from './ui.js';
+import { h, clear, toast, kv, problemEl } from './ui.js';
 import { CLASS_NAMES, bb, pct, cellView, cardText, heat, groupFolds } from './simsmodel.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
@@ -144,7 +144,7 @@ export function createSimScreen(adapter) {
       line.push({ path, node, token: null });
       cur = i + 1;
       draw();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   const back = () => { if (cur > 0) goTo(cur - 1); };
 
@@ -352,7 +352,7 @@ export function createSimScreen(adapter) {
     clear(midEl); clear(sideEl);
     for (const p of panels) {
       let body;
-      try { body = p.draw(ctx); } catch (e) { console.error(e); body = h('p', { class: 'sm-note' }, e.message); }
+      try { body = p.draw(ctx); } catch (e) { console.error(e); body = problemEl(e, { small: true }); }
       if (!body) continue;
       const sec = h('section', { class: `sm-panel sm-p-${p.id}${p.id === tab ? ' sm-tab-on' : ''}`, 'aria-label': p.title }, body);
       (p.column === 'mid' ? midEl : sideEl).append(sec);

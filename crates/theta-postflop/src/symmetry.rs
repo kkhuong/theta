@@ -84,6 +84,8 @@ impl Game {
         let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
         fast::expand(&self.t, &mut self.root, &mut full);
         self.root = full;
+        // What a predictive variant kept between iterations lies by child position, and a chance node has other children now.
+        self.kernel.aux = None;
         self.stamp = next_stamp();
         self.reduced = has_mirrors(&self.root);
         if parked {

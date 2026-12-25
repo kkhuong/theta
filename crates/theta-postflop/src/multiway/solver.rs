@@ -164,12 +164,12 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
     let mut board_mask = 0u64;
     for &c in &cfg.board {
         if board_mask >> c & 1 != 0 {
-            return Err("a card appears twice on the board".into());
+            return Err(theta_runtime::fault::said::board("A card is on the board twice.").text("a card appears twice on the board"));
         }
         board_mask |= 1 << c;
     }
     if !(3..=5).contains(&cfg.board.len()) {
-        return Err("the board needs 3 to 5 cards".into());
+        return Err(theta_runtime::fault::said::board("The board needs 3 to 5 cards.").text("the board needs 3 to 5 cards"));
     }
     let cc = combo_cards_table();
     let mut hands = vec![];
@@ -291,6 +291,8 @@ pub struct Game {
     pub packed: bool,
     /// Low-memory mode (`set_last_iterate`): no strategy sums; the answer is the last iterate.
     pub last_iterate: bool,
+    /// From this iteration on, positive regrets are not discounted (None: DCFR as published; `crate::Game::set_regret_hold`).
+    pub hold_from: Option<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -461,7 +463,7 @@ impl Game {
         let packed = compress.unwrap_or(est.bytes > max_memory && est.bytes_packed <= max_memory);
         let mem = if packed { est.bytes_packed } else { est.bytes };
         if mem > max_memory {
-            return Err(format!(
+            return Err(theta_runtime::fault::said::memory(mem as f64 / 1e6, max_memory as f64 / 1e6).text(format!(
                 "the solve needs about {} MB ({} MB with 16-bit storage), over the {} MB limit: fewer bet sizes, \
                  narrower ranges or a later street ({} decisions, {} terminals; est. {:.2} s CPU per iteration)",
                 est.bytes >> 20,
@@ -470,7 +472,7 @@ impl Game {
                 est.action_nodes,
                 est.terminals,
                 est.cpu_seconds_per_iteration
-            ));
+            )));
         }
         let cc = combo_cards_table();
         let mut root = built.root;
@@ -572,6 +574,7 @@ impl Game {
             memory_bytes: mem,
             packed,
             last_iterate: false,
+            hold_from: None,
         };
         game.ctx.plan_routes(kind);
         game.tie_twins();
@@ -741,6 +744,8 @@ impl Game {
                 Disc { neg: 0.0, strat: lin * lin * lin.sqrt(), plus: true, pred: true, hat: dt, inst: dt, adaptive: Some(9.0), ..base }
             }
         };
+        let hold = self.hold_from.is_some_and(|h| self.iterations >= h);
+        let d = if hold { Disc { pos: d.pos.max(1.0), hat: d.hat.max(1.0), ..d } } else { d };
         let init = self.ctx.init.clone();
         let reach: Vec<&[f32]> = init.iter().map(|v| v.as_slice()).collect();
         for trav in 0..self.ctx.n {

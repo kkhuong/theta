@@ -338,7 +338,7 @@ pub struct BunchingEstimate {
 }
 
 /// Each range's hands as two-card masks.
-fn hand_masks(ranges: &[Range]) -> Vec<Vec<u64>> {
+pub fn hand_masks(ranges: &[Range]) -> Vec<Vec<u64>> {
     ranges
         .iter()
         .map(|r| (0..NUM_CARDS as Card).flat_map(|a| (0..a).map(move |b| (a, b))).filter(|&(a, b)| r.0[combo_index(a, b)] > 0.0).map(|(a, b)| 1u64 << a | 1 << b).collect())

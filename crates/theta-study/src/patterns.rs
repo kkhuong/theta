@@ -628,7 +628,7 @@ fn flop_level(a: &Args) -> Result<Value, String> {
             })
             .collect::<Vec<_>>());
     }
-    for k in ["bunching", "narrow_fold_flops", "unsettled_flops", "run_device", "cancelled"] {
+    for k in ["bunching", "narrow_fold_flops", "unsettled_flops", "skipped_flops", "run_device", "cancelled"] {
         if let Some(v) = rep.get(k).filter(|v| !v.is_null()) {
             out[k] = v.clone();
         }
@@ -862,7 +862,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         if a.refresh {
             s["cache"] = json!(false);
         }
-        let solved = op("postflop_solve", &s).map_err(|e| format!("{flop}: {e}"))?;
+        let solved = op("postflop_solve", &s).map_err(|e| theta_runtime::fault::within(flop, &e))?;
         if solved["run"]["cancelled"] == true {
             let _ = crate::spots::close(&json!({"handle": handle}));
             cancelled = true;
@@ -919,8 +919,13 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         }
         let _ = crate::spots::close(&json!({"handle": handle}));
         normalise(&mut pts, *weight);
-        flops_out.push(json!({"flop": flop, "weight": weight, "cards": pts.len(), "skipped": skipped, "skip_reason": why,
-                              "exploitability_pct": r4(solved["exploitability_pct"].as_f64().unwrap_or(f64::NAN)), "device": solved["run"]["device"]}));
+        let mut row = json!({"flop": flop, "weight": weight, "cards": pts.len(), "skipped": skipped, "skip_reason": why,
+                              "exploitability_pct": r4(solved["exploitability_pct"].as_f64().unwrap_or(f64::NAN)), "device": solved["run"]["device"]});
+        // The averaging weight the flop ran, as in postflop_report's rows.
+        if let Some(v) = solved["run"].get("cfr_variant") {
+            row["cfr_variant"] = v.clone();
+        }
+        flops_out.push(row);
         if solved["run"]["bunching"].get("warning").is_some() {
             narrow.push(json!(flop));
         }
@@ -960,6 +965,9 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
     out["bunching"] = crate::spots::bunching::used_by(&solve_spot);
     if !narrow.is_empty() {
         out["narrow_fold_flops"] = json!(narrow);
+    }
+    if let Some(v) = rep.get("skipped_flops") {
+        out["skipped_flops"] = v.clone();
     }
     out["cancelled"] = json!(cancelled);
     out["next"] = json!(if river {
@@ -1021,6 +1029,9 @@ pub fn text(v: &Value) -> String {
         s.push_str(&format!("{b}\n"));
     }
     if let Some(t) = crate::spots::bunching::narrow_flops_text(&v["narrow_fold_flops"]) {
+        s.push_str(&format!("{t}\n"));
+    }
+    if let Some(t) = crate::spots::faults::skipped_text(v) {
         s.push_str(&format!("{t}\n"));
     }
     let cell = |row: &Value, side: &str, ks: &[String]| -> String {

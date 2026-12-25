@@ -42,6 +42,9 @@ impl Game {
         }
         self.unpark_last_iterate();
         self.settle_averaging(opts.variant);
+        // `iterate` lends out the game's own kernel: `iterate_dcfr` below reads the hold from the game.
+        let hold = kernel.hold_from.or(self.kernel.hold_from);
+        self.kernel.hold_from = hold;
         if opts == KernelOptions::default() {
             return self.iterate_dcfr(DEFAULT);
         }
@@ -51,7 +54,10 @@ impl Game {
         }
         self.iteration += 1;
         let t = self.iteration;
-        let step = opts.variant.step(t);
+        let mut step = opts.variant.step(t);
+        if hold.is_some_and(|h| t >= h) {
+            (step.pos, step.hat) = (step.pos.max(1.0), step.hat.max(1.0));
+        }
         // Pruning is for the regret-matching variants only (the scale-invariant ones play a
         // shifted strategy).
         let prune = opts.prune.filter(|p| opts.variant.si().is_none() && t >= p.warmup && (p.revisit == 0 || t % p.revisit != 0));
@@ -91,6 +97,19 @@ impl Game {
     /// averaging weights (`dcfr`, `dcfr-g3`, `dcfr-g4`): the averages then start again (`averaging.rs`).
     pub fn set_cfr_variant(&mut self, v: crate::kernel::CfrVariant) {
         self.kernel.opts.variant = v;
+    }
+
+    /// From iteration `from` on, keep positive regrets whole instead of discounting them (`None`, the default: DCFR's
+    /// discount x / (x + 1), x = (t-1)^1.5, for the whole solve). A hand's step is about its instantaneous regret over the
+    /// sum of its positive regrets; the late discount lets that sum shrink until the alternating updates overshoot and the
+    /// current strategy jumps (results/late_jumps_2026-12-24). CPU only: the GPU refuses it.
+    pub fn set_regret_hold(&mut self, from: Option<u32>) {
+        self.kernel.hold_from = from;
+    }
+
+    /// `set_regret_hold`'s iteration.
+    pub fn regret_hold(&self) -> Option<u32> {
+        self.kernel.hold_from
     }
 
     /// Regret-based pruning in `iterate` (`None`: off, the default). Exploitability and every
@@ -1180,6 +1199,10 @@ mod tests {
     use crate::tree::TreeConfig;
 
     fn turn() -> Game {
+        turn_in(false)
+    }
+
+    fn turn_in(compressed: bool) -> Game {
         let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 1000.0, eff_stack: 2000.0, cap: 2, ..Default::default() };
         for p in 0..2 {
             for st in 1..3 {
@@ -1189,14 +1212,26 @@ mod tests {
         }
         let oop = Range::parse("99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o").unwrap();
         let ip = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo").unwrap();
-        Game::with_options(cfg, [&oop, &ip], crate::solver::BuildOptions::default()).unwrap()
+        Game::with_options(cfg, [&oop, &ip], crate::solver::BuildOptions { compressed, ..Default::default() }).unwrap()
+    }
+
+    /// A decision's regrets, out of the 16-bit rows too.
+    fn regrets(a: &crate::tree::ActionNode) -> Vec<f32> {
+        match a.packed.as_deref() {
+            Some(p) => {
+                let mut r = vec![0f32; p.entries()];
+                p.load_regrets(&mut r);
+                r
+            }
+            None => a.regrets.to_vec(),
+        }
     }
 
     fn bits(g: &Game) -> Vec<u32> {
         fn go(n: &Node, v: &mut Vec<u32>) {
             match n {
                 Node::Action(a) => {
-                    v.extend(a.regrets.iter().chain(&a.strat_sum).map(|x| x.to_bits()));
+                    v.extend(regrets(a).iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
                     a.children.iter().for_each(|c| go(c, v));
                 }
                 Node::Chance(c) => c.children().iter().for_each(|c| go(c, v)),
@@ -1220,6 +1255,93 @@ mod tests {
         }
         assert!(bits(&a) == bits(&b));
         let _ = discount(CfrVariant::Dcfr.step(3));
+    }
+
+    /// `set_regret_hold(Some(n))`: the same bits up to iteration n - 1, then only the discount of the positive regrets is gone
+    /// (their sum grows past the default's) and the solve still converges. With averages under t^2 and t^4 and as a last
+    /// iterate in f32, both weights in 16 bits, and through the general kernel (a pruning that never starts).
+    #[test]
+    fn regret_hold_starts_at_its_iteration() {
+        let dcfr = KernelOptions::default();
+        let last = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        let t4 = KernelOptions { variant: CfrVariant::DcfrG4, prune: None, last_iterate: false };
+        let general = KernelOptions { prune: Some(Pruning { warmup: u32::MAX, ..Default::default() }), ..t4 };
+        for (opts, compressed) in [(dcfr, false), (t4, false), (last, false), (general, false), (dcfr, true), (t4, true)] {
+            let new = |hold| {
+                let mut g = turn_in(compressed);
+                g.set_kernel_options(opts);
+                g.set_regret_hold(hold);
+                g
+            };
+            let (mut a, mut b) = (new(None), new(Some(9)));
+            #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
+            {
+                let mode = |g: &Game| crate::subtree_plan::last_iterate_mode(g);
+                assert!(mode(&b).is_err_and(|w| w.contains("set_regret_hold")), "{opts:?}: the GPU would solve without it");
+                assert!(!mode(&a).is_err_and(|w| w.contains("set_regret_hold")));
+            }
+            for _ in 0..8 {
+                a.iterate();
+                b.iterate();
+            }
+            assert!(!bits(&a).is_empty() && bits(&a) == bits(&b), "{opts:?}: changed before its iteration");
+            a.iterate();
+            b.iterate();
+            assert!(bits(&a) != bits(&b), "{opts:?}, 16 bits {compressed}: no effect at its iteration");
+            for _ in 9..60 {
+                a.iterate();
+                b.iterate();
+            }
+            let sum = |g: &Game| {
+                let mut s = 0.0;
+                fn go(n: &Node, s: &mut f64) {
+                    match n {
+                        Node::Action(a) => {
+                            *s += regrets(a).iter().map(|&r| r.max(0.0) as f64).sum::<f64>();
+                            a.children.iter().for_each(|c| go(c, s));
+                        }
+                        Node::Chance(c) => c.children().iter().for_each(|c| go(c, s)),
+                        _ => {}
+                    }
+                }
+                go(&g.root, &mut s);
+                s
+            };
+            assert!(sum(&b) > sum(&a), "{opts:?}: {} against {}", sum(&b), sum(&a));
+            let (ea, eb) = (a.exploitability_fast().0, b.exploitability_fast().0);
+            assert!(eb < 2.0 * ea, "{opts:?}: {eb} against {ea}");
+        }
+    }
+
+    /// A tree expanded in the middle of a solve drops what a predictive variant kept between iterations: a chance node's children have other
+    /// places, and a prediction read from the old ones would be another card's. The solve goes on to the same answer.
+    #[test]
+    fn an_expanded_tree_drops_the_predictions() {
+        let new = || {
+            let mut cfg = TreeConfig { board: parse_board("Kh 7h 2c 5c").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 1..3 {
+                    cfg.sizes[p][st].bet = vec![75.0];
+                }
+            }
+            let (oop, ip) = (Range::parse("99-55,A9s-A6s,KTs-K8s,QTs,98s,K9o").unwrap(), Range::parse("AA,77,A7s+,K9s+,T8s+,KQo").unwrap());
+            let mut g = Game::with_options(cfg, [&oop, &ip], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap();
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::PcfrPlus, prune: None, last_iterate: false });
+            g
+        };
+        let (mut a, mut b) = (new(), new());
+        for i in 0..400 {
+            if i == 20 {
+                assert!(b.predictions().is_some());
+                b.expand_isomorphic();
+                assert!(b.predictions().is_none(), "the old tree's predictions are kept");
+            }
+            a.iterate();
+            b.iterate();
+        }
+        let ((ea, _), (eb, _)) = (a.exploitability_fast(), b.exploitability_fast());
+        let (va, vb) = (a.ev_fast()[0], b.ev_fast()[0]);
+        assert!(ea < 1.0 && eb < 1.0 && (va - vb).abs() <= ea + eb, "{va} ({ea}) against {vb} ({eb})");
     }
 
     /// The average is never read back: with t^2, t^3 and t^4 the regrets (so every iteration's strategy) are the same

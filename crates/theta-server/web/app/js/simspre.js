@@ -15,7 +15,7 @@ import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot, livePlayers } from './multiwaymodel.js';
-import { h, clear, toast, store, kv } from './ui.js';
+import { h, clear, toast, store, kv, problemEl } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
 import { bb, pct } from './simsmodel.js';
@@ -109,7 +109,7 @@ export function preflopSims({ edit, classic, flop }) {
   function reopen() {
     screen.clearCache();
     const p = screen.node?.path || '[]';
-    screen.open(p).catch((e) => toast(e.message, 'error'));
+    screen.open(p).catch((e) => toast(e, 'error'));
   }
 
   // ---------- the flop after a call: Postflop with the ranges of this line ----------
@@ -151,7 +151,7 @@ export function preflopSims({ edit, classic, flop }) {
     stepOf: (path) => lastStep(path),
     node: (path) => nodeAt(path),
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
-    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e.message, 'error'); } } }),
+    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e, 'error'); } } }),
     edit,
     onNode: (nd) => store.set('preflop.simPath', nd.path),
     cardTools: (nd) => (nd?.type === 'decision' ? [
@@ -212,7 +212,7 @@ export function preflopSims({ edit, classic, flop }) {
         h('tbody', null, rows.map((r) => h('tr', { class: r.actor ? 'sp-actor' : '' },
           h('th', null, h('b', null, r.pos), h('span', null, bb(r.stack))),
           r.cells.map((x) => (x ? h('td', { title: x.tip, style: { background: pressureColor(x.heat) } }, h('b', null, x.text), h('span', null, x.sub)) : h('td', { class: 'sp-self' })))))))));
-    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, head, body);
   }
 
@@ -250,7 +250,7 @@ export function preflopSims({ edit, classic, flop }) {
             return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label),
               h('td', null, cellA ? pct(cellA.strategy[a.index] || 0) : '–'), h('td', null, cellB && b ? pct(cellB.strategy[b.index] || 0) : '–'));
           }))) : null);
-    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, head, body);
   }
 

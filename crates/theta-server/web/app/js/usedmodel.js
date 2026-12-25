@@ -37,8 +37,8 @@ export function usedRows(r, args) {
   if (run.device) rows.push(['Solved on', { cpu: 'CPU', gpu: 'GPU', both: 'CPU and GPU' }[run.device] || run.device, run.device_warning || run.device_note || '']);
   if (est.storage) rows.push(['Storage', `${STORAGE[est.storage] || est.storage}${est.low_memory && est.storage === 'f32' ? ', low memory' : ''}${est.memory_bytes ? `, ${n(est.memory_bytes / 1e6)} MB` : ''}`, est.storage_reason || '']);
   const s = readSettings(POSTFLOP_SETTINGS, spot);
-  // The weight the solve ran: asked for, or the automatic one where the answer names it (a start on the turn).
-  const weight = averagingLabel(run) || averagingLabel({ cfr_variant: s.variant });
+  // The weight the solve ran: asked for, or the automatic one where the answer names it (an opened file: `r` itself).
+  const weight = averagingLabel(run) || averagingLabel(r) || averagingLabel({ cfr_variant: s.variant });
   if (weight) rows.push(['Averaging', weight, `Iteration t counts ${weight} in the average strategy`]);
   if (s.algorithm !== 'theta' || (s.variant && !weight)) rows.push(['Algorithm', [s.algorithm !== 'theta' ? POSTFLOP_SETTINGS.find((x) => x.key === 'algorithm').options.find((o) => o[0] === s.algorithm)?.[1] : '', s.variant && !weight ? s.variant.toUpperCase() : ''].filter(Boolean).join(', '), '']);
   const form = { ...s, board: spot.board, model: spot.equity && spot.equity.model !== 'chip_ev' ? 'icm' : 'chip' };

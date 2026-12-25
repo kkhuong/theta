@@ -110,9 +110,9 @@ eq('dealt in', [Y.dealtIn(form({ folded: CHARTS })), Y.dealtIn(form({ folded: { 
 // ---------- what is refused, and the field it is about ----------
 const icm = { ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS };
 const L = (x) => () => P.limitArgs(form({ ...icm, ...x }));
-refuses('no payouts', L({ payouts: '' }), 'equity.payouts', 'enter the payouts');
-refuses('payouts upside down', L({ payouts: '20, 30, 50' }), 'equity.payouts', 'First place comes first');
-refuses('payouts not numbers', L({ payouts: '50, x' }), 'equity.payouts', 'numbers');
+refuses('no payouts', L({ payouts: '' }), 'equity.payouts', 'the payouts are missing');
+refuses('payouts upside down', L({ payouts: '20, 30, 50' }), 'equity.payouts', 'Enter first place first');
+refuses('payouts not numbers', L({ payouts: '50, x' }), 'equity.payouts', 'not a number');
 refuses('no such seat', L({ ipPos: 'U8' }), 'table.seats', 'no U8');
 refuses('short seat', L({ table: '12, 45, 8, 15, 25.5, 20' }), 'table.table_stacks', 'BTN (15)');
 refuses('nobody could bust, by seat', () => P.limitArgs(form({ ...icm, stack: 10 })), 'table.table_stacks', 'at least 20');

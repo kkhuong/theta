@@ -26,10 +26,10 @@ impl FgsDevice {
         };
         let requested = theta_runtime::device::requested(device);
         if let ("gpu_only", Some(why)) = (requested.as_str(), engine_refusal) {
-            return Err(format!(
+            return Err(theta_runtime::fault::said::gpu().text(format!(
                 "{}gpu_only: {why}",
                 theta_runtime::device::DEVICE_REFUSED
-            ));
+            )));
         }
         let d = gpu::decide(&requested, setup.players(), depth, setup.compat)?;
         if let Some(w) = &d.warning {

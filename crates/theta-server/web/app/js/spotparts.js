@@ -1,6 +1,7 @@
 // theta app: the parts of a postflop spot's form that the 2-way (postflop.js) and the 3-way page (multiway.js) share: the
 // board, a player's range, a card. A part edits its form in place and calls save().
-import { h, clear, fmt, text, button, toast, dialog, handoff } from './ui.js';
+import { h, clear, fmt, text, button, toast, dialog, handoff, named } from './ui.js';
+import { asProblem } from './problem.js';
 import { parseBoard } from './boardtext.js';
 import { openRangeEditor } from './editor.js';
 import { importRange, parseRangeFull } from './rangeviewer.js';
@@ -27,7 +28,7 @@ function randomFlop() {
 /** The board: a deck to click, a text box that also reads shorthand (K72r), a random flop. `f.board` holds it. */
 export function boardPicker(f, save) {
   const shown = h('div', { class: 'board-row' });
-  const input = text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' });
+  const input = named('board', text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' }));
   const deck = h('div', { class: 'deck', role: 'group', 'aria-label': 'Pick board cards' });
   const cards = () => (f.board.match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
   function sync() {
@@ -74,8 +75,8 @@ export function boardPicker(f, save) {
 }
 
 /** A player's range: a small grid that opens the range editor, paste, and the ranges of the preflop solve on screen. `f[key]` holds
- *  the text; `label` names the player. */
-export function rangeInput(f, key, label, save, onTake = null) {
+ *  the text; `label` names the player; `arg` is the API's name of the range (errors mark it). */
+export function rangeInput(f, key, label, save, onTake = null, arg = null) {
   const mini = h('canvas', { width: 184, height: 184, 'aria-label': `${label} range, click to edit`, tabindex: 0 });
   const txt = h('div', { class: 'rin-text' });
   const info = h('div', { class: 'small' });
@@ -88,7 +89,7 @@ export function rangeInput(f, key, label, save, onTake = null) {
       info.textContent = `${label}, ${fmt.combos(c)} combos`;
       txt.textContent = p.notation || f[key];
       drawMini(mini, classMeans(weights));
-    } catch (e) { info.textContent = `${label}: ${e.message}`; info.className = 'small err'; }
+    } catch (e) { clear(info, `${label}: ${asProblem(e).plain}`); info.className = 'small err'; }
   }
   async function edit() {
     const w = await openRangeEditor({ title: `${label} range`, initial: weights });
@@ -114,7 +115,7 @@ export function rangeInput(f, key, label, save, onTake = null) {
     save(); load();
   }, { kind: 'sm' });
   load();
-  return h('div', { class: 'rin' }, mini, h('div', { class: 'rin-side' }, info, txt, h('div', { class: 'rin-btns' }, button('Edit', edit, { kind: 'sm' }), paste, fromSolve)));
+  return h('div', { class: 'rin', 'data-arg': arg }, mini, h('div', { class: 'rin-side' }, info, txt, h('div', { class: 'rin-btns' }, button('Edit', edit, { kind: 'sm' }), paste, fromSolve)));
 }
 
 function drawMini(canvas, w) {

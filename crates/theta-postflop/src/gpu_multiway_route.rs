@@ -205,7 +205,7 @@ pub fn solve(
             let note = format!("the GPU failed during the solve ({failed}); solved again from the start on the CPU");
             Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note: Some(note), gpu_failure: Some(failed) })
         }
-        Err(Some(why)) if device == Device::GpuOnly => Err(format!("device gpu_only refused: {why}")),
+        Err(Some(why)) if device == Device::GpuOnly => Err(theta_runtime::fault::said::gpu().text(format!("device gpu_only refused: {why}"))),
         Err(note) => Ok(Routed { outcome: run::run(game, plan, on_check)?, backend: "cpu", note, gpu_failure: None }),
     }
 }

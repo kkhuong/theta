@@ -262,11 +262,11 @@ impl EquityModel {
             ensure!(*seat_value > 0.0 && *target > 0.0, "seat value and milestone target must be positive");
         }
         if let EquityModel::MttIcm { other_stacks, .. } = self {
-            ensure!(other_stacks.iter().all(|&s| s > 0.0), "stacks at the other tables must be positive");
+            ensure!(other_stacks.iter().all(|&s| s > 0.0), "{}", theta_runtime::fault::said::other_stacks("equity.other_stacks").text("stacks at the other tables must be positive"));
         }
         if let EquityModel::Fgs { depth, next_level, .. } = self {
             // HRC's depth rules give 0 to 20 (0: the end states are valued by ICM directly).
-            ensure!((0..=20).contains(depth), "the FGS depth must be between 0 and 20");
+            ensure!((0..=20).contains(depth), "{}", theta_runtime::fault::said::fgs_depth().text("the FGS depth must be between 0 and 20"));
             if let Some(level) = next_level {
                 ensure!(level.at_depth >= 1, "the next blind level must start at depth 1 or later");
                 ensure!(level.big_blind > 0 && level.small_blind >= 0 && level.ante >= 0, "blinds must be positive");
@@ -1902,16 +1902,16 @@ impl Solver {
         check: CheckRules,
     ) -> Result<Self, String> {
         let n = setup.players();
-        ensure!((2..=10).contains(&n), "between 2 and 10 players are supported");
+        ensure!((2..=10).contains(&n), "{}", theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
         ensure!((2..=3).contains(&max_active), "max_active must be 2 or 3");
-        ensure!(setup.stacks.iter().all(|&s| s > 0), "stacks must be positive");
-        ensure!(setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0, "blinds must be positive");
+        ensure!(setup.stacks.iter().all(|&s| s > 0), "{}", theta_runtime::fault::said::seat_stacks().text("stacks must be positive"));
+        ensure!(setup.big_blind > 0 && setup.small_blind >= 0 && setup.ante >= 0, "{}", crate::faults::blinds(setup.big_blind as f64, setup.small_blind as f64).text("blinds must be positive"));
         let valuation = Valuation::new(model, &setup)?;
         crate::interrupt::phase("tree")?;
         let mut nodes = Vec::new();
         {
             let root = settle(Position::new(&setup), &PostflopRules::Off);
-            ensure!(root.actor.is_some(), "nobody has a decision in this hand");
+            ensure!(root.actor.is_some(), "{}", theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
             // A size setting that is null where a decision needs it: HRC's script throws and so no tree.
             crate::tree::take_error();
             let defer = EndSet::wanted(&valuation);
@@ -2628,7 +2628,7 @@ impl Solver {
             g.on = false;
             g.failure = Some(why.clone());
             if g.strict {
-                return Err(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED));
+                return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED)));
             }
         }
         Ok(())

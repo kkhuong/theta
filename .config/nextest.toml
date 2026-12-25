@@ -54,6 +54,7 @@ filter = """
 | (package(theta-api) & binary(practice) & test(practice_replays_my_hands_decisions_as_graded))
 | (package(theta-api) & binary(import_antes) & test(my_hands_flop_pot_with_a_big_blind_ante))
 | (package(theta-postflop) & binary(runout_menus) & test(spr_rules_with_the_fixed_menu_solve_bit_for_bit))
+| (package(theta-api) & binary(report_model_memory))
 """
 test-group = 'mem-heavy'
 

@@ -22,11 +22,15 @@ pub mod auto_sizing;
 pub mod bunching;
 mod engine;
 pub mod exploit;
+pub(crate) mod faults;
+use theta_runtime::fault::said;
 mod head_start;
 /// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
 pub mod ladder;
 pub mod icm;
 pub mod storage;
+mod weight;
+use weight::kernel_options;
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
 mod lock;
@@ -77,6 +81,8 @@ struct Spot {
     classes: Vec<String>,
     /// The arguments of the solve, for the save file and `postflop_load` with resolve.
     spec: Value,
+    /// Opened from a `.cfr` that recorded how its averages were built: the weight's exponent, 0 for a last iterate (`weight::note`).
+    built: Option<u8>,
     results: Results,
     iterations: u64,
     /// Nodes locked by `postflop_lock`, by path.
@@ -314,10 +320,10 @@ fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
     }
     found.ok_or_else(|| {
         let open = open_handles();
-        format!(
+        said::spot_gone().text(format!(
             "no postflop spot \"{handle}\" is open{}",
             if open.is_empty() { String::new() } else { format!(" (open: {})", open.join(", ")) }
-        )
+        ))
     })
 }
 
@@ -438,11 +444,15 @@ fn set_range(e: &mut Engine, who: &str, range: &Value) -> Result<(), String> {
 fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
     let t = text.trim();
     if t.is_empty() {
-        return Err(format!("the {who} range is empty"));
+        return Err(said::range_empty(who, faults::range_field(who)).text(format!("the {who} range is empty")));
     }
     let pio = e.cmd(&format!("set_range {who} {}", t.replace('\n', " ")));
     if pio.is_ok() {
         return Ok(());
+    }
+    // A part neither notation reads is a typo: solving without it would answer another question.
+    if let Some(part) = theta_preflop::range_warn::unread(t, theta_preflop::compat::mode()) {
+        return Err(faults::range_text(who, t, &part, &pio.unwrap_err()));
     }
     if let Some(r) = theta_preflop::range::parse_range(t, theta_preflop::compat::mode()) {
         let terms: Vec<String> = (0..theta_preflop::hands::NUM_CLASSES)
@@ -457,11 +467,11 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
             })
             .collect();
         if terms.is_empty() {
-            return Err(format!("the {who} range \"{t}\" has no hands"));
+            return Err(said::range_text(who, faults::range_field(who), t).text(format!("the {who} range \"{t}\" has no hands")));
         }
         return e.cmd(&format!("set_range {who} {}", terms.join(","))).map(|_| ());
     }
-    Err(format!("the {who} range \"{t}\" is neither Pio nor HRC notation: {}", pio.unwrap_err()))
+    Err(faults::range_text(who, t, t, &pio.unwrap_err()))
 }
 
 // ---------------------------------------------------------------- bet sizes
@@ -494,7 +504,7 @@ fn size_tokens(v: &Value, what: &str) -> Result<Vec<String>, String> {
             let n = l.trim_end_matches('%');
             match n.parse::<f64>() {
                 Ok(x) if x > 0.0 && x.is_finite() => Ok(n.to_string()),
-                _ => Err(format!("{what}: \"{s}\" is not a size (a % of the pot, or \"a\" for all-in)")),
+                _ => Err(faults::bet_size(what, &s)),
             }
         })
         .collect()
@@ -667,7 +677,7 @@ struct SolveArgs {
     /// Device both: the GPU's share of each iteration's work, in (0, 1); absent: measured in the solve.
     #[serde(default)]
     gpu_share: Option<f32>,
-    /// theta's kernel: the CFR variant (theta-postflop `kernel::CfrVariant`; default "dcfr").
+    /// theta's kernel: the CFR variant (theta-postflop `kernel::CfrVariant`; default "auto", `weight::automatic`).
     #[serde(default)]
     cfr_variant: Option<String>,
     /// theta's kernel: regret-based pruning (default false).
@@ -704,30 +714,6 @@ use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::CompactLevers;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
-
-/// `cfr_variant` / `prune` of a solve (CPU kernel only); `compact`: the solve is in the compact storage.
-fn kernel_options(a: &SolveArgs, compact: bool) -> Result<theta_postflop::kernel::KernelOptions, String> {
-    use theta_postflop::kernel::CfrVariant;
-    let low = a.low_memory.unwrap_or(false) || compact;
-    let variant = match a.cfr_variant.as_deref().filter(|v| *v != "auto") {
-        Some(v) => CfrVariant::parse(v)?,
-        // Low memory: DCFR+ has the best last iterate (results/experiments_2026-12-14.md, E3).
-        None if low => CfrVariant::DcfrPlus,
-        None if a.algorithm.as_deref().is_none_or(|x| x == "theta") => CfrVariant::automatic(crate::mode::board_cards(&a.board)),
-        None => Default::default(),
-    };
-    if variant == CfrVariant::IregPrmPlus {
-        return Err("cfr_variant ireg-prm+ is not offered: it does not converge on turns (results/experiments_2026-12-14.md, E2); iro-prm+ is the scale-invariant variant".into());
-    }
-    if low && !variant.clips_regrets() {
-        return Err(format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", variant.name()));
-    }
-    Ok(theta_postflop::kernel::KernelOptions {
-        variant,
-        prune: a.prune.unwrap_or(false).then(Default::default),
-        last_iterate: low || variant.last_iterate_only(),
-    })
-}
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -838,7 +824,7 @@ pub fn solve_schema() -> Value {
             "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact", "compact_avg"], "default": "auto",
                         "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; the sums rounded stochastically, reproducibly, THETA_STOCHASTIC_ROUNDING=0 for round-to-nearest; not with low_memory; takes no nodelocks: f32, low_memory or, for a player model, compact_avg). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (CPU only; auto chooses it only in a postflop_report with a villain_model, where f32 does not fit): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20)."},
             "cfr_variant": {"type": "string", "enum": ["auto", "dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "auto",
-                            "description": "With algorithm theta (CPU): the CFR variant. auto: dcfr-g4 for a solve that starts on the turn, dcfr for one that starts on the flop or the river (dcfr+ with low_memory or storage compact). run.cfr_variant names what ran when you set this or when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
+                            "description": "With algorithm theta (CPU): the CFR variant. auto: t^4 (dcfr-g4) on turns and on flops with an SPR of 1 or more (stack / pot); t^2 (dcfr) on flops with an SPR under 1 and on rivers, and on every flop in HRC mode (dcfr+ with low_memory or storage compact). A saved solve keeps the weight it was started with, where its file says it. run.cfr_variant names what ran on a flop, when you set this and when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24, averaging_flop_check_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
                       "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
@@ -870,7 +856,7 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     let threads = theta_preflop::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
     e.cmd(&format!("set_threads {threads}"))?;
     let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
-    e.cmd(&format!("set_board {board}")).map_err(|m| format!("board \"{}\": {m}", a.board))?;
+    e.cmd(&format!("set_board {board}")).map_err(|m| faults::board(&a.board, &m))?;
     let cards = board.len() / 2;
     set_range(e, "OOP", &a.oop_range)?;
     set_range(e, "IP", &a.ip_range)?;
@@ -904,7 +890,10 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
 
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
     if !(a.pot > 0.0 && a.pot.is_finite()) || !(a.stack >= 0.0 && a.stack.is_finite()) {
-        return Err("pot must be positive and stack at least 0".into());
+        return Err(faults::pot_or_stack(a.pot).text("pot must be positive and stack at least 0"));
+    }
+    if a.stack == 0.0 && !a.estimate_only {
+        return Err(said::stack().text("the effective stack must be positive"));
     }
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     let payoffs = match &a.equity {
@@ -1039,7 +1028,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         if let Some(why) = cost.refused.or_else(|| (need_mb > limit_mb).then(|| format!("the solve needs about {need_mb:.0} MB, more than the memory limit {limit_mb:.0} MB"))) {
             estimate["cannot_run"] = json!(why);
         }
-        return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
+        return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(),
                           fast_run: None, payoffs: None },
                    json!({"estimate": estimate})));
@@ -1048,7 +1037,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err(format!("bunching: {why}"));
     }
     if need_mb > limit_mb {
-        return Err(format!(
+        return Err(said::memory(need_mb, limit_mb).text(format!(
             "the tree needs about {need_mb:.0} MB in storage {}, more than the memory limit {limit_mb:.0} MB ({}; {storage_reason}{}); use fewer bet sizes, a lower cap, \
              or set memory_mb. Estimate: {estimate}",
             storage.name(),
@@ -1057,7 +1046,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                 None => "available memory unknown".into(),
             },
             if compact { format!("; compact levers {levers_reason}") } else { String::new() }
-        ));
+        )));
     }
     let mut kernel = kernel_options(a, compact)?;
     if compact_avg {
@@ -1114,7 +1103,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(why) = cpu_why {
         if let Some(d) = asked {
             if strict {
-                return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
+                return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
             }
             device.note = Some(format!("solved on the CPU: {why}"));
             device.warning = device::loud(&why);
@@ -1124,7 +1113,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if device.gpu && !sums_on_gpu && !li_on_gpu {
         let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact)";
         if let Some(d) = asked.filter(|_| strict) {
-            return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
+            return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
         }
         device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
     }
@@ -1164,7 +1153,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(r) = a.rake.as_ref().or(equity_rake.as_ref()) {
         if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
             let _ = e.cmd("free_tree");
-            return Err("rake: fraction in [0, 1) and cap at least 0".into());
+            return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
         }
         e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
         // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
@@ -1200,6 +1189,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         hands,
         classes,
         spec: spec_of(a),
+        built: None,
         results: Results::default(),
         iterations: 0,
         locked: vec![],
@@ -1749,11 +1739,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         run["device_warning"] = json!(w);
         device::warn_once(w);
     }
-    // The CFR variant (and so the averaging weight) the solve ran, where the call named one or the automatic choice is
-    // another weight than t^2 (a start on the turn).
-    let variant = spot.engine.cfr_variant()?;
-    if spot.spec.get("cfr_variant").is_some() || spot.fast && variant.averaging().is_some_and(|g| g != 2) {
-        run["cfr_variant"] = json!(variant.name());
+    // The CFR variant (and so the averaging weight) the solve ran.
+    if let Some(v) = weight::named(spot)? {
+        run["cfr_variant"] = json!(v);
     }
     if let Some((share, note, units)) = both_info {
         run["gpu_share"] = json!((share as f64 * 1000.0).round() / 1000.0);
@@ -2657,6 +2645,7 @@ fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, Str
         return Err("precision applies to .theta files; a .cfr always has 16-bit strategies".into());
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
+    weight::note(&mut meta, spot)?;
     std::fs::write(sidecar(path), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| format!("writing {}: {e}", sidecar(path)))?;
     Ok(json!({"file": path, "settings": sidecar(path)}))
 }
@@ -2680,11 +2669,13 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
 /// A native save (`.theta`): the tree is built from the settings in the file, then the file's
 /// numbers are put in (exact with precision f32), or with `resolve_again` solved anew.
 fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
-    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
-    let index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
+    let mut index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = saved_meta(index.settings().clone());
     let mut spec = meta["spot"].clone();
     bunching::of_a_save(&mut spec);
+    // A solve goes on, or is solved again, with the averaging weight it was started with, whatever is automatic now.
+    weight::keep(&mut spec, index.averaging(&mut file).map_err(|e| format!("{path}: {e}"))?);
     if resolve_again {
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
@@ -2708,13 +2699,18 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
 }
 
 fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
+    std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
     if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
-        return Err(format!("{path} is a multiway game: open it with postflop_load_multiway"));
+        return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
         return load_native(path, resolve_again);
     }
-    let meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
+    let mut meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
+    let built = meta.as_ref().and_then(weight::noted);
+    if let Some(m) = &mut meta {
+        weight::keep(&mut m["spot"], built.filter(|g| *g > 0));
+    }
     if resolve_again {
         let meta = meta.ok_or_else(|| format!("{} is missing: only a tree saved by theta can be solved again", sidecar(path)))?;
         let mut spec = meta["spot"].clone();
@@ -2753,13 +2749,13 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         }
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
-        if meta.is_none() {
-            format!("loading {path}: {m} (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path))
-        } else {
-            format!("loading {path}: {m}")
-        }
+        let hint = if meta.is_some() { String::new() } else { format!(" (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path)) };
+        said::file_unreadable(path).text(format!("loading {path}: {m}{hint}"))
     })?;
     let (pot, stack, board) = read_params(&mut e)?;
+    if let Some(v) = weight::after_load(meta.as_ref().map(|m| &m["spot"]), &board, pot, stack) {
+        e.set_kernel_options(theta_postflop::kernel::KernelOptions { variant: v, ..Default::default() })?;
+    }
     // A spot saved under a payout model (ICM, bounties): its terminals pay the model's values again, so
     // EVs read back in payout units (before 2026-12-22 a loaded ICM spot reported chip EVs as "chips").
     let general = payoffs.is_some();
@@ -2784,7 +2780,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let nodelocks = lock::Book::with_held(held);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
@@ -2837,7 +2833,7 @@ pub fn load_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
         "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
         "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
-        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations."},
+        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's."},
         "hands": {"type": "boolean", "default": false},
     }})
 }
@@ -2853,6 +2849,10 @@ pub fn load(args: &Value) -> Result<Output, String> {
     out["stack"] = json!(spot.stack);
     out["board"] = json!(spot.board);
     out["spot"] = spot.spec.clone();
+    // The averaging weight of what was read or solved again, as run.cfr_variant of a solve; not where a .cfr does not say it.
+    if let Some(v) = weight::named(&spot)? {
+        out["cfr_variant"] = json!(v);
+    }
     let text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
     out["root"] = root;
     register(Some(handle), spot);
@@ -2979,7 +2979,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, payoffs: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, payoffs: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

@@ -31,28 +31,28 @@
           "points": 3,
           "share": 1.0,
           "oop": {
-            "check": 0.2822,
-            "b33": 0.3288,
-            "b75": 0.3891,
-            "bet": 0.7178
+            "check": 0.2537,
+            "b33": 0.3534,
+            "b75": 0.393,
+            "bet": 0.7463
           },
           "ip": {
-            "check": 0.8112,
-            "b33": 0.0882,
-            "b75": 0.1005,
-            "bet": 0.1888
+            "check": 0.8021,
+            "b33": 0.09,
+            "b75": 0.1079,
+            "bet": 0.1979
           },
           "ev": {
-            "oop": 8.6582,
-            "ip": 1.3418
+            "oop": 8.5448,
+            "ip": 1.4552
           },
           "eq": {
             "oop": 0.6858,
             "ip": 0.3142
           },
           "eqr": {
-            "oop": 1.2625,
-            "ip": 0.427
+            "oop": 1.246,
+            "ip": 0.4631
           }
         },
         "classes": [
@@ -63,28 +63,28 @@
             "points": 2,
             "share": 0.75,
             "oop": {
-              "check": 0.3143,
-              "b33": 0.3216,
-              "b75": 0.3641,
-              "bet": 0.6857
+              "check": 0.2814,
+              "b33": 0.35,
+              "b75": 0.3687,
+              "bet": 0.7187
             },
             "ip": {
-              "check": 0.8446,
-              "b33": 0.0729,
-              "b75": 0.0825,
-              "bet": 0.1554
+              "check": 0.8402,
+              "b33": 0.0705,
+              "b75": 0.0894,
+              "bet": 0.1598
             },
             "ev": {
-              "oop": 8.9619,
-              "ip": 1.0381
+              "oop": 8.9103,
+              "ip": 1.0897
             },
             "eq": {
               "oop": 0.7207,
               "ip": 0.2793
             },
             "eqr": {
-              "oop": 1.2435,
-              "ip": 0.3716
+              "oop": 1.2364,
+              "ip": 0.3901
             }
           },
           {
@@ -94,28 +94,28 @@
             "points": 1,
             "share": 0.25,
             "oop": {
-              "check": 0.1859,
-              "b33": 0.3501,
-              "b75": 0.464,
-              "bet": 0.8141
+              "check": 0.1708,
+              "b33": 0.3634,
+              "b75": 0.4658,
+              "bet": 0.8292
             },
             "ip": {
-              "check": 0.7111,
-              "b33": 0.1343,
-              "b75": 0.1546,
-              "bet": 0.2889
+              "check": 0.688,
+              "b33": 0.1485,
+              "b75": 0.1635,
+              "bet": 0.312
             },
             "ev": {
-              "oop": 7.7469,
-              "ip": 2.2531
+              "oop": 7.4484,
+              "ip": 2.5516
             },
             "eq": {
               "oop": 0.5811,
               "ip": 0.4189
             },
             "eqr": {
-              "oop": 1.3332,
-              "ip": 0.5378
+              "oop": 1.2818,
+              "ip": 0.6091
             }
           },
           {
@@ -125,28 +125,28 @@
             "points": 3,
             "share": 1.0,
             "oop": {
-              "check": 0.2822,
-              "b33": 0.3288,
-              "b75": 0.3891,
-              "bet": 0.7178
+              "check": 0.2537,
+              "b33": 0.3534,
+              "b75": 0.393,
+              "bet": 0.7463
             },
             "ip": {
-              "check": 0.8112,
-              "b33": 0.0882,
-              "b75": 0.1005,
-              "bet": 0.1888
+              "check": 0.8021,
+              "b33": 0.09,
+              "b75": 0.1079,
+              "bet": 0.1979
             },
             "ev": {
-              "oop": 8.6582,
-              "ip": 1.3418
+              "oop": 8.5448,
+              "ip": 1.4552
             },
             "eq": {
               "oop": 0.6858,
               "ip": 0.3142
             },
             "eqr": {
-              "oop": 1.2625,
-              "ip": 0.427
+              "oop": 1.246,
+              "ip": 0.4631
             },
             "same_as": "all"
           },
@@ -157,28 +157,28 @@
             "points": 1,
             "share": 0.5,
             "oop": {
-              "check": 0.3478,
-              "b33": 0.301,
-              "b75": 0.3512,
-              "bet": 0.6522
+              "check": 0.3213,
+              "b33": 0.3246,
+              "b75": 0.3541,
+              "bet": 0.6787
             },
             "ip": {
-              "check": 0.8431,
-              "b33": 0.0723,
-              "b75": 0.0845,
-              "bet": 0.1568
+              "check": 0.8444,
+              "b33": 0.0661,
+              "b75": 0.0895,
+              "bet": 0.1556
             },
             "ev": {
-              "oop": 8.8478,
-              "ip": 1.1522
+              "oop": 8.7837,
+              "ip": 1.2163
             },
             "eq": {
               "oop": 0.716,
               "ip": 0.284
             },
             "eqr": {
-              "oop": 1.2358,
-              "ip": 0.4057
+              "oop": 1.2268,
+              "ip": 0.4282
             }
           },
           {
@@ -188,28 +188,28 @@
             "points": 2,
             "share": 0.5,
             "oop": {
-              "check": 0.2166,
-              "b33": 0.3565,
-              "b75": 0.4269,
-              "bet": 0.7834
+              "check": 0.1862,
+              "b33": 0.3821,
+              "b75": 0.4318,
+              "bet": 0.8139
             },
             "ip": {
-              "check": 0.7793,
-              "b33": 0.1042,
-              "b75": 0.1165,
-              "bet": 0.2207
+              "check": 0.7598,
+              "b33": 0.1139,
+              "b75": 0.1263,
+              "bet": 0.2402
             },
             "ev": {
-              "oop": 8.4686,
-              "ip": 1.5314
+              "oop": 8.3059,
+              "ip": 1.6941
             },
             "eq": {
               "oop": 0.6556,
               "ip": 0.3444
             },
             "eqr": {
-              "oop": 1.2917,
-              "ip": 0.4447
+              "oop": 1.2669,
+              "ip": 0.4919
             }
           },
           {
@@ -219,28 +219,28 @@
             "points": 3,
             "share": 1.0,
             "oop": {
-              "check": 0.2822,
-              "b33": 0.3288,
-              "b75": 0.3891,
-              "bet": 0.7178
+              "check": 0.2537,
+              "b33": 0.3534,
+              "b75": 0.393,
+              "bet": 0.7463
             },
             "ip": {
-              "check": 0.8112,
-              "b33": 0.0882,
-              "b75": 0.1005,
-              "bet": 0.1888
+              "check": 0.8021,
+              "b33": 0.09,
+              "b75": 0.1079,
+              "bet": 0.1979
             },
             "ev": {
-              "oop": 8.6582,
-              "ip": 1.3418
+              "oop": 8.5448,
+              "ip": 1.4552
             },
             "eq": {
               "oop": 0.6858,
               "ip": 0.3142
             },
             "eqr": {
-              "oop": 1.2625,
-              "ip": 0.427
+              "oop": 1.246,
+              "ip": 0.4631
             },
             "same_as": "all"
           },
@@ -251,28 +251,28 @@
             "points": 1,
             "share": 0.5,
             "oop": {
-              "check": 0.3478,
-              "b33": 0.301,
-              "b75": 0.3512,
-              "bet": 0.6522
+              "check": 0.3213,
+              "b33": 0.3246,
+              "b75": 0.3541,
+              "bet": 0.6787
             },
             "ip": {
-              "check": 0.8431,
-              "b33": 0.0723,
-              "b75": 0.0845,
-              "bet": 0.1568
+              "check": 0.8444,
+              "b33": 0.0661,
+              "b75": 0.0895,
+              "bet": 0.1556
             },
             "ev": {
-              "oop": 8.8478,
-              "ip": 1.1522
+              "oop": 8.7837,
+              "ip": 1.2163
             },
             "eq": {
               "oop": 0.716,
               "ip": 0.284
             },
             "eqr": {
-              "oop": 1.2358,
-              "ip": 0.4057
+              "oop": 1.2268,
+              "ip": 0.4282
             },
             "same_as": "rainbow"
           },
@@ -283,28 +283,28 @@
             "points": 1,
             "share": 0.25,
             "oop": {
-              "check": 0.2472,
-              "b33": 0.3629,
-              "b75": 0.3898,
-              "bet": 0.7527
+              "check": 0.2015,
+              "b33": 0.4008,
+              "b75": 0.3978,
+              "bet": 0.7986
             },
             "ip": {
-              "check": 0.8475,
-              "b33": 0.074,
-              "b75": 0.0785,
-              "bet": 0.1525
+              "check": 0.8317,
+              "b33": 0.0792,
+              "b75": 0.0891,
+              "bet": 0.1683
             },
             "ev": {
-              "oop": 9.1902,
-              "ip": 0.8098
+              "oop": 9.1634,
+              "ip": 0.8366
             },
             "eq": {
               "oop": 0.7301,
               "ip": 0.2699
             },
             "eqr": {
-              "oop": 1.2587,
-              "ip": 0.3
+              "oop": 1.2551,
+              "ip": 0.31
             }
           },
           {
@@ -314,28 +314,28 @@
             "points": 1,
             "share": 0.25,
             "oop": {
-              "check": 0.1859,
-              "b33": 0.3501,
-              "b75": 0.464,
-              "bet": 0.8141
+              "check": 0.1708,
+              "b33": 0.3634,
+              "b75": 0.4658,
+              "bet": 0.8292
             },
             "ip": {
-              "check": 0.7111,
-              "b33": 0.1343,
-              "b75": 0.1546,
-              "bet": 0.2889
+              "check": 0.688,
+              "b33": 0.1485,
+              "b75": 0.1635,
+              "bet": 0.312
             },
             "ev": {
-              "oop": 7.7469,
-              "ip": 2.2531
+              "oop": 7.4484,
+              "ip": 2.5516
             },
             "eq": {
               "oop": 0.5811,
               "ip": 0.4189
             },
             "eqr": {
-              "oop": 1.3332,
-              "ip": 0.5378
+              "oop": 1.2818,
+              "ip": 0.6091
             },
             "same_as": "low"
           },
@@ -346,28 +346,28 @@
             "points": 2,
             "share": 0.75,
             "oop": {
-              "check": 0.3143,
-              "b33": 0.3216,
-              "b75": 0.3641,
-              "bet": 0.6857
+              "check": 0.2814,
+              "b33": 0.35,
+              "b75": 0.3687,
+              "bet": 0.7187
             },
             "ip": {
-              "check": 0.8446,
-              "b33": 0.0729,
-              "b75": 0.0825,
-              "bet": 0.1554
+              "check": 0.8402,
+              "b33": 0.0705,
+              "b75": 0.0894,
+              "bet": 0.1598
             },
             "ev": {
-              "oop": 8.9619,
-              "ip": 1.0381
+              "oop": 8.9103,
+              "ip": 1.0897
             },
             "eq": {
               "oop": 0.7207,
               "ip": 0.2793
             },
             "eqr": {
-              "oop": 1.2435,
-              "ip": 0.3716
+              "oop": 1.2364,
+              "ip": 0.3901
             },
             "same_as": "K-high"
           },
@@ -378,28 +378,28 @@
             "points": 1,
             "share": 0.25,
             "oop": {
-              "check": 0.1859,
-              "b33": 0.3501,
-              "b75": 0.464,
-              "bet": 0.8141
+              "check": 0.1708,
+              "b33": 0.3634,
+              "b75": 0.4658,
+              "bet": 0.8292
             },
             "ip": {
-              "check": 0.7111,
-              "b33": 0.1343,
-              "b75": 0.1546,
-              "bet": 0.2889
+              "check": 0.688,
+              "b33": 0.1485,
+              "b75": 0.1635,
+              "bet": 0.312
             },
             "ev": {
-              "oop": 7.7469,
-              "ip": 2.2531
+              "oop": 7.4484,
+              "ip": 2.5516
             },
             "eq": {
               "oop": 0.5811,
               "ip": 0.4189
             },
             "eqr": {
-              "oop": 1.3332,
-              "ip": 0.5378
+              "oop": 1.2818,
+              "ip": 0.6091
             },
             "same_as": "low"
           },
@@ -410,28 +410,28 @@
             "points": 1,
             "share": 0.5,
             "oop": {
-              "check": 0.3478,
-              "b33": 0.301,
-              "b75": 0.3512,
-              "bet": 0.6522
+              "check": 0.3213,
+              "b33": 0.3246,
+              "b75": 0.3541,
+              "bet": 0.6787
             },
             "ip": {
-              "check": 0.8431,
-              "b33": 0.0723,
-              "b75": 0.0845,
-              "bet": 0.1568
+              "check": 0.8444,
+              "b33": 0.0661,
+              "b75": 0.0895,
+              "bet": 0.1556
             },
             "ev": {
-              "oop": 8.8478,
-              "ip": 1.1522
+              "oop": 8.7837,
+              "ip": 1.2163
             },
             "eq": {
               "oop": 0.716,
               "ip": 0.284
             },
             "eqr": {
-              "oop": 1.2358,
-              "ip": 0.4057
+              "oop": 1.2268,
+              "ip": 0.4282
             },
             "same_as": "rainbow"
           },
@@ -442,28 +442,28 @@
             "points": 2,
             "share": 0.5,
             "oop": {
-              "check": 0.2166,
-              "b33": 0.3565,
-              "b75": 0.4269,
-              "bet": 0.7834
+              "check": 0.1862,
+              "b33": 0.3821,
+              "b75": 0.4318,
+              "bet": 0.8139
             },
             "ip": {
-              "check": 0.7793,
-              "b33": 0.1042,
-              "b75": 0.1165,
-              "bet": 0.2207
+              "check": 0.7598,
+              "b33": 0.1139,
+              "b75": 0.1263,
+              "bet": 0.2402
             },
             "ev": {
-              "oop": 8.4686,
-              "ip": 1.5314
+              "oop": 8.3059,
+              "ip": 1.6941
             },
             "eq": {
               "oop": 0.6556,
               "ip": 0.3444
             },
             "eqr": {
-              "oop": 1.2917,
-              "ip": 0.4447
+              "oop": 1.2669,
+              "ip": 0.4919
             },
             "same_as": "two-tone"
           }
@@ -475,11 +475,23 @@
             "action": "bet",
             "class": "two-tone",
             "by": "suits",
-            "frequency": 0.7834,
-            "overall": 0.7178,
-            "diff": 0.0656,
+            "frequency": 0.8139,
+            "overall": 0.7463,
+            "diff": 0.0676,
             "flops": 2,
-            "text": "OOP bets (any size) 78% of the time on two-tone flops (72% on all flops; 2 flops)"
+            "text": "OOP bets (any size) 81% of the time on two-tone flops (75% on all flops; 2 flops)"
+          },
+          {
+            "player": "IP",
+            "decision": "IP's flop action after OOP checks",
+            "action": "bet",
+            "class": "two-tone",
+            "by": "suits",
+            "frequency": 0.2402,
+            "overall": 0.1979,
+            "diff": 0.0423,
+            "flops": 2,
+            "text": "IP (after OOP checks) bets (any size) 24% of the time on two-tone flops (20% on all flops; 2 flops)"
           },
           {
             "player": "OOP",
@@ -487,9 +499,9 @@
             "action": "b75",
             "class": "two-tone",
             "by": "suits",
-            "frequency": 0.4269,
-            "overall": 0.3891,
-            "diff": 0.0378,
+            "frequency": 0.4318,
+            "overall": 0.393,
+            "diff": 0.0388,
             "flops": 2,
             "text": "OOP bets b75 43% of the time on two-tone flops (39% on all flops; 2 flops)"
           },
@@ -499,35 +511,11 @@
             "action": "bet",
             "class": "K-high",
             "by": "high",
-            "frequency": 0.1554,
-            "overall": 0.1888,
-            "diff": -0.0334,
+            "frequency": 0.1598,
+            "overall": 0.1979,
+            "diff": -0.0381,
             "flops": 2,
-            "text": "IP (after OOP checks) bets (any size) 16% of the time on K-high flops (19% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
-            "action": "bet",
-            "class": "K-high",
-            "by": "high",
-            "frequency": 0.6857,
-            "overall": 0.7178,
-            "diff": -0.0321,
-            "flops": 2,
-            "text": "OOP bets (any size) 69% of the time on K-high flops (72% on all flops; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's flop action after OOP checks",
-            "action": "bet",
-            "class": "two-tone",
-            "by": "suits",
-            "frequency": 0.2207,
-            "overall": 0.1888,
-            "diff": 0.0319,
-            "flops": 2,
-            "text": "IP (after OOP checks) bets (any size) 22% of the time on two-tone flops (19% on all flops; 2 flops)"
+            "text": "IP (after OOP checks) bets (any size) 16% of the time on K-high flops (20% on all flops; 2 flops)"
           },
           {
             "player": "OOP",
@@ -535,11 +523,23 @@
             "action": "b33",
             "class": "two-tone",
             "by": "suits",
-            "frequency": 0.3565,
-            "overall": 0.3288,
-            "diff": 0.0277,
+            "frequency": 0.3821,
+            "overall": 0.3534,
+            "diff": 0.0287,
             "flops": 2,
-            "text": "OOP bets b33 36% of the time on two-tone flops (33% on all flops; 2 flops)"
+            "text": "OOP bets b33 38% of the time on two-tone flops (35% on all flops; 2 flops)"
+          },
+          {
+            "player": "OOP",
+            "decision": "OOP's first flop action",
+            "action": "bet",
+            "class": "K-high",
+            "by": "high",
+            "frequency": 0.7187,
+            "overall": 0.7463,
+            "diff": -0.0276,
+            "flops": 2,
+            "text": "OOP bets (any size) 72% of the time on K-high flops (75% on all flops; 2 flops)"
           },
           {
             "player": "OOP",
@@ -547,11 +547,23 @@
             "action": "b75",
             "class": "K-high",
             "by": "high",
-            "frequency": 0.3641,
-            "overall": 0.3891,
-            "diff": -0.025,
+            "frequency": 0.3687,
+            "overall": 0.393,
+            "diff": -0.0243,
             "flops": 2,
-            "text": "OOP bets b75 36% of the time on K-high flops (39% on all flops; 2 flops)"
+            "text": "OOP bets b75 37% of the time on K-high flops (39% on all flops; 2 flops)"
+          },
+          {
+            "player": "IP",
+            "decision": "IP's flop action after OOP checks",
+            "action": "b33",
+            "class": "two-tone",
+            "by": "suits",
+            "frequency": 0.1139,
+            "overall": 0.09,
+            "diff": 0.0239,
+            "flops": 2,
+            "text": "IP (after OOP checks) bets b33 11% of the time on two-tone flops (9% on all flops; 2 flops)"
           }
         ],
         "flop_rows": [
@@ -565,26 +577,26 @@
               "disconnected"
             ],
             "oop": {
-              "check": 0.3478,
-              "b33": 0.301,
-              "b75": 0.3512
+              "check": 0.3213,
+              "b33": 0.3246,
+              "b75": 0.3541
             },
             "ip": {
-              "check": 0.8431,
-              "b33": 0.0723,
-              "b75": 0.0845
+              "check": 0.8444,
+              "b33": 0.0661,
+              "b75": 0.0895
             },
             "ev": {
-              "oop": 8.8478,
-              "ip": 1.1522
+              "oop": 8.7837,
+              "ip": 1.2163
             },
             "eq": {
               "oop": 0.716,
               "ip": 0.284
             },
             "eqr": {
-              "oop": 1.2358,
-              "ip": 0.4057
+              "oop": 1.2268,
+              "ip": 0.4282
             }
           },
           {
@@ -597,26 +609,26 @@
               "disconnected"
             ],
             "oop": {
-              "check": 0.2472,
-              "b33": 0.3629,
-              "b75": 0.3898
+              "check": 0.2015,
+              "b33": 0.4008,
+              "b75": 0.3978
             },
             "ip": {
-              "check": 0.8475,
-              "b33": 0.074,
-              "b75": 0.0785
+              "check": 0.8317,
+              "b33": 0.0792,
+              "b75": 0.0891
             },
             "ev": {
-              "oop": 9.1902,
-              "ip": 0.8098
+              "oop": 9.1634,
+              "ip": 0.8366
             },
             "eq": {
               "oop": 0.7301,
               "ip": 0.2699
             },
             "eqr": {
-              "oop": 1.2587,
-              "ip": 0.3
+              "oop": 1.2551,
+              "ip": 0.31
             }
           },
           {
@@ -629,26 +641,26 @@
               "disconnected"
             ],
             "oop": {
-              "check": 0.1859,
-              "b33": 0.3501,
-              "b75": 0.464
+              "check": 0.1708,
+              "b33": 0.3634,
+              "b75": 0.4658
             },
             "ip": {
-              "check": 0.7111,
-              "b33": 0.1343,
-              "b75": 0.1546
+              "check": 0.688,
+              "b33": 0.1485,
+              "b75": 0.1635
             },
             "ev": {
-              "oop": 7.7469,
-              "ip": 2.2531
+              "oop": 7.4484,
+              "ip": 2.5516
             },
             "eq": {
               "oop": 0.5811,
               "ip": 0.4189
             },
             "eqr": {
-              "oop": 1.3332,
-              "ip": 0.5378
+              "oop": 1.2818,
+              "ip": 0.6091
             }
           }
         ],
@@ -704,17 +716,18 @@
         "Flop patterns: 3 flops (OOP: first action; IP: after OOP checks; % of the time)",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "class                    flops share | OOP    x  b33  b75 | IP     x  b33  b75 | EQR  OOP   IP",
-        "all                          3  100% |       28   33   39 |       81    9   10 |      126   43",
-        "K-high                       2   75% |       31   32   36 |       84    7    8 |      124   37",
-        "two-tone                     2   50% |       22   36   43 |       78   10   12 |      129   44",
+        "all                          3  100% |       25   35   39 |       80    9   11 |      125   46",
+        "K-high                       2   75% |       28   35   37 |       84    7    9 |      124   39",
+        "two-tone                     2   50% |       19   38   43 |       76   11   13 |      127   49",
         "Patterns:",
-        "  OOP bets (any size) 78% of the time on two-tone flops (72% on all flops; 2 flops)",
+        "  OOP bets (any size) 81% of the time on two-tone flops (75% on all flops; 2 flops)",
+        "  IP (after OOP checks) bets (any size) 24% of the time on two-tone flops (20% on all flops; 2 flops)",
         "  OOP bets b75 43% of the time on two-tone flops (39% on all flops; 2 flops)",
-        "  IP (after OOP checks) bets (any size) 16% of the time on K-high flops (19% on all flops; 2 flops)",
-        "  OOP bets (any size) 69% of the time on K-high flops (72% on all flops; 2 flops)",
-        "  IP (after OOP checks) bets (any size) 22% of the time on two-tone flops (19% on all flops; 2 flops)",
-        "  OOP bets b33 36% of the time on two-tone flops (33% on all flops; 2 flops)",
-        "  OOP bets b75 36% of the time on K-high flops (39% on all flops; 2 flops)"
+        "  IP (after OOP checks) bets (any size) 16% of the time on K-high flops (20% on all flops; 2 flops)",
+        "  OOP bets b33 38% of the time on two-tone flops (35% on all flops; 2 flops)",
+        "  OOP bets (any size) 72% of the time on K-high flops (75% on all flops; 2 flops)",
+        "  OOP bets b75 37% of the time on K-high flops (39% on all flops; 2 flops)",
+        "  IP (after OOP checks) bets b33 11% of the time on two-tone flops (9% on all flops; 2 flops)"
       ]
     },
     {
@@ -746,8 +759,9 @@
             "cards": 49,
             "skipped": 0,
             "skip_reason": null,
-            "exploitability_pct": 5.5663,
-            "device": "cpu"
+            "exploitability_pct": 4.6963,
+            "device": "cpu",
+            "cfr_variant": "dcfr-g4"
           },
           {
             "flop": "Kc9c5d",
@@ -755,8 +769,9 @@
             "cards": 49,
             "skipped": 0,
             "skip_reason": null,
-            "exploitability_pct": 7.1185,
-            "device": "cpu"
+            "exploitability_pct": 6.9173,
+            "device": "cpu",
+            "cfr_variant": "dcfr-g4"
           }
         ],
         "min_flops": 2,
@@ -767,26 +782,26 @@
           "points": 98,
           "share": 1.0,
           "oop": {
-            "check": 0.5225,
-            "b75": 0.4775,
-            "bet": 0.4775
+            "check": 0.5703,
+            "b75": 0.4297,
+            "bet": 0.4297
           },
           "ip": {
-            "check": 0.7696,
-            "b75": 0.2304,
-            "bet": 0.2304
+            "check": 0.7843,
+            "b75": 0.2157,
+            "bet": 0.2157
           },
           "ev": {
-            "oop": 8.4015,
-            "ip": 1.5985
+            "oop": 8.1493,
+            "ip": 1.8507
           },
           "eq": {
-            "oop": 0.7836,
-            "ip": 0.2164
+            "oop": 0.7695,
+            "ip": 0.2305
           },
           "eqr": {
-            "oop": 1.0722,
-            "ip": 0.7386
+            "oop": 1.059,
+            "ip": 0.8029
           }
         },
         "classes": [
@@ -795,28 +810,28 @@
             "by": "card",
             "flops": 2,
             "points": 8,
-            "share": 0.0695,
+            "share": 0.0716,
             "oop": {
-              "check": 0.5725,
-              "b75": 0.4275,
-              "bet": 0.4275
+              "check": 0.6139,
+              "b75": 0.3861,
+              "bet": 0.3861
             },
             "ip": {
-              "check": 0.804,
-              "b75": 0.196,
-              "bet": 0.196
+              "check": 0.8225,
+              "b75": 0.1775,
+              "bet": 0.1775
             },
             "ev": {
-              "oop": 8.5713,
-              "ip": 1.4287
+              "oop": 8.2551,
+              "ip": 1.7449
             },
             "eq": {
-              "oop": 0.7887,
-              "ip": 0.2113
+              "oop": 0.7645,
+              "ip": 0.2355
             },
             "eqr": {
-              "oop": 1.0868,
-              "ip": 0.6761
+              "oop": 1.0799,
+              "ip": 0.7408
             }
           },
           {
@@ -824,28 +839,28 @@
             "by": "card",
             "flops": 2,
             "points": 6,
-            "share": 0.0436,
+            "share": 0.0431,
             "oop": {
-              "check": 0.5792,
-              "b75": 0.4208,
-              "bet": 0.4208
+              "check": 0.6297,
+              "b75": 0.3703,
+              "bet": 0.3703
             },
             "ip": {
-              "check": 0.7561,
-              "b75": 0.2439,
-              "bet": 0.2439
+              "check": 0.7973,
+              "b75": 0.2027,
+              "bet": 0.2027
             },
             "ev": {
-              "oop": 8.7141,
-              "ip": 1.2859
+              "oop": 8.5579,
+              "ip": 1.4421
             },
             "eq": {
-              "oop": 0.8092,
-              "ip": 0.1908
+              "oop": 0.7912,
+              "ip": 0.2088
             },
             "eqr": {
-              "oop": 1.0769,
-              "ip": 0.6738
+              "oop": 1.0816,
+              "ip": 0.6906
             }
           },
           {
@@ -853,28 +868,28 @@
             "by": "card",
             "flops": 2,
             "points": 12,
-            "share": 0.1273,
+            "share": 0.127,
             "oop": {
-              "check": 0.5962,
-              "b75": 0.4038,
-              "bet": 0.4038
+              "check": 0.6625,
+              "b75": 0.3375,
+              "bet": 0.3375
             },
             "ip": {
-              "check": 0.7974,
-              "b75": 0.2026,
-              "bet": 0.2026
+              "check": 0.8101,
+              "b75": 0.1899,
+              "bet": 0.1899
             },
             "ev": {
-              "oop": 8.6887,
-              "ip": 1.3113
+              "oop": 8.4365,
+              "ip": 1.5635
             },
             "eq": {
-              "oop": 0.8128,
-              "ip": 0.1872
+              "oop": 0.8003,
+              "ip": 0.1997
             },
             "eqr": {
-              "oop": 1.069,
-              "ip": 0.7005
+              "oop": 1.0542,
+              "ip": 0.7828
             }
           },
           {
@@ -882,28 +897,28 @@
             "by": "card",
             "flops": 1,
             "points": 11,
-            "share": 0.0765,
+            "share": 0.0767,
             "oop": {
-              "check": 0.4079,
-              "b75": 0.5921,
-              "bet": 0.5921
+              "check": 0.4576,
+              "b75": 0.5424,
+              "bet": 0.5424
             },
             "ip": {
-              "check": 0.7291,
-              "b75": 0.2709,
-              "bet": 0.2709
+              "check": 0.7512,
+              "b75": 0.2488,
+              "bet": 0.2488
             },
             "ev": {
-              "oop": 7.8481,
-              "ip": 2.1519
+              "oop": 7.5654,
+              "ip": 2.4346
             },
             "eq": {
-              "oop": 0.7279,
-              "ip": 0.2721
+              "oop": 0.7062,
+              "ip": 0.2938
             },
             "eqr": {
-              "oop": 1.0783,
-              "ip": 0.7907
+              "oop": 1.0713,
+              "ip": 0.8287
             }
           },
           {
@@ -911,28 +926,28 @@
             "by": "card",
             "flops": 1,
             "points": 24,
-            "share": 0.1683,
+            "share": 0.1676,
             "oop": {
-              "check": 0.387,
-              "b75": 0.613,
-              "bet": 0.613
+              "check": 0.4342,
+              "b75": 0.5658,
+              "bet": 0.5658
             },
             "ip": {
-              "check": 0.7118,
-              "b75": 0.2882,
-              "bet": 0.2882
+              "check": 0.7308,
+              "b75": 0.2692,
+              "bet": 0.2692
             },
             "ev": {
-              "oop": 8.025,
-              "ip": 1.975
+              "oop": 7.7699,
+              "ip": 2.2301
             },
             "eq": {
-              "oop": 0.7435,
-              "ip": 0.2565
+              "oop": 0.7277,
+              "ip": 0.2723
             },
             "eqr": {
-              "oop": 1.0794,
-              "ip": 0.7699
+              "oop": 1.0677,
+              "ip": 0.8191
             }
           },
           {
@@ -940,28 +955,28 @@
             "by": "card",
             "flops": 2,
             "points": 45,
-            "share": 0.5701,
+            "share": 0.5693,
             "oop": {
-              "check": 0.5368,
-              "b75": 0.4632,
-              "bet": 0.4632
+              "check": 0.5804,
+              "b75": 0.4196,
+              "bet": 0.4196
             },
             "ip": {
-              "check": 0.7764,
-              "b75": 0.2236,
-              "bet": 0.2236
+              "check": 0.7864,
+              "b75": 0.2136,
+              "bet": 0.2136
             },
             "ev": {
-              "oop": 8.4168,
-              "ip": 1.5832
+              "oop": 8.1673,
+              "ip": 1.8327
             },
             "eq": {
-              "oop": 0.7875,
-              "ip": 0.2125
+              "oop": 0.7755,
+              "ip": 0.2245
             },
             "eqr": {
-              "oop": 1.0688,
-              "ip": 0.7449
+              "oop": 1.0532,
+              "ip": 0.8164
             }
           }
         ],
@@ -972,11 +987,11 @@
             "action": "b75",
             "class": "pairs_lower",
             "by": "card",
-            "frequency": 0.4038,
-            "overall": 0.4775,
-            "diff": -0.0737,
+            "frequency": 0.3375,
+            "overall": 0.4297,
+            "diff": -0.0922,
             "flops": 2,
-            "text": "OOP bets b75 40% of the time on lower-pairing turn cards (48% on all turn cards; 2 flops)"
+            "text": "OOP bets b75 34% of the time on lower-pairing turn cards (43% on all turn cards; 2 flops)"
           },
           {
             "player": "OOP",
@@ -984,11 +999,11 @@
             "action": "b75",
             "class": "pairs_top",
             "by": "card",
-            "frequency": 0.4208,
-            "overall": 0.4775,
-            "diff": -0.0567,
+            "frequency": 0.3703,
+            "overall": 0.4297,
+            "diff": -0.0594,
             "flops": 2,
-            "text": "OOP bets b75 42% of the time on top-pairing turn cards (48% on all turn cards; 2 flops)"
+            "text": "OOP bets b75 37% of the time on top-pairing turn cards (43% on all turn cards; 2 flops)"
           },
           {
             "player": "OOP",
@@ -996,11 +1011,11 @@
             "action": "b75",
             "class": "overcard",
             "by": "card",
-            "frequency": 0.4275,
-            "overall": 0.4775,
-            "diff": -0.05,
+            "frequency": 0.3861,
+            "overall": 0.4297,
+            "diff": -0.0436,
             "flops": 2,
-            "text": "OOP bets b75 43% of the time on overcard turn cards (48% on all turn cards; 2 flops)"
+            "text": "OOP bets b75 39% of the time on overcard turn cards (43% on all turn cards; 2 flops)"
           },
           {
             "player": "IP",
@@ -1008,11 +1023,11 @@
             "action": "b75",
             "class": "overcard",
             "by": "card",
-            "frequency": 0.196,
-            "overall": 0.2304,
-            "diff": -0.0344,
+            "frequency": 0.1775,
+            "overall": 0.2157,
+            "diff": -0.0382,
             "flops": 2,
-            "text": "IP (after OOP checks) bets b75 20% of the time on overcard turn cards (23% on all turn cards; 2 flops)"
+            "text": "IP (after OOP checks) bets b75 18% of the time on overcard turn cards (22% on all turn cards; 2 flops)"
           },
           {
             "player": "IP",
@@ -1020,11 +1035,11 @@
             "action": "b75",
             "class": "pairs_lower",
             "by": "card",
-            "frequency": 0.2026,
-            "overall": 0.2304,
-            "diff": -0.0278,
+            "frequency": 0.1899,
+            "overall": 0.2157,
+            "diff": -0.0258,
             "flops": 2,
-            "text": "IP (after OOP checks) bets b75 20% of the time on lower-pairing turn cards (23% on all turn cards; 2 flops)"
+            "text": "IP (after OOP checks) bets b75 19% of the time on lower-pairing turn cards (22% on all turn cards; 2 flops)"
           }
         ],
         "flop_class_row": {
@@ -1034,28 +1049,28 @@
           "points": 2,
           "share": 0.75,
           "oop": {
-            "check": 0.3143,
-            "b33": 0.3216,
-            "b75": 0.3641,
-            "bet": 0.6857
+            "check": 0.2814,
+            "b33": 0.35,
+            "b75": 0.3687,
+            "bet": 0.7187
           },
           "ip": {
-            "check": 0.8446,
-            "b33": 0.0729,
-            "b75": 0.0825,
-            "bet": 0.1554
+            "check": 0.8402,
+            "b33": 0.0705,
+            "b75": 0.0894,
+            "bet": 0.1598
           },
           "ev": {
-            "oop": 8.9619,
-            "ip": 1.0381
+            "oop": 8.9103,
+            "ip": 1.0897
           },
           "eq": {
             "oop": 0.7207,
             "ip": 0.2793
           },
           "eqr": {
-            "oop": 1.2435,
-            "ip": 0.3716
+            "oop": 1.2364,
+            "ip": 0.3901
           }
         },
         "bunching": {
@@ -1070,17 +1085,17 @@
         "Turn patterns on K-high flops (2 of 2 in the class) after check, check",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "class                    flops share | OOP    x  b75 | IP     x  b75 | EQR  OOP   IP",
-        "all                          2  100% |       52   48 |       77   23 |      107   74",
-        "overcard                     2    7% |       57   43 |       80   20 |      109   68",
-        "pairs_top                    2    4% |       58   42 |       76   24 |      108   67",
-        "pairs_lower                  2   13% |       60   40 |       80   20 |      107   70",
-        "blank                        2   57% |       54   46 |       78   22 |      107   74",
+        "all                          2  100% |       57   43 |       78   22 |      106   80",
+        "overcard                     2    7% |       61   39 |       82   18 |      108   74",
+        "pairs_top                    2    4% |       63   37 |       80   20 |      108   69",
+        "pairs_lower                  2   13% |       66   34 |       81   19 |      105   78",
+        "blank                        2   57% |       58   42 |       79   21 |      105   82",
         "Patterns:",
-        "  OOP bets b75 40% of the time on lower-pairing turn cards (48% on all turn cards; 2 flops)",
-        "  OOP bets b75 42% of the time on top-pairing turn cards (48% on all turn cards; 2 flops)",
-        "  OOP bets b75 43% of the time on overcard turn cards (48% on all turn cards; 2 flops)",
-        "  IP (after OOP checks) bets b75 20% of the time on overcard turn cards (23% on all turn cards; 2 flops)",
-        "  IP (after OOP checks) bets b75 20% of the time on lower-pairing turn cards (23% on all turn cards; 2 flops)"
+        "  OOP bets b75 34% of the time on lower-pairing turn cards (43% on all turn cards; 2 flops)",
+        "  OOP bets b75 37% of the time on top-pairing turn cards (43% on all turn cards; 2 flops)",
+        "  OOP bets b75 39% of the time on overcard turn cards (43% on all turn cards; 2 flops)",
+        "  IP (after OOP checks) bets b75 18% of the time on overcard turn cards (22% on all turn cards; 2 flops)",
+        "  IP (after OOP checks) bets b75 19% of the time on lower-pairing turn cards (22% on all turn cards; 2 flops)"
       ]
     },
     {
@@ -1110,8 +1125,9 @@
             "cards": 48,
             "skipped": 0,
             "skip_reason": null,
-            "exploitability_pct": 5.5663,
-            "device": "cpu"
+            "exploitability_pct": 4.6963,
+            "device": "cpu",
+            "cfr_variant": "dcfr-g4"
           }
         ],
         "min_flops": 1,
@@ -1128,12 +1144,12 @@
             "check": 1.0
           },
           "ev": {
-            "oop": 8.9581,
-            "ip": 1.0419
+            "oop": 9.0785,
+            "ip": 0.9215
           },
           "eq": {
-            "oop": 0.8958,
-            "ip": 0.1042
+            "oop": 0.9078,
+            "ip": 0.0922
           },
           "eqr": {
             "oop": 1.0,
@@ -1146,7 +1162,7 @@
             "by": "card",
             "flops": 1,
             "points": 3,
-            "share": 0.0514,
+            "share": 0.0522,
             "oop": {
               "check": 1.0
             },
@@ -1154,12 +1170,12 @@
               "check": 1.0
             },
             "ev": {
-              "oop": 9.3047,
-              "ip": 0.6953
+              "oop": 9.4456,
+              "ip": 0.5544
             },
             "eq": {
-              "oop": 0.9305,
-              "ip": 0.0695
+              "oop": 0.9446,
+              "ip": 0.0554
             },
             "eqr": {
               "oop": 1.0,
@@ -1171,7 +1187,7 @@
             "by": "card",
             "flops": 1,
             "points": 9,
-            "share": 0.1722,
+            "share": 0.1719,
             "oop": {
               "check": 1.0
             },
@@ -1179,12 +1195,12 @@
               "check": 1.0
             },
             "ev": {
-              "oop": 9.3199,
-              "ip": 0.6801
+              "oop": 9.4447,
+              "ip": 0.5553
             },
             "eq": {
-              "oop": 0.932,
-              "ip": 0.068
+              "oop": 0.9445,
+              "ip": 0.0555
             },
             "eqr": {
               "oop": 1.0,
@@ -1204,12 +1220,12 @@
               "check": 1.0
             },
             "ev": {
-              "oop": 8.7832,
-              "ip": 1.2168
+              "oop": 8.8765,
+              "ip": 1.1235
             },
             "eq": {
-              "oop": 0.8783,
-              "ip": 0.1217
+              "oop": 0.8876,
+              "ip": 0.1124
             },
             "eqr": {
               "oop": 1.0,
@@ -1221,7 +1237,7 @@
             "by": "card",
             "flops": 1,
             "points": 24,
-            "share": 0.5156,
+            "share": 0.515,
             "oop": {
               "check": 1.0
             },
@@ -1229,12 +1245,12 @@
               "check": 1.0
             },
             "ev": {
-              "oop": 8.6863,
-              "ip": 1.3137
+              "oop": 8.7973,
+              "ip": 1.2027
             },
             "eq": {
-              "oop": 0.8686,
-              "ip": 0.1314
+              "oop": 0.8797,
+              "ip": 0.1203
             },
             "eqr": {
               "oop": 1.0,
@@ -1246,7 +1262,7 @@
             "by": "card",
             "flops": 1,
             "points": 9,
-            "share": 0.1956,
+            "share": 0.1957,
             "oop": {
               "check": 1.0
             },
@@ -1254,12 +1270,12 @@
               "check": 1.0
             },
             "ev": {
-              "oop": 9.2214,
-              "ip": 0.7786
+              "oop": 9.3591,
+              "ip": 0.6409
             },
             "eq": {
-              "oop": 0.9221,
-              "ip": 0.0779
+              "oop": 0.9359,
+              "ip": 0.0641
             },
             "eqr": {
               "oop": 1.0,
@@ -1275,28 +1291,28 @@
           "points": 2,
           "share": 0.75,
           "oop": {
-            "check": 0.3143,
-            "b33": 0.3216,
-            "b75": 0.3641,
-            "bet": 0.6857
+            "check": 0.2814,
+            "b33": 0.35,
+            "b75": 0.3687,
+            "bet": 0.7187
           },
           "ip": {
-            "check": 0.8446,
-            "b33": 0.0729,
-            "b75": 0.0825,
-            "bet": 0.1554
+            "check": 0.8402,
+            "b33": 0.0705,
+            "b75": 0.0894,
+            "bet": 0.1598
           },
           "ev": {
-            "oop": 8.9619,
-            "ip": 1.0381
+            "oop": 8.9103,
+            "ip": 1.0897
           },
           "eq": {
             "oop": 0.7207,
             "ip": 0.2793
           },
           "eqr": {
-            "oop": 1.2435,
-            "ip": 0.3716
+            "oop": 1.2364,
+            "ip": 0.3901
           }
         },
         "turn_class": "overcard",

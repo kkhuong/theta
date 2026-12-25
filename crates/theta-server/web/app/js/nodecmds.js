@@ -210,7 +210,7 @@ export function nodeMenuItems(page, path, ai) {
   const d = page.decision(path);
   if (!d) return [];
   const mc = page.mc();
-  const run = (fn) => () => fn().catch?.((e) => toast(e.message, 'error'));
+  const run = (fn) => () => fn().catch?.((e) => toast(e, 'error'));
   const a = labelOf(d, ai);
   const isLocked = locked(d, ai);
   const needsBoard = mc && postflop(d) && !page.board?.();
@@ -246,7 +246,7 @@ export function nodeKey(page, e) {
   const ai = page.action() ?? d.deco.find((x) => x.kind !== 'fold')?.index ?? 0;
   const k = e.key.toLowerCase();
   const c = e.metaKey || e.ctrlKey;
-  const go = (p) => { p.catch?.((err) => toast(err.message, 'error')); return true; };
+  const go = (p) => { p.catch?.((err) => toast(err, 'error')); return true; };
   if (c && !e.altKey && k === 'c' && !e.shiftKey) return go(COMMANDS.copyRange(page, path, ai));
   if (c && !e.altKey && k === 'c' && e.shiftKey) return go(COMMANDS.copyStrategy(page, path));
   if (c && !e.altKey && k === 'v' && !e.shiftKey) return go(COMMANDS.pasteRange(page, path, ai));

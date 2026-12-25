@@ -10,9 +10,10 @@ import { live, run as call, fs, joinPath, splitPath } from './api.js';
 import { handTree } from './hand.js';
 import { actionsOf, fakeHand, lineOf } from './handdata.js';
 import { decorate } from './actions.js';
-import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS } from './ui.js';
+import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS, showProblem, clearProblem } from './ui.js';
 import { settings, displayArg } from './settings.js';
 import { fileIn } from './files.js';
+import { problemOf } from './problem.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -117,7 +118,7 @@ export async function ensureSession(ctx, onStatus) {
   const id = await live.create({ path: run.file, work: run.spot.work, autosave_seconds: autosave() });
   for (;;) {
     const s = await live.status(id);
-    if (s.state === 'failed') throw new Error(s.error || 'The hand could not be read.');
+    if (s.state === 'failed') throw problemOf(s);
     if (s.state === 'idle') { run.revision = s.revision; run.deals = s.deals; break; }
     await sleep(250);
   }
@@ -143,7 +144,7 @@ export async function reopen(ctx, work) {
   const id = await live.create({ path: work, work, autosave_seconds: autosave() });
   for (;;) {
     const s = await live.status(id);
-    if (s.state === 'failed') throw new Error(s.error || 'The hand could not be read again.');
+    if (s.state === 'failed') throw problemOf(s);
     if (s.state === 'idle') { run.revision = s.revision; run.deals = s.deals; break; }
     await sleep(250);
   }
@@ -272,7 +273,7 @@ export function textResult(text, { name = 'export.txt', rows = 12, type = 'text/
       const path = await fileIn(input.value.trim() || name);
       await fs.write(path, area.value, true);
       toast(`Saved ${path}`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   };
   return {
     el: h('div', { class: 'ht-result' }, area, h('div', { class: 'row' },
@@ -323,8 +324,8 @@ export function lineActions(ctx, { allow = (n, i) => i > 0, preflopOnly = true }
 
 /** A modal that shows an error in its body instead of closing. { body, error(msg), el } */
 export function errorLine() {
-  const el = h('p', { class: 'err', role: 'alert', hidden: true });
-  return { el, show(m) { el.textContent = m || ''; el.hidden = !m; } };
+  const el = h('div', { class: 'err', role: 'alert', hidden: true });
+  return { el, show(m) { if (m) showProblem(el, m); else clearProblem(el); } };
 }
 
 /**
@@ -343,7 +344,7 @@ export function workDialog({ title, body, buttons, width = 640, onClose }) {
         if (!fn) { close(null); return; }
         err.show('');
         b.disabled = true;
-        try { await fn(close, err); } catch (e) { err.show(e.message); } finally { b.disabled = false; }
+        try { await fn(close, err); } catch (e) { err.show(e); } finally { b.disabled = false; }
       });
       footer.append(b);
     }

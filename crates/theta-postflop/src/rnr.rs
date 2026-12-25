@@ -108,7 +108,7 @@ impl Game {
             return Err(format!("trust {p}: between 0 and 1"));
         }
         if self.is_compressed() {
-            return Err("trust the read needs the average strategies in f32: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit)".into());
+            return Err(theta_runtime::fault::said::storage_lock().text("trust the read needs the average strategies in f32: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit)"));
         }
         if self.last_iterate || self.is_compact() {
             return Err("trust the read needs the average strategies: solve again without low_memory, with f32 storage".into());
