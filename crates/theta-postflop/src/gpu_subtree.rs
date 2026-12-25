@@ -435,7 +435,8 @@ inline void encode8(thread Ctx &c, GNode n, uint na, uint np, thread const Keep 
     }
     m = simd_max(m);
     if (c.ln == 0) r[c.sg] = m;
-    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // (`mem_device`: every thread has read the row's old scale, which lane 0 overwrites below.)
+    threadgroup_barrier(mem_flags::mem_threadgroup | mem_flags::mem_device);
     float mx = 0.0f;
     for (uint i = 0; i < NSG; i++) mx = max(mx, r[i]);
     float first = r[NSG], last = r[NSG + 1];
@@ -500,7 +501,8 @@ inline void encode16(thread Ctx &c, GNode n, uint na, uint np, float y[AMAX][HPT
     mr = simd_max(mr);
     ms = simd_max(ms);
     if (c.ln == 0) { r[c.sg] = mr; r[NSG + c.sg] = ms; }
-    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // (`mem_device`: every thread has read the row's old scale, which lane 0 overwrites below.)
+    threadgroup_barrier(mem_flags::mem_threadgroup | mem_flags::mem_device);
     float sr = 0.0f, ss = 0.0f;
     for (uint i = 0; i < NSG; i++) { sr = max(sr, r[i]); ss = max(ss, r[NSG + i]); }
     float rf = r[2 * NSG], sf = r[2 * NSG + 1], rl = r[2 * NSG + 2], sl = r[2 * NSG + 3];

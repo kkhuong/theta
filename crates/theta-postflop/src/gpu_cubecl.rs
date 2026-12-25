@@ -474,7 +474,9 @@ fn encode16(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, 
         }
         wg.g[c.lid] = mm;
     }
-    sync_cube();
+    // Buffers too: every thread has read this row's old scale, which thread 0 overwrites below (`sync_cube` covers workgroup
+    // memory only on Vulkan, DX12 and Metal; results/gpu_visit_race_2026-12-25).
+    sync_storage();
     let mut ss = 0.0f32;
     for i in 0..s.ng {
         ss = max(ss, wg.g[i]);
@@ -914,7 +916,8 @@ fn encode8(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, k
         }
         wg.g[c.lid] = mm;
     }
-    sync_cube();
+    // Buffers too, as in `encode16`: thread 0 overwrites the row's scale below.
+    sync_storage();
     let mut mx = 0.0f32;
     for i in 0..s.ng {
         mx = max(mx, wg.g[i]);
