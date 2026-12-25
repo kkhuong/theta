@@ -22,8 +22,8 @@ installed, which GPU path is active, or exactly why not and the fix).
 |---|---|
 | `--dry-run` (`-DryRun`) | print the plan with every command; change nothing (no install, no download, no build) |
 | `--yes` (`-Yes`) | accept every install without asking (CI, containers, rented GPU pods); otherwise it asks before each one, and without a terminal to ask on it installs nothing and prints the command |
-| `--deps-only` (`-DepsOnly`) | the GPU dependencies and their check only, no Rust, no build: what `scripts/gpu-cloud` pods run before building (`scripts/setup.sh --deps-only --yes`; exit 0 when Vulkan sees the GPU) |
-| `--gpu` / `--cpu` (`-Gpu` / `-Cpu`) | build the GPU path even without a GPU found (a software adapter: Mesa lavapipe, WARP; what CI does) / build without it and install no driver |
+| `--deps-only` (not on Windows) | the GPU dependencies and their check only, no Rust, no build: what `scripts/gpu-cloud` pods run before building (`scripts/setup.sh --deps-only --yes`; exit 0 when Vulkan sees the GPU) |
+| `--gpu` / `--cpu` (`-Gpu` / `-Cpu`) | build the GPU path even without a GPU found (a software adapter: Mesa lavapipe; what CI does) / build without it and install no driver |
 | `--portable` (`-Portable`) | skip the copy tuned for this processor. By default (release profile), after the portable build setup runs `build-native.sh` / `.ps1` (same features, through `THETA_FEATURES`): a `-C target-cpu=native` build into `target-native/release/`, used only if its answers on the same-bits solves are byte-identical, else the portable build (GTOpen 1.51's idea; results/setup_2026-12-19 for its extra build time) |
 | `--profile P` (`-CargoProfile P`) | cargo profile, default `release` (CI: `fast-test`) |
 | `--no-verify` (`-NoVerify`) | skip the GPU solve at the end |
@@ -38,7 +38,7 @@ What it does per system and GPU:
 | Linux | NVIDIA | the loader and `vulkaninfo`, and NVIDIA's GL/Vulkan user-space libraries of **exactly the running kernel driver's version** (`/proc/driver/nvidia/version`, else `nvidia-smi`): on a host the distribution's package of that version (Ubuntu `libnvidia-gl-<major>` or `-server`, Debian `nvidia-vulkan-icd`, Fedora RPM Fusion `xorg-x11-drv-nvidia-libs`, Arch `nvidia-utils`, openSUSE `nvidia-gl-G06`); in a container the libraries from NVIDIA's installer of that version (below); then `nvidia_icd.json` if missing | `gpu-cubecl` |
 | Linux | none | a C compiler if missing (`build-essential`, `gcc`, `base-devel`, `build-base`) and Rust | CPU |
 | FreeBSD | AMD / Intel | `vulkan-loader vulkan-tools mesa-dri` (pkg) | `gpu-cubecl` (not tested) |
-| Windows | NVIDIA / AMD / Intel (Vulkan and DX12 ship with the GPU driver: nothing installed for them) | Rust (`rustup-init.exe` from static.rust-lang.org), the Visual Studio C++ build tools (winget), Microsoft's DXC: `dxcompiler.dll` and `dxil.dll` from the official v1.8.2502 release (archive and DLLs SHA-256 checked) copied next to `theta.exe` with DXC's licence files | `gpu-cubecl` |
+| Windows | NVIDIA / AMD / Intel (Vulkan ships with the GPU driver: nothing installed for it; setup looks for Vulkan 1.2 and, where it is missing, says to update the graphics driver) | Rust (`rustup-init.exe` from static.rust-lang.org), the Visual Studio C++ build tools (winget) | `gpu-cubecl` |
 | Windows | none | Rust, the build tools | CPU |
 
 - **Never** a kernel driver, never a different driver version than the one loaded, never a package from outside the
@@ -66,8 +66,8 @@ What it does per system and GPU:
   `THETA_NVIDIA_VERSION` the NVIDIA driver version.
 - CI (setup.yml, on every CI run): dry runs for each GPU vendor and real installs (the loader, `vulkaninfo`, Mesa's
   software driver; for NVIDIA in Ubuntu the extraction of driver 595.112.13's libraries) in Debian 12, Ubuntu 24.04,
-  Fedora 41, Arch, openSUSE Tumbleweed and Alpine containers; a real setup on the Ubuntu runner (lavapipe as the GPU)
-  and the Windows runner (WARP, DX12 with the downloaded DXC), each ending in a solve that must run on the GPU; a dry
+  Fedora 41, Arch, openSUSE Tumbleweed and Alpine containers; a real setup on the Ubuntu runner
+  and the Windows runner (lavapipe as the GPU), each ending in a solve that must run on the GPU; a dry
   run on macOS. Not tested by CI: real NVIDIA, AMD and Intel GPUs (Linux hosts and Windows), FreeBSD.
 - On a real NVIDIA GPU: `scripts/gpu-cloud/runpod.sh run --script scripts/gpu-cloud/setup_check.sh` runs
   `scripts/setup.sh --yes` on a bare `ubuntu:24.04` pod, then `theta tune --quick` and a `gpu_only` solve
@@ -663,19 +663,19 @@ solver path used it, and CubeCL's CUDA runtime is Theta's CUDA path ("GPU kernel
   per node), 16-bit storage, separable bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
   first left out as a large dependency for machines whose CPUs have more cores; 2026-12-19 it carries the subtree
   kernel behind its own off-by-default feature, because it is the one backend testable on GPU-less CI.)
-- **Vulkan / DX12 (Linux, Windows)**: the subtree kernel in CubeCL through its wgpu runtime, next section.
+- **Vulkan (Linux, Windows)**: the subtree kernel in CubeCL through its wgpu runtime, next section.
 
 ### GPU kernels off the Mac: CubeCL (decided 2026-12-20)
 
 **Native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else** (NVIDIA through CUDA or Vulkan, AMD,
 Intel), replacing the hand-written WGSL kernel (retired 2026-12-22, below). theta-postflop's `gpu_cubecl` (feature `gpu-cubecl`) is the
 subtree walk written once in Rust (`#[cube]`) over the same host plan (`subtree_plan`), run by CubeCL's CUDA runtime
-(`gpu-cubecl-cuda`: LLVM NVPTX, the PTX loaded by the driver), its wgpu runtime (SPIR-V on Vulkan, WGSL on DX12; Linux and Windows) or its native
+(`gpu-cubecl-cuda`: LLVM NVPTX, the PTX loaded by the driver), its wgpu runtime (SPIR-V on Vulkan; Linux and Windows) or its native
 Metal runtime (macOS, the Mac's comparison path). The evaluation that led here (answers bit for bit,
 CUDA 0.5-1.0x the WGSL kernel's time on an RTX 4090, Metal 1.02-1.45x the native kernel):
 results/gpu_cubecl_2026-12-20/README.md.
 
-    cargo build --release -p theta-cli -p theta-server --features gpu-cubecl        # Linux / Windows: Vulkan, DX12
+    cargo build --release -p theta-cli -p theta-server --features gpu-cubecl        # Linux / Windows: Vulkan
     cargo build --release -p theta-cli -p theta-server --features gpu-cubecl-cuda   # NVIDIA: CUDA first (bundled LLVM: +minutes, ~90 MB binary)
     cargo test  --release -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel   # against the CPU, the router
     cargo build --release -p theta-cli --features gpu,gpu-cubecl                    # a Mac with both: THETA_GPU_KERNEL=cubecl
@@ -693,11 +693,22 @@ error, `gpu` and `auto` solve on the CPU and say why. A Mac's tuning file from a
 **No WGSL on Vulkan** (decided 2026-12-24, results/no_wgsl_2026-12-24). CubeCL compiles Theta's kernels to SPIR-V for Vulkan. It
 would fall back to WGSL without a word on a driver that lacks what SPIR-V needs (the Vulkan memory model with device
 scope, buffer device addresses; Vulkan 1.2 or later has both), so Theta asks CubeCL for the device itself (`gpu_cubecl::wgpu_client_minimal`) and
-refuses such a driver with the reason: the solve runs on the CPU, or `gpu_only` is an error. DX12 still runs WGSL, the only
-compiler CubeCL has for it: Windows without a Vulkan driver, and CI's WARP. OpenGL adapters are refused, and SwiftShader (Chromium's
+refuses such a driver with the reason: the solve runs on the CPU, or `gpu_only` is an error. OpenGL adapters are refused, and SwiftShader (Chromium's
 Vulkan driver in software), which runs the SPIR-V kernels and gives wrong values. 3-way solves on Vulkan run on
 the GPU where the driver passes the double-float probe (`gpu_df_cube::df_refusal`), as on every runtime, and on the CPU with the reason elsewhere: NVIDIA's
 (RTX 4090, L4) and Mesa's lavapipe do not pass it, AMD's and Intel's were not tried. Their plans have a bounds check (below).
+
+**No DirectX 12** (decided 2026-12-25, results/drop_dx12_2026-12-25). Off the Mac the GPU means CUDA or Vulkan 1.2 or later. Theta takes the
+best Vulkan adapter (discrete, integrated, virtual, then software). A card without a usable Vulkan driver is passed over: beside an integrated GPU that has one,
+the integrated GPU is the GPU, and `run.gpu_kernel_note` (and stderr) names the card; Theta knows such cards from DirectX 12's list on Windows and from the PCI
+bus on Linux (NVIDIA, AMD, Intel). `auto` uses it only where `theta tune` measured it
+faster than the CPU. Where nothing is left, the CPU solves and the reason names the card and says to update the graphics driver; `gpu_only` is an error with
+the same words. A software adapter never stands in for a card unless
+`THETA_GPU_ADAPTER` or `THETA_GPU_FALLBACK=1` asks for it; on a machine without any card, `gpu` still runs on it. **Not known:** a card on another bus (some ARM
+boards) is not seen, so nothing is said of it; a container sees its host's cards, also one it was not given; and why Vulkan does not list a card (no
+driver, one that does not start, no right to open the device) is not told apart. A card that fails for another reason (lost, no memory) is not replaced by another.
+On Linux the reason ends in the package to install where the driver is missing, and is told as it is otherwise.
+`WGPU_BACKEND` without Vulkan in it (`dx12`) is refused by name; a tuning file measured on DirectX 12 is measured again.
 
 **Routing** (`gpu_kernel`, 2026-12-20; branch theta-cubecl-router). `device: "gpu"` / `"both"` / `"auto"` (when auto
 picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform's default:
@@ -710,8 +721,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 
 - **CubeCL's runtime**: `THETA_CUBECL_RUNTIME` (`cuda`, `wgpu`; on macOS `metal`), else on macOS `metal`, the only one
   there, elsewhere `cuda` (when built and the driver starts: `cuInit` fails on some containers, results README) then
-  `wgpu` (SPIR-V on a Vulkan device CubeCL requests; on DX12 WGSL, on a device with no optional features). A runtime that did not start is named in `run.gpu_kernel_note` and on stderr
-  ("CubeCL cuda: no device (...); using CubeCL wgpu instead"), never silent. `THETA_GPU_ADAPTER` picks the wgpu adapter
+  `wgpu` (SPIR-V on a Vulkan device CubeCL requests). A runtime that did not start is named in `run.gpu_kernel_note` and on stderr
+  ("CubeCL cuda: no device (...); using NVIDIA GeForce RTX 4090 (CubeCL wgpu) instead"), never silent. `THETA_GPU_ADAPTER` picks the wgpu adapter
   (the rule in the WGSL section below). One device per process; its compiled kernels are reused by every later solve of the same
   shape (the JIT: 0.3-0.6 s on the Mac, 0.8-4.8 s with CUDA, on the first solve of a shape).
 - **Never a silent CPU solve**: a `THETA_GPU_KERNEL` value this build lacks or does not know is the reason in
@@ -746,8 +757,6 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   flop) `gpu_cubecl::flat`, a loop with two hands a thread; below that `visit`, inlined once per level, a hand a thread. The
   two give the same bits at the same workgroup size; two hands a thread groups the prefix sums differently, so the last
   bits of the terminal sums can differ. `THETA_CUBECL_FLAT=0|1` and `THETA_CUBECL_TG=THREADS` force them (A/B).
-  WARP (Windows' software D3D12 adapter) always takes the loop: it ran `visit` wrongly at one cut and never finished another
-  (results/gpu_merge_2026-12-24, "DirectX 12"); any bunching is refused there until a Windows run has passed.
   What they compute is written once: regret matching, locks, terminals and the update (`flat::close`: discounts, averaging,
   the last iterate, the packed rows) are functions both walks call. Each has its own order of the walk and its own sums over
   cards; the test `cut_and_flat_keep_the_bits` compares them (storages, locks, rake, payouts, bunching, reduced trees).
@@ -761,11 +770,12 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   the last bit picks the path, so early iterates can differ visibly; converged answers do not. Compare kernels from one state (the
   test helper `steps_agree`) or after convergence, not mid-solve.
 - **Tested**: the Mac (M3 Pro) through CubeCL's Metal runtime, every CPU bar and the router; CI's
-  `gpu cubecl` job on Mesa lavapipe (Vulkan) and WARP (DX12, smallest river), plus a `postflop_solve` with
+  `gpu cubecl` jobs on Mesa lavapipe (Vulkan) on Linux and, since 2026-12-25, on Windows (`windows-lavapipe`, the same Mesa version;
+  results/vulkan_windows_2026-12-25), plus a `postflop_solve` with
   `device: "gpu"` that must report `run.gpu_kernel: "cubecl"` and agree with the CPU. Real NVIDIA / AMD / Intel runs
   come in a separate Runpod session (CUDA and Vulkan; what they must answer is in the results README).
 - **Setup** (`scripts/setup.sh`, `setup.ps1`) builds `gpu-cubecl` (alone since the WGSL kernel's retirement,
-  2026-12-22), since CI's `gpu cubecl` job passed on lavapipe and WARP (2026-12-20). `gpu-cubecl-cuda` with an
+  2026-12-22), since CI's `gpu cubecl` job passed (2026-12-20). `gpu-cubecl-cuda` with an
   NVIDIA driver comes after the NVIDIA session (its bundled-LLVM build is untested on user machines).
 
 **3-player solves** (`gpu_multiway_cubecl`, 2026-12-21, results/gpu_3way_cubecl_2026-12-21; design:
@@ -810,7 +820,6 @@ plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, 
 | CUDA | nothing: **the checked launch checks nothing** (measured 2026-12-24 on an NVIDIA L4: a write past a buffer lands in the next one; the 6-8 % seen between two pods was not a check) | as Vulkan below, 2-way and 3-way (`gpu_multiway_cubecl::bounds`) | CubeCL's CUDA compiler has no such pass |
 | CubeCL's native Metal (MSL) | nothing measurable (M3 Pro, every spot) | checked, and the plan proved as above | whether it really checks is **not measured** (`which_checked_launches_check` on a Mac) |
 | wgpu on Vulkan (SPIR-V) | nothing: **the checked launch checks nothing** (measured 2026-12-24: a write past a buffer lands in the next one, which WGSL kept out) | every plan must pass `bounds::check` before its first launch, else the solve is refused with the reason | the kernel has no other protection: buffers are raw device addresses |
-| wgpu on DX12 (WGSL through naga) | 1.04-7.9x with WGSL on Vulkan (RTX 4090: turn 9.04 vs 1.14 ms) | checked, and the plan proved as above | |
 
 Since 2026-12-24 a plan that fails `bounds::check` is refused on every CubeCL runtime, whatever the runtime's own checks do
 (`tests::which_checked_launches_check`, run by name, says which runtimes check). The check also refuses a buffer whose indices pass 2^32
@@ -908,13 +917,12 @@ backends, the same software adapters in CI and the same environment:
 | OS | Backend (preferred first) | Hardware | Tested | Measured (speed) |
 |---|---|---|---|---|
 | Linux | Vulkan | NVIDIA (proprietary driver), AMD and Intel (Mesa RADV / ANV) | CI: Mesa lavapipe (Vulkan on the CPU), every merge | no |
-| Windows | Vulkan, then DX12 (needs DXC's `dxcompiler.dll` next to the program or on the PATH, which `scripts\setup.ps1` puts there; FXC cannot compile the kernel) | NVIDIA, AMD, Intel drivers (all ship Vulkan) | CI: WARP (DX12 on the CPU) with DXC, every merge | no |
+| Windows | Vulkan | NVIDIA, AMD, Intel drivers (all ship Vulkan) | CI: Mesa lavapipe (Vulkan on the CPU) | no |
 | macOS | Metal (the native kernel, feature `gpu`, is the Mac's path; CubeCL's native Metal runtime, `gpu-cubecl`, is the comparison path; no wgpu since 2026-12-24) | Apple GPUs | this Mac (M3 Pro): the same tests | no (not the Mac's path) |
 
 - Environment: `THETA_GPU_ADAPTER` (part of an adapter's name: `nvidia`, `radeon`, `intel`, `llvmpipe`),
-  `THETA_GPU_FALLBACK=1` (a software adapter), wgpu's `WGPU_BACKEND` (`vulkan`, `dx12`) and
-  `WGPU_DX12_COMPILER` (`dxc`, `fxc`). Without them CubeCL's wgpu runtime (`gpu_cubecl::pick_adapter`) takes a
-  discrete GPU, then integrated, then virtual (software only with `THETA_GPU_FALLBACK=1`); Vulkan, then DX12. None of these apply on a Mac.
+  `THETA_GPU_FALLBACK=1` (a software adapter), `WGPU_BACKEND` (`vulkan` or unset). Without them Theta (`theta_runtime::cubecl_device::first_usable`) takes a
+  discrete GPU, then integrated, then virtual, on Vulkan. None of these apply on a Mac.
 - Copies: regrets and strategy sums go to the device and back in chunks of at most 32 MB straight between the rows
   and CubeCL's staging memory (`gpu_cubecl::CHUNK`), no whole-tree host copy.
 
@@ -1017,7 +1025,7 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Files: names and line endings | | | fixed 2026-12-18: `r:0` / `r:0:c` (colons) made the repository impossible to check out on Windows; `theta/.gitattributes` (`* -text`) keeps LF fixtures LF and the CRLF fixtures CRLF whatever `core.autocrlf` is | yes |
 | Process spawning | `ioreg` (GPU name), `df` (cache disk space), `ps` (theta-website's resident memory) | `df`, `/proc` | no `df`: the solve cache's free-disk check is skipped (only `THETA_CACHE_MB` limits it); updates rename running `.exe` files aside (theta-update) | small costs, once per call; Windows disk check missing (ranked 8) |
 | Desktop app (Tauri) | WKWebView | webkit2gtk-4.1 (CI `satellites`) | WebView2 (built into Windows 11; Windows 10 needs Microsoft's runtime) | the server runs in the app's process, so the x86-64-v3 switch needs its own app build (ranked 1) |
-| GPU | Metal (heads-up DCFR, `--features gpu`) | the subtree kernel in CubeCL (`--features gpu-cubecl`: Vulkan; `gpu-cubecl-cuda`: CUDA first; 2026-12-20), tested on lavapipe in CI, RTX 4090 measured in the evaluation | the same through Vulkan or DX12 (DXC), tested on WARP in CI | correct everywhere; speed off macOS unmeasured: phase 3 |
+| GPU | Metal (heads-up DCFR, `--features gpu`) | the subtree kernel in CubeCL (`--features gpu-cubecl`: Vulkan; `gpu-cubecl-cuda`: CUDA first; 2026-12-20), tested on lavapipe in CI, RTX 4090 measured in the evaluation | the same through Vulkan, tested on lavapipe in CI | correct everywhere; speed off macOS unmeasured: phase 3 |
 
 **Numbers of this Mac in the code** (2026-12-18; per-machine values belong in the tuning file). `theta tune`'s
 quick profile runs by itself before the first solve on a machine (about 15 s; not under `THETA_TUNE=off`, as in tests

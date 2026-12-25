@@ -2,8 +2,7 @@
 //! submodules (moved out of gpu_cubecl.rs 2026-12-22, the 3,000-line rule).
 //!
 //! **No WGSL** (the owner 2026-12-24): the `gpu_cubecl_wgpu_*` tests run CubeCL's wgpu runtime, on Vulkan with its SPIR-V
-//! compiler, and fail when CubeCL chose WGSL there instead ([`gpu_or_skip`]). On Windows without Vulkan (CI's WARP) they run
-//! on DX12, whose only compiler is WGSL. A Mac build does not have the runtime: wgpu compiled for Metal with fast math and
+//! compiler, on the device Theta itself would choose ([`client`]). A Mac build does not have the runtime: wgpu compiled for Metal with fast math and
 //! missed three bars on the turn Ks 7d 2c 5h (results/mac_no_wgsl_2026-12-24). Each test has a
 //! `gpu_cubecl_metal_*` twin, the same suite with the same bars on CubeCL's own Metal runtime, which is what a Mac runs.
 use super::*;
@@ -18,34 +17,15 @@ mod plan_bounds;
 /// Readbacks (sums only vs everything) and the unchecked launch against the checked one.
 mod readback;
 
-/// The adapter choice (the retired WGSL kernel's rule, 2026-12-22): a name match or an error listing the adapters,
-/// discrete before integrated before software, Vulkan before Metal before DX12 for the same kind, never GL unless
-/// named, software first with THETA_GPU_FALLBACK=1. No GPU needed.
-#[test]
-fn the_adapter_choice_follows_the_rule() {
-    use AdapterKind::*;
-    let a = |n: &str, k, b: &str| (n.to_string(), k, b.to_string());
-    let list = vec![
-        a("llvmpipe (LLVM 19)", Cpu, "Vulkan"),
-        a("Intel UHD 770", Integrated, "Dx12"),
-        a("Intel UHD 770", Integrated, "Vulkan"),
-        a("NVIDIA GeForce RTX 4090", Discrete, "Dx12"),
-        a("NVIDIA GeForce RTX 4090", Discrete, "Vulkan"),
-        a("NVIDIA GeForce RTX 4090/PCIe/SSE2", Discrete, "Gl"),
-    ];
-    assert_eq!(pick_adapter(&list, None, false), Ok(4));
-    assert_eq!(pick_adapter(&list[..4], None, false), Ok(3));
-    assert_eq!(pick_adapter(&list[..3], None, false), Ok(2));
-    assert_eq!(pick_adapter(&list, None, true), Ok(0));
-    assert_eq!(pick_adapter(&list, Some("LLVMPIPE"), false), Ok(0));
-    assert_eq!(pick_adapter(&list, Some("intel"), false), Ok(1));
-    assert_eq!(pick_adapter(&list, Some(""), false), Ok(4));
-    let e = pick_adapter(&list, Some("radeon"), false).unwrap_err();
-    assert!(e.contains("radeon") && e.contains("llvmpipe (LLVM 19) (Vulkan)") && e.contains("(Gl)"), "{e}");
-    let e = pick_adapter(&list[5..], None, false).unwrap_err();
-    assert!(e.contains("no Vulkan, Metal or DX12 adapter"), "{e}");
-    assert!(pick_adapter(&[], None, false).unwrap_err().contains("no adapter"));
-    assert_eq!(pick_adapter(&[a("Apple M3 Pro", Integrated, "Metal")], None, false), Ok(0));
+/// The device the generic tests run on. CubeCL's wgpu runtime: Theta's own choice, as a solve makes it (one device for the
+/// process's tests), not CubeCL's, which would go on to DirectX 12 where Vulkan has nothing. Else the runtime's default device.
+fn client<R: Runtime<Device: Default>>() -> Client {
+    #[cfg(not(target_os = "macos"))]
+    if std::any::TypeId::of::<R>() == std::any::TypeId::of::<cubecl::wgpu::WgpuRuntime>() {
+        static WGPU: std::sync::OnceLock<Result<Client, String>> = std::sync::OnceLock::new();
+        return WGPU.get_or_init(wgpu_client_minimal).clone().unwrap_or_else(|e| panic!("{e}"));
+    }
+    super::client::<R>()
 }
 
 fn game(board: &str, bets: &[f64], cap: u32, wide: bool) -> Game {
@@ -111,23 +91,41 @@ fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
     let ok = std::panic::catch_unwind(|| {
         let c = client::<R>();
         eprintln!("CubeCL runtime {}: {:?}", c.name(), c.properties().hardware.max_units_per_cube);
-        c.name().to_string()
+        c
     });
     assert!(ok.is_ok() || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
-    let Ok(name) = ok else { return false };
-    // Off Windows the wgpu runtime is on Vulkan: a fall-back to WGSL is a failure, not a pass.
-    assert!(cfg!(windows) || name != "wgpu<wgsl>", "CubeCL fell back to WGSL");
+    let Ok(c) = ok else { return false };
+    crate::gpu_check::on_the_wanted_device(&c);
     true
 }
 
-/// On Vulkan the solver takes CubeCL's SPIR-V compiler or refuses; DX12 has WGSL only.
+/// What this machine offers (DirectX 12's list too, which Theta names cards from and never runs on) and what Theta takes, printed: a CI job runs it before the suites.
 #[cfg(not(target_os = "macos"))]
 #[test]
-fn vulkan_never_falls_back_to_wgsl() {
-    assert_eq!(compiled_as_offered(true, "wgpu<spirv>"), Ok(()));
-    let e = compiled_as_offered(true, "wgpu<wgsl>").unwrap_err();
-    assert!(e.contains("wgpu<wgsl>") && e.contains("does not fall back to WGSL"), "{e}");
-    assert_eq!(compiled_as_offered(false, "wgpu<wgsl>"), Ok(()));
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_the_adapters_and_the_device() {
+    use cubecl::wgpu::wgpu;
+    let backends = wgpu::Backends::VULKAN | wgpu::Backends::DX12;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+    for a in block_on(instance.enumerate_adapters(backends)) {
+        let i = a.get_info();
+        eprintln!("ADAPTER {:?} {:?} {}: driver {} {}", i.backend, i.device_type, i.name, i.driver, i.driver_info);
+    }
+    match device() {
+        Ok((c, info)) => {
+            let hw = &c.properties().hardware;
+            eprintln!(
+                "THETA {} (software {}, f64 {}): {} threads a group, {} bytes of workgroup memory, subgroups {} to {}",
+                info.text(), info.software, info.f64, hw.max_units_per_cube, hw.max_shared_memory_size, hw.plane_size_min, hw.plane_size_max
+            );
+            crate::gpu_check::on_the_wanted_device(&c);
+        }
+        Err(e) => {
+            eprintln!("THETA no device: {e}");
+            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+        }
+    }
+    gpu_or_skip::<cubecl::wgpu::WgpuRuntime>();
 }
 
 thread_local! {
@@ -221,14 +219,7 @@ fn neighbours_changed(client: &Client, checked: bool) -> usize {
 #[test]
 #[ignore = "a measurement, run by name"]
 fn which_checked_launches_check() {
-    #[allow(unused_mut)]
-    let mut clients = crate::gpu_multiway_cubecl::test_clients();
-    // What Vulkan ran before SPIR-V. (CubeCL calls this client "wgpu<spirv>" too; its type fixes the compiler.)
-    #[cfg(not(target_os = "macos"))]
-    if clients.iter().any(|(n, _)| *n == "wgpu") {
-        clients.push(("wgpu, WGSL forced", client::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>()));
-    }
-    for (name, c) in clients {
+    for (name, c) in crate::gpu_multiway_cubecl::test_clients() {
         let [checked, unchecked] = [true, false].map(|k| neighbours_changed(&c, k));
         eprintln!("BOUNDS CubeCL {name} on {:?}: 4096 floats written past a buffer: checked launch changed {checked} floats of its neighbours, unchecked {unchecked}", c.properties().identity.name);
     }

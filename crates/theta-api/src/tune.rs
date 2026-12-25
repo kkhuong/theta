@@ -885,7 +885,7 @@ mod tests {
 
     /// A Mac's tuning file from before 2026-12-24 may hold times of CubeCL's WGSL route: this program's fingerprint
     /// differs from it in `features` (or, where CubeCL was the kernel in use, in `gpu_adapter`), so it is measured again.
-    /// Linux and Windows keep the name their files have.
+    /// Linux and Windows keep the name their files have; a file measured on DirectX 12 (until 2026-12-25) names that device.
     #[test]
     fn a_tuning_file_of_the_wgsl_route_is_not_trusted() {
         if cfg!(feature = "gpu-cubecl") {
@@ -901,9 +901,11 @@ mod tests {
         let doc =
             json!({"format": tuning::FORMAT, "fingerprint": tuning::fingerprint(), "knobs": {}});
         assert_eq!(tuning::check(&doc), Ok(()));
-        let mut old = doc.clone();
-        old["fingerprint"]["gpu_adapter"] = json!("CubeCL wgpu-metal: Apple M3 Pro");
-        assert!(tuning::check(&old).unwrap_err().contains("gpu_adapter"));
+        for device in ["CubeCL wgpu-metal: Apple M3 Pro", "CubeCL wgpu-dx12: NVIDIA GeForce RTX 4090"] {
+            let mut old = doc.clone();
+            old["fingerprint"]["gpu_adapter"] = json!(device);
+            assert!(tuning::check(&old).unwrap_err().contains("gpu_adapter"));
+        }
         let mut old = doc;
         old["fingerprint"]["features"] =
             json!(["gpu", "gpu-cubecl", "a build with the WGSL route"]);

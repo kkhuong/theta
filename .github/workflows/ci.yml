@@ -165,14 +165,14 @@ jobs:
           -p theta-update -p theta-ledger -p theta-runtime -p theta-library -p theta-save -p theta-hrc -p theta-history
           -p theta-cli -p theta-server -p theta-api -p theta-preflop -p theta-pio
 
-  # The portable GPU kernel (theta-postflop `gpu-cubecl`, CubeCL's wgpu runtime) on software adapters: Mesa lavapipe on Linux, WARP on Windows
+  # The portable GPU kernel (theta-postflop `gpu-cubecl`, CubeCL's wgpu runtime) on software adapters: Mesa lavapipe on Linux and Windows
   # (gpu.yml; also runs alone for a push to gpu/**).
   gpu:
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/train-') }}
     uses: ./.github/workflows/gpu.yml
 
   # The one-command setup (scripts/setup.sh, setup.ps1): package logic per Linux family in containers, a real setup
-  # with a GPU solve on the Ubuntu (lavapipe) and Windows (WARP) runners (setup.yml; also runs alone for setup/**).
+  # with a GPU solve on the Ubuntu and Windows runners (lavapipe) (setup.yml; also runs alone for setup/**).
   setup:
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') }}
     uses: ./.github/workflows/setup.yml

@@ -1,4 +1,4 @@
-//! The preflop Monte Carlo kernel in CubeCL (feature `gpu-cubecl`): CUDA on NVIDIA, wgpu (Vulkan, DX12) elsewhere, on the
+//! The preflop Monte Carlo kernel in CubeCL (feature `gpu-cubecl`): CUDA on NVIDIA, wgpu (Vulkan) elsewhere, on the
 //! device `theta_runtime::cubecl_device::device` chooses (the process's one device, `THETA_CUBECL_RUNTIME` and
 //! `THETA_GPU_ADAPTER` as for the postflop kernel). One `#[cube]` kernel, [`walk`], one thread per deal: the safe twin's
 //! operations (`reference.rs`) in the same order on the same arrays, with 32-bit words only (no u64: WGSL has none), so

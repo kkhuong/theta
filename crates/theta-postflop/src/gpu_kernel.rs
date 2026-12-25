@@ -28,7 +28,7 @@
 //!
 //! Elsewhere (Linux, Windows) the run is the same subtree walk written once in CubeCL (`gpu_cubecl::CubeclSolver`,
 //! `Kernel::Cubecl`: CUDA when built with `gpu-cubecl-cuda` and the driver starts, else CubeCL's wgpu runtime on
-//! Vulkan / DX12), with no GPU fallback: what it refuses solves on the CPU with the reason. CubeCL runs locks, compact
+//! Vulkan), with no GPU fallback: what it refuses solves on the CPU with the reason. CubeCL runs locks, compact
 //! and 16-bit storage, marginal bunching in every storage and exact bunching (not 16-bit with exact bunching or locks). Its steps return
 //! the device's error (a lost device, a driver's watchdog), as the Metal kernels' do since 2026-12-21 (`gpu_fault`): the
 //! first error ends the run, the rows are not to be used, and the caller solves again from scratch on the CPU.
@@ -52,7 +52,7 @@ pub const MIN_SUBTREE_HANDS: usize = 64;
 pub enum Family {
     /// The native Metal kernels (macOS, feature `gpu`): subtree-major, breadth-first fallback.
     Metal,
-    /// The CubeCL kernel (feature `gpu-cubecl`): CUDA, or wgpu (Vulkan, DX12); on a Mac CubeCL's own Metal runtime.
+    /// The CubeCL kernel (feature `gpu-cubecl`): CUDA, or wgpu (Vulkan); on a Mac CubeCL's own Metal runtime.
     Cubecl,
 }
 
@@ -140,7 +140,7 @@ pub(crate) fn family_in(asked: &str, metal_built: bool, cubecl_built: bool) -> R
 /// Why `THETA_GPU_KERNEL=wgsl` is refused (2026-12-22).
 pub const WGSL_RETIRED: &str = "the hand-written WGSL kernel was retired on 2026-12-22 (Theta's GPU kernels are native \
     Metal on macOS and CubeCL elsewhere); use THETA_GPU_KERNEL=cubecl (on Linux and Windows \
-    THETA_CUBECL_RUNTIME=wgpu runs it on Vulkan as SPIR-V, or on DX12) or leave THETA_GPU_KERNEL unset";
+    THETA_CUBECL_RUNTIME=wgpu runs it on Vulkan as SPIR-V) or leave THETA_GPU_KERNEL unset";
 
 /// The kernel `THETA_GPU_KERNEL` forces (`metal-bf`, `metal-subtree`, `cubecl`: tests and `theta tune`, plan 2.4);
 /// None: the family's own routing.
@@ -898,13 +898,10 @@ mod cubecl_tests {
         let mut run = GpuRun::start_with(&mut g, Family::Cubecl).unwrap();
         assert_eq!((run.kernel(), run.kernel().name()), (Kernel::Cubecl, "cubecl"));
         assert!(run.note().is_some_and(|n| n.starts_with("CubeCL ")), "{:?}", run.note());
-        // Windows' software adapter takes no bunching: refused with the reason, there and nowhere else.
-        let warp = run.note().is_some_and(|n| n.contains("Microsoft Basic Render Driver"));
         let bunched = |g: &mut Game, what: &str| match GpuRun::start_with(g, Family::Cubecl) {
-            Err(e) if warp => assert!(e.contains(crate::gpu_cubecl::WARP_BUNCHING), "{what}: {e}"),
             Err(e) => panic!("{what} on CubeCL: {e}"),
             Ok(run) => {
-                assert!(!warp && run.kernel() == Kernel::Cubecl, "{what}");
+                assert!(run.kernel() == Kernel::Cubecl, "{what}");
                 run.finish(g).unwrap();
             }
         };

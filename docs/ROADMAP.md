@@ -95,7 +95,7 @@ Not scheduled yet:
 - **x86_64 speed.** One binary that picks AVX2 + FMA at run time. The portable build sends fused multiply-adds to the C
   library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
 - **GPU off macOS.** The subtree kernel runs on Linux and Windows GPUs through CubeCL (feature `gpu-cubecl`; CUDA,
-  else Vulkan / DX12 through its wgpu runtime; the hand-written WGSL kernel of 2026-12-19 was retired 2026-12-22);
+  else Vulkan through its wgpu runtime; the hand-written WGSL kernel of 2026-12-19 was retired 2026-12-22);
   its speed on real hardware is the open measurement. A Mac has no wgpu route (2026-12-24).
 - **GPU everywhere (owner, 2026-12-22): every path gets a GPU option**, preflop included, even where `theta tune` then
   picks the CPU by default; the user can always force the CPU (`THETA_DEVICE=cpu`). Phase 1 (branch
@@ -115,7 +115,7 @@ Not scheduled yet:
   read or copied. An independent review's findings are fixed (section 7 of the results: the hand is checked before every sampling,
   live sessions, `add_branch` and `target_ci` deal on the device, a launch counts only once proved). Left: the tuned picks on the Mac and the NVIDIA box, node locks, postflop trees and subtree calculations on
   the GPU, and the apply step on the device. **FGS (class `preflop.fgs`) landed 2026-12-24** (branch `theta-fgs-gpu`,
-  results/fgs_gpu_2026-12-24): the threshold searches of each depth's future hands on CUDA (f64, the CPU's bits), Vulkan / DX12 and
+  results/fgs_gpu_2026-12-24): the threshold searches of each depth's future hands on CUDA (f64, the CPU's bits), Vulkan and
   Metal (double-float); the end states stay on the CPU, which is now what bounds a deep simulation. Right on an M3 Pro, not timed there yet.
   Left: ICM of the end states on the GPU (37 % of what the CPU still does with 9 players), the CPU solving small batches while the device works, FGS in the postflop
   payoffs and hand reviews.

@@ -89,7 +89,7 @@
 #            (river_polar river_srp turn_srp), the app smoke, the unsafe heavy checks (Miri, ASan, Kani's light ones).
 # No test twice (the owner 2026-12-20): theta-check runs in the public CI, not here (here only when CI is unavailable,
 # exit 3, or INTEGRATE_CI=off: then the whole suite and theta-check run here instead).
-# After the merge, main's push runs what the train did not wait for (Windows, Linux arm64, gpu incl. WARP, setup,
+# After the merge, main's push runs what the train did not wait for (Windows, Linux arm64, gpu, setup,
 # perf, satellites, windows-gnu, x86-64-v3), and the nightly schedule everything (Intel macOS, Miri / ASan on every
 # unsafe module); ci.yml's main-report job sums each run up. Every run of this script warns at its start and in its summary when main's latest finished CI run failed,
 # naming the jobs and the run: fix it or report it (docs/agents.md section 9).

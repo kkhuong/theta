@@ -69,7 +69,7 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 |  | Street | Mac GPU (Metal) | NVIDIA (CUDA) | Other GPUs (Vulkan) | Faster | `auto` takes |
 |---|---|---|---|---|---|---|
 | 2-way postflop | river | yes | yes | yes | CPU on an M3 Pro (1.9x, 12 against 23 ms). NVIDIA: from CPU 2.2x (RTX 4090 beside a fast desktop CPU) to GPU 1.3x (RTX 2000 Ada beside a server CPU) | the one `theta tune --quick` timed faster |
-| 2-way postflop | turn | yes | yes | yes | CPU on an M3 Pro (1.5x, a bigger tree too). GPU on NVIDIA (RTX 4090 2.2x, RTX 2000 Ada 1.8x); Vulkan took 1.8x CUDA's time per iteration on a 4090 | the one `theta tune --quick` timed faster |
+| 2-way postflop | turn | yes | yes | yes | CPU on an M3 Pro (1.5x, a bigger tree too). GPU on NVIDIA (RTX 4090 2.2x, RTX 2000 Ada 1.8x); Vulkan took 1.8x CUDA's time per iteration on a 4090 | the one `theta tune` timed faster |
 | 2-way postflop | flop | yes | yes | yes, not measured | CPU on an M3 Pro (1.3x). GPU on NVIDIA (RTX 4090 2.8x, RTX 2000 Ada 1.7x) | the one `theta tune --thorough` timed faster |
 | Flop reports (many flops) | flop | yes | yes, not measured | yes, not measured | CPU and GPU sharing the flops on an M3 Pro (1.1x faster than the CPU alone, with a player model too); the GPU alone is 1.2x slower than the CPU | the one `theta tune` timed faster |
 | 3-way postflop | river | yes | yes | yes, not measured | CPU on an M3 Pro (2.1x). NVIDIA: GPU on most rivers (up to 5.6x), CPU on narrow ranges (1.6x, RTX 4090) | the one `theta tune` timed faster; without `device` the CPU |
@@ -91,16 +91,16 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | Chip EV with rake | turn | yes | yes | **not built yet** | – | CPU time the same (M3 Pro) | no (M3 Pro) |
 | Chip EV with rake | flop, preflop | yes, not measured | yes, not measured | **not built yet** | yes, not measured | not measured | not measured |
 | ICM | river | yes | yes | **not built yet** | – | CPU time: 2-way 1.1x, 3-way 1.2x (M3 Pro) | yes, 3-way: the CPU's lead 2.1x to 5.4x; 2-way 1.9x to 2.2x (M3 Pro) |
-| ICM | turn | yes | yes | **not built yet** | – | CPU time: 2-way 1.4x (more iterations to the same accuracy), 3-way 1.4x (M3 Pro) | little: 2-way 1.45x to 1.33x, 3-way 1.31x to 1.59x for the CPU (M3 Pro); the same GPU lead 3-way on an RTX A5000 |
-| ICM | flop | yes | yes | **not built yet** | – | CPU time: 2-way 1.3x, 3-way 1.4x (M3 Pro) | little: 2-way 1.34x to 1.29x, 3-way 1.41x to 1.52x for the CPU (M3 Pro); 3-way GPU 6.0x to 5.3x (RTX A5000) |
+| ICM | turn | yes | yes | **not built yet** | – | CPU time: 2-way 1.4x (more iterations to the same accuracy), 3-way 1.4x (M3 Pro) | little: 2-way 1.45x to 1.33x, 3-way 1.31x to 1.59x for the CPU (M3 Pro). An RTX A5000 under ICM, 3-way: GPU 7.6 to 7.8x an iteration |
+| ICM | flop | yes | yes | **not built yet** | – | CPU time: 2-way 1.3x, 3-way 1.4x (M3 Pro) | little: 2-way 1.34x to 1.29x, 3-way 1.41x to 1.52x for the CPU (M3 Pro). An RTX A5000 under ICM, 3-way: GPU 6.0x an iteration |
 | ICM | preflop | – | – | – | yes | the same time (M3 Pro) | no |
 | Satellite, bounties (plain and progressive) | river | yes | yes | **not built yet** | – | CPU time 1.0 to 1.2x (M3 Pro) | as ICM: 3-way the CPU 5.4 to 5.5x (M3 Pro) |
-| Satellite, bounties (plain and progressive) | turn | yes | yes | **not built yet** | – | CPU time 1.2 to 1.5x (M3 Pro) | as ICM: the CPU 1.3 to 1.4x 2-way, 1.6x 3-way (M3 Pro) |
-| Satellite, bounties (plain and progressive) | flop | yes, not measured | yes, not measured | **not built yet** | – | not measured | not measured |
+| Satellite, bounties (plain and progressive) | turn | yes | yes | **not built yet** | – | CPU time 1.2 to 1.5x (M3 Pro) | as ICM: the CPU 1.3 to 1.4x 2-way, 1.6x 3-way (M3 Pro); bounties 3-way on an RTX A5000: GPU 7.3 to 7.8x an iteration |
+| Satellite, bounties (plain and progressive) | flop | yes, not measured | yes | **not built yet** | – | not measured | bounties 3-way on an RTX A5000: GPU 5.3x an iteration; a Mac: not measured |
 | Satellite, bounties (plain and progressive) | preflop | – | – | – | yes | satellite 0.8x (enumerated), else the same time (M3 Pro) | no |
 | MTT ICM (DE-ICM, other tables) | river | yes | yes | **not built yet** | – | CPU time 1.2x, 200 other players (M3 Pro) | as ICM: 2-way 1.9x, 3-way 5.1x for the CPU (M3 Pro) |
-| MTT ICM (DE-ICM, other tables) | turn | yes | yes | **not built yet** | – | CPU time: 2-way 1.2x, 3-way 1.4x, 200 other players (M3 Pro) | as ICM: 1.3x and 1.6x for the CPU (M3 Pro) |
-| MTT ICM (DE-ICM, other tables) | flop | yes, not measured | yes, not measured | **not built yet** | – | not measured | not measured |
+| MTT ICM (DE-ICM, other tables) | turn | yes | yes | **not built yet** | – | CPU time: 2-way 1.2x, 3-way 1.4x, 200 other players (M3 Pro) | as ICM: 1.3x and 1.6x for the CPU (M3 Pro); 3-way on an RTX A5000: GPU 7.4x an iteration |
+| MTT ICM (DE-ICM, other tables) | flop | yes, not measured | yes | **not built yet** | – | not measured | 3-way on an RTX A5000: GPU 5.5x an iteration; a Mac: not measured |
 | MTT ICM (DE-ICM, other tables) | preflop | – | – | – | yes | the same time, 200 other players (M3 Pro) | no |
 | FGS depth 1 | preflop | – | – | – | **on purpose not**: its batches are too small for a GPU | the same time as chip EV (M3 Pro) | no |
 | FGS depth 2 | preflop | – | – | – | yes | 6 players 1.1x, 9 players 2.8x the chip EV solve (M3 Pro CPU) | whole solves on an M3 Pro: 9 players GPU 1.1x, 6 players CPU 1.1x. The simulated hands alone on an RTX 4090: GPU 3.0x and 1.5x |
@@ -123,7 +123,7 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | Bunching, enumerated engine (`folded`) | preflop | – | – | – | yes | 6 players push/fold 3.2x the solve without bunching (M3 Pro CPU) | little: without it the GPU is 1.1x faster, with it level (M3 Pro). A raise tree with bunched three-way pots stays on the CPU |
 | Nodelocks, frequency targets | river | yes | **not built yet** | **not built yet** | **not built yet** | the solve after one nodelock: 1.1x the open one, a frequency target 1.6x (2 to 7 ms more, M3 Pro) | a little, towards the GPU: 1.9x to 1.5x for the CPU (M3 Pro) |
 | Nodelocks, frequency targets | turn | yes | **not built yet** | **not built yet** | **not built yet** | the solve after one nodelock: 0.5x the open one, a frequency target 0.7x (M3 Pro) | no: 1.45x to 1.41x for the CPU; a frequency target 1.2x, 1.6x an iteration (62 against 50) (M3 Pro) |
-| Nodelocks, frequency targets | flop | yes | **not built yet** | **not built yet** | **not built yet** | the solve after a frequency target: 0.9x the open one; one nodelock, solved from the start: the same time (M3 Pro) | no: 1.34x to 1.23x with a target, 1.41x to 1.39x with a nodelock (M3 Pro) |
+| Nodelocks, frequency targets | flop | yes | **not built yet** | **not built yet** | **not built yet** | the solve after one nodelock: 0.6x the open one, after a frequency target 0.9x (M3 Pro) | no: 1.34x to 1.28x with a nodelock, 1.23x with a target (M3 Pro) |
 | Player models | river | yes | – | – | – | the solve against the model: 0.4x the open one (M3 Pro) | a little: 1.9x to 2.2x for the CPU (M3 Pro) |
 | Player models | turn | yes | – | – | – | the solve against the model: 0.4x the open one (M3 Pro) | no: 1.45x to 1.54x for the CPU (M3 Pro) |
 | Player models | flop | yes | – | – | – | the solve against the model: 0.6x the open one; a report of 4 flops 1.5x (M3 Pro) | no: 1.34x to 1.39x for the CPU; sharing a report still wins 1.1x (M3 Pro) |
