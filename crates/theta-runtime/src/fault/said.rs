@@ -290,6 +290,14 @@ pub fn gpu() -> Fault {
 
 // ---------------------------------------------------------------- nodelocks and player models
 
+pub fn strategy_only() -> Fault {
+    say(
+        Code::StrategyOnly,
+        "This file was saved small: it holds the strategies to study, not what a solve goes on from.",
+        "Solve the spot again from the start, then go on.",
+    )
+}
+
 pub fn storage_lock() -> Fault {
     say(
         Code::StorageLock,
@@ -528,6 +536,7 @@ mod tests {
             memory_preflop(1400.0, 300.0),
             gpu(),
             storage_lock(),
+            strategy_only(),
             lock_frequency(),
             lock_action("b99", "Check, All-in"),
             no_model("nit2"),

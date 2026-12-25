@@ -70,6 +70,8 @@ codes! {
     Gpu = "gpu",
     /// The solve's storage cannot take a nodelock or a player model.
     StorageLock = "storage_lock",
+    /// A file that holds the strategies only, where a solve would go on from it.
+    StrategyOnly = "strategy_only",
     /// A nodelock that cannot be made as asked.
     Nodelock = "nodelock",
     /// A player model that does not exist or cannot be used or changed.

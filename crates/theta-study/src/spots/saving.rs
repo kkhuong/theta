@@ -54,6 +54,9 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         "locked": spot.locked,
     });
     let mut meta = meta;
+    if let Some(p) = &spot.payoffs {
+        meta["payoffs"] = p.in_words();
+    }
     let theirs = |k: &str| spec.get(k).filter(|v| !v.is_null()).cloned();
     meta["target"] = json!({
         "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(crate::mode::default_accuracy_pct(crate::mode::board_cards(&spot.board)))),

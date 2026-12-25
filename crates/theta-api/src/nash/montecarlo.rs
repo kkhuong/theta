@@ -882,6 +882,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
         theta_runtime::files::check_writable(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
     }
+    let (started, dealt) = (std::time::Instant::now(), solver.dealt());
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     choose_device(a, solver)?;
     let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
@@ -891,6 +892,9 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
+    if a.samples() {
+        note_stretch(a, solver, solver.dealt() - dealt, started.elapsed().as_secs_f64());
+    }
     // Not written after all (a full disk): what was sampled or found by a step (a best response) is answered, marked as not saved. A
     // call without either was only to write the file: an error. (By what was asked, not by the solver's count of deals: a branch's
     // deals are not in it.)
@@ -909,6 +913,25 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
         }
     }
     Ok((ci, cancelled, warnings, unsaved))
+}
+
+/// Notes this call's deals and the machine for the hand's files (`theta_runtime::file_notes`).
+fn note_stretch(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64, seconds: f64) {
+    let run = solver.run_block().unwrap_or_default();
+    let said = |k: &str| run[k].as_str().map(String::from);
+    let gpu = solver.gpu().filter(|g| g.deals() > 0).map(|g| g.device().to_string());
+    let before = solver.notes.solved_with.last().and_then(|l| l["iterations_to"].as_u64()).unwrap_or(0);
+    solver.notes.solved(theta_runtime::file_notes::Stretch {
+        device: if gpu.is_some() { "gpu".into() } else { "cpu".into() },
+        gpu_kernel: said("gpu_kernel").filter(|_| gpu.is_some()),
+        not_on_the_gpu: said("device_note").filter(|_| gpu.is_none()),
+        gpu,
+        threads: mc_threads(a).unwrap_or(1),
+        memory_limit: theta_preflop::resources::memory_limit(a.memory_mb),
+        unit: "deals",
+        iterations: (before, before.saturating_add(deals)),
+        seconds,
+    });
 }
 
 /// The part of [`finish_monte_carlo`] that shows the hand. `iterations_before` is the count of

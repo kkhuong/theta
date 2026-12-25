@@ -679,6 +679,8 @@ pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
     let spr = |g: &Game| g.cfg.eff_stack / g.cfg.pot;
     let why = if old.iteration < EDIT_CLOCK {
         "the old spot was barely solved"
+    } else if old.notes.strategy_only {
+        "the old spot holds strategies only"
     } else if new.iteration != 0 {
         "the new spot has started solving"
     } else if old.cfg.board != new.cfg.board {

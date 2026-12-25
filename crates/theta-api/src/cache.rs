@@ -388,7 +388,7 @@ impl Cache {
             if plan.args["device"].is_string() {
                 load["device"] = plan.args["device"].clone();
             }
-            let opened = crate::postflop::load(&load).ok()?;
+            let opened = theta_study::spots::load_cached(&load).ok()?;
             json["handle"] = opened.json["handle"].clone();
         }
         let mut unsaved = None;

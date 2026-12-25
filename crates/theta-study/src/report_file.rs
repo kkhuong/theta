@@ -74,6 +74,19 @@ fn stem(path: &std::path::Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// The request without what is about the machine it ran on: whoever runs it again does so on their own.
+fn without_machine(request: &mut Value) {
+    let take = |v: &mut Value| {
+        if let Some(m) = v.as_object_mut() {
+            ["device", "threads", "refresh", "estimate_only", "memory_mb", "gpu_share", "handle", "save"].iter().for_each(|k| drop(m.shift_remove(*k)));
+        }
+    };
+    take(request);
+    if let Some(spot) = request.get_mut("spot") {
+        take(spot);
+    }
+}
+
 fn flop_count(flop: &Value) -> usize {
     flop.get("flops").and_then(Value::as_array).map_or(0, Vec::len)
 }
@@ -96,13 +109,15 @@ pub fn save(args: &Value) -> Result<Output, String> {
         request: {
             let mut request = a.request.unwrap_or(Value::Null);
             crate::equity::name_fgs_depth(&mut request);
+            without_machine(&mut request);
             request
         },
         flop: a.flop,
         turn: a.turn.unwrap_or_default(),
         river: a.river.unwrap_or_default(),
     };
-    let bytes = report.write_file(path, now())?;
+    // The day, not the time of day: the file may go to other people.
+    let bytes = report.write_file(path, now() / 86_400 * 86_400)?;
     let flops = flop_count(&report.flop);
     let json = json!({
         "path": a.path, "bytes": bytes, "title": report.title, "flops": flops,
@@ -123,6 +138,7 @@ pub fn load(args: &Value) -> Result<Output, String> {
     let a: PathArgs = crate::parse(args)?;
     let (mut report, saved_at) = Report::read_file(&a.path)?;
     crate::equity::saved_fgs_depth(&mut report.request);
+    without_machine(&mut report.request);
     let flops = flop_count(&report.flop);
     let text = format!(
         "{}: {} flops, {} turn and {} river reports",
@@ -133,6 +149,7 @@ pub fn load(args: &Value) -> Result<Output, String> {
     );
     let json = json!({
         "path": a.path, "title": report.title, "time_saved": saved_at, "flops": flops,
+        "file_info": {"contents": "strategy", "solved_with": report.flop["solved_with"]},
         "request": report.request, "flop": report.flop, "turn": report.turn, "river": report.river,
     });
     Ok(Output { json, text })

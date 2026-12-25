@@ -130,6 +130,7 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
                       "exploitability_pct": pct, "cancelled": false, "device": "cpu", "exact_best_response": true}))
         }
         Err(why) => {
+            super::may_solve_on(spot, max_iterations)?;
             spot.engine.with_game(|g| g.restart_cold_hero(1 - p))??;
             let mut run = run_solver(spot, accuracy, max_iterations, check_every, Some(handle))?;
             run["cold_restart"] = json!(true);

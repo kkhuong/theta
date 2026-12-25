@@ -183,5 +183,6 @@ fn solver(
     if let Some(subtree) = subtree {
         solver.set_subtree(subtree)?;
     }
+    solver.notes = save.notes.clone();
     Ok(solver)
 }

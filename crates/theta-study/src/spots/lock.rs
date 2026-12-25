@@ -495,6 +495,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let earlier = Earlier::of(&a)?;
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
+    // Before a nodelock is changed, not after it.
+    may_solve_on(&spot, a.max_iterations.unwrap_or_else(|| spot.default_max_iterations()))?;
     if a.unlock_all || a.undo || a.undo_all {
         return book_edit(&mut spot, &a);
     }

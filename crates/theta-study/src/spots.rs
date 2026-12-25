@@ -120,6 +120,10 @@ struct Spot {
     nodelocks: lock::Book,
     /// A Fast-mode solve that a Default solve of the same question can continue (crate::mode, "Exact").
     fast_run: Option<FastRun>,
+    /// Opened by the solve cache as the answer of a solve ([`load_cached`]), not by a person from a file.
+    from_cache: bool,
+    /// What opening its file has to say (words of the file that its settings contradict, settings of a newer version).
+    file_notes: Vec<String>,
 }
 
 /// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
@@ -1131,7 +1135,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1250,8 +1254,15 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         upi_touched: false,
         nodelocks: Default::default(),
         fast_run: None,
+        from_cache: false,
+        file_notes: vec![],
         payoffs,
     };
+    if let Some(p) = &spot.payoffs {
+        let given = |k: &str| a.equity.as_ref().and_then(|e| e.get(k)).is_some_and(|v| !v.is_null());
+        let words = p.tournament(!given("depth") || given("depth_rules"), &Value::Null);
+        spot.engine.with_game(|g| g.notes.tournament = words)?;
+    }
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
     }
@@ -1504,7 +1515,57 @@ fn available_memory_mb(e: &mut Engine) -> Option<f64> {
     text.lines().find_map(|l| l.strip_prefix("Available Phys Memory:")).and_then(|v| v.trim().trim_end_matches("MB").trim().parse::<f64>().ok())
 }
 
+/// The strategies of a file saved small are no solve to go on from: refused, with the way out. What the solve cache opened (a fast pack's
+/// answer) is nobody's file: true, it is solved again from the start.
+fn may_solve_on(spot: &Spot, max: u64) -> Result<bool, String> {
+    let notes = match spot.fast && max > 0 {
+        true => spot.engine.with_game(|g| g.notes.clone())?,
+        false => return Ok(false),
+    };
+    match notes.may_solve_on("postflop_resolve with from_start solves the spot again from the start, its nodelocks kept (or postflop_load with resolve)") {
+        Err(why) if !spot.from_cache => Err(why),
+        refused => Ok(refused.is_err()),
+    }
+}
+
+/// Notes the run for the spot's files (`theta_runtime::file_notes`): the machine, and what changed on the way.
+fn note_run(spot: &mut Spot, run: &Value, from: u64) {
+    let said = |k: &str| run[k].as_str().map(String::from);
+    let device = said("device").unwrap_or_else(|| "cpu".into());
+    let on_gpu = device != "cpu";
+    let stretch = theta_runtime::file_notes::Stretch {
+        gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
+        gpu_kernel: said("gpu_kernel"),
+        not_on_the_gpu: said("device_note").filter(|_| !on_gpu),
+        threads: device::solve_threads(spot.threads).0,
+        memory_limit: theta_preflop::resources::memory_limit(None),
+        unit: "iterations",
+        iterations: (from, spot.iterations),
+        seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
+        device,
+    };
+    let _ = spot.engine.with_game(|g| g.notes.solved(stretch));
+}
+
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
+    let again = may_solve_on(spot, limits.max)?;
+    if again {
+        spot.engine.restart_solve()?;
+        spot.iterations = 0;
+    }
+    let before = spot.iterations;
+    let mut run = run_solver_guarded(spot, limits, handle, memory)?;
+    if again {
+        run["solved_from_the_start"] = json!("the cached answer held the strategies only");
+    }
+    if limits.max > 0 && spot.fast {
+        let from = if run["gpu_failure"].is_null() { before.min(spot.iterations) } else { 0 };
+        note_run(spot, &run, from);
+    }
+    Ok(run)
+}
+
+fn run_solver_guarded(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
     let started = Instant::now();
     let run = match run_solver_loop(spot, limits, handle, memory.clone(), None) {
         Err(Stopped::GpuFailed(why)) => after_gpu_failure(spot, limits, handle, memory, started, why),
@@ -2765,7 +2826,7 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let nodelocks = lock::Book::with_held(held);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
@@ -2823,7 +2884,19 @@ pub fn load_schema() -> Value {
 
 pub fn load(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
+    let spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
+    opened(&a, spot)
+}
+
+/// `postflop_load` of a file of the solve cache: the answer of a solve, which goes on from the start where the file is a fast pack's.
+pub fn load_cached(args: &Value) -> Result<Output, String> {
+    let a: LoadArgs = crate::parse(args)?;
     let mut spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
+    spot.from_cache = true;
+    opened(&a, spot)
+}
+
+fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
     let root = node_report(&mut spot, "r:0", vec![], a.hands)?;
     let mut out = results_json(&spot);
@@ -2836,10 +2909,32 @@ pub fn load(args: &Value) -> Result<Output, String> {
     if let Some(v) = weight::named(&spot)? {
         out["cfr_variant"] = json!(v);
     }
+    out["file_info"] = file_info(&spot)?;
     let text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
     out["root"] = root;
     register(Some(handle), spot);
     Ok(Output { json: out, text })
+}
+
+/// The game of an open spot in words, as its file would name it, and its tournament: for a report's file.
+pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
+    let spot = get(handle).ok()?;
+    let spot = spot.lock().unwrap();
+    let mut settings = json!({"spot": spot.spec});
+    if let Some(p) = &spot.payoffs {
+        settings["payoffs"] = p.in_words();
+    }
+    spot.engine.with_game(|g| (theta_postflop::save::named(g, &settings), g.notes.tournament.clone())).ok()
+}
+
+/// What the spot's file says of itself: full or strategies only, the machines it was solved on, changes of method, the tournament.
+/// A `.cfr` says none of it (its 16-bit strategies are gone on from as they always were).
+fn file_info(spot: &Spot) -> Result<Value, String> {
+    let mut info = spot.engine.with_game(|g| g.notes.told())?;
+    if !spot.file_notes.is_empty() {
+        info["notes"] = json!(spot.file_notes);
+    }
+    Ok(info)
 }
 
 #[derive(Deserialize)]
@@ -2962,7 +3057,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, payoffs: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], payoffs: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

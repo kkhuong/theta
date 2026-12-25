@@ -68,9 +68,28 @@ pub struct Report {
 impl Report {
     /// The document as stored, with the time it is saved.
     pub fn document(&self, saved_at: u64) -> Value {
+        let flop = |k: &str| self.flop.get(k).cloned().unwrap_or(Value::Null);
         json!({
             "format": "theta-report",
             "version": DOCUMENT_VERSION,
+            "kind": "report",
+            // A report is read, never solved on.
+            "contents": "strategy",
+            "game": flop("game"),
+            "target": {
+                "accuracy_pct": self.flop["spot"]["accuracy"], "max_iterations": self.flop["spot"]["max_iterations"],
+                "settled_first_decisions": self.flop["spot"]["settle"], "seconds_per_flop": self.flop["spot"]["time_limit"],
+                "flops_asked": flop("flops_asked"),
+            },
+            "tournament": flop("tournament"),
+            "solved_with": flop("solved_with"),
+            "changes": [],
+            "layout": {
+                "document": "one zstd frame of JSON from byte 32, its length in the header",
+                "flop": "the flop report: a row per flop in flops, averages in overall; game, solved_with and tournament above are its own words",
+                "turn": "turn reports by flop", "river": "river reports by flop and turn", "request": "the arguments it was made with",
+                "frequencies": "shares of 1", "ev": "chips, or the payoff model's unit", "eqr": "EV / (equity x pot)",
+            },
             "title": self.title,
             "saved_at": saved_at,
             "request": self.request,

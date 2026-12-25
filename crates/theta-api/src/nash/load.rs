@@ -165,6 +165,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
     let mut solver = save.solver(abstraction, mc_sampling(a.sampling), mc_rng(&options)?)?;
+    refuse_strategies(&options, a.reset, &solver)?;
     if options.samples() && (a.reset != ResetArg::All || save.settings["engine"]["flopvalues"].is_object()) {
         realize::refuse_without_flop_values(&save.settings, &solver)?;
     }
@@ -178,7 +179,16 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     // Until something is sampled now, what the file's last run found is the best there is.
     let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(save.equities("eqpost")), view.as_ref())?;
     out.json["settings"] = save.settings.clone();
+    out.json["file_info"] = save.notes.told();
     Ok(out)
+}
+
+/// A hand saved small has no regrets to deal on from; from the start (`reset: all`) it can be solved.
+pub(super) fn refuse_strategies(a: &McOptions, reset: ResetArg, solver: &theta_preflop::mc::McSolver) -> Result<(), String> {
+    match a.samples() && reset != ResetArg::All {
+        true => solver.notes.may_solve_on("reset \"all\" solves the hand again from the start"),
+        false => Ok(()),
+    }
 }
 
 /// The generator of a call on a hand that was sampled before (`load`, a run of a live session), once its resets are done:

@@ -13,8 +13,11 @@ pub mod native;
 pub mod report;
 
 use serde_json::{json, Value};
-use theta_preflop::betting::{Action, ActionKind};
+use theta_preflop::betting::{Action, ActionKind, HandSetup};
 use theta_preflop::grain::Grain;
+use theta_preflop::named;
+use theta_preflop::nash::EquityModel;
+use theta_runtime::file_notes::Notes;
 use theta_preflop::mc::{McSolver, NodeKind, TreeNode};
 
 /// Write `path` whole and synced (`theta_runtime::files`): a reader sees the old file or the whole new one, never a mix.
@@ -74,6 +77,10 @@ pub struct Save {
     pub settings: Value,
     pub state: Value,
     pub nodes: Vec<SavedNode>,
+    /// What a `.theta` file says beside the game (an `.hrcz` has no place for it).
+    pub notes: Notes,
+    /// The game in words ([`theta_preflop::named`]), Null where nobody spelled it out.
+    pub game: Value,
 }
 
 /// `pX`: kind in the low byte, then street (3 bits), all-in (1 bit) and
@@ -200,11 +207,20 @@ impl Save {
             vec![Value::Null; solver.setup.players()]
         };
         let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
-        Ok(Save {
-            settings,
-            state,
-            nodes,
-        })
+        let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null };
+        save.spell_out(&solver.setup, &solver.valuation.model);
+        save.game["method"] = solver.method();
+        Ok(save)
+    }
+
+    /// The game in words, from the hand its settings mean.
+    pub fn spell_out(&mut self, setup: &HandSetup, model: &EquityModel) {
+        let tree = |k: &str| self.settings.get(k).cloned().unwrap_or(Value::Null);
+        self.game = json!({
+            "kind": "a hand before the flop, solved by sampling", "table": named::table(setup), "payoff": named::payoff(setup, model),
+            "tree": tree("treeconfig"), "bunching": "none", "method": self.game["method"].take(),
+        });
+        self.notes.tournament = named::tournament(setup, model, 0.0, false, &self.notes.tournament);
     }
 
     /// The tree alone, in the form [`McSolver::from_tree`] takes.

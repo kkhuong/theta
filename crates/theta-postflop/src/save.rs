@@ -435,7 +435,13 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     // None: no averages (nothing solved yet, or a last iterate).
     let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage);
     meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
-    meta["game"] = named(game, &settings);
+    meta["game"] = named(game, &meta["settings"]);
+    if let Some(s) = meta["settings"].as_object_mut() {
+        // (In the game's words now.)
+        s.remove("payoffs");
+    }
+    game.notes.write(&mut meta, options.precision == Precision::Strategy16);
+    meta["layout"] = layout(game, options.precision);
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
     dir.extend((meta.len() as u32).to_le_bytes());
@@ -456,8 +462,34 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     w.flush().map_err(io)
 }
 
+/// How the records lie in the file, in the file's own words: another program can read it by them (the bytes are in this module's comment).
+fn layout(game: &Game, precision: Precision) -> serde_json::Value {
+    use serde_json::json;
+    let hands = |p: usize| game.t.hands[p].iter().map(|&(a, b)| format!("{}{}", crate::cards::card_str(a), crate::cards::card_str(b))).collect::<Vec<_>>().join(" ");
+    let numbers = if precision == Precision::Strategy16 {
+        json!(["strategy: u16 fractions of 65535, two a word, the first in the low half"])
+    } else if game.is_compressed() {
+        json!(["regret_scale: f32", "sum_scale: f32", "regrets: i16, two a word, value = code x regret_scale / 32767", "sums: u16, two a word, value = code x sum_scale / 65535"])
+    } else {
+        json!(["regrets: f32", "sums: f32"])
+    };
+    json!({
+        "chunks": "zstd frames from byte 32; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
+        "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path",
+        "record": ["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 1 node locked, 2 strategy lock follows, 4 predictions follow, 8 steps follow"],
+        "numbers": numbers,
+        "after_the_numbers": ["2: lock strategy (f32) and a bit per hand", "4: predictions (f32)", "8: steps (f32, 2 x hands)"],
+        "order": "by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large",
+        "answer": "the average strategy: a hand's sums divided by their total",
+        "paths": "actions from the root r:0 joined by ':'; c check or call, f fold, bN a bet or raise to N chips in all, a card by its name",
+        "players": ["out of position", "in position"],
+        "hands": [hands(0), hands(1)],
+    })
+}
+
 /// The game in words, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
-fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
+/// `settings.payoffs` is the payoff model spelled out by the caller (this crate knows its values only).
+pub fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
     use serde_json::json;
     let c = &game.cfg;
     let cards = |b: &[crate::cards::Card]| b.iter().map(|&x| crate::cards::card_str(x)).collect::<String>();
@@ -468,7 +500,7 @@ fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
         json!({"street": street, "cards": dealt, "line": r.line, "spr": r.spr, "players": [r.sizes[0].as_ref().map(menu), r.sizes[1].as_ref().map(menu)]})
     }).collect();
     let k = game.kernel_options();
-    let equity = &settings["spot"]["equity"];
+    let equity = Some(&settings["payoffs"]).filter(|p| p.is_object()).unwrap_or(&settings["spot"]["equity"]);
     json!({
         "players": 2, "board": cards(&c.board), "pot": c.pot, "stacks": [c.eff_stack, c.eff_stack],
         "bets": c.sizes.iter().map(|p| json!({"flop": menu(&p[0]), "turn": menu(&p[1]), "river": menu(&p[2])})).collect::<Vec<_>>(),
@@ -974,6 +1006,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     }
     let aux = kept.iter().any(|x| !x.0.is_empty()).then(|| aux_tree(&game.root, &mut kept.into_iter()));
     game.set_predictions(aux);
+    game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
     game.expand_if_asymmetric();
     Ok(index)

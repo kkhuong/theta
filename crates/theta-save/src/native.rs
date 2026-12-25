@@ -39,6 +39,7 @@
 use crate::{Body, DecisionData, EndData, Save, SavedNode};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
+use theta_runtime::file_notes::Notes;
 
 pub const MAGIC: &[u8; 8] = b"THETASAV";
 pub const VERSION: u16 = 1;
@@ -509,12 +510,17 @@ impl Save {
                 index.extend(len.to_le_bytes());
             }
         }
-        let meta = json!({
-            "format": "theta-save", "version": VERSION, "precision": options.precision.name(),
+        let small = options.precision == Precision::Strategy16;
+        let mut meta = json!({
+            "format": "theta-save", "version": VERSION, "kind": "preflop", "precision": options.precision.name(),
             "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
             "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
             "settings": self.settings, "state": self.state,
         });
+        meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
+        meta["game"] = self.game.clone();
+        self.notes.write(&mut meta, small || !self.is_complete());
+        meta["layout"] = layout();
         let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
         let mut directory = Vec::with_capacity(
             meta.len() + chunk_table.len() + index.len() + 64 * self.nodes.len(),
@@ -571,12 +577,30 @@ impl Save {
                 .ok_or_else(|| format!("node {id} points outside its chunk"))?;
             read_record(node, record).map_err(|e| format!("node {id}: {e}"))?;
         }
-        Ok(Save {
-            settings: index.settings,
-            state: index.state,
-            nodes,
-        })
+        Ok(Save { notes: Notes::read(&index.meta), game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes })
     }
+}
+
+/// How the records lie in the file, in the file's own words: another program can read it by them.
+fn layout() -> Value {
+    json!({
+        "chunks": "zstd frames from byte 32; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
+        "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, the tree, per chunk offset (u64), stored and raw length (u32), per node chunk (all ones: no record), offset, length (u32)",
+        "tree": ["parent: i32, -1 none", "type: u8, 1 decision, 2 end", "actions on the way here: u8", "children: u16", "street: u8", "player: u8", "the actions: u64 each", "the children: i32 each"],
+        "action": "bits 0-7 0 fold, 1 check, 2 call, 3 raise; 8-11 seat; 12 all-in; 13-15 street; 16-63 amount in game.table.smallest_amount",
+        "decision": ["kind (below)", "buckets", "locked actions", "values", "per locked action its index and a frequency per bucket (f32)", "the values (f32)"],
+        "kinds": {
+            "23": "updates, then per bucket the regrets, their weight, the sums", "25": "updates, the node's sums, then per bucket the regrets",
+            "27": "updates, the node's sums, then per bucket the regrets, the sums", "31": "updates, the node's sums, then per bucket the regrets, their weight, the sums",
+            "63": "target frequencies, lowest and highest value, edges, the kind before, then as 31 with sums of values for the regrets",
+            "strategies": "0x53543136: buckets, locked actions, actions, the kind before, the locks, 1 where the node's row follows, then the rows: u16 fractions of 65535, two a word",
+        },
+        "end": ["rows", "values", "per row (the first player still in, then each next one behind 0, level 1 or ahead 2 of the best so far: base 3) a value per seat (f32)"],
+        "answer": "the average strategy: a bucket's sums divided by their total; kind 25 its regrets above 0",
+        "order": "by bucket, then by action, the actions as the node's children",
+        "buckets": "before the flop the 169 hands below, after it the groups of settings.engine.configuration",
+        "hands": (0..169).map(theta_preflop::hands::class_name).collect::<Vec<_>>().join(" "),
+    })
 }
 
 fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
@@ -783,6 +807,8 @@ mod tests {
                     data: Some(data.clone()),
                 },
             }],
+            notes: Notes::default(),
+            game: Value::Null,
         };
         for precision in [Precision::F32, Precision::Strategy16] {
             let back = round_trip(&save, precision);
@@ -806,6 +832,8 @@ mod tests {
                 actions: vec![],
                 body: Body::End { data: None },
             }],
+            notes: Notes::default(),
+            game: Value::Null,
         };
         let (a, b) = (save(1), save(2));
         std::thread::scope(|scope| {

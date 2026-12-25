@@ -1010,14 +1010,22 @@ export function postflopPage() {
     for (let i = 2; i <= toks.length; i++) await go(toks.slice(0, i).join(':'));
   }
 
+  /** The machines a file was solved on, as it notes them (nothing goes by them). */
+  function solvedOn(list) {
+    return list.map((m) => `${(m.device !== 'cpu' && m.gpus?.[0]) || m.cpu || m.device}, ${m.threads} threads, ${m.iterations_to} ${m.unit || 'iterations'}, ${fmt.num(m.seconds, 0)} s`).join('; ');
+  }
+
   async function resolveAgain() {
     if (!handle || job) return;
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Solving again with the locks…');
-    job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
+    // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
+    const from_start = solveInfo?.file_info?.contents === 'strategy';
+    job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
       await job.promise;
+      if (from_start) delete solveInfo.file_info;
       solveTick++;
       locks.solved();
       toast('Solved again');
@@ -1150,6 +1158,8 @@ export function postflopPage() {
           h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} bb`),
           h('dt', null, 'Exploitable'), h('dd', null, `${fmt.num(r.exploitability_pct, 3)}% of the pot`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
+          solveInfo.file_info?.contents === 'strategy' ? [h('dt', null, 'File'), h('dd', null, 'strategies only: to study; solving on starts anew')] : null,
+          solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));
     }

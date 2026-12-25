@@ -62,7 +62,7 @@ impl McHand {
 
     /// The settings and state of the hand as a save without nodes, for what reads only those of a file.
     pub(crate) fn header(&self) -> Save {
-        Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new() }
+        Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new(), notes: self.solver.notes.clone(), game: Value::Null }
     }
 }
 
@@ -746,6 +746,7 @@ impl Worker {
             (Some(set), Some(subtree)) => Some(SubtreeView::new(set.clone(), subtree, a.runout.as_deref())?),
             _ => None,
         };
+        crate::nash::load::refuse_strategies(&options, a.reset, &hand.solver)?;
         if options.samples() && (a.reset != ResetArg::All || hand.settings["engine"]["flopvalues"].is_object()) {
             crate::nash::realize::refuse_without_flop_values(&hand.settings, &hand.solver)?;
         }

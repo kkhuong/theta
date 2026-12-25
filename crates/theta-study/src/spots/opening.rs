@@ -34,7 +34,10 @@ pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>)
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
         let a = SolveArgs { saved: true, ..crate::parse(&spec)? };
-        return Ok(build_and_solve(&a, None)?.0);
+        let mut spot = build_and_solve(&a, None)?.0;
+        let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
+        tournament(&mut spot, said)?;
+        return Ok(spot);
     }
     let a: SolveArgs = crate::parse(&spec)?;
     let settings = spec_of(&a);
@@ -43,6 +46,8 @@ pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>)
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
+    let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
+    tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
     spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
@@ -50,6 +55,15 @@ pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>)
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// The tournament in words as the settings give it; `said`, the file's own, adds what only it knows. Where the two differ, a note.
+fn tournament(spot: &mut Spot, said: Value) -> Result<(), String> {
+    let built = spot.payoffs.as_ref().map_or(Value::Null, |p| p.tournament(false, &said));
+    if !said.is_null() {
+        spot.file_notes.extend(theta_preflop::named::differs(&said, &built));
+    }
+    spot.engine.with_game(|g| g.notes.tournament = built)
 }
 
 /// The settings `a` of a file with its tree and storage as `built`.

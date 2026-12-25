@@ -293,6 +293,8 @@ pub struct Game {
     pub last_iterate: bool,
     /// From this iteration on, positive regrets are not discounted (None: DCFR as published; `crate::Game::set_regret_hold`).
     pub hold_from: Option<u32>,
+    /// What a file says of it beside the game (`crate::Game::notes`).
+    pub notes: theta_runtime::file_notes::Notes,
 }
 
 #[derive(Clone, Copy)]
@@ -575,6 +577,7 @@ impl Game {
             packed,
             last_iterate: false,
             hold_from: None,
+            notes: Default::default(),
         };
         game.ctx.plan_routes(kind);
         game.tie_twins();

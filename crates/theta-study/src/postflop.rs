@@ -1123,6 +1123,8 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if let Some(vm) = model {
         check_model(vm, &spot)?;
     }
+    // The first solved flop's game by name, for the report's file.
+    let in_words = std::sync::OnceLock::new();
     let solve_spot = |args: &Value| crate::spots::with_storage_for(after_solve(model), || crate::spots::solve(args));
 
     if a.estimate_only {
@@ -1305,6 +1307,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         };
         let oop_why = why_at("");
         let ip_why = why_at("c");
+        in_words.get_or_init(|| crate::spots::in_words(&handle));
         let _ = crate::spots::close(&json!({"handle": handle}));
         let board = board_arg(flop)?;
         let freqs = |node: &Value| -> Value {
@@ -1428,6 +1431,27 @@ pub fn report(args: &Value) -> Result<Output, String> {
         out["size_warning"] = json!(format!("the model's bet sizes come from solver noise on {} of {} flops ({}). {}: {}", guessed.len(), rows.len(),
             guessed.iter().filter_map(|r| r["flop"].as_str()).collect::<Vec<_>>().join(", "), first["flop"].as_str().unwrap_or(""), first["villain_model"]["size_warning"].as_str().unwrap_or("")));
     }
+    if let Some((mut game, tournament)) = in_words.into_inner().flatten() {
+        game["board"] = json!("each of the flops");
+        out["game"] = game;
+        if !tournament.is_null() {
+            out["tournament"] = tournament;
+        }
+    }
+    let mut notes = theta_runtime::file_notes::Notes::default();
+    let on_gpu = rows.iter().any(|r| r["device"] == "gpu" || r["device"] == "both");
+    notes.solved(theta_runtime::file_notes::Stretch {
+        device: run_device["used"].as_str().unwrap_or(if on_gpu { "gpu" } else { "cpu" }).into(),
+        gpu_kernel: None,
+        not_on_the_gpu: run_device["why"].as_str().filter(|_| !on_gpu).map(String::from),
+        gpu: on_gpu.then(crate::spots::gpu_identity).flatten().map(|g| g.text),
+        threads: theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads as usize),
+        memory_limit: theta_preflop::resources::memory_limit(None),
+        unit: "flops",
+        iterations: (0, rows.len() as u64),
+        seconds: started.elapsed().as_secs_f64(),
+    });
+    out["solved_with"] = json!(notes.solved_with);
     out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
     out["cancelled"] = json!(cancelled);

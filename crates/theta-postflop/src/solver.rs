@@ -52,6 +52,8 @@ use std::sync::atomic::AtomicU64;
 
 pub struct Game {
     pub cfg: TreeConfig,
+    /// What a file says of it beside the game: read by the writers and by what shows a file, never by a solve.
+    pub notes: theta_runtime::file_notes::Notes,
     pub t: Tables,
     pub root: Node,
     pub iteration: u32,
@@ -305,6 +307,7 @@ impl Game {
             last_iterate: false,
             parked: false,
             compact_sums: false,
+            notes: Default::default(),
             trust: None,
             restart_pending: false,
             restarts: 0,
@@ -494,6 +497,7 @@ impl Game {
         zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
         self.kernel.aux = None;
         self.iteration = 0;
+        self.notes.from_the_start();
         self.restart_pending = false;
         Ok(())
     }

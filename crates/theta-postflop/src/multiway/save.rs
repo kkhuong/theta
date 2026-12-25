@@ -302,7 +302,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     }
     // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
     // theta-api `tests/saved_files.rs`).
-    let meta = json!({
+    let mut meta = json!({
         "format": "theta-save", "version": VERSION, "kind": "multiway",
         "precision": options.precision.name(),
         "decisions": list.len(), "chunks": groups.len(), "planes": true,
@@ -317,6 +317,12 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         "writer": concat!("theta multiway ", env!("CARGO_PKG_VERSION")),
         "settings": settings,
     });
+    if let Some(s) = meta["settings"].as_object_mut() {
+        // (In the game's words.)
+        ["payoffs", "rake_used"].iter().for_each(|k| drop(s.remove(*k)));
+    }
+    game.notes.write(&mut meta, options.precision == Precision::Strategy16);
+    meta["layout"] = layout(game, options.precision);
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
     dir.extend((meta.len() as u32).to_le_bytes());
@@ -337,6 +343,28 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     w.flush().map_err(io)
 }
 
+/// How the records lie in the file, in the file's own words (as the heads-up file's `layout`).
+fn layout(game: &Game, precision: Precision) -> Value {
+    let hands: Vec<String> = game.ctx.hands.iter().map(|h| h.iter().map(|&c| crate::cards::combo_str(crate::cards::combo_cards(c as usize))).collect::<Vec<_>>().join(" ")).collect();
+    let numbers = match precision {
+        Precision::Strategy16 => json!(["strategy: u16 fractions of 65535, two a word, the first in the low half"]),
+        _ if game.packed => json!(["regret_scale: f32", "sum_scale: f32", "regrets: i16, two a word, value = code x regret_scale", "sums: u16, two a word, value = code x sum_scale"]),
+        _ => json!(["regrets: f32", "sums: f32"]),
+    };
+    json!({
+        "chunks": "zstd frames from byte 32; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
+        "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path",
+        "record": ["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 2 strategy lock follows, 4 predictions follow, 8 steps follow"],
+        "numbers": numbers,
+        "after_the_numbers": ["4: predictions (f32)", "2: lock strategy (f32) and a bit per hand", "8: steps (f32, 2 x hands)"],
+        "order": "by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large",
+        "answer": "the average strategy: a hand's sums divided by their total",
+        "paths": "actions from the start joined by '-'; x check, c call, f fold, bN a bet or raise to N chips on the street, a card by '/' and its name",
+        "players": "in the order they act, as in settings.players",
+        "hands": hands,
+    })
+}
+
 /// The game in words, defaults too, for a reader who does not know theta's (as the heads-up file's). Nothing opens a file by it.
 fn named(game: &Game, settings: &Value) -> Value {
     let c = &game.ctx.cfg;
@@ -350,7 +378,8 @@ fn named(game: &Game, settings: &Value) -> Value {
         "bets_and_raises_per_street": c.cap, "chip_unit": chips(c.round_to), "allin_threshold": c.allin_threshold,
         "caps": {"max_bet": c.caps.max_bet.map(chips), "max_bet_total": c.caps.max_bet_total.map(chips), "max_raises": c.caps.max_raises,
                  "bet_increment": c.caps.bet_increment.map(chips), "min_bet": c.caps.min_bet.map(chips)},
-        "rake": given("rake", json!("none")), "payoffs": given("equity", json!({"model": "chip_ev"})),
+        // As used, spelled out by the caller (this crate knows the values of a payoff model only).
+        "rake": given("rake_used", given("rake", json!("none"))), "payoffs": given("payoffs", given("equity", json!({"model": "chip_ev"}))),
         "bunching": if game.ctx.bunching.is_some() { "marginal" } else { "none" },
         "algorithm": format!("{:?}", game.algorithm).to_lowercase(), "answer": if game.last_iterate { "last iterate" } else { "average" },
     })
@@ -646,6 +675,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         Ok(())
     })?;
     game.iterations = index.iteration();
+    game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     Ok(index)
 }
 

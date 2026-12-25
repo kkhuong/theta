@@ -114,7 +114,10 @@ fn a_file_carries_nothing_of_its_writers_machine() {
         let file = d.join(format!("spot.{ext}")).to_string_lossy().into_owned();
         save_spot(&mut spot, &file, false).unwrap();
         let settings = if ext == "theta" {
-            theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta
+            // (The note of the machine, `solved_with`, is no setting: nothing reads it.)
+            let mut meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
+            meta.as_object_mut().unwrap().remove("solved_with").unwrap();
+            meta
         } else {
             serde_json::from_slice(&std::fs::read(sidecar(&file)).unwrap()).unwrap()
         };
@@ -144,13 +147,71 @@ fn a_file_names_every_setting() {
     save_spot(&mut spot, &file, false).unwrap();
     let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
     let said = |v: &Value, keys: &[&str]| keys.iter().filter(|k| v[**k].is_null()).map(|k| k.to_string()).collect::<Vec<_>>();
-    assert_eq!(said(&meta, &["kind", "storage", "written_as", "precision", "isomorphic", "dead_rivers", "averaging", "iteration", "writer"]), [""; 0], "{meta}");
+    assert_eq!(said(&meta, &["kind", "contents", "layout", "solved_with", "changes", "storage", "written_as", "precision", "isomorphic", "dead_rivers", "averaging", "iteration", "writer"]), [""; 0], "{meta}");
     let game = ["players", "board", "pot", "stacks", "bets", "runout_rules", "bets_and_raises_per_street", "chip_unit", "allin_threshold", "allin_commit", "caps", "rake", "payoffs",
                 "bunching", "algorithm", "pruning", "answer"];
     assert_eq!(said(&meta["game"], &game), [""; 0], "{meta}");
     assert_eq!((&meta["game"]["bunching"], &meta["game"]["payoffs"]["model"]), (&json!("none"), &json!("chip_ev")));
     assert_eq!(said(&meta["settings"]["target"], &["accuracy_pct", "max_iterations"]), [""; 0]);
     assert!(meta["settings"]["results"]["exploitability"].is_number());
+}
+
+/// A file saved small is for study: it says so on opening, and what needs regrets is refused with the way out, which works.
+#[test]
+fn a_strategy_file_is_read_and_solved_from_the_start() {
+    let d = theta_runtime::tempdir::TempDir::new("strategies");
+    let (mut spot, _) = build_and_solve(&request("f32", "reduced", "none", "cpu"), None).unwrap();
+    let (small, full) = (d.join("small.theta").to_string_lossy().into_owned(), d.join("full.theta").to_string_lossy().into_owned());
+    save_spot(&mut spot, &small, true).unwrap();
+    save_spot(&mut spot, &full, false).unwrap();
+    let open = |file: &str| load(&json!({"file": file, "handle": "contents"})).unwrap().json;
+    let info = open(&full)["file_info"].clone();
+    assert_eq!((&info["contents"], &info["solved_with"][0]["device"], &info["solved_with"][0]["iterations_to"]), (&json!("full"), &json!("cpu"), &json!(20)), "{info}");
+    assert_eq!(open(&small)["file_info"]["contents"], "strategy");
+    let on = |extra: Value| {
+        let mut a = json!({"handle": "contents", "max_iterations": 20, "accuracy": 0});
+        a.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        exploit::call("postflop_resolve", &a).unwrap()
+    };
+    let e = on(json!({})).unwrap_err();
+    assert!(e.contains("strategies only") && e.contains("from_start"), "{e}");
+    let e = lock(&json!({"handle": "contents", "line": "r:0", "strategy": {"0": "QQ+"}, "partial": true})).unwrap_err();
+    assert!(e.contains("strategies only"), "{e}");
+    assert!(get("contents").unwrap().lock().unwrap().locked.is_empty(), "refused before anything changed");
+    // Saved again in full numbers it is still the strategies.
+    let again = d.join("again.theta").to_string_lossy().into_owned();
+    save(&json!({"handle": "contents", "save": again})).unwrap();
+    assert_eq!(theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap().meta["contents"], "strategy");
+    // From the start: the solve of the spot, and a file of it is full again.
+    let r = on(json!({"from_start": true})).unwrap();
+    assert_eq!(r.json["results"]["exploitability"], json!(spot.results.exploitability));
+    save(&json!({"handle": "contents", "save": again})).unwrap();
+    assert_eq!(open(&again)["file_info"]["contents"], "full");
+    // The solve cache's own small file (a fast pack) is an answer, no file of a person: it goes on from the start by itself.
+    load_cached(&json!({"file": small, "handle": "contents"})).unwrap();
+    assert!(on(json!({})).unwrap().json["run"]["solved_from_the_start"].is_string());
+    close(&json!({"handle": "contents"})).unwrap();
+}
+
+/// Tournament payoffs: the table and the prizes by name, the depth as used, and a file whose words were changed says so.
+#[test]
+fn a_file_names_its_tournament() {
+    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10,
+        "equity": {"model": "fgs", "payouts": [50, 30, 20]},
+        "table": {"table_stacks": [200, 200, 500], "seats": [1, 0], "big_blind": 10, "small_blind": 5, "ante": 1}})).unwrap();
+    let (mut spot, _) = build_and_solve(&a, None).unwrap();
+    let d = theta_runtime::tempdir::TempDir::new("tournament");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    save_spot(&mut spot, &file, false).unwrap();
+    let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
+    let t = &meta["tournament"];
+    assert_eq!((&t["players_left"], &t["prize_pool"], &t["places_paid"], &t["big_blind"]), (&json!(3), &json!(100.0), &json!(3), &json!(10.0)), "{t}");
+    assert_eq!(t["fgs"]["depth_from"], "the automatic rule (players left)");
+    assert_eq!(meta["game"]["payoffs"]["depth"], t["fgs"]["depth"]);
+    assert!(t["entries"].is_null() && t.get("entries").is_some());
+    let open = load_spot(&file, false, None).unwrap();
+    assert_eq!((&open.engine.with_game(|g| g.notes.tournament.clone()).unwrap(), &open.file_notes), (t, &vec![]));
+    assert_eq!(measured(&open), measured(&spot));
 }
 
 #[test]

@@ -38,9 +38,21 @@ pub(crate) fn read_file(path: impl AsRef<std::path::Path>) -> Result<Save, Strin
 pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Result<(), String> {
     let path = path.as_ref();
     if wants_theta(path) {
-        return save.write_theta_file(path, Options::default());
+        return write_theta(save, path, Options::default());
     }
     theta_save::write_file_atomically(path, |out| format::write(save, out))
+}
+
+/// A `.theta` file, its game in words: spelled out here where the hand came from an `.hrcz`, which has none.
+fn write_theta(save: &Save, path: &std::path::Path, options: Options) -> Result<(), String> {
+    match crate::settings::hand_of(&save.settings) {
+        Ok((setup, model)) if save.game.is_null() => {
+            let mut save = save.clone();
+            save.spell_out(&setup, &model);
+            save.write_theta_file(path, options)
+        }
+        _ => save.write_theta_file(path, options),
+    }
 }
 
 /// Converts between `.hrcz`/`.hrcv` and `.theta` by the output's extension (see [`wants_theta`]).
@@ -51,7 +63,7 @@ pub fn convert(input: &str, output: &str, options: Options) -> Result<Value, Str
     let started = std::time::Instant::now();
     let theta = wants_theta(output);
     if theta {
-        save.write_theta_file(output, options)?;
+        write_theta(&save, output.as_ref(), options)?;
     } else {
         if is_theta_file(input)
             && Precision::parse(&read_meta_precision(input)).ok() == Some(Precision::Strategy16)

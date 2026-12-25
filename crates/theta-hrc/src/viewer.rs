@@ -95,6 +95,8 @@ pub(crate) fn viewer(save: &Save) -> Save {
         settings: save.settings.clone(),
         state: save.state.clone(),
         nodes,
+        notes: theta_runtime::file_notes::Notes { strategy_only: true, ..save.notes.clone() },
+        game: save.game.clone(),
     }
 }
 

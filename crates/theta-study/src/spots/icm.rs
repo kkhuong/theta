@@ -268,6 +268,16 @@ impl Payoffs {
         Ok(Payoffs { valuation, setup, behind, seats: seating.seats, warnings, cache: Mutex::default() })
     }
 
+    /// The payoff model with every number it was solved with.
+    pub fn in_words(&self) -> Value {
+        theta_preflop::named::payoff(&self.setup, &self.valuation.model)
+    }
+
+    /// The `tournament` block of a file (`theta_preflop::named`).
+    pub fn tournament(&self, automatic_depth: bool, before: &Value) -> Value {
+        theta_preflop::named::tournament(&self.setup, &self.valuation.model, 0.0, automatic_depth, before)
+    }
+
     pub fn is_chip_ev(&self) -> bool {
         matches!(self.valuation.model, EquityModel::ChipEv { .. })
     }
