@@ -97,7 +97,7 @@ on() { local rt=$1; shift; THETA_CUBECL_RUNTIME=$rt "$@"; }
 
 packages() {
   apt-get update -qq
-  apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git jq xz-utils nodejs \
+  apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git jq xz-utils nodejs time \
     libvulkan1 vulkan-tools zlib1g-dev libzstd-dev libxml2-dev > /dev/null || return 1
   curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable > /dev/null 2>&1
   "$HOME/.cargo/bin/rustc" --version && node --version
@@ -179,6 +179,22 @@ times() {
   local more=(); [ "$MODE" = --rehearse ] && more=(--tiny --street river)
   within node scripts/device-times.mjs "$R/theta-website" "$OUT/device_times.jsonl" --only "$CELLS" --reps 2 --minutes $((STEP_LIMIT / 60 - 2)) ${more[@]+"${more[@]}"}
 }
+# What the card holds in a CUDA solve, from outside (nvidia-smi every 50 ms), and the host's peak, beside the estimate: nine solves of 40 iterations.
+memory() {
+  local o='"oop_range":"99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o","ip_range":"22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo"'
+  local storage spot name board bet b a before pid rc=0 q=(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)
+  local timer=(/usr/bin/time -v); [ -x /usr/bin/time ] || timer=(env)
+  nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+  for storage in f32 16bit compact; do for spot in "turn Kh7d2c5s 33,75" "flop1 Kh7d2c 50" "twotone KhTh4c 50"; do
+    read -r name board bet <<< "$spot"; b='{"bet":"'$bet'","raise":"60"}'
+    a='{"board":"'$board'","pot":610,"stack":9670,'$o',"cap":2,"bets":{"flop":'$b',"turn":'$b',"river":'$b'},"storage":"'$storage'","device":"gpu_only","accuracy":0,"max_iterations":40,"check_every":20,"cache":false,"memory_mb":100000}'
+    before=$("${q[@]}" | head -1); "${q[@]}" -lms 50 > "$OUT/raw/memory.smi" & pid=$!
+    timeout -k 5 90 "${timer[@]}" "$R/theta" --no-tune --json call postflop_solve "$a" > "$OUT/raw/memory.out" 2> "$OUT/raw/memory.time" || rc=1
+    kill $pid; wait $pid 2> /dev/null
+    echo "$name | $storage | card MiB before $before, peak $(sort -n "$OUT/raw/memory.smi" | tail -1) | host peak KiB $(sed -n 's/.*Maximum resident set size (kbytes): //p' "$OUT/raw/memory.time") | $(jq -c '.run | {k: .gpu_kernel, tree: .estimate.memory_bytes, full: .estimate.memory_bytes_full_tree}' "$OUT/raw/memory.out" 2> /dev/null) $(grep -hm1 -i error "$OUT/raw/memory.out" "$OUT/raw/memory.time" | cut -c1-160)"
+  done; done
+  return $rc
+}
 choices() { # what auto takes with each tuning file, against the times
   local f n=0; for f in quick default; do
     [ -e "$OUT/tuning_$f.json" ] || [ "$MODE" = --rehearse ] || continue
@@ -234,6 +250,7 @@ step e_choices 240 60 choices
 # the first to go
 [ "$MODE" = --rehearse ] || step c_narrow_vulkan 240 60 reduced_narrow cc_min
 [ "$MODE" = --rehearse ] || step c_gain_cuda 600 300 gains cc_cuda
+[ "$MODE" = --rehearse ] || step f_memory 480 180 memory
 
 if [ "$MODE" = --plan ]; then echo "all: about $((TOTAL / 60)) min"; exit 0; fi
 say "done"; column -t -s "$(printf '\t')" "$STEPS" 2>/dev/null || cat "$STEPS"
