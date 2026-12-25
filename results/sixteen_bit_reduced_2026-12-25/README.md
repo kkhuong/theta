@@ -41,7 +41,8 @@ Test: `a_river_decision_keeps_no_swap` (fails before).
 tree needs them equal.
 
 **What it does now.** Both encoders (`encode16` in `gpu_subtree.rs` and in `gpu_cubecl.rs`, for both of its walks) draw a hand's rounding at the place of its first twin (the one with the lowest
-index). That gives the code the CPU gives (`Game::tie_suit_twins`), with no wait and no memory more than any reduced tree takes.
+index). That is the CPU's rule (`Game::tie_suit_twins`), with no wait and no memory more than any reduced tree takes. Whether the codes are the CPU's too depends on how the device's compiler
+adds the sum up: see "The codes and the compiler" below.
 
 - **On the way in** (`subtree_plan::prepare_full`): the CPU's own tie, once, for rows whose twins arrive apart. Nothing on the device would bring them together again.
 - **On the way out** (`Game::check_twin_codes`, called by `GpuRun`'s `sync_strategy_sums`, `write_back` and `finish`): twins with different codes are an error, like any
@@ -81,24 +82,52 @@ rainbow measures slower.
 | Test | Before |
 |---|---|
 | `gpu_cubecl_*_16bit_suit_twins_stay_alike`, `subtree_16bit_suit_twins_stay_alike_on_every_spot`: every 16-bit spot, with and without bunching, still reduced after the solve, no left-out card walked on its own | failed: written out in full |
-| `sixteen_bit_codes_are_the_cpus`: from the CPU's rows after 1 and 6 iterations, the kernel's next iteration gives the CPU's codes; the same CPU iteration without its tie is the control | - |
-| `*_16bit_rounding_at_the_second_twin_is_caught`: a planted table that names the second twin | - |
+| `sixteen_bit_codes_are_the_cpus`: from the CPU's rows after 1, 3, 6 and 14 iterations, the kernel's next iteration gives the CPU's codes, every one, with the sum added up in one of the three ways a compiler may, the same way throughout; it prints which | - |
+| `sums_made_again_are_the_cpus` (every machine): the CPU's update made again by hand is the CPU's own, on the reduced and on the full tree; fused, more than 1,000 codes differ, each by one | - |
+| `*_16bit_rounding_at_the_second_twin_is_caught`: a planted table that names the second twin fails that test on exactness | - |
 | `*_16bit_twins_that_come_back_apart_are_an_error`: a planted table that names no twin | failed: no check |
 | `a_16_bit_tree_stays_reduced_for_every_kernel`: rows with twins apart get tied, others are not touched | failed |
 | `a_plan_with_an_index_out_of_range_is_refused`: a first twin that is no hand | failed |
 | `suit_twins_2way`, GPU part: 16 bits with regrets rounded at random too, the answer written out on the full tree | not run before; it asks that the tree is still reduced |
 | `a_16_bit_gpu_solve_is_built_and_counted_reduced` (theta-study) | not run before; its twin asked for the full tree |
 
-Codes of the strategy sums at flop and turn decisions that are not the CPU's (CubeCL on software Vulkan, both walks alike):
+### The codes and the compiler
 
-| Board | Iteration | Codes | Kernel | CPU without its tie |
-|---|---|---|---|---|
-| Kh9h5d2d | 2 | 2,930 | 0.000 % | 4.164 % |
-| | 7 | | 0.000 % | 9.761 % |
-| KsKd5h | 2 | 40,432 | 0.000 % | 0.124 % |
-| | 7 | | 0.000 % | 7.731 % |
-| Qh7h5h | 2 | 28,704 | 0.000 % | 0.321 % |
-| | 7 | | 0.000 % | 16.984 % |
+On an M3 Pro the first version of that test failed (it allowed a share of other codes): one iteration from the CPU's rows gave up to 23 % other codes, each off by one, on the reduced tree **and on the full one**.
+
+**Cause.** A new strategy sum is `old * decay + reach * play`. The CPU rounds `old * decay` and then adds. Metal's compiler fuses the two into one step with one rounding. Both are right and at most a unit in the last place apart. But a row's
+rounding to 16 bits is seeded by the bits of its largest, first and last sum (`tree::dither_seed`), so where one of those three moves by its last bit, the whole row is rounded again. The CPU's update done with the
+fused step gives the Mac's share of other codes to the last digit in all 36 cases of its log (three boards, reduced and full, iterations 2 to 7). At iteration 2 the sums are exact and nothing differs. An independent reader found the same line and the
+same numbers.
+
+It has nothing to do with the reduction, and it is no error: every rounding is unbiased whichever way it falls. So no kernel changes. The test now asks for exact codes under one of the three ways of adding up. Not the CPU's, of all codes at the flop and turn decisions,
+for CubeCL on software Vulkan (which rounds first, as the CPU):
+
+| Board | Codes | Iteration | Rounded first | Decay fused (Metal) | Play fused |
+|---|---|---|---|---|---|
+| Kh9h5d2d | 2,930 | 2 | 0 | 0 | 0 |
+| | | 4 | 0 | 337 | 0 |
+| | | 7, 15 | 0 | out | 0 |
+| KsKd5h | 40,432 | 2 | 0 | out | 0 |
+| | | 4 | 0 | out | 62 |
+| | | 7, 15 | 0 | out | out |
+| Qh7h5h | 28,704 | 2, 4, 7, 15 | 0 | out | out |
+
+("out": the test stops asking once a way has failed.) The planted second twin: 244 of 2,930 at iteration 2, whichever way. **On the Mac the test has to say `FusedDecay`; that run is still to do.**
+
+*Not proposed:* making Metal round first (contraction off in the kernel) would give the CPU's codes. It buys nothing but the same bits, and costs time in the innermost loop; no cost was measured.
+
+**Does anything count on the CPU and a GPU having the same codes?** Read through, no:
+
+| Where | What it needs |
+|---|---|
+| A saved 16-bit solve continued on another device | the rows as they are, twins alike (made so on the way in, checked on the way out). Which codes they hold does not matter |
+| A GPU that fails midway | the CPU starts again from nothing |
+| Fast, then Exact (`continue_fast`) | only continues a CPU solve, from its own state |
+| A report split between CPU and GPU | each flop is solved whole on one device and its row names it; tests hold GPU rows to an accuracy bound, only CPU rows to the bit |
+| Cache keys, spot ids | made from the question; device and storage are left out of the id on purpose, so an answer from either device serves |
+| `device: both` (one solve on both, the only place where codes would mix) | refused in 16 bits |
+| `same-bits.sh`, goldens, theta tune | compare CPU builds, CPU answers, and accuracy |
 
 Written out on the full tree, eight random reduced turns (chips, rake, ICM; 60 iterations, regrets rounded at random too): the reported exploitability is the true one within 2.2e-6 % of the pot.
 
@@ -123,8 +152,54 @@ On trips and monotone flops the full 16-bit tree was bigger than the reduced f32
 ## 3. To measure before it lands
 
 **The bar:** faster and smaller than the full tree on two-tone, paired and monotone flops, no slower on rainbow. A class that gets slower or bigger keeps the full tree (one condition, in
-`prepare_full` and in theta-study's `gpu_solves_reduced`). **No time has been measured yet.** `measure.sh` compares both trees in one build (`ISO=0`: the full one) and runs the full one twice
+`prepare_full` and in theta-study's `gpu_solves_reduced`). `measure.sh` compares both trees in one build (`ISO=0`: the full one) and runs the full one twice
 per round, for the noise.
+
+**Measured on an M3 Pro, native Metal** (d22f1e292, 2026-12-25; raw: branch theta-mac-checks-1224, `results/mac_checks_2026-12-23/raw/mac_ci_r16_d22f1e292`). Full / reduced is the time of an iteration on the full tree over the reduced one:
+
+| Board | Ranges | Full / reduced | On the device, MB, full to reduced |
+|---|---|---|---|
+| Ks7d2c5h (rainbow turn) | wide | 1.00 | 63 to 63 |
+| Ks7d2c5h | narrow | 1.34 | 12 to 9 |
+| Ks7s2c4c (two suits twice) | wide | 1.28 | 63 to 46 |
+| Kh9h5d2d (two suits twice) | wide | 1.29 | 62 to 46 |
+| Kh9h5h2h (one suit) | wide | 1.98 | 62 to 29 |
+| Ks7d2c (rainbow flop) | wide | 1.00 | 2,856 to 2,856 |
+| Ks7d2c | narrow | 1.06 | 533 to 427 |
+| KsKd5h (paired) | wide | 1.45 | 2,800 to 1,761 |
+| Kh9h5d (two-tone) | wide | 1.52 | 2,795 to 1,703 |
+| 7c7dAh (paired) | wide | 1.57 | 2,703 to 1,701 |
+| 7c7d7h (trips) | wide | 3.07 | 2,821 to 898 |
+| Qh7h5h (one suit) | wide | 3.07 | 2,845 to 822 |
+
+Nothing is slower or bigger, so Metal keeps the reduced tree everywhere. NVIDIA is still to be measured.
+
+### Is the gain worse on the reduced tree?
+
+In that run the three suited turns had a gain 1.4 to 3.2 % worse on the reduced tree after 100 iterations (Ks7s2c4c 1.0535 / 1.0873, Kh9h5d2d 0.8425 / 0.8540, Kh9h5h2h 1.2046 / 1.2255 % of the pot); the flops, after 20, were equal. One pair per board. It is not the shared
+rounding place: the CPU has always rounded twins there, and its two trees agree to 0.0002 in every pair below, with the same iterations to 0.3 %. What does differ on a GPU is the last bit of f32 values, as the two trees add the river cards up in another order; and the last bit
+alone moves the gain by as much:
+
+| CPU, 16 bits, eight copies of each turn | Mean gain after 100, full and reduced | Reduced worse in | One tree over the eight copies | Iterations to 0.3 %, both trees | Mean time to 0.3 %, full, reduced | The Mac's one pair |
+|---|---|---|---|---|---|---|
+| Ks7s2c4c | 1.0424, 1.0424 | 3 of 8 | 0.9971 to 1.0779 | 200.0 | 64 s, 45 s | 1.0535, 1.0873 |
+| Kh9h5d2d | 0.8386, 0.8386 | 5 of 8 | 0.8192 to 0.8624 | 180.0 | 48 s, 36 s | 0.8425, 0.8540 |
+| Kh9h5h2h | 1.2167, 1.2167 | 4 of 8 | 1.2016 to 1.2561 | 252.5 | 63 s, 30 s | 1.2046, 1.2255 |
+
+(`gain_pairs.sh cpu`, two threads on a shared machine: the times only show that the reduced tree is not slower to the target. All lines: `gain_pairs_cpu.log`.) Five of the Mac's six numbers lie inside the CPU's range for one tree; 1.0873 is just above it, and f32 on the CPU
+gives up to 1.0885 on the same turn.
+
+So: noise is enough to explain the Mac's differences, and there is no sign of a loss. One pair per board cannot rule out a loss of 1 %, or something only Metal does. **To settle it, on the Mac** (eight copies of each turn with pots a few millionths apart; a loss is real
+where the reduced tree is worse in 7 of 8):
+
+```
+cargo build --release -p theta-postflop --features gpu,gpu-cubecl --example cubecl_bench
+results/sixteen_bit_reduced_2026-12-25/gain_pairs.sh metal_sub
+```
+
+It also gives the time to 0.3 % of the pot, which is what counts.
+
+### Commands
 
 **Mac** (alone on the machine):
 
@@ -168,3 +243,4 @@ C++ compiler. **Not run:** Metal, CUDA, a real Vulkan card, double-float sums, W
 - The case of an opened save there (`a.opened`, "the GPU needs the saved tree written out in full") then no longer applies to 16 bits by itself: `gpu_reduced` is true.
 - `subtree_plan.rs`: its lines in the list above `prepare_full` go, with the list. `gpu_solves_reduced` has one argument less.
 - `round_trip_tests.rs` meets reduced 16-bit files from a GPU. A file saved in full (every 16-bit GPU solve so far) opens in full, as its `isomorphic` says.
+- **This branch lands after that merge.** Main without it cannot open a reduced 16-bit file from a GPU ("the other isomorphism setting"). The round-trip row for such a file comes with the merge.
