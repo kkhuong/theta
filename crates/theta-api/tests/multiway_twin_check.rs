@@ -311,6 +311,27 @@ fn bunching_weights_that_tell_suits_apart_are_refused() {
     build(&args, false, PLAIN).set_bunching(2, &hearts).unwrap();
 }
 
+/// The weights of real folders treat suit twins alike to the bit, counted one by one, in groups or sampled: no solve is refused for them.
+#[test]
+fn real_bunching_weights_are_taken_for_any_number_of_folders() {
+    let ranges: Vec<_> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo", "33+:0.7,A5s-A2s:0.35,KQs,AKo:0.9", "22+,A2s+,KTs+,T9s,98s,A9o+", "77+,ATs+,KQs,AQo+", "22+,A4s+,K8s+,Q9s+,J9s+,AJo+"]
+        .iter()
+        .map(|r| theta_postflop::range::Range::parse(r).unwrap())
+        .collect();
+    for board in ["Ks8s4d", "7s7h2c", "Js8s4s7d"] {
+        for folders in 1..=6 {
+            for counting in [Counting::Auto, Counting::Sampled(5_000)] {
+                let cards = theta_postflop::cards::parse_board(board).unwrap();
+                let b = Bunching::build(&ranges[..folders], &cards, BunchingMethod::Marginal, counting).unwrap();
+                for n in [3, 4] {
+                    let mut g = build(&spot_with(n, board, json!({"model": "chip_ev"}), NARROW), true, PLAIN);
+                    g.set_bunching(folders, &|dead| b.rho_mask(dead)).unwrap_or_else(|e| panic!("{board}, {folders} folders, {counting:?}, {n} players: {e}"));
+                }
+            }
+        }
+    }
+}
+
 /// The answer says when twins were played differently, and says nothing when they were not. An evaluator nobody tested with cards left out solves the whole tree and says so; where
 /// that does not fit, the reduced one, and says that.
 #[test]

@@ -276,8 +276,10 @@ impl Folds {
         let dead = dead & !self.flop;
         let pairs = |left: u32| (left * (left - 1) / 2) as f64;
         let random = |n: u32| (0..self.players as u32).map(|i| pairs(49 - n - 2 * i)).product::<f64>();
-        let free: f64 = self.deals.iter().filter(|(m, _)| *m & dead == 0).map(|(_, w)| w).sum();
-        let all: f64 = self.deals.values().sum();
+        // (In whole steps of 2^-32, so that the order of the deals changes no bit: suit twins must weigh the same.)
+        let step = |w: &f64| (w * 4294967296.0).round();
+        let free: f64 = self.deals.iter().filter(|(m, _)| *m & dead == 0).map(|(_, w)| step(w)).sum();
+        let all: f64 = self.deals.values().map(step).sum();
         free / all / (random(dead.count_ones()) / random(0))
     }
 }

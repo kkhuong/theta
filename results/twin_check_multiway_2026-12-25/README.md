@@ -111,7 +111,8 @@ answer rightly without it.
 | A best response written against twins that part is worth what it says | failed |
 | Five plants in the swap tables, weights and deals, for 2, 3 and 4 players: refused | no check |
 | Bunching weights that tell suits apart: refused, the game unchanged | no check |
-| The answer's three warnings | - |
+| The weights of 1 to 6 real folders, counted as a solve counts them and sampled, on three boards, 3 and 4 players: taken, equal for twins to the bit | - |
+| The answer's warnings `suits_written_out` and `suits_untested`, and none on a plain solve (`suits_apart` cannot be brought about from outside: not tested through the answer) | - |
 
 Without the tie, twins drift up to 0.44 apart in f32 and 1.0 in 16 bits with three players, 0.01 and 0.5 with four, 0.005 with two; the gain stays small (0.0001 to 0.02 %). So a forgotten tie costs little today, but nothing would have said so.
 
