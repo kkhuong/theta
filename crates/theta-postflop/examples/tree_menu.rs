@@ -415,7 +415,7 @@ fn suit_level(board: &[u8]) -> usize {
 /// the highest such), "pair" (pairs the highest board rank).
 fn runouts(board: &[u8]) -> Vec<(&'static str, u8)> {
     let live: Vec<u8> = (0..52u8).filter(|c| !board.contains(c)).collect();
-    let (s0, f0) = (straight_level(board), suit_level(board));
+    let f0 = suit_level(board);
     let with = |c: u8| { let mut b = board.to_vec(); b.push(c); b };
     let pairs = |c: u8| board.iter().any(|&b| rank_of(b) == rank_of(c));
     let mut out = vec![];

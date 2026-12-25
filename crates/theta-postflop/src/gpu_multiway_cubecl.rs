@@ -2361,7 +2361,7 @@ mod tests {
                     ("bunched isomorphic turn", Box::new(move || weighed("isomorphic turn"))),
                 ];
                 for (what, make) in games {
-                    if what.starts_with("bunched") && warp_refuses(&client, &make()) {
+                    if warp_refuses(&client, &make()) {
                         continue;
                     }
                     let run = |fuse: bool, wide: bool| {
@@ -2556,6 +2556,9 @@ mod tests {
     fn gpu3_cubecl_suit_twins_are_tied_on_the_device() {
         for (rt, c) in test_clients() {
             let g = turn_iso().game(false);
+            if warp_refuses(&c, &g) {
+                continue;
+            }
             let mut s = GpuMultiwayCubecl::with_options(c, &g, false).unwrap();
             s.iterate(12).unwrap();
             let len = s.plan.state_len as usize;

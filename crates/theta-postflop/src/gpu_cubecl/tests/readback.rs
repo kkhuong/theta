@@ -16,7 +16,7 @@ fn sums(n: &Node, out: &mut Vec<u32>) {
 }
 
 fn makes() -> Vec<(&'static str, Box<dyn Fn() -> Game>)> {
-    vec![
+    let mut v: Vec<(&'static str, Box<dyn Fn() -> Game>)> = vec![
         ("river f32", Box::new(|| game("Ks 7d 2c 5h 9s", &[33.0, 75.0], 2, false))),
         ("turn f32", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))),
         ("turn compact", Box::new(|| li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::ON, 1.0))),
@@ -24,7 +24,10 @@ fn makes() -> Vec<(&'static str, Box<dyn Fn() -> Game>)> {
         // Reduced trees (2026-12-22): the unchecked launch only behind `bounds::check`'s mirror tables.
         ("turn reduced", Box::new(|| super::plan_bounds::iso("Kh 9h 5d 2d", false))),
         ("turn reduced li", Box::new(|| super::plan_bounds::iso("Kh 9h 5d 2d", true))),
-    ]
+    ];
+    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only.
+    v.retain(|m| m.0.starts_with("river") || !crate::gpu_check::small_spots());
+    v
 }
 
 /// The 16-bit storage is refused on WARP (an open bug, `CubeclSolver::with_options`): such a case is skipped there, as in

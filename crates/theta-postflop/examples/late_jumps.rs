@@ -139,7 +139,7 @@ fn two(board: &str, behind: f64, label: &str, extra: &str, its: u32, every: u32)
             checks.push((it, e));
             // `+pX`: from the first check at or below X % of the pot.
             if let Some((_, x)) = label.split_once("+p") {
-                if g.regret_hold().is_none() && e <= x.parse().unwrap() {
+                if g.regret_hold().is_none() && e <= x.parse::<f64>().unwrap() {
                     g.set_regret_hold(Some(it + 1));
                 }
             }

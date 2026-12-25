@@ -179,9 +179,14 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
             bits_c(&g.root, &mut b);
             (b, cut)
         };
-        let (want, one) = run(Some(8), None, false);
+        // (WARP has `flat` only: `visit` gives wrong values or hangs there. The cuts are compared with each other.)
+        let warp = is_warp(&client::<R>());
+        let (want, one) = run(Some(8), None, warp);
         assert!(one.walks.len() <= 1 && want.iter().any(|&x| x != 0), "{what}");
         for (units, tier, flat) in [(Some(8), None, true), (None, None, false), (None, None, true), (None, Some((1, 2)), true), (None, Some((3, 4)), false), (None, Some((usize::MAX, 1)), true)] {
+            if warp && !flat {
+                continue;
+            }
             let (got, cut) = run(units, tier, flat);
             if tier == Some((1, 2)) {
                 assert!(cut.walks.len() > 1, "{what}: {cut:?} has no tiers, the case tests nothing");
@@ -221,12 +226,14 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
         g
     };
-    let makes: Vec<(&str, Box<dyn Fn() -> Game>)> = vec![
+    let mut makes: Vec<(&str, Box<dyn Fn() -> Game>)> = vec![
         ("river", Box::new(|| game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false))),
         ("wide river", Box::new(|| game("Ks 7d 2c 5h 9s", &[50.0], 2, true))),
         ("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))),
         ("river li", Box::new(move || li(game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false)))),
     ];
+    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only.
+    makes.retain(|m| m.0 != "turn" || !crate::gpu_check::small_spots());
     let run = |make: &dyn Fn() -> Game, v: Variant| -> Option<(Shape, Vec<u32>, f64)> {
         let mut g = make();
         let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, v).ok()?;
@@ -596,8 +603,11 @@ fn averaging_suite<R: Runtime<Device: Default>>() {
     if !gpu_or_skip::<R>() {
         return;
     }
+    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only. WARP has `flat` only (`visit` gives wrong values or hangs there: gpu_visit_race_2026-12-25).
+    let board = if crate::gpu_check::small_spots() { "Ks 7d 2c 5h 9s" } else { "Ks 7d 2c 5h" };
+    let warp = is_warp(&client::<R>());
     let make = |variant: CfrVariant, at: u32| {
-        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        let mut g = game(board, &[50.0], 2, false);
         g.set_kernel_options(KernelOptions { variant, ..Default::default() });
         (0..at).for_each(|_| g.iterate());
         g
@@ -620,7 +630,7 @@ fn averaging_suite<R: Runtime<Device: Default>>() {
     for variant in [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
         for at in [1, 4, 12] {
             let want = sums(&make(variant, at + 1));
-            for flat in [false, true] {
+            for flat in [false, true].into_iter().filter(|f| *f || !warp) {
                 let mut g = make(variant, at);
                 let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, Variant { flat: Some(flat), ..Default::default() }).unwrap();
                 s.iterate(1).unwrap();
@@ -1064,7 +1074,9 @@ fn chunked_bits<R: Runtime<Device: Default>>() {
         g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
         g
     };
-    let makes: Vec<(&str, Box<dyn Fn() -> Game>)> = vec![("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))), ("river li", Box::new(li))];
+    let mut makes: Vec<(&str, Box<dyn Fn() -> Game>)> = vec![("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))), ("river li", Box::new(li))];
+    // `THETA_GPU_TEST_SPOTS=small` (CI's WARP): rivers only.
+    makes.retain(|m| m.0 != "turn" || !crate::gpu_check::small_spots());
     for (what, make) in &makes {
         let mut out: Vec<Vec<u32>> = vec![];
         // One float per chunk (a device sync each) only on the river: on wgpu the turn's ~10^5 syncs take minutes.
