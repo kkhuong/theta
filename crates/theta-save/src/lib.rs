@@ -20,12 +20,12 @@ use theta_preflop::nash::EquityModel;
 use theta_runtime::file_notes::Notes;
 use theta_preflop::mc::{McSolver, NodeKind, TreeNode};
 
-/// Write `path` whole and synced (`theta_runtime::files`): a reader sees the old file or the whole new one, never a mix.
+/// Write `path` whole (`theta_runtime::files::save_with`): a reader sees the old file or the whole new one, never a mix.
 pub fn write_file_atomically(
     path: &std::path::Path,
     write: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<(), String>,
 ) -> Result<(), String> {
-    theta_runtime::files::write_whole_with(path, true, |e| e.to_string(), write)
+    theta_runtime::files::save_with(path, |e| e.to_string(), write)
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 

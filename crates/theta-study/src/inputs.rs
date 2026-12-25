@@ -71,6 +71,21 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Takes every path out of a spot's or a report's arguments before they go into a file that others open, and out of an older file that has
+/// some (docs/reference/saves.md): wherever they stand, under the names arguments give them. What they named is in by now ([`resolve`]).
+pub fn without_paths(args: &mut Value) {
+    match args {
+        Value::Object(m) => {
+            for k in ["file", "dir", "save_to"] {
+                m.shift_remove(k);
+            }
+            m.values_mut().for_each(without_paths);
+        }
+        Value::Array(a) => a.iter_mut().filter(|v| v.is_object() || v.is_array()).for_each(without_paths),
+        _ => {}
+    }
+}
+
 /// `{"gtow": {"file": ..}}` as the weights the file gives.
 pub(crate) fn resolve_range(range: &mut Value) -> Result<(), String> {
     if range.get("gtow").is_some_and(|g| g.get("file").is_some()) {

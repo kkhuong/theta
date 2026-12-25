@@ -114,6 +114,9 @@ struct Spot {
     /// Moved out of memory to this `.theta` file by the resource manager (open solves over their budget):
     /// the engine is empty until the spot is used again ([`Spot::reload`]).
     spilled: Option<std::path::PathBuf>,
+    /// Read back in another storage than it was set aside in, for want of memory: the file with its exact numbers, kept while the spot is
+    /// open, and what the answers say of it.
+    exact: Option<(std::path::PathBuf, String)>,
     /// `upi` commands ran on the spot: its state may hold more than a `.theta` file keeps, so it stays in memory.
     upi_touched: bool,
     /// Which nodelocks only keep earlier play as solved, and the nodelock edits to undo (`lock::Book`).
@@ -263,14 +266,23 @@ impl Spot {
         let mut loaded = load_native(&file.to_string_lossy(), false, self.spec["device"].as_str())?;
         self.engine = std::mem::replace(&mut loaded.engine, Engine::new());
         self.spilled = None;
-        let _ = std::fs::remove_file(&file);
+        let set_aside = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).map_err(|e| e.to_string())?)?.meta["storage"].clone();
+        let now = self.engine.with_game(|g| g.storage_name())?;
+        if set_aside == now || self.exact.is_some() {
+            let _ = std::fs::remove_file(&file);
+            return Ok(());
+        }
+        let kept = file.with_extension("exact.theta");
+        theta_runtime::files::replace(&file, &kept).map_err(|e| format!("{}: {e}", kept.display()))?;
+        let note = format!("set aside for want of memory in {} and read back in {now}: the exact numbers are in {} until this spot is closed", set_aside.as_str().unwrap_or("its storage"), kept.display());
+        self.exact = Some((kept, note));
         Ok(())
     }
 }
 
 impl Drop for Spot {
     fn drop(&mut self) {
-        if let Some(f) = self.spilled.take() {
+        for f in self.spilled.take().into_iter().chain(self.exact.take().map(|x| x.0)) {
             let _ = std::fs::remove_file(f);
         }
     }
@@ -1134,7 +1146,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             estimate["cannot_run"] = json!(why);
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
-                          iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(),
+                          iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
                           fast_run: None, from_cache: false, file_notes: vec![], payoffs: None },
                    json!({"estimate": estimate})));
     }
@@ -1251,6 +1263,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         },
         device,
         spilled: None,
+        exact: None,
         upi_touched: false,
         nodelocks: Default::default(),
         fast_run: None,
@@ -1924,6 +1937,9 @@ fn results_json(spot: &Spot) -> Value {
     // Only when set: answers without a pending nodelock change are as before (`lock::Book::stale`).
     if let Some(why) = &spot.nodelocks.stale {
         out["stale"] = json!(why);
+    }
+    if let Some((_, why)) = &spot.exact {
+        out["storage_note"] = json!(why);
     }
     out
 }
@@ -2821,12 +2837,12 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let results = if weights.is_some() { Results::default() } else { e.results()? };
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
-    let ladders = meta.as_ref().and_then(|m| serde_json::from_value(m["ladders"].clone()).ok()).unwrap_or_default();
+    let ladders = meta.iter().flat_map(|m| m["ladders"].as_array()).flatten().cloned().map(saving::ladder_of_a_file).collect();
     let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
     let nodelocks = lock::Book::with_held(held);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
@@ -3057,7 +3073,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], payoffs: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], payoffs: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

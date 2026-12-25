@@ -408,7 +408,7 @@
         "file": "{TMP}/turn.theta",
         "format": "theta",
         "precision": "f32",
-        "bytes": 615142
+        "bytes": 615152
       },
       "text": [
         "saved g-save to {TMP}/turn.theta"
@@ -1253,7 +1253,7 @@
         "file": "{TMP}/turn16.theta",
         "format": "theta",
         "precision": "strategy16",
-        "bytes": 158620
+        "bytes": 158649
       },
       "text": [
         "saved g-save to {TMP}/turn16.theta"

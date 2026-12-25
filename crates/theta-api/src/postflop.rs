@@ -133,6 +133,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     }
     // The reader's threads and memory, whatever an older file says of its writer's.
     multiway::without_the_call(&mut spot);
+    theta_study::inputs::without_paths(&mut spot);
     theta_study::equity::saved_fgs_depth(&mut spot);
     crate::postflop_bunching::keep_solved(&mut spot);
     let settings = spot.clone();

@@ -242,9 +242,8 @@ pub struct Parsed {
     pub chip_ev: bool,
     /// Amounts that no grain holds, for the answer.
     pub warnings: Vec<Value>,
-    /// The payoff model, the rake and the `tournament` block in words for a file (`theta_preflop::named`).
+    /// The payoff model and the `tournament` block in words for a file (`theta_preflop::named`).
     pub payoffs: Value,
-    pub rake: Value,
     pub tournament: Value,
 }
 
@@ -417,12 +416,11 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let valuation = Valuation::new(model, &setup)?;
     let depth = |k: &str| args["equity"].get(k).is_some_and(|v| !v.is_null());
     let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
-    let rake_words = rake.as_ref().map_or(json!("none"), |r| json!({"fraction": r.fraction, "cap": if r.cap < i64::MAX / 4 { json!(grain.chips(r.cap)) } else { json!("none") }}));
     let dead = grain.chips((units(pot) - invested.iter().sum::<i64>()).max(0));
     let tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, !depth("depth") || depth("depth_rules"), &Value::Null);
     // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
     let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation }), seat, behind, units(pot), rake, grain.per_chip())?;
-    Ok(Parsed { cfg, ranges, names, payoff, chip_ev, warnings, payoffs, rake: rake_words, tournament })
+    Ok(Parsed { cfg, ranges, names, payoff, chip_ev, warnings, payoffs, tournament })
 }
 
 struct LockArg {
@@ -664,7 +662,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             Some(path) => {
                 let precision = save_precision(&args)?;
                 let mut settings = settings_of(&args);
-                (settings["payoffs"], settings["rake_used"]) = (parsed.payoffs.clone(), parsed.rake.clone());
+                settings["payoffs"] = parsed.payoffs.clone();
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.
@@ -802,8 +800,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
 ///
 /// Arguments that are about one call on one machine, not about the game: not in a file, which may be opened on another person's computer
 /// (docs/reference/saves.md), and not read from an older one.
-pub(crate) const OF_THE_CALL: [&str; 13] = [
-    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "progress", "cache", "cache_pin", "refresh", "handle",
+pub(crate) const OF_THE_CALL: [&str; 14] = [
+    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "max_memory_mb", "progress", "cache", "cache_pin", "refresh", "handle",
 ];
 
 /// `settings` without [`OF_THE_CALL`].
@@ -824,6 +822,7 @@ pub fn settings_of(args: &Value) -> Value {
         }
     };
     theta_study::equity::name_fgs_depth(&mut s);
+    theta_study::inputs::without_paths(&mut s);
     s
 }
 

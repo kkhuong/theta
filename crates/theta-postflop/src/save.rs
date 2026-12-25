@@ -433,7 +433,8 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     .into();
     meta["dead_rivers"] = game.has_dead_rivers().into();
     // None: no averages (nothing solved yet, or a last iterate).
-    let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage);
+    // Nor where the averages are of no power of t: Pio's algorithms, the predictive variants (the weight of a .cfr's note, too).
+    let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && pio(&meta["settings"]).is_none() && game.kernel_options().variant.averaging().is_some();
     meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
     meta["game"] = named(game, &meta["settings"]);
     if let Some(s) = meta["settings"].as_object_mut() {
@@ -487,6 +488,11 @@ fn layout(game: &Game, precision: Precision) -> serde_json::Value {
     })
 }
 
+/// The one of Pio's algorithms the settings name; None: theta's own.
+fn pio(settings: &serde_json::Value) -> Option<&str> {
+    settings["spot"]["algorithm"].as_str().filter(|a| *a != "theta").map(|a| if a == "auto" { "pio_auto" } else { a })
+}
+
 /// The game in words, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
 /// `settings.payoffs` is the payoff model spelled out by the caller (this crate knows its values only).
 pub fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
@@ -502,14 +508,16 @@ pub fn named(game: &Game, settings: &serde_json::Value) -> serde_json::Value {
     let k = game.kernel_options();
     let equity = Some(&settings["payoffs"]).filter(|p| p.is_object()).unwrap_or(&settings["spot"]["equity"]);
     json!({
-        "players": 2, "board": cards(&c.board), "pot": c.pot, "stacks": [c.eff_stack, c.eff_stack],
+        "players": 2, "board": cards(&c.board), "pot": c.pot, "effective_stack": c.eff_stack,
+        // The players' own stacks and the others' at the table, which tournament payoffs go by (`settings.table`, the caller's).
+        "table": if settings["table"].is_object() { settings["table"].clone() } else { "none".into() },
         "bets": c.sizes.iter().map(|p| json!({"flop": menu(&p[0]), "turn": menu(&p[1]), "river": menu(&p[2])})).collect::<Vec<_>>(),
         "runout_rules": rules, "bets_and_raises_per_street": c.cap, "chip_unit": c.chip_unit, "allin_threshold": c.allin_threshold, "allin_commit": c.allin_commit,
         "caps": {"max_bet": c.caps.max_bet, "max_bet_total": c.caps.max_bet_total, "max_raises": c.caps.max_raises, "bet_increment": c.caps.bet_increment, "min_bet": c.caps.min_bet},
         "rake": {"fraction": game.rake_fraction, "cap": Some(game.rake_cap).filter(|x| x.is_finite()), "folds": game.rake_folds},
         "payoffs": if equity.is_object() { equity.clone() } else { json!({"model": if game.payoff.is_some() { "table" } else { "chip_ev" }}) },
         "bunching": game.bunching().map_or("none".into(), |b| format!("{:?}", b.method).to_lowercase()),
-        "algorithm": k.variant.name(), "pruning": k.prune.is_some(), "answer": if k.last_iterate { "last iterate" } else { "average" },
+        "algorithm": pio(settings).unwrap_or(k.variant.name()), "pruning": k.prune.is_some(), "answer": if k.last_iterate { "last iterate" } else { "average" },
     })
 }
 
@@ -522,8 +530,10 @@ pub struct Built {
     pub dead_rivers: bool,
     /// [`Game::storage_name`]. None: a file from before 2026-12-25 that does not say, or one for viewing (`Strategy16`), which goes into any.
     pub storage: Option<&'static str>,
-    /// Whether the rows are average strategies: the storages without sums cannot hold them.
+    /// Whether the rows are averages with the regrets they came from: the storages without sums cannot hold them.
     pub averages: bool,
+    /// Strategies alone, for viewing, or nothing solved yet: any storage holds them.
+    pub anywhere: bool,
 }
 
 /// The storages by name, as postflop_solve's `storage` calls them (`low_memory`: f32 without sums).
@@ -602,8 +612,9 @@ impl Index {
         if self.meta["iteration"].as_u64().unwrap_or(0) == 0 {
             return Ok(None);
         }
-        if let Some(g) = self.meta["averaging"].as_u64() {
-            return Ok(Some(g as u8));
+        // (Null: the file says that it holds none, or averages of no power of t.)
+        if let Some(g) = self.meta.get("averaging") {
+            return Ok(g.as_u64().map(|g| g as u8));
         }
         // A last iterate says so in every record; one record that does not is enough (a nodelocked one can hold zeros only).
         for i in 0..self.paths.len().min(64) {
@@ -625,12 +636,13 @@ impl Index {
             })?),
             None => (self.meta["compressed"] == true).then_some("16bit"),
         };
+        let anywhere = viewing || self.meta["iteration"] == 0;
         let averages = match storage {
-            _ if viewing || self.meta["iteration"] == 0 => true,
+            _ if anywhere => false,
             Some(s) => !["low_memory", "compact"].contains(&s),
             None => self.averaging(r)?.is_some(),
         };
-        Ok(Built { isomorphic: self.meta["isomorphic"].as_bool().unwrap_or(true), dead_rivers: self.dead_rivers(), storage: storage.filter(|_| !viewing), averages })
+        Ok(Built { isomorphic: self.meta["isomorphic"].as_bool().unwrap_or(true), dead_rivers: self.dead_rivers(), storage: storage.filter(|_| !viewing), averages, anywhere })
     }
 
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {

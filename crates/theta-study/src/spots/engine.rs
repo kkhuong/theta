@@ -232,9 +232,8 @@ impl Engine {
             precision: if strategy16 { tp::save::Precision::Strategy16 } else { tp::save::Precision::F32 },
             ..Default::default()
         };
-        theta_runtime::files::write_whole_with(
+        theta_runtime::files::save_with(
             std::path::Path::new(path),
-            false,
             |e| format!("{path}: {e}"),
             |out| self.game(|g| tp::save::save(g, settings, out, options))?,
         )

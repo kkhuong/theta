@@ -41,3 +41,18 @@ What the matrix found beyond the first case: nothing that gave a wrong number. A
 - The 3-way file leaves `low_memory` and the bunching to its settings (docs/reference/saves.md, "One solver for any number of players").
 - Opening for a GPU that needs the full tree: the estimate of such a spot's next solve is not shown anywhere; only the memory check uses it.
 - `make.mjs` ran with main's program in HRC's mode, as the tests run.
+
+## What the reader found (fixed on this branch)
+
+| Finding | Now | What notices |
+|---|---|---|
+| a file of strategies (`strategy16`, every fast pack's) was opened as averages, so where only compact fits "nothing fits": a pack said `solved` and missed | strategies, and a spot with nothing solved, go into any storage | `strategies_open_where_only_compact_fits` |
+| the path of a GTO Wizard file or a saved hand went into the file with its folded ranges, also where nobody typed it (both ranges from one file); a ladder's folder and files; a report's request as sent | the kind of source and the line; taken out of older files on opening | `a_saved_spot_does_not_follow_a_file_edited_later` |
+| names that did not say what ran: a 3-way rake from a cash preset or `equity.rake` ("none"), Pio's algorithms ("dcfr"), an averaging weight for Pio's algorithms and pcfr+, Fast mode's target, ICM stacks | from the game as built; `effective_stack` and `table` | `a_file_names_what_ran`, `a_three_way_file_names_its_rake` |
+| a read-only `.theta` replaced, a link replaced by a file, no sync before the older file goes | `files::save_with` | `over_a_link_a_locked_file_and_a_device` |
+| `max_memory_mb` kept in a 3-way file | not | `a_three_way_file_names_its_rake` |
+| a cache reader between a store's two renames took the answer away | it leaves a store under way alone | `a_reader_leaves_a_store_under_way_alone` |
+| an f32 spot set aside and read back in 16 bits without a word, its exact file gone | said in every answer (`storage_note`), the exact file kept until the spot is closed | `spill.rs` |
+
+Fixtures added with the program from before this merge: nodelocks (a whole decision with earlier play kept, some hands of one), a ladder, ICM, FGS, a progressive bounty, rake, pcfr+, pio_cfr, a flop, `strategy16` of compact and
+low memory; 3-way bunching, rake, ICM and `strategy16`.

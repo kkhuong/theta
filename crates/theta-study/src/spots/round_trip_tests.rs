@@ -90,7 +90,7 @@ fn a_file_that_names_no_storage_is_read_by_its_rows() {
     let opened = |asked: &str, storage, averages| {
         let mut a = request(asked, "reduced", "none", "cpu");
         a.storage = a.storage.filter(|_| asked != "auto");
-        let a = opening::as_built(a, Built { isomorphic: true, dead_rivers: false, storage, averages });
+        let a = opening::as_built(a, Built { isomorphic: true, dead_rivers: false, storage, averages, anywhere: false });
         (a.storage.unwrap_or_default(), a.low_memory == Some(true))
     };
     assert_eq!(opened("auto", None, true), ("f32".into(), false));
@@ -148,7 +148,7 @@ fn a_file_names_every_setting() {
     let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
     let said = |v: &Value, keys: &[&str]| keys.iter().filter(|k| v[**k].is_null()).map(|k| k.to_string()).collect::<Vec<_>>();
     assert_eq!(said(&meta, &["kind", "contents", "layout", "solved_with", "changes", "storage", "written_as", "precision", "isomorphic", "dead_rivers", "averaging", "iteration", "writer"]), [""; 0], "{meta}");
-    let game = ["players", "board", "pot", "stacks", "bets", "runout_rules", "bets_and_raises_per_street", "chip_unit", "allin_threshold", "allin_commit", "caps", "rake", "payoffs",
+    let game = ["players", "board", "pot", "effective_stack", "table", "bets", "runout_rules", "bets_and_raises_per_street", "chip_unit", "allin_threshold", "allin_commit", "caps", "rake", "payoffs",
                 "bunching", "algorithm", "pruning", "answer"];
     assert_eq!(said(&meta["game"], &game), [""; 0], "{meta}");
     assert_eq!((&meta["game"]["bunching"], &meta["game"]["payoffs"]["model"]), (&json!("none"), &json!("chip_ev")));
@@ -212,6 +212,60 @@ fn a_file_names_its_tournament() {
     let open = load_spot(&file, false, None).unwrap();
     assert_eq!((&open.engine.with_game(|g| g.notes.tournament.clone()).unwrap(), &open.file_notes), (t, &vec![]));
     assert_eq!(measured(&open), measured(&spot));
+}
+
+/// What a file names is what ran: files are never written again.
+#[test]
+fn a_file_names_what_ran() {
+    let d = theta_runtime::tempdir::TempDir::new("names-true");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let meta = |more: Value| {
+        let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let (mut spot, _) = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap();
+        save_spot(&mut spot, &file, false).unwrap();
+        theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta
+    };
+    // Averages of no power of t name none: Pio's algorithms and the predictive variants.
+    for (more, name) in [(json!({"algorithm": "pio_cfr"}), "pio_cfr"), (json!({"algorithm": "original_pio"}), "original_pio"), (json!({"cfr_variant": "pcfr+"}), "pcfr+")] {
+        let m = meta(more);
+        assert_eq!((&m["game"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
+    }
+    let target = |m: Value| m["settings"]["target"].clone();
+    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "time_limit_s": crate::mode::FAST_TIME_LIMIT_S}));
+    assert_eq!(target(meta(json!({})))["time_limit_s"], Value::Null);
+    let icm = meta(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}}));
+    assert_eq!((&icm["game"]["effective_stack"], &icm["game"]["table"]["stacks"]), (&json!(200.0), &json!([200.0, 900.0, 400.0])));
+}
+
+/// A file of strategies goes into every storage, also the only one that fits, whatever storage they were solved in (fast packs are such files).
+#[test]
+fn strategies_open_where_only_compact_fits() {
+    let d = theta_runtime::tempdir::TempDir::new("strategies-small");
+    let bytes = |storage: &str| {
+        let mut a = request(storage, "reduced", "none", "cpu");
+        a.estimate_only = true;
+        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+    };
+    let limit = (bytes("compact") + bytes("low_memory").min(bytes("16bit"))) / 2.0;
+    for storage in STORAGES {
+        let (mut spot, _) = build_and_solve(&request(storage, "reduced", "none", "cpu"), None).unwrap();
+        let file = d.join(format!("{storage}.theta")).to_string_lossy().into_owned();
+        save_spot(&mut spot, &file, true).unwrap();
+        let mut index = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        let built = index.built(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        for (memory, want) in [(limit, "compact"), (1e6, if storage == "low_memory" { "low_memory" } else { "f32" })] {
+            let mut a = opening::as_built(crate::parse(&index.settings()["spot"]).unwrap(), built);
+            // (A storage the person asked for is kept where it fits.)
+            a.storage = a.storage.map(|_| "f32".to_string());
+            (a.memory_mb, a.threads) = (Some(memory), Some(1));
+            let (open, _) = build_and_solve(&a, None).unwrap_or_else(|e| panic!("{storage}, {memory} MB: {e}"));
+            open.engine.load_native(&file).unwrap_or_else(|e| panic!("{storage}, {memory} MB: {e}"));
+            assert_eq!(open.engine.game(|g| g.storage_name()).unwrap(), want, "{storage}");
+            let (then, now) = (measured(&spot), measured(&open));
+            assert!((0..2).all(|p| (then.0[p] - now.0[p]).abs() < 0.5), "{storage} in {want}: {then:?}, {now:?}");
+        }
+    }
 }
 
 #[test]

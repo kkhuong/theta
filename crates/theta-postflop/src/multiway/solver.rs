@@ -295,6 +295,8 @@ pub struct Game {
     pub hold_from: Option<u32>,
     /// What a file says of it beside the game (`crate::Game::notes`).
     pub notes: theta_runtime::file_notes::Notes,
+    /// The rake its payoffs were made with (units), for its files.
+    pub rake: Option<crate::multiway::payoff::RakeRule>,
 }
 
 #[derive(Clone, Copy)]
@@ -578,6 +580,7 @@ impl Game {
             last_iterate: false,
             hold_from: None,
             notes: Default::default(),
+            rake: payoff.rake,
         };
         game.ctx.plan_routes(kind);
         game.tie_twins();
