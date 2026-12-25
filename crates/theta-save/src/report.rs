@@ -201,6 +201,9 @@ impl Report {
             return Err(format!("{}: a damaged report file", path.display()));
         }
         let packed = theta_runtime::stored::read_at(&mut file, offset, length).map_err(|_| format!("{}: the report file is cut short", path.display()))?;
+        // (The summary behind it, whole too: a file cut off anywhere is no copy.)
+        let summary = u32::from_le_bytes(head[12..16].try_into().unwrap());
+        theta_runtime::stored::read_at(&mut file, offset + length, summary.into()).map_err(|_| format!("{}: the report file is cut short", path.display()))?;
         let mut body = Vec::new();
         zstd::stream::read::Decoder::new(&packed[..])
             .and_then(|d| d.take(MAX_BODY).read_to_end(&mut body))

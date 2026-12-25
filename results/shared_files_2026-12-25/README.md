@@ -1,4 +1,4 @@
-# Save files that are shared (2026-12-25)
+# Save files that are shared (2026-12-25), work in progress
 
 On the eighth merge (`a9d358c70`). The rules are in docs/reference/saves.md; this is what was thought through before the code, and what became of it.
 
@@ -17,3 +17,17 @@ On the eighth merge (`a9d358c70`). The rules are in docs/reference/saves.md; thi
 | `.hrcz`, `.cfr` | a key HRC or Pio does not know | they get none of this |
 | older programs | a new key breaks them | they read the meta by name and pass over the rest; no record changed, so no new `VERSION` |
 | older files | no `contents` | then `precision` decides, as it did |
+
+## Work in progress: where it stands (paused 2026-12-26, no builds)
+
+Done, with tests: `contents`, `solved_with`, `changes`, `tournament`, the named layout (part 1 and 2); the sizes a file gives checked by one reader (`theta_runtime::stored`) and damaged files through five readers
+(`files_from_strangers`: 9,000 files in 20 s, no panic, also under `ulimit -v 6000000`); settings of a newer Theta; the summary at a file's start; `storage_note` from every answer on the spot.
+
+Run on `b2c43d956`: theta-study 144 passed; theta-api `saved_files`, `files_from_strangers`; theta-runtime, theta-save, theta-hrc 111 passed and 1 failed (a report cut off by a few bytes was read, as only its summary was
+short). That is corrected in the commit after it, not built.
+
+Not run since the merges of today: theta-postflop, theta-preflop, the goldens (to be recorded again: `postflop_solve`'s and the preflop answers' shapes did not change, file sizes are masked), the other programs of theta-api, clippy,
+`check-arch.sh`, every GPU build. `docs/operations.md` is not generated again.
+
+Open: the summary timed on a big file against reading the whole; which of its fields stay null, in `docs/reference/saves.md`; free text and imported hands (part 3); a tree larger than the reader's memory (part 5);
+files written on Windows and a Mac as CI artifacts (part 6); a report file and its summary in `files_from_strangers`; `file:` handles, which keep showing a file as it was when it is written again.
