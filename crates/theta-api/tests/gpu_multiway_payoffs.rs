@@ -121,10 +121,10 @@ fn the_operation_runs_tournament_payoffs_on_the_gpu() {
     }
 }
 
-/// Tournament payouts with bunching, through the operation: the CPU's answer with the weights and the reason, an error under
-/// `gpu_only`; never a solve that left the weights out.
+/// Tournament payouts with bunching, through the operation, the folds from the charts: every device's answer has the weights in it. A GPU's EVs
+/// are the CPU's; a solve that stays on the CPU is the CPU's to the bit and says why, never for the bunching; `gpu_only` is an error there.
 #[test]
-fn tournament_payoffs_with_bunching_stay_on_the_cpu() {
+fn tournament_payoffs_with_bunching_are_never_solved_without_the_weights() {
     let ask = |equity: &Value, device: &str, bunched: bool| {
         let mut a = spot(equity, device);
         a["iterations"] = json!(50);
@@ -138,13 +138,28 @@ fn tournament_payoffs_with_bunching_stay_on_the_cpu() {
     for (name, equity) in models() {
         let (cpu, plain) = (ask(&equity, "cpu", true).unwrap(), ask(&equity, "cpu", false).unwrap());
         assert_ne!(evs(&cpu), evs(&plain), "{name}: the weights should move this spot");
-        for device in ["gpu", "auto"] {
-            let r = ask(&equity, device, true).unwrap();
-            assert!(r["run"]["device"] == "cpu" && r["run"]["device_note"].as_str().unwrap().contains("bunching"), "{name} {device}: {}", r["run"]);
-            assert_eq!(evs(&r), evs(&cpu), "{name} {device}");
+        let apart = |r: &Value| evs(r).iter().zip(evs(&cpu)).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+        let far = apart(&plain);
+        for device in ["gpu", "auto", "gpu_only"] {
+            let r = match ask(&equity, device, true) {
+                Ok(r) => r,
+                Err(e) => {
+                    assert!(device == "gpu_only" && !e.contains("bunching"), "{name} {device}: {e}");
+                    continue;
+                }
+            };
+            assert_eq!(r["bunching"]["method"], "marginal", "{name} {device}: {}", r["bunching"]);
+            if r["run"]["device"] == "gpu" {
+                let near = apart(&r);
+                eprintln!("{name} {device}: within {near:.5} of the CPU, without the weights {far:.5}");
+                assert!(device != "auto" && near < 0.01 && far > 2.0 * near, "{name} {device}: {near} from the CPU, without the weights {far}");
+            } else {
+                let note = r["run"]["device_note"].as_str().unwrap_or("");
+                assert!(device != "gpu_only" && !note.is_empty() && !note.contains("bunching"), "{name} {device}: {}", r["run"]);
+                assert_eq!(evs(&r), evs(&cpu), "{name} {device}");
+            }
         }
-        let e = ask(&equity, "gpu_only", true).unwrap_err();
-        assert!(e.contains("bunching"), "{name}: {e}");
+        eprintln!("{name}: without the weights {far:.5} away");
     }
 }
 
