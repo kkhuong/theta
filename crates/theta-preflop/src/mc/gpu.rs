@@ -321,10 +321,7 @@ impl McSolver {
                 let class = self.gpu_class();
                 let d = g::decide("auto", &class, self.setup.compat, None)?;
                 if !d.choice.uses_gpu() {
-                    let key = class.key();
-                    let why = format!(
-                        "auto: this hand has nodelocks now, and {key} is not measured faster on the GPU (device gpu runs it there)"
-                    );
+                    let why = format!("nodelocks came in: {}", d.note.unwrap_or_default());
                     return self.leave_gpu(why).map(|()| None);
                 }
                 let new = std::sync::Arc::new(new);

@@ -85,10 +85,10 @@ fn an_unmeasured_locked_solve_says_so() {
     }
     let _serial = device_test_guard();
     for (table, want, why) in [
-        (json!({OPEN: "gpu"}), "gpu", "where the GPU measured faster"),
-        (json!({OPEN: "cpu"}), "cpu", "where the CPU measured faster"),
-        (json!({OPEN: {"both": 0.4}}), "cpu", "that split takes no nodelocks"),
-        (json!({"solve/2/turn/small/chipev/none/f32": "gpu"}), "cpu", "is not measured on this machine (`theta tune"),
+        (json!({OPEN: "gpu"}), "gpu", "it was faster on the same tree without nodelocks"),
+        (json!({OPEN: "cpu"}), "cpu", "it was faster on the same tree without nodelocks"),
+        (json!({OPEN: {"both": 0.4}}), "cpu", "but that takes no nodelocks"),
+        (json!({"solve/2/turn/small/chipev/none/f32": "gpu"}), "cpu", "never timed on this kind of solve"),
     ] {
         with_override("device", table, || {
             let solved = call("postflop_solve", river("auto"));

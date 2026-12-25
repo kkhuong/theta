@@ -901,7 +901,14 @@ pub fn anyone_solving() -> bool {
 }
 
 fn locked_by_someone(tuning: &std::path::Path) -> bool {
-    solving_file(tuning).is_some_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+    // Another waiting calibration holds the lock for the moment of its own look: a solve still has it at the later looks, which are not in
+    // step (the process's own number spaces them).
+    (0..4u64).all(|k| {
+        if k > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(1 + (std::process::id() as u64 >> (2 * k)) % 7));
+        }
+        solving_file(tuning).is_some_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+    })
 }
 
 fn solving_file(tuning: &std::path::Path) -> Option<std::fs::File> {

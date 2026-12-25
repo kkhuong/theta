@@ -8,7 +8,7 @@ export function deviceLabel(run) {
   if (run.device === 'gpu') return { text: 'GPU', kind: 'accent', tip: [run.gpu_kernel ? `Kernel ${run.gpu_kernel}` : '', note].filter(Boolean).join('\n') };
   if (run.device === 'both') return { text: 'CPU+GPU', kind: 'accent', tip: [run.gpu_share == null ? '' : `GPU share ${Number(run.gpu_share).toFixed(2)}`, note].filter(Boolean).join('\n') };
   if (run.device_warning) return { text: 'CPU, GPU unavailable', kind: 'warn', tip: run.device_warning };
-  if (note.startsWith('CPU while the GPU is being measured')) return { text: 'CPU, GPU being measured', kind: '', tip: note };
+  if (note.startsWith('CPU while the GPU is being measured') || note.includes('; it is being measured in the background')) return { text: 'CPU, GPU being measured', kind: '', tip: note };
   if (note.includes('not measured on this machine')) return { text: 'CPU, GPU not measured', kind: '', tip: note };
   if (note.startsWith('CPU: measured')) return { text: 'CPU', kind: '', tip: note };
   return null;

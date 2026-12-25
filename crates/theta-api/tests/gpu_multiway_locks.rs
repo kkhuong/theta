@@ -18,8 +18,8 @@ fn numbers(r: &Value) -> Vec<f64> {
     r["players"].as_array().unwrap().iter().flat_map(|p| [p["ev"].as_f64().unwrap(), p["best_response_gain"].as_f64().unwrap()]).collect()
 }
 
-/// `gpu` holds the locks on the device or says why the CPU solved, never neither; `auto` keeps a locked game on the CPU and says
-/// so where a GPU could take it.
+/// `gpu` holds the locks on the device or says why the CPU solved, never neither; `auto` keeps a locked game this small on the CPU and says
+/// so where a GPU could take it: by its race, by the same tree's without locks, or by the default.
 #[test]
 fn nodelocks_are_held_on_every_device() {
     // SB checks AA, KK always and the rest half the time; BB's pairs of eights never call a check's follow-up bet: a
@@ -44,10 +44,16 @@ fn nodelocks_are_held_on_every_device() {
         assert_eq!((gap(&auto, &cpu), &auto["run"]["device"]), (0.0, &json!("cpu")), "{what}");
         let note = |r: &Value| r["run"]["device_note"].as_str().unwrap_or_default().to_string();
         if gpu["run"]["device"] == "gpu" {
-            assert!(note(&auto).contains("nodelocks"), "{what}: {}", auto["run"]);
+            assert!(note(&auto).contains("+locked is not measured on this machine"), "{what}: {}", auto["run"]);
+            let plain = "solve/3/river/small/chipev/none/f32";
+            for (key, device) in [(plain.to_string(), "gpu"), (format!("{plain}+locked"), "gpu"), (format!("{plain}+locked"), "cpu")] {
+                let r = theta_runtime::tuning::with_override("device", json!({ key.clone(): device }), || ask("auto"));
+                assert_eq!(r["run"]["device"], device, "{what}, {key}: {}", r["run"]);
+                assert!(gap(&r, &cpu) < 1e-4, "{what}, {key}");
+            }
         } else {
             assert!(!note(&gpu).is_empty() && !note(&gpu).contains("lock"), "{what}: {}", gpu["run"]);
-            assert!(!note(&auto).contains("nodelocks"), "{what}: {}", auto["run"]);
+            assert!(!note(&auto).contains("lock"), "{what}: {}", auto["run"]);
         }
         eprintln!("{what}: {}", gpu["run"]);
     }

@@ -271,10 +271,10 @@ fn a_lock_the_device_ignored_is_never_a_result() {
     }
 }
 
-/// `auto` never takes a nodelocked hand on the word of a measurement without nodelocks: a class of its own, decided before
-/// the first deal and again when a lock comes in between.
+/// A nodelocked hand is a class of its own for `auto`, decided before the first deal and again when a lock comes in between; without a race
+/// of its own it goes by the hand without nodelocks.
 #[test]
-fn auto_wants_locked_hands_measured() {
+fn auto_goes_by_the_race_of_locked_hands() {
     let device = Device::new(None);
     let mut s = hand(0);
     let free = s.gpu_class().key();
@@ -288,7 +288,7 @@ fn auto_wants_locked_hands_measured() {
             &free[free.find('+').unwrap()..]
         )
     );
-    let table = serde_json::json!({ free.clone(): "gpu" });
+    let table = serde_json::json!({ free.clone(): "gpu", locked.clone(): "cpu" });
     theta_runtime::tuning::with_override("device", table, || {
         s.choose_device("auto", None).unwrap();
         sample(&mut s, 1000).unwrap();
@@ -315,6 +315,12 @@ fn auto_wants_locked_hands_measured() {
         s.choose_device("auto", None).unwrap();
         sample(&mut s, 1000).unwrap();
         assert_eq!(device.deals(), 2000, "measured with nodelocks");
+    });
+    let table = serde_json::json!({ free: "gpu" });
+    theta_runtime::tuning::with_override("device", table, || {
+        s.choose_device("auto", None).unwrap();
+        sample(&mut s, 1000).unwrap();
+        assert_eq!(device.deals(), 3000, "by the hand without nodelocks");
     });
 }
 

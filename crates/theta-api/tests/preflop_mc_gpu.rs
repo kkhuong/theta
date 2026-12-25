@@ -152,12 +152,18 @@ fn a_step_that_locks_goes_on_on_the_device() {
     }
 }
 
-/// `auto` leaves a nodelocked call on the CPU where only hands without nodelocks were measured, and says so.
+/// `auto` takes a nodelocked call where its own race says; without one, where the hand without nodelocks was faster, and says so.
 #[test]
-fn auto_keeps_unmeasured_nodelocks_on_the_cpu() {
+fn auto_takes_nodelocks_where_they_were_measured() {
     let device = Device::new();
     let free = "preflop.mc/3/preflop/small/chipev/none/f32+tree=pushfold";
-    let call = |extra: Value| theta_runtime::tuning::with_override("device", json!({ free: "gpu" }), || nash(extra).unwrap());
+    let locked = "preflop.mc/3/preflop/small/chipev/none/f32+locked+tree=pushfold";
+    let tuned = |table: Value, extra: Value| theta_runtime::tuning::with_override("device", table, || nash(extra).unwrap());
+    let by_the_free_hand = tuned(json!({ free: "gpu" }), json!({"locks": nodelock(), "lock_after": 1000}));
+    assert_eq!((device.deals(), &by_the_free_hand["run"]["device"]), (4000, &json!("gpu")), "{}", by_the_free_hand["run"]);
+    let n = note(&by_the_free_hand);
+    assert!(n.contains("without nodelocks") && n.contains(&format!("{locked} is not measured on this machine")), "{n}");
+    let call = |extra: Value| tuned(json!({ free: "gpu", locked: "cpu" }), extra);
     let out = call(json!({}));
     assert_eq!((device.deals(), &out["run"]["device"]), (3000, &json!("gpu")), "{}", out["run"]);
     let out = call(json!({"locks": nodelock(), "lock_after": 1000}));
@@ -166,7 +172,7 @@ fn auto_keeps_unmeasured_nodelocks_on_the_cpu() {
     let steps = json!([{"lock": {"node": "", "action": "R1000", "range": "AA"}}, {"iterate": {"iterations": 2000}}]);
     let out = call(json!({"steps": steps}));
     assert_eq!((device.deals(), &out["run"]["device"]), (3000, &json!("cpu")), "{}", out["run"]);
-    assert!(note(&out).contains("nodelocks") && note(&out).contains("+locked"), "{}", out["run"]);
+    assert!(note(&out).contains("nodelocks came in") && note(&out).contains("+locked"), "{}", out["run"]);
 }
 
 fn first(out: &Value) -> Value {

@@ -11,8 +11,8 @@ use crate::device::{Class, SIZES};
 
 /// Raised when a profile measures more classes than before: a file of an older plan stays valid (its choices stand), its missing
 /// classes count as not measured, and the first solve that meets one has the profile run again in the background.
-/// 2 (2026-12-25): nodelocked and 3-way solves, reports against a player model, low memory and compact under ICM, ICM flops.
-pub const VERSION: u64 = 2;
+/// 3 (2026-12-25): nodelocked and 3-way solves, the two together, marginal bunching, reports against a player model, low memory and compact under ICM, ICM flops.
+pub const VERSION: u64 = 3;
 
 /// The profiles, shortest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -65,7 +65,7 @@ pub const AXES: &[Axes] = &[
     Axes { path: "report", players: &[2], streets: &["flop"], payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32"], extras: &[&[], &["locked"]] },
     Axes { path: "realize", players: &[2], streets: &["flop"], payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32"], extras: &[&["target="]] },
     Axes { path: "label", players: &[2], streets: &["flop"], payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32"], extras: &[&["target="]] },
-    Axes { path: "preflop.mc", players: TABLES, streets: &["preflop"], payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32"], extras: &[&["tree=pushfold"], &["tree=raise"]] },
+    Axes { path: "preflop.mc", players: TABLES, streets: &["preflop"], payoffs: PAYOFFS, bunchings: &["none"], storages: &["f32"], extras: &[&["tree=pushfold"], &["tree=raise"], &["locked", "tree=pushfold"], &["locked", "tree=raise"]] },
     Axes { path: "preflop.nash", players: TABLES, streets: &["preflop"], payoffs: PAYOFFS, bunchings: &["none", "folded"], storages: &["f32"],
            extras: &[&["alg=cfrplus", "tree=pushfold"], &["alg=cfrplus", "tree=raise"], &["alg=fp", "tree=pushfold"], &["alg=fp", "tree=raise"]] },
     Axes { path: "preflop.fgs", players: TABLES, streets: &["preflop"], payoffs: &["icm"], bunchings: &["none"], storages: &["f32"], extras: &[&["depth=1"], &["depth=2"], &["depth=3"]] },
@@ -136,6 +136,7 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "preflop.nash/6/preflop/small/icm/folded/f32+alg=fp+tree=pushfold",
         "realize/2/flop/medium/chipev/none/f32+target=2",
         "report/2/flop/*",
+        "solve/2/flop/medium/chipev/none/f32",
         "solve/2/river/small/chipev/exact/compact",
         "solve/2/river/small/chipev/exact/lowmem",
         "solve/2/river/small/chipev/none/16bit",
@@ -166,6 +167,7 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "solve/3/turn/large/chipev/none/16bit",
         "solve/3/turn/large/icm/none/16bit",
         "solve/3/turn/large/chipev/marginal/16bit",
+        "solve/3/turn/large/chipev/none/16bit+locked",
         "solve/3/turn/medium/chipev/none/16bit",
         "solve/3/turn/medium/icm/none/16bit",
     ]),
@@ -180,7 +182,6 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "preflop.nash/9/preflop/small/icm/folded/f32+alg=fp+tree=pushfold",
         "realize/2/flop/medium/icm/none/f32+target=2",
         "report/2/flop/*+locked",
-        "solve/2/flop/medium/chipev/none/f32",
         "solve/2/flop/medium/chipev/none/f32+locked",
         "solve/2/flop/medium/chipev/marginal/f32",
         "solve/2/flop/medium/chipev/none/lowmem",
@@ -200,6 +201,8 @@ pub const MEASURED: &[(Level, &[&str])] = &[
         "solve/3/flop/large/chipev/none/16bit",
         "solve/3/turn/large/icm/marginal/16bit",
         "solve/3/flop/large/icm/none/16bit",
+        "solve/3/river/large/chipev/none/16bit",
+        "solve/3/river/large/icm/none/16bit",
         "solve/3/river/medium/chipev/none/16bit",
         "solve/3/river/medium/icm/none/16bit",
         "solve/3/turn/small/chipev/none/16bit",
@@ -212,7 +215,6 @@ pub const MEASURED: &[(Level, &[&str])] = &[
 pub const REFUSED: &[(&str, &str)] = &[
     ("solve/4/*/*/*/*/*", "no GPU kernel solves four players"),
     ("solve/4/*/*/*/*/*+locked", "no GPU kernel solves four players"),
-    ("solve/3/*/*/*/*/*+locked", "the 3-way GPU kernels take no nodelocks"),
     ("solve/2/*/*/*/*/16bit+locked", "16-bit storage takes no nodelocks on any device"),
     ("solve/2/*/*/*/separable/*", "separable bunching has no GPU kernel"),
     ("solve/2/*/*/*/separable/f32|lowmem|compact+locked", "separable bunching has no GPU kernel"),
@@ -225,6 +227,8 @@ pub const REFUSED: &[(&str, &str)] = &[
 pub const UNTIMED: &[(&str, &str)] = &[
     ("solve/2/*/*/*/marginal/*", "marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in"),
     ("solve/2/*/*/*/marginal/f32|lowmem|compact+locked", "nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in"),
+    ("solve/3/*/*/*/*/*+locked", "3-way nodelocks are timed on turns of 3,000 decisions and more in chip EV; else the tree without them stands in"),
+    ("preflop.mc/*/*/*/*/none/f32+locked+tree=*", "Monte Carlo is timed without nodelocks: the hand without them stands in"),
     ("solve/3/*/*/*/marginal/*", "3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in"),
     ("solve/3/*/*/*/none/f32|lowmem", "3-way solves are timed in 16-bit storage, the default one"),
     ("solve/3/flop/small|medium/*/none/16bit", "a 3-way flop has more decisions than this"),
@@ -292,15 +296,13 @@ pub fn not_tuned(c: &Class) -> Option<&'static str> {
     refused(c).or_else(|| UNTIMED.iter().find(|(p, _)| matches(p, c)).map(|(_, why)| *why))
 }
 
-/// For a note: what measures the class at its size, at a smaller one only, or why nothing does.
+/// For a note: what measures the class at its size, or that a smaller tree or nothing of it is. Why not is in `theta tune --show`
+/// ([`not_tuned`]).
 pub fn how(c: &Class) -> String {
-    match measured_by(c) {
-        Some(l) if measured_at(c).is_some_and(|own| own == l) || MEASURED.iter().any(|(_, k)| k.contains(&c.wildcard().as_str())) => format!("`{}` measures it", l.command()),
-        Some(l) => match measured_at(c) {
-            Some(own) => format!("`{}` measures it (`{}` a smaller tree of it)", own.command(), l.command()),
-            None => format!("`{}` measures a smaller tree of it, none this size", l.command()),
-        },
-        None => format!("`theta tune` does not measure this class: {}", not_tuned(c).unwrap_or("not on its list")),
+    match measured_at(c).or_else(|| measured_by(c).filter(|_| MEASURED.iter().any(|(_, k)| k.contains(&c.wildcard().as_str())))) {
+        Some(l) => format!("`{}` measures it", l.command()),
+        None if measured_by(c).is_some() => "`theta tune` measures smaller trees only".into(),
+        None => "`theta tune` does not measure it".into(),
     }
 }
 

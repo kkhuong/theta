@@ -158,7 +158,9 @@ fn tournament_payoffs_with_bunching_are_never_solved_without_the_weights() {
                 assert!(device != "auto" && near < 0.001 && far > 10.0 * near, "{name} {device}: {near} from the CPU, without the weights {far}");
             } else {
                 let note = r["run"]["device_note"].as_str().unwrap_or("");
-                assert!(device != "gpu_only" && !note.is_empty() && !note.contains("bunching"), "{name} {device}: {}", r["run"]);
+                // auto's choice names what was not measured, bunching with it; a refusal must have another reason.
+                let chosen = device == "auto" && note.contains("is not measured on this machine");
+                assert!(device != "gpu_only" && !note.is_empty() && (chosen || !note.contains("bunching")), "{name} {device}: {}", r["run"]);
                 assert_eq!(evs(&r), evs(&cpu), "{name} {device}");
             }
         }
