@@ -605,7 +605,16 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
     // The game, its timed unlocks and the save it was loaded from.
     type Built = (Game, Vec<(u32, String)>, Option<theta_postflop::multiway::save::Index>);
     let make = || -> Result<Built, String> {
-        let build = || Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress);
+        // A save is opened in the storage it was solved in where that fits (docs/reference/saves.md), else as the arguments say.
+        let saved = match args.get("load").and_then(Value::as_str) {
+            Some(path) if args.get("compress").is_none_or(|c| c.is_null() || c == "auto") => theta_postflop::multiway::save::Index::read_file(path)?.meta["compressed"].as_bool(),
+            _ => None,
+        };
+        let new = |compress| Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress);
+        let build = || match saved.map(|c| new(Some(c))) {
+            Some(Ok(g)) => Ok(g),
+            _ => new(compress),
+        };
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         if g.packed && algorithm == Algorithm::Mccfr {
             return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
@@ -671,10 +680,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             log.borrow_mut().clear();
             make().map(|(g, _, _)| g)
         };
-        // `auto` was measured without nodelocks: a locked game stays on the CPU, with that reason where a GPU could take it.
-        let locked = (device == route::Device::Auto).then(|| theta_postflop::gpu_multiway_plan::auto_declines_locks(&g)).flatten().filter(|_| route::gpu_refusal(&g).is_none());
-        let on = if locked.is_some() { route::Device::Cpu } else { device };
-        let mut routed = route::solve(&mut g, &plan, on, &mut restart, &mut |c| {
+        let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
@@ -682,7 +688,6 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
             log.borrow_mut().push(entry);
         })?;
-        routed.note = routed.note.or(locked);
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
         let mut save_error = None;
         let saved = match args.get("save").and_then(Value::as_str) {
@@ -824,21 +829,31 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
 /// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
 /// `device` (another machine may open the file).
 ///
+/// Arguments that are about one call on one machine, not about the game: not in a file, which may be opened on another person's computer
+/// (docs/reference/saves.md), and not read from an older one.
+pub(crate) const OF_THE_CALL: [&str; 14] = [
+    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "max_memory_mb", "progress", "cache", "cache_pin", "refresh", "handle",
+];
+
+/// `settings` without [`OF_THE_CALL`].
+pub(crate) fn without_the_call(settings: &mut Value) {
+    if let Some(m) = settings.as_object_mut() {
+        OF_THE_CALL.iter().for_each(|k| drop(m.shift_remove(*k)));
+    }
+}
+
 /// The FGS depth is kept as the number it was solved with.
 pub fn settings_of(args: &Value) -> Value {
     let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
         Some(s) => s.clone(),
         None => {
             let mut s = args.clone();
-            if let Some(m) = s.as_object_mut() {
-                for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
-                    m.remove(k);
-                }
-            }
+            without_the_call(&mut s);
             s
         }
     };
     theta_study::equity::name_fgs_depth(&mut s);
+    theta_study::inputs::without_paths(&mut s);
     s
 }
 

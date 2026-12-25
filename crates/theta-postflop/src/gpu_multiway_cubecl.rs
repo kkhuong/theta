@@ -2421,7 +2421,7 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
         }
         // (A CI job passed six 3-way tests this way on 2026-12-25: a job that names its device fails.)
         Err(e) => {
-            assert_eq!(crate::gpu_check::wanted_device(), None, "THETA_GPU_TEST_DEVICE is set and there is no device: {e}");
+            assert_eq!(theta_runtime::cubecl_device::wanted_device(), None, "THETA_GPU_TEST_DEVICE is set and there is no device: {e}");
             eprintln!("{e}: skipped")
         }
     }
@@ -2696,6 +2696,13 @@ mod tests {
     fn gpu3_cubecl_nodelock_steps_match_the_cpu() {
         for (_, c) in solver_clients() {
             check_lock_steps(if df_off() { 1e-4 } else { 2e-6 }, &move |g| Box::new(GpuMultiwayCubecl::new(c.clone(), g).unwrap()));
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_nodelocked_solves_open_as_saved() {
+        for (_, c) in solver_clients() {
+            check_lock_saves(&move |g| Box::new(GpuMultiwayCubecl::new(c.clone(), g).unwrap()));
         }
     }
 

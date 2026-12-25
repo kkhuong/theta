@@ -14,7 +14,7 @@
 //!
 //! The ladder is kept with the spot (`postflop_ladders`) and saved in its `.theta` file.
 
-use super::{describe_action, get, street_chips, grid_classes, load_native, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
+use super::{describe_action, get, street_chips, grid_classes, mean, node_report, read_back, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -345,7 +345,7 @@ fn ladder_dir(a: &LadderArgs) -> Result<PathBuf, String> {
 
 /// A private copy of the spot, exact (a `.theta` file in f32 and back). When the machine has less free memory than
 /// the spot holds, the spot itself goes to the file while the copy runs (`spilled`: read it back at the end).
-fn private_copy(spot: &mut Spot, dir: &Path) -> Result<(Spot, bool), String> {
+pub(super) fn private_copy(spot: &mut Spot, dir: &Path) -> Result<(Spot, bool), String> {
     let file = dir.join("theory.theta");
     let path = file.to_string_lossy().into_owned();
     let need_mb = spot.resident_bytes() as f64 / 1048576.0;
@@ -355,11 +355,11 @@ fn private_copy(spot: &mut Spot, dir: &Path) -> Result<(Spot, bool), String> {
             return Err(format!("a ladder needs a second copy of the tree ({need_mb:.0} MB) and {free_mb:.0} MB are free; this spot cannot be set aside in a file (GPU, trust or upi state)"));
         }
         spot.spill(file.clone())?;
-        let copy = load_native(&path, false)?;
+        let copy = read_back(spot, &path)?;
         return Ok((copy, true));
     }
     save_spot(spot, &path, false)?;
-    let copy = load_native(&path, false);
+    let copy = read_back(spot, &path);
     let _ = std::fs::remove_file(&file);
     Ok((copy?, false))
 }

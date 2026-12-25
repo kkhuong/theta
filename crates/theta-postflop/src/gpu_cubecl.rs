@@ -343,6 +343,8 @@ fn dec16s(w: u32, f: f32) -> f32 {
 
 /// tree.rs's `dither_seed` (the 16-bit rows' rounding) from the row's scale and first and last values: the 64-bit seed
 /// as (low, high) words.
+/// The bits of the row's largest, first and last value: where one of the three moves by a unit in the last place (a sum added up with a fused product,
+/// `flat::close`), the whole row is rounded again.
 #[cube]
 fn seed16(scale: f32, first: f32, last: f32) -> (u32, u32) {
     let s = u32::reinterpret(scale);

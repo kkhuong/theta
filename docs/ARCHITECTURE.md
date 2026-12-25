@@ -191,10 +191,9 @@ operations only and never re-implements solver rules; every API call it makes is
   `results/refactor_baseline_2026-12-16/`. `scripts/soak.sh`: memory of one long-running API process.
 - Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
   (`.cfr`, `.hrcz`, model and library files). How to run and when to re-record: [agents.md](agents.md),
-  "Golden tests and the refactor safety net". `.theta` is theta's own format and nobody has `.theta` files yet
-  (decided 2026-12-15): until the first public release it may change freely, with no reader for older versions; tests
-  only check that a `.theta` written by the current build round-trips. Pio (`.cfr`) and HRC (`.hrcz`) files stay
-  compatible.
+  "Golden tests and the refactor safety net". Pio (`.cfr`) and HRC (`.hrcz`) files stay compatible.
+- Saves ([reference/saves.md](reference/saves.md)): a file says how it was built, and opening builds that before anything else. Every shape goes
+  through a round trip, and the files of earlier days stay in the tests (since 2026-12-25; until then `.theta` had no reader for older versions).
 - `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and
   **every site behind the unsafe gate** (decided 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
   `safety/unsafe_sites.toml` with its `SAFETY:` invariant, its safe variant (the `checked-kernels` feature of

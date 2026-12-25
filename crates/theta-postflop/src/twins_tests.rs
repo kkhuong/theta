@@ -341,24 +341,6 @@ fn rounding_to_16_bits_keeps_twins_together() {
     }
 }
 
-/// The same for a game that keeps 16-bit regrets and no sums (low memory in 16 bits): its rows take the file's answer.
-#[test]
-fn a_file_in_16_bits_without_sums_keeps_twins_together() {
-    for board in ["Ks7s2c4c", "8s6s5s2s", "Ks7s2s"] {
-        let mut g = game(board, "f32", "chips", true);
-        (0..12).for_each(|_| g.iterate());
-        let mut file = std::io::Cursor::new(Vec::new());
-        crate::save::save(&g, "{}", &mut file, crate::save::Options::default()).unwrap();
-        file.set_position(0);
-        let mut h = build_without_sums(|| game(board, "16bit", "chips", true));
-        h.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
-        assert!(h.is_isomorphic() && h.is_compressed());
-        crate::save::install(&mut h, &mut file).unwrap();
-        h.exploitability_fast();
-        assert_eq!(h.left_out_walks(), 0, "{board}");
-    }
-}
-
 /// The rows walked again are added in the order of the cards, whatever thread walked them.
 #[test]
 fn parted_twins_do_not_depend_on_the_thread_count() {

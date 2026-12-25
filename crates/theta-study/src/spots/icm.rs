@@ -268,6 +268,16 @@ impl Payoffs {
         Ok(Payoffs { valuation, setup, behind, seats: seating.seats, warnings, cache: Mutex::default() })
     }
 
+    /// The table in words for a file: every stack behind when the spot starts, who of them is OOP and IP, the blinds of the hands that follow.
+    pub fn table_in_words(&self) -> Value {
+        let c = |u: i64| self.setup.grain.chips(u);
+        json!({
+            "stacks": self.behind.iter().map(|&s| c(s)).collect::<Vec<_>>(), "oop": self.seats[0], "ip": self.seats[1],
+            "small_blind": c(self.setup.small_blind), "big_blind": c(self.setup.big_blind), "ante": c(self.setup.ante),
+            "ante_type": format!("{:?}", self.setup.ante_type), "moving_button": self.setup.moving_button,
+        })
+    }
+
     pub fn is_chip_ev(&self) -> bool {
         matches!(self.valuation.model, EquityModel::ChipEv { .. })
     }

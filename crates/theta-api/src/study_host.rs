@@ -18,6 +18,10 @@ impl theta_study::host::Host for Api {
         crate::cache::Cache::from_env().is_some_and(|c| c.has(operation, args))
     }
 
+    fn pin(&self, operation: &str, args: &Value, pack: &str) -> Result<(), String> {
+        crate::cache::Cache::from_env().ok_or("the solve cache is off (THETA_CACHE)")?.pin(operation, args, pack)
+    }
+
     fn unpin(&self, pack: &str) -> usize {
         crate::cache::Cache::from_env().map_or(0, |c| c.unpin(pack))
     }

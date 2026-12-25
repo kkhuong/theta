@@ -937,7 +937,7 @@ one call:
   `precision` strategy16 by default; `postflop_load` opens it, its locks listed) and `run`.
 - The ladder is kept with the spot: `postflop_ladders` lists them (`index`), returns one (`index`) as JSON or CSV
   (`format`; `file` writes it), or forgets one (`remove`). `postflop_save` to a `.theta` file keeps them (the save's
-  settings, `ladders`), `postflop_load` reads them back.
+  settings, `ladders`), `postflop_load` reads them back (without `save_to` and `file`: a file never holds a path).
 
 **Study tools** (GTO Wizard / Pio style; on any open spot, `handle` or `file`):
 
@@ -1247,7 +1247,8 @@ What is wrong with the file (no such folder, a wrong precision) is said before t
 same call (`postflop_solve`, `postflop_solve_multiway`, `postflop_load_multiway` with more iterations, `nash` and `load` of the Monte Carlo engine) is still answered, with
 `save_error` and a warning: do not read the file then, an older one may lie there. A 2-way spot stays open to be saved again, the solve cache keeps neither answer nor file, and
 the `theta` program ends with status 1. A call that solves nothing and only writes (`postflop_save`, a copy of a 3-way spot, a viewer file) fails, and so does a live
-Monte Carlo session whose working file cannot be written when it starts: its hand is what that file holds.
+Monte Carlo session whose working file cannot be written when it starts: its hand is what that file holds. A file that is replaced stays whole until the new one is
+(saves, `.cfr`, a cached answer's file, `duplicate_hand`), so for a moment the disk needs room for both.
 
 `postflop_load` reads either (`resolve: true` solves it again from the saved settings for the exact tree);
 `postflop_node` takes `file` instead of `handle`.
@@ -1618,7 +1619,7 @@ where the solve ran.
 The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
 `storage: "compact"` with `cfr_variant` `dcfr+` (their default) and no `prune`. The GPU shares the game's regret arenas
 (f32 rows and the river's 8-bit rows, no copies; only each 8-bit row's scale is copied back after each chunk) and
-needs the full tree plus its working rows (about 8 bytes per entry and a value row per node): checked against the
+needs the tree plus its working rows (about 8 bytes per entry and a value row per node): checked against the
 memory limit (`theta_postflop::estimate::gpu_working_bytes`), else the CPU with the reason. auto's classes have a
 `-lowmem` or `-compact` suffix (`theta tune` measures them); not measured, the same rule as f32: the GPU only with
 exact bunching. Measured on an M3 Pro: exact bunching 7.4-7.6x per iteration on a river and 4.7-5.0x on a turn
@@ -2653,8 +2654,12 @@ Postflop page → Packs…):
   16-bit strategies (`save_precision: "strategy16"`, about a quarter of the exact save: 0.5 GB instead of 1.8 GB for a
   40bb SRP flop; reopened, EVs within about 1e-4bb of the exact solve). Like every cache entry they are misses after
   theta is rebuilt or updated: run the pack again after an update (`status` says how many spots are ready).
+  Answers the cache already had are pinned too (one another pack keeps stays that pack's). A spot whose answer cannot be
+  kept (the cache is off, `cache: false`, `load` or an export in its arguments, a full disk) is listed under `failed` with the reason.
 
 ### Solve cache
+
+A `save` over a file marked read-only is refused, before anything is solved, whether the answer is new or from the cache.
 
 A question solved once is answered from disk the next time, instantly: `nash` (enumerated and Monte Carlo),
 `postflop_solve`, `postflop_solve_multiway` and `postflop_report`, through any front end (CLI `theta call`, HTTP, MCP,

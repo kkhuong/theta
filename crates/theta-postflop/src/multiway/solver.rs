@@ -295,6 +295,8 @@ pub struct Game {
     pub last_iterate: bool,
     /// From this iteration on, positive regrets are not discounted (None: DCFR as published; `crate::Game::set_regret_hold`).
     pub hold_from: Option<u32>,
+    /// The rake its payoffs were made with (units), for its files.
+    pub rake: Option<crate::multiway::payoff::RakeRule>,
 }
 
 #[derive(Clone, Copy)]
@@ -578,6 +580,7 @@ impl Game {
             packed,
             last_iterate: false,
             hold_from: None,
+            rake: payoff.rake,
         };
         game.ctx.plan_routes(kind);
         game.tie_twins();

@@ -92,14 +92,15 @@ tests): the full tree's memory and time.
 | Play, theta-pio | no GPU |
 | 3-way | its own kernels: f32 on the device |
 
-The estimate and `auto`'s memory check count the full tree for 16 bits (`sixteen_gpu`), as before; the bounds check runs on the plan of the tree that is
+The memory check that chooses the device counts the full tree for 16 bits (`sixteen_gpu`); the estimate shown and the limit on it counted the reduced one, here and
+before (corrected in the eighth merge); the bounds check runs on the plan of the tree that is
 solved. `a_16_bit_gpu_solve_is_built_and_counted_in_full` (theta-study, needs a GPU) starts the kernel on a two-tone and a paired flop and a turn and finds the tree
 as it was built. What a direct caller loses, bytes of rows: Kh9h5d 8.2 to 15.8 MB, KsKd5h 7.0 to 13.1 MB (narrow ranges), so about 1.9 times, and time with it
 (not measured).
 
 **Open, older than this merge (on main too).** A 16-bit `.theta` that was solved on the CPU (a reduced tree) does not open where its settings lead to the GPU, `device: gpu` on a
 machine that had none, or `auto` with a tuning file made later: the full tree is built for it and `save::install` says "the file was saved from a game with the
-other isomorphism setting". Tried on software Vulkan on 2026-12-25. By reading, exact bunching has it too.
+other isomorphism setting". Tried on software Vulkan on 2026-12-25, with exact bunching too. Mended in the eighth merge (docs/reference/saves.md).
 
 **On main** since 2026-12-21 (Metal's 16-bit rows). No answer of the program is touched, for the reason above. Before the suit check of this merge a direct
 caller's reported gain was read through twins that differed by a step of 1/65535 of the row's largest sum.
@@ -114,3 +115,71 @@ checks walk the cards on their own.
 several runs and after CPU iterations, and lists all failures. It runs on Metal, CubeCL on Metal, CUDA and software Vulkan; on the CPU a kernel that does not tie is imitated and
 must be caught on all three reduced boards. `a_16_bit_tree_is_written_out_for_every_kernel` needs no GPU. On a full tree the count of left-out cards is 0 by itself: what
 the kernel tests hold is that no kernel solves a reduced 16-bit tree without tying it.
+---
+
+## What merged, in order
+
+| Branch | Commit | What it brings |
+|---|---|---|
+| `theta-merge-20261225-5`, `-5b` | fa7fc86a5, 0c72523e0 | the end of merge 5 |
+| `theta-preflop-fold-bias` | 2538165b9 | the enumerated engine weighs a fold and a call by the same folders (the owner approved it after seeing its table) |
+| `theta-suit-check` | 82f187c3d | exploitability and EVs are true also where suit twins play differently |
+| `theta-merge-20261225-gpu` | 770f8d383 | merge 6: the GPU kernels, 3-way tournament payoffs and bunching, FGS on the GPU |
+
+Conflicts git showed: `nash.rs` (`set_bunching` lives in `folded.rs` now, with merge 5's coded GPU refusal), `bunching.rs`, `save.rs`, `solver.rs`, `why_walk.rs`, `ops_json`. It did not show that `node_values.rs` needed the check too.
+
+## Fixed in the merge
+
+| | Fault | Now | Test |
+|---|---|---|---|
+| a | a nodelock read without an iteration had the showdown tables of the strategies before | `run_nash` ends with a refresh, a `best_response` step begins with one (`theta-api/src/nash/session.rs`) | `a_nodelock_read_without_an_iteration_knows_its_folders`, `a_lock_moves_the_tilt` |
+| b | range plots brought every tilt up to date after each of 169 classes | once (`Solver::set_class_strategies`) | `a_whole_strategy_refreshes_the_tilts_once` |
+| c | two sentences of the fold bias README | corrected there | - |
+| e | a file opened in 16 bits without sums set twins apart, where regrets are rounded at random (`THETA_STOCHASTIC_ROUNDING=1`; by default they go to the nearest code and stay equal) | `save.rs`, `install_one` | `tests/rounding_twins.rs`; the first test ran with the default and could not fail |
+| f | sums below 2.9e-39 made `results_line` NaN | those hands are divided; all others keep `x * (1/t)` and so their bits. `1 / scale` of the 8-bit rows (`fp8.rs`, the kernels) gives the largest code there, never NaN: left | `tiny_sums_are_shares_too` |
+| h | saving a compact solve as `.cfr` panicked and lost the tree; so did a 16-bit one | compact is refused before anything is touched; 16 bits are written | `a_cfr_of_every_storage_or_a_refusal_that_keeps_the_tree` |
+| h | an error of the save after a solve threw the solve away, the solve cache's own file included | checked before the solve; after it, the next section | `a_save_that_fails_loses_no_solve` |
+| i | the app compared the full-precision size with the free memory | the storage that is used (`postflopform.js`, `treeSize`, `treeFits`) | `postflop_form.mjs` |
+| j | an event nobody heard | gone | `problems.mjs`: every event has a listener |
+| k, m | GPU scripts | `flop_default_weight` in the session; the barrier timing builds on a Mac and finds its Python | dry run with a Mac's names |
+| l | a GPU failing under `gpu_only` had no sentence in the app | `said::gpu()` | `tests/gpu.rs` (needs a GPU) |
+| | the trust readout before the flop used the mixture's showdown tables (0.002 to 0.003 chips on a 12bb spot) | each number has its own | `the_readout_knows_what_each_type_folds` |
+
+## Who reads a file after a save
+
+The first form of (h) turned the error into a warning, and three readers went on to the file: the independent reader found that the cache kept an older hand's file as this answer's. One mark now
+(`save_error`, `theta-runtime/src/unsaved.rs`), one question (`unsaved::why`).
+
+| Reader | When the file was not written |
+|---|---|
+| solve cache | keeps neither the answer nor a file; its own file failing costs the caller nothing |
+| fast packs | the spot failed |
+| live Monte Carlo session | ends with the reason; an autosave during a run that failed no longer counts as written |
+| the solve cache, when a new answer cannot be stored | the older answer, its tree and its pin stay: everything is written beside its place first (`files::Staged`); a temporary file of another process is left alone for an hour |
+| a pack's pin | whole or an error, on a hit too; an answer the cache had is pinned; a call whose answer is not kept is refused before it is solved |
+| a file that is replaced (`files::copy_whole`, `write_over`: a cached answer's, `.cfr` and its settings, `duplicate_hand`) | the older one stays whole; both need room for a moment |
+| the app, every call and job | one check in `api.js`: nothing shown, deleted or called saved |
+| `theta` | status 1 after the answer |
+| MCP, the server | the answer with its warning |
+| reports, exports, `postflop_save`, ladders, live `/save` | an error, as before |
+| a call that only writes (a copy of a 3-way spot, a viewer file) | an error |
+
+## Goldens
+
+| Golden | Why |
+|---|---|
+| `ops_json`, `operations.md` | the `bunching` description; merge 6's device texts |
+| `gui_nash_session` | (b): one plot, the small blind's EV by at most 0.0000086bb |
+| `study_modes` | the fold bias branch's numbers and merge 4's texts: the 13 lines by which it differs from that branch are bunching's reason and a pack's description |
+
+## Known, not changed
+
+- Files still written in place by others, for a later branch: hand configs (`theta-api/src/nash/handconfig.rs`), uploads (`theta-server/src/files.rs`), then the rest.
+- A replaced file does not keep its owner, group, access lists or hard links (`files::over`). It is put on the disk before it takes the older one's place, which costs a wait for the
+  disk; a file that is new does not wait.
+- The new tree of an answer and its entry are two renames: where the second fails (Windows, a program that holds the entry) the older entry no longer fits its tree and is solved again.
+- The 3-way page shows an error, not the answer, where a finished solve's file fails: its Sims screen reads every decision from that file, and the server keeps no 3-way game after a call. Showing
+  what there is and saving again needs the server to hold the game: a design of its own.
+- During a range plot of a player who folds before a showdown, the showdowns' tables stay those of the solve; only the tilts follow.
+- A Monte Carlo or 3-way solve whose file fails is answered, but its tree is gone with the call; a live session with exact flop values loses the hand.
+- `.cfr` could hold a compact spot's last iterate now (`ActionNode::sums`); it stays refused.

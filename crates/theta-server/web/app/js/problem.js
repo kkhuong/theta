@@ -110,5 +110,5 @@ export function stopText(r) {
  */
 export function written(result) {
   if (!result?.save_error) return result;
-  throw new Problem('The result could not be saved, so it cannot be shown or kept.', { fix: 'Make room on the disk or choose another folder, then try again.', code: 'not_saved', details: result.save_error });
+  throw new Problem('The result could not be saved, so it cannot be shown or kept.', { fix: 'Make room on the disk, then try again.', code: 'not_saved', details: result.save_error });
 }
