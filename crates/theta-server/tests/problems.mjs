@@ -1,5 +1,6 @@
 // Run by tests/problems.rs: what the app makes of an error (web/app/js/problem.js, and the forms that check before they send:
 // postflopform.js, tourney.js). argv[2] = web/app/js.
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -74,6 +75,12 @@ const quick = { ...T.defaultQuick(), payouts: [50, 30, 20] };
 quick.stacks = quick.stacks.map((s, i) => (i === 1 ? 0 : s));
 eq('quick: a seat without a stack', await later(() => T.requestOf(quick, null)), [true, 'stacks.1', true]);
 eq('quick: no big blind', await later(() => T.requestOf({ ...quick, bb: 0 }, null)), [true, 'big_blind', true]);
+
+// An event of the app's own that is sent has somebody who listens (theta:show-arg had nobody).
+const code = readdirSync(jsDir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(path.join(jsDir, f), 'utf8')).join('\n');
+const sentEvents = [...code.matchAll(/new CustomEvent\('([^']+)'/g)].map((m) => m[1]);
+eq('events are sent', sentEvents.length > 2, true);
+eq('events nobody hears', sentEvents.filter((e) => !code.includes(`addEventListener('${e}'`)), []);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

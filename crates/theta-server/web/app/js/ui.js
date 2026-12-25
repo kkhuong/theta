@@ -207,8 +207,7 @@ export function clearProblem(el, scope = null) {
 /**
  * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-arg has the
  * error's `field` (or the part of it the form has: "bets.river.bet", else "bets.river", else "bets"). A closed section it
- * is in opens, it scrolls into view and has the cursor. The mark goes at the next edit in it. A form that draws a field only when it is
- * asked for hears of it by the document's event "theta:show-arg" (detail.name) and gets a second look.
+ * is in opens, it scrolls into view and has the cursor. The mark goes at the next edit in it. A field that is not drawn is not marked.
  */
 export function showProblem(el, e, scope = null) {
   const p = asProblem(e);
@@ -218,12 +217,7 @@ export function showProblem(el, e, scope = null) {
   el.classList.add('pr');
   el.hidden = false;
   if (!scope) return;
-  const look = () => controlsOf(p.field, [...scope.querySelectorAll('[data-arg]')]);
-  let hit = look();
-  if (p.field && !hit.length) {
-    document.dispatchEvent(new CustomEvent('theta:show-arg', { detail: { name: p.field } }));
-    hit = look();
-  }
+  const hit = controlsOf(p.field, [...scope.querySelectorAll('[data-arg]')]);
   for (const x of hit) {
     // A setting of an Advanced section (advanced.js) that its search box filtered out comes back.
     if (x.classList.contains('adv-f')) for (const y of [x, x.closest('.adv-g')]) if (y) y.hidden = false;
