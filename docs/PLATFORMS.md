@@ -761,7 +761,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   the last bit picks the path, so early iterates can differ visibly; converged answers do not. Compare kernels from one state (the
   test helper `steps_agree`) or after convergence, not mid-solve.
 - **Tested**: the Mac (M3 Pro) through CubeCL's Metal runtime, every CPU bar and the router; CI's
-  `gpu cubecl` job on Mesa lavapipe (Vulkan) and WARP (DX12, smallest river), plus a `postflop_solve` with
+  `gpu cubecl` jobs on Mesa lavapipe (Vulkan) on Linux and, since 2026-12-25, on Windows (`windows-lavapipe`, the same Mesa version;
+  results/vulkan_windows_2026-12-25), and on WARP (DX12, smallest river), plus a `postflop_solve` with
   `device: "gpu"` that must report `run.gpu_kernel: "cubecl"` and agree with the CPU. Real NVIDIA / AMD / Intel runs
   come in a separate Runpod session (CUDA and Vulkan; what they must answer is in the results README).
 - **Setup** (`scripts/setup.sh`, `setup.ps1`) builds `gpu-cubecl` (alone since the WGSL kernel's retirement,

@@ -2234,8 +2234,15 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
     };
     #[cfg(not(target_os = "macos"))]
     match crate::gpu_cubecl::wgpu_client_minimal() {
-        Ok(c) => v.push(("wgpu", c)),
-        Err(e) => eprintln!("{e}: skipped"),
+        Ok(c) => {
+            crate::gpu_check::on_the_wanted_device(&c);
+            v.push(("wgpu", c))
+        }
+        // (WARP's job passed six 3-way tests this way on 2026-12-25, "Not enough memory left": a job that names its device fails.)
+        Err(e) => {
+            assert_eq!(crate::gpu_check::wanted_device(), None, "THETA_GPU_TEST_DEVICE is set and there is no device: {e}");
+            eprintln!("{e}: skipped")
+        }
     }
     #[cfg(target_os = "macos")]
     try_rt("metal", &|| <cubecl::metal::MetalRuntime as crate::gpu_cubecl::Runtime>::client(&Default::default()), &mut v);

@@ -111,13 +111,43 @@ fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
     let ok = std::panic::catch_unwind(|| {
         let c = client::<R>();
         eprintln!("CubeCL runtime {}: {:?}", c.name(), c.properties().hardware.max_units_per_cube);
-        c.name().to_string()
+        c
     });
     assert!(ok.is_ok() || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
-    let Ok(name) = ok else { return false };
+    let Ok(c) = ok else { return false };
     // Off Windows the wgpu runtime is on Vulkan: a fall-back to WGSL is a failure, not a pass.
-    assert!(cfg!(windows) || name != "wgpu<wgsl>", "CubeCL fell back to WGSL");
+    assert!(cfg!(windows) || c.name() != "wgpu<wgsl>", "CubeCL fell back to WGSL");
+    crate::gpu_check::on_the_wanted_device(&c);
     true
+}
+
+/// What this machine offers and what Theta and CubeCL each take of it, printed: a CI job runs it before the suites.
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_the_adapters_and_the_device() {
+    use cubecl::wgpu::wgpu;
+    let backends = wgpu::Backends::VULKAN | wgpu::Backends::DX12;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+    for a in block_on(instance.enumerate_adapters(backends)) {
+        let i = a.get_info();
+        eprintln!("ADAPTER {:?} {:?} {}: driver {} {}", i.backend, i.device_type, i.name, i.driver, i.driver_info);
+    }
+    match device() {
+        Ok((c, info)) => {
+            let hw = &c.properties().hardware;
+            eprintln!(
+                "THETA {} (software {}, f64 {}): {} threads a group, {} bytes of workgroup memory, subgroups {} to {}",
+                info.text(), info.software, info.f64, hw.max_units_per_cube, hw.max_shared_memory_size, hw.plane_size_min, hw.plane_size_max
+            );
+            crate::gpu_check::on_the_wanted_device(&c);
+        }
+        Err(e) => {
+            eprintln!("THETA no device: {e}");
+            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+        }
+    }
+    gpu_or_skip::<cubecl::wgpu::WgpuRuntime>();
 }
 
 /// On Vulkan the solver takes CubeCL's SPIR-V compiler or refuses; DX12 has WGSL only.
