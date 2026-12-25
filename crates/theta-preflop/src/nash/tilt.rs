@@ -247,7 +247,7 @@ impl Solver {
             at = parent;
         }
         let start = Walk {
-            reach: vec![Arc::new(vec![1.0; N]); self.setup.players()],
+            reach: (0..self.setup.players()).map(|_| Arc::new(vec![1.0; N])).collect(),
             single: None,
         };
         path.iter().rev().fold(start, |walk, &(parent, position)| {

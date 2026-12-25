@@ -209,8 +209,8 @@ pub fn dealt(s: &Solver, at: usize, deals: usize, seed: u64) -> Option<(Measured
                                 board |= c;
                             }
                         }
-                        for p in 0..n {
-                            deal.strength[p] = evaluate(hole[p] | board);
+                        for (strength, cards) in deal.strength.iter_mut().zip(&hole) {
+                            *strength = evaluate(cards | board);
                         }
                         shares.add(d.strategy.iter().map(|row| row[deal.class[d.actor]]));
                         let mut v = vec![0.0; n];
@@ -264,7 +264,7 @@ pub fn play(s: &Solver, hands: usize, seed: u64) -> (Measured, Vec<u32>) {
                         visits[at] += 1;
                         for &p in &s.nodes[at].players {
                             deal.strength[p] =
-                                evaluate(1u64 << deck[2 * p] | 1u64 << deck[2 * p + 1] | board);
+                                evaluate((1u64 << deck[2 * p]) | (1u64 << deck[2 * p + 1]) | board);
                         }
                         let mut v = vec![0.0; n];
                         value(s, at, &deal, &mut v, 1.0);

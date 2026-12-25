@@ -480,7 +480,7 @@ impl<'a> Model<'a> {
             pair,
             eps,
             ratio: vec![[1.0; 3]; N * N],
-            two: bunching::two_way(results, folders, board).table,
+            two: bunching::two_way(results, folders, board),
             results,
             board,
         };
