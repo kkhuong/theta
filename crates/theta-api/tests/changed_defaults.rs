@@ -103,6 +103,7 @@ fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
     let mut to = b[..word(16)].to_vec();
     to[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
     to.extend(dir);
+    theta_runtime::stored::header::seal(&mut to);
     std::fs::write(out, to).unwrap();
 }
 

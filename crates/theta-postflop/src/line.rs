@@ -60,15 +60,6 @@ pub fn name_of(a: &crate::tree::Action) -> String {
 
 /// A line of the 2-way engine (with or without `r:0`) as a file writes it.
 pub fn to_file(path: &str) -> Result<String, String> {
-    named(path, false)
-}
-
-/// The decisions' names in the files of December 2026: `r:0:c:b30`, but a bet by its chips on the street.
-pub(crate) fn of_december(path: &str) -> Result<String, String> {
-    named(path, true)
-}
-
-fn named(path: &str, by_street: bool) -> Result<String, String> {
     let rest = path.strip_prefix("r:0").unwrap_or(path);
     let mut at = Street::default();
     let mut out: Vec<String> = vec![];
@@ -81,7 +72,7 @@ fn named(path: &str, by_street: bool) -> Result<String, String> {
                 name.into()
             }
             _ if t.starts_with('b') => {
-                let to = number(t)? - if by_street { 0.0 } else { at.before };
+                let to = number(t)? - at.before;
                 at.bets(to);
                 format!("b{}", chips(to))
             }

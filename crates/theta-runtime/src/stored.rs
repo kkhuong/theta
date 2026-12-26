@@ -4,6 +4,8 @@
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
 
+pub mod header;
+
 /// The most a chunk of numbers unpacks to. The writers close one at about 1 MB; a node of the largest preflop abstraction takes some more.
 pub const CHUNK_MAX: u64 = 1 << 30;
 /// The most a directory unpacks to: a tree of 14.5 million decisions (each its path and 14 bytes) needs about 0.8 GB.
@@ -138,29 +140,23 @@ fn today() -> String {
 }
 
 /// The summary of a `.theta` file of any kind; None: one from before 2026-12-26, whose words are in its directory.
-pub fn read_summary<R: Read + Seek>(r: &mut R) -> Result<Option<Value>, String> {
-    let early = |e: std::io::Error| crate::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}"));
-    let header = read_at(r, 0, 32).map_err(early)?;
-    if &header[..8] != b"THETASAV" {
-        return Err(crate::fault::said::file_unreadable("This file").text("not a .theta file"));
-    }
-    let word = |at: usize| u64::from_le_bytes(header[at..at + 8].try_into().unwrap());
-    let len = u64::from(u32::from_le_bytes(header[12..16].try_into().unwrap()));
-    if len == 0 {
-        return Ok(None);
-    }
-    // (A report's body starts behind the header, for the programs that ask for it there: the summary is behind the body.)
-    let at = if header[10..12] == [3, 0] { word(16).saturating_add(word(24)) } else { 32 };
-    if len > SUMMARY_MAX {
-        return Err(crate::fault::said::file_unreadable("This file").text("the file's summary is damaged"));
-    }
-    serde_json::from_slice(&read_at(r, at, len).map_err(early)?).map(Some).map_err(|e| format!("the file's summary: {e}"))
+pub fn read_summary<R: Read + Seek>(r: &mut R) -> Result<Value, String> {
+    let (_, summary) = header::Header::read(r)?;
+    serde_json::from_slice(&summary).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file's summary: {e}")))
 }
 
-/// The directory of a `.theta` file, unpacked: its place and length are in the header.
-pub fn directory<R: Read + Seek>(r: &mut R, header: &[u8]) -> Result<Vec<u8>, String> {
-    let word = |at: usize| header.get(at..at + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap())).ok_or("no header");
-    let stored = read_at(r, word(16)?, word(24)?).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}")))?;
+/// A zstd frame of `raw` with its checksum: a reader finds a flipped bit by itself.
+pub fn pack(raw: &[u8], level: i32) -> Result<Vec<u8>, String> {
+    let failed = |e: std::io::Error| format!("zstd: {e}");
+    let mut c = zstd::bulk::Compressor::new(level).map_err(failed)?;
+    c.set_parameter(zstd::zstd_safe::CParameter::ChecksumFlag(true)).map_err(failed)?;
+    c.compress(raw).map_err(failed)
+}
+
+/// The directory of a `.theta` file, unpacked.
+pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<Vec<u8>, String> {
+    let (at, len) = header.directory;
+    let stored = read_at(r, at, len).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}")))?;
     let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or("the directory has no size")?;
     if size <= DIRECTORY_MAX {
         // (Its lists take about as much again.)
@@ -219,14 +215,14 @@ pub mod mangled {
 
     /// The first chunk (behind the summary) with other bytes in it, packed again into the same place.
     fn chunk(file: &mut [u8], dice: &mut Dice) {
-        let at = 32 + u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
+        let at = super::header::LEN + u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
         let Ok(len) = zstd::zstd_safe::find_frame_compressed_size(&file[at..]) else { return };
         let mut raw = zstd::stream::decode_all(&file[at..at + len]).unwrap();
         let size = raw.len();
         bytes(&mut raw, dice);
         raw.resize(size, 0);
         let fits = |p: &Vec<u8>| p.len() == len || p.len() + 8 <= len;
-        let Some(mut packed) = (3..20).filter_map(|level| zstd::bulk::compress(&raw, level).ok()).find(fits) else { return };
+        let Some(mut packed) = (3..20).filter_map(|level| super::pack(&raw, level).ok()).find(fits) else { return };
         if packed.len() < len {
             // (A frame every reader skips.)
             let rest = len - packed.len() - 8;
@@ -247,8 +243,11 @@ pub mod mangled {
             0 => bytes(&mut out, dice),
             1 => out.truncate(dice.below(file.len())),
             2 => {
-                let i = 8 + dice.below(24);
+                let i = 8 + dice.below(super::header::LEN - 8);
                 out[i] = dice.below(256) as u8;
+                if dice.below(4) > 0 {
+                    super::header::seal(&mut out);
+                }
             }
             3 | 4 => chunk(&mut out, dice),
             _ => {
@@ -269,6 +268,7 @@ pub mod mangled {
                 out.truncate(at);
                 out[24..32].copy_from_slice(&(stored.len() as u64).to_le_bytes());
                 out.extend(stored);
+                super::header::seal(&mut out);
             }
         }
         out

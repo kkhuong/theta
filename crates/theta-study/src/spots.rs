@@ -1162,17 +1162,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
     let (nodes, memory_mb) = (after("nodes").unwrap_or(0.0), after("memory").unwrap_or(0.0));
-    if let Some(r) = &inputs.rake {
-        if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
-            let _ = e.cmd("free_tree");
-            return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
-        }
-        e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
-        // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
-        if fast {
-            e.rake_folds(r.on_folds)?;
-        }
-    }
+    set_rake(&mut e, &inputs, fast)?;
     let general = payoffs.is_some();
     if let Some(p) = &payoffs {
         set_payoffs(&mut e, p)?;
@@ -2685,10 +2675,26 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
     Ok((pot, stack, board))
 }
 
+/// The rake of a built tree.
+fn set_rake(e: &mut Engine, inputs: &resolved::Inputs, fast: bool) -> Result<(), String> {
+    if let Some(r) = &inputs.rake {
+        if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
+            let _ = e.cmd("free_tree");
+            return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
+        }
+        e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
+        // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
+        if fast {
+            e.rake_folds(r.on_folds)?;
+        }
+    }
+    Ok(())
+}
+
 /// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
-    if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
+    if theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY) {
         return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
@@ -2720,24 +2726,25 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     // The payout model of the saved spot (its equity and table), for the ICM EV units of postflop_node.
     let mut payoffs = None;
     let mut weights = None;
+    let mut inputs = None;
     if let Some(mut spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
         bunching::of_a_save(&mut spec);
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
-        payoffs = match &a.equity {
-            Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
-            None => None,
-        }
-        .filter(|p| !p.is_chip_ev())
-        .map(Arc::new);
+        let table = a.equity.as_ref().map(|eq| icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)).transpose()?;
+        let table = table.filter(|(t, _)| !matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. })).map(|(t, w)| Ok::<_, String>((resolved::through_a_file(&t)?, w))).transpose()?;
         // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
         // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).
         if !rounding_warnings(&a)?.is_empty() {
-            e.set_chip_unit(0.01);
+            e.set_chip_unit(crate::defaults::now().fine_chip_unit);
         }
         apply_caps(&mut e, &a);
         runout::apply(&mut e, &a)?;
-        if let Some(b) = a.bunching.as_ref().filter(|b| !matches!(bunching::method(b), Ok(None))) {
+        let folds = a.bunching.as_ref().filter(|b| !matches!(bunching::method(b), Ok(None)));
+        // (As a solve: what a .theta file made from this spot is built from.)
+        inputs = Some(Arc::new(resolved::of(&mut e, &a, table.as_ref().map(|t| &t.0), folds)?));
+        payoffs = table.map(|(t, w)| icm::Payoffs::build(t, w).map(Arc::new)).transpose()?;
+        if let Some(b) = folds {
             weights = Some(bunching::build(b, &a.board, false)?.0);
         }
     }
@@ -2748,6 +2755,10 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let (pot, stack, board) = read_params(&mut e)?;
     if let Some(v) = weight::after_load(meta.as_ref().map(|m| &m["spot"]), &board, pot, stack) {
         e.set_kernel_options(theta_postflop::kernel::KernelOptions { variant: v, ..Default::default() })?;
+    }
+    // (Until 2026-12-26 a .cfr's spot was read, and solved on, without its rake.)
+    if let Some(i) = &inputs {
+        set_rake(&mut e, i, true)?;
     }
     // A spot saved under a payout model (ICM, bounties): its terminals pay the model's values again, so
     // EVs read back in payout units (before 2026-12-22 a loaded ICM spot reported chip EVs as "chips").
@@ -2765,7 +2776,8 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     }
     let classes = hands.iter().map(|h| class_of(h)).collect();
     // (Pio's `calc_results` knows no bunching weights: the fast walk's results, below.)
-    let results = if weights.is_some() { Results::default() } else { e.results()? };
+    let raked = inputs.as_ref().is_some_and(|i| i.rake.is_some());
+    let results = if weights.is_some() || raked { Results::default() } else { e.results()? };
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
     let ladders = meta.iter().flat_map(|m| m["ladders"].as_array()).flatten().cloned().map(saving::ladder_of_a_file).collect();
@@ -2775,8 +2787,8 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, inputs: None, payoffs };
-    if weights.is_some() {
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, inputs, payoffs };
+    if weights.is_some() || raked {
         spot.results = spot_results(&mut spot)?;
     }
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;

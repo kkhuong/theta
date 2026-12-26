@@ -28,6 +28,8 @@ pub struct Notes {
     pub changes: Vec<Value>,
     /// Null: no tournament payoffs.
     pub tournament: Value,
+    /// The user's own text and tags. Not in the meta: they have a place of their own in the file (`stored::header`).
+    pub remarks: crate::stored::header::Remarks,
 }
 
 /// One stretch of solving on this machine.
@@ -105,6 +107,7 @@ impl Notes {
             solved_with: list("solved_with", &MACHINE),
             changes: list("changes", &CHANGE),
             tournament: Some(&meta["tournament"]).filter(|t| t.is_object()).cloned().unwrap_or_default(),
+            remarks: Default::default(),
         }
     }
 
@@ -150,7 +153,7 @@ impl Notes {
 
     /// Everything solved is forgotten: a solve from the start.
     pub fn from_the_start(&mut self) {
-        *self = Notes { tournament: std::mem::take(&mut self.tournament), ..Notes::default() };
+        *self = Notes { tournament: std::mem::take(&mut self.tournament), remarks: std::mem::take(&mut self.remarks), ..Notes::default() };
     }
 
     /// Refuses to solve on where there is nothing to go on from. `again`: how to solve it from the start.

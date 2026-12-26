@@ -16,8 +16,10 @@ the reader's: `postflop_load` takes a `device`, and without one a solve that goe
 
 No path, serial number, user name or computer name is ever written into a `.theta` file.
 
-**Everything in a `.theta` file is named**, also where it is today's default: a file leaves nothing to the defaults of the day it is opened. The meta's `game` says it in words (players, board,
-pot, effective stack and the table's stacks, bet menus as resolved, rake, payoffs, bunching or "none", algorithm); `storage` is what the numbers were solved in, `written_as` what lies on the disk. A new setting gets its name there.
+**Everything in a `.theta` file is named**, also where it is today's default: opening a file asks no default of the program. A two-player file holds what the spot was BUILT FROM (`inputs`, below), not the call that led to it; a solve is built from the same thing. (3+ way
+files and the settings beside a `.cfr` still hold the call: "Not done yet".) The meta's `game` says it in words; `storage` is what the numbers were solved in, `written_as` what lies on the disk.
+
+**Files from before the first release do not open** ("saved by a Theta from before the first release: solve the spot again"), and every release opens every file since the first public one (the owner, 2026-12-26).
 
 | File | It says | Written by | Opened by |
 |---|---|---|---|
@@ -28,16 +30,56 @@ pot, effective stack and the table's stacks, bet menus as resolved, rake, payoff
 
 ## The opening order (two players)
 
-1. Read what the file says (`Built`). A file from before 2026-12-25 names no storage: 16 bits show, a storage the settings name counts, else averages mean
-   f32 and a last iterate means compact.
-2. Build it: that tree, that storage, that bunching method, that averaging weight. The one exception: a storage that does not fit the memory limit here
+1. Read the header (its checksum, its version, its kind), the settings and what the file says of its tree and storage (`Built`).
+2. Build it from `inputs`, with that storage and that averaging weight; no default is read. The one exception: a storage that does not fit the memory limit here
    gives way to another that holds the same numbers (f32 averages into 16 bits, regrets alone into compact).
    A file of strategies only (`strategy16`, every fast pack's) goes into any storage, whatever its own spot was solved in: f32, or the first that fits. Saved again in f32 it stays such a file (`strategies_only`) and keeps the names of its solve.
-3. Put the numbers in (`save::install`): every decision's path, player, actions and hands must match, or nothing is changed.
+3. Put the numbers in (`save::install`): the names and order of the hands, the fingerprint of the built game, and every decision's line, player, actions and hands must match, or nothing is changed.
+   Then the results are measured, and compared with the file's: a difference over a thousandth of the pot is said (`file_info`, `file_notes`).
 4. The settings stay the caller's: a spot that is saved again or solved anew does not inherit "full tree" from the machine that wrote it.
    A nodelock no solve has followed yet stays that: the file says `averages_restart` and why its strategies are `stale`, and the next iteration starts the averages again.
 5. When a solve goes on: the device the reader asks for. A kernel that needs the full tree writes it out then; where both trees do not fit, the CPU goes on,
    with the reason.
+
+## What a two-player spot is built from (`inputs`)
+
+`theta-study/src/spots/resolved.rs`. `of` fills in what a call left out, and is the only place that asks `theta-study/src/defaults.rs`; everything after it builds from `inputs` and asks nothing. Every field has to be there, null where there is nothing, and one this
+Theta does not know is refused by its name.
+
+| Field | What |
+|---|---|
+| `rules` | "fixed", or "hrc": HRC's own bugs reproduced. The file decides, not the program that opens it |
+| `tree` | board, pot, effective stack (chips); per player and street the bets, raises, later raises, donk bets (% of the pot; null: as the bets) and whether an all-in is always there; bets and raises per street, all-in rules, chip unit, caps, runout rules |
+| `hands` | OOP, IP: each weight with the hands that have it, by name. What is not there has none |
+| `rake` | null, or fraction, cap (chips, null: none), whether a pot won by a fold is raked |
+| `payoffs` | null (chip EV), or the table as it was valued (stacks, seats, blinds, ante and who posts it, parts of a chip counted) and the model with every number and the method used |
+| `bunching` | null, or each folded player's hands with weights, the method, and how they were counted (exactly in groups, or how many dealt hands) |
+
+What was typed (`spot`) stays beside it, to fill the app's form.
+
+**A tournament model computed otherwise, or folded hands counted otherwise, by a later Theta** changes values without changing the game: the note on opening then says that this Theta reads other values than the one that solved the file. The strategies are the ones that fitted the
+old values: solve on, or solve the spot again.
+
+**The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
+is not in it: those functions differ in the last bit between machines.
+
+## A line of play
+
+One way in every `.theta` file, for any number of players (`theta-postflop/src/line.rs`): `x` check, `c` call, `f` fold, `b30` a bet or raise to 30 chips **on this street**, `/7h` a card, joined by `-`; empty at the root. The number is in the file's chips; an all-in is a bet of
+what is left.
+
+- `x-b30-c-/7h-x-b60`: check, bet 30, call; the 7h; check, bet 60.
+- `b30-b90-b200-c-/2c-x-x`: bet 30, raise to 90, all-in for 200, call.
+
+The operations name decisions of a two-player spot as before (`r:0:c:b30:c:7h:c:b90`): there a bet counts the chips of all streets.
+
+## The container
+
+`theta-runtime/src/stored/header.rs`, the same for all four kinds: 64 bytes (magic, version 3, kind, places of the summary, the directory and the user's notes, a checksum over header and summary), the summary, the numbers, the directory, the notes. Every zstd frame has its own checksum.
+The version changes only when the header, the directory or the chunks do. Bytes that are free today are zero, and a file with anything else there is refused with "update Theta".
+
+**The user's notes and tags** (`Remarks`) lie at the end and are no part of the game or its fingerprint. `set_remarks` adds the new ones at the end, puts them on the disk, and then writes the header: a change that fails leaves the old ones, and no number is read or moved. They stay when a spot, a
+hand or a report is saved again. Damaged ones are said and close nothing. No operation and no page writes them yet.
 
 ## Going on with a saved solve (decided by the owner 2026-12-25)
 
@@ -65,15 +107,15 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 
 | Two players | In the `.theta` | In a `.cfr` |
 |---|---|---|
-| board, ranges, pot, stack, bet menus, runout rules, caps, chip unit, all-in rules, rake, payoffs and table, bunching with its folds, method and count | settings (`spot`), in words in `game` | `.cfr.theta.json` |
+| board, ranges, pot, stack, bet menus, runout rules, caps, chip unit, all-in rules, rake, payoffs and table, bunching with its folds, method and count | `inputs`, in words in `game` | `.cfr.theta.json`, as the call had them |
 | algorithm, averaging weight, pruning, storage, last iterate | settings, `game`, `averaging`, `storage` | settings, `averaging`; always f32 on the CPU |
 | target, iterations, time limit, spike guard, settling, check spacing (`check_timing`, `check_every`: for the spot solved again from its file; a solve that goes on takes its caller's) | settings, `target` | settings |
 | regrets, averages, iteration; the predictions of the predictive variants | records, `iteration` | averages only: a solve goes on from the strategies |
 | averages that start again at the next iteration | `averages_restart` | they always do |
 | nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | the hands by decision in `.cfr.theta.json` (`nodelocked_hands`, since 2026-12-25), Pio's own locks among them; they come back as Theta's nodelocks, their rows are the file's strategies |
-| hands that do not learn (from a `.cfr` with some hands locked) | records; the file is version 2 | yes |
+| hands that do not learn (from a `.cfr` with some hands locked) | records | yes |
 | incentives | `incentives` | **no, said** |
-| a trusted read: who trusts, how much, the free villain's regrets and averages (of a small file his averages: its accuracy is measured against them) | `trusted_read`, records; the file is version 2 | **no, said** |
+| a trusted read: who trusts, how much, the free villain's regrets and averages (of a small file his averages: its accuracy is measured against them) | `trusted_read`, records | **no, said** |
 | the inner counters of Pio's v4 algorithms (`auto`, `v4_large`, `v4_small`) | **no, said** | **no, said** |
 | what `upi` commands set besides | **no, said**; such a spot is not set aside for want of memory | **no, said** |
 | the undo list of nodelocks, the name of a player model | no: they change no answer | no |
@@ -87,7 +129,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 Before the flop the file holds the hand, the payoffs, the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `game.method` (not in an `.hrcz`): a hand is sampled on
 the same way unless the call says another. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand.
 
-Set for the whole program and in no file: HRC's mode, and the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
+HRC's rules are in the file (`inputs.rules`); of 3+ way files the program's count. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
 
 ## What may be refused
 
@@ -97,7 +139,8 @@ Opening:
 - a tree larger than the memory limit in every storage that holds its numbers. After the flop its strategies alone are offered where they fit (`contents: "strategy"`); before the flop `load` with `lazy` and `nodes` shows
   the hand decision by decision;
 - exact bunching weights over their own limit;
-- a 3-way file from before 2026-12-24 (its solve could be wrong).
+- a file from before the first release;
+- a two-player file from which this Theta builds another game (its fingerprint), or with its hands in another order.
 
 Solving on:
 - a small file (strategies alone), or a full one opened to study: there are no regrets to go on from. `postflop_resolve` with `from_start` solves it again, its nodelocks kept. What the solve cache opened goes on from the start by itself;
@@ -134,18 +177,19 @@ The same words in every kind (`theta_runtime::file_notes`), beside the game and 
   them. Blinds nobody gave are null, and so is the average in bb, unless the model plays the next hands with them (FGS): the solver takes a tenth of the pot then. Where these words and the settings differ the solve goes by the settings, with a note.
 - **`layout`:** which fields a record holds, in which order, and the order of the hands.
 - **`may_be_passed_over`:** settings that change no answer. An unknown setting that is not on it is refused: a newer version made the file.
+- **The names of the user's notes** are not here: "The container".
 
 ### The summary
 
-One JSON text in plain letters right behind the 32 bytes of the header (a report's: behind its body), its length in the header's bytes 12 to 15 (0: a file from before 2026-12-26). `theta_runtime::stored::read_summary` reads it with two small reads. Every name is
+One JSON text in plain letters right behind the 64 bytes of the header, its length in the header's bytes 12 to 15. `theta_runtime::stored::read_summary` reads it with two small reads. Every name is
 in every file; nothing is guessed, and what is not known is null:
 
 | Field | Null when |
 |---|---|
 | `kind`, `payoffs.model`, `payoffs.bounties`, `contents`, `saved_on` (the day), `writer`, `board` ("none" before the flop, "95 flops" of a report) | never |
-| `players` | a report made before 2026-12-25 |
+| `players` | never |
 | `stacks` (chips behind of those in the pot; before the flop the whole table) | two players in chip EV (only `effective_stack` counts), reports of such spots |
-| `effective_stack` (more than two players: the second largest stack) | a report made before 2026-12-25 |
+| `effective_stack` (more than two players: the second largest stack) | never |
 | `table_stacks` (everybody, those who folded too) | the call named no table; before the flop (`stacks` is the table) |
 | `positions` | the call named no `seats`; a player of a 3+ way spot is not named by a seat |
 | `big_blind` | the call gave none (chips only) |
@@ -177,6 +221,8 @@ Said before the numbers are read, with what the tree takes and what the limit is
 
 ## Not done yet
 
+- **3+ way files, and the settings beside a `.cfr`,** hold the call and not what was filled in: a default changed later opens them as another game.
+
 - **A spot set aside for want of memory** and read back where only a smaller storage fits goes on in it; its exact file stays until the spot is closed and the answers say so (`storage_note`), but it is not
   read back in full when there is room again.
 - **A nodelock on part of a range in a spot of Pio's algorithms `pio_cfr` and `original_pio`** is not held while it solves (QQ nodelocked to check 25 % checked 76 to 100 % after 200 iterations): seen 2026-12-25, not looked into; the
@@ -200,7 +246,9 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | the same file, `a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit` | nodelocks of an f32 file held in 16 bits where the memory is short: said in the answer (`storage_note`), solved on on the CPU, for `gpu` with the reason, for `gpu_only` refused |
 | the same file, `a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu` | 16 bits on each tree, without bunching and with marginal, solved on the CPU and a GPU, opened for each: read, and solved on to the bits of the spot never closed on the same device; a new nodelock is refused and changes nothing |
 | the same file, `a_nodelocked_file_settles_where_the_cpu_does` | a nodelocked file solved on until it is settled, on a GPU and on the CPU: the same value, within both gains. A device is compared with the CPU there and not after a few iterations, where a last iterate still jumps |
-| `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`), for ever; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
+| `theta-api/tests/changed_defaults.rs` | a program with every default another opens and solves on two-player files without a difference; every field of `inputs` is needed, and used; HRC's rules by the file; hands in another order, other payoffs, another game |
+| `round_trip_tests.rs`, `a_line_names_the_same_decision_on_a_later_street` | bonuses and nodelocks come back to their decision where a bet's size on the street is another's over all streets |
+| `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`): those of before the first release are refused in plain words, the others open for ever; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
 | `theta-postflop`, `check_lock_saves` | a nodelocked 3-way solve of a GPU kernel (CubeCL: `gpu3_cubecl_nodelocked_solves_open_as_saved`, on software Vulkan with `THETA_GPU3_DF=0`; Metal: `gpu3_nodelocked_solves_open_as_saved`), saved, opened, solved on by the CPU and the device: to the bit |
 | `theta-api/tests/preflop_mc_gpu.rs`, `a_nodelocked_hand_of_the_device_opens_with_its_nodelocks` | a preflop hand nodelocked and dealt on the device (the kernel's safe twin), as `.theta` and `.hrcz`: read and sampled on, the nodelocks held |
 | `round_trip_tests.rs`, `nodelocks_come_back_from_a_cfr` | nodelocks through a `.cfr`: its settings name the hands (`nodelocked_hands`), opening puts them back; an older file: the whole decision, said |
@@ -217,7 +265,8 @@ Not covered: a file set aside by one program version and read by another of the 
 
 ## Changing something
 
-- **A new storage, tree shape, bunching method or default:** its word in the file (`Game::storage_name`, `Built`), its row in `round_trip_tests.rs`.
+- **A default** that decides the game is a line of `theta-study/src/defaults.rs`, with another value for the tests. **Something new that a two-player spot is built from** does not compile until `resolved.rs` has it; `changed_defaults.rs` then asks whether it is needed and used.
+- **A new storage, tree shape or bunching method:** its word in the file (`Game::storage_name`, `Built`), its row in `round_trip_tests.rs`.
 - **A change of the format:** first `node tests/data/saves/make.mjs OLD_PROGRAM tests/data/saves/<day>` with the program from before it, with a line in `make.mjs` for each shape that is new
   since the last time. The files are never written again. New keys in the meta are read by name and older programs pass over them; a record an older program would read wrongly
   needs a new `VERSION`.

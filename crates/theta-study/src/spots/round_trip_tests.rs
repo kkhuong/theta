@@ -134,10 +134,11 @@ fn a_file_carries_nothing_of_its_writers_machine() {
         let open = load_spot(&file, false, None).unwrap();
         assert!(!open.device.strict && open.spec.get("device").is_none(), "{ext}");
     }
-    // As a file of before held it.
+    // What a program that writes them would put there.
     let file = d.join("older.theta").to_string_lossy().into_owned();
-    let meta = json!({"spot": {"device": "gpu_only", "gpu_share": 0.5, "board": spot.board, "pot": 100, "stack": 200, "oop_range": a.oop_range, "ip_range": a.ip_range,
-                               "bets": a.bets, "bunching": "none"}, "iterations": 20});
+    let good = d.join("spot.theta");
+    let mut meta = theta_postflop::save::Index::read(&mut std::fs::File::open(good).unwrap()).unwrap().settings().clone();
+    (meta["spot"]["device"], meta["spot"]["gpu_share"]) = (json!("gpu_only"), json!(0.5));
     spot.engine.save_native(&file, &meta.to_string(), false).unwrap();
     let open = load_spot(&file, false, None).unwrap();
     assert!(!open.device.strict && open.spec.get("device").is_none() && open.spec.get("gpu_share").is_none());
@@ -759,10 +760,10 @@ fn a_trusted_read_is_in_the_file() {
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
         assert_eq!(all(&mut open), all(&mut spot), "{what}, solved on");
         run_solver(&mut spot, 0.0, 300, None, None).unwrap();
-        // Written small: the same read, and the same accuracy to the file's rounding. An older program would pass over the free villain: not for it.
+        // Written small: the same read, and the same accuracy to the file's rounding.
         save_spot(&mut spot, &file, true).unwrap();
         let mut small = load_native(&file, false, None).unwrap();
-        assert_eq!((std::fs::read(&file).unwrap()[8], small.engine.trust().unwrap()), (2, spot.engine.trust().unwrap()), "{what}");
+        assert_eq!(small.engine.trust().unwrap(), spot.engine.trust().unwrap(), "{what}");
         let pct = |s: &mut Spot| 100.0 * spot_results(s).unwrap().exploitability / s.scale;
         let same = |a: f64, b: f64| assert!((a - b).abs() < 0.01, "{what}: {a} % small, {b} % open");
         same(pct(&mut small), pct(&mut spot));

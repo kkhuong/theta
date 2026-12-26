@@ -7,8 +7,10 @@
 //! format change. The container is the one of every `.theta` file, with header flag 3:
 //!
 //! ```text
-//! header (32 bytes): magic "THETASAV" | version u16 = 1 | flags u16 = 3 | 0 u32 | body offset u64 = 32 | body length u64
-//! body: one zstd frame of the document (JSON)
+//! header (`theta_runtime::stored::header`), kind 3, its directory the document
+//! summary: JSON
+//! document: one zstd frame of JSON
+//! remarks: the user's own text and tags
 //! ```
 //!
 //! The document: `{"format": "theta-report", "version": 1, "title", "saved_at" (seconds since
@@ -22,13 +24,13 @@ use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
 use std::path::Path;
 
-use crate::native::{MAGIC, VERSION};
+use crate::native::MAGIC;
+use theta_runtime::stored;
 
-/// Header flag of a report save (0: preflop hand, 1: heads-up postflop, 2: multiway).
-pub const FLAG_REPORT: u16 = 3;
+/// The kind of a report file.
+pub const FLAG_REPORT: u16 = stored::header::REPORT;
 /// Version of the document inside.
 pub const DOCUMENT_VERSION: u64 = 1;
-const HEADER: usize = 32;
 /// A report document is a few MB at most (1755 flops with WHY splits); more is not one of ours.
 const MAX_BODY: u64 = 1 << 30;
 
@@ -63,6 +65,8 @@ pub struct Report {
     pub turn: Map<String, Value>,
     /// River reports by flop and turn (an object; empty when there are none).
     pub river: Map<String, Value>,
+    /// The user's own text and tags, which have a place of their own in the file.
+    pub remarks: stored::header::Remarks,
 }
 
 impl Report {
@@ -131,6 +135,7 @@ impl Report {
             flop,
             turn: object(doc.remove("turn"), "turn")?,
             river: object(doc.remove("river"), "river")?,
+            remarks: Default::default(),
         };
         Ok((
             report,
@@ -148,17 +153,11 @@ impl Report {
         summary["board"] = json!(format!("{flops} flops"));
         let summary = serde_json::to_vec(&summary).map_err(|e| e.to_string())?;
         let body = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
-        let packed =
-            zstd::encode_all(&body[..], 9).map_err(|e| format!("compressing the report: {e}"))?;
-        let mut bytes = Vec::with_capacity(HEADER + packed.len());
-        bytes.extend(MAGIC);
-        bytes.extend(VERSION.to_le_bytes());
-        bytes.extend(FLAG_REPORT.to_le_bytes());
-        bytes.extend((summary.len() as u32).to_le_bytes());
-        bytes.extend((HEADER as u64).to_le_bytes());
-        bytes.extend((packed.len() as u64).to_le_bytes());
-        bytes.extend(&packed);
-        bytes.extend(&summary);
+        let packed = stored::pack(&body, 9)?;
+        let mut bytes = std::io::Cursor::new(Vec::with_capacity(stored::header::LEN + summary.len() + packed.len()));
+        let offset = stored::header::begin(&mut bytes, &summary)?;
+        stored::header::end(&mut bytes, FLAG_REPORT, &summary, offset, &packed, &self.remarks)?;
+        let bytes = bytes.into_inner();
         path.file_name()
             .ok_or_else(|| format!("{}: not a file name", path.display()))?;
         // Its own temporary file: two saves of one report (the app and a CLI, two tabs) shared `<name>.part`.
@@ -170,45 +169,23 @@ impl Report {
     pub fn read_file(path: impl AsRef<Path>) -> Result<(Report, u64), String> {
         let path = path.as_ref();
         let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
-        let mut head = [0u8; HEADER];
-        file.read_exact(&mut head)
-            .map_err(|_| format!("{}: not a theta file", path.display()))?;
-        if &head[..8] != MAGIC {
-            return Err(format!("{}: not a theta file", path.display()));
-        }
-        let flag = u16::from_le_bytes([head[10], head[11]]);
-        if flag != FLAG_REPORT {
-            let kind = match flag {
-                0 => "a preflop hand",
-                1 => "a postflop tree",
-                2 => "a multiway game",
-                _ => "not a report",
-            };
-            return Err(format!("{}: {kind}, not a report", path.display()));
-        }
-        let version = u16::from_le_bytes([head[8], head[9]]);
-        if version != VERSION {
-            return Err(format!(
-                "{}: theta file version {version}, this theta reads {VERSION}",
-                path.display()
-            ));
-        }
-        let word = |at: usize| u64::from_le_bytes(head[at..at + 8].try_into().unwrap());
-        let (offset, length) = (word(16), word(24));
-        if offset != HEADER as u64 || length > MAX_BODY {
+        let named = |e: String| format!("{}: {e}", path.display());
+        let (header, _) = stored::header::Header::read(&mut file).map_err(named)?;
+        header.expect(FLAG_REPORT).map_err(named)?;
+        let (offset, length) = header.directory;
+        if length > MAX_BODY {
             return Err(format!("{}: a damaged report file", path.display()));
         }
-        let packed = theta_runtime::stored::read_at(&mut file, offset, length).map_err(|_| format!("{}: the report file is cut short", path.display()))?;
-        // (The summary behind it, whole too: a file cut off anywhere is no copy.)
-        let summary = u32::from_le_bytes(head[12..16].try_into().unwrap());
-        theta_runtime::stored::read_at(&mut file, offset + length, summary.into()).map_err(|_| format!("{}: the report file is cut short", path.display()))?;
+        let packed = stored::read_at(&mut file, offset, length).map_err(|_| format!("{}: the report file is cut short", path.display()))?;
+        let remarks = header.remarks(&mut file).unwrap_or_default();
         let mut body = Vec::new();
         zstd::stream::read::Decoder::new(&packed[..])
             .and_then(|d| d.take(MAX_BODY).read_to_end(&mut body))
             .map_err(|e| format!("{}: a damaged report file ({e})", path.display()))?;
         let doc: Value = serde_json::from_slice(&body)
             .map_err(|e| format!("{}: a damaged report file ({e})", path.display()))?;
-        Report::from_document(doc).map_err(|e| format!("{}: {e}", path.display()))
+        let (report, saved_at) = Report::from_document(doc).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok((Report { remarks, ..report }, saved_at))
     }
 }
 
@@ -232,6 +209,7 @@ mod tests {
             flop: json!({"flops": [{"flop": "Kh7d2c", "weight": 1}], "overall": {"oop": {"check": 0.6}}}),
             turn,
             river,
+            remarks: Default::default(),
         }
     }
 
@@ -260,19 +238,19 @@ mod tests {
         std::fs::write(&text, b"hello, not a theta file at all").unwrap();
         assert!(Report::read_file(&text)
             .unwrap_err()
-            .contains("not a theta file"));
+            .contains("not a .theta file"));
         assert_eq!(file_kind(&text), None);
         // A postflop tree's header: named, and refused as a report.
-        let mut head = Vec::from(&MAGIC[..]);
-        head.extend(VERSION.to_le_bytes());
-        head.extend(1u16.to_le_bytes());
-        head.extend([0u8; 20]);
+        let mut head = std::io::Cursor::new(vec![]);
+        let at = stored::header::begin(&mut head, b"{}").unwrap();
+        stored::header::end(&mut head, stored::header::TWO_PLAYERS, b"{}", at, b"", &Default::default()).unwrap();
+        let head = head.into_inner();
         let tree = dir.join("t.theta");
         std::fs::write(&tree, &head).unwrap();
         assert_eq!(file_kind(&tree), Some("postflop"));
         assert!(Report::read_file(&tree)
             .unwrap_err()
-            .contains("a postflop tree"));
+            .contains("a postflop spot with two players, not of a report"));
         // Cut short.
         let path = dir.join("r.theta");
         sample().write_file(&path, 0, &Value::Null).unwrap();

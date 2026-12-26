@@ -49,7 +49,7 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
     }
-    let inputs = meta.get("inputs").map(resolved::Inputs::parse).transpose().map_err(|e| format!("{path}: {e}"))?.map(Arc::new);
+    let inputs = Some(Arc::new(resolved::Inputs::parse(&meta["inputs"]).map_err(|e| format!("{path}: {e}"))?));
     if resolve_again {
         // (A slower machine would stop earlier.)
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
@@ -97,9 +97,7 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
     }
     spot.file_notes.extend(passed_over);
-    if spot.inputs.is_none() {
-        spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"], theta_runtime::compat::name()));
-    }
+    spot.file_notes.extend(index.remarks.as_ref().err().cloned());
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);

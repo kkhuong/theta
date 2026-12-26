@@ -116,7 +116,7 @@
     },
     {
       "op": "postflop_report_load",
-      "error": "{TMP}/tree.theta: a postflop tree, not a report"
+      "error": "{TMP}/tree.theta: a .theta file of a postflop spot with two players, not of a report"
     },
     {
       "op": "file_kind",

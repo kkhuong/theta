@@ -2,8 +2,8 @@
 //! indexed so that a large hand opens by reading only the nodes that are looked at.
 //!
 //! ```text
-//! header (32 bytes): magic "THETASAV" | version u16 | flags u16 | length of the summary u32 | directory offset u64 | directory length u64
-//! chunks: zstd frames, one after the other behind the summary (\`theta_runtime::stored::summary\`)
+//! header (64 bytes, kind 0), the summary, the user's notes: `theta_runtime::stored::header`
+//! chunks: zstd frames, one after the other behind the summary
 //! directory: one zstd frame:
 //!     meta length u32 | meta (JSON) | tree | chunk table | node index
 //! ```
@@ -38,15 +38,13 @@
 
 use crate::{Body, DecisionData, EndData, Save, SavedNode};
 use serde_json::{json, Value};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, Write};
 use theta_runtime::file_notes::Notes;
 use theta_runtime::stored;
 
-pub const MAGIC: &[u8; 8] = b"THETASAV";
-pub const VERSION: u16 = 1;
+pub use stored::header::{MAGIC, VERSION};
 /// The `kind` word of a decision stored as 16-bit strategies.
 pub const STRATEGY16: u32 = 0x5354_3136; // "ST16"
-const HEADER: u64 = 32;
 const NO_CHUNK: u32 = u32::MAX;
 /// HRC's store kind of a decision with frequency targets (`theta_preflop::mc` `StoreKind::Target`).
 const TARGET_KIND: u32 = 63;
@@ -489,14 +487,13 @@ impl Save {
                     node_record(node, options.precision, &mut raw);
                     places.push((at as u32, (raw.len() - at) as u32));
                 }
-                let stored = zstd::bulk::compress(&planes(&raw), options.level)
-                    .map_err(|e| format!("zstd: {e}"))?;
+                let stored = stored::pack(&planes(&raw), options.level)?;
                 Ok((stored, places, raw.len() as u32))
             })
             .collect();
         let small = options.precision == Precision::Strategy16;
         let mut meta = json!({
-            "format": "theta-save", "version": VERSION, "kind": "preflop", "precision": options.precision.name(),
+            "format": "theta-save", "kind": "preflop", "precision": options.precision.name(),
             "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
             "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
             "settings": without_free_text(&self.settings), "state": self.state,
@@ -507,9 +504,7 @@ impl Save {
         meta["layout"] = layout();
         let summary = serde_json::to_vec(&stored::summary(&meta, &Value::Null)).map_err(|e| e.to_string())?;
         let failed = |e: std::io::Error| e.to_string();
-        writer.write_all(&[0u8; HEADER as usize]).map_err(failed)?;
-        writer.write_all(&summary).map_err(failed)?;
-        let mut offset = HEADER + summary.len() as u64;
+        let mut offset = stored::header::begin(&mut writer, &summary)?;
         let mut chunk_table = Vec::with_capacity(16 * groups.len());
         let mut index = Vec::with_capacity(12 * self.nodes.len());
         for (chunk, result) in encoded.into_iter().enumerate() {
@@ -535,18 +530,8 @@ impl Save {
         tree_bytes(&self.nodes, &mut directory)?;
         directory.extend(&chunk_table);
         directory.extend(&index);
-        let directory = zstd::bulk::compress(&directory, 9).map_err(|e| format!("zstd: {e}"))?;
-        writer.write_all(&directory).map_err(failed)?;
-        let mut header = Vec::with_capacity(HEADER as usize);
-        header.extend(MAGIC);
-        header.extend(VERSION.to_le_bytes());
-        header.extend(0u16.to_le_bytes());
-        header.extend((summary.len() as u32).to_le_bytes());
-        header.extend(offset.to_le_bytes());
-        header.extend((directory.len() as u64).to_le_bytes());
-        writer.seek(SeekFrom::Start(0)).map_err(failed)?;
-        writer.write_all(&header).map_err(failed)?;
-        writer.flush().map_err(failed)
+        let directory = stored::pack(&directory, 9)?;
+        stored::header::end(&mut writer, stored::header::PREFLOP, &summary, offset, &directory, &self.notes.remarks)
     }
 
     /// Reads a whole `.theta` file; chunks are decompressed in parallel.
@@ -581,7 +566,7 @@ impl Save {
                 .ok_or_else(|| format!("node {id} points outside its chunk"))?;
             read_record(node, record).map_err(|e| format!("node {id}: {e}"))?;
         }
-        Ok(Save { notes: Notes::read(&index.meta), game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes })
+        Ok(Save { notes: Notes { remarks: index.remarks.unwrap_or_default(), ..Notes::read(&index.meta) }, game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes })
     }
 }
 
@@ -643,30 +628,18 @@ pub struct Index {
     places: Vec<(u32, u32, u32)>,
     /// The last chunk read.
     cache: Option<(u32, Vec<u8>)>,
+    /// The user's own text and tags; or why they cannot be read.
+    pub remarks: Result<stored::header::Remarks, String>,
 }
 
 impl Index {
     /// Reads the header and the directory.
     pub fn read<R: Read + Seek>(reader: &mut R) -> Result<Index, String> {
         theta_preflop::interrupt::phase("loading")?;
-        let failed = |e: std::io::Error| theta_runtime::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}"));
-        let mut header = [0u8; HEADER as usize];
-        reader.seek(SeekFrom::Start(0)).map_err(failed)?;
-        reader.read_exact(&mut header).map_err(failed)?;
-        if !is_theta(&header) {
-            return Err(theta_runtime::fault::said::file_unreadable("This file").text("not a .theta file"));
-        }
-        match u16::from_le_bytes([header[10], header[11]]) {
-            0 => {}
-            2 => return Err(theta_runtime::fault::said::file_kind("a pot with three or more players", Some("3-way")).text("a multiway postflop game saved by theta (the 3-player mode's save); open it with postflop_load_multiway")),
-            _ => return Err(theta_runtime::fault::said::file_kind("a postflop spot", Some("Postflop")).text("a postflop game saved by theta (theta_postflop::save); open it with postflop_load")),
-        }
-        let version = u16::from_le_bytes([header[8], header[9]]);
-        if version != VERSION {
-            return Err(theta_runtime::fault::said::file_version(Some(version > VERSION)).text(format!(
-                ".theta version {version}; this program reads version {VERSION}{}", if version > VERSION { ": update Theta" } else { "" }
-            )));
-        }
+        use stored::header;
+        let (header, _) = header::Header::read(reader)?;
+        header.expect(header::PREFLOP)?;
+        let remarks = header.remarks(reader);
         let directory = stored::directory(reader, &header)?;
         let mut c = &directory[..];
         let meta_len =
@@ -698,7 +671,7 @@ impl Index {
         let settings = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
         crate::set_grain(&mut tree, crate::grain_of(&settings)?);
         let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
-        Ok(Index { settings, state, meta, tree, chunks: chunk_table, places, cache: None })
+        Ok(Index { settings, state, meta, tree, chunks: chunk_table, places, cache: None, remarks })
     }
 
     pub fn len(&self) -> usize {

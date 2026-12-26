@@ -23,10 +23,13 @@ fn differ(a: &Value, b: &Value, at: &str) -> Option<String> {
     }
 }
 
+/// Folders of files from before the format was settled.
+const BEFORE_THE_RELEASE: [&str; 2] = ["2026-12-25", "2026-12-26-mac"];
+
 #[test]
 fn files_of_earlier_days_open_and_say_the_same() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
-    let (mut wrong, mut files) = (vec![], 0);
+    let (mut wrong, mut files, mut old) = (vec![], 0, 0);
     for day in std::fs::read_dir(root).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
         for about in std::fs::read_dir(&day).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")) {
             let name = about.display().to_string();
@@ -40,13 +43,24 @@ fn files_of_earlier_days_open_and_say_the_same() {
                     args[k] = json!(f.to_string_lossy());
                 }
             }
+            // A .theta file of the days before the format of the first release is refused in plain words; what other programs read too opens.
+            let theirs = args["file"].as_str().or(args["path"].as_str()).unwrap().ends_with(".theta");
+            if theirs && BEFORE_THE_RELEASE.iter().any(|d| day.ends_with(d)) {
+                old += 1;
+                let e = call(op, &args).unwrap_err();
+                let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+                if !e.contains("before the first release: solve the spot again") || !plain.contains("older version") {
+                    wrong.push(format!("{name}: {e} / {plain}"));
+                }
+                continue;
+            }
             match call(op, &args) {
                 Ok(now) => wrong.extend(differ(&about["answer"], &now, "").map(|d| format!("{name}{d}"))),
                 Err(e) => wrong.push(format!("{name}: {e}")),
             }
         }
     }
-    assert!(files >= 35, "{files} files");
+    assert!(files - old >= 35 && old >= 60, "{files} files, {old} of before");
     assert!(wrong.is_empty(), "{} of {files}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
@@ -63,6 +77,7 @@ fn with_meta(file: &str, change: impl FnOnce(&mut Value)) {
     let mut out = b[..word(16)].to_vec();
     out[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
     out.extend(dir);
+    theta_runtime::stored::header::seal(&mut out);
     std::fs::write(file, out).unwrap();
 }
 
@@ -85,8 +100,8 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     let summary = |n: &str| {
         // The file cut off behind the summary is enough.
         let mut b = std::fs::read(at(n)).unwrap();
-        b.truncate(32 + u32::from_le_bytes(b[12..16].try_into().unwrap()) as usize);
-        theta_runtime::stored::read_summary(&mut std::io::Cursor::new(b)).unwrap().unwrap()
+        b.truncate(theta_runtime::stored::header::LEN + u32::from_le_bytes(b[12..16].try_into().unwrap()) as usize);
+        theta_runtime::stored::read_summary(&mut std::io::Cursor::new(b)).unwrap()
     };
     let (a, b, c) = (summary("two.theta"), summary("three.theta"), summary("before.theta"));
     let names = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
@@ -113,7 +128,7 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     // A report: the spot's part of it.
     let flop = json!({"flops": [{"flop": "Kh7d2c"}, {"flop": "As8d3c"}], "spot": two, "game": {"players": 2, "pot": 100, "effective_stack": 200}, "solved_with": [{"iterations_to": 2}]});
     call("postflop_report_save", &json!({"path": at("report.theta"), "flop": flop})).unwrap();
-    let r = theta_runtime::stored::read_summary(&mut std::fs::File::open(at("report.theta")).unwrap()).unwrap().unwrap();
+    let r = theta_runtime::stored::read_summary(&mut std::fs::File::open(at("report.theta")).unwrap()).unwrap();
     assert_eq!(names(&r), names(&a));
     assert_eq!((&r["kind"], &r["board"], &r["positions"], &r["big_blind"], &r["contents"]), (&json!("report"), &json!("2 flops"), &json!(["BB", "BTN"]), &json!(20), &json!("strategy")), "{r}");
     assert!(r["iterations"].is_null() && r["writer"].as_str().unwrap().starts_with("theta "), "{r}");

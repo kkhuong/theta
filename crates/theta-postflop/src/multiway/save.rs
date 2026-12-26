@@ -2,11 +2,11 @@
 //! the game was solved from (tree, ranges, payoff model, rake, caps, bunching, locks: whatever
 //! `json::solve_with` rebuilds the same `Game` from), then every decision's numbers,
 //! zstd-compressed in chunks with an index. The same container as theta-save's preflop `.theta`
-//! and theta-postflop's heads-up one, with header flag 2 ("multiway").
+//! and theta-postflop's heads-up one, kind 2.
 //!
 //! ```text
-//! header (32 bytes): magic "THETASAV" | version u16 = 1 | flags u16 = 2 | length of the summary u32 | directory offset u64 | length u64
-//! chunks: zstd frames (byte planes of 32-bit words) behind the summary, which starts at byte 32 (`theta_runtime::stored::summary`)
+//! header (64 bytes, kind 2), the summary, the user's notes: `theta_runtime::stored::header`
+//! chunks: zstd frames (byte planes of 32-bit words) behind the summary
 //! directory (zstd): meta length u32 | meta JSON | per chunk: offset u64, stored u32, raw u32
 //!                   | per decision: chunk u32, offset u32, length u32, path length u16, path (UTF-8)
 //! ```
@@ -32,14 +32,9 @@ use crate::multiway::solver::Game;
 use crate::arena::Row;
 use crate::multiway::tree::{ActionNode, Lock, Node};
 use serde_json::{json, Value};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, Write};
 use theta_runtime::stored;
 
-pub const MAGIC: &[u8; 8] = b"THETASAV";
-pub const VERSION: u16 = 1;
-/// Header flag of a multiway save (0: preflop hand, 1: heads-up postflop).
-pub const FLAG_MULTIWAY: u16 = 2;
-const HEADER: usize = 32;
 const KIND_F32: u32 = 1;
 const KIND_PACKED: u32 = 2;
 const KIND_STRATEGY16: u32 = 3;
@@ -88,7 +83,7 @@ impl Default for Options {
 pub fn file_kind(path: impl AsRef<std::path::Path>) -> Option<u16> {
     let mut head = [0u8; 12];
     std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).ok()?;
-    (&head[..8] == MAGIC).then(|| u16::from_le_bytes([head[10], head[11]]))
+    (head[..8] == *stored::header::MAGIC).then(|| u16::from_le_bytes([head[10], head[11]]))
 }
 
 /// The decisions in file order with their paths.
@@ -275,14 +270,14 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
                 record(node, options.precision, &mut raw);
                 places.push((at as u32, (raw.len() - at) as u32));
             }
-            let stored = zstd::bulk::compress(&planes(&raw), options.level).map_err(|e| format!("zstd: {e}"))?;
+            let stored = stored::pack(&planes(&raw), options.level)?;
             Ok((stored, places, raw.len() as u32))
         })
         .collect();
     // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
     // theta-api `tests/saved_files.rs`).
     let mut meta = json!({
-        "format": "theta-save", "version": VERSION, "kind": "multiway",
+        "format": "theta-save", "kind": "multiway",
         "precision": options.precision.name(),
         "decisions": list.len(), "chunks": groups.len(), "planes": true,
         "players": game.ctx.n, "isomorphic": game.ctx.cfg.iso_swaps.iter().any(|&s| s),
@@ -305,9 +300,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     let more = meta["settings"].as_object_mut().and_then(|s| s.remove("summary")).unwrap_or_default();
     let summary = serde_json::to_vec(&stored::summary(&meta, &more)).map_err(|e| e.to_string())?;
     let io = |e: std::io::Error| e.to_string();
-    w.write_all(&[0u8; HEADER]).map_err(io)?;
-    w.write_all(&summary).map_err(io)?;
-    let mut offset = (HEADER + summary.len()) as u64;
+    let mut offset = stored::header::begin(&mut w, &summary)?;
     let mut table = Vec::new();
     let mut index = Vec::new();
     let mut paths = list.iter().map(|(p, _)| p);
@@ -333,18 +326,8 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     dir.extend(&meta);
     dir.extend(&table);
     dir.extend(&index);
-    let dir = zstd::bulk::compress(&dir, 9).map_err(|e| format!("zstd: {e}"))?;
-    w.write_all(&dir).map_err(io)?;
-    let mut header = Vec::with_capacity(HEADER);
-    header.extend(MAGIC);
-    header.extend(VERSION.to_le_bytes());
-    header.extend(FLAG_MULTIWAY.to_le_bytes());
-    header.extend((summary.len() as u32).to_le_bytes());
-    header.extend(offset.to_le_bytes());
-    header.extend((dir.len() as u64).to_le_bytes());
-    w.seek(SeekFrom::Start(0)).map_err(io)?;
-    w.write_all(&header).map_err(io)?;
-    w.flush().map_err(io)
+    let dir = stored::pack(&dir, 9)?;
+    stored::header::end(&mut w, stored::header::MULTIWAY, &summary, offset, &dir, &game.notes.remarks)
 }
 
 /// How the records lie in the file, in the file's own words (as the heads-up file's `layout`).
@@ -404,6 +387,8 @@ pub struct Index {
     pub paths: Vec<String>,
     chunks: Vec<(u64, u32, u32)>,
     places: Vec<(u32, u32, u32)>,
+    /// The user's own text and tags; or why they cannot be read.
+    pub remarks: Result<stored::header::Remarks, String>,
 }
 
 /// One decision as stored.
@@ -426,22 +411,10 @@ pub struct Decision {
 
 impl Index {
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
-        let io = |e: std::io::Error| theta_runtime::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}"));
-        let mut header = [0u8; HEADER];
-        r.seek(SeekFrom::Start(0)).map_err(io)?;
-        r.read_exact(&mut header).map_err(io)?;
-        if &header[..8] != MAGIC {
-            return Err(theta_runtime::fault::said::file_unreadable("This file").text("not a .theta file"));
-        }
-        match u16::from_le_bytes([header[10], header[11]]) {
-            FLAG_MULTIWAY => {}
-            1 => return Err(theta_runtime::fault::said::file_kind("a postflop spot with two players", Some("Postflop")).text("a heads-up postflop .theta file (open it with postflop_load), not a multiway game")),
-            _ => return Err(theta_runtime::fault::said::file_kind("a hand solved from preflop", Some("Preflop")).text("a .theta file of a hand solved from before the flop, not a multiway game")),
-        }
-        let version = u16::from_le_bytes([header[8], header[9]]);
-        if version != VERSION {
-            return Err(crate::save::another_version(version, VERSION));
-        }
+        use stored::header;
+        let (header, _) = header::Header::read(r)?;
+        header.expect(header::MULTIWAY)?;
+        let remarks = header.remarks(r);
         let dir = stored::directory(r, &header)?;
         let mut c = &dir[..];
         let mut take = |n: usize| -> Result<&[u8], String> {
@@ -471,7 +444,7 @@ impl Index {
             paths.push(String::from_utf8(take(plen)?.to_vec()).map_err(|_| "a path is not UTF-8")?);
         }
         stored::in_order(&chunks, &places, None)?;
-        Ok(Index { meta, paths, chunks, places })
+        Ok(Index { meta, paths, chunks, places, remarks })
     }
 
     pub fn read_file(path: &str) -> Result<Index, String> {
@@ -689,6 +662,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     })?;
     game.iterations = index.iteration();
     game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
+    game.notes.remarks = index.remarks.clone().unwrap_or_default();
     Ok(index)
 }
 
@@ -723,6 +697,7 @@ mod tests {
             let mut file = file[..at].to_vec();
             file[24..32].copy_from_slice(&(packed.len() as u64).to_le_bytes());
             file.extend(packed);
+            stored::header::seal(&mut file);
             install(&mut crate::multiway::solver::zero_reach_tests::river(), &mut std::io::Cursor::new(file)).map(|_| ())
         };
         load("suit_twins", "suit_twins").unwrap();

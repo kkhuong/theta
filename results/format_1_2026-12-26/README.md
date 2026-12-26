@@ -24,3 +24,14 @@ spots, most leaving out what the program fills in, 13 3+ way, 4 before the flop,
 two runs of the same program give the same 240. `--compare BEFORE AFTER` lists every difference. (The hashes hold on one kind of machine: another processor may round otherwise.)
 
 Not in it: a continuation model of three players with its own 60 steps (minutes; 6 steps are), GPUs, threads above one.
+
+## What was done, two players
+
+| Step | Before | After |
+|---|---|---|
+| a program with every default another opens ten files that leave them out | 10 depend on the defaults, 7 of them read other EVs without a word | the same numbers, also solved on |
+| the 240 cases | - | 238 the same to the bit; 2 are preflop hands whose chosen method of tournament ICM was lost on opening (what is shown changed, not the solve) |
+| a bonus on a decision that faces a bet on a later street | the file did not open again ("no child 'b32'"), by reading also: the wrong decision where two sizes collide | comes back to its decision |
+| a field taken out of a file | filled in by the program | refused by its name (61 kinds of field; each is used by at least one spot) |
+
+With the header (step 7) the 132 cases that open files of 25 and 26 December are refused, as decided; of the 108 spots solved anew 106 are the same to the bit, and the 2 above. The 238 were counted before that step.
