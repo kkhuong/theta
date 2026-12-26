@@ -18,6 +18,13 @@ export default async function (t) {
   check('solved', await solve());
   await idle();
 
+  // ---------- the spot before makes room first ----------
+  const from = t.requests.length;
+  check('solved again', await solve());
+  await idle();
+  const asked = t.requests.slice(from).filter((x) => /postflop_close|jobs\/postflop_solve/.test(x));
+  check('the spot before is closed before the next one is solved', /close/.test(asked[0] || '') && /solve/.test(asked[1] || ''), asked.join(', '));
+
   // ---------- a folder of its own that is not there yet ----------
   const dir = `new-${Date.now().toString(36)}`;
   click('Save…', $('.pane-r'));

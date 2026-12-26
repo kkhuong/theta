@@ -171,8 +171,8 @@ export const newWorkFile = async () => { const at = await fs.info(); return join
 export const ownWorkFile = (path) => /[\\/]open[\\/]3way-\d{13,}-[a-z0-9]{6}\.theta$/.test(String(path));
 function clearThing(t) {
   const name = t.slice(5);
-  if (t.startsWith('spot:')) run('postflop_close', { handle: name }).catch(() => {});
-  else if (ownWorkFile(name)) fs.remove(name);
+  if (t.startsWith('spot:')) return run('postflop_close', { handle: name }).catch(() => {});
+  return ownWorkFile(name) ? fs.remove(name) : null;
 }
 let looking = 0;
 /** What the pages show again when they open next: the last solves. */
@@ -190,12 +190,13 @@ export async function clearLeftBehind() {
   for (const t of await holders.sweep(lastSolves())) clearThing(t);
   lookAgain();
 }
-/** This window shows `thing` ("file:…", "spot:…") no more: it goes, unless another window shows it. */
+/** This window shows `thing` ("file:…", "spot:…") no more: it goes, unless another window shows it. Resolves when it is gone. */
 export async function letGo(thing) {
   await holders.release(thing);
-  // (A window that opens reads the last solve and then says that it shows it: time for that.)
-  await new Promise((r) => { setTimeout(r, 300); });
-  for (const t of await holders.sweep([], thing)) clearThing(t);
+  // (A window that opens reads the last solve and then says that it shows it: time for that. Not for a spot: its memory is what the next
+  // solve is given, and a window that finds it closed says so.)
+  if (!thing.startsWith('spot:')) await new Promise((r) => { setTimeout(r, 300); });
+  for (const t of await holders.sweep([], thing)) await clearThing(t);
   lookAgain();
 }
 /** A name part that no other page or window uses, also one that asks in the same millisecond: files of the work folder. */

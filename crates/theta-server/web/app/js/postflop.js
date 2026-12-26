@@ -289,12 +289,13 @@ export function postflopPage() {
   let ladder = { record: null, base: null, picked: 'theory', reply: 0, saved: [], savedIndex: null, steps: new Map(), loadedFor: null };
   let ladderSetup = store.get('postflop.ladderSetup', { leak: 'overfold', steps: '+5 +10 +20', earlier: true });
 
+  let closing = null; // the spot before is being closed, for the next solve
   async function startSolve() {
-    if (job) return;
+    if (job || closing) return;
     clearProblem(formErr, formBody);
     let args;
     try { args = argsOf(); } catch (e) { formError(e); return; }
-    if (!await foldsKnown() || job) return;
+    if (!await foldsKnown() || job || closing) return;
     // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
     try { args = argsOf(); } catch (e) { formError(e); return; }
     // Ask before a big tree.
@@ -316,7 +317,8 @@ export function postflopPage() {
         if (!ok) return;
       }
     } catch { /* the solve itself says what is wrong */ }
-    letGo();
+    if (job || closing) return;
+    closing = letGo();
     handle = null;
     node = null;
     path = 'r:0';
@@ -328,6 +330,10 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Building the tree…');
+    // Its memory first: the server chooses the storage, or refuses, by what is free when the solve starts. (At most 2 s: a sleeping window can
+    // keep the list of who shows what.)
+    await Promise.race([closing, new Promise((r) => { setTimeout(r, 2000); })]);
+    closing = null;
     job = runJob('postflop_solve', args, (p) => progress(p, started));
     try {
       const r = await job.promise;
@@ -399,8 +405,7 @@ export function postflopPage() {
 
   /** The spot shown before is closed, but not while another window shows it. */
   function letGo() {
-    if (!handle) return;
-    letThingGo(`spot:${handle}`).catch(() => {});
+    return handle ? letThingGo(`spot:${handle}`).catch(() => {}) : Promise.resolve();
   }
 
   /** The open spot was solved again (nodelocks, a bonus, trust the read, a player model): what the page says of the solve is the new
