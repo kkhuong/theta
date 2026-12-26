@@ -16,7 +16,7 @@ the reader's: `postflop_load` takes a `device`, and without one a solve that goe
 
 No path, serial number, user name or computer name is ever written into a `.theta` file.
 
-**Everything in a `.theta` file is named**, also where it is today's default: opening a file asks no default of the program. A two-player file holds what the spot was BUILT FROM (`inputs`, below), not the call that led to it; a solve is built from the same thing. (3+ way
+**Everything in a `.theta` file is named**, also where it is today's default: opening a file asks no default of the program. A two-player file holds what the spot was BUILT FROM (`inputs`, below), not the call that led to it; a solve is built from the same thing. A hand before the flop too ([theta-format.md](theta-format.md)). (3+ way
 files and the settings beside a `.cfr` still hold the call: "Not done yet".) The meta's `game` says it in words; `storage` is what the numbers were solved in, `written_as` what lies on the disk.
 
 **Files from before the first release do not open** ("saved by a Theta from before the first release: solve the spot again"), and every release opens every file since the first public one (the owner, 2026-12-26).
@@ -25,7 +25,8 @@ files and the settings beside a `.cfr` still hold the call: "Not done yet".) The
 |---|---|---|---|
 | `.theta`, two players | reduced or full (`isomorphic`), `dead_rivers`, `storage` (since 2026-12-25), `averaging`, iterations, precision; the settings with the bunching method | `theta-postflop/src/save.rs` (`Index::built` reads it back) | `theta-study/src/spots/opening.rs`, for `postflop_load`, spots set aside, ladders, the solve cache |
 | `.theta`, three or more | `players`, `isomorphic`, `compressed`, `algorithm`, iterations, `suit_twins`; the settings | `theta-postflop/src/multiway/save.rs` | `theta-api/src/postflop/multiway.rs` (`load`) |
-| `.theta`, `.hrcz`, preflop | settings, tree and every number: nothing is rebuilt from choices | `theta-save`, `theta-hrc` | `theta-save/src/native.rs`, `theta-hrc` |
+| `.theta`, before the flop | what the hand is built from (`inputs`), its tree and every number | `theta-save` | `theta-save/src/native.rs`, `theta-hrc/src/lib.rs` (`solver`) |
+| `.hrcz` | HRC's settings, tree and every number; what they leave out is the program's of the day (its rules, the way tournament ICM is computed) | `theta-hrc` | `theta-hrc` |
 | `.cfr` | **parked: neither opened nor saved by any operation** ([cfr-parked.md](cfr-parked.md)); what this page says of it holds for the code behind. The layout of Pio's files: strategies only, no regrets; the settings lie beside it (`.cfr.theta.json`) | `theta-pio` | `load_tree`, always f32 on the CPU |
 
 ## The opening order (two players)
@@ -71,6 +72,8 @@ opened in another storage, whose rounding is its own. A difference below 0.1 % o
 
 **The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
 is not in it: those functions differ in the last bit between machines. `pot_worth` says what each player has with the pot lost and won, with no more chips put in and all-in; where this Theta pays otherwise, the note on opening says so, with both numbers.
+Before the flop (`settings.fingerprint`, `theta-save/src/fingerprint.rs`) it is of the rules, the whole table (stacks in the order of the seats, blinds, ante and who pays it, straddle, splash, how the button moves, bet caps, parts of a chip), the board and weights of a calculation from
+a later street, and every node's line, street, player, card groups and actions. The groups themselves have their own checksum. A hand given other card groups afterwards (`change_abstraction`) or made from an `.hrcz` has none until it is saved again.
 
 ## A line of play
 
@@ -139,10 +142,11 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | regrets, averages, iteration, predictions, nodelocks as set | records |
 | the random numbers of `mccfr` | no: a solve goes on with others (read in the code, not compared) |
 
-Before the flop the file holds the hand, the payoffs, the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `game.method` (not in an `.hrcz`): a hand is sampled on
-the same way unless the call says another. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand. The file names the leaf nets by their fingerprints (`engine.flopvalues`: `net`, `net_fingerprint`, `net_of_three_fingerprint`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
+Before the flop the file holds what the hand is built from (`settings.inputs`), the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `settings.method` (not in an `.hrcz`): a hand is sampled on
+the same way unless the call says another. The values of a realization or a leaf net are not in it, and sampling on is refused for such a hand. The file names the leaf nets, with their fingerprints (`inputs.flop_values.nets`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
+**On opening** this Theta's starting values and values at the ends are compared with the file's (`theta-hrc/src/compare.rs`): a difference over a millionth is said with both numbers (`file_info.notes`), and the file's stay. With chip EV a lost rake shows at the ends only. A file opened decision by decision (`lazy`) is not compared.
 
-HRC's rules are in the file (`inputs.rules`): a postflop spot from a file goes by its own, also while a spot of the program's rules solves beside it. A new solve and a hand before the flop go by the program's (`--compat`, one for the whole program; a note says where the file's were others): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
+HRC's rules are in the file (`inputs.rules`): a postflop spot from a file goes by its own, also while a spot of the program's rules solves beside it. A hand before the flop goes by its file's too. A new solve and an `.hrcz` go by the program's (`--compat`, one for the whole program): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
 
 ## What may be refused
 
@@ -153,7 +157,8 @@ Opening:
   the hand decision by decision;
 - exact bunching weights over their own limit;
 - a file from before the first release;
-- a two-player file from which this Theta builds another game (its fingerprint), or with its hands in another order.
+- a two-player file from which this Theta builds another game (its fingerprint), or with its hands in another order;
+- a hand before the flop from which this Theta builds another (its fingerprint), whose card groups are not this Theta's (their checksum), or whose tree cannot be played with its stacks, blinds and ante; with a word in `inputs`, at any depth, that this Theta does not know; or with more bytes in a record than its numbers take.
 
 Solving on:
 - a small file (strategies alone), or a full one opened to study: there are no regrets to go on from. `postflop_resolve` with `from_start` solves it again, its nodelocks kept. What the solve cache opened goes on from the start by itself;
@@ -217,7 +222,7 @@ in every file; nothing is guessed, and what is not known is null:
 
 | Text | In the file |
 |---|---|
-| a payout structure's name and notes in a hand from HRC | not in a `.theta`; an `.hrcz` written from an `.hrcz` keeps them |
+| a payout structure's name and notes in a hand from HRC | as they were typed (`settings.hrc`), in a `.theta` and an `.hrcz` |
 | a report's `title`, a ladder's `name` | as the user typed it: a label they chose, and the operation's description says that others read it. No title typed: null in the file, shown as the file's name of the day |
 | a player model's name and source | "player model" |
 | hand histories (My Hands) | never: they make a spot's ranges and stacks, not its text |
@@ -270,6 +275,8 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `round_trip_tests.rs`, `a_full_file_opens_to_study_where_its_regrets_do_not_fit`; `theta-api/tests/files_too_large.rs` | a tree larger than the memory, in every storage; two players, three, before the flop |
 | `round_trip_tests.rs`, `a_file_written_again_is_read_again` | a file read by its name (`file`) and written again: read again, and said |
 | `theta-api/tests/saved_files.rs` | also: the summary of every kind and its nulls; `the_names_of_players_stay`; settings of a newer version; a change of storage said and written |
+| `theta-api/tests/preflop_files.rs` | before the flop: a program with every default another and the other rules opens a file and deals on without a difference; solved again from its own list it gives the same bits, no default asked; amounts of an eighth, a seventh and a third of a blind come back whole, typed in blinds or in chips; lost settings are noticed; other card groups, files from before the list and later fields refused |
+| `theta-api/tests/preflop_bits.rs` (by hand) | every kind of preflop solve at full precision, to compare two builds |
 | `theta-api/tests/files_from_strangers.rs` | damaged files through every reader: two players, three, preflop, HRC's, Pio's, reports. `damaged_*` (Theta's three kinds of hands and spots): cut, bits flipped, pieces swapped, put in, zeroed, or from another file: refused, or the answer of the whole file. `sizes_made_up_are_refused`: sizes and places made up with checksums that fit; the most memory the program held is bounded. `THETA_TEST_SECONDS`: longer |
 | CI, `saves elsewhere` | the files Windows, a Mac and Linux on ARM write in the same run (`make.mjs`), opened on Linux with their writers' answers; kept 30 days as artifacts `saves-*` |
 | `theta-api/tests/multiway_save.rs`, `mc_load_seed.rs` | 3-way nodelocks and variants; a preflop hand sampled on from a file |
@@ -278,6 +285,7 @@ Not covered: a file set aside by one program version and read by another of the 
 
 ## Changing something
 
+- **Something new that a hand before the flop is built from** does not compile until `theta-save/src/inputs.rs` has it: the engine's types are taken apart by name there.
 - **A default** that decides the game is a line of `theta-study/src/defaults.rs`, with another value for the tests. **Something new that a two-player spot is built from** does not compile until `resolved.rs` has it; `changed_defaults.rs` then asks whether it is needed and used.
 - **A new storage, tree shape or bunching method:** its word in the file (`Game::storage_name`, `Built`), its row in `round_trip_tests.rs`.
 - **A change of the format:** first `node tests/data/saves/make.mjs OLD_PROGRAM tests/data/saves/<day>` with the program from before it, with a line in `make.mjs` for each shape that is new

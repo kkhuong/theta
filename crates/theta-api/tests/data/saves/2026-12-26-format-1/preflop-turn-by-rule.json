@@ -1,0 +1,538 @@
+{
+ "op": "load",
+ "args": {
+  "path": "preflop-turn-by-rule.theta"
+ },
+ "keys": [
+  "seats",
+  "start_equity",
+  "ev",
+  "iterations",
+  "nodes"
+ ],
+ "answer": {
+  "seats": [
+   "SB",
+   "BB"
+  ],
+  "start_equity": [
+   1500,
+   900
+  ],
+  "ev": [
+   1533.9636000000014,
+   866.0364000000002
+  ],
+  "iterations": 0,
+  "nodes": [
+   {
+    "path": "[R250, C150, X, X]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 2,
+    "visits": 500,
+    "buckets": 46,
+    "range": "2d2c, 2h2c, 2h2d, 2s2c, 2s2d, 2s2h, 3d3c, 3s3c, 3s3d, 4d4c, 4h4c, 4h4d, 4s4c, 4s4d, 4s4h, 5d5c, 5h5c, 5h5d, 5s5c, 5s5d, 5s5h, 6d6c, 6h6c, 6h6d, 6s6c, 6s6d, 6s6h, 7d7c, 7s7c, 7s7d, 8d8c, 8h8c, 8h8d, 8s8c, 8s8d, 8s8h, 9h9d, 9s9d, 9s9h, TdTc, ThTc, ThTd, TsTc, TsTd, TsTh, AhKh:0.333",
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0,
+      "range": ""
+     },
+     {
+      "action": "X",
+      "frequency": 0.25092289899511006,
+      "range": "2d2c:0.418, 2h2c:0.083, 2h2d:0.324, 2s2c:0.276, 2s2d:0.331, 2s2h:0.336, 3d3c:0.157, 3s3c:0.173, 3s3d:0.096, 4d4c:0.185, 4h4c:0.407, 4h4d:0.081, 4s4c:0.082, 4s4d:0.242, 4s4h:0.160, 5d5c:0.036, 5h5c:0.285, 5h5d:0.145, 5s5c:0.007, 5s5d:0.546, 5s5h:0.054, 6d6c:0.777, 6h6c:0.355, 6h6d:0.311, 6s6c:0.332, 6s6d:0.552, 6s6h:0.131, 7d7c:0.298, 7s7c:0.013, 8d8c:0.007, 8h8c:0.525, 8h8d:0.178, 8s8c:0.138, 8s8d:0.259, 8s8h:0.661, 9h9d:0.277, 9s9d:0.160, 9s9h:0.010, TdTc:0.023, ThTc:0.481, ThTd:0.055, TsTc:0.127, TsTd:0.886, TsTh:0.335, AhKh:0.172"
+     },
+     {
+      "action": "R223.56",
+      "frequency": 0.4171283234203825,
+      "range": "2d2c:0.429, 2h2c:0.917, 2h2d:0.276, 2s2c:0.169, 2s2d:0.439, 2s2h:0.304, 3d3c:0.323, 3s3c:0.181, 3s3d:0.767, 4d4c:0.168, 4h4c:0.452, 4h4d:0.799, 4s4c:0.918, 4s4d:0.136, 4s4h:0.236, 5d5c:0.964, 5h5c:0.368, 5h5d:0.838, 5s5d:0.150, 5s5h:0.728, 6d6c:0.223, 6h6d:0.508, 6s6c:0.459, 6s6d:0.448, 6s6h:0.509, 7d7c:0.298, 7s7c:0.727, 7s7d:0.986, 8d8c:0.535, 8h8c:0.151, 8h8d:0.600, 8s8c:0.839, 8s8d:0.027, 8s8h:0.194, 9s9d:0.115, 9s9h:0.990, TdTc:0.622, ThTc:0.451, TsTc:0.236, TsTh:0.360, AhKh:0.215"
+     },
+     {
+      "action": "R637.5",
+      "frequency": 0.3319487775845077,
+      "range": "2d2c:0.154, 2h2d:0.400, 2s2c:0.556, 2s2d:0.230, 2s2h:0.360, 3d3c:0.519, 3s3c:0.646, 3s3d:0.138, 4d4c:0.647, 4h4c:0.141, 4h4d:0.120, 4s4d:0.622, 4s4h:0.603, 5h5c:0.347, 5h5d:0.018, 5s5c:0.993, 5s5d:0.303, 5s5h:0.218, 6h6c:0.645, 6h6d:0.180, 6s6c:0.209, 6s6h:0.360, 7d7c:0.404, 7s7c:0.259, 7s7d:0.013, 8d8c:0.458, 8h8c:0.324, 8h8d:0.222, 8s8c:0.023, 8s8d:0.715, 8s8h:0.145, 9h9d:0.723, 9s9d:0.725, TdTc:0.356, ThTc:0.068, ThTd:0.945, TsTc:0.636, TsTd:0.114, TsTh:0.305, AhKh:0.613"
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 2,
+    "visits": 141,
+    "buckets": 99,
+    "range": "2d2c, 2h2c, 2h2d, 2s2c, 2s2d, 2s2h, 3d3c, 3s3c, 3s3d, 4d4c, 4h4c, 4h4d, 4s4c, 4s4d, 4s4h, 5d5c, 5h5c, 5h5d, 5s5c, 5s5d, 5s5h, 6d6c, 6h6c, 6h6d, 6s6c, 6s6d, 6s6h, 7d7c, 7s7c, 7s7d, 8d8c, 8h8c, 8h8d, 8s8c, 8s8d, 8s8h, 9h9d, 9s9d, 9s9h, TdTc, ThTc, ThTd, TsTc, TsTd, TsTh, JdJc, JhJc, JhJd, JsJc, JsJd, JsJh, QdQc, QhQc, QhQd, QsQc, QsQd, QsQh, KdKc, KhKc, KhKd, KsKc, KsKd, KsKh, Ac2c:0.700, Ac3c:0.700, Ac4c:0.700, Ac5c:0.700, Ac6c:0.700, Ac7c:0.700, Ac8c:0.700, AcTc:0.700, AcJc:0.700, AcQc:0.700, AcKc:0.700, Ad2d:0.700, Ad3d:0.700, Ad4d:0.700, Ad5d:0.700, Ad6d:0.700, Ad7d:0.700, Ad8d:0.700, Ad9d:0.700, AdTd:0.700, AdJd:0.700, AdQd:0.700, AdKd:0.700, AdAc, Ah2h:0.700, Ah4h:0.700, Ah5h:0.700, Ah6h:0.700, Ah8h:0.700, Ah9h:0.700, AhTh:0.700, AhJh:0.700, AhQh:0.700, AhKh:0.700, AhAc, AhAd",
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.06453423120089778,
+      "range": "2h2d:0.250, 4h4c:0.250, 4s4d:0.250, 6s6d:0.250, 7s7c:0.250, 8s8d:0.250, 9h9d:0.250, 9s9h:0.250, TdTc:0.250, ThTd:0.250, TsTh:0.250, JsJc:0.250, JsJd:0.250, QdQc:0.250, QhQc:0.250, QhQd:0.250, Ac5c:0.250, AcQc:0.250, AcKc:0.250, Ad3d:0.250, Ad6d:0.250, Ad7d:0.250, AdTd:0.250, AdJd:0.250, AdQd:0.250, Ah8h:0.250"
+     },
+     {
+      "action": "X",
+      "frequency": 0.5831446309893588,
+      "range": "2d2c, 2h2c:0.448, 2h2d:0.250, 2s2c, 2s2d:0.154, 2s2h:0.433, 3d3c, 3s3c:0.080, 3s3d, 4d4c, 4h4c:0.250, 4h4d:0.302, 4s4c:0.678, 4s4d:0.250, 4s4h, 5d5c:0.381, 5h5c, 5h5d, 5s5c, 5s5d:0.409, 5s5h:0.540, 6d6c, 6h6c:0.493, 6h6d:0.507, 6s6c:0.388, 6s6d:0.250, 6s6h:0.387, 7d7c, 7s7c:0.250, 7s7d, 8d8c, 8h8c, 8h8d, 8s8c:0.089, 8s8d:0.250, 8s8h, 9h9d:0.250, 9s9d:0.402, 9s9h:0.250, TdTc:0.250, ThTc, ThTd:0.250, TsTc, TsTd:0.414, TsTh:0.250, JdJc, JhJc:0.400, JhJd:0.071, JsJc:0.250, JsJd:0.250, JsJh, QdQc:0.250, QhQc:0.250, QhQd:0.250, QsQc:0.361, QsQd, QsQh, KdKc, KhKc:0.465, KhKd:0.718, KsKc:0.232, KsKd:0.454, KsKh:0.006, Ac2c, Ac3c, Ac4c, Ac5c:0.250, Ac6c:0.146, Ac7c, Ac8c, AcTc, AcJc, AcQc:0.250, AcKc:0.250, Ad2d:0.430, Ad3d:0.250, Ad4d, Ad5d, Ad6d:0.250, Ad7d:0.250, Ad8d:0.119, Ad9d, AdTd:0.250, AdJd:0.250, AdQd:0.250, AdKd:0.207, AdAc:0.290, Ah2h:0.128, Ah4h, Ah5h, Ah6h:0.409, Ah8h:0.250, Ah9h, AhTh, AhJh, AhQh, AhKh, AhAc:0.198, AhAd"
+     },
+     {
+      "action": "R223.56",
+      "frequency": 0.14636951083386304,
+      "range": "2h2c:0.552, 2h2d:0.250, 2s2h:0.333, 3s3c:0.800, 4h4c:0.250, 4s4c:0.285, 4s4d:0.250, 5d5c:0.619, 6h6d:0.002, 6s6c:0.159, 6s6d:0.250, 6s6h:0.455, 7s7c:0.250, 8s8d:0.250, 9h9d:0.250, 9s9d:0.391, 9s9h:0.250, TdTc:0.250, ThTd:0.250, TsTd:0.344, TsTh:0.250, JhJc:0.300, JsJc:0.250, JsJd:0.250, QdQc:0.250, QhQc:0.250, QhQd:0.250, QsQc:0.639, KhKd:0.273, KsKc:0.087, KsKd:0.342, KsKh:0.258, Ac5c:0.250, AcQc:0.250, AcKc:0.250, Ad2d:0.148, Ad3d:0.250, Ad6d:0.250, Ad7d:0.250, Ad8d:0.229, AdTd:0.250, AdJd:0.250, AdQd:0.250, AdKd:0.420, Ah2h:0.436, Ah6h:0.591, Ah8h:0.250, AhAc:0.175"
+     },
+     {
+      "action": "R637.5",
+      "frequency": 0.20595162697587993,
+      "range": "2h2d:0.250, 2s2d:0.846, 2s2h:0.234, 3s3c:0.120, 4h4c:0.250, 4h4d:0.698, 4s4c:0.037, 4s4d:0.250, 5s5d:0.591, 5s5h:0.460, 6h6c:0.507, 6h6d:0.491, 6s6c:0.453, 6s6d:0.250, 6s6h:0.158, 7s7c:0.250, 8s8c:0.911, 8s8d:0.250, 9h9d:0.250, 9s9d:0.207, 9s9h:0.250, TdTc:0.250, ThTd:0.250, TsTd:0.241, TsTh:0.250, JhJc:0.300, JhJd:0.929, JsJc:0.250, JsJd:0.250, QdQc:0.250, QhQc:0.250, QhQd:0.250, KhKc:0.535, KhKd:0.009, KsKc:0.681, KsKd:0.204, KsKh:0.736, Ac5c:0.250, Ac6c:0.854, AcQc:0.250, AcKc:0.250, Ad2d:0.422, Ad3d:0.250, Ad6d:0.250, Ad7d:0.250, Ad8d:0.653, AdTd:0.250, AdJd:0.250, AdQd:0.250, AdKd:0.372, AdAc:0.710, Ah2h:0.436, Ah8h:0.250, AhAc:0.627"
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, X]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 3,
+    "visits": 198,
+    "buckets": 308,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0
+     },
+     {
+      "action": "X",
+      "frequency": 0.7092636549893139
+     },
+     {
+      "action": "R223.56",
+      "frequency": 0.11815379232927926
+     },
+     {
+      "action": "R637.5",
+      "frequency": 0.1725825526814069
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, X, X]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 3,
+    "visits": 91,
+    "buckets": 930,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0
+     },
+     {
+      "action": "X",
+      "frequency": 0.964720974983964
+     },
+     {
+      "action": "R223.56",
+      "frequency": 0.011706221937139192
+     },
+     {
+      "action": "R637.5",
+      "frequency": 0.02357280307889673
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, X, X, R223.56]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 3,
+    "visits": 9,
+    "buckets": 308,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.3333333333333333
+     },
+     {
+      "action": "C223.56",
+      "frequency": 0.3333333333333333
+     },
+     {
+      "action": "R637.5",
+      "frequency": 0.3333333333333333
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, X, X, R223.56, R637.5]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 3,
+    "visits": 17,
+    "buckets": 930,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.5
+     },
+     {
+      "action": "C413.94",
+      "frequency": 0.5
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, X, X, R637.5]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 3,
+    "visits": 7,
+    "buckets": 308,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.5
+     },
+     {
+      "action": "C637.5",
+      "frequency": 0.5
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, X, R223.56]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 3,
+    "visits": 12,
+    "buckets": 930,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.3333333333333333
+     },
+     {
+      "action": "C223.56",
+      "frequency": 0.3333333333333333
+     },
+     {
+      "action": "R637.5",
+      "frequency": 0.3333333333333333
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, X, R223.56, R637.5]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 3,
+    "visits": 35,
+    "buckets": 308,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.43902439024390244
+     },
+     {
+      "action": "C413.94",
+      "frequency": 0.5609756097560976
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, X, R637.5]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 3,
+    "visits": 18,
+    "buckets": 930,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.5
+     },
+     {
+      "action": "C637.5",
+      "frequency": 0.5
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, R223.56]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 2,
+    "visits": 53,
+    "buckets": 46,
+    "range": "2d2c:0.418, 2h2c:0.083, 2h2d:0.324, 2s2c:0.276, 2s2d:0.331, 2s2h:0.336, 3d3c:0.157, 3s3c:0.173, 3s3d:0.096, 4d4c:0.185, 4h4c:0.407, 4h4d:0.081, 4s4c:0.082, 4s4d:0.242, 4s4h:0.160, 5d5c:0.036, 5h5c:0.285, 5h5d:0.145, 5s5c:0.007, 5s5d:0.546, 5s5h:0.054, 6d6c:0.777, 6h6c:0.355, 6h6d:0.311, 6s6c:0.332, 6s6d:0.552, 6s6h:0.131, 7d7c:0.298, 7s7c:0.013, 8d8c:0.007, 8h8c:0.525, 8h8d:0.178, 8s8c:0.138, 8s8d:0.259, 8s8h:0.661, 9h9d:0.277, 9s9d:0.160, 9s9h:0.010, TdTc:0.023, ThTc:0.481, ThTd:0.055, TsTc:0.127, TsTd:0.886, TsTh:0.335, AhKh:0.057",
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.2918996372317843,
+      "range": "2d2c:0.469, 2h2c:0.073, 2h2d:0.333, 2s2c:0.333, 2s2d:0.929, 2s2h:0.333, 3d3c:0.094, 3s3c:0.065, 3s3d:0.333, 4d4c:0.387, 4h4c:0.030, 4h4d:0.167, 4s4c:0.333, 4s4d:0.333, 4s4h:0.724, 5d5c:0.049, 5h5c:0.333, 5h5d:0.333, 5s5c:0.333, 5s5d:0.333, 5s5h:0.333, 6d6c:0.058, 6h6c:0.333, 6h6d:0.127, 6s6c:0.333, 6s6d:0.333, 6s6h:0.333, 7d7c:0.333, 7s7c:0.333, 7s7d:0.106, 8d8c:0.333, 8h8c:0.333, 8h8d:0.333, 8s8c:0.333, 8s8d:0.333, 8s8h:0.111, 9h9d:0.108, 9s9d:0.333, 9s9h:0.333, TdTc:0.750, ThTc:0.333, ThTd:0.333, TsTc:0.592, TsTd:0.333, TsTh:0.036, AhKh:0.333"
+     },
+     {
+      "action": "C223.56, X",
+      "frequency": 0.2527007947834172,
+      "range": "2d2c:0.118, 2h2c:0.073, 2h2d:0.333, 2s2c:0.333, 2s2d:0.036, 2s2h:0.333, 3d3c:0.156, 3s3c:0.467, 3s3d:0.333, 4d4c:0.085, 4h4c:0.030, 4h4d:0.579, 4s4c:0.333, 4s4d:0.333, 4s4h:0.138, 5d5c:0.049, 5h5c:0.333, 5h5d:0.333, 5s5c:0.333, 5s5d:0.333, 5s5h:0.333, 6d6c:0.108, 6h6c:0.333, 6h6d:0.127, 6s6c:0.333, 6s6d:0.333, 6s6h:0.333, 7d7c:0.333, 7s7c:0.333, 7s7d:0.668, 8d8c:0.333, 8h8c:0.333, 8h8d:0.333, 8s8c:0.333, 8s8d:0.333, 8s8h:0.111, 9h9d:0.108, 9s9d:0.333, 9s9h:0.333, TdTc:0.125, ThTc:0.333, ThTd:0.333, TsTc:0.252, TsTd:0.333, TsTh:0.192, AhKh:0.333"
+     },
+     {
+      "action": "R637.5",
+      "frequency": 0.45539956798479847,
+      "range": "2d2c:0.413, 2h2c:0.854, 2h2d:0.333, 2s2c:0.333, 2s2d:0.036, 2s2h:0.333, 3d3c:0.749, 3s3c:0.467, 3s3d:0.333, 4d4c:0.529, 4h4c:0.941, 4h4d:0.254, 4s4c:0.333, 4s4d:0.333, 4s4h:0.138, 5d5c:0.903, 5h5c:0.333, 5h5d:0.333, 5s5c:0.333, 5s5d:0.333, 5s5h:0.333, 6d6c:0.834, 6h6c:0.333, 6h6d:0.746, 6s6c:0.333, 6s6d:0.333, 6s6h:0.333, 7d7c:0.333, 7s7c:0.333, 7s7d:0.226, 8d8c:0.333, 8h8c:0.333, 8h8d:0.333, 8s8c:0.333, 8s8d:0.333, 8s8h:0.778, 9h9d:0.785, 9s9d:0.333, 9s9h:0.333, TdTc:0.125, ThTc:0.333, ThTd:0.333, TsTc:0.156, TsTd:0.333, TsTh:0.771, AhKh:0.333"
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, R223.56, C223.56, X]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 3,
+    "visits": 17,
+    "buckets": 930,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0
+     },
+     {
+      "action": "X",
+      "frequency": 0.5
+     },
+     {
+      "action": "R413.94",
+      "frequency": 0.5
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, R223.56, C223.56, X, R413.94]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 3,
+    "visits": 17,
+    "buckets": 308,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.5
+     },
+     {
+      "action": "C413.94",
+      "frequency": 0.5
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, R223.56, R637.5]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 2,
+    "visits": 38,
+    "buckets": 99,
+    "range": "2h2c:0.552, 2h2d:0.250, 2s2h:0.333, 3s3c:0.800, 4h4c:0.250, 4s4c:0.285, 4s4d:0.250, 5d5c:0.619, 6h6d:0.002, 6s6c:0.159, 6s6d:0.250, 6s6h:0.455, 7s7c:0.250, 8s8d:0.250, 9h9d:0.250, 9s9d:0.391, 9s9h:0.250, TdTc:0.250, ThTd:0.250, TsTd:0.344, TsTh:0.250, JhJc:0.300, JsJc:0.250, JsJd:0.250, QdQc:0.250, QhQc:0.250, QhQd:0.250, QsQc:0.639, KhKd:0.273, KsKc:0.087, KsKd:0.342, KsKh:0.258, Ac5c:0.175, AcQc:0.175, AcKc:0.175, Ad2d:0.104, Ad3d:0.175, Ad6d:0.175, Ad7d:0.175, Ad8d:0.160, AdTd:0.175, AdJd:0.175, AdQd:0.175, AdKd:0.294, Ah2h:0.305, Ah6h:0.414, Ah8h:0.175, AhAc:0.175",
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.5006148715151588,
+      "range": "2h2c:0.500, 2h2d:0.500, 2s2h:0.500, 3s3c:0.500, 4h4c:0.500, 4s4c:0.961, 4s4d:0.500, 5d5c:0.500, 6h6d:0.500, 6s6c:0.500, 6s6d:0.500, 6s6h:0.171, 7s7c:0.500, 8s8d:0.500, 9h9d:0.500, 9s9d:0.500, 9s9h:0.500, TdTc:0.500, ThTd:0.500, TsTd:0.500, TsTh:0.500, JhJc:0.500, JsJc:0.500, JsJd:0.500, QdQc:0.500, QhQc:0.500, QhQd:0.500, QsQc:0.500, KhKd:0.500, KsKc:0.800, KsKd:0.500, KsKh:0.500, Ac5c:0.500, AcQc:0.500, AcKc:0.500, Ad2d:0.500, Ad3d:0.500, Ad6d:0.500, Ad7d:0.500, Ad8d:0.500, AdTd:0.500, AdJd:0.500, AdQd:0.500, AdKd:0.500, Ah2h:0.500, Ah6h:0.500, Ah8h:0.500, AhAc:0.500"
+     },
+     {
+      "action": "C413.94",
+      "frequency": 0.4993851284848411,
+      "range": "2h2c:0.500, 2h2d:0.500, 2s2h:0.500, 3s3c:0.500, 4h4c:0.500, 4s4c:0.039, 4s4d:0.500, 5d5c:0.500, 6h6d:0.500, 6s6c:0.500, 6s6d:0.500, 6s6h:0.829, 7s7c:0.500, 8s8d:0.500, 9h9d:0.500, 9s9d:0.500, 9s9h:0.500, TdTc:0.500, ThTd:0.500, TsTd:0.500, TsTh:0.500, JhJc:0.500, JsJc:0.500, JsJd:0.500, QdQc:0.500, QhQc:0.500, QhQd:0.500, QsQc:0.500, KhKd:0.500, KsKc:0.200, KsKd:0.500, KsKh:0.500, Ac5c:0.500, AcQc:0.500, AcKc:0.500, Ad2d:0.500, Ad3d:0.500, Ad6d:0.500, Ad7d:0.500, Ad8d:0.500, AdTd:0.500, AdJd:0.500, AdQd:0.500, AdKd:0.500, Ah2h:0.500, Ah6h:0.500, Ah8h:0.500, AhAc:0.500"
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, X, R637.5]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 2,
+    "visits": 69,
+    "buckets": 46,
+    "range": "2d2c:0.418, 2h2c:0.083, 2h2d:0.324, 2s2c:0.276, 2s2d:0.331, 2s2h:0.336, 3d3c:0.157, 3s3c:0.173, 3s3d:0.096, 4d4c:0.185, 4h4c:0.407, 4h4d:0.081, 4s4c:0.082, 4s4d:0.242, 4s4h:0.160, 5d5c:0.036, 5h5c:0.285, 5h5d:0.145, 5s5c:0.007, 5s5d:0.546, 5s5h:0.054, 6d6c:0.777, 6h6c:0.355, 6h6d:0.311, 6s6c:0.332, 6s6d:0.552, 6s6h:0.131, 7d7c:0.298, 7s7c:0.013, 8d8c:0.007, 8h8c:0.525, 8h8d:0.178, 8s8c:0.138, 8s8d:0.259, 8s8h:0.661, 9h9d:0.277, 9s9d:0.160, 9s9h:0.010, TdTc:0.023, ThTc:0.481, ThTd:0.055, TsTc:0.127, TsTd:0.886, TsTh:0.335, AhKh:0.057",
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.5447236482151567,
+      "range": "2d2c:0.500, 2h2c:0.500, 2h2d:0.500, 2s2c:0.500, 2s2d:0.500, 2s2h:0.996, 3d3c:0.035, 3s3c:0.500, 3s3d:0.500, 4d4c:0.938, 4h4c:0.944, 4h4d:0.914, 4s4c:0.500, 4s4d:0.500, 4s4h:0.500, 5d5c:0.500, 5h5c:0.976, 5h5d:0.765, 5s5c:0.500, 5s5d:0.500, 5s5h:0.500, 6d6c:0.500, 6h6c:0.500, 6h6d:0.908, 6s6c:0.500, 6s6d:0.500, 6s6h:0.500, 7d7c:0.500, 7s7c:0.500, 7s7d:0.500, 8d8c:0.942, 8h8c:0.500, 8h8d:0.437, 8s8c:0.500, 8s8d:0.792, 8s8h:0.500, 9h9d:0.231, 9s9d:0.500, 9s9h:0.178, TdTc:0.850, ThTc:0.195, ThTd:0.406, TsTc:0.291, TsTd:0.500, TsTh:0.500, AhKh:0.500"
+     },
+     {
+      "action": "C637.5",
+      "frequency": 0.4552763517848434,
+      "range": "2d2c:0.500, 2h2c:0.500, 2h2d:0.500, 2s2c:0.500, 2s2d:0.500, 2s2h:0.004, 3d3c:0.965, 3s3c:0.500, 3s3d:0.500, 4d4c:0.062, 4h4c:0.056, 4h4d:0.086, 4s4c:0.500, 4s4d:0.500, 4s4h:0.500, 5d5c:0.500, 5h5c:0.024, 5h5d:0.235, 5s5c:0.500, 5s5d:0.500, 5s5h:0.500, 6d6c:0.500, 6h6c:0.500, 6h6d:0.092, 6s6c:0.500, 6s6d:0.500, 6s6h:0.500, 7d7c:0.500, 7s7c:0.500, 7s7d:0.500, 8d8c:0.058, 8h8c:0.500, 8h8d:0.563, 8s8c:0.500, 8s8d:0.208, 8s8h:0.500, 9h9d:0.769, 9s9d:0.500, 9s9h:0.822, TdTc:0.150, ThTc:0.805, ThTd:0.594, TsTc:0.709, TsTd:0.500, TsTh:0.500, AhKh:0.500"
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, R223.56]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 2,
+    "visits": 198,
+    "buckets": 99,
+    "range": "2d2c, 2h2c, 2h2d, 2s2c, 2s2d, 2s2h, 3d3c, 3s3c, 3s3d, 4d4c, 4h4c, 4h4d, 4s4c, 4s4d, 4s4h, 5d5c, 5h5c, 5h5d, 5s5c, 5s5d, 5s5h, 6d6c, 6h6c, 6h6d, 6s6c, 6s6d, 6s6h, 7d7c, 7s7c, 7s7d, 8d8c, 8h8c, 8h8d, 8s8c, 8s8d, 8s8h, 9h9d, 9s9d, 9s9h, TdTc, ThTc, ThTd, TsTc, TsTd, TsTh, JdJc, JhJc, JhJd, JsJc, JsJd, JsJh, QdQc, QhQc, QhQd, QsQc, QsQd, QsQh, KdKc, KhKc, KhKd, KsKc, KsKd, KsKh, Ac2c:0.700, Ac3c:0.700, Ac4c:0.700, Ac5c:0.700, Ac6c:0.700, Ac7c:0.700, Ac8c:0.700, AcTc:0.700, AcJc:0.700, AcQc:0.700, AcKc:0.700, Ad2d:0.700, Ad3d:0.700, Ad4d:0.700, Ad5d:0.700, Ad6d:0.700, Ad7d:0.700, Ad8d:0.700, Ad9d:0.700, AdTd:0.700, AdJd:0.700, AdQd:0.700, AdKd:0.700, AdAc, Ah2h:0.700, Ah4h:0.700, Ah5h:0.700, Ah6h:0.700, Ah8h:0.700, Ah9h:0.700, AhTh:0.700, AhJh:0.700, AhQh:0.700, AhKh:0.700, AhAc, AhAd",
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.29092174532534576,
+      "range": "2d2c:0.333, 2h2c:0.378, 2h2d:0.333, 2s2c:0.333, 2s2d:0.053, 2s2h:0.420, 3d3c:0.155, 3s3c:0.505, 3s3d:0.137, 4d4c:0.333, 4h4c:0.333, 4h4d:0.806, 4s4c:0.333, 4s4d:0.355, 4s4h:0.333, 5d5c:0.227, 5h5c:0.193, 5h5d:0.044, 5s5c:0.688, 5s5d:0.973, 5s5h:0.281, 6d6c:0.333, 6h6c:0.025, 6h6d:0.333, 6s6c:0.527, 6s6d:0.312, 6s6h:0.333, 7d7c:0.580, 7s7c:0.148, 7s7d:0.333, 8d8c:0.333, 8h8c:0.055, 8h8d:0.167, 8s8c:0.228, 8s8d:0.433, 8s8h:0.047, 9h9d:0.069, 9s9d:0.066, 9s9h:0.015, TdTc:0.725, ThTc:0.333, ThTd:0.077, TsTc:0.333, TsTd:0.333, TsTh:0.165, JdJc:0.046, JhJc:0.333, JhJd:0.024, JsJc:0.333, JsJd:0.001, JsJh:0.167, QdQc:0.438, QhQc:0.333, QhQd:0.333, QsQc:0.101, QsQd:0.670, QsQh:0.333, KdKc:0.333, KhKc:0.744, KhKd:0.135, KsKc:0.050, KsKd:0.333, KsKh:0.005, Ac2c:0.333, Ac3c:0.333, Ac4c:0.333, Ac5c:0.018, Ac6c:0.004, Ac7c:0.333, Ac8c:0.333, AcTc:0.116, AcJc:0.333, AcQc:0.333, AcKc:0.152, Ad2d:0.333, Ad3d:0.333, Ad4d:0.333, Ad5d:0.333, Ad6d:0.333, Ad7d:0.396, Ad8d:0.333, Ad9d:0.095, AdTd:0.333, AdJd:0.125, AdQd:0.599, AdKd:0.437, AdAc:0.333, Ah2h:0.333, Ah4h:0.054, Ah5h:0.333, Ah6h:0.333, Ah8h:0.333, Ah9h:0.523, AhTh:0.333, AhJh:0.098, AhQh:0.167, AhKh:0.333, AhAc:0.072, AhAd:0.333"
+     },
+     {
+      "action": "C223.56",
+      "frequency": 0.3063770806400772,
+      "range": "2d2c:0.333, 2h2c:0.009, 2h2d:0.333, 2s2c:0.333, 2s2d:0.053, 2s2h:0.047, 3d3c:0.423, 3s3c:0.296, 3s3d:0.431, 4d4c:0.333, 4h4c:0.333, 4h4d:0.004, 4s4c:0.333, 4s4d:0.067, 4s4h:0.333, 5d5c:0.321, 5h5c:0.218, 5h5d:0.145, 5s5c:0.080, 5s5d:0.019, 5s5h:0.114, 6d6c:0.333, 6h6c:0.099, 6h6d:0.333, 6s6c:0.269, 6s6d:0.080, 6s6h:0.333, 7d7c:0.256, 7s7c:0.148, 7s7d:0.333, 8d8c:0.333, 8h8c:0.472, 8h8d:0.254, 8s8c:0.620, 8s8d:0.039, 8s8h:0.461, 9h9d:0.069, 9s9d:0.727, 9s9h:0.182, TdTc:0.137, ThTc:0.333, ThTd:0.077, TsTc:0.333, TsTd:0.333, TsTh:0.165, JdJc:0.839, JhJc:0.333, JhJd:0.488, JsJc:0.333, JsJd:0.361, JsJh:0.579, QdQc:0.111, QhQc:0.333, QhQd:0.333, QsQc:0.223, QsQd:0.228, QsQh:0.333, KdKc:0.333, KhKc:0.243, KhKd:0.433, KsKc:0.475, KsKd:0.333, KsKh:0.784, Ac2c:0.333, Ac3c:0.333, Ac4c:0.333, Ac5c:0.491, Ac6c:0.321, Ac7c:0.333, Ac8c:0.333, AcTc:0.442, AcJc:0.333, AcQc:0.333, AcKc:0.601, Ad2d:0.333, Ad3d:0.333, Ad4d:0.333, Ad5d:0.333, Ad6d:0.333, Ad7d:0.189, Ad8d:0.333, Ad9d:0.095, AdTd:0.333, AdJd:0.235, AdQd:0.250, AdKd:0.050, AdAc:0.333, Ah2h:0.333, Ah4h:0.122, Ah5h:0.333, Ah6h:0.333, Ah8h:0.333, Ah9h:0.090, AhTh:0.333, AhJh:0.680, AhQh:0.417, AhKh:0.333, AhAc:0.797, AhAd:0.333"
+     },
+     {
+      "action": "R637.5",
+      "frequency": 0.40270117403457667,
+      "range": "2d2c:0.333, 2h2c:0.613, 2h2d:0.333, 2s2c:0.333, 2s2d:0.894, 2s2h:0.533, 3d3c:0.423, 3s3c:0.198, 3s3d:0.431, 4d4c:0.333, 4h4c:0.333, 4h4d:0.191, 4s4c:0.333, 4s4d:0.578, 4s4h:0.333, 5d5c:0.451, 5h5c:0.589, 5h5d:0.811, 5s5c:0.232, 5s5d:0.008, 5s5h:0.605, 6d6c:0.333, 6h6c:0.876, 6h6d:0.333, 6s6c:0.204, 6s6d:0.608, 6s6h:0.333, 7d7c:0.164, 7s7c:0.704, 7s7d:0.333, 8d8c:0.333, 8h8c:0.472, 8h8d:0.579, 8s8c:0.153, 8s8d:0.528, 8s8h:0.492, 9h9d:0.863, 9s9d:0.207, 9s9h:0.803, TdTc:0.137, ThTc:0.333, ThTd:0.846, TsTc:0.333, TsTd:0.333, TsTh:0.671, JdJc:0.114, JhJc:0.333, JhJd:0.488, JsJc:0.333, JsJd:0.638, JsJh:0.254, QdQc:0.451, QhQc:0.333, QhQd:0.333, QsQc:0.676, QsQd:0.102, QsQh:0.333, KdKc:0.333, KhKc:0.012, KhKd:0.433, KsKc:0.475, KsKd:0.333, KsKh:0.211, Ac2c:0.333, Ac3c:0.333, Ac4c:0.333, Ac5c:0.491, Ac6c:0.675, Ac7c:0.333, Ac8c:0.333, AcTc:0.442, AcJc:0.333, AcQc:0.333, AcKc:0.247, Ad2d:0.333, Ad3d:0.333, Ad4d:0.333, Ad5d:0.333, Ad6d:0.333, Ad7d:0.415, Ad8d:0.333, Ad9d:0.810, AdTd:0.333, AdJd:0.640, AdQd:0.151, AdKd:0.513, AdAc:0.333, Ah2h:0.333, Ah4h:0.824, Ah5h:0.333, Ah6h:0.333, Ah8h:0.333, Ah9h:0.387, AhTh:0.333, AhJh:0.222, AhQh:0.417, AhKh:0.333, AhAc:0.131, AhAd:0.333"
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, R223.56, C223.56]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 3,
+    "visits": 115,
+    "buckets": 308,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0
+     },
+     {
+      "action": "X",
+      "frequency": 0.4894135813131712
+     },
+     {
+      "action": "R413.94",
+      "frequency": 0.5105864186868289
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, R223.56, C223.56, X]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 3,
+    "visits": 68,
+    "buckets": 930,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0
+     },
+     {
+      "action": "X",
+      "frequency": 0.44730941704035876
+     },
+     {
+      "action": "R413.94",
+      "frequency": 0.5526905829596412
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, R223.56, C223.56, X, R413.94]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 3,
+    "visits": 37,
+    "buckets": 308,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.4820839210792824
+     },
+     {
+      "action": "C413.94",
+      "frequency": 0.5179160789207176
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, R223.56, C223.56, R413.94]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 3,
+    "visits": 71,
+    "buckets": 930,
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.5662393162393162
+     },
+     {
+      "action": "C413.94",
+      "frequency": 0.4337606837606838
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, R223.56, R637.5]",
+    "type": "decision",
+    "player": 1,
+    "seat": "BB",
+    "street": 2,
+    "visits": 139,
+    "buckets": 46,
+    "range": "2d2c:0.429, 2h2c:0.917, 2h2d:0.276, 2s2c:0.169, 2s2d:0.439, 2s2h:0.304, 3d3c:0.323, 3s3c:0.181, 3s3d:0.767, 4d4c:0.168, 4h4c:0.452, 4h4d:0.799, 4s4c:0.918, 4s4d:0.136, 4s4h:0.236, 5d5c:0.964, 5h5c:0.368, 5h5d:0.838, 5s5d:0.150, 5s5h:0.728, 6d6c:0.223, 6h6d:0.508, 6s6c:0.459, 6s6d:0.448, 6s6h:0.509, 7d7c:0.298, 7s7c:0.727, 7s7d:0.986, 8d8c:0.535, 8h8c:0.151, 8h8d:0.600, 8s8c:0.839, 8s8d:0.027, 8s8h:0.194, 9s9d:0.115, 9s9h:0.990, TdTc:0.622, ThTc:0.451, TsTc:0.236, TsTh:0.360, AhKh:0.072",
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.45221199826019204,
+      "range": "2d2c:0.948, 2h2c:0.982, 2h2d:0.958, 2s2c:0.500, 2s2d:0.500, 2s2h:0.192, 3d3c:0.011, 3s3c:0.500, 3s3d:0.017, 4d4c:0.764, 4h4c:0.874, 4h4d:0.928, 4s4c:0.899, 4s4d:0.655, 4s4h:0.928, 5d5c:0.477, 5h5c:0.750, 5h5d:0.254, 5s5d:0.902, 5s5h:0.203, 6d6c:0.104, 6h6d:0.939, 6s6c:0.913, 6s6d:0.500, 6s6h:0.250, 7d7c:0.083, 7s7c:0.056, 7s7d:0.001, 8d8c:0.025, 8h8c:0.208, 8h8d:0.015, 8s8c:0.832, 8s8d:0.315, 8s8h:0.880, 9s9d:0.500, 9s9h:0.018, TdTc:0.107, ThTc:0.500, TsTc:0.330, TsTh:0.364, AhKh:0.500"
+     },
+     {
+      "action": "C413.94",
+      "frequency": 0.5477880017398075,
+      "range": "2d2c:0.052, 2h2c:0.018, 2h2d:0.042, 2s2c:0.500, 2s2d:0.500, 2s2h:0.808, 3d3c:0.989, 3s3c:0.500, 3s3d:0.983, 4d4c:0.236, 4h4c:0.126, 4h4d:0.072, 4s4c:0.101, 4s4d:0.345, 4s4h:0.072, 5d5c:0.523, 5h5c:0.250, 5h5d:0.746, 5s5d:0.098, 5s5h:0.797, 6d6c:0.896, 6h6d:0.061, 6s6c:0.087, 6s6d:0.500, 6s6h:0.750, 7d7c:0.917, 7s7c:0.944, 7s7d:0.999, 8d8c:0.975, 8h8c:0.792, 8h8d:0.985, 8s8c:0.168, 8s8d:0.685, 8s8h:0.120, 9s9d:0.500, 9s9h:0.982, TdTc:0.893, ThTc:0.500, TsTc:0.670, TsTh:0.636, AhKh:0.500"
+     }
+    ]
+   },
+   {
+    "path": "[R250, C150, X, X, R637.5]",
+    "type": "decision",
+    "player": 0,
+    "seat": "SB",
+    "street": 2,
+    "visits": 157,
+    "buckets": 99,
+    "range": "2d2c, 2h2c, 2h2d, 2s2c, 2s2d, 2s2h, 3d3c, 3s3c, 3s3d, 4d4c, 4h4c, 4h4d, 4s4c, 4s4d, 4s4h, 5d5c, 5h5c, 5h5d, 5s5c, 5s5d, 5s5h, 6d6c, 6h6c, 6h6d, 6s6c, 6s6d, 6s6h, 7d7c, 7s7c, 7s7d, 8d8c, 8h8c, 8h8d, 8s8c, 8s8d, 8s8h, 9h9d, 9s9d, 9s9h, TdTc, ThTc, ThTd, TsTc, TsTd, TsTh, JdJc, JhJc, JhJd, JsJc, JsJd, JsJh, QdQc, QhQc, QhQd, QsQc, QsQd, QsQh, KdKc, KhKc, KhKd, KsKc, KsKd, KsKh, Ac2c:0.700, Ac3c:0.700, Ac4c:0.700, Ac5c:0.700, Ac6c:0.700, Ac7c:0.700, Ac8c:0.700, AcTc:0.700, AcJc:0.700, AcQc:0.700, AcKc:0.700, Ad2d:0.700, Ad3d:0.700, Ad4d:0.700, Ad5d:0.700, Ad6d:0.700, Ad7d:0.700, Ad8d:0.700, Ad9d:0.700, AdTd:0.700, AdJd:0.700, AdQd:0.700, AdKd:0.700, AdAc, Ah2h:0.700, Ah4h:0.700, Ah5h:0.700, Ah6h:0.700, Ah8h:0.700, Ah9h:0.700, AhTh:0.700, AhJh:0.700, AhQh:0.700, AhKh:0.700, AhAc, AhAd",
+    "actions": [
+     {
+      "action": "F",
+      "frequency": 0.43863508680740937,
+      "range": "2d2c:0.964, 2h2c:0.989, 2h2d:0.523, 2s2c:0.500, 2s2d:0.500, 2s2h:0.867, 3d3c:0.111, 3s3c:0.500, 3s3d:0.756, 4d4c:0.500, 4h4c:0.957, 4h4d:0.993, 4s4c:0.500, 4s4d:0.806, 4s4h:0.500, 5d5c:0.868, 5h5c:0.500, 5h5d:0.500, 5s5c:0.500, 5s5d:0.500, 5s5h:0.500, 6d6c:0.500, 6h6c:0.178, 6h6d:0.500, 6s6c:0.441, 6s6d:0.495, 6s6h:0.500, 7d7c:0.010, 7s7c:0.500, 7s7d:0.500, 8d8c:0.500, 8h8c:0.500, 8h8d:0.500, 8s8c:0.297, 8s8d:0.231, 8s8h:0.572, 9h9d:0.039, 9s9d:0.141, 9s9h:0.500, TdTc:0.500, ThTc:0.500, ThTd:0.581, TsTc:0.500, TsTd:0.500, TsTh:0.500, JdJc:0.500, JhJc:0.500, JhJd:0.047, JsJc:0.500, JsJd:0.009, JsJh:0.011, QdQc:0.135, QhQc:0.217, QhQd:0.500, QsQc:0.154, QsQd:0.500, QsQh:0.562, KdKc:0.500, KhKc:0.197, KhKd:0.228, KsKc:0.224, KsKd:0.046, KsKh:0.500, Ac2c:0.064, Ac3c:0.169, Ac4c:0.125, Ac5c:0.500, Ac6c:0.500, Ac7c:0.525, Ac8c:0.500, AcTc:0.500, AcJc:0.500, AcQc:0.104, AcKc:0.033, Ad2d:0.500, Ad3d:0.136, Ad4d:0.104, Ad5d:0.500, Ad6d:0.500, Ad7d:0.111, Ad8d:0.500, Ad9d:0.930, AdTd:0.500, AdJd:0.500, AdQd:0.500, AdKd:0.500, AdAc:0.123, Ah2h:0.500, Ah4h:0.500, Ah5h:0.033, Ah6h:0.067, Ah8h:0.500, Ah9h:0.902, AhTh:0.500, AhJh:0.500, AhQh:0.500, AhKh:0.500, AhAc:0.500, AhAd:0.500"
+     },
+     {
+      "action": "C637.5",
+      "frequency": 0.5613649131925903,
+      "range": "2d2c:0.036, 2h2c:0.011, 2h2d:0.477, 2s2c:0.500, 2s2d:0.500, 2s2h:0.133, 3d3c:0.889, 3s3c:0.500, 3s3d:0.244, 4d4c:0.500, 4h4c:0.043, 4h4d:0.007, 4s4c:0.500, 4s4d:0.194, 4s4h:0.500, 5d5c:0.132, 5h5c:0.500, 5h5d:0.500, 5s5c:0.500, 5s5d:0.500, 5s5h:0.500, 6d6c:0.500, 6h6c:0.822, 6h6d:0.500, 6s6c:0.559, 6s6d:0.505, 6s6h:0.500, 7d7c:0.990, 7s7c:0.500, 7s7d:0.500, 8d8c:0.500, 8h8c:0.500, 8h8d:0.500, 8s8c:0.703, 8s8d:0.769, 8s8h:0.428, 9h9d:0.961, 9s9d:0.859, 9s9h:0.500, TdTc:0.500, ThTc:0.500, ThTd:0.419, TsTc:0.500, TsTd:0.500, TsTh:0.500, JdJc:0.500, JhJc:0.500, JhJd:0.953, JsJc:0.500, JsJd:0.991, JsJh:0.989, QdQc:0.865, QhQc:0.783, QhQd:0.500, QsQc:0.846, QsQd:0.500, QsQh:0.438, KdKc:0.500, KhKc:0.803, KhKd:0.772, KsKc:0.776, KsKd:0.954, KsKh:0.500, Ac2c:0.936, Ac3c:0.831, Ac4c:0.875, Ac5c:0.500, Ac6c:0.500, Ac7c:0.475, Ac8c:0.500, AcTc:0.500, AcJc:0.500, AcQc:0.896, AcKc:0.967, Ad2d:0.500, Ad3d:0.864, Ad4d:0.896, Ad5d:0.500, Ad6d:0.500, Ad7d:0.889, Ad8d:0.500, Ad9d:0.070, AdTd:0.500, AdJd:0.500, AdQd:0.500, AdKd:0.500, AdAc:0.877, Ah2h:0.500, Ah4h:0.500, Ah5h:0.967, Ah6h:0.933, Ah8h:0.500, Ah9h:0.098, AhTh:0.500, AhJh:0.500, AhQh:0.500, AhKh:0.500, AhAc:0.500, AhAd:0.500"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -229,10 +229,11 @@ async function solveEnumerated(run) {
   run.cancelled = !!status.last?.cancelled;
 }
 
+// (A .theta: HRC's format has no place for what the hand is built from, and a hand opened again from it would be another.)
 async function workFile(spot) {
   if (spot.work) return spot.work;
   const info = await fs.info();
-  spot.work = joinPath(info.work, `preflop-${unique()}.hrcz`, info.separator);
+  spot.work = joinPath(info.work, `preflop-${unique()}.theta`, info.separator);
   return spot.work;
 }
 
@@ -472,7 +473,7 @@ export async function startCompare() {
   try {
     if (spot.engine === 'monte_carlo') {
       const info = await fs.info();
-      const work = joinPath(info.work, `preflop-cmp-${unique()}.hrcz`, info.separator);
+      const work = joinPath(info.work, `preflop-cmp-${unique()}.theta`, info.separator);
       const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || 1_000_000, 50_000_000));
       const whole = !!notSampledOn(args);
       cmp.session = await live.create({ ...args, engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });

@@ -374,7 +374,7 @@ pub(crate) fn write<W: Write + Seek>(save: &Save, writer: W) -> Result<(), Strin
         .large_file(true)
         .system(zip::System::Unix);
     for (name, bytes) in [
-        ("settings.json", pretty(&save.settings)?),
+        ("settings.json", pretty(&theta_save::inputs::without_ours(&save.settings))?),
         ("state.json", pretty(&nan_as_text(&save.state))?),
         ("gametree.dat", tree),
         ("nodedata.dat", data),

@@ -297,8 +297,17 @@ fn a_solve_has_one_id_and_names_the_hand_it_came_from() {
     let flop = d.solved("flop.theta", &spot);
     let (m, h) = (meta(&flop), theta_save::native::Index::read(&mut std::fs::File::open(&hand).unwrap()).unwrap().meta["id"].clone());
     assert_eq!(m["from_preflop"]["id"], h, "{}", m["from_preflop"]);
+    // The hand as built, too: another solve of the same hand has another id and this fingerprint.
+    let built = theta_hrc::files::settings_of_file(&hand).unwrap()["fingerprint"].clone();
+    assert_eq!((built.as_str().map(str::len), &m["from_preflop"]["fingerprint"]), (Some(64), &built));
     let line = m["from_preflop"]["line"].as_str().unwrap();
     assert!(line.starts_with("f-b"), "{line}");
+    // The hand itself: opened and saved, and dealt on, it is the same solve; from the start another.
+    for (n, more, same) in [("saved.theta", json!({}), true), ("dealt.theta", json!({"iterations": 100}), true), ("start.theta", json!({"iterations": 100, "reset": "all"}), false)] {
+        call("load", &with(&json!({"path": hand, "threads": 1, "save": d.at(n)}), more)).unwrap();
+        let now = theta_save::native::Index::read(&mut std::fs::File::open(d.at(n)).unwrap()).unwrap().meta["id"].clone();
+        assert!(now.is_string() && (now == h) == same, "{n}: {now} {h}");
+    }
     // The hand may be gone.
     std::fs::remove_file(&hand).unwrap();
     assert_eq!(open(&flop).unwrap()["file_info"]["from_preflop"]["id"], h);

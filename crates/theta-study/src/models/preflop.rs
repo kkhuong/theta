@@ -250,6 +250,13 @@ pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), St
     Ok(())
 }
 
+/// The same reads at another level of trust, solved on from here with large steps again.
+pub fn trust_again(solver: &mut Solver, level: f64) -> Result<(), String> {
+    solver.set_trust_level(level)?;
+    solver.restart();
+    Ok(())
+}
+
 /// The read of one decision from the model, and what was used.
 fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: &[f64]) -> Result<(Vec<Hands>, Value), String> {
     let n_path = &eq.nodes[node];

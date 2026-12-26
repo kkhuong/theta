@@ -13,11 +13,10 @@
 //! solved hand shows. So `counts` leaves the decisions with one action out,
 //! and `preview_decisions` says how many the list has.
 
-use super::{rules_error, seat_names, EngineArg, NashArgs, PostflopArgs};
+use super::{rules_error, seat_names, NashArgs};
 use crate::Output;
 use theta_preflop::betting::{format_path, Action, ActionKind};
 use theta_preflop::tree::preview::{preview, Decision};
-use theta_preflop::tree::PostflopRules;
 use theta_library::jfmt::{fixed, DecimalFormat};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -121,33 +120,16 @@ fn rows(decisions: &[Decision], start: usize) -> Vec<[usize; 2]> {
 }
 
 pub fn run(a: PreviewArgs) -> Result<Output, String> {
-    let args: NashArgs = NashArgs::deserialize(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
-    let setup = super::handconfig::hand_of_arguments(&args)?;
+    let mut args: NashArgs = NashArgs::deserialize(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let rounded = super::rounding_warnings(&args);
+    let super::called::Called { setup, model, rules, script, .. } = super::called::called(&mut args)?;
     let players = setup.players();
-    let model = args.equity.into_model(players, setup.grain)?;
-    let monte_carlo = args.engine == EngineArg::MonteCarlo;
-    let script = args.tree.script_rules()?;
-    let (rules, postflop) = match &script {
-        Some(script) => {
-            if !matches!(args.postflop, PostflopArgs::Off) {
-                return Err("a tree script supplies the postflop rules too: leave \"postflop\" out".into());
-            }
-            (script.tree_rules(), if monte_carlo { script.postflop_rules() } else { PostflopRules::Off })
-        }
-        None => (args.tree.into_rules()?, args.postflop.into_rules()?),
-    };
-    if !monte_carlo && postflop != PostflopRules::Off {
-        return Err("betting after the flop needs the monte_carlo engine".into());
-    }
-    let check = args.check_nodes.rules(model.has_bounty());
     // Each player's equity before the hand (the wizard's "Calculating Equity Model" step).
     let mut start_equity = theta_preflop::nash::Valuation::new(model.clone(), &setup)?.start(&setup)?;
     if matches!(model, theta_preflop::nash::EquityModel::ChipEv { .. }) {
         start_equity.iter_mut().for_each(|v| *v = setup.grain.value(*v));
     }
-    let max_active = args.max_active.unwrap_or(if monte_carlo { players } else { 3 });
-    let built = preview(&setup, max_active, &rules, &postflop, &check, a.limit);
+    let built = preview(&setup, rules.players_in_a_pot, &rules.before, &rules.after, &rules.check, a.limit);
     rules_error(script.as_deref())?;
     let (decisions, ends) = built?;
 

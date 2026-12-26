@@ -6,7 +6,7 @@ use crate::format;
 use serde_json::{json, Value};
 use std::io::{Read, Seek};
 use theta_save::native::{is_theta, is_theta_file, wants_theta, Index, Options, Precision};
-use theta_save::Save;
+use theta_save::{inputs, Save};
 
 /// Reads a `.hrcz` (or `.hrcv`) file, or theta's `.theta`, told apart by their first bytes.
 pub(crate) fn read<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
@@ -43,16 +43,25 @@ pub(crate) fn write_file(save: &Save, path: impl AsRef<std::path::Path>) -> Resu
     theta_save::write_file_atomically(path, |out| format::write(save, out))
 }
 
-/// A `.theta` file, its game in words: spelled out here where the hand came from an `.hrcz`, which has none.
-fn write_theta(save: &Save, path: &std::path::Path, options: Options) -> Result<(), String> {
-    match crate::settings::hand_of(&save.settings) {
-        Ok((setup, model)) if save.game.is_null() => {
-            let mut save = save.clone();
-            save.spell_out(&setup, &model);
-            save.write_theta_file(path, options)
-        }
-        _ => save.write_theta_file(path, options),
+/// `save` as a `.theta` file needs it, where it came from an `.hrcz`: what it is built from and its game in words, which HRC's files have not.
+pub fn for_theta(save: &Save) -> Result<std::borrow::Cow<'_, Save>, String> {
+    if save.settings.get(inputs::KEY).is_some() && !save.game.is_null() {
+        return Ok(std::borrow::Cow::Borrowed(save));
     }
+    let mut save = save.clone();
+    if save.settings.get(inputs::KEY).is_none() {
+        save.settings[inputs::KEY] = crate::settings::inputs_of(&save.settings)?.to_value()?;
+    }
+    if save.game.is_null() {
+        let (setup, model) = crate::settings::hand_of(&save.settings)?;
+        save.spell_out(&setup, &model);
+    }
+    Ok(std::borrow::Cow::Owned(save))
+}
+
+/// A `.theta` file of a hand of either format ([`for_theta`]).
+pub fn write_theta(save: &Save, path: &std::path::Path, options: Options) -> Result<(), String> {
+    for_theta(save)?.write_theta_file(path, options)
 }
 
 /// Converts between `.hrcz`/`.hrcv` and `.theta` by the output's extension (see [`wants_theta`]).
@@ -95,7 +104,7 @@ pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String
     let mut file = std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(&path.display().to_string(), &e).text(format!("{}: {e}", path.display())))?;
     if is_theta_file(path) {
         let index = Index::read(&mut file).map_err(|e| format!("{}: {e}", path.display()))?;
-        return serde_json::to_string_pretty(&index.settings).map_err(|e| e.to_string());
+        return serde_json::to_string_pretty(&inputs::without_ours(&index.settings)).map_err(|e| e.to_string());
     }
     let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file))
         .map_err(|e| theta_runtime::fault::said::file_unreadable(&path.display().to_string()).text(format!("{}: not a save file: {e}", path.display())))?;
@@ -107,9 +116,14 @@ pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String
     Ok(text)
 }
 
-/// The settings of a save file of either format, without reading its nodes.
+/// The settings of a save file of either format, without reading its nodes; a `.theta` file's with what the hand is built from.
 pub fn settings_of_file(path: impl AsRef<std::path::Path>) -> Result<Value, String> {
-    let text = settings_text_of_file(path.as_ref())?;
+    let path = path.as_ref();
+    if is_theta_file(path) {
+        let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        return Index::read(&mut file).map(|i| i.settings).map_err(|e| format!("{}: {e}", path.display()));
+    }
+    let text = settings_text_of_file(path)?;
     serde_json::from_str(&format::bare_nan_to_null(&text))
         .map_err(|e| format!("settings.json: {e}"))
 }

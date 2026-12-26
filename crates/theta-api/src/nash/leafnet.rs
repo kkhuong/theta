@@ -7,7 +7,8 @@
 
 use serde_json::{json, Value};
 use theta_preflop::nash::EquityModel;
-use theta_preflop::realize::{leafnet, Settings};
+use theta_preflop::realize::{leafnet, leafnet3, Settings};
+use theta_save::inputs::{FlopValues, Net, Nets};
 
 /// The prizes and how many players are left for them, where ICM alone values the stacks (no bounties, next hands or stack to reach).
 fn plain_icm(model: &EquityModel, players: usize) -> Option<(&[f64], usize)> {
@@ -43,8 +44,17 @@ pub(super) fn for_payouts(asked: Option<bool>, model: &EquityModel, players: usi
     }
 }
 
-/// What a file says of the net behind its flop values: its name, and the net itself by its fingerprint.
-pub(super) fn named(settings: &Settings) -> Result<Value, String> {
+/// What a file says of the nets behind its flop values: the name, and the net itself by its fingerprint. None: no net values them.
+pub(super) fn nets(settings: &Settings) -> Result<Option<Nets>, String> {
+    let nets = Nets {
+        of_two: settings.leafnet.then(|| named(settings)).transpose()?,
+        // (Only a pot of three on the flop asks for the net: a hand that has none is solved and saved without a net file.)
+        of_three: settings.leafnet3.then(leafnet3::shipped3).and_then(|n| n.ok()).map(|n| Net { name: "chip".into(), fingerprint: n.fingerprint() }),
+    };
+    Ok(Some(nets).filter(|n| n.of_two.is_some() || n.of_three.is_some()))
+}
+
+fn named(settings: &Settings) -> Result<Net, String> {
     let (name, net) = match settings.leafnet_icm {
         false => ("chip", leafnet::shipped()?),
         true => match leafnet::shipped_tour()? {
@@ -52,7 +62,13 @@ pub(super) fn named(settings: &Settings) -> Result<Value, String> {
             None => ("icm", leafnet::shipped_icm()?),
         },
     };
-    Ok(json!({"net": name, "net_fingerprint": net.fingerprint()}))
+    Ok(Net { name: name.into(), fingerprint: net.fingerprint() })
+}
+
+/// Whether a solve with the same settings now uses the nets the file names.
+pub(super) fn are_these(values: &FlopValues) -> bool {
+    let now = Settings { leafnet: values.kind == "leafnet", leafnet_icm: values.icm, leafnet3: values.three_way, ..Default::default() };
+    nets(&now).is_ok_and(|n| n == values.nets)
 }
 
 /// The net that valued a hand's flops, from its file's `engine.flopvalues`: None where no net did. Files from before 2026-12-26 do not name it:
@@ -177,7 +193,12 @@ fn warnings(net: &str, flopvalues: &Value, model: &EquityModel, players: usize) 
 
 /// Names the net in an answer (`leaf_net`) and adds its warnings; `settings`: the hand's file's.
 pub(super) fn describe(settings: &Value, model: &EquityModel, players: usize, value: &mut Value, text: &mut String) {
-    let flopvalues = &settings["engine"]["flopvalues"];
+    // A .theta file's own list; HRC's words where there is no list.
+    let listed = theta_save::inputs::Inputs::among(settings).ok().flatten().map(|l| l.flop_values().map_or(Value::Null, |v| {
+        let two = v.nets.as_ref().and_then(|n| n.of_two.as_ref());
+        json!({"type": v.kind, "rounds": v.rounds, "settings": {"leafnet_icm": v.icm}, "net": two.map(|n| &n.name), "net_fingerprint": two.map(|n| &n.fingerprint)})
+    }));
+    let flopvalues = listed.as_ref().unwrap_or(&settings["engine"]["flopvalues"]);
     let Some(net) = net_of(flopvalues) else { return };
     value["leaf_net"] = json!(net);
     let said = warnings(net, flopvalues, model, players);

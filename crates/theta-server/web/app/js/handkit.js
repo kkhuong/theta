@@ -113,7 +113,7 @@ export async function ensureSession(ctx, onStatus) {
   if (run.session) return run.session;
   if (!run.file) throw new Error('Nothing is open.');
   const info = await fs.info();
-  run.spot.work = run.spot.work || joinPath(info.work, `preflop-${unique()}.hrcz`, info.separator);
+  run.spot.work = run.spot.work || joinPath(info.work, `preflop-${unique()}.theta`, info.separator);
   onStatus?.('Reading the whole hand into memory…');
   const id = await live.create({ path: run.file, work: run.spot.work, autosave_seconds: autosave() });
   for (;;) {

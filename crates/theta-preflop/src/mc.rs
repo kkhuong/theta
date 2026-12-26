@@ -1246,8 +1246,7 @@ impl Decision {
         // The count a file shows is that of the final sampling; a hand with warm-up rounds is not sampled on from it.
         let count = self.store.kind.prefix(self.children.len());
         values[count] = (values[count] - f64::from(self.warm_up)).max(0.0);
-        // The regrets and weights stay whole (`warm_values` is for the action values shown only): a file's weights
-        // against its sums tell whether the strategies were restarted (`strategies_restarted`), and a lock or a file
+        // The regrets and weights stay whole (`warm_values` is for the action values shown only): a lock or a file
         // sampled on goes on from what the solve learned.
         values
     }
@@ -2147,22 +2146,6 @@ impl McSolver {
                 };
             }
         }
-    }
-
-    /// Whether the average strategies left out deals the regrets kept: a "reset strategies", or the rounds of a
-    /// realization or leaf-net solve. An update adds the same weight to a hand class's strategy sums and to the
-    /// weight beside its regrets, so without either the two totals are equal.
-    pub fn strategies_restarted(&self) -> bool {
-        let (mut sums, mut weights) = (0.0, 0.0);
-        for d in self.nodes.iter().filter_map(Node::decision).filter(|d| d.store.kind == StoreKind::BucketSums) {
-            let (n, data) = (d.store.actions, &d.store.data);
-            for bucket in 0..d.buckets() {
-                let at = d.store.sums(bucket).expect("strategy sums per bucket");
-                sums += (at..at + n).map(|i| data[i].get()).sum::<f64>();
-                weights += data[d.store.regrets(bucket) + n].get();
-            }
-        }
-        sums < 0.999 * weights
     }
 
     /// What the tree's builder says of each decision's actions, as a tree read from a file has

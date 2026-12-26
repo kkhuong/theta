@@ -156,20 +156,20 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
             })
             .collect();
         let text = format!("{} nodes
-{}", nodes.len(), serde_json::to_string_pretty(&save.settings).unwrap_or_default());
+{}", nodes.len(), serde_json::to_string_pretty(&theta_save::inputs::without_ours(&save.settings)).unwrap_or_default());
         return Ok(Output { json: json!({"settings": save.settings, "state": save.state, "nodes": nodes}), text });
     }
     let mut a = a;
-    a.keep_method(&save.game["method"]);
+    a.keep_method(&save.settings[theta_save::inputs::METHOD]);
     let options = a.options(save.equities("eqpre"))?;
     if !save.is_complete() {
         return branch::view(&save, &options);
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
-    let mut solver = save.solver(abstraction, mc_sampling(a.sampling.unwrap_or_default()), mc_rng(&options)?)?;
+    let (mut solver, told) = save.solver_told(abstraction, mc_sampling(a.sampling.unwrap_or_default()), mc_rng(&options)?)?;
     refuse_strategies(&options, a.reset, &solver)?;
-    if options.samples() && (a.reset != ResetArg::All || save.settings["engine"]["flopvalues"].is_object()) {
-        realize::refuse_without_flop_values(&save.settings, &solver)?;
+    if options.samples() {
+        realize::refuse_without_flop_values(&save.settings)?;
     }
     // `SampleDealsJob`: the resets come before any sampling.
     session::reset_all(&mut solver, a.reset);
@@ -180,11 +180,12 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     };
     let nodelocks = nodelocks_of(&solver);
     // Until something is sampled now, what the file's last run found is the best there is.
-    let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(save.equities("eqpost")), view.as_ref())?;
-    out.json["settings"] = save.settings.clone();
+    let earlier = super::montecarlo::EarlierEv { ev: save.equities("eqpost"), of_these_strategies: a.reset == ResetArg::None };
+    let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(earlier), view.as_ref())?;
+    out.json["settings"] = theta_save::inputs::without_ours(&save.settings);
     out.json["file_info"] = save.notes.told();
-    if let Some(note) = theta_runtime::file_notes::mode_note(&save.game["table"]["mode"], theta_runtime::compat::name()) {
-        out.json["file_info"]["notes"] = json!([note]);
+    if !told.is_empty() {
+        out.json["file_info"]["notes"] = json!(told);
     }
     if !nodelocks.is_empty() {
         let at = |l: &Value| format!("{} ({})", l["path"].as_str().unwrap_or(""), l["seat"].as_str().unwrap_or(""));
@@ -223,7 +224,7 @@ fn last_action(path: &str) -> String {
 }
 
 impl LoadArgs {
-    /// A hand is sampled on as it was (`method`: `McSolver::method`, as its file names it), unless the call says how.
+    /// A hand is sampled on as it was (`method`: `theta_save::inputs::Method`, as its file names it), unless the call says how.
     pub(super) fn keep_method(&mut self, method: &Value) {
         let (sampling, boards) = method_of(method);
         self.sampling = self.sampling.or(sampling);

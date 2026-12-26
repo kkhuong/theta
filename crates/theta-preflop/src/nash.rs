@@ -265,9 +265,10 @@ impl EquityModel {
         if let EquityModel::MttIcm { other_stacks, .. } = self {
             ensure!(other_stacks.iter().all(|&s| s > 0.0), "{}", theta_runtime::fault::said::other_stacks("equity.other_stacks").text("stacks at the other tables must be positive"));
         }
-        if let EquityModel::Fgs { depth, next_level, .. } = self {
+        if let EquityModel::Fgs { depth, depth_3way, next_level, .. } = self {
             // HRC's depth rules give 0 to 20 (0: the end states are valued by ICM directly).
             ensure!((0..=20).contains(depth), "{}", theta_runtime::fault::said::fgs_depth().text("the FGS depth must be between 0 and 20"));
+            ensure!(*depth_3way <= 20, "{}", theta_runtime::fault::said::fgs_depth().text("the FGS depth after an all-in of three or more (depth_3way) must be between 0 and 20"));
             if let Some(level) = next_level {
                 ensure!(level.at_depth >= 1, "the next blind level must start at depth 1 or later");
                 ensure!(level.big_blind > 0 && level.small_blind >= 0 && level.ante >= 0, "blinds must be positive");
