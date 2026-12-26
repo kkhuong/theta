@@ -811,7 +811,8 @@ at the node, before and after):
   (`AhKh`), the more specific winning; or `combos`: all 1326 x actions numbers.
 - `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
   hands with the highest EV of that action over their best alternative take it first; a hand that never took an
-  action is compared by its best play after each, as `postflop_exploit` values them).
+  action is compared by its best play after each, as `postflop_exploit` values them). What is left of a hand goes to its other
+  actions as it shared them in the solve; a hand that hardly took any (under 0.1 % together) gives it to the best of them by EV.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's

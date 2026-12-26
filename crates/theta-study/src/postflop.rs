@@ -475,7 +475,7 @@ pub fn study(args: &Value) -> Result<Output, String> {
         );
         p.insert("categories".into(), breakdown(&cats, &s.range, Some(&s.dealt), Some(&s.eq), Some(&s.ev), strat, nact));
         if a.curve {
-            points.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
+            points.sort_by(|x, y| y.2.total_cmp(&x.2));
             let mut cum = 0.0;
             let curve: Vec<Value> = points
                 .iter()
