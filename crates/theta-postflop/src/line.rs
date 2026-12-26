@@ -34,7 +34,7 @@ impl Street {
 }
 
 /// Chips as a name has them (`tree::fmt_chips`: six decimals at most), here without a last 0.
-fn chips(x: f64) -> String {
+pub fn chips(x: f64) -> String {
     let s = crate::tree::fmt_chips(x);
     if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').into() } else { s }
 }

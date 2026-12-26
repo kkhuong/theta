@@ -1226,6 +1226,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         payoffs,
     };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
+    // (`bunching.from_preflop`: the saved hand whose line the spot was made with.)
+    let hand = a.bunching.as_ref().map_or(Value::Null, |b| b["read_from"]["hand"].clone());
+    spot.engine.with_game(|g| g.notes.from_preflop = hand)?;
     if let Some(from) = a.again.as_ref().and_then(|x| x.lock().unwrap().take()) {
         resolve::put_back(&mut spot, from)?;
     }

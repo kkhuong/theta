@@ -221,6 +221,20 @@ pub fn of_a_save(spot: &mut Value) {
     keep_solved(spot);
 }
 
+/// What a file made with a line of the saved hand `file` says of it (`file_notes::Notes::from_preflop`): the id of its solve, and the line as every file
+/// writes one. Null for a hand that is not saved as .theta.
+fn the_hand(file: &str, steps: &[theta_preflop::mc::bunching::Step]) -> Option<Value> {
+    use theta_preflop::betting::ActionKind;
+    let Some(s) = std::fs::File::open(file).ok().and_then(|mut f| theta_runtime::stored::read_summary(&mut f).ok()).filter(|s| s["id"].is_string()) else { return None };
+    let line: Vec<String> = steps.iter().map(|s| match s.action.kind {
+        ActionKind::Fold => "f".into(),
+        ActionKind::Check => "x".into(),
+        ActionKind::Call => "c".into(),
+        ActionKind::Raise => format!("b{}", theta_postflop::line::chips(s.action.grain.chips(s.action.amount))),
+    }).collect();
+    Some(json!({"id": s["id"], "line": line.join("-"), "fingerprint": theta_save::native::Index::read(&mut std::fs::File::open(file).ok()?).ok()?.meta["fingerprint"]}))
+}
+
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)
 /// by the folded ranges they give, as `folded` with `read_from` for the note ([`crate::inputs`]), and writes the method.
 pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
@@ -557,7 +571,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             }
             out.push((names.get(player as usize).cloned().unwrap_or(format!("P{player}")), classes_to_range(&reach)?));
         }
-        return Ok((out, json!({"source": "from_preflop", "line": line})));
+        return Ok((out, json!({"source": "from_preflop", "line": line, "hand": the_hand(file, &b.steps)})));
     }
     if let Some(list) = m.get("folded") {
         let list = list.as_array().ok_or("bunching.folded: an array")?;

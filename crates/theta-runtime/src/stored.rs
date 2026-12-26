@@ -118,7 +118,7 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
         "board": first(&[&game["board"], &json!("none")]), "pot": game["pot"],
         "payoffs": {"model": first(&[&pay["model"], &json!("chip_ev")]), "fgs_depth": pay["depth"], "bounties": bounties},
         "contents": meta["contents"], "storage": first(&[&meta["storage"], &meta["precision"]]), "iterations": if report { Value::Null } else { first(&[&meta["iteration"], deals]) },
-        "saved_on": today(), "writer": meta["writer"],
+        "saved_on": today(), "writer": meta["writer"], "id": meta["id"], "from_preflop": meta["from_preflop"]["id"],
     });
     for k in ["table_stacks", "line_before_the_flop", "pot_type", "accuracy"] {
         s[k] = more[k].clone();
