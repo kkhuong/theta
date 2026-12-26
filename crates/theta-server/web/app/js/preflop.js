@@ -1099,8 +1099,8 @@ export function preflopPage() {
       const input = h('input', { type: 'text', class: 'mono', value: `${stem}.json` });
       const ok = await dialog({ title: 'Save the spot', body: [field('File (a bare name is in the theta folder)', input), h('p', { class: 'small muted' }, 'A push/fold or enumerated solve is saved as its setup (HRC\'s hand config, .json): opening it solves the spot again in seconds. Full trees (Monte Carlo) save as .theta or .hrcz.')], buttons: [['Cancel', null], ['Save', true, 'primary']] });
       if (!ok) return;
-      const { fileIn } = await import('./files.js');
-      const p = await fileIn(input.value.trim());
+      const { fileOut } = await import('./files.js');
+      const p = await fileOut(input.value.trim());
       try { await call('hand_config', { nash: spot.args, save: p }); recent.add({ path: p, kind: 'preflop', name: spot.name, format: 'json' }); toast(`Saved ${p}`); } catch (e) { toast(e, 'error'); }
       return;
     }

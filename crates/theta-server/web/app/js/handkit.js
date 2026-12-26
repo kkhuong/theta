@@ -12,7 +12,7 @@ import { actionsOf, fakeHand, lineOf } from './handdata.js';
 import { decorate } from './actions.js';
 import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS, showProblem, clearProblem } from './ui.js';
 import { settings, displayArg } from './settings.js';
-import { fileIn } from './files.js';
+import { fileOut } from './files.js';
 import { problemOf } from './problem.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -249,7 +249,7 @@ export function outputTarget(defaultName) {
     async resolve(fileName = defaultName) {
       if (where === 'download') return { path: await scratchPath(fileName), download: true, name: fileName };
       const typed = name.value.trim() || fileName;
-      return { path: await fileIn(typed), download: false, name: splitPath(typed).name };
+      return { path: await fileOut(typed), download: false, name: splitPath(typed).name };
     },
     deliver(r) {
       if (r.download) {
@@ -270,7 +270,7 @@ export function textResult(text, { name = 'export.txt', rows = 12, type = 'text/
     const ok = await dialog({ title: 'Save in the theta folder', body: field('File (a bare name is in the theta folder)', input), buttons: [['Cancel', null], ['Save', true, 'primary']] });
     if (!ok) return;
     try {
-      const path = await fileIn(input.value.trim() || name);
+      const path = await fileOut(input.value.trim() || name);
       await fs.write(path, area.value, true);
       toast(`Saved ${path}`);
     } catch (e) { toast(e, 'error'); }
