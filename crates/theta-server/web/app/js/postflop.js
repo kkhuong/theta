@@ -394,13 +394,14 @@ export function postflopPage() {
   /** The open spot was solved again (nodelocks, a bonus, trust the read, a player model): what the page says of the solve is the new
    *  one's. `r`: that answer; an edit without a solve changes nothing here (the node says "Not re-solved"). */
   async function solvedAgain(r) {
-    if (!handle || !solveInfo || !(r?.run?.iterations > 0)) return;
+    if (!handle || !solveInfo || (r?.run && !(r.run.iterations > 0))) return;
+    // (A sweep of trust levels says nothing of its last solve: how that one stopped is not known, only what it reached.)
     const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
     if (!n?.results) return;
     const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, cached: _c, ...kept } = solveInfo;
     // What the new run does not say (its size, the folds counted) is the spot's, as before.
-    const said = Object.fromEntries(Object.entries(r.run).filter(([, v]) => v != null));
-    const { accuracy_warning: _rw, settle_warning: _rs, ...before } = solveInfo.run || {};
+    const said = Object.fromEntries(Object.entries(r?.run || {}).filter(([, v]) => v != null));
+    const { accuracy_warning: _rw, settle_warning: _rs, stopped_by: _rb, settle: _rt, converged: _rc, iterations: _ri, total_iterations: _rn, ...before } = solveInfo.run || {};
     solveInfo = { ...kept, ...n.results, run: { ...before, ...said }, accuracy: { text: `accurate to ${fmt.num(n.results.exploitability_pct, 2)}% of the pot${weakerBeside(n.results)}` }, ...(solveInfo.mode ? { mode: 'default' } : {}) };
     showAccuracy(solveInfo, solveInfo.spot || store.get('postflop.solvedArgs', null));
   }
@@ -769,7 +770,8 @@ export function postflopPage() {
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', evUnits: evUnitsOf(), ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
-    if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
+    // (Only where the solve dealt the turn card: a spot that starts on the turn has no other ones.)
+    if (String(node.board || '').replace(/[\s,]/g, '').length === 8 && /:[2-9TJQKA][shdc](:|$)/.test(path)) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);
     const opp = node.player === 'OOP' ? 'ip' : 'oop';
     const ow = new Float64Array(169);
@@ -1065,6 +1067,7 @@ export function postflopPage() {
       const r = await job.promise;
       if (from_start) delete solveInfo.file_info;
       await solvedAgain(r);
+      lockCompare = null; // the last nodelock's: this solve may be without it
       solveTick++;
       locks.solved();
       toast('Solved again');
@@ -1079,7 +1082,7 @@ export function postflopPage() {
     setBusy(true);
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
     job = runJob(op, { ...args, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
-    try { const r = await job.promise; await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
+    try { const r = await job.promise; await solvedAgain(r); lockCompare = null; return r; } finally { job = null; setBusy(false); }
   }
 
   async function runTrust(level) {
@@ -1094,6 +1097,7 @@ export function postflopPage() {
     try {
       const r = await job.promise;
       await solvedAgain(r);
+      lockCompare = null;
       solveTick++;
       locks.solved();
       if (level === 'sweep') trustState.points = r.points || [];

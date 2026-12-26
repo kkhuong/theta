@@ -72,6 +72,26 @@ export default async function (t) {
   await until(() => $('.lk-x'), 8000);
   check('Undo nodelocks the same hands again, not all', (await held()) === some && /partial 3/.test(some), `${some} | ${await held()}`);
 
+  // ---------- a sweep, and a nodelock taken away ----------
+  n = toasts.length;
+  click('Nodelock as is');
+  await toastAfter(n, /solved again/, 60000);
+  await idle(); await sleep(300);
+  check('before and after of the nodelock', /Before/.test(text('.pane-r')));
+  n = toasts.length;
+  click('Sweep', $('.pane-r'));
+  await toastAfter(n, /Trust|trust/, 60000);
+  await idle(); await sleep(400);
+  const line = () => Number(/accurate to ([\d.]+)%/.exec(text('.acc-line'))?.[1]);
+  check('after a sweep the accuracy is the last level\'s', Math.abs(line() - Number(exploitable())) < 0.006, `${line()} beside ${exploitable()}`);
+  $('.lk-x').click();
+  await until(() => !$('.lk-x'), 8000);
+  n = toasts.length;
+  click('Re-solve');
+  await toastAfter(n, /Solved again/, 60000);
+  await idle(); await sleep(300);
+  check('solved without it: its before and after are gone', !/Before/.test(text('.pane-r')), sideOf(/Nodelock this/).slice(-160));
+
   // ---------- a file opened over it ----------
   const r = await api('postflop_solve', { board: 'Qs8d3c4h9c', pot: 22, stack: 61, oop_range: 'QQ,88,33,AQs,KQs,QJs,JTs,T9s,76s', ip_range: 'AA,KK,AQs,AQo,KQs,JJ,TT,T9s,65s', bets: { river: { bet: '75', raise: 'a' } }, cap: 2, accuracy: 0.5, seats: { oop: 'SB', ip: 'HJ', big_blind: 1 } });
   await api('postflop_save', { handle: r.handle, save: `${dir}/other.theta` });
