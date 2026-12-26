@@ -344,8 +344,8 @@ fn device_table() -> Option<Map<String, Value>> {
 
 /// The tuned device of a class: Some((device, class measured)) from a calibration override or the tuning file: the
 /// class itself, else the same class at the nearest **smaller** size measured (a smaller tree is harder for the GPU and
-/// both, whose fixed costs weigh more there: a win there carries to bigger trees, a win on a bigger tree says nothing
-/// about a smaller one), else its path's wildcard (`report/2/flop/*`). Never another field. None: not measured; the
+/// both, whose fixed costs weigh more there: a win there carries to bigger trees, but not
+/// on a Mac, which [`crate::device::decide`] sees to; a win on a bigger tree says nothing about a smaller one), else its path's wildcard (`report/2/flop/*`). Never another field. None: not measured; the
 /// caller then takes the CPU when the tuning file is valid ([`file_valid`]), never a guess. A value that is not a
 /// device (another format's) is skipped.
 pub fn tuned(class: &crate::device::Class) -> Option<(TunedDevice, String)> {

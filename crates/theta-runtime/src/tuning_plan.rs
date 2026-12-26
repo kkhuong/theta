@@ -279,7 +279,7 @@ pub fn measured_by(c: &Class) -> Option<Level> {
 }
 
 /// The shortest profile that measures `c` at its own size. A CPU that won on a smaller tree does not say that it wins on this one
-/// (a GPU gains with the size), so auto asks for this race where the file has the smaller one only.
+/// (off the Mac a GPU gains with the size), so auto asks for this race where the file has the smaller one only.
 pub fn measured_at(c: &Class) -> Option<Level> {
     MEASURED.iter().find(|(_, classes)| classes.contains(&c.key().as_str())).map(|(l, _)| *l)
 }

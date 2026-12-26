@@ -11,7 +11,7 @@
 //! **Class key** ([`Class::key`]): `path/players/street/size/payoff/bunching/storage[+extras]`, one string so the file
 //! stays readable, e.g. `solve/2/turn/small/chipev/none/16bit` or `realize/2/flop/small/icm/none/f32`. A measurement
 //! stands only for its own class and the same class at bigger sizes (the nearest **smaller** size measured stands in; the CPU's win only where no
-//! default says GPU);
+//! default says GPU; the GPU's not on a Mac, [`win_carries`]);
 //! never across another field: exact bunching says nothing of chip EV, 2 players nothing of 3.
 //!
 //! **Missing measurement = the CPU, loudly**: a class a valid tuning file lacks runs on the CPU with a note naming the
@@ -476,14 +476,49 @@ enum Reach {
     Own,
     /// The GPU won a smaller tree: it gains with the size.
     GpuFromSmaller,
-    /// The CPU won a smaller tree: that says little of a big one.
+    /// The CPU won a smaller tree, or the GPU did where that does not carry ([`win_carries`]): that says little of a big one.
     CpuFromSmaller,
+}
+
+thread_local! {
+    static MAC: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Tests: `f` with the rule of a Mac, or of the other systems ([`win_carries`]), on this thread.
+#[doc(hidden)]
+pub fn as_on_a_mac<R>(mac: bool, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<bool>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            MAC.set(self.0);
+        }
+    }
+    let _restore = Restore(MAC.replace(Some(mac)));
+    f()
+}
+
+/// Whether the GPU's win on a smaller tree (alone, beside the CPU's workers or on one solve with it) stands for a bigger one of the class. On NVIDIA and
+/// Vulkan: a GPU gains with the size. On a Mac it falls behind: an M3 Pro's took 1.3x the CPU's time on small flops and 2.1 to 2.2x on 100bb ones
+/// (results/device_choice_2026-12-25). Exact bunching keeps the rule there: its work is another, the GPU wins it by more on turns than on rivers, and no
+/// profile times a bigger tree.
+fn win_carries(class: &Class) -> bool {
+    class.bunching == "exact" || !MAC.get().unwrap_or(cfg!(target_os = "macos"))
+}
+
+/// Why the CPU has a class although `winner` won on `tree`, a smaller one ([`win_carries`]).
+fn falls_behind(winner: Choice, tree: &str) -> String {
+    let who = match winner {
+        Choice::Both(_) => "the CPU and the GPU together were",
+        Choice::Workers { .. } => "a GPU worker beside the CPU was",
+        _ => "the GPU was",
+    };
+    format!("{who} faster on {tree}, but on a Mac the GPU falls behind as trees grow (timed on an M3 Pro)")
 }
 
 fn reach(class: &Class, (d, measured, source): &(Choice, String, Source)) -> Reach {
     match d {
         _ if *source == Source::Learned || *measured == class.key() || *measured == class.wildcard() => Reach::Own,
-        Choice::Cpu => Reach::CpuFromSmaller,
+        d if *d == Choice::Cpu || !win_carries(class) => Reach::CpuFromSmaller,
         _ => Reach::GpuFromSmaller,
     }
 }
@@ -498,6 +533,9 @@ fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
         (true, false) => "nodelocks",
         _ => "bunching",
     };
+    if reach == Reach::CpuFromSmaller && d.uses_gpu() {
+        return Some((Choice::Cpu, falls_behind(d, &format!("a smaller tree without {without}")), reach));
+    }
     let tree = if reach == Reach::Own { "the same tree" } else { "a smaller tree" };
     Some(match d {
         // The split takes no nodelocks.
@@ -549,19 +587,23 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         }
         // What stands for a class that was not raced here at its size, best first: the same tree without nodelocks or bunching at this size, a
         // GPU win on a smaller tree (its own class's before the plainer one's), the caller's default where that is the GPU, a CPU win on a
-        // smaller tree, the caller's default.
+        // smaller tree (or the GPU's where it does not carry: `win_carries`), the caller's default.
         let own = on_record(class).map(|t| (reach(class, &t), t));
         let gpu_default = cx.unmeasured.as_ref().is_some_and(|(c, _)| c.uses_gpu());
+        let behind = own.as_ref().filter(|(r, (d, ..))| *r == Reach::CpuFromSmaller && d.uses_gpu())
+            .map(|(_, (d, measured, _))| (Choice::Cpu, falls_behind(*d, &format!("a smaller tree ({})", measured.split(' ').next().unwrap_or("")))));
         let default = match stand_in(class) {
-            Some((_, _, Reach::CpuFromSmaller)) if gpu_default => cx.unmeasured.clone(),
+            None | Some((_, _, Reach::CpuFromSmaller)) if gpu_default => cx.unmeasured.clone(),
+            None | Some((_, _, Reach::CpuFromSmaller)) if behind.is_some() => behind,
             Some((Choice::Both(_), why, _)) if both_why.is_some() => Some((Choice::Cpu, format!("{why}, which cannot run here"))),
             Some((choice, why, _)) => Some((choice, why)),
             None => cx.unmeasured.clone(),
         };
-        let tuned = own.filter(|(mine, _)| match (mine, stand_in(class).map(|s| s.2)) {
+        let tuned = own.filter(|(mine, (d, ..))| match (mine, stand_in(class).map(|s| s.2)) {
             (Reach::Own, _) => true,
             (_, Some(Reach::Own)) => false,
             (Reach::GpuFromSmaller, _) => true,
+            (Reach::CpuFromSmaller, _) if d.uses_gpu() => false,
             (Reach::CpuFromSmaller, other) => !(gpu_default || other == Some(Reach::GpuFromSmaller)),
         }).map(|x| x.1);
         // The default for a class not measured here: a sentence for the reader, the class after it. Never without a word.
@@ -799,8 +841,8 @@ mod tests {
             let d = decide("auto", &river, &none, &cx()).unwrap();
             assert_eq!((d.choice, d.source, d.auto), (Choice::Gpu, Source::Tuned, true));
             assert!(d.note.as_deref().unwrap().contains("; solve/2/river/small/chipev/none/f32)"), "{d:?}");
-            // Nearest smaller size, named in the note.
-            let d = decide("auto", &river_med, &none, &cx()).unwrap();
+            // Nearest smaller size, named in the note (a Mac: `a_win_on_a_small_tree_stays_there_on_a_mac`).
+            let d = as_on_a_mac(false, || decide("auto", &river_med, &none, &cx())).unwrap();
             assert_eq!(d.choice, Choice::Gpu);
             assert!(d.note.as_deref().unwrap().contains("nearest smaller class measured"), "{d:?}");
             // Never across another field: 3 players, exact bunching, another storage. (Nodelocks and marginal bunching: the next test.)
@@ -873,7 +915,7 @@ mod tests {
             let c = class(4, mb << 20, "chipev", bunching, "f32");
             if locked { c.with_extra("locked") } else { c }
         };
-        let choose = |c: &Class| decide("auto", c, &none, &cx()).unwrap();
+        let choose = |c: &Class| as_on_a_mac(false, || decide("auto", c, &none, &cx())).unwrap();
         let table = json!({"solve/2/turn/small/chipev/none/f32+locked": "cpu", "solve/2/turn/small/chipev/none/f32": "cpu", "solve/2/turn/medium/chipev/none/f32": "gpu"});
         with_override("device", table, || {
             assert_eq!(choose(&of(1, "none", true)).choice, Choice::Cpu, "its own race");
@@ -905,6 +947,52 @@ mod tests {
             assert_eq!(choose(&of(1, "none", false)).choice, Choice::Cpu);
             let three = |bunching: &str| Class::multiway(3, 4, 5_000, "chipev", "16bit").with_bunching(bunching);
             assert_eq!((choose(&three("marginal")).choice, choose(&three("none")).choice), (Choice::Gpu, Choice::Cpu));
+        });
+    }
+
+    /// On a Mac a win of the GPU, alone or shared, stands for its own size only, and the note says why the CPU has the bigger tree; elsewhere it carries up.
+    /// A race at the class's own size counts everywhere, and so does exact bunching's win.
+    #[test]
+    fn a_win_on_a_small_tree_stays_there_on_a_mac() {
+        let _serial = crate::tuning::device_test_guard();
+        let none = Refusals::default();
+        let flop = |mb: u64| class(3, mb << 20, "chipev", "none", "lowmem");
+        let on = |mac: bool, c: &Class, cx: &Context| as_on_a_mac(mac, || decide("auto", c, &none, cx)).unwrap();
+        let key = "solve/2/flop/medium/chipev/none/lowmem";
+        for (won, choice, who) in [
+            (json!("gpu"), Choice::Gpu, "the GPU was faster"),
+            (json!({"both": 0.3}), Choice::Both(0.3), "the CPU and the GPU together were faster"),
+            (json!({"workers": {"gpu": 1}}), Choice::Workers { gpu: 1, cpu_threads: 0 }, "a GPU worker beside the CPU was faster"),
+        ] {
+            with_override("device", json!({key: won}), || {
+                for mac in [true, false] {
+                    assert_eq!((on(mac, &flop(500), &cx()).choice, on(mac, &flop(500), &cx()).source), (choice, Source::Tuned), "its own size");
+                }
+                assert_eq!(on(false, &flop(3000), &cx()).choice, choice);
+                let d = on(true, &flop(3000), &cx());
+                assert_eq!((d.choice, d.source, d.warning.is_none()), (Choice::Cpu, Source::Unmeasured, true), "{d:?}");
+                let note = d.note.as_deref().unwrap();
+                assert!(note.starts_with(&format!("auto chose the CPU: {who} on a smaller tree ({key}), but on a Mac the GPU falls behind")), "{note}");
+                assert!(note.contains("measures smaller trees only") && note.contains(&format!("{} is not measured on this machine", flop(3000).key())), "{note}");
+                assert!(!note.contains("measured fastest"), "{note}");
+                // A tree with nodelocks or cheap bunching goes by the plain one the same way.
+                let locked = flop(3000).with_extra("locked");
+                let d = on(true, &locked, &cx());
+                assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains(&format!("{who} on a smaller tree without nodelocks, but on a Mac")), "{d:?}");
+                // A default of the caller's for the GPU stands: it was not made from this win.
+                let gpu = Context { unmeasured: Some((Choice::Gpu, "it goes by a default".into())), ..cx() };
+                assert_eq!(on(true, &flop(3000), &gpu).choice, Choice::Gpu);
+            });
+        }
+        // The plain tree's race at the size itself goes before a smaller win; the class's own at its size before all.
+        let locked = class(4, 100 << 20, "chipev", "none", "f32").with_extra("locked");
+        let table = json!({"solve/2/turn/small/chipev/none/f32+locked": "gpu", "solve/2/turn/medium/chipev/none/f32": "gpu"});
+        with_override("device", table, || {
+            let d = on(true, &locked, &cx());
+            assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("the same tree without nodelocks"), "{d:?}");
+        });
+        with_override("device", json!({"solve/2/turn/small/chipev/exact/f32": "gpu"}), || {
+            assert_eq!(on(true, &class(4, 100 << 20, "chipev", "exact", "f32"), &cx()).choice, Choice::Gpu, "exact bunching");
         });
     }
 

@@ -17,7 +17,7 @@
 //! GPU solves the same tree in f32, the CPU in 16-bit), and the check-down EVs equal. Agreement is judged on a batch
 //! with every flop on the GPU (the flops a GPU worker takes depend on timing; the choice must hold for any of them). Ties go
 //! to the CPU. The class's size is the GPU's f32 tree (`flop_device::class`): small trees here, which the nearest
-//! smaller size rule carries to bigger ones.
+//! smaller size rule carries to bigger ones (a GPU worker's win not on a Mac).
 
 use super::{median, Profile, Session};
 use serde_json::{json, Map, Value};
