@@ -126,6 +126,7 @@ fn made_old(path: &str, rules: bool) {
     bytes.truncate(at);
     bytes.extend(&dir);
     bytes[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
+    theta_runtime::stored::header::seal(&mut bytes);
     std::fs::write(path, bytes).unwrap();
 }
 
@@ -149,12 +150,11 @@ fn postflop_files_keep_the_depth_they_were_solved_with() {
         assert_eq!(back["spot"]["equity"]["depth"], depth, "{file}: {}", back["spot"]["equity"]);
     };
     let one = solve(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}));
-    for ext in ["theta", "cfr"] {
-        let file = dir.file(&format!("old.{ext}"));
-        call("postflop_save", json!({"handle": "fgs-solved", "save": file}));
-        made_old(&file, ext == "cfr");
-        check(&file, 1, one);
-    }
+    // (A .theta file names what it was built from, whatever its call left out.)
+    let file = dir.file("old.cfr");
+    call("postflop_save", json!({"handle": "fgs-solved", "save": file}));
+    made_old(&file, true);
+    check(&file, 1, one);
     let auto = solve(json!({"model": "fgs", "payouts": [50, 30, 20]}));
     assert!((one - auto).abs() > 1e-2, "the depth makes no difference here: {one} {auto}");
     for ext in ["theta", "cfr"] {
@@ -235,7 +235,7 @@ fn report_files_keep_the_depth_they_were_made_with() {
         (json!({"model": "fgs", "payouts": [50, 30, 20], "depth_rules": "auto"}), 1),
         (json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_rules": "auto"}), 2),
     ] {
-        let old = theta_save::report::Report { title: "old".into(), request: request(equity), flop: json!({"flops": []}), turn: Default::default(), river: Default::default() };
+        let old = theta_save::report::Report { title: "old".into(), request: request(equity), flop: json!({"flops": []}), remarks: Default::default(), turn: Default::default(), river: Default::default() };
         old.write_file(std::path::Path::new(&file), 0, &Value::Null).unwrap();
         assert_eq!(depth(), want);
     }

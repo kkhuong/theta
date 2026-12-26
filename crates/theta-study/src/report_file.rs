@@ -192,6 +192,8 @@ pub fn save_report(args: &Value) -> Result<Output, String> {
         flop: a.flop,
         turn: a.turn.unwrap_or_default(),
         river: a.river.unwrap_or_default(),
+        // (The user's own words stay when the report is saved over again.)
+        remarks: std::fs::File::open(path).ok().and_then(|mut f| theta_runtime::stored::header::Header::read(&mut f).ok()?.0.remarks(&mut f).ok()).unwrap_or_default(),
     };
     clean(&mut report);
     let title = title_of(&report, path);

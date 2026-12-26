@@ -1,0 +1,69 @@
+# Where a postflop spot may be set up: its tree, rake, payoffs (bounties among them), bunching, trust. Read by scripts/check-setup.sh (check-arch group 11).
+# file | what | how many lines | who | why
+# who: setup  the one setup (theta-study/src/spots/resolved.rs and what builds from it)
+#      engine the solver's own functions, and the thin wrappers the setup calls
+#      pio    Pio's own commands (theta-upi): the user types each setting
+#      check  a check or a benchmark that must not share the code it checks
+#      (one file may have a line of each, their numbers added)
+#      own    sets a spot up by itself: to go, "why" names the part in which. No line is added here, no number raised.
+crates/theta-study/src/spots.rs | bunching | 1 | setup | from the list
+crates/theta-study/src/spots.rs | game | 6 | setup | the build of every spot, its estimate
+crates/theta-study/src/spots.rs | payoffs | 6 | setup | from the list
+crates/theta-study/src/spots.rs | rake | 4 | setup | from the list
+crates/theta-study/src/spots.rs | tree | 7 | setup | what was typed, filled in (set_range, bet sizes); the tree from the list
+crates/theta-study/src/spots/aside.rs | game | 2 | setup | an empty engine while a spot is set aside; it comes back from its file
+crates/theta-study/src/spots/bunching.rs | bunching | 1 | setup | the folded players of the list
+crates/theta-study/src/spots/exploit.rs | trust | 2 | setup | trust the read: set on the open spot; the file has it with the numbers
+crates/theta-study/src/spots/resolved.rs | tree | 1 | setup | the list read back
+crates/theta-study/src/spots/setup.rs | game | 1 | setup | the size of a player model, counted
+crates/theta-study/src/spots/setup.rs | tree | 6 | setup | what was typed, filled in; a .theta file's tree
+crates/theta-postflop/src/payoff.rs | payoffs | 1 | engine | set_icm and set_utility end here
+crates/theta-postflop/src/problem.rs | trust | 2 | engine | what is attached to a spot, copied to its twin
+crates/theta-postflop/src/rnr.rs | trust | 1 | engine | set_trust itself
+crates/theta-postflop/src/solver.rs | bunching | 1 | engine | set_bunching itself
+crates/theta-postflop/src/solver.rs | payoffs | 4 | engine | the same
+crates/theta-postflop/src/tree.rs | tree | 1 | engine | the empty settings
+crates/theta-preflop/src/nash/rnr.rs | trust | 2 | engine | the preflop solver's own
+crates/theta-study/src/spots/engine.rs | bunching | 2 | engine | wrappers of the solver's functions
+crates/theta-study/src/spots/engine.rs | payoffs | 1 | engine | wrappers of the solver's functions
+crates/theta-study/src/spots/engine.rs | rake | 1 | engine | wrappers of the solver's functions
+crates/theta-study/src/spots/engine.rs | tree | 12 | engine | wrappers of the solver's functions
+crates/theta-study/src/spots/engine.rs | trust | 2 | engine | wrappers of the solver's functions
+crates/theta-pio/src/session.rs | game | 9 | pio | Pio's commands one by one; the setup builds through them too
+crates/theta-pio/src/session.rs | payoffs | 1 | pio | Pio's commands one by one; the setup builds through them too
+crates/theta-pio/src/session.rs | rake | 6 | pio | Pio's commands one by one; the setup builds through them too
+crates/theta-pio/src/session.rs | tree | 23 | pio | Pio's commands one by one; the setup builds through them too
+crates/theta-study/src/spots/upi.rs | game | 1 | pio | a session of raw commands
+crates/theta-api/src/tune/preflop.rs | bunching | 1 | check | the tuning race's hand before the flop
+crates/theta-postflop/src/bunching_spots.rs | bunching | 1 | check | spots of the GPU and bunching checks
+crates/theta-postflop/src/bunching_spots.rs | game | 1 | check | spots of the GPU and bunching checks
+crates/theta-postflop/src/bunching_spots.rs | payoffs | 1 | check | spots of the GPU and bunching checks
+crates/theta-postflop/src/bunching_spots.rs | tree | 1 | check | spots of the GPU and bunching checks
+crates/theta-postflop/src/gpu_multiway_check.rs | bunching | 1 | check | spots of the GPU and bunching checks
+crates/theta-postflop/src/gpu_multiway_check.rs | game | 1 | check | spots of the GPU and bunching checks
+crates/theta-postflop/src/gpu_multiway_check.rs | tree | 1 | check | spots of the GPU and bunching checks
+crates/theta-postflop/src/gpu_subtree.rs | game | 1 | check | spots of the GPU and bunching checks
+crates/theta-postflop/src/gpu_subtree.rs | tree | 1 | check | spots of the GPU and bunching checks
+crates/theta-api/src/models.rs | trust | 1 | own | preflop
+crates/theta-api/src/nash.rs | bunching | 1 | own | preflop
+crates/theta-api/src/postflop/multiway.rs | bunching | 1 | own | 3+ way
+crates/theta-api/src/postflop/multiway.rs | game | 1 | own | 3+ way
+crates/theta-api/src/postflop/multiway.rs | tree | 1 | own | 3+ way
+crates/theta-play/src/exact.rs | game | 1 | own | Play: the rest of a hand: with item b
+crates/theta-play/src/exact.rs | tree | 1 | own | Play: the rest of a hand: with item b
+crates/theta-play/src/flop.rs | game | 1 | own | Play: its flops and pots on the matrix solver: with item b
+crates/theta-play/src/preflop.rs | game | 1 | own | Play: its flops and pots on the matrix solver: with item b
+crates/theta-postflop/src/flop_device.rs | tree | 1 | own | leaf net: the flops of realization and of its training: with item b
+crates/theta-postflop/src/realize.rs | game | 3 | own | leaf net: the flops of realization and of its training: with item b
+crates/theta-postflop/src/realize.rs | payoffs | 2 | own | leaf net: the flops of realization and of its training: with item b
+crates/theta-postflop/src/realize.rs | rake | 6 | own | leaf net: the flops of realization and of its training: with item b
+crates/theta-postflop/src/realize.rs | tree | 3 | own | leaf net: the flops of realization and of its training: with item b
+crates/theta-postflop/src/realize3.rs | game | 2 | own | 3+ way: the same
+crates/theta-postflop/src/realize3.rs | tree | 1 | own | 3+ way: the leaf net's flops of three
+crates/theta-preflop/src/play_matrix.rs | game | 2 | own | Play: its flops and pots on the matrix solver: with item b
+crates/theta-study/src/models/preflop.rs | trust | 1 | own | preflop
+crates/theta-study/src/spots.rs | bunching | 1 | own | .cfr: parked, its weights put back
+crates/theta-study/src/spots.rs | game | 1 | own | .cfr: parked, a tree of its own
+crates/theta-study/src/spots.rs | payoffs | 3 | own | .cfr: parked
+crates/theta-study/src/spots.rs | rake | 1 | own | .cfr: parked
+crates/theta-study/src/spots/faults.rs | game | 1 | own | 2-way: which flops of a report can be dealt: with item b

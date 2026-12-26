@@ -314,6 +314,10 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | Satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [bubble cash...]}`: ICM with flat payouts (`theta_preflop::satellite::payouts`); with `other_stacks` (and `other_bounty`) the whole field as `mtt_icm`; `bounty` as above | satellites |
 | Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`), and after the flop two players only (`postflop_solve_multiway` refuses it); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
 
+Plain ICM (`icm`, and `satellite` without `other_stacks`) counts every order of finish up to 16 players left. With more (a postflop spot's
+`table.other_stacks`, for example) the same values come from DE-ICM, and the answer says `"icm_method": "de_icm"`; from 12 to 20 players the
+two agree to 1e-14 of the first prize.
+
 **ICM or MTT ICM from a tournament's numbers** (the quick tournament form's rule, `app/js/tourney.js`): with
 players left = the players at the table it is a final table, `{"model": "icm", "payouts": first <left> places}`;
 with more left, `{"model": "mtt_icm", "payouts": first <left> places, "other_stacks": the field}`, the field
@@ -811,7 +815,8 @@ at the node, before and after):
   (`AhKh`), the more specific winning; or `combos`: all 1326 x actions numbers.
 - `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
   hands with the highest EV of that action over their best alternative take it first; a hand that never took an
-  action is compared by its best play after each, as `postflop_exploit` values them).
+  action is compared by its best play after each, as `postflop_exploit` values them). What is left of a hand goes to its other
+  actions as it shared them in the solve; a hand that hardly took any (under 0.1 % together) gives it to the best of them by EV.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
@@ -2243,7 +2248,9 @@ on to see how the other player adapted.
 - **Locks bar** under the line: a chip per locked node (who, where, its mix; click to go there, × to remove), Undo /
   Redo of lock edits (`⌘/Ctrl+Z`, `⇧⌘/Ctrl+Z`). Lock options: *Solve after locking* (off: lock now, an amber line
   says the strategies are the older solve's until *Re-solve*) and *Freeze earlier decisions* (locks the line to this
-  node as solved). Set frequencies offers *Least EV loss*, *Scale* or *Least exploitable* (which hands change).
+  node as solved). Set frequencies offers *Least EV loss*, *Scale* or *Least exploitable* (which hands change). One
+  frequency typed is `postflop_lock`'s `frequency`; with several (*Least EV loss* only) the page gives the hands out by the
+  same values and sends the whole decision.
 - **Trust the read** (hand panel, when there are locks): the villain's locks are the read; a slider (5 % steps),
   *Solve at N%*, *Sweep* (100 to 0 %) and a chart of the hero's EV against the read (solid) and in the worst case
   (dashed) by trust; click a point to solve at that level.

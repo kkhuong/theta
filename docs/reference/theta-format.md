@@ -1,0 +1,119 @@
+# The fields of a `.theta` file
+
+Every field of a two-player file with its meaning and unit, and the summary and header that all four kinds share. How a file is opened, solved on and refused: [saves.md](saves.md). (The settings of 3+ way files, hands before the flop and reports: not listed yet.)
+
+**Units.** `chips`: the chips the spot was given in. `% of the pot`: the pot before the bet. `value`: chips, or with tournament payoffs the unit the prizes were given in. Lists "by player" are in the order the players act after the flop (two players: OOP, IP); "by seat" are the table's.
+Null: there is none, or it is not known.
+Amounts typed are kept as the number they are (the shortest text that reads back to it): a third of a blind too. A bet in a line of play has the decimals it needs, six at most; there is one way
+to write a line, and another (`b30.0`, `x--b30`) is refused.
+
+## The header (64 bytes, little-endian)
+
+| Bytes | What |
+|---|---|
+| 0 | "THETASAV" |
+| 8 | version (u16): 3 |
+| 10 | kind (u16): 0 before the flop, 1 two players, 2 three and more, 3 report |
+| 12 | length of the summary (u32) |
+| 16, 24 | the directory: place, length (u64) |
+| 32, 40 | the user's notes: place (u64), length (u32); 0: none |
+| 44 | 16 bytes of zeros; anything else is a newer file |
+| 60 | CRC-32 of bytes 0 to 59 and the summary |
+
+The notes are one zstd frame of JSON: `text`, `tags` (a list), `tournament` (null, or `name`, `buy_in` with `amount` and `currency`, `entries`, each as the user typed it or null). No answer depends
+on them, they can change without a solve, and what a newer Theta keeps there is written back as it is.
+
+## The summary (all kinds)
+
+For lists of many files: read without unpacking a number. Nothing opens a file by it.
+
+| Field | What |
+|---|---|
+| `kind`, `players` | "postflop", "multiway", "preflop", "report"; how many |
+| `stacks`, `effective_stack` | by player, chips behind (null where only one stack was given); the second largest |
+| `table_stacks` | by seat, chips |
+| `big_blind` | chips |
+| `positions` | by player ("BB", "BTN"); never a name that could be a person's |
+| `board`, `pot` | cards in a row, "none" before the flop; chips |
+| `payoffs` | `model` ("chip_ev", "icm", "fgs", ...), `fgs_depth` (hands), `bounties` (yes or no) |
+| `contents`, `storage`, `iterations` | as below |
+| `saved_on`, `writer` | day (UTC), program |
+| `id`, `from_preflop` | the solve's id; the id of the saved hand its ranges came from, or null |
+| `line_before_the_flop`, `pot_type` | as the spot gave them |
+| `accuracy` | `gains`: by player, what playing the best response gains (value). Two players: `exploitability_pct_of_the_pot`, the mean gain. Three and more: `largest_gain` (value), `largest_gain_pct_of_the_pot` |
+
+## The game: `settings.inputs`
+
+The spot is built from this and nothing else.
+
+| Field | What |
+|---|---|
+| `version` | 1: of this list itself, wherever it lies |
+| `rules` | "fixed", or "hrc" (HRC's own bugs reproduced) |
+| `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in |
+| `tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `reraise` (a list per later raise, the last repeating; empty: as `raise`), `donk` (null: as `bet`), `allin` (always offered) |
+| `tree.bets_and_raises_per_street` | the first bet counts as one |
+| `tree.allin_threshold` | a bet that leaves less than this fraction of the pot behind becomes all-in (the fraction of the pot to the nearest millionth of a chip; `allin_commit` too) |
+| `tree.allin_commit` | flop, turn, river: a bet of at least this fraction of the player's chips behind becomes all-in; 0: off |
+| `tree.chip_unit` | bets are multiples of it, chips; 0.0001 or more |
+| `tree.caps` | `max_bet` (one bet or raise), `max_bet_total` (a player's bets on a street), `bet_increment`, `min_bet`: chips; `max_raises`: a street |
+| `tree.runout_rules` | other sizes on some cards: `street`, `cards` (null: any), `line` (without its cards; null: any), `spr` (from, below), `bets` by player (null: as the tree's) |
+| `hands` | by player: pairs of a weight (above 0, 1 at most) and the hands that have it, by name |
+| `rake` | `fraction` of the pot, `cap` (chips), `on_folds` |
+| `payoffs.behind`, `.stacks` | every player at the table, chips: behind, and with the player's share of the pot |
+| `payoffs.seats` | by player: the place in those lists |
+| `payoffs.big_blind`, `.small_blind`, `.ante`, `.ante_type`, `.moving_button`, `.blinds_given` | chips; who posts the ante; how the button moves; whether the call named the blinds |
+| `payoffs.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip |
+| `payoffs.model` | `name`, then its own: `payouts` (first place first, the user's unit), `bounty` (`amount`, or `bounties` by seat and `factor`, the share paid out), `other_stacks` (chips), `other_bounty`, `method` ("hrc", "de"); satellite: `seats`, `seat_value`, `extra`, `target`; FGS: `depth`, `depth_3way` (hands), `next_level`; continuation: `players`, `steps`, `max_active` |
+| `bunching` | `folded` (per folded player, as `hands`), `method`, `counted`: `groups_of` players exactly, or `deals` dealt hands |
+
+## Which solve it is (all kinds)
+
+| Field | What |
+|---|---|
+| `id` | 32 letters (128 bits), made when the solve is first saved. The same in every file of it: solved on, nodelocked (`settings.locked` and `changes` tell those apart), its strategies alone, under another name. Another for a solve from the start, also of the same game: what two files have in common as games is the `fingerprint` |
+| `from_preflop` | null, or the saved hand before the flop the spot was made from (`bunching.from_preflop`): `id` of its file, `line`, `fingerprint` (null where it has none). It opens nothing: a hand that is gone is no fault. Null for ranges typed or from another program |
+
+## How it was solved and what it is worth
+
+| Field | What |
+|---|---|
+| `fingerprint` | SHA-256 of the game as built, its board too (saves.md) |
+| `storage`, `written_as`, `precision`, `contents` | what the numbers were solved in; what lies on the disk; "f32" or "strategy16"; "full" or "strategy" |
+| `isomorphic`, `dead_rivers`, `compressed` | suit twins left out; rivers no hand can tell apart merged; 16-bit rows |
+| `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept |
+| `iteration`, `averaging`, `averages_restart` | iterations done; the power of t the averages are weighted by (null: none such); whether they start again |
+| `trusted_read` | "none", or `hero` (place by player), `trust` (0 to 1) |
+| `incentives` | per decision `line` and `per_action`: chips added to each action |
+| `settings.results` | `ev`, `mes` (EV of the best response), by player, value; `exploitability`: the mean of `mes` - `ev`. Measured again on opening and compared |
+| `settings.pot_worth` | null (chip EV), or `losing`, `winning`: by player, value of the pot lost and won with no more chips put in. Compared on opening: a difference over a millionth is said |
+| `settings.locked`, `.held` | lines of the decisions nodelocked; of those held as they were |
+| `settings.stale` | false, or why the numbers are not yet solved after a nodelock |
+| `settings.ladders` | exploit ladders with their results, as `postflop_ladder` answers |
+| `settings.target` | `accuracy_pct` (% of the pot, or of what it is worth), `accuracy_of`: "mean gain" (the solve stops when the mean of the players' gains is within it), `max_iterations`, `time_limit_s` |
+| `solved_with`, `changes` | per stretch the program, kind of machine, `algorithm`, iterations, seconds; every change of storage, device or algorithm and the iteration it came at |
+| `may_be_passed_over` | names of settings an older program may leave out: they change no answer |
+| `needs` | names of what a reader must have to read the file rightly (none yet) |
+
+**Words for a reader, which open nothing:** `game` (the game again, for programs that do not know `inputs`), `tournament`, `layout` (how the numbers lie, with the names of the hands; their order is checked; the scales of 16-bit rows are not the same in the files of two and of more players, each says its own), `writer`, `settings.spot` (what was typed, to fill the form).
+
+## What cannot be changed later
+
+A new field, model, storage or kind can always be added. A new program gives a file without it the value it had when there was none, written down in the reader and not taken from the defaults. What an older program does with a field it does not know:
+
+| Where | It |
+|---|---|
+| at the top of the file's words, and in `settings`, `target`, `results`, `pot_worth`, `method`, `layout` of a two-player file: a new measured result, say each player's chance of a seat | opens the file and names the field (`file_info.not_known_here`); a file it saves is without it, and the save says so (`warnings`) |
+| `inputs` | refuses the file by the field's name: another game |
+| the call's settings (`settings.spot`; 3+ way: `settings`) | refuses it by its name, but for those on `may_be_passed_over`, which it names |
+| anything named in `needs` | refuses the file by that name |
+| a part of a decision's numbers, bytes of the header | refuses the file |
+| the summary; inside `game`, `tournament`, `solved_with`; the settings and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at). A file of a newer Theta says so once, by its version |
+
+These cannot be added to or changed without a new version, or without old files needing their old reader:
+
+- the header's places, its checksum and what the four numbers of kinds mean (16 bytes are free);
+- the frame of the directory and of the chunks (zstd, byte planes), and a record's first five words; new parts of a record need a free bit of `flags`;
+- what the fingerprint is made of, and the order of hands and decisions: anything more in it gives every old file another one. A second fingerprint beside it is possible;
+- the meaning and unit of a field that is there: it gets a new name instead;
+- the way a line of play is written.

@@ -89,25 +89,6 @@ fn a_file_too_large_for_the_memory_opens_smaller_or_says_so() {
     assert_eq!(open("low_memory", false, (limits("compact") + limits("low_memory")) / 2.0), Ok("compact"));
 }
 
-/// A file from before 2026-12-25 names no storage: the settings do, or its rows tell (`auto` took compact for the memory there was).
-#[test]
-fn a_file_that_names_no_storage_is_read_by_its_rows() {
-    use theta_postflop::save::Built;
-    let opened = |asked: &str, storage, averages| {
-        let mut a = request(asked, "reduced", "none", "cpu");
-        a.storage = a.storage.filter(|_| asked != "auto");
-        let a = opening::as_built(a, Built { isomorphic: true, dead_rivers: false, storage, averages, anywhere: false });
-        (a.storage.unwrap_or_default(), a.low_memory == Some(true))
-    };
-    assert_eq!(opened("auto", None, true), ("f32".into(), false));
-    assert_eq!(opened("auto", None, false), ("compact".into(), false));
-    assert_eq!(opened("compact_avg", None, true), ("compact_avg".into(), false));
-    assert_eq!(opened("low_memory", None, false), ("f32".into(), true));
-    // What the file says goes before what was asked.
-    assert_eq!(opened("auto", Some("16bit"), true), ("16bit".into(), false));
-    assert_eq!(opened("auto", Some("low_memory"), false), ("f32".into(), true));
-}
-
 /// A file says nothing of the machine or the person that wrote it, and one that does (they did until 2026-12-25) tells the reader's machine nothing.
 #[test]
 fn a_file_carries_nothing_of_its_writers_machine() {
@@ -134,10 +115,11 @@ fn a_file_carries_nothing_of_its_writers_machine() {
         let open = load_spot(&file, false, None).unwrap();
         assert!(!open.device.strict && open.spec.get("device").is_none(), "{ext}");
     }
-    // As a file of before held it.
+    // What a program that writes them would put there.
     let file = d.join("older.theta").to_string_lossy().into_owned();
-    let meta = json!({"spot": {"device": "gpu_only", "gpu_share": 0.5, "board": spot.board, "pot": 100, "stack": 200, "oop_range": a.oop_range, "ip_range": a.ip_range,
-                               "bets": a.bets, "bunching": "none"}, "iterations": 20});
+    let good = d.join("spot.theta");
+    let mut meta = theta_postflop::save::Index::read(&mut std::fs::File::open(good).unwrap()).unwrap().settings().clone();
+    (meta["spot"]["device"], meta["spot"]["gpu_share"]) = (json!("gpu_only"), json!(0.5));
     spot.engine.save_native(&file, &meta.to_string(), false).unwrap();
     let open = load_spot(&file, false, None).unwrap();
     assert!(!open.device.strict && open.spec.get("device").is_none() && open.spec.get("gpu_share").is_none());
@@ -202,7 +184,8 @@ fn a_file_names_every_setting() {
     let said = |v: &Value, keys: &[&str]| keys.iter().filter(|k| v[**k].is_null()).map(|k| k.to_string()).collect::<Vec<_>>();
     assert_eq!(said(&meta, &["kind", "contents", "layout", "solved_with", "changes", "storage", "written_as", "precision", "isomorphic", "dead_rivers", "averaging", "iteration", "writer"]), [""; 0], "{meta}");
     let game = ["players", "board", "pot", "effective_stack", "table", "bets", "runout_rules", "bets_and_raises_per_street", "chip_unit", "allin_threshold", "allin_commit", "caps", "rake", "payoffs",
-                "bunching", "algorithm", "pruning", "answer"];
+                "bunching"];
+    assert_eq!(said(&meta["method"], &["algorithm", "pruning", "answer"]), [""; 0], "{meta}");
     assert_eq!(said(&meta["game"], &game), [""; 0], "{meta}");
     assert_eq!((&meta["game"]["bunching"], &meta["game"]["payoffs"]["model"]), (&json!("none"), &json!("chip_ev")));
     assert_eq!(said(&meta["settings"]["target"], &["accuracy_pct", "max_iterations"]), [""; 0]);
@@ -291,10 +274,10 @@ fn a_file_names_what_ran() {
     // Averages of no power of t name none: Pio's algorithms and the predictive variants.
     for (more, name) in [(json!({"algorithm": "pio_cfr"}), "pio_cfr"), (json!({"algorithm": "original_pio"}), "original_pio"), (json!({"cfr_variant": "pcfr+"}), "pcfr+")] {
         let m = meta(more);
-        assert_eq!((&m["game"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
+        assert_eq!((&m["method"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
     }
     let target = |m: Value| m["settings"]["target"].clone();
-    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "time_limit_s": crate::mode::FAST_TIME_LIMIT_S}));
+    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": "mean gain", "time_limit_s": crate::mode::FAST_TIME_LIMIT_S}));
     assert_eq!(target(meta(json!({})))["time_limit_s"], Value::Null);
     let icm = meta(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}}));
     assert_eq!((&icm["game"]["effective_stack"], &icm["game"]["table"]["stacks"]), (&json!(200.0), &json!([200.0, 900.0, 400.0])));
@@ -314,8 +297,8 @@ fn strategies_open_where_only_compact_fits() {
         let (mut spot, _) = build_and_solve(&request(storage, "reduced", "none", "cpu"), None).unwrap();
         let file = d.join(format!("{storage}.theta")).to_string_lossy().into_owned();
         save_spot(&mut spot, &file, true).unwrap();
-        let mut index = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
-        let built = index.built(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        let index = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        let built = index.built().unwrap();
         for (memory, want) in [(limit, "compact"), (1e6, if storage == "low_memory" { "low_memory" } else { "f32" })] {
             let mut a = opening::as_built(crate::parse(&index.settings()["spot"]).unwrap(), built);
             // (A storage the person asked for is kept where it fits.)
@@ -328,7 +311,7 @@ fn strategies_open_where_only_compact_fits() {
             assert!((0..2).all(|p| (then.0[p] - now.0[p]).abs() < 0.5), "{storage} in {want}: {then:?}, {now:?}");
             // Saved exact from there, the file names the solve the strategies came from, not the one that opened them; twice over.
             let again = d.join("again.theta").to_string_lossy().into_owned();
-            let names = |m: &Value| json!([m["storage"], m["averaging"], m["game"]["algorithm"], m["game"]["answer"]]);
+            let names = |m: &Value| json!([m["storage"], m["averaging"], m["method"]["algorithm"], m["method"]["answer"]]);
             for _ in 0..2 {
                 save_spot(&mut open, &again, false).unwrap();
                 let i = theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap();
@@ -759,10 +742,10 @@ fn a_trusted_read_is_in_the_file() {
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
         assert_eq!(all(&mut open), all(&mut spot), "{what}, solved on");
         run_solver(&mut spot, 0.0, 300, None, None).unwrap();
-        // Written small: the same read, and the same accuracy to the file's rounding. An older program would pass over the free villain: not for it.
+        // Written small: the same read, and the same accuracy to the file's rounding.
         save_spot(&mut spot, &file, true).unwrap();
         let mut small = load_native(&file, false, None).unwrap();
-        assert_eq!((std::fs::read(&file).unwrap()[8], small.engine.trust().unwrap()), (2, spot.engine.trust().unwrap()), "{what}");
+        assert_eq!(small.engine.trust().unwrap(), spot.engine.trust().unwrap(), "{what}");
         let pct = |s: &mut Spot| 100.0 * spot_results(s).unwrap().exploitability / s.scale;
         let same = |a: f64, b: f64| assert!((a - b).abs() < 0.01, "{what}: {a} % small, {b} % open");
         same(pct(&mut small), pct(&mut spot));
@@ -825,6 +808,36 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
             run_solver(s, 0.0, 10, None, None).unwrap();
         }
         assert_eq!(shown(&open), shown(&spot), "{algorithm}, solved on");
+    }
+}
+
+/// Everything a file names by its line comes back to the same decision on a later street that faces a bet, too: the engine's operations count a bet over
+/// all streets (river: b62, b92), the actions count it on the street (32, 62), and b62 is in both. Until 2026-12-26 a bonus on the first was a file that did
+/// not open, and one on the second came back on the first.
+#[test]
+fn a_line_names_the_same_decision_on_a_later_street() {
+    let d = theta_runtime::tempdir::TempDir::new("later-street");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 600, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "30"}, "river": {"bet": "20,38.75"}},
+        "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu"})).unwrap();
+    for size in ["b62", "b92"] {
+        let handle = register(None, build_and_solve(&a, None).unwrap().0);
+        let line = format!("r:0:b30:c:3c:{size}");
+        incentives(&json!({"handle": handle, "line": line, "incentives": [5, 0, 0]})).unwrap();
+        lock(&json!({"handle": handle, "line": format!("{line}:c"), "strategy": {}, "max_iterations": 0})).unwrap_err(); // (A call ends it: no decision.)
+        lock(&json!({"handle": handle, "line": "r:0:b30:c:3c", "ranges": {"check": "QQ+"}, "partial": true, "max_iterations": 0})).unwrap();
+        let spot = get(&handle).unwrap();
+        let mut spot = spot.lock().unwrap();
+        save_spot(&mut spot, &file, false).unwrap();
+        let open = load_native(&file, false, None).unwrap();
+        assert_eq!((&open.nodelocks.incentives, &open.locked), (&spot.nodelocks.incentives, &spot.locked));
+        assert_eq!((open.nodelocks.incentives.as_slice(), open.engine.incentives_at(&line).unwrap()), (&[line][..], Some(vec![5.0, 0.0, 0.0])));
+        assert_eq!(open.engine.game(|g| g.problem_fingerprint()).unwrap(), spot.engine.game(|g| g.problem_fingerprint()).unwrap());
+        let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        let on_the_street = if size == "b62" { "b32" } else { "b62" };
+        assert_eq!((&meta.meta["incentives"][0]["line"], &meta.settings()["locked"]), (&json!(format!("b30-c-/3c-{on_the_street}")), &json!(["b30-c-/3c"])));
+        drop(spot);
+        spots().remove(&handle);
     }
 }
 

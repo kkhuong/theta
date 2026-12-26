@@ -130,7 +130,7 @@ impl Viewer<std::fs::File> {
 impl<R: Read + Seek> Viewer<R> {
     /// What the file says of itself (an `.hrcz` nothing).
     pub fn notes(&self) -> theta_runtime::file_notes::Notes {
-        self.native.as_ref().map(|i| theta_runtime::file_notes::Notes::read(&i.meta)).unwrap_or_default()
+        self.native.as_ref().map(|i| theta_runtime::file_notes::Notes { remarks: i.remarks.clone().unwrap_or_default(), ..theta_runtime::file_notes::Notes::read(&i.meta) }).unwrap_or_default()
     }
 
     /// Reads the settings, the state and where the three binary entries are; for a `.theta`

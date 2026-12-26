@@ -44,7 +44,7 @@ impl Aside {
     /// The storage the file's numbers were in (None: strategies alone, as well in any).
     fn storage(&self) -> Result<Option<&'static str>, String> {
         let mut file = std::fs::File::open(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))?;
-        Ok(theta_postflop::save::Index::read(&mut file)?.built(&mut file)?.storage)
+        Ok(theta_postflop::save::Index::read(&mut file)?.built()?.storage)
     }
 }
 

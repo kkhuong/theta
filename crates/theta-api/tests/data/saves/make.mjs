@@ -97,8 +97,13 @@ for (const ext of ['theta', 'hrcz']) {
   call('nash', { ...hand, save: `preflop.${ext}` });
   write(`preflop-${ext}`, { op: 'load', args: { path: `preflop.${ext}`, full: true }, keys: ['seats', 'start_equity', 'ev', 'iterations', 'nodes'] });
 }
+if (!is('report', 'report.theta')) {
+  const request = { spot: { pot: 55, stack: 60, oop_range: 'AA,QJs', ip_range: 'KK,T9s', bunching: 'none', max_iterations: 50, threads: 1 }, flops: ['Kh7d2c'] };
+  call('postflop_report_save', { path: resolve(folder, 'report.theta'), flop: call('postflop_report', request), request, title: 'One flop' });
+  write('report', { op: 'postflop_report_load', args: { path: 'report.theta' }, keys: ['title', 'flop', 'request'] });
+}
 // What the writing program reads from each.
-for (const name of [...Object.keys(spots), '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm']) {
+for (const name of [...Object.keys(spots), '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm', 'report']) {
   if (there.has(name)) continue;
   const about = JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
   const out = call(about.op, about.args);

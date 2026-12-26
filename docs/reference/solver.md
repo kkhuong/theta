@@ -841,9 +841,9 @@ designed for postflop and multiway too. Every operation that reads a save opens 
 bytes tell it from a zip); writing picks it for a path ending in `.theta` or without an extension.
 `theta convert` (operation `convert`) converts either way.
 
-    header (32 bytes): magic "THETASAV" | version u16 = 1 | flags u16 (0 preflop/MC hand, 1 postflop game) | 0 u32
-                       | directory offset u64 | directory length u64
-    chunks: zstd frames from byte 32
+    header (64 bytes): the same for every kind of `.theta` file (saves.md, "The container")
+    summary: one JSON text in plain letters
+    chunks: zstd frames
     directory: one zstd frame: meta length u32 | meta (JSON) | tree | chunk table | node index
 
 - **meta**: `format`, `version`, `precision` (`f32` or `strategy16`), node and chunk counts, the

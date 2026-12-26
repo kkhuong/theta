@@ -22,6 +22,7 @@
 
 pub mod best_size;
 pub mod cash;
+pub mod defaults;
 pub mod equity;
 pub mod flopsets;
 pub mod gtow;

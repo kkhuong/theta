@@ -13,7 +13,7 @@ pub(super) fn opens(path: &str) -> Result<(), String> {
     }
     // (What is neither would go to the reader of .cfr files.)
     if std::path::Path::new(path).is_file() && !theta_save::native::is_theta_file(path) {
-        return Err(said::file_unreadable(path).text(format!("{path}: not a .theta file")));
+        return Err(said::file_unreadable(path).text(format!("{path}: not a .theta file, or its first bytes are damaged")));
     }
     Ok(())
 }
@@ -73,14 +73,14 @@ mod tests {
         super::save(&json!({"handle": h, "save": at("in.cfr")})).unwrap();
         // (Pio's file by another name, and an extension in capitals.)
         std::fs::copy(at("in.cfr"), at("in.tree")).unwrap();
-        std::fs::copy(at("in.cfr"), at("in.CFR")).unwrap();
+        std::fs::copy(at("in.cfr"), at("capitals.CFR")).unwrap();
         let mut wrong = vec![];
         let mut refused = |what: &str, r: Result<Output, String>| match r {
             Err(e) if theta_runtime::fault::of(&e) == Some(said::cfr_parked()) && e.contains("does not open or save .cfr files for now") => (),
             Err(e) => wrong.push(format!("{what}: {e}")),
             Ok(o) => wrong.push(format!("{what}: {}", o.text)),
         };
-        for name in ["in.cfr", "in.tree", "in.CFR", "none.cfr"] {
+        for name in ["in.cfr", "in.tree", "capitals.CFR", "none.cfr"] {
             refused(name, super::super::load(&json!({"file": at(name)})));
             refused(name, super::super::load(&json!({"file": at(name), "resolve": true})));
             refused(name, super::super::load(&json!({"file": at(name), "contents": "strategy"})));

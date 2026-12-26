@@ -225,6 +225,16 @@ fn seat_bounties(model: &mut EquityModel, seating: &Seating) -> Result<(), Strin
     Ok(())
 }
 
+/// What [`Payoffs`] are built from: the table and the model with everything filled in (`resolved` saves it).
+#[derive(Clone)]
+pub(super) struct Seated {
+    pub setup: HandSetup,
+    pub model: EquityModel,
+    pub behind: Vec<i64>,
+    pub seats: [usize; 2],
+    pub blinds_given: bool,
+}
+
 pub struct Payoffs {
     valuation: Valuation,
     /// The hand, its stacks in the valuation's order.
@@ -244,6 +254,12 @@ impl Payoffs {
     /// `equity` as nash takes it, the table, the pot, the effective stack and the chip unit of the bets of the spot. The
     /// table is counted as finely as these amounts need ([`theta_preflop::grain`]).
     pub fn new(equity: &Value, table: &TableArgs, pot: f64, stack: f64, chip_unit: Option<f64>) -> Result<Payoffs, String> {
+        let (seated, warnings) = Self::seat(equity, table, pot, stack, chip_unit)?;
+        Self::build(seated, warnings)
+    }
+
+    /// The table of a call, what it leaves out filled in; and the amounts no count of the chips holds.
+    pub(super) fn seat(equity: &Value, table: &TableArgs, pot: f64, stack: f64, chip_unit: Option<f64>) -> Result<(Seated, Vec<String>), String> {
         let args: crate::equity::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
         let next_hands = matches!(args, crate::equity::EquityArgs::Fgs { .. } | crate::equity::EquityArgs::Continuation { .. });
         let seating = seat(table, stack, next_hands)?;
@@ -261,18 +277,29 @@ impl Payoffs {
         for &s in &seating.seats {
             start[s] = units(seating.behind[s] + pot / 2.0);
         }
-        let bb = table.big_blind.unwrap_or(pot / 10.0).max(0.01);
-        let mut setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+        let filled = crate::defaults::now();
+        let bb = table.big_blind.unwrap_or(pot / filled.big_blinds_in_the_pot).max(0.01);
+        let mut setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb * filled.small_blind_of_the_big)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
         setup.ante_type = table.ante_type.unwrap_or_default().into();
-        setup.moving_button = table.moving_button.unwrap_or(false);
-        let valuation = Valuation::new(model, &setup)?;
+        setup.moving_button = table.moving_button.unwrap_or(filled.moving_button);
         let warnings = crate::equity::rounding_warnings(&amounts, grain).iter().filter_map(|w| w["message"].as_str().map(str::to_string)).collect();
-        Ok(Payoffs { valuation, setup, behind, seats: seating.seats, blinds_given: table.big_blind.is_some(), warnings, cache: Mutex::default() })
+        Ok((Seated { setup, model, behind, seats: seating.seats, blinds_given: table.big_blind.is_some() }, warnings))
+    }
+
+    pub(super) fn build(seated: Seated, warnings: Vec<String>) -> Result<Payoffs, String> {
+        let Seated { setup, model, behind, seats, blinds_given } = seated;
+        let valuation = Valuation::new(model, &setup)?;
+        Ok(Payoffs { valuation, setup, behind, seats, blinds_given, warnings, cache: Mutex::default() })
     }
 
     /// The payoff model with every number it was solved with.
     pub fn in_words(&self) -> Value {
         theta_preflop::named::payoff(&self.setup, &self.valuation.model)
+    }
+
+    /// How plain ICM valued more players than its exact tables take (`theta_preflop::named::icm_method`).
+    pub fn icm_method(&self) -> Option<&'static str> {
+        theta_preflop::named::icm_method(&self.setup, &self.valuation.model)
     }
 
     /// The `tournament` block of a file (`theta_preflop::named`).
@@ -285,13 +312,13 @@ impl Payoffs {
         words
     }
 
-    /// The table in words for a file: every stack behind when the spot starts, who of them is OOP and IP, the blinds of the hands that follow.
+    /// The table in words for a file: every stack behind when the spot starts, whose of them the players' are (`seats`, in the order they act), the blinds of the hands that follow.
     pub fn table_in_words(&self) -> Value {
         let c = |u: i64| self.setup.grain.chips(u);
         self.known(json!({
-            "stacks": self.behind.iter().map(|&s| c(s)).collect::<Vec<_>>(), "oop": self.seats[0], "ip": self.seats[1],
+            "stacks": self.behind.iter().map(|&s| c(s)).collect::<Vec<_>>(), "seats": self.seats,
             "small_blind": c(self.setup.small_blind), "big_blind": c(self.setup.big_blind), "ante": c(self.setup.ante),
-            "ante_type": format!("{:?}", self.setup.ante_type), "moving_button": self.setup.moving_button,
+            "ante_type": theta_preflop::named::ante_type(self.setup.ante_type), "moving_button": self.setup.moving_button,
         }))
     }
 
@@ -339,14 +366,24 @@ impl Payoffs {
         Ok(out)
     }
 
+    /// The players' values when each of them (OOP, IP) takes the pot and no more chips go in.
+    fn pot_won(&self, pot: f64) -> Result<[[f64; 2]; 2], String> {
+        let b = self.start();
+        Ok([self.final_stacks([b[0] + pot, b[1]], false, false)?, self.final_stacks([b[0], b[1] + pot], false, false)?])
+    }
+
+    /// Each player's value of losing the pot and of winning it, with no more chips put in: a file's `pot_worth`.
+    pub fn pot_worth(&self, pot: f64) -> Result<Value, String> {
+        let [oop, ip] = self.pot_won(pot)?;
+        Ok(json!({"losing": [ip[0], oop[1]], "winning": [oop[0], ip[1]]}))
+    }
+
     /// What the pot is worth in the model's units: half of each player's value of winning it over
     /// losing it, with no more chips put in; at least a trillionth of what the players hold (`MIN_POT_WORTH`: below it the
     /// equities have no digits of the pot), so that a pot worth nothing still divides. A share, not an amount: the answer
     /// may not depend on the unit the prizes are given in.
     pub fn pot_value(&self, pot: f64) -> Result<f64, String> {
-        let b = self.start();
-        let oop_wins = self.final_stacks([b[0] + pot, b[1]], false, false)?;
-        let ip_wins = self.final_stacks([b[0], b[1] + pot], false, false)?;
+        let [oop_wins, ip_wins] = self.pot_won(pot)?;
         let held = oop_wins.iter().chain(&ip_wins).fold(0.0f64, |m, v| m.max(v.abs()));
         let least = if held > 0.0 { theta_postflop::realize::MIN_POT_WORTH * held } else { 1.0 };
         Ok((((oop_wins[0] - ip_wins[0]) + (ip_wins[1] - oop_wins[1])) / 2.0).abs().max(least))

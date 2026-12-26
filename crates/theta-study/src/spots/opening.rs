@@ -40,12 +40,17 @@ pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
 /// strategies alone. `plain`: solved again without the file's nodelocks, bonuses and trusted read.
 pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, held: bool, study: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
-    let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
-    let meta = saved_meta(index.settings().clone());
+    let index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let meta = index.settings().clone();
     let mut spec = meta["spot"].clone();
     bunching::of_a_save(&mut spec);
-    // A solve goes on, or is solved again, with the averaging weight it was started with, whatever is automatic now.
-    weight::keep(&mut spec, index.averaging(&mut file).map_err(|e| format!("{path}: {e}"))?);
+    let inputs = resolved::Inputs::parse(&meta["inputs"]).map_err(|e| format!("{path}: {e}"))?;
+    // The board, the pot and the stack are the list's, in the words of the form where they are the same.
+    let (board, pot, stack) = known(&mut spec.clone(), &index.meta).and_then(|(a, _)| inputs.typed(&a)).map_err(|e| format!("{path}: {e}"))?;
+    (spec["board"], spec["pot"], spec["stack"]) = (json!(board), json!(pot), json!(stack));
+    let inputs = Some(Arc::new(inputs));
+    // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
+    weight::as_solved(&mut spec, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.meta["storage"].as_str().unwrap_or_default())).map_err(|e| format!("{path}: {e}"))?;
     without_machine(&mut spec);
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
@@ -56,6 +61,7 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
         let (a, passed_over) = known(&mut spec, &index.meta)?;
+        let settings = spec_of(&a);
         let trusted = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.filter(|_| !plain);
         // What the file has put on the game, read in the least memory (a trusted read's walk and Pio's algorithms need the rows as they are).
         let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
@@ -69,15 +75,19 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
                 file = from(false);
             }
             resolve::of_file(file, || {
-                let bonuses: Vec<&str> = index.meta["incentives"].as_array().into_iter().flatten().filter_map(|x| x["path"].as_str().or(x.as_str())).collect();
+                let bonuses: Vec<&str> = index.meta["incentives"].as_array().into_iter().flatten().filter_map(|x| x["line"].as_str()).collect();
                 let bonuses = (index.meta["incentives"].as_array().is_some_and(|l| !l.is_empty())).then(|| format!("the bonuses on actions ({})", bonuses.join(", ")));
                 let trust = trusted.map(|(hero, p)| format!("the trusted read ({}, {} %)", ["OOP", "IP"][hero], (p * 1000.0).round() / 10.0));
-                resolve::named(&meta).into_iter().chain(bonuses).chain(trust).collect()
+                // (Its lines as the operations name them.)
+                let mut own = meta.clone();
+                own["locked"] = meta["locked"].as_array().into_iter().flatten().filter_map(|l| theta_postflop::save::own_name(l.as_str()?).ok()).collect();
+                resolve::named(&own).into_iter().chain(bonuses).chain(trust).collect()
             })?
         };
-        let a = SolveArgs { saved: true, again, ..a };
+        let a = SolveArgs { saved: true, again, inputs, ..a };
         let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
         let mut spot = with_storage_for(after, || build_and_solve(&a, None))?.0;
+        spot.spec = settings;
         let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
         tournament(&mut spot, said)?;
         spot.file_notes.extend(passed_over);
@@ -86,8 +96,9 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     }
     let (a, passed_over) = known(&mut spec, &index.meta)?;
     let settings = spec_of(&a);
+    let a = SolveArgs { inputs, ..a };
     let full = !index.strategies_only();
-    let mut built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let mut built = index.built().map_err(|e| format!("{path}: {e}"))?;
     let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };
     if study {
         built = studied(built);
@@ -104,7 +115,6 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     spot.spec = settings;
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
     if spot.fast {
-        // (A file of before 2026-12-26 may hold a lock of Pio's beside a last iterate.)
         spot.engine.look_for_raw_locks()?;
         let storage = spot.engine.with_game(|g| g.storage_name())?;
         if ["16bit", "compact", "compact_avg"].contains(&storage) && spot.engine.holds_hands()? {
@@ -126,21 +136,68 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
     }
     spot.file_notes.extend(passed_over);
-    spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"], theta_runtime::compat::name()));
+    spot.file_notes.extend(index.remarks.as_ref().err().cloned());
+    spot.file_notes.extend(theta_runtime::file_notes::newer_writer(&index.meta));
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
-    spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
-    spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
+    let own = theta_postflop::save::own_name;
+    let lines = |k: &str| {
+        let unread = |_| said::file_unreadable(path).text(format!("{path}: the list of the decisions {k} cannot be read"));
+        serde_json::from_value::<Vec<String>>(meta[k].clone()).map_err(unread)?.iter().map(|l| own(l)).collect::<Result<Vec<_>, _>>()
+    };
+    spot.locked = lines("locked")?;
+    spot.nodelocks.held = lines("held")?;
     spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
-    spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
+    let mut ladders = meta["ladders"].clone();
+    saving::ladder_lines(&mut ladders, &own)?;
+    saving::ladder_players(&mut ladders, false);
+    spot.ladders = ladders.as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
+    let paid_otherwise = paid_otherwise(&meta["pot_worth"], &spot)?;
+    let as_paid = paid_otherwise.is_none();
+    spot.file_notes.extend(paid_otherwise);
+    if as_paid && full && !study && built.anywhere == false && was == now && spot.nodelocks.stale.is_none() {
+        spot.file_notes.extend(measured_otherwise(&meta["results"], &spot));
+    }
     if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.locked.is_empty()) {
         note.push_str(". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)");
     }
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// What each player has when the pot is lost and won, as the file says it and as this program pays it: a prize or a stack that went astray, or a payoff
+/// model computed otherwise since. Said and not refused, as every release opens the files of those before it. A millionth of what the pot is worth is
+/// no rounding between machines; of files of strategies too, whose results are not compared.
+fn paid_otherwise(said: &Value, spot: &Spot) -> Result<Option<String>, String> {
+    let Some(p) = &spot.payoffs else { return Ok(None) };
+    let now = p.pot_worth(spot.pot)?;
+    let of = |v: &Value, k: &str, i: usize| v[k][i].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
+    for (i, who) in ["OOP", "IP"].iter().enumerate() {
+        let (lost, won) = (of(&now, "losing", i)?, of(&now, "winning", i)?);
+        let (their_lost, their_won) = (of(said, "losing", i)?, of(said, "winning", i)?);
+        let least = 1e-6 * (won - lost).abs().max(1e-3 * won.abs());
+        if (lost - their_lost).abs() > least || (won - their_won).abs() > least {
+            return Ok(Some(format!(
+                "this Theta pays the ends otherwise than the one that solved the file: {who} has {their_won:.4} with the pot won and {their_lost:.4} with it lost there, {won:.4} and {lost:.4} here. All EVs and the accuracy shown are measured by this Theta's; the strategies are the ones that fitted the old values: solve on, or solve the spot again"
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// The file's results against those measured on opening: the same strategies in the same storage give the same numbers, unless this program pays the
+/// ends or counts the folded hands otherwise than the one that solved it. A thousandth of the pot is no rounding.
+fn measured_otherwise(said: &Value, spot: &Spot) -> Option<String> {
+    let now = json!({"ev": spot.results.ev, "exploitability": spot.results.exploitability});
+    let pairs = [(&said["ev"][0], &now["ev"][0]), (&said["ev"][1], &now["ev"][1]), (&said["exploitability"], &now["exploitability"])];
+    let off = pairs.iter().filter_map(|(a, b)| Some((a.as_f64()? - b.as_f64()?).abs())).fold(0.0, f64::max);
+    (off > 1e-3 * spot.scale).then(|| format!(
+        "this Theta reads other values from the file than the one that solved it (up to {:.2} % of the pot): its payoffs or its count of the folded hands are others now. The strategies are the ones that fitted the old values: solve on, or solve the spot again",
+        off / spot.scale * 100.0
+    ))
 }
 
 /// `e`, where it says that the tree of `path` does not fit, in the words of somebody who opens a file: its bets are what they are. What each
@@ -206,8 +263,7 @@ fn tournament(spot: &mut Spot, said: Value) -> Result<(), String> {
     spot.engine.with_game(|g| g.notes.tournament = built)
 }
 
-/// The storage a file with the settings `a` ([`as_built`]) was solved in. (An old file may name compact and low_memory both: the storage is compact. Pio's
-/// algorithms know neither.)
+/// The storage a file with the settings `a` ([`as_built`]) was solved in. (Pio's algorithms know no other than f32.)
 fn solved_in(a: &SolveArgs) -> &'static str {
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     match Storage::parse(a.storage.as_deref()) {
@@ -221,8 +277,7 @@ fn solved_in(a: &SolveArgs) -> &'static str {
 pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> SolveArgs {
     (a.build_only, a.saved, a.opened) = (true, true, Some(built.averages));
     (a.isomorphic, a.dead_rivers) = (Some(built.isomorphic), Some(built.dead_rivers));
-    // A file from before 2026-12-25 names no storage: the settings may, and "auto" chose compact where the rows are a last iterate and
-    // low_memory was not asked for.
+    // (None: strategies alone, for viewing: what the settings ask for, else f32.)
     let asked = a.storage.clone().filter(|s| s != "auto");
     let low = a.low_memory == Some(true);
     let storage = match built.storage {
@@ -234,7 +289,7 @@ pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> 
             a.low_memory = Some(false);
             Some(s)
         }
-        None if asked.is_none() && !low => Some(if built.averages || built.anywhere { "f32" } else { "compact" }),
+        None if asked.is_none() && !low => Some("f32"),
         None => None,
     };
     if let Some(s) = storage {

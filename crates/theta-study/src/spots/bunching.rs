@@ -215,19 +215,24 @@ pub fn keep_solved(spot: &mut Value) {
     }
 }
 
-/// The settings of a saved spot, as it was solved: a save names its method since 2026-12-24; one from before without a
-/// method was solved with the default of then, `separable`.
+/// The settings of a saved spot, as it was solved.
 pub fn of_a_save(spot: &mut Value) {
     crate::inputs::without_paths(spot);
     keep_solved(spot);
-    if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut) {
-        b.entry("method").or_insert(json!("separable"));
-        // Marginal counted 4 M deals then, 500,000 now: a save names its counting since ([`resolve`]).
-        if b["method"] == "marginal" && !b.contains_key("counting") {
-            let folded = b.get("folded").and_then(Value::as_array).map_or(usize::MAX, Vec::len);
-            b.insert("counting".into(), if folded > 3 { json!({"samples": theta_postflop::bunching::DEFAULT_SAMPLES}) } else { json!("auto") });
-        }
-    }
+}
+
+/// What a file made with a line of the saved hand `file` says of it (`file_notes::Notes::from_preflop`): the id of its solve, and the line as every file
+/// writes one. Null for a hand that is not saved as .theta.
+fn the_hand(file: &str, steps: &[theta_preflop::mc::bunching::Step]) -> Option<Value> {
+    use theta_preflop::betting::ActionKind;
+    let Some(s) = std::fs::File::open(file).ok().and_then(|mut f| theta_runtime::stored::read_summary(&mut f).ok()).filter(|s| s["id"].is_string()) else { return None };
+    let line: Vec<String> = steps.iter().map(|s| match s.action.kind {
+        ActionKind::Fold => "f".into(),
+        ActionKind::Check => "x".into(),
+        ActionKind::Call => "c".into(),
+        ActionKind::Raise => format!("b{}", theta_postflop::line::chips(s.action.grain.chips(s.action.amount))),
+    }).collect();
+    Some(json!({"id": s["id"], "line": line.join("-"), "fingerprint": theta_save::native::Index::read(&mut std::fs::File::open(file).ok()?).ok()?.meta["fingerprint"]}))
 }
 
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)
@@ -566,7 +571,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             }
             out.push((names.get(player as usize).cloned().unwrap_or(format!("P{player}")), classes_to_range(&reach)?));
         }
-        return Ok((out, json!({"source": "from_preflop", "line": line})));
+        return Ok((out, json!({"source": "from_preflop", "line": line, "hand": the_hand(file, &b.steps)})));
     }
     if let Some(list) = m.get("folded") {
         let list = list.as_array().ok_or("bunching.folded: an array")?;
@@ -589,7 +594,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
         let line = Line::of(m, &refs)?;
         let (mut f, mut d) = (vec![], depth);
         for (seat, raiser) in line.known() {
-            let (r, at) = chart_fold(table, depth, raiser, seat)?;
+            let (r, at) = chart_fold(table, depth * crate::defaults::now().chart_depth, raiser, seat)?;
             d = at;
             f.push((seat.to_string(), r));
         }
@@ -958,19 +963,37 @@ fn key(ranges: &[Range], method: BunchingMethod, counting: Counting, flop: &[u8]
     h.finish()
 }
 
+/// How a `bunching` argument has the folded hands counted.
+fn counting(v: &Value) -> Result<Counting, String> {
+    let filled = || crate::defaults::now().deals.map_or(Counting::Auto, Counting::Sampled);
+    Ok(match v.get("counting") {
+        None | Some(Value::Null) => filled(),
+        Some(Value::String(s)) if s == "auto" => filled(),
+        Some(Value::String(s)) if s == "exact" => Counting::Groups(3),
+        Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().filter(|g| (1..=3).contains(g)).ok_or("counting.groups: 1 to 3")? as usize),
+        Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().filter(|n| *n > 0).ok_or("counting.samples: a count above 0")?),
+        Some(_) => return Err("bunching.counting: \"auto\", \"exact\", {\"groups\": g} or {\"samples\": n}".into()),
+    })
+}
+
+/// Who folded with which hands, the method and the count of a `bunching` argument, nothing left to fill in (`resolved` saves it).
+pub(super) fn in_full(v: &Value) -> Result<(Vec<(String, Range)>, String, Counting), String> {
+    let (folded, _) = folded(v)?;
+    let method = method(v)?.ok_or("bunching is off")?;
+    let counting = match counting(v)? {
+        Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(theta_postflop::bunching::auto_samples(method)),
+        Counting::Auto => Counting::Groups(3),
+        c => c,
+    };
+    Ok((folded, method_name(method), counting))
+}
+
 /// Build the tables for a spot on `board`; `multiway` forces the marginal model.
 pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<Bunching>, Value), String> {
     let (f, mut info) = folded(v)?;
     let method = method(v)?.ok_or("bunching is off")?;
     let method = if multiway { BunchingMethod::Marginal } else { method };
-    let counting = match v.get("counting") {
-        None | Some(Value::Null) => Counting::Auto,
-        Some(Value::String(s)) if s == "auto" => Counting::Auto,
-        Some(Value::String(s)) if s == "exact" => Counting::Groups(3),
-        Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().ok_or("counting.groups: 1 to 3")? as usize),
-        Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().ok_or("counting.samples: a count")?),
-        Some(_) => return Err("bunching.counting: \"auto\", \"exact\", {\"groups\": g} or {\"samples\": n}".into()),
-    };
+    let counting = counting(v)?;
     let cards = parse_board(board)?;
     // Three players and more: the long solves keep the finer count (and the numbers of their older saves).
     let counting = if multiway && counting == Counting::Auto && f.len() > 3 { Counting::Sampled(theta_postflop::bunching::DEFAULT_SAMPLES) } else { counting };

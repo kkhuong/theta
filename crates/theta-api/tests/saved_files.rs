@@ -25,6 +25,17 @@ fn differ(a: &Value, b: &Value, at: &str) -> Option<String> {
     }
 }
 
+/// A file of each kind as it was before the format of the first release: refused, and why.
+#[test]
+fn files_from_before_the_first_release_are_refused_in_plain_words() {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-the-first-release");
+    for (file, op, key) in [("f32-reduced.theta", "postflop_load", "file"), ("3way-f32.theta", "postflop_load_multiway", "file"), ("preflop.theta", "load", "path")] {
+        let e = call(op, &json!({key: d.join(file)})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+        assert!(e.contains("before the first release: solve the spot again") && plain.contains("older version"), "{file}: {e} / {plain}");
+    }
+}
+
 #[test]
 fn files_of_earlier_days_open_and_say_the_same() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
@@ -48,24 +59,13 @@ fn files_of_earlier_days_open_and_say_the_same() {
             }
         }
     }
-    assert!(files >= 35, "{files} files");
+    assert!(files >= 36, "{files} files");
     assert!(wrong.is_empty(), "{} of {files}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 /// A `.theta` file with its directory's meta changed.
 fn with_meta(file: &str, change: impl FnOnce(&mut Value)) {
-    let b = std::fs::read(file).unwrap();
-    let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
-    let dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
-    let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
-    let mut meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
-    change(&mut meta);
-    let meta = serde_json::to_vec(&meta).unwrap();
-    let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
-    let mut out = b[..word(16)].to_vec();
-    out[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
-    out.extend(dir);
-    std::fs::write(file, out).unwrap();
+    std::fs::write(file, theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), change)).unwrap();
 }
 
 /// What lists many files (sorts, filters) reads the first bytes of each; a setting of a newer Theta is refused, or passed over with a word where
@@ -87,8 +87,8 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     let summary = |n: &str| {
         // The file cut off behind the summary is enough.
         let mut b = std::fs::read(at(n)).unwrap();
-        b.truncate(32 + u32::from_le_bytes(b[12..16].try_into().unwrap()) as usize);
-        theta_runtime::stored::read_summary(&mut std::io::Cursor::new(b)).unwrap().unwrap()
+        b.truncate(theta_runtime::stored::header::LEN + u32::from_le_bytes(b[12..16].try_into().unwrap()) as usize);
+        theta_runtime::stored::read_summary(&mut std::io::Cursor::new(b)).unwrap()
     };
     let (a, b, c) = (summary("two.theta"), summary("three.theta"), summary("before.theta"));
     let names = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
@@ -115,7 +115,7 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     // A report: the spot's part of it.
     let flop = json!({"flops": [{"flop": "Kh7d2c"}, {"flop": "As8d3c"}], "spot": two, "game": {"players": 2, "pot": 100, "effective_stack": 200}, "solved_with": [{"iterations_to": 2}]});
     call("postflop_report_save", &json!({"path": at("report.theta"), "flop": flop})).unwrap();
-    let r = theta_runtime::stored::read_summary(&mut std::fs::File::open(at("report.theta")).unwrap()).unwrap().unwrap();
+    let r = theta_runtime::stored::read_summary(&mut std::fs::File::open(at("report.theta")).unwrap()).unwrap();
     assert_eq!(names(&r), names(&a));
     assert_eq!((&r["kind"], &r["board"], &r["positions"], &r["big_blind"], &r["contents"]), (&json!("report"), &json!("2 flops"), &json!(["BB", "BTN"]), &json!(20), &json!("strategy")), "{r}");
     assert!(r["iterations"].is_null() && r["writer"].as_str().unwrap().starts_with("theta "), "{r}");
@@ -139,6 +139,36 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
         with_meta(&at(file), |m| m["may_be_passed_over"] = json!(["tomorrow"]));
         let told = call(op, &args).unwrap()["file_info"]["notes"].to_string();
         assert!(told.contains("tomorrow"), "{op}: {told}");
+    }
+}
+
+/// What a newer Theta adds to a file: a measured result by player (a seat's chance before the flop, say) is named and closes nothing; what the file
+/// says it `needs` is refused by its name. In every kind of file, and in one of strategies.
+#[test]
+fn a_newer_field_is_named_and_a_need_is_refused() {
+    let d = theta_runtime::tempdir::TempDir::new("newer-field");
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1");
+    for (name, op, path) in [
+        ("preflop.theta", "load", "path"), ("f32-reduced.theta", "postflop_load", "file"), ("strategy16.theta", "postflop_load", "file"), ("3way-f32.theta", "postflop_load_multiway", "file"),
+    ] {
+        let file = d.join(name).to_string_lossy().into_owned();
+        std::fs::copy(folder.join(name), &file).unwrap();
+        let open = || call(op, &json!({path: file}));
+        assert!(open().unwrap()["file_info"].get("not_known_here").is_none(), "{name}");
+        with_meta(&file, |m| m["seat_chances"] = json!([0.7, 0.2, 0.1]));
+        assert_eq!(open().unwrap()["file_info"]["not_known_here"], json!(["seat_chances"]), "{name}");
+        // A save says that the new file is without it.
+        let again = d.join("again.theta").to_string_lossy().into_owned();
+        let said = if op == "postflop_load" {
+            call(op, &json!({path: file, "handle": "newer"})).unwrap();
+            call("postflop_save", &json!({"handle": "newer", "save": again})).unwrap()
+        } else {
+            call(op, &json!({path: file, "save": again})).unwrap()
+        };
+        assert!(said.to_string().contains("also holds seat_chances"), "{name}: {said}");
+        with_meta(&file, |m| m["needs"] = json!(["tomorrow"]));
+        let e = open().unwrap_err();
+        assert!(e.contains("(tomorrow): update Theta"), "{name}: {e}");
     }
 }
 
@@ -383,11 +413,112 @@ fn a_trusted_read_that_cannot_be_read_is_refused() {
     call("postflop_solve", &spot).unwrap();
     call("postflop_lock", &json!({"handle": "trusted-damaged", "line": "r:0:c", "strategy": {"all": [1, 1]}, "max_iterations": 20})).unwrap();
     call("postflop_trust", &json!({"handle": "trusted-damaged", "hero": "oop", "trust": 0.5})).unwrap();
-    for (says, want) in [(json!({"hero": "BTN", "trust": 0.5}), "trusted read cannot be read"), (json!({"hero": "OOP"}), "trusted read cannot be read"), (json!("none"), "does not say who trusts it")] {
+    for (says, want) in [(json!({"hero": 2, "trust": 0.5}), "trusted read cannot be read"), (json!({"hero": 0}), "trusted read cannot be read"), (json!("none"), "does not say who trusts it")] {
         call("postflop_save", &json!({"handle": "trusted-damaged", "save": file})).unwrap();
         call("postflop_load", &json!({"file": file, "handle": "trusted-back"})).unwrap();
         with_meta(&file, |m| m["trusted_read"] = says.clone());
         let e = call("postflop_load", &json!({"file": file, "handle": "trusted-back"})).unwrap_err();
         assert!(e.contains(want), "{says}: {e}");
     }
+}
+
+/// What a file says of players is a list by player, for any number of them: no field is named for one of two (what the user typed, `spot`, is the call's own).
+#[test]
+fn no_field_is_named_for_one_of_two_players() {
+    fn named(v: &Value, at: &str, out: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => m.iter().filter(|(k, _)| at != "/settings" || *k != "spot").for_each(|(k, v)| {
+                if ["oop", "ip", "hero", "villain", "player_1", "player_2"].contains(&k.as_str()) && !(k == "hero" && v.is_u64()) {
+                    out.push(format!("{at}/{k}"));
+                }
+                named(v, &format!("{at}/{k}"), out);
+            }),
+            Value::Array(l) => l.iter().for_each(|x| named(x, at, out)),
+            _ => (),
+        }
+    }
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1");
+    let mut read = 0;
+    for file in std::fs::read_dir(folder).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "theta")) {
+        let r = &mut std::fs::File::open(&file).unwrap();
+        let summary = theta_runtime::stored::read_summary(r).unwrap();
+        let meta = match summary["kind"].as_str() {
+            Some("postflop") => theta_postflop::save::Index::read(r).unwrap().meta,
+            Some("multiway") => theta_postflop::multiway::save::Index::read_file(&file.to_string_lossy()).unwrap().meta,
+            _ => continue,
+        };
+        let mut out = vec![];
+        named(&meta, "", &mut out);
+        named(&summary, "/summary", &mut out);
+        assert!(out.is_empty(), "{}: {out:?}", file.display());
+        let n = summary["players"].as_u64().unwrap() as usize;
+        assert!(summary["stacks"].is_null() || summary["stacks"].as_array().unwrap().len() == n, "{}: {summary}", file.display());
+        assert!(summary["accuracy"]["gains"].as_array().is_none_or(|l| l.len() == n), "{}: {summary}", file.display());
+        read += 1;
+    }
+    assert!(read > 25, "{read}");
+}
+
+/// The parts of a file in which an older Theta passes over a field it does not know without a word (docs/reference/theta-format.md): every name in them is on
+/// `data/silent_fields.txt`. A new one belongs on the list `needs` where a reader must know it (`theta_runtime::file_notes`); then, or where it may be missed,
+/// it is added to the list here.
+#[test]
+fn a_field_that_would_be_passed_over_in_silence_is_decided_on() {
+    fn names(v: &Value, at: &str, out: &mut std::collections::BTreeSet<String>) {
+        match v {
+            Value::Object(m) => m.iter().for_each(|(k, v)| {
+                out.insert(format!("{at}.{k}"));
+                names(v, &format!("{at}.{k}"), out);
+            }),
+            Value::Array(l) => l.iter().for_each(|x| names(x, at, out)),
+            _ => (),
+        }
+    }
+    let d = theta_runtime::tempdir::TempDir::new("silent-fields");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let icm = json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 15]}});
+    let two = |more: Value| ("postflop_solve", json!({"board": "Ks7d2c4h9s", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "bets": {"river": {"bet": [50]}}, "max_iterations": 5, "threads": 1}), more);
+    let players: Vec<Value> = ["KK,QQ", "AA,KJ", "TT,22"].iter().zip(["SB", "BB", "BTN"]).map(|(r, n)| json!({"name": n, "stack": 60, "range": r})).collect();
+    let three = |more: Value| ("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "players": players, "bets": {"bet": [50]}, "iterations": 5, "threads": 1}), more);
+    let before = |more: Value| ("nash", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1}), more);
+    let table = json!({"stacks": [200, 900], "other_stacks": [400], "big_blind": 20, "small_blind": 10, "ante": 2});
+    let calls = [
+        two(json!({"rake": {"fraction": 0.05, "cap": 3}})),
+        two(json!({"equity": icm, "table": table})),
+        two(json!({"equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [200, 900, 400], "seats": [0, 1], "big_blind": 20, "small_blind": 10, "ante": 2}})),
+        two(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100}, "table": table})),
+        two(json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}]}})),
+        three(json!({"rake": {"fraction": 0.05, "cap": 3}})),
+        three(json!({"equity": icm})),
+        before(json!({"equity": icm})),
+        before(json!({"equity": {"model": "mtt_icm", "payouts": [50, 30, 20], "other_stacks": [10, 20, 30]}})),
+        before(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100}})),
+        before(json!({"tree": {"type": "general"}, "postflop": {"type": "leafnet", "rounds": 1, "round_iterations": 2000, "cache_dir": ""}})),
+    ];
+    let mut met = std::collections::BTreeSet::new();
+    for (op, mut args, more) in calls {
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        args["save"] = json!(file);
+        call(op, &args).unwrap_or_else(|e| panic!("{op} {more}: {e}"));
+        let r = &mut std::fs::File::open(&file).unwrap();
+        names(&theta_runtime::stored::read_summary(r).unwrap(), "summary", &mut met);
+        let (kind, parts) = match op {
+            "postflop_solve" => ("two", theta_postflop::save::Index::read(r).unwrap().meta),
+            "nash" => {
+                let i = theta_save::native::Index::read(r).unwrap();
+                names(&i.settings, "before.settings", &mut met);
+                names(&i.state, "before.state", &mut met);
+                ("before", i.meta)
+            }
+            _ => ("three", theta_postflop::multiway::save::Index::read(r).unwrap().meta),
+        };
+        ["game", "tournament", "solved_with"].iter().for_each(|k| names(&parts[*k], &format!("{kind}.{k}"), &mut met));
+        names(&parts["settings"]["results"], &format!("{kind}.settings.results"), &mut met);
+    }
+    // (A report's own rows are the answer of `postflop_report`; here what the file has around them.)
+    let report = theta_save::report::Report::default().document(0);
+    report.as_object().unwrap().keys().for_each(|k| _ = met.insert(format!("report.{k}")));
+    let list = include_str!("data/silent_fields.txt");
+    let new: Vec<&String> = met.iter().filter(|n| !list.lines().any(|l| l == n.as_str())).collect();
+    assert!(new.is_empty(), "an older Theta would pass over these without a word. Must a reader know them: `needs` (theta_runtime::file_notes). Then add them to tests/data/silent_fields.txt:\n{}", new.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));
 }

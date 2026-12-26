@@ -447,7 +447,7 @@ impl Session {
             .filter(|&n| n > 0)
             .unwrap_or_else(|| thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(1));
         Session {
-            cfg: TreeConfig::default(),
+            cfg: TreeConfig { pio_rounding: true, ..TreeConfig::default() },
             ranges: Default::default(),
             game: Arc::new(Mutex::new(None)),
             gate: Gate::new(),
@@ -581,6 +581,12 @@ impl Session {
     /// command for, such as live bet caps, or estimate a tree before building it).
     pub fn tree_config_mut(&mut self) -> &mut TreeConfig {
         &mut self.cfg
+    }
+
+    /// The settings and ranges of the next `build_tree`, all at once.
+    pub fn set_tree_inputs(&mut self, cfg: TreeConfig, ranges: [Range; 2]) {
+        self.cfg = cfg;
+        self.ranges = ranges;
     }
 
     /// The two ranges of the next `build_tree` (OOP, IP).

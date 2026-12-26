@@ -22,7 +22,6 @@ use theta_postflop::range::Range;
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
-
 mod saving;
 pub use saving::settings_of;
 pub(crate) use saving::{unknown, without_the_call};
@@ -654,7 +653,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
-                let (settings, notes) = settings_of(&args);
+                let (settings, mut notes) = settings_of(&args);
+                notes.extend(g.notes.not_carried_over());
                 let settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)));
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
@@ -742,8 +742,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         if !warnings.is_empty() {
             out["warnings"] = json!(warnings);
         }
-        if !saved.is_null() {
-            out["saved"] = saved;
+        for (key, told) in [("icm_method", parsed.payoffs["icm_method"].clone()), ("saved", saved)].into_iter().filter(|(_, v)| !v.is_null()) {
+            out[key] = told;
         }
         if let (Some(e), Some(m)) = (save_error, out.as_object_mut()) {
             theta_runtime::unsaved::mark(m, &e, "", |w| json!(w));

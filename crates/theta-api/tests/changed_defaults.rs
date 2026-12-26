@@ -1,0 +1,228 @@
+//! A file holds what its solve used: a program whose every default is another (`theta_study::defaults::OTHERS`) opens it, reads the same from it and
+//! solves on with the same numbers. Each spot leaves out what the program fills in. A program of its own: the defaults are the whole program's.
+
+use serde_json::{json, Value};
+use theta_study::defaults::use_others;
+
+/// The defaults and the rules are the whole program's: one test at a time.
+static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn call(op: &str, args: &Value) -> Result<Value, String> {
+    theta_api::call(op, args).map(|o| o.json)
+}
+
+/// Spots by name: what each leaves to the program.
+fn two_players() -> Vec<(&'static str, Value)> {
+    let sized = json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}});
+    let with = |more: Value| {
+        let mut a = sized.clone();
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        a
+    };
+    let pay = json!([50, 30, 20]);
+    let seated = json!({"table_stacks": [400, 200, 900], "seats": [1, 2]});
+    vec![
+        ("bets, raises and the cap", json!({})),
+        ("raises", with(json!({"stack": 900}))),
+        ("the fine chip unit", with(json!({"pot": 5.5, "stack": 11.25}))),
+        ("rake on folds", with(json!({"rake": {"fraction": 0.05}}))),
+        ("the blinds and depth of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay}, "table": seated}))),
+        ("the small blind of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay, "depth": 1}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2], "big_blind": 20}}))),
+        ("the ICM method", with(json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3]}, "other_bounty": 3}, "table": {"other_stacks": [400]}}))),
+        ("the bounty's factor", with(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15]}}, "table": {"stacks": [200, 900], "other_stacks": [400]}}))),
+        ("the steps of the continuation model", with(json!({"equity": {"model": "continuation", "payouts": [60, 40]}}))),
+        ("folding charts and the deals counted", with(json!({"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20}}))),
+    ]
+}
+
+#[test]
+fn a_file_opens_the_same_whatever_the_defaults_are() {
+    let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("THETA_CACHE", "off");
+    let d = theta_runtime::tempdir::TempDir::new("changed-defaults");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let mut wrong = vec![];
+    for (i, (what, more)) in two_players().into_iter().enumerate() {
+        let file = at(&format!("{i}.theta"));
+        let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu", "save": file});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        use_others(false);
+        call("postflop_solve", &a).unwrap_or_else(|e| panic!("{what}: {e}"));
+        // What is read from it, and after ten more iterations.
+        let read = || -> Result<Value, String> {
+            let opened = call("postflop_load", &json!({"file": file, "handle": "x", "device": "cpu"}))?;
+            let on = call("postflop_resolve", &json!({"handle": "x", "max_iterations": 10, "accuracy": 0}))?;
+            Ok(json!([opened["game_value"], opened["exploitability"], opened["root"], on["results"]["game_value"], on["results"]["exploitability"]]))
+        };
+        let same = read().unwrap_or_else(|e| panic!("{what}: {e}"));
+        if !use_others(true) {
+            return; // (No debug assertions: nothing to change.)
+        }
+        match read() {
+            Ok(v) if v == same => {}
+            Ok(v) => wrong.push(format!("{what}: other numbers, and no word: {} for {}", v[0], same[0])),
+            Err(e) => wrong.push(format!("{what}: {}", e.chars().take(160).collect::<String>())),
+        }
+        use_others(false);
+        // The change is one: solved with the others the spot is another.
+        use_others(true);
+        a["save"] = json!(at("others.theta"));
+        let others = call("postflop_solve", &a).unwrap_or_else(|e| panic!("{what}, the others: {e}"));
+        use_others(false);
+        assert_ne!((&others["game_value"], &others["exploitability"]), (&same[0], &same[1]), "{what}: the spot does not depend on it");
+    }
+    assert!(wrong.is_empty(), "{} of {} files depend on the defaults of the day:\n{}", wrong.len(), two_players().len(), wrong.join("\n"));
+}
+
+/// Every place in a JSON value: `f` gets the path to each leaf and each object's or list's own.
+fn places(v: &Value, at: &str, f: &mut Vec<String>) {
+    match v {
+        Value::Object(m) => m.iter().for_each(|(k, x)| {
+            f.push(format!("{at}/{k}"));
+            places(x, &format!("{at}/{k}"), f)
+        }),
+        Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| places(x, &format!("{at}/{i}"), f)),
+        _ => {}
+    }
+}
+
+/// `file` with what its spot is built from changed, as `out`.
+fn with_inputs(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
+    with_meta(file, out, |m| change(&mut m["settings"]["inputs"]));
+}
+
+fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
+    std::fs::write(out, theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), change)).unwrap();
+}
+
+/// Each field of what a file's spot is built from: taken out, the file is refused by the field's name; changed, it is refused or reads otherwise.
+#[test]
+fn every_field_of_a_file_is_needed_and_used() {
+    let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("THETA_CACHE", "off");
+    let d = theta_runtime::tempdir::TempDir::new("every-field");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    // Places by name, lists as one: each is taken out once, and changed until a spot shows it.
+    let general = |place: &str| place.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/");
+    let (mut left, mut asked) = (vec![], std::collections::BTreeMap::<String, bool>::new());
+    for (i, (what, more)) in two_players().into_iter().enumerate() {
+        let (file, other) = (at(&format!("{i}.theta")), at("other.theta"));
+        let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu", "save": file});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        use_others(false);
+        call("postflop_solve", &a).unwrap();
+        let read = |f: &str| call("postflop_load", &json!({"file": f, "handle": "y", "device": "cpu"})).map(|o| json!([o["game_value"], o["exploitability"], o["root"]]));
+        let same = read(&file).unwrap();
+        let mut all = vec![];
+        with_inputs(&file, &other, |v| places(v, "", &mut all));
+        for place in all {
+            let (parent, name) = place.rsplit_once('/').unwrap();
+            let known = asked.contains_key(&general(&place));
+            let used = asked.entry(general(&place)).or_default();
+            if !known {
+                with_inputs(&file, &other, |v| drop(v.pointer_mut(parent).unwrap().as_object_mut().unwrap().remove(name)));
+                match read(&other) {
+                    Err(e) if e.contains(name) => {}
+                    r => left.push(format!("{what}, without {place}: {}", r.err().unwrap_or("opened".into()))),
+                }
+            }
+            // Down, then up (more players or hands ahead take minutes); a text, null or a block has no other value here: a block's own fields are asked.
+            for up in [false, true] {
+                let mut changed = false;
+                let other_number = |n: f64| if up { n * 1.5 + 0.25 } else { n * 0.5 };
+                with_inputs(&file, &other, |v| {
+                    let x = v.pointer_mut(&place).unwrap();
+                    let new = match &*x {
+                        Value::Number(n) if n.is_u64() => json!(if up { n.as_u64().unwrap() + 1 } else { n.as_u64().unwrap() / 2 }),
+                        Value::Number(n) => json!(other_number(n.as_f64().unwrap())),
+                        Value::Bool(b) => json!(!*b),
+                        Value::Array(l) if l.first().is_some_and(Value::is_f64) => json!(l.iter().map(|x| other_number(x.as_f64().unwrap())).collect::<Vec<_>>()),
+                        _ => return,
+                    };
+                    *x = new;
+                    changed = true;
+                });
+                if changed && !*used {
+                    *used = read(&other).map_or(true, |v| v != same);
+                } else if !changed {
+                    *used = true;
+                }
+            }
+        }
+    }
+    let unused: Vec<&String> = asked.iter().filter(|x| !*x.1).map(|x| x.0).filter(|p| *p != "/payoffs/blinds_given").collect(); // (Words only.)
+    let asked = asked.len();
+    assert!(left.is_empty() && unused.is_empty(), "{asked} fields; not refused without:\n{}\nnot used:\n{}", left.join("\n"), unused.iter().map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
+}
+
+/// What the numbers cannot tell by themselves: hands in another order are refused; ends that are paid otherwise are said; and a file solved by HRC's rules
+/// is read by them in a program that runs by its own, and saved again as what it is.
+#[test]
+fn a_file_says_what_does_not_fit_and_decides_its_rules() {
+    use theta_preflop::compat::{mode, set, Compat};
+    std::env::set_var("THETA_CACHE", "off");
+    let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    use_others(false);
+    let d = theta_runtime::tempdir::TempDir::new("does-not-fit");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let (file, other) = (at("spot.theta"), at("other.theta"));
+    let before = mode();
+    set(Compat::Hrc);
+    let spot = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "max_iterations": 10, "accuracy": 0,
+        "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2], "big_blind": 20}, "save": file});
+    call("postflop_solve", &spot).unwrap();
+    let read = |f: &str| call("postflop_load", &json!({"file": f, "handle": "z", "device": "cpu"}));
+    let numbers = |v: &Value| json!([v["game_value"], v["exploitability"], v["root"]]);
+    let theirs = read(&file).unwrap();
+    set(Compat::Fixed);
+    let ours = read(&file).unwrap();
+    assert_eq!(numbers(&ours), numbers(&theirs));
+    assert!(ours["file_info"].get("notes").is_none_or(|n| n.as_array().is_none_or(Vec::is_empty)), "{}", ours["file_info"]);
+    call("postflop_save", &json!({"handle": "z", "save": at("again.theta")})).unwrap();
+    // Solved on, too, while the program runs by the other rules, beside a spot of its own: the rules are the spot's.
+    let mut own = spot.clone();
+    (own["handle"], own["save"]) = (json!("own"), Value::Null);
+    let on = |own_too: bool| {
+        read(&file).unwrap();
+        let solve_on = |h: &str| call("postflop_resolve", &json!({"handle": h, "max_iterations": 10, "accuracy": 0})).unwrap();
+        std::thread::scope(|s| {
+            let beside = own_too.then(|| s.spawn(|| call("postflop_solve", &own).unwrap()));
+            solve_on("z");
+            beside.map(|b| numbers(&b.join().unwrap()))
+        })
+    };
+    let node = || call("postflop_node", &json!({"handle": "z", "line": ""})).unwrap();
+    let alone = call("postflop_solve", &own).unwrap();
+    assert_eq!(on(true), Some(numbers(&alone)));
+    let here = node();
+    set(Compat::Hrc);
+    on(false);
+    assert_eq!(node(), here);
+    set(Compat::Fixed);
+    with_inputs(&file, &other, |v| v["rules"] = json!("fixed"));
+    assert_ne!(numbers(&read(&other).unwrap()), numbers(&theirs), "the rules make no difference here");
+    with_meta(&at("again.theta"), &other, |m| assert_eq!((&m["settings"]["inputs"]["rules"], &m["game"]["mode"]), (&json!("hrc"), &json!("hrc"))));
+    set(before);
+    with_meta(&file, &other, |m| {
+        let hands = m["layout"]["hands"][0].as_str().unwrap().split(' ').rev().collect::<Vec<_>>().join(" ");
+        m["layout"]["hands"][0] = json!(hands);
+    });
+    assert!(read(&other).unwrap_err().contains("in another order"));
+    with_inputs(&file, &other, |v| v["payoffs"]["model"]["payouts"] = json!([70, 20, 10]));
+    let said = read(&other).unwrap()["file_info"]["notes"].to_string();
+    assert!(said.contains("pays the ends otherwise") && !said.contains("reads other values"), "{said}");
+    // A place that is lost, too, in a file of strategies, whose results are not measured against the file's.
+    call("postflop_load", &json!({"file": file, "handle": "z", "device": "cpu"})).unwrap();
+    call("postflop_save", &json!({"handle": "z", "save": at("small.theta"), "precision": "strategy16"})).unwrap();
+    assert!(!read(&at("small.theta")).unwrap()["file_info"].to_string().contains("otherwise"));
+    with_inputs(&at("small.theta"), &other, |v| v["payoffs"]["model"]["payouts"] = json!([50, 30]));
+    let said = read(&other).unwrap()["file_info"]["notes"].to_string();
+    assert!(said.contains("pays the ends otherwise"), "{said}");
+    with_meta(&file, &other, |m| drop(m["settings"].as_object_mut().unwrap().remove("pot_worth")));
+    assert!(read(&other).unwrap_err().contains("pot_worth"));
+    with_inputs(&file, &other, |v| (v["version"], v["of_later"]) = (json!(2), json!(1)));
+    let said = read(&other).unwrap_err();
+    assert!(said.contains("update Theta") && !said.contains("of_later"), "{said}");
+    with_inputs(&file, &other, |v| v["rake"] = json!({"fraction": 0.1, "cap": null, "on_folds": true}));
+    assert!(read(&other).unwrap_err().contains("fingerprint"));
+}

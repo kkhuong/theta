@@ -37,6 +37,10 @@ use theta_preflop::mc::{mask_range, Subtree};
 use theta_preflop::nash::{Bounty, EquityModel};
 use theta_preflop::range::parse_combo_range_checked;
 
+/// Theta's own setting of a tournament ICM hand beside HRC's: how it is computed, where the user chose it.
+const MTT_METHOD: &str = "thetamethod";
+const MTT_METHODS: [(&str, theta_preflop::mtt_de::MttMethod); 2] = [("hrc", theta_preflop::mtt_de::MttMethod::Hrc), ("de", theta_preflop::mtt_de::MttMethod::De)];
+
 const ANTE_TYPES: [(&str, AnteType); 3] = [
     ("REGULAR", AnteType::Regular),
     ("BB_ANTE_ANTE_FIRST", AnteType::BigBlindAnteFirst),
@@ -273,7 +277,10 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                     other_stacks: numbers(field(eq, "otherstacks", "eqmodel")?, "otherstacks")?,
                     bounty,
                     other_bounty: eq["otheravgbounty"].as_f64().unwrap_or(0.0),
-                    method: Default::default(),
+                    method: match eq[MTT_METHOD].as_str() {
+                        None => Default::default(),
+                        Some(name) => MTT_METHODS.iter().find(|m| m.0 == name).map(|m| m.1).ok_or_else(|| format!("no method of tournament ICM: {name}"))?,
+                    },
                 },
                 _ => {
                     let next_level = match eq.get("nextlevel").filter(|v| !v.is_null()) {
@@ -568,13 +575,20 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
             other_stacks,
             bounty,
             other_bounty,
-            ..
-        } => json!({
-            "id": "mtticm",
-            "structure": structure(payouts, bounty),
-            "otherstacks": other_stacks,
-            "otheravgbounty": other_bounty,
-        }),
+            method,
+        } => {
+            let mut v = json!({
+                "id": "mtticm",
+                "structure": structure(payouts, bounty),
+                "otherstacks": other_stacks,
+                "otheravgbounty": other_bounty,
+            });
+            // Theta's own (HRC passes over it): the method the user chose. Until 2026-12-26 it was lost, and the hand opened with the automatic one.
+            if let Some(name) = MTT_METHODS.iter().find(|m| m.1 == *method).map(|m| m.0) {
+                v[MTT_METHOD] = json!(name);
+            }
+            v
+        }
         // theta only (experiment E1): HRC does not know this model and will not open the file.
         EquityModel::Continuation {
             payouts, options, ..
@@ -637,6 +651,26 @@ mod tests {
                 }),
                 other_bounty: 15.0,
                 method: Default::default(),
+            },
+            EquityModel::MttIcm {
+                payouts: vec![50.0, 30.0, 20.0],
+                other_stacks: vec![1500.0, 900.0],
+                bounty: Some(Bounty::Progressive {
+                    bounties: vec![10.0, 20.0, 30.0],
+                    factor: 0.5,
+                }),
+                other_bounty: 15.0,
+                method: theta_preflop::mtt_de::MttMethod::Hrc,
+            },
+            EquityModel::MttIcm {
+                payouts: vec![50.0, 30.0, 20.0],
+                other_stacks: vec![1500.0, 900.0],
+                bounty: Some(Bounty::Progressive {
+                    bounties: vec![10.0, 20.0, 30.0],
+                    factor: 0.5,
+                }),
+                other_bounty: 15.0,
+                method: theta_preflop::mtt_de::MttMethod::De,
             },
             EquityModel::Fgs {
                 payouts: vec![65.0, 35.0],

@@ -816,13 +816,13 @@ library_edit.text	app	libmanager.js
 library_edit.from	app	libmanager.js
 library_edit.to	app	libmanager.js
 mtt_stacks	app	spot.js#mtt_stacks
-mtt_stacks.stacks	app	tourneyform.js
-mtt_stacks.big_blind	app	tourneyform.js
+mtt_stacks.stacks	app	tourney.js
+mtt_stacks.big_blind	app	tourney.js
 mtt_stacks.other_stacks	app	spot.js
 mtt_stacks.structure_chips	out	the average stack and the players left give them
 mtt_stacks.total_chips	out	the average stack and the players left give them
-mtt_stacks.average	app	tourneyform.js
-mtt_stacks.players	app	tourneyform.js
+mtt_stacks.average	app	tourney.js
+mtt_stacks.players	app	tourney.js
 mtt_stacks.shape	app	mttstacks.js
 mtt_stacks.randomize	app	mttstacks.js
 mtt_stacks.seed	app	mttstacks.js

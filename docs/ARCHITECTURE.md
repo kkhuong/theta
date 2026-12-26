@@ -194,6 +194,9 @@ operations only and never re-implements solver rules; every API call it makes is
   "Golden tests and the refactor safety net". Pio (`.cfr`) and HRC (`.hrcz`) files stay compatible.
 - Saves ([reference/saves.md](reference/saves.md)): a file says how it was built, and opening builds that before anything else. Every shape goes
   through a round trip, and the files of earlier days stay in the tests (since 2026-12-25; until then `.theta` had no reader for older versions).
+- **One setup of a spot** (the owner, 2026-12-26; check-arch group 11, `scripts/check-setup.sh`): what a two-player spot is built from is one list, `theta-study/src/spots/resolved.rs`; a new
+  solve fills it in, a file has it, and one function builds from it. No other code gives a solver its tree, rake, payoffs, bunching or trust: the places that still do are on
+  `scripts/setup_places.txt` with the part of the work in which they go, and may only get fewer.
 - `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and
   **every site behind the unsafe gate** (decided 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
   `safety/unsafe_sites.toml` with its `SAFETY:` invariant, its safe variant (the `checked-kernels` feature of

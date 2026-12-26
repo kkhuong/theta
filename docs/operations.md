@@ -1562,7 +1562,7 @@ Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / 
 | `unlock_all` | boolean |  | `false` | Remove every nodelock set by postflop_lock (Pio's unlock_all); a player model (postflop_play_as_model) stays. |
 | `undo` | boolean |  | `false` | Undo the last nodelock edit (a postflop_lock or postflop_incentives call); with line, that decision's last edit only (Pio's undo_edit). |
 | `undo_all` | boolean |  | `false` | Undo every nodelock edit since the solve (Pio's undo_all_edits). |
-| `fit` | "ev" \| "scale" \| "exploit" |  | `"ev"` | How a frequency lock reaches its number: "ev" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), "scale" (every hand's frequency of the action scaled by one factor, its other actions in proportion; a hand that never took the action still does not when the frequency goes down) or "exploit" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only). |
+| `fit` | "ev" \| "scale" \| "exploit" |  | `"ev"` | How a frequency lock reaches its number: "ev" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), "scale" (every hand's frequency of the action scaled by one factor, its other actions in proportion, or, where it hardly took any of them (under 0.1 % together), its best other one; a hand that never took the action still does not when the frequency goes down) or "exploit" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only). |
 
 #### `frequency`: fields
 
@@ -2104,7 +2104,7 @@ Trainer: deal a hand from the range of the player to act at a decision of a solv
 | `handle` | string |  |  |  |
 | `file` | string |  |  | Instead of handle: a saved .theta file. |
 | `line` | string | yes |  | A decision node, as postflop_node takes it. |
-| `hand` | string |  |  | The hand to play ("AhKh"); default: one dealt at random from the range of the player to act, by its weight. |
+| `hand` | string |  |  | The hand to play ("AhKh"); default: one dealt at random from the range of the player to act, as often as it comes there. |
 | `action` | any |  |  | The action chosen: its index in postflop_node's order, its label ("Check", "Bet 2 (33%)") or token ("c", "b6"). Without it the hand is only dealt. |
 | `seed` | integer |  |  | Seed of the deal (repeatable). |
 

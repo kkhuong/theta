@@ -62,6 +62,8 @@ impl McHand {
 
     /// The settings and state of the hand as a save without nodes, for what reads only those of a file.
     pub(crate) fn header(&self) -> Save {
+        // (The id before the copy, as Save::of_solver.)
+        self.solver.notes.id.get();
         Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new(), notes: self.solver.notes.clone(), game: Value::Null }
     }
 }
@@ -129,7 +131,11 @@ fn write(solver: &McSolver, settings: &Value, state: Option<&Value>, path: &str,
         }
     }
     let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-    Ok(json!({"path": path, "viewer": viewer, "bytes": bytes, "ms": started.elapsed().as_millis() as u64}))
+    let mut saved = json!({"path": path, "viewer": viewer, "bytes": bytes, "ms": started.elapsed().as_millis() as u64});
+    if let Some(said) = solver.notes.not_carried_over() {
+        saved["warnings"] = json!([said]);
+    }
+    Ok(saved)
 }
 
 /// Files being written now, by any session: the program waits for them before it exits.

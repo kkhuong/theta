@@ -83,7 +83,7 @@ pub enum MttMethodArg {
 }
 
 pub fn default_depth_3way() -> usize {
-    1
+    crate::defaults::now().fgs_depth_3way
 }
 
 /// The FGS depth of an `equity` argument at a table of `players`: `depth_rules` if given, else `depth`, else HRC's
@@ -91,7 +91,7 @@ pub fn default_depth_3way() -> usize {
 pub fn fgs_depth(depth: Option<usize>, rules: Option<&str>, players: usize) -> Result<usize, String> {
     let rules = match (rules, depth) {
         (None, Some(depth)) => return Ok(depth),
-        (rules, _) => theta_hrc::fgsdepth::rules_of(rules.unwrap_or("auto"))?,
+        (rules, _) => theta_hrc::fgsdepth::rules_of(rules.unwrap_or(crate::defaults::now().fgs_depth))?,
     };
     let (depth, _) = theta_hrc::fgsdepth::depth_for(&rules, players);
     usize::try_from(depth).map_err(|_| format!("the depth rules give a depth of {depth}"))
@@ -194,7 +194,7 @@ pub enum BountyArgs {
 }
 
 pub fn default_factor() -> f64 {
-    0.5
+    crate::defaults::now().bounty_factor
 }
 
 impl EquityArgs {
@@ -227,7 +227,7 @@ impl EquityArgs {
                     return Err(theta_runtime::fault::said::other_stacks("equity.other_stacks").text("other_stacks must be positive numbers"));
                 }
                 let method = match method {
-                    MttMethodArg::Auto => theta_preflop::mtt_de::MttMethod::Auto,
+                    MttMethodArg::Auto => crate::defaults::now().mtt_method,
                     MttMethodArg::Hrc => theta_preflop::mtt_de::MttMethod::Hrc,
                     MttMethodArg::De => theta_preflop::mtt_de::MttMethod::De,
                 };
@@ -271,7 +271,7 @@ impl EquityArgs {
                             other_stacks: other_stacks.into_iter().map(|s| grain.inner(s)).collect(),
                             bounty: bounty.map(Into::into),
                             other_bounty,
-                            method: theta_preflop::mtt_de::MttMethod::Auto,
+                            method: crate::defaults::now().mtt_method,
                         }
                     }
                     None => EquityModel::Icm { payouts, bounty: bounty.map(Into::into) },
@@ -298,7 +298,7 @@ impl EquityArgs {
                 check_payouts(&payouts)?;
                 EquityModel::Continuation {
                     payouts,
-                    options: theta_preflop::continuation::Options { players, steps, max_active },
+                    options: theta_preflop::continuation::Options { players, steps: if steps == 0 { crate::defaults::now().continuation_steps } else { steps }, max_active },
                     table: Default::default(),
                 }
             }

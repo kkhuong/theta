@@ -149,11 +149,16 @@ fn an_opened_cfr_measures_a_small_pot() {
 
 /// `file` as a version with other tree rules would have written it: solved with the settings `was`, naming the settings `is`.
 fn from_another_tree(file: &str, was: Value, is: &Value, digest: bool, on_it: &dyn Fn(&str)) {
+    // (A .theta file is built from its own list, whatever was typed.)
+    let other = file.ends_with(".theta").then(|| solved(&with(&with(RIVER, was.clone()).to_string(), is.clone())).inputs);
     let h = register(None, solved(&with(RIVER, was)));
     on_it(&h);
     let spot = get(&h).unwrap();
     let mut spot = spot.lock().unwrap();
     spot.spec.as_object_mut().unwrap().extend(is.as_object().unwrap().clone());
+    if let Some(i) = other {
+        spot.inputs = i;
+    }
     save_spot(&mut spot, file, false).unwrap();
     drop(spot);
     spots().remove(&h);
@@ -183,7 +188,7 @@ fn a_file_of_another_tree_is_refused_in_words() {
             for (was, is, says) in [(&small_was, &small, ""), (&big_was, &big, "r:0:c:b300 in the file and r:0:c:b250 today")] {
                 from_another_tree(&file, was.clone(), is, digest, &|_| ());
                 let e = load_spot(&file, false, None).err().unwrap_or_else(|| panic!("{kind}, digest {digest}: opened {is}"));
-                assert!(e.contains("another tree") && e.contains("resolve: true") && !e.contains("damaged") && e.contains(says), "{kind}: {e}");
+                assert!(e.contains("another tree") && e.contains("resolve: true") && !e.contains("damaged") && e.contains(&if kind == "theta" { says.replace("r:0:c:", "x-") } else { says.to_string() }), "{kind}: {e}");
                 assert_eq!(theta_runtime::fault::of(&e).unwrap().code, theta_runtime::fault::Code::FileTree, "{e}");
                 // The same settings on their own tree.
                 from_another_tree(&file, is.clone(), &json!({}), true, &|_| ());
