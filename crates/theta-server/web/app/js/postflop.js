@@ -416,10 +416,10 @@ export function postflopPage() {
     // (A sweep of trust levels says nothing of its last solve: how that one stopped is not known, only what it reached.)
     const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
     if (!n?.results) return;
-    const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, cached: _c, ...kept } = solveInfo;
+    const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, last_iterate_note: _l, cached: _c, ...kept } = solveInfo;
     // What the new run does not say (its size, the folds counted) is the spot's, as before.
     const said = Object.fromEntries(Object.entries(r?.run || {}).filter(([, v]) => v != null));
-    const { accuracy_warning: _rw, settle_warning: _rs, stopped_by: _rb, settle: _rt, converged: _rc, iterations: _ri, total_iterations: _rn, ...before } = solveInfo.run || {};
+    const { accuracy_warning: _rw, settle_warning: _rs, last_iterate_note: _rl, stopped_by: _rb, settle: _rt, converged: _rc, iterations: _ri, total_iterations: _rn, ...before } = solveInfo.run || {};
     solveInfo = { ...kept, ...n.results, run: { ...before, ...said }, accuracy: { text: `accurate to ${fmt.num(n.results.exploitability_pct, 2)}% of the pot${weakerBeside(n.results)}` }, ...(solveInfo.mode ? { mode: 'default' } : {}) };
     showAccuracy(solveInfo, solveInfo.spot || store.get('postflop.solvedArgs', null));
   }

@@ -165,5 +165,28 @@ export default async function (t) {
   check('game values under ICM have no bb', /OOP game value[\d.,]+ \$/.test(sideOf(/OOP game value/)), sideOf(/OOP game value/).slice(0, 80));
   click('Sims screen');
   check('Insights under ICM has no bb', await until(() => $('.sm-why th'), 10000) && !/bb/.test(text('.sm-why th')), text('.sm-why th'));
+
+  // ---------- a last iterate above its target, then a Re-solve that gets there ----------
+  const low = await api('postflop_solve', { board: 'Qs8d3c4h9c', pot: 22, stack: 61, oop_range: 'QQ,88,33,AQs,KQs,QJs,JTs,T9s,76s', ip_range: 'AA,KK,AQs,AQo,KQs,JJ,TT,T9s,65s', bets: { river: { bet: '75', raise: 'a' } }, cap: 2, accuracy: 0.001, max_iterations: 5, low_memory: true, spike_guard: false, threads: 2 });
+  await api('postflop_save', { handle: low.handle, save: `${dir}/low.theta` });
+  put({});
+  await go('#/');
+  await go('#/postflop');
+  click('Open…', $('.pane-l'));
+  await until(() => dialog()?.querySelector('input[aria-label=File]'), 8000);
+  input(dialog().querySelector('input[aria-label=File]'), `${dir}/low.theta`);
+  click('Open', dialog().querySelector('footer'));
+  await until(() => !dialog() && $$('.act-btn').length, 10000);
+  const again = async (accuracy) => {
+    const [acc, iterations] = $$('input[title^="Blank:"]');
+    input(acc, accuracy); input(iterations, '5');
+    const k = toasts.length;
+    click('Re-solve');
+    await toastAfter(k, /Solved again/, 60000);
+    await idle(); await sleep(300);
+    return /keeps no average strategy/.test(`${text('.pane-l')} ${text('.acc-line')} ${text('.pane-r')}`);
+  };
+  check('low memory above its target says why', await again('0.01'), text('.acc-line'));
+  check('a Re-solve that gets there no longer says it', !(await again('60')), text('.acc-line'));
   void w;
 }

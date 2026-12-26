@@ -512,6 +512,19 @@ fn a_last_iterate_above_its_target_says_so() {
             spots().remove(&h);
         }
     }
+    // A model that fixes every decision of its player: the exact answer to it says nothing of the solve before.
+    let (h, note) = run(json!({"low_memory": true}));
+    assert!(note.is_some());
+    let model = json!({"postflop": {"any": {"stab": 0.9, "cbet": 0.9, "lead": 0.9, "fold_to_bet": 0.2, "raise_vs_bet": 0.0, "bet_size_pct": 100}}});
+    let out = as_model::run(&json!({"handle": h, "model": model, "player": "ip", "accuracy": 0.0001})).unwrap().json;
+    assert_eq!(out["run"]["exact_best_response"], true, "{}", out["run"]);
+    assert_eq!(out["results"].get("last_iterate_note"), None);
+    spots().remove(&h);
+    // Stopped because it had settled, as asked.
+    let (h, note) = run(json!({"low_memory": true, "settle": "early", "accuracy": 0.000001, "max_iterations": 20000}));
+    let settled = get(&h).unwrap().lock().unwrap().iterations;
+    assert!(note.is_none() && settled < 20000, "{note:?} after {settled}");
+    spots().remove(&h);
     for more in [json!({"storage": "f32"}), json!({"storage": "16bit"}), json!({"storage": "compact_avg"})] {
         let (h, note) = run(more.clone());
         assert_eq!(note, None, "{more}");

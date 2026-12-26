@@ -52,10 +52,10 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
 }
 
 /// Why a solve in a storage without averages stopped above its target, and the way out: one sentence in the answer (`run.last_iterate_note`).
-/// None: it reached the target or was given none, or the storage keeps averages.
+/// None: it reached the target, had settled (it was asked to stop there) or was given none, or the storage keeps averages.
 pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, String> {
     let asked = run["target_exploitability_pct"].as_f64().unwrap_or(0.0) > 0.0;
-    if !spot.fast || !asked || run["converged"] == true || run["cancelled"] == true {
+    if !spot.fast || !asked || run["converged"] == true || run["cancelled"] == true || run["stopped_by"] == "settled" {
         return Ok(None);
     }
     let storage = spot.engine.with_game(|g| g.storage_name())?;
