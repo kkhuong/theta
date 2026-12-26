@@ -107,6 +107,13 @@ pub(super) struct Book {
     dropped: usize,
 }
 
+impl Book {
+    /// A loaded spot's book: the held decisions its save lists, no edits.
+    pub(super) fn with_held(held: Vec<String>) -> Book {
+        Book { held, ..Default::default() }
+    }
+}
+
 /// At most this many edits are kept for undo (the oldest go first).
 const MAX_EDITS: usize = 200;
 /// And at most this many bytes of them: an edit keeps each nodelocked decision's rows (actions x 1326 f64, 32 KB for
