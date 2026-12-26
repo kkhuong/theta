@@ -570,8 +570,13 @@ fn icm_op(a: IcmArgs) -> Result<Output, String> {
         return Err(theta_runtime::fault::said::payouts("payouts").text("payouts must be non-negative numbers"));
     }
     let e = equity::icm(&a.stacks, &a.payouts);
-    let text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");
-    Ok(Output { json: json!({"equities": e}), text })
+    let mut text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");
+    let mut json = json!({"equities": e});
+    if let Some(method) = equity::icm_method(a.stacks.len()) {
+        json["icm_method"] = json!(method);
+        text.push_str("\n(by DE-ICM: the same values as the exact count, to about 1e-13)");
+    }
+    Ok(Output { json, text })
 }
 
 #[derive(Deserialize)]
