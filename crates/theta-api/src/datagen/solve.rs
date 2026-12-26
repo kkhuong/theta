@@ -5,7 +5,7 @@ use super::arrays::{self, f32s_of};
 use super::inputs::Inputs;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use theta_postflop::realize::{FlopBets, FlopDevice, FlopFull, FlopPayoff};
+use theta_postflop::realize::{FlopBets, FlopDevice, FlopFull, FlopPayoff, FullAsk};
 
 /// The outputs of one solve. Arrays are base64 little-endian f32 (strategies u16 in 1/65,535), one value per
 /// combo the board does not block, in the theta-cards-v1 combo order ([`arrays`]): 1,176 on a flop. Values are
@@ -134,27 +134,18 @@ fn outputs_of(inputs: &Inputs, f: &FlopFull, retried: bool, seconds: f64) -> Res
             chip_ev: f.chip_ev.as_ref().map(|x| arr(&x[p])).transpose()?,
             ev_total: f.ev_total[p],
             checkdown_total: f.checkdown_total[p],
-            exploitability: f.exploitability_per_player[p],
+            exploitability: f.gains[p],
         });
     }
-    let r = &f.root;
-    let root = RootOut {
-        actions: r.actions.clone(),
-        strategy: arrays::u16s(&strategy_u16(&reorder_rows(&f.combos[0], &r.strategy, &order)?)),
-        action_ev: f32s_of(&reorder_rows(&f.combos[0], &r.action_ev, &order)?),
-        replies: r
-            .replies
-            .iter()
-            .map(|(after, actions, s, ev)| {
-                Ok(ReplyOut {
-                    after: after.clone(),
-                    actions: actions.clone(),
-                    strategy: arrays::u16s(&strategy_u16(&reorder_rows(&f.combos[1], s, &order)?)),
-                    action_ev: f32s_of(&reorder_rows(&f.combos[1], ev, &order)?),
-                })
-            })
-            .collect::<Result<_, String>>()?,
+    let node = |line: &str| f.nodes.iter().find(|n| n.line == line);
+    let rows = |n: &theta_postflop::realize::StreetNode| -> Result<(String, String), String> {
+        let c = &f.combos[n.player];
+        Ok((arrays::u16s(&strategy_u16(&reorder_rows(c, &n.strategy, &order)?)), f32s_of(&reorder_rows(c, &n.action_ev, &order)?)))
     };
+    let r = node("").ok_or("the solve kept no first decision")?;
+    let (strategy, action_ev) = rows(r)?;
+    let replies = r.actions.iter().filter_map(|a| node(a)).map(|n| rows(n).map(|(strategy, action_ev)| ReplyOut { after: n.line.clone(), actions: n.actions.clone(), strategy, action_ev }));
+    let root = RootOut { actions: r.actions.clone(), strategy, action_ev, replies: replies.collect::<Result<_, String>>()? };
     let scale_pct = 100.0 / pot;
     Ok(Outputs {
         level: "combo".into(),
@@ -202,7 +193,24 @@ pub fn solve_inputs_at(inputs: &Inputs, device: FlopDevice, target_pct: f64) -> 
         None => FlopPayoff::Chips,
     };
     let b = bets(inputs);
-    let run = |iters: u32| theta_postflop::realize::solve_flop_full(device, &inputs.board, inputs.pot_bb, inputs.eff_stack_bb(), &b, [&w[0], &w[1]], target_pct, iters, payoff);
+    let run = |iters: u32| {
+        theta_postflop::realize::solve_flop_full(&FullAsk {
+            device,
+            board: &inputs.board,
+            pot: inputs.pot_bb,
+            eff_stack: inputs.eff_stack_bb(),
+            bets: &b,
+            ranges: [&w[0], &w[1]],
+            target_pct,
+            max_iterations: iters,
+            check_every: inputs.solver.check_every,
+            payoff,
+            rake: None,
+            bunching: None,
+            variant: theta_postflop::kernel::CfrVariant::Dcfr,
+            merge_rivers: true,
+        })
+    };
     let mut f = run(inputs.solver.max_iterations)?;
     let mut retried = false;
     if !f.converged && inputs.solver.retry_max_iterations > inputs.solver.max_iterations {
