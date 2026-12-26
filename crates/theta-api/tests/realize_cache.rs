@@ -124,7 +124,7 @@ fn hands_and_settings_that_differ_never_share_a_file() {
         (json!({}), json!({"skip_sb": true})),
         (json!({}), json!({"straddle": "single"})),
         (json!({}), json!({"moving_button": true})),
-        (json!({}), json!({"ante": 0.5})),
+        (json!({}), json!({"ante": 0.5, "ante_type": "regular"})),
         (json!({}), json!({"ante_type": "bb_ante_first"})),
         (json!({}), json!({"ante_type": "regular"})),
         (json!({}), json!({"small_blind": 0.4})),

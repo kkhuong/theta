@@ -2399,7 +2399,8 @@
                 1000
               ],
               "big_blind": 100,
-              "small_blind": 50
+              "small_blind": 50,
+              "ante": 0
             },
             "ready": false
           }

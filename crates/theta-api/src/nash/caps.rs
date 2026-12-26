@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn hand_config_both_directions() {
         let nash = json!({
-            "stacks": [900, 900, 900], "big_blind": 3, "small_blind": 1, "engine": "monte_carlo", "abstraction": "classes",
+            "stacks": [900, 900, 900], "big_blind": 3, "small_blind": 1, "ante": 0, "engine": "monte_carlo", "abstraction": "classes",
             "tree": {"type": "general", "max_bet": 300, "max_raises_per_street": 3},
             "postflop": {"type": "basic", "postflop_max_bet_total": 1000},
         });

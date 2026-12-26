@@ -110,6 +110,9 @@ impl Settings {
         if !matches!(self.ante.as_str(), "none" | "online" | "live" | "custom") {
             return Err("ante is none, online, live or custom".into());
         }
+        if self.ante == "custom" && self.ante_bb > 0.0 && self.ante_type == AnteType::None {
+            return Err("ante_bb without ante_type: say who posts it: regular (both), bb or bb_ante_first (the big blind, after or before the blind)".into());
+        }
         if !matches!(self.ante_mode.as_str(), "from_stack" | "on_top") {
             return Err("ante_mode is from_stack or on_top".into());
         }

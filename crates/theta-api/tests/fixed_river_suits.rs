@@ -24,7 +24,7 @@ fn temp(dir: &TempDir, name: &str) -> String {
 
 fn calculation(save: &str) -> Value {
     json!({
-        "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
+        "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "ante": 0,
         "engine": "monte_carlo", "threads": 1, "iterations": 1500, "rng_state": [11, 22, 33, 44],
         "postflop": {"type": "basic"}, "abstraction": "strict,relaxed,relaxed",
         "subtree": {"board": "AhAd7c", "start": "R250, C", "ranges": ["KhQh, KdQd", "9h8h, 9d8d"]},

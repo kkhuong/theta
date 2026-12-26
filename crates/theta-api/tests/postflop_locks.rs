@@ -13,7 +13,7 @@ const FLOP: usize = 2;
 
 fn hand(abstraction: &str) -> Value {
     json!({
-        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
         "rng_state": [1, 2, 3, 4], "full": true, "abstraction": abstraction,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0]},
         "postflop": {"type": "basic"},

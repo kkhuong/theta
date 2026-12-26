@@ -14,7 +14,7 @@
       1000
      ],
      "big_blind": 1,
-     "small_blind": 0.5,
+     "small_blind": 0.5, "ante": 0,
      "engine": "monte_carlo",
      "tree": {
       "type": "general",
@@ -60,7 +60,7 @@
       1000
      ],
      "big_blind": 1,
-     "small_blind": 0.5,
+     "small_blind": 0.5, "ante": 0,
      "engine": "monte_carlo",
      "tree": {
       "type": "general",
@@ -106,7 +106,7 @@
       1000
      ],
      "big_blind": 1,
-     "small_blind": 0.5,
+     "small_blind": 0.5, "ante": 0,
      "engine": "monte_carlo",
      "tree": {
       "type": "general",
@@ -158,7 +158,7 @@
       100
      ],
      "big_blind": 1,
-     "small_blind": 0.5,
+     "small_blind": 0.5, "ante": 0,
      "tree": {
       "type": "general",
       "caller_extra": -1
@@ -176,7 +176,7 @@
       30
      ],
      "big_blind": 1,
-     "small_blind": 0.5,
+     "small_blind": 0.5, "ante": 0,
      "tree": {
       "type": "simple",
       "preflop_sizes": [

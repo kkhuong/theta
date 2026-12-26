@@ -6,7 +6,7 @@
    "args": {
     "stacks": [10, 10],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "iterations": 50,
     "detail": ["evs", "reach", "locks", "eq"],
     "display": "table_equity",
@@ -46,7 +46,7 @@
    "args": {
     "stacks": [20, 20],
     "big_blind": 1,
-    "small_blind": 0.5,
+    "small_blind": 0.5, "ante": 0,
     "engine": "monte_carlo",
     "iterations": 20000,
     "seed": 7,

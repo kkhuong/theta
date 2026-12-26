@@ -30,7 +30,7 @@ fn short_icm_hand(dir: &TempDir, name: &str) -> String {
     let path = temp(dir, name);
     let hand = json!({
         "engine": "monte_carlo", "threads": 1, "stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50,
-        "ante": 10, "equity": {"model": "icm", "payouts": [40, 30, 20, 10]}, "iterations": 3000,
+        "ante": 10, "ante_type": "regular", "equity": {"model": "icm", "payouts": [40, 30, 20, 10]}, "iterations": 3000,
         "rng_state": [1, 2, 3, 4], "save": path,
     });
     let _guard = mode(Compat::Fixed);
@@ -103,7 +103,7 @@ fn decision_after_the_flop_needs_its_board() {
     let dir = TempDir::new("json-fixed");
     let path = temp(&dir, "postflop");
     let hand = json!({
-        "engine": "monte_carlo", "threads": 1, "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
+        "engine": "monte_carlo", "threads": 1, "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "ante": 0,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb"], "allowed_flats_per_raise": [1, 1]},
         "postflop": {"type": "basic"}, "abstraction": "classes", "iterations": 2000, "save": path,
     });

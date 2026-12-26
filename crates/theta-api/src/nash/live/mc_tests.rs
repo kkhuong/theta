@@ -56,7 +56,7 @@ fn random_hand(rng: &mut Random) -> Value {
     let players = rng.pick(&[2, 2, 3, 3]);
     let bb = 100;
     let stacks: Vec<u64> = (0..players).map(|_| (6 + rng.below(25)) as u64 * bb).collect();
-    let mut hand = json!({"stacks": stacks, "big_blind": bb, "small_blind": bb / 2, "ante": rng.pick(&[0, 10]),
+    let mut hand = json!({"stacks": stacks, "big_blind": bb, "small_blind": bb / 2, "ante": rng.pick(&[0, 10]), "ante_type": "regular",
                           "engine": "monte_carlo", "threads": 1, "iterations": rng.pick(&[0, 3000]),
                           "rng_state": [rng.next() >> 2, rng.next() >> 2, rng.next() >> 2, rng.next() >> 2]});
     if rng.chance(50) {
@@ -356,7 +356,7 @@ fn random_runs_equal_the_working_file_3() {
 fn a_gpu_device_falls_back_or_is_refused_by_the_session_and_the_file_alike() {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
-    let preflop = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let preflop = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                          "threads": 1, "iterations": 2000, "rng_state": [3, 1, 4, 1]});
     let river = merged(&preflop, json!({"postflop": {"type": "basic"}, "abstraction": "perfect",
                                         "subtree": {"board": "As9c7h4d2s", "start": "R250, C, X, X, X, X",
@@ -401,7 +401,7 @@ fn a_gpu_device_falls_back_or_is_refused_by_the_session_and_the_file_alike() {
 fn looks_during_a_run_change_nothing() {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
-    let hand = json!({"stacks": [2000, 1500, 900], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let hand = json!({"stacks": [2000, 1500, 900], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                       "threads": 1, "iterations": 0, "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"]},
                       "postflop": {"type": "basic"}, "abstraction": "classes"});
     let work = scratch(&td, "looks.hrcz");
@@ -443,7 +443,7 @@ fn looks_during_a_run_change_nothing() {
 fn working_file_and_limits() {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
-    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                       "threads": 1, "iterations": 2000});
     let work = scratch(&td, "autosave.hrcz");
     let id = create(&merged(&hand, json!({"work": work.to_str().unwrap(), "autosave_seconds": 1}))).unwrap();
@@ -526,7 +526,7 @@ fn working_file_and_limits() {
 fn a_failed_run_leaves_the_hand_as_it_was() {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
-    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo",
                       "threads": 1, "iterations": 2000});
     let work = scratch(&td, "failed-run.hrcz");
     let id = create(&merged(&hand, json!({"work": work.to_str().unwrap(), "autosave_seconds": 0}))).unwrap();
@@ -553,7 +553,7 @@ fn a_session_never_opens_an_older_hand() {
     let _serial = serial();
     let dir = theta_runtime::tempdir::TempDir::new("live-old-hand");
     let work = scratch(&dir, "work.hrcz");
-    let hand = |stack: u64, iterations: u64| json!({"stacks": [stack, stack], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": iterations});
+    let hand = |stack: u64, iterations: u64| json!({"stacks": [stack, stack], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": iterations});
     crate::call("nash", &merged(&hand(300, 0), json!({"save": work.to_string_lossy()}))).unwrap();
     let old = std::fs::read(&work).unwrap();
     for iterations in [0, 500] {
@@ -580,7 +580,7 @@ fn a_hand_saved_again_keeps_its_id() {
         assert!(id.as_str().is_some_and(|x| x.len() == 32), "{n}: {id}");
         id
     };
-    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});
     crate::call("nash", &merged(&hand, json!({"save": at("whole.theta"), "save_viewer": at("small.theta")}))).unwrap();
     assert_eq!(id_of("whole.theta"), id_of("small.theta"));
     // (An `.hrcz` keeps no id.)

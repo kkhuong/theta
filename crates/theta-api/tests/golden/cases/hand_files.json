@@ -16,7 +16,7 @@
       2000
      ],
      "big_blind": 100,
-     "small_blind": 50,
+     "small_blind": 50, "ante": 0,
      "engine": "monte_carlo",
      "tree": {
       "type": "simple",
@@ -45,7 +45,7 @@
       2000
      ],
      "big_blind": 100,
-     "small_blind": 50,
+     "small_blind": 50, "ante": 0,
      "engine": "monte_carlo",
      "tree": {
       "type": "simple",

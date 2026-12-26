@@ -54,7 +54,7 @@ fn operations_round_trip_and_history_reads_back() {
 #[test]
 fn stateless_state_round_trips() {
     let _dir = dir();
-    let out = theta_api::call("play_new", &json!({"stack_bb": 20, "seed": 3, "iterations": 20, "stateless": true})).unwrap();
+    let out = theta_api::call("play_new", &json!({"stack_bb": 20, "ante": "none", "seed": 3, "iterations": 20, "stateless": true})).unwrap();
     let mut state = out.json["state"].clone();
     for _ in 0..30 {
         let h: Value = theta_api::call("play_state", &json!({"state": state})).unwrap().json["hand"].clone();

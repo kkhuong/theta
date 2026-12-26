@@ -645,7 +645,11 @@ fn postflop_review(
     if let Some(bb) = h["big_blind"].as_f64().filter(|b| *b > 0.0) {
         (spot["small_blind"], spot["big_blind"]) = (h["small_blind"].clone(), json!(bb));
         if h["ante"].is_number() {
-            (spot["ante"], spot["ante_type"]) = (h["ante"].clone(), h["ante_type"].clone());
+            spot["ante"] = h["ante"].clone();
+            if h["ante"].as_f64().is_some_and(|x| x > 0.0) {
+                // (A hand read before 2026-12-26 names only the big blind's; every player's was its word for the rest.)
+                spot["ante_type"] = json!(h["ante_type"].as_str().unwrap_or("regular"));
+            }
         }
     }
     spot["bunching"] = if a.bunching.as_deref() == Some("none") { json!("none") } else { folded_charts(h, pf, (oop, ip)).unwrap_or_else(none_said) };
@@ -1565,7 +1569,7 @@ mod tests {
     fn hand() -> Value {
         let players: Vec<Value> = ["alpha", "bravo", "charlie", "delta", "echo", "Hero"].iter().map(|n| json!({"name": n, "stack": 8000.0})).collect();
         json!({
-            "site": "pokerstars", "id": "1", "players": players, "hero": 5, "big_blind": 200.0, "small_blind": 100.0, "ante": 25.0,
+            "site": "pokerstars", "id": "1", "players": players, "hero": 5, "big_blind": 200.0, "small_blind": 100.0, "ante": 25.0, "ante_type": "regular",
             "actions": [
                 {"street": 0, "player": 0, "action": "fold"}, {"street": 0, "player": 1, "action": "fold"},
                 {"street": 0, "player": 2, "action": "raise", "amount": 500.0, "all_in": false},

@@ -19,7 +19,7 @@ fn nash(args: Value) -> Value {
 fn mc_ev_after_locks_counts_only_the_locked_game() {
     for threads in [1, 2] {
         let out = nash(json!({
-            "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo",
+            "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo",
             "iterations": 20000, "lock_after": 20000, "seed": 3, "threads": threads,
             "locks": [{"node": 0, "action": 0, "range": "100.0%"}],
         }));
@@ -36,7 +36,7 @@ fn mc_ev_after_locks_counts_only_the_locked_game() {
 fn mc_a_locked_hand_plays_its_lock() {
     for threads in [1, 2] {
         let out = nash(json!({
-            "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo",
+            "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo",
             "iterations": 20000, "lock_after": 20000, "seed": 3, "threads": threads,
             "locks": [{"node": 0, "action": 0, "range": "100.0%"}],
         }));
@@ -49,11 +49,11 @@ fn mc_a_locked_hand_plays_its_lock() {
 #[test]
 fn bad_tables_are_refused() {
     for (what, args) in [
-        ("one player", json!({"stacks": [10], "big_blind": 1, "small_blind": 0.5})),
-        ("eleven players", json!({"stacks": vec![10; 11], "big_blind": 1, "small_blind": 0.5})),
-        ("no big blind", json!({"stacks": [10, 10, 10], "big_blind": 0, "small_blind": 0})),
-        ("negative stack", json!({"stacks": [10, -5, 10], "big_blind": 1, "small_blind": 0.5})),
-        ("negative ante", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": -1})),
+        ("one player", json!({"stacks": [10], "big_blind": 1, "small_blind": 0.5, "ante": 0})),
+        ("eleven players", json!({"stacks": vec![10; 11], "big_blind": 1, "small_blind": 0.5, "ante": 0})),
+        ("no big blind", json!({"stacks": [10, 10, 10], "big_blind": 0, "small_blind": 0, "ante": 0})),
+        ("negative stack", json!({"stacks": [10, -5, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0})),
+        ("negative ante", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": -1, "ante_type": "regular"})),
     ] {
         fixed();
         let got = std::panic::catch_unwind(|| theta_api::call("nash", &args));
@@ -69,7 +69,7 @@ fn bad_tables_are_refused() {
 #[test]
 fn mc_locks_without_more_deals_keep_the_evs() {
     let out = nash(json!({
-        "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo",
+        "stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo",
         "iterations": 0, "lock_after": 20000, "seed": 3, "threads": 1,
         "locks": [{"node": 0, "action": 0, "range": "100.0%"}],
     }));
@@ -94,7 +94,7 @@ fn straddles_need_seats_besides_the_blinds() {
         (3, true, "double", true),
     ] {
         fixed();
-        let args = json!({"stacks": vec![20; players], "big_blind": 1, "small_blind": 0.5, "skip_sb": skip_sb,
+        let args = json!({"stacks": vec![20; players], "big_blind": 1, "small_blind": 0.5, "ante": 0, "skip_sb": skip_sb,
                           "straddle": straddle, "iterations": 0});
         let got = std::panic::catch_unwind(|| theta_api::call("nash", &args));
         match got {

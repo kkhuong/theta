@@ -166,7 +166,7 @@ fn enumerated_hand_equals_hrc() {
     let dir = format!("{}/tests/data", env!("CARGO_MANIFEST_DIR"));
     let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(format!("{dir}/json_export_nash.json")).unwrap()).unwrap();
     let hand = json!({
-        "stacks": [1500, 2100, 900], "big_blind": 200, "small_blind": 100, "ante": 25, "iterations": 50,
+        "stacks": [1500, 2100, 900], "big_blind": 200, "small_blind": 100, "ante": 25, "ante_type": "regular", "iterations": 50,
         "equity": {"model": "icm", "payouts": [50, 30, 20]}, "check_nodes": "fold_tree",
     });
     let mut compared = 0;

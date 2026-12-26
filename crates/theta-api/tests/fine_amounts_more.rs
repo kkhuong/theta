@@ -34,8 +34,8 @@ fn floats(v: &Value) -> Vec<f64> {
 fn hands(equity: [Value; 2]) -> [Value; 2] {
     let [small, large] = equity;
     [
-        json!({"stacks": [40.125, 22.5, 15.625], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "equity": small}),
-        json!({"stacks": [4012.5, 2250, 1562.5], "big_blind": 100, "small_blind": 50, "ante": 12.5, "equity": large}),
+        json!({"stacks": [40.125, 22.5, 15.625], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "ante_type": "regular", "equity": small}),
+        json!({"stacks": [4012.5, 2250, 1562.5], "big_blind": 100, "small_blind": 50, "ante": 12.5, "ante_type": "regular", "equity": large}),
     ]
 }
 
@@ -94,12 +94,12 @@ fn a_script_sees_the_callers_chips() {
                   function getSizingsPostflop(ctx) { return []; }
                   function hasNextStreetBetting(ctx) { return false; }";
     let actions = |ante: f64| -> Vec<Value> {
-        let hand = json!({"stacks": [40, 40], "big_blind": 1, "small_blind": 0.5, "ante": ante, "iterations": 2, "tree": {"type": "script", "source": source}});
+        let hand = json!({"stacks": [40, 40], "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": "regular", "iterations": 2, "tree": {"type": "script", "source": source}});
         call("nash", &hand)["nodes"][0]["actions"].as_array().unwrap().iter().map(|a| a["action"].clone()).collect()
     };
     assert_eq!(actions(0.12), ["F", "R2.25", "R3"]);
     assert_eq!(actions(0.125), ["F", "R2.25", "R3"]);
-    let setting = json!({"stacks": [40, 40], "big_blind": 1, "small_blind": 0.5, "iterations": 2, "tree": {"type": "script", "settings": {"OPEN": "2.125bb"},
+    let setting = json!({"stacks": [40, 40], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 2, "tree": {"type": "script", "settings": {"OPEN": "2.125bb"},
         "source": source.replace("[225, ctx.sizingBigBlinds(3)]", "ctx.sizingsPreflop(OPEN)")}});
     assert_eq!(call("nash", &setting)["nodes"][0]["actions"][1]["action"], "R2.125");
 }
@@ -123,7 +123,7 @@ fn a_live_session_plays_the_exact_hand() {
         assert_eq!(live["result"]["start_equity"][0], 40.125);
     }
     // What no count of the chips holds is said here too.
-    let id = theta_api::live::create(&with(args, json!({"ante": 1.0 / 7.0, "iterations": 2}))).unwrap();
+    let id = theta_api::live::create(&with(args, json!({"ante": 1.0 / 7.0, "ante_type": "regular", "iterations": 2}))).unwrap();
     theta_api::live::wait(&id).unwrap();
     let live = theta_api::live::result(&id, None).unwrap_or_else(|_| panic!("no result"));
     theta_api::live::close(&id);
@@ -137,7 +137,7 @@ fn three_way(scale: f64, equity: Value) -> Value {
         "board": "Kc Qd 7h 4s 2c", "pot": x(7.375), "round_to": x(0.125),
         "players": [player("SB", "KK,QQ,A5s", 40.125, 2), player("BB", "AK,77,65s", 17.8125, 3), player("CO", "TT,AQ,JTs", 23.0, 0)],
         "table_stacks": [x(23.0), x(12.0625), x(40.125), x(17.8125)],
-        "big_blind": x(1.0), "small_blind": x(0.5), "ante": x(0.125),
+        "big_blind": x(1.0), "small_blind": x(0.5), "ante": x(0.125), "ante_type": "regular",
         "caps": {"min_bet": x(1.0)},
         "equity": equity, "bets": {"bet": [37, 80], "raise": [60], "allin": true}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
     })
@@ -216,7 +216,7 @@ fn an_all_in_of_a_fine_stack_is_an_all_in() {
 /// A path written with a rounded amount finds nothing, and the error names the path the hand has.
 #[test]
 fn a_path_with_a_rounded_amount_is_answered_with_the_exact_one() {
-    let hand = |engine: &str, lock: Value| json!({"stacks": [12, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "engine": engine, "iterations": 5, "locks": [lock]});
+    let hand = |engine: &str, lock: Value| json!({"stacks": [12, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "ante_type": "regular", "engine": engine, "iterations": 5, "locks": [lock]});
     for engine in ["enumerated", "monte_carlo"] {
         let asked = |node: &str, action: Value| try_call("nash", &hand(engine, json!({"node": node, "action": action, "range": "AA"})));
         let e = asked("R11.87", json!(1)).unwrap_err();
@@ -235,7 +235,7 @@ fn blinds_and_chips_are_one_hand() {
     const BB: f64 = 5000.0;
     let chip_ev = json!({"model": "chip_ev"});
     // Before the flop.
-    let nash = |x: f64| call("nash", &json!({"stacks": [40.125 * x, 22.5 * x, 15.625 * x], "big_blind": x, "small_blind": 0.5 * x, "ante": 0.125 * x, "equity": chip_ev, "iterations": 60, "threads": 1}));
+    let nash = |x: f64| call("nash", &json!({"stacks": [40.125 * x, 22.5 * x, 15.625 * x], "big_blind": x, "small_blind": 0.5 * x, "ante": 0.125 * x, "ante_type": "regular", "equity": chip_ev, "iterations": 60, "threads": 1}));
     let (a, b) = (nash(1.0), nash(BB));
     let labels = |v: &Value| v["nodes"].as_array().unwrap().iter().map(|n| n["actions"].as_array().unwrap().len()).collect::<Vec<_>>();
     assert_eq!(labels(&a), labels(&b));

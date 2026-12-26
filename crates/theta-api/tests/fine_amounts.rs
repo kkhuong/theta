@@ -221,14 +221,14 @@ fn the_monte_carlo_engine_plays_the_same_hand() {
 /// Any one amount is enough: with everything else in hundredths, the hand is counted finer for it.
 #[test]
 fn every_amount_counts() {
-    let base = json!({"stacks": [20, 15, 12], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 200, "threads": 1, "full": true});
+    let base = json!({"stacks": [20, 15, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 200, "threads": 1, "full": true});
     let general = |k: &str, v: Value| json!({"tree": with(json!({"type": "general"}), json!({k: v}))});
-    let fgs = |k: &str| json!({"equity": {"model": "fgs", "payouts": [50, 30], "next_level": with(json!({"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 0.25}), json!({k: 1.625}))}});
+    let fgs = |k: &str| json!({"ante_type": "regular", "equity": {"model": "fgs", "payouts": [50, 30], "next_level": with(json!({"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 0.25}), json!({k: 1.625}))}});
     let cases = [
         json!({"stacks": [20.125, 15, 12]}),
         json!({"big_blind": 1.125}),
         json!({"small_blind": 0.375}),
-        json!({"ante": 0.125}),
+        json!({"ante": 0.125, "ante_type": "regular"}),
         json!({"splash": 1.125}),
         json!({"straddle": "single", "big_blind": 1.125}),
         json!({"equity": {"model": "chip_ev", "rake": {"fraction": 0.1, "cap": 0.375}}}),
@@ -390,7 +390,7 @@ fn a_saved_hand_keeps_the_callers_chips() {
 fn settings_and_previews_are_in_the_callers_chips() {
     for (model, equity) in models(4) {
         let nash = with(
-            json!({"stacks": stacks(4), "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "splash": 0.375, "equity": equity}),
+            json!({"stacks": stacks(4), "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "ante_type": "regular", "splash": 0.375, "equity": equity}),
             json!({"engine": "monte_carlo", "tree": {"type": "general", "sizes_open_others": "2.125bb", "max_bet": 12.125}}),
         );
         let settings = call("hand_config", &json!({"nash": nash})).unwrap()["settings"].clone();
@@ -444,26 +444,26 @@ fn bubble_factors_and_field_stacks() {
 /// What no count holds: said; what would vanish: refused.
 #[test]
 fn the_finest_amount_and_the_largest() {
-    let solve = |x: Value| call("nash", &with(json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "iterations": 2}), x));
+    let solve = |x: Value| call("nash", &with(json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0, "iterations": 2}), x));
     let warning = |x: Value| solve(x).unwrap()["warnings"].clone();
-    for exact in [json!({}), json!({"ante": 0.125}), json!({"ante": 0.123456}), json!({"stacks": [40.125, 15.43125]}), json!({"ante": 0.1 + 0.2})] {
+    for exact in [json!({}), json!({"ante": 0.125, "ante_type": "regular"}), json!({"ante": 0.123456, "ante_type": "regular"}), json!({"stacks": [40.125, 15.43125]}), json!({"ante": 0.1 + 0.2, "ante_type": "regular"})] {
         assert_eq!(warning(exact.clone()), Value::Null, "{exact}");
     }
-    let third = warning(json!({"ante": 1.0 / 3.0}));
+    let third = warning(json!({"ante": 1.0 / 3.0, "ante_type": "regular"}));
     assert_eq!(third[0]["code"], "amount_rounded");
     assert!(third[0]["message"].as_str().unwrap().contains("played as 0.333333"), "{third}");
-    let nash = json!({"nash": {"stacks": [10, 10], "big_blind": 1, "small_blind": 1.0 / 3.0}});
+    let nash = json!({"nash": {"stacks": [10, 10], "big_blind": 1, "small_blind": 1.0 / 3.0, "ante": 0}});
     for op in ["tree_preview", "hand_config"] {
         assert_eq!(call(op, &nash).unwrap()["warnings"][0]["code"], "amount_rounded", "{op}");
     }
     // A stack so large that only hundredths are left: the ante is rounded and said, or refused when nothing is left of it.
-    let rich = |ante: f64| solve(json!({"stacks": [2e10, 2e10], "ante": ante}));
+    let rich = |ante: f64| solve(json!({"stacks": [2e10, 2e10], "ante": ante, "ante_type": "regular"}));
     assert!(rich(0.125).unwrap()["warnings"][0]["message"].as_str().unwrap().contains("played as 0.13"));
     assert!(rich(0.004).unwrap_err().contains("ante: 0.004 is less than 0.01 of a chip"));
-    assert!(solve(json!({"ante": 1e-7})).unwrap_err().contains("less than 0.000001 of a chip"));
+    assert!(solve(json!({"ante": 1e-7, "ante_type": "regular"})).unwrap_err().contains("less than 0.000001 of a chip"));
     assert!(solve(json!({"stacks": [1e13, 10]})).unwrap_err().contains("too many"));
     // The largest stack that is still counted finer.
-    same_hand(&json!({"stacks": [9e9, 9e9], "big_blind": 1e8, "small_blind": 5e7, "ante": 0.125, "iterations": 2, "full": true}), 2);
+    same_hand(&json!({"stacks": [9e9, 9e9], "big_blind": 1e8, "small_blind": 5e7, "ante": 0.125, "ante_type": "regular", "iterations": 2, "full": true}), 2);
 }
 
 /// A saved hand is counted as it is: a size between two steps is refused with the nearest one.
@@ -471,7 +471,7 @@ fn the_finest_amount_and_the_largest() {
 fn a_new_size_must_fit_the_saved_hand() {
     let dir = TempDir::new("fine-branch");
     let file = dir.join("hand.theta").to_string_lossy().into_owned();
-    call("nash", &json!({"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 100, "threads": 1, "tree": {"type": "general"}, "save": file})).unwrap();
+    call("nash", &json!({"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 0, "engine": "monte_carlo", "iterations": 100, "threads": 1, "tree": {"type": "general"}, "save": file})).unwrap();
     let add = |size: &str| call("load", &json!({"path": file, "add_branch": {"node": "[]", "action": size}}));
     assert!(add("R2.875").unwrap_err().contains("the nearest is 2.88"));
     assert!(add("R2.88").is_ok());
@@ -484,7 +484,7 @@ fn the_cache_tells_exact_answers_from_rounded_ones() {
     std::env::set_var("THETA_COMPAT", "fixed");
     let dir = TempDir::new("fine-cache");
     let cache = Cache { dir: dir.path().to_path_buf(), limit_bytes: 1 << 24, version: "1".into(), build: "b".into() };
-    let args = |ante: f64| json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": ante, "iterations": 5});
+    let args = |ante: f64| json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": ante, "ante_type": "regular", "iterations": 5});
     let solve = |a: &Value| theta_api::call_uncached("nash", a);
     // An answer that this program would have stored before: same version and build, the key without the mark.
     assert!(cache.is_counted_finer("nash", &args(0.125)) && !cache.is_counted_finer("nash", &args(0.13)));

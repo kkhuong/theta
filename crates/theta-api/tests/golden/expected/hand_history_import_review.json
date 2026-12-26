@@ -156,8 +156,10 @@
               "big_blind": 200.0,
               "small_blind": 100.0,
               "ante": 25.0,
+              "ante_type": "regular",
               "moving_button": true
-            }
+            },
+            "ante_type": "regular"
           },
           {
             "site": "pokerstars",
@@ -285,8 +287,10 @@
               "big_blind": 200.0,
               "small_blind": 100.0,
               "ante": 25.0,
+              "ante_type": "regular",
               "moving_button": true
-            }
+            },
+            "ante_type": "regular"
           },
           {
             "site": "pokerstars",
@@ -373,8 +377,10 @@
               "big_blind": 600.0,
               "small_blind": 300.0,
               "ante": 75.0,
+              "ante_type": "regular",
               "moving_button": true
-            }
+            },
+            "ante_type": "regular"
           }
         ],
         "rejected": [],
@@ -541,8 +547,10 @@
               "big_blind": 200.0,
               "small_blind": 100.0,
               "ante": 25.0,
+              "ante_type": "regular",
               "moving_button": true
             },
+            "ante_type": "regular",
             "text": "PokerStars Hand #300000000001: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2026/12/10 19:05:12 ET\nTable '4000000001 1' 6-max Seat #3 is the button\nSeat 1: alpha (8000 in chips)\nSeat 2: bravo (8000 in chips)\nSeat 3: charlie (8000 in chips)\nSeat 4: delta (8000 in chips)\nSeat 5: Hero (8000 in chips)\nSeat 6: echo (8000 in chips)\nalpha: posts the ante 25\nbravo: posts the ante 25\ncharlie: posts the ante 25\ndelta: posts the ante 25\nHero: posts the ante 25\necho: posts the ante 25\ndelta: posts small blind 100\nHero: posts big blind 200\n*** HOLE CARDS ***\nDealt to Hero [Kh Qd]\necho: folds\nalpha: folds\nbravo: folds\ncharlie: raises 300 to 500\ndelta: folds\nHero: calls 300\n*** FLOP *** [Ks 7d 2c]\nHero: checks\ncharlie: bets 400\nHero: calls 400\n*** TURN *** [Ks 7d 2c] [5h]\nHero: checks\ncharlie: checks\n*** RIVER *** [Ks 7d 2c 5h] [9s]\nHero: bets 1500\ncharlie: folds\nUncalled bet (1500) returned to Hero\nHero collected 2050 from pot\n*** SUMMARY ***\nTotal pot 2050 | Rake 0\nBoard [Ks 7d 2c 5h 9s]"
           },
           {
@@ -671,8 +679,10 @@
               "big_blind": 200.0,
               "small_blind": 100.0,
               "ante": 25.0,
+              "ante_type": "regular",
               "moving_button": true
             },
+            "ante_type": "regular",
             "text": "PokerStars Hand #300000000002: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2026/12/11 19:07:12 ET\nTable '4000000001 1' 6-max Seat #4 is the button\nSeat 1: alpha (8000 in chips)\nSeat 2: bravo (8000 in chips)\nSeat 3: charlie (8000 in chips)\nSeat 4: delta (8000 in chips)\nSeat 5: Hero (8000 in chips)\nSeat 6: echo (8000 in chips)\nalpha: posts the ante 25\nbravo: posts the ante 25\ncharlie: posts the ante 25\ndelta: posts the ante 25\nHero: posts the ante 25\necho: posts the ante 25\nHero: posts small blind 100\necho: posts big blind 200\n*** HOLE CARDS ***\nDealt to Hero [7c 2h]\nalpha: folds\nbravo: folds\ncharlie: folds\ndelta: raises 300 to 500\nHero: raises 1700 to 2200\necho: folds\ndelta: calls 1700\n*** FLOP *** [Ah Td 4s]\nHero: bets 4000\ndelta: folds\nUncalled bet (4000) returned to Hero\nHero collected 4750 from pot\n*** SUMMARY ***\nTotal pot 4750 | Rake 0\nBoard [Ah Td 4s]"
           },
           {
@@ -760,8 +770,10 @@
               "big_blind": 600.0,
               "small_blind": 300.0,
               "ante": 75.0,
+              "ante_type": "regular",
               "moving_button": true
             },
+            "ante_type": "regular",
             "text": "PokerStars Hand #300000000003: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level VIII (300/600) - 2026/12/11 20:07:12 ET\nTable '4000000001 1' 6-max Seat #5 is the button\nSeat 1: alpha (9000 in chips)\nSeat 3: charlie (8000 in chips)\nSeat 4: delta (8000 in chips)\nSeat 5: Hero (4200 in chips)\nSeat 6: echo (8000 in chips)\nalpha: posts the ante 75\ncharlie: posts the ante 75\ndelta: posts the ante 75\nHero: posts the ante 75\necho: posts the ante 75\necho: posts small blind 300\nalpha: posts big blind 600\n*** HOLE CARDS ***\nDealt to Hero [Ks Jd]\ncharlie: folds\ndelta: folds\nHero: folds\necho: folds\nalpha collected 975 from pot\n*** SUMMARY ***\nTotal pot 975 | Rake 0"
           }
         ],

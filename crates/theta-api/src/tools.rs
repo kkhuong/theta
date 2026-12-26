@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn pio_export_of_a_nash_hand() {
         let tree = json!({"type": "general"});
-        let args = json!({"stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "iterations": 20, "max_active": 2,
+        let args = json!({"stacks": [3000, 3000], "big_blind": 100, "small_blind": 50, "ante": 0, "iterations": 20, "max_active": 2,
             "tree": tree, "pio_export": {"node": "C50, X"}});
         let out = call("nash", &args).unwrap();
         let text = out.json["pio_export"]["text"].as_str().unwrap();

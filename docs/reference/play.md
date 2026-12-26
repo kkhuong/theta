@@ -12,7 +12,7 @@ HTTP `POST /api/<operation>`, MCP). Code: `crates/theta-play/` (a service crate 
 - Heads-up no-limit hold'em. Big blind 200 chips, small blind 100 (so a 0.125bb ante is a whole 25 chips); amounts in the results are in big blinds (and
   chips where a size is given). Every hand starts with the configured stacks (`stack_bb`, 10 to 200 bb): the
   session is a series of independent hands, as in heads-up cash or a deep-stack sparring session.
-- **Ante** (`ante`): three presets, always taken from the stack, and a custom one.
+- **Ante** (`ante`, always to be said; a tournament's levels say theirs): three presets, always taken from the stack, and a custom one.
   - `none`: blinds only, 0.5 / 1bb; starting pot 1.5bb.
   - `online`: 0.125bb (25 chips) from each player every hand (`regular`); 0.25bb dead, starting pot 1.75bb.
   - `live`: a 1bb big-blind ante (`bb`): the big blind posts it, so it moves with the big blind every hand; 1bb
@@ -20,7 +20,7 @@ HTTP `POST /api/<operation>`, MCP). Code: `crates/theta-play/` (a service crate 
     default since 2026-12-16, the 2024 TDA order), so a big blind short of blind + ante (but not of the blind) has
     a live full blind and is all-in for part of the ante (tested). Before 2026-12-16 Play posted the ante first. The order matters only when
     the big blind is short of blind + ante.
-  - `custom`: `ante_bb` per poster, `ante_type` `regular`, `bb` (BB ante, blind first; also `bb_blind_first`) or
+  - `custom`: `ante_bb` per poster (0 for none) and, above 0, `ante_type` `regular`, `bb` (BB ante, blind first; also `bb_blind_first`) or
     `bb_ante_first` (BB ante before the blind: a short big blind pays the whole ante and is all-in for part of the
     blind), `ante_mode` `from_stack` (theta's convention,
     USAGE §5) or `on_top` (added to the stack, GTO Wizard's convention).

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub struct Level {
     pub sb: i64,
     pub bb: i64,
-    #[serde(default)]
+    /// 0: none.
     pub ante: i64,
     /// "none", "regular" (each player), "bb" (the big blind posts it, after the blind; also
     /// "bb_blind_first") or "bb_ante_first" (the big blind posts it before the blind).
@@ -142,7 +142,7 @@ pub fn preset(name: &str) -> Option<Structure> {
     })
 }
 
-/// Levels from CSV: `sb,bb[,ante[,ante_type]]` per line; blank lines and a header are skipped.
+/// Levels from CSV: `sb,bb,ante[,ante_type]` per line, the type with every ante above 0; blank lines and a header are skipped.
 pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
     let mut out = vec![];
     for (i, line) in text.lines().enumerate() {
@@ -163,16 +163,12 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
             }
             return Err(format!("line {}: blinds are numbers", i + 1));
         };
+        if f.get(2).is_none_or(|s| s.is_empty()) {
+            return Err(format!("line {}: the ante is not given: sb,bb,ante,ante_type (an ante of 0 for none)", i + 1));
+        }
         let ante = num(2).ok_or(format!("line {}: the ante is a number", i + 1))?;
         let ante_type = match f.get(3).map(|s| s.to_ascii_lowercase()).as_deref() {
-            None | Some("") => {
-                if ante > 0 {
-                    AnteType::Regular
-                } else {
-                    AnteType::None
-                }
-            }
-            Some("none") => AnteType::None,
+            None | Some("" | "none") => AnteType::None,
             Some("regular" | "each" | "all") => AnteType::Regular,
             Some("bb" | "bb_ante" | "bb-ante" | "bba" | "bb_blind_first" | "bb-blind-first") => {
                 AnteType::Bb
@@ -251,6 +247,12 @@ impl Structure {
             if l.sb <= 0 || l.bb < l.sb || l.ante < 0 {
                 return Err(format!(
                     "level {}: blinds must be positive with sb <= bb, ante >= 0",
+                    i + 1
+                ));
+            }
+            if l.ante > 0 && l.ante_type == AnteType::None {
+                return Err(format!(
+                    "level {}: an ante without ante_type: say who posts it: regular (both), bb or bb_ante_first",
                     i + 1
                 ));
             }
@@ -363,7 +365,7 @@ mod tests {
         for p in ["turbo", "hyper", "live"] {
             preset(p).unwrap().check().unwrap();
         }
-        let l = parse_csv("sb,bb,ante,type\n10,20\n15,30,5,bb\n20,40,5\n").unwrap();
+        let l = parse_csv("sb,bb,ante,type\n10,20,0\n15,30,5,bb\n20,40,5,regular\n").unwrap();
         assert_eq!(l.len(), 3);
         assert_eq!(
             l[1],

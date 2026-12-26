@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 fn hand(more: Value) -> Result<Value, String> {
     let mut args = json!({
-        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
         "rng_state": [1, 2, 3, 4], "iterations": 3000, "detail": ["locks"],
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0], "allow_sb_complete": true},
         "frequency_locks": [{"node": 0, "targets": [-1, 0.3, -1], "edge": [0, 0, 0.5]}],

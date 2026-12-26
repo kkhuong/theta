@@ -42,13 +42,13 @@ fn whole_or_part_of_the_tree() {
     let picked = pie(&["load", file, "--show-selected", "3"]);
     assert_eq!(decisions(&picked).len(), 2);
 
-    let nash = pie(&["nash", "--stacks", "1500,1200,900", "--blinds", "100,50", "--show-open", "0"]);
+    let nash = pie(&["nash", "--stacks", "1500,1200,900", "--blinds", "100,50,0", "--show-open", "0"]);
     assert!(nash["selection"]["decisions"].as_u64().unwrap() as usize >= decisions(&nash).len());
 }
 
 #[test]
 fn mystery_bounties_are_knockouts_of_the_average_envelope() {
-    let base = ["nash", "--stacks", "2000,1500,1000", "--blinds", "100,50,10", "--icm", "50,30,20"];
+    let base = ["nash", "--stacks", "2000,1500,1000", "--blinds", "100,50,10", "--ante-type", "regular", "--icm", "50,30,20"];
     let mystery = pie(&[&base[..], &["--mystery", "300,10"]].concat());
     let knockout = pie(&[&base[..], &["--bounty", "30"]].concat());
     assert_eq!(mystery["ev"], knockout["ev"]);

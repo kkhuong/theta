@@ -187,7 +187,7 @@ fn cases() -> Vec<Case> {
             ("payout_ladder", json!({"text": "1  $1,000\n2  $600\n3-4  $200"})),
             ("mtt_stacks", json!({"stacks": [30000, 20000, 15000], "average": 20000, "players": 12, "randomize": true, "seed": 5})),
             ("fgs_depth", json!({"players": 5})),
-            ("bubble_factors", json!({"stacks": [20, 15, 10], "big_blind": 1, "equity": icm.clone()})),
+            ("bubble_factors", json!({"stacks": [20, 15, 10], "big_blind": 1, "ante": 0, "equity": icm.clone()})),
             ("bunching", json!({"path": "{FIX}/selfplay_3way_pko.hrcz", "node": "1", "action": 0, "samples": 20000, "rng_state": [1, 2, 3, 4]})),
             ("filter_by_edge", json!({"ev": class_evs.clone(), "edge": 0.5})),
             ("ev_graph", json!({"ev": class_evs.clone()}))]),

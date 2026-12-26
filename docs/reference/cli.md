@@ -10,7 +10,7 @@ Add `--json` to any command for one JSON object on stdout; errors go to stderr w
     theta equity "TT+" "AKs, AKo" "22+, ATs+"           # three ranges
     theta icm --stacks 5000,3000,2000 --payouts 50,30,20
     theta eval AsKsQsJsTs2c3d                           # 7-card strength, 1..7462
-    theta nash --stacks 1500,1200,490 --blinds 100,50 --icm 50,30,20   # push/fold Nash ranges
+    theta nash --stacks 1500,1200,490 --blinds 100,50,0 --icm 50,30,20   # push/fold Nash ranges
     theta import hands.txt                              # read a hand-history file
     theta structures                                    # HRC's built-in tournament structures
     theta structure "60,10,10,10,10" --bounty-type ko --bounty 5      # check one, show its payouts
@@ -35,7 +35,7 @@ bounties do. What it does not model is the variance of the draw (a risk-averse p
 less of it) or the envelopes changing as the field shrinks within one spot.
 
 `theta nash` takes stacks in chips in action order, ending with the blinds (`.., BU, SB, BB`;
-heads-up `SB, BB`), and `--blinds big,small[,ante]`. Main options:
+heads-up `SB, BB`), and `--blinds big,small,ante` (0 for none; above 0 with `--ante-type`). Main options:
 
     --icm 50,30,20            ICM instead of chip EV
     --fgs [DEPTH]             with --icm: Future Game Simulation; alone: the depth by players (2-4: 3 hands ahead, 5-7: 2,
@@ -78,7 +78,7 @@ adds the exact per-class frequencies, the end states and the equity of each.
 
 Everything is also available as JSON in, JSON out, which is what the HTTP API and the MCP
 server use: `theta ops --json` lists the operations with the schema of their arguments, and
-`theta call nash '{"stacks":[1500,1200,490],"big_blind":100,"small_blind":50}'` runs one
+`theta call nash '{"stacks":[1500,1200,490],"big_blind":100,"small_blind":50, "ante": 0}'` runs one
 (`theta call nash @args.json` reads the arguments from a file).
 Some operations have no command of their own and are run this way, among them those behind
 HRC's dialogs (`theta call hand_config '{"path":"hand.hrcz"}'` gives the arguments to solve a

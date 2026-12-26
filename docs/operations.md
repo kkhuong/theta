@@ -166,8 +166,8 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `stacks` | array of number | yes |  | Stacks in chips before posting, in action order, ending with the blinds: [.., BU, SB, BB]; heads-up [SB, BB]; with skip_sb [.., BU, BB]. |
 | `big_blind` | number | yes |  |  |
 | `small_blind` | number | yes |  |  |
-| `ante` | number |  | `0` |  |
-| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  | `"regular"` | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. |
+| `ante` | number | yes |  | In chips; 0: none. It is never assumed. |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `straddle` | "off" \| "single" \| "double" \| "button" |  | `"off"` | single: the first seat posts 2 big blinds. double: the first seat posts 2 and the second 4. button: the button posts 2. |
 | `splash` | number |  |  | Splash pot in chips (left out: none): money the card room adds to the pot before the deal. Nobody pays it; whoever wins the main pot takes it (a walk included), it is raked with the pot and the flop pot includes it. Not with the continuation model. |
 | `skip_sb` | boolean |  | `false` | Dead small blind. |
@@ -1168,9 +1168,10 @@ HRC's bubble factors: for every pair of players, (equity before the hand - equit
 |---|---|---|---|---|
 | `path` | string |  |  | A saved hand (.hrcz or .hrcv) to take the stacks and the equity model from; or give stacks and equity. |
 | `stacks` | array of number |  |  | Stacks in chips before posting, in action order, ending with the blinds: [.., BU, SB, BB]; heads-up [SB, BB]; with skip_sb [.., BU, BB]. |
-| `big_blind` | number |  |  | Accepted as nash takes it; the bubble factors do not depend on the blinds. |
+| `big_blind` | number |  |  | Accepted as nash takes it; only FGS and continuation go by the blinds. |
 | `small_blind` | number |  |  |  |
-| `ante` | number |  |  |  |
+| `ante` | number |  |  | FGS and continuation play the next hands with it and the blinds: there it has to be given, 0 for none. |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `skip_sb` | boolean |  | `false` | Dead small blind. |
 | `moving_button` | boolean |  | `false` | ICM: how the blinds move after a bust-out. false = dead button rule. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued. Default is chip EV without rake. |
@@ -1343,8 +1344,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `settle` | boolean \| string \| object |  | `false` | Settled-root check (default off; postflop_report turns it on). true: the solve stops at its accuracy target only when the first decisions' frequencies have also settled: at the root and at the in-position player's first decision after a check, every action's share of the range stayed within band_pp percentage points over the last half of the solve (span; at least `checks` exploitability checks), after at least min_iterations iterations (the last-iterate modes, low_memory and storage compact, average `smooth` checks first; a check the spike guard calls a spike does not count). Otherwise it keeps going up to max_iterations / time_limit; one that stops there unsettled carries settle_warning. "early" (the app's Sims solves): the solve stops at its accuracy target as without the check, or earlier, at the first check where the street's first decisions (the root, its decision children and those of the in-position player's first decision after a check) are settled with band_pp 2 and exploitability is at most floor_pct (0.5 % of the pot, never above it); run.stopped_by says "settled" or "target". run.settle has the verdict and every check's frequencies. An object sets the thresholds (defaults band_pp 5, checks 3, span 0.5, min_iterations 100, smooth 1, or 3 for the last-iterate modes; with early true band_pp 2 and floor_pct 0.5). |
 | `small_blind` | number |  |  | The small blind, in the spot's chips (default 0.5; half the big blind where only that is given). |
 | `big_blind` | number |  |  | The big blind, in the spot's chips (default 1): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it. |
-| `ante` | number |  |  | The ante, in the spot's chips; 0: none. Left out: not known, and the file says so. Its chips are in the pot already: it changes no answer under chip EV and ICM; fgs and continuation play the next hands with it (left out: without one, with a warning). |
-| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular, the default), or the big blind for the whole table, before or after the blind. |
+| `ante` | number |  |  | The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and left out there it is not known, and the file says so. fgs and continuation play the next hands with it: there it has to be given. |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular), or the big blind for the whole table, before or after the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `oop_range`: one of
@@ -1673,8 +1674,8 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing. |
 | `small_blind` | number |  |  | The small blind, in the spot's chips (default 0.5; half the big blind where only that is given). |
 | `big_blind` | number |  |  | The big blind, in the spot's chips (default 1): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it. |
-| `ante` | number |  |  | The ante, in the spot's chips; 0: none. Left out: not known, and the file says so. Its chips are in the pot already: it changes no answer under chip EV and ICM; fgs and continuation play the next hands with it (left out: without one, with a warning). |
-| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular, the default), or the big blind for the whole table, before or after the blind. |
+| `ante` | number |  |  | The ante, in the spot's chips; 0: none. Its chips are in the pot already: it changes no answer under chip EV and ICM, and left out there it is not known, and the file says so. fgs and continuation play the next hands with it: there it has to be given. |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular), or the big blind for the whole table, before or after the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `seats`: fields
@@ -1841,9 +1842,10 @@ The texts of HRC's "Bubble Factors" dialog for a hand given as for bubble_factor
 |---|---|---|---|---|
 | `path` | string |  |  | A saved hand (.hrcz or .hrcv) to take the stacks and the equity model from; or give stacks and equity. |
 | `stacks` | array of number |  |  | Stacks in chips before posting, in action order, ending with the blinds: [.., BU, SB, BB]; heads-up [SB, BB]; with skip_sb [.., BU, BB]. |
-| `big_blind` | number |  |  | Accepted as nash takes it; the bubble factors do not depend on the blinds. |
+| `big_blind` | number |  |  | Accepted as nash takes it; only FGS and continuation go by the blinds. |
 | `small_blind` | number |  |  |  |
-| `ante` | number |  |  |  |
+| `ante` | number |  |  | FGS and continuation play the next hands with it and the blinds: there it has to be given, 0 for none. |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante: every player, or the big blind for the whole table, before (bb_ante_first) or after (bb_blind_first) posting the blind. To be given with every ante above 0, also where only equity.next_level has one. |
 | `skip_sb` | boolean |  | `false` | Dead small blind. |
 | `moving_button` | boolean |  | `false` | ICM: how the blinds move after a bust-out. false = dead button rule. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued. Default is chip EV without rake. |
@@ -2513,9 +2515,9 @@ Play vs theta: start a heads-up no-limit hold'em session against theta (study an
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `stack_bb` | number |  | `100` | Effective stack in big blinds, 10 to 200 (big blind = 200 chips). |
-| `ante` | "none" \| "online" \| "live" \| "custom" |  | `"none"` | none: blinds 0.5/1bb only; online: 0.125bb from each player (0.25bb dead); live: a 1bb big-blind ante posted after the blind (1bb dead). Presets come out of the stack. custom: ante_bb, ante_type, ante_mode. |
-| `ante_bb` | number |  | `0` | custom: ante per poster in big blinds (0 to 1). |
-| `ante_type` | "none" \| "regular" \| "bb" \| "bb_blind_first" \| "bb_ante_first" |  | `"none"` | custom: regular: both post; bb: the big blind posts one ante (BB ante) after the blind (also bb_blind_first); bb_ante_first: the BB ante before the blind. The order matters only when the big blind is short of blind + ante. |
+| `ante` | "none" \| "online" \| "live" \| "custom" |  |  | To be given, except with tournament (its levels say it). none: blinds 0.5/1bb only; online: 0.125bb from each player (0.25bb dead); live: a 1bb big-blind ante posted after the blind (1bb dead). Presets come out of the stack. custom: ante_bb, ante_type, ante_mode. |
+| `ante_bb` | number |  |  | custom, to be given: ante per poster in big blinds (0 to 1). |
+| `ante_type` | "none" \| "regular" \| "bb" \| "bb_blind_first" \| "bb_ante_first" |  |  | custom, to be given with an ante above 0: regular: both post; bb: the big blind posts one ante (BB ante) after the blind (also bb_blind_first); bb_ante_first: the BB ante before the blind. The order matters only when the big blind is short of blind + ante. |
 | `ante_mode` | "from_stack" \| "on_top" |  | `"from_stack"` | custom: from_stack: the ante comes out of stack_bb; on_top: it is added to it. |
 | `time_ms` | integer |  | `10000` | theta's thinking budget per decision (100 to 10000 ms). |
 | `iterations` | integer |  |  | Fixed solver iterations per postflop solve instead of time: reproducible play. |
@@ -2523,7 +2525,7 @@ Play vs theta: start a heads-up no-limit hold'em session against theta (study an
 | `duplicate` | boolean |  | `false` | Deal each deck twice with the cards swapped (lower variance). |
 | `seed` | integer |  |  | Random seed of the deals and theta's choices (default: from the clock). |
 | `resolve` | "resolve" \| "refined" \| "unsafe" |  | `"resolve"` | How theta answers a bet size its solve does not have on the flop and river: safe re-solving with the resolve gadget (default), the same with the refinement, or re-solving the street with the size added (unsafe). |
-| `tournament` | object |  |  | Tournament mode: a heads-up freezeout. preset (turbo: 1,500 chips, 5-minute levels; hyper: 500 chips, 3-minute levels; live: 20,000 chips, 20-minute levels, BB ante), starting_stack (chips), levels [{sb, bb, ante, ante_type: none\|regular\|bb\|bb_ante_first}] (bb: BB ante after the blind) or csv (sb,bb,ante,ante_type per line), level_minutes or level_hands, count_thinking (theta's thinking counts toward the clock; default true). Stacks then carry over between hands; the match ends when one player is out. |
+| `tournament` | object |  |  | Tournament mode: a heads-up freezeout. preset (turbo: 1,500 chips, 5-minute levels; hyper: 500 chips, 3-minute levels; live: 20,000 chips, 20-minute levels, BB ante), starting_stack (chips), levels [{sb, bb, ante, ante_type: none\|regular\|bb\|bb_ante_first}] (each level says its ante, 0 for none, and above 0 its ante_type; bb: BB ante after the blind) or csv (sb,bb,ante,ante_type per line), level_minutes or level_hands, count_thinking (theta's thinking counts toward the clock; default true). Stacks then carry over between hands; the match ends when one player is out. |
 | `stateless` | boolean |  | `false` | Do not store the session on disk; return it as state (pass state to the next call). |
 
 #### `tournament`: fields

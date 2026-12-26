@@ -24,7 +24,7 @@ fn monte_carlo_hand_as_theta() {
     let d = dir("mc");
     let (hrcz, theta, back) = (d.join("hand.hrcz"), d.join("hand.theta"), d.join("back.hrcz"));
     let hand = json!({
-        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
+        "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1,
         "iterations": 2000,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0], "allow_sb_complete": true},
     });
@@ -173,7 +173,7 @@ fn a_save_that_fails_loses_no_solve() {
     });
     assert!(refused("postflop_solve_multiway", three.clone(), json!({"save": nowhere})).contains("no such folder"));
     assert!(refused("postflop_solve_multiway", three, json!({"save": ok, "save_precision": "f16"})).contains("precision"));
-    let hand = json!({"stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100_000_000_000u64});
+    let hand = json!({"stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 100_000_000_000u64});
     assert!(refused("nash", hand, json!({"save": nowhere})).contains("no such folder"));
     assert!(!std::path::Path::new(&ok).exists());
 
@@ -298,7 +298,7 @@ fn a_full_disk_after_a_solve() {
         "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50]}, "iterations": 10,
         "players": [{"name": "A", "stack": 100, "range": "KK,QQ"}, {"name": "B", "stack": 100, "range": "AA,KJ"}, {"name": "C", "stack": 100, "range": "TT,22"}],
     });
-    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 500});
     let mut two = turn();
     two["handle"] = json!("full-disk");
     let with = |a: &Value, k: &str, file: &std::path::Path| {
@@ -373,7 +373,7 @@ fn a_full_disk_keeps_the_older_file() {
     assert!(settings.exists() && std::fs::read_dir(&*d).unwrap().count() == 2, "no temporary file stays");
     call("postflop_close", json!({"handle": "keeps-old"}));
 
-    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100});
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 0, "engine": "monte_carlo", "threads": 1, "iterations": 100});
     let (one, two) = (d.join("one.theta"), d.join("two.theta"));
     for f in [&one, &two] {
         let mut a = hand.clone();
