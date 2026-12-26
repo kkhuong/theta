@@ -1368,8 +1368,8 @@
           "oop": {
             "combos": 235.0,
             "share": 1.0,
-            "equity": 0.5262,
-            "ev": 10.1,
+            "equity": 0.5276,
+            "ev": 10.118,
             "strategy": [
               0.6854,
               0.2502,
@@ -1739,8 +1739,8 @@
           "ip": {
             "combos": 227.0,
             "share": 1.0,
-            "equity": 0.474,
-            "ev": 9.941,
+            "equity": 0.4724,
+            "ev": 9.882,
             "values": {
               "ev": 9.88205023,
               "eq": 0.472417661,
@@ -1991,8 +1991,8 @@
         },
         "advantage": {
           "equity": {
-            "oop": 0.5262,
-            "ip": 0.474
+            "oop": 0.5276,
+            "ip": 0.4724
           },
           "nut_share": {
             "oop": 0.1574,
@@ -2119,7 +2119,7 @@
           ]
         },
         "summary": [
-          "OOP has the range advantage: 52.6% equity against 47.4%.",
+          "OOP has the range advantage: 52.8% equity against 47.2%.",
           "OOP has the nut advantage: 15.7% of their range has 90%+ equity, against 7.0%.",
           "OOP plays: Check 69%, Bet 10 (50%) 25%, Bet 20 (100%) 6%.",
           "Polarised: OOP bets 56% of its strongest hands and 42% of its weakest, the middle only 0%.",
@@ -2128,7 +2128,7 @@
       },
       "text": [
         "Ks9d5c2h2d r:0",
-        "- OOP has the range advantage: 52.6% equity against 47.4%.",
+        "- OOP has the range advantage: 52.8% equity against 47.2%.",
         "- OOP has the nut advantage: 15.7% of their range has 90%+ equity, against 7.0%.",
         "- OOP plays: Check 69%, Bet 10 (50%) 25%, Bet 20 (100%) 6%.",
         "- Polarised: OOP bets 56% of its strongest hands and 42% of its weakest, the middle only 0%.",
@@ -2194,8 +2194,8 @@
           "oop": {
             "combos": 161.06,
             "share": 1.0,
-            "equity": 0.4826,
-            "ev": 8.684,
+            "equity": 0.4855,
+            "ev": 8.733,
             "values": {
               "ev": 8.73344962,
               "eq": 0.485467305,
@@ -2445,8 +2445,8 @@
           "ip": {
             "combos": 227.0,
             "share": 1.0,
-            "equity": 0.511,
-            "ev": 11.192,
+            "equity": 0.5145,
+            "ev": 11.267,
             "strategy": [
               0.5511,
               0.1733,
@@ -2789,8 +2789,8 @@
         },
         "advantage": {
           "equity": {
-            "oop": 0.4826,
-            "ip": 0.511
+            "oop": 0.4855,
+            "ip": 0.5145
           },
           "nut_share": {
             "oop": 0.1241,
@@ -2917,7 +2917,7 @@
           ]
         },
         "summary": [
-          "IP has the range advantage: 51.1% equity against 48.3%.",
+          "IP has the range advantage: 51.5% equity against 48.5%.",
           "Neither player has a nut advantage (12.4% and 12.3% of the ranges at 90%+ equity).",
           "IP plays: Check 55%, Bet 10 (50%) 17%, Bet 20 (100%) 28%.",
           "Polarised: IP bets 95% of its strongest hands and 59% of its weakest, the middle only 5%.",
@@ -2926,7 +2926,7 @@
       },
       "text": [
         "Ks9d5c2h2d r:0:c",
-        "- IP has the range advantage: 51.1% equity against 48.3%.",
+        "- IP has the range advantage: 51.5% equity against 48.5%.",
         "- Neither player has a nut advantage (12.4% and 12.3% of the ranges at 90%+ equity).",
         "- IP plays: Check 55%, Bet 10 (50%) 17%, Bet 20 (100%) 28%.",
         "- Polarised: IP bets 95% of its strongest hands and 59% of its weakest, the middle only 5%.",
