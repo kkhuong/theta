@@ -266,7 +266,7 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `round_trip_tests.rs`, `a_full_file_opens_to_study_where_its_regrets_do_not_fit`; `theta-api/tests/files_too_large.rs` | a tree larger than the memory, in every storage; two players, three, before the flop |
 | `round_trip_tests.rs`, `a_file_written_again_is_read_again` | a file read by its name (`file`) and written again: read again, and said |
 | `theta-api/tests/saved_files.rs` | also: the summary of every kind and its nulls; `no_file_names_a_person`; settings of a newer version; a change of storage said and written |
-| `theta-api/tests/files_from_strangers.rs` | damaged files through every reader: two players, three, preflop, HRC's, Pio's, reports |
+| `theta-api/tests/files_from_strangers.rs` | damaged files through every reader: two players, three, preflop, HRC's, Pio's, reports. `damaged_*` (Theta's three kinds of hands and spots): cut, bits flipped, pieces swapped, put in, zeroed, or from another file: refused, or the answer of the whole file. `sizes_made_up_are_refused`: sizes and places made up with checksums that fit; the most memory the program held is bounded. `THETA_TEST_SECONDS`: longer |
 | CI, `saves elsewhere` | the files Windows, a Mac and Linux on ARM write in the same run (`make.mjs`), opened on Linux with their writers' answers; kept 30 days as artifacts `saves-*` |
 | `theta-api/tests/multiway_save.rs`, `mc_load_seed.rs` | 3-way nodelocks and variants; a preflop hand sampled on from a file |
 
