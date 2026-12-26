@@ -569,7 +569,12 @@ pub(crate) fn v4_play_held_rows(a: &mut ActionNode, a_pio: &mut PioSlot, hands: 
         if !a.locked && !a.frozen().is_some_and(|f| f[h]) {
             continue;
         }
-        let row: Vec<f32> = (0..n_act).map(|k| a.strat_sum[k * n + h]).collect();
+        let mut row: Vec<f32> = (0..n_act).map(|k| a.strat_sum[k * n + h]).collect();
+        // (A spot Theta's kernel solved holds sums over its iterations there.)
+        let sum: f32 = row.iter().sum();
+        if (sum - 1.0).abs() > 1e-3 && sum > 0.0 {
+            row.iter_mut().for_each(|x| *x /= sum);
+        }
         if row.iter().any(|&x| x > 0.0) {
             v4_set_strategy_pack(a, a_pio, hands, h, &row);
             v4l_set_strategy_pack(a, a_pio, hands, h, &row);

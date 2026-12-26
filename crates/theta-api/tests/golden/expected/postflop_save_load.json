@@ -1652,8 +1652,8 @@
         "exploitability": 0.029,
         "exploitability_pct": 0.029,
         "gain": {
-          "oop": 0.0,
-          "ip": 0.0
+          "oop": 0.0465431698,
+          "ip": 0.0122722913
         },
         "units": "chips",
         "pot_value": 100.0,
@@ -1662,12 +1662,12 @@
         "isomorphic": false,
         "worst_gain": {
           "player": "oop",
-          "gain": 0.046,
-          "gain_pct": 0.046
+          "gain": 0.0465431698,
+          "gain_pct": 0.0465431698
         },
         "weaker_side": {
           "player": "ip",
-          "gain_pct": 0.046
+          "gain_pct": 0.0465431698
         },
         "handle": "g-cfr",
         "pot": 100.0,
@@ -1970,7 +1970,7 @@
       },
       "text": [
         "g-cfr: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.923  IP 17.077 chips  exploitable for 0.0290 chips (0.029% of the pot; weaker side: in position, 0.046%) after 80 iterations",
+        "EV OOP 82.923  IP 17.077 chips  exploitable for 0.0290 chips (0.029% of the pot; weaker side: in position, 0.047%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -2402,8 +2402,8 @@
           "exploitability": 0.029,
           "exploitability_pct": 0.029,
           "gain": {
-            "oop": 0.0,
-            "ip": 0.0
+            "oop": 0.0465431698,
+            "ip": 0.0122722913
           },
           "units": "chips",
           "pot_value": 100.0,
@@ -2412,12 +2412,12 @@
           "isomorphic": false,
           "worst_gain": {
             "player": "oop",
-            "gain": 0.046,
-            "gain_pct": 0.046
+            "gain": 0.0465431698,
+            "gain_pct": 0.0465431698
           },
           "weaker_side": {
             "player": "ip",
-            "gain_pct": 0.046
+            "gain_pct": 0.0465431698
           }
         }
       },
@@ -2716,8 +2716,8 @@
           "exploitability": 0.029,
           "exploitability_pct": 0.029,
           "gain": {
-            "oop": 0.0,
-            "ip": 0.0
+            "oop": 0.0465431698,
+            "ip": 0.0122722913
           },
           "units": "chips",
           "pot_value": 100.0,
@@ -2726,12 +2726,12 @@
           "isomorphic": false,
           "worst_gain": {
             "player": "oop",
-            "gain": 0.046,
-            "gain_pct": 0.046
+            "gain": 0.0465431698,
+            "gain_pct": 0.0465431698
           },
           "weaker_side": {
             "player": "ip",
-            "gain_pct": 0.046
+            "gain_pct": 0.0465431698
           }
         }
       },

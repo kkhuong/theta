@@ -253,6 +253,37 @@ impl Engine {
         self.session.take_frozen_hands();
     }
 
+    /// Pio's algorithms: every dealt card its own (`theta_pio`'s `Session::tell_twin_cards_apart`).
+    pub fn tell_twin_cards_apart(&mut self) {
+        self.session.tell_twin_cards_apart();
+    }
+
+    /// Whether the decision at `path` is locked by a command of Pio's, wholly or in part.
+    pub fn has_pios_lock(&self, path: &str) -> Result<bool, String> {
+        self.game_at(path, |g| match g.walk_path(path)?.node {
+            tp::tree::Node::Action(a) => Ok(a.locked || a.frozen().is_some()),
+            _ => Ok(false),
+        })?
+    }
+
+    /// One UPI line on a spot of Theta's kernel. A lock of Pio's holds what is shown from that line on
+    /// (`locks::play_the_average`); where rounded rows could not hold some hands it is refused, as `postflop_lock` does.
+    pub fn raw_on_thetas(&mut self, line: &str) -> Result<String, String> {
+        let mut words = line.split_whitespace();
+        let command = words.next().unwrap_or("");
+        if command == "combo_lock_node" {
+            let storage = self.game(|g| g.storage_name())?;
+            if ["16bit", "compact", "compact_avg"].contains(&storage) {
+                return Err(format!("storage {storage} cannot hold some hands of a decision with combo_lock_node: solve the spot again with storage \"f32\", or lock the whole decision with lock_node"));
+            }
+        }
+        let reply = self.raw(line);
+        if command.contains("lock") {
+            let _ = self.game(tp::locks::play_the_average);
+        }
+        reply
+    }
+
     /// Refuses the configured spot when no two hands of its ranges can be dealt on its board, with the `folded` players'
     /// hands out of the deck (theta-postflop `deals`): by the cards alone, before anything is built.
     pub fn check_deals(&mut self, folded: &[Vec<u64>]) -> Result<(), String> {

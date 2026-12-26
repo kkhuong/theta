@@ -221,3 +221,196 @@ fn every_algorithm_holds_a_nodelock_through_a_file() {
     }
     assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// A spot of Theta's own algorithm locked by Pio's commands, `how` more of its settings.
+fn thetas(how: Value) -> String {
+    let mut a = spot_of("theta", "Kc Qd 7h 4s 2c");
+    a.as_object_mut().unwrap().extend(how.as_object().unwrap().clone());
+    solve(&a).unwrap().json["handle"].as_str().unwrap().to_string()
+}
+
+/// `set_strategy` (first action `x`) and a lock of Pio's at `path`: the whole decision, or `hands` of it.
+fn pios(h: &str, path: &str, x: f64, hands: Option<&str>) -> Vec<String> {
+    let set = format!("set_strategy {path}{}{}", format!(" {x}").repeat(NUM_COMBOS), format!(" {}", 1.0 - x).repeat(NUM_COMBOS));
+    let Some(hands) = hands else { return vec![set, format!("lock_node {path}")] };
+    let held = class_members(&get(h).unwrap().lock().unwrap().classes, hands);
+    let mask: Vec<&str> = (0..NUM_COMBOS).map(|i| if held.contains(&i) { "1" } else { "0" }).collect();
+    vec![set, format!("combo_lock_node {path} {}", mask.join(" "))]
+}
+
+fn say(h: &str, commands: &[String]) -> String {
+    upi(&json!({"handle": h, "commands": commands})).unwrap().text
+}
+
+fn first(h: &str, path: &str, hand: &str) -> Vec<(String, f64)> {
+    played(&mut get(h).unwrap().lock().unwrap(), path, hand)
+}
+
+/// A lock of Pio's on a spot of Theta's stays where another decision is nodelocked after it, and the solve around both gets accurate. (Until 2026-12-26 the
+/// averages began again without it: 0.5 was shown, and the next command made it so.)
+#[test]
+fn pios_lock_stays_when_another_decision_is_nodelocked() {
+    for hands in [None, Some("AQ")] {
+        let h = thetas(json!({}));
+        say(&h, &pios(&h, "r:0", 0.3, hands));
+        lock(&json!({"handle": h, "line": "check", "partial": true, "strategy": {"QQ": [0.6, 0.4]}, "max_iterations": 3000, "accuracy": 0.05})).unwrap();
+        for when in ["nodelocked", "after another command"] {
+            let now = first(&h, "r:0", "AQ");
+            assert!(now.iter().all(|x| (x.1 - 0.3).abs() < 1e-3), "{hands:?}, {when}: {now:?}");
+            assert!(first(&h, "r:0:c", "QQ").iter().all(|x| (x.1 - 0.6).abs() < 1e-3), "{hands:?}, {when}");
+            say(&h, &["calc_results".into()]);
+        }
+        let left = get(&h).unwrap().lock().unwrap().results.exploitability;
+        assert!(left < 0.06, "{hands:?}: {left} chips left");
+        spots().remove(&h);
+    }
+}
+
+/// With a trusted read the hero's hands under `combo_lock_node` hold too.
+#[test]
+fn a_trusted_read_holds_the_heros_locked_hands() {
+    let h = thetas(json!({}));
+    lock(&json!({"handle": h, "line": "check", "partial": true, "strategy": {"QQ": [0.9, 0.1]}, "max_iterations": 100})).unwrap();
+    exploit::trust(&json!({"handle": h, "hero": "oop", "trust": 0.5, "max_iterations": 50})).unwrap();
+    say(&h, &pios(&h, "r:0", 0.3, Some("AQ")));
+    run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 1000, None, None).unwrap();
+    let spot = get(&h).unwrap();
+    let spot = spot.lock().unwrap();
+    // The match of the regrets, which plays, and the average, which is shown.
+    let (rows, sums) = spot
+        .engine
+        .with_game(|g| {
+            let theta_postflop::tree::Node::Action(a) = &g.root else { panic!() };
+            let n = g.t.hands[0].len();
+            let held = a.frozen().unwrap();
+            let share = |row: &[f32]| (0..n).filter(|&h| held[h]).map(|h| row[h].max(0.0) / (row[h].max(0.0) + row[n + h].max(0.0))).collect::<Vec<_>>();
+            (share(&a.regrets), share(&a.strat_sum))
+        })
+        .unwrap();
+    drop(spot);
+    assert!(!rows.is_empty() && rows.iter().chain(&sums).all(|x| (x - 0.3).abs() < 1e-3), "plays {rows:?}, shows {sums:?}");
+    spots().remove(&h);
+}
+
+/// Pio's algorithms on a flop with twin suits: a nodelock on one turn card is on that card, and the other stays free, as with Theta's own algorithm. (Until
+/// 2026-12-26 a lock on the 4d went to the 4s, whose hands then held a strategy nobody had asked for.)
+#[test]
+fn a_nodelock_on_one_of_two_twin_cards_is_on_that_card() {
+    let mut bad = vec![];
+    for (cards, runouts, count) in [(&["4s"][..], false, 1), (&["4d"], false, 1), (&["4s", "4d"], false, 2), (&["4d"], true, 49)] {
+        let mut value = vec![];
+        for algorithm in ["theta", "auto", "pio_cfr"] {
+            let h = solve(&json!({
+                "board": "Kh 7h 2c", "pot": 100, "stack": 60, "oop_range": "KQs,99", "ip_range": "AKs,QJs", "bets": {"turn": {"bet": "60"}},
+                "max_iterations": 20, "accuracy": 0, "threads": 2, "algorithm": algorithm, "isomorphic": if algorithm == "theta" { json!(false) } else { Value::Null },
+            }))
+            .unwrap()
+            .json["handle"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            for (i, card) in cards.iter().enumerate() {
+                let its = if i + 1 == cards.len() { 250 } else { 0 };
+                let line = format!("r:0:c:c:{card}");
+                lock(&json!({"handle": h, "line": line, "strategy": {"all": [0.0, 1.0]}, "all_runouts": runouts, "max_iterations": its, "accuracy": 0.02})).unwrap();
+            }
+            let spot = get(&h).unwrap();
+            let mut spot = spot.lock().unwrap();
+            let held = spot.engine.locked_paths().unwrap();
+            let there = cards.iter().all(|c| held.contains(&format!("r:0:c:c:{c}")));
+            if held.len() != count || !there {
+                bad.push(format!("{algorithm}, {cards:?}, every card {runouts}: {} held, {:?}", held.len(), &held[..held.len().min(3)]));
+            }
+            let kept = cards.iter().all(|c| wrong(&mut spot, &format!("r:0:c:c:{c}"), &[("99", 0.0)]).is_empty());
+            if !kept {
+                bad.push(format!("{algorithm}, {cards:?}, every card {runouts}: not held"));
+            }
+            value.push((algorithm, spot.results.ev[0]));
+            drop(spot);
+            spots().remove(&h);
+        }
+        if value.iter().any(|v| (v.1 - value[0].1).abs() > 0.05) {
+            bad.push(format!("{cards:?}, every card {runouts}: OOP's EV {value:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Rows of rounded numbers cannot hold some hands beside others that learn: refused, and nothing changed. A whole decision holds.
+#[test]
+fn combo_lock_node_is_refused_where_rows_are_rounded() {
+    for storage in ["16bit", "compact", "compact_avg"] {
+        let h = thetas(json!({"storage": storage}));
+        let text = say(&h, &pios(&h, "r:0", 0.3, Some("AQ"))[1..]);
+        assert!(text.contains("ERROR") && text.contains("cannot hold some hands"), "{storage}: {text}");
+        assert!(get(&h).unwrap().lock().unwrap().engine.locked_paths().unwrap().is_empty(), "{storage}");
+        spots().remove(&h);
+    }
+}
+
+/// The predictive variants learn against a lock of Pio's as the others do: what it plays is its row, with no prediction beside it.
+#[test]
+fn predictive_variants_learn_against_pios_lock() {
+    let mut bad = vec![];
+    for variant in ["dcfr", "pcfr+", "sapcfr+", "apcfr+"] {
+        for hands in [None, Some("AQ")] {
+            let h = thetas(json!({"cfr_variant": variant}));
+            say(&h, &pios(&h, "r:0", 0.3, hands));
+            run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.01, 3000, None, None).unwrap();
+            let left = get(&h).unwrap().lock().unwrap().results.exploitability;
+            if left > 0.03 {
+                bad.push(format!("{variant}, {hands:?}: {left} chips left"));
+            }
+            spots().remove(&h);
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// `lock_node` and `go` in one call: the solve of that call learns against the lock already.
+#[test]
+fn a_lock_and_go_in_one_call() {
+    let h = thetas(json!({}));
+    let mut commands = pios(&h, "r:0", 0.3, None)[1..].to_vec();
+    commands.extend(["go 2000 steps".into(), "wait_for_solver".into()]);
+    say(&h, &commands);
+    let left = get(&h).unwrap().lock().unwrap().results.exploitability;
+    assert!(left < 0.1, "{left} chips left");
+    spots().remove(&h);
+}
+
+/// `postflop_lock` on part of a decision that a command of Pio's holds is refused; `unlock` frees it, then it goes.
+#[test]
+fn part_of_a_decision_pio_locked_is_refused() {
+    let part = |h: &str| lock(&json!({"handle": h, "line": "", "partial": true, "strategy": {"KK": [0.2, 0.8]}, "max_iterations": 300}));
+    for hands in [None, Some("AQ")] {
+        let h = thetas(json!({}));
+        say(&h, &pios(&h, "r:0", 0.3, hands));
+        let e = part(&h).map(|o| o.text).unwrap_err();
+        assert!(e.contains("unlock it first"), "{e}");
+        assert!(first(&h, "r:0", "AQ").iter().all(|x| (x.1 - 0.3).abs() < 1e-3));
+        lock(&json!({"handle": h, "line": "", "unlock": true, "max_iterations": 100})).unwrap();
+        assert!(get(&h).unwrap().lock().unwrap().engine.locked_paths().unwrap().is_empty());
+        part(&h).unwrap();
+        assert!(first(&h, "r:0", "KK").iter().all(|x| (x.1 - 0.2).abs() < 1e-3));
+        spots().remove(&h);
+    }
+}
+
+/// A `.theta` of before 2026-12-26 with a lock of Pio's beside another last iterate: opened, it is learned against as shown.
+#[test]
+fn an_older_file_with_pios_lock_is_learned_against_as_shown() {
+    let d = theta_runtime::tempdir::TempDir::new("older-lock");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    let h = thetas(json!({}));
+    let spot = get(&h).unwrap();
+    let mut spot = spot.lock().unwrap();
+    // (Pio's command alone, as the program did then.)
+    spot.engine.cmd("lock_node r:0").unwrap();
+    save_spot(&mut spot, &file, false).unwrap();
+    drop(spot);
+    let mut open = load_native(&file, false, None).unwrap();
+    run_solver(&mut open, 0.01, 3000, None, None).unwrap();
+    assert!(open.results.exploitability < 0.03, "{} chips left", open.results.exploitability);
+    spots().remove(&h);
+}

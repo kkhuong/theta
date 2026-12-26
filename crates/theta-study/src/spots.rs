@@ -2883,7 +2883,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
         Value::Array(items) => items.iter().map(|x| x.as_str().map(String::from).ok_or("commands: strings")).collect::<Result<_, _>>()?,
         _ => return Err("commands: a string or an array of strings".into()),
     };
-    let run = |e: &mut Engine| -> Vec<Value> {
+    let run = |e: &mut Engine, thetas: bool| -> Vec<Value> {
         let mut replies = Vec::new();
         for line in &lines {
             let t = line.trim();
@@ -2893,7 +2893,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             if t == "exit" {
                 break;
             }
-            let reply = guarded(t).and_then(|l| e.raw(&l)).unwrap_or_else(|err| format!("ERROR: {err}\n"));
+            let reply = guarded(t).and_then(|l| if thetas { e.raw_on_thetas(&l) } else { e.raw(&l) }).unwrap_or_else(|err| format!("ERROR: {err}\n"));
             replies.push(json!({"command": t, "reply": reply}));
         }
         replies
@@ -2903,16 +2903,13 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             let spot = get(h)?;
             let mut spot = spot.lock().unwrap();
             spot.upi_touched = true;
-            let r = run(&mut spot.engine);
+            let thetas = spot.fast;
+            let r = run(&mut spot.engine, thetas);
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
             if let Ok((pot, stack, board)) = read_params(&mut spot.engine) {
                 if pot > 0.0 {
                     (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
                 }
-            }
-            if spot.fast {
-                // (A lock of Pio's holds what is shown, the average.)
-                let _ = spot.engine.with_game(theta_postflop::locks::play_the_average);
             }
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
             if let Ok(r) = spot_results(&mut spot) {
@@ -2926,7 +2923,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
         }
         None => {
             let mut e = Engine::new();
-            let r = run(&mut e);
+            let r = run(&mut e, false);
             if a.keep {
                 let hands = e.hand_order()?;
                 let classes = hands.iter().map(|h| class_of(h)).collect();

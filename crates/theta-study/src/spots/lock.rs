@@ -511,6 +511,16 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         return Err("fit \"exploit\" nodelocks one decision: drop all_runouts or choose fit \"ev\" or \"scale\"".into());
     }
     let targets = if a.all_runouts { runouts(&mut spot, &path)? } else { vec![path.clone()] };
+    if spot.fast && a.partial && !a.unlock {
+        for t in &targets {
+            if spot.engine.has_pios_lock(t)? {
+                return Err(format!("{t} is locked by a command of Pio's (lock_node, combo_lock_node): unlock it first (unlock: true), then nodelock part of the range"));
+            }
+        }
+    }
+    if !spot.fast && (path.split(':').any(is_card) || earlier == Earlier::Streets) {
+        spot.engine.tell_twin_cards_apart();
+    }
     let before = results_json(&spot);
     let node_before = node_report(&mut spot, &path, labels.clone(), false)?;
     let mut frozen = Vec::new();
@@ -524,7 +534,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             if a.unlock {
                 if spot.fast {
                     spot.engine.fast_unlock(t)?;
-                } else {
+                }
+                if !spot.fast || spot.engine.has_pios_lock(t)? {
                     spot.engine.cmd(&format!("unlock_node {t}"))?;
                 }
                 set_listed(&mut spot.locked, t, false);
@@ -613,6 +624,9 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
     let mut changed: Vec<String> = Vec::new();
     if a.unlock_all {
         let mut edit = Edit::new();
+        if !spot.fast && spot.locked.iter().any(|p| p.split(':').any(is_card)) {
+            spot.engine.tell_twin_cards_apart();
+        }
         for t in spot.locked.clone() {
             edit.remember(spot, &t)?;
             if spot.fast {
@@ -622,8 +636,8 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
             }
             changed.push(t);
         }
-        if spot.upi_touched {
-            // Nodelocks UPI commands set on the spot (lock_node, lock_line, lock_up_to, combo_lock_node).
+        // Nodelocks UPI commands set on the spot (lock_node, lock_line, lock_up_to, combo_lock_node), also before it was saved.
+        if spot.upi_touched || !spot.engine.locked_paths()?.is_empty() {
             spot.engine.cmd("unlock_all")?;
         }
         spot.locked.clear();

@@ -159,8 +159,8 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
                     }
                 }
                 if !a.locked {
-                    let mask = a.strategy_lock().map(|l| l.mask.clone());
-                    learn(&mut a.regrets, &mut a.strat_sum, mask.as_deref(), &cfv, out, &reach, n, d);
+                    // (Pio's held hands too: until 2026-12-26 the hero's learned.)
+                    learn(&mut a.regrets, &mut a.strat_sum, crate::tree::learn_mask(&a.extra), &cfv, out, &reach, n, d);
                 }
             } else {
                 // The villain: the read plays the game's strategy (locks included), the free

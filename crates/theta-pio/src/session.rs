@@ -602,6 +602,20 @@ impl Session {
         if let Some(g) = self.game_lock().as_mut() {
             let (game, pio) = g.parts();
             crate::walk::combo_locks_of_frozen(&mut game.root, pio, &game.t.hands);
+            // (A nodelock on one of two twin cards: each is read at its own place again.)
+            g.look_at_suits();
+            if g.suits_differ {
+                g.suit_iso = false;
+            }
+        }
+    }
+
+    /// Every dealt card is its own from here on: a path below a deal no longer goes to its twin's (`suit_iso`), nor do the
+    /// walks average the suits. For a caller that locks below a deal: `lock_node` sent the lock to the twin card, while
+    /// `set_strategy` and `show_strategy` stay at the card named.
+    pub fn tell_twin_cards_apart(&mut self) {
+        if let Some(g) = self.game_lock().as_mut() {
+            g.suit_iso = false;
         }
     }
 

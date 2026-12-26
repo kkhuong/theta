@@ -747,6 +747,8 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
         let theta_postflop::tree::Node::Action(a) = &mut g.root else { panic!() };
         let hands = g.t.hands[0].len();
         a.set_frozen(Some((0..hands).map(|h| h % 3 == 0).collect()));
+        // (As the command does.)
+        theta_postflop::locks::play_the_average(g);
     })
     .unwrap();
     save_spot(&mut spot, &at("frozen.theta"), false).unwrap();

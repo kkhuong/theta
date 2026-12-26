@@ -57,7 +57,10 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> R
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
-    if !spot.fast {
+    if spot.fast {
+        // (A file of before 2026-12-26 may hold a lock of Pio's beside a last iterate.)
+        spot.engine.with_game(theta_postflop::locks::play_the_average)?;
+    } else {
         // (theta's own kernel reads the held hands from the tree, and its spots keep no state of Pio's.)
         spot.engine.take_frozen_hands();
     }

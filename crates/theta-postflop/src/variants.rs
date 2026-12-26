@@ -123,6 +123,10 @@ impl Game {
         self.kernel.aux.as_ref()
     }
 
+    pub(crate) fn take_predictions(&mut self) -> Option<crate::kernel::Aux> {
+        self.kernel.aux.take()
+    }
+
     pub(crate) fn set_predictions(&mut self, aux: Option<crate::kernel::Aux>) {
         self.kernel.aux = aux;
     }
@@ -652,6 +656,8 @@ pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, 
         }
         (x, y) => x.or(y),
     };
+    // A hand under a lock of Pio's plays its regrets as they are: no prediction beside them.
+    let still: Option<Vec<bool>> = a.frozen().filter(|_| a.strategy_lock().is_none()).map(<[bool]>::to_vec);
     let regrets: &mut [f32] = match unpacked.as_deref_mut() {
         Some(b) => b,
         None => &mut a.regrets,
@@ -713,6 +719,9 @@ pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, 
                 if pruned.is_none() || known(act, h) {
                     *m = c - v;
                 }
+            }
+            for h in still.iter().flat_map(|f| (0..n).filter(|&h| f[h])) {
+                p[act * n + h] = 0.0;
             }
         }
     }
