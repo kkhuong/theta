@@ -1,149 +1,122 @@
-"""Compacts record v1 shards (.jsonl.zst) into Parquet (zstd) for training: one row per record with converged
-combo-level outputs, per-combo arrays as FixedSizeList<float32, 1176> (unblocked combos in theta-cards-v1 order).
+"""Compacts record shards (.jsonl.zst) into Parquet (zstd) for training: one row per record, any number of players.
 
   snake scripts/datagen/compact_parquet.sn OUT.parquet SHARD.jsonl.zst... [--all]
-  snake scripts/datagen/compact_parquet.sn --check OUT.parquet SHARD.jsonl.zst...   (round trip: every record whole)
+  snake scripts/datagen/compact_parquet.sn --check OUT.parquet SHARD.jsonl.zst...   (round trip: every line to the byte)
 
-Columns: mix, n, board, canonical_board, suit_perm, pot_bb, behind_oop, behind_ip, payoff, lose_*, swing_*,
-range_oop / range_ip (u16 x 1326 or 169: the stored ranges), solver_range_* (f32 x 1326), ev_* / checkdown_* /
-br_* / snap_* / chip_ev_* (f32 x 1176; chip_ev null for chip spots), exploitability_pct, iterations, converged,
-device, and record_json: the rest of the record (everything not in a column: the root strategies and action EVs,
-the curve, totals, provenance, code, device details), so every record is rebuilt from its row exactly (--check
-does). The float arrays use Parquet's BYTE_STREAM_SPLIT encoding (lossless; about 15 % smaller under zstd).
---all keeps unconverged and failed records (failed: arrays null).
+Columns: mix, n, start (flop, turn, river), players, payoff, board, pot_bb, converged, exploitability_pct, iterations, device;
+the solve's arrays as numbers, a list per player of a value per combo: ev, checkdown, br, snap, chip_ev (f32; the combos the board
+leaves, theta-cards-v1 order); a list per decision before the next card: strategy (u16, 1/65,535) and action_ev (f32), both
+actions x combos; every other long array of the record as bytes (arrays); and line: the record's text with "@0", "@1", ... in
+the place of its arrays. So a record is rebuilt to the byte, its checksum with it, whatever fields it has: this script knows the
+arrays above by name and nothing else of the form. The float columns use Parquet's BYTE_STREAM_SPLIT encoding (lossless).
+
+Without --all: solves that reached their target only. Failed and unconverged solves are kept in the data, never trained on.
 """
-import base64, json, struct, sys
+import base64, json, re, struct, sys
 
-N = 1176
+F32 = ["ev", "checkdown", "br", "snap", "chip_ev"]
+DECISION = {"strategy": "<u2", "action_ev": "<f4"}
+LONG = re.compile(r'"([A-Za-z0-9+/]{120,}={0,2})"')
 
 
 def read_shard(path):
+    """The lines of a shard, its header (a skippable frame) left out."""
     import zstandard
     raw = open(path, "rb").read()
     off = 0
     if len(raw) >= 8 and struct.unpack("<I", raw[:4])[0] == 0x184D2A50:
         off = 8 + struct.unpack("<I", raw[4:8])[0]
     text = zstandard.ZstdDecompressor().decompressobj().decompress(raw[off:]).decode()
-    return [json.loads(l) for l in text.splitlines() if l.strip()]
+    return [l for l in text.splitlines() if l.strip()]
 
 
-def f32(s):
-    b = base64.b64decode(s)
-    return list(struct.unpack("<%df" % (len(b) // 4), b))
+def where(line):
+    """Where each "@k" of a line with its arrays taken out belongs: (column, the row's place in it)."""
+    out = {}
+    o = json.loads(line).get("outputs") or {}
+    for p, po in enumerate(o.get("players", [])):
+        for a in F32:
+            v = po.get(a)
+            if isinstance(v, str) and v.startswith("@"):
+                out[int(v[1:])] = (a, p)
+    for d, node in enumerate(o.get("decisions", [])):
+        for a in DECISION:
+            v = node.get(a)
+            if isinstance(v, str) and v.startswith("@"):
+                out[int(v[1:])] = (a, d)
+    return out
 
 
-def u16(s):
-    b = base64.b64decode(s)
-    return list(struct.unpack("<%dH" % (len(b) // 2), b))
+def row_of(line, keep_all):
+    import numpy as np
+    r = json.loads(line)
+    o = r.get("outputs")
+    if o is not None and o.get("level") != "combo":
+        return None
+    if not keep_all and (o is None or not o["converged"]):
+        return None
+    arrays = []
+
+    def take(m):
+        arrays.append(base64.b64decode(m.group(1)))
+        return '"@%d"' % (len(arrays) - 1)
+
+    text = LONG.sub(take, line)
+    word = {w.split(":")[0]: w.split(":")[-1] for w in r["requires"]}
+    row = {"mix": r["mix"], "n": r["n"], "start": word["start"], "players": int(word["players"]), "payoff": word["payoff"],
+           "board": r["inputs"].get("board") or r["inputs"]["tree"]["board"], "pot_bb": r["inputs"].get("pot_bb") or r["inputs"]["tree"]["pot"],
+           "converged": bool(o and o["converged"]), "exploitability_pct": o["exploitability_pct"] if o else None, "iterations": o["iterations"] if o else None,
+           "device": r["device"], "line": text}
+    at = where(text)
+    for a in F32 + list(DECISION):
+        have = [(place, k) for k, (c, place) in at.items() if c == a]
+        kind = DECISION.get(a, "<f4")
+        row[a] = [np.frombuffer(arrays[k], dtype=kind) for _, k in sorted(have)] if have else None
+    row["arrays"] = [b for k, b in enumerate(arrays) if k not in at]
+    return row
 
 
-ARRS = ["ev", "checkdown", "br", "snap", "chip_ev"]
+def line_of(row):
+    """The record's line again (the inverse of `row_of`); `row` as pyarrow scalars."""
+    text = row["line"].as_py()
+    at, rest = where(text), iter(row["arrays"].as_py())
 
+    def put(m):
+        k = int(m.group(1))
+        raw = next(rest) if k not in at else row[at[k][0]].values[at[k][1]].values.to_numpy(zero_copy_only=False).tobytes()
+        return '"%s"' % base64.b64encode(raw).decode()
 
-def b64_f32(v):
-    return base64.b64encode(struct.pack("<%df" % len(v), *v)).decode()
-
-
-def b64_u16(v):
-    return base64.b64encode(struct.pack("<%dH" % len(v), *v)).decode()
-
-
-SIDES = ["oop", "ip"]
-
-
-def rows(records, keep_all):
-    for r in records:
-        o = r.get("outputs")
-        if o is not None and o.get("level") != "combo":
-            continue
-        if not keep_all and (o is None or not o["converged"]):
-            continue
-        i = r["inputs"]
-        if len(i["order"]) != 2:
-            raise SystemExit("compact_parquet: 2-player records only (got %d players)" % len(i["order"]))
-        row = {"mix": r["mix"], "n": r["n"], "board": i["board"], "canonical_board": i["canonical_board"], "suit_perm": i["suit_perm"],
-               "pot_bb": i["pot_bb"], "behind_oop": i["behind_bb"][0], "behind_ip": i["behind_bb"][1], "payoff": i["payoff"]["kind"],
-               "lose_oop": i["payoff"]["lose"][0], "lose_ip": i["payoff"]["lose"][1], "swing_oop": i["payoff"]["swing"][0], "swing_ip": i["payoff"]["swing"][1],
-               "range_format": i["range_format"], "range_oop": u16(i["ranges"][0]), "range_ip": u16(i["ranges"][1]),
-               "solver_range_oop": f32(i["solver_ranges"][0]), "solver_range_ip": f32(i["solver_ranges"][1]),
-               "exploitability_pct": o["exploitability_pct"] if o else None, "iterations": o["iterations"] if o else None,
-               "converged": bool(o and o["converged"]), "device": r["device"]}
-        for p, side in enumerate(SIDES):
-            for a in ARRS:
-                v = o["players"][p].get(a) if o else None
-                row["%s_%s" % (a, side)] = f32(v) if v else None
-        # The rest of the record: the arrays above taken out (they are columns), everything else as it was.
-        rest = json.loads(json.dumps(r))
-        del rest["inputs"]["ranges"], rest["inputs"]["solver_ranges"]
-        if rest.get("outputs"):
-            for po in rest["outputs"]["players"]:
-                for a in ARRS:
-                    if po.get(a) is not None:
-                        po[a] = ""
-        row["record_json"] = json.dumps(rest, separators=(",", ":"))
-        yield row
-
-
-def record_of(row):
-    """The record a row was made from (the inverse of `rows`)."""
-    r = json.loads(row["record_json"])
-    i = r["inputs"]
-    i["ranges"] = [b64_u16(row["range_" + s]) for s in SIDES]
-    i["solver_ranges"] = [b64_f32(row["solver_range_" + s]) for s in SIDES]
-    if r.get("outputs"):
-        for p, side in enumerate(SIDES):
-            for a in ARRS:
-                if r["outputs"]["players"][p].get(a) == "":
-                    r["outputs"]["players"][p][a] = b64_f32(row["%s_%s" % (a, side)])
-    return r
+    return re.sub(r'"@(\d+)"', put, text)
 
 
 def schema():
     import pyarrow as pa
-    vec = pa.list_(pa.float32(), N)
-    fields = [("mix", pa.uint32()), ("n", pa.uint64()), ("board", pa.string()), ("canonical_board", pa.string()), ("suit_perm", pa.string()),
-              ("pot_bb", pa.float64()), ("behind_oop", pa.float64()), ("behind_ip", pa.float64()), ("payoff", pa.string()),
-              ("lose_oop", pa.float64()), ("lose_ip", pa.float64()), ("swing_oop", pa.float64()), ("swing_ip", pa.float64()),
-              ("range_format", pa.string()), ("range_oop", pa.list_(pa.uint16())), ("range_ip", pa.list_(pa.uint16())),
-              ("solver_range_oop", pa.list_(pa.float32(), 1326)), ("solver_range_ip", pa.list_(pa.float32(), 1326)),
-              ("exploitability_pct", pa.float64()), ("iterations", pa.uint32()), ("converged", pa.bool_()), ("device", pa.string()),
-              ("record_json", pa.string())]
-    for side in ["oop", "ip"]:
-        for a in ARRS:
-            fields.append(("%s_%s" % (a, side), vec))
-    return pa.schema(fields)
+    each = lambda t: pa.list_(pa.list_(t))
+    return pa.schema([("mix", pa.uint32()), ("n", pa.uint64()), ("start", pa.string()), ("players", pa.uint8()), ("payoff", pa.string()), ("board", pa.string()),
+                      ("pot_bb", pa.float64()), ("converged", pa.bool_()), ("exploitability_pct", pa.float64()), ("iterations", pa.uint32()), ("device", pa.string())]
+                     + [(a, each(pa.float32())) for a in F32] + [("strategy", each(pa.uint16())), ("action_ev", each(pa.float32())),
+                      ("arrays", pa.list_(pa.binary())), ("line", pa.string())])
 
 
 def main():
-    import pyarrow as pa, pyarrow.parquet as pq, numpy as np
+    import pyarrow as pa, pyarrow.parquet as pq
     args = sys.argv[1:]
-    check = "--check" in args
-    keep_all = "--all" in args
+    check, keep_all = "--check" in args, "--all" in args
     args = [a for a in args if a not in ("--check", "--all")]
     out, shards = args[0], args[1:]
-    records = [r for s in shards for r in read_shard(s)]
-    data = list(rows(records, keep_all))
+    lines = [l for s in shards for l in read_shard(s)]
+    data = [(l, r) for l in lines for r in [row_of(l, keep_all)] if r is not None]
     if check:
-        t = pq.read_table(out).to_pylist()
-        if len(t) != len(data):
-            raise SystemExit("round trip: %d rows in Parquet, %d records" % (len(t), len(data)))
-        kept = {(r["mix"], r["n"]): r for r in records}
-        for a in t:
-            if record_of(a) != kept[(a["mix"], a["n"])]:
-                raise SystemExit("round trip: the record of mix %s n %s is not rebuilt from its row" % (a["mix"], a["n"]))
-        for a, b in zip(t, data):
-            for k, v in b.items():
-                x = a[k]
-                if isinstance(v, list):
-                    if not np.array_equal(np.asarray(x, dtype=np.float64), np.asarray(v, dtype=np.float64), equal_nan=True):
-                        raise SystemExit("round trip: %s of mix %s n %s differs" % (k, b["mix"], b["n"]))
-                elif x != v and not (v != v and x != x):
-                    raise SystemExit("round trip: %s of mix %s n %s: %r != %r" % (k, b["mix"], b["n"], x, v))
-        print("round trip ok: %d rows" % len(t))
+        t = pq.read_table(out)
+        if t.num_rows != len(data):
+            raise SystemExit("round trip: %d rows in Parquet, %d records" % (t.num_rows, len(data)))
+        for k, (l, r) in enumerate(data):
+            if line_of({c: t[c][k] for c in t.column_names}) != l:
+                raise SystemExit("round trip: the record of mix %s n %s is not rebuilt from its row" % (r["mix"], r["n"]))
+        print("round trip ok: %d rows" % t.num_rows)
         return
-    table = pa.Table.from_pylist(data, schema=schema())
-    # Leaf paths of the float32 list columns (pyarrow names nested columns by their leaf).
-    floats = [f.name + ".list.element" for f in table.schema if f.name.startswith("solver_range_") or f.name.split("_")[0] in ("ev", "checkdown", "br", "snap", "chip")]
+    table = pa.Table.from_pylist([r for _, r in data], schema=schema())
+    floats = [a + ".list.element.list.element" for a in F32 + ["action_ev"]]
     pq.write_table(table, out, compression="zstd", use_dictionary=False, use_byte_stream_split=floats)
     print("%s: %d rows" % (out, len(data)))
 

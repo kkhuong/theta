@@ -115,6 +115,8 @@ TARGET=(--dry-run /root/out/datagen-dry)
 [ "${THETA_DATAGEN_UPLOAD:-0}" = 1 ] && TARGET=(--hub)
 MAX=()
 [ -n "${THETA_DATAGEN_MAX_SPOTS:-}" ] && MAX=(--max-spots "$THETA_DATAGEN_MAX_SPOTS")
-THETA_GIT_SHA=$(git rev-parse HEAD) exec target/release/theta datagen worker \
+# What the records will name: the commit of this checkout and the solver's id (a changed or unlisted one makes no records).
+target/release/theta datagen built
+exec target/release/theta datagen worker \
   --mix "${THETA_DATAGEN_MIX:?THETA_DATAGEN_MIX}" --block "${THETA_DATAGEN_BLOCK:-1}" --slot "${THETA_DATAGEN_SLOT:-0}" --of "${THETA_DATAGEN_OF:-1}" \
   --work /root/datagen --machine "${THETA_DATAGEN_MACHINE:-runpod}" --device "${THETA_DATAGEN_DEVICE:-cpu}" "${TARGET[@]}" "${MAX[@]}" "${STOP[@]}"

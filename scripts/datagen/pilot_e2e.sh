@@ -15,13 +15,12 @@ run() { if [ -n "${GATE:-}" ]; then bash "$GATE" "$@"; else "$@"; fi; }
 run cargo build --release -p theta-cli
 BIN=${CARGO_TARGET_DIR:-target}/release/theta
 mkdir -p "$OUT"
-SHA=$(git rev-parse HEAD)
 "$BIN" datagen worker --mix "$MIX" --block 0 --slot 0 --of 1 --work "$OUT/work" --dry-run "$OUT/hub" \
-  --machine pilot --device cpu --git-sha "$SHA" --allow-proposed --max-spots "$SPOTS" --shard-mb 50
+  --machine pilot --device cpu --allow-proposed --max-spots "$SPOTS" --shard-mb 50
 SHARDS=()
 while IFS= read -r f; do SHARDS+=("$f"); done < <(find "$OUT/hub/data" -name '*.jsonl.zst' | sort)
 "$BIN" datagen validate "${SHARDS[@]}" | tee "$OUT/validate.txt"
-"$BIN" datagen resolve-check --dry-run "$OUT/hub" --out "$OUT/resolve.json" --percent 5 --max-shards 1000 --device other --git-sha "$SHA" | tee "$OUT/resolve.txt"
+"$BIN" datagen resolve-check --dry-run "$OUT/hub" --out "$OUT/resolve.json" --percent 5 --max-shards 1000 --device other | tee "$OUT/resolve.txt"
 snake scripts/datagen/compact_parquet.sn "$OUT/pilot.parquet" "${SHARDS[@]}" --all
 snake scripts/datagen/compact_parquet.sn --check "$OUT/pilot.parquet" "${SHARDS[@]}" --all
 snake scripts/datagen/pilot_net.sn "$OUT/pilot.parquet" | tee "$OUT/net.txt"

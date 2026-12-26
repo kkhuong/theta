@@ -9,17 +9,19 @@ import numpy as np
 import pyarrow.parquet as pq
 
 t = pq.read_table(sys.argv[1]).to_pydict()
-rows = [i for i, c in enumerate(t["converged"]) if c and t["ev_oop"][i] is not None]
+rows = [i for i, c in enumerate(t["converged"]) if c and t["ev"][i] is not None]
 if len(rows) < 20:
     raise SystemExit("pilot_net: %d converged rows (need 20)" % len(rows))
 X, Y = [], []
 for i in rows:
     pot = t["pot_bb"][i]
-    spr = t["behind_oop"][i] / pot
-    for side in ("oop", "ip"):
-        ev = np.asarray(t["ev_%s" % side][i], dtype=np.float32) / pot
-        cd = np.asarray(t["checkdown_%s" % side][i], dtype=np.float32) / pot
-        feats = np.stack([cd, np.full_like(cd, np.log(spr)), np.full_like(cd, side == "ip")], axis=1)
+    # The players of the pot as this check needs them: where each stands in the order of play.
+    for p, (ev, cd) in enumerate(zip(t["ev"][i], t["checkdown"][i])):
+        ev, cd = (np.asarray(x, dtype=np.float32) / pot for x in (ev, cd))
+        held = np.isfinite(ev)
+        ev, cd = ev[held], cd[held]
+        last = p == t["players"][i] - 1
+        feats = np.stack([cd, np.full_like(cd, t["players"][i]), np.full_like(cd, last)], axis=1)
         X.append(feats)
         Y.append(ev)
 X = np.concatenate(X)

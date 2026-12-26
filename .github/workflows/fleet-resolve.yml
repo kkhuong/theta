@@ -53,7 +53,6 @@ jobs:
         env:
           HF_DATASET: ${{ vars.HF_DATASET || 'kkhuong/theta' }}
           HF_TOKEN: ${{ secrets.HF_TOKEN_READ }}
-          THETA_GIT_SHA: ${{ github.sha }}
         run: |
           prev=""; [ -s checks/previous.json ] && prev="--previous checks/previous.json"
           target/release/theta datagen resolve-check --hub $prev --out checks/latest.json --percent 1 \

@@ -574,7 +574,6 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN_WRITE }}
           HF_DATASET: ${{ vars.HF_DATASET || 'kkhuong/theta' }}
-          THETA_GIT_SHA: ${{ github.sha }}
         run: target/release/theta datagen ci --run "${{ github.run_number }}" --work "$RUNNER_TEMP/datagen" --hub
       - name: Report
         if: always()
