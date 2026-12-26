@@ -594,7 +594,7 @@ fn a_file_solved_again_has_one_kind_of_lock() {
                     assert!(spot.results.exploitability < 0.2, "{what}, .{ending}: {} chips left", spot.results.exploitability);
                 }
                 assert!(first(&again, "r:0", "AQ").iter().all(|x| (x.1 - 0.3).abs() < 1e-3), "{what}, .{ending}: {:?}", first(&again, "r:0", "AQ"));
-                assert!(!both || first(&again, "r:0:c", "QQ").iter().all(|x| (x.1 - 0.6).abs() < 1e-3), "{what}, .{ending}");
+                assert!(!both || first(&again, "r:0:c", "QQ").iter().all(|x| (x.1 - 0.6).abs() < 1e-3), "{what}, .{ending}: {:?}, saved {:?}", first(&again, "r:0:c", "QQ"), first(&h, "r:0:c", "QQ"));
                 assert!(ending == "cfr" || out["file_info"]["notes"].to_string().contains("nodelocked by Theta now: r:0"), "{what}: {}", out["file_info"]);
                 lock(&json!({"handle": again, "unlock_all": true, "max_iterations": 0})).unwrap();
                 assert!(get(&again).unwrap().lock().unwrap().engine.locked_paths().unwrap().is_empty(), "{what}, .{ending}");

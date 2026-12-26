@@ -21,7 +21,7 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
         spot.engine.with_game(|g| from.engine.with_game(|f| g.attach_from(f)))???;
         if raw {
             // (Copied with the rest, and its hands would go on not learning beside the nodelock.)
-            spot.engine.cmd("unlock_all")?;
+            spot.engine.with_game(theta_postflop::locks::clear_pios)?;
         }
     } else if paths.iter().any(|p| p.split(':').any(lock::is_card)) {
         // As `postflop_lock` does: the lock's own command goes to the twin card, the strategy's stays.
