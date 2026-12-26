@@ -1,0 +1,3130 @@
+{
+ "fixed: no bets given": {
+  "solved": "9b671dc8e007c6ab78a6d736",
+  "opened": {
+   "game_value": {
+    "oop": 44.97529099662349,
+    "ip": 55.02470917611752
+   },
+   "exploitability": 3.979727403172909,
+   "gain": {
+    "oop": 4.3732289584177835,
+    "ip": 3.5862256751870234
+   }
+  },
+  "root": "607425c40b89c76e3645c875",
+  "solved_on": "0b8a9f1c882abce80d00ccdc"
+ },
+ "fixed: no raise given": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "fixed: a street given": {
+  "solved": "335d5efb34a236a774c0ee3a",
+  "opened": {
+   "game_value": {
+    "oop": 44.49994352808538,
+    "ip": 55.50005634235886
+   },
+   "exploitability": 4.094874378420272,
+   "gain": {
+    "oop": 5.464417972204821,
+    "ip": 2.725330914191481
+   }
+  },
+  "root": "88a1658252a45cafdbfe918f",
+  "solved_on": "954afb6459cd36ea2aee6989"
+ },
+ "fixed: one player given": {
+  "solved": "0fb17527a30e234f88f7b6a0",
+  "opened": {
+   "game_value": {
+    "oop": 45.142975558874745,
+    "ip": 54.85702445552034
+   },
+   "exploitability": 4.896547475850809,
+   "gain": {
+    "oop": 5.5723793749539325,
+    "ip": 4.220715562352595
+   }
+  },
+  "root": "6b79a226ab3c38c6bf60b97a",
+  "solved_on": "4f234b285d7d9a1d6c109893"
+ },
+ "fixed: donk given": {
+  "solved": "6f3a7ce9d9894b42a8de2da3",
+  "opened": {
+   "game_value": {
+    "oop": 44.11000459778984,
+    "ip": 55.889991961785086
+   },
+   "exploitability": 5.548296305818383,
+   "gain": {
+    "oop": 5.878136026634358,
+    "ip": 5.218460025427476
+   }
+  },
+  "root": "48dacf6273bb70eb2968c607",
+  "solved_on": "4cf108b91a4e2e65381ccd0c"
+ },
+ "fixed: max raises": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "fixed: cap": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "fixed: all-in rules": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "fixed: chip unit by itself": {
+  "solved": "96aab8c5eca391829093a8df",
+  "opened": {
+   "game_value": {
+    "oop": 2.4697001169312673,
+    "ip": 3.0302995573799567
+   },
+   "exploitability": 0.17465739295167726,
+   "gain": {
+    "oop": 0.16926185230039215,
+    "ip": 0.18005325929173877
+   }
+  },
+  "root": "40564761e533cda3fadd7939",
+  "solved_on": "76dd1e91bf019b580b22b5ab"
+ },
+ "fixed: cash preset": {
+  "solved": "d72a390b45a27382a328b8ab",
+  "opened": {
+   "game_value": {
+    "oop": 42.60417035660654,
+    "ip": 52.395826922722584
+   },
+   "exploitability": 2.914613795730304,
+   "gain": {
+    "oop": 3.3988661999972365,
+    "ip": 2.4303613914633715
+   }
+  },
+  "root": "48f3209e365cc01985ad9a1d",
+  "solved_on": "acc10fd84cf7b9d70b51016c"
+ },
+ "fixed: gtow preset": {
+  "solved": "b2ce495102a1ecd3e980b7bc",
+  "opened": {
+   "game_value": {
+    "oop": 44.54360757503869,
+    "ip": 55.45639435390257
+   },
+   "exploitability": 5.404007965663695,
+   "gain": {
+    "oop": 6.475103270332774,
+    "ip": 4.332910732053357
+   }
+  },
+  "root": "53b8e73b2366ca26a695cb8d",
+  "solved_on": "02410caa9a25210059f7c1b8"
+ },
+ "fixed: rake without a cap": {
+  "solved": "16776a8605b0cfddd021ed2e",
+  "opened": {
+   "game_value": {
+    "oop": 40.93998525367593,
+    "ip": 50.758500484250625
+   },
+   "exploitability": 2.974425218690122,
+   "gain": {
+    "oop": 3.792389909276423,
+    "ip": 2.156460528103814
+   }
+  },
+  "root": "bd89c2abb54146ce95a0f545",
+  "solved_on": "1d647ead757ffe1073f01578"
+ },
+ "fixed: fast": {
+  "solved": "9b671dc8e007c6ab78a6d736",
+  "opened": {
+   "game_value": {
+    "oop": 44.97529099662349,
+    "ip": 55.02470917611752
+   },
+   "exploitability": 3.979727403172909,
+   "gain": {
+    "oop": 4.3732289584177835,
+    "ip": 3.5862256751870234
+   }
+  },
+  "root": "607425c40b89c76e3645c875",
+  "solved_on": "0b8a9f1c882abce80d00ccdc"
+ },
+ "fixed: full tree": {
+  "solved": "64289d33022e30a6ea41f990",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "e23b3b6812bf2a4ff259e079",
+  "solved_on": "fcdf37ff13d77fd8d4ed36ed"
+ },
+ "fixed: flop": {
+  "solved": "dc33b723320595f776a6f856",
+  "opened": {
+   "game_value": {
+    "oop": 87.30577655368381,
+    "ip": 12.69422247144911
+   },
+   "exploitability": 3.5522396723429353,
+   "gain": {
+    "oop": 2.704981570773654,
+    "ip": 4.399498748779296
+   }
+  },
+  "root": "eb5904b41c04e42a1164fe0d",
+  "solved_on": "e5821ff59f002bad3aaa40ea"
+ },
+ "fixed: river": {
+  "solved": "f71edcb8c9692504bc0cca91",
+  "opened": {
+   "game_value": {
+    "oop": 42.154555176788904,
+    "ip": 57.845445049933666
+   },
+   "exploitability": 1.480168036694792,
+   "gain": {
+    "oop": 1.5792016983032227,
+    "ip": 1.3811341483637989
+   }
+  },
+  "root": "c15e96e236deaaf594397d35",
+  "solved_on": "24d566ae661c18ba836064d9"
+ },
+ "fixed: low memory": {
+  "solved": "c9f0f37f787b4bce5190238c",
+  "opened": {
+   "game_value": {
+    "oop": 44.46187980220003,
+    "ip": 55.53812229948224
+   },
+   "exploitability": 5.338206453143428,
+   "gain": {
+    "oop": 7.723335122162439,
+    "ip": 2.9530756824421402
+   }
+  },
+  "root": "5f3c881bfc573d3b392b82d0",
+  "solved_on": "1ce4faa07ad656fa0ad77d49"
+ },
+ "fixed: 16 bits": {
+  "solved": "27968805f341df8e6d05d8fc",
+  "opened": {
+   "game_value": {
+    "oop": 44.97130832312242,
+    "ip": 55.02869326033682
+   },
+   "exploitability": 2.991279573260613,
+   "gain": {
+    "oop": 2.778613713102523,
+    "ip": 3.2039438499594652
+   }
+  },
+  "root": "67039c2726d146eafc9dfc97",
+  "solved_on": "165b5b98fd6a064c5daba5a7"
+ },
+ "fixed: compact": {
+  "solved": "4cca9a5292ccb85c149c5c3a",
+  "opened": {
+   "game_value": {
+    "oop": 44.455710573016475,
+    "ip": 55.544288923155584
+   },
+   "exploitability": 5.2036380120043475,
+   "gain": {
+    "oop": 7.572992360816812,
+    "ip": 2.834284167019831
+   }
+  },
+  "root": "7ecdbcfc2cdd1fca875d1df9",
+  "solved_on": "427cf038c7a4eae7af9a3a3a"
+ },
+ "fixed: compact with sums": {
+  "solved": "f2cb1607ef9ecfed41a4bcb7",
+  "opened": {
+   "game_value": {
+    "oop": 44.4778016720178,
+    "ip": 55.522196269485185
+   },
+   "exploitability": 3.141022585023123,
+   "gain": {
+    "oop": 4.069879927725161,
+    "ip": 2.212167300818102
+   }
+  },
+  "root": "04f0a71d90689b024c20965c",
+  "solved_on": "4fbcbcf91250cd4924ba3037"
+ },
+ "fixed: pcfr+": {
+  "solved": "27198b16146f5704ffc0a588",
+  "opened": {
+   "game_value": {
+    "oop": 44.75544131296986,
+    "ip": 55.244560759922244
+   },
+   "exploitability": 4.163881640164355,
+   "gain": {
+    "oop": 4.302767454903076,
+    "ip": 4.024993752533533
+   }
+  },
+  "root": "0d57edcf65ab34efb838b6d7",
+  "solved_on": "f4249fb8e4648a0a5f2ba56a"
+ },
+ "fixed: pio": {
+  "solved": "15aed2ea9f429d21ab983404",
+  "opened": {
+   "game_value": {
+    "oop": 42.743,
+    "ip": 57.257
+   },
+   "exploitability": 1.045,
+   "gain": {
+    "oop": 0.9690000000000012,
+    "ip": 1.1219999999999999
+   }
+  },
+  "root": "cd3de3d409b69baa0e3c4ed8",
+  "solved_on": "bc4186a35e3bd4b2196b3d3c"
+ },
+ "fixed: marginal": {
+  "solved": "8f09e9c0e355bb5278ea5fbf",
+  "opened": {
+   "game_value": {
+    "oop": 45.248499289711845,
+    "ip": 54.751502618608065
+   },
+   "exploitability": 3.1844619309569993,
+   "gain": {
+    "oop": 4.24708592260761,
+    "ip": 2.1218379393064026
+   }
+  },
+  "root": "0d234978e43e96cd7c5e7808",
+  "solved_on": "4175340da3bc25457ba35b3a"
+ },
+ "fixed: exact": {
+  "solved": "8f09e9c0e355bb5278ea5fbf",
+  "opened": {
+   "game_value": {
+    "oop": 45.248499289711845,
+    "ip": 54.751502618608065
+   },
+   "exploitability": 3.1844619309569993,
+   "gain": {
+    "oop": 4.24708592260761,
+    "ip": 2.1218379393064026
+   }
+  },
+  "root": "0d234978e43e96cd7c5e7808",
+  "solved_on": "4175340da3bc25457ba35b3a"
+ },
+ "fixed: separable": {
+  "solved": "c9d7a5153fd0fbd6e7bb8319",
+  "opened": {
+   "game_value": {
+    "oop": 45.17146370751697,
+    "ip": 54.82878692412459
+   },
+   "exploitability": 3.0557719456327277,
+   "gain": {
+    "oop": 4.171820058921057,
+    "ip": 1.9397238323443915
+   }
+  },
+  "root": "900c5173564d484341de7fa4",
+  "solved_on": "2270840c0f780e2fffa9e547"
+ },
+ "fixed: charts": {
+  "solved": "2c1f2e3036cfd94e6ce1bc50",
+  "opened": {
+   "game_value": {
+    "oop": 44.73166380153111,
+    "ip": 55.244980833919016
+   },
+   "exploitability": 3.200496609200755,
+   "gain": {
+    "oop": 3.390898993508003,
+    "ip": 3.010094224893507
+   }
+  },
+  "root": "379f9245a451e36977c41cc9",
+  "solved_on": "66fdc36309024ec2391d0a9c"
+ },
+ "fixed: charts by seats": {
+  "solved": "d2291708800d836109d15013",
+  "opened": {
+   "game_value": {
+    "oop": 44.72755414951577,
+    "ip": 55.251155315782555
+   },
+   "exploitability": 3.2441856820786725,
+   "gain": {
+    "oop": 3.405483911776926,
+    "ip": 3.082887452380419
+   }
+  },
+  "root": "77dcce04625d4610f93c57bc",
+  "solved_on": "7c18d43bb27dfed71055af3f"
+ },
+ "fixed: icm": {
+  "solved": "e5ce183a675474bc86635fa4",
+  "opened": {
+   "game_value": {
+    "oop": 31.275883282355544,
+    "ip": 31.704382784861437
+   },
+   "exploitability": 0.167202298146373,
+   "gain": {
+    "oop": 0.18243154849646004,
+    "ip": 0.15197304779628595
+   }
+  },
+  "root": "98104f74558081382c542c1e",
+  "solved_on": "3a3e0f1a41b06f75c2e81816"
+ },
+ "fixed: bounty without a factor": {
+  "solved": "46ac4fceeba4c19d8d8eb970",
+  "opened": {
+   "game_value": {
+    "oop": 34.08359386516067,
+    "ip": 67.89037487102004
+   },
+   "exploitability": 0.24422872291421172,
+   "gain": {
+    "oop": 0.2900116542600202,
+    "ip": 0.19844579156840325
+   }
+  },
+  "root": "346f632522e6817ef2d21acf",
+  "solved_on": "7104f6709028e063783cd13a"
+ },
+ "fixed: mtt icm": {
+  "solved": "41b45cefe31fc00212c40951",
+  "opened": {
+   "game_value": {
+    "oop": 0.6638782321282153,
+    "ip": 0.6914087907323297
+   },
+   "exploitability": 0.008225369003583782,
+   "gain": {
+    "oop": 0.00824841193433079,
+    "ip": 0.008202326072836774
+   }
+  },
+  "root": "3b425ede0ea3bea596857991",
+  "solved_on": "ba12ff0b7d3c3497042877f4"
+ },
+ "fixed: mtt icm, few left": {
+  "solved": "872f0ab807270dee607644e6",
+  "opened": {
+   "game_value": {
+    "oop": 15.41845012160967,
+    "ip": 15.988077358029923
+   },
+   "exploitability": 0.19460095099683006,
+   "gain": {
+    "oop": 0.2642446266030358,
+    "ip": 0.12495727539062429
+   }
+  },
+  "root": "51f0f4484826d60f935082c5",
+  "solved_on": "0e01ad068ce0b47a5ea9966d"
+ },
+ "fixed: satellite": {
+  "solved": "3afb7114b0be802391425465",
+  "opened": {
+   "game_value": {
+    "oop": 50.908629680129714,
+    "ip": 52.736693644973464
+   },
+   "exploitability": 0.6683087043042484,
+   "gain": {
+    "oop": 0.8054968492040118,
+    "ip": 0.531120559404485
+   }
+  },
+  "root": "3d1805834416d1ea58da3dd6",
+  "solved_on": "1d2a1f1f12982a4b42d8f691"
+ },
+ "fixed: fgs without blinds": {
+  "solved": "9a3790bdd8993e80d5022bbe",
+  "opened": {
+   "game_value": {
+    "oop": 27.224749640698704,
+    "ip": 40.9869384765625
+   },
+   "exploitability": 0.07845948417231696,
+   "gain": {
+    "oop": 0.10707938716096521,
+    "ip": 0.04983958118366871
+   }
+  },
+  "root": "ec665500346d319ceed5cc2d",
+  "solved_on": "e40fad2669324108366db469"
+ },
+ "fixed: fgs, big blind only": {
+  "solved": "854638fd35c86f9f375bd538",
+  "opened": {
+   "game_value": {
+    "oop": 27.22284844970436,
+    "ip": 41.072952502562785
+   },
+   "exploitability": 0.1132362580063756,
+   "gain": {
+    "oop": 0.14375665769418533,
+    "ip": 0.08271585831856587
+   }
+  },
+  "root": "0b5bfb24461e9304cdfa127d",
+  "solved_on": "fc91d4e7e9f7ad5facff3861"
+ },
+ "fixed: fgs of two": {
+  "solved": "4db3532cbb243a5c55b74a4f",
+  "opened": {
+   "game_value": {
+    "oop": 49.740063706883845,
+    "ip": 50.25993191701061
+   },
+   "exploitability": 0.12583042360701668,
+   "gain": {
+    "oop": 0.1299304890182782,
+    "ip": 0.12173035819575517
+   }
+  },
+  "root": "f1a8d5456c891f10da426476",
+  "solved_on": "4ad322b7ebf06f8da96a541d"
+ },
+ "fixed: continuation of two": {
+  "solved": "688f92c9c880b7eb6a6ebc3a",
+  "opened": {
+   "game_value": {
+    "oop": 49.764103266877946,
+    "ip": 50.23589535119399
+   },
+   "exploitability": 0.12209104142099036,
+   "gain": {
+    "oop": 0.12103087227299625,
+    "ip": 0.12315121056898448
+   }
+  },
+  "root": "8032411eca28c475332d28cb",
+  "solved_on": "94aaf443f234fdd086ca81ce"
+ },
+ "fixed: continuation of three, 6 steps": {
+  "solved": "ff74bb0429f56eb9a0bf7feb",
+  "opened": {
+   "game_value": {
+    "oop": 31.209911732542295,
+    "ip": 36.497102557488205
+   },
+   "exploitability": 0.011156129616617272,
+   "gain": {
+    "oop": 0.017214672079634896,
+    "ip": 0.0050975871535996475
+   }
+  },
+  "root": "986448391a66ab8b2f64ace2",
+  "solved_on": "7548a2f3c4d7409845a77d14"
+ },
+ "fixed: 3-way": {
+  "solved": "be69dd939a00fc8114a4dbb8",
+  "opened": "fe2cffaadcf07d4b1e2f07e8",
+  "small": false,
+  "solved_on": "baf86fd4872d060846e2f4e8"
+ },
+ "fixed: 3-way, no bets given": {
+  "solved": "bbb811f32452f123fb116987",
+  "opened": "8946bf1e849216d919d2b7f4",
+  "small": false,
+  "solved_on": "5748c6752d8a4b34476e8f4e"
+ },
+ "fixed: 3-way, raises": {
+  "solved": "134bf8e67b2e3d9c76eeb1ad",
+  "opened": "53a82ae47f19ff6748b46993",
+  "small": false,
+  "solved_on": "90408d2e5dcfbd9ce20edd61"
+ },
+ "fixed: 3-way in f32": {
+  "solved": "63457306faa8cb86bebbd96d",
+  "opened": "321cfb664196ce3330c4b79d",
+  "small": false,
+  "solved_on": "8f8b547ac678b2bb56ee9199"
+ },
+ "fixed: 3-way, low memory": {
+  "solved": "0632df68bb416a32d32ae6b2",
+  "opened": "8f68e7e869e468e23434bbb2",
+  "small": false,
+  "solved_on": "c4880c839a5431fee130e266"
+ },
+ "fixed: 3-way turn": {
+  "solved": "c8af080d0885aabfe17f3945",
+  "opened": "f44626603addadb0b18287d6",
+  "small": false,
+  "solved_on": "e02b23aa26941bf76eb99250"
+ },
+ "fixed: 3-way, marginal": {
+  "solved": "1b37edfceb277e3297b477f7",
+  "opened": "5a812338c528a6a88d84d721",
+  "small": false,
+  "solved_on": "1132421c2e700877ebcf42fc"
+ },
+ "fixed: 3-way, rake without a cap": {
+  "solved": "0e59567c64218d9ee012a8fd",
+  "opened": "6c665719d49e8d1214425314",
+  "small": false,
+  "solved_on": "16529db33c00f52f03cc4e3f"
+ },
+ "fixed: 3-way, dcfr+": {
+  "solved": "b29083ad7353e0b075176738",
+  "opened": "1a84cbe966806503e3a1d7e4",
+  "small": false,
+  "solved_on": "fa3185d8572fd4e72d0faefd"
+ },
+ "fixed: 3-way icm": {
+  "solved": "12a5613bc59de8606b5b74a5",
+  "opened": "a6d89505174dd7b27913aefb",
+  "small": false,
+  "solved_on": "b30728660b8aa9e0c67bb192"
+ },
+ "fixed: 3-way bounty": {
+  "solved": "183f11cfffbce95c4c4cfe85",
+  "opened": "b5b602c576159b7becee5d6c",
+  "small": false,
+  "solved_on": "b73aa0f35a9bb5e185aa9bbe"
+ },
+ "fixed: 3-way fgs without blinds": {
+  "solved": "f766907556590d85828bd67e",
+  "opened": "0e6bf0ee91c9d75dd45f21c2",
+  "small": false,
+  "solved_on": "37d3ed63ecd87df8a333be40"
+ },
+ "fixed: 4-way": {
+  "solved": "cb999852ad046de85ec5dfac",
+  "opened": "8590ecae1a714120078765b7",
+  "small": false,
+  "solved_on": "9927de2638755c58dc765b28"
+ },
+ "fixed: preflop": {
+  "solved": "a3c8968466aed7da09f52153",
+  "opened": "a7d1c205b71e2d31bceaaf38",
+  "solved_on": "be06deaf52273a121ee00abc"
+ },
+ "fixed: preflop icm": {
+  "solved": "dcc58597e32a8efd7e49cf2e",
+  "opened": "4c7825a437a317bdcaac7740",
+  "solved_on": "02f620541eda4a6cc5dd0b7e"
+ },
+ "fixed: preflop mtt icm hrc": {
+  "solved": "3d7375ad39d247c285f869a1",
+  "opened": "556c5234c44e96fdd3562fd9",
+  "solved_on": "384d1ebf702755ca42500c05"
+ },
+ "fixed: preflop mtt icm de": {
+  "solved": "46b08d94fbee73a781bb7644",
+  "opened": "5a9bff2f8f7b1a4e8a2e7b66",
+  "solved_on": "5edfdbb9c42b7867f0d2e39f"
+ },
+ "fixed: 2026-12-25/16bit-full.theta": {
+  "solved": "34a514b89b86bf0aa0ff9733",
+  "opened": {
+   "game_value": {
+    "oop": 45.41775004548847,
+    "ip": 54.58225031438864
+   },
+   "exploitability": 0.9692833594556163,
+   "gain": {
+    "oop": 1.1462845712337852,
+    "ip": 0.7922817878003343
+   }
+  },
+  "root": "d01aa6b5703c49bb35acd436",
+  "solved_on": "db5ca551f38adc2d8b1acf76"
+ },
+ "fixed: 2026-12-25/16bit-reduced.theta": {
+  "solved": "ff9c6baeed2a2370e77cce66",
+  "opened": {
+   "game_value": {
+    "oop": 45.41778751589217,
+    "ip": 54.58221346297354
+   },
+   "exploitability": 0.969246263324095,
+   "gain": {
+    "oop": 1.1461560951088998,
+    "ip": 0.7923354526735693
+   }
+  },
+  "root": "24ee3be02689f9aa94146da7",
+  "solved_on": "ec39a48b35a8b357c416c79f"
+ },
+ "fixed: 2026-12-25/3way-16bit.theta": {
+  "solved": "baf86fd4872d060846e2f4e8",
+  "opened": "555d7044e1c0bf3d08f20591",
+  "small": false,
+  "solved_on": "f82dd01111c8d29dde33f24c"
+ },
+ "fixed: 2026-12-25/3way-bunching.theta": {
+  "solved": "1132421c2e700877ebcf42fc",
+  "opened": "acbaa0d2a91daf1b12536b7e",
+  "small": false,
+  "solved_on": "744535d12857b4336ec68f8e"
+ },
+ "fixed: 2026-12-25/3way-f32.theta": {
+  "solved": "8f8b547ac678b2bb56ee9199",
+  "opened": "3583e107fa7c234fbfa8fcc2",
+  "small": false,
+  "solved_on": "8757f02f2f202b3bf7709c16"
+ },
+ "fixed: 2026-12-25/3way-icm.theta": {
+  "solved": "6fdbaa71443cb4971316a3db",
+  "opened": "4578601280b6e2e0ad8cdf4e",
+  "small": false,
+  "solved_on": "e8b6ac5bc114a4c888ac9543"
+ },
+ "fixed: 2026-12-25/3way-low-memory.theta": {
+  "solved": "c4880c839a5431fee130e266",
+  "opened": "fb5c506de9ba35c2ec508c81",
+  "small": false,
+  "solved_on": "b067a1d761725d4783c0da67"
+ },
+ "fixed: 2026-12-25/3way-rake.theta": {
+  "solved": "ef2950b445187f8fb8b7c215",
+  "opened": "bc068ac263f5d00793bb9581",
+  "small": false,
+  "solved_on": "7c5033be6ccd6eebfd203281"
+ },
+ "fixed: 2026-12-25/3way-strategy16.theta": {
+  "solved": "a540a050c3fbd4c01e2f883c",
+  "opened": "534eb34e902640adcd8c3c1b",
+  "small": true,
+  "solved_on": null
+ },
+ "fixed: 2026-12-25/4way-f32.theta": {
+  "solved": "920a1c8dc82a353bd45193a8",
+  "opened": "d45c867c9208b6151e831797",
+  "small": false,
+  "solved_on": "f7fe75a72c3efeba018ca166"
+ },
+ "fixed: 2026-12-25/bounty.theta": {
+  "solved": "e81cb5df3444c4bdebf9081c",
+  "opened": {
+   "game_value": {
+    "oop": 34.137926324808376,
+    "ip": 67.84727714106722
+   },
+   "exploitability": 0.044101931014147056,
+   "gain": {
+    "oop": 0.054465930866740564,
+    "ip": 0.03373793116155355
+   }
+  },
+  "root": "c3be855f4e108281430bdcfb",
+  "solved_on": "4ab3f15f8b439024d83c5449"
+ },
+ "fixed: 2026-12-25/compact-avg.theta": {
+  "solved": "ad967baa47abf4262013d22a",
+  "opened": {
+   "game_value": {
+    "oop": 45.30879031487231,
+    "ip": 54.69120768421101
+   },
+   "exploitability": 1.0118346808091658,
+   "gain": {
+    "oop": 1.3010033661464462,
+    "ip": 0.7226679963885658
+   }
+  },
+  "root": "094adae90ead4c038d31d6fe",
+  "solved_on": "e12b8ecdd5e61517cc2ca9de"
+ },
+ "fixed: 2026-12-25/compact.theta": {
+  "solved": "e71fd1502c1cdef1a4b7141e",
+  "opened": {
+   "game_value": {
+    "oop": 45.432046278467716,
+    "ip": 54.567950986466315
+   },
+   "exploitability": 1.7137739505407978,
+   "gain": {
+    "oop": 1.861726955197895,
+    "ip": 1.5658236809496628
+   }
+  },
+  "root": "af76422544a61f3875adb4d9",
+  "solved_on": "eb8257e1dc1cea2b1c92d409"
+ },
+ "fixed: 2026-12-25/f32-dead-rivers.theta": {
+  "solved": "06ee0cabf4faea6454dbb4e6",
+  "opened": {
+   "game_value": {
+    "oop": 44.06231014019272,
+    "ip": 55.937692129483786
+   },
+   "exploitability": 1.0126180067711843,
+   "gain": {
+    "oop": 1.0607663773294007,
+    "ip": 0.9644673665364607
+   }
+  },
+  "root": "4ea2312a50f1f8fba920dce2",
+  "solved_on": "04375c413de67862e88458eb"
+ },
+ "fixed: 2026-12-25/f32-exact.theta": {
+  "solved": "ab8bc0e49a1843d3eac54936",
+  "opened": {
+   "game_value": {
+    "oop": 45.862663128111464,
+    "ip": 54.137335617344895
+   },
+   "exploitability": 0.738882050889778,
+   "gain": {
+    "oop": 1.0108701701140816,
+    "ip": 0.46689393166548143
+   }
+  },
+  "root": "f1f7260a5cccf8f1e1c9ad0f",
+  "solved_on": "27fc5402acd34fbddba765e0"
+ },
+ "fixed: 2026-12-25/f32-full.theta": {
+  "solved": "14e8cf144ced0fff98734c34",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "5a05f779b886058b02fecdd1",
+  "solved_on": "183dc856ff624d5daa8af1d0"
+ },
+ "fixed: 2026-12-25/f32-marginal.theta": {
+  "solved": "718038914d76b89df767cc3b",
+  "opened": {
+   "game_value": {
+    "oop": 45.82592241805477,
+    "ip": 54.200766408803304
+   },
+   "exploitability": 0.7979585698139573,
+   "gain": {
+    "oop": 0.9952115301188371,
+    "ip": 0.6007056095090704
+   }
+  },
+  "root": "26c469619031c294a7b55ebb",
+  "solved_on": "9312f6920e68d4eeef07c99c"
+ },
+ "fixed: 2026-12-25/f32-reduced.theta": {
+  "solved": "b755d651458f9364de68fe0d",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "42797ea4c85c71f03146324b",
+  "solved_on": "780376425909264d586565fb"
+ },
+ "fixed: 2026-12-25/f32-separable.theta": {
+  "solved": "e2a7a1051f9b302095bb5bb2",
+  "opened": {
+   "game_value": {
+    "oop": 45.79679166760759,
+    "ip": 54.203196493475325
+   },
+   "exploitability": 0.7015645782710962,
+   "gain": {
+    "oop": 1.0175537920634525,
+    "ip": 0.38557536447873275
+   }
+  },
+  "root": "eff1f9c25bfa12f97066c67c",
+  "solved_on": "0228951a46ccfd8450bcd961"
+ },
+ "fixed: 2026-12-25/fgs.theta": {
+  "solved": "6d0c0ccd2669ed5453c8a3db",
+  "opened": {
+   "game_value": {
+    "oop": 27.26489637842718,
+    "ip": 41.093393462558964
+   },
+   "exploitability": 0.0159424403928341,
+   "gain": {
+    "oop": 0.019587909050706287,
+    "ip": 0.012296971734961915
+   }
+  },
+  "root": "9ca9cce1de32f120fb569913",
+  "solved_on": "d35a1049e73bc72ae1818b57"
+ },
+ "fixed: 2026-12-25/flop.theta": {
+  "solved": "72b2a720ce2baab2a984f514",
+  "opened": {
+   "game_value": {
+    "oop": 86.6126719156901,
+    "ip": 13.387324359681871
+   },
+   "exploitability": 3.4337699307335754,
+   "gain": {
+    "oop": 4.721032121446399,
+    "ip": 2.1465114646487766
+   }
+  },
+  "root": "d46b4a1c6dba16d84def4ea9",
+  "solved_on": "6c6aee444d9bdb1c3a978ccd"
+ },
+ "fixed: 2026-12-25/icm.theta": {
+  "solved": "007e48b214b64cde2ce16d1a",
+  "opened": {
+   "game_value": {
+    "oop": 27.247155992040096,
+    "ip": 40.95834385134139
+   },
+   "exploitability": 0.020252040647109837,
+   "gain": {
+    "oop": 0.028544069686024187,
+    "ip": 0.011960011608195487
+   }
+  },
+  "root": "aee6d55f4421466738b53d53",
+  "solved_on": "6009c04b243bc7128a81b17d"
+ },
+ "fixed: 2026-12-25/ladder.theta": {
+  "solved": "b755d651458f9364de68fe0d",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "42797ea4c85c71f03146324b",
+  "solved_on": "780376425909264d586565fb"
+ },
+ "fixed: 2026-12-25/low-memory.theta": {
+  "solved": "98192631e773c2a341368ffa",
+  "opened": {
+   "game_value": {
+    "oop": 45.32632798968621,
+    "ip": 54.6736704700398
+   },
+   "exploitability": 1.9970814398999437,
+   "gain": {
+    "oop": 2.553317303927436,
+    "ip": 1.4408471161464433
+   }
+  },
+  "root": "5aabef0659956cf6a89f0851",
+  "solved_on": "cc27723b659be4466e6eaead"
+ },
+ "fixed: 2026-12-25/nodelocks-of-hands.theta": {
+  "solved": "37539c93bc10b7ccd7efab12",
+  "opened": {
+   "game_value": {
+    "oop": 45.54439190558667,
+    "ip": 54.455609246020046
+   },
+   "exploitability": 0.37732243088056805,
+   "gain": {
+    "oop": 0.3446933674362498,
+    "ip": 0.40995034271816166
+   }
+  },
+  "root": "bba0a3293bba4418c4b0febc",
+  "solved_on": "232cd7723d9e7b43da7afd2b"
+ },
+ "fixed: 2026-12-25/nodelocks.theta": {
+  "solved": "1a87cf9012d441cafb7c5bb7",
+  "opened": {
+   "game_value": {
+    "oop": 38.46155355201577,
+    "ip": 61.538447542010616
+   },
+   "exploitability": 0.24000481659511763,
+   "gain": {
+    "oop": 0.19347214608822583,
+    "ip": 0.2865363930756146
+   }
+  },
+  "root": "56a41c3800f6f86059a84fe5",
+  "solved_on": "b7480711d9e93e76e463981f"
+ },
+ "fixed: 2026-12-25/pcfr-plus.theta": {
+  "solved": "b3fa2b9c7c447988478541df",
+  "opened": {
+   "game_value": {
+    "oop": 44.97180221845519,
+    "ip": 55.02819611171506
+   },
+   "exploitability": 2.2692268443557424,
+   "gain": {
+    "oop": 2.7138843032549005,
+    "ip": 1.8245710552863414
+   }
+  },
+  "root": "f8020bb00d8902d419cd6d6d",
+  "solved_on": "780b754f9ff53be833703069"
+ },
+ "fixed: 2026-12-25/pio-cfr.theta": {
+  "solved": "57590c08838cc6f1f9b25865",
+  "opened": {
+   "game_value": {
+    "oop": 42.838,
+    "ip": 57.162
+   },
+   "exploitability": 0.274,
+   "gain": {
+    "oop": 0.23899999999999721,
+    "ip": 0.30799999999999983
+   }
+  },
+  "root": "a6edf8b5b44ae9f18be15f89",
+  "solved_on": "2f708738857bbc02dc9d799e"
+ },
+ "fixed: 2026-12-25/preflop.theta": {
+  "solved": "5b5c1d5be36e85fad31e79a6",
+  "opened": "0dbcc09a42e4bcae2b6ec2c4",
+  "solved_on": "964d514785f990e82be88c71"
+ },
+ "fixed: 2026-12-25/rake.theta": {
+  "solved": "d83697de43cc0dbde168d32f",
+  "opened": {
+   "game_value": {
+    "oop": 44.04853014676076,
+    "ip": 52.95146769397664
+   },
+   "exploitability": 0.8677777272350369,
+   "gain": {
+    "oop": 0.9542320395415658,
+    "ip": 0.781323414928508
+   }
+  },
+  "root": "3745c8870233483a2fa52a4b",
+  "solved_on": "3b19d399d027f67cf3bda9cd"
+ },
+ "fixed: 2026-12-25/strategy16-compact.theta": {
+  "solved": "5beb3f0a11a1a5cd9ea77cda",
+  "opened": {
+   "game_value": {
+    "oop": 45.43227465647571,
+    "ip": 54.56772607767357
+   },
+   "exploitability": 1.7179727734259842,
+   "gain": {
+    "oop": 1.870348257388713,
+    "ip": 1.5655965553139737
+   }
+  },
+  "root": "6f70a8f67ad5bd2c873e9448",
+  "solved_on": "bbd963133fb1dad9997e9e1f"
+ },
+ "fixed: 2026-12-25/strategy16-low-memory.theta": {
+  "solved": "b5192cb85410672f31bc5ad4",
+  "opened": {
+   "game_value": {
+    "oop": 45.32632444849554,
+    "ip": 54.67367260051223
+   },
+   "exploitability": 1.9971083731021508,
+   "gain": {
+    "oop": 2.553306593984928,
+    "ip": 1.4409131032115994
+   }
+  },
+  "root": "09fae2fa32e1821e7da9b88e",
+  "solved_on": "499fc97dd759a1ad7a810d44"
+ },
+ "fixed: 2026-12-25/strategy16.theta": {
+  "solved": "ed18214082fabc20598be7e9",
+  "opened": {
+   "game_value": {
+    "oop": 45.410903642762385,
+    "ip": 54.589098458919885
+   },
+   "exploitability": 0.9353819505223697,
+   "gain": {
+    "oop": 1.168796438541051,
+    "ip": 0.7019653608214185
+   }
+  },
+  "root": "579392df5e56e61007697410",
+  "solved_on": "6711a86a144c2e22ace817c5"
+ },
+ "fixed: 2026-12-26-mac/16bit-full.theta": {
+  "solved": "34a514b89b86bf0aa0ff9733",
+  "opened": {
+   "game_value": {
+    "oop": 45.41775004548847,
+    "ip": 54.58225031438864
+   },
+   "exploitability": 0.9692833594556163,
+   "gain": {
+    "oop": 1.1462845712337852,
+    "ip": 0.7922817878003343
+   }
+  },
+  "root": "d01aa6b5703c49bb35acd436",
+  "solved_on": "db5ca551f38adc2d8b1acf76"
+ },
+ "fixed: 2026-12-26-mac/16bit-reduced.theta": {
+  "solved": "ff9c6baeed2a2370e77cce66",
+  "opened": {
+   "game_value": {
+    "oop": 45.41778751589217,
+    "ip": 54.58221346297354
+   },
+   "exploitability": 0.969246263324095,
+   "gain": {
+    "oop": 1.1461560951088998,
+    "ip": 0.7923354526735693
+   }
+  },
+  "root": "24ee3be02689f9aa94146da7",
+  "solved_on": "ec39a48b35a8b357c416c79f"
+ },
+ "fixed: 2026-12-26-mac/3way-16bit.theta": {
+  "solved": "baf86fd4872d060846e2f4e8",
+  "opened": "555d7044e1c0bf3d08f20591",
+  "small": false,
+  "solved_on": "f82dd01111c8d29dde33f24c"
+ },
+ "fixed: 2026-12-26-mac/3way-bunching.theta": {
+  "solved": "1132421c2e700877ebcf42fc",
+  "opened": "acbaa0d2a91daf1b12536b7e",
+  "small": false,
+  "solved_on": "744535d12857b4336ec68f8e"
+ },
+ "fixed: 2026-12-26-mac/3way-f32.theta": {
+  "solved": "8f8b547ac678b2bb56ee9199",
+  "opened": "3583e107fa7c234fbfa8fcc2",
+  "small": false,
+  "solved_on": "8757f02f2f202b3bf7709c16"
+ },
+ "fixed: 2026-12-26-mac/3way-icm.theta": {
+  "solved": "6fdbaa71443cb4971316a3db",
+  "opened": "4578601280b6e2e0ad8cdf4e",
+  "small": false,
+  "solved_on": "e8b6ac5bc114a4c888ac9543"
+ },
+ "fixed: 2026-12-26-mac/3way-low-memory.theta": {
+  "solved": "c4880c839a5431fee130e266",
+  "opened": "fb5c506de9ba35c2ec508c81",
+  "small": false,
+  "solved_on": "b067a1d761725d4783c0da67"
+ },
+ "fixed: 2026-12-26-mac/3way-rake.theta": {
+  "solved": "ef2950b445187f8fb8b7c215",
+  "opened": "bc068ac263f5d00793bb9581",
+  "small": false,
+  "solved_on": "7c5033be6ccd6eebfd203281"
+ },
+ "fixed: 2026-12-26-mac/3way-strategy16.theta": {
+  "solved": "a540a050c3fbd4c01e2f883c",
+  "opened": "534eb34e902640adcd8c3c1b",
+  "small": true,
+  "solved_on": null
+ },
+ "fixed: 2026-12-26-mac/4way-f32.theta": {
+  "solved": "920a1c8dc82a353bd45193a8",
+  "opened": "d45c867c9208b6151e831797",
+  "small": false,
+  "solved_on": "f7fe75a72c3efeba018ca166"
+ },
+ "fixed: 2026-12-26-mac/bounty.theta": {
+  "solved": "e81cb5df3444c4bdebf9081c",
+  "opened": {
+   "game_value": {
+    "oop": 34.137926324808376,
+    "ip": 67.84727714106722
+   },
+   "exploitability": 0.044101931014147056,
+   "gain": {
+    "oop": 0.054465930866740564,
+    "ip": 0.03373793116155355
+   }
+  },
+  "root": "c3be855f4e108281430bdcfb",
+  "solved_on": "4ab3f15f8b439024d83c5449"
+ },
+ "fixed: 2026-12-26-mac/compact-avg.theta": {
+  "solved": "ad967baa47abf4262013d22a",
+  "opened": {
+   "game_value": {
+    "oop": 45.30879031487231,
+    "ip": 54.69120768421101
+   },
+   "exploitability": 1.0118346808091658,
+   "gain": {
+    "oop": 1.3010033661464462,
+    "ip": 0.7226679963885658
+   }
+  },
+  "root": "094adae90ead4c038d31d6fe",
+  "solved_on": "e12b8ecdd5e61517cc2ca9de"
+ },
+ "fixed: 2026-12-26-mac/compact.theta": {
+  "solved": "e71fd1502c1cdef1a4b7141e",
+  "opened": {
+   "game_value": {
+    "oop": 45.432046278467716,
+    "ip": 54.567950986466315
+   },
+   "exploitability": 1.7137739505407978,
+   "gain": {
+    "oop": 1.861726955197895,
+    "ip": 1.5658236809496628
+   }
+  },
+  "root": "af76422544a61f3875adb4d9",
+  "solved_on": "eb8257e1dc1cea2b1c92d409"
+ },
+ "fixed: 2026-12-26-mac/f32-dead-rivers.theta": {
+  "solved": "06ee0cabf4faea6454dbb4e6",
+  "opened": {
+   "game_value": {
+    "oop": 44.06231014019272,
+    "ip": 55.937692129483786
+   },
+   "exploitability": 1.0126180067711843,
+   "gain": {
+    "oop": 1.0607663773294007,
+    "ip": 0.9644673665364607
+   }
+  },
+  "root": "4ea2312a50f1f8fba920dce2",
+  "solved_on": "04375c413de67862e88458eb"
+ },
+ "fixed: 2026-12-26-mac/f32-exact.theta": {
+  "solved": "20c2856bfe7e1951a4d5c3c8",
+  "opened": {
+   "game_value": {
+    "oop": 45.87875765087197,
+    "ip": 54.12123851481858
+   },
+   "exploitability": 0.6552157576972277,
+   "gain": {
+    "oop": 0.8737521542480167,
+    "ip": 0.4366793611464388
+   }
+  },
+  "root": "3c1e5f6d2482728df5882b5c",
+  "solved_on": "24c38a33d1e87fe7536e0549"
+ },
+ "fixed: 2026-12-26-mac/f32-full.theta": {
+  "solved": "14e8cf144ced0fff98734c34",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "5a05f779b886058b02fecdd1",
+  "solved_on": "183dc856ff624d5daa8af1d0"
+ },
+ "fixed: 2026-12-26-mac/f32-marginal.theta": {
+  "solved": "718038914d76b89df767cc3b",
+  "opened": {
+   "game_value": {
+    "oop": 45.82592241805477,
+    "ip": 54.200766408803304
+   },
+   "exploitability": 0.7979585698139573,
+   "gain": {
+    "oop": 0.9952115301188371,
+    "ip": 0.6007056095090704
+   }
+  },
+  "root": "26c469619031c294a7b55ebb",
+  "solved_on": "9312f6920e68d4eeef07c99c"
+ },
+ "fixed: 2026-12-26-mac/f32-reduced.theta": {
+  "solved": "b755d651458f9364de68fe0d",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "42797ea4c85c71f03146324b",
+  "solved_on": "780376425909264d586565fb"
+ },
+ "fixed: 2026-12-26-mac/f32-separable.theta": {
+  "solved": "e2a7a1051f9b302095bb5bb2",
+  "opened": {
+   "game_value": {
+    "oop": 45.79679166760759,
+    "ip": 54.203196493475325
+   },
+   "exploitability": 0.7015645782710962,
+   "gain": {
+    "oop": 1.0175537920634525,
+    "ip": 0.38557536447873275
+   }
+  },
+  "root": "eff1f9c25bfa12f97066c67c",
+  "solved_on": "0228951a46ccfd8450bcd961"
+ },
+ "fixed: 2026-12-26-mac/fgs.theta": {
+  "solved": "6d0c0ccd2669ed5453c8a3db",
+  "opened": {
+   "game_value": {
+    "oop": 27.26489637842718,
+    "ip": 41.093393462558964
+   },
+   "exploitability": 0.0159424403928341,
+   "gain": {
+    "oop": 0.019587909050706287,
+    "ip": 0.012296971734961915
+   }
+  },
+  "root": "9ca9cce1de32f120fb569913",
+  "solved_on": "d35a1049e73bc72ae1818b57"
+ },
+ "fixed: 2026-12-26-mac/flop.theta": {
+  "solved": "72b2a720ce2baab2a984f514",
+  "opened": {
+   "game_value": {
+    "oop": 86.6126719156901,
+    "ip": 13.387324359681871
+   },
+   "exploitability": 3.4337699307335754,
+   "gain": {
+    "oop": 4.721032121446399,
+    "ip": 2.1465114646487766
+   }
+  },
+  "root": "d46b4a1c6dba16d84def4ea9",
+  "solved_on": "6c6aee444d9bdb1c3a978ccd"
+ },
+ "fixed: 2026-12-26-mac/icm.theta": {
+  "solved": "007e48b214b64cde2ce16d1a",
+  "opened": {
+   "game_value": {
+    "oop": 27.247155992040096,
+    "ip": 40.95834385134139
+   },
+   "exploitability": 0.020252040647109837,
+   "gain": {
+    "oop": 0.028544069686024187,
+    "ip": 0.011960011608195487
+   }
+  },
+  "root": "aee6d55f4421466738b53d53",
+  "solved_on": "6009c04b243bc7128a81b17d"
+ },
+ "fixed: 2026-12-26-mac/ladder.theta": {
+  "solved": "b755d651458f9364de68fe0d",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "42797ea4c85c71f03146324b",
+  "solved_on": "780376425909264d586565fb"
+ },
+ "fixed: 2026-12-26-mac/low-memory.theta": {
+  "solved": "98192631e773c2a341368ffa",
+  "opened": {
+   "game_value": {
+    "oop": 45.32632798968621,
+    "ip": 54.6736704700398
+   },
+   "exploitability": 1.9970814398999437,
+   "gain": {
+    "oop": 2.553317303927436,
+    "ip": 1.4408471161464433
+   }
+  },
+  "root": "5aabef0659956cf6a89f0851",
+  "solved_on": "cc27723b659be4466e6eaead"
+ },
+ "fixed: 2026-12-26-mac/nodelocks-of-hands.theta": {
+  "solved": "37539c93bc10b7ccd7efab12",
+  "opened": {
+   "game_value": {
+    "oop": 45.54439190558667,
+    "ip": 54.455609246020046
+   },
+   "exploitability": 0.37732243088056805,
+   "gain": {
+    "oop": 0.3446933674362498,
+    "ip": 0.40995034271816166
+   }
+  },
+  "root": "bba0a3293bba4418c4b0febc",
+  "solved_on": "232cd7723d9e7b43da7afd2b"
+ },
+ "fixed: 2026-12-26-mac/nodelocks.theta": {
+  "solved": "1a87cf9012d441cafb7c5bb7",
+  "opened": {
+   "game_value": {
+    "oop": 38.46155355201577,
+    "ip": 61.538447542010616
+   },
+   "exploitability": 0.24000481659511763,
+   "gain": {
+    "oop": 0.19347214608822583,
+    "ip": 0.2865363930756146
+   }
+  },
+  "root": "56a41c3800f6f86059a84fe5",
+  "solved_on": "b7480711d9e93e76e463981f"
+ },
+ "fixed: 2026-12-26-mac/pcfr-plus.theta": {
+  "solved": "b3fa2b9c7c447988478541df",
+  "opened": {
+   "game_value": {
+    "oop": 44.97180221845519,
+    "ip": 55.02819611171506
+   },
+   "exploitability": 2.2692268443557424,
+   "gain": {
+    "oop": 2.7138843032549005,
+    "ip": 1.8245710552863414
+   }
+  },
+  "root": "f8020bb00d8902d419cd6d6d",
+  "solved_on": "780b754f9ff53be833703069"
+ },
+ "fixed: 2026-12-26-mac/pio-cfr.theta": {
+  "solved": "57590c08838cc6f1f9b25865",
+  "opened": {
+   "game_value": {
+    "oop": 42.838,
+    "ip": 57.162
+   },
+   "exploitability": 0.274,
+   "gain": {
+    "oop": 0.23899999999999721,
+    "ip": 0.30799999999999983
+   }
+  },
+  "root": "a6edf8b5b44ae9f18be15f89",
+  "solved_on": "2f708738857bbc02dc9d799e"
+ },
+ "fixed: 2026-12-26-mac/preflop.theta": {
+  "solved": "5b5c1d5be36e85fad31e79a6",
+  "opened": "0dbcc09a42e4bcae2b6ec2c4",
+  "solved_on": "8da7ab58c3026b5c4fa0421c"
+ },
+ "fixed: 2026-12-26-mac/rake.theta": {
+  "solved": "d83697de43cc0dbde168d32f",
+  "opened": {
+   "game_value": {
+    "oop": 44.04853014676076,
+    "ip": 52.95146769397664
+   },
+   "exploitability": 0.8677777272350369,
+   "gain": {
+    "oop": 0.9542320395415658,
+    "ip": 0.781323414928508
+   }
+  },
+  "root": "3745c8870233483a2fa52a4b",
+  "solved_on": "3b19d399d027f67cf3bda9cd"
+ },
+ "fixed: 2026-12-26-mac/strategy16-compact.theta": {
+  "solved": "5beb3f0a11a1a5cd9ea77cda",
+  "opened": {
+   "game_value": {
+    "oop": 45.43227465647571,
+    "ip": 54.56772607767357
+   },
+   "exploitability": 1.7179727734259842,
+   "gain": {
+    "oop": 1.870348257388713,
+    "ip": 1.5655965553139737
+   }
+  },
+  "root": "6f70a8f67ad5bd2c873e9448",
+  "solved_on": "bbd963133fb1dad9997e9e1f"
+ },
+ "fixed: 2026-12-26-mac/strategy16-low-memory.theta": {
+  "solved": "b5192cb85410672f31bc5ad4",
+  "opened": {
+   "game_value": {
+    "oop": 45.32632444849554,
+    "ip": 54.67367260051223
+   },
+   "exploitability": 1.9971083731021508,
+   "gain": {
+    "oop": 2.553306593984928,
+    "ip": 1.4409131032115994
+   }
+  },
+  "root": "09fae2fa32e1821e7da9b88e",
+  "solved_on": "499fc97dd759a1ad7a810d44"
+ },
+ "fixed: 2026-12-26-mac/strategy16.theta": {
+  "solved": "ed18214082fabc20598be7e9",
+  "opened": {
+   "game_value": {
+    "oop": 45.410903642762385,
+    "ip": 54.589098458919885
+   },
+   "exploitability": 0.9353819505223697,
+   "gain": {
+    "oop": 1.168796438541051,
+    "ip": 0.7019653608214185
+   }
+  },
+  "root": "579392df5e56e61007697410",
+  "solved_on": "6711a86a144c2e22ace817c5"
+ },
+ "hrc: no bets given": {
+  "solved": "9b671dc8e007c6ab78a6d736",
+  "opened": {
+   "game_value": {
+    "oop": 44.97529099662349,
+    "ip": 55.02470917611752
+   },
+   "exploitability": 3.979727403172909,
+   "gain": {
+    "oop": 4.3732289584177835,
+    "ip": 3.5862256751870234
+   }
+  },
+  "root": "607425c40b89c76e3645c875",
+  "solved_on": "0b8a9f1c882abce80d00ccdc"
+ },
+ "hrc: no raise given": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "hrc: a street given": {
+  "solved": "335d5efb34a236a774c0ee3a",
+  "opened": {
+   "game_value": {
+    "oop": 44.49994352808538,
+    "ip": 55.50005634235886
+   },
+   "exploitability": 4.094874378420272,
+   "gain": {
+    "oop": 5.464417972204821,
+    "ip": 2.725330914191481
+   }
+  },
+  "root": "88a1658252a45cafdbfe918f",
+  "solved_on": "954afb6459cd36ea2aee6989"
+ },
+ "hrc: one player given": {
+  "solved": "0fb17527a30e234f88f7b6a0",
+  "opened": {
+   "game_value": {
+    "oop": 45.142975558874745,
+    "ip": 54.85702445552034
+   },
+   "exploitability": 4.896547475850809,
+   "gain": {
+    "oop": 5.5723793749539325,
+    "ip": 4.220715562352595
+   }
+  },
+  "root": "6b79a226ab3c38c6bf60b97a",
+  "solved_on": "4f234b285d7d9a1d6c109893"
+ },
+ "hrc: donk given": {
+  "solved": "6f3a7ce9d9894b42a8de2da3",
+  "opened": {
+   "game_value": {
+    "oop": 44.11000459778984,
+    "ip": 55.889991961785086
+   },
+   "exploitability": 5.548296305818383,
+   "gain": {
+    "oop": 5.878136026634358,
+    "ip": 5.218460025427476
+   }
+  },
+  "root": "48dacf6273bb70eb2968c607",
+  "solved_on": "4cf108b91a4e2e65381ccd0c"
+ },
+ "hrc: max raises": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "hrc: cap": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "hrc: all-in rules": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "hrc: chip unit by itself": {
+  "solved": "96aab8c5eca391829093a8df",
+  "opened": {
+   "game_value": {
+    "oop": 2.4697001169312673,
+    "ip": 3.0302995573799567
+   },
+   "exploitability": 0.17465739295167726,
+   "gain": {
+    "oop": 0.16926185230039215,
+    "ip": 0.18005325929173877
+   }
+  },
+  "root": "40564761e533cda3fadd7939",
+  "solved_on": "76dd1e91bf019b580b22b5ab"
+ },
+ "hrc: cash preset": {
+  "solved": "d72a390b45a27382a328b8ab",
+  "opened": {
+   "game_value": {
+    "oop": 42.60417035660654,
+    "ip": 52.395826922722584
+   },
+   "exploitability": 2.914613795730304,
+   "gain": {
+    "oop": 3.3988661999972365,
+    "ip": 2.4303613914633715
+   }
+  },
+  "root": "48f3209e365cc01985ad9a1d",
+  "solved_on": "acc10fd84cf7b9d70b51016c"
+ },
+ "hrc: gtow preset": {
+  "solved": "b2ce495102a1ecd3e980b7bc",
+  "opened": {
+   "game_value": {
+    "oop": 44.54360757503869,
+    "ip": 55.45639435390257
+   },
+   "exploitability": 5.404007965663695,
+   "gain": {
+    "oop": 6.475103270332774,
+    "ip": 4.332910732053357
+   }
+  },
+  "root": "53b8e73b2366ca26a695cb8d",
+  "solved_on": "02410caa9a25210059f7c1b8"
+ },
+ "hrc: rake without a cap": {
+  "solved": "16776a8605b0cfddd021ed2e",
+  "opened": {
+   "game_value": {
+    "oop": 40.93998525367593,
+    "ip": 50.758500484250625
+   },
+   "exploitability": 2.974425218690122,
+   "gain": {
+    "oop": 3.792389909276423,
+    "ip": 2.156460528103814
+   }
+  },
+  "root": "bd89c2abb54146ce95a0f545",
+  "solved_on": "1d647ead757ffe1073f01578"
+ },
+ "hrc: fast": {
+  "solved": "9b671dc8e007c6ab78a6d736",
+  "opened": {
+   "game_value": {
+    "oop": 44.97529099662349,
+    "ip": 55.02470917611752
+   },
+   "exploitability": 3.979727403172909,
+   "gain": {
+    "oop": 4.3732289584177835,
+    "ip": 3.5862256751870234
+   }
+  },
+  "root": "607425c40b89c76e3645c875",
+  "solved_on": "0b8a9f1c882abce80d00ccdc"
+ },
+ "hrc: full tree": {
+  "solved": "64289d33022e30a6ea41f990",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "e23b3b6812bf2a4ff259e079",
+  "solved_on": "fcdf37ff13d77fd8d4ed36ed"
+ },
+ "hrc: flop": {
+  "solved": "0f31f04a59f24cbcd361207f",
+  "opened": {
+   "game_value": {
+    "oop": 87.29960488213433,
+    "ip": 12.700394291347928
+   },
+   "exploitability": 3.8189921564526017,
+   "gain": {
+    "oop": 2.970500267876517,
+    "ip": 4.667484871546426
+   }
+  },
+  "root": "5a290757bbfa70d033e15d8c",
+  "solved_on": "96a8bd1d87dbcb5d600e0757"
+ },
+ "hrc: river": {
+  "solved": "f71edcb8c9692504bc0cca91",
+  "opened": {
+   "game_value": {
+    "oop": 42.154555176788904,
+    "ip": 57.845445049933666
+   },
+   "exploitability": 1.480168036694792,
+   "gain": {
+    "oop": 1.5792016983032227,
+    "ip": 1.3811341483637989
+   }
+  },
+  "root": "c15e96e236deaaf594397d35",
+  "solved_on": "24d566ae661c18ba836064d9"
+ },
+ "hrc: low memory": {
+  "solved": "c9f0f37f787b4bce5190238c",
+  "opened": {
+   "game_value": {
+    "oop": 44.46187980220003,
+    "ip": 55.53812229948224
+   },
+   "exploitability": 5.338206453143428,
+   "gain": {
+    "oop": 7.723335122162439,
+    "ip": 2.9530756824421402
+   }
+  },
+  "root": "5f3c881bfc573d3b392b82d0",
+  "solved_on": "1ce4faa07ad656fa0ad77d49"
+ },
+ "hrc: 16 bits": {
+  "solved": "27968805f341df8e6d05d8fc",
+  "opened": {
+   "game_value": {
+    "oop": 44.97130832312242,
+    "ip": 55.02869326033682
+   },
+   "exploitability": 2.991279573260613,
+   "gain": {
+    "oop": 2.778613713102523,
+    "ip": 3.2039438499594652
+   }
+  },
+  "root": "67039c2726d146eafc9dfc97",
+  "solved_on": "165b5b98fd6a064c5daba5a7"
+ },
+ "hrc: compact": {
+  "solved": "4cca9a5292ccb85c149c5c3a",
+  "opened": {
+   "game_value": {
+    "oop": 44.455710573016475,
+    "ip": 55.544288923155584
+   },
+   "exploitability": 5.2036380120043475,
+   "gain": {
+    "oop": 7.572992360816812,
+    "ip": 2.834284167019831
+   }
+  },
+  "root": "7ecdbcfc2cdd1fca875d1df9",
+  "solved_on": "427cf038c7a4eae7af9a3a3a"
+ },
+ "hrc: compact with sums": {
+  "solved": "f2cb1607ef9ecfed41a4bcb7",
+  "opened": {
+   "game_value": {
+    "oop": 44.4778016720178,
+    "ip": 55.522196269485185
+   },
+   "exploitability": 3.141022585023123,
+   "gain": {
+    "oop": 4.069879927725161,
+    "ip": 2.212167300818102
+   }
+  },
+  "root": "04f0a71d90689b024c20965c",
+  "solved_on": "4fbcbcf91250cd4924ba3037"
+ },
+ "hrc: pcfr+": {
+  "solved": "27198b16146f5704ffc0a588",
+  "opened": {
+   "game_value": {
+    "oop": 44.75544131296986,
+    "ip": 55.244560759922244
+   },
+   "exploitability": 4.163881640164355,
+   "gain": {
+    "oop": 4.302767454903076,
+    "ip": 4.024993752533533
+   }
+  },
+  "root": "0d57edcf65ab34efb838b6d7",
+  "solved_on": "f4249fb8e4648a0a5f2ba56a"
+ },
+ "hrc: pio": {
+  "solved": "15aed2ea9f429d21ab983404",
+  "opened": {
+   "game_value": {
+    "oop": 42.743,
+    "ip": 57.257
+   },
+   "exploitability": 1.045,
+   "gain": {
+    "oop": 0.9690000000000012,
+    "ip": 1.1219999999999999
+   }
+  },
+  "root": "cd3de3d409b69baa0e3c4ed8",
+  "solved_on": "bc4186a35e3bd4b2196b3d3c"
+ },
+ "hrc: marginal": {
+  "solved": "e0dc1176d51a5805d9089ca7",
+  "opened": {
+   "game_value": {
+    "oop": 45.461189147459095,
+    "ip": 54.563752032481595
+   },
+   "exploitability": 2.9738128391322647,
+   "gain": {
+    "oop": 3.1403831217291867,
+    "ip": 2.807242556535357
+   }
+  },
+  "root": "d3eb23afd842b077d481dde4",
+  "solved_on": "17e35b5367995aa59c533215"
+ },
+ "hrc: exact": {
+  "solved": "8f09e9c0e355bb5278ea5fbf",
+  "opened": {
+   "game_value": {
+    "oop": 45.248499289711845,
+    "ip": 54.751502618608065
+   },
+   "exploitability": 3.1844619309569993,
+   "gain": {
+    "oop": 4.24708592260761,
+    "ip": 2.1218379393064026
+   }
+  },
+  "root": "0d234978e43e96cd7c5e7808",
+  "solved_on": "4175340da3bc25457ba35b3a"
+ },
+ "hrc: separable": {
+  "solved": "c9d7a5153fd0fbd6e7bb8319",
+  "opened": {
+   "game_value": {
+    "oop": 45.17146370751697,
+    "ip": 54.82878692412459
+   },
+   "exploitability": 3.0557719456327277,
+   "gain": {
+    "oop": 4.171820058921057,
+    "ip": 1.9397238323443915
+   }
+  },
+  "root": "900c5173564d484341de7fa4",
+  "solved_on": "2270840c0f780e2fffa9e547"
+ },
+ "hrc: charts": {
+  "solved": "2c1f2e3036cfd94e6ce1bc50",
+  "opened": {
+   "game_value": {
+    "oop": 44.73166380153111,
+    "ip": 55.244980833919016
+   },
+   "exploitability": 3.200496609200755,
+   "gain": {
+    "oop": 3.390898993508003,
+    "ip": 3.010094224893507
+   }
+  },
+  "root": "379f9245a451e36977c41cc9",
+  "solved_on": "66fdc36309024ec2391d0a9c"
+ },
+ "hrc: charts by seats": {
+  "solved": "6c9184ef30476552c5efe274",
+  "opened": {
+   "game_value": {
+    "oop": 44.92987240485425,
+    "ip": 55.070129279370576
+   },
+   "exploitability": 3.0712684343445957,
+   "gain": {
+    "oop": 3.053005679148548,
+    "ip": 3.0895295053158165
+   }
+  },
+  "root": "139817baed03908508e3e319",
+  "solved_on": "44376c43ede33f74310bdac1"
+ },
+ "hrc: icm": {
+  "solved": "e5ce183a675474bc86635fa4",
+  "opened": {
+   "game_value": {
+    "oop": 31.275883282355544,
+    "ip": 31.704382784861437
+   },
+   "exploitability": 0.167202298146373,
+   "gain": {
+    "oop": 0.18243154849646004,
+    "ip": 0.15197304779628595
+   }
+  },
+  "root": "98104f74558081382c542c1e",
+  "solved_on": "3a3e0f1a41b06f75c2e81816"
+ },
+ "hrc: bounty without a factor": {
+  "solved": "46ac4fceeba4c19d8d8eb970",
+  "opened": {
+   "game_value": {
+    "oop": 34.08359386516067,
+    "ip": 67.89037487102004
+   },
+   "exploitability": 0.24422872291421172,
+   "gain": {
+    "oop": 0.2900116542600202,
+    "ip": 0.19844579156840325
+   }
+  },
+  "root": "346f632522e6817ef2d21acf",
+  "solved_on": "7104f6709028e063783cd13a"
+ },
+ "hrc: mtt icm": {
+  "solved": "80dcc5d43cf7182dd6e7c220",
+  "opened": {
+   "game_value": {
+    "oop": 0.6638736526921111,
+    "ip": 0.691411745323325
+   },
+   "exploitability": 0.008223469752185741,
+   "gain": {
+    "oop": 0.008253077740939085,
+    "ip": 0.008193861763432397
+   }
+  },
+  "root": "ecd64325658537be9c5aaf07",
+  "solved_on": "11c233594af35217779c1d03"
+ },
+ "hrc: mtt icm, few left": {
+  "solved": "872f0ab807270dee607644e6",
+  "opened": {
+   "game_value": {
+    "oop": 15.41845012160967,
+    "ip": 15.988077358029923
+   },
+   "exploitability": 0.19460095099683006,
+   "gain": {
+    "oop": 0.2642446266030358,
+    "ip": 0.12495727539062429
+   }
+  },
+  "root": "51f0f4484826d60f935082c5",
+  "solved_on": "0e01ad068ce0b47a5ea9966d"
+ },
+ "hrc: satellite": {
+  "solved": "3afb7114b0be802391425465",
+  "opened": {
+   "game_value": {
+    "oop": 50.908629680129714,
+    "ip": 52.736693644973464
+   },
+   "exploitability": 0.6683087043042484,
+   "gain": {
+    "oop": 0.8054968492040118,
+    "ip": 0.531120559404485
+   }
+  },
+  "root": "3d1805834416d1ea58da3dd6",
+  "solved_on": "1d2a1f1f12982a4b42d8f691"
+ },
+ "hrc: fgs without blinds": {
+  "solved": "9a3790bdd8993e80d5022bbe",
+  "opened": {
+   "game_value": {
+    "oop": 27.224749640698704,
+    "ip": 40.9869384765625
+   },
+   "exploitability": 0.07845948417231696,
+   "gain": {
+    "oop": 0.10707938716096521,
+    "ip": 0.04983958118366871
+   }
+  },
+  "root": "ce4d4d3160b2a1f151efd005",
+  "solved_on": "e40fad2669324108366db469"
+ },
+ "hrc: fgs, big blind only": {
+  "solved": "986305d92cfdd83d7bb81db3",
+  "opened": {
+   "game_value": {
+    "oop": 27.23200315079599,
+    "ip": 41.06737336932488
+   },
+   "exploitability": 0.10378147341170418,
+   "gain": {
+    "oop": 0.13047278062352774,
+    "ip": 0.07709016619988063
+   }
+  },
+  "root": "22a0b3c311ff4f64927c4653",
+  "solved_on": "4542948a59939be6780b058e"
+ },
+ "hrc: fgs of two": {
+  "solved": "4db3532cbb243a5c55b74a4f",
+  "opened": {
+   "game_value": {
+    "oop": 49.740063706883845,
+    "ip": 50.25993191701061
+   },
+   "exploitability": 0.12583042360701668,
+   "gain": {
+    "oop": 0.1299304890182782,
+    "ip": 0.12173035819575517
+   }
+  },
+  "root": "f1a8d5456c891f10da426476",
+  "solved_on": "4ad322b7ebf06f8da96a541d"
+ },
+ "hrc: continuation of two": {
+  "solved": "688f92c9c880b7eb6a6ebc3a",
+  "opened": {
+   "game_value": {
+    "oop": 49.764103266877946,
+    "ip": 50.23589535119399
+   },
+   "exploitability": 0.12209104142099036,
+   "gain": {
+    "oop": 0.12103087227299625,
+    "ip": 0.12315121056898448
+   }
+  },
+  "root": "8032411eca28c475332d28cb",
+  "solved_on": "94aaf443f234fdd086ca81ce"
+ },
+ "hrc: continuation of three, 6 steps": {
+  "solved": "ff74bb0429f56eb9a0bf7feb",
+  "opened": {
+   "game_value": {
+    "oop": 31.209911732542288,
+    "ip": 36.497102557488205
+   },
+   "exploitability": 0.011156129616617272,
+   "gain": {
+    "oop": 0.017214672079634896,
+    "ip": 0.0050975871535996475
+   }
+  },
+  "root": "5953052d97518846f1960539",
+  "solved_on": "7548a2f3c4d7409845a77d14"
+ },
+ "hrc: 3-way": {
+  "solved": "be69dd939a00fc8114a4dbb8",
+  "opened": "fe2cffaadcf07d4b1e2f07e8",
+  "small": false,
+  "solved_on": "baf86fd4872d060846e2f4e8"
+ },
+ "hrc: 3-way, no bets given": {
+  "solved": "bbb811f32452f123fb116987",
+  "opened": "8946bf1e849216d919d2b7f4",
+  "small": false,
+  "solved_on": "5748c6752d8a4b34476e8f4e"
+ },
+ "hrc: 3-way, raises": {
+  "solved": "134bf8e67b2e3d9c76eeb1ad",
+  "opened": "53a82ae47f19ff6748b46993",
+  "small": false,
+  "solved_on": "90408d2e5dcfbd9ce20edd61"
+ },
+ "hrc: 3-way in f32": {
+  "solved": "63457306faa8cb86bebbd96d",
+  "opened": "321cfb664196ce3330c4b79d",
+  "small": false,
+  "solved_on": "8f8b547ac678b2bb56ee9199"
+ },
+ "hrc: 3-way, low memory": {
+  "solved": "0632df68bb416a32d32ae6b2",
+  "opened": "8f68e7e869e468e23434bbb2",
+  "small": false,
+  "solved_on": "c4880c839a5431fee130e266"
+ },
+ "hrc: 3-way turn": {
+  "solved": "c8af080d0885aabfe17f3945",
+  "opened": "f44626603addadb0b18287d6",
+  "small": false,
+  "solved_on": "e02b23aa26941bf76eb99250"
+ },
+ "hrc: 3-way, marginal": {
+  "solved": "1b37edfceb277e3297b477f7",
+  "opened": "5a812338c528a6a88d84d721",
+  "small": false,
+  "solved_on": "1132421c2e700877ebcf42fc"
+ },
+ "hrc: 3-way, rake without a cap": {
+  "solved": "0e59567c64218d9ee012a8fd",
+  "opened": "6c665719d49e8d1214425314",
+  "small": false,
+  "solved_on": "16529db33c00f52f03cc4e3f"
+ },
+ "hrc: 3-way, dcfr+": {
+  "solved": "b29083ad7353e0b075176738",
+  "opened": "1a84cbe966806503e3a1d7e4",
+  "small": false,
+  "solved_on": "fa3185d8572fd4e72d0faefd"
+ },
+ "hrc: 3-way icm": {
+  "solved": "12a5613bc59de8606b5b74a5",
+  "opened": "a6d89505174dd7b27913aefb",
+  "small": false,
+  "solved_on": "b30728660b8aa9e0c67bb192"
+ },
+ "hrc: 3-way bounty": {
+  "solved": "183f11cfffbce95c4c4cfe85",
+  "opened": "b5b602c576159b7becee5d6c",
+  "small": false,
+  "solved_on": "b73aa0f35a9bb5e185aa9bbe"
+ },
+ "hrc: 3-way fgs without blinds": {
+  "solved": "f766907556590d85828bd67e",
+  "opened": "0e6bf0ee91c9d75dd45f21c2",
+  "small": false,
+  "solved_on": "37d3ed63ecd87df8a333be40"
+ },
+ "hrc: 4-way": {
+  "solved": "cb999852ad046de85ec5dfac",
+  "opened": "8590ecae1a714120078765b7",
+  "small": false,
+  "solved_on": "9927de2638755c58dc765b28"
+ },
+ "hrc: preflop": {
+  "solved": "5b5c1d5be36e85fad31e79a6",
+  "opened": "0dbcc09a42e4bcae2b6ec2c4",
+  "solved_on": "8da7ab58c3026b5c4fa0421c"
+ },
+ "hrc: preflop icm": {
+  "solved": "b2fbaa73e01dafd46f4bd5c5",
+  "opened": "b615a96e7ff14469194625dc",
+  "solved_on": "63bb18c71fa09f499ca6abd2"
+ },
+ "hrc: preflop mtt icm hrc": {
+  "solved": "de38b1e29c5fb9b81044e046",
+  "opened": "64c60436f9b263a2d64e015f",
+  "solved_on": "7c7e5866b0e8d61a4988d104"
+ },
+ "hrc: preflop mtt icm de": {
+  "solved": "0ab5bd559ba43364e0e57c2c",
+  "opened": "22bb36e5c987022cc4991ef6",
+  "solved_on": "9a234f260346bd11572cbdc1"
+ },
+ "hrc: 2026-12-25/16bit-full.theta": {
+  "solved": "34a514b89b86bf0aa0ff9733",
+  "opened": {
+   "game_value": {
+    "oop": 45.41775004548847,
+    "ip": 54.58225031438864
+   },
+   "exploitability": 0.9692833594556163,
+   "gain": {
+    "oop": 1.1462845712337852,
+    "ip": 0.7922817878003343
+   }
+  },
+  "root": "d01aa6b5703c49bb35acd436",
+  "solved_on": "db5ca551f38adc2d8b1acf76"
+ },
+ "hrc: 2026-12-25/16bit-reduced.theta": {
+  "solved": "ff9c6baeed2a2370e77cce66",
+  "opened": {
+   "game_value": {
+    "oop": 45.41778751589217,
+    "ip": 54.58221346297354
+   },
+   "exploitability": 0.969246263324095,
+   "gain": {
+    "oop": 1.1461560951088998,
+    "ip": 0.7923354526735693
+   }
+  },
+  "root": "24ee3be02689f9aa94146da7",
+  "solved_on": "ec39a48b35a8b357c416c79f"
+ },
+ "hrc: 2026-12-25/3way-16bit.theta": {
+  "solved": "baf86fd4872d060846e2f4e8",
+  "opened": "555d7044e1c0bf3d08f20591",
+  "small": false,
+  "solved_on": "f82dd01111c8d29dde33f24c"
+ },
+ "hrc: 2026-12-25/3way-bunching.theta": {
+  "solved": "1132421c2e700877ebcf42fc",
+  "opened": "acbaa0d2a91daf1b12536b7e",
+  "small": false,
+  "solved_on": "744535d12857b4336ec68f8e"
+ },
+ "hrc: 2026-12-25/3way-f32.theta": {
+  "solved": "8f8b547ac678b2bb56ee9199",
+  "opened": "3583e107fa7c234fbfa8fcc2",
+  "small": false,
+  "solved_on": "8757f02f2f202b3bf7709c16"
+ },
+ "hrc: 2026-12-25/3way-icm.theta": {
+  "solved": "6fdbaa71443cb4971316a3db",
+  "opened": "4578601280b6e2e0ad8cdf4e",
+  "small": false,
+  "solved_on": "e8b6ac5bc114a4c888ac9543"
+ },
+ "hrc: 2026-12-25/3way-low-memory.theta": {
+  "solved": "c4880c839a5431fee130e266",
+  "opened": "fb5c506de9ba35c2ec508c81",
+  "small": false,
+  "solved_on": "b067a1d761725d4783c0da67"
+ },
+ "hrc: 2026-12-25/3way-rake.theta": {
+  "solved": "ef2950b445187f8fb8b7c215",
+  "opened": "bc068ac263f5d00793bb9581",
+  "small": false,
+  "solved_on": "7c5033be6ccd6eebfd203281"
+ },
+ "hrc: 2026-12-25/3way-strategy16.theta": {
+  "solved": "a540a050c3fbd4c01e2f883c",
+  "opened": "534eb34e902640adcd8c3c1b",
+  "small": true,
+  "solved_on": null
+ },
+ "hrc: 2026-12-25/4way-f32.theta": {
+  "solved": "920a1c8dc82a353bd45193a8",
+  "opened": "d45c867c9208b6151e831797",
+  "small": false,
+  "solved_on": "f7fe75a72c3efeba018ca166"
+ },
+ "hrc: 2026-12-25/bounty.theta": {
+  "solved": "e81cb5df3444c4bdebf9081c",
+  "opened": {
+   "game_value": {
+    "oop": 34.137926324808376,
+    "ip": 67.84727714106722
+   },
+   "exploitability": 0.044101931014147056,
+   "gain": {
+    "oop": 0.054465930866740564,
+    "ip": 0.03373793116155355
+   }
+  },
+  "root": "c3be855f4e108281430bdcfb",
+  "solved_on": "4ab3f15f8b439024d83c5449"
+ },
+ "hrc: 2026-12-25/compact-avg.theta": {
+  "solved": "ad967baa47abf4262013d22a",
+  "opened": {
+   "game_value": {
+    "oop": 45.30879031487231,
+    "ip": 54.69120768421101
+   },
+   "exploitability": 1.0118346808091658,
+   "gain": {
+    "oop": 1.3010033661464462,
+    "ip": 0.7226679963885658
+   }
+  },
+  "root": "094adae90ead4c038d31d6fe",
+  "solved_on": "e12b8ecdd5e61517cc2ca9de"
+ },
+ "hrc: 2026-12-25/compact.theta": {
+  "solved": "e71fd1502c1cdef1a4b7141e",
+  "opened": {
+   "game_value": {
+    "oop": 45.432046278467716,
+    "ip": 54.567950986466315
+   },
+   "exploitability": 1.7137739505407978,
+   "gain": {
+    "oop": 1.861726955197895,
+    "ip": 1.5658236809496628
+   }
+  },
+  "root": "af76422544a61f3875adb4d9",
+  "solved_on": "eb8257e1dc1cea2b1c92d409"
+ },
+ "hrc: 2026-12-25/f32-dead-rivers.theta": {
+  "solved": "06ee0cabf4faea6454dbb4e6",
+  "opened": {
+   "game_value": {
+    "oop": 44.06231014019272,
+    "ip": 55.937692129483786
+   },
+   "exploitability": 1.0126180067711843,
+   "gain": {
+    "oop": 1.0607663773294007,
+    "ip": 0.9644673665364607
+   }
+  },
+  "root": "4ea2312a50f1f8fba920dce2",
+  "solved_on": "04375c413de67862e88458eb"
+ },
+ "hrc: 2026-12-25/f32-exact.theta": {
+  "solved": "ab8bc0e49a1843d3eac54936",
+  "opened": {
+   "game_value": {
+    "oop": 45.862663128111464,
+    "ip": 54.137335617344895
+   },
+   "exploitability": 0.738882050889778,
+   "gain": {
+    "oop": 1.0108701701140816,
+    "ip": 0.46689393166548143
+   }
+  },
+  "root": "f1f7260a5cccf8f1e1c9ad0f",
+  "solved_on": "27fc5402acd34fbddba765e0"
+ },
+ "hrc: 2026-12-25/f32-full.theta": {
+  "solved": "14e8cf144ced0fff98734c34",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "5a05f779b886058b02fecdd1",
+  "solved_on": "183dc856ff624d5daa8af1d0"
+ },
+ "hrc: 2026-12-25/f32-marginal.theta": {
+  "solved": "718038914d76b89df767cc3b",
+  "opened": {
+   "game_value": {
+    "oop": 45.82592241805477,
+    "ip": 54.200766408803304
+   },
+   "exploitability": 0.7979585698139573,
+   "gain": {
+    "oop": 0.9952115301188371,
+    "ip": 0.6007056095090704
+   }
+  },
+  "root": "26c469619031c294a7b55ebb",
+  "solved_on": "9312f6920e68d4eeef07c99c"
+ },
+ "hrc: 2026-12-25/f32-reduced.theta": {
+  "solved": "b755d651458f9364de68fe0d",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "42797ea4c85c71f03146324b",
+  "solved_on": "780376425909264d586565fb"
+ },
+ "hrc: 2026-12-25/f32-separable.theta": {
+  "solved": "e2a7a1051f9b302095bb5bb2",
+  "opened": {
+   "game_value": {
+    "oop": 45.79679166760759,
+    "ip": 54.203196493475325
+   },
+   "exploitability": 0.7015645782710962,
+   "gain": {
+    "oop": 1.0175537920634525,
+    "ip": 0.38557536447873275
+   }
+  },
+  "root": "eff1f9c25bfa12f97066c67c",
+  "solved_on": "0228951a46ccfd8450bcd961"
+ },
+ "hrc: 2026-12-25/fgs.theta": {
+  "solved": "6d0c0ccd2669ed5453c8a3db",
+  "opened": {
+   "game_value": {
+    "oop": 27.26489637842718,
+    "ip": 41.093393462558964
+   },
+   "exploitability": 0.0159424403928341,
+   "gain": {
+    "oop": 0.019587909050706287,
+    "ip": 0.012296971734961915
+   }
+  },
+  "root": "b65e5f8168ce5f9a5282ab84",
+  "solved_on": "d35a1049e73bc72ae1818b57"
+ },
+ "hrc: 2026-12-25/flop.theta": {
+  "solved": "72b2a720ce2baab2a984f514",
+  "opened": {
+   "game_value": {
+    "oop": 86.6126719156901,
+    "ip": 13.387324359681871
+   },
+   "exploitability": 3.4337699307335754,
+   "gain": {
+    "oop": 4.721032121446399,
+    "ip": 2.1465114646487766
+   }
+  },
+  "root": "d46b4a1c6dba16d84def4ea9",
+  "solved_on": "6c6aee444d9bdb1c3a978ccd"
+ },
+ "hrc: 2026-12-25/icm.theta": {
+  "solved": "007e48b214b64cde2ce16d1a",
+  "opened": {
+   "game_value": {
+    "oop": 27.247155992040096,
+    "ip": 40.95834385134139
+   },
+   "exploitability": 0.020252040647109837,
+   "gain": {
+    "oop": 0.028544069686024187,
+    "ip": 0.011960011608195487
+   }
+  },
+  "root": "aee6d55f4421466738b53d53",
+  "solved_on": "6009c04b243bc7128a81b17d"
+ },
+ "hrc: 2026-12-25/ladder.theta": {
+  "solved": "b755d651458f9364de68fe0d",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "42797ea4c85c71f03146324b",
+  "solved_on": "780376425909264d586565fb"
+ },
+ "hrc: 2026-12-25/low-memory.theta": {
+  "solved": "98192631e773c2a341368ffa",
+  "opened": {
+   "game_value": {
+    "oop": 45.32632798968621,
+    "ip": 54.6736704700398
+   },
+   "exploitability": 1.9970814398999437,
+   "gain": {
+    "oop": 2.553317303927436,
+    "ip": 1.4408471161464433
+   }
+  },
+  "root": "5aabef0659956cf6a89f0851",
+  "solved_on": "cc27723b659be4466e6eaead"
+ },
+ "hrc: 2026-12-25/nodelocks-of-hands.theta": {
+  "solved": "37539c93bc10b7ccd7efab12",
+  "opened": {
+   "game_value": {
+    "oop": 45.54439190558667,
+    "ip": 54.455609246020046
+   },
+   "exploitability": 0.37732243088056805,
+   "gain": {
+    "oop": 0.3446933674362498,
+    "ip": 0.40995034271816166
+   }
+  },
+  "root": "bba0a3293bba4418c4b0febc",
+  "solved_on": "232cd7723d9e7b43da7afd2b"
+ },
+ "hrc: 2026-12-25/nodelocks.theta": {
+  "solved": "1a87cf9012d441cafb7c5bb7",
+  "opened": {
+   "game_value": {
+    "oop": 38.46155355201577,
+    "ip": 61.538447542010616
+   },
+   "exploitability": 0.24000481659511763,
+   "gain": {
+    "oop": 0.19347214608822583,
+    "ip": 0.2865363930756146
+   }
+  },
+  "root": "56a41c3800f6f86059a84fe5",
+  "solved_on": "b7480711d9e93e76e463981f"
+ },
+ "hrc: 2026-12-25/pcfr-plus.theta": {
+  "solved": "b3fa2b9c7c447988478541df",
+  "opened": {
+   "game_value": {
+    "oop": 44.97180221845519,
+    "ip": 55.02819611171506
+   },
+   "exploitability": 2.2692268443557424,
+   "gain": {
+    "oop": 2.7138843032549005,
+    "ip": 1.8245710552863414
+   }
+  },
+  "root": "f8020bb00d8902d419cd6d6d",
+  "solved_on": "780b754f9ff53be833703069"
+ },
+ "hrc: 2026-12-25/pio-cfr.theta": {
+  "solved": "57590c08838cc6f1f9b25865",
+  "opened": {
+   "game_value": {
+    "oop": 42.838,
+    "ip": 57.162
+   },
+   "exploitability": 0.274,
+   "gain": {
+    "oop": 0.23899999999999721,
+    "ip": 0.30799999999999983
+   }
+  },
+  "root": "a6edf8b5b44ae9f18be15f89",
+  "solved_on": "2f708738857bbc02dc9d799e"
+ },
+ "hrc: 2026-12-25/preflop.theta": {
+  "solved": "5b5c1d5be36e85fad31e79a6",
+  "opened": "0dbcc09a42e4bcae2b6ec2c4",
+  "solved_on": "8da7ab58c3026b5c4fa0421c"
+ },
+ "hrc: 2026-12-25/rake.theta": {
+  "solved": "d83697de43cc0dbde168d32f",
+  "opened": {
+   "game_value": {
+    "oop": 44.04853014676076,
+    "ip": 52.95146769397664
+   },
+   "exploitability": 0.8677777272350369,
+   "gain": {
+    "oop": 0.9542320395415658,
+    "ip": 0.781323414928508
+   }
+  },
+  "root": "3745c8870233483a2fa52a4b",
+  "solved_on": "3b19d399d027f67cf3bda9cd"
+ },
+ "hrc: 2026-12-25/strategy16-compact.theta": {
+  "solved": "5beb3f0a11a1a5cd9ea77cda",
+  "opened": {
+   "game_value": {
+    "oop": 45.43227465647571,
+    "ip": 54.56772607767357
+   },
+   "exploitability": 1.7179727734259842,
+   "gain": {
+    "oop": 1.870348257388713,
+    "ip": 1.5655965553139737
+   }
+  },
+  "root": "6f70a8f67ad5bd2c873e9448",
+  "solved_on": "bbd963133fb1dad9997e9e1f"
+ },
+ "hrc: 2026-12-25/strategy16-low-memory.theta": {
+  "solved": "b5192cb85410672f31bc5ad4",
+  "opened": {
+   "game_value": {
+    "oop": 45.32632444849554,
+    "ip": 54.67367260051223
+   },
+   "exploitability": 1.9971083731021508,
+   "gain": {
+    "oop": 2.553306593984928,
+    "ip": 1.4409131032115994
+   }
+  },
+  "root": "09fae2fa32e1821e7da9b88e",
+  "solved_on": "499fc97dd759a1ad7a810d44"
+ },
+ "hrc: 2026-12-25/strategy16.theta": {
+  "solved": "ed18214082fabc20598be7e9",
+  "opened": {
+   "game_value": {
+    "oop": 45.410903642762385,
+    "ip": 54.589098458919885
+   },
+   "exploitability": 0.9353819505223697,
+   "gain": {
+    "oop": 1.168796438541051,
+    "ip": 0.7019653608214185
+   }
+  },
+  "root": "579392df5e56e61007697410",
+  "solved_on": "6711a86a144c2e22ace817c5"
+ },
+ "hrc: 2026-12-26-mac/16bit-full.theta": {
+  "solved": "34a514b89b86bf0aa0ff9733",
+  "opened": {
+   "game_value": {
+    "oop": 45.41775004548847,
+    "ip": 54.58225031438864
+   },
+   "exploitability": 0.9692833594556163,
+   "gain": {
+    "oop": 1.1462845712337852,
+    "ip": 0.7922817878003343
+   }
+  },
+  "root": "d01aa6b5703c49bb35acd436",
+  "solved_on": "db5ca551f38adc2d8b1acf76"
+ },
+ "hrc: 2026-12-26-mac/16bit-reduced.theta": {
+  "solved": "ff9c6baeed2a2370e77cce66",
+  "opened": {
+   "game_value": {
+    "oop": 45.41778751589217,
+    "ip": 54.58221346297354
+   },
+   "exploitability": 0.969246263324095,
+   "gain": {
+    "oop": 1.1461560951088998,
+    "ip": 0.7923354526735693
+   }
+  },
+  "root": "24ee3be02689f9aa94146da7",
+  "solved_on": "ec39a48b35a8b357c416c79f"
+ },
+ "hrc: 2026-12-26-mac/3way-16bit.theta": {
+  "solved": "baf86fd4872d060846e2f4e8",
+  "opened": "555d7044e1c0bf3d08f20591",
+  "small": false,
+  "solved_on": "f82dd01111c8d29dde33f24c"
+ },
+ "hrc: 2026-12-26-mac/3way-bunching.theta": {
+  "solved": "1132421c2e700877ebcf42fc",
+  "opened": "acbaa0d2a91daf1b12536b7e",
+  "small": false,
+  "solved_on": "744535d12857b4336ec68f8e"
+ },
+ "hrc: 2026-12-26-mac/3way-f32.theta": {
+  "solved": "8f8b547ac678b2bb56ee9199",
+  "opened": "3583e107fa7c234fbfa8fcc2",
+  "small": false,
+  "solved_on": "8757f02f2f202b3bf7709c16"
+ },
+ "hrc: 2026-12-26-mac/3way-icm.theta": {
+  "solved": "6fdbaa71443cb4971316a3db",
+  "opened": "4578601280b6e2e0ad8cdf4e",
+  "small": false,
+  "solved_on": "e8b6ac5bc114a4c888ac9543"
+ },
+ "hrc: 2026-12-26-mac/3way-low-memory.theta": {
+  "solved": "c4880c839a5431fee130e266",
+  "opened": "fb5c506de9ba35c2ec508c81",
+  "small": false,
+  "solved_on": "b067a1d761725d4783c0da67"
+ },
+ "hrc: 2026-12-26-mac/3way-rake.theta": {
+  "solved": "ef2950b445187f8fb8b7c215",
+  "opened": "bc068ac263f5d00793bb9581",
+  "small": false,
+  "solved_on": "7c5033be6ccd6eebfd203281"
+ },
+ "hrc: 2026-12-26-mac/3way-strategy16.theta": {
+  "solved": "a540a050c3fbd4c01e2f883c",
+  "opened": "534eb34e902640adcd8c3c1b",
+  "small": true,
+  "solved_on": null
+ },
+ "hrc: 2026-12-26-mac/4way-f32.theta": {
+  "solved": "920a1c8dc82a353bd45193a8",
+  "opened": "d45c867c9208b6151e831797",
+  "small": false,
+  "solved_on": "f7fe75a72c3efeba018ca166"
+ },
+ "hrc: 2026-12-26-mac/bounty.theta": {
+  "solved": "e81cb5df3444c4bdebf9081c",
+  "opened": {
+   "game_value": {
+    "oop": 34.137926324808376,
+    "ip": 67.84727714106722
+   },
+   "exploitability": 0.044101931014147056,
+   "gain": {
+    "oop": 0.054465930866740564,
+    "ip": 0.03373793116155355
+   }
+  },
+  "root": "c3be855f4e108281430bdcfb",
+  "solved_on": "4ab3f15f8b439024d83c5449"
+ },
+ "hrc: 2026-12-26-mac/compact-avg.theta": {
+  "solved": "ad967baa47abf4262013d22a",
+  "opened": {
+   "game_value": {
+    "oop": 45.30879031487231,
+    "ip": 54.69120768421101
+   },
+   "exploitability": 1.0118346808091658,
+   "gain": {
+    "oop": 1.3010033661464462,
+    "ip": 0.7226679963885658
+   }
+  },
+  "root": "094adae90ead4c038d31d6fe",
+  "solved_on": "e12b8ecdd5e61517cc2ca9de"
+ },
+ "hrc: 2026-12-26-mac/compact.theta": {
+  "solved": "e71fd1502c1cdef1a4b7141e",
+  "opened": {
+   "game_value": {
+    "oop": 45.432046278467716,
+    "ip": 54.567950986466315
+   },
+   "exploitability": 1.7137739505407978,
+   "gain": {
+    "oop": 1.861726955197895,
+    "ip": 1.5658236809496628
+   }
+  },
+  "root": "af76422544a61f3875adb4d9",
+  "solved_on": "eb8257e1dc1cea2b1c92d409"
+ },
+ "hrc: 2026-12-26-mac/f32-dead-rivers.theta": {
+  "solved": "06ee0cabf4faea6454dbb4e6",
+  "opened": {
+   "game_value": {
+    "oop": 44.06231014019272,
+    "ip": 55.937692129483786
+   },
+   "exploitability": 1.0126180067711843,
+   "gain": {
+    "oop": 1.0607663773294007,
+    "ip": 0.9644673665364607
+   }
+  },
+  "root": "4ea2312a50f1f8fba920dce2",
+  "solved_on": "04375c413de67862e88458eb"
+ },
+ "hrc: 2026-12-26-mac/f32-exact.theta": {
+  "solved": "20c2856bfe7e1951a4d5c3c8",
+  "opened": {
+   "game_value": {
+    "oop": 45.87875765087197,
+    "ip": 54.12123851481858
+   },
+   "exploitability": 0.6552157576972277,
+   "gain": {
+    "oop": 0.8737521542480167,
+    "ip": 0.4366793611464388
+   }
+  },
+  "root": "3c1e5f6d2482728df5882b5c",
+  "solved_on": "24c38a33d1e87fe7536e0549"
+ },
+ "hrc: 2026-12-26-mac/f32-full.theta": {
+  "solved": "14e8cf144ced0fff98734c34",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "5a05f779b886058b02fecdd1",
+  "solved_on": "183dc856ff624d5daa8af1d0"
+ },
+ "hrc: 2026-12-26-mac/f32-marginal.theta": {
+  "solved": "718038914d76b89df767cc3b",
+  "opened": {
+   "game_value": {
+    "oop": 45.82592241805477,
+    "ip": 54.200766408803304
+   },
+   "exploitability": 0.7979585698139573,
+   "gain": {
+    "oop": 0.9952115301188371,
+    "ip": 0.6007056095090704
+   }
+  },
+  "root": "26c469619031c294a7b55ebb",
+  "solved_on": "9312f6920e68d4eeef07c99c"
+ },
+ "hrc: 2026-12-26-mac/f32-reduced.theta": {
+  "solved": "b755d651458f9364de68fe0d",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "42797ea4c85c71f03146324b",
+  "solved_on": "780376425909264d586565fb"
+ },
+ "hrc: 2026-12-26-mac/f32-separable.theta": {
+  "solved": "e2a7a1051f9b302095bb5bb2",
+  "opened": {
+   "game_value": {
+    "oop": 45.79679166760759,
+    "ip": 54.203196493475325
+   },
+   "exploitability": 0.7015645782710962,
+   "gain": {
+    "oop": 1.0175537920634525,
+    "ip": 0.38557536447873275
+   }
+  },
+  "root": "eff1f9c25bfa12f97066c67c",
+  "solved_on": "0228951a46ccfd8450bcd961"
+ },
+ "hrc: 2026-12-26-mac/fgs.theta": {
+  "solved": "6d0c0ccd2669ed5453c8a3db",
+  "opened": {
+   "game_value": {
+    "oop": 27.26489637842718,
+    "ip": 41.093393462558964
+   },
+   "exploitability": 0.0159424403928341,
+   "gain": {
+    "oop": 0.019587909050706287,
+    "ip": 0.012296971734961915
+   }
+  },
+  "root": "b65e5f8168ce5f9a5282ab84",
+  "solved_on": "d35a1049e73bc72ae1818b57"
+ },
+ "hrc: 2026-12-26-mac/flop.theta": {
+  "solved": "72b2a720ce2baab2a984f514",
+  "opened": {
+   "game_value": {
+    "oop": 86.6126719156901,
+    "ip": 13.387324359681871
+   },
+   "exploitability": 3.4337699307335754,
+   "gain": {
+    "oop": 4.721032121446399,
+    "ip": 2.1465114646487766
+   }
+  },
+  "root": "d46b4a1c6dba16d84def4ea9",
+  "solved_on": "6c6aee444d9bdb1c3a978ccd"
+ },
+ "hrc: 2026-12-26-mac/icm.theta": {
+  "solved": "007e48b214b64cde2ce16d1a",
+  "opened": {
+   "game_value": {
+    "oop": 27.247155992040096,
+    "ip": 40.95834385134139
+   },
+   "exploitability": 0.020252040647109837,
+   "gain": {
+    "oop": 0.028544069686024187,
+    "ip": 0.011960011608195487
+   }
+  },
+  "root": "aee6d55f4421466738b53d53",
+  "solved_on": "6009c04b243bc7128a81b17d"
+ },
+ "hrc: 2026-12-26-mac/ladder.theta": {
+  "solved": "b755d651458f9364de68fe0d",
+  "opened": {
+   "game_value": {
+    "oop": 45.41087118184792,
+    "ip": 54.5891302432654
+   },
+   "exploitability": 0.9354084158843392,
+   "gain": {
+    "oop": 1.168851974775201,
+    "ip": 0.7019634318801593
+   }
+  },
+  "root": "42797ea4c85c71f03146324b",
+  "solved_on": "780376425909264d586565fb"
+ },
+ "hrc: 2026-12-26-mac/low-memory.theta": {
+  "solved": "98192631e773c2a341368ffa",
+  "opened": {
+   "game_value": {
+    "oop": 45.32632798968621,
+    "ip": 54.6736704700398
+   },
+   "exploitability": 1.9970814398999437,
+   "gain": {
+    "oop": 2.553317303927436,
+    "ip": 1.4408471161464433
+   }
+  },
+  "root": "5aabef0659956cf6a89f0851",
+  "solved_on": "cc27723b659be4466e6eaead"
+ },
+ "hrc: 2026-12-26-mac/nodelocks-of-hands.theta": {
+  "solved": "37539c93bc10b7ccd7efab12",
+  "opened": {
+   "game_value": {
+    "oop": 45.54439190558667,
+    "ip": 54.455609246020046
+   },
+   "exploitability": 0.37732243088056805,
+   "gain": {
+    "oop": 0.3446933674362498,
+    "ip": 0.40995034271816166
+   }
+  },
+  "root": "bba0a3293bba4418c4b0febc",
+  "solved_on": "232cd7723d9e7b43da7afd2b"
+ },
+ "hrc: 2026-12-26-mac/nodelocks.theta": {
+  "solved": "1a87cf9012d441cafb7c5bb7",
+  "opened": {
+   "game_value": {
+    "oop": 38.46155355201577,
+    "ip": 61.538447542010616
+   },
+   "exploitability": 0.24000481659511763,
+   "gain": {
+    "oop": 0.19347214608822583,
+    "ip": 0.2865363930756146
+   }
+  },
+  "root": "56a41c3800f6f86059a84fe5",
+  "solved_on": "b7480711d9e93e76e463981f"
+ },
+ "hrc: 2026-12-26-mac/pcfr-plus.theta": {
+  "solved": "b3fa2b9c7c447988478541df",
+  "opened": {
+   "game_value": {
+    "oop": 44.97180221845519,
+    "ip": 55.02819611171506
+   },
+   "exploitability": 2.2692268443557424,
+   "gain": {
+    "oop": 2.7138843032549005,
+    "ip": 1.8245710552863414
+   }
+  },
+  "root": "f8020bb00d8902d419cd6d6d",
+  "solved_on": "780b754f9ff53be833703069"
+ },
+ "hrc: 2026-12-26-mac/pio-cfr.theta": {
+  "solved": "57590c08838cc6f1f9b25865",
+  "opened": {
+   "game_value": {
+    "oop": 42.838,
+    "ip": 57.162
+   },
+   "exploitability": 0.274,
+   "gain": {
+    "oop": 0.23899999999999721,
+    "ip": 0.30799999999999983
+   }
+  },
+  "root": "a6edf8b5b44ae9f18be15f89",
+  "solved_on": "2f708738857bbc02dc9d799e"
+ },
+ "hrc: 2026-12-26-mac/preflop.theta": {
+  "solved": "5b5c1d5be36e85fad31e79a6",
+  "opened": "0dbcc09a42e4bcae2b6ec2c4",
+  "solved_on": "8da7ab58c3026b5c4fa0421c"
+ },
+ "hrc: 2026-12-26-mac/rake.theta": {
+  "solved": "d83697de43cc0dbde168d32f",
+  "opened": {
+   "game_value": {
+    "oop": 44.04853014676076,
+    "ip": 52.95146769397664
+   },
+   "exploitability": 0.8677777272350369,
+   "gain": {
+    "oop": 0.9542320395415658,
+    "ip": 0.781323414928508
+   }
+  },
+  "root": "3745c8870233483a2fa52a4b",
+  "solved_on": "3b19d399d027f67cf3bda9cd"
+ },
+ "hrc: 2026-12-26-mac/strategy16-compact.theta": {
+  "solved": "5beb3f0a11a1a5cd9ea77cda",
+  "opened": {
+   "game_value": {
+    "oop": 45.43227465647571,
+    "ip": 54.56772607767357
+   },
+   "exploitability": 1.7179727734259842,
+   "gain": {
+    "oop": 1.870348257388713,
+    "ip": 1.5655965553139737
+   }
+  },
+  "root": "6f70a8f67ad5bd2c873e9448",
+  "solved_on": "bbd963133fb1dad9997e9e1f"
+ },
+ "hrc: 2026-12-26-mac/strategy16-low-memory.theta": {
+  "solved": "b5192cb85410672f31bc5ad4",
+  "opened": {
+   "game_value": {
+    "oop": 45.32632444849554,
+    "ip": 54.67367260051223
+   },
+   "exploitability": 1.9971083731021508,
+   "gain": {
+    "oop": 2.553306593984928,
+    "ip": 1.4409131032115994
+   }
+  },
+  "root": "09fae2fa32e1821e7da9b88e",
+  "solved_on": "499fc97dd759a1ad7a810d44"
+ },
+ "hrc: 2026-12-26-mac/strategy16.theta": {
+  "solved": "ed18214082fabc20598be7e9",
+  "opened": {
+   "game_value": {
+    "oop": 45.410903642762385,
+    "ip": 54.589098458919885
+   },
+   "exploitability": 0.9353819505223697,
+   "gain": {
+    "oop": 1.168796438541051,
+    "ip": 0.7019653608214185
+   }
+  },
+  "root": "579392df5e56e61007697410",
+  "solved_on": "6711a86a144c2e22ace817c5"
+ }
+}
