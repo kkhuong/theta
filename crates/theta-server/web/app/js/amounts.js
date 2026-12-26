@@ -75,21 +75,26 @@ export function setBlinds(f, { sb, bigBlind }) {
 export const smallOf = (f) => (blank(f?.sb) ? exact(blindOf(f) / 2) : Number(f.sb));
 
 /** The blinds in a question: said always, so that every answer and file knows what a chip is worth. The ante where the form has one or says that there is
- *  none; not chosen, it is not known (the models that play the next hands ask for it: payouts.js). */
+ *  none; not chosen, it is not known (the models that play the next hands ask for it: payouts.js). One kind counts for every hand: with none now and an ante at
+ *  the raised level, it is who pays that one (`nextAnteType`). */
 export function sayBlinds(f, args) {
   Object.assign(args, { small_blind: smallOf(f), big_blind: blindOf(f) });
-  if (f.anteType === 'none') args.ante = 0;
+  if (f.anteType === 'none') Object.assign(args, { ante: 0 }, args.equity?.next_level?.ante > 0 && f.nextAnteType ? { ante_type: f.nextAnteType } : {});
   else if (f.anteType && Number(f.ante) > 0) Object.assign(args, { ante: Number(f.ante) }, f.anteType === 'regular' ? {} : { ante_type: f.anteType });
   return args;
 }
-/** The ante of a question or a hand (`ante`: chips, null: not said) as form fields. */
-export const anteFields = ({ ante, ante_type }) => (ante == null ? { ante: '', anteType: '' } : Number(ante) > 0 ? { ante, anteType: ante_type || 'regular' } : { ante: '', anteType: 'none' });
+/** The ante of a question or a hand (`ante`: chips, null: not said) as form fields. An ante without a kind is every player's, as the solver takes it. */
+export function anteFields({ ante, ante_type, equity }) {
+  if (ante == null) return { ante: '', anteType: '', nextAnteType: '' };
+  if (Number(ante) > 0) return { ante, anteType: ante_type || 'regular', nextAnteType: '' };
+  return { ante: '', anteType: 'none', nextAnteType: equity?.next_level?.ante > 0 ? ante_type || 'regular' : '' };
+}
 
-/** The ante of a form this browser kept: until 2026-12-26 "every player" with no size was what nobody had chosen. With a cash preset there is none, as a click
- *  on the preset says. */
+/** The ante of a form this browser kept: until 2026-12-26 "every player" with no size was what nobody had chosen, and
+ *  with a cash preset there is none, as a click on the preset says. A form of today says what its user chose. */
 export function keptAnte(form) {
-  if (form.anteType !== 'regular' || !blank(form.ante)) return form;
-  return form.cash ? { ...form, anteType: 'none' } : form.bigBlind === undefined ? { ...form, anteType: '' } : form;
+  if (form.bigBlind !== undefined || form.anteType !== 'regular' || !blank(form.ante)) return form;
+  return { ...form, anteType: form.cash ? 'none' : '' };
 }
 
 /** The blinds of a question (`big`: its big blind) as form fields; `amounts`: how it is shown (left out: a file in its own chips, 0.5 / 1 in bb). */

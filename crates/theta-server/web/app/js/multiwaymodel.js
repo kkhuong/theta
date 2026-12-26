@@ -7,7 +7,7 @@ import { viewNow } from './answerunit.js';
 import { AMOUNTS, blindFields, blindOf, exact, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
-import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
+import { bunchingFields, capOf, foldArgs, handBlinds, handEquity, handLimits, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, POSITIONS, equityFields, numbersIn, positionOf, seatOf } from './payouts.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
@@ -156,7 +156,7 @@ export const livePlayers = ({ args, st, live, seats, range }) => live.map((i) =>
 export function flopSpot({ args, pot, players, table, folded = null }) {
   const at = { table: { stacks: table, seats: players.slice(0, 2).map((p) => p.seat), deadSb: !!args.skip_sb, moving_button: args.moving_button, straddle: args.straddle } };
   const supported = !['continuation'].includes(args.equity?.model) && !args.equity?.milestone;
-  const { note = null, oopPos: _, ipPos: __, ...model } = supported ? equityFields(args.equity, at, 1) : { note: 'chip EV: 3-way solves have no such payout model' };
+  const { note = null, oopPos: _, ipPos: __, ...model } = supported ? equityFields(handEquity(args.equity), at, 1) : { note: 'chip EV: 3-way solves have no such payout model' };
   const pos = (p) => (p.pos === 'BU' ? 'BTN' : p.pos);
   return {
     note,

@@ -289,11 +289,14 @@ export function handLimits(args) {
   return { ...rakeFields(args.equity?.rake, 1), ...limitFields(limits, 1), ...(total > 0 ? { maxBetTotal: total } : {}) };
 }
 
+/** The payout model of a hand: nash takes an ante that is left out as 0, the raised level's too. */
+export const handEquity = (equity) => (equity?.next_level ? { ...equity, next_level: { ...equity.next_level, ante: equity.next_level.ante ?? 0 } } : equity);
+
 /** The hand's blinds and ante, and the step of its bets: the hand's own (a cash game's $1), else the default for its big blind. */
 export function handBlinds(args, step = 'chipUnit') {
-  const { bigBlind, sb, ante, anteType } = blindFields({ ...args, ante: args.ante ?? 0 });
+  const { bigBlind, sb, ante, anteType, nextAnteType } = blindFields({ ...args, ante: args.ante ?? 0 });
   const own = [].concat(args.postflop?.postflop_bet_increment ?? args.tree?.bet_increment ?? [])[0];
-  return { bigBlind, sb, ante, anteType, [step]: own > 0 ? own : stepOf(bigBlind) };
+  return { bigBlind, sb, ante, anteType, nextAnteType, [step]: own > 0 ? own : stepOf(bigBlind) };
 }
 
 /**
@@ -302,7 +305,7 @@ export function handBlinds(args, step = 'chipUnit') {
  * `table`: every seat's chips after the line (preflop order) and `seats` the two players' places in it, for FGS.
  */
 export function flopSpotFields({ args, pot, behind, others = [], table = null, seats = null, oop, ip, oopSeat, ipSeat, folded = null }) {
-  const { note = null, ...model } = equityFields(args.equity, { others, behind, table: table && seats
+  const { note = null, ...model } = equityFields(handEquity(args.equity), { others, behind, table: table && seats
     ? { stacks: table, seats, deadSb: !!args.skip_sb, moving_button: args.moving_button, straddle: args.straddle } : null }, 1);
   const seat = (p) => (POSITIONS.includes(p) ? p : null);
   return {
