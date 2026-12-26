@@ -2,7 +2,7 @@
 //
 //   amountSwitch({ f, save, redraw, shownNow })    the blinds, and the switch; shownNow() draws the open answer again in the other unit
 //   amountField(f, label, value, put, options)     a number field in the form's unit: "Pot (chips)"
-import { blindOf, inChips, kept, setBlinds, shown, smallOf, unitText } from './amounts.js';
+import { anteWithoutSize, blindOf, inChips, kept, setBlinds, shown, smallOf, unitText } from './amounts.js';
 import { ANTE_CHOICES, chooseAnte, playsOn } from './payouts.js';
 import { field, h, num, segmented, select } from './ui.js';
 
@@ -15,9 +15,12 @@ export function amountSwitch({ f, save, redraw, shownNow = () => {} }) {
   };
   // Under every model: the file says it. Only the models that play the next hands need it (payouts.js asks).
   const kind = f.anteType || '';
+  const sizeNote = h('small', { class: 'fld-h', role: 'status' });
+  const noteSize = () => { sizeNote.textContent = !anteWithoutSize(f) ? '' : playsOn(f) ? 'needed: this model plays the next hands' : 'no size: not said'; };
+  noteSize();
   const ante = h('div', { class: 'grid2' },
     h('div', { 'data-arg': 'ante ante_type' }, field('Ante', select(ANTE_CHOICES.map(([v, l]) => [v, v === '' && !playsOn(f) ? 'Not said' : l]), kind, (v) => { chooseAnte(f, v); save(); redraw(); }, { label: 'Ante' }), !kind && playsOn(f) ? 'needed: this model plays the next hands' : null)),
-    kind && kind !== 'none' ? h('div', { 'data-arg': 'ante' }, amountField(f, kind === 'regular' ? 'Ante per player' : 'Big blind ante', f.ante, (v) => { f.ante = v ?? ''; save(); }, { min: 0, label: kind === 'regular' ? 'Ante per player' : 'Big blind ante' })) : h('span'));
+    kind && kind !== 'none' ? h('div', { 'data-arg': 'ante' }, amountField(f, kind === 'regular' ? 'Ante per player' : 'Big blind ante', f.ante, (v) => { f.ante = v ?? ''; save(); noteSize(); }, { min: 0, label: kind === 'regular' ? 'Ante per player' : 'Big blind ante' }), sizeNote) : h('span'));
   return h('div', null, h('div', { class: 'grid3 amount-unit' },
     h('div', { 'data-arg': 'small_blind' }, blind('Small blind', smallOf(f), (v) => { f.sb = v; })),
     h('div', { 'data-arg': 'big_blind' }, blind('Big blind', blindOf(f), (v) => { if (v > 0) setBlinds(f, { bigBlind: v }); })),

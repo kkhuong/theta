@@ -74,13 +74,16 @@ export function setBlinds(f, { sb, bigBlind }) {
 /** The small blind of a form, chips. */
 export const smallOf = (f) => (blank(f?.sb) ? exact(blindOf(f) / 2) : Number(f.sb));
 
+/** An ante with a payer and no size (or 0) is not said: the form shows that beside it. */
+export const anteWithoutSize = (f) => !!f.anteType && f.anteType !== 'none' && !(Number(f.ante) > 0);
+
 /** The blinds in a question: said always, so that every answer and file knows what a chip is worth. The ante where the form has one or says that there is
  *  none; not chosen, it is not known (the models that play the next hands ask for it: payouts.js). One kind counts for every hand: with none now and an ante at
  *  the raised level, it is who pays that one (`nextAnteType`). */
 export function sayBlinds(f, args) {
   Object.assign(args, { small_blind: smallOf(f), big_blind: blindOf(f) });
   if (f.anteType === 'none') Object.assign(args, { ante: 0 }, args.equity?.next_level?.ante > 0 && f.nextAnteType ? { ante_type: f.nextAnteType } : {});
-  else if (f.anteType && Number(f.ante) > 0) Object.assign(args, { ante: Number(f.ante) }, f.anteType === 'regular' ? {} : { ante_type: f.anteType });
+  else if (f.anteType && !anteWithoutSize(f)) Object.assign(args, { ante: Number(f.ante) }, f.anteType === 'regular' ? {} : { ante_type: f.anteType });
   return args;
 }
 /** The ante of a question or a hand (`ante`: chips, null: not said) as form fields. An ante without a kind is every player's, as the solver takes it. */
@@ -105,9 +108,10 @@ export function blindFields(args, big = args.big_blind ?? 1, amounts = big === 1
 /** A cash game's blinds and step into the form: its dollars are the form's from now on. `step`: the page's "Round bets to". */
 export function takeGame(f, game, step) {
   // (Without the preset its word that there is no ante goes too.)
-  if (!game) { if (f.anteType === 'none') f.anteType = ''; return; }
+  if (!game) { if (f.anteType === 'none') Object.assign(f, { anteType: '', nextAnteType: '', nextAnte: '' }); return; }
   setBlinds(f, { sb: game.sb, bigBlind: game.bb });
-  Object.assign(f, anteFields({ ante: 0 }));
+  // (Who paid an ante is gone, so the raised one's size is too.)
+  Object.assign(f, anteFields({ ante: 0 }), { nextAnte: '' });
   if (game.increment > 0) f[step] = game.increment;
 }
 

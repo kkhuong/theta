@@ -90,6 +90,24 @@ export default async function (t) {
   check('FGS: the ante goes out in dollars', sent.at(-1)?.ante === 5 && sent.at(-1)?.ante_type === 'bb_blind_first', JSON.stringify([sent.at(-1)?.ante, sent.at(-1)?.ante_type]));
   check('FGS: the answer says its blinds and ante', /next hands 3\/5 \(5\)/.test(text('body')), text('.acc-line').slice(0, 300));
 
+  // None now, an ante at the next level: who pays it is asked.
+  await choose('Ante', 'none');
+  const level = async (label, v) => { input(field(label), v); await sleep(50); };
+  await level('Blinds go up in (hands)', '1');
+  await level('SB', '1'); await level('BB', '2');
+  await choose('Raised ante from', '');
+  await level('Raised ante', '2');
+  n = sent.length;
+  click(/^Solve/, $('.solve-bar'));
+  await sleep(800);
+  check('the raised ante: who pays it is asked', /nobody is said to pay/.test(text('.solve-bar')) && sent.length === n, text('.solve-bar').slice(0, 200));
+  await choose('Raised ante from', 'bb_blind_first');
+  click(/^Solve/, $('.solve-bar'));
+  await until(() => sent.length > n, 20000);
+  await idle();
+  check('and goes out', sent.at(-1)?.ante === 0 && sent.at(-1)?.ante_type === 'bb_blind_first' && sent.at(-1)?.equity?.next_level?.ante === 10, JSON.stringify([sent.at(-1)?.ante, sent.at(-1)?.ante_type, sent.at(-1)?.equity?.next_level]));
+  await choose('Ante', 'bb_blind_first');
+  input(field('Big blind ante'), '1');
   // What goes out is what is on the form, under every model.
   await choose('Payout model', 'chip');
   check('chip EV: the ante stays in sight', field('Big blind ante')?.value === '1');
