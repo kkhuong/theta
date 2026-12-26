@@ -1907,6 +1907,22 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
     }
 }
 
+/// `postflop_load` for a command that goes on with the spot: what the file has to say goes to stderr, one line each.
+fn open_spot(args: &Value) -> Result<theta_api::Output, String> {
+    let loaded = theta_api::call("postflop_load", args)?;
+    let notes = [&loaded.json["warnings"], &loaded.json["file_info"]["notes"]];
+    let notes = notes.into_iter().filter_map(Value::as_array).flatten().chain([&loaded.json["storage_note"]]);
+    notes.filter_map(Value::as_str).for_each(|n| eprintln!("note: {n}"));
+    Ok(loaded)
+}
+
+/// `postflop_save`, with what is not in the file on stderr.
+fn save_spot(args: &Value) -> Result<(), String> {
+    let saved = theta_api::call("postflop_save", args)?.json;
+    saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|w| eprintln!("not in the file: {w}"));
+    Ok(())
+}
+
 fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
@@ -1990,11 +2006,11 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             call_watched(*progress, "postflop_solve", &args)
         }
         PostflopAction::Node { file, line, hands, resolve } => {
-            let loaded = theta_api::call("postflop_load", &json!({"file": file, "resolve": resolve}))?;
+            let loaded = open_spot(&json!({"file": file, "resolve": resolve}))?;
             theta_api::call("postflop_node", &json!({"handle": loaded.json["handle"], "line": line, "hands": hands}))
         }
         PostflopAction::Lock { file, line, strategy, accuracy, max_iterations, resolve, earlier, all_runouts, partial, save } => {
-            let loaded = theta_api::call("postflop_load", &json!({"file": file, "resolve": resolve}))?;
+            let loaded = open_spot(&json!({"file": file, "resolve": resolve}))?;
             let handle = loaded.json["handle"].clone();
             let mut args = json!({"handle": handle, "line": line, "accuracy": accuracy, "max_iterations": max_iterations,
                                   "all_runouts": all_runouts, "partial": partial});
@@ -2006,13 +2022,13 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             }
             let mut out = theta_api::call("postflop_lock", &args)?;
             if let Some(path) = save {
-                theta_api::call("postflop_save", &json!({"handle": handle, "save": path}))?;
+                save_spot(&json!({"handle": handle, "save": path}))?;
                 out.text.push_str(&format!("\nsaved to {path}"));
             }
             Ok(out)
         }
         PostflopAction::Ladder { file, line, leak, steps, accuracy, max_iterations, earlier_free, save_to, save, csv } => {
-            let loaded = theta_api::call("postflop_load", &json!({"file": file}))?;
+            let loaded = open_spot(&json!({"file": file}))?;
             let handle = loaded.json["handle"].clone();
             let mut args = json!({"handle": handle, "line": line, "leak": leak, "steps": steps, "accuracy": accuracy,
                                   "max_iterations": max_iterations, "earlier_at_theory": !earlier_free});
@@ -2025,7 +2041,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                 out.text.push_str(&format!("\nCSV written to {path}"));
             }
             if let Some(path) = save {
-                theta_api::call("postflop_save", &json!({"handle": handle, "save": path}))?;
+                save_spot(&json!({"handle": handle, "save": path}))?;
                 out.text.push_str(&format!("\nsaved to {path}"));
             }
             Ok(out)

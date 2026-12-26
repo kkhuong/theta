@@ -23,6 +23,10 @@ use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
 
+mod saving;
+pub use saving::settings_of;
+pub(crate) use saving::{unknown, without_the_call};
+
 /// theta-preflop's hand-end valuation as the postflop engine's [`EndValue`].
 pub struct PreflopValue {
     pub setup: HandSetup,
@@ -246,6 +250,9 @@ pub struct Parsed {
     pub chip_ev: bool,
     /// Amounts that no grain holds, for the answer.
     pub warnings: Vec<Value>,
+    /// The payoff model and the `tournament` block in words for a file (`theta_preflop::named`).
+    pub payoffs: Value,
+    pub tournament: Value,
 }
 
 /// Every player's range of a spot's arguments (1326 weights each).
@@ -415,9 +422,14 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         None => false,
     };
     let valuation = Valuation::new(model, &setup)?;
+    let depth = |k: &str| args["equity"].get(k).is_some_and(|v| !v.is_null());
+    let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
+    let dead = grain.chips((units(pot) - invested.iter().sum::<i64>()).max(0));
+    let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, !depth("depth") || depth("depth_rules"), &Value::Null);
+    theta_preflop::named::unknown_blinds(&mut tournament, &valuation.model, !blinds["big_blind"].is_null());
     // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
     let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation }), seat, behind, units(pot), rake, grain.per_chip())?;
-    Ok(Parsed { cfg, ranges, names, payoff, chip_ev, warnings })
+    Ok(Parsed { cfg, ranges, names, payoff, chip_ev, warnings, payoffs, tournament })
 }
 
 struct LockArg {
@@ -548,7 +560,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         let build = || match saved.map(|c| new(Some(c))) {
             Some(Ok(g)) => Ok(g),
             _ => new(compress),
-        };
+        }
+        .map_err(|e| saving::too_large(args.get("load").and_then(Value::as_str), &parsed, max_mem, e));
         let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         if g.packed && algorithm == Algorithm::Mccfr {
             return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
@@ -586,10 +599,19 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             Some(path) => Some(theta_postflop::multiway::save::install_file(&mut g, path)?),
             None => None,
         };
+        let said = std::mem::replace(&mut g.notes.tournament, parsed.tournament.clone());
+        if !said.is_null() && !g.notes.tournament.is_null() {
+            theta_preflop::named::keep(&said, &mut g.notes.tournament);
+        }
         Ok((g, unlock_at, loaded))
     };
     let run = || -> Result<Value, String> {
         let (mut g, unlock_at, loaded) = make()?;
+        if iterations as u64 > g.iterations as u64 {
+            g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
+        }
+        let (solving, before) = (std::time::Instant::now(), g.iterations as u64);
+        let mut notes = saving::read_with(loaded.as_ref(), &g);
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / parsed.cfg.chip as f64;
         let log = std::cell::RefCell::new(vec![]);
@@ -625,18 +647,20 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
             log.borrow_mut().push(entry);
         })?;
+        let ran = saving::Ran { device, threads, max_mem, before, seconds: solving.elapsed().as_secs_f64() };
+        notes.extend(saving::note(&mut g, &args, loaded.as_ref(), &routed, ran));
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
         let mut save_error = None;
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
-                let settings = settings_of(&args);
+                let (settings, notes) = settings_of(&args);
+                let settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)));
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.
                 match theta_postflop::multiway::save::save_file(&g, &settings, path, options) {
-                    Ok(bytes) => json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision.name(), "bytes": bytes,
-                                        "ms": started.elapsed().as_millis() as u64}),
+                    Ok(bytes) => saving::saved(path, precision.name(), bytes, started, &notes),
                     // Nothing solved in this call ("Save as" of an open spot): it was only to write the file.
                     Err(e) if loaded.as_ref().is_some_and(|i| i.iteration() as u64 == g.iterations as u64) => return Err(e),
                     Err(e) => {
@@ -731,6 +755,13 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         }
         if let Some(index) = loaded {
             out["loaded"] = json!({"file": args["load"], "iteration": index.iteration(), "precision": index.meta["precision"]});
+            out["file_info"] = g.notes.told();
+            if !notes.is_empty() {
+                if let Some(note) = notes.iter().find(|n| n.starts_with("solved in storage")) {
+                    out["storage_note"] = json!(note);
+                }
+                out["file_info"]["notes"] = json!(std::mem::take(&mut notes));
+            }
         }
         Ok(out)
     };
@@ -751,38 +782,6 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
     pool.install(run)
-}
-
-/// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
-/// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
-/// `device` (another machine may open the file).
-///
-/// Arguments that are about one call on one machine, not about the game: not in a file, which may be opened on another person's computer
-/// (docs/reference/saves.md), and not read from an older one.
-pub(crate) const OF_THE_CALL: [&str; 14] = [
-    "save", "save_precision", "save_settings", "load", "estimate_only", "device", "threads", "memory_limit_mb", "max_memory_mb", "progress", "cache", "cache_pin", "refresh", "handle",
-];
-
-/// `settings` without [`OF_THE_CALL`].
-pub(crate) fn without_the_call(settings: &mut Value) {
-    if let Some(m) = settings.as_object_mut() {
-        OF_THE_CALL.iter().for_each(|k| drop(m.shift_remove(*k)));
-    }
-}
-
-/// The FGS depth is kept as the number it was solved with.
-pub fn settings_of(args: &Value) -> Value {
-    let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
-        Some(s) => s.clone(),
-        None => {
-            let mut s = args.clone();
-            without_the_call(&mut s);
-            s
-        }
-    };
-    theta_study::equity::name_fgs_depth(&mut s);
-    theta_study::inputs::without_paths(&mut s);
-    s
 }
 
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range

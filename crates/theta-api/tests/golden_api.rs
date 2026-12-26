@@ -59,7 +59,7 @@ const MASK_KEYS: &[&str] = &[
     "wall_s", "speed", "rate", "per_second", "iterations_per_second", "eta", "eta_s", "started", "finished_at",
     "started_at", "created", "created_at", "modified", "modified_at", "updated", "updated_at",
     "process_memory", "rss", "rss_mb", "peak_rss", "peak_rss_mb", "memory_now", "available_mb", "available_memory",
-    "ram_bytes", "machine", "cores", "cpu", "system", "think_ms", "thinking_ms", "session", "job", "job_id",
+    "ram_bytes", "machine", "solved_with", "not_on_the_gpu", "cores", "cpu", "system", "think_ms", "thinking_ms", "session", "job", "job_id",
 ];
 
 /// The recorded output with today's masks applied (idempotent): a key masked since it was recorded ([`machine_fact`],
@@ -67,7 +67,7 @@ const MASK_KEYS: &[&str] = &[
 fn remask(v: &Value) -> Value {
     match v {
         Value::Object(o) => Value::Object(
-            o.iter().map(|(k, x)| (k.clone(), if is_masked(k, &[]) { json!("<masked>") } else { remask(x) })).collect(),
+            o.iter().map(|(k, x)| (k.clone(), if is_masked(k, &[]) || size_of_a_file(k, o) { json!("<masked>") } else { remask(x) })).collect(),
         ),
         Value::Array(a) => Value::Array(a.iter().map(remask).collect()),
         _ => v.clone(),
@@ -225,6 +225,11 @@ fn machine_fact(k: &str) -> bool {
         || matches!(k, "gpu" | "cores" | "threads" | "machine" | "system")
 }
 
+/// The size of a `.theta` file, which holds a note of the machine that solved it (`solved_with`).
+fn size_of_a_file(key: &str, of: &Map<String, Value>) -> bool {
+    key == "bytes" && of.get("format").is_some_and(|f| f == "theta")
+}
+
 fn is_masked(key: &str, extra: &[String]) -> bool {
     MASK_KEYS.contains(&key) || machine_fact(key) || extra.iter().any(|m| m == key)
 }
@@ -268,7 +273,7 @@ fn normalise(v: &Value, ctx: &Ctx, extra: &[String], pointer: &str) -> Value {
                 let p = format!("{pointer}/{k}");
                 // The report queue's estimate ("Takes about 2 s") is its masked `seconds` as text: wall-clock.
                 let estimate = k == "text" && x.as_str().is_some_and(|s| s.starts_with("Takes about ") || s.starts_with("Takes roughly "));
-                if is_masked(k, extra) || estimate {
+                if is_masked(k, extra) || size_of_a_file(k, o) || estimate {
                     m.insert(k.clone(), json!("<masked>"));
                 } else {
                     m.insert(ctx.strip_paths(k), normalise(x, ctx, extra, &p));

@@ -341,6 +341,9 @@
             "type": "montecarlo",
             "maxactive": 2
           }
+        },
+        "file_info": {
+          "contents": "full"
         }
       },
       "text": {
@@ -1274,6 +1277,9 @@
             "type": "montecarlo",
             "maxactive": 2
           }
+        },
+        "file_info": {
+          "contents": "full"
         }
       },
       "text": {

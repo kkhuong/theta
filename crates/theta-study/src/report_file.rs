@@ -19,7 +19,7 @@ pub fn save_schema() -> Value {
             "request": {"type": "object", "description": "The postflop_report arguments the report was made with (kept, so the report can be run again or extended)."},
             "turn": {"type": "object", "description": "Turn reports by flop: {\"Kh7d2c\": report, ...}, each as its operation returned it."},
             "river": {"type": "object", "description": "River reports by flop and turn: {\"Kh7d2c As\": report, ...}."},
-            "title": {"type": "string", "description": "A name for the report (the file's name when not given)."},
+            "title": {"type": "string", "description": "A name for the report, written into the file: whoever opens it reads it (not given: the file's name, which is not written)."},
             "overwrite": {"type": "boolean", "default": false},
         }
     })
@@ -74,15 +74,40 @@ fn stem(path: &std::path::Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+fn title_of(r: &Report, path: &std::path::Path) -> String {
+    if r.title.trim().is_empty() { stem(path) } else { r.title.clone() }
+}
+
 /// A report without paths and without the settings of the machine it was asked on, on its way into a file and out of an older one.
 fn clean(r: &mut Report) {
-    [&mut r.request, &mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(crate::inputs::without_paths);
+    [&mut r.request, &mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(|v| {
+        crate::inputs::without_paths(v);
+        crate::inputs::without_names(v);
+    });
     let own = |v: &mut Value| {
         if let Some(m) = v.as_object_mut() {
             ["device", "threads", "memory_mb", "gpu_share", "handle", "save", "refresh"].iter().for_each(|k| drop(m.shift_remove(*k)));
         }
     };
     own(&mut r.request);
+    // Where and with how much memory it ran: into the note of the machine, which nothing acts on.
+    if let Some(run) = r.flop.as_object_mut().and_then(|m| m.shift_remove("run_device")) {
+        if let Some(last) = r.flop.get_mut("solved_with").and_then(Value::as_array_mut).and_then(|l| l.last_mut()).filter(|l| l.is_object()) {
+            last["run"] = run;
+        }
+    }
+    // So are the notes on why a flop ran where it did.
+    let mut why = Map::new();
+    for row in r.flop.get_mut("flops").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+        let model = row.get_mut("villain_model").and_then(|v| v.get_mut("solved_again")).and_then(Value::as_object_mut).and_then(|m| m.shift_remove("note"));
+        let notes: Vec<Value> = [row.shift_remove("device_note"), model].into_iter().flatten().filter(Value::is_string).collect();
+        if let (Some(flop), false) = (row.get("flop").and_then(Value::as_str), notes.is_empty()) {
+            why.insert(flop.into(), Value::Array(notes));
+        }
+    }
+    if let Some(last) = r.flop.get_mut("solved_with").and_then(Value::as_array_mut).and_then(|l| l.last_mut()).filter(|l| l.is_object() && !why.is_empty()) {
+        last["flops"] = Value::Object(why);
+    }
     if let Some(v) = r.request.get_mut("villain_model").filter(|v| v.is_object()) {
         v["model"] = crate::models::for_a_file(&v["model"]);
     }
@@ -129,17 +154,19 @@ pub fn save(args: &Value) -> Result<Output, String> {
     }
     crate::equity::name_fgs_depth(&mut request);
     let mut report = Report {
-        title: a.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| stem(path)),
+        // (None given: the file goes by its name, whatever that is on the day. A name of the day it was saved is not written into it.)
+        title: a.title.filter(|t| !t.trim().is_empty()).unwrap_or_default(),
         request,
         flop: a.flop,
         turn: a.turn.unwrap_or_default(),
         river: a.river.unwrap_or_default(),
     };
     clean(&mut report);
-    let bytes = report.write_file(path, now() / 86_400 * 86_400)?;
+    let title = title_of(&report, path);
+    let bytes = report.write_file(path, now() / 86_400 * 86_400, &crate::spots::summary::of_settings(&report.flop["spot"]))?;
     let flops = flop_count(&report.flop);
     let json = json!({
-        "path": a.path, "bytes": bytes, "title": report.title, "flops": flops,
+        "path": a.path, "bytes": bytes, "title": title, "flops": flops,
         "turn_reports": report.turn.len(), "river_reports": report.river.len(),
     });
     let mut json = json;
@@ -163,16 +190,18 @@ pub fn load(args: &Value) -> Result<Output, String> {
     let (mut report, saved_at) = Report::read_file(&a.path)?;
     crate::equity::saved_fgs_depth(&mut report.request);
     clean(&mut report);
+    let title = title_of(&report, std::path::Path::new(&a.path));
     let flops = flop_count(&report.flop);
     let text = format!(
         "{}: {} flops, {} turn and {} river reports",
-        report.title,
+        title,
         flops,
         report.turn.len(),
         report.river.len()
     );
     let json = json!({
-        "path": a.path, "title": report.title, "time_saved": saved_at, "flops": flops,
+        "path": a.path, "title": title, "time_saved": saved_at, "flops": flops,
+        "file_info": {"contents": "strategy", "solved_with": report.flop["solved_with"]},
         "request": report.request, "flop": report.flop, "turn": report.turn, "river": report.river,
     });
     Ok(Output { json, text })

@@ -118,6 +118,7 @@ fn solver(
     rng: Rng,
 ) -> Result<McSolver, String> {
     let (setup, model) = settings::hand_of(&save.settings)?;
+    save.check_rows(setup.players())?;
     let subtree = settings::subtree_of(&save.settings, setup.players())?;
     let (mut solver, map) =
         McSolver::from_tree(setup, model, &save.tree()?, abstraction, sampling, rng)?;
@@ -183,5 +184,6 @@ fn solver(
     if let Some(subtree) = subtree {
         solver.set_subtree(subtree)?;
     }
+    solver.notes = save.notes.clone();
     Ok(solver)
 }

@@ -37,6 +37,7 @@ pub(crate) struct ViewerTree<'a> {
 impl<'a> ViewerTree<'a> {
     pub(crate) fn new(save: &'a Save) -> Result<Self, String> {
         let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
+        save.check_rows(setup.players())?;
         let own = theta_hrc::settings::subtree_of(&save.settings, setup.players())?;
         let valuation = Valuation::new(model, &setup)?;
         let count = save.nodes.len();

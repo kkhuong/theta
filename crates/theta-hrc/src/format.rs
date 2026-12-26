@@ -192,6 +192,9 @@ fn parse_tree(bytes: &[u8]) -> Result<Vec<SavedNode>, String> {
         what: "gametree.dat",
     };
     let count = c.count()?;
+    if count > c.bytes.len() {
+        return err("gametree.dat ends early");
+    }
     let mut nodes: Vec<Option<SavedNode>> = Vec::new();
     nodes.resize_with(count, || None);
     for record in 0..count {
@@ -235,9 +238,11 @@ fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
 /// Reads a `.hrcz` (or `.hrcv`) file; [`crate::files::read`] reads either format.
 pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
     let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("not a save file: {e}")))?;
+    // A small archive can unpack to anything.
+    let most = theta_runtime::resources::file_memory_limit();
     let mut entry = |name: &str| -> Result<Vec<u8>, String> {
         let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
-        let mut bytes = Vec::with_capacity(file.size().min(1 << 30) as usize);
+        let mut bytes = Vec::with_capacity(file.size().min(file.compressed_size().saturating_mul(16)).min(1 << 30) as usize);
         // In pieces, so that the reading of a large file can be stopped (`theta_preflop::interrupt`).
         loop {
             theta_preflop::interrupt::check()?;
@@ -247,6 +252,10 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
                 .map_err(|e| format!("{name}: {e}"))?;
             if read == 0 {
                 break;
+            }
+            if most.is_some_and(|most| bytes.len() as u64 > most) {
+                let mb = bytes.len() as f64 / 1e6;
+                return Err(theta_runtime::fault::said::memory_file(mb, mb).text(format!("{name} of the file unpacks to more than the memory limit, {mb:.0} MB (THETA_MEMORY_MB, or half of this computer's memory)")));
             }
         }
         Ok(bytes)
@@ -262,7 +271,7 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
     let mut nodes = parse_tree(&entry("gametree.dat")?)?;
     parse_data(&entry("nodedata.dat")?, &mut nodes)?;
     theta_save::set_grain(&mut nodes, theta_save::grain_of(&settings)?);
-    Ok(Save { settings, state, nodes })
+    Ok(Save { settings, state, nodes, notes: Default::default(), game: Value::Null })
 }
 
 /// A file's three binary entries: tree, data and index.
@@ -474,6 +483,8 @@ mod tests {
                     body: Body::End { data: None },
                 },
             ],
+            notes: Default::default(),
+            game: Value::Null,
         };
         let mut bytes = std::io::Cursor::new(Vec::new());
         write(&save, &mut bytes).unwrap();

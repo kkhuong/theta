@@ -59,6 +59,7 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `bunching` | The folded players' ranges (bunching). |
 | `memory` | The solve needs more memory than there is, or than was allowed. |
 | `gpu` | A GPU was asked for and cannot be used. |
+| `strategy_only` | The file holds the strategies only (`contents: "strategy"`): a solve cannot go on from it. |
 | `storage_lock` | The solve's storage cannot take a nodelock or a player model. |
 | `nodelock` | A nodelock that cannot be made as asked. |
 | `model` | A player model that does not exist or cannot be used or changed. |

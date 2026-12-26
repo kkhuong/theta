@@ -103,11 +103,11 @@ struct MultiwayLoadArgs {
     #[serde(default)]
     memory_limit_mb: Option<f64>,
     #[serde(default)]
+    device: Option<String>,
+    #[serde(default)]
     save: Option<String>,
     #[serde(default)]
     save_precision: Option<String>,
-    #[serde(default)]
-    device: Option<String>,
 }
 
 pub(crate) fn multiway_load_schema() -> Value {
@@ -119,7 +119,7 @@ pub(crate) fn multiway_load_schema() -> Value {
         "lines": {"type": "array", "items": {"type": "string"}, "description": "Full reports of these decisions (as postflop_solve_multiway)."},
         "hand_evs": {"type": "boolean"}, "detail_depth": {"type": "integer"}, "threads": {"type": "integer"},
         "memory_limit_mb": {"type": "number"},
-        "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "Where the new iterations run, as postflop_solve_multiway's (the file does not say what solved it)."},
+        "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "Where the new iterations run, as postflop_solve_multiway's. The file does not choose: it may come from another computer."},
         "save": {"type": "string", "description": "Write the game again (after the new iterations) to this .theta file."},
         "save_precision": {"enum": ["f32", "strategy16"]},
     }})
@@ -139,8 +139,20 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     theta_study::inputs::without_paths(&mut spot);
     theta_study::equity::saved_fgs_depth(&mut spot);
     crate::postflop_bunching::keep_solved(&mut spot);
+    let mut passed_over = vec![];
+    for name in multiway::unknown(&spot) {
+        // (Until 2026-12-26 a file kept whatever a call had, a slip of the pen too, which changed nothing.)
+        let note = match index.meta.get("may_be_passed_over") {
+            Some(_) => theta_runtime::file_notes::unknown_setting(&index.meta, &name)?,
+            None => format!("the file has {name}, which is no setting: passed over"),
+        };
+        passed_over.push(note);
+        spot.as_object_mut().map(|m| m.shift_remove(&name));
+    }
     let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
+    // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
+    m.shift_remove("compress");
     m.insert("load".into(), json!(a.file));
     m.insert("iterations".into(), json!(index.iteration() as u64 + a.iterations.unwrap_or(0)));
     let mut put = |k: &str, v: Value| {
@@ -162,6 +174,10 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("device", json!(a.device));
     let mut out = multiway(&spot)?;
     out.json["file"] = json!(a.file);
+    if !passed_over.is_empty() {
+        passed_over.extend(out.json["file_info"]["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>());
+        out.json["file_info"]["notes"] = json!(passed_over);
+    }
     out.json["spot"] = settings;
     out.text = serde_json::to_string_pretty(&out.json).unwrap_or_default();
     Ok(out)
