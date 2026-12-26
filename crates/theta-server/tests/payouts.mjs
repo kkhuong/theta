@@ -3,7 +3,7 @@
 //
 //   node tests/payouts.mjs WEB_APP_JS_DIR            the checks
 //   node tests/payouts.mjs WEB_APP_JS_DIR --cases    JSON for the server: what the form sends (payouts.rs solves it)
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -175,6 +175,14 @@ eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(
 eq('nine at the table, no small blind: eight have names', P.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);
 refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: '' } } })), 'bunching.from_preflop.file', 'choose');
 
+// What an answer warns of: texts or { code, message }, the serious ones first, nothing the page shows elsewhere.
+const APART = 'Matching hands were played differently. Solve again with "isomorphism": false for an answer.';
+eq('warnings', U.answerWarnings({ warnings: ['stack 10.5: played as 10', 'on the CPU', { code: 'amount_rounded', message: 'pot: 1 was played as 2. <b>x</b>' }, { code: 'suits_apart', message: APART }, 'not saved: No space'], range_warnings: [{ range: 'AA,AA', warning: 'AA stands twice' }] }, ['on the CPU', undefined]), [
+  { text: 'Matching hands were played differently. Solve again with "Merge equal suits" off for an answer.', serious: true }, { text: 'Not saved: No space.', serious: true }, { text: 'Range AA,AA: AA stands twice.', serious: true },
+  { text: 'Stack 10.5: played as 10.', serious: false }, { text: 'Pot: 1 was played as 2. <b>x</b>.', serious: false }]);
+eq('a slower tree is no reason to solve again', U.answerWarnings({ warnings: [{ code: 'suits_written_out', message: 'Not tested with x, so every suit was solved on its own: a larger tree and a slower solve.' }] })[0].serious, false);
+eq('no warnings', [U.answerWarnings({}), U.answerWarnings(null)], [[], []]);
+
 // ---------- what the solve used ----------
 const rows = Object.fromEntries(U.usedRows({ run: { device: 'cpu', device_note: 'CPU: measured', total_iterations: 96, stopped_by: 'target', estimate: { storage: 'f32', memory_bytes: 35e6 }, bunching: { method: 'marginal', folded: ['CO', 'SB'], source: 'default', depth_bb: 25 } }, accuracy: { text: 'accurate to 0.09% of the pot' } }, request(form({ ...icm, fieldStacks: '10, 33', timeLimit: 30 }))).map(([k, v]) => [k, v]));
 eq('used', rows, { Accuracy: 'accurate to 0.09% of the pot, 96 iterations', Payouts: 'Tournament ICM, 8 left, 3 paid', Bunching: 'On, marginal', 'Solved on': 'CPU', Storage: '32-bit, 35 MB', 'Also changed': 'Time limit' });
@@ -183,6 +191,19 @@ eq('used', rows, { Accuracy: 'accurate to 0.09% of the pot, 96 iterations', Payo
 const withNotes = { exploitability_pct: 1, storage_note: 'rounded', warnings: ['guessed'], file_info: { notes: ['to study'] }, spot: {} };
 eq('file notes', U.usedRows(withNotes).filter((x) => x[0] === 'Note').map((x) => x[1]), ['rounded', 'guessed', 'to study']);
 eq('no file', U.fileNotes({ warnings: ['x'] }), []);
+// A solve's own stand there too, once, the serious ones out; not those with a badge.
+const warned = { exploitability_pct: 1, warnings: ['stack 10.5: rounded', 'on the CPU', 'not saved: no room'], run: { device_warning: 'on the CPU' }, spot: {} };
+eq('a solve\'s warnings', U.usedRows(warned).filter((x) => x[0] === 'Note'), [['Note', 'Not saved: no room.', '', true], ['Note', 'Stack 10.5: rounded.', '', false]]);
+// An opened 3-way file: its warnings, then what the file says.
+const file3 = { warnings: [{ code: 'amount_rounded', message: 'pot: rounded.' }], storage_note: 'held in 16 bits', file_info: { notes: ['saved in 16 bits', 'to study'] } };
+eq('an opened 3-way file', U.answerSays(file3), [{ text: 'Pot: rounded.', serious: false }, ...['Held in 16 bits.', 'Saved in 16 bits.', 'To study.'].map((text) => ({ text, serious: false, file: true }))]);
+eq('a note sent twice stands once', U.fileNotes({ storage_note: 'held in 16 bits', file_info: { notes: ['held in 16 bits', 'to study'] } }), ['held in 16 bits', 'to study']);
+const study = { exploitability_pct: 1, file_info: { contents: 'strategy' }, spot: {} };
+eq('strategies only', [U.answerSays(study).map((w) => w.text), U.usedRows(study)[1].slice(0, 2), U.fileHolds({ file_info: { contents: 'full' } })], [['Strategies only: to study; solving on starts anew.'], ['File', 'strategies only: to study; solving on starts anew'], '']);
+eq('a 3-way solve', U.answerSays({}), []);
+// The page of a 2-way file opened after a solve does not keep that solve's accuracy line.
+const opens = readFileSync(path.join(jsDir, 'postflop.js'), 'utf8').split('async function openTree(')[1].split('\n  }\n')[0];
+eq('opening a file takes the line away', /solveInfo = r;\s*accEl\.hidden = true;/.test(opens), true);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');
