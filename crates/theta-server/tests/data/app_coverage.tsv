@@ -935,6 +935,9 @@ postflop_best_size.player	app	reportsettings.js#player
 postflop_best_size.refine	app	reportsettings.js
 postflop_best_size.threads	out	Settings has the thread count for every run
 postflop_best_size.size_menu	app	report.js
+postflop_best_size.device	app	reportsettings.js
+postflop_best_size.lead_raise	app	reportsettings.js
+postflop_best_size.refresh	app	reportsettings.js
 postflop_auto_sizing	app	autosizing.js#postflop_auto_sizing
 postflop_auto_sizing.spot	app	autosizingmodel.js
 postflop_auto_sizing.streets	app	autosizing.js

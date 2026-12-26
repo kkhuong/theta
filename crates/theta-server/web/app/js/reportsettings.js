@@ -53,7 +53,11 @@ const lists = (more) => ({ models: more.villain ? [{ name: more.villain }] : [] 
 /** Puts the report's own settings into postflop_report's arguments. `sizes`: the report's bet menu. */
 export const addReport = (args, more = {}, sizes = 'gtow') => sendSettings(reportSettings(lists(more)).filter((s) => !s.best), { ...more, sizes }, args);
 /** Puts Best size's settings into postflop_best_size's arguments. */
-export const addBestSize = (args, more = {}, sizes = 'spot') => sendSettings(reportSettings(lists(more)).filter((s) => s.best || s.sweeps), { ...more, sizes }, args);
+export const addBestSize = (args, more = {}, sizes = 'spot') => {
+  const a = sendSettings(reportSettings(lists(more)).filter((s) => s.best || s.sweeps), { ...more, sizes }, args);
+  delete a.cache; // Its flops are reports with an answer of their own each: `refresh` is for them, and this operation has no other cache.
+  return a;
+};
 /** What Best size says a size loses a hand: big blinds, or under a payout model prize money. */
 export const lossText = (loss, spot) => `${loss} ${(spot?.equity?.model ?? 'chip_ev') === 'chip_ev' ? 'bb' : 'in prize money'} a hand`;
 /** Best size solves both players at equilibrium: said where the report's settings have a player model. */
