@@ -15,6 +15,7 @@ use theta_preflop::cards::{Board, CardSet};
 use serde::Deserialize;
 
 mod branch;
+mod called;
 mod caps;
 pub(crate) mod fgsdepth;
 mod fgsdevice;
@@ -334,45 +335,8 @@ fn run_block(solver: &Solver) -> Option<Value> {
 /// `nash` up to the first iteration of the enumerated engine.
 pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
-    let setup = handconfig::hand_of_arguments(&a)?;
-    let grain = setup.grain;
-    let model = a.equity.into_model(a.stacks.len(), grain)?;
-    let algorithm = match a.algorithm {
-        AlgorithmArg::FictitiousPlay => AlgorithmKind::FictitiousPlay,
-        AlgorithmArg::CfrPlus => AlgorithmKind::CfrPlus { seed: a.seed },
-    };
-    let realization = a.postflop.realization();
-    if realization.is_some() && a.engine != EngineArg::MonteCarlo {
-        return Err("the realization postflop model needs the monte_carlo engine".into());
-    }
-    if realization.as_ref().is_some_and(|r| r.settings.leafnet_icm) {
-        // The tournament net serves every tournament model (fed each end's value curve); without
-        // one, the ICM net serves plain ICM only.
-        let tour = theta_preflop::realize::leafnet::shipped_tour()?.is_some();
-        if matches!(model, EquityModel::ChipEv { .. }) {
-            return Err("the tournament leaf net (postflop leafnet icm: true) needs a tournament equity model (icm, mtt_icm, fgs, ...)".into());
-        }
-        if !tour && !matches!(model, EquityModel::Icm { bounty: None, .. }) {
-            return Err("the ICM leaf net (postflop leafnet icm: true) needs ICM payouts without bounties (equity model icm); other tournament models need the tournament net (THETA_LEAFNET_TOUR)".into());
-        }
-    }
-    let script = a.tree.script_rules()?;
-    let (rules, postflop) = match &script {
-        Some(script) => {
-            if !matches!(a.postflop, PostflopArgs::Off | PostflopArgs::Realization { .. } | PostflopArgs::Leafnet { .. }) {
-                return Err("a tree script supplies the postflop rules too: leave \"postflop\" out (or give the realization model)".into());
-            }
-            // The enumerated engine stops at the flop and uses the preflop functions only; so does the
-            // realization model, which values the flop with exact solves instead.
-            let postflop = if a.engine == EngineArg::MonteCarlo && realization.is_none() { script.postflop_rules() } else { PostflopRules::Off };
-            (script.tree_rules(), postflop)
-        }
-        None => (a.tree.into_rules()?, a.postflop.into_rules()?),
-    };
-    let check = a.check_nodes.rules(model.has_bounty());
-    if a.engine != EngineArg::MonteCarlo && postflop != PostflopRules::Off {
-        return Err("betting after the flop needs the monte_carlo engine".into());
-    }
+    let mut a = a;
+    let mut called = called::called(&mut a)?;
     if a.engine == EngineArg::MonteCarlo {
         if a.bunching == Some(BunchingArg::None) {
             return Err("bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine".into());
@@ -399,7 +363,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             rng_state: a.rng_state,
             seed: a.seed,
             max_active: a.max_active,
-            check,
+            check: called.rules.check,
             full: a.full,
             save: a.save.clone(),
             abstraction: a.abstraction.clone(),
@@ -414,14 +378,14 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
                 a.target_ci,
                 a.ci_interval,
                 a.save_viewer,
-                Some((&rules, &postflop, a.max_active, check)),
+                Some((&called.rules.before, &called.rules.after, a.max_active, called.rules.check)),
             )?,
             export: a.export.clone(),
             estimate_only: a.estimate_only.then_some(a.estimate_limit),
             view: detail::ViewOptions { detail: a.detail.clone(), display: a.display.clone(), nodes: a.nodes.clone(), pre_hand: None, steps: a.steps.clone() },
-            realize: realization,
+            realize: called.realization.take(),
         };
-        return run_monte_carlo(&options, setup, model, &rules, &postflop, script.as_deref()).map(Prepared::Done);
+        return run_monte_carlo(&options, &called).map(Prepared::Done);
     }
     if a.models.as_ref().is_some_and(|m| !m.is_null()) && a.engine == EngineArg::MonteCarlo {
         return Err("player models (models) need the enumerated engine".into());
@@ -444,21 +408,20 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let iterations = a.iterations.unwrap_or(300);
     // What HRC keeps as the settings of such a hand (`HandSetupWizard.m1222_a`).
     let json_settings = {
-        let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&setup, &model);
-        let mode = if rules == TreeRules::PushFold { "basic" } else { "scripted" };
+        let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&called.setup, &called.model);
+        let mode = if called.rules.before == TreeRules::PushFold { "basic" } else { "scripted" };
         json!({
             "handdata": handdata,
             "eqmodel": eqmodel,
             "treeconfig": {"mode": mode},
-            "engine": {"type": "enumerated", "maxactive": a.max_active.unwrap_or(3)},
+            "engine": {"type": "enumerated", "maxactive": called.rules.players_in_a_pot},
         })
     };
-    let bunching = a.bunching.map_or_else(|| theta_preflop::bunching::Bunching::default_for(setup.compat), BunchingArg::engine);
-    let fgs = fgsdevice::FgsDevice::choose(&model, &setup, a.device.as_deref(), theta_preflop::nash_gpu::refusal(setup.compat))?;
-    let solver = fgs.build(|| Solver::with_rules(setup, model, a.max_active.unwrap_or(3), algorithm, &rules, check));
-    rules_error(script.as_deref())?;
+    let list = called.list(None, None, None)?;
+    let fgs = fgsdevice::FgsDevice::choose(&called.model, &called.setup, a.device.as_deref(), theta_preflop::nash_gpu::refusal(called.setup.compat))?;
+    let solver = fgs.build(|| theta_save::setup::enumerated(&list, called.scripted(), a.seed));
+    rules_error(called.script.as_deref())?;
     let mut solver = solver?;
-    solver.set_bunching(bunching)?;
     crate::control::building_done();
     choose_device(&mut solver, a.device.as_deref())?;
 

@@ -519,7 +519,8 @@ fn a_field_that_would_be_passed_over_in_silence_is_decided_on() {
             "postflop_solve" => ("two", theta_postflop::save::Index::read(r).unwrap().meta),
             "nash" => {
                 let i = theta_save::native::Index::read(r).unwrap();
-                names(&i.settings, "before.settings", &mut met);
+                // (What the hand is built from and how it was dealt are refused by the name of an unknown field: `preflop_files.rs`.)
+                names(&theta_save::inputs::without_ours(&i.settings), "before.settings", &mut met);
                 names(&i.state, "before.state", &mut met);
                 ("before", i.meta)
             }

@@ -1,6 +1,6 @@
 # The fields of a `.theta` file
 
-Every field of a two-player file with its meaning and unit, and the summary and header that all four kinds share. How a file is opened, solved on and refused: [saves.md](saves.md). (The settings of 3+ way files, hands before the flop and reports: not listed yet.)
+Every field of a two-player file and of a hand before the flop with its meaning and unit, and the summary and header that all four kinds share. How a file is opened, solved on and refused: [saves.md](saves.md). (The settings of 3+ way files and reports: not listed yet.)
 
 **Units.** `chips`: the chips the spot was given in. `% of the pot`: the pot before the bet. `value`: chips, or with tournament payoffs the unit the prizes were given in. Lists "by player" are in the order the players act after the flop (two players: OOP, IP); "by seat" are the table's.
 Null: there is none, or it is not known.
@@ -85,6 +85,47 @@ The spot is built from this and nothing else.
 
 **Words for a reader, which open nothing:** `game` (the game again, for programs that do not know `inputs`), `settings.table`, `tournament`, `layout` (how the numbers lie, with the names of the hands; their order is checked), `writer`, `settings.spot` (what was typed, to fill the form).
 
+## A hand before the flop: `settings.inputs`
+
+The hand is built from this list and nothing else: a new solve makes it and is built from it, a file opens from it, `hand_config` turns it into the call that solves the hand again (`theta-save/src/inputs.rs`, `setup.rs`). Every field is there, null where there is nothing; one left out
+or unknown is refused by its name. Lists of players are by seat in the order they act before the flop, the big blind last, 2 to 10 of them; nothing counts to a fixed number of players. A pair is [two in the pot, more than two].
+
+Filled in by: **C** the call, as it is; **D** a default of Theta's where the call says nothing (written down, so a later default changes no file); **T** worked out by Theta.
+
+| Field | What | By |
+|---|---|---|
+| `version` | 1: of this list | T |
+| `rules` | "fixed", or "hrc" (HRC's own bugs reproduced). The file decides, not the program that opens it | D |
+| `algorithm` | "monte_carlo". ("fictitious_play", "cfr_plus": the enumerated engine, whose hands are built from the same list and saved in no file) | D |
+| `table.stacks` | by seat, chips, before blinds and antes | C |
+| `table.big_blind`, `.small_blind`, `.ante`, `.splash` | chips; `splash`: dead money in the pot before the deal | C, D (ante, splash: 0) |
+| `table.ante_type` | "every_player"; the big blind for all: "big_blind_ante_first", "big_blind_blind_first" (which of the two is paid first by a short stack) | D |
+| `table.straddle` | "none", "single" (first seat, two big blinds), "double" (first seat two, second four), "button" | D |
+| `table.dead_small_blind`, `.moving_button` | nobody posts the small blind; how the button moves (the next hands of FGS) | D |
+| `table.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip | T |
+| `table.bet_caps` | before, after the flop: `max_bet` (one bet or raise), `max_bet_total` (a player's bets on a street), `bet_increment`, `min_bet`: chips; `max_raises`: a street, after the opening bet. Null: none | C |
+| `payoffs` | `name`, then its own. "chip_ev": `rake` (null, or `fraction` of the pot, `cap` in chips, `taken`: "every_pot", "at_a_showdown", "at_a_showdown_or_after_a_3bet"). "icm": `payouts` (first place first, the user's unit), `bounty` (null; "knockout": `amount`; "progressive": `bounties` by seat, `factor`, the share paid out). "mtt_icm": also `other_stacks` (chips), `other_bounty` (of each of them), `method` ("hrc", "de": as used, never "auto"). "milestone": `seats`, `seat_value`, `extra`, `target` (chips). "fgs": also `depth`, `depth_3way` (hands), `next_level` (null, or `at_depth`, `big_blind`, `small_blind`, `ante`). "continuation": `players`, `steps`, `max_active` | C; D: `taken`, `factor`, `method`, both depths, the three of "continuation" |
+| `tree.before_the_flop` | how the tree was grown. `type` "push_fold", "simple", "general" with every setting of `nash`'s `tree` by its name there: sizes in the call's notation, `preflop_allin_threshold` (% of the effective stack from which a raise is all-in), `preflop_add_allin_spr` (stack to pot), `allowed_flats_per_raise` (against limps, opens, 3-bets, ...), `caller_extra` (share), `seat_sizes`. "script": a tree script, whose text is the user's and not in the file; "hrc": a file of HRC's | C, D |
+| `tree.after_the_flop` | `type` "off", "basic", "general" with every setting of `nash`'s `postflop` by its name there, the common ones under `rules`; "script", "hrc" | C, D |
+| `tree.players_in_a_pot` | more must fold | D |
+| `tree.folds_beside_a_check` | by street, what a player who may check is offered besides: "none", "fold", "fold_once" (and never again), "fold_then_checked_down". Null: a file of HRC's | D |
+| `start` | null: from the deal on. Else a calculation from a later street: `board`; `line`, the actions before it with the cards ([saves.md](saves.md), "A line of play"); `hands` by seat, who folded too: pairs of a weight (above 0) and the hands that have it, by name; null: any two cards | C |
+| `card_groups` | null: the 169 hands on every street. Else `by_street` (flop, turn, river): `made_by` "table" with its SHA-256 (`table`), "perfect", "strict", "balanced", "relaxed", "relaxed_canonical", or "off"; and `checksum` | D |
+| `folded_cards` | "dealt": everybody has cards. (Enumerated engine: "drawn" from the folding ranges, "in_the_deck") | D |
+| `flop_values` | null: a flop is worth what the tree plays. Else "realization" or "leafnet" (`type`): `rounds`, `round_iterations` (deals), `nodelocks_in_rounds`, `flops`, `bets` (% of the pot), `target_pct` (% of the pot), `max_iterations`, `min_frequency` (share of the deals), `floor` (weight), `damping`, `max_spots`, `smooth`, `average`, `icm`, `tournament`, `three_way`, and the leaf `nets` by fingerprint (null: none) | C, D; `nets`: T |
+
+**The tree itself is in the file** and is what opens, with branches added since; `tree` says what it was grown from. **Trust the read** (a player model) is for the enumerated engine: no file holds it.
+
+**The checksum of the card groups.** A strategy is kept by the number of its group: other groups under the same numbers would give every number to other hands. A table's name is the SHA-256 of its numbers in HRC's layout (per canonical board in ascending order the group of each hand without a
+card of the board, 16 bits, little-endian), checked when it is loaded; `checksum` (a calculation from a later street) is the SHA-256 over every street from the first on, every board that can come (later cards ascending), every player who can still act and every hand: the group, 32 bits, little-endian, -1 for
+a hand the board blocks. A file made with others is refused in words. The tables Theta ships stay for ever.
+
+| Beside `inputs` | What |
+|---|---|
+| `settings.method` | `sampling` ("plain", "explore", "pruned"), `boards_per_showdown`: how it is dealt on unless the call says otherwise. Null: a file of HRC's |
+| `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form. **Nothing opens or solves by it** |
+| `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing sampled). Chip EV: chips times `parts_of_a_chip` / 100; else the prizes' unit. The values at the ends are in the same unit. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
+
 ## What cannot be changed later
 
 A new field, model, storage or kind can always be added. A new program gives a file without it the value it had when there was none, written down in the reader and not taken from the defaults. What an older program does with a field it does not know:
@@ -92,11 +133,11 @@ A new field, model, storage or kind can always be added. A new program gives a f
 | Where | It |
 |---|---|
 | at the top of the file's words: a new measured result, say each player's chance of a seat | opens the file and names the field (`file_info.not_known_here`); a file it saves is without it, and the save says so (`warnings`) |
-| `inputs` | refuses the file by the field's name: another game |
+| `inputs` (also before the flop, with `settings.method`) | refuses the file by the field's name: another game |
 | the call's settings (`settings.spot`; 3+ way: `settings`) | refuses it by its name, but for those on `may_be_passed_over`, which it names |
 | anything named in `needs` | refuses the file by that name |
 | a part of a decision's numbers, bytes of the header | refuses the file |
-| the summary; inside `game`, `tournament`, `solved_with`, `settings.results`; the settings and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at) |
+| the summary; inside `game`, `tournament`, `solved_with`, `settings.results`; `settings.hrc` and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at) |
 
 These cannot be added to or changed without a new version, or without old files needing their old reader:
 

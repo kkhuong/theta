@@ -373,12 +373,15 @@ simple postflop bet rules.
   same game in expectation with less noise: on the 8-max 20bb Octopi benchmark the same distance to a 100M-deal
   reference takes 1.45-1.9x fewer deals (1.2-1.5x less time; the key frequencies vary across seeds at 10M as much as
   with 1 runout at 30M), in push/fold about 3x fewer (2x less time); each deal costs 15-50% more CPU.
-  A saved hand does not keep the number: `load` takes `runouts` too, for sampling it on.
+  A `.theta` file keeps the number, an `.hrcz` does not: `load` takes `runouts` too, for sampling it on otherwise.
   `runouts: 1` is HRC's sampler; HRC mode (`THETA_COMPAT=hrc`) and postflop calculations always use 1.
   Reference: [solver reference](reference/solver.md), "Several runouts per showdown"; `results/mc_cache_2026-12-14.md`.
 - A repeated `nash` (same arguments and seed) is answered from the solve cache (section 15, "Solve cache").
 - `save` writes a `.hrcz` (HRC's format), or theta's `.theta` when the path ends in `.theta` or has no extension;
   `load`, `subtree_from`, `line_stats`, `bunching` and the exports read both (section 12, "Save formats").
+  A `.theta` file holds everything the hand was built from, defaults too (`settings.inputs`, [theta-format.md](reference/theta-format.md)):
+  it opens as the same hand in a later Theta, and `hand_config` with its `path` gives the call that solves it again. Where this Theta
+  values the stacks or the ends of the hand otherwise than the file, `load` says so with both numbers (`file_info.notes`).
   A whole-hand save names how its flops were valued (`engine.flopvalues`: `off`, `leafnet` or `realization`). A hand
   solved with flops checked down can be sampled more, also after a strategy reset. A leafnet or realization hand
   cannot: the file does not hold the flop values, so more sampling would check every flop down. Solve it again instead.

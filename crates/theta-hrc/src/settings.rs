@@ -29,13 +29,15 @@ use serde_json::{json, Map, Value};
 use theta_preflop::abstraction::{
     AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig,
 };
-use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Rake, RakeType, Straddle};
+use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Position, Rake, RakeType, Straddle};
 use theta_preflop::cards::Board;
 use theta_preflop::grain::Grain;
 use theta_preflop::fgs::NextLevel;
 use theta_preflop::mc::{mask_range, Subtree};
 use theta_preflop::nash::{Bounty, EquityModel};
 use theta_preflop::range::parse_combo_range_checked;
+use theta_save::groups::Groups;
+use theta_save::inputs::{Engine, FlopValues, From, Inputs, Parts};
 
 /// Theta's own setting of a tournament ICM hand beside HRC's: how it is computed, where the user chose it.
 const MTT_METHOD: &str = "thetamethod";
@@ -170,8 +172,124 @@ fn caps_of(settings: &Value, grain: Grain) -> Result<theta_preflop::tree::caps::
     })
 }
 
-/// The hand and the equity model of a settings object.
+/// The hand and the equity model of a hand's settings: from what it is built from ([`Inputs`]), or from HRC's words where there are no others (an `.hrcz`,
+/// a hand config).
 pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
+    match Inputs::among(settings)? {
+        Some(list) => list.hand(),
+        None => hrc_hand(settings),
+    }
+}
+
+/// What a hand of HRC's file is built from, for a `.theta` file. The rules are the program's; how HRC grew the tree is not known in Theta's words.
+pub(crate) fn inputs_of(settings: &Value) -> Result<Inputs, String> {
+    let (setup, model) = hrc_hand(settings)?;
+    let n = setup.players();
+    let subtree = subtree_of(settings, n)?;
+    let line = match &subtree {
+        Some(_) => start_of(&setup, &settings["subtree"])?,
+        None => vec![],
+    };
+    let set = card_groups(settings)?;
+    let groups = match (&subtree, abstraction_config(settings)?) {
+        (Some(start), Some(config)) => {
+            let set = set.as_ref().ok_or("the file does not name its abstractions")?;
+            Some(Groups::of(&config.streets, set, start, &theta_save::line::still_to_act(&setup, &line)?)?)
+        }
+        (None, Some(config)) => {
+            let id = |s: usize| config.streets.get(s).and_then(|c| c.id.as_deref()).ok_or("the file does not name its abstractions");
+            Some(Groups::tables([id(1)?, id(2)?, id(3)?]))
+        }
+        _ => None,
+    };
+    let values = &settings["engine"]["flopvalues"];
+    let flop_values = match values["type"].as_str() {
+        None | Some("off") => None,
+        Some(_) => {
+            let rounds = serde_json::from_value(values["settings"].clone()).map_err(|e| format!("flopvalues: {e}"))?;
+            let nets = Some(&values["nets"]).filter(|v| !v.is_null()).cloned();
+            Some(FlopValues::of(&rounds, values["rounds"].as_u64().unwrap_or(0) as usize, None, values["nodelocks_in_rounds"] == true, nets))
+        }
+    };
+    let board = subtree.as_ref().map(|s| Board { streets: s.boards.clone() });
+    Inputs::of(Parts {
+        setup: &setup,
+        model: &model,
+        rules: None,
+        players_in_a_pot: settings["engine"]["maxactive"].as_u64().map_or(n, |m| m as usize),
+        engine: Engine::MonteCarlo,
+        start: subtree.as_ref().zip(board.as_ref()).map(|(s, board)| From { board, line: &line, ranges: &s.ranges }),
+        groups,
+        flop_values,
+    })
+}
+
+/// The actions before a postflop calculation, from HRC's `subtree`.
+fn start_of(setup: &HandSetup, subtree: &Value) -> Result<Vec<Action>, String> {
+    let mut pos = Position::new(setup);
+    for entry in subtree["sequence"].as_array().ok_or("the subtree has no sequence")? {
+        let street = entry["street"].as_u64().map_or(pos.state.street, |s| s as u8);
+        while pos.actor.is_none() && pos.state.street < street.min(3) {
+            pos = pos.next_street();
+        }
+        let actor = pos.actor.ok_or("the subtree's sequence goes on after the hand is over")?;
+        if entry["player"].as_u64() != Some(actor as u64) || pos.state.street != street {
+            return Err(format!("the subtree's sequence has player {} act where seat {actor} is to act", entry["player"]));
+        }
+        pos = match entry["type"].as_str() {
+            Some("F") => pos.fold(),
+            Some("X") if pos.can_check() => pos.check(),
+            Some("C") => pos.call(),
+            Some("R") if pos.may_have_raised() => pos.raise_as_given(entry["amount"].as_i64().ok_or("a raise of the subtree's sequence has no amount")?),
+            other => return Err(format!("the subtree's sequence has the action {other:?} where it is not possible")),
+        };
+    }
+    Ok(pos.actions)
+}
+
+/// The line before a postflop calculation as a file writes it; None: a hand from the deal on.
+pub fn line_of(settings: &Value) -> Result<Option<String>, String> {
+    let (setup, _) = hand_of(settings)?;
+    let Some(start) = subtree_of(settings, setup.players())? else { return Ok(None) };
+    let line = match Inputs::among(settings)? {
+        Some(list) => list.line()?,
+        None => start_of(&setup, &settings["subtree"])?,
+    };
+    theta_save::line::to_file(&setup, &line, &Board { streets: start.boards }).map(Some)
+}
+
+/// The card groups a saved hand was solved with; None: the 169 hands on every street. Refused where this Theta has others.
+pub fn card_groups(settings: &Value) -> Result<Option<AbstractionSet>, String> {
+    if let Some(list) = Inputs::among(settings)? {
+        return list.groups();
+    }
+    let Some(config) = abstraction_config(settings)? else {
+        return match settings.get("subtree").is_some_and(|s| !s.is_null()) {
+            true => Err("the file does not name its abstractions".into()),
+            false => Ok(None),
+        };
+    };
+    if config.subtree.is_none() && (1..4).any(|s| config.streets.get(s).is_none_or(|c| c.id.is_none())) {
+        return Err("the file does not name its abstractions".into());
+    }
+    theta_preflop::abstraction::build(&config, theta_preflop::abstraction::Registry::global()).map(Some)
+}
+
+/// Whether a saved hand is a calculation from a later street on.
+pub fn starts_later(settings: &Value) -> Result<bool, String> {
+    Ok(Inputs::among(settings)?.map_or_else(|| settings.get("subtree").is_some_and(|s| !s.is_null()), |l| l.starts_later()))
+}
+
+/// Whether a saved hand has card groups, without making them.
+pub fn has_card_groups(settings: &Value) -> Result<bool, String> {
+    Ok(Inputs::among(settings)?.map_or_else(|| !settings["engine"]["configuration"].is_null(), |l| l.has_groups()))
+}
+
+pub fn players_in_a_pot(settings: &Value) -> Result<Option<usize>, String> {
+    Ok(Inputs::among(settings)?.map(|l| l.players_in_a_pot()).or_else(|| settings["engine"]["maxactive"].as_u64().map(|m| m as usize)))
+}
+
+fn hrc_hand(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
     let hand = field(settings, "handdata", "the settings")?;
     let blinds = integers(field(hand, "blinds", "handdata")?, "blinds")?;
     let [big_blind, small_blind, ante] = blinds[..] else {
@@ -320,7 +438,7 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
 }
 
 /// The part of the settings that says which card abstractions the hand was
-/// solved with (`engine.configuration.abstractions` and `subtree`), as
+/// solved with (`engine.configuration.abstractions` and `subtree`, HRC's words), as
 /// [`theta_preflop::abstraction::build`] takes it. `None` when the settings name
 /// no abstractions.
 pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>, String> {
@@ -378,6 +496,9 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
 /// active or not, without the hands the board blocks. `None` for a hand
 /// solved from preflop on.
 pub fn subtree_of(settings: &Value, players: usize) -> Result<Option<Subtree>, String> {
+    if let Some(list) = Inputs::among(settings)? {
+        return list.subtree();
+    }
     let Some(subtree) = settings.get("subtree").filter(|s| !s.is_null()) else {
         return Ok(None);
     };

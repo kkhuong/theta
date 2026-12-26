@@ -1,7 +1,8 @@
 //! theta's `.theta` save format (theta_save::native): HRC's files converted to it and back hold
 //! the same hand, number for number; nodes read one at a time agree with the whole file.
 
-use theta_hrc::files::{convert, settings_of_file};
+use theta_hrc::files::{convert, for_theta, settings_of_file};
+use theta_save::inputs::without_ours;
 use theta_hrc::viewer::Viewer;
 use theta_hrc::HrcSave;
 use theta_save::native::{self, Options, Precision};
@@ -24,7 +25,10 @@ fn hrcz_bytes(save: &Save) -> Vec<u8> {
 #[test]
 fn hrcz_to_theta_to_hrcz_is_identical() {
     for name in ["mc_hu_simple_tree.hrcz", "subtree_hu_river.hrcz"] {
-        let save = Save::read_file(fixture(name)).unwrap();
+        let hrc = Save::read_file(fixture(name)).unwrap();
+        // What the hand is built from is added to HRC's words, which stay as they are.
+        let save = for_theta(&hrc).unwrap().into_owned();
+        assert_eq!(without_ours(&save.settings), hrc.settings);
         for chunk_bytes in [64, 1 << 20] {
             let mut theta = std::io::Cursor::new(Vec::new());
             save.write_theta(
@@ -79,8 +83,10 @@ fn files_by_extension_and_content() {
         // (A .theta file has the game in words besides, which an .hrcz has no place for.)
         assert_eq!(back.game.is_null(), p == &hrcz);
         (back.game, back.notes) = (save.game.clone(), save.notes.clone());
+        assert_eq!(back.settings.get("inputs").is_none(), p == &hrcz);
+        back.settings = without_ours(&back.settings);
         assert_eq!(back, save);
-        assert_eq!(settings_of_file(p).unwrap(), save.settings);
+        assert_eq!(without_ours(&settings_of_file(p).unwrap()), save.settings);
     }
     // convert, both ways.
     let again = scratch(&td, "c.hrcz");
@@ -105,7 +111,7 @@ fn files_by_extension_and_content() {
 #[test]
 fn strategy16_keeps_the_strategies() {
     for name in ["mc_hu_simple_tree.hrcz", "subtree_hu_river.hrcz"] {
-        let save = Save::read_file(fixture(name)).unwrap();
+        let save = for_theta(&Save::read_file(fixture(name)).unwrap()).unwrap().into_owned();
         let mut theta = std::io::Cursor::new(Vec::new());
         save.write_theta(
             &mut theta,

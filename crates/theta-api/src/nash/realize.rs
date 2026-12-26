@@ -231,7 +231,18 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     theta_preflop::realize::key_of(&text)
 }
 
-/// What the settings of a save say of the flop values (`engine.flopvalues`).
+/// The flop values among what the hand is built from.
+pub(super) fn listed(r: &RealizeOptions, a: &McOptions) -> theta_save::inputs::FlopValues {
+    let nets = (r.settings.leafnet || r.settings.leafnet3).then(theta_preflop::realize::leafnet::fingerprints);
+    theta_save::inputs::FlopValues::of(&r.settings, r.rounds, Some(r.round_iterations.unwrap_or(a.iterations)), r.nodelocked_rounds(a), nets)
+}
+
+/// Whether a hand's settings say how its flops were valued.
+pub(super) fn names_flop_values(settings: &Value) -> bool {
+    settings[theta_save::inputs::KEY]["flop_values"].is_object() || settings["engine"]["flopvalues"].is_object()
+}
+
+/// What HRC's words of a hand say of the flop values (`engine.flopvalues`).
 pub(super) fn saved_model(r: &RealizeOptions) -> Value {
     let nets = (r.settings.leafnet || r.settings.leafnet3).then(theta_preflop::realize::leafnet::fingerprints);
     json!({"type": if r.settings.leafnet { "leafnet" } else { "realization" }, "rounds": r.rounds, "settings": r.settings, "nets": nets})
@@ -243,14 +254,26 @@ pub(super) fn saved_model(r: &RealizeOptions) -> Value {
 /// strategies tell whether there were rounds.
 pub(super) fn refuse_without_flop_values(settings: &Value, solver: &McSolver) -> Result<(), String> {
     let again = "solve the hand again with more iterations";
+    let refused = |kind: &str| {
+        Err(format!(
+            "this hand was solved with postflop {kind}, and its flop values are not in the file: sampled on, every flop \
+             would be checked down. To go further, {again}"
+        ))
+    };
+    if let Some(list) = theta_save::inputs::Inputs::among(settings)? {
+        if let Some(values) = list.flop_values() {
+            return refused(&values.kind);
+        }
+        // (What HRC's form of a hand did not say is not known: its strategies are asked.)
+        if !list.of_hrc() {
+            return Ok(());
+        }
+    }
     if let Some(kind) = settings["engine"]["flopvalues"]["type"].as_str() {
         if kind == "off" {
             return Ok(());
         }
-        return Err(format!(
-            "this hand was solved with postflop {kind}, and its flop values are not in the file: sampled on, every flop \
-             would be checked down. To go further, {again}"
-        ));
+        return refused(kind);
     }
     let checked_down = solver.subtree().is_none() && solver.nodes.iter().filter_map(|n| n.decision()).all(|d| d.street == 0);
     if checked_down && solver.strategies_restarted() {

@@ -98,13 +98,36 @@ for (const ext of ['theta', 'hrcz']) {
   call('nash', { ...hand, save: `preflop.${ext}` });
   write(`preflop-${ext}`, { op: 'load', args: { path: `preflop.${ext}`, full: true }, keys: ['seats', 'start_equity', 'ev', 'iterations', 'nodes'] });
 }
+// What a hand before the flop is built from (`settings.inputs`), each part of it once.
+const three = { ...hand, stacks: [1500, 900, 2100], ante: 12.5, iterations: 2000, seed: 1 };
+const paid = { payouts: [50, 30, 20] };
+const general = { tree: { type: 'general' } };
+const start = { stacks: [1500, 900], subtree: { board: 'As9c7h 3h', start: 'R250, C, X, X', ranges: ['22+,A2s+:0.7', 'TT-22,AhKh:0.33333'] } };
+const before = {
+  'preflop-rake': { ...three, ...general, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 60, type: 'no_flop_no_drop' } } },
+  'preflop-ante-caps': { ...three, ante: 100, ante_type: 'bb_blind_first', check_nodes: 'fold', tree: { type: 'general', max_bet: 400, caller_extra: 1, seat_sizes: [{ seat: 0, open: '3.12345bb' }] } },
+  'preflop-straddle': { ...three, stacks: [1500, 900, 2100, 1000], straddle: 'single', splash: 40 },
+  'preflop-nine': { ...three, stacks: [1500, 900, 2100, 1000, 700, 3000, 1100, 1200, 1300], max_active: 2 },
+  'preflop-bounty': { ...three, equity: { model: 'icm', ...paid, bounty: { type: 'progressive', bounties: [10, 20, 15] } } },
+  'preflop-mtt-icm': { ...three, equity: { model: 'mtt_icm', ...paid, other_stacks: Array(120).fill(1300), method: 'de' } },
+  'preflop-fgs': { ...three, equity: { model: 'fgs', ...paid, depth: 1, next_level: { at_depth: 1, big_blind: 200, small_blind: 100, ante: 25 } } },
+  'preflop-milestone': { ...three, equity: { model: 'satellite', seats: 2, seat_value: 100, milestone: { target: 3000 } } },
+  'preflop-nodelock': { ...three, ...general, locks: [{ node: 0, action: 0, range: '22+' }], sampling: 'explore' },
+  'preflop-leafnet': { ...three, ...general, postflop: { type: 'leafnet', rounds: 1, round_iterations: 2000, cache_dir: '' } },
+  'preflop-turn-by-rule': { ...three, ...start, postflop: { type: 'basic' }, abstraction: 'strict,strict,relaxed', iterations: 500 },
+};
+for (const [name, args] of Object.entries(before)) {
+  if (is(name, `${name}.theta`)) continue;
+  call('nash', { ...args, save: `${name}.theta` });
+  write(name, { op: 'load', args: { path: `${name}.theta` }, keys: ['seats', 'start_equity', 'ev', 'iterations', 'nodes'] });
+}
 if (!is('report', 'report.theta')) {
   const request = { spot: { pot: 55, stack: 60, oop_range: 'AA,QJs', ip_range: 'KK,T9s', bunching: 'none', max_iterations: 50, threads: 1 }, flops: ['Kh7d2c'] };
   call('postflop_report_save', { path: resolve(folder, 'report.theta'), flop: call('postflop_report', request), request, title: 'One flop' });
   write('report', { op: 'postflop_report_load', args: { path: 'report.theta' }, keys: ['title', 'flop', 'request'] });
 }
 // What the writing program reads from each.
-for (const name of [...Object.keys(spots), 'pio', '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm', 'report']) {
+for (const name of [...Object.keys(spots), 'pio', '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', ...Object.keys(before), 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm', 'report']) {
   if (there.has(name)) continue;
   const about = JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
   const out = call(about.op, about.args);

@@ -9,10 +9,10 @@
 //! ```
 //!
 //! * **meta**: `{"format": "theta-save", "version": 1, "precision": "f32" | "strategy16", "nodes": n,
-//!   "chunks": m, "planes": true, "settings": {...}, "state": {...}}`. `settings` and `state` are
-//!   the `.hrcz` file's `settings.json` and `state.json` (hand, equity model, tree settings,
-//!   engine, abstractions, postflop subtree, locks are in the node data), so a file describes
-//!   itself and converts back to `.hrcz` without loss (theta-hrc's `files::convert`).
+//!   "chunks": m, "planes": true, "settings": {...}, "state": {...}}`. `settings` holds `inputs` (what the hand is
+//!   built from, [`crate::inputs`]), `method` (how it was dealt) and `hrc`: the `.hrcz` file's `settings.json`, by
+//!   which nothing opens and which converts back without loss (theta-hrc's `files::convert`). `state` is its
+//!   `state.json`. Locks are in the node data.
 //! * **tree**: per node, in id order: parent (i32, -1 for the root), type (u8: 1 decision, 2
 //!   end), number of actions on the edge (u8), number of children (u16), street (u8), player
 //!   (u8), the edge's actions (u64 each, as in `.hrcz`), the children's ids (i32 each, -1 for one
@@ -496,7 +496,7 @@ impl Save {
             "format": "theta-save", "kind": "preflop", "precision": options.precision.name(),
             "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
             "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
-            "settings": without_free_text(&self.settings), "state": self.state,
+            "settings": crate::inputs::to_file(&self.settings, without_free_text)?, "state": self.state,
         });
         meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
         meta["game"] = self.game.clone();
@@ -669,7 +669,7 @@ impl Index {
         let rest = &c[16 * chunks..];
         let places: Vec<(u32, u32, u32)> = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
         stored::in_order(&chunk_table, &places, Some(NO_CHUNK))?;
-        let settings = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
+        let settings = crate::inputs::from_file(&mut meta)?;
         crate::set_grain(&mut tree, crate::grain_of(&settings)?);
         let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
         Ok(Index { settings, state, meta, tree, chunks: chunk_table, places, cache: None, remarks })
@@ -771,7 +771,7 @@ mod tests {
             values,
         };
         let save = Save {
-            settings: json!({}),
+            settings: crate::inputs::tests::settings(json!({})),
             state: json!({}),
             nodes: vec![SavedNode {
                 parent: None,
@@ -801,7 +801,7 @@ mod tests {
         let td = theta_runtime::tempdir::TempDir::new("save-writers");
         let path = td.join("hand.theta");
         let save = |n: usize| Save {
-            settings: json!({"n": n, "pad": "x".repeat(200_000 * n)}),
+            settings: crate::inputs::tests::settings(json!({"n": n, "pad": "x".repeat(200_000 * n)})),
             state: json!({}),
             nodes: vec![SavedNode {
                 parent: None,
