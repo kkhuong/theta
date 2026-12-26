@@ -89,12 +89,12 @@ A new field, model, storage or kind can always be added. A new program gives a f
 
 | Where | It |
 |---|---|
-| at the top of the file's words: a new measured result, say each player's chance of a seat | opens the file and names the field (`file_info.not_known_here`); a file it saves is without it |
+| at the top of the file's words: a new measured result, say each player's chance of a seat | opens the file and names the field (`file_info.not_known_here`); a file it saves is without it, and the save says so (`warnings`) |
 | `inputs` | refuses the file by the field's name: another game |
 | the call's settings (`settings.spot`; 3+ way: `settings`) | refuses it by its name, but for those on `may_be_passed_over`, which it names |
 | anything named in `needs` | refuses the file by that name |
 | a part of a decision's numbers, bytes of the header | refuses the file |
-| the summary; inside `game`, `tournament`, `solved_with`, `settings.results`; the settings and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs` |
+| the summary; inside `game`, `tournament`, `solved_with`, `settings.results`; the settings and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at) |
 
 These cannot be added to or changed without a new version, or without old files needing their old reader:
 

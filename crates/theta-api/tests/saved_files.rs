@@ -170,6 +170,15 @@ fn a_newer_field_is_named_and_a_need_is_refused() {
         assert!(open().unwrap()["file_info"].get("not_known_here").is_none(), "{name}");
         with_meta(&file, |m| m["seat_chances"] = json!([0.7, 0.2, 0.1]));
         assert_eq!(open().unwrap()["file_info"]["not_known_here"], json!(["seat_chances"]), "{name}");
+        // A save says that the new file is without it.
+        let again = d.join("again.theta").to_string_lossy().into_owned();
+        let said = if op == "postflop_load" {
+            call(op, &json!({path: file, "handle": "newer"})).unwrap();
+            call("postflop_save", &json!({"handle": "newer", "save": again})).unwrap()
+        } else {
+            call(op, &json!({path: file, "save": again})).unwrap()
+        };
+        assert!(said.to_string().contains("also holds seat_chances"), "{name}: {said}");
         with_meta(&file, |m| m["needs"] = json!(["tomorrow"]));
         let e = open().unwrap_err();
         assert!(e.contains("(tomorrow): update Theta"), "{name}: {e}");
@@ -461,4 +470,68 @@ fn no_field_is_named_for_one_of_two_players() {
         read += 1;
     }
     assert!(read > 25, "{read}");
+}
+
+/// The parts of a file in which an older Theta passes over a field it does not know without a word (docs/reference/theta-format.md): every name in them is on
+/// `data/silent_fields.txt`. A new one belongs on the list `needs` where a reader must know it (`theta_runtime::file_notes`); then, or where it may be missed,
+/// it is added to the list here.
+#[test]
+fn a_field_that_would_be_passed_over_in_silence_is_decided_on() {
+    fn names(v: &Value, at: &str, out: &mut std::collections::BTreeSet<String>) {
+        match v {
+            Value::Object(m) => m.iter().for_each(|(k, v)| {
+                out.insert(format!("{at}.{k}"));
+                names(v, &format!("{at}.{k}"), out);
+            }),
+            Value::Array(l) => l.iter().for_each(|x| names(x, at, out)),
+            _ => (),
+        }
+    }
+    let d = theta_runtime::tempdir::TempDir::new("silent-fields");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let icm = json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 15]}});
+    let two = |more: Value| ("postflop_solve", json!({"board": "Ks7d2c4h9s", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "bets": {"river": {"bet": [50]}}, "max_iterations": 5, "threads": 1}), more);
+    let players: Vec<Value> = ["KK,QQ", "AA,KJ", "TT,22"].iter().zip(["SB", "BB", "BTN"]).map(|(r, n)| json!({"name": n, "stack": 60, "range": r})).collect();
+    let three = |more: Value| ("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "players": players, "bets": {"bet": [50]}, "iterations": 5, "threads": 1}), more);
+    let before = |more: Value| ("nash", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1}), more);
+    let table = json!({"stacks": [200, 900], "other_stacks": [400], "big_blind": 20, "small_blind": 10, "ante": 2});
+    let calls = [
+        two(json!({"rake": {"fraction": 0.05, "cap": 3}})),
+        two(json!({"equity": icm, "table": table})),
+        two(json!({"equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [200, 900, 400], "seats": [0, 1], "big_blind": 20, "small_blind": 10, "ante": 2}})),
+        two(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100}, "table": table})),
+        two(json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}]}})),
+        three(json!({"rake": {"fraction": 0.05, "cap": 3}})),
+        three(json!({"equity": icm})),
+        before(json!({"equity": icm})),
+        before(json!({"equity": {"model": "mtt_icm", "payouts": [50, 30, 20], "other_stacks": [10, 20, 30]}})),
+        before(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100}})),
+        before(json!({"tree": {"type": "general"}, "postflop": {"type": "leafnet", "rounds": 1, "round_iterations": 2000, "cache_dir": ""}})),
+    ];
+    let mut met = std::collections::BTreeSet::new();
+    for (op, mut args, more) in calls {
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        args["save"] = json!(file);
+        call(op, &args).unwrap_or_else(|e| panic!("{op} {more}: {e}"));
+        let r = &mut std::fs::File::open(&file).unwrap();
+        names(&theta_runtime::stored::read_summary(r).unwrap(), "summary", &mut met);
+        let (kind, parts) = match op {
+            "postflop_solve" => ("two", theta_postflop::save::Index::read(r).unwrap().meta),
+            "nash" => {
+                let i = theta_save::native::Index::read(r).unwrap();
+                names(&i.settings, "before.settings", &mut met);
+                names(&i.state, "before.state", &mut met);
+                ("before", i.meta)
+            }
+            _ => ("three", theta_postflop::multiway::save::Index::read(r).unwrap().meta),
+        };
+        ["game", "tournament", "solved_with"].iter().for_each(|k| names(&parts[*k], &format!("{kind}.{k}"), &mut met));
+        names(&parts["settings"]["results"], &format!("{kind}.settings.results"), &mut met);
+    }
+    // (A report's own rows are the answer of `postflop_report`; here what the file has around them.)
+    let report = theta_save::report::Report::default().document(0);
+    report.as_object().unwrap().keys().for_each(|k| drop(met.insert(format!("report.{k}"))));
+    let list = include_str!("data/silent_fields.txt");
+    let new: Vec<&String> = met.iter().filter(|n| !list.lines().any(|l| l == n.as_str())).collect();
+    assert!(new.is_empty(), "an older Theta would pass over these without a word. Must a reader know them: `needs` (theta_runtime::file_notes). Then add them to tests/data/silent_fields.txt:\n{}", new.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));
 }

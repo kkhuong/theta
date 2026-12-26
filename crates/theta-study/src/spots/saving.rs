@@ -108,6 +108,9 @@ fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
     if spot.spec["algorithm"].as_str().is_some_and(|a| a == "auto" || a.starts_with("v4")) {
         out.push("the inner counters of Pio's v4 algorithms: a solve that goes on from the file does so with fresh ones, and gets there by another way".into());
     }
+    if spot.fast {
+        out.extend(spot.engine.with_game(|g| g.notes.not_carried_over())?);
+    }
     if spot.upi_touched {
         out.push("what upi commands set on this spot beside nodelocks, bonuses and trust".into());
     }

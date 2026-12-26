@@ -175,9 +175,16 @@ impl Notes {
         }
     }
 
+    /// What a save has to say of [`Notes::unknown`]: it is not carried over, as it may be a result of the numbers before.
+    pub fn not_carried_over(&self) -> Option<String> {
+        (!self.unknown.is_empty()).then(|| {
+            format!("the file this was opened from also holds {}, from a newer Theta: this one does not know it, and the saved file is without it", self.unknown.join(", "))
+        })
+    }
+
     /// Everything solved is forgotten: a solve from the start.
     pub fn from_the_start(&mut self) {
-        *self = Notes { tournament: std::mem::take(&mut self.tournament), remarks: std::mem::take(&mut self.remarks), ..Notes::default() };
+        *self = Notes { tournament: std::mem::take(&mut self.tournament), remarks: std::mem::take(&mut self.remarks), unknown: std::mem::take(&mut self.unknown), ..Notes::default() };
     }
 
     /// Refuses to solve on where there is nothing to go on from. `again`: how to solve it from the start.
