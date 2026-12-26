@@ -10,10 +10,10 @@
  ],
  "answer": {
   "game_value": {
-   "oop": 42.781,
-   "ip": 57.219
+   "oop": 42.781125768625515,
+   "ip": 57.218874231374485
   },
-  "exploitability": 0.277,
+  "exploitability": 0.2770910299049234,
   "root": {
    "path": "r:0",
    "line": [],

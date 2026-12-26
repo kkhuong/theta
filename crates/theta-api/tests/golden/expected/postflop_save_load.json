@@ -1650,15 +1650,15 @@
       "op": "postflop_load",
       "json": {
         "game_value": {
-          "oop": 82.923,
-          "ip": 17.077
+          "oop": 82.9226467,
+          "ip": 17.0773499
         },
         "best_response": {
-          "oop": 82.969,
-          "ip": 17.09
+          "oop": 82.9691899,
+          "ip": 17.0896222
         },
-        "exploitability": 0.029,
-        "exploitability_pct": 0.029,
+        "exploitability": 0.0294060322,
+        "exploitability_pct": 0.0294060322,
         "gain": {
           "oop": 0.0465431698,
           "ip": 0.0122722913
@@ -1981,7 +1981,7 @@
       },
       "text": [
         "g-cfr: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.923  IP 17.077 chips  exploitable for 0.0290 chips (0.029% of the pot; weaker side: in position, 0.047%) after 80 iterations",
+        "EV OOP 82.923  IP 17.077 chips  exploitable for 0.0294 chips (0.029% of the pot; weaker side: in position, 0.047%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -2403,15 +2403,15 @@
         "handle": "g-cfr",
         "results": {
           "game_value": {
-            "oop": 82.923,
-            "ip": 17.077
+            "oop": 82.9226467,
+            "ip": 17.0773499
           },
           "best_response": {
-            "oop": 82.969,
-            "ip": 17.09
+            "oop": 82.9691899,
+            "ip": 17.0896222
           },
-          "exploitability": 0.029,
-          "exploitability_pct": 0.029,
+          "exploitability": 0.0294060322,
+          "exploitability_pct": 0.0294060322,
           "gain": {
             "oop": 0.0465431698,
             "ip": 0.0122722913
@@ -2717,15 +2717,15 @@
         "handle": "file:{TMP}/turn.cfr",
         "results": {
           "game_value": {
-            "oop": 82.923,
-            "ip": 17.077
+            "oop": 82.9226467,
+            "ip": 17.0773499
           },
           "best_response": {
-            "oop": 82.969,
-            "ip": 17.09
+            "oop": 82.9691899,
+            "ip": 17.0896222
           },
-          "exploitability": 0.029,
-          "exploitability_pct": 0.029,
+          "exploitability": 0.0294060322,
+          "exploitability_pct": 0.0294060322,
           "gain": {
             "oop": 0.0465431698,
             "ip": 0.0122722913
