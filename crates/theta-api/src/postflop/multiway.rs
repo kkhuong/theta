@@ -6,10 +6,12 @@
 
 mod amounts;
 mod estimate;
+/// What a spot is built from, everything filled in: what a file holds.
+pub mod inputs;
+mod filled_in;
 mod suits;
 
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
 use theta_postflop::bunching::Bunching;
 use theta_postflop::cards::{combo_cards, combo_str, parse_board};
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
@@ -23,10 +25,9 @@ use theta_postflop::range::Range;
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
+use filled_in::{amounts, filled_in, num, range_of};
 mod saving;
-pub(crate) use amounts::finer_than_hundredths;
-use amounts::{amounts, parts_of_steps, whole};
-pub use saving::settings_of;
+pub use saving::{settings_of, Target};
 pub(crate) use saving::{unknown, without_the_call};
 
 /// theta-preflop's hand-end valuation as the postflop engine's [`EndValue`].
@@ -52,159 +53,9 @@ impl EndValue for PreflopValue {
     }
 }
 
-fn num(v: &Value, key: &str) -> Result<Option<f64>, String> {
-    match v.get(key) {
-        None | Some(Value::Null) => Ok(None),
-        Some(x) => x.as_f64().map(Some).ok_or(format!("'{key}' must be a number")),
-    }
-}
-
-fn nums(v: &Value, key: &str) -> Result<Vec<f64>, String> {
-    match v.get(key) {
-        None | Some(Value::Null) => Ok(vec![]),
-        Some(Value::Array(a)) => a.iter().map(|x| x.as_f64().ok_or(format!("'{key}' must hold numbers"))).collect(),
-        Some(x) => x.as_f64().map(|x| vec![x]).ok_or(format!("'{key}' must be a list of numbers")),
-    }
-}
-
-fn menu(v: &Value) -> Result<StreetMenu, String> {
-    Ok(StreetMenu {
-        bet: nums(v, "bet")?,
-        raise: nums(v, "raise")?,
-        allin: v.get("allin").and_then(Value::as_bool).unwrap_or(false),
-    })
-}
-
-/// `{"bet":[..],"raise":[..],"allin":b}` for every street, or `{"flop":{..},"turn":{..},"river":{..}}`.
-fn menus(v: Option<&Value>, default: &[StreetMenu; 3]) -> Result<[StreetMenu; 3], String> {
-    let Some(v) = v else { return Ok(default.clone()) };
-    if v.get("flop").is_some() || v.get("turn").is_some() || v.get("river").is_some() {
-        let mut out = default.clone();
-        for (i, k) in ["flop", "turn", "river"].iter().enumerate() {
-            if let Some(m) = v.get(*k) {
-                out[i] = menu(m)?;
-            }
-        }
-        Ok(out)
-    } else {
-        let m = menu(v)?;
-        Ok([m.clone(), m.clone(), m])
-    }
-}
-
-fn bounty(v: Option<&Value>) -> Result<Option<Bounty>, String> {
-    let Some(b) = v.filter(|b| !b.is_null()) else { return Ok(None) };
-    match b.get("type").and_then(Value::as_str) {
-        Some("knockout") => Ok(Some(Bounty::Knockout(num(b, "amount")?.ok_or("knockout needs 'amount'")?))),
-        Some("progressive") => Ok(Some(Bounty::Progressive {
-            bounties: nums(b, "bounties")?,
-            factor: num(b, "factor")?.unwrap_or(0.5),
-        })),
-        _ => Err("bounty.type must be 'knockout' or 'progressive'".into()),
-    }
-}
-
-/// The `equity` object of the `nash` operation (theta-api) at a table of `players` counted in `grain`, plus the postflop rake.
-fn equity_model(v: Option<&Value>, players: usize, grain: Grain) -> Result<(EquityModel, Option<(f64, f64)>), String> {
-    let units = |chips: f64| grain.units(chips);
-    let default = json!({"model": "chip_ev"});
-    let v = v.filter(|v| !v.is_null()).unwrap_or(&default);
-    let payouts = || -> Result<Vec<f64>, String> {
-        let p = nums(v, "payouts")?;
-        if p.is_empty() || p.iter().any(|x| !x.is_finite() || *x < 0.0) {
-            return Err(theta_runtime::fault::said::payouts("equity.payouts").text("payouts must be a non-empty list of prizes"));
-        }
-        Ok(p)
-    };
-    Ok(match v.get("model").and_then(Value::as_str) {
-        Some("chip_ev") => {
-            let rake = match v.get("rake").filter(|r| !r.is_null()) {
-                Some(r) => Some((num(r, "fraction")?.unwrap_or(0.0), num(r, "cap")?.unwrap_or(f64::INFINITY))),
-                None => None,
-            };
-            (EquityModel::ChipEv { rake: None }, rake)
-        }
-        Some("icm") => (EquityModel::Icm { payouts: payouts()?, bounty: bounty(v.get("bounty"))? }, None),
-        Some("mtt_icm") => {
-            let method = match v.get("method").and_then(Value::as_str).unwrap_or("auto") {
-                "auto" => theta_preflop::mtt_de::MttMethod::Auto,
-                "hrc" => theta_preflop::mtt_de::MttMethod::Hrc,
-                "de" => theta_preflop::mtt_de::MttMethod::De,
-                m => return Err(format!("unknown mtt_icm method '{m}'")),
-            };
-            (
-                EquityModel::MttIcm {
-                    payouts: payouts()?,
-                    other_stacks: nums(v, "other_stacks")?.into_iter().map(|s| grain.inner(s)).collect(),
-                    bounty: bounty(v.get("bounty"))?,
-                    other_bounty: num(v, "other_bounty")?.unwrap_or(0.0),
-                    method,
-                },
-                None,
-            )
-        }
-        Some("satellite") => {
-            // As the `nash` operation: flat seat prizes, ICM of the table or (with other_stacks) the field.
-            if v.get("milestone").is_some_and(|m| !m.is_null()) {
-                return Err("a satellite with a target stack (milestone) is not supported with 3 or more players after the flop: solve it with two players, or leave milestone out".into());
-            }
-            let seats = num(v, "seats")?.unwrap_or(0.0) as usize;
-            let seat_value = num(v, "seat_value")?.unwrap_or(0.0);
-            if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
-                return Err("a satellite needs at least one seat and a positive seat_value".into());
-            }
-            let payouts = theta_preflop::satellite::payouts(seats, seat_value, &nums(v, "extra")?);
-            let other_stacks = nums(v, "other_stacks")?;
-            let bounty = bounty(v.get("bounty"))?;
-            if other_stacks.is_empty() {
-                (EquityModel::Icm { payouts, bounty }, None)
-            } else {
-                if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
-                    return Err("other_stacks must be positive numbers".into());
-                }
-                (
-                    EquityModel::MttIcm {
-                        payouts,
-                        other_stacks: other_stacks.into_iter().map(|s| grain.inner(s)).collect(),
-                        bounty,
-                        other_bounty: num(v, "other_bounty")?.unwrap_or(0.0),
-                        method: theta_preflop::mtt_de::MttMethod::Auto,
-                    },
-                    None,
-                )
-            }
-        }
-        Some("fgs") => {
-            let next_level = match v.get("next_level").filter(|x| !x.is_null()) {
-                Some(l) => Some(theta_preflop::fgs::NextLevel {
-                    at_depth: num(l, "at_depth")?.ok_or("next_level.at_depth")? as usize,
-                    big_blind: units(num(l, "big_blind")?.ok_or("next_level.big_blind")?),
-                    small_blind: units(num(l, "small_blind")?.ok_or("next_level.small_blind")?),
-                    ante: units(num(l, "ante")?.unwrap_or(0.0)),
-                }),
-                None => None,
-            };
-            let depth = match num(v, "depth")? {
-                Some(d) if d < 0.0 || d.fract() != 0.0 => return Err(format!("the FGS depth must be a whole number from 0 to 20, not {d}")),
-                d => d.map(|d| d as usize),
-            };
-            let rules = match v.get("depth_rules").filter(|r| !r.is_null()) {
-                Some(r) => Some(r.as_str().ok_or("'depth_rules' must be a text (\"auto\" or \"min players,max players,depth;..\")")?),
-                None => None,
-            };
-            (
-                EquityModel::Fgs {
-                    payouts: payouts()?,
-                    bounty: bounty(v.get("bounty"))?,
-                    depth: theta_study::equity::fgs_depth(depth, rules, players)?,
-                    depth_3way: num(v, "depth_3way")?.unwrap_or(1.0) as usize,
-                    next_level,
-                },
-                None,
-            )
-        }
-        m => return Err(format!("unknown equity model {m:?} (chip_ev, icm, mtt_icm, satellite, fgs)")),
-    })
+/// As `nash`'s `finer_than_hundredths`, for a call of this operation.
+pub(crate) fn finer_than_hundredths(args: &Value) -> bool {
+    amounts(args).is_ok_and(|a| a.iter().any(|(_, x)| x.is_finite() && Grain::ONE.rounded(*x).is_some()))
 }
 
 pub struct Parsed {
@@ -218,10 +69,26 @@ pub struct Parsed {
     /// The payoff model and the `tournament` block in words for a file (`theta_preflop::named`).
     pub payoffs: Value,
     pub tournament: Value,
+    /// What all of it was built from.
+    pub inputs: inputs::Inputs,
 }
 
-/// Every player's range of a spot's arguments (1326 weights each).
-pub fn ranges(args: &Value) -> Result<Vec<Vec<f32>>, String> {
+/// What the program adds to a call, which nobody can type: they would win over the spot the call names.
+#[derive(Default)]
+pub struct Beside {
+    /// A file's list (`postflop_load_multiway`): that game, and of the call only the players' names, how it runs and the locks.
+    pub inputs: Option<inputs::Inputs>,
+    /// Who folded, as `bunching` says it, for the list of a call.
+    pub folds: Option<Value>,
+    /// How a file's solve ran: what a call that goes on with it does not name is as it was.
+    pub target: Option<saving::Target>,
+}
+
+/// Every player's range of a spot (1326 weights each).
+pub fn ranges(args: &Value, beside: &Beside) -> Result<Vec<Vec<f32>>, String> {
+    if let Some(i) = &beside.inputs {
+        return i.ranges();
+    }
     args["players"].as_array().into_iter().flatten().enumerate().map(|(i, p)| range_of(p, i)).collect()
 }
 
@@ -229,174 +96,28 @@ fn name_of(p: &Value, i: usize) -> String {
     p.get("name").and_then(Value::as_str).map_or(format!("P{i}"), String::from)
 }
 
-/// Player `i`'s range: text, or a GTO Wizard range as postflop_solve takes it.
-fn range_of(p: &Value, i: usize) -> Result<Vec<f32>, String> {
-    match p.get("range") {
-        Some(Value::String(t)) => {
-            let refused = |e: String| {
-                let part = theta_preflop::range_warn::unread(t, theta_preflop::compat::Compat::Fixed);
-                theta_runtime::fault::said::range_text(&name_of(p, i), &format!("players.{i}.range"), part.as_deref().unwrap_or(t)).text(format!("players[{i}].range: {e}"))
-            };
-            Ok(Range::parse(t).map_err(refused)?.0)
-        }
-        Some(v) if v.get("gtow").is_some() => {
-            let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
-            Ok(theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect())
-        }
-        _ => Err("each player needs 'range' (text, or {\"gtow\": {..}})".into()),
-    }
+/// The spot of a call.
+pub fn parse(args: &Value) -> Result<Parsed, String> {
+    parse_with(args, &Beside::default())
 }
 
-pub fn parse(args: &Value) -> Result<Parsed, String> {
-    let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)
-        .map_err(|e| theta_runtime::fault::said::board("The board cannot be read, or has a card twice.").text(e))?;
-    let pot = num(args, "pot")?.ok_or("'pot' is required (chips)")?;
-    if pot < 0.0 {
-        return Err(theta_runtime::fault::said::pot().text("the pot can't be negative"));
-    }
-    let players = args.get("players").and_then(Value::as_array).ok_or("'players' is required (action order)")?;
-    let given = amounts(args)?;
-    let grain = theta_study::equity::grain_of(&given, theta_preflop::compat::mode());
-    for (name, x) in &given {
-        if *x > 0.0 && grain.units(*x) == 0 {
-            return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest()));
-        }
-    }
-    let parts = parts_of_steps(args, &given, grain)?;
-    let (count, unheld) = (grain.per_chip() * parts, given.into_iter().filter(|(_, x)| parts == 1 || !whole(x * (grain.per_chip() * parts) as f64)).collect::<Vec<_>>());
-    let warnings = theta_study::equity::rounding_warnings(&unheld, grain);
-    let units = |chips: f64| if parts == 1 { grain.units(chips) } else { (chips * count as f64).round() as i64 };
-    let n = players.len();
-    if !(2..=4).contains(&n) {
-        return Err("2 to 4 players".into());
-    }
-    let default_menus = menus(args.get("bets"), &Default::default())?;
-    let mut stacks = vec![];
-    let mut ranges = vec![];
-    let mut names = vec![];
-    let mut player_menus = vec![];
-    let mut sit_out = vec![];
-    let mut invested = vec![];
-    let mut seats = vec![];
-    for (i, p) in players.iter().enumerate() {
-        names.push(name_of(p, i));
-        let st = num(p, "stack")?.ok_or("each player needs 'stack' (chips behind)")?;
-        if st < 0.0 {
-            return Err(theta_runtime::fault::said::seat_stacks().text("stacks can't be negative"));
-        }
-        stacks.push(units(st));
-        ranges.push(range_of(p, i)?);
-        player_menus.push(menus(p.get("bets"), &default_menus)?);
-        sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
-        let put_in = num(p, "invested")?.unwrap_or(0.0);
-        if put_in < 0.0 {
-            return Err("'invested' can't be negative".into());
-        }
-        invested.push(units(put_in));
-        seats.push(num(p, "seat")?.map(|s| s as usize));
-    }
-    let caps_v = args.get("caps").cloned().unwrap_or(json!({}));
-    let caps = Caps {
-        max_bet: num(&caps_v, "max_bet")?.map(units),
-        max_bet_total: num(&caps_v, "max_bet_total")?.map(units),
-        max_raises: num(&caps_v, "max_raises_per_street")?.or(num(&caps_v, "max_raises")?).map(|x| x as u32),
-        bet_increment: num(&caps_v, "bet_increment")?.map(units),
-        min_bet: num(&caps_v, "min_bet")?.map(units),
-    };
-    let cfg = TreeConfig {
-        board,
-        pot: units(pot),
-        stacks: stacks.clone(),
-        menus: player_menus,
-        cap: num(args, "cap")?.unwrap_or(4.0) as u32,
-        allin_threshold: num(args, "allin_threshold")?.unwrap_or(0.0),
-        caps,
-        round_to: units(num(args, "round_to")?.unwrap_or(1.0)).max(1),
-        chip: count,
-        sit_out,
-        // Suit isomorphism: on unless asked off, or with node locks / MCCFR (which need every card).
-        iso_swaps: [args.get("isomorphism").and_then(Value::as_bool).unwrap_or(true)
-            && args.get("locks").and_then(Value::as_array).is_none_or(|l| l.is_empty())
-            && args.get("algorithm").and_then(Value::as_str) != Some("mccfr"); 6],
-    };
-    // Table: the players in the hand, then the other seats (`others`: chips), unless seats are given.
-    let others = nums(args, "others")?;
-    let table_stacks = nums(args, "table_stacks")?;
-    let (behind, seat): (Vec<i64>, Vec<usize>) = if !table_stacks.is_empty() {
-        let seat: Vec<usize> = seats.iter().map(|s| s.ok_or("with 'table_stacks', each player needs 'seat'")).collect::<Result<_, _>>()?;
-        let mut behind: Vec<i64> = table_stacks.iter().map(|&x| units(x)).collect();
-        for (p, &s) in seat.iter().enumerate() {
-            if s >= behind.len() {
-                return Err("seat out of range".into());
-            }
-            // Two players in one seat would share its stack and its winnings.
-            if seat[..p].contains(&s) {
-                return Err(format!("seat {s} is given to two players: each player needs a seat of its own"));
-            }
-            behind[s] = stacks[p];
-        }
-        (behind, seat)
-    } else {
-        // FGS plays the next hands from this seating (the button moves; the last seat is the big blind). Players in
-        // action order then `others` is no seating: it put the first to act on the button of a 3-handed table.
-        if args.get("equity").and_then(|e| e.get("model")).and_then(Value::as_str) == Some("fgs") {
-            return Err(theta_runtime::fault::said::seating().text(
-                "the fgs model needs the seating: give 'table_stacks' (preflop order, the big blind last) and each player's 'seat'",
-            ));
-        }
-        let mut behind = stacks.clone();
-        behind.extend(others.iter().map(|&x| units(x)));
-        (behind, (0..n).collect())
-    };
-    let mut start = behind.clone();
-    for (p, &s) in seat.iter().enumerate() {
-        start[s] += invested[p];
-    }
-    if start.iter().any(|&s| s <= 0) {
-        return Err(theta_runtime::fault::said::seat_stacks().text("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)"));
-    }
-    let (model, eq_rake) = equity_model(args.get("equity"), start.len(), grain)?;
-    let chip_ev = matches!(model, EquityModel::ChipEv { .. });
-    let rake = match args.get("rake").filter(|r| !r.is_null()) {
-        Some(r) => Some((num(r, "fraction")?.unwrap_or(0.0), num(r, "cap")?.unwrap_or(f64::INFINITY))),
-        None => eq_rake,
-    };
-    let rake = match rake {
-        Some((f, c)) => {
-            if !(0.0..=1.0).contains(&f) || c < 0.0 {
-                return Err(theta_runtime::fault::said::rake().text("rake needs a fraction between 0 and 1 and a cap of at least 0"));
-            }
-            Some(RakeRule { fraction: f, cap: if c.is_finite() { units(c) } else { i64::MAX / 4 } })
-        }
-        None => None,
-    };
-    let blinds = args.get("blinds").cloned().unwrap_or(json!({}));
-    let bb = units(num(&blinds, "big_blind")?.unwrap_or(1.0));
-    let sb = units(num(&blinds, "small_blind")?.unwrap_or(bb as f64 / count as f64 / 2.0));
-    let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
-    if bb <= 0 || sb < 0 || ante < 0 {
-        return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: a big blind above 0, a small blind and an ante of at least 0"));
-    }
-    // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
-    // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
-    let mut setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode()).with_grain(grain);
-    if let Some(kind) = blinds.get("ante_type").filter(|k| !k.is_null()) {
-        let kind: theta_study::equity::AnteKind = serde_json::from_value(kind.clone()).map_err(|e| format!("blinds.ante_type: {e}"))?;
-        setup.ante_type = kind.into();
-    }
-    setup.moving_button = match args.get("moving_button").filter(|b| !b.is_null()) {
-        Some(b) => b.as_bool().ok_or("'moving_button' is true or false")?,
-        None => false,
-    };
-    let valuation = Valuation::new(model, &setup)?;
+fn parse_with(args: &Value, beside: &Beside) -> Result<Parsed, String> {
     let depth = |k: &str| args["equity"].get(k).is_some_and(|v| !v.is_null());
-    let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
-    let dead = (units(pot) - invested.iter().sum::<i64>()).max(0) as f64 / count as f64;
-    let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, !depth("depth") || depth("depth_rules"), &Value::Null);
-    theta_preflop::named::unknown_blinds(&mut tournament, &valuation.model, !blinds["big_blind"].is_null());
-    // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
-    let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seat, behind, units(pot), rake, count)?;
-    Ok(Parsed { cfg, ranges, names, payoff, chip_ev, warnings, payoffs, tournament })
+    let depth_ruled = !depth("depth") || depth("depth_rules");
+    // Suit isomorphism: on unless asked off, or with node locks / MCCFR (which need every card).
+    let isomorphism = args.get("isomorphism").and_then(Value::as_bool).unwrap_or(true)
+        && args.get("locks").and_then(Value::as_array).is_none_or(|l| l.is_empty())
+        && args.get("algorithm").and_then(Value::as_str) != Some("mccfr");
+    let (inputs, warnings) = match &beside.inputs {
+        Some(i) => (i.clone(), vec![]),
+        None => filled_in(args, beside.folds.as_ref())?,
+    };
+    let mut parsed = inputs.build(isomorphism, depth_ruled)?;
+    for (i, p) in args["players"].as_array().into_iter().flatten().enumerate().take(parsed.names.len()) {
+        parsed.names[i] = name_of(p, i);
+    }
+    parsed.warnings = warnings;
+    Ok(parsed)
 }
 
 struct LockArg {
@@ -444,7 +165,7 @@ fn locks(args: &Value, names: &[String]) -> Result<Vec<LockArg>, String> {
 }
 
 pub fn solve(args: Value) -> Result<Value, String> {
-    solve_with(args, None)
+    solve_with(args, None, &Beside::default())
 }
 
 fn save_precision(args: &Value) -> Result<theta_postflop::multiway::save::Precision, String> {
@@ -452,9 +173,9 @@ fn save_precision(args: &Value) -> Result<theta_postflop::multiway::save::Precis
 }
 
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
-pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, String> {
+pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
-    let mut parsed = parse(&args)?;
+    let mut parsed = parse_with(&args, beside)?;
     // What is wrong with the save is said before the solve, not after it.
     if let Some(path) = args.get("save").and_then(Value::as_str) {
         save_precision(&args)?;
@@ -463,7 +184,9 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
     let names: Vec<&str> = parsed.names.iter().map(String::as_str).collect();
     let ranges: Vec<&[f32]> = parsed.ranges.iter().map(Vec::as_slice).collect();
     theta_postflop::deals::check(&names, &ranges, &parsed.cfg.board, bunching)?;
-    let kind = match args.get("evaluator").and_then(Value::as_str).unwrap_or("fast") {
+    let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
+    let aim = saving::Target::of(&args, beside.target.as_ref(), low_memory)?;
+    let kind = match aim.evaluator.as_str() {
         "fast" => Kind::Fast,
         "general" => Kind::General,
         "brute" => Kind::Brute,
@@ -473,9 +196,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         Some(mb) => (mb * 1048576.0) as usize,
         None => theta_postflop::multiway::solver::default_memory_limit(),
     };
-    let iterations = num(&args, "iterations")?.unwrap_or(1000.0) as u32;
-    let target = num(&args, "target_exploitability")?.unwrap_or(0.3);
-    let every = (num(&args, "check_every")?.unwrap_or(25.0) as u32).max(1);
+    let (iterations, target, every) = (aim.max_iterations, aim.accuracy_pct, aim.check_every);
     let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
     // 0 or absent: theta's thread setting (THETA_THREADS, else every core).
     let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Multiway, num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
@@ -492,7 +213,6 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
     let named = args.get("device").and_then(Value::as_str);
     let device = route::Device::asked(named)?;
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
-    let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
     let ask = twins::Ask {
         players: parsed.ranges.len(),
         kind,
@@ -578,14 +298,14 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
         }
         let (solving, before) = (std::time::Instant::now(), g.iterations as u64);
-        let mut notes = saving::read_with(loaded.as_ref(), &g);
+        let mut notes = saving::read_with(loaded.as_ref(), &g, &parsed)?;
+        let as_paid = notes.is_empty();
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / parsed.cfg.chip as f64;
         let log = std::cell::RefCell::new(vec![]);
         // The spike guard (theta-study spike_guard; on for the low-memory last iterate). Under a tournament model the
         // gains are not chips, so only its relative tests apply.
-        let (spike_guard, spike_grace) = theta_study::spike_guard::args_of(&args);
-        let mut guard = theta_study::spike_guard::config(low_memory, spike_guard, spike_grace)?;
+        let mut guard = theta_study::spike_guard::config(low_memory, Some(aim.spike_guard), Some(aim.spike_grace))?;
         if !parsed.chip_ev {
             guard.detector.min_rise_pct = 0.0;
         }
@@ -595,7 +315,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             target_pct: target,
             stop_at_target: parsed.chip_ev,
             pot,
-            mccfr_samples: num(&args, "mccfr_samples")?.unwrap_or(10000.0) as usize,
+            mccfr_samples: aim.mccfr_samples,
             unlock_at,
             guard,
         };
@@ -606,6 +326,12 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         // Nothing to iterate (a save that is only read): the CPU's readout, whatever the device.
         let solves = g.iterations < plan.iterations;
         let device = if solves || named.is_some() { device } else { route::Device::Cpu };
+        // What the file says it is worth, before anything is solved on.
+        let compared = loaded.as_ref().filter(|i| as_paid && i.same_numbers(&g));
+        if let Some(i) = compared.filter(|_| solves) {
+            let (ev, gain) = g.exploitability();
+            notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
+        }
         let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
@@ -617,13 +343,20 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         let ran = saving::Ran { device, threads, max_mem, before, seconds: solving.elapsed().as_secs_f64() };
         notes.extend(saving::note(&mut g, &args, loaded.as_ref(), &routed, ran));
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
+        if let Some(i) = compared.filter(|_| !solves) {
+            notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
+        }
         let mut save_error = None;
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
                 let (settings, mut notes) = settings_of(&args);
                 notes.extend(g.notes.not_carried_over());
-                let settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)));
+                let mut settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)))?;
+                settings["results"] = saving::results(&ev, &gain);
+                // (Nothing solved in this call: how many iterations it was given stays.)
+                let given = beside.target.as_ref().filter(|_| !solves).map_or(iterations, |t| t.max_iterations);
+                settings["target"] = json!(saving::Target { max_iterations: given, ..aim.clone() });
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.

@@ -1,6 +1,6 @@
-//! The amounts of chips of a call, and the units they are counted in where a bet's step is a third of a chip.
+//! The units a call is counted in where a bet's step is a third of a chip.
 
-use super::{num, nums};
+use super::num;
 use serde_json::Value;
 use theta_preflop::grain::Grain;
 
@@ -23,41 +23,9 @@ pub(super) fn parts_of_steps(args: &Value, given: &[(String, f64)], grain: Grain
     Ok((2..=1000).find(|&k| largest * per * k as f64 <= 1e15 && steps.iter().all(|x| whole(x * per * k as f64))).unwrap_or(1))
 }
 
-/// As `nash`'s `finer_than_hundredths`, for a call of this operation.
-pub(crate) fn finer_than_hundredths(args: &Value) -> bool {
-    amounts(args).is_ok_and(|a| a.iter().any(|(_, x)| x.is_finite() && Grain::ONE.rounded(*x).is_some()))
-}
-
-/// The amounts of chips of a call that the engine keeps in whole units, by name.
-pub(super) fn amounts(args: &Value) -> Result<Vec<(String, f64)>, String> {
-    let mut out = Vec::new();
-    let mut add = |name: &str, v: Option<f64>| out.extend(v.map(|x| (name.to_string(), x)));
-    for k in ["pot", "round_to"] {
-        add(k, num(args, k)?);
-    }
-    for k in ["others", "table_stacks"] {
-        for (i, x) in nums(args, k)?.into_iter().enumerate() {
-            add(&format!("{k}[{i}]"), Some(x));
-        }
-    }
-    for (i, p) in args.get("players").and_then(Value::as_array).into_iter().flatten().enumerate() {
-        for k in ["stack", "invested"] {
-            add(&format!("players[{i}].{k}"), num(p, k)?);
-        }
-    }
-    let equity = &args["equity"];
-    let parts = [
-        ("caps", &args["caps"], &["max_bet", "max_bet_total", "bet_increment", "min_bet"][..]),
-        ("blinds", &args["blinds"], &["big_blind", "small_blind", "ante"]),
-        ("next_level", &equity["next_level"], &["big_blind", "small_blind", "ante"]),
-        ("rake", &args["rake"], &["cap"]),
-        ("rake", &equity["rake"], &["cap"]),
-    ];
-    for (part, v, keys) in parts {
-        for k in keys {
-            // A rake cap of a million chips is no cap: it does not say how finely the hand is counted.
-            add(&format!("{part}.{k}"), num(v, k)?.filter(|x| part != "rake" || *x < 1e6));
-        }
-    }
-    Ok(out)
+/// The grain and the parts of its unit that `count` parts of a chip are; parts above 1 are a step's ([`parts_of_steps`]).
+pub(super) fn grain_and_parts(count: i64) -> Option<(Grain, i64)> {
+    let grain = Grain::ALL.into_iter().rev().find(|g| count > 0 && count % g.per_chip() == 0)?;
+    let parts = count / grain.per_chip();
+    (parts <= 1000).then_some((grain, parts))
 }

@@ -451,6 +451,16 @@ pub fn cfr_refused(what: &str) -> String {
     cfr_parked().text(format!("{what}: Theta does not open or save .cfr files for now. Save as .theta: one file with everything in it"))
 }
 
+/// Reports are not saved to files (owner, 2026-12-26; docs/reference/reports-parked.md): the code stays, and every way in asks here for its words.
+pub fn reports_parked() -> Fault {
+    say(Code::FileParked, "Theta does not save reports to a file for now.", "Export the numbers as CSV.").field("path")
+}
+
+/// [`reports_parked`] as the error of an operation on `what` (a path).
+pub fn report_refused(what: &str) -> String {
+    reports_parked().text(format!("{what}: Theta does not save reports to a file for now. Export the numbers as CSV"))
+}
+
 /// A `.cfr` alone: PioSOLVER's own, or one parted from its settings. `beside`: a settings file is there and does not say how the spot was set up.
 pub fn file_settings(path: &str, beside: bool) -> Fault {
     let name = name_of(path);
@@ -601,6 +611,7 @@ mod tests {
             file_version(Some(true)),
             file_tree(),
             cfr_parked(),
+            reports_parked(),
             file_settings("/a/b.cfr", false),
             file_settings("/a/b.cfr", true),
             file_kind("a 3-way pot", Some("3-way")),

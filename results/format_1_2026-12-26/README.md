@@ -59,3 +59,17 @@ With the header (step 7) the 132 cases that open files of 25 and 26 December are
 | rake, ranges or tree changed by a raw command: the saved file never opened | refused at the save | `a_spot_a_raw_command_changed_is_not_saved_as_the_one_before` |
 | stacks elsewhere and a satellite's target were in the engine's units for amounts finer than cents | chips | `amounts_of_the_field_are_chips` |
 | storage, averages, contents and the like were guessed where a file did not say them; a flipped version bit read as "an older file" | refused by name; damage | `damage_and_newer_names_are_told_apart` |
+
+## Step 10: three and more players
+
+One list as for two (`multiway/inputs.rs`): a call is filled in once, a solve and a file are built from the list. The old parse and build is gone; the table, hands, rake and folded players are the same
+code for both. 106 of the 108 spots are the same to the bit, the 26 of three and four players among them.
+
+Found on the way: DCFR+ was written by a name nobody could read back (this comparison); the folded players' tables were built for the typed board (`a_file_is_the_game_of_its_list`).
+Side pots of 4 to 9 players: 395 ends counted apart from Theta; those left out have a rake rule of hands before the flop, or a player folded who faced no bet.
+A list goes to the solve beside the call, never in it: `inputs` typed into `postflop_solve_multiway` won over the pot and hands typed with it, without a word (seen before it was pushed; `a_call_cannot_bring_a_list_of_its_own`).
+The settings of a two-player file name the decisions locked by PioSolver commands too (`locked_by_commands`): solved again on another tree, those locks were lost without being named.
+The reading of a typed call is a file of its own (`multiway/filled_in.rs`), the only one here that asks a default.
+The words of a file are counted before they are read as values (`stored::words`, one reader for all three kinds): a small file with 12 million numbers in its directory took 850 MB under a limit of 300.
+A third reader's points: a changed bounty or folded hands opened without a word (`all_in_won_by`; `settings.results` for three and more too); a solve that went on took today's target, checks, samples and guard (`settings.target`); one uncapped rake had two fingerprints; raises of 0.01 % without a limit overflowed the stack, with two players also; every stretch of solving was an entry of its own in `solved_with`, as the free memory was part of it.
+Not done: solving 5 and more; an `averaging` field of its own (`method.algorithm` says it); turns of four players beyond one small file.

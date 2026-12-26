@@ -11,6 +11,10 @@ import { resolve } from 'node:path';
 
 const check = process.argv[2] === '--check';
 const [program, ...folders] = process.argv.slice(check ? 3 : 2);
+if (!folders.length || [program, ...folders].some((x) => x.startsWith('--'))) {
+  console.error('node make.mjs THETA_PROGRAM FOLDER, or node make.mjs --check THETA_PROGRAM FOLDER...');
+  process.exit(2);
+}
 const theta = resolve(program);
 const folder = resolve(folders[0]);
 if (!check) mkdirSync(folder, { recursive: true });
@@ -44,7 +48,7 @@ if (check) {
     }
   }
   console.log(`${files} files opened, ${wrong} wrong`);
-  process.exit(wrong || files < 35 * folders.length ? 1 : 0);
+  process.exit(wrong || files < 37 * folders.length ? 1 : 0);
 }
 const there = new Set();
 const is = (name, file) => existsSync(`${folder}/${file}`) && there.add(name);
@@ -84,8 +88,14 @@ rmSync(`${folder}/steps`, { recursive: true, force: true });
 // (No pio.cfr: no operation saves one, docs/reference/cfr-parked.md.)
 const river = (n, more) => ({ board: 'Kc Qd 7h 4s 2c', pot: 30, bets: { bet: [50] }, iterations: 40, threads: 1, ...more,
   players: [['A', 'KK,QQ'], ['B', 'AA,KJ'], ['C', 'TT,22'], ['D', '77,A5s']].slice(0, n).map(([name, range]) => ({ name, stack: 100, range })) });
+const uneven = river(4, { bets: { bet: [50], allin: true }, cap: 2 });
+[12, 40, 65, 100].forEach((x, i) => { uneven.players[i].stack = x; });
 for (const [name, args] of [['3way-f32', river(3, { compress: false })], ['3way-16bit', river(3, { compress: true })], ['3way-low-memory', river(3, { low_memory: true })], ['4way-f32', river(4, { compress: false })],
   ['3way-bunching', river(3, { bunching: { folded, method: 'marginal' } })], ['3way-rake', river(3, { rake: { fraction: 0.05, cap: 3 } })], ['3way-strategy16', river(3, { save_precision: 'strategy16' })],
+  // Four players: uneven stacks, so that two side pots are possible, under ICM; a nodelock; a turn.
+  ['4way-icm', { ...uneven, equity: { model: 'icm', payouts: [50, 30, 20], bounty: { type: 'progressive', bounties: [10, 20, 15, 5, 5] } }, others: [50] }],
+  ['4way-nodelock', { ...uneven, locks: [{ line: '', player: 'A', strategy: { x: 'KK,QQ' } }] }],
+  ['4way-turn', { ...river(4, {}), board: 'Kc Qd 7h 4s', bets: { turn: { bet: [50] }, river: { bet: [50] } }, cap: 1, iterations: 5 }],
   ['3way-icm', { ...river(3, {}), equity: { model: 'icm', payouts: [50, 30, 20] }, others: [50, 250] }]]) {
   if (is(name, `${name}.theta`)) continue;
   call('postflop_solve_multiway', { ...args, save: `${name}.theta` });
@@ -97,13 +107,9 @@ for (const ext of ['theta', 'hrcz']) {
   call('nash', { ...hand, save: `preflop.${ext}` });
   write(`preflop-${ext}`, { op: 'load', args: { path: `preflop.${ext}`, full: true }, keys: ['seats', 'start_equity', 'ev', 'iterations', 'nodes'] });
 }
-if (!is('report', 'report.theta')) {
-  const request = { spot: { pot: 55, stack: 60, oop_range: 'AA,QJs', ip_range: 'KK,T9s', bunching: 'none', max_iterations: 50, threads: 1 }, flops: ['Kh7d2c'] };
-  call('postflop_report_save', { path: resolve(folder, 'report.theta'), flop: call('postflop_report', request), request, title: 'One flop' });
-  write('report', { op: 'postflop_report_load', args: { path: 'report.theta' }, keys: ['title', 'flop', 'request'] });
-}
+// (No report.theta: no operation saves a report, docs/reference/reports-parked.md.)
 // What the writing program reads from each.
-for (const name of [...Object.keys(spots), '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm', 'report']) {
+for (const name of [...Object.keys(spots), '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm', '4way-icm', '4way-nodelock', '4way-turn']) {
   if (there.has(name)) continue;
   const about = JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
   const out = call(about.op, about.args);
