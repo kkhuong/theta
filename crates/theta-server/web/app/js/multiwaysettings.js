@@ -1,5 +1,6 @@
 // theta app: the 3-way page's Advanced settings, as data (advancedmodel.js): what each sends to postflop_solve_multiway.
 // The reasons are held to the server by tests/multiway_form.rs.
+import { blindOf, shown, stepOf } from './amounts.js';
 export const GROUPS = [['tree', 'Betting tree'], ['stop', 'When the solve stops'], ['memory', 'Memory'], ['device', 'Where it runs'], ['how', 'Algorithm']];
 
 const NTH = ['1st', '2nd', '3rd', '4th'];
@@ -48,7 +49,7 @@ export const MULTIWAY_SETTINGS = [
   { key: 'maxRaises', arg: 'caps.max_raises_per_street', group: 'tree', label: 'Raises a street', kind: 'num', def: '', min: 0, max: 20, int: true, defText: () => 'none', help: 'After the first bet; fewer make the tree smaller' },
   { key: 'increment', arg: 'caps.bet_increment', group: 'tree', label: 'Bet step', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'any size', help: 'Bets are multiples of this' },
   { key: 'minBet', arg: 'caps.min_bet', group: 'tree', label: 'Min bet', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'none', help: 'The smallest bet and raise' },
-  { key: 'roundTo', arg: 'round_to', group: 'tree', label: 'Round bets to', kind: 'num', def: 0.01, unit: 'bb', min: 0.01, max: 100, chips: true, defText: () => '0.01', help: 'Every bet total is a multiple of this' },
+  { key: 'roundTo', arg: 'round_to', group: 'tree', label: 'Round bets to', kind: 'num', def: 0.01, unit: 'bb', min: 0.0001, chips: true, step: true, defText: (f) => String(shown(f, stepOf(blindOf(f)))), help: 'Every bet total is a multiple of this' },
   { key: 'spikeGuard', arg: 'spike_guard', group: 'stop', label: 'Spike guard', kind: 'select', def: '', how: true, options: [['', 'Auto', 'On with low memory, else off'], ...onOff('On', 'Off')], ...bool('spike_guard'),
     help: 'A solve that ends while its accuracy jumps goes on a little until it is back' },
   { key: 'spikeGrace', arg: 'spike_grace', group: 'stop', label: 'Guard goes on for', kind: 'num', def: '', unit: '% of the iterations', min: 0, max: 1000, scale: 0.01, how: true, defText: () => '25',

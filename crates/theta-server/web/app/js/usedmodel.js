@@ -1,5 +1,6 @@
 // theta app: what a solve really used, read from its answer (`run`) and its request: accuracy, payouts, bunching, device,
 // storage, algorithm and the settings changed from their defaults. No DOM; tested in node (tests/payouts.rs).
+import { chipsABlind } from './simsmodel.js';
 import { changedOf, readSettings } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { averagingLabel, bunchingLabel } from './postflopform.js';
@@ -44,7 +45,7 @@ export function usedRows(r, args) {
   if (fileHolds(r)) rows.push(['File', fileHolds(r), '']);
   for (const note of fileNotes(r)) rows.push(['Note', note, '']);
   if (!r?.file_info) for (const w of solveWarnings(r)) rows.push(['Note', w.text, '', w.serious]);
-  rows.push(['Payouts', payoutsText(spot.equity, spot.table), '']);
+  rows.push(['Payouts', payoutsText(spot.equity, spot.table, chipsABlind(spot) ?? 1), '']);
   const b = bunchingLabel(r?.run ? r : { spot });
   if (b) rows.push(['Bunching', b.label.replace(/^Bunching$/, 'On, marginal').replace(/^Bunching, /, 'On, ').replace(/^No bunching$/, 'Off'), b.tip]);
   if (run.device) rows.push(['Solved on', { cpu: 'CPU', gpu: 'GPU', both: 'CPU and GPU' }[run.device] || run.device, run.device_warning || run.device_note || '']);
@@ -54,7 +55,7 @@ export function usedRows(r, args) {
   const weight = averagingLabel(run) || averagingLabel(r) || averagingLabel({ cfr_variant: s.variant });
   if (weight) rows.push(['Averaging', weight, `Iteration t counts ${weight} in the average strategy`]);
   if (s.algorithm !== 'theta' || (s.variant && !weight)) rows.push(['Algorithm', [s.algorithm !== 'theta' ? POSTFLOP_SETTINGS.find((x) => x.key === 'algorithm').options.find((o) => o[0] === s.algorithm)?.[1] : '', s.variant && !weight ? s.variant.toUpperCase() : ''].filter(Boolean).join(', '), '']);
-  const form = { ...s, board: spot.board, model: spot.equity && spot.equity.model !== 'chip_ev' ? 'icm' : 'chip' };
+  const form = { ...s, bigBlind: chipsABlind(spot) ?? 1, board: spot.board, model: spot.equity && spot.equity.model !== 'chip_ev' ? 'icm' : 'chip' };
   const rest = changedOf(POSTFLOP_SETTINGS, form).filter((x) => !SHOWN.includes(x.key));
   if (rest.length) rows.push(['Also changed', rest.map((x) => x.label).join(', '), '']);
   return rows;

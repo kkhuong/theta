@@ -15,6 +15,7 @@
 //
 // Only fields the operation returns are drawn; a cell the answer cannot fill is left out.
 
+import { blindOf, sayBlinds, stepOf } from './amounts.js';
 import { pct, orderActions } from './simsmodel.js';
 import { changedOf } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
@@ -122,7 +123,10 @@ export function requestOf(form, state, limits = {}) {
   if (Number(form.threads) > 0) spot.threads = Math.round(Number(form.threads));
   const s = cleanState(state, board);
   const p = PRESETS.find((x) => x.id === s.preset);
-  const req = { spot, streets: s.streets, max_bets: s.maxBets, max_raises: s.maxRaises, single: s.single, bb: 1 };
+  const req = { spot, streets: s.streets, max_bets: s.maxBets, max_raises: s.maxRaises, single: s.single };
+  sayBlinds(form, spot);
+  // (Its own default step is 0.01.)
+  if (blindOf(form) !== 1) spot.chip_unit = Number(form.chipUnit) || stepOf(blindOf(form));
   if (s.custom || s.preset === 'custom') {
     if (!s.bets.length && !s.raises.length) throw new Error('Pick at least one size in the menu.');
     req.bets = [...s.bets, 'a'].join(',');

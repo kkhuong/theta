@@ -5,6 +5,7 @@
 //   bonusText(list)                           "2 decisions have a bonus", '' for none
 //   openBonus({ handle, path, actions, solve }) the dialog; solve() solves again; resolves when something changed
 import { run } from './api.js';
+import { viewNow } from './answerunit.js';
 import { amountUnit } from './simsmodel.js';
 import { h, clear, button, dialog, field, num, toast } from './ui.js';
 
@@ -12,7 +13,9 @@ export function bonusArgs(handle, line, values, all = false) {
   const xs = values.map((v) => (String(v ?? '').trim() === '' ? 0 : Number(v)));
   if (xs.some((x) => !Number.isFinite(x))) throw new Error(`A bonus is a number in ${amountUnit()}, like 0.5 or -0.2.`);
   if (!xs.some((x) => x !== 0)) throw new Error('Enter a bonus for at least one action.');
-  return { handle, line, incentives: xs, ...(all ? { all_runouts: true } : {}) };
+  // (In the unit shown; prize money under payouts.)
+  const { per, payouts } = viewNow();
+  return { handle, line, incentives: payouts ? xs : xs.map((x) => x * per), ...(all ? { all_runouts: true } : {}) };
 }
 export const bonusText = (list) => { const n = (list || []).length; return n ? `${n} decision${n === 1 ? ' has' : 's have'} a bonus` : ''; };
 export const listBonuses = (handle) => run('postflop_incentives', { handle }).then((r) => r.incentives || []);

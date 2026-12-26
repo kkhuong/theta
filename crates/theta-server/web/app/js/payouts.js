@@ -4,7 +4,7 @@
 //
 // Amounts of chips are in big blinds in the form; prizes and bounties are in the prizes' own unit. A mistake is a Problem
 // with `field`, the API's name of the setting ("equity.payouts"): the form marks the field that has it as data-arg.
-import { shown } from './amounts.js';
+import { blindOf, shown, smallOf } from './amounts.js';
 import { Problem } from './problem.js';
 
 /** Our position names, counted back from the BB. */
@@ -72,8 +72,8 @@ export function numbersIn(text) {
   return (thousands ? t.replace(/(\d),(?=\d{3}(?!\d))/g, '$1') : t).split(/[,;\s]+/).filter(Boolean).map(Number);
 }
 const round = (x) => Math.round(x * 1e4) / 1e4;
-/** Chips (or dollars) as big blinds; null for none. To twelve digits, so that the chips come back (amounts.js). */
-export const inBb = (chips, bigBlind) => (chips == null || !(bigBlind > 0) ? null : Number((chips / bigBlind).toPrecision(12)));
+/** Chips (or dollars) as big blinds; null for none. */
+export const inBb = (chips, bigBlind) => (chips == null || !(bigBlind > 0) ? null : bigBlind === 1 ? Number(chips) : round(chips / bigBlind));
 
 /** The place of a position in a table of `n` in preflop order (the big blind last), -1 for none. `deadSb`: no small blind. */
 export function seatOf(position, n, deadSb = false) {
@@ -194,11 +194,11 @@ function tableArgs(f) {
   seats.forEach((s, i) => { if (stacks[s] < eff - 1e-9) fail('table.table_stacks', `${name}: the stack of the ${pos[i]} (${shown(f, stacks[s])}) is smaller than the effective stack (${shown(f, eff)}).`); });
   if (!f.live) coversBoth('table.table_stacks', name, seats.map((s) => stacks[s]), eff);
   if (!playsOn(f)) return { table_stacks: stacks, seats };
-  const [sb, ante] = [numberIn(f.sb) ?? 0.5, numberIn(f.ante) ?? 0];
-  if (sb < 0 || sb > 1) fail('table.small_blind', `${name}: the small blind is 0 to 1 big blind.`);
+  const ante = numberIn(f.ante) ?? 0;
+  if (smallOf(f) < 0 || smallOf(f) > blindOf(f)) fail('small_blind', `${name}: the small blind is 0 to 1 big blind.`);
   if (ante < 0) fail('table.ante', `${name}: the ante is at least 0.`);
   return {
-    table_stacks: stacks, seats, big_blind: 1, small_blind: sb, ante,
+    table_stacks: stacks, seats, ante,
     ...(f.anteType && f.anteType !== 'regular' ? { ante_type: f.anteType } : {}), ...(f.movingButton ? { moving_button: true } : {}),
   };
 }
@@ -295,7 +295,7 @@ function bountyFields(b, other) {
 
 /**
  * A payout model as form fields. `at` = { others, behind } the stacks as a list (every other stack at the table, and the
- * two players' own, out of position first), or { table: { stacks, seats: [oop, ip], small_blind, ante, ante_type,
+ * two players' own, out of position first), or { table: { stacks, seats: [oop, ip], ante, ante_type,
  * moving_button, deadSb, straddle } } the seating, stacks in preflop order; chips, at `bigBlind` a big blind. `note` says
  * what the form cannot hold; the fields are then chip EV.
  */
@@ -326,7 +326,7 @@ export function equityFields(equity, at, bigBlind) {
     return { ...out, model: 'satellite', satSeats: equity.seats, satValue: equity.seat_value, satExtra: (equity.extra || []).join(', '), satTarget: equity.milestone ? inBb(equity.milestone.target, bigBlind) : '' };
   }
   out.payouts = equity.payouts.join(', ');
-  if (on) Object.assign(out, { movingButton: !!t.moving_button, sb: inBb(t.small_blind ?? bigBlind / 2, bigBlind), ante: inBb(t.ante || 0, bigBlind) || '', anteType: t.ante_type || 'regular' });
+  if (on) Object.assign(out, { movingButton: !!t.moving_button, ante: inBb(t.ante || 0, bigBlind) || '', anteType: t.ante_type || 'regular' });
   if (equity.model === 'fgs') {
     const rules = equity.depth_rules && equity.depth_rules !== 'auto' ? equity.depth_rules : '';
     const level = equity.next_level;
@@ -342,7 +342,7 @@ export function equityFields(equity, at, bigBlind) {
 /** The stacks of a postflop_solve request as equityFields takes them. */
 export function stacksOf(s) {
   const t = s.table || {};
-  const blinds = { small_blind: t.small_blind, ante: t.ante, ante_type: t.ante_type, moving_button: t.moving_button };
+  const blinds = { ante: t.ante, ante_type: t.ante_type, moving_button: t.moving_button };
   if (t.table_stacks && t.seats) {
     const n = t.table_stacks.length;
     // The last seat but one in position on the flop: the button, after a dead small blind.

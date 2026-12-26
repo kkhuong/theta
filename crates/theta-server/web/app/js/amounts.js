@@ -1,68 +1,100 @@
-// theta app: amounts in big blinds or in chips on the 2-way and 3-way pages. The form counts in big blinds (`f.pot` is 6.5); with chips chosen
-// (`f.amounts`, at `f.blindChips` chips a big blind) its fields show and take chips, and the question goes out in chips, so what is typed is what is
-// sent and shown. No DOM; tested in node (tests/postflop_form.mjs, multiway_form.mjs).
+// theta app: the amounts of the 2-way and 3-way pages. The form holds the game's own chips or dollars with its blinds (`f.sb`, `f.bigBlind`; 0.5 / 1 unless
+// set, where chips are big blinds), and they go out as they are: nothing is divided by the big blind. "bb" is a way of typing and showing alone
+// (`f.amounts`): 2.5 typed in bb at 1/3 is 7.5. No DOM; tested in node (tests/postflop_form.mjs, multiway_form.mjs).
+import { setView } from './answerunit.js';
 import { numbersIn } from './payouts.js';
 
-export const AMOUNTS = { amounts: 'bb', blindChips: '', chipsTyped: false };
-/** Chips a big blind where the form is in chips; null: in big blinds. */
-export const blindOf = (f) => (f?.amounts === 'chips' && Number(f.blindChips) > 0 ? Number(f.blindChips) : null);
-export const unitText = (f) => (blindOf(f) ? 'chips' : 'bb');
+export const AMOUNTS = { amounts: 'bb', bigBlind: 1, chipsTyped: false };
+export const blindOf = (f) => (Number(f?.bigBlind) > 0 ? Number(f.bigBlind) : 1);
+export const inChips = (f) => f?.amounts === 'chips';
+export const unitText = (f) => (inChips(f) ? 'chips' : 'bb');
 
-/** To the millionth, as amounts are counted: 1/3 of a big blind of 3 is 1 chip. */
-const exact = (x) => Number(Number(x).toFixed(6));
+/** To the millionth, as amounts are counted. */
+export const exact = (x) => Number(Number(x).toFixed(6));
 const blank = (x) => x == null || String(x).trim() === '' || !Number.isFinite(Number(x));
 
+/** The default of "Round bets to": the largest of 1 and 5 times a power of ten that is not over a hundredth of the big blind (0.01 at 1, 0.05 at 5, 50 at 5,000). */
+export function stepOf(blind) {
+  const most = blind / 100;
+  const ten = 10 ** Math.floor(Math.log10(most) + 1e-9);
+  return Math.max(0.0001, exact(5 * ten <= most * (1 + 1e-9) ? 5 * ten : ten));
+}
+
 /** An amount of the form as its field shows it, and what is typed there as the form keeps it. */
-export const shown = (f, x) => (blank(x) ? x : exact(Number(x) * (blindOf(f) ?? 1)));
+export const shown = (f, x) => (blank(x) || blindOf(f) === 1 ? x : exact(inChips(f) ? x : Number(x) / blindOf(f)));
 export function kept(f, typed) {
-  if (blank(typed) || !blindOf(f)) return typed;
-  f.chipsTyped = true; // (setBlind)
-  return Number(typed) / blindOf(f);
+  if (blank(typed)) return typed;
+  if (inChips(f)) { f.chipsTyped = true; return typed; } // (setBlinds)
+  f.chipsTyped = false;
+  return blindOf(f) === 1 ? typed : chipsOf(typed, blindOf(f));
+}
+/** Big blinds as chips. A fraction cut off at its fifth digit or later is what a third of a blind looks like (0.333333 at 1/3): the roundest chips that read so. */
+function chipsOf(typed, blind) {
+  const x = Number(typed) * blind;
+  const digits = (String(typed).split('.')[1] || '').length;
+  if (digits < 5) return exact(x);
+  for (let d = 0; d < 6; d++) { const r = Number(x.toFixed(d)); if (Math.abs(r - x) <= 0.51 * blind * 10 ** -Math.min(digits, 6)) return r; }
+  return exact(x);
 }
 /** The same for a list of stacks; a list that is not all numbers stays as it is. */
 const listOf = (text, change) => { const xs = numbersIn(text); return !xs.length || xs.some((x) => !Number.isFinite(x)) ? text : xs.map(change).join(', '); };
-export const shownList = (f, text) => (blindOf(f) || /\.\d{7}/.test(text) ? listOf(text, (x) => shown(f, x)) : text);
-export const keptList = (f, text) => (blindOf(f) ? listOf(text, (x) => kept(f, x)) : text);
+const plain = (f) => inChips(f) || blindOf(f) === 1;
+export const shownList = (f, text) => (plain(f) ? text : listOf(text, (x) => shown(f, x)));
+export const keptList = (f, text) => { f.chipsTyped = inChips(f); return plain(f) ? text : listOf(text, (x) => kept(f, x)); };
 
-/** A line or an action of the 3-way solver with its bets `k` times larger ("x-b7.5-c"). */
-const scaled = (k, fix) => (text) => String(text ?? '').replace(/(^|-)b(\d+(?:\.\d+)?)/g, (_, a, x) => `${a}b${fix(Number(x) * k)}`);
-const locksBy = (locks, by) => locks.map((l) => ({ ...l, ...(l.line == null ? {} : { line: by(l.line) }), ...(l.strategy ? { strategy: Object.fromEntries(Object.entries(l.strategy).map(([a, r]) => [by(a), r])) } : {}) }));
-/** Nodelocks as the form keeps them (`blind` chips a big blind in them) and as they are sent. */
-export const locksKept = (locks, blind) => (blind && blind !== 1 ? locksBy(locks, scaled(1 / blind, (x) => Number(x.toPrecision(15)))) : locks);
-export const locksSent = (locks, blind) => locksBy(locks, scaled(blind ?? 1, exact));
+/** The bets in a line (`x-b7.5-c`, `c:b2:c`), `k` times as large; and in the "line" of rules by runout, a text of JSON that may be half typed. */
+export const lineBy = (text, k) => String(text ?? '').replace(/(^|[-:])b(\d+(?:\.\d+)?)/g, (_, a, x) => `${a}b${exact(Number(x) * k)}`);
+export const rulesBy = (text, k) => (typeof text !== 'string' || k === 1 ? text : text.replace(/("line"\s*:\s*")([^"]*)/g, (_, a, line) => a + lineBy(line, k)));
+export const shownRules = (f, text) => (plain(f) ? text : rulesBy(text, 1 / blindOf(f)));
+export const keptRules = (f, text) => (plain(f) ? text : rulesBy(text, blindOf(f)));
 
-/** Another size of the big blind. What was typed in chips stays, so the form's big blinds change; a spot typed in big blinds stays that. */
-export function setBlind(f, chips) {
-  const k = blindOf(f) / chips;
-  f.blindChips = chips;
-  if (!f.chipsTyped || !(k > 0) || k === 1) return;
-  const by = (o, key) => { if (o && !blank(o[key])) o[key] = Number(o[key]) * k; };
-  // (The small blind follows the big one; the 3-way page's bet limits are Advanced settings, in big blinds.)
-  for (const key of ['pot', 'stack', 'rakeCap', 'satTarget', 'ante', 'nextSb', 'nextBb', 'nextAnte', 'fieldAvg', ...(f.players ? [] : ['maxBet', 'increment', 'minBet'])]) by(f, key);
-  for (const key of ['behind', 'others', 'table', 'fieldStacks']) if (f[key]) f[key] = listOf(f[key], (x) => x * k);
+/** The settings that are amounts, on both pages. */
+const FIELDS = ['pot', 'stack', 'rakeCap', 'satTarget', 'ante', 'nextSb', 'nextBb', 'nextAnte', 'fieldAvg', 'maxBet', 'maxBetTotal', 'increment', 'minBet'];
+const STEPS = ['chipUnit', 'roundTo'];
+
+/** Another size of the blinds. What was typed in chips stays; a spot typed in big blinds stays that, so its chips change. */
+export function setBlinds(f, { sb, bigBlind }) {
+  const [was, now] = [blindOf(f), Number(bigBlind) > 0 ? Number(bigBlind) : blindOf(f)];
+  const k = now / was;
+  // The small blind given, else half of the new big blind where it was half of the old one.
+  f.sb = sb ?? (Number(f.sb ?? 0.5 * was) === exact(was / 2) ? exact(now / 2) : f.sb);
+  f.bigBlind = now;
+  if (k === 1) return;
+  for (const key of STEPS) if (Number(f[key]) === stepOf(was)) f[key] = stepOf(now);
+  if (inChips(f) && f.chipsTyped) return;
+  const by = (o, key) => { if (o && !blank(o[key])) o[key] = exact(Number(o[key]) * k); };
+  for (const key of FIELDS) by(f, key);
+  for (const key of STEPS) if (f[key] !== undefined && Number(f[key]) !== stepOf(now)) by(f, key);
+  for (const key of ['behind', 'others', 'table', 'fieldStacks']) if (f[key]) f[key] = listOf(f[key], (x) => exact(x * k));
   for (const p of f.players || []) { by(p, 'stack'); by(p, 'put'); }
+  if (f.runoutBets) f.runoutBets = rulesBy(f.runoutBets, k);
+  if (f.locks?.length) f.locks = f.locks.map((l) => ({ ...l, ...(l.line == null ? {} : { line: lineBy(l.line, k) }), ...(l.strategy ? { strategy: Object.fromEntries(Object.entries(l.strategy).map(([a, r]) => [lineBy(a, k), r])) } : {}) }));
 }
 
-/** A finished question (postflop_solve, postflop_solve_multiway) in the unit of the form. */
-export function inUnit(f, args) {
-  const blind = blindOf(f);
-  if (args.locks?.length) args.locks = locksSent(args.locks, blind);
-  if (!blind) return args;
-  const by = (o, ...keys) => { for (const k of keys) if (o?.[k] != null) o[k] = Array.isArray(o[k]) ? o[k].map((x) => exact(x * blind)) : exact(o[k] * blind); };
-  const blinds = ['big_blind', 'small_blind', 'ante'];
-  by(args, 'pot', 'stack', 'chip_unit', 'round_to', 'table_stacks');
-  // Copies: parts of a question may be the form's own.
-  for (const k of ['caps', 'rake', 'table', 'blinds', 'seats', 'equity']) if (args[k] && typeof args[k] === 'object') args[k] = structuredClone(args[k]);
-  if (args.players) args.players = args.players.map((p) => ({ ...p }));
-  for (const p of args.players || []) by(p, 'stack', 'invested');
-  by(args.caps, 'max_bet', 'max_bet_total', 'bet_increment', 'min_bet');
-  by(args.rake, 'cap');
-  by(args.table, 'stacks', 'other_stacks', 'table_stacks', ...blinds);
-  by(args.blinds, ...blinds);
-  by(args.seats, 'big_blind');
-  by(args.equity, 'other_stacks');
-  by(args.equity?.milestone, 'target');
-  by(args.equity?.next_level, ...blinds);
-  by(args.equity?.rake, 'cap');
-  return args;
+/** The small blind of a form, chips. */
+export const smallOf = (f) => (blank(f?.sb) ? exact(blindOf(f) / 2) : Number(f.sb));
+
+/** The blinds in a question: said always, so that every answer and file knows what a chip is worth. */
+export const sayBlinds = (f, args) => Object.assign(args, { small_blind: smallOf(f), big_blind: blindOf(f) });
+
+/** The blinds of a question (`big`: its big blind) as form fields; `amounts`: how it is shown (left out: a file in its own chips, 0.5 / 1 in bb). */
+export function blindFields(args, big = args.big_blind ?? 1, amounts = big === 1 ? 'bb' : 'chips') {
+  return { bigBlind: big, sb: Number(args.small_blind ?? exact(big / 2)), amounts, chipsTyped: amounts === 'chips' };
 }
+
+/** A cash game's blinds and step into the form: its dollars are the form's from now on. `step`: the page's "Round bets to". */
+export function takeGame(f, game, step) {
+  if (!game) return;
+  setBlinds(f, { sb: game.sb, bigBlind: game.bb });
+  if (game.increment > 0) f[step] = game.increment;
+}
+
+/** The form with every amount in big blinds, for what counts in them (flop reports). */
+export function inBigBlinds(form) {
+  const f = { ...structuredClone(form), amounts: 'bb' };
+  setBlinds(f, { sb: exact(smallOf(f) / blindOf(f)), bigBlind: 1 });
+  return f;
+}
+
+/** Shows the spot of the question `args` in the unit of the form (simsmodel.js): by the question's own blinds, whatever the form has by now. */
+export const showIn = (f, args) => setView({ unit: unitText(f), big: args?.big_blind, payouts: !!args?.equity && args.equity.model !== 'chip_ev' });

@@ -4,7 +4,7 @@
 //
 //   payoutSection({ f, save, redraw })   the section's nodes; f is edited in place
 import { run } from './api.js';
-import { blindOf, kept, keptList, shown, shownList, unitText } from './amounts.js';
+import { blindOf, exact, inChips, kept, keptList, shown, shownList, unitText } from './amounts.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
 import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
 
@@ -16,7 +16,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   const nf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, num(f[k], { label, ...o, onInput: set(k) }), hint));
   // Amounts in the form's unit: a number, a list of stacks.
   const unit = unitText(f);
-  const af = (label, k, name, { hint, ...o } = {}) => arg(name, field(`${label} (${unit})`, num(shown(f, f[k]), { label, ...o, ...(blindOf(f) ? { step: 'any', max: null } : {}), onInput: (v) => set(k)(kept(f, v)) }), hint));
+  const af = (label, k, name, { hint, ...o } = {}) => arg(name, field(`${label} (${unit})`, num(shown(f, f[k]), { label, ...o, ...(blindOf(f) !== 1 ? { step: 'any', max: null } : {}), onInput: (v) => set(k)(kept(f, v)) }), hint));
   const lf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(shownList(f, f[k]), { mono: true, label, ...o, onInput: (v) => set(k)(keptList(f, v)) }), hint));
   const tf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(f[k], { mono: true, label, ...o, onInput: set(k) }), hint));
   const check = (label, k, name, title) => arg(name, h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); redraw(); } }), label));
@@ -78,7 +78,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
 
   // ---------- the next hands ----------
   if (playsOn(f)) {
-    out.push(h('div', { class: 'grid2' }, af('Small blind', 'sb', 'table.small_blind', { min: 0, max: 1, step: 0.1 }), af(String(f.anteType || 'regular') === 'regular' ? 'Ante per player' : 'Big blind ante', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
+    out.push(h('div', { class: 'grid2' }, af(String(f.anteType || 'regular') === 'regular' ? 'Ante per player' : 'Big blind ante', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
       arg('table.ante_type', field('Ante from', select(ANTES, f.anteType || 'regular', (v) => { f.anteType = v; save(); redraw(); }, { label: 'Ante from' }))),
     check('Moving button', 'movingButton', 'table.moving_button', 'After a bust-out the button moves to a player still in; off: the dead button rule'));
   }
@@ -86,7 +86,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
     out.push(h('div', { class: 'grid2' }, tf('Future hands counted', 'fgsDepth', 'equity.depth', { placeholder: 'automatic', hint: 'each one takes several times longer' }), nf('In 3-way pots', 'fgsDepth3', 'equity.depth_3way', { min: 0, step: 1, placeholder: '1' })),
       h('details', { class: 'sec-more', open: String(f.nextAt ?? '') !== '' || null, 'data-arg': 'equity.next_level' }, h('summary', null, 'Blinds go up'),
         h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('Blinds go up in (hands)', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), af('SB', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), af('BB', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), af('Ante', 'nextAnte', 'equity.next_level.ante', { min: 0 })),
-          blindOf(f) ? null : h('small', { class: 'fld-h' }, 'in today\'s big blinds'))));
+          blindOf(f) !== 1 ? null : h('small', { class: 'fld-h' }, 'in today\'s big blinds'))));
   }
   if (f.model === 'continuation') {
     out.push(h('div', { class: 'grid3' }, nf('Solve exactly from (players left)', 'contPlayers', 'equity.players', { min: 2, max: 4, step: 1, placeholder: '3', hint: 'more left: ICM; 4 takes far longer' }), nf('Stack grid (steps)', 'contSteps', 'equity.steps', { min: 6, step: 1, placeholder: '60', hint: 'finer: longer' }), nf('Players in a pot', 'contPot', 'equity.max_active', { min: 2, max: 3, step: 1, placeholder: '2', hint: '3: about 10 times longer' })));
@@ -145,7 +145,7 @@ function seatTable({ f, save, redraw, note, arg }) {
 /** The other tables: none, or their stacks: typed, pasted or generated from players left and the average. */
 function fieldPart({ f, save, redraw, note, arg, nf }) {
   const xs = numbersIn(f.fieldStacks);
-  const sum = xs.length ? `${fmt.num(xs.length, 0)} players, average ${fmt.num(shown(f, xs.reduce((a, b) => a + b, 0) / xs.length), 1)}${blindOf(f) ? ' chips' : 'bb'}` : 'none: everyone left is at this table';
+  const sum = xs.length ? `${fmt.num(xs.length, 0)} players, average ${fmt.num(shown(f, xs.reduce((a, b) => a + b, 0) / xs.length), 1)}${inChips(f) ? ' chips' : 'bb'}` : 'none: everyone left is at this table';
   const area = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': `Stacks at the other tables (${unitText(f)})`, value: shownList(f, f.fieldStacks || ''), placeholder: '28.4, 12, 51' });
   area.addEventListener('input', () => { f.fieldStacks = keptList(f, area.value); save(); note(); });
   area.addEventListener('change', () => redraw());
@@ -157,8 +157,8 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
     make.disabled = true;
     try {
       // In chips at 100 a big blind: the generator makes whole chips.
-      const r = await run('mtt_stacks', { stacks: here.map((x) => Math.round(x * 100)), big_blind: 100, players: left, average: Number(f.fieldAvg) * 100 });
-      f.fieldStacks = r.other_stacks.map((x) => inBb(x, 100)).join(', ');
+      const r = await run('mtt_stacks', { stacks: here.map((x) => Math.round((x / blindOf(f)) * 100)), big_blind: 100, players: left, average: (Number(f.fieldAvg) / blindOf(f)) * 100 });
+      f.fieldStacks = r.other_stacks.map((x) => exact(inBb(x, 100) * blindOf(f))).join(', ');
       save(); redraw();
     } catch (e) { toast(e, 'error'); make.disabled = false; }
   }, { kind: 'sm', title: 'Stacks for the other tables: log-normal around the average, as HRC makes them' });
