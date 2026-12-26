@@ -254,3 +254,49 @@ fn a_file_of_another_computer_opens_and_goes_on_the_same() {
         assert!(all.windows(2).all(|w| w[0] == w[1]), "{n}: {all:#?}");
     }
 }
+
+/// The id is the solve's: the same in every file of it, another for another solve, also of the same game; and it names the hand a flop was made from.
+#[test]
+fn a_solve_has_one_id_and_names_the_hand_it_came_from() {
+    let d = Files::new("ids");
+    let id = |file: &str| {
+        let (m, s) = (meta(file)["id"].clone(), theta_runtime::stored::read_summary(&mut std::fs::File::open(file).unwrap()).unwrap()["id"].clone());
+        assert!(m == s && m.as_str().is_some_and(|x| x.len() == 32), "{m} {s}");
+        m
+    };
+    let first = d.solved("a.theta", &river());
+    let mut same = vec![];
+    let o = open(&first).unwrap();
+    assert_eq!(o["file_info"]["solve_id"], id(&first));
+    let save = |n: &str, more: Value| {
+        call("postflop_save", &with(&json!({"handle": o["handle"], "save": d.at(n)}), more)).unwrap();
+        id(&d.at(n))
+    };
+    same.push(save("again.theta", json!({})));
+    same.push(save("small.theta", json!({"precision": "strategy16"})));
+    call("postflop_resolve", &json!({"handle": o["handle"], "max_iterations": 5, "accuracy": 0})).unwrap();
+    same.push(save("on.theta", json!({})));
+    call("postflop_lock", &json!({"handle": o["handle"], "line": "", "max_iterations": 5, "accuracy": 0})).unwrap();
+    same.push(save("locked.theta", json!({})));
+    assert!(same.iter().all(|x| *x == id(&first)), "{same:?}");
+    let new = call("postflop_load", &json!({"file": first, "resolve": true, "device": "cpu"})).unwrap();
+    call("postflop_save", &json!({"handle": new["handle"], "save": d.at("new.theta")})).unwrap();
+    assert_ne!(id(&d.at("new.theta")), id(&first), "solved anew");
+    assert_ne!(id(&d.solved("b.theta", &river())), id(&first), "the same game, another solve");
+
+    // A flop from a line of a saved hand.
+    let hand = d.at("hand.theta");
+    call("nash", &json!({"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_blind_first", "engine": "monte_carlo", "iterations": 5000, "seed": 1, "threads": 1, "tree": {"type": "general"}, "save": hand})).unwrap();
+    let shown = call("load", &json!({"path": hand})).unwrap();
+    let node = shown["nodes"].as_array().unwrap().iter().find(|n| n["path"].as_str().is_some_and(|p| p.starts_with("[F, R") && !p[1..].contains("C")) && n["player"] == 2).expect("BTN folds, SB raises");
+    let spot = with(&river(), json!({"bunching": {"from_preflop": {"file": hand, "node": node["path"]}}}));
+    let flop = d.solved("flop.theta", &spot);
+    let (m, h) = (meta(&flop), theta_save::native::Index::read(&mut std::fs::File::open(&hand).unwrap()).unwrap().meta["id"].clone());
+    assert_eq!(m["from_preflop"]["id"], h, "{}", m["from_preflop"]);
+    let line = m["from_preflop"]["line"].as_str().unwrap();
+    assert!(line.starts_with("f-b"), "{line}");
+    // The hand may be gone.
+    std::fs::remove_file(&hand).unwrap();
+    assert_eq!(open(&flop).unwrap()["file_info"]["from_preflop"]["id"], h);
+    assert_eq!(meta(&first)["from_preflop"], Value::Null);
+}

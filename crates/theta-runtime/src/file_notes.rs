@@ -19,8 +19,8 @@ const MACHINE: [&str; 21] = [
     "commit", "unit", "algorithm", "iterations_from", "iterations_to", "seconds", "stretches",
 ];
 /// The names at the top of a file's words, of every kind of file. A name that is not here is a newer Theta's: said ([`Notes::unknown`]), not refused.
-const TOP: [&str; 34] = [
-    "format", "kind", "precision", "decisions", "nodes", "chunks", "planes", "isomorphic", "compressed", "iteration", "writer", "settings", "state", "storage", "written_as",
+const TOP: [&str; 36] = [
+    "id", "from_preflop", "format", "kind", "precision", "decisions", "nodes", "chunks", "planes", "isomorphic", "compressed", "iteration", "writer", "settings", "state", "storage", "written_as",
     "dead_rivers", "averaging", "averages_restart", "trusted_read", "incentives", "game", "contents", "solved_with", "changes", "tournament", "may_be_passed_over", "needs", "layout",
     "fingerprint", "method", "players", "sums", "algorithm", "suit_twins",
 ];
@@ -53,8 +53,43 @@ fn unknown(meta: &Value) -> Vec<String> {
 const HAS: [&str; 0] = [];
 const CHANGE: [&str; 5] = ["at_iteration", "what", "from", "to", "why"];
 
+/// The name of one solve, for a library to find its files by: made when the solve is first saved, the same in every file of it (solved on, nodelocked, its
+/// strategies alone). Two solves of one game have two; the fingerprint is the game's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Id(std::sync::OnceLock<String>);
+
+impl Id {
+    /// 128 bits as 32 letters, from what no two saves share: the clock, the process, a count, the addresses the system gave it.
+    pub fn get(&self) -> &str {
+        self.0.get_or_init(|| {
+            use std::hash::{BuildHasher, Hash, Hasher};
+            static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let half = || {
+                // (Its keys are random, from the system.)
+                let mut h = std::hash::RandomState::new().build_hasher();
+                (std::time::SystemTime::now(), std::process::id(), n).hash(&mut h);
+                h.finish()
+            };
+            format!("{:016x}{:016x}", half(), half())
+        })
+    }
+
+    fn read(v: &Value) -> Id {
+        let id = Id::default();
+        if let Some(s) = v.as_str().filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
+            let _ = id.0.set(s.into());
+        }
+        id
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Notes {
+    pub id: Id,
+    /// The saved hand before the flop the ranges came from: `id` of its file, `line`, `fingerprint`; null: typed, or from another program.
+    /// It opens nothing: a hand that is gone is no fault.
+    pub from_preflop: Value,
     /// The numbers are strategies alone (a file written small): no regrets to go on from.
     pub strategy_only: bool,
     pub solved_with: Vec<Value>,
@@ -136,6 +171,8 @@ fn newest(mut list: Vec<Value>) -> Vec<Value> {
 impl Notes {
     /// Into a file's meta. `small`: this file takes the strategies alone.
     pub fn write(&self, meta: &mut Value, small: bool) {
+        meta["id"] = json!(self.id.get());
+        meta["from_preflop"] = self.from_preflop.clone();
         meta["contents"] = json!(if small || self.strategy_only { "strategy" } else { "full" });
         meta["solved_with"] = json!(self.solved_with);
         meta["changes"] = json!(self.changes);
@@ -148,6 +185,8 @@ impl Notes {
     pub fn read(meta: &Value) -> Notes {
         let list = |k: &str, keys: &[&str]| newest(meta[k].as_array().into_iter().flatten().filter_map(|e| only(e, keys)).collect());
         Notes {
+            id: Id::read(&meta["id"]),
+            from_preflop: only(&meta["from_preflop"], &["id", "line", "fingerprint"]).unwrap_or_default(),
             strategy_only: meta["contents"] == "strategy",
             solved_with: list("solved_with", &MACHINE),
             changes: list("changes", &CHANGE),
@@ -207,7 +246,7 @@ impl Notes {
 
     /// Everything solved is forgotten: a solve from the start.
     pub fn from_the_start(&mut self) {
-        *self = Notes { tournament: std::mem::take(&mut self.tournament), remarks: std::mem::take(&mut self.remarks), unknown: std::mem::take(&mut self.unknown), ..Notes::default() };
+        *self = Notes { from_preflop: std::mem::take(&mut self.from_preflop), tournament: std::mem::take(&mut self.tournament), remarks: std::mem::take(&mut self.remarks), unknown: std::mem::take(&mut self.unknown), ..Notes::default() };
     }
 
     /// Refuses to solve on where there is nothing to go on from. `again`: how to solve it from the start.
@@ -225,6 +264,12 @@ impl Notes {
             if !list.is_empty() {
                 told[k] = json!(list);
             }
+        }
+        if let Some(id) = self.id.0.get() {
+            told["solve_id"] = json!(id);
+        }
+        if !self.from_preflop.is_null() {
+            told["from_preflop"] = self.from_preflop.clone();
         }
         if !self.tournament.is_null() {
             told["tournament"] = self.tournament.clone();

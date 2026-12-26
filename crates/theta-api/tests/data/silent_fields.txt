@@ -205,6 +205,8 @@ summary.big_blind
 summary.board
 summary.contents
 summary.effective_stack
+summary.from_preflop
+summary.id
 summary.iterations
 summary.kind
 summary.line_before_the_flop

@@ -59,7 +59,7 @@ const MASK_KEYS: &[&str] = &[
     "wall_s", "speed", "rate", "per_second", "iterations_per_second", "eta", "eta_s", "started", "finished_at",
     "started_at", "created", "created_at", "modified", "modified_at", "updated", "updated_at",
     "process_memory", "rss", "rss_mb", "peak_rss", "peak_rss_mb", "memory_now", "available_mb", "available_memory",
-    "ram_bytes", "machine", "solved_with", "not_on_the_gpu", "cores", "cpu", "system", "think_ms", "thinking_ms", "session", "job", "job_id",
+    "ram_bytes", "machine", "solved_with", "not_on_the_gpu", "cores", "cpu", "system", "think_ms", "thinking_ms", "session", "job", "job_id", "solve_id",
 ];
 
 /// The recorded output with today's masks applied (idempotent): a key masked since it was recorded ([`machine_fact`],
@@ -225,9 +225,10 @@ fn machine_fact(k: &str) -> bool {
         || matches!(k, "gpu" | "cores" | "threads" | "machine" | "system")
 }
 
-/// The size of a `.theta` file, which holds a note of the machine that solved it (`solved_with`).
+/// The size of a `.theta` file, which holds a note of the machine that solved it (`solved_with`) and an id of its own.
 fn size_of_a_file(key: &str, of: &Map<String, Value>) -> bool {
-    key == "bytes" && of.get("format").is_some_and(|f| f == "theta")
+    let theta = |k: &str| of.get(k).and_then(Value::as_str).is_some_and(|p| p.ends_with(".theta"));
+    key == "bytes" && of.get("format").is_some_and(|f| f == "theta") || key == "output_bytes" && theta("output") || key == "input_bytes" && theta("input")
 }
 
 fn is_masked(key: &str, extra: &[String]) -> bool {

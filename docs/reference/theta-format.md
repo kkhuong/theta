@@ -20,7 +20,8 @@ to write a line, and another (`b30.0`, `x--b30`) is refused.
 | 44 | 16 bytes of zeros; anything else is a newer file |
 | 60 | CRC-32 of bytes 0 to 59 and the summary |
 
-The notes are one zstd frame of JSON: `text`, `tags` (a list).
+The notes are one zstd frame of JSON: `text`, `tags` (a list), `tournament` (null, or `name`, `buy_in` with `amount` and `currency`, `entries`, each as the user typed it or null). No answer depends
+on them, they can change without a solve, and what a newer Theta keeps there is written back as it is.
 
 ## The summary (all kinds)
 
@@ -37,6 +38,7 @@ For lists of many files: read without unpacking a number. Nothing opens a file b
 | `payoffs` | `model` ("chip_ev", "icm", "fgs", ...), `fgs_depth` (hands), `bounties` (yes or no) |
 | `contents`, `storage`, `iterations` | as below |
 | `saved_on`, `writer` | day (UTC), program |
+| `id`, `from_preflop` | the solve's id; the id of the saved hand its ranges came from, or null |
 | `line_before_the_flop`, `pot_type` | as the spot gave them |
 | `accuracy` | `gains`: by player, what playing the best response gains (value). Two players: `exploitability_pct_of_the_pot`, the mean gain. Three and more: `largest_gain` (value), `largest_gain_pct_of_the_pot` |
 
@@ -64,6 +66,13 @@ The spot is built from this and nothing else.
 | `payoffs.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip |
 | `payoffs.model` | `name`, then its own: `payouts` (first place first, the user's unit), `bounty` (`amount`, or `bounties` by seat and `factor`, the share paid out), `other_stacks` (chips), `other_bounty`, `method` ("hrc", "de"); satellite: `seats`, `seat_value`, `extra`, `target`; FGS: `depth`, `depth_3way` (hands), `next_level`; continuation: `players`, `steps`, `max_active` |
 | `bunching` | `folded` (per folded player, as `hands`), `method`, `counted`: `groups_of` players exactly, or `deals` dealt hands |
+
+## Which solve it is (all kinds)
+
+| Field | What |
+|---|---|
+| `id` | 32 letters (128 bits), made when the solve is first saved. The same in every file of it: solved on, nodelocked (`settings.locked` and `changes` tell those apart), its strategies alone, under another name. Another for a solve from the start, also of the same game: what two files have in common as games is the `fingerprint` |
+| `from_preflop` | null, or the saved hand before the flop the spot was made from (`bunching.from_preflop`): `id` of its file, `line`, `fingerprint` (null where it has none). It opens nothing: a hand that is gone is no fault. Null for ranges typed or from another program |
 
 ## How it was solved and what it is worth
 

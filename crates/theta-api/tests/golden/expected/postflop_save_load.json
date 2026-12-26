@@ -482,7 +482,8 @@
         "cfr_variant": "dcfr-g4",
         "file_info": {
           "contents": "full",
-          "solved_with": "<masked>"
+          "solved_with": "<masked>",
+          "solve_id": "<masked>"
         },
         "root": {
           "path": "r:0",
@@ -1349,7 +1350,8 @@
         "cfr_variant": "dcfr-g4",
         "file_info": {
           "contents": "strategy",
-          "solved_with": "<masked>"
+          "solved_with": "<masked>",
+          "solve_id": "<masked>"
         },
         "root": {
           "path": "r:0",
