@@ -381,7 +381,7 @@ impl Algorithm {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Mode {
+pub(super) enum Mode {
     Avg,
     Best,
 }
@@ -932,14 +932,9 @@ impl Game {
         Ok(())
     }
 
-    /// Values at any node under the average strategies, for player `p`: per hand EV (0 where the hand
-    /// can't be there) and the player's EV over its range at the node. `reach` is every player's
-    /// reach at the node (starting weights times their strategies along the path, dealt cards removed),
-    /// `board` the cards on the board there.
-    pub fn node_ev(&self, node: &Node, reach: &[Vec<f32>], board: u64, p: usize) -> (Vec<f64>, f64) {
+    /// The weight of the other players' hands (`reach`) that each hand of `p` can meet on `board`.
+    fn compatible_on(&self, p: usize, reach: &[Vec<f32>], board: u64) -> Vec<f32> {
         let ctx = &self.ctx;
-        let mut v = vec![0f32; ctx.hands[p].len()];
-        values(ctx, node, p, reach, &mut v, Mode::Avg, board);
         let n = ctx.n;
         let table = vec![1f32; crate::multiway::payoff::codes(n) * n];
         let folded = vec![true; n];
@@ -957,6 +952,23 @@ impl Game {
         };
         let mut norm = vec![0f32; ctx.hands[p].len()];
         crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut norm);
+        norm
+    }
+
+    /// [`Self::compatible_on`] on the board the spot starts with.
+    pub(super) fn compatible(&self, p: usize, reach: &[Vec<f32>]) -> Vec<f32> {
+        self.compatible_on(p, reach, self.ctx.board_mask)
+    }
+
+    /// Values at any node under the average strategies, for player `p`: per hand EV (0 where the hand
+    /// can't be there) and the player's EV over its range at the node. `reach` is every player's
+    /// reach at the node (starting weights times their strategies along the path, dealt cards removed),
+    /// `board` the cards on the board there.
+    pub fn node_ev(&self, node: &Node, reach: &[Vec<f32>], board: u64, p: usize) -> (Vec<f64>, f64) {
+        let ctx = &self.ctx;
+        let mut v = vec![0f32; ctx.hands[p].len()];
+        values(ctx, node, p, reach, &mut v, Mode::Avg, board);
+        let norm = self.compatible_on(p, reach, board);
         let evs: Vec<f64> = v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 && !reach[p].is_empty() { x as f64 / d as f64 + ctx.add_back[p] } else { 0.0 }).collect();
         let (mut num, mut den) = (0.0, 0.0);
         for h in 0..v.len() {
@@ -1350,7 +1362,7 @@ pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<Buf>, row
     a.acc = acc;
 }
 
-fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], mode: Mode, board: u64) {
+pub(super) fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], mode: Mode, board: u64) {
     if opponents_empty(reach, trav) {
         out.fill(0.0);
         return;
