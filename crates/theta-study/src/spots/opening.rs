@@ -17,6 +17,7 @@ use super::*;
 
 /// `device`: where the reader wants a solve that goes on to run (None: as a new solve that names none). What the writer's settings said of a
 /// device is not read: the file may come from another person's computer.
+#[cfg(test)]
 pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
     open(path, resolve_again, false, json!({"device": device}), false, false)
 }
