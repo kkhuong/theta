@@ -50,6 +50,8 @@ pot, effective stack and the table's stacks, bet menus as resolved, rake, payoff
 - A `.cfr` without a note of its averaging is solved on with today's default.
 - An opened `.cfr` is the game that was solved: its tree, rake, payoffs, table and folds come from the settings beside it (until 2026-12-26 the rake did not: such a spot was
   shown, and solved on, without it, and said it was accurate; open it again).
+  Its EVs, accuracy and gains are Theta's own measure, in payout units under ICM and bounties (until 2026-12-26 such a spot showed chips as payouts, an accuracy of
+  several hundred % of the pot and no gain).
 
 ## A spot's own file, read back in the same session
 

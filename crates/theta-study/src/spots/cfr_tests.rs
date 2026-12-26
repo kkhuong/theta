@@ -38,6 +38,8 @@ fn an_opened_cfr_is_the_game_that_was_solved() {
     let d = theta_runtime::tempdir::TempDir::new("cfr-game");
     let file = d.join("x.cfr").to_string_lossy().into_owned();
     let rake = json!({"fraction": 0.05, "cap": 1000});
+    let icm = json!({"model": "icm", "payouts": [50, 30, 20]});
+    let table = json!({"stacks": [100, 100], "other_stacks": [150]});
     let mut wrong = vec![];
     for (name, more) in [
         ("plain", json!({})),
@@ -52,6 +54,8 @@ fn an_opened_cfr_is_the_game_that_was_solved() {
         ("chip_unit", json!({"chip_unit": 5, "bets": {"river": {"bet": "33", "raise": "60"}}})),
         ("each player's bets", json!({"bets": {"oop": {"river": {"bet": "30", "donk": "20"}}, "ip": {"river": {"bet": "70,a", "raise": "a"}}}})),
         ("runout_bets", json!({"board": "As7d2c9h", "bets": {"turn": {"bet": "50"}, "river": {"bet": "50"}}, "runout_bets": [{"street": "river", "oop": {"bet": "25"}, "ip": {"bet": "80"}}]})),
+        ("ICM", json!({"equity": icm, "table": table})),
+        ("ICM and bounties", json!({"equity": {"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 5}}, "table": table})),
         ("bunching", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+,ATo+"}], "method": "marginal"}})),
         ("rake and bunching", json!({"rake": rake, "bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+,ATo+"}], "method": "marginal"}})),
         ("a last iterate", json!({"rake": rake, "low_memory": true})),
@@ -78,8 +82,34 @@ fn an_opened_cfr_is_the_game_that_was_solved() {
         };
         same("EVs of the root", 0.02 * unit + 0.002, shown(&mut spot), shown(&mut open));
         same("accuracy", 0.02 * unit + 0.002, [spot.results.exploitability; 2], [open.results.exploitability; 2]);
+        // (One count of 16 bits is 0.025 of a bet of 100.)
+        same("gains", 0.05 * unit, spot.gaps, open.gaps);
+        let named = |s: &Spot| ["units", "pot_value", "stale"].map(|k| results_json(s)[k].clone());
+        assert_eq!(named(&open), named(&spot), "{name}");
         run_solver(&mut open, 0.01, 2000, None, None).unwrap();
         same("EVs solved on", 0.3 * unit, spot.results.ev, open.results.ev);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The gain of each player in an opened spot is measured, not 0: the .cfr of an unfinished solve, in chips and under ICM.
+#[test]
+fn an_opened_cfr_says_how_far_it_is() {
+    let d = theta_runtime::tempdir::TempDir::new("cfr-gain");
+    let file = d.join("x.cfr").to_string_lossy().into_owned();
+    let icm = json!({"board": "Kh9h5d2d3c", "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [100, 100], "other_stacks": [100]}});
+    for more in [json!({"max_iterations": 3}), icm] {
+        let mut more = more;
+        more["max_iterations"] = json!(3);
+        let mut spot = solved(&with(RIVER, more));
+        save_spot(&mut spot, &file, false).unwrap();
+        let open = load_spot(&file, false, None).unwrap();
+        let (was, is) = (results_json(&spot), results_json(&open));
+        for (k, p) in [("gain", "oop"), ("gain", "ip"), ("game_value", "oop"), ("game_value", "ip")] {
+            let (a, b) = (was[k][p].as_f64().unwrap(), is[k][p].as_f64().unwrap());
+            assert!((a - b).abs() < 0.02, "{k} {p}: {a} solved, {b} opened");
+        }
+        assert!(is["gain"]["oop"].as_f64().unwrap() + is["gain"]["ip"].as_f64().unwrap() > 0.1, "{is}");
+        assert!((was["exploitability_pct"].as_f64().unwrap() - is["exploitability_pct"].as_f64().unwrap()).abs() < 0.05, "{was} {is}");
+    }
 }
