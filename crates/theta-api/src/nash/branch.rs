@@ -685,9 +685,9 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     if !a.view.steps.is_empty() {
         return Err("steps: this is a viewer save, which can be looked at but not changed (HRC's viewer is read-only too)".into());
     }
-    save.check_rows()?;
     let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
+    save.check_rows(n)?;
     let seats = seat_names(n, setup.skip_sb);
     let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
     // The unit is made from the equities the file has (`CalculationInput.m247_c`).

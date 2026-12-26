@@ -223,9 +223,25 @@ impl Save {
         self.notes.tournament = named::tournament(setup, model, 0.0, false, &self.notes.tournament);
     }
 
-    /// Refuses a file whose rows are not what its tree says: a decision's numbers fit its buckets and actions, before the flop its buckets are the 169
+    /// Refuses a file that no walk is safe on, or whose rows are not what its tree says. Every node is reached once from the root (a tree that leads back
+    /// into itself would be walked until the memory is full), a decision is of one of the hand's `players` and streets; a decision's numbers fit its buckets and actions, before the flop its buckets are the 169
     /// hands, a nodelock is of one of its actions. Whoever shows a file without building its solver (which checks this too) asks first.
-    pub fn check_rows(&self) -> Result<(), String> {
+    pub fn check_rows(&self, players: usize) -> Result<(), String> {
+        let damaged = |why: String| theta_runtime::fault::said::file_unreadable("This file").text(why);
+        let mut met = vec![false; self.nodes.len()];
+        let mut stack = vec![0usize];
+        while let Some(id) = stack.pop() {
+            match met.get_mut(id) {
+                None => return Err(damaged(format!("the file has no node {id}"))),
+                Some(met) if *met => return Err(damaged(format!("node {id} of the tree is reached twice"))),
+                Some(met) => *met = true,
+            }
+            let Body::Decision { street, player, children, .. } = &self.nodes[id].body else { continue };
+            if usize::from(*player) >= players || *street > 3 {
+                return Err(damaged(format!("node {id} is a decision of player {player} on street {street}, which this hand does not have")));
+            }
+            stack.extend(children.iter().flatten());
+        }
         for (id, node) in self.nodes.iter().enumerate() {
             let Body::Decision { street, children, data: Some(d), .. } = &node.body else { continue };
             let n = children.len();
@@ -234,7 +250,7 @@ impl Save {
                 && (*street > 0 || d.buckets == theta_preflop::hands::NUM_CLASSES)
                 && d.locked.iter().all(|(action, f)| *action < n && f.len() == d.buckets);
             if !fits {
-                return Err(theta_runtime::fault::said::file_unreadable("This file").text(format!("node {id} of the file does not hold a number for every hand and action: it is damaged")));
+                return Err(damaged(format!("node {id} of the file does not hold a number for every hand and action: it is damaged")));
             }
         }
         Ok(())

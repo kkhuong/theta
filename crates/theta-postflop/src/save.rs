@@ -1118,7 +1118,11 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             }
             next_batch += 1;
         }
-        let mut d = pending.pop_front().expect("as many decisions as checked");
+        // (A batch without a decision: no writer leaves one.)
+        let Some(mut d) = pending.pop_front() else {
+            failed = Some("the file has fewer decisions than its tree: it is damaged".into());
+            return;
+        };
         if strategies {
             (d.regrets, d.strat_sum, d.packed) = (None, None, None);
             d.pred.clear();

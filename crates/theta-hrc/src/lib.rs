@@ -117,8 +117,8 @@ fn solver(
     sampling: Sampling,
     rng: Rng,
 ) -> Result<McSolver, String> {
-    save.check_rows()?;
     let (setup, model) = settings::hand_of(&save.settings)?;
+    save.check_rows(setup.players())?;
     let subtree = settings::subtree_of(&save.settings, setup.players())?;
     let (mut solver, map) =
         McSolver::from_tree(setup, model, &save.tree()?, abstraction, sampling, rng)?;

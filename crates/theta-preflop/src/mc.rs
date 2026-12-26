@@ -2365,6 +2365,10 @@ fn build(
 
 /// The end of a hand at `pos`, with the equities of every showdown result.
 fn end_node(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> Result<End, String> {
+    // (Only a tree given from outside, a damaged file's, can have it.)
+    if pos.state.unfolded_players().is_empty() {
+        return Err(format!("nobody is left in the hand after [{}]", format_path(&pos.actions)));
+    }
     let (mut end, states) = end_shape(pos, setup, valuation);
     end.equity.reserve_exact(end.outcomes() * end.seats);
     for result in &states {

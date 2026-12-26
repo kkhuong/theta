@@ -12,14 +12,15 @@ static PANICS: Mutex<Vec<String>> = Mutex::new(vec![]);
 /// One reader at a time: a panic is counted on every thread.
 static ONE: Mutex<()> = Mutex::new(());
 
-/// `op` on `names`, each time with something else wrong (`how`), for `SECONDS`.
+/// `op` on `names`, each time with something else wrong (`how`), for a few seconds.
 fn strange(op: &str, names: &[&str], more: Value, how: impl Fn(&[u8], &mut Dice) -> Vec<u8>) {
     let read = |n: &&str| (n.to_string(), std::fs::read(format!("{}/tests/data/saves/2026-12-25/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap());
     strange_files(op, names.iter().map(read).collect(), more, how);
 }
 
 fn strange_files(op: &str, files: Vec<(String, Vec<u8>)>, more: Value, how: impl Fn(&[u8], &mut Dice) -> Vec<u8>) {
-    const SECONDS: u64 = 4;
+    // (THETA_TEST_SECONDS: longer, to look for more. What a busy machine reaches in four seconds is a part of what an idle one does.)
+    let seconds = std::env::var("THETA_TEST_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(4u64);
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("THETA_MEMORY_MB", "300");
     std::env::set_var("THETA_CACHE", "off");
@@ -30,7 +31,7 @@ fn strange_files(op: &str, files: Vec<(String, Vec<u8>)>, more: Value, how: impl
     let names: Vec<&String> = files.iter().map(|f| &f.0).collect();
     let started = std::time::Instant::now();
     let (mut wrong, mut refused, mut seed) = (vec![], 0, 0u64);
-    while started.elapsed().as_secs() < SECONDS || seed < 40 {
+    while started.elapsed().as_secs() < seconds || seed < 40 {
         seed += 1;
         let (name, file) = &files[seed as usize % files.len()];
         let at = d.join(name);
@@ -81,6 +82,39 @@ fn before_the_flop() {
 #[test]
 fn before_the_flop_shown_from_the_disk() {
     strange("load", &["preflop.theta"], json!({"lazy": true, "nodes": {"open": ["[]"], "depth": 1}}), mangled::theta);
+}
+
+/// A tree that leads back into itself, and a decision of a seat or street the hand does not have: said by every reader. The one that shows a hand from the
+/// disk went round until the memory was full.
+#[test]
+fn a_tree_that_goes_in_circles_is_refused() {
+    let d = TempDir::new("circles");
+    let whole = theta_save::Save::read_theta(std::fs::File::open(format!("{}/tests/data/saves/2026-12-25/preflop.theta", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
+    let decision = |save: &theta_save::Save| save.nodes.iter().skip(1).position(|n| matches!(n.body, theta_save::Body::Decision { .. })).unwrap() + 1;
+    for viewer in [false, true] {
+        for what in ["back to the root", "back to itself", "one twice", "seat", "street"] {
+            let mut save = if viewer { theta_hrc::HrcSave::viewer(&whole) } else { whole.clone() };
+            let id = decision(&save);
+            let theta_save::Body::Decision { street, player, children, .. } = &mut save.nodes[id].body else { panic!() };
+            match what {
+                "back to the root" => children[0] = Some(0),
+                "back to itself" => children[0] = Some(id),
+                "one twice" => children[0] = children[1],
+                "seat" => *player = 9,
+                _ => *street = 7,
+            }
+            for name in ["circle.theta", "circle.hrcz"] {
+                let file = d.join(name);
+                theta_hrc::HrcSave::write_file(&save, &file).unwrap();
+                for more in [json!({}), json!({"full": true}), json!({"evs": true}), json!({"lazy": true, "nodes": {"open": ["[]"], "depth": 5}})] {
+                    let mut a = json!({"path": file.to_string_lossy()});
+                    a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+                    let e = theta_api::call("load", &a).map(|o| o.json);
+                    assert!(e.is_err(), "{what}, viewer {viewer}, {name}, {more}: {}", e.unwrap());
+                }
+            }
+        }
+    }
 }
 
 /// A row for one bucket where the 169 hands are read: said, whichever way the file is opened; and a nodelock of an action that is not there.

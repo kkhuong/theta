@@ -93,7 +93,7 @@ Set for the whole program and in no file: HRC's mode, and the switches of the ro
 
 Opening:
 - a file that is damaged, of another kind, or from a newer theta (a storage it does not know, or a setting that changes the answer: a setting the file says may be passed over is, with a note);
-- a file whose records share bytes or do not fit its tree (made by hand: no writer ever left one);
+- a file whose records share bytes or do not fit its tree, whose tree leads back into itself, or with a decision of a seat or street its hand does not have (made by hand: no writer ever left one);
 - a tree larger than the memory limit in every storage that holds its numbers. After the flop its strategies alone are offered where they fit (`contents: "strategy"`); before the flop `load` with `lazy` and `nodes` shows
   the hand decision by decision;
 - exact bunching weights over their own limit;
