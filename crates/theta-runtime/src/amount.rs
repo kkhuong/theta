@@ -37,6 +37,11 @@ impl Amount {
         Amount((chips.clamp(-MOST_CHIPS, MOST_CHIPS) * PER_CHIP).round() as i64)
     }
 
+    /// Whole millionths of a chip, for what must be the same number everywhere (a file's fingerprint).
+    pub fn units(self) -> i64 {
+        self.0
+    }
+
     pub fn chips(self) -> f64 {
         self.0 as f64 / PER_CHIP
     }
@@ -73,23 +78,30 @@ impl Sum for Amount {
     }
 }
 
-/// What bets are multiples of: a number of chips, which need not be a whole number of units (a third of a chip: the third multiple is 1 chip).
+/// What bets are multiples of: one amount, so that multiples of it added up are multiples of it (a third of a chip is 333,333 units, three of them 999,999).
 #[derive(Clone, Copy, Debug)]
-pub struct Step(f64);
+pub struct Step {
+    one: Amount,
+    /// As given.
+    chips: f64,
+}
 
 impl Step {
     /// `chips` above 0.
     pub fn new(chips: f64) -> Step {
-        Step(chips)
-    }
-
-    fn multiple(self, k: f64) -> Amount {
-        Amount::near(k * self.0)
+        Step { one: Amount::near(chips).max(Amount(1)), chips }
     }
 
     /// The step itself.
     pub fn one(self) -> Amount {
-        self.multiple(1.0)
+        self.one
+    }
+
+    /// A given amount: as many steps as it is of the step as given (1 chip is three thirds), else to the nearest unit.
+    pub fn count(self, chips: f64) -> Amount {
+        let k = (chips / self.chips).round();
+        let steps = (k as i64).checked_mul(self.one.0).map(Amount).filter(|_| (k * self.chips - chips).abs() < 0.5 / PER_CHIP);
+        steps.unwrap_or_else(|| Amount::near(chips))
     }
 
     /// The multiple nearest to `x`, half a step upwards.
@@ -98,21 +110,26 @@ impl Step {
         if up - x <= x - down { up } else { down }
     }
 
+    /// The multiple nearest to a computed number of chips (a share of the pot): the number of steps to the nearest millionth, then half a step upwards. So it
+    /// is the same number of steps in blinds and in chips.
+    pub fn nearest_share(self, chips: f64) -> Amount {
+        let steps = (chips / self.one.chips() * 1e6).round() / 1e6;
+        Amount::near((steps + 0.5).floor() * self.one.chips())
+    }
+
     /// The multiple nearest to a number of chips as doubles divide: half a step goes either way (5.175 is 103.49999999999999 times 0.05).
     pub fn nearest_of_doubles(self, chips: f64) -> Amount {
-        self.multiple((chips / self.0).round())
+        Amount::near((chips / self.chips).round() * self.one.chips())
     }
 
     /// The largest multiple that is not above `x`.
     pub fn down(self, x: Amount) -> Amount {
-        let k = (x.chips() / self.0).round();
-        if self.multiple(k) > x { self.multiple(k - 1.0) } else { self.multiple(k) }
+        Amount(x.0.div_euclid(self.one.0) * self.one.0)
     }
 
     /// The smallest multiple that is not below `x`.
     pub fn up(self, x: Amount) -> Amount {
-        let k = (x.chips() / self.0).round();
-        if self.multiple(k) < x { self.multiple(k + 1.0) } else { self.multiple(k) }
+        Amount(-(-x.0).div_euclid(self.one.0) * self.one.0)
     }
 }
 
@@ -149,8 +166,10 @@ mod tests {
         let near = Amount::near;
         assert_eq!((s.nearest(near(4.33)), s.down(near(4.34)), s.up(near(4.31)), s.up(near(4.35)), s.down(near(4.35))), (near(4.35), near(4.3), near(4.35), near(4.35), near(4.35)));
         // Half a step, in blinds and in chips.
-        assert_eq!((s.nearest(near(5.175)), Step::new(250.0).nearest(near(25_875.0))), (near(5.2), near(26_000.0)));
+        assert_eq!((s.nearest_share(5.175), Step::new(250.0).nearest_share(25_875.0)), (near(5.2), near(26_000.0)));
+        // Thirds: one amount, whole numbers of it, and a chip is three.
         let third = Step::new(1.0 / 3.0);
-        assert_eq!((third.nearest(near(100.1)), third.up(near(99.9)), third.down(near(100.0))), (near(100.0), near(100.0), near(100.0)));
+        assert_eq!((third.count(1.0), third.count(100.0), third.count(0.5)), (near(0.999999), near(99.9999), near(0.5)));
+        assert_eq!((third.nearest(near(100.1)), third.up(third.count(1.0)), third.down(third.count(1.0))), (near(99.9999), near(0.999999), near(0.999999)));
     }
 }

@@ -104,3 +104,55 @@ fn amounts_are_counted_or_refused() {
     let Node::Action(b) = &a.children[1] else { panic!() };
     assert_eq!(b.invested, [40.0 / 3.0, 0.0]);
 }
+
+/// Steps that are no whole number of millionths (a chip at a big blind of 3, 6, 7 or 60 chips, typed in blinds): bets are whole steps apart, but for an all-in,
+/// and the tree is that of the same hand in chips, where a step is 1: no legal raise is missing, none is added. Until 2026-12-26 a raise of a millionth was.
+#[test]
+fn bets_are_whole_steps_apart_whatever_the_step() {
+    /// Every decision: its bets in steps (-1: the all-in).
+    fn walk(n: &Node, stack: f64, step: f64, before: f64, out: &mut Vec<Vec<i64>>) {
+        match n {
+            Node::Action(a) => {
+                let one = (step * 1e6).round() as i64;
+                let bets = a.actions.iter().filter_map(|x| if let Action::Bet(t) = x { Some(*t) } else { None });
+                out.push(bets.map(|t| {
+                    let units = (t * 1e6).round() as i64;
+                    if (before + t - stack).abs() < 2e-6 { return -1 }
+                    assert_eq!(units % one, 0, "a bet of {t} in steps of {step}");
+                    units / one
+                }).collect());
+                a.children.iter().for_each(|c| walk(c, stack, step, before, out));
+            }
+            Node::Chance(c) => if let Some(Node::Action(a)) = c.children().first() {
+                walk(&c.children()[0], stack, step, a.invested[0], out);
+            },
+            _ => {}
+        }
+    }
+    let r = crate::range::Range::parse("AA").unwrap();
+    let mut seen = 0;
+    for chips in [3.0, 6.0, 7.0, 60.0] {
+        // Pot and stack in blinds; the smallest bet a blind, the largest five.
+        for (pot, stack) in [(2.0, 10.0), (3.0, 40.0), (5.0, 97.0), (4.0, 11.0)] {
+            let caps = StreetCaps { min_bet: Some(1.0), ..Default::default() };
+            for caps in [StreetCaps::default(), caps, StreetCaps { max_bet: Some(5.0), ..caps }, StreetCaps { bet_increment: Some(1.0 / chips), max_bet_total: Some(20.0), ..caps }] {
+                let tree = |x: f64| {
+                    let by = |a: Option<f64>| a.map(|a| a * x);
+                    let caps = StreetCaps { max_bet: by(caps.max_bet), max_bet_total: by(caps.max_bet_total), max_raises: None, bet_increment: by(caps.bet_increment), min_bet: by(caps.min_bet) };
+                    let mut cfg = TreeConfig { board: crate::cards::parse_board("Kh 9h 5d 2d").unwrap(), pot: pot * x, eff_stack: stack * x, chip_unit: x / chips, caps, ..Default::default() };
+                    for sizes in cfg.sizes.iter_mut().flatten() {
+                        *sizes = StreetSizes { bet: vec![11.0, 71.0], raise: vec![13.0, 61.0], allin: true, ..Default::default() };
+                    }
+                    let g = crate::solver::Game::new(cfg, [&r, &r]).unwrap();
+                    let mut out = vec![];
+                    walk(&g.root, stack * x, x / chips, 0.0, &mut out);
+                    out
+                };
+                let (blinds, whole) = (tree(1.0), tree(chips));
+                seen += blinds.len();
+                assert!(blinds == whole, "{chips} chips a blind, pot {pot}, stack {stack}, {caps:?}: {:?}", blinds.iter().zip(&whole).find(|(a, b)| a != b));
+            }
+        }
+    }
+    assert!(seen > 1000, "{seen}");
+}

@@ -403,7 +403,7 @@ impl Chips {
         let x = match size {
             Size::Pct(m) => {
                 let want = base + m / 100.0 * pot;
-                let x = amount::Step::new(unit).nearest(Amount::near(want)).chips().max(self.mine + unit);
+                let x = amount::Step::new(unit).nearest_share(want).chips().max(self.mine + unit);
                 if theta_postflop::tree::near_all_in(cfg, Amount::near(self.all_in - x), Amount::near(self.pot + x - self.mine)) {
                     self.all_in
                 } else {

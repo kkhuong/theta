@@ -25,7 +25,7 @@ struct S {
 
 const EPS: f64 = 1e-7;
 
-/// Whole millionths of a chip, which bets are rounded from and the all-in rules compare (docs/reference/solver.md).
+/// Whole millionths: of a step, which bets are rounded from, and of a chip, which the all-in rules compare (docs/reference/solver.md).
 fn units(x: f64) -> f64 {
     (x * 1e6).round()
 }
@@ -71,7 +71,7 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     }
     let mut out: Vec<f64> = vec![];
     for w in wanted {
-        let t = ((units(w) / units(unit) + 0.5).floor() * unit).max(mine + unit);
+        let t = ((units(w / unit) / 1e6 + 0.5).floor() * unit).max(mine + unit);
         let left = stack - t;
         let t = if left <= EPS || units(left) < units(cfg.allin_threshold * (pot + t - mine)) {
             stack

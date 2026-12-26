@@ -11,6 +11,8 @@ pub(super) struct Counted {
     pub unit: Step,
     /// `caps.bet_increment`, else the unit.
     pub increment: Step,
+    /// The smallest bet and raise: a unit.
+    pub least: Amount,
     pub max_bet: Option<Amount>,
     pub max_bet_total: Option<Amount>,
     pub min_bet: Option<Amount>,
@@ -31,14 +33,18 @@ impl Counted {
     pub fn new(cfg: &TreeConfig) -> Counted {
         let unit = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 };
         let caps = &cfg.caps;
+        let increment = Step::new(caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit));
+        // (In steps where they are whole numbers of it: three thirds are the bet of 1 that is legal.)
+        let given = |x: f64| increment.count(x);
         Counted {
-            pot: Amount::near(cfg.pot),
-            stack: Amount::near(cfg.eff_stack),
+            pot: given(cfg.pot),
+            stack: given(cfg.eff_stack),
             unit: Step::new(unit),
-            increment: Step::new(caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit)),
-            max_bet: caps.max_bet.map(Amount::near),
-            max_bet_total: caps.max_bet_total.map(Amount::near),
-            min_bet: caps.min_bet.map(Amount::near),
+            increment,
+            least: given(unit),
+            max_bet: caps.max_bet.map(given),
+            max_bet_total: caps.max_bet_total.map(given),
+            min_bet: caps.min_bet.map(given),
             given_stack: cfg.eff_stack,
         }
     }
@@ -46,6 +52,17 @@ impl Counted {
     /// Chips put in since the root, for a node.
     pub fn invested(&self, x: Amount) -> f64 {
         if x == self.stack { self.given_stack } else { x.chips() }
+    }
+
+    /// The node's action; `before`: what the player had in when the street began.
+    pub fn action(&self, a: Play, before: Amount) -> Action {
+        match a {
+            Play::Fold => Action::Fold,
+            Play::Check => Action::Check,
+            Play::Call => Action::Call,
+            Play::Bet(t) if before + t == self.stack => Action::Bet(Amount::near(self.given_stack - before.chips()).chips()),
+            Play::Bet(t) => Action::Bet(t.chips()),
+        }
     }
 }
 
@@ -62,16 +79,4 @@ pub(crate) fn check(cfg: &TreeConfig) -> Result<(), String> {
 pub fn near_all_in(cfg: &TreeConfig, behind: Amount, pot: Amount) -> bool {
     let least = cfg.allin_threshold;
     behind <= Amount::ZERO || if cfg.pio_rounding { behind.chips() < least * pot.chips() } else { behind < pot.times(least) }
-}
-
-impl Play {
-    /// The node's action.
-    pub fn action(self) -> Action {
-        match self {
-            Play::Fold => Action::Fold,
-            Play::Check => Action::Check,
-            Play::Call => Action::Call,
-            Play::Bet(t) => Action::Bet(t.chips()),
-        }
-    }
 }

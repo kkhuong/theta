@@ -2101,7 +2101,7 @@ impl<'a> Builder<'a> {
     fn clamp_total(&self, s: &State, p: usize, total: f64, after_pot: Amount) -> Amount {
         let unit = self.money.unit;
         let max_total = s.street_bet[p] + self.remaining(s, p);
-        let nearest = if self.cfg.pio_rounding { unit.nearest_of_doubles(total) } else { unit.nearest(Amount::near(total)) };
+        let nearest = if self.cfg.pio_rounding { unit.nearest_of_doubles(total) } else { unit.nearest_share(total) };
         let t = nearest.max(s.street_bet[p] + unit.one());
         if near_all_in(self.cfg, max_total - t, after_pot + t - s.street_bet[p]) { max_total } else { t }
     }
@@ -2130,7 +2130,8 @@ impl<'a> Builder<'a> {
         self.next_id += 1;
         let body = self.nodes().reserve::<ActionNode>();
         let packed = packed.map(|p| self.nodes().boxed(p));
-        let acts = self.action_list(&actions.iter().map(|a| a.action()).collect::<Vec<_>>());
+        let before = s.invested[p] - s.street_bet[p];
+        let acts = self.action_list(&actions.iter().map(|&a| self.money.action(a, before)).collect::<Vec<_>>());
         let mut children = self.nodes().reserve_seq::<Node>(actions.len());
         for &a in &actions {
             let c = self.after(&s, a);
@@ -2475,7 +2476,7 @@ impl<'a> Builder<'a> {
             Some(top)
         };
         // Smallest legal bet or raise total: one chip, or a full raise of the last increment.
-        let mut low = largest + s.last_inc.max(self.money.unit.one());
+        let mut low = largest + s.last_inc.max(self.money.least);
         if let Some(by) = self.money.min_bet {
             low = low.max(largest + by);
         }
