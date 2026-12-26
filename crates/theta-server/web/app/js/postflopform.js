@@ -278,6 +278,14 @@ function limitFields(limits, bigBlind) {
   return { maxBet: inBb(one('max_bet'), bigBlind), maxRaises: one('max_raises_per_street'), increment: inBb(one('bet_increment'), bigBlind), minBet: inBb(one('min_bet'), bigBlind) };
 }
 
+/** A preflop solve's rake and bet limits as form fields of the flop it leads to, 2-way and 3-way: the limits of the solve's own
+ *  postflop tree, else the preflop tree's. */
+export function handLimits(args) {
+  const limits = Object.fromEntries(['max_bet', 'max_bet_total', 'max_raises_per_street', 'bet_increment', 'min_bet'].map((k) => [k, args.postflop?.[`postflop_${k}`] ?? args.tree?.[k]]));
+  const total = [].concat(limits.max_bet_total ?? [])[0];
+  return { ...rakeFields(args.equity?.rake, args.big_blind), ...limitFields(limits, args.big_blind), ...(total > 0 ? { maxBetTotal: inBb(total, args.big_blind) } : {}) };
+}
+
 /**
  * The flop spot after a preflop line, as form fields. `args`: the nash request solved (chips); pot, behind ([oop, ip])
  * and others in chips after the line; the ranges as text; the two seats' names; `folded` the line's folds (lineFolds).
@@ -288,14 +296,12 @@ export function flopSpotFields({ args, pot, behind, others = [], table = null, s
   const { note = null, ...model } = equityFields(args.equity, { others, behind, table: table && seats
     ? { stacks: table, seats, deadSb: !!args.skip_sb, small_blind: args.small_blind, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button, straddle: args.straddle } : null }, bb);
   const seat = (p) => (POSITIONS.includes(p) ? p : null);
-  // The limits after the flop: the solve's own postflop tree's, else the preflop tree's.
-  const limits = Object.fromEntries(['max_bet', 'max_raises_per_street', 'bet_increment', 'min_bet'].map((k) => [k, args.postflop?.[`postflop_${k}`] ?? args.tree?.[k]]));
   return {
     note,
     fields: {
       pot: inBb(pot, bb), stack: inBb(Math.min(...behind), bb), oop, ip, oopPos: seat(oopSeat), ipPos: seat(ipSeat),
       folded, lineFolded: folded,
-      ...rakeFields(args.equity?.rake, bb), ...limitFields(limits, bb), ...model,
+      ...handLimits(args), ...model,
     },
   };
 }

@@ -5,7 +5,7 @@
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
-import { bunchingFields, foldArgs, inBb, limitArgs } from './postflopform.js';
+import { bunchingFields, foldArgs, handLimits, inBb, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, POSITIONS, equityFields, numbersIn, positionOf, seatOf } from './payouts.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
@@ -160,7 +160,7 @@ export function flopSpot({ args, pot, players, table, folded = null }) {
   const pos = (p) => (p.pos === 'BU' ? 'BTN' : p.pos);
   return {
     note,
-    fields: { board: '', pot: inBb(pot, big), players: players.map((p) => ({ pos: pos(p), stack: inBb(p.stack, big), range: p.range, put: inBb(p.put, big) })), folded, lineFolded: folded, ...model, seated: true },
+    fields: { board: '', pot: inBb(pot, big), players: players.map((p) => ({ pos: pos(p), stack: inBb(p.stack, big), range: p.range, put: inBb(p.put, big) })), folded, lineFolded: folded, ...handLimits(args), ...model, seated: true },
   };
 }
 

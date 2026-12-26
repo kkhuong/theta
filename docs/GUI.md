@@ -267,7 +267,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   solved to begin with, and the whole spot is solved again. The server keeps no open 3-way spot: a solve writes its file into the work
   folder and each decision is read from it by its line, so the page finds the last solve again after a reload. Save…, Open…, the files
   page and the Sims home know the kind. A preflop line three or four players see the flop of hands over the same way as a 2-way one
-  (Study the flop; Flop after ...).
+  (Study the flop; Flop after ...), with the solve's rake and bet limits, as a 2-way flop does.
 - **Auto sizes** (`js/autosizing.js`, model `js/autosizingmodel.js` tested in node by
   `crates/theta-server/tests/auto_sizing_model.rs`; 2026-12-23; `#/autosizing`, from the Postflop page's Auto sizes
   button): settings bar, size menu and max sizes on the left; the stat strip, Chosen sizes, First decisions (full menu

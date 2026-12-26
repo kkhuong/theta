@@ -115,6 +115,10 @@ const st = { stacks: [1200, 2280, 2780, 2500, 1980] };
 const spot = M.flopSpot({ args, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) });
 const handed = M.requestOf(M.spotForm(null, { ...spot.fields, board: 'Kh7d2c' }));
 eq('from preflop', [spot.note, handed.pot, handed.players, handed.table_stacks], [null, 8.1, [['BB', 19.8, 3.2, 4], ['CO', 22.8, 2.2, 1], ['BTN', 27.8, 2.2, 2]].map(([name, stack, invested, seat]) => ({ name, stack, range: 'AA,KK', invested, seat })), [12, 22.8, 27.8, 25, 19.8]]);
+// A cash game's rake and bet limits go along, as to a 2-way flop: without them the pot is solved free of rake.
+const cashLine = { ...args, ante: 0, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
+const raked = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: cashLine, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args: cashLine, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));
+eq('from preflop: rake and bet limits', [raked.rake, raked.caps], [{ fraction: 0.05, cap: 3 }, { max_bet: 50, max_bet_total: 80, max_raises_per_street: 3, bet_increment: 0.5, min_bet: 1 }]);
 
 // A decision as the Sims screen's node.
 const ctx = { board: 'Kh7d2c5s9h', pot: 9, players: [{ pos: 'BB', stack: 20 }, { pos: 'CO', stack: 25 }, { pos: 'BTN', stack: 30 }] };

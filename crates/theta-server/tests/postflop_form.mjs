@@ -59,6 +59,10 @@ refuses('short', { ...form, stack: 8 }, 'smaller than the effective stack');
 const icm = flopSpotFields({ ...line, args: { ...args, equity: { model: 'icm', payouts: [50, 30, 20] } } }).fields;
 eq('ICM', limitArgs(spotForm({}, icm)), { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { table_stacks: [9, 13, 4.5, 7], seats: [3, 1] } });
 eq('chip EV', limitArgs(spotForm({}, {})), {});
+// A cash game's rake and every bet limit of the solve go along to the flop.
+const cash = { ...args, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
+const cashForm = spotForm({}, flopSpotFields({ ...line, args: cash }).fields);
+eq('rake and bet limits', [limitArgs(cashForm).rake, limitArgs(cashForm).caps, cashForm.maxBetTotal], [{ fraction: 0.05, cap: 3 }, { max_bet: 50, max_raises_per_street: 3, bet_increment: 0.5, min_bet: 1 }, 80]);
 const pko = flopSpotFields({ ...line, args: { ...args, equity: { ...equity, bounty: { type: 'knockout', amount: 5 } } } });
 for (const [straddle, model] of [['off', 'fgs'], ['single', undefined], ['button', undefined]]) {
   const s = flopSpotFields({ ...line, args: { ...args, straddle } });
