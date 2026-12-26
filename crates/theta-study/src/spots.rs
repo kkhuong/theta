@@ -936,7 +936,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, device::keeps_reduced_trees());
         let counted = device::Counted { est: &est, board_cards, sixteen, compact, low_memory, trim: levers.trim, bunching, freed: cost.freed, asks: requested != "cpu", limit_mb };
         let gpu_need = counted.need(gpu_reduced, requested == "both");
-        let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
+        // What names the class: the tree's size, not this process's memory for it.
+        let size = |reduced| theta_postflop::estimate::size_bytes(device::gpu_tree_bytes(&est, reduced) as u64, est.hands, board_cards, est.threads);
         // The 16-bit storage on the GPU: its tree and the working rows; where the GPU cannot take it, the CPU with the reason.
         let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
         // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
@@ -948,7 +949,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             if cpu_why.is_some() { Some("cpu") } else if a.opened.is_some() { Some(requested.as_str()) } else { a.device.as_deref() },
             fast,
             bunching,
-            gpu_tree_bytes as u64,
+            size(gpu_reduced),
             limit_mb,
             board_cards,
             payoffs.is_some(),
@@ -972,7 +973,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         if gpu_reduced {
             // A lock that breaks a suit symmetry builds the tree in full (`device::choose_again`).
-            device.again.full_bytes = est.bytes_uncompressed as u64;
+            device.again.full_bytes = size(false);
             device.again.needs[1] = counted.need_expanded();
         }
         let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();

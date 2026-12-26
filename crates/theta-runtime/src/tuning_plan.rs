@@ -12,7 +12,8 @@ use crate::device::{Class, SIZES};
 /// Raised when a profile measures more classes than before: a file of an older plan stays valid (its choices stand), its missing
 /// classes count as not measured, and the first solve that meets one has the profile run again in the background.
 /// 3 (2026-12-25): nodelocked and 3-way solves, the two together, marginal bunching, reports against a player model, low memory and compact under ICM, ICM flops.
-pub const VERSION: u64 = 3;
+/// 4 (2026-12-26): no new class; a tree's size no longer counts the threads and the system (`estimate::size_bytes`), so on Linux the small turns are small.
+pub const VERSION: u64 = 4;
 
 /// The profiles, shortest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

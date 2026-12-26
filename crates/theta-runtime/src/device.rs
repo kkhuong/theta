@@ -500,9 +500,11 @@ pub fn as_on_a_mac<R>(mac: bool, f: impl FnOnce() -> R) -> R {
 /// Whether the GPU's win on a smaller tree (alone, beside the CPU's workers or on one solve with it) stands for a bigger one of the class. On NVIDIA and
 /// Vulkan: a GPU gains with the size. On a Mac it falls behind: an M3 Pro's took 1.3x the CPU's time on small flops and 2.1 to 2.2x on 100bb ones
 /// (results/device_choice_2026-12-25). Exact bunching keeps the rule there: its work is another, the GPU wins it by more on turns than on rivers, and no
-/// profile times a bigger tree.
+/// profile times a bigger tree. So does preflop: a Mac's GPU wins raise trees clearly (9.0 s for the CPU's 25.2, results/preflop_gpu_2026-12-22), which are
+/// timed at the small size only.
 fn win_carries(class: &Class) -> bool {
-    class.bunching == "exact" || !MAC.get().unwrap_or(cfg!(target_os = "macos"))
+    let postflop = ["solve", "realize", "label"].contains(&class.path.as_str());
+    !postflop || class.bunching == "exact" || !MAC.get().unwrap_or(cfg!(target_os = "macos"))
 }
 
 /// Why the CPU has a class although `winner` won on `tree`, a smaller one ([`win_carries`]).
@@ -533,9 +535,6 @@ fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
         (true, false) => "nodelocks",
         _ => "bunching",
     };
-    if reach == Reach::CpuFromSmaller && d.uses_gpu() {
-        return Some((Choice::Cpu, falls_behind(d, &format!("a smaller tree without {without}")), reach));
-    }
     let tree = if reach == Reach::Own { "the same tree" } else { "a smaller tree" };
     Some(match d {
         // The split takes no nodelocks.
@@ -592,7 +591,12 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         let gpu_default = cx.unmeasured.as_ref().is_some_and(|(c, _)| c.uses_gpu());
         let behind = own.as_ref().filter(|(r, (d, ..))| *r == Reach::CpuFromSmaller && d.uses_gpu())
             .map(|(_, (d, measured, _))| (Choice::Cpu, falls_behind(*d, &format!("a smaller tree ({})", measured.split(' ').next().unwrap_or("")))));
-        let default = match stand_in(class) {
+        // (The plainer tree's win where it does not carry: `stand_in` says on which tree it was.)
+        let plainer = stand_in(class).map(|(c, why, r)| match c.uses_gpu() && r == Reach::CpuFromSmaller {
+            true => (Choice::Cpu, falls_behind(c, why.split_once("faster on ").map_or("a smaller tree", |x| x.1)), r),
+            false => (c, why, r),
+        });
+        let default = match plainer {
             None | Some((_, _, Reach::CpuFromSmaller)) if gpu_default => cx.unmeasured.clone(),
             None | Some((_, _, Reach::CpuFromSmaller)) if behind.is_some() => behind,
             Some((Choice::Both(_), why, _)) if both_why.is_some() => Some((Choice::Cpu, format!("{why}, which cannot run here"))),
@@ -978,7 +982,7 @@ mod tests {
                 // A tree with nodelocks or cheap bunching goes by the plain one the same way.
                 let locked = flop(3000).with_extra("locked");
                 let d = on(true, &locked, &cx());
-                assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains(&format!("{who} on a smaller tree without nodelocks, but on a Mac")), "{d:?}");
+                assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains(&format!("{who} on a smaller tree without nodelocks, but {}", if matches!(choice, Choice::Both(_)) { "that takes no nodelocks" } else { "on a Mac" })), "{d:?}");
                 // A default of the caller's for the GPU stands: it was not made from this win.
                 let gpu = Context { unmeasured: Some((Choice::Gpu, "it goes by a default".into())), ..cx() };
                 assert_eq!(on(true, &flop(3000), &gpu).choice, Choice::Gpu);
@@ -993,6 +997,20 @@ mod tests {
         });
         with_override("device", json!({"solve/2/turn/small/chipev/exact/f32": "gpu"}), || {
             assert_eq!(on(true, &class(4, 100 << 20, "chipev", "exact", "f32"), &cx()).choice, Choice::Gpu, "exact bunching");
+        });
+        // The other postflop paths as `solve`; preflop's wins carry up on a Mac too.
+        for path in ["realize", "label"] {
+            let at = |mb: u64| Class::postflop(path, 2, 3, mb << 20, "chipev", "none", "f32").with_extra("target=2");
+            with_override("device", json!({at(500).key(): {"workers": {"gpu": 1}}}), || {
+                assert!(on(true, &at(500), &cx()).choice.uses_gpu() && !on(true, &at(3000), &cx()).choice.uses_gpu() && on(false, &at(3000), &cx()).choice.uses_gpu(), "{path}");
+            });
+        }
+        let raises = |mb: u64| Class::preflop("preflop.nash", 6, mb << 20, "chipev").with_bunching("folded").with_extra("alg=cfrplus").with_extra("tree=raise");
+        with_override("device", json!({raises(1).key(): "gpu"}), || {
+            for mb in [1, 100, 3000] {
+                let d = on(true, &raises(mb), &cx());
+                assert!(d.choice == Choice::Gpu && d.source == Source::Tuned && !d.note.as_deref().unwrap().contains("falls behind"), "{mb} MB: {d:?}");
+            }
         });
     }
 

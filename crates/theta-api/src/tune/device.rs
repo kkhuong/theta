@@ -105,12 +105,15 @@ fn sized(spot: &ClassSpot) -> Result<Sized, String> {
     }
     let e = &crate::call_uncached("postflop_solve", &a)?.json["estimate"];
     let full = e["memory_bytes_full_tree"].as_f64().unwrap_or(0.0);
-    let class = spot_class(cards, full as u64, &spot.feature);
+    // As a solve names it (`theta_study::spots`): the tree's size, whatever the threads and the system.
+    let hands = [0, 1].map(|p| e["hands"][p].as_u64().unwrap_or(0) as usize);
+    let size = theta_postflop::estimate::size_bytes(full as u64, hands, cards, e["threads"].as_u64().unwrap_or(1) as usize);
+    let class = spot_class(cards, size, &spot.feature);
     let class = if spot.work == Work::Locked { class.with_extra("locked") } else { class };
     // (Counted for its kernel on native Metal only.)
     let metal = e["gpu"]["kernel"].as_str().is_some_and(|k| k.starts_with("metal"));
     let gpu_need = e["gpu"]["memory_bytes"].as_f64().filter(|_| metal).unwrap_or(full * 1.5);
-    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need, both_need: full * 1.5, tree_bytes: full })
+    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need, both_need: full * 1.5, tree_bytes: size as f64 })
 }
 
 /// (busy, throttled): other programs' part of the 1-minute load over half the cores; macOS's thermal or performance warning (`pmset -g therm`
@@ -769,6 +772,26 @@ mod tests {
             wrong.push(format!("the thread race: {first:?}, then {second:?}"));
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The threads a solve is given change its memory, not its class: the turn of the quick profile is a small one on 1 thread and on 128, in the
+    /// tuner's count and in the solve's own note.
+    #[test]
+    fn a_class_does_not_follow_the_threads() {
+        for threads in [1, 128] {
+            let mut spot = open("chipev", one_size_turn(1.0));
+            spot.args["threads"] = json!(threads);
+            let key = sized(&spot).unwrap().class.key();
+            assert_eq!(key, "solve/2/turn/small/chipev/none/f32", "{threads} threads");
+            if crate::postflop::gpu_ready() {
+                spot.args["max_iterations"] = json!(1);
+                spot.args["device"] = json!("auto");
+                tuning::with_override("device", json!({"solve/2/turn/medium/chipev/none/f32": "gpu"}), || {
+                    let j = crate::call_uncached("postflop_solve", &spot.args).unwrap().json;
+                    assert!(j["run"]["device_note"].as_str().unwrap().contains(&key), "{threads} threads: {}", j["run"]["device_note"]);
+                });
+            }
+        }
     }
 
     /// Calibration spots get format-3 classes; an exact-bunching choice is also written for tournament payoffs.
