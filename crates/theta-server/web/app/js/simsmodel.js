@@ -17,7 +17,7 @@
 //   defaultAccuracyPct(board)              the accuracy target a blank form asks for: 0.05 on a flop, 0.5 later
 //   defaultMaxIterations(board)            the iteration cap a blank form asks for: 2000 on a flop, 1200 later
 
-import { worstGain } from './problem.js';
+import { weakerSide } from './problem.js';
 
 export const RANKS = 'AKQJT98765432';
 export const SUITS = { s: ['♠', '#1F1F1F'], h: ['♥', '#C8102E'], d: ['♦', '#0057B8'], c: ['♣', '#00843D'] };
@@ -182,13 +182,13 @@ export function stopLabel(r) {
   const parts = (xs) => xs.filter(Boolean).join('\n');
   if (by === 'settled') {
     return { label: 'Settled', kind: 'settled',
-      tip: parts([moved, `${num(reached, 2)}% of the pot`, worstGain(r)?.text, st?.floor_pct != null ? `Floor ${num(st.floor_pct)}%` : null, target != null ? `Target ${num(target)}%` : null, `${num(run.iterations, 0)} it`]) };
+      tip: parts([moved, `${num(reached, 2)}% of the pot`, weakerSide(r)?.text, st?.floor_pct != null ? `Floor ${num(st.floor_pct)}%` : null, target != null ? `Target ${num(target)}%` : null, `${num(run.iterations, 0)} it`]) };
   }
   if (by === 'target') {
     // Still moving: the early check ran and the first decisions moved more than its band at the target (amber).
     const moving = !!st?.early && st.settled === false && st.movement_pp != null && st.movement_pp > st.band_pp;
     return { label: 'Target', kind: moving ? 'moving' : 'target',
-      tip: parts([`${num(reached, 2)}% of the pot`, worstGain(r)?.text, target != null ? `Target ${num(target)}%` : null, st?.early ? moved : null, `${num(run.iterations, 0)} it`]) };
+      tip: parts([`${num(reached, 2)}% of the pot`, weakerSide(r)?.text, target != null ? `Target ${num(target)}%` : null, st?.early ? moved : null, `${num(run.iterations, 0)} it`]) };
   }
   return null;
 }

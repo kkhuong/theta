@@ -15,11 +15,6 @@
         },
         "exploitability": 0.0309058229,
         "exploitability_pct": 0.0309058229,
-        "worst_gain": {
-          "player": "oop",
-          "gain": 0.0499302952,
-          "gain_pct": 0.0499302952
-        },
         "gain": {
           "oop": 0.0499302952,
           "ip": 0.0118826181
@@ -29,6 +24,15 @@
         "algorithm": "theta",
         "iterations": 80,
         "isomorphic": true,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0499302952,
+          "gain_pct": 0.0499302952
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.0499302952
+        },
         "handle": "g-save",
         "pot": 100.0,
         "stack": 200.0,
@@ -396,7 +400,7 @@
       },
       "text": [
         "g-save: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; worst: out of position 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -432,11 +436,6 @@
         },
         "exploitability": 0.0309058229,
         "exploitability_pct": 0.0309058229,
-        "worst_gain": {
-          "player": "oop",
-          "gain": 0.0499302952,
-          "gain_pct": 0.0499302952
-        },
         "gain": {
           "oop": 0.0499302952,
           "ip": 0.0118826181
@@ -446,6 +445,15 @@
         "algorithm": "theta",
         "iterations": 80,
         "isomorphic": true,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0499302952,
+          "gain_pct": 0.0499302952
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.0499302952
+        },
         "handle": "g-loaded",
         "pot": 100.0,
         "stack": 200.0,
@@ -747,7 +755,7 @@
       },
       "text": [
         "g-loaded: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; worst: out of position 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -1236,11 +1244,6 @@
           },
           "exploitability": 0.0309058229,
           "exploitability_pct": 0.0309058229,
-          "worst_gain": {
-            "player": "oop",
-            "gain": 0.0499302952,
-            "gain_pct": 0.0499302952
-          },
           "gain": {
             "oop": 0.0499302952,
             "ip": 0.0118826181
@@ -1249,7 +1252,16 @@
           "pot_value": 100.0,
           "algorithm": "theta",
           "iterations": 80,
-          "isomorphic": true
+          "isomorphic": true,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0499302952,
+            "gain_pct": 0.0499302952
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.0499302952
+          }
         }
       },
       "text": [
@@ -1287,11 +1299,6 @@
         },
         "exploitability": 0.0309114942,
         "exploitability_pct": 0.0309114942,
-        "worst_gain": {
-          "player": "oop",
-          "gain": 0.0499314122,
-          "gain_pct": 0.0499314122
-        },
         "gain": {
           "oop": 0.0499314122,
           "ip": 0.0118884235
@@ -1301,6 +1308,15 @@
         "algorithm": "theta",
         "iterations": 80,
         "isomorphic": true,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0499314122,
+          "gain_pct": 0.0499314122
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.0499314122
+        },
         "handle": "g-small",
         "pot": 100.0,
         "stack": 200.0,
@@ -1602,7 +1618,7 @@
       },
       "text": [
         "g-small: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; worst: out of position 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -1635,11 +1651,6 @@
         },
         "exploitability": 0.029,
         "exploitability_pct": 0.029,
-        "worst_gain": {
-          "player": "oop",
-          "gain": 0.046,
-          "gain_pct": 0.046
-        },
         "gain": {
           "oop": 0.0,
           "ip": 0.0
@@ -1649,6 +1660,15 @@
         "algorithm": "theta",
         "iterations": 80,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.046,
+          "gain_pct": 0.046
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.046
+        },
         "handle": "g-cfr",
         "pot": 100.0,
         "stack": 200.0,
@@ -1950,7 +1970,7 @@
       },
       "text": [
         "g-cfr: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.923  IP 17.077 chips  exploitable for 0.0290 chips (0.029% of the pot; worst: out of position 0.046%) after 80 iterations",
+        "EV OOP 82.923  IP 17.077 chips  exploitable for 0.0290 chips (0.029% of the pot; weaker side: in position, 0.046%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",
@@ -2381,11 +2401,6 @@
           },
           "exploitability": 0.029,
           "exploitability_pct": 0.029,
-          "worst_gain": {
-            "player": "oop",
-            "gain": 0.046,
-            "gain_pct": 0.046
-          },
           "gain": {
             "oop": 0.0,
             "ip": 0.0
@@ -2394,7 +2409,16 @@
           "pot_value": 100.0,
           "algorithm": "theta",
           "iterations": 80,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.046,
+            "gain_pct": 0.046
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.046
+          }
         }
       },
       "text": [
@@ -2691,11 +2715,6 @@
           },
           "exploitability": 0.029,
           "exploitability_pct": 0.029,
-          "worst_gain": {
-            "player": "oop",
-            "gain": 0.046,
-            "gain_pct": 0.046
-          },
           "gain": {
             "oop": 0.0,
             "ip": 0.0
@@ -2704,7 +2723,16 @@
           "pot_value": 100.0,
           "algorithm": "theta",
           "iterations": 80,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.046,
+            "gain_pct": 0.046
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.046
+          }
         }
       },
       "text": [
@@ -2729,11 +2757,6 @@
         },
         "exploitability": 0.0309058229,
         "exploitability_pct": 0.0309058229,
-        "worst_gain": {
-          "player": "oop",
-          "gain": 0.0499302952,
-          "gain_pct": 0.0499302952
-        },
         "gain": {
           "oop": 0.0499302952,
           "ip": 0.0118826181
@@ -2743,6 +2766,15 @@
         "algorithm": "theta",
         "iterations": 80,
         "isomorphic": true,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0499302952,
+          "gain_pct": 0.0499302952
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.0499302952
+        },
         "handle": "g-res",
         "pot": 100.0,
         "stack": 200.0,
@@ -3044,7 +3076,7 @@
       },
       "text": [
         "g-res: Ks7s2h5h pot 100 stack 200",
-        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; worst: out of position 0.050%) after 80 iterations",
+        "EV OOP 82.922  IP 17.078 chips  exploitable for 0.0309 chips (0.031% of the pot; weaker side: in position, 0.050%) after 80 iterations",
         "",
         "r:0",
         "OOP to act on Ks7s2h5h, pot 100, to call 0",

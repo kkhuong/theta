@@ -1301,12 +1301,16 @@
             "run": {
               "iterations": 10,
               "exploitability_pct": 0.21412,
+              "seconds": "<masked>",
               "worst_gain": {
                 "player": "ip",
                 "gain": 0.0699458978,
                 "gain_pct": 0.349729489
               },
-              "seconds": "<masked>"
+              "weaker_side": {
+                "player": "oop",
+                "gain_pct": 0.349729489
+              }
             }
           },
           {
@@ -1963,12 +1967,16 @@
             "run": {
               "iterations": 10,
               "exploitability_pct": 0.46749,
+              "seconds": "<masked>",
               "worst_gain": {
                 "player": "ip",
                 "gain": 0.164911357,
                 "gain_pct": 0.824556784
               },
-              "seconds": "<masked>"
+              "weaker_side": {
+                "player": "oop",
+                "gain_pct": 0.824556784
+              }
             }
           }
         ],

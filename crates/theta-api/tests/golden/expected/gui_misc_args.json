@@ -762,11 +762,6 @@
         },
         "exploitability": 5.04611116,
         "exploitability_pct": 50.4611116,
-        "worst_gain": {
-          "player": "oop",
-          "gain": 6.86049271,
-          "gain_pct": 68.6049271
-        },
         "gain": {
           "oop": 6.86049271,
           "ip": 3.23172834
@@ -776,6 +771,15 @@
         "algorithm": "theta",
         "iterations": 0,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 6.86049271,
+          "gain_pct": 68.6049271
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 68.6049271
+        },
         "handle": "gui-memory-check",
         "pot": 10.0,
         "stack": 20.0,
@@ -956,7 +960,7 @@
       },
       "text": [
         "gui-memory-check: Kh7d2c5s9h pot 10 stack 20",
-        "EV OOP 12.306  IP -2.306 chips  exploitable for 5.0461 chips (50.461% of the pot; worst: out of position 68.605%) after 0 iterations",
+        "EV OOP 12.306  IP -2.306 chips  exploitable for 5.0461 chips (50.461% of the pot; weaker side: in position, 68.605%) after 0 iterations",
         "",
         "r:0",
         "OOP to act on Kh7d2c5s9h, pot 10, to call 0",

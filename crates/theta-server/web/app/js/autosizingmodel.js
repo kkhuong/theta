@@ -18,7 +18,7 @@
 import { pct, orderActions } from './simsmodel.js';
 import { changedOf } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
-import { Problem, worstGain } from './problem.js';
+import { Problem, weakerBeside } from './problem.js';
 
 /** The preset menu: the operation's `preset` and `pot_type`. "custom" sends the chips as `bets` / `raises`. */
 export const PRESETS = [
@@ -145,7 +145,7 @@ export function progressOf(p, secs) {
   const a = p?.auto_sizing;
   if (!a) return { fraction: null, label: time };
   const stage = a.street ? `${streetLabel(a.street)} ${a.stage} ${a.round}/${a.rounds}` : 'Chosen sizes';
-  const at = a.part === 'measure' ? 'EV lost' : num(p.exploitability_pct) != null && p.iterations > 0 ? pctPot(p.exploitability_pct) : null;
+  const at = a.part === 'measure' ? 'EV lost' : num(p.exploitability_pct) != null && p.iterations > 0 ? `${pctPot(p.exploitability_pct)}${weakerBeside(p)}` : null;
   return { fraction: num(a.fraction), label: [stage, at, time].filter(Boolean).join(', ') };
 }
 
@@ -225,10 +225,9 @@ export function buildResult(result, ctx = {}) {
   const simple = result.simplified || {};
 
   const stat = (value, label, tip) => (value == null ? null : { value, label, tip });
-  const beside = (x) => (worstGain(x) ? `; ${worstGain(x).text}` : '');
   const strip = [
-    stat(pctPot(rich.exploitability_pct), 'Exploitability, full menu', `Exploitability of the solve with the full menu, % of the pot${beside(rich)}`),
-    stat(pctPot(simple.exploitability_pct), 'Exploitability, chosen', `Exploitability of the solve with the chosen sizes, % of the pot${beside(simple)}`),
+    stat(pctPot(rich.exploitability_pct), 'Exploitability, full menu', `Exploitability of the solve with the full menu, % of the pot${weakerBeside(rich)}`),
+    stat(pctPot(simple.exploitability_pct), 'Exploitability, chosen', `Exploitability of the solve with the chosen sizes, % of the pot${weakerBeside(simple)}`),
     num(rich.nodes) != null && num(simple.nodes) != null ? { value: `${nodes(rich.nodes)} → ${nodes(simple.nodes)}`, label: 'Tree nodes', tip: 'Nodes of the first full-menu tree and of the simplified tree' } : null,
     stat(seconds(result.seconds), 'Time', 'Time of the whole run'),
   ].filter(Boolean);

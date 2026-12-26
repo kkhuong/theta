@@ -574,14 +574,15 @@ back, with the same numbers, the next time their handle is used.
   a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Default mode"). `threads` (0 = every
   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
   16-bit strategies (about 4x smaller, for viewing). As an HTTP job (`POST /api/jobs/postflop_solve`) the progress has
-  `iterations`, `exploitability_pct`, `worst_gain` and `ev` after every check; cancelling returns the tree as it is.
-- **Result:** `game_value` (each player's chips of the pot), `exploitability` / `exploitability_pct`, `worst_gain`, `best_response`,
+  `iterations`, `exploitability_pct`, `weaker_side`, `worst_gain` and `ev` after every check; cancelling returns the tree as it is.
+- **Result:** `game_value` (each player's chips of the pot), `exploitability` / `exploitability_pct`, `weaker_side`, `worst_gain`, `best_response`,
   `iterations`, and `root`: the node report below.
-- **Accuracy, average and worst:** a 2-way solve stops when the average of the two players' gains (`exploitability`) is at the target. `worst_gain`
-  `{player, gain, gain_pct}` names the player who could still win more by switching, and how much: at most twice the average. It is the *other* player's strategy that
-  is less exact: with `"player": "ip"` the out-of-position half. The unit is that of `exploitability` (payout units under ICM); nodelocks bind; with "trust the read" it is of the
-  trust game, the villain's gain being his read's and his free play's weighed by the trust. Text answers and the app show it as `0.30 % of the pot (worst: in position 0.55 %)`,
-  a report the worst of its flops (`worst_gain.flop`). Solves with 3 or more players stop on the largest gain. Why: `docs/design/two_way_accuracy_2026-12-25.md`.
+- **Accuracy, and the weaker side:** a 2-way solve stops when the average of the two players' gains (`exploitability`) is at the target. What a player could still gain by
+  switching is left open by the *other* player's strategy, so an answer names both: `weaker_side` `{player, gain_pct}`, whose strategy is the less exact, and `worst_gain`
+  `{player, gain, gain_pct}`, who could still win that much against it (at most twice the average); each with `seat` where the spot names its seats. BTN could still gain 0.55%:
+  `0.30% of the pot (weaker side: BB, 0.55%)`, in the texts and the app; nothing in brackets where both are as exact to the digits shown. The unit is that of `exploitability`
+  (payout units under ICM); nodelocks are kept; with "trust the read" the sides are the hero and the villain, his read and his free play weighed by the trust. A report names its
+  `least_exact` flop, against a player model by the solve against it (`against_model`). Solves with 3 or more players stop on the largest gain. Why: `docs/design/two_way_accuracy_2026-12-25.md`.
 - **Algorithm:** `algorithm: "theta"` (default) is theta's fast DCFR kernel; `"auto"`, `"v4_small"`, `"pio_cfr"`, ...
   are PioSOLVER's algorithms as theta-upi emulates them (the same numbers as the `theta-upi` program).
 - **Memory: the suit-isomorphic tree** (`isomorphic`, default true, algorithm `"theta"` only): a turn or river card
@@ -2600,7 +2601,7 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
 - **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, target_pct,
   reached, stopped_by (target / time / iterations / cancelled / recovered), simplified, text, exact_available,
   default_from_cache}` (and `unstable: true` when the spike guard flagged the solve),
-  and the text answer starts with it: `Fast mode: accurate to 1.4 % of the pot`. Postflop it is the solve's
+  and the text answer starts with it: `Fast mode: accurate to 1.4% of the pot`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
   player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
   average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.

@@ -90,14 +90,28 @@ export function skippedText(r) {
 }
 
 /**
- * The worst player's gain beside a 2-way solve's accuracy, `{ text: "worst: in position 0.55%", tip }`; null for an answer without it. `r`: an answer, a progress
- * event or a report's row. The player named could still win that much; it is the other player's strategy that is less exact (docs/design/two_way_accuracy_2026-12-25.md).
+ * The one place of the words for the weaker side beside a 2-way solve's accuracy: { text: 'weaker side: BB, 0.55%', tip }; null for an answer without it and where both
+ * sides are as exact to `digits`. `r`: an answer, a progress event or a report's row. weaker_side is the player whose strategy is the less exact; worst_gain the other one, who
+ * could still win that much against it (docs/design/two_way_accuracy_2026-12-25.md).
  */
-export function worstGain(r, digits = 2) {
-  const w = r?.worst_gain ?? r?.accuracy?.worst_gain;
-  if (!w || !Number.isFinite(w.gain_pct)) return null;
-  const [who, other] = w.player === 'ip' ? ['in position', 'out-of-position'] : ['out of position', 'in-position'];
-  return { text: `worst: ${who} ${w.gain_pct.toFixed(digits)}%`, tip: `The player ${who} could still win ${w.gain_pct.toFixed(digits)}% of the pot by switching: the ${other} strategy is the less exact one.\nThe solve stops on the average of both players.` };
+export function weakerSide(r, digits = 2) {
+  const at = r?.weaker_side ? r : r?.accuracy;
+  const side = at?.weaker_side;
+  if (!side || !Number.isFinite(side.gain_pct)) return null;
+  const pct = side.gain_pct.toFixed(digits);
+  const avg = r.exploitability_pct ?? at.exploitability_pct;
+  if (Number.isFinite(avg) && avg.toFixed(digits) === pct) return null;
+  const ip = side.player === 'ip';
+  const seat = at.worst_gain?.seat;
+  const tip = side.seat && seat ? `${seat} could still win ${pct}% of the pot more against ${side.seat}'s strategy as it is.`
+    : `The player ${ip ? 'out of' : 'in'} position could still win ${pct}% of the pot more against the ${ip ? 'in-position' : 'out-of-position'} strategy as it is.`;
+  return { text: `weaker side: ${side.seat || (ip ? 'in position' : 'out of position')}, ${pct}%`, tip };
+}
+
+/** The same in brackets behind the average, or ''. */
+export function weakerBeside(r, digits = 2) {
+  const w = weakerSide(r, digits);
+  return w ? ` (${w.text})` : '';
 }
 
 /**
@@ -107,7 +121,7 @@ export function worstGain(r, digits = 2) {
 export function stopText(r) {
   const run = r?.run || {};
   const pct = r?.exploitability_pct ?? r?.accuracy?.exploitability_pct;
-  const at = Number.isFinite(pct) ? `accurate to ${pct >= 10 ? Math.round(pct) : Number(pct.toPrecision(2))} % of the pot${worstGain(r) ? ` (${worstGain(r).text})` : ''}` : 'not measured yet';
+  const at = Number.isFinite(pct) ? `accurate to ${pct >= 10 ? Math.round(pct) : Number(pct.toPrecision(2))}% of the pot${weakerBeside(r)}` : 'not measured yet';
   const by = run.stopped_by || r?.accuracy?.stopped_by;
   if (run.cancelled || r?.cancelled) return `Stopped. The strategy so far is ${at}.`;
   if (by === 'time') return `Out of time. The strategy is ${at}.`;

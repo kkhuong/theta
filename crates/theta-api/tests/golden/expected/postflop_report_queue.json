@@ -502,6 +502,10 @@
               "gain": 0.00341492724,
               "gain_pct": 0.0310447931
             },
+            "weaker_side": {
+              "player": "oop",
+              "gain_pct": 0.0310447931
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -726,6 +730,10 @@
               "gain": 0.014701444,
               "gain_pct": 0.133649491
             },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 0.133649491
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -934,11 +942,18 @@
         "flops_by_storage": {
           "f32": 2
         },
-        "worst_gain": {
-          "player": "oop",
-          "gain": 0.014701444,
-          "gain_pct": 0.133649491,
-          "flop": "As8s3d"
+        "least_exact": {
+          "flop": "As8s3d",
+          "exploitability_pct": 0.102908272,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.014701444,
+            "gain_pct": 0.133649491
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.133649491
+          }
         },
         "run_device": {
           "requested": "auto",
@@ -1450,11 +1465,18 @@
         "flops_by_storage": {
           "f32": 2
         },
-        "worst_gain": {
-          "player": "oop",
-          "gain": 0.014701444,
-          "gain_pct": 0.133649491,
-          "flop": "As8s3d"
+        "least_exact": {
+          "flop": "As8s3d",
+          "exploitability_pct": 0.102908272,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.014701444,
+            "gain_pct": 0.133649491
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.133649491
+          }
         },
         "run_device": {
           "requested": "auto",

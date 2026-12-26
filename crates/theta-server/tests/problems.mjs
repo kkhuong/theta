@@ -47,13 +47,16 @@ eq('control: one of several names', [marked('equity.other_stacks'), marked('equi
 eq('control: none', [marked('device'), marked(null)], [[], []]);
 
 // A solve ended by a person or a limit says how good it is.
-eq('stopped', P.stopText({ exploitability_pct: 14.2, run: { cancelled: true } }), 'Stopped. The strategy so far is accurate to 14 % of the pot.');
-eq('time', P.stopText({ exploitability_pct: 0.914, run: { stopped_by: 'time' } }), 'Out of time. The strategy is accurate to 0.91 % of the pot.');
-eq('iterations', P.stopText({ exploitability_pct: 0.914, run: { converged: false } }), 'Out of iterations. The strategy is accurate to 0.91 % of the pot.');
-eq('the worst player beside it', P.stopText({ exploitability_pct: 0.3, worst_gain: { player: 'ip', gain: 0.0305, gain_pct: 0.55 }, run: { stopped_by: 'time' } }), 'Out of time. The strategy is accurate to 0.3 % of the pot (worst: in position 0.55%).');
-eq('whose gain: in position gains by the out-of-position strategy', P.worstGain({ worst_gain: { player: 'ip', gain_pct: 0.55 } }), { text: 'worst: in position 0.55%', tip: 'The player in position could still win 0.55% of the pot by switching: the out-of-position strategy is the less exact one.\nThe solve stops on the average of both players.' });
-eq('and the other way', P.worstGain({ accuracy: { worst_gain: { player: 'oop', gain_pct: 1.234 } } }, 1).text, 'worst: out of position 1.2%');
-eq('an answer of before has none', [P.worstGain({ exploitability_pct: 0.3 }), P.worstGain(null), P.worstGain({ worst_gain: null })], [null, null, null]);
+eq('stopped', P.stopText({ exploitability_pct: 14.2, run: { cancelled: true } }), 'Stopped. The strategy so far is accurate to 14% of the pot.');
+eq('time', P.stopText({ exploitability_pct: 0.914, run: { stopped_by: 'time' } }), 'Out of time. The strategy is accurate to 0.91% of the pot.');
+eq('iterations', P.stopText({ exploitability_pct: 0.914, run: { converged: false } }), 'Out of iterations. The strategy is accurate to 0.91% of the pot.');
+// The weaker side is the one whose strategy leaves the other's gain open: BTN could gain, so BB.
+const uneven = { exploitability_pct: 0.3, worst_gain: { player: 'ip', gain: 0.03, gain_pct: 0.55, seat: 'BTN' }, weaker_side: { player: 'oop', gain_pct: 0.55, seat: 'BB' } };
+eq('weaker side: seats', P.weakerSide(uneven), { text: 'weaker side: BB, 0.55%', tip: "BTN could still win 0.55% of the pot more against BB's strategy as it is." });
+eq('weaker side: beside', P.stopText({ ...uneven, run: { stopped_by: 'time' } }), 'Out of time. The strategy is accurate to 0.3% of the pot (weaker side: BB, 0.55%).');
+eq('weaker side: no seats', P.weakerSide({ accuracy: { exploitability_pct: 0.7, worst_gain: { player: 'oop', gain_pct: 1.234 }, weaker_side: { player: 'ip', gain_pct: 1.234 } } }, 1), { text: 'weaker side: in position, 1.2%', tip: 'The player out of position could still win 1.2% of the pot more against the in-position strategy as it is.' });
+eq('weaker side: equal to the digits shown', P.weakerBeside({ ...uneven, exploitability_pct: 0.549 }), '');
+eq('weaker side: an answer of before', [P.weakerSide({ exploitability_pct: 0.3 }), P.weakerSide(null), P.weakerSide({ weaker_side: null })], [null, null, null]);
 eq('stopped before a check', P.stopText({ exploitability_pct: null, run: { cancelled: true } }), 'Stopped. The strategy so far is not measured yet.');
 eq('reached', P.stopText({ exploitability_pct: 0.3, run: { converged: true, stopped_by: 'target' } }), null);
 eq('settled', P.stopText({ exploitability_pct: 0.3, run: { converged: false, stopped_by: 'settled' } }), null);

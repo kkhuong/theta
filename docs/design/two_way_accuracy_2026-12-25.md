@@ -1,11 +1,12 @@
-# When a 2-way solve stops: the average, with the worst player shown beside it
+# When a 2-way solve stops: the average, with the weaker side shown beside it
 
-Decided 2026-12-25. Status: decided; the display is to be built. This may be looked at again: see "When to look at it again".
+Decided 2026-12-25. Status: decided and built (the words 2026-12-26). This may be looked at again: see "When to look at it again".
 
 ## The decision
 
 - A 2-way solve goes on stopping when the **average** of the two players' gains is at or under the target.
-- Wherever that number is shown, the **worst player's** gain stands beside it, with the player's name: `0.30% (worst: in position 0.55%)`.
+- Wherever that number is shown, the **weaker side** stands beside it: `0.30% (weaker side: BB, 0.55%)`. BB is the player whose strategy is the less exact; the other one, BTN, could still win 0.55 % against it.
+  The seat's name where the spot knows it, else "out of position" / "in position". Where both sides are as exact to the digits shown, the bracket is left out.
 - Nothing about solving changes: same iterations, same default target, same answers.
 - A solve with three or more players goes on stopping on the worst player's gain.
 
@@ -30,11 +31,18 @@ The average can hide a difference. Pot 100, target 0.3 %:
 **Whose strategy is weak?** The other player's. In solve B in position can gain 0.55 because the **out-of-position** strategy leaves it open. Who studies the
 out-of-position side has the less accurate half. A label must not suggest the opposite.
 
+**Tried and dropped:** `0.30% (worst: in position 0.55%)`, built first. It named the player who could gain, and read as if that player played worst: the wrong way round. So the words name the
+weaker side, and the tooltip says both: "BTN could still win 0.55% of the pot more against BB's strategy as it is." In the answers `weaker_side` is the player people are told, `worst_gain` the one
+who could gain.
+
+**With "trust the read"** the two gains averaged are the hero's and the villain's, the villain being his read and his free play weighed by the trust. Could the hero gain more, the villain's side (both together)
+is the weaker one; could the villain, the hero's. **Nodelocks** are kept: a gain is what is left to win around the player's own, against the other's play with its.
+
 **How bad can it be?** Gains are never below 0, so with two players the worst is at most twice the average: at a target of 0.3 % nobody can gain more than 0.6 %.
 
 ## The choices
 
-| | Keep the average, show the worst (chosen) | Stop on the worst | Leave it as it was |
+| | Keep the average, show the weaker side (chosen) | Stop on the worst | Leave it as it was |
 |---|---|---|---|
 | Solve time | same | longer at the same target; how much was **not measured** | same |
 | Older solves and saved files | mean the same | the same target means something stricter | same |

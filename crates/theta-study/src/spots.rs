@@ -1548,23 +1548,24 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // The limits now: `max` and `time_limit`, unless the guard extends them.
     let (mut cap, mut clock) = (max, time_limit);
     let mut est: Option<Value> = None;
+    let seats = bunching::two_seats(&spot.spec);
     let report = |done: u64, cap: u64, r: &Results, finished: bool, cancelled: bool, est: &Option<Value>, guard: &Guard, settle: &Settle, warning: Option<Value>| {
         if let Some(p) = control.as_ref().and_then(|c| c.progress.clone()) {
             let ms = started.elapsed().as_millis() as u64;
             let pct = r.exploitability / scale * 100.0;
-            let worst = crate::worst_gain::json(r.gain, scale);
-            let beside = crate::worst_gain::words(&worst, 3).map_or(String::new(), |w| format!(" ({w})"));
             let mut m = json!({
                 "phase": "postflop", "building": false, "handle": handle,
-                "status": format!("Iteration {done}: exploitable for {pct:.3}% of the pot{beside}"),
+                "status": format!("Iteration {done}: exploitable for {pct:.3}% of the pot"),
                 "deals": done, "total": cap, "fraction": if cap > 0 { (done as f64 / cap as f64).min(1.0) } else { 1.0 },
                 "elapsed_ms": ms, "deals_per_second": if ms > 0 { done as f64 * 1000.0 / ms as f64 } else { 0.0 },
-                "iterations": done, "exploitability": r.exploitability, "exploitability_pct": pct, "worst_gain": worst,
+                "iterations": done, "exploitability": r.exploitability, "exploitability_pct": pct,
                 "ev": r.ev, "done": finished, "cancelled": cancelled, "estimate": est,
                 // The last 100 checks (all of them are in the result): a report per chunk must stay small.
                 "checks": crate::spike_guard::checks_json(&guard.checks()[guard.checks().len().saturating_sub(100)..]),
                 "checks_total": guard.checks().len(),
             });
+            crate::worst_gain::put(&mut m, r.gain, scale, &seats);
+            m["status"] = json!(format!("Iteration {done}: exploitable for {pct:.3}% of the pot{}", crate::worst_gain::beside(&m, 3)));
             if let Some(s) = guard.state() {
                 m["convergence"] = json!(s.name());
             }
@@ -1800,7 +1801,6 @@ fn results_json(spot: &Spot) -> Value {
         "best_response": {"oop": r.mes[0], "ip": r.mes[1]},
         "exploitability": r.exploitability,
         "exploitability_pct": r.exploitability / scale * 100.0,
-        "worst_gain": crate::worst_gain::json(r.gain, scale),
         "gain": {"oop": spot.gaps[0], "ip": spot.gaps[1]},
         "units": if spot.general { "payouts" } else { "chips" },
         "pot_value": spot.scale,
@@ -1808,6 +1808,7 @@ fn results_json(spot: &Spot) -> Value {
         "iterations": spot.iterations,
         "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
     });
+    crate::worst_gain::put(&mut out, r.gain, scale, &bunching::two_seats(&spot.spec));
     // Only when set: answers without a pending nodelock change are as before (`lock::Book::stale`).
     if let Some(why) = &spot.nodelocks.stale {
         out["stale"] = json!(why);
@@ -1988,7 +1989,7 @@ fn results_text(spot: &Spot, handle: &str) -> String {
         if spot.general { "$" } else { "chips" },
         r.exploitability / spot.scale * 100.0,
         if spot.general { format!(", worth {:.3} $", spot.scale) } else { String::new() },
-        crate::worst_gain::words(&crate::worst_gain::json(r.gain, spot.scale), 3).map_or(String::new(), |w| format!("; {w}")),
+        crate::worst_gain::words(&results_json(spot), 3).map_or(String::new(), |w| format!("; {w}")),
         spot.iterations
     )
 }

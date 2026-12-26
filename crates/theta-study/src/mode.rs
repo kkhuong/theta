@@ -4,7 +4,7 @@
 //!   a mode (the solve cache answers both from one entry).
 //! - **Fast** is for a tournament break (a few minutes at most): the solve stops at a looser accuracy, within a
 //!   time budget, on a simpler tree where the full one would not finish in time, and always says the accuracy it
-//!   reached ("accurate to 1.4 % of the pot"). A Fast question that was solved before in Default mode (a fast pack,
+//!   reached ("accurate to 1.4% of the pot"). A Fast question that was solved before in Default mode (a fast pack,
 //!   [`crate::packs`]) is answered by that Default answer from the solve cache, at once.
 //!
 //! The defaults below are the owner's call where their spec left a number open; each is listed in
@@ -180,12 +180,12 @@ pub enum Source {
     DefaultFromCache,
 }
 
-/// "accurate to 1.4 % of the pot" (two significant figures below 1 %).
+/// "accurate to 1.4% of the pot" (two significant figures below 1 %).
 pub fn accuracy_text(pct: f64) -> String {
     if !pct.is_finite() {
         return "accuracy unknown".into();
     }
-    format!("accurate to {pct:.*} % of the pot", digits(pct))
+    format!("accurate to {pct:.*}% of the pot", digits(pct))
 }
 
 fn digits(pct: f64) -> usize {
@@ -244,9 +244,10 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
         }
     });
     let mut text = accuracy_text(pct);
-    let worst = out.get("worst_gain").cloned().unwrap_or(Value::Null);
-    if let Some(w) = crate::worst_gain::words(&worst, digits(pct)).filter(|_| pct.is_finite()) {
-        text.push_str(&format!(" ({})", w.replace('%', " %")));
+    let of = |k: &str| out.get(k).cloned().unwrap_or(Value::Null);
+    let sides = json!({"exploitability_pct": pct, "worst_gain": of("worst_gain"), "weaker_side": of("weaker_side")});
+    if pct.is_finite() {
+        text.push_str(&crate::worst_gain::beside(&sides, digits(pct)));
     }
     if let Some(s) = run.get("simplified").filter(|s| !s.is_null()) {
         text.push_str(&format!(" (simpler tree: {})", s.get("text").and_then(Value::as_str).unwrap_or("fewer sizes")));
@@ -262,7 +263,8 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
     let unstable = run.get("accuracy_warning").is_some_and(Value::is_object);
     let mut m = Map::new();
     m.insert("exploitability_pct".into(), json!(finite(pct)));
-    m.insert("worst_gain".into(), worst);
+    m.insert("worst_gain".into(), sides["worst_gain"].clone());
+    m.insert("weaker_side".into(), sides["weaker_side"].clone());
     m.insert("target_pct".into(), json!(target));
     m.insert("reached".into(), json!(target.is_some_and(|t| pct <= t)));
     m.insert("stopped_by".into(), json!(stopped));
@@ -522,8 +524,8 @@ mod tests {
         assert_eq!(b["turn"], json!({"bet": "33,75", "raise": "60"}));
         let b = simplify_bets(&None, SIMPLIFY_LEVELS[2], &["river"], &def);
         assert_eq!(b, json!({"river": {"bet": "33", "raise": "60"}}));
-        assert_eq!(accuracy_text(1.43), "accurate to 1.4 % of the pot");
-        assert_eq!(accuracy_text(0.456), "accurate to 0.46 % of the pot");
+        assert_eq!(accuracy_text(1.43), "accurate to 1.4% of the pot");
+        assert_eq!(accuracy_text(0.456), "accurate to 0.46% of the pot");
     }
 
     /// JSON has no NaN (it is null): a player's exploitability that is null is an error, not a player left out.
