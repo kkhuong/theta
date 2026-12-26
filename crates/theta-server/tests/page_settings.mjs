@@ -78,7 +78,7 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
 // A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
-const { fillByEv, oneTyped, sharesOf } = await load('frequencies.js');
+const { fillByEv, oneTyped, sharesOf, valued } = await load('frequencies.js');
 const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
 eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
 eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
@@ -105,6 +105,14 @@ const never = three.map((x) => ({ ...x, action_ev: [x.action_ev[0], null, null] 
 eq('bets nobody makes', got(never, [0.1, 0.5, 0.4]), [0.4, 0.5, 0.1]);
 eq('every hand as often', near(fillByEv(never, deco3, [0, 0.5, 0.5])['7h7d']), [0.5, 0.5, 0]);
 eq('one hand without the EV', got([{ ...three[0], action_ev: [1, null, 2] }, three[1], three[2]], [0.1, 0.6, 0.3]), [0.3, 0.6, 0.1]);
+// An action a hand never took is worth its best play afterwards (postflop_exploit), as the server's own nodelock has it: fold 50 % where nobody
+// folds took half of every hand, deuces full and kings alike.
+const always = [['2h2d', 1, 200], ['KhKd', 1, 75], ['3h3d', 0, null]].map(([h, weight, call]) => ({ ...hand(h, weight, null, call), strategy: [0, 1] }));
+let askedFor = 0;
+const worth = await valued(always, async () => { askedFor++; return { hands: [{ hand: '2h2d', values: [0, 200] }, { hand: 'KhKd', values: [0, 75] }] }; });
+eq('the hand that loses least folds', fillByEv(worth, [{ index: 0 }, { index: 1 }], [0.5, 0.5]), { '2h2d': [0, 1], KhKd: [1, 0] });
+eq('asked once, and not where every EV is there', [await valued(three, async () => { askedFor++; }), askedFor], [three, 1]);
+eq('no answer: the hands as they are', await valued(always, async () => { throw new Error('no'); }), always);
 
 // Two windows that solve in the same millisecond get two work files: one name for both held one of the spots, and the answer cache
 // kept that file for the other one too.

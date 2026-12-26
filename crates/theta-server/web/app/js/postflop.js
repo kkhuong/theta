@@ -37,7 +37,7 @@ import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
-import { fillByEv, oneTyped, sharesOf } from './frequencies.js';
+import { fillByEv, oneTyped, sharesOf, valued } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
@@ -1409,14 +1409,13 @@ export function postflopPage() {
         h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
     });
     if (!shares) return;
-    if (fit !== 'ev') {
-      // The server fits one action's share (the others keep their proportions): the one typed; nothing typed, the largest as it is.
-      const j = oneTyped(now, fields.typed) ?? now.indexOf(Math.max(...now));
-      await doLock({ frequency: { action: deco[j].token, frequency: shares[j] }, fit });
-      return;
-    }
-    const strategy = fillByEv(node.hands || [], deco, shares);
-    await doLock({ strategy });
+    // One action's share is the server's to fit (each hand's other actions keep their proportions): the one typed; nothing typed, the largest
+    // as it is. Several typed: "ev" only, and the hands are given out here.
+    let j = null;
+    try { j = oneTyped(now, fields.typed) ?? now.indexOf(Math.max(...now)); } catch (e) { if (fit !== 'ev') throw e; }
+    if (j != null) { await doLock({ frequency: { action: deco[j].token, frequency: shares[j] }, fit }); return; }
+    const hands = await valued(node.hands || [], () => run('postflop_exploit', { handle, line: path }));
+    await doLock({ strategy: fillByEv(hands, deco, shares) });
   }
 
   async function lockHand(deco, name) {

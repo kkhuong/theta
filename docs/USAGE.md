@@ -2262,7 +2262,9 @@ on to see how the other player adapted.
 - **Locks bar** under the line: a chip per locked node (who, where, its mix; click to go there, × to remove), Undo /
   Redo of lock edits (`⌘/Ctrl+Z`, `⇧⌘/Ctrl+Z`). Lock options: *Solve after locking* (off: lock now, an amber line
   says the strategies are the older solve's until *Re-solve*) and *Freeze earlier decisions* (locks the line to this
-  node as solved). Set frequencies offers *Least EV loss*, *Scale* or *Least exploitable* (which hands change).
+  node as solved). Set frequencies offers *Least EV loss*, *Scale* or *Least exploitable* (which hands change). One
+  frequency typed is `postflop_lock`'s `frequency`; with several (*Least EV loss* only) the page gives the hands out by the
+  same values and sends the whole decision.
 - **Trust the read** (hand panel, when there are locks): the villain's locks are the read; a slider (5 % steps),
   *Solve at N%*, *Sweep* (100 to 0 %) and a chart of the hero's EV against the read (solid) and in the worst case
   (dashed) by trust; click a point to solve at that level.

@@ -36,9 +36,22 @@ export function oneTyped(now, typed) {
 }
 
 /**
+ * `hands` (postflop_node's) with what every action is worth to them, also one a hand never took, which has no EV of its own: such a hand is
+ * compared by its best play after each action, as the server's own nodelock does (lock.rs, action_values). `exploit`: runs postflop_exploit
+ * at the decision; asked only where an EV is missing. Without its answer: the hands as they are.
+ */
+export async function valued(hands, exploit) {
+  const lacks = (x) => x.weight > 0 && (x.action_ev || []).some((v) => v == null);
+  if (!hands.some(lacks)) return hands;
+  const best = await exploit().catch(() => null);
+  const values = new Map((best?.hands || []).map((x) => [x.hand, x.values]));
+  return hands.map((x) => (lacks(x) && values.get(x.hand)?.every((v) => v != null) ? { ...x, action_ev: values.get(x.hand) } : x));
+}
+
+/**
  * Per-combo strategies that give each action its share of the range: combos are assigned by EV gain (the action's EV minus the best
- * other), greedily, the last combo of an action in part. An action nobody takes has no EV (the solve never played it), so nothing
- * says who would take it first: every hand takes it as often. `hands`: postflop_node's; `shares` in the order of `deco`.
+ * other), greedily, the last combo of an action in part. An action no hand has an EV for (`valued` had no answer) says nothing of
+ * who would take it first: every hand takes it as often. `hands`: valued(postflop_node's); `shares` in the order of `deco`.
  * Returns { "AhKh": [freqs], ... } for postflop_lock.
  */
 export function fillByEv(hands, deco, shares) {

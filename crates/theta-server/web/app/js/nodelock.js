@@ -12,7 +12,7 @@ import { run } from './api.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
 import { h, clear, fmt, button, icon, ICONS, kv, problemEl } from './ui.js';
 import { about } from './problem.js';
-import { fillByEv } from './frequencies.js';
+import { fillByEv, valued } from './frequencies.js';
 
 const SUIT_ORDER = 'shdc';
 
@@ -109,9 +109,11 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
 
   // ---------- the mix each combo would play ----------
   let evFill = null;
+  let fillFrom = live; // with the values of actions a hand never took, as soon as they are there
+  const valuesRead = valued(live, () => run('postflop_exploit', { handle, line: path })).then((x) => { if (x !== live) { fillFrom = x; evFill = null; if (st.moved && dlg.open) draw(); } });
   function rangeFill() {
     if (st.mode !== 'range' || !st.moved) return null;
-    if (!evFill) evFill = fillByEv(live, deco, st.shares);
+    if (!evFill) evFill = fillByEv(fillFrom, deco, st.shares);
     return evFill;
   }
   function mixOf(x) {
@@ -391,7 +393,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
       L && (L.locked || []).length ? h('div', { class: 'row' }, button('Undo last', () => serverEdit({ undo: true }, 'Undo'), { kind: 'sm', disabled: st.busy || !L.edits, title: 'Undo the last nodelock change and re-solve' }),
         button('Unlock all', () => serverEdit({ unlock_all: true }, 'Unlock all'), { kind: 'sm danger', disabled: st.busy, title: 'Remove every nodelock and re-solve' })) : null);
     const apply = h('div', { class: 'nl-card' },
-      button(st.busy ? 'Re-solving…' : 'Nodelock and re-solve', async () => { if (await serverEdit(lockArgs(), 'Nodelock')) close(); }, { kind: 'primary nl-apply', disabled: st.busy }),
+      button(st.busy ? 'Re-solving…' : 'Nodelock and re-solve', async () => { await valuesRead; if (await serverEdit(lockArgs(), 'Nodelock')) close(); }, { kind: 'primary nl-apply', disabled: st.busy }),
       h('div', { class: 'row small muted', style: { justifyContent: 'space-between' } }, h('span', null, `to ${accuracyPct}% of the pot`)),
       button('Cancel', () => close(), { kind: 'sm' }));
     clear(right, cmp, list, apply);
