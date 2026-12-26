@@ -14,7 +14,7 @@ import {
 } from './handkit.js';
 import { gridPng, cellsOf } from './gridpng.js';
 import { joinPath as childPath } from './hand.js';
-import { fileIn } from './files.js';
+import { fileOut } from './files.js';
 
 const fileSafe = (s) => String(s).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'range';
 
@@ -365,7 +365,7 @@ export async function handHistories(ctx) {
 
 /** Writes text to a file in the theta folder (a bare name) after asking for the name. */
 export async function saveText(name, content) {
-  const path = await fileIn(name);
+  const path = await fileOut(name);
   await fs.write(path, content, true);
   return path;
 }

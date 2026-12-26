@@ -207,6 +207,32 @@ fn tree_size_of_saved_hands_and_frequency_locks() {
     assert_eq!(locked.json["memory"]["bytes"], 60052);
 }
 
+/// A saved hand with nodelocked decisions says so when it is loaded: they do not play what the solve would.
+#[test]
+fn a_loaded_hand_names_its_nodelocks() {
+    let td = theta_runtime::tempdir::TempDir::new("load-nodelocks");
+    let hand = |name: &str, more: Value| {
+        let file = td.join(name).to_string_lossy().into_owned();
+        let mut args = json!({
+            "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100, "save": file,
+            "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in", null, null], "allowed_flats_per_raise": [1, 1, 0, 0, 0], "allow_sb_complete": true},
+        });
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        theta_api::call("nash", &args).unwrap();
+        theta_api::call("load", &json!({"path": file})).unwrap()
+    };
+    let plain = hand("plain.theta", json!({}));
+    assert!(plain.json["file_info"].get("nodelocks").is_none() && !plain.text.contains("nodelocked"));
+    let locked = hand("locked.theta", json!({"frequency_locks": [{"node": 0, "targets": [-1, 0.2, -1]}], "locks": [{"node": 5, "action": 0, "range": "72o"}]}));
+    let locks = locked.json["file_info"]["nodelocks"].as_array().unwrap();
+    assert_eq!(locks.len(), 2, "{locks:?}");
+    assert_eq!((&locks[0]["path"], &locks[0]["seat"]), (&json!("[]"), &json!("SB")));
+    let asked: Vec<_> = locks[0]["frequencies"].as_array().unwrap().iter().map(|f| &f["frequency"]).collect();
+    assert_eq!(asked, [&Value::Null, &json!(0.2), &Value::Null], "{locks:?}");
+    assert_eq!((&locks[1]["seat"], &locks[1]["ranges"][0]), (&json!("SB"), &json!("F")), "{locks:?}");
+    assert!(locked.text.contains("nodelocked in the file: [] (SB); "), "{}", locked.text);
+}
+
 #[test]
 fn progress_of_a_run_with_a_target() {
     let seen = Arc::new(Mutex::new(Vec::<Value>::new()));

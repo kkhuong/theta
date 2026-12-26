@@ -81,15 +81,11 @@ export function createTree({ load, describe, onGo, onMenu, current }) {
 
   function stratCell(r) {
     const act = r.d.acts[r.ai];
-    const reach = r.node.reach;
     if (mode === 'off') return h('span');
     if (mode === 'range') return h('span', { class: 'num' }, fmt.pct1(act.frequency));
     if (mode === 'evs' || mode === 'best') {
-      const arr = mode === 'evs' ? act.ev : act.evBest;
-      if (!arr) return h('span', { class: 'faint' }, '–');
-      let s = 0; let w = 0;
-      for (let k = 0; k < 169; k++) { const x = arr[k]; const ww = (reach?.[k] ?? 1) * (act.strategy?.[k] ?? 0); if (x != null && Number.isFinite(x) && ww > 0) { s += x * ww; w += ww; } }
-      return h('span', { class: 'num' }, w > 0 ? fmt.signed(s / w, 2) : '–');
+      const x = mode === 'evs' ? act.evAvg : act.evBestAvg;
+      return h('span', { class: x == null ? 'faint' : 'num' }, x == null ? '–' : fmt.signed(x, 2));
     }
     // A bar of the decision's actions (all) or of all but the fold (continuation); this row in full colour.
     const bar = h('span', { class: 'pft-bar', 'aria-hidden': 'true' });

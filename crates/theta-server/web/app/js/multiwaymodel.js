@@ -5,7 +5,7 @@
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
-import { bunchingFields, foldArgs, inBb, limitArgs } from './postflopform.js';
+import { bunchingFields, capOf, foldArgs, handLimits, inBb, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, POSITIONS, equityFields, numbersIn, positionOf, seatOf } from './payouts.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
@@ -47,6 +47,13 @@ export function settle(f) {
 }
 export const freshForm = () => settle(structuredClone(DEFAULT_FORM));
 
+/** Runs `edit`, which moves players to other positions: a nodelock goes with its player ("No player 'CO'" otherwise). */
+export function moving(f, edit) {
+  const was = f.players.map((p) => [p, p.pos]);
+  edit();
+  f.locks = (f.locks || []).map((l) => { const p = was.find((x) => x[1] === l.player)?.[0]; return p && f.players.includes(p) ? { ...l, player: p.pos } : l; });
+}
+
 /** The form after a spot came in (as postflopform.js spotForm): the whole form is the spot's; how to solve stays. */
 export function spotForm(form, spot) {
   const f = structuredClone(DEFAULT_FORM);
@@ -76,7 +83,7 @@ export function requestOf(form) {
   const n = board.length / 2;
   const args = {
     board, pot: Number(f.pot), players, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(n - 3).map((s) => [s, menuOf(f.bets[s][0], f.bets[s][1], s[0].toUpperCase() + s.slice(1))])),
-    cap: Math.max(1, Math.round(Number(f.cap)) || 2), round_to: 0.01,
+    cap: capOf(f.cap, 2), round_to: 0.01,
   };
   const its = Number(f.iterations); const acc = Number(f.accuracy);
   if (its > 0) args.iterations = Math.round(its);
@@ -153,7 +160,7 @@ export function flopSpot({ args, pot, players, table, folded = null }) {
   const pos = (p) => (p.pos === 'BU' ? 'BTN' : p.pos);
   return {
     note,
-    fields: { board: '', pot: inBb(pot, big), players: players.map((p) => ({ pos: pos(p), stack: inBb(p.stack, big), range: p.range, put: inBb(p.put, big) })), folded, lineFolded: folded, ...model, seated: true },
+    fields: { board: '', pot: inBb(pot, big), players: players.map((p) => ({ pos: pos(p), stack: inBb(p.stack, big), range: p.range, put: inBb(p.put, big) })), folded, lineFolded: folded, ...handLimits(args), ...model, seated: true },
   };
 }
 

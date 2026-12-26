@@ -44,7 +44,7 @@ export default async function (t) {
   press(streetTool('TURN'));
   check('TURN Report: every turn card', await until(() => rows().length >= 40 && /Turn report/.test(text('.sr-title h2')), 60000), text('.sr-page').slice(0, 160));
   check('turn: the flop step from the line', /Flop/.test(text('.sr-step')) && /BB Check, BTN Check/.test(text('.sr-step')), text('.sr-step'));
-  check('turn: the solve\'s verdict', /Not checked|Unsettled/.test(text('.sr-title')) || !$('.sr-title .pill'), text('.sr-title'));
+  check('turn: the solve\'s verdict', /Not checked|Unsettled|Target/.test(text('.sr-title')) || !$('.sr-title .pill'), text('.sr-title'));
   press(rows().find((r) => /^A♠/.test(text(r))));
   check('a row: that turn card on the Sims screen', await until(() => !$('.sm-page .sr-page') && /A♠/.test(text('.sm-strip')) && $$('.sm-cell').length === 169, 10000), text('.sm-strip').slice(-80));
   act(/^Check/);

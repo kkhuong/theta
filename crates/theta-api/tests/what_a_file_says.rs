@@ -155,7 +155,7 @@ fn a_spot_a_raw_command_changed_is_not_saved_as_the_one_before() {
         assert!(e.contains(word), "{command}: {e}");
     }
     // One that only reads changes nothing.
-    let spot = call("postflop_solve", &river()).unwrap();
+    let spot = call("postflop_solve", &with(&river(), json!({"rake": {"fraction": 0.05, "cap": 3.3}}))).unwrap();
     call("upi", &json!({"handle": spot["handle"], "commands": "calc_results"})).unwrap();
     call("postflop_save", &json!({"handle": spot["handle"], "save": d.at("y.theta")})).unwrap();
     open(&d.at("y.theta")).unwrap();
@@ -194,6 +194,10 @@ fn damage_and_newer_names_are_told_apart() {
     for k in ["storage", "contents", "averaging", "averages_restart", "trusted_read", "incentives", "isomorphic", "dead_rivers", "iteration"] {
         let e = open(&d.changed(&file, |m| drop(m.as_object_mut().unwrap().remove(k)))).unwrap_err();
         assert!(e.contains(k), "without {k}: {e}");
+    }
+    for wrong in [json!("4"), json!(258), json!(-1)] {
+        let e = open(&d.changed(&file, |m| m["averaging"] = wrong.clone())).unwrap_err();
+        assert!(e.contains("averaging"), "{wrong}: {e}");
     }
     // One bit of the version is damage; the first byte too.
     for (at, bit) in [(8, 1), (8, 2), (8, 4), (9, 1), (0, 1)] {

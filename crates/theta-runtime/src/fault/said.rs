@@ -436,6 +436,16 @@ pub fn file_version(newer: Option<bool>) -> Fault {
     .field("path")
 }
 
+/// The tree of the file is not the one its settings give today.
+pub fn file_tree() -> Fault {
+    say(
+        Code::FileTree,
+        "This file was solved with other bet sizes than its settings give in this version of Theta, so its answers cannot be shown.",
+        "Enter the spot again and press Solve, then save it anew.",
+    )
+    .field("path")
+}
+
 /// `page`: where the app opens it, None where it cannot.
 pub fn file_kind(what: &str, page: Option<&str>) -> Fault {
     let fix = match page {
@@ -558,6 +568,7 @@ mod tests {
             file_unreadable("b.theta"),
             file_version(None),
             file_version(Some(true)),
+            file_tree(),
             file_kind("a 3-way pot", Some("3-way")),
             file_kind("a postflop spot", Some("Postflop")),
             file_outside("/theta"),

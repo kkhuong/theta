@@ -18,8 +18,21 @@
 //                                          postflop_turn_cards rules, also on a four-card board)
 //   keepRow, sortRows, average, columnsOf, groupRowsOf   the views' filters, sorting and weighted averages
 
-import { orderActions, bb } from './simsmodel.js';
+import { orderActions, bb, stopLabel, unitSuffix } from './simsmodel.js';
 import { skippedText } from './problem.js';
+
+/**
+ * What a turn or river report says of its solve (`s`: postflop_solve's answer): { settled: false, movement_pp } a limit stopped it
+ * still moving; { settled: true }; { stop } it reached its accuracy before it had settled (stopLabel's Target); null: solved
+ * without the check.
+ */
+export function settleVerdict(s) {
+  const w = s?.settle_warning || s?.run?.settle_warning;
+  if (w) return { settled: false, movement_pp: w.movement_pp ?? null };
+  if (s?.run?.settle?.settled === true || s?.settle?.settled === true) return { settled: true };
+  const stop = s?.run?.settle ? stopLabel(s) : null;
+  return stop ? { settled: null, stop } : null;
+}
 
 const RANKS = 'AKQJT98765432';
 const LOW = '23456789TJQKA';
@@ -102,6 +115,23 @@ const freqsOf = (acts, list) => {
   for (const a of acts) out[a.index] = list?.find((x) => x.key === a.key)?.frequency ?? 0;
   return out;
 };
+/** Whether a report's EVs are prize money (a payout model), which no pot in chips divides. `model`: the page's, where the report names none. */
+const inPrizes = (r, model) => (r.spot?.equity ? r.spot.equity.model !== 'chip_ev' : model === 'icm');
+
+/** Two flop reports on the flops both have, `b` against `a`: per flop the share of bets of OOP and of IP after a check ([a, b]) and OOP's EV as
+ *  a share of the pot, b's minus a's (null under a payout model in either); the averages of the bets' differences by the flops' weights. */
+export function compareReports(a, b) {
+  const bets = (list) => (list || []).filter((x) => /^(bet|raise|allin)/.test(x.key)).reduce((s, x) => s + (x.frequency ?? 0), 0);
+  const share = (r, x) => (inPrizes(r) || !(r.spot?.pot > 0) || x.oop.ev == null ? null : x.oop.ev / r.spot.pot);
+  const rows = (a.flops || []).map((x) => [x, (b.flops || []).find((y) => y.flop === x.flop)]).filter(([, y]) => y).map(([x, y]) => {
+    const [sa, sb] = [share(a, x), share(b, y)];
+    return { flop: x.flop, weight: x.weight, oop: [bets(x.oop.actions), bets(y.oop.actions)], ip: [bets(x.ip.actions_after_check), bets(y.ip.actions_after_check)], ev: sa == null || sb == null ? null : sb - sa };
+  });
+  const w = rows.reduce((s, x) => s + x.weight, 0);
+  const mean = (k) => (w > 0 ? rows.reduce((s, x) => s + x.weight * (x[k][1] - x[k][0]), 0) / w : 0);
+  return { rows, oop: mean('oop'), ip: mean('ip'), ev: rows.some((x) => x.ev != null) };
+}
+
 /** EQR = EV / (EQ x pot); null where it does not exist (no equity, no pot, no chip EV). */
 export const eqrOf = (ev, eq, pot) => (ev == null || !(eq > 0) || !(pot > 0) ? null : ev / (eq * pot));
 
@@ -117,6 +147,9 @@ export function fromFlopReport(r, ctx = {}) {
   const flops = r.flops || [];
   const pot = r.spot?.pot ?? ctx.pot ?? null;
   const behind = r.spot?.stack ?? ctx.stack ?? null;
+  // Under a payout model an EV is prize money, and the pot here is chips: no EQR is worked out of the two (the server's own, from the chip EV,
+  // stands per flop).
+  const prizes = inPrizes(r, ctx.model);
   const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind }) };
   const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind }) };
   const rows = flops.map((x) => {
@@ -128,12 +161,12 @@ export function fromFlopReport(r, ctx = {}) {
     return {
       id: x.flop, cards, w: x.weight ?? 1, tex: t,
       first: freqsOf(first.acts, x.oop?.actions), reply: freqsOf(reply.acts, x.ip?.actions_after_check),
-      p: { oop: { ev: evO, eq, eqr: x.oop?.eqr ?? eqrOf(evO, eq, pot) }, ip: { ev: evI, eq: x.ip?.equity ?? (eq == null ? null : 1 - eq), eqr: x.ip?.eqr ?? eqrOf(evI, x.ip?.equity, pot) } },
+      p: { oop: { ev: evO, eq, eqr: x.oop?.eqr ?? (prizes ? null : eqrOf(evO, eq, pot)) }, ip: { ev: evI, eq: x.ip?.equity ?? (eq == null ? null : 1 - eq), eqr: x.ip?.eqr ?? (prizes ? null : eqrOf(evI, x.ip?.equity, pot)) } },
       settled: x.settled ?? null, warn: x.settle_warning || null, iterations: x.iterations ?? null,
     };
   });
   return {
-    kind: 'flop', pot, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
+    kind: 'flop', pot, prizes, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
     n: rows.length, accuracy: r.spot?.accuracy ?? null, settleOn: r.spot?.settle !== false,
     unsettled: rows.filter((x) => x.settled === false).map((x) => x.id), skipped: skippedText(r),
     // Flops where the default bunching can be clearly wrong (the server's measure).
@@ -265,7 +298,7 @@ export function sortRows(rows, sort = { key: 'board', dir: 1 }, { side = 'first'
 
 /**
  * Weighted averages of rows: each action's frequency of both decisions, both players' EV and EQ, and EQR from the
- * averages (EV / (EQ x pot)); `unsettled` counts the rows the settled-root check flagged.
+ * averages (EV / (EQ x pot); none under a payout model, whose EVs are prize money); `unsettled` counts the rows the settled-root check flagged.
  */
 export function average(rows, doc) {
   const W = rows.reduce((s, x) => s + x.w, 0);
@@ -273,7 +306,7 @@ export function average(rows, doc) {
   const side = (k) => {
     const ev = rows.some((x) => x.p[k].ev != null) ? avg((x) => x.p[k].ev) : null;
     const eq = rows.some((x) => x.p[k].eq != null) ? avg((x) => x.p[k].eq) : null;
-    const eqr = rows.every((x) => x.p[k].eqr == null) ? null : eqrOf(ev, eq, doc.pot);
+    const eqr = doc.prizes || rows.every((x) => x.p[k].eqr == null) ? null : eqrOf(ev, eq, doc.pot);
     return { ev, eq, eqr };
   };
   return {
@@ -310,9 +343,10 @@ export function groupRowsOf(doc, rows) {
 }
 
 /** A row's value as the report writes it: EV "2.73bb", EQ / EQR "52.0%"; '–' where there is none. */
-export function metricText(v, metric) {
+export function metricText(v, metric, model = 'chip') {
   if (v == null || !Number.isFinite(v)) return '–';
-  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}bb`;
+  // Under a payout model an EV is prize money, which has no unit here.
+  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}${model === 'icm' ? '' : unitSuffix()}`;
   return `${(v * 100).toFixed(1)}%`;
 }
 /** A frequency in a mix bar: whole percent, "<1%" under one. */
