@@ -115,6 +115,23 @@ const freqsOf = (acts, list) => {
   for (const a of acts) out[a.index] = list?.find((x) => x.key === a.key)?.frequency ?? 0;
   return out;
 };
+/** Whether a report's EVs are prize money (a payout model), which no pot in chips divides. `model`: the page's, where the report names none. */
+const inPrizes = (r, model) => (r.spot?.equity ? r.spot.equity.model !== 'chip_ev' : model === 'icm');
+
+/** Two flop reports on the flops both have, `b` against `a`: per flop the share of bets of OOP and of IP after a check ([a, b]) and OOP's EV as
+ *  a share of the pot, b's minus a's (null under a payout model in either); the averages of the bets' differences by the flops' weights. */
+export function compareReports(a, b) {
+  const bets = (list) => (list || []).filter((x) => /^(bet|raise|allin)/.test(x.key)).reduce((s, x) => s + (x.frequency ?? 0), 0);
+  const share = (r, x) => (inPrizes(r) || !(r.spot?.pot > 0) || x.oop.ev == null ? null : x.oop.ev / r.spot.pot);
+  const rows = (a.flops || []).map((x) => [x, (b.flops || []).find((y) => y.flop === x.flop)]).filter(([, y]) => y).map(([x, y]) => {
+    const [sa, sb] = [share(a, x), share(b, y)];
+    return { flop: x.flop, weight: x.weight, oop: [bets(x.oop.actions), bets(y.oop.actions)], ip: [bets(x.ip.actions_after_check), bets(y.ip.actions_after_check)], ev: sa == null || sb == null ? null : sb - sa };
+  });
+  const w = rows.reduce((s, x) => s + x.weight, 0);
+  const mean = (k) => (w > 0 ? rows.reduce((s, x) => s + x.weight * (x[k][1] - x[k][0]), 0) / w : 0);
+  return { rows, oop: mean('oop'), ip: mean('ip'), ev: rows.some((x) => x.ev != null) };
+}
+
 /** EQR = EV / (EQ x pot); null where it does not exist (no equity, no pot, no chip EV). */
 export const eqrOf = (ev, eq, pot) => (ev == null || !(eq > 0) || !(pot > 0) ? null : ev / (eq * pot));
 
@@ -132,7 +149,7 @@ export function fromFlopReport(r, ctx = {}) {
   const behind = r.spot?.stack ?? ctx.stack ?? null;
   // Under a payout model an EV is prize money, and the pot here is chips: no EQR is worked out of the two (the server's own, from the chip EV,
   // stands per flop).
-  const prizes = r.spot?.equity ? r.spot.equity.model !== 'chip_ev' : ctx.model === 'icm';
+  const prizes = inPrizes(r, ctx.model);
   const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind }) };
   const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind }) };
   const rows = flops.map((x) => {

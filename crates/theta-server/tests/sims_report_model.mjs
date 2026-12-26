@@ -147,4 +147,12 @@ eq('stopped at its accuracy, still moving: Target, not "Not checked"', [verdict.
 eq('stopped by a limit: unsettled', M.settleVerdict({ ...early, settle_warning: { movement_pp: 5 } }), { settled: false, movement_pp: 5 });
 eq('settled, and without the check', [M.settleVerdict({ run: { settle: { settled: true } } }), M.settleVerdict({ run: { stopped_by: 'target' } }), M.settleVerdict(null)], [{ settled: true }, null, null]);
 
+// Two reports side by side (report.js, "Compared with the other report").
+const side = (ev, bet, equity) => ({ spot: { pot: 5, ...(equity ? { equity } : {}) }, flops: [['Kh7d2c', 3], ['9s8s7h', 1]].map(([flop, weight]) => ({ flop, weight, oop: { ev, actions: [{ key: 'check', frequency: 1 - bet }, { key: 'bet:33', frequency: bet }] }, ip: { actions_after_check: [{ key: 'check', frequency: 1 }] } })) });
+const chips = M.compareReports(side(2, 0.2), side(2.5, 0.5));
+eq('compared in chips: shares of the pot', [chips.rows.map((x) => Math.round(x.ev * 1000) / 1000), chips.ev, Math.round(chips.oop * 1000) / 1000, chips.ip], [[0.1, 0.1], true, 0.3, 0]);
+const prizes = [M.compareReports(side(400, 0.2, { model: 'icm' }), side(410, 0.5, { model: 'icm' })), M.compareReports(side(2, 0.2), side(410, 0.5, { model: 'icm' })), M.compareReports(side(400, 0.2, { model: 'icm' }), side(2, 0.5, { model: 'chip_ev' }))];
+eq('compared with prize money: no share of a pot in chips', prizes.map((x) => [x.ev, x.rows.map((y) => y.ev)]), Array(3).fill([false, [null, null]]));
+eq('and the bets as before', prizes.map((x) => Math.round(x.oop * 1000) / 1000), [0.3, 0.3, 0.3]);
+
 process.stdout.write(JSON.stringify({ checks }));

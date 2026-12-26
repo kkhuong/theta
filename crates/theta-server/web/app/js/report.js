@@ -24,6 +24,7 @@ import { advancedSection } from './advanced.js';
 import { isChanged } from './advancedmodel.js';
 import { REPORT_GROUPS, addBestSize, addReport, forPositions, lossText, notInBestSize, reportSettings } from './reportsettings.js';
 import { openPatterns } from './patterns.js';
+import { compareReports } from './simsreportmodel.js';
 import { REASONS, COSTS, partWords } from './whymodel.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */
@@ -362,23 +363,14 @@ function whyTables(why) {
 /** Two reports on the flops both have: OOP's bet frequency (all sizes) and EV share of the pot, and IP's after a check. */
 function compareTable(a, b) {
   if (!b) return null;
-  const betShare = (list) => (list || []).filter((x) => /^(bet|raise|allin)/.test(x.key)).reduce((s, x) => s + (x.frequency ?? 0), 0);
-  const both = (a.flops || []).map((x) => [x, (b.flops || []).find((y) => y.flop === x.flop)]).filter(([, y]) => y);
-  if (!both.length) return h('p', { class: 'small muted' }, 'The two reports have no flop in common.');
-  const potA = a.spot?.pot || 1;
-  const potB = b.spot?.pot || 1;
-  let wsum = 0; let d1 = 0; let d2 = 0;
-  const rows = both.map(([x, y]) => {
-    const o = betShare(y.oop.actions) - betShare(x.oop.actions);
-    const i = betShare(y.ip.actions_after_check) - betShare(x.ip.actions_after_check);
-    const ev = (y.oop.ev ?? 0) / potB - (x.oop.ev ?? 0) / potA;
-    wsum += x.weight; d1 += x.weight * o; d2 += x.weight * i;
-    return h('tr', null, h('td', { class: 'mono' }, x.flop), h('td', { class: 'num' }, fmt.pct(betShare(x.oop.actions))), h('td', { class: 'num' }, fmt.pct(betShare(y.oop.actions))), h('td', { class: 'num' }, fmt.signed(o * 100, 1)),
-      h('td', { class: 'num' }, fmt.pct(betShare(x.ip.actions_after_check))), h('td', { class: 'num' }, fmt.pct(betShare(y.ip.actions_after_check))), h('td', { class: 'num' }, fmt.signed(i * 100, 1)), h('td', { class: 'num' }, fmt.signed(ev * 100, 2)));
-  });
-  return [h('h3', { class: 'sec-t' }, `Compared with the other report (${both.length} flops in common; on average OOP bets ${fmt.signed((d1 / wsum) * 100, 1)} points, IP after a check ${fmt.signed((d2 / wsum) * 100, 1)})`),
+  const both = compareReports(a, b);
+  if (!both.rows.length) return h('p', { class: 'small muted' }, 'The two reports have no flop in common.');
+  const num = (text) => h('td', { class: 'num' }, text);
+  const pair = ([x, y]) => [num(fmt.pct(x)), num(fmt.pct(y)), num(fmt.signed((y - x) * 100, 1))];
+  const rows = both.rows.map((x) => h('tr', null, h('td', { class: 'mono' }, x.flop), pair(x.oop), pair(x.ip), both.ev ? num(x.ev == null ? '–' : fmt.signed(x.ev * 100, 2)) : null));
+  return [h('h3', { class: 'sec-t' }, `Compared with the other report (${rows.length} flops in common; on average OOP bets ${fmt.signed(both.oop * 100, 1)} points, IP after a check ${fmt.signed(both.ip * 100, 1)})`),
     h('div', { class: 'rp-scroll' }, h('table', { class: 'tbl rp-tbl' },
-      h('thead', null, h('tr', null, h('th', null, 'Flop'), h('th', { class: 'num' }, 'OOP bets'), h('th', { class: 'num' }, 'other'), h('th', { class: 'num' }, 'pts'), h('th', { class: 'num' }, 'IP bets'), h('th', { class: 'num' }, 'other'), h('th', { class: 'num' }, 'pts'), h('th', { class: 'num', title: 'OOP\'s EV as a share of the pot, other minus this' }, 'OOP EV % pot'))),
+      h('thead', null, h('tr', null, h('th', null, 'Flop'), ['OOP bets', 'other', 'pts', 'IP bets', 'other', 'pts'].map((x) => h('th', { class: 'num' }, x)), both.ev ? h('th', { class: 'num', title: 'OOP\'s EV as a share of the pot, other minus this' }, 'OOP EV % pot') : null)),
       h('tbody', null, rows)))];
 }
 
