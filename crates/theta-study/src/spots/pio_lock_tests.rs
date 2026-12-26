@@ -415,11 +415,14 @@ fn every_edit_is_refused_beside_a_lock_of_pios() {
         ("a player model off", as_model::run, json!({"off": true, "player": "ip"})),
         ("a trusted read", exploit::trust, json!({"trust": 0.5, "hero": "oop"})),
         ("a trusted read off", exploit::trust, json!({})),
+        ("why, with a private copy", |a| exploit::call("postflop_why", a).unwrap(), json!({"line": "check"})),
         ("a ladder", ladder, json!({"line": "check", "leak": "overfold", "steps": [5]})),
     ];
     for hands in [None, Some("AQ")] {
         let h = thetas(json!({}));
         say(&h, &pios(&h, "r:0", 0.3, hands));
+        // (IP hardly checks: postflop_why wants a private copy.)
+        say(&h, &pios(&h, "r:0:c", 0.01, None)[..1]);
         let state = || get(&h).unwrap().lock().unwrap().engine.state().unwrap();
         let before = state();
         for (name, op, more) in &edits {
@@ -444,9 +447,16 @@ fn every_edit_is_refused_beside_a_lock_of_pios() {
         // The other way round: no lock of Pio's beside a nodelock.
         lock(&json!({"handle": h, "line": "", "partial": true, "strategy": {"KK": [0.2, 0.8]}, "max_iterations": 100})).unwrap();
         let before = state();
-        for command in ["lock_node r:0:c", "lock_line r:0:c", "lock_up_to river", "combo_lock_node r:0:c 1"] {
+        let shown = first(&h, "r:0", "KK");
+        let strategy = pios(&h, "r:0", 0.9, None).remove(0);
+        for command in ["lock_node r:0:c", "lock_line r:0:c", "lock_up_to river", "combo_lock_node r:0:c 1", &strategy, "set_equal_strats", "set_mes OOP", "go 300 steps", "go_cfr 300", "solve_partial r:0"] {
+            let (name, text) = (&command[..command.len().min(30)], say(&h, &[command.into()]));
+            assert!(text.contains("ERROR") && text.contains("Theta's nodelocks"), "{name}: {text}");
+            assert_eq!((state(), first(&h, "r:0", "KK")), (before, shown.clone()), "{name}");
+        }
+        for command in ["unlock_node r:0", "unlock_all"] {
             let text = say(&h, &[command.into()]);
-            assert!(text.contains("ERROR") && text.contains("Theta's nodelocks"), "{command}: {text}");
+            assert!(text.contains("ok!") && text.contains("Theta's nodelocks stay"), "{command}: {text}");
             assert_eq!(state(), before, "{command}");
         }
         spots().remove(&h);
