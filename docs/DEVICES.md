@@ -38,7 +38,7 @@ Everything else a table marks "not built yet" is open, not decided against.
 |---|---|
 | What a kernel cannot do, or must not (above), runs on the CPU | nothing to race |
 | Not timed: 3-way on NVIDIA by decisions (600 and 3,000) | a default until `theta tune` has run, from two cards; the machine's own race goes before it |
-| `THETA_TUNE=off`: the CPU, but the GPU for exact bunching on a Mac | the measurements are switched off; the race it stands on is 2.2 to 2.4x |
+| `THETA_TUNE=off`: the CPU, but the GPU for exact bunching without nodelocks on a Mac | the measurements are switched off; the race it stands on is 2.2 to 2.4x |
 | The GPU must win by 5 %, or twice the noise | under that a race can fall either way the next day |
 | 3-way sizes at 600 and 3,000 decisions, 2-way ones at 64 MB and 1 GB | where one size ends and the next begins; each has its own race |
 | Which Metal kernel runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs (64 a CPU thread), how dense a preflop flush must be (`nash_gpu::GPU_MIN_WORK`), the two threads of a report's GPU worker, the four threads and two flops a shared report needs | inside the GPU's path: the race times the path with them in |
