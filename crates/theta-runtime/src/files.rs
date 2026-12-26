@@ -315,6 +315,7 @@ pub fn write_whole(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> 
 struct Wish {
     path: PathBuf,
     copy: PathBuf,
+    at_most: u64,
     done: std::sync::Mutex<Option<std::io::Result<()>>>,
 }
 
@@ -336,9 +337,10 @@ fn wishing<R>(wish: Option<std::sync::Arc<Wish>>, f: impl FnOnce() -> R) -> R {
 
 /// Runs `f`; what it writes whole to `path` on this thread (and where [`carry`] takes it) is copied to `copy` before it takes its place, so
 /// the copy is this call's own file even where another call, or another program, writes the same path a moment later. The last one counts.
+/// A file of more than `at_most` bytes is not copied: an error, as one that could not be.
 /// None: nothing was written there, as far as is known; nobody may then take what lies at `path` for this call's.
-pub fn keeping<R>(path: &Path, copy: &Path, f: impl FnOnce() -> R) -> (R, Option<std::io::Result<()>>) {
-    let wish = std::sync::Arc::new(Wish { path: path.to_path_buf(), copy: copy.to_path_buf(), done: Default::default() });
+pub fn keeping<R>(path: &Path, copy: &Path, at_most: u64, f: impl FnOnce() -> R) -> (R, Option<std::io::Result<()>>) {
+    let wish = std::sync::Arc::new(Wish { path: path.to_path_buf(), copy: copy.to_path_buf(), at_most, done: Default::default() });
     let out = wishing(Some(wish.clone()), f);
     let done = wish.done.lock().unwrap_or_else(|e| e.into_inner()).take();
     (out, done)
@@ -354,7 +356,12 @@ pub fn carry<R>(f: impl FnOnce() -> R) -> impl FnOnce() -> R {
 fn grant(temporary: &Path, to: &Path) {
     let Some(wish) = WISH.with(|w| w.borrow().clone()) else { return };
     if wish.path == to || linked(&wish.path).is_some_and(|p| p == to) {
-        let copied = std::fs::copy(temporary, &wish.copy).map(|_| ());
+        let fits = std::fs::metadata(temporary).is_ok_and(|m| m.len() <= wish.at_most);
+        let copied = if fits { std::fs::copy(temporary, &wish.copy).map(|_| ()) } else { Err(std::io::Error::other("larger than what is kept")) };
+        if copied.is_err() {
+            // Half a copy only takes the room somebody else needs.
+            let _ = std::fs::remove_file(&wish.copy);
+        }
         *wish.done.lock().unwrap_or_else(|e| e.into_inner()) = Some(copied);
     }
 }

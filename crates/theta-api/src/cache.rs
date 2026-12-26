@@ -228,7 +228,7 @@ impl Cache {
         });
         let started = Instant::now();
         let (result, written) = match (&plan.save, &own) {
-            (Some(to), Some(own)) => theta_runtime::files::keeping(to.as_ref(), own.file(), || solve(&run_args)),
+            (Some(to), Some(own)) => theta_runtime::files::keeping(to.as_ref(), own.file(), self.limit_bytes, || solve(&run_args)),
             _ => (solve(&run_args), None),
         };
         let seconds = started.elapsed().as_secs_f64();
@@ -383,7 +383,7 @@ impl Cache {
         }
         let artifact = entry["artifact"].as_str().map(|ext| self.artifact(key, ext));
         if let Some(a) = &artifact {
-            let whole = std::fs::read(a).ok().is_some_and(|b| entry["artifact_sum"].as_str() == Some(sha256_hex(&b).as_str()));
+            let whole = sha256_of_file(a).ok().is_some_and(|sum| entry["artifact_sum"].as_str() == Some(sum.as_str()));
             if !whole {
                 // Another program may be between placing the tree and its entry: both are good in a moment.
                 if !self.being_stored(key) && std::fs::read(&path).is_ok_and(|now| now == bytes) {
@@ -487,7 +487,7 @@ impl Cache {
             let to = self.artifact(key, &ext);
             let staged = Staged::made(made, &to);
             std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-            let sum = std::fs::read(staged.file()).map(|b| sha256_hex(&b)).map_err(|e| format!("could not keep the solved tree: {e}"))?;
+            let sum = sha256_of_file(staged.file()).map_err(|e| format!("could not keep the solved tree: {e}"))?;
             tree = Some((staged, to, ext, sum));
         }
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
@@ -990,6 +990,14 @@ fn normalise(v: &Value, key: &str) -> Value {
 
 #[cfg(test)]
 mod tests;
+
+/// The sum of a file, read in pieces: a solved flop is gigabytes.
+fn sha256_of_file(path: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
+    let mut sum = Sha256::new();
+    std::io::copy(&mut file, &mut sum)?;
+    Ok(sum.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
 
 fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()

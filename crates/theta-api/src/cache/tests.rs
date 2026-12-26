@@ -551,3 +551,17 @@ fn a_small_file_is_not_given_for_a_whole_one() {
     assert_eq!((run(&args("whole.theta", None)), solved.get()), (json!("full"), 2), "the small file for a whole one");
     assert_eq!((run(&args("whole2.theta", None)), solved.get()), (json!("full"), 2));
 }
+
+/// A file larger than the whole cache may be is not copied into it, to be thrown out at once: the caller has it, and nothing is left behind.
+#[test]
+fn a_file_larger_than_the_cache_is_not_copied() {
+    let (td, mut cache) = temp_cache("too-large");
+    cache.limit_bytes = 1000;
+    let file = td.join("river.theta");
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}},
+                      "max_iterations": 20, "threads": 1, "save": file.to_string_lossy()});
+    let out = cache.through("postflop_solve", &args, |a| crate::call_uncached("postflop_solve", a)).unwrap();
+    assert!(out.json["saved"].is_object() && std::fs::metadata(&file).unwrap().len() > 1000);
+    let left: Vec<_> = std::fs::read_dir(&cache.dir).unwrap().flatten().map(|e| e.file_name()).filter(|n| n != "river.theta").collect();
+    assert!(left.is_empty(), "{left:?}");
+}
