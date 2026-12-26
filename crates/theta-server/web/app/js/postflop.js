@@ -369,6 +369,20 @@ export function postflopPage() {
     accEl.hidden = false;
   }
 
+  /** The open spot was solved again (nodelocks, a bonus, trust the read, a player model): what the page says of the solve is the new
+   *  one's. `r`: that answer; an edit without a solve changes nothing here (the node says "Not re-solved"). */
+  async function solvedAgain(r) {
+    if (!handle || !solveInfo || !(r?.run?.iterations > 0)) return;
+    const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
+    if (!n?.results) return;
+    const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, cached: _c, ...kept } = solveInfo;
+    // What the new run does not say (its size, the folds counted) is the spot's, as before.
+    const said = Object.fromEntries(Object.entries(r.run).filter(([, v]) => v != null));
+    const { accuracy_warning: _rw, settle_warning: _rs, ...before } = solveInfo.run || {};
+    solveInfo = { ...kept, ...n.results, run: { ...before, ...said }, accuracy: { text: `accurate to ${fmt.num(n.results.exploitability_pct, 2)}% of the pot${weakerBeside(n.results)}` }, ...(solveInfo.mode ? { mode: 'default' } : {}) };
+    showAccuracy(solveInfo, solveInfo.spot || store.get('postflop.solvedArgs', null));
+  }
+
   /** How the solve stopped: Settled (the early stop) or Target; the numbers in the tooltip (simsmodel.js stopLabel). */
   function stopBadge(r) {
     const s = stopLabel(r);
@@ -1026,8 +1040,9 @@ export function postflopPage() {
     const from_start = solveInfo?.file_info?.contents === 'strategy';
     job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
-      await job.promise;
+      const r = await job.promise;
       if (from_start) delete solveInfo.file_info;
+      await solvedAgain(r);
       solveTick++;
       locks.solved();
       toast('Solved again');
@@ -1042,7 +1057,7 @@ export function postflopPage() {
     setBusy(true);
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
     job = runJob(op, { ...args, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
-    try { return await job.promise; } finally { job = null; setBusy(false); }
+    try { const r = await job.promise; await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
   }
 
   async function runTrust(level) {
@@ -1056,6 +1071,7 @@ export function postflopPage() {
     job = runJob('postflop_trust', args, (p) => progress(p, started));
     try {
       const r = await job.promise;
+      await solvedAgain(r);
       solveTick++;
       locks.solved();
       if (level === 'sweep') trustState.points = r.points || [];
@@ -1242,6 +1258,7 @@ export function postflopPage() {
     try {
       const r = await job.promise;
       const after = await responses(lockedPath).catch(() => []);
+      await solvedAgain(r);
       lockCompare = { ...r, path: lockedPath, replies: before.map((b) => ({ ...b, after: after.find((x) => x.token === b.token)?.actions || [] })) };
       solveTick++;
       for (const fp of r.frozen || []) await locks.record(fp, null, solveNow);
@@ -1267,7 +1284,7 @@ export function postflopPage() {
         const started = Date.now();
         job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
-        try { return await job.promise; } finally { job = null; setBusy(false); }
+        try { const r = await job.promise; await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
       },
       onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
     });
