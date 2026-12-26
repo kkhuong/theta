@@ -36,8 +36,10 @@ On the eighth merge (`a9d358c70`). The rules are in docs/reference/saves.md; thi
 
 | | Since | Who meets it |
 |---|---|---|
-| **A nodelocked spot saved as `.cfr` and opened again said `locked` while it had no nodelock: the first solve dropped it without a word** (a decision locked at 50 / 50 played 81 / 19 after it, still "locked"; the gain shown on opening was 8.8 % of the pot for 0.39 %). `docs/USAGE.md` said that a `.cfr` keeps none; `docs/reference/saves.md` said it keeps them. Now the save says so (`warnings`), and the spot opened from it says so (`file_info.notes`) and is not called locked | on main | the app and scripts, with `.cfr` files only |
-| Hands frozen by Pio's `combo_lock_node` go the same way: into a `.theta` (version 2), not into a `.cfr` | on main | `upi` scripts |
+| A nodelocked spot saved as `.cfr` and opened again was listed as nodelocked and played free. Seen here on the way; `theta-locked-exploitability` puts the nodelocks back and is merged in (this branch's own answer, a warning, was taken out again) | on main | `.cfr` files |
+| A 3-way save left out an argument that is no setting without a word: said now (`saved.warnings`); a test reads the source for every argument the solve takes and fails where no schema lists it | on main | scripts |
+| The summary's `pot_type` passed over what the app's form sends (`seats.pot_type`) | this branch | the library index |
+| A `.hrcz` that opened yesterday could be refused while other programs took the memory: the limit for a file that is there is at least half of the machine's memory now (`resources::file_memory_limit`) | this branch | |
 | Tournament payoffs without blinds: the file's words gave a tenth of the pot as the big blind, and an average stack in bb by it. Null now, but for models that play the next hands with those blinds (FGS) | this branch | the summary and the `tournament` block |
 | A report's summary had no positions, writer or big blind, and called its number of flops iterations; 3+ way and preflop files had no effective stack | this branch | the library index |
 | A 3-way file was read whole into memory beside its game | on main | large 3-way files |
@@ -62,3 +64,5 @@ The command line's list of operations: `contents` of `postflop_load`, and descri
 - The study-only opening in the app (a question where a file is too large) was not looked at in a browser.
 - A ladder's name and a report's title stay as the user typed them: if they may not go into a file either, `saving::ladder_of_a_file` and `report_file::save` are the places.
 - 3+ way files too large in 16 bits have no smaller form.
+- The summary's `line_before_the_flop` is filled where the ranges came from a preflop solve or a GTO Wizard file. From the app's form alone there are positions, pot type and big blind, and no line.
+- `entries` and `buy_in` are named and null: nothing asks for them yet.
