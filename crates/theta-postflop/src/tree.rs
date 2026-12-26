@@ -545,7 +545,7 @@ impl ActionNode {
     #[inline]
     pub(crate) fn plays_its_rows(&self) -> Option<impl Fn(usize) -> bool + '_> {
         let frozen = self.frozen();
-        (self.locked || frozen.is_some()).then(|| move |h: usize| self.locked || frozen.is_some_and(|f| f[h]))
+        (self.locked || frozen.is_some()).then_some(move |h: usize| self.locked || frozen.is_some_and(|f| f[h]))
     }
 
     /// The hands that do not learn (`NodeExtra::frozen`).
