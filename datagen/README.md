@@ -6,6 +6,42 @@ crates/theta-api/src/datagen/, scripts/datagen/, scripts/gpu-cloud/datagen_pod.s
 Ideas from GTOpen's tools/cloud-datagen (Apache-2.0; blocks of 2^24 numbers per contributor, slot stride, skip and
 resume, STOP files), re-implemented in theta's own design.
 
+## State on 26 December 2026: not finished, not to be landed as it stands
+
+No data is made before the release; the generator and its record are to be right before it. On the branches `theta-datagen-v2` and
+`theta-datagen-inputs` (which contains the first): the record's frame, validator, checksums, label versions by a hash of the
+solver, private lists, export for the trainers and draws for every kind are written and tested. **No part solves through the one shared setup yet.**
+Only `call.rs` (a drawn spot as a normal call) and `form.rs` (what stands beside a file's list of inputs, and the reader of that
+list) are written for it; the solve still sets its games up itself (`inputs.rs`, `solve.rs`, `pays.rs`, theta-postflop's
+`realize` and `multiway/full.rs`).
+
+**How to go on**, once the `.theta` format's 2-way part and whole units for chips are on main:
+
+1. Merge main. Take the public functions of the shared setup: the list from a call, a game from the list, what the pot is worth, the
+   fingerprint.
+2. Put `form.rs` in the place of `inputs.rs`: a record holds a file's list, and beside it `Beside`, `Run`, the fingerprint and
+   `pot_worth`. The draw goes through `call.rs`.
+3. Give theta-postflop's label solve a game that is already built, its check-down game too (the same list, no bets). Then delete
+   the generator's own setup. DCFR+ becomes a recipe setting in `call.rs` and the label solve.
+4. Three and more players the same way, when the shared list takes them.
+5. Follow up: facts, export, validator and tests on the new form, `import_gtopen.sn`, the pages, the command-line goldens, and the
+   first solver listed in `label_versions.json`.
+
+**What "right" means, and what is not proved yet:**
+
+| To prove | Where it stands |
+|---|---|
+| Each kind against an independent solve | Open. Against `postflop_solve` and `postflop_solve_multiway`, which share the engine, 15 of the 16 trial kinds agree (`tests/datagen_public_call.rs`); the 4-way flop under a field's ICM was stopped before it ended. Not done with a judge that shares no code |
+| Lost settings are seen | Shown for rake, another stack, a prize, the averaging weight and folded players. Open: target, stop rule, storage |
+| The move changes no answer | Open: each kind before and after, to the bit in chips, within the solves' accuracy under prizes |
+| A record is solved again from itself to the same outputs | Shown for four 2-way recipes on the present form. Open for the other kinds, and again on the new form |
+| Records read back to the bit | Shown for lines and Parquet. Open on the new form |
+| The method is named in every record | ICM method, algorithm, averaging, storage, rounding, stop rule and rules are fields. Open: DCFR+ |
+| No second setup | Open: step 3. `scripts/check-setup.sh` has to show fewer places, not more |
+| Stops, goes on, two workers' files together | Shown with a made-up solver. Open: a real worker killed in a solve, and the export of two real workers' shards read by both trainers |
+| Every kind through the whole pipe | 11 of 16 kinds once, on an early build. Open: all 16 on the final form |
+| The solver hash is the same on every system | Shown for line ends, paths and order on Linux. Open: a Mac and Windows |
+
 ## Files here
 
 - `mixes.json`: the mixes. A mix is a frozen recipe: `kind` (hu_chips, hu_icm, import; legacy for mix 0), `tags`,
