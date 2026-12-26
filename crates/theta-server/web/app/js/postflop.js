@@ -47,7 +47,7 @@ import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { sendSettings } from './advancedmodel.js';
 import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
-import { showUsed, usedSettings } from './usedsettings.js';
+import { showUsed, usedSettings, warningLines } from './usedsettings.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -363,7 +363,9 @@ export function postflopPage() {
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
     const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
     clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), bunchingBadge(r), unstableBadge(r), unsettledBadge(r), averagingBadge(r), deviceBadge(r), usedSettings(r, args),
-      a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
+      a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null,
+      // (The device and the bunching have badges, the ranges their own message.)
+      warningLines({ warnings: r.warnings }, [r.run?.device_warning, r.run?.bunching?.warning]));
     accEl.hidden = false;
   }
 

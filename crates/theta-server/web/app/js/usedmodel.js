@@ -24,6 +24,18 @@ export function payoutsText(equity, table, bigBlind = 1) {
   return parts.filter(Boolean).join(', ');
 }
 
+/**
+ * What an answer warns of (`warnings`: texts or { code, message }; `range_warnings`), as [{ text, serious }], the serious ones first: solve
+ * again, not saved, a range read in another way than it was written. `shown`: texts the page shows elsewhere.
+ */
+export function answerWarnings(r, shown = []) {
+  const said = (r?.warnings || []).map((w) => ({ code: w?.code, text: typeof w === 'string' ? w : w?.message || '' }))
+    .filter((w) => w.text && !shown.includes(w.text))
+    .map(({ code, text }) => ({ text: text.replace('"isomorphism": false', '"Merge equal suits" off'), serious: code === 'suits_apart' || /^not saved|\bsolve (the spot )?again\b/i.test(text) }));
+  const ranges = (r?.range_warnings || []).map((w) => ({ text: `Range ${w.range.length > 40 ? `${w.range.slice(0, 40)}…` : w.range}: ${w.warning}`, serious: true }));
+  return [...said, ...ranges].map((w) => ({ ...w, text: `${w.text[0].toUpperCase()}${w.text.slice(1)}${/[.!?]$/.test(w.text) ? '' : '.'}` })).sort((a, b) => b.serious - a.serious);
+}
+
 /** The rows [name, value, tooltip] of a solved or opened spot: `r` the answer, `args` its request (an opened tree: r.spot). */
 export function usedRows(r, args) {
   const run = r?.run || {};

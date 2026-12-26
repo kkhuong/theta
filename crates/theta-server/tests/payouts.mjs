@@ -179,5 +179,13 @@ refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: ''
 const rows = Object.fromEntries(U.usedRows({ run: { device: 'cpu', device_note: 'CPU: measured', total_iterations: 96, stopped_by: 'target', estimate: { storage: 'f32', memory_bytes: 35e6 }, bunching: { method: 'marginal', folded: ['CO', 'SB'], source: 'default', depth_bb: 25 } }, accuracy: { text: 'accurate to 0.09% of the pot' } }, request(form({ ...icm, fieldStacks: '10, 33', timeLimit: 30 }))).map(([k, v]) => [k, v]));
 eq('used', rows, { Accuracy: 'accurate to 0.09% of the pot, 96 iterations', Payouts: 'Tournament ICM, 8 left, 3 paid', Bunching: 'On, marginal', 'Solved on': 'CPU', Storage: '32-bit, 35 MB', 'Also changed': 'Time limit' });
 
+// What an answer warns of: texts or { code, message }, the serious ones first, nothing the page shows elsewhere.
+const APART = 'Matching hands were played differently. Solve again with "isomorphism": false for an answer.';
+eq('warnings', U.answerWarnings({ warnings: ['stack 10.5: played as 10', 'on the CPU', { code: 'amount_rounded', message: 'pot: 1 was played as 2. <b>x</b>' }, { code: 'suits_apart', message: APART }, 'not saved: No space'], range_warnings: [{ range: 'AA,AA', warning: 'AA stands twice' }] }, ['on the CPU', undefined]), [
+  { text: 'Matching hands were played differently. Solve again with "Merge equal suits" off for an answer.', serious: true }, { text: 'Not saved: No space.', serious: true }, { text: 'Range AA,AA: AA stands twice.', serious: true },
+  { text: 'Stack 10.5: played as 10.', serious: false }, { text: 'Pot: 1 was played as 2. <b>x</b>.', serious: false }]);
+eq('a slower tree is no reason to solve again', U.answerWarnings({ warnings: [{ code: 'suits_written_out', message: 'Not tested with x, so every suit was solved on its own: a larger tree and a slower solve.' }] })[0].serious, false);
+eq('no warnings', [U.answerWarnings({}), U.answerWarnings(null)], [[], []]);
+
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');
