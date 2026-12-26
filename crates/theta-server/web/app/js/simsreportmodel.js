@@ -18,7 +18,7 @@
 //                                          postflop_turn_cards rules, also on a four-card board)
 //   keepRow, sortRows, average, columnsOf, groupRowsOf   the views' filters, sorting and weighted averages
 
-import { orderActions, bb, stopLabel } from './simsmodel.js';
+import { orderActions, bb, stopLabel, unitSuffix } from './simsmodel.js';
 import { skippedText } from './problem.js';
 
 /**
@@ -326,7 +326,7 @@ export function groupRowsOf(doc, rows) {
 export function metricText(v, metric, model = 'chip') {
   if (v == null || !Number.isFinite(v)) return '–';
   // Under a payout model an EV is prize money, which has no unit here.
-  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}${model === 'icm' ? '' : 'bb'}`;
+  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}${model === 'icm' ? '' : unitSuffix()}`;
   return `${(v * 100).toFixed(1)}%`;
 }
 /** A frequency in a mix bar: whole percent, "<1%" under one. */

@@ -38,6 +38,7 @@
 // h toggles height by weight, e toggles each hand's EV in the bottom-right corner of its cell (Strategy display,
 // cells of 30 px or more, never in compact grids), c copies the range.
 
+import { amountUnit } from './simsmodel.js';
 import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
 import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, kv } from './ui.js';
@@ -698,7 +699,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (c.eq == null && !(withEqr && c.eqr != null) && c.chip == null) return null;
     const tip = `EQ: equity against the other range here (share of the pot at a check-down).${withEqr ? ' EQR: EV as a share of the pot / (EQ x P), P the pot as GTO Wizard counts it (facing a bet, without the bet still to call); 100% realises exactly its equity.' : ''}`;
     return h('div', { class: 'hd-eq small', title: data.eqrNote && withEqr ? `${tip} ${data.eqrNote}` : tip },
-      kv(...[c.chip != null ? h('span', { class: 'num' }, `chip EV ${fmt.signed(c.chip, 2)} bb`) : null,
+      kv(...[c.chip != null ? h('span', { class: 'num' }, `chip EV ${fmt.signed(c.chip, 2)} ${amountUnit()}`) : null,
         c.eq != null ? h('span', { class: 'num' }, `EQ ${fmt.pct1(c.eq)}`) : null,
         withEqr ? h('span', { class: 'num' }, `EQR ${c.eqr != null ? fmt.pct(c.eqr) : '–'}`) : null].filter(Boolean)));
   }

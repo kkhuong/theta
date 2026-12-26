@@ -15,7 +15,7 @@ import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { fitTablesIn } from './gridnumber.js';
 import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
-import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
+import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
@@ -26,7 +26,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
   const ev2 = evText(model === 'icm' ? '' : 'bb');
-  const diff = (x, d) => (model === 'icm' ? signed(x, d).replace(/bb$/, '') : signed(x, d)); // an EV difference
+  const diff = (x, d) => (model === 'icm' ? bare(signed(x, d)) : signed(x, d)); // an EV difference
   const runoutCache = new Map();
   const studyCache = new Map();
   const whyCache = new Map();
@@ -278,13 +278,13 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       clear(body,
         h('div', { class: 'sm-why-t' }, classHeading(cls, cols.map((x) => ({ name: x.t.short, v: x.v })))),
         h('table', { class: 'sm-tbl sm-why' },
-          h('thead', null, h('tr', null, h('th', null, `vs ${base.label.replace(/ \d.*$/, '')}${model === 'icm' ? '' : ', bb'}`), cols.map((x) => h('th', { title: x.v?.rare ? 'Taken under 5% of the time: the split is rough' : '' }, `${x.t.short}${x.v?.rare ? '*' : ''}`)))),
+          h('thead', null, h('tr', null, h('th', null, `vs ${base.label.replace(/ \d.*$/, '')}${model === 'icm' ? '' : `, ${amountUnit()}`}`), cols.map((x) => h('th', { title: x.v?.rare ? 'Taken under 5% of the time: the split is rough' : '' }, `${x.t.short}${x.v?.rare ? '*' : ''}`)))),
           h('tbody', null, ROWS.map(([k, label, col, tip]) => h('tr', { title: tip || '', class: k === 'gain' ? 'sm-why-gain' : '' },
             h('td', null, col ? h('i', { class: 'sm-dot', style: { background: col } }) : null, label),
             cols.map((x) => {
               const v = x.v?.[k];
               const cls2 = k === 'gain' && v != null ? (v > 0.05 ? 'sm-good' : v < -0.05 ? 'sm-bad' : '') : '';
-              return h('td', { class: cls2, title: x.err || '', 'data-num': v, 'data-sign': '1' }, v == null ? '–' : signed(v).replace('bb', ''));
+              return h('td', { class: cls2, title: x.err || '', 'data-num': v, 'data-sign': '1' }, v == null ? '–' : bare(signed(v)));
             }))))));
       fitTablesIn(body);
     });
@@ -324,7 +324,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const need = eqrNeeded(odds, cell?.equity);
     const got = chips && v ? eqrOfCall(v.gain, n.pot, n.toCall, cell?.equity) : null;
     const evOf = (a) => cell?.actionEv?.[rawIdx(a)];
-    const num = (x) => (x == null ? '–' : diff(x).replace('bb', ''));
+    const num = (x) => (x == null ? '–' : bare(diff(x)));
     const tone = (x) => (x == null ? '' : x > 0.005 ? 'sm-good' : x < -0.005 ? 'sm-bad' : '');
     const tile = (k, val, tip, cl = '') => h('div', { class: 'sm-fold-tile', title: tip || null }, h('b', { class: cl }, val), h('span', null, k));
     const tiles = h('div', { class: 'sm-fold-tiles' },
@@ -344,7 +344,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       h('tr', { class: 'sm-why-gain' }, h('td', null, 'Call − Fold'), h('td', { class: 'sm-fold-bar' }, barOf(v.gain, maxPart)), h('td', { class: tone(v.gain) }, num(v.gain))))) : null;
     // By kind of hand: the name on a line of its own over its numbers, one decimal, so they fit the panel at every width (two
     // decimals and the full words are in the tooltips).
-    const one = (x) => diff(x, 1).replace('bb', '');
+    const one = (x) => bare(diff(x, 1));
     const part = (label, x) => h('td', { class: tone(x), title: `${label}: ${diff(x)}` }, one(x));
     const kindTbl = h('table', { class: 'sm-tbl sm-fold-kinds' },
       h('thead', null, h('tr', null, h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: `${p.label}: ${p.tip}` }, p.head)), h('th', null, 'Call − Fold'))),

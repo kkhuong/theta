@@ -19,7 +19,7 @@ import { usedList } from './usedsettings.js';
 import { payoutsText } from './usedmodel.js';
 import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
-import { bb, isCard, stripCards } from './simsmodel.js';
+import { bb, chipsABlind, isCard, setAmountUnit, stripCards } from './simsmodel.js';
 import { openRangeEditor } from './editor.js';
 import { parseRangeFull } from './rangeviewer.js';
 import { comboRangeText, expandClasses } from './range.js';
@@ -215,6 +215,7 @@ export function multiwayPage() {
   function open(r, args, file, question = null, asked = question, owner = windowId) {
     // A cached answer points at the file it was written to then; read from the one just asked for when it is there.
     solved = { result: r, args, file: r.saved?.file || file, work: !!question && owner === windowId, question, asked, ctx: { board: args.board, pot: args.pot, players: args.players.map((p) => ({ pos: p.name, stack: p.stack })), locks: args.locks || [] } };
+    setAmountUnit(chipsABlind(args) ? 'chips' : 'bb');
     store.set('multiway.last', { file: solved.file, args, question, asked, owner });
     sims = null;
     const rough = bunchingLabel({ run: { bunching: r.bunching } })?.warning;
@@ -439,5 +440,5 @@ export function multiwayPage() {
       if (!solved && !job) open(r, last.args, last.file, last.question, last.asked ?? last.question, last.owner ?? null);
     } catch { store.set('multiway.last', null); }
   }
-  return { el, onKey, dispose() { clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
+  return { el, onKey, dispose() { setAmountUnit(); clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
 }

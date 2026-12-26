@@ -51,7 +51,7 @@ import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { showUsed, usedSettings } from './usedsettings.js';
 import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
-import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
+import { amountUnit, chipsABlind, setAmountUnit, stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
@@ -335,6 +335,7 @@ export function postflopPage() {
       ownSpot = true;
       store.set('postflop.solvedArgs', args);
       store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: isTournament(f) ? 'icm' : 'chip', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
+      setAmountUnit();
       stale.solved(args, formNow());
       locks.refresh();
       treeFile = null;
@@ -739,8 +740,8 @@ export function postflopPage() {
     const deco = decoOf(node);
     clear(nodeHead,
       h('span', null, h('b', null, node.player), ' to act'),
-      h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} bb`)),
-      node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} bb`)) : null,
+      h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} ${amountUnit()}`)),
+      node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} ${amountUnit()}`)) : null,
       h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
       node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
       // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
@@ -774,7 +775,7 @@ export function postflopPage() {
     }
     rv.setTitle(`${node.player} strategy${study.filter ? `, ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
-    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', evUnits: evUnitsOf(), ...eqrExtras() });
+    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : amountUnit(), evUnits: evUnitsOf(), ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     // (Only where the solve dealt the turn card: a spot that starts on the turn has no other ones.)
@@ -800,7 +801,7 @@ export function postflopPage() {
     draw();
   }
   function viewKey() { return `${view}|${handle}|${path}|${solveTick}|${view === 'why' ? whyTarget ?? '' : ''}`; }
-  const unitOf = () => (node.ev_units === 'payout' ? '$' : 'bb');
+  const unitOf = () => (node.ev_units === 'payout' ? '$' : amountUnit());
 
   /** The EV units of a payout-model (ICM) node, GTO Wizard's, for the range viewer's unit select: chip EV in bb
    *  (the default), CSTE, CSTE % of pot, $EV and TEQ, then the engine's own $ equity. The API gives the numbers
@@ -810,7 +811,7 @@ export function postflopPage() {
     if (node?.ev_units !== 'payout' || node.type !== 'decision') return undefined;
     const units = [];
     if (Object.values(node.grid || {}).some((g) => g?.chip_ev != null)) {
-      units.push({ id: 'bb', label: 'bb', symbol: 'bb', title: 'Chip EV in big blinds: the same strategies valued in chips', value: (c) => c.chip ?? null });
+      units.push({ id: 'bb', label: amountUnit(), symbol: amountUnit(), title: 'Chip EV: the same strategies valued in chips', value: (c) => c.chip ?? null });
     }
     const iu = node.icm_units;
     const fold = iu?.fold_value?.[node.player === 'OOP' ? 'oop' : 'ip'];
@@ -822,9 +823,9 @@ export function postflopPage() {
         const map = (x) => (x - fold) * f;
         units.push({ id, label, symbol, title, value: (c) => (c.ev != null && Number.isFinite(c.ev) ? map(c.ev) : null), map });
       };
-      const chips = `${fmt.num(iu.chips_in_play, 1)} bb in play`;
+      const chips = `${fmt.num(iu.chips_in_play, 1)} ${amountUnit()} in play`;
       unit('cste', 'CSTE', 'bb CSTE', per.cste, false, `Chip-scaled tournament equity: $EV × chips in play ÷ prizes left, in bb (${chips}, ${fmt.num(iu.prizes_left, 0)} left); folding = 0`);
-      unit('pot', 'CSTE % of pot', '% of pot', per.cste_pot, true, `CSTE ÷ the pot (${fmt.bb(iu.pot)} bb): the share of the pot's value the hand captures`);
+      unit('pot', 'CSTE % of pot', '% of pot', per.cste_pot, true, `CSTE ÷ the pot (${fmt.bb(iu.pot)} ${amountUnit()}): the share of the pot's value the hand captures`);
       unit('usd', '$EV', '$', per.usd, false, 'Prize money won or lost under ICM against folding now');
       unit('teq', 'TEQ', '% TEQ', per.teq, true, `Table equity: $EV ÷ the table's $EV (OOP's + IP's here, ${fmt.num(iu.table_ev, 0)})`);
     }
@@ -855,7 +856,7 @@ export function postflopPage() {
         return h('div', { class: 'hd-eq opp small', title: `${opp.toUpperCase()} with ${CLASS_NAMES[k]} at this node (not to act). ${EQR_HELP}` },
           kv(...[h('b', null, `${opp.toUpperCase()} ${CLASS_NAMES[k]}`),
             h('span', { class: 'num' }, `EV ${fmt.signed(v.ev, 2)} ${unit}`),
-            v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} bb`) : null,
+            v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} ${amountUnit()}`) : null,
             h('span', { class: 'num' }, `EQ ${fmt.pct1(v.eq)}`),
             nodeHasEqr() ? h('span', { class: 'num' }, `EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}`) : null].filter(Boolean)));
       },
@@ -1224,7 +1225,7 @@ export function postflopPage() {
     const ev = v.ev ?? p.ev;
     const eq = v.eq ?? p.equity;
     const unit = unitOf();
-    const chip = v.chip_ev !== undefined ? ` (chip EV ${fmt.num(v.chip_ev, 2)} bb)` : '';
+    const chip = v.chip_ev !== undefined ? ` (chip EV ${fmt.num(v.chip_ev, 2)} ${amountUnit()})` : '';
     const eqr = nodeHasEqr() ? `, EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}` : '';
     return `EV ${fmt.num(ev, 2)} ${unit}${chip}, EQ ${fmt.pct1(eq)}${eqr}`;
   }
@@ -1475,9 +1476,10 @@ export function postflopPage() {
       trustState = { level: 1, points: [], on: false, hero: null };
       clearProblem(formErr, formBody);
       showAccuracy(null);
-      const spot = { oop: 'OOP', ip: 'IP', model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', pot: r.spot?.pot ?? r.pot, stack: r.spot?.stack ?? r.stack, board: r.board, file: path };
+      const spot = { oop: 'OOP', ip: 'IP', chips: chipsABlind(r.spot), model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', pot: r.spot?.pot ?? r.pot, stack: r.spot?.stack ?? r.stack, board: r.board, file: path };
       store.set('postflop.solvedArgs', null);
       store.set('postflop.solvedSpot', spot);
+      setAmountUnit(spot.chips ? 'chips' : 'bb');
       stale.clear();
       solveTick++;
       locks.reset();
@@ -1489,7 +1491,7 @@ export function postflopPage() {
       if (r.spot) {
         // How the tree was built (also off where no two suits are alike), not a setting: it would stay for the next spots.
         delete r.spot.isomorphic;
-        const { fields, note } = solveSpotFields(r.spot);
+        const { fields, note } = solveSpotFields(r.spot, spot.chips || 1);
         f = spotForm(f, fields);
         store.set('postflop.form', f);
         drawForm();
@@ -1513,7 +1515,7 @@ export function postflopPage() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
     const deco = decoOf(node);
     const where = `${node.player} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
-    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(node, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : 'bb', board: node.board });
+    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(node, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board });
   }
 
   /** The spot of the form without its board: what a flop report solves on every flop. */
@@ -1717,6 +1719,7 @@ export function postflopPage() {
     run('postflop_node', { handle, line: 'r:0' }).then((n) => {
       const kept = keptSolve(n);
       if (!kept) throw new Error('another spot');
+      setAmountUnit(store.get('postflop.solvedSpot', null)?.chips ? 'chips' : 'bb');
       solveInfo = { ...kept, ...n.results, board: n.board };
       if (solveInfo.accuracy) showAccuracy(solveInfo, store.get('postflop.solvedArgs', null));
       locks.refresh();
@@ -1729,7 +1732,7 @@ export function postflopPage() {
 
   // The Sims screen's keys first; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work there too.
   const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) || ((e.metaKey || e.ctrlKey) && onKey(e)) : onKey(e));
-  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setStatus(); } };
+  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
 }
 
 // ---------- helpers ----------
