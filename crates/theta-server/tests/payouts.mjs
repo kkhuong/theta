@@ -100,6 +100,17 @@ for (const [name, [f, api]] of Object.entries(MODELS)) {
   const again = P.spotForm({}, P.solveSpotFields({ board: F.board, pot: F.pot, stack: F.stack, ...sent }).fields);
   eq(`${name}: opened and sent again`, P.limitArgs({ ...again, bets: F.bets }), api);
 }
+// The method of a tournament's ICM: "auto" is sent as nothing, however the field changes, and a method by hand stays; opened again, both are as they were.
+for (const mttMethod of ['auto', 'hrc', 'de']) {
+  let F = form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS, mttMethod });
+  for (const left of [20, 21, 120, 20]) {
+    F = { ...F, fieldStacks: Array(left - 6).fill(20).join(', ') };
+    const sent = P.limitArgs(F);
+    eq(`${left} left, ${mttMethod}`, [sent.equity.other_stacks.length, sent.equity.method ?? 'auto'], [left - 6, mttMethod]);
+    F = { ...F, ...P.spotForm({}, P.solveSpotFields({ board: F.board, pot: F.pot, stack: F.stack, ...sent }).fields), bets: F.bets };
+    eq(`${left} left, ${mttMethod}, opened`, F.mttMethod, mttMethod);
+  }
+}
 // In chips at 100 a big blind: stacks, target and levels are divided, prizes and bounties are not.
 const chips = P.solveSpotFields({ board: RIVER.board, pot: 600, stack: 2000, equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [1000, 3350], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [1200, 3000, 2550, 2000], seats: [3, 1] } }, 100).fields;
 eq('an opened spot in its own chips', P.limitArgs(P.spotForm({}, chips)), { equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [1000, 3350], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [1200, 3000, 2550, 2000], seats: [3, 1] } });

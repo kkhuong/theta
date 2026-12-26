@@ -358,6 +358,11 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         Some(b) => b.as_bool().ok_or("'moving_button' is true or false")?,
         None => false,
     };
+    model.check_stacks(&setup, &|at| match seat.iter().position(|&s| s == at) {
+        Some(p) => (players[p].get("name").and_then(Value::as_str).map_or(format!("Player {}", p + 1), str::to_string), format!("players.{p}.stack")),
+        None if table_stacks.is_empty() => (format!("Player {} of the others at the table", at - n + 1), "others".into()),
+        None => (format!("Seat {}", at + 1), "table.table_stacks".into()),
+    })?;
     let folds = folds.filter(|f| !f.is_null()).map(|f| theta_study::spots::resolved::Folds::of(f, true)).transpose()?;
     let read = inputs::Read { cfg, ranges, setup, model, seats: seat, behind, blinds: [blinds.small, blinds.big], rake, folds };
     Ok((inputs::Inputs::of(read)?, warnings))

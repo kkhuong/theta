@@ -274,6 +274,21 @@ impl Payoffs {
         let mut setup = HandSetup::new(start, units(blinds.big), units(blinds.small), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
         setup.ante_type = table.ante_type.unwrap_or_default().into();
         setup.moving_button = table.moving_button.unwrap_or(filled.moving_button);
+        model.check_stacks(&setup, &|at| {
+            let given = seating.given[at];
+            let name = match seating.seats.iter().position(|&s| s == at) {
+                Some(p) => ["OOP", "IP"][p].to_string(),
+                None if table.table_stacks.is_some() => format!("Seat {}", given + 1),
+                None => format!("Player {} of the others at the table", given - 1),
+            };
+            let field = match (&table.table_stacks, seating.seats.contains(&at)) {
+                (Some(_), _) => "table.table_stacks",
+                (None, false) => "table.other_stacks",
+                (None, true) if table.stacks.is_some() => "table.stacks",
+                (None, true) => "stack",
+            };
+            (name, field.into())
+        })?;
         let mut warnings: Vec<String> = crate::equity::rounding_warnings(&amounts, grain).iter().filter_map(|w| w["message"].as_str().map(str::to_string)).collect();
         if next_hands && !blinds.named {
             warnings.push(super::blinds::not_named());

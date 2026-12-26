@@ -419,14 +419,9 @@ fn equity_arguments(model: &EquityModel, grain: Grain) -> Value {
         }
         EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => {
             out.insert("model".into(), json!("mtt_icm"));
-            match method {
-                theta_preflop::mtt_de::MttMethod::Auto => {}
-                theta_preflop::mtt_de::MttMethod::Hrc => {
-                    out.insert("method".into(), json!("hrc"));
-                }
-                theta_preflop::mtt_de::MttMethod::De => {
-                    out.insert("method".into(), json!("de"));
-                }
+            // What "auto" gave this hand is no choice: a new hand from it decides anew.
+            if !method.is_automatic() {
+                out.insert("method".into(), json!(method.names().0));
             }
             out.insert("payouts".into(), json!(payouts));
             out.insert("other_stacks".into(), json!(other_stacks.iter().map(|&s| grain.outer(s)).collect::<Vec<_>>()));

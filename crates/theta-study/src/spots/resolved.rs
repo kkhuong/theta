@@ -141,7 +141,9 @@ pub struct Table {
 #[serde(tag = "name", rename_all = "snake_case", deny_unknown_fields)]
 enum Model {
     Icm { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm> },
-    MttIcm { payouts: Vec<f64>, other_stacks: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, other_bounty: f64, method: String },
+    MttIcm { payouts: Vec<f64>, other_stacks: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, other_bounty: f64,
+        /// "hrc" or "de"; "auto" gave it, or somebody chose it "by_hand".
+        method: String, method_chosen: String },
     Milestone { seats: usize, seat_value: f64, extra: Vec<f64>, target: f64 },
     Fgs { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, depth: usize, depth_3way: usize, #[serde(deserialize_with = "named")] next_level: Option<NextLevel> },
     Continuation { payouts: Vec<f64>, players: usize, steps: usize, max_active: usize },
@@ -354,16 +356,13 @@ fn table_of(p: &icm::Seated) -> Result<Table, String> {
 /// A hand's table for a file: `setup` with everybody's stacks, what is behind of them, the places of the pot's players.
 pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats: &[usize]) -> Result<Table, String> {
     let chips = |u: i64| setup.grain.chips(u);
-    let model = match model {
+    // The method of tournament ICM as it was used: "auto" says nothing to another program.
+    let model = match &model.clone().with_method(setup) {
         EquityModel::ChipEv { .. } => return Err("chip EV has no table".into()),
         EquityModel::Icm { payouts, bounty } => Model::Icm { payouts: payouts.clone(), bounty: bounty_of(bounty) },
         EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => Model::MttIcm {
             payouts: payouts.clone(), other_stacks: other_stacks.iter().map(|x| setup.grain.outer(*x)).collect(), bounty: bounty_of(bounty), other_bounty: *other_bounty,
-            // As it was used: "auto" says nothing to another program.
-            method: match method.resolve(other_stacks.len(), setup.compat) {
-                theta_preflop::mtt_de::MttMethod::De => "de",
-                _ => "hrc",
-            }.into(),
+            method: method.names().0.into(), method_chosen: method.names().1.into(),
         },
         EquityModel::Milestone { seats, seat_value, extra, target } => Model::Milestone { seats: *seats, seat_value: *seat_value, extra: extra.clone(), target: setup.grain.outer(*target) },
         EquityModel::Fgs { payouts, bounty, depth, depth_3way, next_level } => Model::Fgs {
@@ -418,13 +417,9 @@ pub fn hand_of(t: &Table, [small_blind, big_blind]: [f64; 2], rules: theta_prefl
     let units = |x: f64| grain.units(x);
     let model = match &t.model {
         Model::Icm { payouts, bounty } => EquityModel::Icm { payouts: payouts.clone(), bounty: prize(bounty) },
-        Model::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => EquityModel::MttIcm {
+        Model::MttIcm { payouts, other_stacks, bounty, other_bounty, method, method_chosen } => EquityModel::MttIcm {
             payouts: payouts.clone(), other_stacks: other_stacks.iter().map(|x| grain.inner(*x)).collect(), bounty: prize(bounty), other_bounty: *other_bounty,
-            method: match method.as_str() {
-                "de" => theta_preflop::mtt_de::MttMethod::De,
-                "hrc" => theta_preflop::mtt_de::MttMethod::Hrc,
-                other => return Err(format!("no method of tournament ICM: {other}")),
-            },
+            method: theta_preflop::mtt_de::MttMethod::named(method, method_chosen)?,
         },
         Model::Milestone { seats, seat_value, extra, target } => EquityModel::Milestone { seats: *seats, seat_value: *seat_value, extra: extra.clone(), target: grain.inner(*target) },
         Model::Fgs { payouts, bounty, depth, depth_3way, next_level } => EquityModel::Fgs {

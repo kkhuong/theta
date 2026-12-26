@@ -162,6 +162,32 @@ pub fn other_stacks(field: &str) -> Fault {
     .field(field)
 }
 
+/// Tournament ICM by DE-ICM with a stack under a billionth of the `largest` ones together: the error's text too, the same in every operation.
+pub fn stacks_too_far_apart(who: &str, has: f64, largest: usize, together: f64, field: &str) -> String {
+    let (few, chips) = (["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][largest.min(10)], if has == 1.0 { "chip" } else { "chips" });
+    let plain = format!("{who} has {} {chips} and the {few} largest stacks have {} together.", amount(has), amount(together));
+    let fix = "Tournament ICM is exact only up to a billion to one. Check the stack for a typo, or choose \"As HRC\".";
+    let text = format!("{plain} {fix}");
+    say(Code::Stacks, plain, fix).field(field).text(text)
+}
+
+/// Chips with commas between the thousands, to a millionth.
+fn amount(chips: f64) -> String {
+    let text = format!("{chips:.6}");
+    let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
+    let mut out = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    match part.trim_end_matches('0') {
+        "" => out,
+        part => format!("{out}.{part}"),
+    }
+}
+
 /// `place`: whose size on which street ("OOP's bet on the river").
 pub fn bet_size(text: &str, place: &str, field: &str) -> Fault {
     say(
@@ -562,6 +588,15 @@ pub fn internal() -> Fault {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stack_too_small_for_tournament_icm() {
+        let said = stacks_too_far_apart("Seat 4", 1.0, 10, 1.5e9, "stacks.3");
+        assert_eq!(said, "Seat 4 has 1 chip and the ten largest stacks have 1,500,000,000 together. Tournament ICM is exact only up to a billion to one. Check the stack for a typo, or choose \"As HRC\".");
+        let fault = super::super::of(&said).unwrap();
+        assert_eq!((fault.field.as_deref(), fault.code), (Some("stacks.3"), Code::Stacks));
+        assert_eq!([amount(0.01), amount(1234.5), amount(999.0), amount(1000.0)], ["0.01", "1,234.5", "999", "1,000"]);
+    }
 
     /// Whole sentences without a trace of code: every constructor, with ordinary values.
     #[test]
