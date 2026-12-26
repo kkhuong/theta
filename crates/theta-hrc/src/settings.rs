@@ -38,14 +38,10 @@ use theta_preflop::mtt_de::{MttMethod, HRC_APPROXIMATES_FROM};
 use theta_preflop::nash::{Bounty, EquityModel};
 use theta_preflop::range::parse_combo_range_checked;
 
-/// Theta's own setting of a tournament ICM hand beside HRC's: how it is computed (a solve's file always says it, but in HRC mode only where the user chose it).
+/// Theta's own settings of a tournament ICM hand beside HRC's: how it is computed, and whether "auto" gave that or somebody chose it ("by_hand").
+/// (An automatic one is not written in HRC mode, whose files are HRC's.)
 const MTT_METHOD: &str = "thetamethod";
-const MTT_METHODS: [(&str, MttMethod); 2] = [("hrc", MttMethod::Hrc), ("de", MttMethod::De)];
-
-/// Whether the settings of a tournament ICM hand say how it is computed. (HRC's never do, nor do Theta's hand setups left at "auto".)
-pub fn names_mtt_method(settings: &Value) -> bool {
-    settings["eqmodel"][MTT_METHOD].is_string()
-}
+const MTT_CHOSEN: &str = "method_chosen";
 
 const ANTE_TYPES: [(&str, AnteType); 3] = [
     ("REGULAR", AnteType::Regular),
@@ -280,12 +276,15 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                 }
                 "mtticm" => {
                     let other_stacks = numbers(field(eq, "otherstacks", "eqmodel")?, "otherstacks")?;
-                    let method = match eq[MTT_METHOD].as_str() {
-                        Some(name) => MTT_METHODS.iter().find(|m| m.0 == name).map(|m| m.1).ok_or_else(|| format!("no method of tournament ICM: {name}"))?,
-                        None if setup.compat.is_hrc() => MttMethod::Auto,
+                    let method = match (eq[MTT_METHOD].as_str(), eq[MTT_CHOSEN].as_str()) {
+                        // (Until 2026-12-26 a file named it only where it was chosen by hand.)
+                        (Some(method), chosen) => MttMethod::named(method, chosen.unwrap_or("by_hand"))?,
+                        (None, Some("auto")) => MttMethod::Auto,
+                        (None, Some(chosen)) => return Err(format!("method_chosen {chosen}, and no method of tournament ICM")),
+                        (None, None) if setup.compat.is_hrc() => MttMethod::Auto,
                         // HRC's file, or Theta's from before 2026-12-26: what "automatic" was then.
-                        None if other_stacks.len() >= HRC_APPROXIMATES_FROM => MttMethod::De,
-                        None => MttMethod::Hrc,
+                        (None, None) if other_stacks.len() >= HRC_APPROXIMATES_FROM => MttMethod::AutoDe,
+                        (None, None) => MttMethod::AutoHrc,
                     };
                     EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty: eq["otheravgbounty"].as_f64().unwrap_or(0.0), method }
                 }
@@ -590,9 +589,13 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
                 "otherstacks": other_stacks,
                 "otheravgbounty": other_bounty,
             });
-            // Theta's own (HRC passes over it): the method the hand is valued with. Until 2026-12-26 it was lost, and the hand opened with the automatic one.
-            if let Some(name) = MTT_METHODS.iter().find(|m| m.1 == *method).map(|m| m.0) {
-                v[MTT_METHOD] = json!(name);
+            // Theta's own (HRC passes over them). Until 2026-12-26 the method was lost, and the hand opened with the automatic one.
+            if !(method.is_automatic() && setup.compat.is_hrc()) {
+                let (name, chosen) = method.names();
+                if *method != MttMethod::Auto {
+                    v[MTT_METHOD] = json!(name);
+                }
+                v[MTT_CHOSEN] = json!(chosen);
             }
             v
         }

@@ -20,7 +20,7 @@ rm -f "$out/root/desktop-files-report.json" "$out/desktop.json" "$out"/outside/*
 # A small turn tree, as if double-clicked: named on the command line.
 "$theta" --json call postflop_solve "{\"board\":\"Ks7s2h5h\",\"pot\":100,\"stack\":200,\"oop_range\":\"AA,KK,QQ,AK,K7s,76s\",\"ip_range\":\"QQ-22,AQ,AJ,KJ\",\"bets\":{\"turn\":{\"bet\":[50]},\"river\":{\"bet\":[75]}},\"max_iterations\":40,\"accuracy\":0,\"save\":\"$out/opened.theta\"}" >/dev/null
 cat > "$out/answers.json" <<EOF
-["$out/outside/tree-saved.theta", "$out/outside/tree-saved.theta", "$out/outside/report-saved.theta", null]
+["$out/outside/tree-saved.theta", "$out/outside/tree-saved.theta", null]
 EOF
 
 THETA_DESKTOP_WORKSPACE="$out/root" THETA_SIMS_DIR="$out/sims" THETA_DESKTOP_CONFIG="$out/desktop.json" THETA_DESKTOP_PANEL_ANSWERS="$out/answers.json" \

@@ -43,6 +43,10 @@ pub enum MttMethod {
     Hrc,
     /// Near double precision at any size (Inariba 2026).
     De,
+    /// [`Self::Auto`] as it was decided for a hand ([`Self::resolve`]): HRC's, or DE-ICM. A solve and its file keep it; a hand whose
+    /// stacks, players or other tables change is a new one and starts from [`Self::Auto`]. A method chosen by hand stays, whatever the field.
+    AutoHrc,
+    AutoDe,
 }
 
 /// From this many players at other tables HRC approximates ([`crate::mtt::equities`]).
@@ -50,7 +54,7 @@ pub const HRC_APPROXIMATES_FROM: usize = 100;
 
 /// With more players left than this, at this table and the others together, [`MttMethod::Auto`] is DE-ICM (the owner,
 /// 2026-12-26): it is the faster one (50 left, a hand before the flop: 4.6 against 61.9 CPU seconds) for the same values,
-/// of which HRC's integral is at most 0.03 % off.
+/// of which HRC's integral is at most 0.03 % of the pot's worth off (uneven stacks; usual ones: millionths).
 pub const DE_ICM_ABOVE: usize = 20;
 
 impl MttMethod {
@@ -58,10 +62,34 @@ impl MttMethod {
     /// in mode `compat`. Asked once per hand, of its start: a player who busts in it does not change the method.
     pub fn resolve(self, at_table: usize, elsewhere: usize, compat: crate::Compat) -> MttMethod {
         match self {
-            MttMethod::Auto if at_table + elsewhere > DE_ICM_ABOVE && !compat.is_hrc() => MttMethod::De,
-            MttMethod::Auto => MttMethod::Hrc,
-            chosen => chosen,
+            MttMethod::Auto if at_table + elsewhere > DE_ICM_ABOVE && !compat.is_hrc() => MttMethod::AutoDe,
+            MttMethod::Auto => MttMethod::AutoHrc,
+            decided => decided,
         }
+    }
+
+    pub fn is_de(self) -> bool {
+        matches!(self, MttMethod::De | MttMethod::AutoDe)
+    }
+
+    pub fn is_automatic(self) -> bool {
+        !matches!(self, MttMethod::De | MttMethod::Hrc)
+    }
+
+    /// A file's `method` and `method_chosen`: what is computed ("auto": not decided yet), and whether "auto" gave it or somebody did ("by_hand").
+    pub fn names(self) -> (&'static str, &'static str) {
+        let method = match self {
+            MttMethod::Auto => "auto",
+            MttMethod::Hrc | MttMethod::AutoHrc => "hrc",
+            MttMethod::De | MttMethod::AutoDe => "de",
+        };
+        (method, if self.is_automatic() { "auto" } else { "by_hand" })
+    }
+
+    /// [`Self::names`] read back.
+    pub fn named(method: &str, chosen: &str) -> Result<MttMethod, String> {
+        let all = [MttMethod::Auto, MttMethod::Hrc, MttMethod::De, MttMethod::AutoHrc, MttMethod::AutoDe];
+        all.into_iter().find(|m| m.names() == (method, chosen)).ok_or_else(|| format!("no method of tournament ICM: method {method}, method_chosen {chosen}"))
     }
 }
 
@@ -379,6 +407,26 @@ fn field(payouts: &[f64], others: &[f64], scale: f64, grid: Grid, count: usize) 
     if entry.nodes.len() >= count { entry.clone() } else { made }
 }
 
+/// What [`equities`] says to stacks it does not take ([`too_far_apart`]).
+const TOO_FAR_APART: &str = "stacks differ by more than a factor of 1e9; DE-ICM is not made for that";
+
+/// Whether the smallest stack is under a billionth of the largest (of the table's total, if that is more).
+pub fn too_far_apart(table: &[f64], others: &[f64]) -> bool {
+    let scale = others.iter().copied().fold(table.iter().sum(), f64::max);
+    let smallest = table.iter().chain(others).copied().fold(f64::INFINITY, f64::min);
+    scale / smallest > MAX_RATIO
+}
+
+/// The smallest of all `stacks` (its place), where it is under a billionth of the `largest` ones together, and what those have: no table of
+/// a hand holds more, so that no stack of the hand's start is too small for [`equities`] if this finds none.
+pub fn too_small(stacks: &[f64], largest: usize) -> Option<(usize, f64)> {
+    let at = (0..stacks.len()).min_by(|&a, &b| stacks[a].total_cmp(&stacks[b]))?;
+    let mut order = stacks.to_vec();
+    order.sort_unstable_by(|a, b| b.total_cmp(a));
+    let together: f64 = order.iter().take(largest).sum();
+    (together / stacks[at] > MAX_RATIO).then_some((at, together))
+}
+
 /// Equity of each player at the table, as [`crate::mtt::equities`]: stacks in chips, prizes
 /// from first place down.
 pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f64>, String> {
@@ -399,7 +447,7 @@ pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f6
     let scale = others.iter().copied().fold(table_total, f64::max);
     let smallest = table.iter().chain(others).copied().fold(f64::INFINITY, f64::min);
     if scale / smallest > MAX_RATIO {
-        return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
+        return Err(TOO_FAR_APART.into());
     }
     let grid = Grid::of(n);
     let count = window_nodes(grid.step, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
@@ -439,7 +487,7 @@ fn equities_many_on(payouts: &[f64], tables: &[Vec<f64>], others: &[f64], scale:
         let scale = scale.unwrap_or_else(|| others.iter().copied().fold(table_total, f64::max));
         let smallest = table.iter().chain(others).copied().fold(f64::INFINITY, f64::min);
         if scale / smallest > MAX_RATIO {
-            return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
+            return Err(TOO_FAR_APART.into());
         }
         let count = window_nodes(Grid::of(k + others.len()).step, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
         match groups.iter_mut().find(|g| g.0 == k && g.1.to_bits() == scale.to_bits()) {
@@ -1106,12 +1154,12 @@ mod tests {
         use crate::Compat::{Fixed, Hrc};
         // HRC mode: Auto keeps HRC's computation.
         for elsewhere in [12, 90, 100, 500] {
-            assert_eq!(MttMethod::Auto.resolve(9, elsewhere, Hrc), MttMethod::Hrc);
-            assert_eq!(MttMethod::Auto.resolve(9, elsewhere, Fixed), MttMethod::De);
+            assert_eq!(MttMethod::Auto.resolve(9, elsewhere, Hrc), MttMethod::AutoHrc);
+            assert_eq!(MttMethod::Auto.resolve(9, elsewhere, Fixed), MttMethod::AutoDe);
         }
         for at_table in 2..=10 {
-            assert_eq!(MttMethod::Auto.resolve(at_table, 20 - at_table, Fixed), MttMethod::Hrc);
-            assert_eq!(MttMethod::Auto.resolve(at_table, 21 - at_table, Fixed), MttMethod::De);
+            assert_eq!(MttMethod::Auto.resolve(at_table, 20 - at_table, Fixed), MttMethod::AutoHrc);
+            assert_eq!(MttMethod::Auto.resolve(at_table, 21 - at_table, Fixed), MttMethod::AutoDe);
         }
         for compat in [Fixed, Hrc] {
             assert_eq!(MttMethod::Hrc.resolve(9, 500, compat), MttMethod::Hrc);
@@ -1120,7 +1168,7 @@ mod tests {
     }
 
     /// From 21 to 60 players left the default was HRC's integral until 2026-12-26: how far a player's equity is from it, as a
-    /// part of what the pot is worth to that player (having 10 % of the table's chips more).
+    /// part of what the pot is worth to that player (having 10 % of the table's chips more). (Measured on other uneven tables: up to 0.03 %.)
     #[test]
     fn the_two_methods_from_21_to_60_left() {
         // Usual stacks, and a table with 3 to 90 big blinds.

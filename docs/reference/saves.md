@@ -27,6 +27,7 @@ files and the settings beside a `.cfr` still hold the call: "Not done yet".) The
 | `.theta`, three or more | `players`, `isomorphic`, `compressed`, `algorithm`, iterations, `suit_twins`; the settings | `theta-postflop/src/multiway/save.rs` | `theta-api/src/postflop/multiway.rs` (`load`) |
 | `.theta`, `.hrcz`, preflop | settings, tree and every number: nothing is rebuilt from choices | `theta-save`, `theta-hrc` | `theta-save/src/native.rs`, `theta-hrc` |
 | `.cfr` | **parked: neither opened nor saved by any operation** ([cfr-parked.md](cfr-parked.md)); what this page says of it holds for the code behind. The layout of Pio's files: strategies only, no regrets; the settings lie beside it (`.cfr.theta.json`) | `theta-pio` | `load_tree`, always f32 on the CPU |
+| a report | **parked** ([reports-parked.md](reports-parked.md)); what this page says of report files holds for the code behind |
 
 ## The opening order (two players)
 

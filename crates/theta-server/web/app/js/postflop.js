@@ -1461,7 +1461,6 @@ export function postflopPage() {
     return fileNotes({ ...solveInfo, storage_note: r?.storage_note ?? solveInfo?.storage_note, last_iterate_note: r?.last_iterate_note });
   }
   async function openTree(path, kind) {
-    if (kind === 'report') { await openSavedReport(path); return; }
     setStatus(`Opening ${path}…`);
     try {
       let study = false;
@@ -1544,7 +1543,7 @@ export function postflopPage() {
     if (!await foldsKnown()) return;
     let spot;
     try { spot = reportSpot(); } catch (e) { toast(e, 'error'); return; }
-    if (classic) { showReport(spot, null); return; }
+    if (classic) { showReport(spot); return; }
     reportPage((r) => r.showFlop(null, null, 'first'));
   }
   /** Shows a report: on the Sims screen when a spot is solved, else on the report page. */
@@ -1564,64 +1563,22 @@ export function postflopPage() {
     setCrumbs(['Postflop', '#/postflop'], ['Report']);
     fn(reports);
   }
-  /** The reports on screen changed (a flop report finished, a turn or river report was read): Save Report keeps them all. */
+  /** The reports on screen changed (a flop report finished, a turn or river report was read): another page of them starts with these. */
   function noteReports(st) {
-    const fresh = st.flop && st.flop !== lastReport?.flop;
-    lastReport = { ...(lastReport || {}), flop: st.flop || lastReport?.flop || null, request: st.request || lastReport?.request || null, turn: st.turn, river: st.river, path: fresh ? null : lastReport?.path || null };
-    desktop.refreshMenu();
-    if (fresh && !st.flop.cached && !st.fromFile) {
-      const r = st.flop;
-      const n = r.flops?.length || 0;
-      autosave({ kind: 'report', name: `Flop report ${n} flops`, detail: 'Report', write: (p) => run('postflop_report_save', { path: p, flop: r, ...(st.request ? { request: st.request } : {}), overwrite: true }) })
-        .then((p) => { if (p && lastReport?.flop === r) lastReport.path = p; });
-    }
+    lastReport = { flop: st.flop || lastReport?.flop || null, request: st.request || lastReport?.request || null, turn: st.turn, river: st.river };
   }
 
-  // ---------- report files (postflop_report_save / _load) and the desktop app's File menu ----------
-  let lastReport = null; // { flop, request, turn, river, path }: the report on screen, for Save Report
-  function showReport(spot, saved) {
+  let lastReport = null; // { flop, request, turn, river }: the report on screen (reports are not saved to files: docs/reference/reports-parked.md)
+  function showReport(spot) {
     reportHooks({
-      saved,
       onReport: (r, request) => {
         if (r.partial || r.cancelled) return;
         lastReport = { ...(lastReport || {}), flop: r, request };
         reports?.setFlop(r, request);
-        desktop.refreshMenu();
-        const n = r.flops?.length || 0;
-        autosave({ kind: 'report', name: `Flop report ${n} flops`, detail: 'Report', write: (p) => run('postflop_report_save', { path: p, flop: r, request, overwrite: true }) })
-          .then((p) => { if (p && lastReport?.flop === r) lastReport.path = p; });
       },
-      onSave: () => saveReport(),
     });
     openReport({ spot, pos: { oop: f.oopPos, ip: f.ipPos }, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
   }
-  async function openSavedReport(path) {
-    setStatus(`Opening ${path}…`);
-    try {
-      const doc = await run('postflop_report_load', { path });
-      lastReport = { flop: doc.flop, request: doc.request, turn: doc.turn, river: doc.river, path };
-      recent.add({ path, kind: 'report', format: 'theta' });
-      desktop.refreshMenu();
-      // The report page: on the Sims screen when the file's flop is the solved one, else on its own.
-      const solved = String(solveInfo?.board || '').replace(/\s+/g, '');
-      if (handle && solved && (doc.flop?.flops || []).some((x) => x.flop === solved)) reportPage((r) => r.file(doc));
-      else reportPage((r) => r.file(doc), { own: true });
-    } catch (e) { toast(e, 'error'); } finally { setStatus(); }
-  }
-  async function saveReport() {
-    if (!lastReport) { toast('Run or open a report first.'); return; }
-    const n = lastReport.flop?.flops?.length || 0;
-    const target = await saveDialog({ kind: 'report', name: `Flop report ${n} flops`, title: 'Save Report' });
-    if (!target) return;
-    try {
-      const { turn, river } = lastReport;
-      const r = await run('postflop_report_save', { path: target.path, flop: lastReport.flop || { flops: [] }, ...(lastReport.request ? { request: lastReport.request } : {}), ...(turn ? { turn } : {}), ...(river ? { river } : {}), overwrite: true });
-      lastReport.path = target.path;
-      recent.add({ path: target.path, kind: 'report', format: 'theta' });
-      toast(`Saved ${r.path}`);
-    } catch (e) { toast(e, 'error'); }
-  }
-
   // The tree on screen: its file (opened, or saved exact), its autosave in the Sims folder, and whether it changed since.
   let treeFile = null;
   let treeAuto = null;
@@ -1650,8 +1607,8 @@ export function postflopPage() {
     } catch (e) { toast(e, 'error'); }
   }
   const fileActions = {
-    save: saveInPlace, saveAs: () => saveTree(), saveReport,
-    state: () => ({ save: !!handle && !job, report: !!lastReport }),
+    save: saveInPlace, saveAs: () => saveTree(),
+    state: () => ({ save: !!handle && !job }),
   };
 
   function exportCsv(rows, deco) {

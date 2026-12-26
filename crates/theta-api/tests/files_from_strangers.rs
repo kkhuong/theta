@@ -562,7 +562,7 @@ fn a_report() {
         let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         theta_api::call("postflop_report", &request).unwrap().json
     };
-    theta_api::call("postflop_report_save", &json!({"path": path, "flop": report, "request": request, "title": "Two flops"})).unwrap();
+    cfr_inside::call("postflop_report_save", &json!({"path": path, "flop": report, "request": request, "title": "Two flops"})).unwrap();
     let file = std::fs::read(&path).unwrap();
     strange_files("postflop_report_load", vec![("report.theta".into(), file)], json!({}), |file, dice| {
         let mut out = file.to_vec();

@@ -13,6 +13,7 @@ before.game.payoff.bounty.share_paid_out
 before.game.payoff.bounty.type
 before.game.payoff.bounty_of_each_other_player
 before.game.payoff.method
+before.game.payoff.method_chosen
 before.game.payoff.model
 before.game.payoff.other_stacks
 before.game.payoff.payouts
