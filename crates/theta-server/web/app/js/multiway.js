@@ -21,7 +21,7 @@ import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
 import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
 import { cashGame } from './cashgames.js';
-import { showIn, takeGame } from './amounts.js';
+import { keptAnte, showIn, takeGame } from './amounts.js';
 import { amountField, amountSwitch } from './amountswitch.js';
 import { bb, isCard, setAmountUnit, stripCards } from './simsmodel.js';
 import { openRangeEditor } from './editor.js';
@@ -33,7 +33,7 @@ const sec = (s) => (s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.floor(s
 
 export function multiwayPage() {
   const saved = store.get('multiway.form', null);
-  let f = saved ? M.settle({ ...structuredClone(M.DEFAULT_FORM), ...saved }) : M.freshForm();
+  let f = saved ? M.settle({ ...structuredClone(M.DEFAULT_FORM), ...keptAnte(saved) }) : M.freshForm();
   const given = handoff.multiway;
   handoff.multiway = null;
   if (given) {

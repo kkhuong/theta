@@ -92,7 +92,7 @@ for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['r
   const hand = { big_blind: bb, small_blind: sb, ante: x(ante), ante_type: type, equity: { model: 'fgs', payouts: [50, 30, 20], depth: 2, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } } };
   const f = spotForm({}, flopSpotFields({ ...line, args: hand, pot: x(5.5), behind: [x(7), x(13)], others: [x(9), x(4.5)], table: [9, 13, 4.5, 7].map(x) }).fields);
   const q = question(f);
-  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.pot, q.stack, q.small_blind, q.big_blind, q.ante, q.ante_type, q.table, q.equity], [x(5.5), x(7), sb, bb, x(ante), ante && type !== 'regular' ? type : undefined,
+  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.pot, q.stack, q.small_blind, q.big_blind, q.ante, q.ante_type, q.table, q.equity], [x(5.5), x(7), sb, bb, x(ante), ante ? (type !== 'regular' ? type : undefined) : type,
     { table_stacks: [9, 13, 4.5, 7].map(x), seats: [3, 1] },
     { model: 'fgs', payouts: [50, 30, 20], depth: 2, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } }]);
 }
@@ -103,6 +103,16 @@ for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['r
   eq('typed: not known', 'ante' in question(cash), false);
   U.takeGame(cash, cashGame('wa-1-3'), 'chipUnit');
   eq('a cash game', question(cash).ante, 0);
+  // Forms kept from before the ante was asked for.
+  const kept = (x) => question({ ...spotForm({}, { board: 'Kh7d2c' }), ...U.keptAnte({ anteType: 'regular', ante: '', ...x }) }).ante;
+  eq('a kept form', [kept({ cash: 'wa-1-3' }), kept({}), kept({ ante: 0.125 })], [0, undefined, 0.125]);
+  eq('chosen today, no size yet: stays', U.keptAnte({ anteType: 'regular', ante: '', cash: 'wa-1-3', bigBlind: 3 }).anteType, 'regular');
+  eq('a kept form without a preset: not chosen', [U.keptAnte({ anteType: 'regular', ante: '' }).anteType, U.keptAnte({ anteType: 'regular', ante: '', bigBlind: 1 }).anteType], ['', 'regular']);
+}
+for (const type of ['bb_blind_first', 'regular']) {
+  const hand = { big_blind: 100, small_blind: 50, ante: 0, ante_type: type, equity: { model: 'fgs', payouts: [50, 30, 20], next_level: { at_depth: 1, big_blind: 200, small_blind: 100, ante: 200 } } };
+  const q = question(spotForm({}, flopSpotFields({ ...line, args: hand }).fields));
+  eq(`from preflop: the ante comes with the next level, ${type}`, [q.ante, q.ante_type, q.equity.next_level.ante], [0, type, 200]);
 }
 eq('a fixed depth', limitArgs({ ...form, fgsDepth: '2' }).equity.depth, 2);
 eq('depth rules', limitArgs({ ...form, fgsDepth: '2,4,3;5,10,1' }).equity.depth_rules, '2,4,3;5,10,1');

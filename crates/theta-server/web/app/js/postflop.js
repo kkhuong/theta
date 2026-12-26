@@ -45,7 +45,7 @@ import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm
 import { payoutSection } from './payoutform.js';
 import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
 import { cashGame } from './cashgames.js';
-import { inBigBlinds, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
+import { inBigBlinds, keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
 import { amountField, amountInput, amountSwitch } from './amountswitch.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { isTournament } from './payouts.js';
@@ -75,7 +75,7 @@ const SIZE_PRESETS = {
 };
 
 export function postflopPage() {
-  const savedForm = store.get('postflop.form', null) || freshForm();
+  const savedForm = keptAnte(store.get('postflop.form', null) || freshForm());
   // Folds from the charts are the positions' own since 2026-12-24 (seatsArg), not kept in the form.
   if (savedForm.folded?.default && !savedForm.lineFolded) savedForm.folded = null;
   // Accuracy blank: the street's default (defaultAccuracyPct: 0.05 % on a flop, 0.5 % on a turn or river). A form
