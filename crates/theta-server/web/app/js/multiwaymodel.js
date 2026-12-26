@@ -5,7 +5,7 @@
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
-import { bunchingFields, foldArgs, handLimits, inBb, limitArgs } from './postflopform.js';
+import { bunchingFields, capOf, foldArgs, handLimits, inBb, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, POSITIONS, equityFields, numbersIn, positionOf, seatOf } from './payouts.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
@@ -83,7 +83,7 @@ export function requestOf(form) {
   const n = board.length / 2;
   const args = {
     board, pot: Number(f.pot), players, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(n - 3).map((s) => [s, menuOf(f.bets[s][0], f.bets[s][1], s[0].toUpperCase() + s.slice(1))])),
-    cap: Math.max(1, Math.round(Number(f.cap)) || 2), round_to: 0.01,
+    cap: capOf(f.cap, 2), round_to: 0.01,
   };
   const its = Number(f.iterations); const acc = Number(f.accuracy);
   if (its > 0) args.iterations = Math.round(its);

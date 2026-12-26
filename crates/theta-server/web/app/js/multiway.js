@@ -359,7 +359,8 @@ export function multiwayPage() {
     });
     const go = await dialog({
       title: `Nodelock ${n.actor}`, width: 620, dirty: () => inputs.some((x) => x.input.value !== (was?.strategy?.[x.a.token] ?? start[x.a.token])),
-      body: [h('p', { class: 'small muted' }, 'The hands that take each action, with weights ("AK:0.5"). A hand in several is split in proportion; a hand in none is solved as before. The whole spot is solved again.'), inputs.map((x) => x.el)],
+      body: [h('p', { class: 'small muted' }, 'The hands that take each action, with weights ("AK:0.5"). A hand in several is split in proportion; a hand in none is solved as before. The whole spot is solved again.'),
+        solved.asked !== now() ? h('p', { class: 'small warn-text' }, 'The form was changed since this solve. A nodelock belongs to the spot that was solved: the form goes back to it, without your changes.') : null, inputs.map((x) => x.el)],
       buttons: [['Cancel', null], ...(was ? [['Remove the nodelock', 'off']] : []), ['Nodelock and solve', 'on', 'primary']],
     });
     if (!go) return;

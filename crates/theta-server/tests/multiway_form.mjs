@@ -106,6 +106,8 @@ eq('an old form', [M.settle(structuredClone(old)).device, M.spotForm(old, { boar
 eq('an old form with a device', M.requestOf({ ...old, device: 'cpu' }).device, 'cpu');
 refuses('one seat twice', () => M.requestOf(form({ players: [PLAYERS[0], PLAYERS[1], { ...PLAYERS[2], pos: 'CO' }] })), 'players', 'Two players are in the CO');
 refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '50 | a'] } })), 'bets', 'without "|"');
+eq('bets and raises: blank', [M.requestOf(form({ cap: '' })).cap, M.requestOf(form({ cap: 3 })).cap], [2, 3]);
+refuses('bets and raises: 0', () => M.requestOf(form({ cap: 0 })), 'cap', 'at least 1');
 refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');
 refuses('seats missing', () => M.requestOf(form({ model: 'icm', payouts: '50, 30', table: '12, 25' })), 'table.seats', 'no CO');
 

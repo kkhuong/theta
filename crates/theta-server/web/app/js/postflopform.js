@@ -351,6 +351,14 @@ export function solveSpotFields(s, bigBlind = 1) {
 /** The number in a form field, null when blank. */
 const numberIn = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Number(x));
 
+/** Bets and raises a street as typed: blank is the page's `usual` number, below 1 is refused (it was solved with the usual one, unsaid). */
+export function capOf(typed, usual) {
+  if (numberIn(typed) == null) return usual;
+  const n = Math.round(Number(typed));
+  if (n < 1) throw new Problem('Bets + raises a street is at least 1.', { field: 'cap', fix: 'For a street without bets, leave its sizes blank.' });
+  return n;
+}
+
 /** Rake, bet limits and the payout model of a form as postflop_solve takes them. A cash game's dollars become big blinds here. */
 export function limitArgs(f) {
   const game = f.cash ? cashGame(f.cash) : null;
