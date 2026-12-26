@@ -780,8 +780,16 @@ The fields (all added 2026-12-16; nothing else changed): each player's `values` 
 model `chip_ev`) at every node; at a decision each `grid` cell's `eqr` (and `chip_ev`); with `hands: true` each hand's
 `eqr` (and `chip_ev`), each player's `hand_eqr` (1326, Pio's order, `null` where not defined; `hand_chip_ev` under a
 payout model) and `class_values` (per hand class of both players: `combos`, `ev`, `eq`, `eqr`). At a decision
-`eqr_pot` (`oop`, `ip`: each player's $P$, added 2026-12-17). The text reply adds an EQR line with each $P$. The older `ev` / `equity` beside them are unchanged: the range-level ones are weighted by reach² x matchups
-at nodes after the root (`values` uses reach x matchups) and the grid cells' by reach alone. `postflop_report` rows add
+`eqr_pot` (`oop`, `ip`: each player's $P$, added 2026-12-17). The text reply adds an EQR line with each $P$. The older `ev` / `equity` beside them are the same numbers.
+
+**What an average weighs** (since 2026-12-26, the same in every answer and on the page): a hand counts in an EV or an
+equity as often as it is dealt there, its reach x the opponent's combos it leaves; for an action's EV also x how often the
+hand takes it. With three or more players it is the weight of the deals in which all the others have a hand. So the
+actions' EVs, each as often as it is taken in those deals, add up to the range's EV, and the players' equities to 100 %. The
+shown frequencies are by reach alone, so with those the sum fits only nearly. A hand that leaves
+the opponent no combo has no EV and is left out. With `hands: true` each hand has its `ev_weight` beside `weight` (its
+reach), and each player `hand_ev_weight` (1326); a 3-way decision has `ev_weight` per hand, as shares of the deals.
+`postflop_report` rows add
 `oop.eqr` / `ip.eqr` (at the root).
 
 **Node locking** (`postflop_lock`) locks a decision, solves again (the rest of the tree adapts; as a job with

@@ -134,15 +134,16 @@ impl Acc {
     fn new(actions: usize) -> Self {
         Acc { w: 0.0, eq: 0.0, eq_w: 0.0, ev: 0.0, ev_w: 0.0, strat: vec![0.0; actions] }
     }
-    fn add(&mut self, w: f64, eq: f64, ev: f64, strat: Option<&[f64]>) {
+    /// `w`: the hand's reach, for shares and frequencies; `dealt`: reach x the opponent's combos it leaves, for the EV and the equity.
+    fn add(&mut self, w: f64, dealt: f64, eq: f64, ev: f64, strat: Option<&[f64]>) {
         self.w += w;
         if eq.is_finite() {
-            self.eq += w * eq;
-            self.eq_w += w;
+            self.eq += dealt * eq;
+            self.eq_w += dealt;
         }
         if ev.is_finite() {
-            self.ev += w * ev;
-            self.ev_w += w;
+            self.ev += dealt * ev;
+            self.ev_w += dealt;
         }
         if let Some(s) = strat {
             for (k, x) in s.iter().enumerate() {
@@ -214,7 +215,7 @@ pub fn hand_categories(args: &Value) -> Result<Output, String> {
     }
     if let Some(r) = &a.range {
         let w = range_weights(r)?;
-        let b = breakdown(&cats, &w, None, None, None, 0);
+        let b = breakdown(&cats, &w, None, None, None, None, 0);
         text.push_str(&format!("{} on {}\n", r, out["board"].as_str().unwrap_or("")));
         for row in b["made"].as_array().into_iter().flatten().chain(b["draws"].as_array().into_iter().flatten()) {
             text.push_str(&format!("  {:<28} {:>7.1} combos {:>6.1}%\n", row["label"].as_str().unwrap_or(""), row["combos"].as_f64().unwrap_or(0.0), row["share"].as_f64().unwrap_or(0.0) * 100.0));
@@ -230,6 +231,7 @@ pub fn hand_categories(args: &Value) -> Result<Output, String> {
 fn breakdown(
     cats: &[Option<Category>],
     w: &[f64],
+    dealt: Option<&[f64]>,
     eq: Option<&[f64]>,
     ev: Option<&[f64]>,
     strat: Option<&[Vec<f64>]>,
@@ -248,11 +250,11 @@ fn breakdown(
         let e = eq.map_or(f64::NAN, |x| x[i]);
         let v = ev.map_or(f64::NAN, |x| x[i]);
         let s: Option<Vec<f64>> = strat.map(|s| s.iter().map(|row| row[i]).collect());
-        made[c.made as usize].add(w[i], e, v, s.as_deref());
-        groups[c.group()].add(w[i], e, v, s.as_deref());
+        made[c.made as usize].add(w[i], dealt.map_or(w[i], |d| d[i]), e, v, s.as_deref());
+        groups[c.group()].add(w[i], dealt.map_or(w[i], |d| d[i]), e, v, s.as_deref());
         for (k, d) in draws.iter_mut().enumerate() {
             if c.draws & (1 << k) != 0 {
-                d.add(w[i], e, v, s.as_deref());
+                d.add(w[i], dealt.map_or(w[i], |d| d[i]), e, v, s.as_deref());
             }
         }
     }
@@ -316,13 +318,15 @@ struct Side {
     range: Vec<f64>,
     eq: Vec<f64>,
     ev: Vec<f64>,
+    dealt: Vec<f64>,
 }
 
 fn side_of(p: &Value) -> Side {
     let range = f64s(&p["range"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![0.0; N]);
     let eq = f64s(&p["hand_equity"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![f64::NAN; N]);
     let ev = f64s(&p["hand_ev"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![f64::NAN; N]);
-    Side { range, eq, ev }
+    let dealt = f64s(&p["hand_ev_weight"]).filter(|r| r.len() == N).unwrap_or_else(|| range.clone());
+    Side { range, eq, ev, dealt }
 }
 
 fn bucket_names(th: &[f64]) -> Vec<(String, f64, f64)> {
@@ -420,10 +424,10 @@ pub fn study(args: &Value) -> Result<Output, String> {
                 continue;
             }
             let st: Option<Vec<f64>> = strat.map(|r| r.iter().map(|row| row[i]).collect());
-            all.add(s.range[i], s.eq[i], s.ev[i], st.as_deref());
+            all.add(s.range[i], s.dealt[i], s.eq[i], s.ev[i], st.as_deref());
             if s.eq[i].is_finite() {
                 let b = buckets.iter().position(|(_, lo, _)| s.eq[i] >= *lo).unwrap_or(buckets.len() - 1);
-                bucket_acc[b].add(s.range[i], s.eq[i], s.ev[i], st.as_deref());
+                bucket_acc[b].add(s.range[i], s.dealt[i], s.eq[i], s.ev[i], st.as_deref());
                 if s.eq[i] >= nut {
                     nut_share[who] += s.range[i];
                 }
@@ -469,7 +473,7 @@ pub fn study(args: &Value) -> Result<Output, String> {
                 })
                 .collect::<Vec<_>>()),
         );
-        p.insert("categories".into(), breakdown(&cats, &s.range, Some(&s.eq), Some(&s.ev), strat, nact));
+        p.insert("categories".into(), breakdown(&cats, &s.range, Some(&s.dealt), Some(&s.eq), Some(&s.ev), strat, nact));
         if a.curve {
             points.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
             let mut cum = 0.0;

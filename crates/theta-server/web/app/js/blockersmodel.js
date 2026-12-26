@@ -13,6 +13,8 @@
 //   rankCards(model, actionIndex, 'blockers' | 'unblockers', n = 8) -> cards
 //   classOfMade(made, draws, street) -> { key, label, group }
 
+import { dealtOf } from './simsmodel.js';
+
 export const RANKS = 'AKQJT98765432';
 const RANK_ORDER = '23456789TJQKA';
 const SUIT_ORDER = 'cdhs';
@@ -86,24 +88,25 @@ export function blockerModel({ hands, oppRange, oppCurve, nActions, board }) {
   const live = (hands || []).filter((x) => x.weight > 0);
 
   const sumOf = (list) => {
-    let w = 0, ev = 0, eq = 0, eqW = 0, eqr = 0, eqrW = 0;
+    let w = 0, ev = 0, evW = 0, eq = 0, eqW = 0, eqr = 0, eqrW = 0;
     const mix = new Array(nActions).fill(0);
     const aev = new Array(nActions).fill(0);
     const aevW = new Array(nActions).fill(0);
     for (const x of list) {
       w += x.weight;
-      ev += x.weight * (x.ev || 0);
-      if (Number.isFinite(x.equity)) { eq += x.weight * x.equity; eqW += x.weight; }
-      if (Number.isFinite(x.eqr) && x.equity > 0) { eqr += x.weight * x.eqr; eqrW += x.weight; }
+      const d = dealtOf(x);
+      if (Number.isFinite(x.ev)) { ev += d * x.ev; evW += d; }
+      if (Number.isFinite(x.equity)) { eq += d * x.equity; eqW += d; }
+      if (Number.isFinite(x.eqr) && x.equity > 0) { eqr += d * x.eqr; eqrW += d; }
       for (let i = 0; i < nActions; i++) {
         mix[i] += x.weight * (x.strategy?.[i] ?? 0);
         const v = x.action_ev?.[i];
-        if (Number.isFinite(v)) { aev[i] += x.weight * v; aevW[i] += x.weight; }
+        if (Number.isFinite(v)) { const t = d * (x.strategy?.[i] ?? 0); aev[i] += t * v; aevW[i] += t; }
       }
     }
     if (!(w > 0)) return null;
     return {
-      combos: w, ev: ev / w, eq: eqW ? eq / eqW : null, eqr: eqrW ? eqr / eqrW : null,
+      combos: w, ev: evW ? ev / evW : null, eq: eqW ? eq / eqW : null, eqr: eqrW ? eqr / eqrW : null,
       mix: mix.map((v) => v / w), aev: aev.map((v, i) => (aevW[i] ? v / aevW[i] : null)),
     };
   };

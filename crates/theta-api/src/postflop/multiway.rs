@@ -827,10 +827,10 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     }
     let reach32: Vec<Vec<f32>> = reach.iter().map(|v| v.iter().map(|&x| x as f32).collect()).collect();
     // Costs a traversal of the subtree per player: only for full reports.
-    let evs: Vec<(Vec<f64>, f64)> = if full && reach.iter().all(|r| r.iter().any(|&x| x > 0.0)) {
+    let evs: Vec<(Vec<f64>, f64, Vec<f64>)> = if full && reach.iter().all(|r| r.iter().any(|&x| x > 0.0)) {
         (0..n).map(|q| g.node_ev(node, &reach32, board_mask, q)).collect()
     } else {
-        vec![(vec![], 0.0); n]
+        vec![(vec![], 0.0, vec![]); n]
     };
     let a = match node {
         Node::Action(a) => a,
@@ -870,15 +870,22 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
             })
             .collect();
         o["strategy"] = Value::Object(m);
-        let hev = &evs[p].0;
+        let (hev, dealt) = (&evs[p].0, &evs[p].2);
         if !hev.is_empty() {
             let m: Map<String, Value> = (0..nh)
                 .filter(|&h| reach[p][h] > 0.0)
-                .map(|h| (combo_str(combo_cards(g.ctx.hands[p][h] as usize)), json!((hev[h] * 1e4).round() / 1e4)))
+                .map(|h| (combo_str(combo_cards(g.ctx.hands[p][h] as usize)), if dealt[h] > 0.0 { json!((hev[h] * 1e4).round() / 1e4) } else { Value::Null }))
                 .collect();
             o["hand_ev"] = Value::Object(m);
+            // The weights of the EVs' averages, as shares of the deals.
+            let all: f64 = dealt.iter().sum();
+            let m: Map<String, Value> = (0..nh)
+                .filter(|&h| reach[p][h] > 0.0)
+                .map(|h| (combo_str(combo_cards(g.ctx.hands[p][h] as usize)), json!(if all > 0.0 { (dealt[h] / all * 1e9).round() / 1e9 } else { 0.0 })))
+                .collect();
+            o["ev_weight"] = Value::Object(m);
         }
-        let mut grid_ev = vec![0f64; 169];
+        let mut grid_ev = vec![(0f64, 0f64); 169];
         let mut grid = vec![(0f64, vec![0f64; na]); 169];
         for h in 0..nh {
             let c = g.ctx.hands[p][h] as usize;
@@ -886,7 +893,8 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
             let r = reach[p][h];
             grid[gi].0 += r;
             if !hev.is_empty() {
-                grid_ev[gi] += r * hev[h];
+                grid_ev[gi].0 += dealt[h] * hev[h];
+                grid_ev[gi].1 += dealt[h];
             }
             for i in 0..na {
                 grid[gi].1[i] += r * avg[i * nh + h] as f64;
@@ -900,7 +908,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
                 (
                     theta_postflop::range::grid_class_name(gi / 13, gi % 13),
                     json!({"combos": (w * 1e3).round() / 1e3, "strategy": f.iter().map(|x| (x / w * 1e4).round() / 1e4).collect::<Vec<_>>(),
-                           "ev": (grid_ev[gi] / w * 1e4).round() / 1e4}),
+                           "ev": if grid_ev[gi].1 > 0.0 { json!((grid_ev[gi].0 / grid_ev[gi].1 * 1e4).round() / 1e4) } else { Value::Null }}),
                 )
             })
             .collect();

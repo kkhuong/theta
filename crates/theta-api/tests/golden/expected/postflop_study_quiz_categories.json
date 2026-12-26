@@ -535,7 +535,7 @@
               "action": "check",
               "label": "Check",
               "frequency": 0.685351004,
-              "ev": 8.68389459
+              "ev": 8.73344962
             },
             {
               "token": "b10",
@@ -548,7 +548,7 @@
               "size": "b50",
               "label": "Bet 10 (50%)",
               "frequency": 0.25023149,
-              "ev": 13.1504057
+              "ev": 13.1402561
             },
             {
               "token": "b20",
@@ -561,7 +561,7 @@
               "size": "b100",
               "label": "Bet 20 (100%)",
               "frequency": 0.0644175121,
-              "ev": 13.3188374
+              "ev": 13.2946804
             }
           ],
           "grid": {
@@ -636,12 +636,12 @@
                 0.000577297964,
                 0.000648200381
               ],
-              "ev": 2.28947737,
-              "equity": 0.257637493,
+              "ev": 2.28946587,
+              "equity": 0.257636134,
               "action_ev": [
-                2.29093834,
-                0.757852632,
-                1.40250221
+                2.29092681,
+                0.757826769,
+                1.40249412
               ],
               "eqr": 0.444321578
             },
@@ -748,12 +748,12 @@
                 0.951922516,
                 0.0046194767
               ],
-              "ev": 15.3090709,
-              "equity": 0.790101171,
+              "ev": 15.3091342,
+              "equity": 0.790102391,
               "action_ev": [
-                15.0978538,
-                15.3235824,
-                14.3057756
+                15.0978586,
+                15.323645,
+                14.3058707
               ],
               "eqr": 0.968806978
             },
@@ -908,12 +908,12 @@
                 0.531299397,
                 0.0691112522
               ],
-              "ev": 0.142218101,
-              "equity": 0.0435341457,
+              "ev": 0.142220194,
+              "equity": 0.0435339321,
               "action_ev": [
-                0.102187308,
-                0.18079756,
-                0.0770858786
+                0.102189176,
+                0.180803976,
+                0.0770845047
               ],
               "eqr": 0.163344071
             },
@@ -924,12 +924,12 @@
                 0.000577297964,
                 0.000648200381
               ],
-              "ev": 2.28947737,
-              "equity": 0.257637493,
+              "ev": 2.28946587,
+              "equity": 0.257636134,
               "action_ev": [
-                2.29093834,
-                0.757852632,
-                1.40250221
+                2.29092681,
+                0.757826769,
+                1.40249412
               ],
               "eqr": 0.444321578
             },
@@ -940,12 +940,12 @@
                 0.950371908,
                 0.00455744616
               ],
-              "ev": 15.3028938,
-              "equity": 0.789981981,
+              "ev": 15.3029431,
+              "equity": 0.789982931,
               "action_ev": [
-                15.0973999,
-                15.317466,
-                14.296357
+                15.0974034,
+                15.3175148,
+                14.296433
               ],
               "eqr": 0.968561627
             },
@@ -956,12 +956,12 @@
                 0.531299397,
                 0.0691112522
               ],
-              "ev": 0.142218101,
-              "equity": 0.0435341457,
+              "ev": 0.142220194,
+              "equity": 0.0435339321,
               "action_ev": [
-                0.102187308,
-                0.18079756,
-                0.0770858786
+                0.102189176,
+                0.180803976,
+                0.0770845047
               ],
               "eqr": 0.163344071
             },
@@ -972,12 +972,12 @@
                 0.326583788,
                 0.00119952805
               ],
-              "ev": 10.2831258,
-              "equity": 0.644834012,
+              "ev": 10.2832158,
+              "equity": 0.644836265,
               "action_ev": [
-                10.2744317,
-                10.3049584,
-                9.21113223
+                10.2745141,
+                10.3050561,
+                9.2112588
               ],
               "eqr": 0.797350919
             },
@@ -1300,9 +1300,9 @@
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
-        "  Check                  68.5%   EV 8.684",
-        "  Bet 10 (50%)           25.0%   EV 13.150",
-        "  Bet 20 (100%)           6.4%   EV 13.319",
+        "  Check                  68.5%   EV 8.733",
+        "  Bet 10 (50%)           25.0%   EV 13.140",
+        "  Bet 20 (100%)           6.4%   EV 13.295",
         "OOP 235.0 combos, EV 10.118, equity 0.528   IP 227.0 combos, EV 9.882, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
@@ -1325,21 +1325,21 @@
             "token": "c",
             "action": "check",
             "frequency": 0.685351004,
-            "ev": 8.68389459
+            "ev": 8.73344962
           },
           {
             "label": "Bet 10 (50%)",
             "token": "b10",
             "action": "bet",
             "frequency": 0.25023149,
-            "ev": 13.1504057
+            "ev": 13.1402561
           },
           {
             "label": "Bet 20 (100%)",
             "token": "b20",
             "action": "bet",
             "frequency": 0.0644175121,
-            "ev": 13.3188374
+            "ev": 13.2946804
           }
         ],
         "buckets": [
@@ -1385,8 +1385,8 @@
               {
                 "combos": 73.0,
                 "share": 0.3106,
-                "equity": 0.8894,
-                "ev": 21.681,
+                "equity": 0.8901,
+                "ev": 21.749,
                 "strategy": [
                   0.4388,
                   0.4249,
@@ -1399,8 +1399,8 @@
               {
                 "combos": 54.0,
                 "share": 0.2298,
-                "equity": 0.5995,
-                "ev": 9.511,
+                "equity": 0.5969,
+                "ev": 9.448,
                 "strategy": [
                   0.7591,
                   0.2399,
@@ -1413,8 +1413,8 @@
               {
                 "combos": 60.0,
                 "share": 0.2553,
-                "equity": 0.3457,
-                "ev": 4.178,
+                "equity": 0.3501,
+                "ev": 4.264,
                 "strategy": [
                   0.9992,
                   0.0005,
@@ -1427,7 +1427,7 @@
               {
                 "combos": 48.0,
                 "share": 0.2043,
-                "equity": 0.1169,
+                "equity": 0.1168,
                 "ev": 0.552,
                 "strategy": [
                   0.585,
@@ -1458,8 +1458,8 @@
                 {
                   "combos": 9.0,
                   "share": 0.0383,
-                  "equity": 0.9816,
-                  "ev": 29.772,
+                  "equity": 0.981,
+                  "ev": 29.76,
                   "strategy": [
                     0.605,
                     0.3444,
@@ -1510,8 +1510,8 @@
                 {
                   "combos": 24.0,
                   "share": 0.1021,
-                  "equity": 0.8503,
-                  "ev": 18.083,
+                  "equity": 0.8505,
+                  "ev": 18.096,
                   "strategy": [
                     0.4794,
                     0.2624,
@@ -1536,8 +1536,8 @@
                 {
                   "combos": 18.0,
                   "share": 0.0766,
-                  "equity": 0.6721,
-                  "ev": 11.265,
+                  "equity": 0.6723,
+                  "ev": 11.27,
                   "strategy": [
                     0.3804,
                     0.6175,
@@ -1549,8 +1549,8 @@
                 {
                   "combos": 36.0,
                   "share": 0.1532,
-                  "equity": 0.5632,
-                  "ev": 8.634,
+                  "equity": 0.5614,
+                  "ev": 8.591,
                   "strategy": [
                     0.9485,
                     0.0511,
@@ -1575,8 +1575,8 @@
                 {
                   "combos": 64.0,
                   "share": 0.2723,
-                  "equity": 0.2873,
-                  "ev": 2.976,
+                  "equity": 0.2866,
+                  "ev": 2.96,
                   "strategy": [
                     0.9837,
                     0.0039,
@@ -1604,8 +1604,8 @@
                 {
                   "combos": 19.0,
                   "share": 0.0809,
-                  "equity": 0.9632,
-                  "ev": 27.526,
+                  "equity": 0.9634,
+                  "ev": 27.59,
                   "strategy": [
                     0.4263,
                     0.5221,
@@ -1617,8 +1617,8 @@
                 {
                   "combos": 54.0,
                   "share": 0.2298,
-                  "equity": 0.8634,
-                  "ev": 19.625,
+                  "equity": 0.8621,
+                  "ev": 19.515,
                   "strategy": [
                     0.4432,
                     0.3907,
@@ -1630,8 +1630,8 @@
                 {
                   "combos": 66.0,
                   "share": 0.2809,
-                  "equity": 0.5753,
-                  "ev": 8.975,
+                  "equity": 0.5715,
+                  "ev": 8.888,
                   "strategy": [
                     0.8028,
                     0.1964,
@@ -1652,8 +1652,8 @@
                 {
                   "combos": 64.0,
                   "share": 0.2723,
-                  "equity": 0.2873,
-                  "ev": 2.976,
+                  "equity": 0.2866,
+                  "ev": 2.96,
                   "strategy": [
                     0.9837,
                     0.0039,
@@ -1751,8 +1751,8 @@
               {
                 "combos": 64.0,
                 "share": 0.2819,
-                "equity": 0.8624,
-                "ev": 22.437,
+                "equity": 0.8631,
+                "ev": 22.518,
                 "name": "Strong ≥ 75%",
                 "lo": 0.75,
                 "hi": 1.0
@@ -1760,8 +1760,8 @@
               {
                 "combos": 39.0,
                 "share": 0.1718,
-                "equity": 0.5983,
-                "ev": 10.471,
+                "equity": 0.5974,
+                "ev": 10.451,
                 "name": "Good 50%–75%",
                 "lo": 0.5,
                 "hi": 0.75
@@ -1769,8 +1769,8 @@
               {
                 "combos": 56.0,
                 "share": 0.2467,
-                "equity": 0.3737,
-                "ev": 5.785,
+                "equity": 0.3799,
+                "ev": 5.908,
                 "name": "Weak 25%–50%",
                 "lo": 0.25,
                 "hi": 0.5
@@ -1778,8 +1778,8 @@
               {
                 "combos": 68.0,
                 "share": 0.2996,
-                "equity": 0.1198,
-                "ev": 1.301,
+                "equity": 0.1182,
+                "ev": 1.285,
                 "name": "Trash < 25%",
                 "lo": 0.0,
                 "hi": 0.25
@@ -1799,8 +1799,8 @@
                 {
                   "combos": 9.0,
                   "share": 0.0396,
-                  "equity": 0.982,
-                  "ev": 32.474,
+                  "equity": 0.9813,
+                  "ev": 32.493,
                   "name": "full_house",
                   "label": "Full house"
                 },
@@ -1823,8 +1823,8 @@
                 {
                   "combos": 24.0,
                   "share": 0.1057,
-                  "equity": 0.8239,
-                  "ev": 18.798,
+                  "equity": 0.8241,
+                  "ev": 18.808,
                   "name": "top_pair_good_kicker",
                   "label": "Top pair, good kicker"
                 },
@@ -1832,23 +1832,23 @@
                   "combos": 12.0,
                   "share": 0.0529,
                   "equity": 0.7653,
-                  "ev": 16.092,
+                  "ev": 16.093,
                   "name": "top_pair_weak_kicker",
                   "label": "Top pair, weak kicker"
                 },
                 {
                   "combos": 18.0,
                   "share": 0.0793,
-                  "equity": 0.641,
-                  "ev": 11.491,
+                  "equity": 0.6412,
+                  "ev": 11.496,
                   "name": "pocket_below_top",
                   "label": "Pocket pair below top pair"
                 },
                 {
                   "combos": 33.0,
                   "share": 0.1454,
-                  "equity": 0.5337,
-                  "ev": 9.013,
+                  "equity": 0.531,
+                  "ev": 8.955,
                   "name": "middle_pair",
                   "label": "Middle pair"
                 },
@@ -1863,16 +1863,16 @@
                 {
                   "combos": 64.0,
                   "share": 0.2819,
-                  "equity": 0.2565,
-                  "ev": 3.38,
+                  "equity": 0.2559,
+                  "ev": 3.365,
                   "name": "ace_high",
                   "label": "Ace high"
                 },
                 {
                   "combos": 36.0,
                   "share": 0.1586,
-                  "equity": 0.0458,
-                  "ev": 0.469,
+                  "equity": 0.0453,
+                  "ev": 0.473,
                   "name": "nothing",
                   "label": "Nothing"
                 }
@@ -1882,24 +1882,24 @@
                 {
                   "combos": 10.0,
                   "share": 0.0441,
-                  "equity": 0.9838,
-                  "ev": 32.803,
+                  "equity": 0.9833,
+                  "ev": 32.848,
                   "name": "Two pair or better",
                   "label": "Two pair or better"
                 },
                 {
                   "combos": 54.0,
                   "share": 0.2379,
-                  "equity": 0.8399,
-                  "ev": 20.517,
+                  "equity": 0.8386,
+                  "ev": 20.413,
                   "name": "Overpair / top pair",
                   "label": "Overpair / top pair"
                 },
                 {
                   "combos": 63.0,
                   "share": 0.2775,
-                  "equity": 0.5451,
-                  "ev": 9.326,
+                  "equity": 0.5409,
+                  "ev": 9.236,
                   "name": "Middle and weak pairs",
                   "label": "Middle and weak pairs"
                 },
@@ -1914,16 +1914,16 @@
                 {
                   "combos": 64.0,
                   "share": 0.2819,
-                  "equity": 0.2565,
-                  "ev": 3.38,
+                  "equity": 0.2559,
+                  "ev": 3.365,
                   "name": "Overcards / high card",
                   "label": "Overcards / high card"
                 },
                 {
                   "combos": 36.0,
                   "share": 0.1586,
-                  "equity": 0.0458,
-                  "ev": 0.469,
+                  "equity": 0.0453,
+                  "ev": 0.473,
                   "name": "Air",
                   "label": "Air"
                 }
@@ -2156,21 +2156,21 @@
             "token": "c",
             "action": "check",
             "frequency": 0.551108572,
-            "ev": 8.41919613
+            "ev": 8.57434684
           },
           {
             "label": "Bet 10 (50%)",
             "token": "b10",
             "action": "bet",
             "frequency": 0.173266659,
-            "ev": 14.4021399
+            "ev": 14.2335268
           },
           {
             "label": "Bet 20 (100%)",
             "token": "b20",
             "action": "bet",
             "frequency": 0.275624772,
-            "ev": 14.7165999
+            "ev": 14.6511621
           }
         ],
         "buckets": [
@@ -2206,8 +2206,8 @@
               {
                 "combos": 31.49,
                 "share": 0.1956,
-                "equity": 0.918,
-                "ev": 23.889,
+                "equity": 0.9191,
+                "ev": 23.995,
                 "name": "Equity ≥ 80%",
                 "lo": 0.8,
                 "hi": 1.0
@@ -2215,8 +2215,8 @@
               {
                 "combos": 116.47,
                 "share": 0.7232,
-                "equity": 0.4107,
-                "ev": 5.521,
+                "equity": 0.4157,
+                "ev": 5.619,
                 "name": "Equity 20%–80%",
                 "lo": 0.2,
                 "hi": 0.8
@@ -2225,7 +2225,7 @@
                 "combos": 13.09,
                 "share": 0.0813,
                 "equity": 0.0748,
-                "ev": 0.239,
+                "ev": 0.24,
                 "name": "Equity < 20%",
                 "lo": 0.0,
                 "hi": 0.2
@@ -2245,8 +2245,8 @@
                 {
                   "combos": 5.44,
                   "share": 0.0338,
-                  "equity": 0.9756,
-                  "ev": 29.892,
+                  "equity": 0.9755,
+                  "ev": 29.872,
                   "name": "full_house",
                   "label": "Full house"
                 },
@@ -2277,8 +2277,8 @@
                 {
                   "combos": 11.51,
                   "share": 0.0714,
-                  "equity": 0.8661,
-                  "ev": 18.911,
+                  "equity": 0.8662,
+                  "ev": 18.918,
                   "name": "top_pair_good_kicker",
                   "label": "Top pair, good kicker"
                 },
@@ -2293,16 +2293,16 @@
                 {
                   "combos": 6.85,
                   "share": 0.0425,
-                  "equity": 0.6535,
-                  "ev": 10.649,
+                  "equity": 0.6534,
+                  "ev": 10.643,
                   "name": "pocket_below_top",
                   "label": "Pocket pair below top pair"
                 },
                 {
                   "combos": 34.15,
                   "share": 0.212,
-                  "equity": 0.5617,
-                  "ev": 8.612,
+                  "equity": 0.5597,
+                  "ev": 8.567,
                   "name": "middle_pair",
                   "label": "Middle pair"
                 },
@@ -2317,8 +2317,8 @@
                 {
                   "combos": 62.95,
                   "share": 0.3909,
-                  "equity": 0.2886,
-                  "ev": 3.008,
+                  "equity": 0.2879,
+                  "ev": 2.992,
                   "name": "ace_high",
                   "label": "Ace high"
                 },
@@ -2326,7 +2326,7 @@
                   "combos": 13.09,
                   "share": 0.0813,
                   "equity": 0.0748,
-                  "ev": 0.239,
+                  "ev": 0.24,
                   "name": "nothing",
                   "label": "Nothing"
                 }
@@ -2336,24 +2336,24 @@
                 {
                   "combos": 8.1,
                   "share": 0.0503,
-                  "equity": 0.9702,
-                  "ev": 28.935,
+                  "equity": 0.9707,
+                  "ev": 29.009,
                   "name": "Two pair or better",
                   "label": "Two pair or better"
                 },
                 {
                   "combos": 23.93,
                   "share": 0.1486,
-                  "equity": 0.8975,
-                  "ev": 21.985,
+                  "equity": 0.8961,
+                  "ev": 21.849,
                   "name": "Overpair / top pair",
                   "label": "Overpair / top pair"
                 },
                 {
                   "combos": 52.98,
                   "share": 0.329,
-                  "equity": 0.5519,
-                  "ev": 8.411,
+                  "equity": 0.5487,
+                  "ev": 8.338,
                   "name": "Middle and weak pairs",
                   "label": "Middle and weak pairs"
                 },
@@ -2368,8 +2368,8 @@
                 {
                   "combos": 62.95,
                   "share": 0.3909,
-                  "equity": 0.2886,
-                  "ev": 3.008,
+                  "equity": 0.2879,
+                  "ev": 2.992,
                   "name": "Overcards / high card",
                   "label": "Overcards / high card"
                 },
@@ -2377,7 +2377,7 @@
                   "combos": 13.09,
                   "share": 0.0813,
                   "equity": 0.0748,
-                  "ev": 0.239,
+                  "ev": 0.24,
                   "name": "Air",
                   "label": "Air"
                 }
@@ -2462,8 +2462,8 @@
               {
                 "combos": 70.0,
                 "share": 0.3084,
-                "equity": 0.8805,
-                "ev": 20.686,
+                "equity": 0.8796,
+                "ev": 20.644,
                 "strategy": [
                   0.0513,
                   0.3553,
@@ -2476,8 +2476,8 @@
               {
                 "combos": 105.0,
                 "share": 0.4626,
-                "equity": 0.4887,
-                "ev": 9.774,
+                "equity": 0.4961,
+                "ev": 9.923,
                 "strategy": [
                   0.9521,
                   0.0432,
@@ -2490,8 +2490,8 @@
               {
                 "combos": 52.0,
                 "share": 0.2291,
-                "equity": 0.0586,
-                "ev": 1.273,
+                "equity": 0.0563,
+                "ev": 1.235,
                 "strategy": [
                   0.4143,
                   0.1908,
@@ -2521,8 +2521,8 @@
                 {
                   "combos": 9.0,
                   "share": 0.0396,
-                  "equity": 0.9883,
-                  "ev": 29.774,
+                  "equity": 0.9879,
+                  "ev": 29.756,
                   "strategy": [
                     0.0,
                     0.2957,
@@ -2560,8 +2560,8 @@
                 {
                   "combos": 24.0,
                   "share": 0.1057,
-                  "equity": 0.8488,
-                  "ev": 18.135,
+                  "equity": 0.8489,
+                  "ev": 18.139,
                   "strategy": [
                     0.0001,
                     0.124,
@@ -2586,7 +2586,7 @@
                 {
                   "combos": 18.0,
                   "share": 0.0793,
-                  "equity": 0.7841,
+                  "equity": 0.784,
                   "ev": 15.7,
                   "strategy": [
                     0.6889,
@@ -2599,8 +2599,8 @@
                 {
                   "combos": 33.0,
                   "share": 0.1454,
-                  "equity": 0.6589,
-                  "ev": 13.173,
+                  "equity": 0.6541,
+                  "ev": 13.078,
                   "strategy": [
                     0.9526,
                     0.0425,
@@ -2625,8 +2625,8 @@
                 {
                   "combos": 64.0,
                   "share": 0.2819,
-                  "equity": 0.255,
-                  "ev": 5.098,
+                  "equity": 0.2548,
+                  "ev": 5.093,
                   "strategy": [
                     0.9732,
                     0.0005,
@@ -2638,8 +2638,8 @@
                 {
                   "combos": 36.0,
                   "share": 0.1586,
-                  "equity": 0.0261,
-                  "ev": 0.672,
+                  "equity": 0.026,
+                  "ev": 0.674,
                   "strategy": [
                     0.1937,
                     0.2754,
@@ -2654,8 +2654,8 @@
                 {
                   "combos": 10.0,
                   "share": 0.0441,
-                  "equity": 0.9894,
-                  "ev": 29.973,
+                  "equity": 0.9892,
+                  "ev": 29.968,
                   "strategy": [
                     0.0,
                     0.2677,
@@ -2667,8 +2667,8 @@
                 {
                   "combos": 54.0,
                   "share": 0.2379,
-                  "equity": 0.8679,
-                  "ev": 19.457,
+                  "equity": 0.8652,
+                  "ev": 19.272,
                   "strategy": [
                     0.0002,
                     0.3666,
@@ -2680,8 +2680,8 @@
                 {
                   "combos": 63.0,
                   "share": 0.2775,
-                  "equity": 0.6662,
-                  "ev": 13.328,
+                  "equity": 0.6614,
+                  "ev": 13.231,
                   "strategy": [
                     0.8863,
                     0.1098,
@@ -2702,8 +2702,8 @@
                 {
                   "combos": 64.0,
                   "share": 0.2819,
-                  "equity": 0.255,
-                  "ev": 5.098,
+                  "equity": 0.2548,
+                  "ev": 5.093,
                   "strategy": [
                     0.9732,
                     0.0005,
@@ -2715,8 +2715,8 @@
                 {
                   "combos": 36.0,
                   "share": 0.1586,
-                  "equity": 0.0261,
-                  "ev": 0.672,
+                  "equity": 0.026,
+                  "ev": 0.674,
                   "strategy": [
                     0.1937,
                     0.2754,

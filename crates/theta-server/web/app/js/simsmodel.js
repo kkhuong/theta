@@ -65,6 +65,9 @@ export const amountUnit = () => unitNow;
 export const unitSuffix = () => (unitNow === 'bb' ? 'bb' : ` ${unitNow}`);
 /** The number of such a text alone. */
 export const bare = (text) => String(text).replace(/(bb| chips)$/, '');
+/** How much a hand of postflop_node counts in an average of EVs or equities: how often it is dealt there, its reach x the opponent's combos it
+ *  leaves. (A frequency's average goes by the reach, `weight`.) */
+export const dealtOf = (hand) => hand.ev_weight ?? hand.weight;
 /** The big blind of a saved request in chips, null for one in big blinds (or that does not say it). */
 export const chipsABlind = (spot) => { const x = Number(spot?.seats?.big_blind ?? spot?.table?.big_blind ?? spot?.blinds?.big_blind); return x > 0 && x !== 1 ? x : null; };
 /** An amount in big blinds, no space: 1.22 → "1.22bb", 37.7 → "37.7bb", 0.125 → "0.125bb", 40 → "40bb". */

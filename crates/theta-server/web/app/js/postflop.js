@@ -51,7 +51,7 @@ import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { showUsed, usedSettings } from './usedsettings.js';
 import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
-import { amountUnit, chipsABlind, setAmountUnit, stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
+import { amountUnit, chipsABlind, dealtOf, setAmountUnit, stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 import { saidLines, sayInPassing } from './usedsettings.js';
 import { fileHolds, solveWarnings } from './usedmodel.js';
@@ -1779,8 +1779,9 @@ function enrichNode(n) {
     if (x.eqr == null && eqr?.[i] != null) x.eqr = eqr[i];
     const k = CLASS_NAMES[classOfHand(x.hand)];
     const s = sums.get(k) || { w: 0, ev: 0, evw: 0, eq: 0, eqw: 0 };
-    if (x.ev != null) { s.ev += x.weight * x.ev; s.evw += x.weight; }
-    if (x.equity != null) { s.eq += x.weight * x.equity; s.eqw += x.weight; }
+    const d = dealtOf(x);
+    if (x.ev != null) { s.ev += d * x.ev; s.evw += d; }
+    if (x.equity != null) { s.eq += d * x.equity; s.eqw += d; }
     sums.set(k, s);
   }
   for (const [k, c] of Object.entries(n.grid || {})) {
@@ -1800,13 +1801,14 @@ function filteredCells(hands, nact) {
     const k = classOfHand(x.hand);
     const a = acc[k] ??= { w: 0, s: new Array(nact).fill(0), ev: 0, evw: 0, eq: 0, eqw: 0, aev: new Array(nact).fill(0), aevw: new Array(nact).fill(0) };
     a.w += x.weight;
+    const d = dealtOf(x);
     for (let i = 0; i < nact; i++) {
       const f = x.strategy?.[i] ?? 0;
       a.s[i] += x.weight * f;
-      if (x.action_ev?.[i] != null && f > 0) { a.aev[i] += x.weight * f * x.action_ev[i]; a.aevw[i] += x.weight * f; }
+      if (x.action_ev?.[i] != null && f > 0) { a.aev[i] += d * f * x.action_ev[i]; a.aevw[i] += d * f; }
     }
-    if (x.ev != null) { a.ev += x.weight * x.ev; a.evw += x.weight; }
-    if (x.equity != null) { a.eq += x.weight * x.equity; a.eqw += x.weight; }
+    if (x.ev != null) { a.ev += d * x.ev; a.evw += d; }
+    if (x.equity != null) { a.eq += d * x.equity; a.eqw += d; }
   }
   return acc.map((a, k) => (a ? { w: a.w / combosIn(k), s: a.s.map((v) => v / a.w), ev: a.evw ? a.ev / a.evw : null, eq: a.eqw ? a.eq / a.eqw : null, aev: a.aev.map((v, i) => (a.aevw[i] ? v / a.aevw[i] : null)) } : null));
 }

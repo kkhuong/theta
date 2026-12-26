@@ -2229,7 +2229,9 @@ fn row(rows: &Result<Vec<Vec<f64>>, String>, i: usize) -> Option<Vec<f64>> {
     rows.as_ref().ok().and_then(|r| r.get(i)).filter(|r| r.len() == NUM_COMBOS).cloned()
 }
 
-/// Weighted mean over hands.
+/// Weighted mean over hands. For an EV or an equity the weights are how often each hand is dealt there, reach x the opponent's combos it leaves
+/// (`hand_ev_weight` of [`player_view`]; x how often it takes the action, for an action's EV); for a frequency the reach
+/// alone. A hand that meets no combo of the opponent has weight 0 and no EV: it is left out.
 fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
     let (mut s, mut w) = (0.0, 0.0);
     for &i in idx {
@@ -2290,6 +2292,7 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
         Some(w) => w,
         None => vec![0.0; NUM_COMBOS],
     };
+    v["hand_ev_weight"] = json!(weight);
     let chip = if spot.general { row(&spot.chip_ev(who, path), 0) } else { None };
     let eqr_ev = chip.clone().unwrap_or_else(|| if spot.general { nan() } else { ev.clone() });
     let (pot, invested) = at.unwrap_or((f64::NAN, 0.0));
@@ -2409,6 +2412,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             let nums = |v: &Value| -> Option<Vec<f64>> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()) };
             let ev: Option<Vec<f64>> = nums(&players[p]["hand_ev"]);
             let eq: Option<Vec<f64>> = nums(&players[p]["hand_equity"]);
+            let dealt: Vec<f64> = nums(&players[p]["hand_ev_weight"]).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
             // EV of each hand after each action: calc_ev of the player to act at the child.
             let action_ev: Vec<Option<Vec<f64>>> = children
                 .iter()
@@ -2427,7 +2431,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                 let mut a = a.clone();
                 a["frequency"] = mean(&strat[k], &range, &all).map(finite).unwrap_or(Value::Null);
                 if let Some(aev) = &action_ev[k] {
-                    let w: Vec<f64> = (0..NUM_COMBOS).map(|i| range[i] * strat[k][i]).collect();
+                    let w: Vec<f64> = (0..NUM_COMBOS).map(|i| dealt[i] * strat[k][i]).collect();
                     a["ev"] = mean(aev, &w, &all).map(finite).unwrap_or(Value::Null);
                 }
                 acts.push(a);
@@ -2443,17 +2447,17 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                 let freqs: Vec<Value> = (0..children.len()).map(|k| mean(&strat[k], &range, &idx).map(finite).unwrap_or(Value::Null)).collect();
                 let mut cell = json!({"combos": combos, "strategy": freqs});
                 if let Some(ev) = &ev {
-                    cell["ev"] = mean(ev, &range, &idx).map(finite).unwrap_or(Value::Null);
+                    cell["ev"] = mean(ev, &dealt, &idx).map(finite).unwrap_or(Value::Null);
                 }
                 if let Some(eq) = &eq {
-                    cell["equity"] = mean(eq, &range, &idx).map(finite).unwrap_or(Value::Null);
+                    cell["equity"] = mean(eq, &dealt, &idx).map(finite).unwrap_or(Value::Null);
                 }
                 let aevs: Vec<Value> = action_ev
                     .iter()
                     .enumerate()
                     .map(|(k, aev)| match aev {
                         Some(aev) => {
-                            let w: Vec<f64> = (0..NUM_COMBOS).map(|i| range[i] * strat[k][i]).collect();
+                            let w: Vec<f64> = (0..NUM_COMBOS).map(|i| dealt[i] * strat[k][i]).collect();
                             mean(aev, &w, &idx).map(finite).unwrap_or(Value::Null)
                         }
                         None => Value::Null,
@@ -2490,7 +2494,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                     .filter(|&i| range[i] > 0.0)
                     .map(|i| {
                         let mut h = json!({
-                            "hand": spot.hands[i], "weight": range[i],
+                            "hand": spot.hands[i], "weight": range[i], "ev_weight": dealt[i],
                             "strategy": strat.iter().map(|r| finite(r[i])).collect::<Vec<_>>(),
                             "ev": ev.as_ref().map(|e| finite(e[i])),
                             "equity": eq.as_ref().map(|e| finite(e[i])),
@@ -2521,7 +2525,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
         let m = v.as_object_mut().unwrap();
         m.insert("grid".into(), Value::Object(grid));
         if !with_hands {
-            for k in ["range", "hand_ev", "hand_equity", "hand_eqr", "hand_chip_ev", "class_values"] {
+            for k in ["range", "hand_ev", "hand_equity", "hand_eqr", "hand_chip_ev", "hand_ev_weight", "class_values"] {
                 m.remove(k);
             }
         } else {
