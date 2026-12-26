@@ -38,6 +38,10 @@ pub fn to_file(setup: &HandSetup, line: &[Action], board: &Board) -> Result<Stri
         }
         pos = pos.replay(*a)?;
     }
+    let last = board.streets.len() - 1;
+    if usize::from(pos.state.street) < last && forced(pos.clone()).actor.is_some() {
+        return Err(format!("the board is that of street {last}, but the first decision of the tree is on street {}", pos.state.street));
+    }
     for street in usize::from(pos.state.street) + 1..board.streets.len() {
         deal(street, &mut out)?;
     }

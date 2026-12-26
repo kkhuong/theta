@@ -877,7 +877,11 @@ impl Worker {
         };
         // `load` writes the hand (which writes out every node) and then shows it as it is ...
         solver.write_out_all();
-        let new_state = state_of(solver)?;
+        let mut new_state = state_of(solver)?;
+        // (A run that changed nothing leaves the EVs of the last one, as `load` does.)
+        if !options.samples() && options.view.steps.is_empty() && a.reset == ResetArg::None {
+            new_state["eqpost"] = state["eqpost"].clone();
+        }
         let report = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), before, sampled).map(|mut out| {
             out.json["settings"] = without_ours(settings);
             say(told, &mut out.json);

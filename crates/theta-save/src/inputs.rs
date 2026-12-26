@@ -934,7 +934,9 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
     };
     let mut settings = m.get_mut(HRC).map(Value::take).filter(Value::is_object).ok_or_else(|| damaged("the settings have no words of HRC's".into()))?;
     settings[KEY] = list;
-    settings[FINGERPRINT] = built;
+    if !built.is_null() {
+        settings[FINGERPRINT] = built;
+    }
     if let Some(method) = method {
         settings[METHOD] = serde_json::to_value(method).map_err(|e| e.to_string())?;
     }
