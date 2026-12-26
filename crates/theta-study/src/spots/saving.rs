@@ -125,6 +125,10 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
             return Err("only a spot solved by theta (postflop_solve) can be saved as .theta; save it as .cfr".into());
         }
         meta["summary"] = super::summary::of_spot(spot, &spec);
+        // What opening builds the spot from (`resolved`); "spot" is what was typed, to fill the form again.
+        if let Some(i) = &spot.inputs {
+            meta["inputs"] = json!(**i);
+        }
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));

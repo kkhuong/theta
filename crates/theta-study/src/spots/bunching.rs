@@ -957,20 +957,37 @@ fn key(ranges: &[Range], method: BunchingMethod, counting: Counting, flop: &[u8]
     h.finish()
 }
 
-/// Build the tables for a spot on `board`; `multiway` forces the marginal model.
-pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<Bunching>, Value), String> {
-    let (f, mut info) = folded(v)?;
-    let method = method(v)?.ok_or("bunching is off")?;
-    let method = if multiway { BunchingMethod::Marginal } else { method };
+/// How a `bunching` argument has the folded hands counted.
+fn counting(v: &Value) -> Result<Counting, String> {
     let filled = || crate::defaults::now().deals.map_or(Counting::Auto, Counting::Sampled);
-    let counting = match v.get("counting") {
+    Ok(match v.get("counting") {
         None | Some(Value::Null) => filled(),
         Some(Value::String(s)) if s == "auto" => filled(),
         Some(Value::String(s)) if s == "exact" => Counting::Groups(3),
         Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().ok_or("counting.groups: 1 to 3")? as usize),
         Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().ok_or("counting.samples: a count")?),
         Some(_) => return Err("bunching.counting: \"auto\", \"exact\", {\"groups\": g} or {\"samples\": n}".into()),
+    })
+}
+
+/// Who folded with which hands, the method and the count of a `bunching` argument, nothing left to fill in (`resolved` saves it).
+pub(super) fn in_full(v: &Value) -> Result<(Vec<(String, Range)>, String, Counting), String> {
+    let (folded, _) = folded(v)?;
+    let method = method(v)?.ok_or("bunching is off")?;
+    let counting = match counting(v)? {
+        Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(theta_postflop::bunching::auto_samples(method)),
+        Counting::Auto => Counting::Groups(3),
+        c => c,
     };
+    Ok((folded, method_name(method), counting))
+}
+
+/// Build the tables for a spot on `board`; `multiway` forces the marginal model.
+pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<Bunching>, Value), String> {
+    let (f, mut info) = folded(v)?;
+    let method = method(v)?.ok_or("bunching is off")?;
+    let method = if multiway { BunchingMethod::Marginal } else { method };
+    let counting = counting(v)?;
     let cards = parse_board(board)?;
     // Three players and more: the long solves keep the finer count (and the numbers of their older saves).
     let counting = if multiway && counting == Counting::Auto && f.len() > 3 { Counting::Sampled(theta_postflop::bunching::DEFAULT_SAMPLES) } else { counting };

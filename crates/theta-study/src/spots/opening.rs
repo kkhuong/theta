@@ -49,14 +49,17 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
     }
+    let inputs = meta.get("inputs").map(resolved::Inputs::parse).transpose().map_err(|e| format!("{path}: {e}"))?.map(Arc::new);
     if resolve_again {
         // (A slower machine would stop earlier.)
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
         let (a, passed_over) = known(&mut spec, &index.meta)?;
-        let a = SolveArgs { saved: true, ..a };
+        let settings = spec_of(&a);
+        let a = SolveArgs { saved: true, inputs, ..a };
         let mut spot = build_and_solve(&a, None)?.0;
+        spot.spec = settings;
         let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
         tournament(&mut spot, said)?;
         spot.file_notes.extend(passed_over);
@@ -64,6 +67,7 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     }
     let (a, passed_over) = known(&mut spec, &index.meta)?;
     let settings = spec_of(&a);
+    let a = SolveArgs { inputs, ..a };
     let full = !index.strategies_only();
     let mut built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };

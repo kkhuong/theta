@@ -49,6 +49,8 @@ use opening::load_native;
 pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
 use lock::{action_index, LockArgs};
 mod preset;
+/// What a spot is built from, everything filled in: what a file holds.
+mod resolved;
 pub(crate) mod runout;
 use caps::{allin_commit, apply_caps};
 /// The settled-root check's readers on a spot (crate::settle).
@@ -143,6 +145,8 @@ struct Spot {
     file_stamp: Option<Stamp>,
     /// The full solve whose strategies alone this is: not written over while they are all there is.
     study_of: Option<std::path::PathBuf>,
+    /// What it was built from (None: read from a `.cfr`, or from a file from before 2026-12-26).
+    inputs: Option<Arc<resolved::Inputs>>,
 }
 
 /// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
@@ -641,6 +645,9 @@ struct SolveArgs {
     /// Not an input: a save being opened (`opening`), whose tree and storage are the file's. Some(whether it holds averages).
     #[serde(skip)]
     opened: Option<bool>,
+    /// Not an input: what a saved spot was built from, everything filled in (`resolved`). In place of the settings above that say what the game is.
+    #[serde(skip)]
+    inputs: Option<Arc<resolved::Inputs>>,
     /// Not an input: a spot of this session read back (`opening::read_back`). Its tree was in memory here.
     #[serde(skip)]
     held: bool,
@@ -836,13 +843,23 @@ pub fn solve_schema() -> Value {
 }
 
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
-fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
+/// What a solve only runs with: threads, and which of Pio's algorithms.
+fn configure_run(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
     // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
     // threads tuned for it unless the call gives `threads`.
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     let w = if fast { theta_preflop::tuning::Workload::Postflop } else { theta_preflop::tuning::Workload::Pio };
     let threads = theta_preflop::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
     e.cmd(&format!("set_threads {threads}"))?;
+    if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
+        e.cmd(&format!("set_algorithm {alg}"))?;
+    }
+    Ok(())
+}
+
+fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
+    configure_run(e, a)?;
+    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
     e.cmd(&format!("set_board {board}")).map_err(|m| faults::board(&a.board, &m))?;
     let cards = board.len() / 2;
@@ -869,9 +886,6 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
         return Err("chip_unit: a positive number of chips".into());
     }
-    if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
-        e.cmd(&format!("set_algorithm {alg}"))?;
-    }
     Ok(board)
 }
 
@@ -883,12 +897,29 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err(said::stack().text("the effective stack must be positive"));
     }
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    let payoffs = match &a.equity {
-        Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
-        None => None,
-    }
-    .filter(|p| !p.is_chip_ev())
-    .map(Arc::new);
+    // A file's spot is built from what the file has; a call's is filled in first (`resolved::of`), and built from that all the same.
+    let of_a_file;
+    let a = match &a.inputs {
+        Some(i) => {
+            of_a_file = SolveArgs { bunching: i.bunching()?, ..a.clone() };
+            &of_a_file
+        }
+        None => a,
+    };
+    let table = match (&a.inputs, &a.equity) {
+        (Some(i), _) => i.payoffs()?.map(|t| (t, vec![])),
+        (None, Some(eq)) => Some(icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
+        (None, None) => None,
+    };
+    let (seated, payoffs) = match table {
+        // (Chip EV has no table; what is wrong with its rake is said all the same.)
+        Some((t, w)) if matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. }) => (None, icm::Payoffs::build(t, w).map(|_| None)?),
+        Some((t, w)) => {
+            let t = resolved::through_a_file(&t)?;
+            (Some(t.clone()), Some(Arc::new(icm::Payoffs::build(t, w)?)))
+        }
+        None => (None, None),
+    };
     if payoffs.is_some() && !fast {
         return Err("tournament payoffs (icm, mtt_icm, fgs, bounties, satellites) need algorithm \"theta\" (the default)".into());
     }
@@ -909,6 +940,12 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let TreeSetup { board, isomorphic } = set_up_tree(&mut e, a, fast)?;
+    let inputs = match &a.inputs {
+        Some(i) => i.clone(),
+        None => Arc::new(resolved::of(&mut e, a, seated.as_ref(), bunching)?),
+    };
+    let (tree, ranges) = inputs.tree()?;
+    e.set_tree_inputs(tree, ranges);
     let board_len = board.split_whitespace().collect::<String>().len() / 2;
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
@@ -1110,7 +1147,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, inputs: Some(inputs), payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1171,9 +1208,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
     let (nodes, memory_mb) = (after("nodes").unwrap_or(0.0), after("memory").unwrap_or(0.0));
-    // nash's chip_ev rake (equity.rake) is the same rake.
-    let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(|e| e.get("rake")).and_then(|r| serde_json::from_value(r.clone()).ok());
-    if let Some(r) = a.rake.as_ref().or(equity_rake.as_ref()) {
+    if let Some(r) = &inputs.rake {
         if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
             let _ = e.cmd("free_tree");
             return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
@@ -1181,7 +1216,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
         // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
         if fast {
-            e.rake_folds(crate::defaults::now().rake_folds)?;
+            e.rake_folds(r.on_folds)?;
         }
     }
     let general = payoffs.is_some();
@@ -1233,7 +1268,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         nodelocks: Default::default(),
         fast_run: None,
         from_cache: false,
-        file_notes: vec![], storage_note: None, file_stamp: None, study_of: None,
+        file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, inputs: Some(inputs),
         payoffs,
     };
     if let Some(p) = &spot.payoffs {
@@ -2786,7 +2821,7 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, inputs: None, payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
@@ -2960,7 +2995,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, memory_mb: None, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, memory_mb: None, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, inputs: None, payoffs: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

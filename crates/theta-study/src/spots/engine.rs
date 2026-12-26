@@ -297,6 +297,16 @@ impl Engine {
         self.session.tree_config_mut().chip_unit = unit;
     }
 
+    /// The settings and the ranges (OOP, IP) the next `build_tree` takes.
+    pub fn tree_inputs(&mut self) -> (tp::tree::TreeConfig, [tp::range::Range; 2]) {
+        let ranges = self.session.ranges().map(Clone::clone);
+        (self.session.tree_config_mut().clone(), ranges)
+    }
+
+    pub fn set_tree_inputs(&mut self, cfg: tp::tree::TreeConfig, ranges: [tp::range::Range; 2]) {
+        self.session.set_tree_inputs(cfg, ranges);
+    }
+
     /// The effective stack for the next `build_tree`, exactly (UPI's `set_eff_stack` reads whole chips).
     pub fn set_eff_stack_exact(&mut self, stack: f64) {
         self.session.tree_config_mut().eff_stack = stack;

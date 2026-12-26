@@ -581,6 +581,12 @@ impl Session {
         &mut self.cfg
     }
 
+    /// The settings and ranges of the next `build_tree`, all at once.
+    pub fn set_tree_inputs(&mut self, cfg: TreeConfig, ranges: [Range; 2]) {
+        self.cfg = cfg;
+        self.ranges = ranges;
+    }
+
     /// The two ranges of the next `build_tree` (OOP, IP).
     pub fn ranges(&self) -> [&Range; 2] {
         [&self.ranges[0], &self.ranges[1]]

@@ -11,7 +11,16 @@ pub(super) struct TreeSetup {
 
 /// Every setting the tree of `a` is built (or counted) from, in a fresh engine.
 pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<TreeSetup, String> {
-    let board = configure(e, a)?;
+    let board = match &a.inputs {
+        None => configure(e, a)?,
+        Some(i) => {
+            configure_run(e, a)?;
+            let (tree, ranges) = i.tree()?;
+            let board = tree.board.iter().map(|&c| theta_postflop::cards::card_str(c)).collect();
+            e.set_tree_inputs(tree, ranges);
+            board
+        }
+    };
     // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
     let isomorphic = fast && a.isomorphic.unwrap_or(true);
     e.set_isomorphic_build(isomorphic);
@@ -24,6 +33,10 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
     e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
     e.set_unmerged_estimate(!merges);
     e.set_defer_v4_payload(fast);
+    if a.inputs.is_some() {
+        e.check_deals(&bunching::folded_hands(a.bunching.as_ref())?)?;
+        return Ok(TreeSetup { board, isomorphic });
+    }
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     if !rounding_warnings(a)?.is_empty() {
         e.set_chip_unit(crate::defaults::now().fine_chip_unit);
