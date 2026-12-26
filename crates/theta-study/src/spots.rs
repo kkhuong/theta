@@ -47,7 +47,7 @@ mod lock;
 mod notes;
 mod opening;
 use opening::load_native;
-pub use lock::{incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
+pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
 use lock::{action_index, LockArgs};
 mod preset;
 pub(crate) mod runout;

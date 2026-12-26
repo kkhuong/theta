@@ -374,6 +374,20 @@ pub(super) fn action_values(spot: &mut Spot, path: &str, player: usize, report: 
     Ok(hands)
 }
 
+/// What each action at `path` is worth to `hand` ("AhKh"), who acts there, by its best play afterwards: for a hand of whose actions one was never
+/// played and so has no EV of its own (as [`action_values`]).
+pub fn best_values(handle: &str, path: &str, hand: &str) -> Result<Vec<f64>, String> {
+    let spot = get(handle)?;
+    let mut spot = spot.lock().unwrap();
+    let NodeKind::Decision { player, .. } = spot.node(path)? else {
+        return Err(format!("{path} is not a decision"));
+    };
+    let (_, found) = hands_named(&spot, hand);
+    let &[i] = &found[..] else { return Err(format!("{hand} is not a hand")) };
+    let (rows, _) = spot.engine.node_best_response(path, player, spot.threads)?;
+    Ok(rows.iter().map(|r| r[i]).collect())
+}
+
 /// The new strategy rows of a lock and which hands it names.
 fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
     let mut strat = spot.strategy(path)?;
@@ -1038,6 +1052,23 @@ mod tests {
             assert!(all.iter().all(|&x| x > 1.0 - 1e-6), "{more}: {all:?}");
             let back = fold(0.5);
             assert!(back[0] < 1e-6 && back[1] > 1.0 - 1e-6, "{more}, from always folding: {back:?}");
+            spots().remove(&h);
+        }
+    }
+
+    /// A quiz: folding the set, which the solve never does and so has no EV for, is a mistake of what the call wins. It was "close", at no loss.
+    #[test]
+    fn a_quiz_grades_an_action_that_was_never_played() {
+        for more in [json!({"low_memory": true}), json!({"low_memory": true, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [100, 100], "other_stacks": [100]}})] {
+            let h = bluffed(&more);
+            let ask = |hand: &str, action: &str| crate::postflop::quiz(&json!({"handle": h, "line": "check, bet 100", "hand": hand, "action": action})).unwrap().json;
+            let worth = get(&h).unwrap().lock().unwrap().scale / 100.0;
+            for (hand, least) in [("2h2d", 150.0), ("KhKd", 50.0)] {
+                let g = ask(hand, "fold")["grade"].clone();
+                assert!(g["verdict"] == "mistake" && g["ev_loss"].as_f64().unwrap() > least * worth, "{more} {hand}: {g}");
+                let g = ask(hand, "call")["grade"].clone();
+                assert!(g["verdict"] == "best" && g["ev_loss"] == 0.0, "{more} {hand}: {g}");
+            }
             spots().remove(&h);
         }
     }
