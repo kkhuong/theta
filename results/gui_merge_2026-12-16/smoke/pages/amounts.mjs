@@ -74,21 +74,25 @@ export default async function (t) {
   pick('');
   await sleep(200);
   await choose('Payout model', 'icm');
-  check('ICM does not ask for an ante', !$('select[aria-label="Ante of the next hands"]'));
+  check('ICM: the ante is there, and not needed', $('select[aria-label="Ante"]')?.selectedOptions[0].textContent === 'Not said' && !/needed: this model/.test(text('.pane-l')));
   await choose('Payout model', 'fgs');
   input(field('Payouts, 1st first'), '60, 40');
-  check('FGS: the ante is not chosen', $('select[aria-label="Ante of the next hands"]')?.value === '' && !field('Big blind ante'));
+  check('FGS: the ante is not chosen', $('select[aria-label="Ante"]')?.value === '' && !field('Big blind ante'));
   n = sent.length;
   click(/^Solve/, $('.solve-bar'));
   await sleep(800);
   check('FGS: asked before the solve', /does not say their ante/.test(text('.solve-bar')) && sent.length === n, text('.solve-bar').slice(0, 300));
-  await choose('Ante of the next hands', 'bb_blind_first');
+  await choose('Ante', 'bb_blind_first');
   input(field('Big blind ante'), '1');
   click(/^Solve/, $('.solve-bar'));
   await until(() => sent.length > n, 20000);
   await idle();
   check('FGS: the ante goes out in dollars', sent.at(-1)?.ante === 5 && sent.at(-1)?.ante_type === 'bb_blind_first', JSON.stringify([sent.at(-1)?.ante, sent.at(-1)?.ante_type]));
   check('FGS: the answer says its blinds and ante', /next hands 3\/5 \(5\)/.test(text('body')), text('.acc-line').slice(0, 300));
+
+  // What goes out is what is on the form, under every model.
+  await choose('Payout model', 'chip');
+  check('chip EV: the ante stays in sight', field('Big blind ante')?.value === '1');
 
   await go('#/multiway');
   await until(() => field('Stack of the BB'), 8000);
