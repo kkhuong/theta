@@ -46,6 +46,12 @@ impl Amount {
         self.0 as f64 / PER_CHIP
     }
 
+    /// How many parts of a chip this is, at `per_chip` of them (a power of ten up to a million): None where it is no whole number of them.
+    pub fn parts(self, per_chip: i64) -> Option<i64> {
+        let part = PER_CHIP as i64 / per_chip;
+        (self.0 % part == 0).then_some(self.0 / part)
+    }
+
     /// `share` of this amount, to the nearest unit.
     pub fn times(self, share: f64) -> Amount {
         Amount::near(self.chips() * share)
@@ -78,6 +84,12 @@ impl Sum for Amount {
     }
 }
 
+/// How many steps a computed amount is (a share of the pot): to the nearest millionth of a step, then half a step upwards. A share that is half a step by hand is
+/// one here, whatever its product of doubles says, so blinds and chips give the same number.
+pub fn steps(amount: f64, step: f64) -> f64 {
+    ((amount / step * 1e6).round() / 1e6 + 0.5).floor()
+}
+
 /// What bets are multiples of: one amount, so that multiples of it added up are multiples of it (a third of a chip is 333,333 units, three of them 999,999).
 #[derive(Clone, Copy, Debug)]
 pub struct Step {
@@ -97,16 +109,19 @@ impl Step {
         self.one
     }
 
-    /// A given amount: as many steps as it is of the step as given (1 chip is three thirds), else to the nearest unit.
+    /// A given amount: as many steps as it is of the step as given (1 chip is three thirds), and what is left over, less than a step. So as many steps fit
+    /// into a stack as in the numbers given (300,001 of a three-hundredth in 1000.005, though 300,001 times 3,333 units is less).
     pub fn count(self, chips: f64) -> Amount {
-        let k = (chips / self.chips).round();
-        let steps = (k as i64).checked_mul(self.one.0).map(Amount).filter(|_| (k * self.chips - chips).abs() < 0.5 / PER_CHIP);
-        steps.unwrap_or_else(|| Amount::near(chips))
+        let nearest = (chips / self.chips).round();
+        let whole = (nearest * self.chips - chips).abs() < 0.5 / PER_CHIP;
+        let k = if whole { nearest } else { (chips / self.chips).floor() };
+        let rest = if whole { 0 } else { Amount::near(chips - k * self.chips).0.clamp(0, self.one.0 - 1) };
+        (k as i64).checked_mul(self.one.0).and_then(|x| x.checked_add(rest)).map_or_else(|| Amount::near(chips), Amount)
     }
 
-    /// `x` in chips: whole steps are as many of the step as given (three thirds are 1 chip, not 0.999999), to the nearest millionth.
+    /// `x` in chips: whole steps are as many of the step as given (three thirds are 1 chip, not 0.999999), to the nearest millionth. The inverse of [`Self::count`].
     pub fn chips(self, x: Amount) -> f64 {
-        if x.0 % self.one.0 == 0 { Amount::near((x.0 / self.one.0) as f64 * self.chips).chips() } else { x.chips() }
+        Amount::near(x.0.div_euclid(self.one.0) as f64 * self.chips + Amount(x.0.rem_euclid(self.one.0)).chips()).chips()
     }
 
     /// The multiple nearest to `x`, half a step upwards.
@@ -115,11 +130,9 @@ impl Step {
         if up - x <= x - down { up } else { down }
     }
 
-    /// The multiple nearest to a computed number of chips (a share of the pot): the number of steps to the nearest millionth, then half a step upwards. So it
-    /// is the same number of steps in blinds and in chips.
+    /// The multiple nearest to a computed number of chips ([`steps`]).
     pub fn nearest_share(self, chips: f64) -> Amount {
-        let steps = (chips / self.one.chips() * 1e6).round() / 1e6;
-        Amount::near((steps + 0.5).floor() * self.one.chips())
+        Amount::near(steps(chips, self.one.chips()) * self.one.chips())
     }
 
     /// The multiple nearest to a number of chips as doubles divide: half a step goes either way (5.175 is 103.49999999999999 times 0.05).
@@ -170,6 +183,11 @@ mod tests {
         let s = Step::new(0.05);
         let near = Amount::near;
         assert_eq!((s.nearest(near(4.33)), s.down(near(4.34)), s.up(near(4.31)), s.up(near(4.35)), s.down(near(4.35))), (near(4.35), near(4.3), near(4.35), near(4.35), near(4.35)));
+        // A stack that is no whole number of very fine steps: as many as fit.
+        for step in [1.0 / 300.0, 1.0 / 3000.0] {
+            let s = Step::new(step);
+            assert_eq!((s.down(s.count(1000.005)), s.chips(s.count(1000.005))), (s.count((1000.005 / step).floor() * step), 1000.005));
+        }
         // Half a step, in blinds and in chips.
         assert_eq!((s.nearest_share(5.175), Step::new(250.0).nearest_share(25_875.0)), (near(5.2), near(26_000.0)));
         // Thirds: one amount, whole numbers of it, and a chip is three.

@@ -459,8 +459,14 @@ fn live_combos(board: &[Card]) -> Vec<usize> {
 /// before a solve that is to be saved so, and before a solved tree is touched.
 pub const NO_COMPACT: &str = "a .cfr file cannot hold a tree in the compact storage (storage compact or compact_avg): save it as .theta, or solve with storage f32 or 16bit";
 
-/// [`NO_COMPACT`] for a game in that storage.
+/// The format counts a player's chips in 16 bits.
+const TOO_MANY_CHIPS: &str = "a .cfr file holds at most 65,535 chips of a player, and as many in the pot: save it as .theta, or give the spot in big blinds";
+
+/// [`NO_COMPACT`] for a game in that storage, [`TOO_MANY_CHIPS`] for one with more.
 pub fn refusal(game: &theta_postflop::Game) -> Option<&'static str> {
+    if game.cfg.eff_stack > 65535.0 || game.cfg.pot > 65535.0 {
+        return Some(TOO_MANY_CHIPS);
+    }
     game.is_compact().then_some(NO_COMPACT)
 }
 

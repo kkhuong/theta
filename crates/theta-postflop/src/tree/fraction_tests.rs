@@ -168,8 +168,17 @@ fn a_bet_of_a_blind_is_named_so() {
         }
     }
     let r = crate::range::Range::parse("AA").unwrap();
+    let sizes = |bet: f64| StreetSizes { bet: vec![bet], allin: true, ..Default::default() };
+    // (Very fine steps beside a stack that is no whole number of them.)
+    for (step, stack) in [(1.0 / 3.0, 1000.0), (1.0 / 6.0, 1000.0), (1.0 / 7.0, 1000.0), (1.0 / 60.0, 1000.0), (1.0 / 300.0, 1000.005), (1.0 / 3000.0, 1000.005)] {
+        for pct in [99.999, 99.9999, 100.0] {
+            let mut cfg = TreeConfig { board: crate::cards::parse_board("Kh 9h 5d 2d").unwrap(), pot: 1000.0, eff_stack: stack, chip_unit: step, ..Default::default() };
+            cfg.sizes = [0, 1].map(|_| [0; 3].map(|_| sizes(pct)));
+            let most = most(&crate::solver::Game::new(cfg, [&r, &r]).unwrap().root);
+            assert_eq!(most, stack, "{step}, {pct} %");
+        }
+    }
     for step in [1.0 / 3.0, 1.0 / 6.0, 1.0 / 7.0, 1.0 / 60.0] {
-        let sizes = |bet: f64| StreetSizes { bet: vec![bet], allin: true, ..Default::default() };
         let mut cfg = TreeConfig { board: crate::cards::parse_board("Kh 9h 5d 2d").unwrap(), pot: 4.0, eff_stack: 10.0, chip_unit: step, ..Default::default() };
         cfg.sizes = [0, 1].map(|_| [sizes(25.0), sizes(25.0), sizes(50.0)]);
         cfg.runout.rules.push(RunoutRule { street: 2, cards: vec![], line: Some(vec!["b1".into(), "c".into()]), spr: None, sizes: [Some(sizes(100.0)), None] });
@@ -181,10 +190,5 @@ fn a_bet_of_a_blind_is_named_so() {
         assert_eq!(bets("r:0"), ["b1", "b10"], "{step}");
         // The rule's pot, not the half of it the tree has.
         assert_eq!((bets("r:0:b1:c:3s"), bets("r:0:c:b1:c:3s")[0].as_str()), (vec!["b6".to_string(), "b9".into()], "b3"), "{step}");
-        // 99.999 % of the pot, beside an all-in.
-        let mut cfg = TreeConfig { board: crate::cards::parse_board("Kh 9h 5d 2d").unwrap(), pot: 1000.0, eff_stack: 1000.0, chip_unit: step, ..Default::default() };
-        cfg.sizes = [0, 1].map(|_| [0; 3].map(|_| sizes(99.999)));
-        let most = most(&crate::solver::Game::new(cfg, [&r, &r]).unwrap().root);
-        assert_eq!(most, 1000.0, "{step}");
     }
 }
