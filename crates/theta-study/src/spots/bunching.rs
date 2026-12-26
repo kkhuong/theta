@@ -232,7 +232,7 @@ fn the_hand(file: &str, steps: &[theta_preflop::mc::bunching::Step]) -> Option<V
         ActionKind::Call => "c".into(),
         ActionKind::Raise => format!("b{}", theta_postflop::line::chips(s.action.grain.chips(s.action.amount))),
     }).collect();
-    Some(json!({"id": s["id"], "line": line.join("-"), "fingerprint": theta_save::native::Index::read(&mut std::fs::File::open(file).ok()?).ok()?.meta["fingerprint"]}))
+    Some(json!({"id": s["id"], "line": line.join("-"), "fingerprint": theta_save::native::Index::read(&mut std::fs::File::open(file).ok()?).ok()?.settings[theta_save::inputs::FINGERPRINT]}))
 }
 
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)

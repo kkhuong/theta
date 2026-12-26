@@ -158,14 +158,7 @@ fn complete(path: &str) -> Result<Save, String> {
 /// one shared `<path>.tmp` (two writers, or a stale one, clashed), the zip's last buffer was flushed only on drop (a
 /// failed write was lost and the truncated file replaced the good one) and nothing was synced.
 fn write(save: &Save, path: &str) -> Result<(), String> {
-    let target = Path::new(path);
-    theta_save::write_file_atomically(target, |out| {
-        if theta_save::native::wants_theta(target) {
-            save.write_theta(out, theta_save::native::Options::default())
-        } else {
-            save.write(out)
-        }
-    })
+    save.write_file(path)
 }
 
 #[derive(Deserialize)]
@@ -288,7 +281,7 @@ pub fn abstraction_schema() -> Value {
 pub fn change_abstraction(a: AbstractionArgs) -> Result<Output, String> {
     use theta_preflop::abstraction::Registry;
     let mut save = complete(&a.path)?;
-    if save.settings.get("subtree").is_some_and(|s| !s.is_null()) {
+    if theta_hrc::settings::starts_later(&save.settings)? {
         return Err("Changing abstractions is not yet possiblle for postflop calculations, coming soon.".into());
     }
     let current =
@@ -327,8 +320,7 @@ pub fn change_abstraction(a: AbstractionArgs) -> Result<Output, String> {
     if matches!(&argument, AbstractionArg::Named(name) if name == "classes") {
         return Err("a saved hand's abstraction can only be changed to one of HRC's precomputed ones".into());
     }
-    let (_, configuration) = super::abstraction_for(&argument)?;
-    let list = configuration.ok_or("no abstraction")?;
+    let (_, list) = super::abstraction_for(&argument)?.ok_or("no abstraction")?;
     let entry = |street: usize| -> Result<(usize, String), String> {
         let e = &list["abstractions"][street];
         Ok((e["buckets"].as_u64().ok_or("no bucket count")? as usize, e["id"].as_str().ok_or("no id")?.to_string()))

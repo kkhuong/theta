@@ -20,6 +20,7 @@
 //! mode through `theta_runtime::compat`, since they may not depend on this crate. The examples are
 //! the port's side of the comparisons with HRC (`re/harness`), the tests replay HRC's recorded answers.
 
+mod compare;
 pub mod data;
 pub mod edit;
 pub mod fgsdepth;
@@ -54,6 +55,14 @@ pub trait HrcSave: Sized {
         sampling: Sampling,
         rng: Rng,
     ) -> Result<McSolver, String>;
+    /// [`HrcSave::solver`], and what this Theta values otherwise than the file says: the starting values and the values of the hand's ends, with both numbers.
+    /// The file's are kept. Nothing is said of an `.hrcz`: HRC computes some of them otherwise.
+    fn solver_told(
+        &self,
+        abstraction: Box<dyn Buckets>,
+        sampling: Sampling,
+        rng: Rng,
+    ) -> Result<(McSolver, Vec<String>), String>;
     /// Counts for [`HrcSave::add_postflop_data`], without changing anything.
     fn postflop_data(&self) -> PostflopData;
     /// HRC's "Add Postflop Strategy Data" ([`edit`]); the number of nodes converted.
@@ -86,6 +95,14 @@ impl HrcSave for Save {
         sampling: Sampling,
         rng: Rng,
     ) -> Result<McSolver, String> {
+        solver(self, abstraction, sampling, rng).map(|(s, _)| s)
+    }
+    fn solver_told(
+        &self,
+        abstraction: Box<dyn Buckets>,
+        sampling: Sampling,
+        rng: Rng,
+    ) -> Result<(McSolver, Vec<String>), String> {
         solver(self, abstraction, sampling, rng)
     }
     fn postflop_data(&self) -> PostflopData {
@@ -116,12 +133,16 @@ fn solver(
     abstraction: Box<dyn Buckets>,
     sampling: Sampling,
     rng: Rng,
-) -> Result<McSolver, String> {
+) -> Result<(McSolver, Vec<String>), String> {
     let (setup, model) = settings::hand_of(&save.settings)?;
     save.check_rows(setup.players())?;
     let subtree = settings::subtree_of(&save.settings, setup.players())?;
     let (mut solver, map) =
-        McSolver::from_tree(setup, model, &save.tree()?, abstraction, sampling, rng)?;
+        McSolver::from_tree(setup, model, &save.tree()?, abstraction, sampling, rng).map_err(|e| match save.settings.get(theta_save::inputs::KEY) {
+            Some(_) => format!("the file's tree cannot be played with the stacks, blinds and ante it names: {e}"),
+            None => e,
+        })?;
+    let mut ends = compare::Ends::default();
     for (id, saved) in save.nodes.iter().enumerate() {
         if id % 1024 == 0 {
             theta_preflop::interrupt::check()?;
@@ -170,6 +191,7 @@ fn solver(
             (NodeKind::End(end), Body::End { data }) => {
                 let Some(data) = data else { continue };
                 let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
+                ends.see(&path, end, &values);
                 end.restore(&values)
                     .map_err(|e| format!("after [{path}]: {e}"))?;
             }
@@ -184,6 +206,16 @@ fn solver(
     if let Some(subtree) = subtree {
         solver.set_subtree(subtree)?;
     }
+    if let Some(built) = save.settings.get(theta_save::inputs::FINGERPRINT).and_then(|f| f.as_str()) {
+        if theta_save::fingerprint(&solver) != built {
+            return Err("this Theta builds another hand from the file's settings than the one it was solved on (its fingerprint differs)".into());
+        }
+    }
     solver.notes = save.notes.clone();
-    Ok(solver)
+    let mut told = Vec::new();
+    if save.settings.get(theta_save::inputs::KEY).is_some() {
+        told.extend(compare::starts(&solver, &save.equities("eqpre"))?);
+        told.extend(ends.told(&solver));
+    }
+    Ok((solver, told))
 }

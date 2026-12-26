@@ -1,5 +1,6 @@
 //! `nash` and `load` with the Monte Carlo engine: options, locks, the run, sampling and the report.
 
+use super::called::Called;
 use super::*;
 
 pub(super) struct McOptions {
@@ -223,31 +224,31 @@ pub(super) fn mc_rng(a: &McOptions) -> Result<theta_preflop::mc::Rng, String> {
 
 
 /// The `nash` operation with `engine: monte_carlo`.
-pub(super) fn run_monte_carlo(
-    a: &McOptions,
-    setup: HandSetup,
-    model: EquityModel,
-    rules: &TreeRules,
-    postflop: &PostflopRules,
-    script: Option<&theta_script::ScriptRules>,
-) -> Result<Output, String> {
-    use theta_preflop::mc::{ClassBuckets, McSolver};
-    let max_active = a.max_active.unwrap_or(setup.players());
+pub(super) fn run_monte_carlo(a: &McOptions, called: &Called) -> Result<Output, String> {
+    use theta_preflop::mc::McSolver;
+    let Called { setup, model, rules, script, .. } = called;
+    let script = script.as_deref();
     if let Some(subtree) = &a.subtree {
-        return run_subtree(a, subtree, setup, model, max_active, rules, postflop, script);
+        return run_subtree(a, subtree, called);
     }
     // Without betting after the flop no abstraction is consulted.
-    let (abstraction, configuration): (Box<dyn theta_preflop::mc::Buckets>, Option<Value>) =
-        if *postflop == PostflopRules::Off { (Box::new(ClassBuckets), None) } else { abstraction_for(&a.abstraction)? };
-    let model = model.with_method(&setup);
-    let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&setup, &model);
+    let (set, configuration) = match rules.after == PostflopRules::Off {
+        true => None,
+        false => abstraction_for(&a.abstraction)?,
+    }
+    .unzip();
+    let (handdata, eqmodel) = theta_hrc::settings::hand_settings(setup, model);
     // The settings of HRC's betting setup pages where they can describe the tree; "scripted" otherwise.
     let mut settings = json!({
         "handdata": handdata,
         "eqmodel": eqmodel,
-        "treeconfig": caps::with_caps(handconfig::treeconfig(rules, postflop), &setup.caps, setup.grain),
-        "engine": {"type": "montecarlo", "maxactive": max_active},
+        "treeconfig": caps::with_caps(handconfig::treeconfig(&rules.before, &rules.after), &setup.caps, setup.grain),
+        "engine": {"type": "montecarlo", "maxactive": rules.players_in_a_pot},
     });
+    let groups = configuration.as_ref().map(|c| theta_save::groups::Groups::tables([1, 2, 3].map(|s| c["abstractions"][s]["id"].as_str().unwrap_or_default())));
+    let list = called.list(None, groups, a.realize.as_ref().map(|r| realize::listed(r, a)).transpose()?)?;
+    settings[theta_save::inputs::KEY] = list.to_value()?;
+    let abstraction = theta_save::setup::buckets(set.as_ref());
     if let Some(configuration) = configuration {
         settings["engine"]["configuration"] = configuration;
     }
@@ -267,17 +268,15 @@ pub(super) fn run_monte_carlo(
     };
     let rng = mc_rng(a)?;
     let stores = McSolver::whole_hand_stores();
-    let sizes = tree_sizes(a, &setup, max_active, rules, postflop, a.check, &*abstraction, &[], stores);
+    let sizes = tree_sizes(a, setup, rules, &*abstraction, &[], stores);
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &*abstraction, setup.compat)?)));
+        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(model, &*abstraction, setup.compat)?)));
     }
-    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &*abstraction, setup.compat)?)?;
-    let fgs = fgs_device(a, &model, &setup)?;
-    let solver = fgs.build(|| {
-        McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng)
-    });
+    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &*abstraction, setup.compat)?)?;
+    let fgs = fgs_device(a, model, setup)?;
+    let solver = fgs.build(|| theta_save::setup::monte_carlo(&list, called.scripted(), set.as_ref(), mc_sampling(a.sampling), rng));
     // A tree built with an error is some other tree: the error comes first.
     rules_error(script)?;
     refuse_strict_realization(a)?;
@@ -300,20 +299,11 @@ pub(super) fn run_monte_carlo(
 
 /// The `nash` operation with `subtree`: HRC's "postflop calculation", as
 /// its wizard and `kq` set it up.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn run_subtree(
-    a: &McOptions,
-    args: &SubtreeArgs,
-    setup: HandSetup,
-    model: EquityModel,
-    max_active: usize,
-    rules: &TreeRules,
-    postflop: &PostflopRules,
-    script: Option<&theta_script::ScriptRules>,
-) -> Result<Output, String> {
+pub(super) fn run_subtree(a: &McOptions, args: &SubtreeArgs, called: &Called) -> Result<Output, String> {
     use theta_preflop::betting::Position;
+    let setup = &called.setup;
     let n = setup.players();
-    if *postflop == PostflopRules::Off {
+    if called.rules.after == PostflopRules::Off {
         return Err("a subtree needs betting after the flop: give \"postflop\" (or a tree script)".into());
     }
     let board = Board::parse(&args.board)
@@ -322,9 +312,9 @@ pub(super) fn run_subtree(
     if args.ranges.len() != n {
         return Err(format!("{} ranges for {n} players; give one per seat (\"\" for any two cards)", args.ranges.len()));
     }
-    let start = start_actions(&setup, &args.start)?;
+    let start = start_actions(setup, &args.start)?;
     // Who is still to act in the hand: neither folded nor all-in.
-    let mut before = Position::new(&setup);
+    let mut before = Position::new(setup);
     for &action in &start {
         before = before.replay(action)?;
     }
@@ -342,32 +332,27 @@ pub(super) fn run_subtree(
             Ok((active, text))
         })
         .collect::<Result<_, String>>()?;
-    run_subtree_given(a, board, start, players, args.runout.as_deref(), setup, model, max_active, rules, postflop, script)
+    run_subtree_given(a, board, start, players, args.runout.as_deref(), called)
 }
 
 /// [`run_subtree`] once the board, the actions before it and every
 /// player's range (as the text the settings carry, with whether the player
 /// is still to act) are known.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn run_subtree_given(
     a: &McOptions,
     board: Board,
     start: Vec<theta_preflop::betting::Action>,
     players: Vec<(bool, String)>,
     runout: Option<&str>,
-    setup: HandSetup,
-    model: EquityModel,
-    max_active: usize,
-    rules: &TreeRules,
-    postflop: &PostflopRules,
-    script: Option<&theta_script::ScriptRules>,
+    called: &Called,
 ) -> Result<Output, String> {
     use theta_preflop::mc::McSolver;
+    let Called { setup, model, rules, script, .. } = called;
+    let script = script.as_deref();
     use theta_hrc::settings;
     let n = setup.players();
     let street = board.streets.len() - 1;
-    let model = model.with_method(&setup);
-    let (handdata, eqmodel) = settings::hand_settings(&setup, &model);
+    let (handdata, eqmodel) = settings::hand_settings(setup, model);
     let streets = subtree_streets(&a.abstraction, street)?;
     let abstractions: Vec<Value> = streets
         .iter()
@@ -380,49 +365,40 @@ pub(super) fn run_subtree_given(
     let mut settings = json!({
         "handdata": handdata,
         "eqmodel": eqmodel,
-        "treeconfig": caps::with_caps(handconfig::treeconfig_subtree(rules, postflop), &setup.caps, setup.grain),
+        "treeconfig": caps::with_caps(handconfig::treeconfig_subtree(&rules.before, &rules.after), &setup.caps, setup.grain),
         "subtree": settings::subtree_settings(&board, &start, &players),
-        "engine": {"type": "montecarlo", "maxactive": max_active, "configuration": {"abstractions": abstractions}},
+        "engine": {"type": "montecarlo", "maxactive": rules.players_in_a_pot, "configuration": {"abstractions": abstractions}},
     });
     // The fold at a check node is offered on the streets whose buckets are
     // numbered per player (`qa.a(JsonObject)` returning the policy).
-    let policy = |at: usize| if streets[at].buckets.is_some_and(|b| b < 0) { a.check.0[0] } else { CheckNode::Plain };
-    let check = CheckRules([a.check.0[0], policy(1), policy(2), policy(3)]);
+    let first = rules.check.0[0];
+    let policy = |at: usize| if streets[at].buckets.is_some_and(|b| b < 0) { first } else { CheckNode::Plain };
+    let rules = theta_save::inputs::Rules { check: CheckRules([first, policy(1), policy(2), policy(3)]), ..rules.clone() };
+    let called = &Called { rules: rules.clone(), realization: None, setup: setup.clone(), model: model.clone(), script: called.script.clone(), engine: called.engine, typed: called.typed.clone() };
     let config = settings::abstraction_config(&settings)?.ok_or("no abstractions")?;
     let set = theta_preflop::abstraction::build(&config, theta_preflop::abstraction::Registry::global())?;
     settings::write_bucket_counts(&mut settings, &set, n);
     let stores = McSolver::subtree_stores([169, set.num_buckets(1), set.num_buckets(2), set.num_buckets(3)]);
     let subtree = settings::subtree_of(&settings, n)?.ok_or("no subtree")?;
-    let sizes = tree_sizes(a, &setup, max_active, rules, postflop, check, &set, &start, stores);
+    let active: Vec<bool> = players.iter().map(|p| p.0).collect();
+    let groups = theta_save::groups::Groups::of(&config.streets, &set, &subtree, &active)?;
+    let list = called.list(Some(theta_save::inputs::From { board: &board, line: &start, ranges: &subtree.ranges }), Some(groups), None)?;
+    settings[theta_save::inputs::KEY] = list.to_value()?;
+    let sizes = tree_sizes(a, setup, &rules, &set, &start, stores);
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &set, setup.compat)?)));
+        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(model, &set, setup.compat)?)));
     }
-    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &set, setup.compat)?)?;
+    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(model, &set, setup.compat)?)?;
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
     let rng = mc_rng(a)?;
-    let fgs = fgs_device(a, &model, &setup)?;
-    let solver = fgs.build(|| {
-        McSolver::with_subtree(
-            setup,
-            model,
-            max_active,
-            rules,
-            postflop,
-            check,
-            Box::new(set),
-            mc_sampling(a.sampling),
-            rng,
-            &start,
-            subtree,
-            stores,
-        )
-    });
+    let fgs = fgs_device(a, model, setup)?;
+    let solver = fgs.build(|| theta_save::setup::monte_carlo(&list, called.scripted(), Some(&set), mc_sampling(a.sampling), rng));
     rules_error(script)?;
     let mut out = finish_monte_carlo(a, solver?, settings.clone(), None, Some(&view))?;
     if a.full {
-        out.json["settings"] = settings;
+        out.json["settings"] = theta_save::inputs::without_ours(&settings);
     }
     Ok(out)
 }
@@ -586,14 +562,10 @@ pub(super) fn check_mc_memory(
 /// [`theta_preflop::mc::McSolver::tree_sizes`] with the caller's cancel flag and
 /// the locks of the run, for trees of at most `estimate_limit` nodes (a
 /// hundred million unless the caller says otherwise; 0: of any size).
-#[allow(clippy::too_many_arguments)]
 pub(super) fn tree_sizes(
     a: &McOptions,
     setup: &HandSetup,
-    max_active: usize,
-    rules: &TreeRules,
-    postflop: &PostflopRules,
-    check: CheckRules,
+    rules: &theta_save::inputs::Rules,
     abstraction: &dyn theta_preflop::mc::Buckets,
     start: &[theta_preflop::betting::Action],
     stores: [theta_preflop::mc::StoreKind; 4],
@@ -604,7 +576,7 @@ pub(super) fn tree_sizes(
     let limit = a.estimate_only.unwrap_or_else(default_estimate_limit);
     let plan = |index: usize, path: &[theta_preflop::betting::Action]| planned_locks(a, index, path);
     let locks: Option<theta_preflop::mc::LockPlan> = if a.locks.is_empty() && a.frequency_locks.is_empty() { None } else { Some(&plan) };
-    McSolver::tree_sizes(setup, max_active, rules, postflop, check, abstraction, start, stores, limit, cancel, locks)
+    McSolver::tree_sizes(setup, rules.players_in_a_pot, &rules.before, &rules.after, rules.check, abstraction, start, stores, limit, cancel, locks)
 }
 
 /// The memory of a tree as the operations return it. At the top level HRC's
@@ -710,12 +682,19 @@ pub(super) fn size_output(size: &theta_preflop::mc::TreeSize, own: &theta_preflo
     Output { json: json!({"engine": "monte_carlo", "estimate_only": true, "memory": memory_json(size, own, false, tables)}), text }
 }
 
+/// What the last run of a file's hand found, for an answer that deals nothing itself.
+pub(super) struct EarlierEv {
+    pub(super) ev: Vec<f64>,
+    /// The strategies are still those of that run (no reset): a file written now holds these EVs too.
+    pub(super) of_these_strategies: bool,
+}
+
 /// Samples, saves if asked to, and reports.
 pub(super) fn finish_monte_carlo(
     a: &McOptions,
     solver: theta_preflop::mc::McSolver,
     settings: Value,
-    earlier_ev: Option<Vec<f64>>,
+    earlier_ev: Option<EarlierEv>,
     view: Option<&SubtreeView>,
 ) -> Result<Output, String> {
     finish_after_locks(a, solver, settings, earlier_ev, view, false)
@@ -726,14 +705,15 @@ fn finish_after_locks(
     a: &McOptions,
     mut solver: theta_preflop::mc::McSolver,
     settings: Value,
-    earlier_ev: Option<Vec<f64>>,
+    earlier_ev: Option<EarlierEv>,
     view: Option<&SubtreeView>,
     nodelocks_on: bool,
 ) -> Result<Output, String> {
     crate::control::building_done();
     let iterations_before = solver.iterations;
-    let sampled = sample_after_locks(a, &mut solver, &settings, nodelocks_on)?;
-    report_monte_carlo(a, &solver, &settings, earlier_ev, view, iterations_before, sampled)
+    let kept = earlier_ev.as_ref().filter(|e| e.of_these_strategies).map(|e| &e.ev[..]);
+    let sampled = sample_after_locks(a, &mut solver, &settings, nodelocks_on, kept)?;
+    report_monte_carlo(a, &solver, &settings, earlier_ev.map(|e| e.ev), view, iterations_before, sampled)
 }
 
 /// What [`sample_monte_carlo`] found on the way: the convergence indicator, whether it was
@@ -853,11 +833,12 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
 }
 
 pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
-    sample_after_locks(a, solver, settings, false)
+    sample_after_locks(a, solver, settings, false, None)
 }
 
-/// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again.
-fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool) -> Result<Sampled, String> {
+/// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again. `earlier_ev`: the EVs a
+/// file keeps when this call changes nothing.
+fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool, earlier_ev: Option<&[f64]>) -> Result<Sampled, String> {
     // A file that cannot be written is said before the sampling, not after it.
     for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
         theta_runtime::files::check_writable(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
@@ -881,7 +862,10 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     let solved = a.samples() || !a.view.steps.is_empty();
     let mut unsaved = None;
     let write = |path: &String, viewer: bool| {
-        let save = theta_save::Save::of_solver(&*solver, settings.clone())?;
+        let mut save = theta_save::Save::of_solver(&*solver, settings.clone())?;
+        if let Some(ev) = earlier_ev.filter(|_| !solved) {
+            save.state["eqpost"] = json!(ev);
+        }
         if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
     };
     for (path, viewer) in [(&a.more.save_viewer, true), (&a.save, false)] {

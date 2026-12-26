@@ -9,10 +9,10 @@
 //! ```
 //!
 //! * **meta**: `{"format": "theta-save", "version": 1, "precision": "f32" | "strategy16", "nodes": n,
-//!   "chunks": m, "planes": true, "settings": {...}, "state": {...}}`. `settings` and `state` are
-//!   the `.hrcz` file's `settings.json` and `state.json` (hand, equity model, tree settings,
-//!   engine, abstractions, postflop subtree, locks are in the node data), so a file describes
-//!   itself and converts back to `.hrcz` without loss (theta-hrc's `files::convert`).
+//!   "chunks": m, "planes": true, "settings": {...}, "state": {...}}`. `settings` holds `inputs` (what the hand is
+//!   built from, [`crate::inputs`]), `method` (how it was dealt) and `hrc`: the `.hrcz` file's `settings.json`, by
+//!   which nothing opens and which converts back without loss (theta-hrc's `files::convert`). `state` is its
+//!   `state.json`. Locks are in the node data.
 //! * **tree**: per node, in id order: parent (i32, -1 for the root), type (u8: 1 decision, 2
 //!   end), number of actions on the edge (u8), number of children (u16), street (u8), player
 //!   (u8), the edge's actions (u64 each, as in `.hrcz`), the children's ids (i32 each, -1 for one
@@ -363,6 +363,9 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
             });
         }
     }
+    if !w.bytes.is_empty() {
+        return Err(format!("the record has {} bytes more than its numbers", w.bytes.len()));
+    }
     Ok(())
 }
 
@@ -496,7 +499,7 @@ impl Save {
             "format": "theta-save", "kind": "preflop", "precision": options.precision.name(),
             "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
             "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
-            "settings": without_free_text(&self.settings), "state": self.state,
+            "settings": crate::inputs::to_file(&self.settings)?, "state": self.state,
         });
         meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
         meta["game"] = self.game.clone();
@@ -568,24 +571,6 @@ impl Save {
         }
         Ok(Save { notes: Notes { remarks: index.remarks.unwrap_or_default(), ..Notes::read(&index.meta) }, game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes })
     }
-}
-
-/// A hand's settings without what somebody may have typed into HRC (the name of a payout structure): a file is shared, and nothing reads it.
-fn without_free_text(settings: &Value) -> Value {
-    fn clean(v: &mut Value) {
-        match v {
-            Value::Object(m) => {
-                ["name", "title", "description", "comment", "note", "notes"].iter().for_each(|k| drop(m.shift_remove(*k)));
-                m.values_mut().for_each(clean);
-            }
-            Value::Array(a) => a.iter_mut().filter(|v| v.is_object()).for_each(clean),
-            _ => {}
-        }
-    }
-    let mut s = settings.clone();
-    s.as_object_mut().into_iter().flatten().filter(|(k, _)| *k != "engine").for_each(|(_, v)| clean(v));
-    ["name", "title", "description", "comment", "note", "notes"].iter().for_each(|k| drop(s.as_object_mut().map(|m| m.shift_remove(*k))));
-    s
 }
 
 /// How the records lie in the file, in the file's own words: another program can read it by them.
@@ -663,7 +648,7 @@ impl Index {
         let rest = &c[16 * chunks..];
         let places: Vec<(u32, u32, u32)> = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
         stored::in_order(&chunk_table, &places, Some(NO_CHUNK))?;
-        let settings = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
+        let settings = crate::inputs::from_file(&mut meta)?;
         crate::set_grain(&mut tree, crate::grain_of(&settings)?);
         let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
         Ok(Index { settings, state, meta, tree, chunks: chunk_table, places, cache: None, remarks })
@@ -765,7 +750,7 @@ mod tests {
             values,
         };
         let save = Save {
-            settings: json!({}),
+            settings: crate::inputs::tests::settings(json!({})),
             state: json!({}),
             nodes: vec![SavedNode {
                 parent: None,
@@ -789,13 +774,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_record_with_more_than_its_numbers_is_refused() {
+        let node = |data| SavedNode { parent: None, actions: vec![], body: Body::Decision { street: 0, player: 0, children: vec![None; 2], data } };
+        let whole = node(Some(DecisionData { kind: 23, buckets: 1, locked: vec![], values: vec![1.0, 0.0, 0.0, 1.0, 0.25, 0.75] }));
+        let end = SavedNode { parent: None, actions: vec![], body: Body::End { data: Some(EndData { rows: 1, values: vec![1.0, 2.0] }) } };
+        for (from, mut to) in [(&whole, node(None)), (&end, SavedNode { body: Body::End { data: None }, ..end.clone() })] {
+            for precision in [Precision::F32, Precision::Strategy16] {
+                let mut bytes = vec![];
+                node_record(from, precision, &mut bytes);
+                read_record(&mut to, &bytes).unwrap();
+                bytes.extend([0; 4]);
+                assert!(read_record(&mut to, &bytes).unwrap_err().contains("4 bytes more"));
+            }
+        }
+    }
+
     /// Two writers of one path shared the temporary file `<path>.tmp`: their bytes mixed and the mix was renamed in.
     #[test]
     fn writers_of_one_path_do_not_share_a_temporary_file() {
         let td = theta_runtime::tempdir::TempDir::new("save-writers");
         let path = td.join("hand.theta");
         let save = |n: usize| Save {
-            settings: json!({"n": n, "pad": "x".repeat(200_000 * n)}),
+            settings: crate::inputs::tests::settings(json!({"n": n, "pad": "x".repeat(200_000 * n)})),
             state: json!({}),
             nodes: vec![SavedNode {
                 parent: None,

@@ -23,6 +23,7 @@
 //! other children". For a normal node the first child is the fold.
 
 use crate::betting::{end_states, format_path, Action, ActionKind, Compat, EndState, HandSetup, Position, Rake};
+use crate::grain::Grain;
 use crate::hands::{class_weight, NUM_CLASSES};
 use crate::preflop3::{self, Order};
 use crate::tree::{CheckNode, CheckRules, PostflopRules, TreeRules};
@@ -199,7 +200,8 @@ impl EquityModel {
     }
 
     /// Equity of each player for the given stacks at the start of a hand.
-    fn value(&self, stacks: &[i64], bounty: Option<&Bounty>) -> Result<Vec<f64>, String> {
+    /// `grain`: what they are counted in, for the words of a refusal.
+    fn value(&self, stacks: &[i64], bounty: Option<&Bounty>, grain: Grain) -> Result<Vec<f64>, String> {
         match self {
             EquityModel::ChipEv { .. } => Ok(equity::chip_ev(stacks)),
             EquityModel::Icm { payouts, .. } => Ok(icm_value(payouts, stacks, bounty)),
@@ -219,7 +221,7 @@ impl EquityModel {
                     m if m.is_de() && crate::mtt_de::too_far_apart(&chips, other_stacks) => {
                         let all: Vec<f64> = chips.iter().chain(other_stacks).copied().collect();
                         let (at, together) = crate::mtt_de::too_small(&all, LARGEST).unwrap_or_default();
-                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", all[at], all.len().min(LARGEST), together, "stacks"));
+                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", grain.outer(all[at]), all.len().min(LARGEST), grain.outer(together), "stacks"));
                     }
                     m if m.is_de() => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
                     _ => crate::mtt::equities(payouts, &chips, other_stacks)?,
@@ -237,14 +239,14 @@ impl EquityModel {
     }
 
     /// [`Self::value`] of the continuation model for a next hand that may have a dead small blind; the others value stacks alone.
-    fn next_value(&self, stacks: &[i64], dead_sb: bool) -> Result<Vec<f64>, String> {
+    fn next_value(&self, stacks: &[i64], dead_sb: bool, grain: Grain) -> Result<Vec<f64>, String> {
         if let (true, EquityModel::Continuation { table, .. }) = (dead_sb, self) {
             let threads = crate::resources::threads_for(crate::tuning::Workload::Nash);
             if let Some(values) = table.0.as_ref().map(|t| t.value_dead(stacks, threads)).transpose()?.flatten() {
                 return Ok(values);
             }
         }
-        self.value(stacks, None)
+        self.value(stacks, None, grain)
     }
 
     /// MTT ICM: all bounties in the tournament, valued in proportion to chips (`li.b`, `lh.a()`),
@@ -305,9 +307,10 @@ impl EquityModel {
         if let EquityModel::MttIcm { other_stacks, .. } = self {
             ensure!(other_stacks.iter().all(|&s| s > 0.0), "{}", theta_runtime::fault::said::other_stacks("equity.other_stacks").text("stacks at the other tables must be positive"));
         }
-        if let EquityModel::Fgs { depth, next_level, .. } = self {
+        if let EquityModel::Fgs { depth, depth_3way, next_level, .. } = self {
             // HRC's depth rules give 0 to 20 (0: the end states are valued by ICM directly).
             ensure!((0..=20).contains(depth), "{}", theta_runtime::fault::said::fgs_depth().text("the FGS depth must be between 0 and 20"));
+            ensure!(*depth_3way <= 20, "{}", theta_runtime::fault::said::fgs_depth().text("the FGS depth after an all-in of three or more (depth_3way) must be between 0 and 20"));
             if let Some(level) = next_level {
                 ensure!(level.at_depth >= 1, "the next blind level must start at depth 1 or later");
                 ensure!(level.big_blind > 0 && level.small_blind >= 0 && level.ante >= 0, "blinds must be positive");
@@ -357,8 +360,8 @@ impl Valuation {
         match &self.fgs {
             // HRC reports the value of these stacks one hand on (`lc.a()`), not of the hand being solved.
             Some(fgs) => fgs.value(&setup.stacks, setup.skip_sb, 1, self.model.bounty()),
-            None if setup.skip_sb && matches!(self.model, EquityModel::Continuation { .. }) => self.model.next_value(&setup.stacks, true),
-            None => self.model.value(&setup.stacks, self.model.bounty()),
+            None if setup.skip_sb && matches!(self.model, EquityModel::Continuation { .. }) => self.model.next_value(&setup.stacks, true, setup.grain),
+            None => self.model.value(&setup.stacks, self.model.bounty(), setup.grain),
         }
     }
 
@@ -367,20 +370,20 @@ impl Valuation {
     pub fn end(&self, setup: &HandSetup, end: &EndState) -> Result<Vec<f64>, String> {
         let bounty = self.model.bounty();
         let payouts = match &self.model {
-            EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None),
+            EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None, setup.grain),
             EquityModel::Fgs { .. } => return self.fgs.as_ref().expect("FGS calculator").end(setup, 0, end, bounty),
             EquityModel::Continuation { payouts, .. } => {
-                return settle_hand(payouts, setup, end, None, true, &mut |next, _| self.model.next_value(&next.stacks, next.skip_sb));
+                return settle_hand(payouts, setup, end, None, true, &mut |next, _| self.model.next_value(&next.stacks, next.skip_sb, setup.grain));
             }
             EquityModel::Icm { payouts, .. } => &payouts[..],
             EquityModel::Milestone { seats, seat_value, extra, .. } => {
                 let payouts = crate::satellite::payouts(*seats, *seat_value, extra);
-                return settle_hand(&payouts, setup, end, None, false, &mut |next, _| self.model.value(&next.stacks, None));
+                return settle_hand(&payouts, setup, end, None, false, &mut |next, _| self.model.value(&next.stacks, None, setup.grain));
             }
             // The players at the other tables are assumed to outlast anyone busting here.
             EquityModel::MttIcm { payouts, other_stacks, .. } => payouts.get(other_stacks.len()..).unwrap_or(&[]),
         };
-        settle_hand(payouts, setup, end, bounty, false, &mut |next, bounty| self.model.value(&next.stacks, bounty))
+        settle_hand(payouts, setup, end, bounty, false, &mut |next, bounty| self.model.value(&next.stacks, bounty, setup.grain))
     }
 }
 
@@ -2828,3 +2831,24 @@ mod kernel_tests;
 
 #[cfg(test)]
 mod bunching_tests;
+
+#[cfg(test)]
+mod end_words_tests {
+    use super::*;
+
+    /// A player left with next to nothing at an end is told in the caller's chips, however finely the hand is counted.
+    #[test]
+    fn an_end_with_a_stack_too_small_is_said_in_chips() {
+        for grain in [Grain::of_times(1).unwrap(), Grain::of_times(100).unwrap()] {
+            let one = grain.per_chip();
+            let setup = HandSetup::new(vec![2_000_000 * one; 2], one, one / 2, 0).with_compat(Compat::Fixed).with_grain(grain);
+            let model = EquityModel::MttIcm { payouts: vec![3.0, 2.0, 1.0], other_stacks: vec![grain.inner(8e7); 30], bounty: None, other_bounty: 0.0, method: MttMethod::De };
+            let v = Valuation::new(model, &setup).unwrap();
+            // A twentieth of a chip against ten stacks of 800 million together.
+            let left = one / 20;
+            let end = EndState { stacks: vec![left, 4_000_000 * one - left], split: false, busted_by: vec![None; 2], contestants: 2 };
+            let e = v.end(&setup, &end).unwrap_err();
+            assert!(e.contains("has 0.05 chips and the ten largest stacks have 800,000,000 together"), "{one}: {e}");
+        }
+    }
+}

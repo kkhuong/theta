@@ -39,7 +39,7 @@ pub(super) fn open(a: &LoadArgs) -> Result<Lazy, String> {
         return Err("lazy: needs nodes, with the decisions named by path".into());
     }
     let viewer = Viewer::open(&a.path).map_err(|e| format!("lazy: {e}"))?;
-    if viewer.settings.get("subtree").is_some_and(|s| !s.is_null()) {
+    if theta_hrc::settings::starts_later(&viewer.settings)? {
         return Err("lazy: a postflop calculation is shown through its solver; load it without lazy".into());
     }
     if viewer.is_legacy() || viewer.is_empty() {
@@ -193,7 +193,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     detail.convert(&mut start);
     detail.convert(&mut ev);
     let tree = crate::viewed::ViewerTree::new(&save)?;
-    let configured = !save.settings["engine"]["configuration"].is_null();
+    let configured = theta_hrc::settings::has_card_groups(&save.settings)?;
     let mut text = String::new();
     for p in 0..n.min(start.len()).min(ev.len()) {
         text.push_str(&format!("{:<5} start {:>10.4}  ev {:>10.4}  ({:+.4})\n", seats[p], start[p], ev[p], ev[p] - start[p]));
@@ -238,7 +238,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
         "iterations": 0, "nodes": nodes, "lazy": true, "deals": deals,
         "selection": {"root": file.label(0), "decisions": null, "missing": missing},
-        "settings": save.settings, "file_info": file.viewer.notes().told(),
+        "settings": theta_save::inputs::without_ours(&save.settings), "file_info": file.viewer.notes().told(),
     });
     detail.describe(&setup, &mut value);
     super::leafnet::describe(&save.settings, &model, setup.players(), &mut value, &mut text);

@@ -135,6 +135,7 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
         spot.engine.with_game(|g| g.notes.changed(u64::from(g.iteration), "storage", was, now, why))?;
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
     }
+    spot.pace = Some(pace::Pace::of_file(&meta["target"], path, built.anywhere || was == now, spot.fast && spot.engine.last_iterate())?);
     spot.file_notes.extend(passed_over);
     spot.file_notes.extend(index.remarks.as_ref().err().cloned());
     spot.file_notes.extend(theta_runtime::file_notes::newer_writer(&index.meta));
