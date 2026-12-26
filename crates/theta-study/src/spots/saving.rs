@@ -112,6 +112,10 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
     meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
     let mut left_out = left_out(spot, path)?;
+    if !left_out.is_empty() && !native_path(path) {
+        // For whoever opens the .cfr: said then too.
+        meta[super::resolve::LEFT_OUT] = json!(left_out);
+    }
     left_out.extend(crate::inputs::names_note(&names));
     let said = |mut saved: Value| {
         if !left_out.is_empty() {
@@ -137,6 +141,16 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     weight::note(&mut meta, spot)?;
+    if spot.fast {
+        // A lock of Pio's commands opens as Theta's nodelock: on the list, or no unlock_all would find it.
+        let mut listed = spot.locked.clone();
+        for path in spot.engine.locked_paths()? {
+            if spot.engine.has_pios_lock(&path)? && !listed.contains(&path) {
+                listed.push(path);
+            }
+        }
+        meta["locked"] = json!(listed);
+    }
     if let Some(hands) = super::cfr_locks::written(spot)? {
         meta[super::cfr_locks::KEY] = hands;
     }

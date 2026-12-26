@@ -60,6 +60,8 @@ export function usedRows(r, args) {
   return rows;
 }
 
+/** Which leaf net valued the flops (`leaf_net` of the answer), where there are payouts. */
+const LEAF_NETS = { tournament: ' for payouts', icm: ' for ICM payouts', chip: ' for chips' };
 /**
  * The same of a preflop hand: `args` its nash arguments, `engine`, `result` its answer as shown, `did` = { deals,
  * iterations, ci, stopped }: what the runs so far did.
@@ -75,7 +77,7 @@ export function usedPreflop({ args = {}, engine, result = {}, did = {} }) {
   rows.push(['Payouts', payoutsText(args.equity, { table_stacks: args.stacks || [] }, bb), '']);
   const b = mc ? 'dealt' : result.bunching || args.bunching;
   if (b) rows.push(['Bunching', b === 'none' ? 'Off' : 'On', { dealt: 'Every seat is dealt a hand', folded: 'The hands of the players who folded leave the deck in 2-way showdowns', none: 'Only the live hands leave the deck' }[b] || '']);
-  if (mc) rows.push(['After the flop', { off: args.tree?.type === 'script' ? 'As the script says' : 'Checked down', basic: 'The betting tree', general: 'The betting tree', realization: 'Exact flop solves', leafnet: 'Leaf net' }[args.postflop?.type || 'off'], '']);
+  if (mc) rows.push(['After the flop', { off: args.tree?.type === 'script' ? 'As the script says' : 'Checked down', basic: 'The betting tree', general: 'The betting tree', realization: 'Exact flop solves', leafnet: `Leaf net${LEAF_NETS[result.leaf_net] && args.equity?.model && args.equity.model !== 'chip_ev' ? LEAF_NETS[result.leaf_net] : ''}` }[args.postflop?.type || 'off'], '']);
   const run = result.run;
   rows.push(['Solved on', { gpu: 'GPU', both: 'CPU and GPU' }[run?.device] || 'CPU', run?.device_warning || run?.device_note || '']);
   const list = preflopSettings({ unit: 'bb', chips: bb });

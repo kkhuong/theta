@@ -758,7 +758,11 @@ fn postflop_review(
                     s == hero_cards || (s.len() == 4 && format!("{}{}", &s[2..], &s[..2]) == hero_cards)
                 });
                 if let Some(x) = hand {
-                    let evs: Vec<f64> = x["action_ev"].as_array().map(|v| v.iter().map(|e| e.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+                    let mut evs: Vec<f64> = x["action_ev"].as_array().map(|v| v.iter().map(|e| e.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+                    // (An action the solve never plays: as in postflop_quiz. It was graded "best".)
+                    if evs.iter().any(|e| e.is_nan()) {
+                        evs = crate::spots::best_values(&handle, &path, x["hand"].as_str().unwrap_or(""))?;
+                    }
                     let freqs: Vec<f64> = x["strategy"].as_array().map(|v| v.iter().map(|e| e.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default();
                     if evs.len() == actions.len() {
                         let g = grade(&evs, &freqs, i, 0.5 * bb * rate);

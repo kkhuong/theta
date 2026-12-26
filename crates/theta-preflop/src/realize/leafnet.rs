@@ -592,6 +592,18 @@ pub fn shipped_tour() -> Result<Option<&'static LeafNet>, String> {
 /// The tournament net compiled in (results/leafnet_fgs_2026-12-20, "Step 2": v2, 60 epochs).
 const SHIPPED_TOUR: Option<&[u8]> = Some(include_bytes!("../../data/leafnet_tour.tdat"));
 
+/// The fingerprint of the `net` ("chip", "icm", "tournament") compiled in, whatever file is in use: whether a hand was solved with the net whose errors
+/// were measured.
+pub fn compiled_in(net: &str) -> Option<&'static str> {
+    static PRINTS: std::sync::OnceLock<[Option<String>; 3]> = std::sync::OnceLock::new();
+    let print = |bytes: &[u8]| LeafNet::from_bytes(bytes).ok().map(|n| n.fingerprint());
+    let prints = PRINTS.get_or_init(|| {
+        [print(include_bytes!("../../data/leafnet.tdat")), print(include_bytes!("../../data/leafnet_icm.tdat")), SHIPPED_TOUR.and_then(print)]
+    });
+    let at = ["chip", "icm", "tournament"].iter().position(|n| *n == net)?;
+    prints[at].as_deref()
+}
+
 /// The training / held-out split of the leaf net's spots (after GTOpen PR #222, "held-out
 /// positions never reach training"; theta's own rule). A **position** is the pair of ranges
 /// (`oop`, `ip`, the weights to 1e-6): the same ranges at another stack-to-pot ratio, on another

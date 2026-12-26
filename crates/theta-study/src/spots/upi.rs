@@ -1,0 +1,106 @@
+//! The `upi` operation: PioSOLVER's commands, in a session of their own or on an open spot. (Moved out of `spots.rs`.)
+
+use super::*;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpiArgs {
+    commands: Value,
+    #[serde(default)]
+    handle: Option<String>,
+    #[serde(default)]
+    keep: bool,
+}
+
+pub fn upi_schema() -> Value {
+    json!({"type": "object", "additionalProperties": false, "required": ["commands"], "properties": {
+        "commands": {"type": ["string", "array"], "items": {"type": "string"},
+                     "description": "PioSOLVER UPI commands, one per line (or an array of lines): set_range, set_board, set_pot, set_eff_stack, set_bet_sizes, build_tree, go 100 steps, wait_for_solver, calc_results, show_strategy r:0, calc_ev OOP r:0:c, lock_node, dump_tree... (theta-upi's `help` lists them)."},
+        "handle": {"type": "string", "description": "Run them in this open spot's session (a solved spot, or one kept by an earlier upi call)."},
+        "keep": {"type": "boolean", "default": false, "description": "Without handle: keep the new session open and return its handle, for more commands and postflop_node."},
+    }})
+}
+
+/// UPI commands that name a file in their first argument.
+const FILE_COMMANDS: [&str; 9] =
+    ["dump_tree", "load_tree", "file_checksum", "skip_if_done", "show_save_version", "convert_save_file", "load_edits", "dump_partial_tree", "load_script"];
+
+fn guarded(line: &str) -> Result<String, String> {
+    let Some(guard) = GUARD.get() else { return Ok(line.to_string()) };
+    let mut words: Vec<String> = line.split_whitespace().map(String::from).collect();
+    let Some(cmd) = words.first().cloned() else { return Ok(line.to_string()) };
+    if matches!(cmd.as_str(), "load_script" | "load_script_silent" | "stdoutredi" | "stdoutredi_append" | "convert_saves" | "export_job") {
+        return Err(format!("{cmd} is not available on this server (files are confined)"));
+    }
+    if FILE_COMMANDS.contains(&cmd.as_str()) && words.len() > 1 {
+        words[1] = guard(&words[1])?.to_string_lossy().into_owned();
+        return Ok(words.join(" "));
+    }
+    Ok(line.to_string())
+}
+
+pub fn upi(args: &Value) -> Result<Output, String> {
+    let a: UpiArgs = crate::parse(args)?;
+    let lines: Vec<String> = match &a.commands {
+        Value::String(s) => s.lines().map(String::from).collect(),
+        Value::Array(items) => items.iter().map(|x| x.as_str().map(String::from).ok_or("commands: strings")).collect::<Result<_, _>>()?,
+        _ => return Err("commands: a string or an array of strings".into()),
+    };
+    let run = |e: &mut Engine, thetas: bool| -> Vec<Value> {
+        let mut replies = Vec::new();
+        for line in &lines {
+            let t = line.trim();
+            if t.is_empty() || t.starts_with('#') {
+                continue;
+            }
+            if t == "exit" {
+                break;
+            }
+            let reply = guarded(t).and_then(|l| if thetas { e.raw_on_thetas(&l) } else { e.raw(&l) }).unwrap_or_else(|err| format!("ERROR: {err}\n"));
+            replies.push(json!({"command": t, "reply": reply}));
+        }
+        replies
+    };
+    let (replies, handle) = match &a.handle {
+        Some(h) => {
+            let spot = get(h)?;
+            let mut spot = spot.lock().unwrap();
+            spot.upi_touched = true;
+            let thetas = spot.fast;
+            let r = run(&mut spot.engine, thetas);
+            // The commands may have built, solved or loaded a tree: refresh what the node reports use.
+            if let Ok((pot, stack, board)) = read_params(&mut spot.engine) {
+                if pot > 0.0 {
+                    (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
+                }
+            }
+            // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
+            if let Ok(r) = spot_results(&mut spot) {
+                spot.results = r;
+            }
+            spot.engine.release_pool();
+            if let Ok(i) = spot.engine.iterations() {
+                spot.iterations = i;
+            }
+            (r, Some(h.clone()))
+        }
+        None => {
+            let mut e = Engine::new();
+            let r = run(&mut e, false);
+            if a.keep {
+                let hands = e.hand_order()?;
+                let classes = hands.iter().map(|h| class_of(h)).collect();
+                let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
+                let results = e.results().unwrap_or_default();
+                let iterations = e.iterations().unwrap_or(0);
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, built: None, results, iterations, locked: vec![], ladders: vec![], fast: false, threads: 0, memory_mb: None, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(), fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs: None };
+                (r, Some(register(None, spot)))
+            } else {
+                (r, None)
+            }
+        }
+    };
+    let text: String = replies.iter().map(|r| r["reply"].as_str().unwrap_or("")).collect();
+    let errors = replies.iter().filter(|r| r["reply"].as_str().unwrap_or("").lines().any(|l| l.starts_with("ERROR"))).count();
+    Ok(Output { json: json!({"replies": replies, "handle": handle, "errors": errors}), text })
+}

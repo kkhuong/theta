@@ -23,6 +23,19 @@ export const playsOn = (f) => f.model === 'fgs' || f.model === 'continuation';
 /** Whether a target stack wins the seat (American satellite). */
 const isMilestone = (f) => f.model === 'satellite' && String(f.satTarget ?? '').trim() !== '';
 
+/**
+ * What a seat is worth where a player's EV is his chance of a seat times that, else null: every prize is a seat, and nothing else pays (no cash
+ * behind the seats, no bounty). `equity`: the solve's own; `form`: where it came from one, how many of the prizes are seats.
+ */
+export function seatValueOf(equity, form = null) {
+  const bounty = equity?.bounty;
+  if (!equity || equity.other_bounty > 0 || (bounty && (bounty.bounties || [bounty.amount]).some((x) => x > 0))) return null;
+  if (equity.model === 'satellite') return equity.seat_value > 0 && !(equity.extra || []).some((x) => x > 0) ? equity.seat_value : null;
+  const prizes = (equity.payouts || []).filter((x) => x > 0);
+  const seats = form?.satSeats > 0 ? Number(form.satSeats) : Infinity; // cash as large as a seat is no seat
+  return prizes.length && prizes.length <= seats && prizes.every((x) => x === prizes[0]) ? prizes[0] : null;
+}
+
 /** The kinds of ante, as nash names them. */
 export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'BB ante, short BB pays the blind first'], ['bb_ante_first', 'BB ante, short BB pays the ante first']];
 export const BOUNTIES = [['none', 'No bounties'], ['pko', 'Progressive KO'], ['ko', 'Knockout'], ['mystery', 'Mystery']];

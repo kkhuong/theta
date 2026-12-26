@@ -254,7 +254,7 @@ pub(super) fn run_monte_carlo(
     // strategy reset is not mistaken for an old leafnet or realization file.
     settings["engine"]["flopvalues"] = match &a.realize {
         Some(r) => {
-            let mut model = realize::saved_model(r);
+            let mut model = realize::saved_model(r)?;
             // A file says whether its flop values were those of the nodelocked game (only then: files without
             // nodelocks or with the setting off are written as before).
             if r.nodelocked_rounds(a) {
@@ -290,31 +290,11 @@ pub(super) fn run_monte_carlo(
     if nodelocked {
         apply_nodelocks(a, &mut solver)?;
     }
-    let unchecked = if r.settings.leafnet_icm { unchecked_leafnet(&solver.valuation.model) } else { None };
     let report = realize::prepare(a, r, &mut solver)?;
     let mut out = finish_after_locks(a, solver, settings, None, None, nodelocked)?;
     out.text = format!("{}{}", report["text"].as_str().unwrap_or(""), out.text);
     out.json["realization"] = report;
-    if let Some(w) = unchecked {
-        match out.json["warnings"].as_array_mut() {
-            Some(list) => list.push(w),
-            None => out.json["warnings"] = json!([w]),
-        }
-    }
     Ok(out)
-}
-
-/// The warning of a hand valued by the tournament leaf net where it was never compared with exact flop solves: other
-/// tables and bounties (docs/reference/leafnet.md, "The tournament net").
-fn unchecked_leafnet(model: &EquityModel) -> Option<Value> {
-    let bounties = matches!(model, EquityModel::Icm { bounty: Some(_), .. } | EquityModel::MttIcm { bounty: Some(_), .. } | EquityModel::Fgs { bounty: Some(_), .. });
-    let what = match (matches!(model, EquityModel::MttIcm { .. }), bounties) {
-        (true, true) => "other tables and bounties",
-        (true, false) => "other tables",
-        (false, true) => "bounties",
-        (false, false) => return None,
-    };
-    Some(json!({"code": "leafnet_unchecked", "message": format!("Tournament leaf net: not yet checked against exact solves with {what}.")}))
 }
 
 /// The `nash` operation with `subtree`: HRC's "postflop calculation", as
@@ -1055,6 +1035,7 @@ pub(super) fn report_monte_carlo(
     if !warnings.is_empty() {
         value["warnings"] = Value::Array(warnings);
     }
+    super::leafnet::describe(settings, &solver.valuation.model, n, &mut value, &mut text);
     if let (Some(e), Some(m)) = (unsaved, value.as_object_mut()) {
         let warning = theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w}));
         text.push_str(&format!("warning: {warning}\n"));

@@ -228,7 +228,7 @@ fn board_cards(board: &str) -> usize {
 }
 
 /// Whether a path token is a dealt card ("Ah"), not an action ("c", "f", "b33").
-fn is_card(tok: &str) -> bool {
+pub(super) fn is_card(tok: &str) -> bool {
     let b = tok.as_bytes();
     b.len() == 2 && b"23456789TJQKA".contains(&b[0]) && b"shdc".contains(&b[1])
 }
@@ -290,7 +290,7 @@ pub fn lock_schema() -> Value {
             "earlier": {"type": "string", "enum": ["none", "line", "player", "streets"], "default": "none",
                         "description": "Which earlier play stays as solved (nodelocked at its current strategy unless nodelocked already): \"none\" re-solves the whole hand (earlier decisions adjust too; Pio's default, GTO Wizard's \"Don't lock previous nodes\"); \"line\" every decision on the way to this one, both players (GTO Wizard's \"Lock all previous nodes\"); \"player\" this player's decisions on the way (GTO Wizard's \"Lock this player's previous nodes\"); \"streets\" every decision of the tree on the earlier streets (Pio's lock_up_to)."},
             "all_runouts": {"type": "boolean", "default": false, "description": "The same nodelock (or unlock) at this action line on every turn and river card, not only the cards of the line (Pio's lock_line / unlock_line)."},
-            "unlock_all": {"type": "boolean", "default": false, "description": "Remove every nodelock set by postflop_lock (Pio's unlock_all); a player model (postflop_as_model) stays."},
+            "unlock_all": {"type": "boolean", "default": false, "description": "Remove every nodelock set by postflop_lock (Pio's unlock_all); a player model (postflop_play_as_model) stays."},
             "undo": {"type": "boolean", "default": false, "description": "Undo the last nodelock edit (a postflop_lock or postflop_incentives call); with line, that decision's last edit only (Pio's undo_edit)."},
             "undo_all": {"type": "boolean", "default": false, "description": "Undo every nodelock edit since the solve (Pio's undo_all_edits)."},
             "fit": {"type": "string", "enum": ["ev", "scale", "exploit"], "default": "ev", "description": "How a frequency lock reaches its number: \"ev\" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), \"scale\" (every hand's frequency of the action scaled by one factor, its other actions in proportion; a hand that never took the action still does not when the frequency goes down) or \"exploit\" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only)."},
@@ -345,6 +345,47 @@ fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
         return (2, i.into_iter().collect());
     }
     (1, class_members(&spot.classes, key))
+}
+
+/// The hands of a decision's report (`node_report` with hands): 1326 index, weight, and what each action is worth, for putting the hands in order.
+///
+/// An action a hand never takes has no EV in the report: past it the hand's own reach is 0. Such a hand is compared by its best play after each
+/// action, which does not ask how often the action was taken (`postflop_exploit`'s values), all its actions alike. (Until 2026-12-26 the
+/// missing EV was read as the lowest there is or as no hand at all: with a last iterate, whose zeros are exact, "fold 50 %" let the hands
+/// fold that lose most by it, and a ladder never moved a hand that never folded.)
+pub(super) fn action_values(spot: &mut Spot, path: &str, player: usize, report: &Value) -> Result<Vec<(usize, f64, Vec<f64>)>, String> {
+    let index: std::collections::HashMap<&str, usize> = spot.hands.iter().enumerate().map(|(i, h)| (h.as_str(), i)).collect();
+    let mut hands: Vec<(usize, f64, Vec<f64>)> = report["hands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|h| {
+            let ev = h["action_ev"].as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+            Some((*index.get(h["hand"].as_str()?)?, h["weight"].as_f64().unwrap_or(0.0), ev))
+        })
+        .collect();
+    let unplayed = |h: &(usize, f64, Vec<f64>)| h.1 > 0.0 && h.2.iter().any(|x| x.is_nan());
+    if hands.iter().any(unplayed) {
+        let (best, _) = spot.engine.node_best_response(path, player, spot.threads)?;
+        for h in hands.iter_mut().filter(|h| unplayed(h)) {
+            h.2 = best.iter().map(|row| row[h.0]).collect();
+        }
+    }
+    Ok(hands)
+}
+
+/// What each action at `path` is worth to `hand` ("AhKh"), who acts there, by its best play afterwards: for a hand of whose actions one was never
+/// played and so has no EV of its own (as [`action_values`]).
+pub fn best_values(handle: &str, path: &str, hand: &str) -> Result<Vec<f64>, String> {
+    let spot = get(handle)?;
+    let mut spot = spot.lock().unwrap();
+    let NodeKind::Decision { player, .. } = spot.node(path)? else {
+        return Err(format!("{path} is not a decision"));
+    };
+    let (_, found) = hands_named(&spot, hand);
+    let &[i] = &found[..] else { return Err(format!("{hand} is not a hand")) };
+    let (rows, _) = spot.engine.node_best_response(path, player, spot.threads)?;
+    Ok(rows.iter().map(|r| r[i]).collect())
 }
 
 /// The new strategy rows of a lock and which hands it names.
@@ -458,15 +499,11 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
         }
         // Per hand: weight, and the EV of the action over the best other one.
         let report = node_report(spot, path, labels.to_vec(), true)?;
-        let hands = report["hands"].as_array().cloned().unwrap_or_default();
         let mut order: Vec<(usize, f64, f64)> = Vec::new();
-        for h in &hands {
-            let name = h["hand"].as_str().unwrap_or("");
-            let Some(i) = spot.hands.iter().position(|x| x == name) else { continue };
-            let weight = h["weight"].as_f64().unwrap_or(0.0);
-            let aev: Vec<Option<f64>> = h["action_ev"].as_array().map(|a| a.iter().map(Value::as_f64).collect()).unwrap_or_default();
-            let mine = aev.get(k).copied().flatten().unwrap_or(f64::NEG_INFINITY);
-            let other = (0..n).filter(|&j| j != k).filter_map(|j| aev.get(j).copied().flatten()).fold(f64::NEG_INFINITY, f64::max);
+        for (i, weight, ev) in action_values(spot, path, player, &report)? {
+            let at = |j: usize| ev.get(j).copied().filter(|x| !x.is_nan());
+            let mine = at(k).unwrap_or(f64::NEG_INFINITY);
+            let other = (0..n).filter(|&j| j != k).filter_map(at).fold(f64::NEG_INFINITY, f64::max);
             order.push((i, weight, mine - other));
         }
         order.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
@@ -515,6 +552,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if a.all_runouts && a.fit.as_deref() == Some("exploit") {
         return Err("fit \"exploit\" nodelocks one decision: drop all_runouts or choose fit \"ev\" or \"scale\"".into());
     }
+    if a.fit.as_deref() == Some("exploit") && !a.unlock && !spot.fast {
+        return Err("fit \"exploit\" needs a spot solved with theta's kernel (algorithm \"theta\", the default), not one of Pio's algorithms: choose fit \"ev\" or \"scale\"".into());
+    }
     let targets = if a.all_runouts { runouts(&mut spot, &path)? } else { vec![path.clone()] };
     // Of a lock of Pio's commands only one thing: `unlock` takes away just that lock.
     let raw = spot.fast && a.unlock && spot.engine.may_edit_locks().is_err();
@@ -532,6 +572,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let node_before = node_report(&mut spot, &path, labels.clone(), false)?;
     let mut frozen = Vec::new();
     let mut kind = "all";
+    let mut fit = None;
     let mut edit = Edit::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
@@ -555,7 +596,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 continue;
             }
             let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
-                exploit::least_exploitable(&mut spot, t, &a, &labels)?
+                let (strat, named, how) = exploit::least_exploitable(&mut spot, t, &a, &labels)?;
+                fit = Some(how);
+                (strat, named)
             } else {
                 lock_rows(&mut spot, t, &a, &labels)?
             };
@@ -596,7 +639,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     }
     edit.commit(&mut spot);
     let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
-    let run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))?;
+    let mut run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))?;
     if max_iterations == 0 {
         spot.nodelocks.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
     }
@@ -619,12 +662,14 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if let Some(line) = crate::settle::run_text(&run) {
         text.push_str(&format!("\n{line}"));
     }
-    Ok(Output {
-        json: json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked,
-                     "frozen": frozen, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
-                     "before": before, "after": after, "compare": compare, "run": run, "node": node}),
-        text,
-    })
+    let mut out = json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked,
+                         "frozen": frozen, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
+                         "before": before, "after": after, "compare": compare, "node": node});
+    if let Some(fit) = fit {
+        fit.say(&mut run, &mut out, &mut text);
+    }
+    out["run"] = run;
+    Ok(Output { json: out, text })
 }
 
 /// `unlock_all`, `undo`, `undo_all`: change the nodelocks, then solve again as postflop_lock does.
@@ -992,4 +1037,134 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
         json["stale"] = json!(why);
     }
     Ok(Output { text: format!("{n} decision(s) with incentives"), json })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// OOP holds a set of deuces and kings facing a bet IP makes with every hand (three bluffs and AQ): both always call, and kings lose least by a fold.
+    fn bluffed(more: &Value) -> String {
+        let mut v = json!({"board": "As7d2c9h4s", "pot": 100, "stack": 100, "oop_range": "2h2d,KhKd", "ip_range": "JcTc,JdTd,JhTh,AcQd",
+            "bets": {"oop": {"river": {"bet": [], "raise": []}}, "ip": {"river": {"bet": "100"}}}, "bunching": "none", "device": "cpu", "threads": 1,
+            "accuracy": 0.01, "max_iterations": 500, "settle": false, "spike_guard": false});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let h = register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0);
+        lock(&json!({"handle": h, "line": "check", "strategy": {"all": [0, 1]}, "max_iterations": 500, "accuracy": 0})).unwrap();
+        h
+    }
+
+    fn folds(h: &str) -> [f64; 2] {
+        let spot = get(h).unwrap();
+        let mut spot = spot.lock().unwrap();
+        let rows = spot.strategy("r:0:c:b100").unwrap();
+        ["2h2d", "KhKd"].map(|k| rows[0][hands_named(&spot, k).1[0]])
+    }
+
+    /// Who folds first where nobody folded: the hand that loses least, though the fold (or the call) was never played and has no EV of its own.
+    #[test]
+    fn a_frequency_goes_to_the_hands_that_lose_least_where_an_action_was_never_played() {
+        let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [100, 100], "other_stacks": [100]}});
+        let mut icm_low = icm.clone();
+        icm_low["low_memory"] = json!(true);
+        for more in [json!({}), json!({"low_memory": true}), json!({"cfr_variant": "dcfr+"}), icm, icm_low, json!({"low_memory": true, "rake": {"fraction": 0.05, "cap": 5}})] {
+            let h = bluffed(&more);
+            let before = folds(&h);
+            assert!(before.iter().all(|&x| x < 0.01), "{more}: {before:?}");
+            let fold = |f: f64| lock(&json!({"handle": h, "line": "check, bet 100", "frequency": {"action": "fold", "frequency": f}, "max_iterations": 0})).map(|_| folds(&h)).unwrap();
+            let half = fold(0.5);
+            assert!(half[0] < 1e-6 && half[1] > 1.0 - 1e-6, "{more}: a set of deuces folds {}, kings {}", half[0], half[1]);
+            // And back: the calls return to the hand that wins most by them.
+            let all = fold(1.0);
+            assert!(all.iter().all(|&x| x > 1.0 - 1e-6), "{more}: {all:?}");
+            let back = fold(0.5);
+            assert!(back[0] < 1e-6 && back[1] > 1.0 - 1e-6, "{more}, from always folding: {back:?}");
+            spots().remove(&h);
+        }
+    }
+
+    /// A quiz: folding the set, which the solve never does and so has no EV for, is a mistake of what the call wins. It was "close", at no loss.
+    #[test]
+    fn a_quiz_grades_an_action_that_was_never_played() {
+        for more in [json!({"low_memory": true}), json!({"low_memory": true, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [100, 100], "other_stacks": [100]}})] {
+            let h = bluffed(&more);
+            let ask = |hand: &str, action: &str| crate::postflop::quiz(&json!({"handle": h, "line": "check, bet 100", "hand": hand, "action": action})).unwrap().json;
+            let worth = get(&h).unwrap().lock().unwrap().scale / 100.0;
+            for (hand, least) in [("2h2d", 150.0), ("KhKd", 50.0)] {
+                let g = ask(hand, "fold")["grade"].clone();
+                assert!(g["verdict"] == "mistake" && g["ev_loss"].as_f64().unwrap() > least * worth, "{more} {hand}: {g}");
+                let g = ask(hand, "call")["grade"].clone();
+                assert!(g["verdict"] == "best" && g["ev_loss"] == 0.0, "{more} {hand}: {g}");
+            }
+            spots().remove(&h);
+        }
+    }
+
+    /// A ladder's overfold is in the same order, and there is one: with the fold's EV missing no hand could leak at all.
+    #[test]
+    fn a_ladder_leaks_where_an_action_was_never_played() {
+        let d = theta_runtime::tempdir::TempDir::new("ladder-unplayed");
+        for more in [json!({}), json!({"low_memory": true})] {
+            let h = bluffed(&more);
+            let r = super::super::ladder::call("postflop_ladder", &json!({"handle": h, "line": "check, bet 100", "leak": "overfold", "steps": [25, 50], "save_to": d.join("x").to_string_lossy(), "max_iterations": 50})).unwrap().unwrap().json;
+            for (row, want) in r["rows"].as_array().unwrap().iter().zip([25.0, 50.0]) {
+                assert!((row["applied"].as_f64().unwrap() - want).abs() < 1.0, "{more}: {row}");
+            }
+            spots().remove(&h);
+        }
+    }
+
+    /// A bonus and a fit "exploit" in every storage and variant: the bonus moves the play, the fit comes to its number, and one that does not says so.
+    #[test]
+    fn a_bonus_and_a_fit_work_in_every_storage_and_variant() {
+        let base = json!({"board": "Kh9h5d2d3c", "pot": 100, "stack": 300, "oop_range": "AA,KK:0.5,QJs,T9s,A5s", "ip_range": "QQ,JJ,AKs,KQs,T8s,65s:0.7",
+            "bets": {"river": {"bet": "50", "raise": "a"}}, "bunching": "none", "device": "cpu", "threads": 1, "accuracy": 0.05, "max_iterations": 2000, "settle": false});
+        let mut wrong = vec![];
+        for more in [json!({}), json!({"low_memory": true}), json!({"storage": "compact_avg"}), json!({"storage": "16bit"}), json!({"cfr_variant": "dcfr+"}), json!({"cfr_variant": "pcfr+"}), json!({"cfr_variant": "sapcfr+"}),
+                     json!({"cfr_variant": "linear"}), json!({"cfr_variant": "dcfr-pf"}), json!({"cfr_variant": "iro-prm+"}), json!({"prune": true}),
+                     json!({"low_memory": true, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [300, 300], "other_stacks": [150]}})] {
+            let mut v = base.clone();
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let h = register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0);
+            let often = |action: usize, line: &str| {
+                let spot = get(&h).unwrap();
+                let mut spot = spot.lock().unwrap();
+                node_report(&mut spot, line, vec![], false).unwrap()["actions"][action]["frequency"].as_f64().unwrap()
+            };
+            let (free, worth) = (often(0, "r:0:c:b50"), get(&h).unwrap().lock().unwrap().scale / 100.0);
+            incentives(&json!({"handle": h, "line": "check, bet 50", "incentives": {"fold": 200.0 * worth}})).unwrap();
+            run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 400, None, None).unwrap();
+            let bonus = often(0, "r:0:c:b50");
+            if bonus < free + 0.2 {
+                wrong.push(format!("{more}: folds {free:.3}, {bonus:.3} with a bonus for it"));
+            }
+            incentives(&json!({"handle": h, "clear": true})).unwrap();
+            if more["storage"] == "compact_avg" || more["storage"] == "16bit" {
+                // No nodelock there: said before the fit has changed anything.
+                let at = |h: &str| get(h).unwrap().lock().unwrap().engine.iteration().unwrap();
+                let before = (at(&h), often(0, "r:0:c:b50"));
+                let e = lock(&json!({"handle": h, "line": "check, bet 50", "frequency": {"action": "fold", "frequency": 0.5}, "fit": "exploit"})).unwrap_err();
+                assert!(e.contains("lock") && (at(&h), often(0, "r:0:c:b50")) == before, "{more}: {e}");
+            } else {
+                for want in [0.75, 0.2] {
+                    lock(&json!({"handle": h, "unlock_all": true, "max_iterations": 400, "accuracy": 0})).unwrap();
+                    let r = lock(&json!({"handle": h, "line": "check, bet 50", "frequency": {"action": "fold", "frequency": want}, "fit": "exploit", "max_iterations": 2000, "accuracy": 0.3})).unwrap().json;
+                    // (An average over thousands of iterations moves slowly, a linear one most: near the number, or the answer says that it is not there.)
+                    let off = (r["fit"]["reached"].as_f64().unwrap() - want).abs();
+                    let near = if more["cfr_variant"] == "linear" { 0.3 } else { 0.03 };
+                    if off > near || (r["fit"]["met"] == true) != (off < 0.006) || r["fit"]["met"] != true && r["run"]["converged"] != false {
+                        wrong.push(format!("{more}: {} (converged {})", r["fit"], r["run"]["converged"]));
+                    }
+                }
+                lock(&json!({"handle": h, "unlock_all": true, "max_iterations": 400, "accuracy": 0})).unwrap();
+                let r = lock(&json!({"handle": h, "line": "check, bet 50", "frequency": {"action": "fold", "frequency": 0.97}, "fit": "exploit", "max_iterations": 50, "accuracy": 100})).unwrap();
+                let said = r.json["warnings"][0].as_str().is_some_and(|w| w.contains("not the 97.0 %")) && r.text.contains("warning: fit");
+                if r.json["fit"]["met"] != true && (r.json["run"]["converged"] != false || !said) {
+                    wrong.push(format!("{more}: a fit that missed says {} {}", r.json["run"]["converged"], r.json["warnings"]));
+                }
+            }
+            spots().remove(&h);
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
 }
