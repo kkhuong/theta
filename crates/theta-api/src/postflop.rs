@@ -68,8 +68,6 @@ pub(crate) fn multiway_schema() -> Value {
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it."},
-            "ante": {"type": "number", "description": "Of the next hands (fgs); their blinds are small_blind and big_blind."},
-            "ante_type": {"type": "string", "enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "Who posts the ante, as in nash; left out: every player."},
             "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule."},
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
             "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},

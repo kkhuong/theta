@@ -9,7 +9,7 @@ use super::*;
 use serde::Deserializer;
 use theta_postflop::cards::{card_str, combo_str, parse_card};
 use theta_postflop::tree as pt;
-use theta_preflop::betting::{AnteType, HandSetup};
+use theta_preflop::betting::HandSetup;
 use theta_preflop::bounty::Bounty as Prize;
 use theta_preflop::grain::Grain;
 use theta_preflop::nash::EquityModel;
@@ -38,6 +38,12 @@ pub(super) struct Inputs {
     pub big_blind: f64,
     /// The call or its cash game named them; else the program filled them in, and what a chip is worth is a guess. Words only.
     blinds_given: bool,
+    /// Chips: 0 for none, null where nobody said. As the blinds: words where no next hand is played.
+    #[serde(deserialize_with = "named")]
+    pub ante: Option<f64>,
+    /// "every_player", "big_blind_ante_first" or "big_blind_blind_first"; null as `ante`.
+    #[serde(deserialize_with = "named")]
+    ante_type: Option<String>,
     tree: Tree,
     /// OOP, IP.
     hands: [Hands; 2],
@@ -131,9 +137,6 @@ pub struct Table {
     stacks: Vec<f64>,
     /// The place of each player of the pot, in the order they act.
     seats: Vec<usize>,
-    ante: f64,
-    /// "every_player", "big_blind_ante_first" or "big_blind_blind_first".
-    ante_type: String,
     moving_button: bool,
     /// Parts of a chip that are counted: 100, 10,000 or 1,000,000.
     parts_of_a_chip: i64,
@@ -336,7 +339,6 @@ fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
 
 // ---------------------------------------------------------------- payoffs
 
-const ANTES: [(&str, AnteType); 3] = [("every_player", AnteType::Regular), ("big_blind_ante_first", AnteType::BigBlindAnteFirst), ("big_blind_blind_first", AnteType::BigBlindBlindFirst)];
 
 fn bounty_of(b: &Option<Prize>) -> Option<BountyForm> {
     b.as_ref().map(|b| match b {
@@ -381,8 +383,6 @@ pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats:
         behind: behind.iter().map(|&u| chips(u)).collect(),
         stacks: setup.stacks.iter().map(|&u| chips(u)).collect(),
         seats: seats.to_vec(),
-        ante: chips(setup.ante),
-        ante_type: ANTES.iter().find(|a| a.1 == setup.ante_type).ok_or("an ante without a name")?.0.into(),
         moving_button: setup.moving_button,
         parts_of_a_chip: setup.grain.per_chip(),
         model,
@@ -406,9 +406,10 @@ pub struct Hand {
 pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     let Blinds { small: small_blind, big: big_blind, .. } = blinds;
+    let ante = blinds.ante.unwrap_or(0.0);
     super::blinds::checked(small_blind, big_blind)?;
     let n = t.stacks.len();
-    let amounts = || t.behind.iter().chain(&t.stacks).chain([&big_blind, &small_blind, &t.ante]);
+    let amounts = || t.behind.iter().chain(&t.stacks).chain([&big_blind, &small_blind, &ante]);
     // (Plain ICM, a satellite with a target stack too, takes everybody left, the other tables too: a call may give them as `table.other_stacks`.)
     let most = if matches!(t.model, Model::Icm { .. } | Model::Milestone { .. }) { 1_000 } else { 10 };
     if n > most {
@@ -440,8 +441,8 @@ pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat)
             return Err("one bounty per player".into());
         }
     }
-    let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), blinds.units(big_blind, grain, next_hands)?, blinds.units(small_blind, grain, next_hands)?, units(t.ante)).with_compat(rules).with_grain(grain);
-    setup.ante_type = ANTES.iter().find(|a| a.0 == t.ante_type).ok_or_else(|| format!("no way to post an ante: {}", t.ante_type))?.1;
+    let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), blinds.units(big_blind, grain, next_hands)?, blinds.units(small_blind, grain, next_hands)?, blinds.units(ante, grain, next_hands)?).with_compat(rules).with_grain(grain);
+    setup.ante_type = blinds.ante_type.into();
     setup.moving_button = t.moving_button;
     Ok(Hand { setup, model, behind: t.behind.iter().map(|&x| units(x)).collect(), seats: t.seats.clone() })
 }
@@ -466,6 +467,8 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
         small_blind: blinds.small,
         big_blind: blinds.big,
         blinds_given: blinds.named,
+        ante: blinds.ante,
+        ante_type: blinds.kind_of_a_list(),
         tree: tree_of(&cfg)?,
         hands: [hands_of(&ranges[0]), hands_of(&ranges[1])],
         rake,
@@ -584,7 +587,7 @@ impl Inputs {
     }
 
     pub fn blinds(&self) -> Result<Blinds, String> {
-        Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given)
+        Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given, self.ante, &self.ante_type)
     }
 
     /// Solved without the cards of players who folded.

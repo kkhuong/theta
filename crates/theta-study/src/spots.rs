@@ -635,6 +635,10 @@ struct SolveArgs {
     #[serde(default)]
     big_blind: Option<f64>,
     #[serde(default)]
+    ante: Option<f64>,
+    #[serde(default)]
+    ante_type: Option<crate::equity::AnteKind>,
+    #[serde(default)]
     accuracy: Option<f64>,
     #[serde(default)]
     max_iterations: Option<u64>,
@@ -727,7 +731,7 @@ struct SolveArgs {
 
 impl SolveArgs {
     fn blinds(&self) -> Result<blinds::Blinds, String> {
-        blinds::Blinds::filled(self.small_blind, self.big_blind)
+        blinds::Blinds::filled(self.small_blind, self.big_blind)?.with_ante(self.ante, self.ante_type)
     }
 }
 
@@ -1381,6 +1385,8 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "cash", json!(a.cash));
     opt(m, "small_blind", json!(a.small_blind));
     opt(m, "big_blind", json!(a.big_blind));
+    opt(m, "ante", json!(a.ante));
+    opt(m, "ante_type", json!(a.ante_type));
     opt(m, "accuracy", json!(a.accuracy));
     opt(m, "max_iterations", json!(a.max_iterations));
     opt(m, "algorithm", json!(a.algorithm));

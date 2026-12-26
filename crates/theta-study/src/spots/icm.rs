@@ -50,12 +50,6 @@ pub struct TableArgs {
     /// The places of OOP and IP in `table_stacks` (from 0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seats: Option<[usize; 2]>,
-    /// The ante of the next hands (FGS; their blinds are the spot's).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ante: Option<f64>,
-    /// Who posts the ante in the next hands (default: every player).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ante_type: Option<crate::equity::AnteKind>,
     /// The button always moves to a player still in (default: the dead button rule).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moving_button: Option<bool>,
@@ -69,8 +63,6 @@ pub fn table_schema() -> Value {
             "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players not in the hand; they keep them. Not with table_stacks."},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 10, "description": "Every player's chips behind at the start of the spot, in preflop order, the big blind last: [.., BU, SB, BB], after a dead small blind [.., BU, BB], heads-up [SB, BB]. Leave empty seats out."},
             "seats": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2, "description": "Where OOP and IP sit in table_stacks, from 0: [OOP, IP]. BTN against BB at a 6-handed table: [5, 3]."},
-            "ante": {"type": "number", "description": "The ante of the next hands (FGS); their blinds are the spot's small_blind and big_blind."},
-            "ante_type": {"enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "Who posts the ante in the next hands (FGS), as in nash; left out: every player."},
             "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (FGS), as in nash; left out: the dead button rule."},
         }})
 }
@@ -103,7 +95,7 @@ fn amounts_of(equity: &crate::equity::EquityArgs, table: &TableArgs, blinds: Bli
     // (The other models play no next hands: their blinds are words.)
     let next_hands = matches!(equity, crate::equity::EquityArgs::Fgs { .. } | crate::equity::EquityArgs::Continuation { .. });
     let blind = |x: f64| next_hands.then_some(x);
-    let rest = [("chip_unit", chip_unit), ("big_blind", blind(blinds.big)), ("small_blind", blind(blinds.small)), ("ante", table.ante)];
+    let rest = [("chip_unit", chip_unit), ("big_blind", blind(blinds.big)), ("small_blind", blind(blinds.small)), ("ante", blinds.ante.filter(|_| next_hands))];
     rest.into_iter().filter_map(|(name, x)| Some((name, x?))).for_each(|(name, x)| push(name, x));
     table.other_stacks.iter().for_each(|&s| push("other_stacks", s));
     out
@@ -277,8 +269,8 @@ impl Payoffs {
             start[s] = units(seating.behind[s] + pot / 2.0);
         }
         let filled = crate::defaults::now();
-        let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
-        setup.ante_type = table.ante_type.unwrap_or_default().into();
+        let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+        setup.ante_type = blinds.ante_type.into();
         setup.moving_button = table.moving_button.unwrap_or(filled.moving_button);
         model.check_stacks(&setup, &|at| {
             let given = seating.given[at];
@@ -299,7 +291,7 @@ impl Payoffs {
         if next_hands && !blinds.named {
             warnings.push(super::blinds::not_named());
         }
-        if next_hands && table.ante.is_none() {
+        if next_hands && blinds.ante.is_none() {
             warnings.push(super::blinds::NO_ANTE.into());
         }
         Ok((Seated { setup, blinds, model, behind, seats: seating.seats }, warnings))
@@ -328,7 +320,7 @@ impl Payoffs {
 
     fn known(&self, mut words: Value) -> Value {
         let b = self.blinds;
-        theta_preflop::named::blinds(&mut words, &self.valuation.model, [b.small, b.big], b.named);
+        theta_preflop::named::blinds(&mut words, &self.valuation.model, [b.small, b.big], b.named, b.ante);
         words
     }
 
@@ -514,14 +506,14 @@ mod tests {
     const TABLE: [f64; 4] = [1500.0, 2000.0, 500.0, 1000.0];
 
     /// [CO, BTN, SB, BB]; OOP is the BB (1000 behind), IP the BTN (2000).
-    const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true };
+    const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true, ante: Some(10.0), ante_type: crate::equity::AnteKind::Regular };
 
     fn seated() -> TableArgs {
-        TableArgs { table_stacks: Some(TABLE.to_vec()), seats: Some([3, 1]), ante: Some(10.0), ..Default::default() }
+        TableArgs { table_stacks: Some(TABLE.to_vec()), seats: Some([3, 1]), ..Default::default() }
     }
 
     fn loose(others: &[f64]) -> TableArgs {
-        TableArgs { stacks: Some([1000.0, 2000.0]), other_stacks: others.to_vec(), ante: Some(10.0), ..Default::default() }
+        TableArgs { stacks: Some([1000.0, 2000.0]), other_stacks: others.to_vec(), ..Default::default() }
     }
 
     /// Ends of a 100-chip pot with 1000 and 2000 behind: a fold each way, a split, and all-in with each winner.
@@ -596,11 +588,11 @@ mod tests {
             assert_eq!(got, preflop(fgs(&[50.0, 30.0, 20.0], bounty), &hand, &TABLE, [3, 1]));
         }
         let plain = ends(&Payoffs::new(&equity(Value::Null), &seated(), BLINDS, 100.0, 1000.0, None).unwrap());
-        for (table, change) in [
-            (TableArgs { moving_button: Some(true), ..seated() }, (true, AnteType::Regular)),
-            (TableArgs { ante_type: Some(crate::equity::AnteKind::BbBlindFirst), ..seated() }, (false, AnteType::BigBlindBlindFirst)),
+        for (table, blinds, change) in [
+            (TableArgs { moving_button: Some(true), ..seated() }, BLINDS, (true, AnteType::Regular)),
+            (seated(), Blinds { ante_type: crate::equity::AnteKind::BbBlindFirst, ..BLINDS }, (false, AnteType::BigBlindBlindFirst)),
         ] {
-            let got = ends(&Payoffs::new(&equity(Value::Null), &table, BLINDS, 100.0, 1000.0, None).unwrap());
+            let got = ends(&Payoffs::new(&equity(Value::Null), &table, blinds, 100.0, 1000.0, None).unwrap());
             let mut hand = hand.clone();
             (hand.moving_button, hand.ante_type) = change;
             assert_eq!(got, preflop(fgs(&[50.0, 30.0, 20.0], None), &hand, &TABLE, [3, 1]));

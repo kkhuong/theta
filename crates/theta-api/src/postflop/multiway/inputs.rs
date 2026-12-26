@@ -33,6 +33,10 @@ pub struct Inputs {
     big_blind: f64,
     /// As a two-player list's: else the program filled them in.
     blinds_given: bool,
+    #[serde(deserialize_with = "named")]
+    ante: Option<f64>,
+    #[serde(deserialize_with = "named")]
+    ante_type: Option<String>,
     tree: Tree,
     /// By player.
     hands: Vec<Hands>,
@@ -121,6 +125,8 @@ impl Inputs {
             small_blind: r.blinds.small,
             big_blind: r.blinds.big,
             blinds_given: r.blinds.named,
+            ante: r.blinds.ante,
+            ante_type: r.blinds.kind_of_a_list(),
             tree: Tree {
                 board: board.iter().map(|&c| card_str(c)).collect(),
                 pot: chips(pot),
@@ -154,7 +160,7 @@ impl Inputs {
     }
 
     pub fn blinds(&self) -> Result<Blinds, String> {
-        Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given)
+        Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given, self.ante, &self.ante_type)
     }
 
     pub fn rules(&self) -> &str {
@@ -233,7 +239,7 @@ impl Inputs {
         let put_in: i64 = seats.iter().map(|&s| setup.stacks[s] - behind[s]).sum();
         let dead = (cfg.pot - if chip_ev { 0 } else { put_in }).max(0) as f64 / count as f64;
         let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
-        theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named);
+        theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named, blinds.ante);
         let pot = cfg.pot;
         // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
         let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, rake, count)?;

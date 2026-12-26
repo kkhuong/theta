@@ -114,7 +114,7 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
     let mut s = json!({
         "kind": meta["kind"], "players": first(&[&game["players"], &table["players"]]),
         "stacks": stacks, "effective_stack": first(&[&game["effective_stack"], &json!(second)]),
-        "big_blind": first(&[&more["big_blind"], &table["big_blind"]]), "positions": first(&[&more["positions"], &table["positions"]]),
+        "big_blind": first(&[&more["big_blind"], &table["big_blind"]]), "ante": first(&[&more["ante"], &table["ante"]]), "positions": first(&[&more["positions"], &table["positions"]]),
         "board": first(&[&game["board"], &json!("none")]), "pot": game["pot"],
         "payoffs": {"model": first(&[&pay["model"], &json!("chip_ev")]), "fgs_depth": pay["depth"], "bounties": bounties},
         "contents": meta["contents"], "storage": first(&[&meta["storage"], &meta["precision"]]), "iterations": if report { Value::Null } else { first(&[&meta["iteration"], deals]) },

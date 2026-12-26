@@ -58,7 +58,7 @@ terminal of one walk per traverser after some iterations, by kind, against the r
   "others": [40, 25],                     // stacks of the other seats (ICM): table = players, then others
   "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
   "small_blind": 0.5, "big_blind": 1,     // in chips (default 0.5 / 1): what a chip is worth; the next hands of FGS
-  "ante": 0, "ante_type": "regular",      // FGS only (next hands); or "bb_ante_first", "bb_blind_first", as nash
+  "ante": 0, "ante_type": "regular",      // in chips; in every file, played by FGS (next hands); or "bb_ante_first", "bb_blind_first", as nash
   "moving_button": false,                 // FGS only: the button rule after a bust-out, as nash
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
   "algorithm": "dcfr",                    // dcfr (default), dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr

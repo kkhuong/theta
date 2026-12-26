@@ -637,6 +637,12 @@ enum PostflopAction {
         /// The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3.
         #[arg(long)]
         big_blind: Option<f64>,
+        /// The ante in chips (0: none; left out: not known). fgs and continuation play the next hands with it.
+        #[arg(long)]
+        ante: Option<f64>,
+        /// Who posts the ante: regular (every player), bb-ante-first or bb-blind-first.
+        #[arg(long, requires = "ante")]
+        ante_type: Option<String>,
         /// OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'.
         #[arg(long)]
         oop: String,
@@ -675,8 +681,8 @@ enum PostflopAction {
         #[arg(long)]
         equity: Option<String>,
         /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'. fgs with three or more players
-        /// needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1],"ante":100}' (preflop order, the big
-        /// blind last; the places of OOP and IP, from 0), and --small-blind and --big-blind for the next hands.
+        /// needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1]}' (preflop order, the big
+        /// blind last; the places of OOP and IP, from 0), and --small-blind, --big-blind and --ante for the next hands.
         #[arg(long)]
         table: Option<String>,
         /// The bunching effect (the players who folded before the flop held weaker cards than random): marginal (the
@@ -1932,7 +1938,7 @@ fn save_spot(args: &Value) -> Result<(), String> {
 fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
-            board, pot, stack, small_blind, big_blind, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
+            board, pot, stack, small_blind, big_blind, ante, ante_type, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
             equity, table, bunching, in_pot, depth_bb, players, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
@@ -1965,10 +1971,13 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             let mut args = json!({"board": board, "pot": pot, "stack": stack, "oop_range": oop, "ip_range": ip, "bets": b,
                                   "accuracy": accuracy, "max_iterations": max_iterations, "threads": threads, "hands": hands,
                                   "estimate_only": estimate_only});
-            for (key, blind) in [("small_blind", small_blind), ("big_blind", big_blind)] {
+            for (key, blind) in [("small_blind", small_blind), ("big_blind", big_blind), ("ante", ante)] {
                 if let Some(b) = blind {
                     args[key] = json!(b);
                 }
+            }
+            if let Some(k) = ante_type {
+                args["ante_type"] = json!(k.replace('-', "_"));
             }
             if let Some(f) = rake {
                 args["rake"] = json!({"fraction": f, "cap": rake_cap});

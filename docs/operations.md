@@ -1343,6 +1343,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `settle` | boolean \| string \| object |  | `false` | Settled-root check (default off; postflop_report turns it on). true: the solve stops at its accuracy target only when the first decisions' frequencies have also settled: at the root and at the in-position player's first decision after a check, every action's share of the range stayed within band_pp percentage points over the last half of the solve (span; at least `checks` exploitability checks), after at least min_iterations iterations (the last-iterate modes, low_memory and storage compact, average `smooth` checks first; a check the spike guard calls a spike does not count). Otherwise it keeps going up to max_iterations / time_limit; one that stops there unsettled carries settle_warning. "early" (the app's Sims solves): the solve stops at its accuracy target as without the check, or earlier, at the first check where the street's first decisions (the root, its decision children and those of the in-position player's first decision after a check) are settled with band_pp 2 and exploitability is at most floor_pct (0.5 % of the pot, never above it); run.stopped_by says "settled" or "target". run.settle has the verdict and every check's frequencies. An object sets the thresholds (defaults band_pp 5, checks 3, span 0.5, min_iterations 100, smooth 1, or 3 for the last-iterate modes; with early true band_pp 2 and floor_pct 0.5). |
 | `small_blind` | number |  |  | The small blind, in the spot's chips (default 0.5; half the big blind where only that is given). |
 | `big_blind` | number |  |  | The big blind, in the spot's chips (default 1): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it. |
+| `ante` | number |  |  | The ante, in the spot's chips; 0: none. Left out: not known, and the file says so. Its chips are in the pot already: it changes no answer under chip EV and ICM; fgs and continuation play the next hands with it (left out: without one, with a warning). |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular, the default), or the big blind for the whole table, before or after the blind. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `oop_range`: one of
@@ -1505,8 +1507,6 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | `other_stacks` | array of number |  |  | Stacks of the players not in the hand; they keep them. Not with table_stacks. |
 | `table_stacks` | array of number |  |  | Every player's chips behind at the start of the spot, in preflop order, the big blind last: [.., BU, SB, BB], after a dead small blind [.., BU, BB], heads-up [SB, BB]. Leave empty seats out. |
 | `seats` | array of integer |  |  | Where OOP and IP sit in table_stacks, from 0: [OOP, IP]. BTN against BB at a 6-handed table: [5, 3]. |
-| `ante` | number |  |  | The ante of the next hands (FGS); their blinds are the spot's small_blind and big_blind. |
-| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante in the next hands (FGS), as in nash; left out: every player. |
 | `moving_button` | boolean |  |  | How the blinds move after a bust-out (FGS), as in nash; left out: the dead button rule. |
 
 #### `settle`: fields
@@ -1661,8 +1661,6 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `equity` | object |  |  | As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty. |
 | `others` | array of number |  |  | Stacks of the other seats (ICM). |
 | `table_stacks` | array of number |  |  | Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it. |
-| `ante` | number |  |  | Of the next hands (fgs); their blinds are small_blind and big_blind. |
-| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash; left out: every player. |
 | `moving_button` | boolean |  |  | How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule. |
 | `iterations` | integer |  | `1000` |  |
 | `target_exploitability` | number |  | `0.3` |  |
@@ -1675,6 +1673,8 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing. |
 | `small_blind` | number |  |  | The small blind, in the spot's chips (default 0.5; half the big blind where only that is given). |
 | `big_blind` | number |  |  | The big blind, in the spot's chips (default 1): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it. |
+| `ante` | number |  |  | The ante, in the spot's chips; 0: none. Left out: not known, and the file says so. Its chips are in the pot already: it changes no answer under chip EV and ICM; fgs and continuation play the next hands with it (left out: without one, with a warning). |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash: every player (regular, the default), or the big blind for the whole table, before or after the blind. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `seats`: fields

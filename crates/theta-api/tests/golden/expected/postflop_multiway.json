@@ -7470,7 +7470,8 @@
             "counting": "auto"
           },
           "small_blind": 1.0,
-          "big_blind": 3.0
+          "big_blind": 3.0,
+          "ante": 0.0
         }
       },
       "text": {
@@ -9175,7 +9176,8 @@
               "counting": "auto"
             },
             "small_blind": 1.0,
-            "big_blind": 3.0
+            "big_blind": 3.0,
+            "ante": 0.0
           }
         }
       }
@@ -10895,7 +10897,8 @@
             "counting": "auto"
           },
           "small_blind": 1.0,
-          "big_blind": 3.0
+          "big_blind": 3.0,
+          "ante": 0.0
         }
       },
       "text": {
@@ -12612,7 +12615,8 @@
               "counting": "auto"
             },
             "small_blind": 1.0,
-            "big_blind": 3.0
+            "big_blind": 3.0,
+            "ante": 0.0
           }
         }
       }

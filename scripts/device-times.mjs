@@ -35,7 +35,7 @@ const two = (board, more = {}) => ({ board, pot: 1000, stack: 2000, oop_range: B
   accuracy: tiny ? 0 : board.length === 6 ? 0.5 : 0.3, max_iterations: tiny ? 4 : 2000, ...(tiny ? { check_every: 4 } : {}), ...more });
 const [RIVER, TURN, FLOP] = ['Kh7d2c5s9h', 'Kh7d2c5s', 'Kh7d2c'];
 const table = { stacks: [2500, 2500], other_stacks: [3000, 1500] };
-const seated = { table: { table_stacks: [3000, 2500, 1500, 2000, 1500, 2000], seats: [5, 3], ante: 100, ante_type: 'bb_ante_first' }, big_blind: 100, small_blind: 50 };
+const seated = { table: { table_stacks: [3000, 2500, 1500, 2000, 1500, 2000], seats: [5, 3] }, big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_ante_first' };
 const PAY = [50, 30, 20];
 const field = Array.from({ length: 200 }, (_, i) => 1000 + ((i * 37) % 3000));
 const LONG = Array.from({ length: 40 }, (_, i) => 100 / (i + 1));

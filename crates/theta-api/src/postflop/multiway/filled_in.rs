@@ -38,7 +38,7 @@ pub(super) fn amounts(args: &Value) -> Result<Vec<(String, f64)>, String> {
     if equity["model"] == "fgs" {
         let blinds = Blinds::of(args)?;
         out.extend([("big_blind".into(), blinds.big), ("small_blind".into(), blinds.small)]);
-        out.extend(num(args, "ante")?.map(|x| ("ante".into(), x)));
+        out.extend(blinds.ante.map(|x| ("ante".into(), x)));
     }
     Ok(out)
 }
@@ -336,29 +336,21 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         }
         None => None,
     };
-    if args.get("blinds").is_some_and(|b| !b.is_null()) {
+    if args.as_object().is_some_and(|a| a.contains_key("blinds")) {
         return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: small_blind, big_blind, ante and ante_type are given by themselves, beside pot"));
     }
     let blinds = Blinds::of(args)?;
-    let given = num(args, "ante")?;
-    let ante = units(given.unwrap_or(0.0));
-    if ante < 0 {
-        return Err(theta_runtime::fault::said::blinds("ante").text("the ante can't be negative"));
-    }
     let next_hands = matches!(model, EquityModel::Fgs { .. });
     if next_hands && !blinds.named {
         warnings.push(json!({"code": "blinds_not_given", "message": blinds::not_named()}));
     }
-    if next_hands && given.is_none() {
+    if next_hands && blinds.ante.is_none() {
         warnings.push(json!({"code": "ante_not_given", "message": blinds::NO_ANTE}));
     }
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
-    let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, ante).with_compat(theta_preflop::compat::mode()).with_grain(grain);
-    if let Some(kind) = args.get("ante_type").filter(|k| !k.is_null()) {
-        let kind: theta_study::equity::AnteKind = serde_json::from_value(kind.clone()).map_err(|e| format!("ante_type: {e}"))?;
-        setup.ante_type = kind.into();
-    }
+    let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, blinds.units(blinds.ante.unwrap_or(0.0), grain, next_hands)?).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+    setup.ante_type = blinds.ante_type.into();
     setup.moving_button = match args.get("moving_button").filter(|b| !b.is_null()) {
         Some(b) => b.as_bool().ok_or("'moving_button' is true or false")?,
         None => false,

@@ -42,7 +42,7 @@ fn said_by_the_call() -> Vec<(&'static str, Value, Value)> {
     let spr = |low: f64| json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "runout_bets": [{"street": "river", "spr": [low, null], "oop": {"bet": "25"}, "ip": {"bet": "25"}}]});
     let fgs = |level: Value, kind: &str| {
         json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "equity": {"model": "fgs", "payouts": pay, "depth": 3, "next_level": level},
-            "table": {"table_stacks": [400, 200, 900, 30], "seats": [1, 2], "ante": 20, "ante_type": kind}, "big_blind": 20, "small_blind": 10})
+            "table": {"table_stacks": [400, 200, 900, 30], "seats": [1, 2]}, "ante": 20, "ante_type": kind, "big_blind": 20, "small_blind": 10})
     };
     let rake = |cap: Value| json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "rake": {"fraction": 0.05, "cap": cap}});
     vec![

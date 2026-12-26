@@ -609,14 +609,14 @@ back, with the same numbers, the next time their handle is used.
   `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
   `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
   Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
-- **Blinds** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own): 1/3, 3/5 and 2500/5000 are given as they are, with every other
-  amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV they change no answer. FGS and the continuation
-  model play the next hands at them (and say so where they, or the ante, are not given; `ante: 0` is an answer), and `seats` reads the depth of its charts by them. The same two fields stand at the top of
+- **Blinds and ante** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own. `ante`, 0 for none, and `ante_type`, `nash`'s; left out: not known): 1/3, 3/5 and 2500/5000 are given as they are, with every other
+  amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV and ICM they change no answer (the ante's chips are in the pot already). FGS and the continuation
+  model play the next hands at them (and say so where they, or the ante, are not given; `ante: 0` is an answer), and `seats` reads the depth of its charts by them. The same fields stand at the top of
   `postflop_solve_multiway` and in the `spot` of every operation that takes one.
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
-  IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
-  `ante` for FGS, whose blinds are the spot's. A progressive bounty's `bounties` are then in the order OOP, IP, others.
+  IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks). The blinds
+  and the ante are the spot's. A progressive bounty's `bounties` are then in the order OOP, IP, others.
   **FGS and the continuation model need the seating** with three or more players at the table, because they play the next hands and the blinds move
   on from where everyone sits (below); without it the solve is refused.
   Every terminal's end state is valued once by theta-preflop (the same valuation as preflop) and the engine solves the
@@ -634,7 +634,7 @@ back, with the same numbers, the next time their handle is used.
 
       theta --json call postflop_solve '{"board":"Ks8d4c2h7s","pot":450,"stack":500,"oop_range":"22+,A2s+,KTs+","ip_range":"22+,A2+,K9+",
         "bets":{"river":{"bet":"75,a","raise":"a"}},"equity":{"model":"fgs","payouts":[50,30,20]},
-        "table":{"table_stacks":[500,700,400,500],"seats":[3,1],"ante":12.5},"small_blind":50,"big_blind":100}'
+        "table":{"table_stacks":[500,700,400,500],"seats":[3,1]},"small_blind":50,"big_blind":100,"ante":12.5}'
 
   With `table_stacks`, `bounties` are in its order, and `stacks` can be left out. With two players at the table nothing
   is needed: IP is the button and small blind, OOP the big blind. `ante_type` (`bb_blind_first`, `bb_ante_first`) and

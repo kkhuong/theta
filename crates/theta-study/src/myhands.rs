@@ -644,6 +644,9 @@ fn postflop_review(
     });
     if let Some(bb) = h["big_blind"].as_f64().filter(|b| *b > 0.0) {
         (spot["small_blind"], spot["big_blind"]) = (h["small_blind"].clone(), json!(bb));
+        if h["ante"].is_number() {
+            (spot["ante"], spot["ante_type"]) = (h["ante"].clone(), h["ante_type"].clone());
+        }
     }
     spot["bunching"] = if a.bunching.as_deref() == Some("none") { json!("none") } else { folded_charts(h, pf, (oop, ip)).unwrap_or_else(none_said) };
     // Under ICM (`postflop_icm`): the payouts and the table as the flop starts: the two players'

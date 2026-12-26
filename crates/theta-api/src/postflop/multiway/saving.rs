@@ -124,7 +124,8 @@ pub fn settings_of(args: &Value) -> (Value, Vec<String>) {
 pub(super) fn in_words(settings: Value, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
     let mut summary = theta_study::spots::summary::of_settings(&settings);
     // Every file says what a chip is worth, named by the call or not.
-    summary["big_blind"] = json!(parsed.inputs.blinds()?.big);
+    let blinds = parsed.inputs.blinds()?;
+    (summary["big_blind"], summary["ante"]) = (json!(blinds.big), json!(blinds.ante));
     if let Some((gain, pot)) = gain {
         let largest = gain.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         summary["accuracy"] = json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});

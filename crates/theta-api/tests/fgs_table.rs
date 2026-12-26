@@ -12,7 +12,7 @@ use theta_preflop::compat::{self, Compat};
 use theta_study::spots::blinds::Blinds;
 use theta_study::spots::icm::{Payoffs, TableArgs};
 
-const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true };
+const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true, ante: Some(12.0), ante_type: theta_study::equity::AnteKind::Regular };
 
 const PAYOUTS: [f64; 3] = [50.0, 30.0, 20.0];
 const POT: f64 = 300.0;
@@ -144,8 +144,6 @@ fn postflop_ends_are_worth_the_next_hand_from_the_chairs() {
                         let table = TableArgs {
                             table_stacks: Some(behind.to_vec()),
                             seats: Some([oop, ip]),
-                            ante: Some(ante),
-                            ante_type: Some(serde_json::from_value(json!(kind)).unwrap()),
                             moving_button: Some(moving),
                             ..Default::default()
                         };
@@ -153,7 +151,7 @@ fn postflop_ends_are_worth_the_next_hand_from_the_chairs() {
                         let payoffs = Payoffs::new(
                             &json!({"model": "fgs", "payouts": PAYOUTS, "depth": 1}),
                             &table,
-                            BLINDS,
+                            Blinds { ante: Some(ante), ante_type: serde_json::from_value(json!(kind)).unwrap(), ..BLINDS },
                             POT,
                             stack,
                             None,
@@ -292,14 +290,10 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
         for a in 0..n {
             for b in a + 1..n {
                 let [oop, ip] = [turn[a], turn[b]];
-                let antes = TableArgs {
-                    ante: Some(12.0),
-                    ..Default::default()
-                };
                 let seated = TableArgs {
                     table_stacks: Some(behind.to_vec()),
                     seats: Some([oop, ip]),
-                    ..antes.clone()
+                    ..Default::default()
                 };
                 let stack = behind[oop].min(behind[ip]);
                 let payoffs = Payoffs::new(&equity, &seated, BLINDS, POT, stack, None).unwrap();
@@ -312,7 +306,7 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
                     &TableArgs {
                         stacks: Some([behind[oop], behind[ip]]),
                         other_stacks: others,
-                        ..antes
+                        ..Default::default()
                     },
                     BLINDS,
                     POT,
@@ -380,7 +374,6 @@ fn the_continuation_model_plays_a_dead_small_blind() {
         let table = TableArgs {
             table_stacks: Some(behind.to_vec()),
             seats: Some([3, ip]),
-            ante: Some(12.0),
             ..Default::default()
         };
         let payoffs = Payoffs::new(&equity, &table, BLINDS, POT, 500.0, None).unwrap();

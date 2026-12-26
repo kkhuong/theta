@@ -33,6 +33,7 @@ For lists of many files: read without unpacking a number. Nothing opens a file b
 | `stacks`, `effective_stack` | by player, chips behind (null where only one stack was given); the second largest |
 | `table_stacks` | by seat, chips |
 | `big_blind` | chips: what a chip is worth. Of every file, also under chip EV |
+| `ante` | chips, 0: none; null: not known |
 | `positions` | by player ("BB", "BTN"); never a name that could be a person's |
 | `board`, `pot` | cards in a row, "none" before the flop; chips |
 | `payoffs` | `model` ("chip_ev", "icm", "fgs", ...), `fgs_depth` (hands), `bounties` (yes or no) |
@@ -52,6 +53,7 @@ The spot is built from this and nothing else.
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced) |
 | `small_blind`, `big_blind` | chips, for any number of players and every payoff: what a chip is worth, so that a file opens in its own unit. No answer under chip EV depends on them: they are not in the `fingerprint` (two files of one game may name others). FGS and the continuation model play the next hands at them |
 | `blinds_given` | true: the call, or its cash game, named the blinds; false: the program filled in 0.5 / 1, and what a chip is worth is not known. Words only, not in the `fingerprint`: where it is false, `tournament` states nothing in big blinds, and `settings.spot` names no blinds |
+| `ante`, `ante_type` | for any number of players and every payoff: chips, 0 for none, null where nobody said; "every_player", "big_blind_ante_first" or "big_blind_blind_first" (the same names in a hand before the flop), null as `ante`. Its chips are in `pot` already. As the blinds: no answer under chip EV or ICM depends on it, and it is not in the `fingerprint`; FGS and the continuation model play the next hands with it, null as 0 |
 | `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in |
 | `tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `reraise` (a list per later raise, the last repeating; empty: as `raise`), `donk` (null: as `bet`), `allin` (always offered) |
 | `tree.bets_and_raises_per_street` | the first bet counts as one |
@@ -64,7 +66,7 @@ The spot is built from this and nothing else.
 | `rake` | `fraction` of the pot, `cap` (chips), `on_folds` |
 | `payoffs.behind`, `.stacks` | every player at the table, chips: behind, and with the player's share of the pot |
 | `payoffs.seats` | by player: the place in those lists |
-| `payoffs.ante`, `.ante_type`, `.moving_button` | of the next hands (their blinds are the spot's): chips; who posts the ante; how the button moves |
+| `payoffs.moving_button` | of the next hands (their blinds and ante are the spot's): how the button moves |
 | `payoffs.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip |
 | `payoffs.model` | `name`, then its own: `payouts` (first place first, the user's unit), `bounty` (`amount`, or `bounties` by seat and `factor`, the share paid out), `other_stacks` (chips), `other_bounty`, `method` ("hrc", "de": what the solve ran with), `method_chosen` ("auto": Theta's rule gave it for this field, "by_hand": somebody chose it; not in the fingerprint); satellite: `seats`, `seat_value`, `extra`, `target`; FGS: `depth`, `depth_3way` (hands), `next_level`; continuation: `players`, `steps`, `max_active` |
 | `bunching` | `folded` (per folded player, as `hands`), `method`, `counted`: `groups_of` players exactly, or `deals` dealt hands |

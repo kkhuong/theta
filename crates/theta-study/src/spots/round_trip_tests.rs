@@ -243,7 +243,7 @@ fn a_strategy_file_is_read_and_solved_from_the_start() {
 fn a_file_names_its_tournament() {
     let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10,
         "equity": {"model": "fgs", "payouts": [50, 30, 20]},
-        "table": {"table_stacks": [200, 200, 500], "seats": [1, 0], "ante": 1}, "big_blind": 10, "small_blind": 5})).unwrap();
+        "table": {"table_stacks": [200, 200, 500], "seats": [1, 0]}, "ante": 1, "big_blind": 10, "small_blind": 5})).unwrap();
     let (mut spot, _) = build_and_solve(&a, None).unwrap();
     let d = theta_runtime::tempdir::TempDir::new("tournament");
     let file = d.join("x.theta").to_string_lossy().into_owned();

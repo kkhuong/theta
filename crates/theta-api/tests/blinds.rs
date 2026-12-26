@@ -103,6 +103,7 @@ fn a_cash_game_has_its_blinds() {
             call(solve, &with(&with(&base, more), json!({"save": file}))).unwrap();
             let (words, summary) = meta(&file);
             assert_eq!((json!([words["settings"]["inputs"]["small_blind"], words["settings"]["inputs"]["big_blind"]]), &summary["big_blind"]), (json!(blinds), &json!(blinds[1])), "{solve}");
+            assert_eq!((&words["settings"]["inputs"]["ante"], &summary["ante"]), (&json!(0.0), &json!(0.0)), "a cash game has no ante");
         }
     }
 }
@@ -138,16 +139,13 @@ fn next_hands() {
     };
     let worth = |v: &Value| json!([v["game_value"], v["players"].as_array().map(|p| p.iter().map(|p| p["ev"].clone()).collect::<Vec<_>>())]);
     let says = |v: &Value| v["warnings"].to_string().contains("small_blind and big_blind are not given: the hands that follow are played at 0.5/1");
-    for (solve, players) in [(&two as &dyn Fn(f64, Value) -> Value, 2), (&three, 3)] {
+    for solve in [&two as &dyn Fn(f64, Value) -> Value, &three] {
         let left_out = solve(1.0, json!({}));
         let named = solve(1.0, json!({"small_blind": 0.5, "big_blind": 1}));
         assert!(says(&left_out) && !says(&named), "{} {}", left_out["warnings"], named["warnings"]);
         assert_eq!(worth(&left_out), worth(&named));
-        // The ante beside them: left out is said, 0 is an answer. (`table.ante` for two players.)
-        let ante = |x: f64| match players {
-            2 => json!({"small_blind": 0.5, "big_blind": 1, "table": {"table_stacks": [20, 10, 14], "seats": [2, 0], "ante": x}}),
-            _ => json!({"small_blind": 0.5, "big_blind": 1, "ante": x}),
-        };
+        // The ante beside them: left out is said, 0 is an answer.
+        let ante = |x: f64| json!({"small_blind": 0.5, "big_blind": 1, "ante": x});
         let no_ante = |v: &Value| v["warnings"].to_string().contains("no ante given: the hands that follow are played without one");
         let none = solve(1.0, ante(0.0));
         assert!(no_ante(&left_out) && no_ante(&named) && !no_ante(&none) && !says(&none), "{} {}", named["warnings"], none["warnings"]);
@@ -165,6 +163,11 @@ fn one_name_each() {
         ("postflop_solve", with(&two(), json!({"table": {"big_blind": 1}, "equity": {"model": "icm", "payouts": [1, 0]}})), "big_blind"),
         ("postflop_solve", with(&two(), json!({"seats": {"oop": "BB", "ip": "BTN", "big_blind": 1}})), "big_blind"),
         ("postflop_solve_multiway", with(&three(), json!({"blinds": {"big_blind": 1}})), "beside pot"),
+        ("postflop_solve", with(&two(), json!({"table": {"ante": 1}, "equity": {"model": "icm", "payouts": [1, 0]}})), "ante"),
+        ("postflop_solve", with(&two(), json!({"ante": -1})), "an ante of -1"),
+        ("postflop_solve_multiway", with(&three(), json!({"ante": -1})), "an ante of -1"),
+        ("postflop_solve", with(&two(), json!({"ante_type": "bb_blind_first"})), "without ante"),
+        ("postflop_solve_multiway", with(&three(), json!({"ante": 1, "ante_type": "half"})), "ante_type"),
         ("postflop_solve", with(&two(), json!({"small_blind": 1})), "give both"),
         ("postflop_solve_multiway", with(&three(), json!({"small_blind": 1})), "give both"),
         ("postflop_solve", with(&two(), json!({"big_blind": 0})), "big blind above 0"),
@@ -195,6 +198,53 @@ fn the_default_blinds_are_no_other_question() {
     let report = |more: Value| canonical("postflop_report", &json!({"spot": with(&two(), more)}));
     assert_eq!(report(default), report(json!({})));
     assert_ne!(report(json!({"big_blind": 3})), report(json!({})));
+}
+
+/// The ante beside them, under chip EV and ICM: the same answer and the same fingerprint, whatever it is; the list, the summary and the opened spot have it,
+/// null and left out where nobody gave it. A file's list wins over what was typed, and a list without it is refused.
+#[test]
+fn every_file_says_the_ante() {
+    let d = TempDir::new("ante");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let icm2 = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [100, 150], "other_stacks": [80]}});
+    let icm3 = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "others": [80]});
+    for (((solve, load), base), icm) in SOLVES.into_iter().zip([two(), three()]).zip([icm2, icm3]) {
+        for (model, base) in [("chip EV", base.clone()), ("ICM", with(&base, icm))] {
+            let mut first = None;
+            for (typed, ante, kind) in [
+                (json!({}), Value::Null, Value::Null),
+                (json!({"ante": 0}), json!(0.0), json!("every_player")),
+                (json!({"ante": 0.125}), json!(0.125), json!("every_player")),
+                (json!({"ante": 1, "ante_type": "bb_blind_first"}), json!(1.0), json!("big_blind_blind_first")),
+                (json!({"ante": 1.0 / 3.0, "ante_type": "bb_ante_first"}), json!(1.0 / 3.0), json!("big_blind_ante_first")),
+            ] {
+                let solved = call(solve, &with(&with(&base, typed.clone()), json!({"save": at("a.theta")}))).unwrap();
+                assert!(!solved["warnings"].to_string().contains("ante"), "{}", solved["warnings"]);
+                let (words, summary) = meta(&at("a.theta"));
+                let inputs = &words["settings"]["inputs"];
+                assert_eq!((&inputs["ante"], &inputs["ante_type"], &summary["ante"]), (&ante, &kind, &ante), "{solve}, {model}");
+                if model == "ICM" {
+                    assert_eq!(words["tournament"]["ante"], ante);
+                }
+                let opened = call(load, &json!({"file": at("a.theta"), "device": "cpu"})).unwrap()["spot"].clone();
+                assert_eq!((opened["ante"].as_f64(), &opened["ante_type"]), (ante.as_f64(), &typed["ante_type"]), "{solve}, {model}");
+                let answer = json!([words["fingerprint"], solved["game_value"], solved["exploitability"], solved["root"], solved["players"], solved["nodes"]]);
+                assert_eq!(first.get_or_insert(answer.clone()), &answer, "{solve}, {model}: an ante of {ante}");
+            }
+            let changed = |f: &dyn Fn(&mut Value)| {
+                std::fs::write(at("b.theta"), theta_runtime::stored::mangled::meta(&std::fs::read(at("a.theta")).unwrap(), |m| f(&mut m["settings"]["inputs"]))).unwrap();
+                call(load, &json!({"file": at("b.theta"), "device": "cpu"}))
+            };
+            let other = changed(&|i| (i["ante"], i["ante_type"]) = (json!(2.5), json!("every_player"))).unwrap();
+            assert_eq!((&other["spot"]["ante"], other["spot"].get("ante_type")), (&json!(2.5), None));
+            for k in ["ante", "ante_type"] {
+                let e = changed(&|i| drop(i.as_object_mut().unwrap().shift_remove(k))).unwrap_err();
+                assert!(e.contains(&format!("`{k}`")), "{e}");
+                assert!(changed(&|i| i[k] = Value::Null).unwrap_err().contains("both, or null"));
+            }
+            assert!(changed(&|i| i["ante_type"] = json!("regular")).unwrap_err().contains("no way to post an ante"));
+        }
+    }
 }
 
 /// A tournament's table, its blinds left out: solved without the players who folded, and so again from the file, whatever the page adds. (Until 2026-12-26

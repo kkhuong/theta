@@ -1,8 +1,9 @@
-//! The blinds of a spot, `small_blind` and `big_blind` at the top of every operation that takes one (two players, three and more, a report's `spot`): what
-//! a chip is worth. Every file says them and opens in their unit. Under chip EV they change no answer; the payout models that play the next hands (FGS,
+//! The blinds and the ante of a spot, `small_blind`, `big_blind`, `ante` and `ante_type` at the top of every operation that takes one (two players, three and more, a report's `spot`): what
+//! a chip is worth. Every file says them and opens in their unit. Under chip EV and ICM they change no answer; the payout models that play the next hands (FGS,
 //! continuation) and the folding charts' depth (`seats`) go by them.
 
 use serde_json::{json, Map, Value};
+use crate::equity::AnteKind;
 use theta_preflop::grain::Grain;
 use theta_runtime::fault::said;
 
@@ -13,6 +14,10 @@ pub struct Blinds {
     pub big: f64,
     /// The call, or its cash game, names them; else they are the program's.
     pub named: bool,
+    /// Chips; None: nobody said (0 is "none").
+    pub ante: Option<f64>,
+    /// Of an ante above 0.
+    pub ante_type: AnteKind,
 }
 
 impl Blinds {
@@ -25,7 +30,16 @@ impl Blinds {
             (Some(_), None) => return Err(said::blinds("big_blind").text("small_blind without big_blind: give both, in the spot's chips")),
         };
         checked(small, big)?;
-        Ok(Blinds { small, big, named })
+        Ok(Blinds { small, big, named, ante: None, ante_type: AnteKind::Regular })
+    }
+
+    /// With the ante a call gives, or none.
+    pub fn with_ante(self, ante: Option<f64>, kind: Option<AnteKind>) -> Result<Blinds, String> {
+        match ante {
+            Some(a) if !(a.is_finite() && a >= 0.0) => Err(said::blinds("ante").text(format!("an ante of {a}: chips, 0 for none"))),
+            None if kind.is_some() => Err(said::blinds("ante").text("ante_type without ante: give its size too, in the spot's chips (0: none)")),
+            _ => Ok(Blinds { ante, ante_type: kind.unwrap_or_default(), ..self }),
+        }
     }
 
     /// Of a spot's arguments; its cash game's where it names none.
@@ -34,17 +48,33 @@ impl Blinds {
             Value::Null => Ok(None),
             v => v.as_f64().map(Some).ok_or_else(|| said::blinds(k).text(format!("'{k}' must be a number"))),
         };
-        let (small, big) = (number("small_blind")?, number("big_blind")?);
-        match spot["cash"].as_str().filter(|_| small.is_none() && big.is_none()) {
+        let (small, big, ante) = (number("small_blind")?, number("big_blind")?, number("ante")?);
+        let kind = match &spot["ante_type"] {
+            Value::Null => None,
+            k => Some(serde_json::from_value(k.clone()).map_err(|e| said::blinds("ante_type").text(format!("ante_type: {e}")))?),
+        };
+        // (A cash game has no ante.)
+        let ante = ante.or(spot["cash"].is_string().then_some(0.0));
+        let blinds = match spot["cash"].as_str().filter(|_| small.is_none() && big.is_none()) {
             Some(name) => crate::cash::require(name).and_then(|p| Blinds::filled(Some(p.small_blind), Some(p.big_blind))),
             None => Blinds::filled(small, big),
-        }
+        }?;
+        blinds.with_ante(ante, kind)
     }
 
     /// Of a list a file holds.
-    pub fn of_a_list(small: f64, big: f64, given: bool) -> Result<Blinds, String> {
+    pub fn of_a_list(small: f64, big: f64, given: bool, ante: Option<f64>, kind: &Option<String>) -> Result<Blinds, String> {
         checked(small, big)?;
-        Ok(Blinds { small, big, named: given })
+        let kind = kind.as_ref().map(|k| ANTES.iter().find(|a| a.0 == k).map(|a| a.1).ok_or_else(|| format!("no way to post an ante: {k}"))).transpose()?;
+        if ante.is_some() != kind.is_some() {
+            return Err("ante and ante_type: both, or null for an ante nobody gave".into());
+        }
+        Blinds { small, big, named: given, ante: None, ante_type: AnteKind::Regular }.with_ante(ante, kind)
+    }
+
+    /// `ante_type` as a list has it: null where nobody gave an ante.
+    pub fn kind_of_a_list(self) -> Option<String> {
+        self.ante.map(|_| ANTES.iter().find(|a| a.1 == self.ante_type).map_or("", |a| a.0).into())
     }
 
     /// Into the spot a file gives back: the list's where the call named them. Filled-in ones are left out there, as they were in the call: named, they
@@ -55,6 +85,15 @@ impl Blinds {
         } else if let Some(m) = spot.as_object_mut() {
             ["small_blind", "big_blind"].iter().for_each(|k| drop(m.shift_remove(*k)));
         }
+        if let Some(m) = spot.as_object_mut() {
+            ["ante", "ante_type"].iter().for_each(|k| drop(m.shift_remove(*k)));
+        }
+        if let Some(a) = self.ante {
+            spot["ante"] = json!(a);
+            if self.ante_type != AnteKind::Regular {
+                spot["ante_type"] = json!(self.ante_type);
+            }
+        }
     }
 
     /// Into a spot's arguments, whatever they say.
@@ -62,10 +101,10 @@ impl Blinds {
         (spot["small_blind"], spot["big_blind"]) = (json!(self.small), json!(self.big));
     }
 
-    /// One of them in parts of a chip. `next_hands`: a model that plays them, for which a blind of no part would be another game.
+    /// A blind or the ante in parts of a chip. `next_hands`: a model that plays them, for which a blind of no part would be another game.
     pub fn units(self, blind: f64, grain: Grain, next_hands: bool) -> Result<i64, String> {
         match grain.units(blind) {
-            0 if blind > 0.0 && next_hands => Err(said::blinds("big_blind").text(format!("a blind of {blind} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest()))),
+            0 if blind > 0.0 && next_hands => Err(said::blinds("big_blind").text(format!("{blind} as a blind or ante is less than {} of a chip, the smallest amount this hand can hold", grain.smallest()))),
             0 if blind > 0.0 => Ok(1),
             u => Ok(u),
         }
@@ -78,17 +117,22 @@ impl Blinds {
     }
 }
 
+/// How files name who posts an ante, before the flop too.
+const ANTES: [(&str, AnteKind); 3] = [("every_player", AnteKind::Regular), ("big_blind_ante_first", AnteKind::BbAnteFirst), ("big_blind_blind_first", AnteKind::BbBlindFirst)];
+
 /// Blinds a hand can have.
 pub fn checked(small: f64, big: f64) -> Result<(), String> {
     let good = big.is_finite() && big > 0.0 && (0.0..=big).contains(&small);
     if good { Ok(()) } else { Err(said::blinds("big_blind").text(format!("blinds of {small} and {big}: a big blind above 0 and a small blind from 0 to the big one, in chips"))) }
 }
 
-/// The two arguments, for the operations' schemas.
+/// The arguments, for the operations' schemas.
 pub fn schema(properties: &mut Value) {
     let d = &crate::defaults::TODAY;
     properties["small_blind"] = json!({"type": "number", "minimum": 0, "description": format!("The small blind, in the spot's chips (default {}; half the big blind where only that is given).", d.small_blind)});
     properties["big_blind"] = json!({"type": "number", "exclusiveMinimum": 0, "description": format!("The big blind, in the spot's chips (default {}): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it.", d.big_blind)});
+    properties["ante"] = json!({"type": "number", "minimum": 0, "description": "The ante, in the spot's chips; 0: none. Left out: not known, and the file says so. Its chips are in the pot already: it changes no answer under chip EV and ICM; fgs and continuation play the next hands with it (left out: without one, with a warning)."});
+    properties["ante_type"] = json!({"type": "string", "enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "Who posts the ante, as in nash: every player (regular, the default), or the big blind for the whole table, before or after the blind."});
 }
 
 /// What a solve that plays the next hands says where nobody named the blinds.

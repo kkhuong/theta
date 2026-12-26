@@ -440,12 +440,12 @@ fn a_field_that_would_be_passed_over_in_silence_is_decided_on() {
     let players: Vec<Value> = ["KK,QQ", "AA,KJ", "TT,22"].iter().zip(["SB", "BB", "BTN"]).map(|(r, n)| json!({"name": n, "stack": 60, "range": r})).collect();
     let three = |more: Value| ("postflop_solve_multiway", json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "players": players, "bets": {"bet": [50]}, "iterations": 5, "threads": 1}), more);
     let before = |more: Value| ("nash", json!({"stacks": [10, 10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 2000, "seed": 1, "threads": 1}), more);
-    let table = json!({"stacks": [200, 900], "other_stacks": [400], "ante": 2});
+    let table = json!({"stacks": [200, 900], "other_stacks": [400]});
     let calls = [
         two(json!({"rake": {"fraction": 0.05, "cap": 3}})),
-        two(json!({"equity": icm, "table": table, "big_blind": 20, "small_blind": 10})),
-        two(json!({"equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [200, 900, 400], "seats": [0, 1], "ante": 2}, "big_blind": 20, "small_blind": 10})),
-        two(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100}, "table": table, "big_blind": 20, "small_blind": 10})),
+        two(json!({"equity": icm, "table": table, "big_blind": 20, "small_blind": 10, "ante": 2})),
+        two(json!({"equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [200, 900, 400], "seats": [0, 1]}, "ante": 2, "big_blind": 20, "small_blind": 10})),
+        two(json!({"equity": {"model": "satellite", "seats": 2, "seat_value": 100}, "table": table, "big_blind": 20, "small_blind": 10, "ante": 2})),
         two(json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}]}})),
         three(json!({"rake": {"fraction": 0.05, "cap": 3}})),
         three(json!({"equity": icm})),
