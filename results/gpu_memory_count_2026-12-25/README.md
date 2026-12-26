@@ -29,7 +29,7 @@ kernel by itself where those do not fit: it refused runs for memory that would n
 | copies of the rows | none on Metal where the game's allocation can be lent, which shows only once the tree is built; CubeCL always copies | the count is of copies, the kernel's own check at the start of what it really does |
 | NVIDIA and Vulkan (CubeCL) | 1.5x the tree, the breadth-first rows in the other storages; the card's own memory is not looked at | unchanged here: several host copies live at once and the allocator's pages are as large as the largest buffer, so its count waits for a measurement on a card |
 | exact bunching on a Mac | the breadth-first count, without the matrices' own copies | counted twice more: the list and the buffer made from it |
-| the CPU and the GPU together | the full tree and a half | unchanged |
+| the CPU and the GPU together | the full tree and a half | unchanged, and can be too low: they need tables and value rows as the GPU alone does |
 | reports with a GPU worker, player models on the GPU | 1.5x the tree, plus the locks | on a Mac at least the number a solve is held to; against a player model the full tree's, since its nodelocks can build a reduced one in full |
 | `estimate_only` | the CPU's tree only | an estimate that says it fits, then a refusal: the estimate has the GPU's number too (`estimate.gpu`) |
 | classes of `theta tune` | unchanged keys (by the f32 tree's size) | more trees reach the GPU: see the end |
@@ -71,6 +71,8 @@ them). (The first set is from a tool that may write MiB as MB; its CPU runs are 
 - **Footprints are too low in 32 bits**: rows lent to Metal that only the GPU writes are hardly in them (a test of 1 GB: 0.06 GB more footprint, 1.1 GB more memory in
   use). By the whole machine's memory the 100bb flop with 1 size and cap 2 took 3.05 to 3.09 GB in 32 bits, 1.22 to 1.26 `compact`. The count must not go down because
   of a footprint.
+- **Exact bunching** (32 bits) is counted with the rows lent as well, and its matrices twice. A turn of 219 MB with ranges of half of all hands: 829 MB, where the tree and a half
+  said 329 (the bunching's own tables come on top of both). The difference is the matrices (121), the driver (70), the kernel's value rows and the tables, which it does hold.
 - **None of these trees is counted higher than before**, so what ran on the GPU inside a memory limit still does (the same test).
 - **16 bits**: these peaks (4.1 to 4.5 GB of the machine's memory for the first) are from before this branch's last change. The kernel gathered all rows in two lists on
   the host, copied them into its buffers and dropped them, and the allocator kept the memory. They are now gathered straight into the buffers.
@@ -79,10 +81,10 @@ them). (The first set is from a tool that may write MiB as MB; its CPU runs are 
 
 ## What changes for `theta tune`
 
-- A 2-way race is held to `estimate.gpu` where it was held to 1.5x the full tree: on a Mac more of the big flops are raced, the compact ones above all. The CPU and the GPU on one solve keep 1.5x; 3-way races are as they were.
+- On a Mac a 2-way race is held to `estimate.gpu` where it was held to 1.5x the full tree (elsewhere it still is): more of the big flops are raced, the compact ones above all. The CPU and the GPU on one solve keep 1.5x; 3-way races are as they were.
 - The class keys do not change, so a file stays valid. A class that was skipped for memory is measured by the next `theta tune` that has it.
 - `auto` now reaches the GPU on compact trees where a race said so; until now the check refused them first.
 
 ## To measure on a Mac
 
-`node results/gpu_memory_count_2026-12-25/measure.mjs target/release/theta` prints the count and the peak of nine trees in four storages, and of a river and a turn with marginal and exact bunching.
+`node results/gpu_memory_count_2026-12-25/measure.mjs target/release/theta` prints the count and the peak of ten trees in four storages, and of a river and a turn with marginal and exact bunching.

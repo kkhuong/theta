@@ -993,8 +993,8 @@ one call:
   (the CPU worker from the front of the list, the GPU worker from the back, and only while the CPU worker alone would
   take longer on what is left than the GPU on one flop); the CPU worker gets the cores less the GPU worker's
   (`THETA_BATCH_GPU_THREADS`, default 2: its host thread and its exploitability checks), and each worker's memory limit
-  leaves room for the other's tree (`run_device.memory`: the GPU worker's is `estimate.gpu` of a
-  flop's solve, below). Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
+  leaves room for the other's tree (`run_device.memory`: the GPU worker's is 1.5x the full tree, or 2x and
+  320 MB where a CubeCL GPU has no memory of its own; on a Mac `estimate.gpu` of a flop's solve, below, where that is more). Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
   threads or more, f32 trees, both trees inside 90 % of the memory limit, no `villain_model` trusted below 1; else the
   CPU worker alone with the reason. A flop the GPU refuses, or fails on midway, goes back to the CPU worker, which
   takes the rest too. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
@@ -1634,7 +1634,7 @@ breadth-first one keeps rows for the whole tree, the subtree one only for the pi
 an upper bound (in 32 bits the kernel works on the tree's own rows, and a tenth is added; in the other storages a copy of them is counted); a built tree that still needs more than the limit leaves
 is refused before a buffer is made, and the CPU solves, with the reason (`theta_postflop::gpu_need`, results/gpu_memory_count_2026-12-25). On NVIDIA and Vulkan
 (`kernel: "cubecl"`) it is the older count, 1.5x the tree in 32 bits and the breadth-first rows in the other storages: too high for `compact`, and it does not
-look at the graphics card's own memory. The CPU and the GPU on one solve (`device: "both"`) keep that count as well.
+look at the graphics card's own memory. The CPU and the GPU on one solve (`device: "both"`) keep that count as well, which can be too low.
 
 auto's classes have a
 `-lowmem` or `-compact` suffix (`theta tune` measures them); not measured, the CPU, as for f32. Measured on an M3 Pro: exact bunching 7.4-7.6x per iteration on a river and 4.7-5.0x on a turn
@@ -2510,7 +2510,7 @@ Metal device) is never measured and never chosen.
 - **Statistics**: a warm-up, then at least 3 runs per path, interleaved; medians; noise = half the runs' spread over
   the median. A path other than the CPU must agree with the CPU's answer and beat its median by `max(5 %, twice the
   larger noise)`; ties go to the CPU.
-- **Memory**: a path whose estimate (the CPU's tree; the GPU's `estimate.gpu`; both on one solve: 1.5x the full tree) is over what the calibration may use
+- **Memory**: a path whose estimate (the CPU's tree; the GPU's full tree at 1.5x, on a Mac `estimate.gpu`; both on one solve: 1.5x the full tree) is over what the calibration may use
   is not run and cannot be chosen; each path's estimate and the process's peak after it are in the file.
 - **Classes not measured**: the choice of the nearest *smaller* measured class of the same street and feature (a
   smaller tree is harder for the GPU and both: a win there carries up), else the CPU or a stated default (above), and the note says so. With no tuning

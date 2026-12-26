@@ -972,7 +972,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         if gpu_reduced {
             // A lock that breaks a suit symmetry builds the tree in full (`device::choose_again`).
             device.again.full_bytes = est.bytes_uncompressed as u64;
-            device.again.needs[1] = counted.need(false, false);
+            device.again.needs[1] = counted.need_expanded();
         }
         let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();
         if !sums_on_gpu && !li_on_gpu {

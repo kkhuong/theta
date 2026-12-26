@@ -261,7 +261,7 @@ pub fn lendable(entries: u64) -> bool {
 /// tenth on top (a Mac's whole memory: 3.05 to 3.09 GB for 3.17, 2026-12-25). It shows only once the tree is built, so the start looks again: rows that must be copied are
 /// held to the limit as copies ([`left`]). The other storages are counted with copies at once.
 fn lent(run: &Run) -> bool {
-    run.rows == Rows::F32 && run.weights != Weights::Exact && lendable(run.count.entries)
+    run.rows == Rows::F32 && lendable(run.count.entries)
 }
 
 fn with_margin(run: &Run, bytes: u64) -> u64 {
@@ -523,6 +523,23 @@ mod tests {
         for (lent, copied) in need(most).into_iter().zip(need(most + 1)) {
             assert!(lent < 8 * most * 17 / 10 && copied > 8 * most * 2, "{lent} {copied}");
             assert!(copied.abs_diff(lent * 10 / 11 + 8 * most) < 1000, "{lent} {copied}");
+        }
+    }
+
+    /// Exact bunching, whose turns the GPU wins by most: the tree with its rows lent, the kernel's own rows, the matrices twice, a tenth on top, and no copy of the tree's
+    /// rows. (More than the tree and a half of until 2026-12-25: that left out the matrices, the driver and most of the value rows of a wide range.)
+    #[test]
+    fn exact_bunching_is_counted_without_a_copy_of_the_rows() {
+        let r = Range::parse(WIDE).unwrap();
+        for (board, stack, cap) in [("Kh 7d 2c 5s 9h", 9670.0, 3), ("Kh 7d 2c 5s", 9670.0, 2), ("Kh 7d 2c 5s", 9670.0, 3), ("Kh 7h 2c 5s", 3670.0, 3)] {
+            let c = cfg(board, stack, &[33.0, 75.0], &[60.0], cap);
+            let est = crate::estimate::estimate(&c, [&r, &r], 1, 0.3).unwrap();
+            let run = run_of(&est, &c, Rows::F32, false, Weights::Exact);
+            let game = est.bytes_uncompressed;
+            let (need, matrices) = (metal(&run, game, None, None, None), 4 * Lens::bound(&run).weights);
+            println!("{board} cap {cap}: the tree {} MB, matrices twice {} MB, counted {} MB, until now {} MB", game / 1_000_000, matrices / 1_000_000, need.machine / 1_000_000, game * 3 / 2 / 1_000_000);
+            let parts = game + METAL_DRIVER + Lens::bound(&run).building() + crate::estimate::gpu_working_bytes(run.count, run.hands, run.board_cards) + matrices;
+            assert_eq!(need, Need { kernel: Kernel::BreadthFirst, machine: parts + parts / 10 });
         }
     }
 

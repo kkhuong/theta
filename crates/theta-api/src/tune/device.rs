@@ -107,7 +107,10 @@ fn sized(spot: &ClassSpot) -> Result<Sized, String> {
     let full = e["memory_bytes_full_tree"].as_f64().unwrap_or(0.0);
     let class = spot_class(cards, full as u64, &spot.feature);
     let class = if spot.work == Work::Locked { class.with_extra("locked") } else { class };
-    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need: e["gpu"]["memory_bytes"].as_f64().unwrap_or(full * 1.5), both_need: full * 1.5, tree_bytes: full })
+    // (Counted for its kernel on native Metal only.)
+    let metal = e["gpu"]["kernel"].as_str().is_some_and(|k| k.starts_with("metal"));
+    let gpu_need = e["gpu"]["memory_bytes"].as_f64().filter(|_| metal).unwrap_or(full * 1.5);
+    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need, both_need: full * 1.5, tree_bytes: full })
 }
 
 /// (busy, throttled): other programs' part of the 1-minute load over half the cores; macOS's thermal or performance warning (`pmset -g therm`

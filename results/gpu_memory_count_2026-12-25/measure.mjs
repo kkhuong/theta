@@ -7,12 +7,15 @@ const [theta, only = ''] = process.argv.slice(2);
 if (!theta) throw new Error('which theta?');
 const OOP = '99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o';
 const IP = '22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo';
+const ALL = '22+,A2s+,A2o+,K2s+,K2o+,Q2s+,Q2o+,J2s+,J2o+,T2s+,T2o+,92s+,92o+,82s+,82o+,72s+,72o+,62s+,62o+,52s+,52o+,42s+,42o+,32s,32o';
 const street = (bet) => ({ bet, raise: '60' });
 const tree = (board, stack, bet, cap, more) => ({ board, pot: 610, stack, oop_range: OOP, ip_range: IP, cap, bets: { flop: street(bet), turn: street(bet), river: street(bet) }, accuracy: 0, max_iterations: 20, check_every: 10, cache: false, ...more });
 const trees = [
   ['river', tree('Kh7d2c5s9h', 9670, '33,75', 3)],
   ['turn', tree('Kh7d2c5s', 9670, '33,75', 3)],
   ['two-tone turn', tree('Kh7h2c5s', 9670, '33,75', 3)],
+  // Every hand and few chips: the showdown tables weigh most beside such a tree.
+  ['15bb Kh7d2c, every hand, 1 size, cap 1', { ...tree('Kh7d2c', 1170, '50', 1), oop_range: ALL, ip_range: ALL }],
   ['40bb KhTh4c, 2 sizes, cap 2', tree('KhTh4c', 3670, '33,75', 2)],
   ['100bb Kh7d2c, 1 size, cap 2', tree('Kh7d2c', 9670, '50', 2)],
   ['100bb Kh7d2c, 1 size, cap 3', tree('Kh7d2c', 9670, '50', 3)],

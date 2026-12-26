@@ -290,6 +290,13 @@ fn breadth_first_fits(game: &Game, budget: Option<u64>) -> Result<(), String> {
     }
 }
 
+/// Whether the Metal kernels can work on `game`'s own 32-bit rows.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+fn rows_lent(game: &Game) -> bool {
+    let order: Vec<_> = crate::subtree_plan::preorder(game).iter().map(|x| (x.0, x.1, x.2, x.3)).collect();
+    crate::gpu::shareable(&order).is_some()
+}
+
 /// The memory `GpuRun::start` lets the breadth-first kernel's working rows take: half of what is available now.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 fn default_budget() -> Option<u64> {
@@ -450,6 +457,14 @@ impl GpuRun {
     fn start_metal(game: &mut Game, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, String> {
         use crate::gpu_need::Kernel as Planned;
         match (forced_kernel(), planned) {
+            // Named: that one or none, held to the limit as well.
+            (Some(theta_runtime::device::Kernel::MetalBf), _) if !(crate::subtree_plan::exact_bunching(game) && (game.is_last_iterate() || rows_lent(game))) => {
+                breadth_first_fits(game, room)?;
+                Self::start_kernel(game, theta_runtime::device::Kernel::MetalBf)
+            }
+            (Some(theta_runtime::device::Kernel::MetalSubtree), _) if subtree_unsupported(game).is_none() => {
+                SubtreeSolver::new_within(game, room).map(|s| GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some("subtree GPU kernel (forced: metal-subtree)".into()), failed: None })
+            }
             (Some(k), _) => Self::start_kernel(game, k),
             (None, None) => Self::start_with_budget(game, [default_budget(), room].into_iter().flatten().min(), room),
             (None, Some(Planned::BreadthFirst)) => Self::start_with_budget(game, room, room),
@@ -518,9 +533,9 @@ impl GpuRun {
             },
             Some(why) => why,
         };
-        // The other kernel's memory is another: held against the limit again. (Exact bunching has only this one, and its matrices were counted
-        // before the tree was built.)
-        let fits = if crate::subtree_plan::exact_bunching(game) { Ok(()) } else { breadth_first_fits(game, room) };
+        // The other kernel's memory is another: held against the limit again, with its rows as copies. (Exact bunching has only this one, and it was counted before the
+        // tree was built with the rows lent: only where they are not is it held again.)
+        let fits = if crate::subtree_plan::exact_bunching(game) && (game.is_last_iterate() || rows_lent(game)) { Ok(()) } else { breadth_first_fits(game, room) };
         match fits.and_then(|()| GpuSolver::new(game)) {
             Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")), failed: None }),
             Err(e) => {

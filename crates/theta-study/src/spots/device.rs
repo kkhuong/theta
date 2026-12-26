@@ -148,6 +148,12 @@ impl Counted<'_> {
 }
 
 impl Counted<'_> {
+    /// What the full tree takes once a nodelock has built it. (CubeCL's kernel: as until 2026-12-25, in 16 bits too the f32 tree and a half.)
+    pub(super) fn need_expanded(&self) -> GpuNeed {
+        let need = self.need(false, false);
+        if need.metal.is_none() && self.sixteen { GpuNeed { bytes: self.est.bytes_uncompressed as u64 * 3 / 2, ..need } } else { need }
+    }
+
     /// Why the CPU and the GPU together cannot share the full tree.
     pub(super) fn split_refusal(&self, held: u64) -> Option<String> {
         let need = (self.need(false, true).bytes + held) as f64 / 1e6;
