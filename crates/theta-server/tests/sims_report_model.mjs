@@ -130,6 +130,7 @@ eq('river doc: no EQR under ICM', icm.rows[0].p.oop.eqr, null);
 // ---------- formats ----------
 eq('metricText: EV', M.metricText(2.731, 'ev'), '2.73bb');
 eq('metricText: negative EV', M.metricText(-0.5, 'ev'), '−0.50bb');
+eq('metricText: EV in prize money', M.metricText(350.73, 'ev', 'icm'), '350.73');
 eq('metricText: EQ', M.metricText(0.52, 'eq'), '52.0%');
 eq('metricText: none', M.metricText(null, 'eqr'), '–');
 eq('barPct', [M.barPct(0.867), M.barPct(0.003), M.barPct(0)], ['87%', '<1%', '0%']);

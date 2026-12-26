@@ -409,7 +409,7 @@ export function createReports(o) {
     return h('div', { class: 'sr-cols' }, cols.map((col) => {
       const a = average(col.rows, doc);
       const share = col.rows.reduce((s, x) => s + x.w, 0) / total;
-      const allV = col.rows.length ? metricText(a.p[who][v.metric], v.metric) : '–';
+      const allV = col.rows.length ? metricText(a.p[who][v.metric], v.metric, model) : '–';
       return h('div', { class: 'sr-col' },
         h('div', { class: 'sr-col-h' }, h('span', null, h('b', null, col.title), ` (${col.rows.length})`), h('span', { title: doc.kind === 'flop' ? 'Share of all the flops, by weight' : 'Share of the cards, weighted by both ranges' }, `${Math.round(share * 100)}% of ${doc.kind === 'flop' ? 'flops' : 'cards'}`)),
         h('div', { class: 'sr-grid' },
@@ -420,7 +420,7 @@ export function createReports(o) {
           h('span', { class: 'sr-barbox', title: col.rows.length ? mixTip(`${col.title}, weighted`, D.acts, a[side]) : '' }, mixBar(D.acts, a[side])),
           h('span', { class: `sr-num sr-allv${a.unsettled ? ' sr-warnv' : ''}`, title: a.unsettled ? `Includes ${a.unsettled} unsettled ${a.unsettled === 1 ? 'flop' : 'flops'}` : '' }, allV),
           sorted(col.rows).map((row) => {
-            const tip = `${mixTip(row.id, D.acts, row[side])}\n${pos.oop} ${metricText(row.p.oop.ev, 'ev')}, EQ ${metricText(row.p.oop.eq, 'eq')}, EQR ${metricText(row.p.oop.eqr, 'eqr')}\n${pos.ip} ${metricText(row.p.ip.ev, 'ev')}, EQ ${metricText(row.p.ip.eq, 'eq')}, EQR ${metricText(row.p.ip.eqr, 'eqr')}`;
+            const tip = `${mixTip(row.id, D.acts, row[side])}\n${pos.oop} ${metricText(row.p.oop.ev, 'ev', model)}, EQ ${metricText(row.p.oop.eq, 'eq', model)}, EQR ${metricText(row.p.oop.eqr, 'eqr', model)}\n${pos.ip} ${metricText(row.p.ip.ev, 'ev', model)}, EQ ${metricText(row.p.ip.eq, 'eq', model)}, EQR ${metricText(row.p.ip.eqr, 'eqr', model)}`;
             const t = rowTip(doc, row);
             const go = () => openRow(doc, row, side);
             const un = row.settled === false;
@@ -428,7 +428,7 @@ export function createReports(o) {
             return [
               h('button', { type: 'button', class: 'sr-cards', title: t ? `${t}\n${tip}` : tip, onclick: go }, row.cards.map((c) => chip(c)), un ? h('span', { class: 'sr-unset', title: w ? `Unsettled: moved ${w.movement_pp == null ? '–' : w.movement_pp.toFixed(1)} pts, band ${w.band_pp} pts, ${w.iterations} it` : 'Unsettled' }, '!') : null),
               h('button', { type: 'button', class: 'sr-barbox', title: tip, onclick: go, tabindex: -1 }, mixBar(D.acts, row[side])),
-              h('span', { class: `sr-num${un ? ' sr-warnv' : ''}`, title: un ? 'Unsettled' : tip }, metricText(valueOf(row, who, v.metric), v.metric)),
+              h('span', { class: `sr-num${un ? ' sr-warnv' : ''}`, title: un ? 'Unsettled' : tip }, metricText(valueOf(row, who, v.metric), v.metric, model)),
             ];
           })));
     }));
@@ -451,7 +451,7 @@ export function createReports(o) {
           h('td', { class: 'sr-l' }, g.label, a.unsettled ? h('span', { class: 'sr-unset', title: warn }, '!') : null), h('td', null, String(g.rows.length)),
           h('td', { class: 'sr-edge sr-mixcol', title: mixTip(g.label, D.acts, a[side]) }, mixBar(D.acts, a[side], { labels: false })),
           D.acts.map((x) => h('td', { class: a[side][x.index] > 0 ? '' : 'sr-zero' }, pct(a[side][x.index]))),
-          ['oop', 'ip'].flatMap((k) => ['ev', 'eq', 'eqr'].map((m, i) => h('td', { class: `${i === 0 ? 'sr-edgel' : ''}${a.unsettled ? ' sr-warnv' : ''}`, title: warn }, metricText(a.p[k][m], m)))));
+          ['oop', 'ip'].flatMap((k) => ['ev', 'eq', 'eqr'].map((m, i) => h('td', { class: `${i === 0 ? 'sr-edgel' : ''}${a.unsettled ? ' sr-warnv' : ''}`, title: warn }, metricText(a.p[k][m], m, model)))));
       }))));
   }
 

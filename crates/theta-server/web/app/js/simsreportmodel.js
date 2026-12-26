@@ -323,9 +323,10 @@ export function groupRowsOf(doc, rows) {
 }
 
 /** A row's value as the report writes it: EV "2.73bb", EQ / EQR "52.0%"; '–' where there is none. */
-export function metricText(v, metric) {
+export function metricText(v, metric, model = 'chip') {
   if (v == null || !Number.isFinite(v)) return '–';
-  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}bb`;
+  // Under a payout model an EV is prize money, which has no unit here.
+  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}${model === 'icm' ? '' : 'bb'}`;
   return `${(v * 100).toFixed(1)}%`;
 }
 /** A frequency in a mix bar: whole percent, "<1%" under one. */
