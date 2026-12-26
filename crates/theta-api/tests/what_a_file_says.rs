@@ -304,3 +304,29 @@ fn a_solve_has_one_id_and_names_the_hand_it_came_from() {
     assert_eq!(open(&flop).unwrap()["file_info"]["from_preflop"]["id"], h);
     assert_eq!(meta(&first)["from_preflop"], Value::Null);
 }
+
+/// A solve that goes on looks at its accuracy as the file's did, typed or not, and not as the program does by itself; the call wins.
+#[test]
+fn a_solve_goes_on_at_the_pace_of_its_file() {
+    let d = Files::new("pace");
+    let file = d.solved("x.theta", &river());
+    let target = |f: &str| meta(f)["settings"]["target"].clone();
+    assert_eq!(target(&file)["check_every"], json!({"part_of_those_done": 0.25, "least": 10, "most": 50}));
+    let other = d.changed(&file, |m| {
+        let t = &mut m["settings"]["target"];
+        (t["check_every"], t["check_timing"], t["spike_grace"]) = (json!({"part_of_those_done": 0.0, "least": 7, "most": 7}), json!("fixed"), json!(0.5));
+    });
+    let looks = |more: Value| {
+        let o = open(&other).unwrap();
+        let r = call("postflop_resolve", &with(&json!({"handle": o["handle"], "max_iterations": 20, "accuracy": 0}), more)).unwrap();
+        call("postflop_save", &json!({"handle": o["handle"], "save": d.at("on.theta")})).unwrap();
+        (r["run"]["checks"].as_array().unwrap_or_else(|| panic!("{}", r["run"])).iter().map(|c| c["iteration"].as_u64().unwrap()).collect::<Vec<_>>(), target(&d.at("on.theta")))
+    };
+    let (at, t) = looks(json!({}));
+    assert_eq!((at, &t["check_every"]["least"], &t["check_timing"], &t["spike_grace"]), (vec![7, 14, 20], &json!(7), &json!("fixed"), &json!(0.5)));
+    assert_eq!(looks(json!({"check_every": 10})).0, [10, 20]);
+    for k in ["check_every", "check_timing", "spike_guard", "spike_grace"] {
+        let e = open(&d.changed(&file, |m| drop(m["settings"]["target"].as_object_mut().unwrap().remove(k)))).unwrap_err();
+        assert!(!e.is_empty() && e.contains("settings.target"), "{e}");
+    }
+}

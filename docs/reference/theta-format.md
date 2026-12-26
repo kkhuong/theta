@@ -118,7 +118,7 @@ and opening it says that this Theta does not solve so many, not that it is damag
 | `settings.locked_by_commands` | lines of the decisions locked by a PioSolver command only (`lock_node`, `lock_line`, `combo_lock_node`); the locks themselves are in the records, as every nodelock |
 | `settings.stale` | false, or why the numbers are not yet solved after a nodelock |
 | `settings.ladders` | exploit ladders with their results, as `postflop_ladder` answers |
-| `settings.target` | `accuracy_pct` (% of the pot, or of what it is worth), `accuracy_of`: "mean gain" (the solve stops when the mean of the players' gains is within it), `max_iterations`, `time_limit_s` |
+| `settings.target` | `accuracy_pct` (% of the pot, or of what it is worth), `accuracy_of`: "mean gain" (the solve stops when the mean of the players' gains is within it), `max_iterations`, `time_limit_s`; `check_every`: iterations between two looks at the accuracy, or `part_of_those_done` within `least` and `most`; `check_timing`: "predict" (looks before the target can be met are left out) or "fixed"; `spike_guard`, `spike_grace` (more iterations, as a part of the limit, where a last iterate spikes at the end). A solve that goes on goes by the last four where the call names nothing |
 | `solved_with`, `changes` | per stretch the program, kind of machine, `algorithm`, iterations, seconds; every change of storage, device or algorithm and the iteration it came at |
 | `may_be_passed_over` | names of settings an older program may leave out: they change no answer |
 | `needs` | names of what a reader must have to read the file rightly (none yet) |

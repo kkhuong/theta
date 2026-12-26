@@ -64,7 +64,10 @@ What was typed (`spot`) stays beside it, to fill the app's form: it alone has th
 
 
 **A tournament model computed otherwise, or folded hands counted otherwise, by a later Theta** changes values without changing the game: the note on opening then says that this Theta reads other values than the one that solved the file. The strategies are the ones that fitted the
-old values: solve on, or solve the spot again.
+old values: solve on, or solve the spot again. The file's results are compared with those measured on opening where all its numbers are there in the storage they were solved in: not in a file with the strategies only, nor in one
+opened in another storage, whose rounding is its own. A difference below 0.1 % of the pot is not said.
+
+**How dealt hands are sampled** (`inputs.bunching.counted.deals`) is part of the game: the same number of deals means the same deals in every version. A program that deals them otherwise needs a new name beside `deals`.
 
 **The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
 is not in it: those functions differ in the last bit between machines. `pot_worth` says what each player has with the pot lost and won, with no more chips put in and all-in; where this Theta pays otherwise, the note on opening says so, with both numbers.
