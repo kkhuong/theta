@@ -23,6 +23,18 @@ export const toBb = (chips, bb) => Math.round(((chips || 0) / bb) * CHIPS * 100)
 /** And back: chips at CHIPS a big blind, not whole ones (0.1667bb is 16.67, not 17; a stack of 40.125bb is 4012.5, not 4013). */
 export const postChips = (x) => Math.round((Number(x) || 0) * CHIPS * 100) / 100;
 
+/**
+ * Whether nash arguments that do not say it (a saved hand, a setup) are a tournament's or a cash game's: the form and the unit the
+ * page shows them in. Prizes make a tournament, rake a cash game. Without either: the cash form has no ante, and the tournament
+ * form is the one that writes chips, 100 or more a big blind.
+ */
+export function gameKind(args) {
+  const eq = args.equity || {};
+  if (eq.model && eq.model !== 'chip_ev') return 'tournament';
+  if (eq.rake?.fraction > 0) return 'cash';
+  return args.ante > 0 || args.big_blind >= CHIPS ? 'tournament' : 'cash';
+}
+
 /** Seat names counted back from the BB (tourney.js, the one copy). */
 export { seatLabels };
 

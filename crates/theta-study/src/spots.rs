@@ -43,6 +43,7 @@ mod aside;
 use aside::{make_room, Aside};
 mod caps;
 mod cfr_locks;
+mod cfr_tree;
 mod lock;
 mod notes;
 mod opening;
@@ -143,6 +144,8 @@ struct Spot {
     file_notes: Vec<String>,
     /// Held in another storage than its file was solved in (the file's did not fit the memory): what every answer says of it.
     storage_note: Option<String>,
+    /// The last solve stopped above its target in a storage without averages (`notes::last_iterate`).
+    last_iterate_note: Option<String>,
     /// Of a spot kept open under its file's name ([`spot_for`]): the file as it was read.
     file_stamp: Option<Stamp>,
     /// The full solve whose strategies alone this is: not written over while they are all there is.
@@ -244,7 +247,7 @@ fn spots() -> &'static Spots {
 fn new_handle() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     loop {
-        let h = format!("pf{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        let h = format!("pf{}{}", NEXT.fetch_add(1, Ordering::Relaxed), theta_runtime::run_id::end());
         if !spots().contains(h.as_str()) {
             return h;
         }
@@ -828,7 +831,7 @@ pub fn solve_schema() -> Value {
             "isomorphic": {"type": "boolean", "default": true,
                            "description": "With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Also rivers that differ only in a card neither range can hold are built once (dead-card rivers, less memory on narrow ranges, rainbow boards too). The result's isomorphic: whether the tree is reduced by either rule. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start."},
             "save": {"type": "string", "description": "Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json)."},
-            "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced."},
+            "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ..., on a server with an end of its own for each start); an open spot with that name is replaced."},
             "hands": {"type": "boolean", "default": false, "description": "Include every hand's strategy and EV at the root."},
             "equity": icm::schema(),
             "table": icm::table_schema(),
@@ -1120,7 +1123,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1231,7 +1234,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         nodelocks: Default::default(),
         fast_run: None,
         from_cache: false,
-        file_notes: vec![], storage_note: None, file_stamp: None, study_of: None,
+        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None,
         payoffs,
     };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
@@ -1841,10 +1844,12 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     if let Some(w) = warning {
         run["accuracy_warning"] = w;
     }
+    let at_target = !timed_out && results.exploitability <= target && settle.may_stop_at_target();
     if settle.on() {
         let sr = settle.report();
         run["settle"] = crate::settle::run_json(&sr, &tracked, target_at, stopped_early);
-        if let Some(w) = crate::settle::warning_json(&sr, if timed_out { "time" } else { "iterations" }).filter(|_| !cancelled) {
+        // With the early stop the target ends a solve that is still moving: no limit did, so nothing is flagged.
+        if let Some(w) = crate::settle::warning_json(&sr, if timed_out { "time" } else { "iterations" }).filter(|_| !cancelled && !(settle.config.early && at_target)) {
             run["settle_warning"] = w;
         }
     }
@@ -1859,13 +1864,19 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             "settled"
         } else if timed_out {
             "time"
-        } else if results.exploitability <= target && settle.may_stop_at_target() {
+        } else if at_target {
             "target"
         } else if gr.ending == Some(Ending::Recovered) {
             "recovered"
         } else {
             "iterations"
         });
+    }
+    if run["iterations"].as_u64() > Some(0) {
+        spot.last_iterate_note = notes::last_iterate(spot, &run)?;
+        if let Some(note) = &spot.last_iterate_note {
+            run["last_iterate_note"] = json!(note);
+        }
     }
     Ok(run)
 }
@@ -1904,6 +1915,10 @@ fn results_json(spot: &Spot) -> Value {
     // Only when set: answers without a pending nodelock change are as before (`lock::Book::stale`).
     if let Some(why) = &spot.nodelocks.stale {
         out["stale"] = json!(why);
+    }
+    // With the results wherever they are shown: of a solve, a nodelock, a file solved on.
+    if let Some(why) = &spot.last_iterate_note {
+        out["last_iterate_note"] = json!(why);
     }
     if let Some(why) = spot.exact.as_ref().map(|(_, why)| why).or(spot.storage_note.as_ref()) {
         out["storage_note"] = json!(why);
@@ -2254,7 +2269,9 @@ fn row(rows: &Result<Vec<Vec<f64>>, String>, i: usize) -> Option<Vec<f64>> {
     rows.as_ref().ok().and_then(|r| r.get(i)).filter(|r| r.len() == NUM_COMBOS).cloned()
 }
 
-/// Weighted mean over hands.
+/// Weighted mean over hands. For an EV or an equity the weights are how often each hand is dealt there, reach x the opponent's combos it leaves
+/// (`hand_ev_weight` of [`player_view`]; x how often it takes the action, for an action's EV); for a frequency the reach
+/// alone. A hand that meets no combo of the opponent has weight 0 and no EV: it is left out.
 fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
     let (mut s, mut w) = (0.0, 0.0);
     for &i in idx {
@@ -2315,6 +2332,7 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
         Some(w) => w,
         None => vec![0.0; NUM_COMBOS],
     };
+    v["hand_ev_weight"] = json!(weight);
     let chip = if spot.general { row(&spot.chip_ev(who, path), 0) } else { None };
     let eqr_ev = chip.clone().unwrap_or_else(|| if spot.general { nan() } else { ev.clone() });
     let (pot, invested) = at.unwrap_or((f64::NAN, 0.0));
@@ -2434,6 +2452,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             let nums = |v: &Value| -> Option<Vec<f64>> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()) };
             let ev: Option<Vec<f64>> = nums(&players[p]["hand_ev"]);
             let eq: Option<Vec<f64>> = nums(&players[p]["hand_equity"]);
+            let dealt: Vec<f64> = nums(&players[p]["hand_ev_weight"]).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
             // EV of each hand after each action: calc_ev of the player to act at the child.
             let action_ev: Vec<Option<Vec<f64>>> = children
                 .iter()
@@ -2452,7 +2471,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                 let mut a = a.clone();
                 a["frequency"] = mean(&strat[k], &range, &all).map(finite).unwrap_or(Value::Null);
                 if let Some(aev) = &action_ev[k] {
-                    let w: Vec<f64> = (0..NUM_COMBOS).map(|i| range[i] * strat[k][i]).collect();
+                    let w: Vec<f64> = (0..NUM_COMBOS).map(|i| dealt[i] * strat[k][i]).collect();
                     a["ev"] = mean(aev, &w, &all).map(finite).unwrap_or(Value::Null);
                 }
                 acts.push(a);
@@ -2468,17 +2487,17 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                 let freqs: Vec<Value> = (0..children.len()).map(|k| mean(&strat[k], &range, &idx).map(finite).unwrap_or(Value::Null)).collect();
                 let mut cell = json!({"combos": combos, "strategy": freqs});
                 if let Some(ev) = &ev {
-                    cell["ev"] = mean(ev, &range, &idx).map(finite).unwrap_or(Value::Null);
+                    cell["ev"] = mean(ev, &dealt, &idx).map(finite).unwrap_or(Value::Null);
                 }
                 if let Some(eq) = &eq {
-                    cell["equity"] = mean(eq, &range, &idx).map(finite).unwrap_or(Value::Null);
+                    cell["equity"] = mean(eq, &dealt, &idx).map(finite).unwrap_or(Value::Null);
                 }
                 let aevs: Vec<Value> = action_ev
                     .iter()
                     .enumerate()
                     .map(|(k, aev)| match aev {
                         Some(aev) => {
-                            let w: Vec<f64> = (0..NUM_COMBOS).map(|i| range[i] * strat[k][i]).collect();
+                            let w: Vec<f64> = (0..NUM_COMBOS).map(|i| dealt[i] * strat[k][i]).collect();
                             mean(aev, &w, &idx).map(finite).unwrap_or(Value::Null)
                         }
                         None => Value::Null,
@@ -2515,7 +2534,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                     .filter(|&i| range[i] > 0.0)
                     .map(|i| {
                         let mut h = json!({
-                            "hand": spot.hands[i], "weight": range[i],
+                            "hand": spot.hands[i], "weight": range[i], "ev_weight": dealt[i],
                             "strategy": strat.iter().map(|r| finite(r[i])).collect::<Vec<_>>(),
                             "ev": ev.as_ref().map(|e| finite(e[i])),
                             "equity": eq.as_ref().map(|e| finite(e[i])),
@@ -2546,7 +2565,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
         let m = v.as_object_mut().unwrap();
         m.insert("grid".into(), Value::Object(grid));
         if !with_hands {
-            for k in ["range", "hand_ev", "hand_equity", "hand_eqr", "hand_chip_ev", "class_values"] {
+            for k in ["range", "hand_ev", "hand_equity", "hand_eqr", "hand_chip_ev", "hand_ev_weight", "class_values"] {
                 m.remove(k);
             }
         } else {
@@ -2754,9 +2773,11 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
-        let again = if plain { None } else { resolve::of(load_spot(path, false, None)?)? };
+        let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, None), || resolve::named(&meta))? };
         let a = SolveArgs { saved: true, again, ..crate::parse(&spec)? };
-        return Ok(build_and_solve(&a, None)?.0);
+        let mut spot = build_and_solve(&a, None)?.0;
+        spot.file_notes.extend(lost);
+        return Ok(spot);
     }
     let mut e = Engine::new();
     let hands = e.hand_order()?;
@@ -2790,8 +2811,14 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
         let hint = if meta.is_some() { String::new() } else { format!(" (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path)) };
+        if meta.is_some() && m.contains(theta_pio::OTHER_TREE) {
+            return said::file_tree().text(format!("loading {path}: {m}. {}", cfr_tree::again(path)));
+        }
         said::file_unreadable(path).text(format!("loading {path}: {m}{hint}"))
     })?;
+    if let Some(m) = meta.as_ref().filter(|_| solved.is_some()) {
+        cfr_tree::check(&e, m, path)?;
+    }
     let (pot, stack, board) = read_params(&mut e)?;
     // The pot and the stack the tree was built with: Pio's text has whole chips only (a pot of 7.5 read as 0), and its `show_effective_stack` is the
     // most anyone can put in (100 of 250 with one bet of 100).
@@ -2818,8 +2845,6 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         e.restore_bunching(w)?;
     }
     let classes = hands.iter().map(|h| class_of(h)).collect();
-    // (Pio's `calc_results` counts chips and knows no bunching weights: the fast walk's results there, below.)
-    let text = if weights.is_some() || general { None } else { Some(e.results()?) };
     let results = Results::default();
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
@@ -2830,13 +2855,11 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, payoffs };
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
-    // Theta's own measure, as after a .theta. A chip spot without nodelocks keeps the three decimals of Pio's text, with each player's
-    // gain beside them (until 2026-12-26 it was 0).
-    let measured = spot_results(&mut spot)?;
-    let free = spot.engine.locked_paths()?.is_empty();
-    spot.results = text.filter(|_| free).map_or(measured, |t| Results { gain: measured.gain, ..t });
+    // Theta's own measure, as after a .theta: Pio's `calc_results` counts chips, knows no bunching weights and has three decimals of a chip (until
+    // 2026-12-26 a pot of 5.5 solved to 0.008 % said 0.000 %).
+    spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
     Ok(spot)
 }

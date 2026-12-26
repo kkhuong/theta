@@ -184,3 +184,39 @@ fn mcp_lists_and_runs_postflop_tools() {
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+/// A server that was started again has other spots: the name of one from before is unknown there, not another spot. (Every run counted
+/// from pf1 until 2026-12-26: a page left open showed the spot somebody solved since.)
+#[test]
+fn a_spots_name_does_not_outlive_its_server() {
+    // One run of the server: solves the river, and asks for the first decision of `other`.
+    let run = |other: Option<&str>| -> (String, Value) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_theta-website"))
+            .arg("mcp")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        let mut call = |name: &str, args: Value| -> Value {
+            writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})).unwrap();
+            stdin.flush().unwrap();
+            let mut line = String::new();
+            stdout.read_line(&mut line).unwrap();
+            serde_json::from_str::<Value>(&line).unwrap()["result"].clone()
+        };
+        let solved = call("postflop_solve", river());
+        let handle = solved["structuredContent"]["handle"].as_str().unwrap().to_string();
+        let node = other.map_or(Value::Null, |h| call("postflop_node", json!({"handle": h, "line": ""})));
+        drop(stdin);
+        child.wait().unwrap();
+        (handle, node)
+    };
+    let (first, _) = run(None);
+    let (second, node) = run(Some(&first));
+    assert!(first.starts_with("pf1") && second.starts_with("pf1") && first != second, "{first} {second}");
+    assert_eq!(node["isError"], true, "{node}");
+    assert!(node.to_string().contains("is open"), "{node}");
+}

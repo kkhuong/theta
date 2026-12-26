@@ -935,8 +935,9 @@ impl Game {
     /// Values at any node under the average strategies, for player `p`: per hand EV (0 where the hand
     /// can't be there) and the player's EV over its range at the node. `reach` is every player's
     /// reach at the node (starting weights times their strategies along the path, dealt cards removed),
-    /// `board` the cards on the board there.
-    pub fn node_ev(&self, node: &Node, reach: &[Vec<f32>], board: u64, p: usize) -> (Vec<f64>, f64) {
+    /// `board` the cards on the board there. Last: per hand how often it is dealt there, its reach x the weight of the others' hands that it leaves
+    /// room for, the weight of every average of these EVs.
+    pub fn node_ev(&self, node: &Node, reach: &[Vec<f32>], board: u64, p: usize) -> (Vec<f64>, f64, Vec<f64>) {
         let ctx = &self.ctx;
         let mut v = vec![0f32; ctx.hands[p].len()];
         values(ctx, node, p, reach, &mut v, Mode::Avg, board);
@@ -963,7 +964,8 @@ impl Game {
             num += reach[p][h] as f64 * v[h] as f64;
             den += reach[p][h] as f64 * norm[h] as f64;
         }
-        (evs, if den > 0.0 { num / den + ctx.add_back[p] } else { 0.0 })
+        let dealt = reach[p].iter().zip(&norm).map(|(&r, &d)| r as f64 * d as f64).collect();
+        (evs, if den > 0.0 { num / den + ctx.add_back[p] } else { 0.0 }, dealt)
     }
 
     /// Per-hand EV at the root under the average strategies (0 where the hand can't be dealt).

@@ -57,6 +57,11 @@ eq('flop doc: unsettled flops flagged', fd.unsettled, ['Th9h6c']);
 eq('flop doc: settled rows', fd.rows.map((x) => x.settled), [true, true, true, true, false, true]);
 eq('flop doc: textures', fd.rows.map((x) => [x.tex.suits, x.tex.pair, x.tex.conn]), [['rainbow', 'unpaired', 'disconnected'], ['rainbow', 'unpaired', 'disconnected'], ['mono', 'unpaired', 'disconnected'], ['rainbow', 'paired', 'disconnected'], ['twotone', 'unpaired', 'connected'], ['rainbow', 'unpaired', 'connected']]);
 near('flop doc: Ks7d2c BB EQR = EV / (EQ x pot)', k72.p.oop.eqr, k72.p.oop.ev / (k72.p.oop.eq * 610), 1e-3);
+// Under a payout model the EVs are prize money: no EQR from them and a pot in chips, in the average as in a row without the server's own.
+const paid = M.fromFlopReport({ spot: { pot: 100, stack: 200, equity: { model: 'icm' } }, flops: [{ flop: 'Kh9h5d', weight: 1, oop: { ev: 2.5, equity: 0.5, eqr: 0.9 }, ip: { ev: 2, equity: 0.5, eqr: 1.1 } }, { flop: '7s7h2d', weight: 1, oop: { ev: 2, equity: 0.4 }, ip: { ev: 2, equity: 0.6 } }] });
+eq('ICM: each flop its own EQR, none made up', paid.rows.map((x) => x.p.oop.eqr), [0.9, null]);
+eq('ICM: no average EQR', M.average(paid.rows, paid).p.oop.eqr, null);
+near('chip EV: the average EQR', M.average(fd.rows, fd).p.oop.eqr, M.average(fd.rows, fd).p.oop.ev / (M.average(fd.rows, fd).p.oop.eq * fd.pot), 1e-9);
 eq('flop doc: labels in the solve\'s units', fd.reply.acts.map((a) => a.short), ['All-in', 'b75', 'b33', 'b20', 'Check']);
 
 // Averages: weighted; EQR from the averaged EV and EQ.
@@ -130,8 +135,24 @@ eq('river doc: no EQR under ICM', icm.rows[0].p.oop.eqr, null);
 // ---------- formats ----------
 eq('metricText: EV', M.metricText(2.731, 'ev'), '2.73bb');
 eq('metricText: negative EV', M.metricText(-0.5, 'ev'), '−0.50bb');
+eq('metricText: EV in prize money', M.metricText(350.73, 'ev', 'icm'), '350.73');
 eq('metricText: EQ', M.metricText(0.52, 'eq'), '52.0%');
 eq('metricText: none', M.metricText(null, 'eqr'), '–');
 eq('barPct', [M.barPct(0.867), M.barPct(0.003), M.barPct(0)], ['87%', '<1%', '0%']);
+
+// ---------- what a report says of its solve ----------
+const early = { exploitability_pct: 0.45, run: { stopped_by: 'target', iterations: 40, target_exploitability_pct: 0.5, settle: { early: true, settled: false, movement_pp: 15.8, band_pp: 2 } } };
+const verdict = M.settleVerdict(early);
+eq('stopped at its accuracy, still moving: Target, not "Not checked"', [verdict.settled, verdict.stop.label, verdict.stop.kind], [null, 'Target', 'moving']);
+eq('stopped by a limit: unsettled', M.settleVerdict({ ...early, settle_warning: { movement_pp: 5 } }), { settled: false, movement_pp: 5 });
+eq('settled, and without the check', [M.settleVerdict({ run: { settle: { settled: true } } }), M.settleVerdict({ run: { stopped_by: 'target' } }), M.settleVerdict(null)], [{ settled: true }, null, null]);
+
+// Two reports side by side (report.js, "Compared with the other report").
+const side = (ev, bet, equity) => ({ spot: { pot: 5, ...(equity ? { equity } : {}) }, flops: [['Kh7d2c', 3], ['9s8s7h', 1]].map(([flop, weight]) => ({ flop, weight, oop: { ev, actions: [{ key: 'check', frequency: 1 - bet }, { key: 'bet:33', frequency: bet }] }, ip: { actions_after_check: [{ key: 'check', frequency: 1 }] } })) });
+const chips = M.compareReports(side(2, 0.2), side(2.5, 0.5));
+eq('compared in chips: shares of the pot', [chips.rows.map((x) => Math.round(x.ev * 1000) / 1000), chips.ev, Math.round(chips.oop * 1000) / 1000, chips.ip], [[0.1, 0.1], true, 0.3, 0]);
+const prizes = [M.compareReports(side(400, 0.2, { model: 'icm' }), side(410, 0.5, { model: 'icm' })), M.compareReports(side(2, 0.2), side(410, 0.5, { model: 'icm' })), M.compareReports(side(400, 0.2, { model: 'icm' }), side(2, 0.5, { model: 'chip_ev' }))];
+eq('compared with prize money: no share of a pot in chips', prizes.map((x) => [x.ev, x.rows.map((y) => y.ev)]), Array(3).fill([false, [null, null]]));
+eq('and the bets as before', prizes.map((x) => Math.round(x.oop * 1000) / 1000), [0.3, 0.3, 0.3]);
 
 process.stdout.write(JSON.stringify({ checks }));

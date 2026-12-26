@@ -598,14 +598,14 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     }
     let paths: Vec<String> = decisions(&game.root, game.ctx.cfg.chip).into_iter().map(|(p, _)| p).collect();
     if paths.len() != index.paths.len() {
-        return Err(format!(
-            "the file has {} decisions, the tree built from its settings {}: not the same game (isomorphism or theta version?)",
+        return Err(theta_runtime::fault::said::file_tree().text(format!(
+            "the file has {} decisions, the tree built from its settings {}: not the same game (another theta version, or a largest bet and an all-in threshold saved before 2026-12-26): solve the spot again",
             index.paths.len(),
             paths.len()
-        ));
+        )));
     }
     if let Some(i) = (0..paths.len()).find(|&i| paths[i] != index.paths[i]) {
-        return Err(format!("decision {i} is '{}' in the file and '{}' in the tree", index.paths[i], paths[i]));
+        return Err(theta_runtime::fault::said::file_tree().text(format!("decision {i} is '{}' in the file and '{}' in the tree built from its settings (a spot with a largest bet and an all-in threshold saved before 2026-12-26 had other sizes): solve the spot again", index.paths[i], paths[i])));
     }
     // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
     let no_sums = game.last_iterate;

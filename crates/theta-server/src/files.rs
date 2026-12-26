@@ -1,9 +1,10 @@
 //! Files for the GUI: the server runs on the machine that holds the hands, so
 //! the GUI's file dialogs browse this machine's disk through it.
 //!
-//! * `GET /api/fs/info`: `{"workspace", "home", "work", "separator"}`. The file dialogs start in
+//! * `GET /api/fs/info`: `{"workspace", "home", "work", "open", "separator"}`. The file dialogs start in
 //!   `workspace` (`theta-website http --workspace DIR`, default the home directory); `work` is a
-//!   directory of the server's own for hands that have not been saved anywhere yet and for uploads.
+//!   directory of the server's own for hands that have not been saved anywhere yet and for uploads,
+//!   `open` the one in it for the 3-way solves a page shows (cleared: `clear_old_work`).
 //! * `GET /api/fs/list?path=DIR[&hidden=1]`: `{"path", "parent", "entries": [{"name", "path",
 //!   "dir", "size", "modified"}]}`, directories first, names in order.
 //! * `GET /api/fs/stat?path=P`: `{"path", "exists", "dir", "size", "modified"}`.
@@ -70,9 +71,61 @@ pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
     std::env::set_var("TEMP", root.join("tmp"));
     *root_cell().lock().unwrap() = Some(root.clone());
     *workspace_cell().lock().unwrap() = Some(root.clone());
+    clear_old_work(&root.join("work"), LEFT_FOR);
     // The files UPI commands name (`upi`: dump_tree, load_tree, ...) are confined too.
-    theta_api::postflop::set_path_guard(|path: &str| allowed(path));
+    theta_api::postflop::set_path_guard(|path: &str| allowed(path).and_then(|at| not_among_pages_files(&at).map(|()| at)));
     Ok(root)
+}
+
+/// How long the 3-way pages' own files stay in `work` when nobody removed them: a page takes its own away (`js/holders.js`), but not one whose
+/// browser never came back.
+const LEFT_FOR: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+/// The folder in `work` for the solves a page shows and nobody saved: only files the page names itself go here, so only these are cleared.
+fn open_dir(work: &Path) -> PathBuf {
+    work.join("open")
+}
+
+/// Whether `name` is one the 3-way page gives (`3way-MILLISECONDS-XXXXXX.theta`; `js/api.js` newWorkFile, ownWorkFile), not one a person did:
+/// Save… proposes `3way-BOARD.theta`, and any folder can be chosen.
+fn own_work_file(name: &str) -> bool {
+    let rest = name.strip_prefix("3way-").and_then(|n| n.strip_suffix(".theta"));
+    rest.and_then(|r| r.split_once('-')).is_some_and(|(time, tail)| {
+        time.len() >= 13
+            && time.bytes().all(|b| b.is_ascii_digit())
+            && tail.len() == 6
+            && tail.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+    })
+}
+
+/// Refuses to write a person's file into [`open_dir`], where it would be cleared away: only a new file with a page's own name goes there.
+/// (Replacing one of them would give a person's save a page's name.)
+fn for_pages_only(path: &Path) -> Result<(), String> {
+    let own = path.file_name().is_some_and(|n| own_work_file(&n.to_string_lossy()));
+    let new = std::fs::symlink_metadata(path).is_err();
+    if own && new { Ok(()) } else { not_among_pages_files(path) }
+}
+
+/// Refuses any file in [`open_dir`]. Both are compared as they really are: the folder may be a link, or be written `Work/Open` on a disk that
+/// takes that for the same.
+fn not_among_pages_files(path: &Path) -> Result<(), String> {
+    let Some(root) = root() else { return Ok(()) };
+    let open = open_dir(&root.join("work"));
+    if !resolve(path, &root).starts_with(resolve(&open, &root)) {
+        return Ok(());
+    }
+    Err(format!("{} is Theta's own folder for solves nobody saved, and it is cleared. Save in another folder.", open.display()))
+}
+
+/// Removes the 3-way page's own files ([`open_dir`], [`own_work_file`]: both) not written for `age`.
+fn clear_old_work(work: &Path, age: std::time::Duration) {
+    for file in std::fs::read_dir(open_dir(work)).into_iter().flatten().flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        let old = || file.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|t| t > age);
+        if own_work_file(&name) && old() {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
 }
 
 /// The directory the server is confined to, if it is.
@@ -116,7 +169,26 @@ fn resolve(path: &Path, base: &Path) -> PathBuf {
     }
     let mut existing = plain.clone();
     let mut rest = Vec::new();
+    let mut links = 0;
     while !existing.exists() {
+        // A link to a file that is not there: what is written to it goes where it points. (A ring of links has no end: 40, as Linux.)
+        if let (Ok(to), true) = (std::fs::read_link(&existing), links < 40) {
+            links += 1;
+            let real = |p: PathBuf| theta_runtime::tempdir::canonical(&p).unwrap_or(p);
+            let mut at = real(existing.parent().unwrap_or(base).to_path_buf());
+            for part in to.components() {
+                match part {
+                    std::path::Component::ParentDir => {
+                        at = real(at); // of a link in the way, the folder it leads to
+                        at.pop();
+                    }
+                    std::path::Component::CurDir => {}
+                    other => at.push(other),
+                }
+            }
+            existing = at;
+            continue;
+        }
         match (existing.file_name().map(|n| n.to_os_string()), existing.parent().map(Path::to_path_buf)) {
             (Some(name), Some(parent)) => {
                 rest.push(name);
@@ -224,6 +296,8 @@ const PATH_KEYS: [&str; 13] =
 enum Kind {
     /// A file or folder: must be [`allowed`].
     Path,
+    /// A file or folder that is written: [`allowed`], and not in the pages' own folder ([`for_pages_only`]).
+    Save,
     /// A list of files (`library_edit`'s `from`).
     Paths,
     /// Not a file (a model's name under a key that is a file elsewhere): left as it is.
@@ -239,6 +313,8 @@ fn kind(op: &str, key: &str, value: &Value) -> Kind {
         (_, "from", Value::Array(_)) => Kind::Paths,
         // A fast pack is a built-in pack's name or a .json file.
         (_, "pack", Value::String(text)) if text.to_ascii_lowercase().ends_with(".json") => Kind::Path,
+        (_, "save" | "save_viewer" | "save_to" | "output" | "to", Value::String(_)) => Kind::Save,
+        (op, "path", Value::String(_)) if op.ends_with("_save") => Kind::Save,
         (_, key, Value::String(_)) if PATH_KEYS.contains(&key) => Kind::Path,
         _ => Kind::Other,
     }
@@ -279,6 +355,10 @@ pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, String> {
                 for (key, inner) in map.iter_mut() {
                     match kind(op, key, inner) {
                         Kind::Path => confine(inner)?,
+                        Kind::Save => {
+                            confine(inner)?;
+                            for_pages_only(Path::new(inner.as_str().unwrap_or_default()))?;
+                        }
                         Kind::Paths => {
                             if let Value::Array(items) = inner {
                                 items.iter_mut().try_for_each(confine)?;
@@ -376,7 +456,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
     match what {
         "info" if reading => {
             let work = work_dir();
-            let _ = std::fs::create_dir_all(&work);
+            let _ = std::fs::create_dir_all(open_dir(&work)); // and work with it: an operation makes no folder for its save
             Answer::Json(
                 200,
                 json!({
@@ -384,6 +464,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                     "home": root().or_else(home).map(|h| text(&h)),
                     "root": root().map(|r| text(&r)),
                     "work": text(&work),
+                    "open": text(&open_dir(&work)),
                     "separator": std::path::MAIN_SEPARATOR.to_string(),
                 }),
             )
@@ -473,6 +554,11 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
             if target.is_dir() {
                 return error(400, format!("{} is a directory", target.display()));
             }
+            if given_path {
+                if let Err(e) = not_among_pages_files(&target) {
+                    return error(400, e);
+                }
+            }
             if given_path && target.exists() && !overwrite {
                 return error(409, format!("{} exists already", target.display()));
             }
@@ -538,5 +624,34 @@ mod tests {
         let colon = if cfg!(windows) { "10_30.hrcz" } else { "10:30.hrcz" };
         assert_eq!(plain_name("10:30.hrcz").as_deref(), Some(colon));
         assert_eq!(plain_name("dir/"), None);
+    }
+
+    #[test]
+    fn old_work_files_of_the_3_way_page_go() {
+        use std::time::Duration;
+        let td = theta_runtime::tempdir::TempDir::new("old-work");
+        std::fs::create_dir(td.join("open")).unwrap();
+        let own = ["open/3way-1798272000000-ab12cd.theta"];
+        // The page's kind of name outside its folder, and other names in it.
+        let kept = [
+            "3way-1798272000000-ab12cd.theta",
+            "3way-Kh7d2c5s9h.theta",
+            "open/3way-Kh7d2c5s9h.theta",
+            "open/3way-1798272000000-final2.theta.bak",
+            "open/3way-2-ab12cd.theta",
+            "open/preflop-1.hrcz",
+        ];
+        for name in own.iter().chain(&kept) {
+            std::fs::write(td.join(name), "x").unwrap();
+        }
+        super::clear_old_work(&td, Duration::from_secs(60));
+        assert!(own.iter().all(|n| td.join(n).exists()), "a new one stays");
+        for name in own.iter().chain(&kept) {
+            let file = std::fs::File::options().write(true).open(td.join(name)).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(61)).unwrap();
+        }
+        super::clear_old_work(&td, Duration::from_secs(60));
+        assert!(!own.iter().any(|n| td.join(n).exists()));
+        assert!(kept.iter().all(|n| td.join(n).exists()), "only its own files, none a person named");
     }
 }

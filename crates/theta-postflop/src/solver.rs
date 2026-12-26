@@ -824,7 +824,8 @@ impl Game {
         self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         if !gb.any_deal(&self.cfg.board, &self.t.hands, [&self.t.weights[0], &self.t.weights[1]]) {
-            return Err("bunching: no pair of live hands can be dealt on this board: the folded players or the two ranges themselves always hold a card they need".into());
+            let why = "the folded players or the two ranges themselves always hold a card they need";
+            return Err(theta_runtime::fault::said::no_deal_folded(2, why).text(format!("bunching: no pair of live hands can be dealt on this board: {why}")));
         }
         let before = self.t.bunching.replace(std::sync::Arc::new(gb));
         if let Err(e) = self.verify_twins() {

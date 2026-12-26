@@ -15,7 +15,7 @@
 //                      enumerated hand, a live run on a Monte Carlo one
 //   setDisplay(d)      the display unit of the views (null: the default, displayOf)
 
-import { fs, joinPath, live, run as call, schemaOf } from './api.js';
+import { fs, joinPath, live, run as call, schemaOf, unique } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
 import { chipTwin, notSampledOn } from './preflopsettings.js';
 import { asProblem, problemOf } from './problem.js';
@@ -232,7 +232,7 @@ async function solveEnumerated(run) {
 async function workFile(spot) {
   if (spot.work) return spot.work;
   const info = await fs.info();
-  spot.work = joinPath(info.work, `preflop-${Date.now().toString(36)}.hrcz`, info.separator);
+  spot.work = joinPath(info.work, `preflop-${unique()}.hrcz`, info.separator);
   return spot.work;
 }
 
@@ -472,7 +472,7 @@ export async function startCompare() {
   try {
     if (spot.engine === 'monte_carlo') {
       const info = await fs.info();
-      const work = joinPath(info.work, `preflop-cmp-${Date.now().toString(36)}.hrcz`, info.separator);
+      const work = joinPath(info.work, `preflop-cmp-${unique()}.hrcz`, info.separator);
       const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || 1_000_000, 50_000_000));
       const whole = !!notSampledOn(args);
       cmp.session = await live.create({ ...args, engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });

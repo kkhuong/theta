@@ -178,6 +178,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
         (Some(set), Some(subtree)) => Some(SubtreeView::new(set, subtree, a.runout.as_deref())?),
         _ => None,
     };
+    let nodelocks = nodelocks_of(&solver);
     // Until something is sampled now, what the file's last run found is the best there is.
     let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(save.equities("eqpost")), view.as_ref())?;
     out.json["settings"] = save.settings.clone();
@@ -185,7 +186,40 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     if let Some(note) = theta_runtime::file_notes::mode_note(&save.game["table"]["mode"], theta_runtime::compat::name()) {
         out.json["file_info"]["notes"] = json!([note]);
     }
+    if !nodelocks.is_empty() {
+        let at = |l: &Value| format!("{} ({})", l["path"].as_str().unwrap_or(""), l["seat"].as_str().unwrap_or(""));
+        out.text += &format!("\nnodelocked in the file: {}", nodelocks.iter().map(at).collect::<Vec<_>>().join("; "));
+        out.json["file_info"]["nodelocks"] = json!(nodelocks);
+    }
     Ok(out)
+}
+
+/// The decisions of a file that do not play their solved strategy: per decision the actions with a nodelocked range, and the frequencies
+/// asked of its actions (a frequency lock; null: left to the solve). Without it a hand with such a decision looked like any other.
+fn nodelocks_of(solver: &theta_preflop::mc::McSolver) -> Vec<Value> {
+    let seats = seat_names(solver.setup.stacks.len(), solver.setup.skip_sb);
+    let of = |(i, node): (usize, &theta_preflop::mc::Node)| {
+        let d = node.decision()?;
+        let actions: Vec<String> = d.children.iter().enumerate().filter(|(a, _)| d.locked(*a).is_some()).map(|(_, &c)| last_action(&solver.nodes[c].path_string())).collect();
+        let targets = d.targets().map(|t| t.iter().map(|t| t.0).collect::<Vec<_>>()).filter(|t| t.iter().any(Option::is_some));
+        if actions.is_empty() && targets.is_none() {
+            return None;
+        }
+        let mut lock = json!({"path": solver.nodes[i].path_string(), "seat": seats.get(d.actor)});
+        if !actions.is_empty() {
+            lock["ranges"] = json!(actions);
+        }
+        if let Some(t) = targets {
+            lock["frequencies"] = json!(d.children.iter().zip(t).map(|(&c, t)| json!({"action": last_action(&solver.nodes[c].path_string()), "frequency": t.map(|t| (t * 1e6).round() / 1e6)})).collect::<Vec<_>>());
+        }
+        Some(lock)
+    };
+    solver.nodes.iter().enumerate().filter_map(of).collect()
+}
+
+/// "[F, R 2.2]" -> "R 2.2".
+fn last_action(path: &str) -> String {
+    path.trim_matches(['[', ']']).rsplit(", ").next().unwrap_or("").to_string()
 }
 
 impl LoadArgs {

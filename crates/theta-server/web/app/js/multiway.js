@@ -4,7 +4,7 @@
 //
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
-import { run, fs, joinPath, splitPath } from './api.js';
+import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
 import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
@@ -19,7 +19,7 @@ import { usedList, saidLines, sayInPassing } from './usedsettings.js';
 import { answerSays, fileHolds, payoutsText } from './usedmodel.js';
 import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
-import { bb, isCard, stripCards } from './simsmodel.js';
+import { bb, chipsABlind, isCard, setAmountUnit, stripCards } from './simsmodel.js';
 import { openRangeEditor } from './editor.js';
 import { parseRangeFull } from './rangeviewer.js';
 import { comboRangeText, expandClasses } from './range.js';
@@ -38,7 +38,7 @@ export function multiwayPage() {
     setTimeout(() => toast(`${f.live.join(', ')} after ${given.where}. ${given.note ? `Set up in ${given.note}. ` : ''}Pick a flop.`), 50);
   }
   let job = null;
-  let solved = null; // { result, args, file, ctx }
+  let solved = null; // { result, args, file, ctx, asked: the form's request of this spot as text, question: the same of a solve made here }
 
   // ---------- the form ----------
   const formBody = h('div', { class: 'pane-body' });
@@ -69,7 +69,7 @@ export function multiwayPage() {
   const redraw = () => { M.settle(f); store.set('multiway.form', f); drawForm(); estimate(); stale(); };
   const advanced = advancedSection({ id: 'multiway', settings: MULTIWAY_SETTINGS, groups: GROUPS, form: () => f, onChange: (k, v) => { f[k] = v; save(); } });
   const now = () => { try { return JSON.stringify(M.requestOf(f)); } catch { return null; } };
-  function stale() { staleEl.hidden = !solved || !solved.question || solved.question === now(); }
+  function stale() { staleEl.hidden = !solved || !solved.asked || solved.asked === now(); }
 
   function playersSection() {
     const tournament = isTournament(f);
@@ -78,7 +78,7 @@ export function multiwayPage() {
         field(['Acts first', 'Second', 'Third', 'Fourth'][i], select(POSITIONS.map((x) => [x, x]), p.pos, (v) => { movePlayer(p, v); }, { label: `Position of player ${i + 1}` })),
         tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { change(() => { p.stack = v; }); } })),
         tournament ? field('Put in before (bb)', num(p.put, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: fmt.num(Number(f.pot) / f.players.length, 2), title: 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot', onInput: (v) => { p.put = v ?? ''; save(); } })) : null),
-      rangeInput(p, 'range', p.pos, save, (src) => { takeRange(f, p, src); redraw(); }, `players.${i}.range`)));
+      rangeInput(p, 'range', p.pos, save, (src) => { M.moving(f, () => takeRange(f, p, src)); redraw(); }, `players.${i}.range`)));
     const count = select([[3, '3 players'], [4, '4 players']], f.players.length, (v) => {
       if (Number(v) === 4 && f.players.length === 3) {
         const free = POSITIONS.find((x) => !f.live.includes(x) && seatOf(x, isTournament(f) ? numbersIn(f.table).length : 8, f.deadSb) >= 0);
@@ -94,8 +94,7 @@ export function multiwayPage() {
   /** Another position for a player: two that would share one swap. The table's stacks stay with the seats. */
   function movePlayer(p, pos) {
     const other = f.players.find((x) => x !== p && x.pos === pos);
-    if (other) other.pos = p.pos;
-    p.pos = pos;
+    M.moving(f, () => { if (other) other.pos = p.pos; p.pos = pos; });
     M.settle(f);
     movePositions(f);
     redraw();
@@ -196,7 +195,7 @@ export function multiwayPage() {
     busy(true);
     pb.set(null, 'Building the tree…');
     try {
-      const file = joinPath((await fs.info()).work, `3way-${started}.theta`);
+      const file = await newWorkFile();
       job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (p) => {
         const gain = p.exploitability_pct ?? p.max_gain_pct_pot;
         const t = `${gain != null ? `${fmt.num(gain, 2)}% of the pot, ` : ''}${p.iterations != null ? `${fmt.num(p.iterations, 0)} it, ` : ''}${sec((Date.now() - started) / 1000)}`;
@@ -211,12 +210,17 @@ export function multiwayPage() {
     } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
   /** The work file of the solve before goes: a copy made with Save… stays. */
-  function forget() { if (solved?.work) fs.remove(solved.file); }
+  function forget() {
+    if (!solved?.work) return;
+    letGo(`file:${solved.file}`).catch(() => {});
+  }
 
-  function open(r, args, file, question = null) {
+  function open(r, args, file, question = null, asked = question) {
     // A cached answer points at the file it was written to then; read from the one just asked for when it is there.
-    solved = { result: r, args, file: r.saved?.file || file, work: !!question, question, ctx: { board: args.board, pot: args.pot, players: args.players.map((p) => ({ pos: p.name, stack: p.stack })), locks: args.locks || [] } };
-    store.set('multiway.last', { file: solved.file, args, question });
+    solved = { result: r, args, file: r.saved?.file || file, work: !!question, question, asked, ctx: { board: args.board, pot: args.pot, players: args.players.map((p) => ({ pos: p.name, stack: p.stack })), locks: args.locks || [] } };
+    setAmountUnit(chipsABlind(args) ? 'chips' : 'bb');
+    store.set('multiway.last', { file: solved.file, args, question, asked });
+    if (solved.work) holders.hold(`file:${solved.file}`);
     sims = null;
     const rough = bunchingLabel({ run: { bunching: r.bunching } })?.warning;
     clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, saidLines(answerSays(r)));
@@ -266,12 +270,12 @@ export function multiwayPage() {
     busy(true);
     pb.set(null, 'Reading the solution…');
     try {
-      const file = joinPath((await fs.info()).work, `3way-${Date.now()}.theta`);
+      const file = await newWorkFile();
       job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (p) => pb.set(p.fraction ?? null, p.status || (p.iterations != null ? `${fmt.num(p.iterations, 0)} it` : '')));
       const r = await job.promise;
       forget();
-      open(r, old.args, file, old.question);
-      if (!old.question) solved.work = true;
+      open(r, old.args, file, old.question, old.asked);
+      if (!old.question) { solved.work = true; holders.hold(`file:${solved.file}`); }
     } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
 
@@ -361,12 +365,13 @@ export function multiwayPage() {
     });
     const go = await dialog({
       title: `Nodelock ${n.actor}`, width: 620, dirty: () => inputs.some((x) => x.input.value !== (was?.strategy?.[x.a.token] ?? start[x.a.token])),
-      body: [h('p', { class: 'small muted' }, 'The hands that take each action, with weights ("AK:0.5"). A hand in several is split in proportion; a hand in none is solved as before. The whole spot is solved again.'), inputs.map((x) => x.el)],
+      body: [h('p', { class: 'small muted' }, 'The hands that take each action, with weights ("AK:0.5"). A hand in several is split in proportion; a hand in none is solved as before. The whole spot is solved again.'),
+        solved.asked !== now() ? h('p', { class: 'small warn-text' }, 'The form was changed since this solve. A nodelock belongs to the spot that was solved: the form goes back to it, without your changes.') : null, inputs.map((x) => x.el)],
       buttons: [['Cancel', null], ...(was ? [['Remove the nodelock', 'off']] : []), ['Nodelock and solve', 'on', 'primary']],
     });
     if (!go) return;
     // The form is the solved spot's: a nodelock belongs to its tree.
-    if (solved.question !== now()) f = M.spotForm(f, M.requestFields(solved.args).fields);
+    if (solved.asked !== now()) f = M.spotForm(f, M.requestFields(solved.args).fields);
     f.locks = f.locks.filter((l) => l.line !== n.path);
     if (go === 'on') f.locks.push({ line: n.path, player: n.actor, strategy: Object.fromEntries(inputs.map((x) => [x.a.token, x.input.value.trim()]).filter((x) => x[1])) });
     redraw();
@@ -391,8 +396,6 @@ export function multiwayPage() {
     const target = await saveDialog({ kind: 'multiway', name: `postflop/3way-${String(solved.args.board).replace(/\s+/g, '')}`, title: 'Save the 3-way spot' });
     if (!target) return;
     try {
-      const { dir } = splitPath(target.path);
-      if (dir) await fs.mkdir(dir).catch(() => {}); // a new theta folder has no postflop/ yet; there already: nothing to do
       const r = await run('postflop_load_multiway', { file: solved.file, detail_depth: 0, save: target.path, ...(target.precision ? { save_precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'multiway', format: 'theta' });
       toast(`Saved ${r.saved?.file || target.path}${r.saved?.bytes ? ` (${(r.saved.bytes / 1e6).toFixed(1)} MB)` : ''}`);
@@ -411,7 +414,7 @@ export function multiwayPage() {
       store.set('multiway.form', f);
       drawForm();
       forget();
-      open(r, r.spot, path);
+      open(r, r.spot, path, null, note ? null : now());
       recent.add({ path, kind: 'multiway', format: 'theta' });
       if (note) toast(`The form was set up without everything: ${note}.`);
       showSims();
@@ -439,11 +442,18 @@ export function multiwayPage() {
   async function restore() {
     const last = store.get('multiway.last', null);
     if (!last?.file) return;
+    // Said before the file is read: another window may be letting it go just now.
+    const own = last.question ? `file:${last.file}` : null;
+    if (own) await holders.hold(own);
     try {
       await fs.stat(last.file);
       const r = await run('postflop_load_multiway', { file: last.file, detail_depth: 1, hand_evs: true });
-      if (!solved && !job) open(r, last.args, last.file, last.question);
-    } catch { store.set('multiway.last', null); }
+      if (!solved && !job) open(r, last.args, last.file, last.question, last.asked ?? last.question);
+      else if (own && solved?.file !== last.file) letGo(own).catch(() => {});
+    } catch {
+      if (own) holders.release(own);
+      if (store.get('multiway.last', null)?.file === last.file) store.set('multiway.last', null);
+    }
   }
-  return { el, onKey, dispose() { clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
+  return { el, onKey, dispose() { setAmountUnit(); clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
 }

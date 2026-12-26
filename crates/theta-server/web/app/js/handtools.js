@@ -26,7 +26,7 @@
 import { run as call, live, fs, splitPath, joinPath } from './api.js';
 import { h, field, text, toast, copyText, clear } from './ui.js';
 import { whyNot, isMc, isViewer, hasSolve, nameOf, workDialog, downloadServerFile, scratchPath, subtreeOf } from './handkit.js';
-import { fileIn, recent } from './files.js';
+import { fileOut, recent } from './files.js';
 
 const fail = (e) => toast(e, 'error');
 const lazy = (mod, fn, ...args) => () => import(`./${mod}.js`).then((m) => m[fn](...args)).catch(fail);
@@ -134,7 +134,7 @@ async function askPath(title, value, note) {
     buttons: [['Cancel', null], ['Save', async (close) => {
       const v = input.value.trim();
       if (!v) throw new Error('Enter a file name.');
-      close(await fileIn(v));
+      close(await fileOut(v));
     }, 'primary']],
   });
   return path;

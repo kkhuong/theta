@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir, file] = process.argv.slice(2);
 const M = await import(pathToFileURL(path.join(jsDir, 'whymodel.js')).href);
-const { bet, bigger, raise, call } = JSON.parse(fs.readFileSync(file, 'utf8'));
+const { bet, bigger, raise, call, node, suited } = JSON.parse(fs.readFileSync(file, 'utf8'));
 const checks = [];
 const eq = (name, got, want) => checks.push({ name, ok: isDeepStrictEqual(got, want), got, want });
 const PARTS = [...M.REASONS, ...M.COSTS].map((q) => q.key);
@@ -60,5 +60,39 @@ const two = [{ weight: 1, gain: 1, kind: 'Flush', bet: 'value bet', parts: { val
 eq('heading: the most common combos first', M.classHeading('A5s', [{ name: 'b33', v: M.classWhy(two) }]), 'A5s, ace high / flush, bluff / value bet');
 eq('heading: each size its own kind of bet', M.classHeading('A5s', [{ name: 'b33', v: M.classWhy(two.slice(0, 1)) }, { name: 'b100', v: M.classWhy([{ ...two[0], bet: 'none' }]) }]), 'A5s, flush, b33 value bet, b100 no gain');
 eq('heading: not in the range', M.classHeading('72o', [{ name: 'b33', v: M.classWhy([]) }]), '72o, not in range here');
+
+// ---------- averages of EVs: by how often a hand is dealt ----------
+// Counted here from the opponent's range, card by card, not from the server's ev_weight. `suited`: a range of hearts, so that the combos of a
+// class are dealt unlike often.
+const at = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
+globalThis.document ??= { addEventListener() {}, documentElement: { dataset: {}, style: {}, classList: { toggle() {} } } };
+globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const [C, { comboIndex }, { whyView }] = [await at('handcells.js'), await at('blockersmodel.js'), await at('exploit.js')];
+const deck = [...RANKS].flatMap((r) => [...'cdhs'].map((s) => r + s));
+const reach = (x) => x.weight;
+const mean = (rows, weight, value) => { let s = 0; let w = 0; for (const x of rows) if (x.weight > 0) { const d = weight(x); s += d * value(x); w += d; } return w > 0 ? s / w : null; };
+const near = (name, got, want) => checks.push({ name, ok: Math.abs(got - want) < 2e-3, got, want });
+for (const [name, r] of Object.entries({ wide: { bet, node }, suited })) {
+  const theirs = deck.flatMap((x, i) => deck.slice(0, i).map((y) => ({ x, y, w: r.node.players.ip.range[comboIndex(x + y)] }))).filter((o) => o.w > 0);
+  const dealt = (x) => { const [a, b] = [x.hand.slice(0, 2), x.hand.slice(2)]; return x.weight * theirs.reduce((s, o) => ([a, b].includes(o.x) || [a, b].includes(o.y) ? s : s + o.w), 0); };
+  const classes = [...new Set(r.bet.hands.map((x) => cls(x.hand)))].map((k) => { const rows = r.bet.hands.filter((x) => cls(x.hand) === k); return { k, got: M.classWhy(rows)?.gain, want: mean(rows, dealt, (x) => x.gain), wrong: mean(rows, reach, (x) => x.gain) }; }).filter((x) => x.want != null);
+  const off1 = classes.reduce((a, b) => (Math.abs(b.got - b.want) > Math.abs(a.got - a.want) ? b : a));
+  near(`${name}: one hand's WHY is its gain over the deals, the worst: ${off1.k}`, off1.got, off1.want);
+  if (name === 'suited') eq('by reach it would not be (else the check above checks nothing)', classes.some((x) => Math.abs(x.wrong - x.want) > 0.1), true);
+  // The WHY view: what each reason is worth, over the hands that bet for it (the share of the reasons that gain).
+  const view = whyView(r.bet);
+  const forIt = (x, q) => { const gains = M.REASONS.reduce((s, y) => s + Math.max(0, x.parts?.[y.key] ?? 0), 0); return gains > 1e-9 ? (x.frequency * Math.max(0, x.parts?.[q.key] ?? 0)) / gains : 0; };
+  M.REASONS.forEach((q, i) => {
+    const want = mean(r.bet.hands, (x) => dealt(x) * forIt(x, q), (x) => x.parts?.[q.key] ?? 0);
+    if (want != null) near(`${name}: the WHY view's legend: ${q.key}`, C.actionTotals(view.actions, view.cells).per[i].ev, want);
+  });
+  const legend = (hands) => C.actionTotals(r.node.actions.map((_, index) => ({ index })), C.filteredCells(hands, r.node.actions.length)).per;
+  const some = r.node.hands.filter((x) => /[AK]/.test(x.hand));
+  r.node.actions.forEach((a, i) => {
+    near(`${name}: the legend over every hand says what the solver does: ${a.label}`, legend(r.node.hands)[i].ev, a.ev);
+    near(`${name}: the legend under a filter counts the deals: ${a.label}`, legend(some)[i].ev, mean(some, (x) => dealt(x) * x.strategy[i], (x) => x.action_ev[i]));
+  });
+}
 
 console.log(JSON.stringify({ checks }));

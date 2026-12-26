@@ -667,7 +667,8 @@ pub fn narrow(v: &Value, board: &str, live: &[Vec<f32>]) -> Result<Option<Narrow
     let lists: Vec<&[((u8, u8), f32)]> = hands.iter().map(Vec::as_slice).collect();
     // Every deal of the marginal weights is one that cannot come (AK against KQ on a king with KK folded).
     if live.len() == 2 && never_dealt(&tables, &cards, lists[0], lists[1]) {
-        return Err("bunching: no pair of live hands can be dealt on this board: the folded players always hold a card that one of the two needs".into());
+        let why = "the folded players always hold a card that one of the two needs";
+        return Err(super::said::no_deal_folded(2, why).text(format!("bunching: no pair of live hands can be dealt on this board: {why}")));
     }
     if live.len() == 2 && !is(Some(v), BunchingMethod::Marginal) {
         return Ok(None);

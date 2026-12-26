@@ -122,7 +122,7 @@
               "action": "check",
               "label": "Check",
               "frequency": 0.0793591071,
-              "ev": 7.60090079
+              "ev": 7.73504475
             },
             {
               "token": "b5",
@@ -135,7 +135,7 @@
               "size": "b50",
               "label": "Bet 5 (50%)",
               "frequency": 0.920640892,
-              "ev": 8.91169995
+              "ev": 9.0310401
             }
           ],
           "grid": {
@@ -316,8 +316,8 @@
         "",
         "r:0",
         "OOP to act on 9h8h4c, pot 10, to call 0",
-        "  Check                   7.9%   EV 7.601",
-        "  Bet 5 (50%)            92.1%   EV 8.912",
+        "  Check                   7.9%   EV 7.735",
+        "  Bet 5 (50%)            92.1%   EV 9.031",
         "OOP 31.0 combos, EV 8.929, equity 0.677   IP 42.0 combos, EV 1.071, equity 0.323",
         "EQR (EV as a share of the pot / (equity x P)): OOP 131.8% (P 10)   IP 33.2% (P 10)",
         "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
@@ -531,7 +531,7 @@
         ],
         "cards": {
           "$array_len": 49,
-          "$sha": "ebdc1c953f43648e",
+          "$sha": "6203b024c9518c5a",
           "$sample": [
             {
               "i": 0,
@@ -550,13 +550,13 @@
                     "key": "check",
                     "label": "Check",
                     "frequency": 0.511948391,
-                    "ev": 8.47911179
+                    "ev": 8.49687939
                   },
                   {
                     "key": "bet 80",
                     "label": "Bet 8 (80%)",
                     "frequency": 0.488051613,
-                    "ev": 9.10610533
+                    "ev": 9.13797072
                   }
                 ]
               }
@@ -578,13 +578,13 @@
                     "key": "check",
                     "label": "Check",
                     "frequency": 0.52413651,
-                    "ev": 8.72261261
+                    "ev": 8.72440504
                   },
                   {
                     "key": "bet 80",
                     "label": "Bet 8 (80%)",
                     "frequency": 0.475863482,
-                    "ev": 9.24501447
+                    "ev": 9.27653969
                   }
                 ]
               }
@@ -606,13 +606,13 @@
                     "key": "check",
                     "label": "Check",
                     "frequency": 0.495580755,
-                    "ev": 8.64611545
+                    "ev": 8.71965579
                   },
                   {
                     "key": "bet 80",
                     "label": "Bet 8 (80%)",
                     "frequency": 0.504419241,
-                    "ev": 8.96104311
+                    "ev": 8.9191791
                   }
                 ]
               }
@@ -634,13 +634,13 @@
                     "key": "check",
                     "label": "Check",
                     "frequency": 0.337157502,
-                    "ev": 5.31154135
+                    "ev": 5.26856477
                   },
                   {
                     "key": "bet 80",
                     "label": "Bet 8 (80%)",
                     "frequency": 0.662842515,
-                    "ev": 7.42611512
+                    "ev": 7.52110751
                   }
                 ]
               }
@@ -866,7 +866,7 @@
         ],
         "cards": {
           "$array_len": 49,
-          "$sha": "8ca373256d96e422",
+          "$sha": "7f836879c4b91ec5",
           "$sample": [
             {
               "i": 0,
@@ -891,7 +891,7 @@
                     "key": "call",
                     "label": "Call 8",
                     "frequency": 0.202035785,
-                    "ev": 4.35118093
+                    "ev": 4.32415969
                   }
                 ]
               }
@@ -919,7 +919,7 @@
                     "key": "call",
                     "label": "Call 8",
                     "frequency": 0.192686328,
-                    "ev": 3.93427069
+                    "ev": 3.85942658
                   }
                 ]
               }
@@ -947,7 +947,7 @@
                     "key": "call",
                     "label": "Call 8",
                     "frequency": 0.239583435,
-                    "ev": 4.75165996
+                    "ev": 4.63945801
                   }
                 ]
               }
@@ -975,7 +975,7 @@
                     "key": "call",
                     "label": "Call 8",
                     "frequency": 0.457707742,
-                    "ev": 5.51850264
+                    "ev": 5.54936311
                   }
                 ]
               }

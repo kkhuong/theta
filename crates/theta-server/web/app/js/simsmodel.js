@@ -58,17 +58,29 @@ const trim = (x, d) => {
   const s = (Math.round(x * 10 ** d) / 10 ** d).toFixed(d);
   return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
 };
+// The unit of the amounts on screen: big blinds, or for a file solved in chips "chips" (2500 at a big blind of 100 is no 2500bb).
+let unitNow = 'bb';
+export const setAmountUnit = (unit = 'bb') => { unitNow = unit; };
+export const amountUnit = () => unitNow;
+export const unitSuffix = () => (unitNow === 'bb' ? 'bb' : ` ${unitNow}`);
+/** The number of such a text alone. */
+export const bare = (text) => String(text).replace(/(bb| chips)$/, '');
+/** How much a hand of postflop_node counts in an average of EVs or equities: how often it is dealt there, its reach x the opponent's combos it
+ *  leaves. (A frequency's average goes by the reach, `weight`.) */
+export const dealtOf = (hand) => hand.ev_weight ?? hand.weight;
+/** The big blind of a saved request in chips, null for one in big blinds (or that does not say it). */
+export const chipsABlind = (spot) => { const x = Number(spot?.seats?.big_blind ?? spot?.table?.big_blind ?? spot?.blinds?.big_blind); return x > 0 && x !== 1 ? x : null; };
 /** An amount in big blinds, no space: 1.22 → "1.22bb", 37.7 → "37.7bb", 0.125 → "0.125bb", 40 → "40bb". */
 export function bb(x) {
   if (x == null || !Number.isFinite(x)) return '–';
   const a = Math.abs(x);
-  return `${x < 0 ? '−' : ''}${trim(a, a > 0 && a < 1 ? 3 : 2)}bb`;
+  return `${x < 0 ? '−' : ''}${trim(a, a > 0 && a < 1 ? 3 : 2)}${unitSuffix()}`;
 }
 /** An EV with its sign: +1.37bb, −0.27bb, 0bb. */
 export function signed(x, d = 2) {
   if (x == null || !Number.isFinite(x)) return '–';
   const r = Math.round(x * 10 ** d) / 10 ** d;
-  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(d)}bb`;
+  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(d)}${unitSuffix()}`;
 }
 /** A frequency 0..1 as the strip and the panels write it: "43.5%", "<0.1%", "0%". */
 export function pct(f, d = 1) {
@@ -285,7 +297,7 @@ export function stripCards(line, { cur = line.length - 1, pos = { oop: 'OOP', ip
       cards.push({ kind: 'street', street: s, cards: s === 'FLOP' ? n.board.slice(0, 3) : s === 'TURN' ? n.board.slice(0, 4) : n.board.slice(0, 5), pot: n.potStart, index: i, status: i <= cur ? 'past' : 'next', first: true });
     }
     cards.push({
-      kind: 'seat', index: i, status, pos: n.actor, stack: n.behind[n.actorKey], path: n.path,
+      kind: 'seat', index: i, status, pos: n.actor, stack: n.behind[n.actorKey], path: n.path, ...(n.locked ? { locked: true } : {}),
       acts: n.actions.map((a) => ({ label: a.label, freq: a.freq, color: a.color, token: a.token, chosen: step.token === a.token })),
     });
   });
