@@ -604,7 +604,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     run_solver(&mut spot, 0.0, 100, None, None).unwrap();
     let never_closed = measured(&spot);
     for device in ["cpu", "gpu", "gpu_only"] {
-        let mut open = opening::open(&file, false, json!({"device": device, "memory_mb": between, "threads": 1}), false, false).unwrap_or_else(|e| panic!("{device}: {e}"));
+        let mut open = opening::open(&file, false, false, json!({"device": device, "memory_mb": between, "threads": 1}), false, false).unwrap_or_else(|e| panic!("{device}: {e}"));
         assert_eq!(open.engine.game(|g| g.storage_name()).unwrap(), "16bit", "{device}");
         let out = results_json(&open);
         let note = out["storage_note"].as_str().unwrap();
@@ -634,7 +634,7 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     }
     // With the memory for it the kernel itself refuses the nodelock, and the CPU solves on.
     if gpu {
-        let mut open = opening::open(&file, false, json!({"device": "cpu", "memory_mb": between, "threads": 1}), false, false).unwrap();
+        let mut open = opening::open(&file, false, false, json!({"device": "cpu", "memory_mb": between, "threads": 1}), false, false).unwrap();
         open.device = Device { gpu: true, ..Device::default() };
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
         assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("node locks need f32")), "{:?}", open.device.solve_note);
@@ -659,7 +659,7 @@ fn a_reduced_file_with_exact_bunching_is_nodelocked_and_goes_on_on_the_gpu() {
     // Every hand's mix is the same in every suit: the tree may stay reduced.
     let how = json!({"line": "", "strategy": {"all": [0.5, 0.5]}, "max_iterations": 0});
     let solved_on = |device: &str, limit: Option<f64>| {
-        let handle = register(None, opening::open(&file, false, json!({"device": device, "threads": 1, "memory_mb": limit}), false, false).unwrap());
+        let handle = register(None, opening::open(&file, false, false, json!({"device": device, "threads": 1, "memory_mb": limit}), false, false).unwrap());
         let mut a = how.clone();
         a["handle"] = json!(handle);
         lock(&a).unwrap();
@@ -913,18 +913,18 @@ fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
         save_spot(&mut spot, &small, true).unwrap();
         let own = |mb: f64| json!({"memory_mb": mb, "threads": 1});
         if ["f32", "16bit", "compact_avg"].contains(&storage) {
-            let e = opening::open(&full, false, own(little), false, false).err().unwrap();
+            let e = opening::open(&full, false, false, own(little), false, false).err().unwrap();
             assert!(e.contains(" MB in 16bit, more than the memory limit") && e.contains("contents \"strategy\"") && !e.contains("fewer bet sizes"), "{storage}: {e}");
             let f = theta_runtime::fault::of(&e).unwrap();
             assert_eq!((f.code, f.field.as_deref()), (theta_runtime::fault::Code::Memory, Some("contents")));
             // Not offered where they do not fit either.
-            assert!(!opening::open(&full, false, own(0.5), false, false).err().unwrap().contains("contents"), "{storage}");
+            assert!(!opening::open(&full, false, false, own(0.5), false, false).err().unwrap().contains("contents"), "{storage}");
         }
         let before = std::fs::read(&full).unwrap();
         for memory in [little, 1e6] {
             let what = format!("{storage} with {memory} MB");
-            let mut study = opening::open(&full, false, own(memory), false, true).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let mut as_small = opening::open(&small, false, own(memory), false, false).unwrap();
+            let mut study = opening::open(&full, false, false, own(memory), false, true).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let mut as_small = opening::open(&small, false, false, own(memory), false, false).unwrap();
             let name = |s: &Spot| s.engine.game(|g| g.storage_name()).unwrap();
             assert_eq!(name(&study), name(&as_small), "{what}");
             // (The 8 bits of compact round the strategies of either once more.)

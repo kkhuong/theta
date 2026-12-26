@@ -31,6 +31,7 @@ pub mod icm;
 pub mod storage;
 mod weight;
 use weight::kernel_options;
+mod resolve;
 mod saving;
 pub mod summary;
 pub(crate) use notes::in_words;
@@ -641,6 +642,10 @@ struct SolveArgs {
     /// Not an input: a save being opened (`opening`), whose tree and storage are the file's. Some(whether it holds averages).
     #[serde(skip)]
     opened: Option<bool>,
+    /// Not an input: the spot of the file that is solved again (`resolve`), whose nodelocks, bonuses and trusted read are put on the tree before it is
+    /// solved (`resolve::put_back`).
+    #[serde(skip)]
+    again: Option<Arc<Mutex<Option<Spot>>>>,
     /// Not an input: a spot of this session read back (`opening::read_back`). Its tree was in memory here.
     #[serde(skip)]
     held: bool,
@@ -1226,6 +1231,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         payoffs,
     };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
+    if let Some(from) = a.again.as_ref().and_then(|x| x.lock().unwrap().take()) {
+        resolve::put_back(&mut spot, from)?;
+    }
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
     }
@@ -2711,14 +2719,19 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
     Ok((pot, stack, board))
 }
 
-/// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
+    load_spot_as(path, resolve_again, false, device)
+}
+
+/// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
+/// `plain`: solved anew without what the file has nodelocked, its bonuses and its trusted read.
+fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&str>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
     if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
         return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
-        return load_native(path, resolve_again, device);
+        return opening::open(path, resolve_again, plain, json!({"device": device}), false, false);
     }
     let mut meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
     let built = meta.as_ref().and_then(weight::noted);
@@ -2736,7 +2749,8 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
-        let a = SolveArgs { saved: true, ..crate::parse(&spec)? };
+        let again = if plain { None } else { resolve::of(load_spot(path, false, None)?)? };
+        let a = SolveArgs { saved: true, again, ..crate::parse(&spec)? };
         return Ok(build_and_solve(&a, None)?.0);
     }
     let mut e = Engine::new();

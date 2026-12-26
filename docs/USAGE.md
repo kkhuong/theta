@@ -1298,8 +1298,9 @@ Accuracy: solves stop at a target exploitability: % of the pot under chip EV (ze
 equity under a tournament model (general-sum; each player's `gain` too). Known limits: Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`); saved `.cfr` files
 store 16-bit strategies and load only with the settings they were built with (theta's `.theta.json`, or the same UPI
 settings before `load_tree`); a `.cfr` holds neither tournament payoffs nor nodelocks: theta's `.theta.json` beside it does, and opening puts both back (nodelocks
-since 2026-12-25; a file from before does not say which hands were nodelocked, so the whole decision is, with a warning). `resolve: true` rebuilds from the settings, payoffs included, not
-nodelocks. A `.theta` save records everything.
+since 2026-12-25; a file from before does not say which hands were nodelocked, so the whole decision is, with a warning). `resolve: true` solves the spot again from the start as the file
+has it, nodelocks, bonuses and a trusted read too (until 2026-12-26 the plain game, without a word); with `plain: true` the game alone. A `.cfr` holds no bonuses and no trusted read: `file_info.notes`
+says so on opening. A `.theta` save records everything.
 
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
 threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); the
