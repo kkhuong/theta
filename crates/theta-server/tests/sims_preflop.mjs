@@ -143,4 +143,14 @@ eq('a nodelocked range', M.nodelockText({ actions: [{ action: 'F', locked: true 
 const cardOf = (locked) => M.preflopStrip([{ node: { type: 'decision', actor: 'SB', behind: { SB: 20 }, path: '[]', actions: [], locked }, token: null }])[0].locked;
 eq('the strip marks it', [cardOf(true), cardOf(false)], [true, undefined]);
 
+// The average EV of an action heads-up: a class counts as often as it is dealt against the other range.
+const only = (...ks) => Array.from({ length: 169 }, (_, k) => (ks.includes(k) ? 1 : 0));
+const left = M.combosLeft(only(13));
+eq('combos left of AKo by AA, AKs, AKo, KK, 22', [0, 1, 13, 14, 168].map((k) => left[k]), [6, 6, 7, 6, 12]);
+eq('every hand leaves 1225', M.combosLeft(new Array(169).fill(1)).every((x) => x === 1225), true);
+const evs = new Array(169).fill(null); evs[0] = 9; evs[168] = 0;
+eq('AA is dealt half as often as 22', M.actionEv({ ev: evs, strategy: only(0, 168), left }), 3);
+eq('without the other range: by combos', M.actionEv({ ev: evs, strategy: only(0, 168) }), 4.5);
+eq('nobody takes it', M.actionEv({ ev: evs, strategy: only(14) }), null);
+
 process.stdout.write(JSON.stringify({ checks }));

@@ -47,7 +47,7 @@ export function decisionOf(ctx, path = ctx.path) {
   const node = last.nodes.get(path);
   if (!node) throw new Error('This decision is not on screen.');
   const tree = handTree(fakeHand(spot, last, path));
-  const acts = actionsOf(spot, tree, node);
+  const acts = actionsOf(spot, tree, node, last.nodes);
   const deco = decorate(acts.map((a) => ({
     kind: a.series === 'allin' ? 'allin' : a.series.startsWith('bet') ? 'raise' : a.series,
     size: a.series === 'allin' ? 1e9 : Number(a.series.slice(3)) || 0,
@@ -64,7 +64,7 @@ export function lineText(ctx, path = ctx.path, upTo = null) {
   for (const st of steps) {
     const take = st.taken ?? (st.node.path === path ? upTo : null);
     if (take == null) continue;
-    const acts = actionsOf(spot, handTree(fakeHand(spot, last, st.node.path)), st.node);
+    const acts = actionsOf(spot, handTree(fakeHand(spot, last, st.node.path)), st.node, last.nodes);
     parts.push(`${seats[st.node.player] || `Seat ${st.node.player + 1}`} ${acts[take]?.label || st.node.actions[take]?.action}`);
   }
   return parts.length ? parts.join(' › ') : 'the first decision';
@@ -316,7 +316,7 @@ export function lineActions(ctx, { allow = (n, i) => i > 0, preflopOnly = true }
   for (const node of ctx.last.nodes.values()) {
     if (preflopOnly && (node.street ?? 0) > 0) continue;
     let acts;
-    try { acts = actionsOf(ctx.spot, handTree(fakeHand(ctx.spot, ctx.last, node.path)), node); } catch { continue; }
+    try { acts = actionsOf(ctx.spot, handTree(fakeHand(ctx.spot, ctx.last, node.path)), node, ctx.last.nodes); } catch { continue; }
     acts.forEach((a, i) => { if (allow(node, i)) out.push({ value: `${node.path}|${i}`, label: `${ctx.seats[node.player] || `Seat ${node.player + 1}`} at ${lineText(ctx, node.path)}: ${a.label}`, node, index: i }); });
   }
   return out;

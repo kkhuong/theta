@@ -57,7 +57,7 @@ export function preflopSims({ edit, classic, flop }) {
     return { view, tree, node: view.nodes.get(path) || null, seats: seatsOf(view) };
   }
   function decision({ view, tree, node, seats }, path) {
-    const acts = actionsOf(spot, tree, node);
+    const acts = actionsOf(spot, tree, node, view.nodes);
     const state = tree.stateOf(path);
     const freeCheck = acts.some((a) => a.series === 'check');
     const list = acts.map((a, i) => {

@@ -145,6 +145,29 @@ export function preflopStrip(line, { cur = line.length - 1, names = {}, stacks =
   return cards;
 }
 
+// ---------- averages of EVs before the flop ----------
+// The two cards of every combo of the 169 classes (the grid's order: rows and columns from the ace down, suited above the diagonal).
+const COMBOS = Array.from({ length: 169 }, (_, k) => {
+  const [i, j] = [Math.floor(k / 13), k % 13];
+  const out = [];
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (i === j ? a < b : i < j ? a === b : a !== b) out.push([i * 4 + a, j * 4 + b]);
+  return out;
+});
+/** How many combos of a range (169 weights) one hand of each class leaves: with one opponent, how often the class is dealt against it. */
+export const combosLeft = (range) => COMBOS.map(([[x, y]]) => COMBOS.reduce((sum, list, k) => (range[k] > 0 ? sum + range[k] * list.filter(([p, q]) => p !== x && p !== y && q !== x && q !== y).length : sum), 0));
+/** The EV of an action over the classes that take it: per class its reach, how often it takes the action, its combos, and `left` (combosLeft;
+ *  null where the opponents' ranges are not one: by reach alone, off by a few hundredths of a big blind). null: nobody takes it. */
+export function actionEv({ ev, strategy, reach = null, left = null }) {
+  let sum = 0;
+  let w = 0;
+  for (let k = 0; k < 169; k++) {
+    if (ev[k] == null || !Number.isFinite(ev[k])) continue;
+    const x = (reach ? reach[k] : 1) * strategy[k] * COMBOS[k].length * (left ? left[k] : 1);
+    sum += x * ev[k]; w += x;
+  }
+  return w > 0 ? sum / w : null;
+}
+
 /** The nodelock of a preflop decision: '' none, else what it holds ("Raise 40%, the others free"; a range: "Raise by hand"). `labels`: its
  *  actions' names. A frequency lock is on the decision, a nodelocked range on an action. */
 export function nodelockText(node, labels = []) {

@@ -438,7 +438,7 @@ export function preflopPage() {
     const node = view?.nodes.get(p);
     if (!spot || !node) return null;
     const tree = handTree(fakeHand(spot, view, `${p}|${solver.current.revision}|${view === last ? 'l' : 't'}`));
-    const acts = actionsOf(spot, tree, node);
+    const acts = actionsOf(spot, tree, node, view.nodes);
     // A fold that nobody takes when the check is free says nothing: left out of the buttons and the grid.
     const freeCheck = acts.some((a) => a.series === 'check');
     const deco = decorate(acts.map((a) => ({
@@ -864,7 +864,7 @@ export function preflopPage() {
       const node = v.nodes.get(path);
       const d = decisionData();
       if (!node || !d) { clear(compareSec, head, h('p', { class: 'small muted' }, 'This decision is not in the chip EV tree.')); return; }
-      const cacts = actionsOf(d.spot, handTree(fakeHand(d.spot, v, `${path}|cmp`)), node);
+      const cacts = actionsOf(d.spot, handTree(fakeHand(d.spot, v, `${path}|cmp`)), node, v.nodes);
       const mine = createRangeViewer({ title: 'This model', compact: true, showDetail: false });
       const theirs = createRangeViewer({ title: 'Chip EV', compact: true, showDetail: false });
       const cellsOf = (n, acts) => Array.from({ length: 169 }, (_, k) => { const w = Array.isArray(n.reach) ? n.reach[k] : 1; return w > 0 ? { w, s: acts.map((a) => a.strategy?.[k] ?? 0) } : null; });
@@ -887,11 +887,11 @@ export function preflopPage() {
     const spot = solver.current.spot;
     const seats = (last.result.seats ? seatLabels(last.result.seats.length) : spot.seats);
     const out = [];
-    const parentActs = actionsOf(spot, handTree(fakeHand(spot, last, p)), node);
+    const parentActs = actionsOf(spot, handTree(fakeHand(spot, last, p)), node, last.nodes);
     for (const [ai, a] of node.actions.entries()) {
       const child = last.nodes.get(childPath(p, a.action));
       if (!child) continue;
-      const acts = actionsOf(spot, handTree(fakeHand(spot, last, child.path)), child);
+      const acts = actionsOf(spot, handTree(fakeHand(spot, last, child.path)), child, last.nodes);
       out.push({ path: child.path, who: seats[child.player], label: parentActs[ai]?.label || a.action, actions: acts.map((x) => ({ label: x.label, frequency: x.frequency })) });
     }
     return out;

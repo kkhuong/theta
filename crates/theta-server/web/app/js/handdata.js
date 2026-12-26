@@ -4,6 +4,7 @@
 
 import { actionSeries, describeEntry, handTree, joinPath as childPath, parseRange, STREETS } from './hand.js';
 import { CLASS_NAMES, combosIn as combosOf } from './range.js';
+import { actionEv, combosLeft } from './simspremodel.js';
 import { fmt } from './ui.js';
 
 
@@ -17,8 +18,18 @@ export function fakeHand(spot, viewResult, key) {
   return { args: spot.args, result: { nodes: [...viewResult.nodes.values()], selection: viewResult.result.selection }, version: key, tree: null };
 }
 
-/** The decision's actions with names, colours, per-class strategies and EVs. */
-export function actionsOf(spot, tree, node) {
+/** Heads-up, how many of the other player's combos each class leaves at `node` (combosLeft); null with more players, or where the view
+ *  (`nodes`) has not every decision before it. */
+function leftHeadsUp(spot, tree, node, nodes) {
+  if (spot.args.stacks.length !== 2 || (node.street ?? 0) > 0) return null;
+  const steps = lineOf(nodes, '[]', node.path);
+  if (steps.at(-1)?.node.path !== node.path) return null;
+  return combosLeft(rangesAlong(steps, tree, spot, 2).weights[1 - node.player]);
+}
+
+/** The decision's actions with names, colours, per-class strategies and EVs. `nodes`: the view's, by path. */
+export function actionsOf(spot, tree, node, nodes) {
+  const left = leftHeadsUp(spot, tree, node, nodes);
   const allIns = node.actions.map((_, i) => {
     const entry = tree.entryOf(node.path, i);
     return entry ? describeEntry(entry, spot.args.big_blind) : null;
@@ -29,13 +40,9 @@ export function actionsOf(spot, tree, node) {
     const series = actionSeries(node.actions, i, d.allIn);
     const strategy = Array.isArray(a.strategy) && a.strategy.length === 169 ? a.strategy : a.range != null ? Array.from(parseRange(a.range).classes) : null;
     let combos = 0;
-    let evSum = 0;
-    let evW = 0;
     if (strategy) {
       for (let k = 0; k < 169; k++) {
-        const w = (reach ? reach[k] : 1) * strategy[k] * combosOf(k);
-        combos += w;
-        if (Array.isArray(a.ev) && a.ev[k] != null && Number.isFinite(a.ev[k])) { evSum += w * a.ev[k]; evW += w; }
+        combos += (reach ? reach[k] : 1) * strategy[k] * combosOf(k);
       }
     }
     let label = d.word;
@@ -53,7 +60,7 @@ export function actionsOf(spot, tree, node) {
     return {
       index: i, token: a.action, word: d.word, label,
       series, color: colorOf(series), frequency: a.frequency ?? 0, strategy, ev: Array.isArray(a.ev) ? a.ev : null,
-      evBest: Array.isArray(a.ev_vs_best) ? a.ev_vs_best : null, combos, evAvg: evW > 0 ? evSum / evW : null,
+      evBest: Array.isArray(a.ev_vs_best) ? a.ev_vs_best : null, combos, evAvg: strategy && Array.isArray(a.ev) ? actionEv({ ev: a.ev, strategy, reach, left }) : null,
     };
   });
 }
