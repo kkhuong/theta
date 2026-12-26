@@ -778,6 +778,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
         "nodes": nodes, "settings": save.settings,
     });
     detail.describe(&setup, &mut json);
+    super::leafnet::describe(&save.settings, &model, &mut json, &mut text);
     if let (Some(export), Some(tree)) = (&a.export, &tree) {
         // `CalculationInput.m247_c`: the equities before the hand are the file's.
         let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.equities("eqpre")))?;

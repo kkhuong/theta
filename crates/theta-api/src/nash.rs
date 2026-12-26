@@ -25,6 +25,7 @@ mod treeschema;
 mod detail;
 mod selection;
 mod plots;
+mod leafnet;
 mod realize;
 pub use realize::solve_flop as realize_solve_flop;
 pub mod live;
@@ -341,20 +342,12 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         AlgorithmArg::FictitiousPlay => AlgorithmKind::FictitiousPlay,
         AlgorithmArg::CfrPlus => AlgorithmKind::CfrPlus { seed: a.seed },
     };
-    let realization = a.postflop.realization();
+    let mut realization = a.postflop.realization();
     if realization.is_some() && a.engine != EngineArg::MonteCarlo {
         return Err("the realization postflop model needs the monte_carlo engine".into());
     }
-    if realization.as_ref().is_some_and(|r| r.settings.leafnet_icm) {
-        // The tournament net serves every tournament model (fed each end's value curve); without
-        // one, the ICM net serves plain ICM only.
-        let tour = theta_preflop::realize::leafnet::shipped_tour()?.is_some();
-        if matches!(model, EquityModel::ChipEv { .. }) {
-            return Err("the tournament leaf net (postflop leafnet icm: true) needs a tournament equity model (icm, mtt_icm, fgs, ...)".into());
-        }
-        if !tour && !matches!(model, EquityModel::Icm { bounty: None, .. }) {
-            return Err("the ICM leaf net (postflop leafnet icm: true) needs ICM payouts without bounties (equity model icm); other tournament models need the tournament net (THETA_LEAFNET_TOUR)".into());
-        }
+    if let (Some(r), PostflopArgs::Leafnet { icm, .. }) = (&mut realization, &a.postflop) {
+        r.settings.leafnet_icm = leafnet::for_payouts(*icm, &model)?;
     }
     let script = a.tree.script_rules()?;
     let (rules, postflop) = match &script {

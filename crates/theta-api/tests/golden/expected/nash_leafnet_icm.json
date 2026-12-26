@@ -940,6 +940,13 @@
           },
           "allocated_bytes": 297912
         },
+        "leaf_net": "tournament",
+        "warnings": [
+          {
+            "code": "leafnet_error",
+            "message": "The flops were valued by the leaf net for payouts: typically 3.6 % of the pot's prize money off against exact solves."
+          }
+        ],
         "realization": {
           "settings": {
             "flops": 8,
@@ -1198,8 +1205,8 @@
         }
       },
       "text": {
-        "$text_lines": 148,
-        "$sha": "95566514eff6044b",
+        "$text_lines": 149,
+        "$sha": "b7698171524b94c0",
         "$head": [
           "<masked line>",
           "BU    start    30.5357  ev    30.9603  (+0.4246)",
@@ -2149,6 +2156,13 @@
           },
           "allocated_bytes": 297912
         },
+        "leaf_net": "tournament",
+        "warnings": [
+          {
+            "code": "leafnet_error",
+            "message": "The flops were valued by the leaf net for payouts: typically 3.7 % of the pot's prize money off under FGS against exact solves."
+          }
+        ],
         "realization": {
           "settings": {
             "flops": 8,
@@ -2407,8 +2421,8 @@
         }
       },
       "text": {
-        "$text_lines": 148,
-        "$sha": "a04ddc2f1187c53a",
+        "$text_lines": 149,
+        "$sha": "5956bba75d003333",
         "$head": [
           "<masked line>",
           "BU    start    30.9649  ev    30.3628  (-0.6021)",
