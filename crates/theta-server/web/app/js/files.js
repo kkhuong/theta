@@ -1,10 +1,10 @@
 // theta app: the Save and Open dialogs of the preflop and postflop pages, and the recent files.
 //
 // Save writes theta's own format (.theta) by default: smaller and faster to open than HRC's
-// .hrcz or Pio's .cfr, exact with precision f32, or about 3x smaller again with strategy16 (the
-// average strategies in 16 bits, for viewing). The other format of each page stays one click
-// away: .hrcz (HRC) for a preflop hand, .cfr (Pio) for a postflop tree.
-// Open takes any of .theta, .hrcz, .hrcv (HRC's viewer save) and .cfr; a file of the other page
+// .hrcz, exact with precision f32, or about 3x smaller again with strategy16 (the
+// average strategies in 16 bits, for viewing). HRC's .hrcz stays one click away for a
+// preflop hand. PioSOLVER's .cfr is parked (docs/reference/cfr-parked.md): not offered, and a typed or dropped one is refused by the server in its words.
+// Open takes any of .theta, .hrcz and .hrcv (HRC's viewer save); a file of the other page
 // opens there (open() routes it). Paths are on the machine that runs theta-website; a bare name is
 // in the theta folder.
 //
@@ -27,7 +27,6 @@ const FORMATS = {
   ],
   postflop: [
     ['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the locks; exact, can be solved further.'],
-    ['cfr', 'Pio (.cfr)', 'PioSOLVER\'s format (strategies in 16 bits) with the settings beside it (<file>.theta.json).'],
   ],
   multiway: [['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the nodelocks; exact, can be solved further.']],
   report: [['theta', 'theta (.theta)', 'The whole report: the flop report, then its turn and river reports.']],
@@ -36,7 +35,7 @@ const FORMATS = {
 /** Kinds whose .theta files have a precision (Exact or Small). */
 const WITH_PRECISION = ['preflop', 'postflop', 'multiway'];
 
-export const OPEN_EXTS = ['theta', 'hrcz', 'hrcv', 'cfr', 'json'];
+export const OPEN_EXTS = ['theta', 'hrcz', 'hrcv', 'json'];
 
 // ---------- recent files (this browser) ----------
 
@@ -68,10 +67,10 @@ function detailOf(entry) {
   if (entry.kind === 'report') return 'Report';
   if (/strategy16/.test(f)) return 'theta Small';
   if (/theta/.test(f)) return 'theta Exact';
-  return { hrcz: 'HRC', hrcv: 'HRC viewer', cfr: 'PioSOLVER', json: 'Setup' }[f] || f;
+  return { hrcz: 'HRC', hrcv: 'HRC viewer', json: 'Setup' }[f] || f;
 }
 
-const FORMAT_LABEL = { theta: 'theta (.theta)', hrcz: 'HRC (.hrcz)', cfr: 'PioSOLVER (.cfr)', json: 'Setup (.json)' };
+const FORMAT_LABEL = { theta: 'theta (.theta)', hrcz: 'HRC (.hrcz)', json: 'Setup (.json)' };
 
 /**
  * The desktop app's Save: theta's choices first (Format when the kind has two, Precision for .theta),
@@ -243,7 +242,7 @@ export async function openDialog({ kind }) {
     body: [
       fb.el,
       field('File (a bare name is in the theta folder)', input),
-      h('p', { class: 'small muted' }, 'theta (.theta), HRC (.hrcz complete, .hrcv viewer, .json setup) and Pio (.cfr) files; a preflop hand opens on the Preflop page, a postflop tree on the Postflop page.'),
+      h('p', { class: 'small muted' }, 'theta (.theta) and HRC (.hrcz complete, .hrcv viewer, .json setup) files; a preflop hand opens on the Preflop page, a postflop tree on the Postflop page.'),
       h('div', { class: 'sec-t' }, 'Recent'), recentEl,
     ],
     buttons: [['Cancel', null], ['Open', true, 'primary']],
@@ -254,8 +253,8 @@ export async function openDialog({ kind }) {
   const typed = input.value.trim();
   if (!typed) return null;
   const path = await fileIn(typed);
-  if (!OPEN_EXTS.includes(extOf(path))) {
-    toast(new Problem(`Theta does not open ${splitPath(path).name}.`, { fix: 'Open a .theta, .hrcz, .hrcv, .json or .cfr file.' }), 'error');
+  if (!OPEN_EXTS.includes(extOf(path)) && extOf(path) !== 'cfr') {
+    toast(new Problem(`Theta does not open ${splitPath(path).name}.`, { fix: 'Open a .theta, .hrcz, .hrcv or .json file.' }), 'error');
     return null;
   }
   return path;
@@ -263,7 +262,7 @@ export async function openDialog({ kind }) {
 
 /**
  * Which page a file belongs to: "preflop" (.hrcz, .hrcv, .json, a preflop .theta), "postflop"
- * (.cfr, a heads-up postflop .theta) or "multiway" (a multiway .theta, read with
+ * (a heads-up postflop .theta; a .cfr, whose refusal is said there) or "multiway" (a multiway .theta, read with
  * postflop_load_multiway: the 3-way page).
  */
 export async function kindOf(path) {

@@ -20,7 +20,7 @@ import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
-import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
+import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
 import { usedPreflop } from './usedmodel.js';
@@ -542,7 +542,7 @@ export function preflopPage() {
       const goes = last.nodes.has(next) || htree.entryOf(path, a.index)?.next;
       const na = node.actions[a.index];
       const rangeTxt = na.range_text || na.range || '';
-      const b = h('button', { type: 'button', class: `act-btn${na.locked ? ' locked' : ''}`, title: `${a.label}: ${goes ? `go to the next decision (${i + 1})` : 'the hand ends here'}${rangeTxt ? `\nRange: ${rangeTxt}` : ''}${na.locked ? '\nLocked' : ''}${poolText(spot, a.ev) ? `\nEV: ${poolText(spot, a.ev)}` : ''}` },
+      const b = h('button', { type: 'button', class: `act-btn${na.locked ? ' locked' : ''}`, title: `${a.label}: ${goes ? `go to the next decision (${i + 1})` : 'the hand ends here'}${rangeTxt ? `\nRange: ${rangeTxt}` : ''}${na.locked ? '\nLocked' : ''}${a.ev != null ? `\n${averageHint(seats.length)}` : ''}${poolText(spot, a.ev) ? `\nEV: ${poolText(spot, a.ev)}` : ''}` },
         h('span', { class: 'ab-c', style: { background: a.color } }),
         h('span', { class: 'ab-t' }, h('span', { class: 'ab-l' }, a.label, na.locked ? icon(ICONS.lock, 11) : null), h('span', { class: 'ab-f' }, kv(fmt.pct1(a.frequency), a.ev != null ? ['EV', fmt.signed(a.ev, 2)] : null))),
         i < 9 ? h('kbd', null, String(i + 1)) : null);
@@ -571,7 +571,7 @@ export function preflopPage() {
       const eqr = bdata || !preflopEqrShown() ? null : node.eq?.eqr?.[k] ?? null;
       return { w, s, aev, ev, aevBest, eq, eqr };
     });
-    quizData = needsBoard(d) && !bdata ? null : { cells, deco, who: seats[node.player], unit };
+    quizData = needsBoard(d) && !bdata ? null : { cells, deco, who: seats[node.player], unit, dealt: dealtAt(spot, htree, node, last.nodes) };
     if (quizData && cells.some((c) => c && c.aev?.some((v) => v != null))) actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     const sel = () => (isolated.length === 1 ? isolated[0] : null);
     const first = acts[0]?.word?.toLowerCase() === 'fold' ? 'fold' : acts[0]?.label?.toLowerCase() || 'first';
@@ -596,7 +596,7 @@ export function preflopPage() {
     } else if (needsBoard(d) && !bdata) {
       main = h('div', { class: 'bv' }, boardPicker({ need: boardNeed(node), board, onApply: (b) => applyBoard(b) }));
     } else {
-      main = h('div', null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here.`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
+      main = h('div', null, node.perHand && !bdata ? h('p', { class: 'small muted' }, 'Each cell averages the hand\'s combos, the EVs too, by how often the player gets here with them, not by which cards the others hold.') : null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here. (The EVs too: by the player's own hands alone, not by which cards the others hold.)`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
     clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
     // A whole Monte Carlo hand's postflop decisions without averaged strategies: HRC's warning (once per hand).
@@ -1044,8 +1044,8 @@ export function preflopPage() {
   let quizData = null;
   function quiz() {
     if (!quizData) return;
-    const { cells, deco, who, unit: u } = quizData;
-    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES), unit: u });
+    const { cells, deco, who, unit: u, dealt } = quizData;
+    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt), unit: u });
   }
 
   /** What the hand tools (handtools.js) need to know about the page; see its header. */

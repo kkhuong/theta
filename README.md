@@ -18,7 +18,7 @@ computer: a desktop app, a web app, the command line, or AI agents.
 | **Exploits** | Best response to a strategy, "trust the read" (how far to exploit against a read vs the worst case), and WHY a bet gains (value, bluff, denial, draw). |
 | **Your hands** | Import hand histories (most sites): mistakes ranked by bb lost, leaks, your stats against the solve, replay. Player models from your own data. |
 | **Play** | Play heads-up against Theta Solver for sparring. |
-| **Files** | Reads and writes HRC (`.hrcz`) and PioSOLVER (`.cfr`) files and GTO Wizard ranges; its own `.theta` saves are about a quarter the size of `.hrcz`. |
+| **Files** | Reads and writes HRC files (`.hrcz`), reads GTO Wizard ranges; its own `.theta` saves are about a quarter the size of `.hrcz`. |
 
 ## How accurate it is
 

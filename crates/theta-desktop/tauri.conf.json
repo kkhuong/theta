@@ -46,16 +46,6 @@
         "role": "Editor",
         "rank": "Alternate",
         "mimeType": "application/x-hrcz"
-      },
-      {
-        "ext": [
-          "cfr"
-        ],
-        "name": "PioSOLVER tree",
-        "description": "PioSOLVER tree (Theta Solver opens it)",
-        "role": "Editor",
-        "rank": "Alternate",
-        "mimeType": "application/x-piosolver-cfr"
       }
     ]
   }

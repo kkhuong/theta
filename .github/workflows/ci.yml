@@ -432,6 +432,9 @@ jobs:
       - name: theta-tracker
         run: cargo check --release --manifest-path crates/theta-tracker/Cargo.toml --features postgres
       # The shell's own tests (the bridge's checks, the Sims folder, the recent files, the menu labels): they build it whole.
+      # By itself first: a test build has the dev-dependencies too, and hid that the program did not compile without them (2026-12-26).
+      - name: theta-desktop, as it is shipped
+        run: cargo check --release --manifest-path crates/theta-desktop/Cargo.toml
       - name: theta-desktop
         run: cargo test --release --manifest-path crates/theta-desktop/Cargo.toml
 
