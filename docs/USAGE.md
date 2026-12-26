@@ -406,14 +406,15 @@ with a tree script too (its postflop functions are then not used).
 rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on realization's own exact
 single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every heads-up
 end is valued every round; settings `rounds`, `round_iterations`, `average`, `cache_dir`; `THETA_LEAFNET=file.tdat`
-uses another net. Under a tournament model (ICM, MTT ICM, FGS, bounties) `icm: true` uses the **tournament leaf
-net** instead: trained on exact flop solves under tournament payoffs and given each end's payoff pressure, read off
+uses another net. Under a tournament model (ICM, satellites, MTT ICM, FGS, bounties) the **tournament leaf
+net** is used by itself (since 2026-12-26; before, only with `icm: true`): trained on exact flop solves under tournament payoffs and given each end's payoff pressure, read off
 the model's value of the stacks after the hand (under FGS: the simulated next hands, so a stack lost postflop is
 priced like a bust), it values a class as a share of what the pot is worth in prize money
 ([reference](reference/leafnet.md#the-tournament-net-icm-mtt-icm-fgs-bounties); experimental;
 `THETA_LEAFNET_TOUR=file.tdat` uses another). Without a tournament net it uses the **ICM leaf net**, plain ICM only
-([reference](reference/leafnet.md#the-icm-net); `THETA_LEAFNET_ICM=file.tdat`). Without `icm`, tournament games value
-the flop with the chip net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
+([reference](reference/leafnet.md#the-icm-net); `THETA_LEAFNET_ICM=file.tdat`). `icm: false` asks for the chip net under payouts too, which it does not know: 18 % of the pot's
+prize money off, 31 % in satellites, against 3.6 % and 6.4 %. The answer and the saved hand name the net (`leaf_net`), and `warnings` say how
+far it is off and what it was never tested with; in the app: Advanced > Values after the flop > Which leaf net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
 (realization 2.66, buckets 1.43); the BB defends early opens as Octopi does but only 30 % against a BTN open, so it
 stays opt-in; the net was trained on only 204 spots this night (more are being generated).
 

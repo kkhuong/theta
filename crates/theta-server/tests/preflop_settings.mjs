@@ -73,7 +73,7 @@ const QUICKLY = { flops: 1, maxSpots: 1, flopIterations: 20, roundSamples: 2000,
 const VALUES = {
   algorithm: ['cfr_plus'], sampling: ['explore', 'plain'], runouts: [1], seed: [7], bunching: ['none'], flopValues: ['leafnet'], method: ['hrc', 'de'], device: ['cpu', 'gpu'], memory: [2000],
   maxTotal: [3], maxTotalPost: [1], flopRounds: [1, 0], roundSamples: [500], flops: [2], maxSpots: [2], minFrequency: [30], flopBets: [{ flop: { size: '50' }, turn: { size: '50' } }], flopAllin: ['off'],
-  flopCap: [1], flopTarget: [30], flopIterations: [30], flopFloor: [10], flopSmooth: [50], flopAverage: ['on'], flopDamping: [50], flopTournament: ['on'], leafIcm: ['on'], flopThreeWay: ['on'],
+  flopCap: [1], flopTarget: [30], flopIterations: [30], flopFloor: [10], flopSmooth: [50], flopAverage: ['on'], flopDamping: [50], flopTournament: ['on'], leafIcm: ['off', 'on'], flopThreeWay: ['on'],
 };
 const settings = S.preflopSettings();
 
@@ -181,6 +181,8 @@ await refuses('every seat won', () => tournament({ model: 'satellite', satSeats:
 
 // ---------- the rest ----------
 eq('a hand with flop values cannot be sampled on', [!!S.notSampledOn({ postflop: { type: 'leafnet' } }), !!S.notSampledOn({ postflop: { type: 'realization' } }), S.notSampledOn({ postflop: { type: 'basic' } }), S.notSampledOn({})], [true, true, '', '']);
+// Under payouts a leaf net left alone is the server's choice, the net for payouts; the net for chips is asked for by name.
+for (const [v, sent] of [[undefined, undefined], ['on', true], ['off', false]]) eq(`which leaf net: ${v}`, (await tournament({ ...FULL, model: 'icm', more: { flopValues: 'leafnet', ...(v ? { leafIcm: v } : {}) } })).args.postflop, { type: 'leafnet', ...(sent === undefined ? {} : { icm: sent }) });
 eq('chip EV twin', S.chipTwin({ equity: { model: 'icm' }, postflop: { type: 'leafnet', icm: true, rounds: 3 } }), { equity: { model: 'chip_ev' }, postflop: { type: 'leafnet', rounds: 3 } });
 for (const s of settings) if (!s.help || /[—·]/.test(s.help + s.label)) bad.push(`${s.key}: help`);
 

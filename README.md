@@ -514,7 +514,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] The tournament net is off by 3.7 % on fresh FGS spots and 3.6 % on fresh ICM spots. Satellites are its weak point, at 6.4 %.
 - [Theta] It changes play: at an equal-stack final table the BB defends 15–25 points less.
 
-**Verdict:** Adopted as an opt-in for ICM, FGS and bounty solves.
+**Verdict:** Adopted for ICM, FGS and bounty solves: the leaf net (itself opt-in) takes it by itself under payouts since 2026-12-26.
 
 **Our take (opinion):** Pricing the tournament at all is what matters; FGS adds little on top of ICM for flop values.
 
