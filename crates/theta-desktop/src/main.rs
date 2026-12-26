@@ -7,7 +7,7 @@
 //! What a desktop app does that a web page cannot, and the shell does for it:
 //!
 //! * **The File menu** (`menu`): New Sim, Open… ⌘O, Open Recent, Close Window, Save ⌘S, Save As…
-//!   ⇧⌘S, Save Setup Only…, Save Report…, Export (HRC .hrcz), Show Sims Folder
+//!   ⇧⌘S, Save Setup Only…, Export (HRC .hrcz), Show Sims Folder
 //!   ⌥⌘R; on macOS in the screen's menu bar, on Windows and Linux in the window, with Ctrl.
 //! * **The system's Open and Save panels** (Tauri's dialog plugin, from Rust): the page chooses
 //!   theta's format and precision first, the panel the name and the folder (`desktop_save_panel`).
