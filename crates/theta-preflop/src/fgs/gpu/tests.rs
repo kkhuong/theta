@@ -694,6 +694,8 @@ enum Fault {
     /// The kernel never wrote its results (they are NaN) or wrote too few.
     Unwritten,
     Short,
+    /// The device has no memory: this many times.
+    NoMemory(usize),
     /// The low parts are lost.
     Rounded,
     /// The batch it uploads is broken: refused by its proof (`bounds`), never launched.
@@ -717,6 +719,10 @@ impl Backend for Broken {
     fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
         if self.good == 0 && self.fault == Fault::Start {
             return Err("lost the device".into());
+        }
+        if let (0, Fault::NoMemory(times @ 1..)) = (self.good, &mut self.fault) {
+            *times -= 1;
+            return Err(format!("CubeCL: {} (out of device memory allocating 1 bytes)", theta_runtime::gpu_fault::NO_MEMORY));
         }
         if batch.groups.iter().map(|g| g.eq.len() * 8).sum::<usize>() > self.most {
             return Err("the buffer is too big".into());
@@ -746,7 +752,7 @@ impl Backend for Broken {
                 Fault::Unwritten => out.fill(f64::NAN),
                 Fault::Short => out.truncate(1),
                 Fault::Rounded => out.iter_mut().for_each(|x| *x = *x as f32 as f64),
-                Fault::Start | Fault::Index => {}
+                Fault::Start | Fault::Index | Fault::NoMemory(_) => {}
             }
         }
         self.good = self.good.saturating_sub(1);
@@ -779,7 +785,11 @@ fn a_failing_device_leaves_the_rest_to_the_cpu() {
         (1, Fault::Short),
         (0, Fault::Index),
         (1, Fault::Index),
+        (0, Fault::NoMemory(2)),
         (100, Fault::Finish),
+        // Free pages go back and it is asked once more: no failure.
+        (0, Fault::NoMemory(1)),
+        (1, Fault::NoMemory(1)),
     ] {
         for strict in [false, true] {
             let Some(inner) = CppShim::new() else {
@@ -805,7 +815,7 @@ fn a_failing_device_leaves_the_rest_to_the_cpu() {
                 value(&Calculator::new(&setup, payouts.clone(), 2, 1, None).unwrap())
             });
             let (stats, block) = (run.stats(), run.block().unwrap());
-            let breaks = good < 100;
+            let breaks = good < 100 && fault != Fault::NoMemory(1);
             assert_eq!(stats.failed.is_some(), breaks, "{fault:?}");
             assert_eq!(!block["gpu_failure"].is_null(), breaks, "{block}");
             if fault == Fault::Index {
@@ -820,7 +830,7 @@ fn a_failing_device_leaves_the_rest_to_the_cpu() {
                 if stats.hands > 0 { "gpu" } else { "cpu" },
                 "{block}"
             );
-            assert_eq!(stats.hands > 0, good > 0);
+            assert_eq!(stats.hands > 0, good > 0 || !breaks);
             if breaks && strict {
                 let e = got.unwrap_err();
                 assert!(e.contains("gpu_only"), "{e}");
@@ -920,6 +930,11 @@ fn a_passing_failure_does_not_refuse_a_device_for_good() {
         assert!(e.contains("lost the device") && device.is_none(), "{e}");
     }
     let good = || -> Result<Box<dyn Backend>, String> { Ok(Box::new(CppShim::new().unwrap())) };
+    // No memory for the check: free pages go back and it is run once more.
+    let e = checked_device(&mut device, &refused, || Ok(broken(Fault::NoMemory(2)))).unwrap_err();
+    assert!(theta_runtime::gpu_fault::is_no_memory(&e) && device.is_none(), "{e}");
+    checked_device(&mut device, &refused, || Ok(broken(Fault::NoMemory(1)))).unwrap();
+    device = None;
     checked_device(&mut device, &refused, good).unwrap();
     assert!(device.is_some());
     device = None;
@@ -980,4 +995,37 @@ fn no_f64_means_double_float() {
         .unwrap()
         .contains("no f64"));
     assert_eq!(refusal(&info(false), Precision::DoubleFloat), None);
+}
+
+/// FGS solves one after another, each batch from a thread of its own as in [`Calculator::solve_on_device`]: they share one stream, so what
+/// the device is asked for does not grow with their number (before 2026-12-26: two streams more a solve, and `theta tune` ran out of a
+/// 24 GB card), and the values are the first solve's to the bit.
+#[cfg(feature = "gpu-cubecl")]
+#[test]
+fn solves_after_solves_take_no_more_memory() {
+    use theta_runtime::cubecl_memory::{held, keeps};
+    let Ok((client, _)) = theta_runtime::cubecl_device::device() else { return };
+    if ready().is_err() {
+        return;
+    }
+    let bb = 200_000i64;
+    let solve = |n: usize| {
+        let stacks = [18, 12, 25, 14][..n].iter().map(|s| s * bb).collect();
+        let mut setup = HandSetup::new(stacks, bb, bb / 2, bb).with_compat(Compat::Fixed);
+        setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
+        let calc = || Calculator::new(&setup, vec![50.0, 30.0, 20.0], 2, 1, None).unwrap().value(&setup.stacks, false, 1, None).unwrap();
+        let run = std::sync::Arc::new(Run::new(1));
+        let v = with(&run, calc);
+        assert!(run.stats().failed.is_none() && run.stats().hands > 0, "{:?}", run.stats());
+        v
+    };
+    let first = [solve(3), solve(4)];
+    let start = held(&client);
+    for i in 0..30 {
+        let v = solve(3 + i % 2);
+        assert_eq!(v, first[i % 2]);
+        let now = held(&client);
+        // Other tests of this process may have made a stream of their own meanwhile.
+        assert!(now.streams < start.streams + 10 && now.free() <= keeps(&client), "solve {i}: {now:?} after {start:?}");
+    }
 }

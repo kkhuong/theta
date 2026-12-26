@@ -110,7 +110,7 @@ pub(super) fn mc_classes(
             }
             detail.insert(
                 class.clone(),
-                json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
+                json!({"choice": "cpu", "note": theta_runtime::tuning::gpu_failed_note(&e)}),
             );
             table.insert(class, json!("cpu"));
             continue;
@@ -143,7 +143,7 @@ pub(super) fn mc_classes(
             );
             detail.insert(
                 class.clone(),
-                json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
+                json!({"choice": "cpu", "note": theta_runtime::tuning::gpu_failed_note(&e)}),
             );
             table.insert(class, json!("cpu"));
             continue;

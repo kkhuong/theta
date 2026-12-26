@@ -528,7 +528,7 @@ fn reach(class: &Class, (d, measured, source): &(Choice, String, Source)) -> Rea
 /// What the same tree without its nodelocks or marginal weights says of a class that was not raced at its size: the device, why (for the
 /// note), and how far it reaches; the first of the best reach.
 fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
-    let (reach, c, d) = class.plainer().into_iter().filter_map(|c| on_record(&c).map(|r| (reach(&c, &r), c, r.0))).min_by_key(|x| x.0)?;
+    let (reach, c, (d, measured, source)) = class.plainer().into_iter().filter_map(|c| on_record(&c).map(|r| (reach(&c, &r), c, r))).min_by_key(|x| x.0)?;
     let locked = |c: &Class| c.extras.iter().any(|e| e == "locked");
     let without = match (locked(class) && !locked(&c), class.bunching != c.bunching) {
         (true, true) => "nodelocks and bunching",
@@ -536,11 +536,19 @@ fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
         _ => "bunching",
     };
     let tree = if reach == Reach::Own { "the same tree" } else { "a smaller tree" };
+    let failed = crate::tuning::class_gpu_failure(measured.split(' ').next().unwrap_or("")).filter(|_| source == Source::Tuned);
     Some(match d {
+        // Nothing was found faster.
+        Choice::Cpu if failed.is_some() => (d, format!("the GPU failed when {tree} without {without} was measured here: {}", failed.unwrap_or_default()), reach),
         // The split takes no nodelocks.
         Choice::Both(_) if locked(class) => (Choice::Cpu, format!("the CPU and the GPU together were faster on {tree} without {without}, but that takes no nodelocks"), reach),
         d => (d, format!("{} faster on {tree} without {without}", if matches!(d, Choice::Both(_)) { "they were" } else { "it was" }), reach),
     })
+}
+
+/// The note of a class that is the CPU's because the GPU failed when `theta tune` raced it: nothing was found faster.
+fn failed_race(why: &str, measured: &str) -> String {
+    format!("CPU: the GPU failed when it was measured here: {why} (`theta tune` measures it again; {measured})")
 }
 
 /// The decision for `class`: see the module documentation. `requested` is [`requested`]'s answer: auto, cpu, gpu,
@@ -640,7 +648,9 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
                             Some(l) => format!("; `{}` measures this size", crate::tuning::to_run(l).command()),
                             None => String::new(),
                         };
+                        let failed = crate::tuning::class_gpu_failure(raced).filter(|_| source == Source::Tuned);
                         cpu(with(match crate::tuning::measured_margin(&key) {
+                            _ if failed.is_some() => failed_race(&failed.unwrap_or_default(), &measured),
                             _ if source == Source::Learned => format!("CPU: measured on this machine, and by its solves the faster ({key})"),
                             // Near, or cheaper per iteration and not at the target first: the CPU keeps it.
                             Some((ratio, _)) if ratio < 1.05 => format!("CPU: measured the better choice on this machine (theta tune{low}; {measured}){bigger}"),

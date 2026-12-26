@@ -762,6 +762,8 @@ struct Loaded {
     /// The classes measured on a busy or throttled machine; and all with a race in the file.
     low: std::collections::HashSet<String>,
     raced: std::collections::HashSet<String>,
+    /// [`class_gpu_failure`].
+    gpu_failed: HashMap<String, String>,
     /// [`file_valid`].
     valid: bool,
     /// The calibration's cost per class and path (seconds per iteration per GB of the full tree): `knobs.device.costs`
@@ -852,7 +854,9 @@ fn parse(doc: &Value) -> Loaded {
         for (class, paths) in doc["knobs"]["device"]["costs"].as_object().into_iter().flatten() {
             out.device_costs.insert(class.clone(), costs(paths));
         }
-        for (class, c) in doc["knobs"]["device"]["classes"].as_object().into_iter().flatten().filter(|(_, c)| c["low_confidence"].is_boolean()) {
+        let classes = || doc["knobs"]["device"]["classes"].as_object().into_iter().flatten();
+        out.gpu_failed = classes().filter_map(|(class, c)| Some((class.clone(), gpu_failure(c)?.lines().next()?.to_string()))).collect();
+        for (class, c) in classes().filter(|(_, c)| c["low_confidence"].is_boolean()) {
             out.raced.insert(class.clone());
             if c["low_confidence"] == true {
                 out.low.insert(class.clone());
@@ -885,6 +889,24 @@ pub fn stale_reason() -> Option<String> {
 /// Whether the file's device measurements were taken on a busy or throttled machine (`confidence: low`).
 pub fn low_confidence() -> bool {
     loaded().low_confidence
+}
+
+/// How the file's note of a class says that its race had no GPU times because the GPU failed; the reason comes after it.
+const GPU_FAILED: &str = "the GPU failed: ";
+
+/// The note of a class whose GPU race failed for `why` (its first line): the CPU has it, and nothing says that the CPU is faster.
+pub fn gpu_failed_note(why: &str) -> String {
+    format!("{GPU_FAILED}{}", why.lines().next().unwrap_or("").chars().take(300).collect::<String>())
+}
+
+/// Why the GPU failed in the race of a class, from the file's entry of it.
+pub fn gpu_failure(entry: &Value) -> Option<&str> {
+    entry["note"].as_str()?.strip_prefix(GPU_FAILED)
+}
+
+/// [`gpu_failure`] of a class in the tuning file.
+pub fn class_gpu_failure(class: &str) -> Option<String> {
+    loaded().gpu_failed.get(class).cloned()
 }
 
 /// The same of one class's race; of a class whose race the file does not have, the file's.

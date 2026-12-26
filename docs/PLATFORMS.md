@@ -924,6 +924,8 @@ backends, the same software adapters in CI and the same environment:
 - Environment: `THETA_GPU_ADAPTER` (part of an adapter's name: `nvidia`, `radeon`, `intel`, `llvmpipe`),
   `THETA_GPU_FALLBACK=1` (a software adapter), `WGPU_BACKEND` (`vulkan` or unset). Without them Theta (`theta_runtime::cubecl_device::first_usable`) takes a
   discrete GPU, then integrated, then virtual, on Vulkan. None of these apply on a Mac.
+- Memory: what a solve took of the device goes back when its buffers are gone, but for at most 256 MB (less on a card under 8 GB) that stays for the
+  next solve; a set-up that finds no memory asks for the rest and tries once more (`theta_runtime::cubecl_memory`, results/gpu_memory_2026-12-26).
 - Copies: regrets and strategy sums go to the device and back in chunks of at most 32 MB straight between the rows
   and CubeCL's staging memory (`gpu_cubecl::CHUNK`), no whole-tree host copy.
 
