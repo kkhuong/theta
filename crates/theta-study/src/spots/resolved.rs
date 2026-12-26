@@ -245,6 +245,7 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
     let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(|e| e.get("rake")).and_then(|r| serde_json::from_value(r.clone()).ok());
     // nash's chip_ev rake (equity.rake) is the same rake.
     let rake = a.rake.as_ref().or(equity_rake.as_ref()).map(|r| Rake { fraction: r.fraction, cap: r.cap, on_folds: crate::defaults::now().rake_folds });
+    let rake = if a.algorithm.as_deref().is_none_or(|x| x == "theta") { rake } else { rake.map(Rake::as_pio_reads) };
     let (cfg, ranges) = e.tree_inputs();
     Inputs::of_parts(Parts {
         spot: &theta_postflop::inputs::Spot { tree: cfg, ranges, rake },
@@ -374,14 +375,13 @@ impl Inputs {
     /// Whether the engine `e` still has the game this list describes: raw commands (`upi`) may have changed it since, and its file would be of another.
     pub(super) fn still(&self, e: &mut Engine) -> Result<(), String> {
         let (cfg, ranges) = e.tree_inputs();
-        let rake = e.with_game(|g| (g.rake_fraction, g.rake_cap, g.rake_folds))?;
-        let ours = self.rake.as_ref().map_or((0.0, None), |r| (r.fraction, r.cap));
+        let same_rake = e.with_game(|g| Rake::is_of(self.rake.as_ref(), g))?;
         let what = if Tree::of(&cfg)? != self.tree {
             "tree settings"
         } else if [hands_of(&ranges[0]), hands_of(&ranges[1])] != self.hands {
             "ranges"
-        // (The command that sets a rake reads 32-bit numbers.)
-        } else if rake.0 as f32 != ours.0 as f32 || rake.0 > 0.0 && (rake.1 as f32 != ours.1.unwrap_or(1e9) as f32 || self.rake.as_ref().is_some_and(|r| r.on_folds != rake.2)) {
+        // (To the bit: the fingerprint is of the game's numbers, and opening builds the list's.)
+        } else if !same_rake {
             "rake"
         } else {
             return Ok(());

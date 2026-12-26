@@ -559,7 +559,7 @@ pub struct PlanOptions {
     pub rows8: bool,
     /// 8-bit rows' offsets are their places in the game's 16-bit word arena (wrapped in place), not packed copies.
     pub fp8_arena_offsets: bool,
-    /// The backend reads the 16-bit storage's rows (`Game::new_compressed`: every decision an i16 regret row and a u16 sum
+    /// The backend reads the 16-bit storage's rows (`BuildOptions::compressed`: every decision an i16 regret row and a u16 sum
     /// row with a scale each, `Plan::sc16` / `ss16`); else such a game is refused. Their offsets are in 16-bit words:
     /// the places in the game's arenas with `arena_offsets` (both rows of a decision at the same place), else packed
     /// copies (`gather_fp16`).

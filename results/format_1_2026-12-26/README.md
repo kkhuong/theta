@@ -86,6 +86,9 @@ The same bytes. Times: no part slower (a flop of 3 s 3 s, Play's river built in 
 
 One number changed on purpose: PioSolver's `set_rake` reads 32-bit numbers, so 5 % was 0.05000000074505806 in a two-player solve and 0.05 with three. Theta's kernel has the list's number now: a pot of 100 with 5 % and no cap gives OOP 40.93996487, was 40.93998525.
 Raked two-player files have another fingerprint for it. Pio's own algorithms keep Pio's number. The other 106 reference spots are the same to the bit.
+Every raked spot whose cap does not bind can move in its last digits like this: the two rakes differ by 0.00000007 chips in a pot of 100, and rounding sends two unfinished solves (20 iterations here, 3 % from the end) different ways.
+Solved on, both numbers meet, which is the proof that the new one is no error: OOP after 20 / 200 / 2,000 / 20,000 iterations 40.93996 / 41.93601 / 41.95369 / 41.952748 with 0.05 and 40.93999 / 41.94145 / 41.95360 / 41.952744 with the old number; the last two are 0.000004 apart where the solve is 0.00007 chips from the end.
+A spot of Pio's own algorithms is solved with the 32-bit number, so its list says that one (`Rake::as_pio_reads`), and a save compares the game's rake with the list's to the bit: after a `set_rake` through `upi` a file of Theta's kernel was written that never opened (`a_file_opens_with_the_rake_its_game_has`).
 
 ## Step 12: the poker game's name
 

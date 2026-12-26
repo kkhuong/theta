@@ -1200,7 +1200,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
     let (nodes, memory_mb) = (after("nodes").unwrap_or(0.0), after("memory").unwrap_or(0.0));
-    set_rake(&mut e, &inputs, fast)?;
+    set_rake(&mut e, &inputs)?;
     let general = payoffs.is_some();
     if let Some(p) = &payoffs {
         set_payoffs(&mut e, p)?;
@@ -2741,17 +2741,15 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
 }
 
 /// The rake of a built tree.
-fn set_rake(e: &mut Engine, inputs: &resolved::Inputs, fast: bool) -> Result<(), String> {
+fn set_rake(e: &mut Engine, inputs: &resolved::Inputs) -> Result<(), String> {
     if let Some(r) = &inputs.rake {
         if let Err(e2) = r.check() {
             let _ = e.cmd("free_tree");
             return Err(e2);
         }
         e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
-        // (Pio's command reads 32-bit numbers. Theta's kernel has the list's own, and a pot won by a fold as the list says.)
-        if fast {
-            e.with_game(|g| r.put_on(g))?;
-        }
+        // (That command reads 32-bit numbers: the game has the list's, whichever algorithm it is for. `Rake::as_pio_reads`.)
+        e.with_game(|g| r.put_on(g))?;
     }
     Ok(())
 }
@@ -2861,8 +2859,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let (pot, stack, tree_stack) = solved.as_ref().map_or((pot, stack, stack), |a| (a.pot, a.stack, tree_stack(a)));
     // (Until 2026-12-26 a .cfr's spot was read, and solved on, without its rake.)
     if let (Some(a), Some(i)) = (&solved, &inputs) {
-        // (As it was solved: a spot of Pio's algorithms has the number that Pio's command read.)
-        set_rake(&mut e, i, a.algorithm.as_deref().is_none_or(|x| x == "theta"))?;
+        set_rake(&mut e, i)?;
         name_tournament(&e, payoffs.as_deref(), a)?;
     }
     if let Some(v) = weight::after_load(meta.as_ref().map(|m| &m["spot"]), &board, pot, stack) {

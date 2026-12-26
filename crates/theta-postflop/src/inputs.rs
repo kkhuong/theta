@@ -264,6 +264,20 @@ impl Rake {
         if (0.0..1.0).contains(&self.fraction) && self.cap.is_none_or(|c| c >= 0.0) { Ok(()) } else { Err(theta_runtime::fault::said::rake().text("rake: fraction in [0, 1) and cap at least 0")) }
     }
 
+    /// The rake that Pio's command reads, whose numbers have 32 bits (0.05 is 0.05000000074505806), and which is taken from every pot: what a spot of
+    /// Pio's algorithms is solved with, so what its list says.
+    pub fn as_pio_reads(self) -> Rake {
+        Rake { fraction: f64::from(self.fraction as f32), cap: self.cap.map(|c| f64::from(c as f32)), on_folds: true }
+    }
+
+    /// Whether `game` has this rake, to the bit (None: whether it has none).
+    pub fn is_of(rake: Option<&Rake>, game: &Game) -> bool {
+        match rake.filter(|r| r.fraction != 0.0) {
+            None => game.rake_fraction == 0.0,
+            Some(r) => (r.fraction, r.cap.unwrap_or(1e9), r.on_folds) == (game.rake_fraction, game.rake_cap, game.rake_folds),
+        }
+    }
+
     /// On a game before its first iteration.
     pub fn put_on(&self, game: &mut Game) {
         game.rake_fraction = self.fraction;

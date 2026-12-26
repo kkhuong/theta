@@ -81,3 +81,22 @@ crates/theta-api/src/tune/preflop.rs | hand | 1 | check | the tuning race's hand
 crates/theta-api/src/tune/preflop.rs | table | 1 | check | the same
 crates/theta-api/src/tune/preflop_fgs.rs | hand | 1 | check | the tuning race's hand of FGS
 crates/theta-api/src/tune/preflop_fgs.rs | table | 1 | check | the same
+crates/theta-api/examples | bunching | 4 | check | the same (examples, counted together)
+crates/theta-api/examples | game | 7 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-api/examples | hand | 2 | check | the same (examples, counted together)
+crates/theta-api/examples | payoffs | 3 | check | the same (examples, counted together)
+crates/theta-api/examples | table | 3 | check | the same (examples, counted together)
+crates/theta-api/examples | tree | 3 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-pio/examples | game | 1 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-pio/examples | tree | 1 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-postflop/examples | bunching | 27 | check | the same (examples, counted together)
+crates/theta-postflop/examples | game | 47 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-postflop/examples | payoffs | 14 | check | the same (examples, counted together)
+crates/theta-postflop/examples | rake | 3 | check | the same (examples, counted together)
+crates/theta-postflop/examples | tree | 49 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-postflop/examples | trust | 1 | check | the same (examples, counted together)
+crates/theta-preflop/examples | bunching | 7 | check | the same (examples, counted together)
+crates/theta-preflop/examples | hand | 14 | check | the same (examples, counted together)
+crates/theta-script/examples | table | 1 | check | the same (examples, counted together)
+crates/theta-study/examples | game | 2 | check | benchmarks and checks of the engine (examples, counted together)
+crates/theta-study/examples | tree | 2 | check | benchmarks and checks of the engine (examples, counted together)
