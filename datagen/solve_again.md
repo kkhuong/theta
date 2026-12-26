@@ -18,7 +18,7 @@ player, together with everything the solve read. Whatever can be worked out from
 | What changes | What it costs |
 |---|---|
 | **The bet sizes.** A value holds for the bets the players were allowed. More sizes, other sizes or another raise limit are another game | every spot that should have them |
-| **The accuracy.** A solve stopped at 0.3 % of the pot cannot be made into one at 0.1 %. We keep the answer, not the solver's working state, which is some hundred times larger | every spot, and more time for each |
+| **The accuracy.** A solve stopped at 0.3 % of the pot cannot be made into one at 0.1 %. We keep the answer, not the solver's working state, which was 500 to 2,000 times larger in the first small trials | every spot, and more time for each |
 | **Ranges, stacks, prizes, antes in the pot, rake, the board.** Prizes and other players' stacks change how a hand is played, so new ladders need new solves even on the same flop | the spots with the new numbers |
 | **The cards of the players who folded.** The recipes of today treat them as random. Counting them changes every value a little | every spot that should count them |
 | **A fault in the solver that moves answers.** Each record says which solver made it, so we know exactly which spots are touched | those spots only |
@@ -27,7 +27,7 @@ player, together with everything the solve read. Whatever can be worked out from
 
 | What | Why not, and the way out |
 |---|---|
-| How turns and rivers are played after a flop | It would make a record hundreds of times larger. The flop's values already include it. One spot can be solved again from its record when we want to look |
+| How turns and rivers are played after a flop | It would make a record many times larger, up to hundreds of times. The flop's values already include it. One spot can be solved again from its record when we want to look |
 | Values at every later card | The same. A net for turns gets turn spots of its own: a recipe, already tried small |
 | The solver's working state, to continue a solve | The same |
 
