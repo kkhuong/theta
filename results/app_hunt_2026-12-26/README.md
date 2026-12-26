@@ -77,3 +77,5 @@ The command line's own recorded texts were not in the suites run for those commi
 - A report's WHY over several flops weighs each flop's lines by combos, not by the deals.
 - The board view of a whole preflop hand (handdata.js averageCombos) and a postflop calculation in the preflop pages (solve.js perClass) average a
   class's EVs by the player's own reach: the page has not the other ranges there. It says so above the grid.
+- The river report's averages over the cards (simsreportmodel.js fromRiverNodes) weigh a card by both players' combos multiplied, without the cards they
+  hold from one another: its answers carry no deals (`postflop_node` gives them with `hands` only).
