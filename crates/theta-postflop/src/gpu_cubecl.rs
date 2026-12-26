@@ -395,6 +395,8 @@ fn round_away(u: f32) -> f32 {
 /// One 16-bit code (`Packed::store_regrets` / `store_strat`): `x` times the row's encoding factor `f`, to nearest or
 /// `floor(x f + dither)` (`stoch`), clamped to [lo, hi] as Rust's saturating cast; as the u16 bits.
 /// Twin: `code16r` / `code16s` of `gpu_subtree.rs` (`FP16_METAL`); a change here is made there too.
+/// CUDA's compiler fuses `x f` into the dither (Metal's twin forbids it): a code in some hundreds is one off the CPU's, unbiased either way. Only where `stoch` and `exact` are constants, as in the
+/// solver: with them at run time the product has several uses and stays apart, so `encoder16_bits` does not see it; `bunching_spots::Way` does.
 #[cube]
 #[allow(clippy::too_many_arguments)]
 #[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them

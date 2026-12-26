@@ -1353,7 +1353,7 @@ pub(crate) fn sr_fill_u16(dst: &mut [u16], src: &[f32], enc: f32, seed: u64, exa
 /// A row's dither seed: from its scale and first and last values, which change every iteration,
 /// so the same state always draws the same numbers (reproducible on any thread count).
 /// A unit in the last place of one of the three draws the whole row again: a GPU whose compiler fuses a product into the new sum gives
-/// other codes than the CPU for that alone (`bunching_spots::Sum`).
+/// other codes than the CPU for that alone (`bunching_spots::Way`).
 #[inline]
 pub(crate) fn dither_seed(scale: f32, src: &[f32]) -> u64 {
     let a = src.first().map_or(0, |x| x.to_bits()) as u64;

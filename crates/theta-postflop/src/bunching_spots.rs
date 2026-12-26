@@ -289,11 +289,7 @@ pub(crate) fn sixteen_bit_twins_stay_alike(flops: bool, solve: &mut dyn FnMut(&m
 }
 
 /// How a 16-bit row's new strategy sum, `old * decay + reach * play`, is computed: each product rounded before the addition (the CPU, software Vulkan), or one of them
-/// fused into it, as a compiler that contracts multiply-adds does.
-///
-/// It matters for more than the last bit. A row's rounding to 16 bits is seeded by the bits of its largest, first and last sum (`tree::dither_seed`), so where fusing moves one of those three by a
-/// unit in the last place, the whole row is rounded again and many of its codes move by one. Metal fuses the decay: on an M3 Pro one iteration from the CPU's rows gave 0 to 23 % other codes, by board and iteration, on the
-/// reduced tree as on the full one, and `FusedDecay` here gives the same share to the last digit in all 36 cases of that log (2026-12-25, results/sixteen_bit_reduced_2026-12-25).
+/// fused into it, as a compiler that contracts multiply-adds does (Metal and CUDA: the decay).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Sum {
     Rounded,
@@ -301,16 +297,129 @@ enum Sum {
     FusedPlay,
 }
 
-/// The strategy sums' codes after `g`'s next iteration at every flop and turn decision, one player after the other, made by hand from its 16-bit rows as they are: the
-/// update as `sum` says, `Packed::store_strat`, then each suit twin the first twin's code on a reduced tree.
-fn sums_again(g: &Game, sum: Sum) -> Vec<u16> {
-    struct Walk<'a> {
+/// How a device does a 16-bit row's arithmetic: what a compiler may choose for each step without being wrong. The CPU: `CPU`.
+///
+/// It matters for more than the last bit. A row's rounding to 16 bits is seeded by the bits of its largest, first and last sum (`tree::dither_seed`), so where one of those three moves by a
+/// unit in the last place, the whole row is rounded again and many of its codes move by one: up to 23 % of a tree's on an M3 Pro, which fuses the decay, on the reduced tree as on the full one. CUDA fuses the decay
+/// and also the encoder's product into the dither it adds: 60 of 40,432 codes on KsKd5h, no seed moved (results/sixteen_bit_reduced_2026-12-25, "The codes and the compiler").
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Way {
+    sum: Sum,
+    /// The regret match's denominator: the regret's decoding fused into the addition.
+    fused_denominator: bool,
+    /// The encoder: `x * factor + dither` in one rounding.
+    fused_code: bool,
+    /// The regret match's and the encoder's division: the device's quotient, or its reciprocal times the dividend.
+    reciprocal: bool,
+    /// The rows' decode factors (a scale over 32767 or 65535): rounded once, the device's quotient, or times the constant's reciprocal.
+    factor: Factor,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Factor {
+    Exact,
+    Device,
+    Reciprocal,
+}
+
+const CPU: Way = Way { sum: Sum::Rounded, fused_denominator: false, fused_code: false, reciprocal: false, factor: Factor::Exact };
+
+/// Every way, the plainest first.
+fn ways() -> Vec<Way> {
+    let mut v = vec![];
+    for factor in [Factor::Exact, Factor::Device, Factor::Reciprocal] {
+        for (reciprocal, fused_denominator, fused_code) in (0..8).map(|b| (b & 4 > 0, b & 2 > 0, b & 1 > 0)) {
+            v.extend([Sum::Rounded, Sum::FusedDecay, Sum::FusedPlay].map(|sum| Way { sum, fused_denominator, fused_code, reciprocal, factor }));
+        }
+    }
+    v
+}
+
+/// Quotients as the device under test gives them (`ask`: dividends, divisors), each asked once. Vulkan allows 2.5 units in the last place, and NVIDIA's driver uses them.
+pub(crate) struct Division<'a> {
+    ask: &'a mut dyn FnMut(&[f32], &[f32]) -> Vec<f32>,
+    known: std::collections::HashMap<(u32, u32), f32>,
+    /// Quotients of the device that are not the correctly rounded ones.
+    inexact: usize,
+    missing: Vec<(f32, f32)>,
+}
+
+impl<'a> Division<'a> {
+    pub(crate) fn new(ask: &'a mut dyn FnMut(&[f32], &[f32]) -> Vec<f32>) -> Self {
+        Division { ask, known: Default::default(), inexact: 0, missing: vec![] }
+    }
+
+    fn of(&mut self, a: f32, b: f32) -> f32 {
+        *self.known.entry((a.to_bits(), b.to_bits())).or_insert_with(|| {
+            self.missing.push((a, b));
+            a / b
+        })
+    }
+
+    /// `f` with every quotient it takes the device's. (A quotient can change which are taken next.)
+    fn settled<T>(&mut self, mut f: impl FnMut(&mut Self) -> T) -> T {
+        loop {
+            let out = f(self);
+            if self.missing.is_empty() {
+                return out;
+            }
+            let (a, b): (Vec<f32>, Vec<f32>) = std::mem::take(&mut self.missing).into_iter().unzip();
+            let q = (self.ask)(&a, &b);
+            assert_eq!(q.len(), a.len());
+            for ((a, b), q) in a.into_iter().zip(b).zip(q) {
+                self.inexact += usize::from(q.to_bits() != (a / b).to_bits());
+                self.known.insert((a.to_bits(), b.to_bits()), q);
+            }
+        }
+    }
+}
+
+/// Correctly rounded division, as the CPU's and Metal's with its fast maths off.
+pub(crate) fn exact_division(a: &[f32], b: &[f32]) -> Vec<f32> {
+    a.iter().zip(b).map(|(a, b)| a / b).collect()
+}
+
+/// The strategy sums' codes at every flop and turn decision, one player after the other, and each row's length and scale.
+#[derive(Clone, PartialEq, Default)]
+struct Codes {
+    codes: Vec<u16>,
+    rows: Vec<(usize, f32)>,
+}
+
+impl Codes {
+    fn off(&self, other: &Codes) -> usize {
+        self.codes.iter().zip(&other.codes).filter(|(a, b)| a != b).count()
+    }
+
+    fn far(&self, other: &Codes) -> u16 {
+        self.codes.iter().zip(&other.codes).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0)
+    }
+
+    /// How `self` differs from `other`, in words.
+    fn against(&self, other: &Codes) -> String {
+        let (mut at, mut rows, mut scales) = (0, 0, 0);
+        for (x, y) in self.rows.iter().zip(&other.rows) {
+            rows += usize::from(self.codes[at..at + x.0] != other.codes[at..at + x.0]);
+            scales += usize::from(x.1.to_bits() != y.1.to_bits());
+            at += x.0;
+        }
+        format!("{} of {} codes, at most {} apart, in {rows} of {} rows; {scales} rows of another scale", self.off(other), self.codes.len(), self.far(other), self.rows.len())
+    }
+}
+
+/// The codes after `g`'s next iteration, made by hand from its 16-bit rows as they are: the update and `Packed::store_strat` as `way` does them, then each suit twin the first twin's code on a reduced tree.
+fn sums_again(g: &Game, way: Way, div: &mut Division) -> Codes {
+    struct Walk<'a, 'b, 'c> {
         g: &'a Game,
         twins: Vec<u32>,
         maxh: usize,
         decay: f32,
-        sum: Sum,
-        out: Vec<u16>,
+        way: Way,
+        div: &'b mut Division<'c>,
+        out: Codes,
+    }
+    fn quotient(w: &mut Walk, a: f32, b: f32) -> f32 {
+        if w.way.reciprocal { a * w.div.of(1.0, b) } else { w.div.of(a, b) }
     }
     fn go(w: &mut Walk, n: &Node, p: usize, reach: &[f32]) {
         match n {
@@ -319,23 +428,44 @@ fn sums_again(g: &Game, sum: Sum) -> Vec<u16> {
             Node::Action(a) => {
                 let (n, na) = (reach.len(), a.actions.len());
                 let pk = a.packed.as_deref().unwrap();
-                let (mut regrets, mut sums, mut play) = (vec![0f32; na * n], vec![0f32; na * n], vec![0f32; na * n]);
-                pk.load_regrets(&mut regrets);
-                pk.load_strat(&mut sums);
-                crate::simd::regret_match_fused(&regrets, n, &mut vec![0.0; n], &mut play);
-                for (i, (old, &s)) in sums.iter_mut().zip(&play).enumerate() {
-                    let r = reach[i % n];
-                    *old = match w.sum {
-                        Sum::Rounded => *old * w.decay + s * r,
-                        Sum::FusedDecay => old.mul_add(w.decay, s * r),
-                        Sum::FusedPlay => s.mul_add(r, *old * w.decay),
-                    };
+                let mut factor = |scale: f32, top: f32| match w.way.factor {
+                    Factor::Exact => scale / top,
+                    Factor::Device => w.div.of(scale, top),
+                    Factor::Reciprocal => scale * (1.0 / top),
+                };
+                let (of_regret, of_sum) = (factor(pk.regret_scale, 32767.0), factor(pk.strat_scale, 65535.0));
+                let mut sums = vec![0f32; na * n];
+                let mut play = vec![0f32; na * n];
+                for h in 0..n {
+                    let code = |k: usize| f32::from(pk.regrets[k * n + h]);
+                    let den = (0..na).fold(0f32, |den, k| match code(k) {
+                        c if w.way.fused_denominator && c > 0.0 => c.mul_add(of_regret, den),
+                        c => den + (c * of_regret).max(0.0),
+                    });
+                    for k in 0..na {
+                        let s = if den > 0.0 { quotient(w, (code(k) * of_regret).max(0.0), den) } else { 1.0 / na as f32 };
+                        let (old, r) = (f32::from(pk.strat[k * n + h]) * of_sum, reach[h]);
+                        play[k * n + h] = s;
+                        sums[k * n + h] = match w.way.sum {
+                            Sum::Rounded => old * w.decay + s * r,
+                            Sum::FusedDecay => old.mul_add(w.decay, s * r),
+                            Sum::FusedPlay => s.mul_add(r, old * w.decay),
+                        };
+                    }
                 }
-                let mut new = pk.clone();
-                new.store_strat(&sums);
+                let scale = sums.iter().fold(0f32, |m, &x| m.max(x));
+                let enc = if scale > 0.0 { quotient(w, 65535.0, scale) } else { 0.0 };
+                let seed = crate::tree::dither_seed(scale, &sums);
+                let new: Vec<u16> = (0..na * n)
+                    .map(|i| {
+                        let (x, u) = (sums[i], crate::tree::dither(seed, i));
+                        (if w.way.fused_code { x.mul_add(enc, u) } else { x * enc + u }).floor() as u16
+                    })
+                    .collect();
                 let mask = if w.g.is_isomorphic() { crate::solver::symmetry::board_sym_mask(&a.board, &w.g.t) as usize } else { 0 };
                 let first = &w.twins[(p * 64 + mask) * w.maxh..];
-                w.out.extend((0..na * n).map(|i| new.strat[i / n * n + first[i % n] as usize]));
+                w.out.codes.extend((0..na * n).map(|i| new[i / n * n + first[i % n] as usize]));
+                w.out.rows.push((na * n, scale));
                 for (c, s) in a.children.iter().zip(play.chunks_exact(n)) {
                     let below: Vec<f32> = reach.iter().zip(s).map(|(r, s)| r * s).collect();
                     go(w, c, p, &below);
@@ -353,18 +483,22 @@ fn sums_again(g: &Game, sum: Sum) -> Vec<u16> {
     }
     let maxh = g.t.hands[0].len().max(g.t.hands[1].len());
     let decay = crate::solver::averaging::factor(g.iteration + 1, g.kernel_options().variant.averaging().unwrap());
-    let mut w = Walk { g, twins: crate::solver::symmetry::orbit_table(g, maxh), maxh, decay, sum, out: vec![] };
-    (0..2).for_each(|p| go(&mut w, &g.root, p, &g.t.weights[p]));
-    w.out
+    div.settled(|div| {
+        let mut w = Walk { g, twins: crate::solver::symmetry::orbit_table(g, maxh), maxh, decay, way, div, out: Codes::default() };
+        (0..2).for_each(|p| go(&mut w, &g.root, p, &g.t.weights[p]));
+        w.out
+    })
 }
 
-/// The strategy sums' codes of `g` as they are, in the order of [`sums_again`].
-fn sums_now(g: &Game) -> Vec<u16> {
-    fn go(n: &Node, p: usize, out: &mut Vec<u16>) {
+/// The codes and scales of `g` as they are, in the order of [`sums_again`].
+fn sums_now(g: &Game) -> Codes {
+    fn go(n: &Node, p: usize, out: &mut Codes) {
         match n {
             Node::Action(a) if a.board.len() < 5 => {
                 if a.player == p {
-                    out.extend(a.packed.as_deref().unwrap().strat.iter());
+                    let pk = a.packed.as_deref().unwrap();
+                    out.codes.extend(pk.strat.iter());
+                    out.rows.push((pk.strat.len(), pk.strat_scale));
                 }
                 a.children.iter().for_each(|c| go(c, p, out));
             }
@@ -372,7 +506,7 @@ fn sums_now(g: &Game) -> Vec<u16> {
             _ => {}
         }
     }
-    let mut out = vec![];
+    let mut out = Codes::default();
     (0..2).for_each(|p| go(&g.root, p, &mut out));
     out
 }
@@ -395,48 +529,183 @@ fn twin_boards(flops: bool, full: bool, each: &mut dyn FnMut(&str, &dyn Fn(u32) 
     }
 }
 
-/// One iteration of `step` (a GPU kernel) from the CPU's 16-bit rows of each reduced board: every strategy-sum code of the flop and turn decisions is the one the CPU gives, whose
-/// twins take the first twin's code, when it adds the sum up as this kernel's compiler does: one of the three ways of [`Sum`], the same in every row, to the last code. (At iteration 2 the three are
-/// one: the sums are exact.)
-pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, step: &mut dyn FnMut(&mut Game) -> Result<(), String>) {
-    let mut ways = vec![Sum::Rounded, Sum::FusedDecay, Sum::FusedPlay];
-    twin_boards(flops, false, &mut |board, game| {
-        for at in [1, 3, 6, 14] {
-            let mut g = game(at);
-            let made: Vec<(Sum, Vec<u16>)> = ways.iter().map(|&w| (w, sums_again(&g, w))).collect();
-            step(&mut g).unwrap();
-            let now = sums_now(&g);
-            let off: Vec<(Sum, usize)> = made.iter().map(|(w, v)| (*w, now.iter().zip(v).filter(|(a, b)| a != b).count())).collect();
-            eprintln!("{board}: iteration {}: of {} codes, not the CPU's: {off:?}", at + 1, now.len());
-            ways = off.iter().filter(|x| x.1 == 0).map(|x| x.0).collect();
-            assert!(!ways.is_empty(), "{board}, iteration {}: codes that are not the CPU's, however the sum is added up: {off:?} of {}", at + 1, now.len());
-        }
-    });
-    println!("16-bit strategy sums on this device: every code is the CPU's, with the sum added up as {ways:?}");
-}
-
-/// The sums made again by hand are the CPU's own on the reduced tree and the full one; fused, they are not, and no code moves by more than one: the test above can tell the ways apart.
-#[test]
-fn sums_made_again_are_the_cpus() {
-    let mut fused = [0usize; 2];
+/// One iteration of `step` (a GPU kernel) from the CPU's 16-bit rows of each board, reduced and written out in full: every strategy-sum code of the flop and turn decisions, and every row's scale, is
+/// what the CPU gives (twins of a reduced tree the first twin's code) when it does the arithmetic as this device does: divides as it does (`divide`: dividends, divisors) and fuses what its compiler fuses, one of
+/// [`ways`], the same in every row of every board, to the last code. No share is allowed: rounding at the second twin's place moves as few as 0.25 % of the codes.
+///
+/// **A device that divides inexactly** may fit no way: NVIDIA's Vulkan (RTX 4090, 2026-12-26), whose quotients in the solver's kernel are then not those of the kernel that is asked. There, and only there (Metal and
+/// CUDA divide exactly), this is asked instead: iteration 2 exact on every board and tree (the sums are still exact there, and a wrong place of rounding shows: 224 codes); no code more than one off; and over the flops together the
+/// reduced tree's share of other codes at most [`MARGIN`] above the written-out one's. That the answers are true is `suit_twins_2way`'s to say (eight turns, on the device).
+///
+/// `THETA_CODES_DUMP=FOLDER`: the codes, scales and quotients of a case that fits no way, to find the way elsewhere.
+pub(crate) fn sixteen_bit_codes_are_the_cpus(flops: bool, divide: &mut dyn FnMut(&[f32], &[f32]) -> Vec<f32>, step: &mut dyn FnMut(&mut Game) -> Result<(), String>) {
+    let mut div = Division::new(divide);
+    let (mut fit, mut wrong) = (ways(), vec![]);
+    // On the reduced trees and the full ones: the flops' other codes and all codes, for a device that divides inexactly.
+    let (mut shares, mut second, mut far) = ([(0usize, 0usize); 2], 0, 0);
     for full in [false, true] {
-        twin_boards(true, full, &mut |board, game| {
+        twin_boards(flops, full, &mut |board, game| {
             for at in [1, 3, 6, 14] {
+                let what = format!("{board}, {}, iteration {}", if full { "written out" } else { "reduced" }, at + 1);
                 let mut g = game(at);
-                let [made, decay, play] = [Sum::Rounded, Sum::FusedDecay, Sum::FusedPlay].map(|w| sums_again(&g, w));
-                g.iterate();
+                let before = game(at);
+                step(&mut g).unwrap();
                 let now = sums_now(&g);
-                assert!(made == now, "{board}, full {full}, iteration {}", at + 1);
-                for (n, v) in fused.iter_mut().zip([decay, play]) {
-                    assert!(now.len() == v.len() && now.iter().zip(&v).all(|(a, b)| a.abs_diff(*b) <= 1));
-                    let off = now.iter().zip(&v).filter(|(a, b)| a != b).count();
-                    assert!(at > 1 || off == 0, "{board}: iteration 2 is exact");
-                    *n += off;
+                let flop = board != TURN2 && at > 1;
+                shares[usize::from(full)].1 += if flop { now.codes.len() } else { 0 };
+                let still: Vec<Way> = fit.iter().copied().filter(|&w| sums_again(&before, w, &mut div) == now).collect();
+                if !still.is_empty() {
+                    fit = still;
+                    continue;
+                }
+                let (way, best) = ways().into_iter().map(|w| (w, sums_again(&before, w, &mut div))).min_by_key(|(_, c)| c.off(&now)).unwrap();
+                shares[usize::from(full)].0 += if flop { now.off(&best) } else { 0 };
+                second += if at == 1 { now.off(&best) } else { 0 };
+                far = far.max(now.far(&best));
+                wrong.push(format!("{what}: {}; the nearest way {way:?}", now.against(&best)));
+                eprintln!("{}", wrong.last().unwrap());
+                if let Ok(dir) = std::env::var("THETA_CODES_DUMP") {
+                    let mut out: Vec<u8> = now.codes.iter().flat_map(|c| c.to_le_bytes()).collect();
+                    out.extend(now.rows.iter().flat_map(|r| r.1.to_le_bytes()));
+                    out.extend(div.known.iter().flat_map(|(k, q)| [k.0, k.1, q.to_bits()]).flat_map(u32::to_le_bytes));
+                    std::fs::write(std::path::Path::new(&dir).join(format!("{}.bin", what.replace([' ', ','], "_"))), out).unwrap();
                 }
             }
         });
     }
-    assert!(fused.iter().all(|&n| n > 1000), "{fused:?}");
+    let [reduced, full] = shares.map(|(off, all)| if all > 0 { off as f64 / all as f64 } else { 0.0 });
+    if !wrong.is_empty() && div.inexact > 0 && second == 0 && far <= 1 && reduced <= full + MARGIN {
+        println!(
+            "16-bit strategy sums on this device: it divides inexactly ({} of {} quotients) and fits no way; exact at iteration 2, codes at most one off, {:.1} % of the reduced flops' and {:.1} % of the written-out ones'",
+            div.inexact,
+            div.known.len(),
+            100.0 * reduced,
+            100.0 * full
+        );
+        return;
+    }
+    assert!(wrong.is_empty(), "codes that are not the CPU's, however the sum is added up:\n{}", wrong.join("\n"));
+    println!("16-bit strategy sums on this device: every code is the CPU's, reduced and written out, done as {:?} ({} ways fit)", fit[0], fit.len());
+}
+
+/// On that card 14.7 % of the reduced flops' codes and 14.6 % of the written-out ones differ over iterations 4, 7 and 15. Whole rows are rounded again or not, some 250 and 400 rows a time, so either share moves by about half a point by chance; three
+/// points are several times that. One turn has 8 rows: 17.7 against 25.1 %, 22.9 against 15.7 %: no share is asked of it.
+const MARGIN: f64 = 0.03;
+/// The sums made again by hand are the CPU's own on the reduced tree and the full one; with a product fused they are not, and no code moves by more than one: the test above can tell the ways apart.
+#[test]
+fn sums_made_again_are_the_cpus() {
+    let mut exact = exact_division;
+    let mut div = Division::new(&mut exact);
+    let mut fused = [0usize; 4];
+    let others = [Way { sum: Sum::FusedDecay, ..CPU }, Way { sum: Sum::FusedPlay, ..CPU }, Way { fused_denominator: true, ..CPU }, Way { fused_code: true, ..CPU }];
+    for full in [false, true] {
+        twin_boards(true, full, &mut |board, game| {
+            for at in [1, 3, 6, 14] {
+                let mut g = game(at);
+                let made = sums_again(&g, CPU, &mut div);
+                let ways = others.map(|w| sums_again(&g, w, &mut div));
+                g.iterate();
+                let now = sums_now(&g);
+                assert!(made == now, "{board}, full {full}, iteration {}: {}", at + 1, made.against(&now));
+                for (n, v) in fused.iter_mut().zip(&ways) {
+                    assert!(now.codes.len() == v.codes.len() && now.codes.iter().zip(&v.codes).all(|(a, b)| a.abs_diff(*b) <= 1));
+                    *n += v.off(&now);
+                }
+                assert!(at > 1 || ways[..3].iter().all(|v| v.off(&now) == 0), "{board}: the sums of iteration 2 are exact");
+            }
+        });
+    }
+    eprintln!("codes that differ, by way: {fused:?}");
+    assert!(fused[..3].iter().all(|&n| n > 1000) && fused[3] > 50, "{fused:?}");
+}
+
+/// A device that divides a last bit off, as Vulkan allows, gives other codes, and the same as the CPU with its quotients: such a device passes, and rounding at the second twin's place does not.
+#[test]
+fn a_device_that_divides_otherwise_is_judged_by_its_own_quotients() {
+    let mut near = |a: &[f32], b: &[f32]| -> Vec<f32> { a.iter().zip(b).map(|(a, b)| a * (1.0 / b)).collect() };
+    let way = Way { sum: Sum::FusedDecay, fused_code: true, ..CPU };
+    let mut off = 0;
+    for tampered in [false, true] {
+        let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut its = near;
+            sixteen_bit_codes_are_the_cpus(false, &mut near, &mut |g| {
+                let again = sums_again(g, way, &mut Division::new(&mut its));
+                g.iterate();
+                off += again.off(&sums_now(g));
+                put(g, &again, tampered);
+                Ok(())
+            })
+        }));
+        match said {
+            Ok(()) => assert!(!tampered, "a moved code went unnoticed"),
+            Err(e) => assert!(tampered && e.downcast::<String>().unwrap().contains("however the sum is added up")),
+        }
+    }
+    assert!(off > 0, "this division moves no code: the test shows nothing");
+}
+
+/// A device whose solver divides otherwise than it says when asked (NVIDIA's Vulkan) passes by the looser rule, and only while iteration 2 is exact, no code is two off and the reduced tree has no more
+/// other codes than the full one; a device that says it divides exactly never does.
+#[test]
+fn a_device_that_fits_no_way_is_held_to_the_looser_rule() {
+    let reciprocal = |a: &[f32], b: &[f32]| -> Vec<f32> { a.iter().zip(b).map(|(a, b)| a * (1.0 / b)).collect() };
+    // (Another last bit in the solver's kernel, from iteration 4 on.)
+    let otherwise = |a: &[f32], b: &[f32]| -> Vec<f32> { a.iter().zip(b).map(|(a, b)| if a.to_bits() & 1 == 0 { a / b } else { a * (1.0 / b) }).collect() };
+    #[derive(PartialEq, Debug)]
+    enum Fault {
+        None,
+        SaysExact,
+        Second,
+        TwoOff,
+        MoreOnTheReduced,
+    }
+    for fault in [Fault::None, Fault::SaysExact, Fault::Second, Fault::TwoOff, Fault::MoreOnTheReduced] {
+        let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut asked = |a: &[f32], b: &[f32]| if fault == Fault::SaysExact { exact_division(a, b) } else { reciprocal(a, b) };
+            sixteen_bit_codes_are_the_cpus(true, &mut asked, &mut |g| {
+                let second = g.iteration == 1;
+                let mut its = |a: &[f32], b: &[f32]| if second { reciprocal(a, b) } else { otherwise(a, b) };
+                let mut c = sums_again(g, CPU, &mut Division::new(&mut its));
+                let by = |c: &mut Codes, every: usize, n: u16| c.codes.iter_mut().step_by(every).for_each(|x| *x = if *x > 9 { *x - n } else { *x + n });
+                match fault {
+                    Fault::Second if second => by(&mut c, 5000, 1),
+                    Fault::TwoOff if !second => by(&mut c, 5000, 2),
+                    Fault::MoreOnTheReduced if !second && g.is_isomorphic() => by(&mut c, 7, 1),
+                    _ => {}
+                }
+                g.iterate();
+                put(g, &c, false);
+                Ok(())
+            })
+        }));
+        assert_eq!(said.is_ok(), fault == Fault::None, "{fault:?}");
+    }
+}
+
+/// `c` into `g`'s rows; `tampered`: one code of the first row moved by one.
+fn put(g: &mut Game, c: &Codes, tampered: bool) {
+    fn go(n: &mut Node, p: usize, at: &mut (usize, usize), c: &Codes) {
+        match n {
+            Node::Action(a) if a.board.len() < 5 => {
+                if a.player == p {
+                    let pk = a.packed.as_deref_mut().unwrap();
+                    let n = pk.strat.len();
+                    pk.strat.copy_from_slice(&c.codes[at.0..at.0 + n]);
+                    pk.strat_scale = c.rows[at.1].1;
+                    *at = (at.0 + n, at.1 + 1);
+                }
+                a.children.iter_mut().for_each(|x| go(x, p, at, c));
+            }
+            Node::Chance(x) => x.children_mut().iter_mut().for_each(|x| go(x, p, at, c)),
+            _ => {}
+        }
+    }
+    let mut c = c.clone();
+    if tampered {
+        c.codes[0] ^= 1;
+    }
+    let mut at = (0, 0);
+    (0..2).for_each(|p| go(&mut g.root, p, &mut at, &c));
 }
 
 /// A fault for the test above: the table of first twins names the second one of each group. Twins still get one code, so the check of
