@@ -19,6 +19,7 @@ import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
+import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named } from './ui.js';
 import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
@@ -760,8 +761,7 @@ export function postflopPage() {
       b.addEventListener('click', () => go(`${path}:${a.token}`));
       return b;
     }));
-    studyPass = (x) => study.matches(x.hand);
-    const cells = study.filter ? filteredCells(node.hands || [], node.actions.length) : new Array(169).fill(null);
+    const cells = study.filter ? filteredCells((node.hands || []).filter((x) => study.matches(x.hand)), node.actions.length) : new Array(169).fill(null);
     if (!study.filter) {
       for (const [name, c] of Object.entries(node.grid || {})) {
         const k = CLASS_INDEX.get(name);
@@ -1793,27 +1793,6 @@ function enrichNode(n) {
   }
   return n;
 }
-
-/** 169 grid cells from a subset of combos (a study filter): weight, mean strategy, EV, equity. */
-function filteredCells(hands, nact) {
-  const acc = new Array(169).fill(null);
-  for (const x of hands) {
-    if (!(x.weight > 0) || !studyPass(x)) continue;
-    const k = classOfHand(x.hand);
-    const a = acc[k] ??= { w: 0, s: new Array(nact).fill(0), ev: 0, evw: 0, eq: 0, eqw: 0, aev: new Array(nact).fill(0), aevw: new Array(nact).fill(0) };
-    a.w += x.weight;
-    const d = dealtOf(x);
-    for (let i = 0; i < nact; i++) {
-      const f = x.strategy?.[i] ?? 0;
-      a.s[i] += x.weight * f;
-      if (x.action_ev?.[i] != null && f > 0) { a.aev[i] += d * f * x.action_ev[i]; a.aevw[i] += d * f; }
-    }
-    if (x.ev != null) { a.ev += d * x.ev; a.evw += d; }
-    if (x.equity != null) { a.eq += d * x.equity; a.eqw += d; }
-  }
-  return acc.map((a, k) => (a ? { w: a.w / combosIn(k), s: a.s.map((v) => v / a.w), ev: a.evw ? a.ev / a.evw : null, eq: a.eqw ? a.eq / a.eqw : null, aev: a.aev.map((v, i) => (a.aevw[i] ? v / a.aevw[i] : null)) } : null));
-}
-let studyPass = () => true;
 
 function shortLabel(l) { return l.replace(/\s*\(\d+%\)/, ''); }
 

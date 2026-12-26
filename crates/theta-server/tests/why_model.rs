@@ -1,7 +1,8 @@
 //! The words of a WHY split (`web/app/js/whymodel.js`): a river with three spades is solved here, `postflop_why` is asked
 //! for a bet over the check, a raise over the call and a call over the fold, and `tests/why_model.mjs` checks in node what
 //! the pages print from them (results/why_hands_check_2026-12-23): no card to come on the river, the action the split is
-//! really against, nobody named for the solve's noise, and a grid cell whose combos are different hands. Skipped with a
+//! really against, nobody named for the solve's noise, a grid cell whose combos are different hands, and the EVs of a cell and of the legend
+//! (`handcells.js`), counted against the opponent's range combo by combo. Skipped with a
 //! notice when node is missing.
 
 use serde_json::{json, Value};
@@ -24,13 +25,25 @@ fn the_why_words() {
         "bets": {"river": {"bet": "33,100", "raise": "100"}}, "threads": 2, "accuracy": 0.2, "max_iterations": 400, "handle": "wm-1",
     }));
     let why = |line: &str, base: &str, target: &str| call("postflop_why", json!({"handle": "wm-1", "line": line, "base": base, "target": target, "aside": false}));
-    let splits = json!({
+    let mut splits = json!({
         "bet": why("", "check", "bet 33"),
         "bigger": why("", "bet 33", "bet 100"),
         "raise": why("bet 33", "call", "raise 100"),
         "call": why("bet 33", "fold", "call"),
     });
+    // The decision itself, whose averages the solver gives: what the page makes of its hands must be the same.
+    splits["node"] = call("postflop_node", json!({"handle": "wm-1", "line": "", "hands": true}));
     call("postflop_close", json!({"handle": "wm-1"}));
+    call("postflop_solve", json!({
+        "board": "As7d2c9h4s", "pot": 60, "stack": 100,
+        "oop_range": "AK,AQ,AJ,KQ,99,77,JT", "ip_range": "AhKh,AhQh,AhJh,AhTh,KhKd,QhQd,KhQh,KhJh,JhTh,9s9d,7h7s",
+        "bets": {"river": {"bet": "75", "raise": "100"}}, "threads": 2, "accuracy": 0.2, "max_iterations": 400, "handle": "wm-2",
+    }));
+    splits["suited"] = json!({
+        "bet": call("postflop_why", json!({"handle": "wm-2", "line": "", "base": "check", "target": "bet 75", "aside": false})),
+        "node": call("postflop_node", json!({"handle": "wm-2", "line": "", "hands": true})),
+    });
+    call("postflop_close", json!({"handle": "wm-2"}));
     let data = dir.join("why.json");
     std::fs::write(&data, serde_json::to_string(&splits).unwrap()).unwrap();
     let out = Command::new("node").arg(here.join("tests/why_model.mjs")).arg(here.join("web/app/js")).arg(&data).output().expect("node");

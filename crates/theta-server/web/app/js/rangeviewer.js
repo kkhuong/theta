@@ -43,6 +43,7 @@ import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
 import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, kv } from './ui.js';
 import { run } from './api.js';
+import { actionTotals } from './handcells.js';
 import { fitGrid } from './fit.js';
 import { canvasNumber } from './gridnumber.js';
 
@@ -178,7 +179,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (u.native) return { ...d, unit: u.symbol ?? d.unit };
     const num = (x) => (x != null && Number.isFinite(x) ? x : null);
     const map = (x) => (u.map && num(x) != null ? u.map(x) : null);
-    const conv = (c) => (c ? { ...c, ev: num(u.value(c)), aev: c.aev && u.map ? c.aev.map(map) : undefined, aevBest: undefined } : c);
+    const conv = (c) => (c ? { ...c, ev: num(u.value(c)), aev: c.aev && u.map ? c.aev.map(map) : undefined, dealt: c.dealt && u.map ? { w: c.dealt.w, ev: c.dealt.ev.map(map) } : undefined, aevBest: undefined } : c);
     const combos = d.combos ? new Map([...d.combos].map(([k, list]) => [k, list.map(conv)])) : d.combos;
     return { ...d, unit: u.symbol, cells: d.cells.map(conv), combos, actions: d.actions.map((a) => ({ ...a, ev: map(a.ev) ?? undefined })) };
   }
@@ -223,31 +224,13 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   }
 
   // ---------- legend ----------
-  function actionTotals() {
-    let total = 0;
-    const per = data.actions.map(() => ({ combos: 0, evSum: 0, evW: 0 }));
-    for (let k = 0; k < 169; k++) {
-      const c = data.cells[k];
-      if (!c || !(c.w > 0)) continue;
-      const n = c.w * combosIn(k);
-      total += n;
-      data.actions.forEach((a, i) => {
-        const f = c.s?.[a.index] ?? 0;
-        per[i].combos += n * f;
-        const ev = c.aev?.[a.index];
-        if (ev != null && Number.isFinite(ev) && f > 0) { per[i].evSum += n * f * ev; per[i].evW += n * f; }
-      });
-    }
-    return { total, per };
-  }
-
   function legend() {
     clear(legendEl);
     if (data.plain || !data.actions.length) return;
-    const { total, per } = actionTotals();
+    const { total, per } = actionTotals(data.actions, data.cells);
     data.actions.forEach((a, i) => {
       const share = total > 0 ? per[i].combos / total : (a.frequency ?? 0);
-      const ev = a.ev ?? (per[i].evW > 0 ? per[i].evSum / per[i].evW : null);
+      const ev = a.ev ?? per[i].ev;
       const on = isolated.has(a.index);
       const row = h('button', {
         type: 'button', class: `rv-act${on ? ' on' : ''}${isolated.size && !on ? ' dim' : ''}`, 'aria-pressed': String(on),
