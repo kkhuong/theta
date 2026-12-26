@@ -826,6 +826,36 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
     }
 }
 
+/// Everything a file names by its line comes back to the same decision on a later street that faces a bet, too: the engine's operations count a bet over
+/// all streets (river: b62, b92), the actions count it on the street (32, 62), and b62 is in both. Until 2026-12-26 a bonus on the first was a file that did
+/// not open, and one on the second came back on the first.
+#[test]
+fn a_line_names_the_same_decision_on_a_later_street() {
+    let d = theta_runtime::tempdir::TempDir::new("later-street");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 600, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "30"}, "river": {"bet": "20,38.75"}},
+        "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu"})).unwrap();
+    for size in ["b62", "b92"] {
+        let handle = register(None, build_and_solve(&a, None).unwrap().0);
+        let line = format!("r:0:b30:c:3c:{size}");
+        incentives(&json!({"handle": handle, "line": line, "incentives": [5, 0, 0]})).unwrap();
+        lock(&json!({"handle": handle, "line": format!("{line}:c"), "strategy": {}, "max_iterations": 0})).unwrap_err(); // (A call ends it: no decision.)
+        lock(&json!({"handle": handle, "line": "r:0:b30:c:3c", "ranges": {"check": "QQ+"}, "partial": true, "max_iterations": 0})).unwrap();
+        let spot = get(&handle).unwrap();
+        let mut spot = spot.lock().unwrap();
+        save_spot(&mut spot, &file, false).unwrap();
+        let open = load_native(&file, false, None).unwrap();
+        assert_eq!((&open.nodelocks.incentives, &open.locked), (&spot.nodelocks.incentives, &spot.locked));
+        assert_eq!((open.nodelocks.incentives.as_slice(), open.engine.incentives_at(&line).unwrap()), (&[line][..], Some(vec![5.0, 0.0, 0.0])));
+        assert_eq!(open.engine.game(|g| g.problem_fingerprint()).unwrap(), spot.engine.game(|g| g.problem_fingerprint()).unwrap());
+        let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        let on_the_street = if size == "b62" { "b32" } else { "b62" };
+        assert_eq!((&meta.meta["incentives"][0]["line"], &meta.settings()["locked"]), (&json!(format!("b30-c-/3c-{on_the_street}")), &json!(["b30-c-/3c"])));
+        drop(spot);
+        spots().remove(&handle);
+    }
+}
+
 /// Bonuses on actions (`postflop_incentives`) go through a file, a spot set aside and a ladder's copy: listed, and solved on to the bit.
 #[test]
 fn incentives_are_in_the_file() {

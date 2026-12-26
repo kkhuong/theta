@@ -101,8 +101,9 @@ struct RunoutRule {
     street: String,
     /// Null: any card.
     cards: Vec<Option<String>>,
+    /// Without its cards (`theta_postflop::line`); null: any line.
     #[serde(deserialize_with = "named")]
-    line: Option<Vec<String>>,
+    line: Option<String>,
     /// Stack to pot when the street begins, from and below (null: without end).
     #[serde(deserialize_with = "named")]
     spr: Option<(f64, Option<f64>)>,
@@ -227,21 +228,21 @@ fn sizes(m: &Menu) -> pt::StreetSizes {
 
 const STREETS: [&str; 3] = ["flop", "turn", "river"];
 
-fn tree_of(c: &pt::TreeConfig) -> Tree {
+fn tree_of(c: &pt::TreeConfig) -> Result<Tree, String> {
     // (Taken apart by name: a setting added to the tree does not compile until it is saved.)
     let pt::TreeConfig { board, pot, eff_stack, sizes, cap, allin_threshold, caps, chip_unit, allin_commit, runout } = c;
     let pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = *caps;
     let rule = |r: &pt::RunoutRule| {
         let pt::RunoutRule { street, cards, line, spr, sizes } = r;
-        RunoutRule {
+        Ok::<_, String>(RunoutRule {
             street: STREETS[*street].into(),
             cards: cards.iter().map(|c| c.map(card_str)).collect(),
-            line: line.clone(),
+            line: line.as_ref().map(|l| theta_postflop::line::to_file(&l.join(":"))).transpose()?,
             spr: spr.map(|(lo, hi)| (lo, hi.is_finite().then_some(hi))),
             bets: [sizes[0].as_ref().map(menu), sizes[1].as_ref().map(menu)],
-        }
+        })
     };
-    Tree {
+    Ok(Tree {
         board: board.iter().map(|&c| card_str(c)).collect(),
         pot: *pot,
         effective_stack: *eff_stack,
@@ -251,8 +252,8 @@ fn tree_of(c: &pt::TreeConfig) -> Tree {
         allin_commit: *allin_commit,
         chip_unit: *chip_unit,
         caps: Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet },
-        runout_rules: runout.rules.iter().map(rule).collect(),
-    }
+        runout_rules: runout.rules.iter().map(rule).collect::<Result<_, _>>()?,
+    })
 }
 
 fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
@@ -261,7 +262,7 @@ fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
         Ok::<_, String>(pt::RunoutRule {
             street: STREETS.iter().position(|s| *s == r.street).ok_or_else(|| format!("no street: {}", r.street))?,
             cards: r.cards.iter().map(|c| c.as_deref().map(|c| parse_card(c).ok_or_else(|| format!("no card: {c}"))).transpose()).collect::<Result<_, _>>()?,
-            line: r.line.clone(),
+            line: r.line.as_ref().map(|l| Ok::<_, String>(theta_postflop::line::from_file(l)?.split(':').skip(2).map(String::from).collect())).transpose()?,
             spr: r.spr.map(|(lo, hi)| (lo, hi.unwrap_or(f64::INFINITY))),
             sizes: [r.bets[0].as_ref().map(sizes), r.bets[1].as_ref().map(sizes)],
         })
@@ -406,7 +407,7 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
     let (cfg, ranges) = e.tree_inputs();
     Ok(Inputs {
         rules: theta_preflop::compat::name().into(),
-        tree: tree_of(&cfg),
+        tree: tree_of(&cfg)?,
         hands: [hands_of(&ranges[0]), hands_of(&ranges[1])],
         rake,
         payoffs: payoffs.map(table_of).transpose()?,

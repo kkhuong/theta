@@ -103,11 +103,15 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
-    spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
-    spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
+    let own = theta_postflop::save::own_name;
+    let lines = |v: &Value| serde_json::from_value::<Vec<String>>(v.clone()).unwrap_or_default().iter().map(|l| own(l)).collect::<Result<Vec<_>, _>>();
+    spot.locked = lines(&meta["locked"])?;
+    spot.nodelocks.held = lines(&meta["held"])?;
     spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
-    spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
+    let mut ladders = meta["ladders"].clone();
+    saving::ladder_lines(&mut ladders, &own)?;
+    spot.ladders = ladders.as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
     if full && !study && built.anywhere == false && was == now && spot.nodelocks.stale.is_none() {
         spot.file_notes.extend(measured_otherwise(&meta["results"], &spot));
@@ -126,7 +130,7 @@ fn measured_otherwise(said: &Value, spot: &Spot) -> Option<String> {
     let pairs = [(&said["ev"][0], &now["ev"][0]), (&said["ev"][1], &now["ev"][1]), (&said["exploitability"], &now["exploitability"])];
     let off = pairs.iter().filter_map(|(a, b)| Some((a.as_f64()? - b.as_f64()?).abs())).fold(0.0, f64::max);
     (off > 1e-3 * spot.scale).then(|| format!(
-        "this Theta reads other values from the file than the one that solved it (up to {:.2} % of the pot): it pays the ends or counts the folded hands otherwise. The strategies are the file's; solve again for exact values",
+        "this Theta reads other values from the file than the one that solved it (up to {:.2} % of the pot): its payoffs or its count of the folded hands are others now. The strategies are the ones that fitted the old values: solve on, or solve the spot again",
         off / spot.scale * 100.0
     ))
 }

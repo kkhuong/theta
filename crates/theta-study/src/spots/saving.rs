@@ -42,6 +42,24 @@ pub(super) fn without_machine(spec: &mut Value) {
     }
 }
 
+/// Every line a ladder names, by `f`: its own, the decisions nodelocked on the way, the replies measured.
+pub(super) fn ladder_lines(l: &mut Value, f: &dyn Fn(&str) -> Result<String, String>) -> Result<(), String> {
+    match l {
+        Value::Object(m) => {
+            for (k, v) in m.iter_mut() {
+                match v {
+                    Value::String(s) if k == "path" => *s = f(s)?,
+                    Value::Array(a) if k == "earlier_locked" => a.iter_mut().filter_map(|x| match x { Value::String(s) => Some(s), _ => None }).try_for_each(|s| f(s).map(|n| *s = n))?,
+                    _ => ladder_lines(v, f)?,
+                }
+            }
+            Ok(())
+        }
+        Value::Array(a) => a.iter_mut().try_for_each(|x| ladder_lines(x, f)),
+        _ => Ok(()),
+    }
+}
+
 /// A ladder as a file keeps it: without the folder and the files of its steps' trees, and with the day it was made.
 pub(super) fn ladder_of_a_file(mut l: Value) -> Value {
     if let Some(m) = l.as_object_mut() {
@@ -130,6 +148,12 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         if let Some(i) = &spot.inputs {
             meta["inputs"] = json!(**i);
         }
+        // Lines as every file writes them (`theta_postflop::line`; the sidecar of a .cfr has Pio's).
+        for k in ["locked", "held"] {
+            let list: Vec<String> = serde_json::from_value(meta[k].take()).map_err(|e| format!("{k}: {e}"))?;
+            meta[k] = json!(list.iter().map(|p| theta_postflop::line::to_file(p)).collect::<Result<Vec<_>, _>>()?);
+        }
+        ladder_lines(&mut meta["ladders"], &theta_postflop::line::to_file)?;
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));

@@ -122,27 +122,32 @@ fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) ->
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The decisions of a game in file order, with their paths (actions and cards as the solver
-/// names them, e.g. `r:0:c:b30:c:Kd`); a shared river deal's from `inst` (`instances`).
+/// The line below `line` after `name`.
+fn below(line: &str, name: &str) -> String {
+    if line.is_empty() { name.into() } else { format!("{line}-{name}") }
+}
+
+/// The decisions of a game in file order, each with its line as files write it (`line`: `x-b30-c-/Kd`), from the actions themselves: the engine's own
+/// names (`tree::child_id`) count a bet over all streets. A shared river deal's from `inst` (`instances`).
 fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tree::ActionNode)> {
     fn walk<'a>(node: &'a Node, path: &str, inst: &'a [Node], next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
         match node {
             Node::Action(a) => {
                 out.push((path.to_string(), a));
                 for (action, child) in a.actions.iter().zip(&a.children) {
-                    walk(child, &format!("{path}:{}", action.token()), inst, next, out);
+                    walk(child, &below(path, &crate::line::name_of(action)), inst, next, out);
                 }
             }
             Node::Chance(c) if c.is_shared() => {
                 for &card in c.cards.iter() {
                     let child = &inst[*next];
                     *next += 1;
-                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, next, out);
+                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), inst, next, out);
                 }
             }
             Node::Chance(c) => {
                 for (&card, child) in c.cards.iter().zip(c.children().iter()) {
-                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, next, out);
+                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), inst, next, out);
                 }
             }
             _ => {}
@@ -150,7 +155,7 @@ fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tr
     }
     let mut out = Vec::new();
     let mut next = 0;
-    walk(&game.root, "r:0", inst, &mut next, &mut out);
+    walk(&game.root, "", inst, &mut next, &mut out);
     debug_assert_eq!(next, inst.len());
     out
 }
@@ -472,7 +477,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it (until 2026-12-25).
     meta["averages_restart"] = game.averages_restart().into();
     // The bonuses on actions (`Game::set_incentives`), by decision: until 2026-12-25 they were in no file, and a solve went on without them.
-    let bonuses = |(path, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"path": path, "per_action": a.incentives()?}));
+    let bonuses = |(line, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"line": line, "per_action": a.incentives()?}));
     // The trusted read (`Game::set_trust`): in no file until 2026-12-25 either.
     meta["trusted_read"] = game.trust().map_or("none".into(), |(hero, trust)| {
         let hero = if hero == 0 { "OOP" } else { "IP" };
@@ -572,10 +577,18 @@ fn layout(game: &Game, precision: Precision) -> serde_json::Value {
         "after_the_numbers": ["2: lock strategy (f32) and a bit per hand", "4: predictions (f32)", "8: steps (f32, 2 x hands)"],
         "order": "by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large",
         "answer": "the average strategy: a hand's sums divided by their total",
-        "paths": "actions from the root r:0 joined by ':'; c check or call, f fold, bN a bet or raise to N chips in all, a card by its name",
+        "paths": "a line of play, empty at the root: x check, c call, f fold, bN a bet or raise to N chips on this street (an all-in too), joined by -; /7h a card, which begins the next street",
         "players": ["out of position", "in position"],
         "hands": [hands(0), hands(1)],
     })
+}
+
+/// A line of a file's settings as the engine's operations name it (a file from before 2026-12-26 has that already).
+pub fn own_name(line: &str) -> Result<String, String> {
+    if line.starts_with("r:0") {
+        return Ok(line.into());
+    }
+    crate::line::from_file(line).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("a line of the file cannot be read: {e}")))
 }
 
 /// The one of Pio's algorithms the settings name; None: theta's own.
@@ -584,10 +597,34 @@ fn pio(settings: &serde_json::Value) -> Option<&str> {
 }
 
 impl Game {
-    /// The decisions with incentives, by the paths a file names them with.
+    /// The engine's own name of a decision a file names by `line`: the names its operations look it up with (`tree::child_id`).
+    fn name_of_line(&self, line: &str) -> Result<String, String> {
+        let mut node = &self.root;
+        let mut name = String::from("r:0");
+        for t in line.split('-').filter(|t| !t.is_empty()) {
+            let missing = || format!("no '{t}' in the line '{line}'");
+            let (own, child) = match node {
+                Node::Action(a) => {
+                    let i = a.actions.iter().position(|x| crate::line::name_of(x) == t).ok_or_else(missing)?;
+                    (crate::tree::child_id(a.invested, &a.children[i]), &a.children[i])
+                }
+                Node::Chance(c) => {
+                    let card = t.strip_prefix('/').ok_or_else(missing)?;
+                    let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or_else(missing)?;
+                    (card.to_string(), c.shape().unwrap_or_else(|| &c.children()[i]))
+                }
+                _ => return Err(missing()),
+            };
+            name = format!("{name}:{own}");
+            node = child;
+        }
+        Ok(name)
+    }
+
+    /// The decisions with incentives, by the engine's own names.
     pub fn incentives_set(&self) -> Vec<String> {
         let inst = instances(self);
-        decisions(self, &inst).into_iter().filter(|(_, a)| a.incentives().is_some()).map(|(p, _)| p).collect()
+        decisions(self, &inst).into_iter().filter(|(_, a)| a.incentives().is_some()).filter_map(|(p, _)| self.name_of_line(&p).ok()).collect()
     }
 }
 
@@ -806,7 +843,9 @@ impl Index {
             let word = |i: usize| u32::from_le_bytes(e[i..i + 4].try_into().unwrap());
             places.push((word(0), word(4), word(8)));
             let plen = u16::from_le_bytes([e[12], e[13]]) as usize;
-            paths.push(String::from_utf8(take(plen)?.to_vec()).map_err(|_| "a path is not UTF-8")?);
+            let line = std::str::from_utf8(take(plen)?).map_err(|_| "a line is not UTF-8")?;
+            // (Until 2026-12-26: r:0:c:b30:c:Kd, a bet by its chips on the street.)
+            paths.push(if line.starts_with("r:0") { crate::line::of_december(line)? } else { line.into() });
         }
         stored::in_order(&chunks, &places, None)?;
         Ok(Index { meta, paths, chunks, places, cache: None })
@@ -822,7 +861,7 @@ impl Index {
         &self.meta["settings"]
     }
 
-    /// The decision at a path, or `None` when the file has none there.
+    /// The decision at a line (as files write it), or `None` when the file has none there.
     pub fn find(&self, path: &str) -> Option<usize> {
         self.paths.iter().position(|p| p == path)
     }
@@ -1079,7 +1118,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         let nodes = decisions(game, &inst);
         // The rows are by place: another order of the hands would put them on other hands, and nothing below would see it.
         if index.meta["layout"]["hands"].as_array().is_some_and(|h| *h != layout(game, Precision::F32)["hands"].as_array().cloned().unwrap_or_default()) {
-            return Err("the file's hands are not this game's, or in another order".into());
+            return Err(theta_runtime::fault::said::file_version(Some(true)).text("the file has its hands in another order than this Theta: update Theta"));
         }
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
             return Err(format!(
@@ -1184,8 +1223,10 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     };
     for b in bonuses {
         let row: Option<Vec<f32>> = b["per_action"].as_array().and_then(|r| r.iter().map(|x| x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())).collect());
-        let (Some(path), Some(row)) = (b["path"].as_str(), row) else { return Err(unread()) };
-        game.set_incentives(path, Some(row))?;
+        let old = b["path"].as_str().map(crate::line::of_december).transpose()?;
+        let (Some(line), Some(row)) = (b["line"].as_str().or(old.as_deref()), row) else { return Err(unread()) };
+        let name = game.name_of_line(line)?;
+        game.set_incentives(&name, Some(row))?;
     }
     Ok(index)
 }
