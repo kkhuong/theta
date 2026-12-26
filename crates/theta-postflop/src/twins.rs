@@ -126,6 +126,23 @@ pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Resu
     Ok(())
 }
 
+/// Bunching weights: a left-out card's hands end on its twin's board, so for every swap the tree uses (`sym`, on the starting board `root`)
+/// the weights of each board in `boards` have to be those of its twin, bit for bit. `same(board, twin, swap)` compares two boards
+/// (card masks), their hands swapped, for every seat; false too where the twin has no weights.
+pub(crate) fn weights(root: &[Card], sym: &[bool; 6], boards: &[u64], same: impl Fn(u64, u64, usize) -> bool + Sync) -> Result<(), String> {
+    let to = |mask: u64, pair| (0..52).filter(|&c| mask >> c & 1 == 1).fold(0u64, |m, c| m | 1 << swap_suits(c, pair));
+    (0..6).filter(|&k| sym[k]).try_for_each(|k| {
+        boards.par_iter().try_for_each(|&board| {
+            let twin = to(board, pair_suits(k as u8));
+            if twin < board || same(board, twin, k) {
+                return Ok(());
+            }
+            let root = root.iter().map(|&c| card_str(c)).collect::<String>();
+            Err(format!("suit twins: the bunching weights of a board below {root} differ from its twin's in another suit"))
+        })
+    })
+}
+
 /// One deal: every card off the board comes exactly once, built (`cards`) or left out (`left`), and each card left out is the
 /// image of its twin under a swap that still holds after the cards dealt since the starting board (`board[root..]`), or a dead-card
 /// river: the twin's rank, in a suit that cannot flush, held by nobody (`held`: the cards some hand of some seat has).

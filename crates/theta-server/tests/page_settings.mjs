@@ -52,6 +52,7 @@ refuses('not a number', () => B.bonusArgs('h', 'r:0', ['x']), 'a number in bb');
 eq('bonus text', [B.bonusText([]), B.bonusText([1]), B.bonusText([1, 2])], ['', '1 decision has a bonus', '2 decisions have a bonus']);
 eq('further', W.furtherArgs('f', '100', '0.4'), { file: 'f', iterations: 100, target_exploitability: 0.4 });
 eq('further, as before', W.furtherArgs('f', 100), { file: 'f', iterations: 100 });
+eq('further, on the device chosen', W.furtherArgs('f', 100, '', 'cpu'), { file: 'f', iterations: 100, device: 'cpu' });
 refuses('further by nothing', () => W.furtherArgs('f', 0), 'whole number');
 eq('close hands', R.roundArgs({ review: 1, closeOnly: true, closeBb: '0.1' }).close_bb, 0.1);
 eq('close is not asked for', R.roundArgs({ review: 1, closeOnly: false, closeBb: '0.1' }).close_bb, undefined);

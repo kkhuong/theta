@@ -139,7 +139,7 @@ fn three_way(scale: f64, equity: Value) -> Value {
         "table_stacks": [x(23.0), x(12.0625), x(40.125), x(17.8125)],
         "blinds": {"big_blind": x(1.0), "small_blind": x(0.5), "ante": x(0.125)},
         "caps": {"min_bet": x(1.0)},
-        "equity": equity, "bets": {"bet": [37, 80], "raise": [60], "allin": true}, "iterations": 40, "threads": 1, "hand_evs": true,
+        "equity": equity, "bets": {"bet": [37, 80], "raise": [60], "allin": true}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
     })
 }
 

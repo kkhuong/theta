@@ -297,11 +297,11 @@ pub fn not_tuned(c: &Class) -> Option<&'static str> {
     refused(c).or_else(|| UNTIMED.iter().find(|(p, _)| matches(p, c)).map(|(_, why)| *why))
 }
 
-/// For a note: what measures the class at its size, or that a smaller tree or nothing of it is. Why not is in `theta tune --show`
+/// For a note about a class the tuning file lacks: what measures the class at its size, or that a smaller tree or nothing of it is. Why not is in `theta tune --show`
 /// ([`not_tuned`]).
 pub fn how(c: &Class) -> String {
     match measured_at(c).or_else(|| measured_by(c).filter(|_| MEASURED.iter().any(|(_, k)| k.contains(&c.wildcard().as_str())))) {
-        Some(l) => format!("`{}` measures it", l.command()),
+        Some(l) => format!("`{}` measures it", crate::tuning::to_run(l).command()),
         // (A debug build stops there: [`crate::device::decide`].)
         None if !known(c) => "`theta tune` does not know this kind of solve, a fault of Theta".into(),
         None if measured_by(c).is_some() => "`theta tune` measures smaller trees only".into(),

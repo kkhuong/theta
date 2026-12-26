@@ -934,17 +934,15 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
         // with exact bunching and on device both (the CPU+GPU split), which expand it (CubeCL too since 2026-12-22, 16 bits since 2026-12-25).
         let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, device::keeps_reduced_trees());
-        let last_iterate_on = |reduced: bool| device::last_iterate_run(&est, compact, levers.trim, reduced, board_cards);
-        let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
+        let counted = device::Counted { est: &est, board_cards, sixteen, compact, low_memory, trim: levers.trim, bunching, freed: cost.freed, asks: requested != "cpu", limit_mb };
+        let gpu_need = counted.need(gpu_reduced, requested == "both");
         let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
         // The 16-bit storage on the GPU: its tree and the working rows; where the GPU cannot take it, the CPU with the reason.
         let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
-        let sixteen_gpu = sixteen.then(|| ("16bit", device::sixteen_bytes(&est, gpu_reduced, board_cards)));
         // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
         let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)".to_string()));
         let cpu_why = cpu_why.or_else(|| {
-            let run = last_iterate.or(sixteen_gpu).map_or(gpu_tree_bytes as f64 * 1.5, |(_, bytes)| bytes as f64) + cost.held as f64;
-            device::gpu_locks_why(run, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, &requested, limit_mb)
+            device::gpu_locks_why((gpu_need.bytes + cost.held) as f64, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, &requested, limit_mb)
         });
         let mut device = choose_device(
             if cpu_why.is_some() { Some("cpu") } else if a.opened.is_some() { Some(requested.as_str()) } else { a.device.as_deref() },
@@ -954,7 +952,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             limit_mb,
             board_cards,
             payoffs.is_some(),
-            last_iterate.or(sixteen_gpu),
+            counted.storage(),
+            gpu_need,
             cost.held,
             a.gpu_share,
         )?;
@@ -974,7 +973,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         if gpu_reduced {
             // A lock that breaks a suit symmetry builds the tree in full (`device::choose_again`).
             device.again.full_bytes = est.bytes_uncompressed as u64;
-            device.again.run_bytes[1] = cost.held + if last_iterate.is_some() { last_iterate_on(false).1 } else { est.bytes_uncompressed as u64 * 3 / 2 };
+            device.again.needs[1] = counted.need_expanded();
         }
         let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();
         if !sums_on_gpu && !li_on_gpu {
@@ -988,15 +987,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             }
             device.again = again;
         }
-        if device.both.is_some() && gpu_reduced {
-            // Auto picked both from the reduced tree's size: the split expands it, so the full one must fit.
-            let need = (if low_memory { last_iterate_on(false).1 as f64 } else { est.bytes_uncompressed as f64 * 1.5 } + cost.held as f64) / 1e6;
-            if need > limit_mb {
-                let why = format!("the CPU+GPU split needs the full tree and its working rows, about {need:.0} MB, over the memory limit {limit_mb:.0} MB");
+        if device.both.is_some() && requested != "both" {
+            // Auto picked both by the GPU's own size: the split takes the full tree and its count.
+            if let Some(why) = counted.split_refusal(cost.held) {
                 device = device.left_for_the_cpu(&why);
             }
         }
-        Ok((kernel, device, gpu_reduced, low_memory.then(|| last_iterate_on(false).1)))
+        Ok((kernel, device, gpu_reduced, gpu_need, counted.need(false, requested == "both").bytes))
     };
     let chosen = choose();
     // The tree that is built (a save's: the file's), and its bytes in this storage.
@@ -1048,6 +1045,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if bunching.is_some() {
         estimate["memory_parts"]["bunching"] = json!(cost.held);
     }
+    // Where there is a GPU: the number its run is held to the limit by (`device`'s refusal names the same one).
+    if let Some(gpu) = chosen.as_ref().ok().and_then(|c| c.3.estimate(cost.held, limit_mb)) {
+        estimate["gpu"] = gpu;
+    }
     if compact {
         estimate["memory_bytes_compact"] = json!(need_bytes);
         estimate["compact_levers"] = json!(levers.name());
@@ -1091,23 +1092,22 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if compact && a.save.as_deref().is_some_and(|p| !native_path(p)) {
         return Err(theta_pio::CFR_NO_COMPACT.into());
     }
-    let (kernel, mut device, gpu_reduced, last_iterate_full) = chosen?;
+    let (kernel, mut device, gpu_reduced, _, gpu_full) = chosen?;
     if device.gpu && (!gpu_reduced || device.both.is_some()) {
         if a.opened.is_some() {
-            // The tree the file holds. The kernels write a reduced one out in full when a solve goes on (`subtree_plan::prepare_full` and
-            // its like), with both trees held for a moment: where they do not fit, the CPU solves on.
+            // The kernels write a file's reduced tree out in full when a solve goes on, both held for a moment: where they do not fit, the CPU.
             // (Exact bunching and device both; neither takes 16 bits.)
-            let (reduced, full) = if low_memory {
-                (est.bytes_isomorphic_low_memory, last_iterate_full.unwrap_or(0))
-            } else {
-                (est.bytes_isomorphic, est.bytes_uncompressed + est.bytes_uncompressed / 2)
+            let reduced = match low_memory {
+                true => est.bytes_isomorphic_low_memory,
+                _ => est.bytes_isomorphic,
             };
-            let need = (reduced + full + cost.held) as f64 / 1e6;
+            let need = (reduced + gpu_full + cost.held) as f64 / 1e6;
             if isomorphic && need > limit_mb {
                 let why = format!("the GPU needs the saved tree written out in full, about {need:.0} MB while that is done, over the memory limit {limit_mb:.0} MB");
                 device = device.left_for_the_cpu(&why);
                 device.again.gpu_why = Some(why);
             }
+            device.again.beside = if isomorphic { reduced } else { 0 };
         } else {
             // A GPU run that needs the full tree (exact bunching, device both): build it so, rather than build the
             // reduced one and expand it. (`in_full`: counted so above.)

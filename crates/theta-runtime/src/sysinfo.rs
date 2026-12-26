@@ -133,17 +133,24 @@ pub struct OthersLoad {
 }
 
 impl OthersLoad {
-    /// Before the work whose load is to be left out.
-    pub fn start() -> OthersLoad {
-        OthersLoad { at: std::time::Instant::now(), cpu: process_cpu_seconds(), own: 0.0 }
+    /// Before the work whose load is to be left out. `own`: what is in the average already and is not others' either (a calibration that
+    /// just ended), as [`OthersLoad::own`] gives it.
+    pub fn start(own: f64) -> OthersLoad {
+        OthersLoad { at: std::time::Instant::now(), cpu: process_cpu_seconds(), own }
+    }
+
+    /// This process's own part of the load average now.
+    pub fn own(&mut self) -> f64 {
+        let (at, cpu) = (std::time::Instant::now(), process_cpu_seconds());
+        self.own = own_load(self.own, cpu - self.cpu, (at - self.at).as_secs_f64());
+        (self.at, self.cpu) = (at, cpu);
+        self.own
     }
 
     /// Cores other programs keep busy, by the 1-minute load average. None where the system gives none.
     pub fn now(&mut self) -> Option<f64> {
-        let (at, cpu) = (std::time::Instant::now(), process_cpu_seconds());
-        self.own = own_load(self.own, cpu - self.cpu, (at - self.at).as_secs_f64());
-        (self.at, self.cpu) = (at, cpu);
-        load_average().map(|l| (l - self.own).max(0.0))
+        let own = self.own();
+        load_average().map(|l| (l - own).max(0.0))
     }
 }
 
@@ -167,6 +174,11 @@ impl BusyAverage {
         self.load = own_load(self.load, (busy - self.busy).max(0.0), (at - self.at).as_secs_f64());
         (self.at, self.busy) = (at, busy);
     }
+}
+
+/// What is left of `own` in the 1-minute load average `seconds` later.
+pub fn faded_load(own: f64, seconds: f64) -> f64 {
+    own_load(own, 0.0, seconds)
 }
 
 /// This process's part of the 1-minute load average after `seconds` in which it used `cpu` seconds of CPU time: the average forgets with a

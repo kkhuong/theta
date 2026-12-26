@@ -231,8 +231,8 @@ export function multiwayPage() {
     rows.push(['Payouts', payoutsText(args.equity, args.table_stacks ? { table_stacks: args.table_stacks } : {}), '']);
     const b = bunchingLabel({ run: { bunching: r.bunching } });
     if (b) rows.push(['Bunching', r.bunching?.method === 'none' ? 'Off' : 'On, marginal', b.tip]);
-    const device = r.run?.device || r.device || 'cpu';
-    rows.push(['Solved on', device === 'gpu' ? 'GPU' : 'CPU', r.run?.device_note || r.device_note || '']);
+    // An answer that does not say it (a file, one kept from before): nothing is claimed.
+    if (r.run?.device) rows.push(['Solved on', r.run.device === 'gpu' ? 'GPU' : 'CPU', r.run.device_note || '']);
     rows.push(['Storage', `${r.compressed ? '16-bit' : '32-bit'}, ${mb(r.memory_mb)}`, '']);
     if (r.algorithm && r.algorithm !== 'dcfr') rows.push(['Algorithm', r.algorithm.toUpperCase(), '']);
     if (args.locks?.length) rows.push(['Nodelocks', args.locks.map((l) => `${l.player} ${l.line || 'first decision'}`).join(', '), '']);
@@ -259,7 +259,7 @@ export function multiwayPage() {
     if (!ok) return;
     const old = solved;
     let ask;
-    try { ask = M.furtherArgs(old.file, its.value, target.value); } catch (e) { toast(e, 'error'); return; }
+    try { ask = M.furtherArgs(old.file, its.value, target.value, old.args?.device); } catch (e) { toast(e, 'error'); return; }
     busy(true);
     pb.set(null, 'Reading the solution…');
     try {

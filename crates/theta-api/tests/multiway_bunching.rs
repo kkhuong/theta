@@ -83,7 +83,7 @@ fn river_checkdown_matches_the_definition() {
     let want = num / den - num0 / den0;
     let plain = g.ev()[0];
     let b = Bunching::new(&[fold], &board, BunchingMethod::Marginal).unwrap();
-    g.set_bunching(1, &|m| b.rho_mask(m));
+    g.set_bunching(1, &|m| b.rho_mask(m)).unwrap();
     let got = g.ev()[0] - plain;
     println!("A: bunching effect {got:.5} chips, definition {want:.5} (pot 30)");
     assert!(want.abs() > 1e-3, "the folded range moves A's EV ({want})");
@@ -100,7 +100,7 @@ fn random_folds_are_the_identity() {
     let b = Bunching::new(&[all.clone(), all], &board, BunchingMethod::Marginal).unwrap();
     let mut a = game("Kc Qd 7h 4s", true);
     let mut c = game("Kc Qd 7h 4s", true);
-    c.set_bunching(2, &|m| b.rho_mask(m));
+    c.set_bunching(2, &|m| b.rho_mask(m)).unwrap();
     for _ in 0..20 {
         a.iterate();
         c.iterate();

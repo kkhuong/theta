@@ -1,5 +1,5 @@
 //! A calibration nobody asked for gives the machine up at once when somebody solves, and goes on later with everything it has measured
-//! (2026-12-25). Every timed run goes through [`Session::clean`]: one that a solve touched is thrown away and run again, the ones before it
+//! (2026-12-25). Another program that keeps half the cores busy has it stand still too. Every timed run goes through [`Session::clean`]: one that either touched is thrown away and run again, the ones before it
 //! stay. After [`MOST_PAUSES`] pauses or [`MOST_WAIT`] of waiting in all it stops for good and what is measured is saved.
 
 use super::{Profile, Session, HANDLE};
@@ -30,6 +30,8 @@ pub(super) struct Pause {
     pub busy: fn() -> bool,
     /// Somebody runs `theta tune` by hand: it ends with what it has.
     pub end: fn() -> bool,
+    /// Other programs' load stops it too (not where it was told to start whatever the load).
+    pub heeds_load: bool,
     /// The machine must have been quiet this long before the work goes on.
     pub calm: Duration,
     pub most_pauses: u32,
@@ -40,32 +42,41 @@ pub(super) struct Pause {
 
 impl Pause {
     pub fn new(stop: Arc<AtomicBool>, busy: fn() -> bool) -> Pause {
-        Pause { stop, busy, end: || false, calm: Duration::from_secs(5), most_pauses: MOST_PAUSES, most_wait: MOST_WAIT, pauses: Cell::new(0), waited: Cell::new(Duration::ZERO) }
+        Pause { stop, busy, end: || false, heeds_load: true, calm: Duration::from_secs(5), most_pauses: MOST_PAUSES, most_wait: MOST_WAIT, pauses: Cell::new(0), waited: Cell::new(Duration::ZERO) }
     }
 }
 
 impl Session<'_> {
-    /// `run` on a machine nobody else solves on: waits for that first, and runs it again where a solve started meanwhile. Errors that
+    /// `run` on a machine that is the calibration's own: waits for that first, and runs it again where a solve started meanwhile or other
+    /// programs came to keep half the cores busy. One asked for by hand never waits: it measures, and marks what it measured. Errors that
     /// [`ends`] knows: cancelled, or given up.
     pub(super) fn clean<R>(&self, mut run: impl FnMut() -> Result<R, String>) -> Result<R, String> {
         loop {
             self.check()?;
-            if let Some(p) = self.pause.as_ref().filter(|p| p.stop.load(Ordering::Relaxed)) {
+            if let Some(p) = self.pause.as_ref().filter(|p| self.disturbed(p)) {
                 self.sit_out(p)?;
             }
             let out = run();
             self.check()?;
-            if !self.pause.as_ref().is_some_and(|p| p.stop.load(Ordering::Relaxed)) {
+            if !self.pause.as_ref().is_some_and(|p| self.disturbed(p)) {
                 return out;
             }
         }
     }
 
+    fn disturbed(&self, p: &Pause) -> bool {
+        p.stop.load(Ordering::Relaxed) || p.heeds_load && self.others_busy()
+    }
+
     /// Waits until nobody solves and other programs leave the machine alone; none of it counts as the calibration's time.
     fn sit_out(&self, p: &Pause) -> Result<(), String> {
+        if (p.end)() {
+            return Err(GAVE_UP.into());
+        }
         p.pauses.set(p.pauses.get() + 1);
         if p.pauses.get() == 1 {
-            eprintln!("theta: a solve started: measuring the speed settings goes on when the machine is quiet");
+            let why = if p.stop.load(Ordering::Relaxed) { "a solve started" } else { "other programs keep the machine busy" };
+            eprintln!("theta: {why}: measuring the speed settings goes on when the machine is quiet");
         }
         // The last spot's memory is for the solve.
         let _ = crate::call_uncached("postflop_close", &json!({"handle": HANDLE}));
@@ -75,7 +86,7 @@ impl Session<'_> {
             if (p.end)() || p.pauses.get() > p.most_pauses || p.waited.get() + start.elapsed() > p.most_wait {
                 break Err(GAVE_UP.to_string());
             }
-            if (p.busy)() || self.others_busy() {
+            if (p.busy)() || p.heeds_load && self.others_busy() {
                 quiet_since = None;
             } else if quiet_since.get_or_insert_with(Instant::now).elapsed() >= p.calm {
                 p.stop.store(false, Ordering::Relaxed);
@@ -86,6 +97,24 @@ impl Session<'_> {
         p.waited.set(p.waited.get() + start.elapsed());
         self.paused.set(self.paused.get() + start.elapsed());
         ended
+    }
+}
+
+impl Session<'_> {
+    /// Notes that the time was up before `name`, a knob or a class. Whether it is the first of its path.
+    pub(super) fn cut(&self, name: &str) -> bool {
+        let path = |n: &str| n.split('/').next().map(String::from);
+        let mut all = self.cut.borrow_mut();
+        let first = all.iter().all(|n| path(n) != path(name));
+        all.push(name.into());
+        first
+    }
+
+    /// Whether the device measurements' time ([`super::device::device_budget`]) is used up (it starts at the first call).
+    pub(super) fn device_time_up(&self) -> bool {
+        let (since, paused) = self.devices_since.get().unwrap_or_else(|| (Instant::now(), self.paused.get()));
+        self.devices_since.set(Some((since, paused)));
+        since.elapsed().saturating_sub(self.paused.get() - paused) > super::device::device_budget(self.profile)
     }
 }
 
@@ -121,14 +150,18 @@ pub(super) fn times(doc: &Value, profile: Profile) -> u64 {
     doc["interrupted"]["profiles"][profile.name()]["times"].as_u64().unwrap_or(0)
 }
 
-const WHY: &str = "a calibration in the background, stopped for solves too often: not all of the profile";
+const WHY: &str = "a calibration in the background, stopped for solves or other programs too often: not all of the profile";
+
+const ENDED: &str = "a calibration in the background, ended for one asked for by hand: not all of the profile";
 
 /// What the file of a calibration that gave up says of itself, by profile: how often it was, and every knob and class measured.
 pub(super) fn interrupted(s: &Session) -> Value {
     let knobs = s.knobs.iter().filter(|(k, v)| k.as_str() != "device" && !v["value"].is_null()).map(|(k, _)| k.clone());
     let classes = s.knobs.get("device").and_then(|d| d["costs"].as_object()).into_iter().flatten().map(|(k, _)| k.clone());
-    let times = s.kept.as_ref().map_or(0, |k| times(k, s.profile)) + 1;
-    json!({"why": WHY, "profiles": {s.profile.name(): {"times": times, "measured": knobs.chain(classes).collect::<Vec<_>>()}}})
+    // Ended by `theta tune` by hand: no try that failed.
+    let asked = s.pause.as_ref().is_some_and(|p| (p.end)());
+    let times = s.kept.as_ref().map_or(0, |k| times(k, s.profile)) + u64::from(!asked);
+    json!({"why": if asked { ENDED } else { WHY }, "profiles": {s.profile.name(): {"times": times, "measured": knobs.chain(classes).collect::<Vec<_>>()}}})
 }
 
 /// The file to keep after a calibration that gave up: `old`, the valid one there was, with what `new` measured in it. It stays a file of
@@ -167,8 +200,47 @@ pub(super) fn over(old: &Value, new: Value) -> Value {
         }
         profiles.insert(name, part);
     }
-    out["interrupted"] = json!({"why": WHY, "profiles": profiles});
+    out["interrupted"] = json!({"why": new["interrupted"]["why"], "profiles": profiles});
     out
+}
+
+/// `new`, a whole calibration, with what `old` has of the knobs and classes its time did not reach.
+fn not_reached(old: &Value, mut new: Value) -> Value {
+    let mut low = false;
+    let mut left = vec![];
+    for name in new["not_reached"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>() {
+        if name.contains('/') {
+            let (had, has) = (&old["knobs"]["device"], &mut new["knobs"]["device"]);
+            if had["value"][&name].is_null() || !has["value"][&name].is_null() {
+                left.extend(has["value"][&name].is_null().then_some(name));
+                continue;
+            }
+            for part in ["value", "costs", "classes"] {
+                if !had[part][&name].is_null() {
+                    has[part][&name] = had[part][&name].clone();
+                }
+            }
+            low |= had["classes"][&name]["low_confidence"] == true;
+            continue;
+        }
+        let (had, has) = (&old["knobs"][&name], &mut new["knobs"][&name]);
+        if had["value"].is_null() {
+            left.push(name);
+        } else if has["value"].is_null() {
+            *has = had.clone();
+            low |= old["confidence"] == "low";
+        } else if let (Some(all), Some(before)) = (has["value"].as_object_mut(), had["value"].as_object()) {
+            // (`batch.device`: one of its races.)
+            before.iter().for_each(|(k, v)| { all.entry(k).or_insert_with(|| v.clone()); });
+        }
+    }
+    if low {
+        new["confidence"] = json!("low");
+    }
+    if new["not_reached"].is_array() {
+        new["not_reached"] = json!(Some(left).filter(|l| !l.is_empty()));
+    }
+    new
 }
 
 /// The file to keep after any calibration: `new`, beside what the valid file `old` has that `new` cannot stand for. After one that gave up
@@ -178,6 +250,7 @@ pub(super) fn joined(old: Option<&Value>, new: Value) -> Value {
     if !new["interrupted"].is_null() {
         return over(old, new);
     }
+    let new = not_reached(old, new);
     let rank = |name: &str| Level::parse(name).map_or(0, |l| 1 + l as usize);
     let mine = rank(new["profile"].as_str().unwrap_or(""));
     let map = |v: &Value| v.as_object().cloned().unwrap_or_default();
@@ -186,7 +259,12 @@ pub(super) fn joined(old: Option<&Value>, new: Value) -> Value {
         return new;
     }
     let mut out = new;
+    let low = |doc: &Value, class: &str| doc["knobs"]["device"]["classes"][class]["low_confidence"].as_bool();
     for name in longer.values().filter_map(|p| p["measured"].as_array()).flatten().filter_map(Value::as_str) {
+        // One from a busy machine never goes before a fresh one that is not.
+        if low(old, name) == Some(true) && low(&out, name) == Some(false) {
+            continue;
+        }
         if old["knobs"].get(name).is_some() {
             out["knobs"][name] = old["knobs"][name].clone();
             continue;
@@ -201,7 +279,7 @@ pub(super) fn joined(old: Option<&Value>, new: Value) -> Value {
     if old["confidence"] == "low" {
         out["confidence"] = json!("low");
     }
-    out["interrupted"] = json!({"why": WHY, "profiles": longer});
+    out["interrupted"] = json!({"why": old["interrupted"]["why"], "profiles": longer});
     out
 }
 
@@ -234,6 +312,37 @@ mod tests {
         s.machine.cores = 1_000_000; // other programs' load is not this test's
         s.pause = Some(Pause { calm: Duration::from_millis(20), most_pauses, most_wait, ..Pause::new(Default::default(), busy) });
         s
+    }
+
+    /// Another program that keeps the machine busy has the calibration in the background stand still, before a run and in the middle of one,
+    /// and end after its limits; one asked for by hand never waits, nor one told to start whatever the load.
+    #[test]
+    fn it_stands_still_while_other_programs_keep_the_machine_busy() {
+        use std::sync::atomic::AtomicU32;
+        // Busy at the first three looks (quiet at the fourth: the first run), and again at the fifth, after it, and the sixth.
+        static LOOKS: AtomicU32 = AtomicU32::new(0);
+        fn load() -> bool {
+            matches!(LOOKS.fetch_add(1, Ordering::Relaxed) + 1, 1..=3 | 5..=6)
+        }
+        let mut s = session(30, Duration::from_secs(60), || false);
+        s.pause.as_mut().unwrap().calm = Duration::ZERO;
+        s.made_up_load = Some(load);
+        let mut looks = vec![];
+        s.clean(|| {
+            looks.push(LOOKS.load(Ordering::Relaxed));
+            Ok(())
+        }).unwrap();
+        assert_eq!((looks.len(), s.pause.as_ref().unwrap().pauses.get()), (2, 2), "one run void, one clean: {looks:?}");
+        // Never quiet: it ends, with nothing run.
+        let mut s = session(30, Duration::from_millis(50), || false);
+        s.made_up_load = Some(|| true);
+        assert_eq!(s.clean(|| -> Result<(), String> { panic!("run on a busy machine") }), Err(GAVE_UP.into()));
+        // Told to start whatever the load; asked for by hand.
+        s.pause.as_mut().unwrap().heeds_load = false;
+        assert_eq!(s.clean(|| Ok(1)), Ok(1));
+        s.pause = None;
+        assert!(s.others_busy());
+        assert_eq!(s.clean(|| Ok(2)), Ok(2));
     }
 
     /// A solve voids the run it touched and no other; the calibration goes on where it was, and its clock stood still.
@@ -308,6 +417,34 @@ mod tests {
         assert_eq!(joined(Some(&whole), doc("default", true, 0, json!({"q1": "cpu"})))["knobs"]["device"]["value"], json!({"q1": "cpu"}));
     }
 
+    /// A whole run whose time was up keeps what the file before it has of the rest, and nothing of what it raced itself; and what a longer
+    /// profile measured on a busy machine never goes before a fresh race that was not.
+    #[test]
+    fn what_the_time_left_out_stays_and_a_busy_race_gives_way() {
+        let class = |low: bool, note: &str| json!({"low_confidence": low, "note": note});
+        let doc = |profile: &str, table: Value, classes: Value| json!({"profile": profile, "device_plan": 3, "tuned_at": 1, "confidence": "normal", "speeds": {},
+            "knobs": {"device": {"value": table, "costs": {}, "classes": classes}}});
+        let mut old = doc("default", json!({"a/1": "gpu", "b/1": "gpu", "d/1": "gpu"}), json!({"a/1": class(false, "old"), "b/1": class(true, "old"), "d/1": class(false, "old")}));
+        old["knobs"]["pf.split"] = json!({"value": 4});
+        old["knobs"]["batch.device"] = json!({"value": {"flop": "both", "flop+locked": "both"}});
+        let mut new = doc("default", json!({"a/1": "cpu"}), json!({"a/1": class(false, "new"), "b/1": {"note": "time"}, "c/1": {"note": "time"}}));
+        new["knobs"]["pf.split"] = json!({"value": null});
+        new["knobs"]["batch.device"] = json!({"value": {"flop": "cpu"}});
+        new["not_reached"] = json!(["pf.split", "b/1", "c/1", "batch.device"]);
+        let kept = joined(Some(&old), new);
+        let device = &kept["knobs"]["device"];
+        // `d/1` was refused, not cut: the old race does not stand.
+        assert_eq!(device["value"], json!({"a/1": "cpu", "b/1": "gpu"}));
+        assert_eq!((&device["classes"]["a/1"]["note"], &device["classes"]["b/1"]["note"], &device["classes"]["c/1"]["note"]), (&json!("new"), &json!("old"), &json!("time")));
+        assert_eq!((&kept["knobs"]["pf.split"]["value"], &kept["knobs"]["batch.device"]["value"]), (&json!(4), &json!({"flop": "cpu", "flop+locked": "both"})));
+        assert_eq!((&kept["not_reached"], &kept["confidence"]), (&json!(["c/1"]), &json!("low")));
+        // The longer profile's, given up: `x` from a busy machine, `y` not.
+        let mut old = doc("quick", json!({"x/1": "gpu", "y/1": "gpu"}), json!({"x/1": class(true, "old"), "y/1": class(false, "old")}));
+        old["interrupted"] = json!({"why": WHY, "profiles": {"default": {"times": 1, "measured": ["x/1", "y/1"]}}});
+        let fresh = doc("quick", json!({"x/1": "cpu", "y/1": "cpu"}), json!({"x/1": class(false, "new"), "y/1": class(false, "new")}));
+        assert_eq!(joined(Some(&old), fresh)["knobs"]["device"]["value"], json!({"x/1": "cpu", "y/1": "gpu"}));
+    }
+
     /// `theta tune` by hand: the one in the background ends at once, also while it stands still for a solve.
     #[test]
     fn it_ends_when_asked() {
@@ -315,6 +452,8 @@ mod tests {
         s.pause.as_mut().unwrap().end = || true;
         s.pause.as_ref().unwrap().stop.store(true, Ordering::Relaxed);
         assert_eq!(s.clean(|| Ok(())), Err(GAVE_UP.to_string()));
+        let said = interrupted(&s);
+        assert_eq!((&said["why"], &said["profiles"]["default"]["times"]), (&json!(ENDED), &json!(0)), "no try that failed");
     }
 
     /// Somebody who never stops solving: given up after the time, and after the number of pauses, with an error that ends the calibration.

@@ -77,12 +77,13 @@ pub(super) fn device_budget(profile: Profile) -> std::time::Duration {
     })
 }
 
-/// A spot's class with what its trees need: the CPU's bytes and the GPU's (its copies and working rows), and the bytes a cost is
-/// given per (3-way solves: none, a cost per iteration).
+/// A spot's class with what its trees need: the CPU's bytes, the GPU's (counted for its kernel) and those of both on one solve, and the bytes a
+/// cost is given per (3-way solves: none, a cost per iteration).
 struct Sized {
     class: theta_runtime::device::Class,
     cpu_need: f64,
     gpu_need: f64,
+    both_need: f64,
     tree_bytes: f64,
 }
 
@@ -100,13 +101,16 @@ fn sized(spot: &ClassSpot) -> Result<Sized, String> {
         let class = if spot.args["locks"].is_array() { class.with_extra("locked") } else { class };
         // The kernels keep the rows as f32 with working rows beside them, whatever the storage: about three times those.
         let (cpu, f32_rows) = (e["memory_mb_compressed"].as_f64().unwrap_or(0.0) * 1048576.0, e["bytes"].as_f64().unwrap_or(0.0));
-        return Ok(Sized { class, cpu_need: cpu, gpu_need: cpu + 3.0 * f32_rows, tree_bytes: 0.0 });
+        return Ok(Sized { class, cpu_need: cpu, gpu_need: cpu + 3.0 * f32_rows, both_need: f64::INFINITY, tree_bytes: 0.0 });
     }
     let e = &crate::call_uncached("postflop_solve", &a)?.json["estimate"];
     let full = e["memory_bytes_full_tree"].as_f64().unwrap_or(0.0);
     let class = spot_class(cards, full as u64, &spot.feature);
     let class = if spot.work == Work::Locked { class.with_extra("locked") } else { class };
-    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need: full * 1.5, tree_bytes: full })
+    // (Counted for its kernel on native Metal only.)
+    let metal = e["gpu"]["kernel"].as_str().is_some_and(|k| k.starts_with("metal"));
+    let gpu_need = e["gpu"]["memory_bytes"].as_f64().filter(|_| metal).unwrap_or(full * 1.5);
+    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need, both_need: full * 1.5, tree_bytes: full })
 }
 
 /// (busy, throttled): other programs' part of the 1-minute load over half the cores; macOS's thermal or performance warning (`pmset -g therm`
@@ -232,19 +236,50 @@ fn multiway_check(args: &Value) -> Value {
     a
 }
 
-/// Whether a spot takes seconds a run: these are raced last.
-fn dear(spot: &ClassSpot) -> bool {
-    let street = spot.args["board"].as_str().map_or(5, |b| b.split_whitespace().collect::<String>().len() / 2);
-    street == 3 || street == 4 && (spot.feature.starts_with("exact") || spot.args["cap"].as_u64() >= Some(3))
+/// The turns of the postflop classes. The time limit cuts the end, so what matters least comes last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Turn {
+    /// Every class the quick profile measures: a longer profile has them all, whatever its time.
+    Quick,
+    /// The other exact turns: seconds a run, and a GPU wins them.
+    Exact,
+    /// Turns past 64 MB.
+    Big,
+    /// The rest of rivers and turns: short, and the CPU's as a rule.
+    Rest,
+    Flop,
+}
+
+pub(super) type Planned = Vec<(Turn, String, ClassSpot)>;
+
+/// The profile's spots with their classes, in their turns. Without a GPU to race: none.
+pub(super) fn in_turns(s: &Session) -> Result<Planned, String> {
+    if crate::postflop::gpu_ready() { s.with_chosen(|| ordered(s.profile)) } else { Ok(vec![]) }
+}
+
+fn ordered(profile: Profile) -> Result<Planned, String> {
+    use theta_runtime::tuning_plan::{measured_at, Level};
+    let turn = |spot: &ClassSpot, class: &theta_runtime::device::Class| match class.street.as_str() {
+        _ if measured_at(class) == Some(Level::Quick) => Turn::Quick,
+        "flop" => Turn::Flop,
+        "turn" if spot.feature.starts_with("exact") => Turn::Exact,
+        "turn" if spot.work != Work::Multiway && class.size != "small" => Turn::Big,
+        _ => Turn::Rest,
+    };
+    let mut all = class_spots(profile).into_iter().map(|spot| sized(&spot).map(|x| (turn(&spot, &x.class), x.class.key(), spot))).collect::<Result<Planned, _>>()?;
+    all.sort_by_key(|x| x.0);
+    Ok(all)
 }
 
 /// Ok(Err(why)): the class cannot be measured (the CPU path, the reference, does not fit in the memory the calibration
 /// may use); the calibration goes on with the next class.
 fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Result<Decision, String>, String> {
     let started = std::time::Instant::now();
-    let Sized { class, cpu_need, gpu_need, tree_bytes: full } = s.with_chosen(|| sized(spot))?;
+    let Sized { class, cpu_need, gpu_need, both_need, tree_bytes: full } = s.with_chosen(|| sized(spot))?;
     let (class, street) = (class.key(), class.street);
     let room = memory_room(&s.machine).map(|r| r as f64);
+    // (In the background: once the machine is quiet.)
+    s.clean(|| Ok(()))?;
     let (busy, throttled) = machine_state(s);
     let mut names = vec!["cpu".to_string()];
     let mut skipped = Map::new();
@@ -262,7 +297,11 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     }
     let mut paths: Vec<Path> = Vec::new();
     for n in &names {
-        let need = if n == "cpu" { cpu_need } else { gpu_need };
+        let need = match n.as_str() {
+            "cpu" => cpu_need,
+            "gpu" => gpu_need,
+            _ => both_need,
+        };
         if let Some(why) = over_room(need, room) {
             skipped.insert(n.clone(), json!(why));
             continue;
@@ -415,8 +454,8 @@ pub(super) fn no_gpu_note() -> String {
 }
 
 /// CPU vs GPU vs both per tree class (street x size x feature x storage): see the module documentation.
-/// `dear_ones`: the spots that take seconds a run ([`dear`]) and the holdout, else the others.
-pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), String> {
+/// The classes of `turns`.
+pub(super) fn device_classes(s: &mut Session, planned: &Planned, turns: std::ops::RangeInclusive<Turn>) -> Result<(), String> {
     let identity = theta_study::spots::gpu_identity();
     let software = identity.as_ref().is_some_and(|g| g.software);
     if !crate::postflop::gpu_ready() {
@@ -428,14 +467,8 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
     let mut costs = Map::new();
     let mut low = false;
     let mut ended = Ok(());
-    for spot in class_spots(s.profile).into_iter().filter(|c| dear(c) == dear_ones) {
-        let key = match s.with_chosen(|| sized(&spot)) {
-            Ok(x) => x.class.key(),
-            Err(e) => {
-                ended = Err(e);
-                break;
-            }
-        };
+    for (_, key, spot) in planned.iter().filter(|x| turns.contains(&x.0)) {
+        let key = key.clone();
         if s.take_class(&key, &mut table, &mut costs, &mut detail) {
             for c in written_under(&key).into_iter().skip(1) {
                 s.take_class(&c, &mut table, &mut costs, &mut Map::new());
@@ -443,10 +476,11 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
             continue;
         }
         if s.device_time_up() {
+            written_under(&key).iter().for_each(|c| { s.cut(c); });
             detail.insert(key, json!({"note": "not measured: the calibration's time was used up"}));
             continue;
         }
-        let d = match decide(s, &spot, software) {
+        let d = match decide(s, spot, software) {
             Ok(Ok(d)) => d,
             Err(e) => {
                 ended = Err(e);
@@ -485,9 +519,13 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
         s.low_confidence = true;
     }
     s.measured += table_len;
-    ended?;
-    // The holdout: other spots, every path, the regret of the choice the table makes for them.
-    let holdout = if dear_ones { holdout_spots(s.profile) } else { vec![] };
+    ended
+}
+
+/// The holdout: other spots, every path, the regret of the choice the table makes for them. The last of all: it changes no choice.
+pub(super) fn check_choices(s: &mut Session) -> Result<(), String> {
+    let software = theta_study::spots::gpu_identity().is_some_and(|g| g.software);
+    let holdout = if crate::postflop::gpu_ready() { holdout_spots(s.profile) } else { vec![] };
     if !holdout.is_empty() {
         let mut rows = Vec::new();
         for spot in holdout {
@@ -543,7 +581,7 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
     let mut entry = json!({"value": {}, "default": "CPU workers only"});
     for locked in if s.profile == Profile::Thorough { &[false, true][..] } else { &[false] } {
         let name = if *locked { "flop+locked" } else { "flop" };
-        let race = if s.device_time_up() { Err("not measured: the calibration's time was used up".to_string()) } else { batch_race(s, *locked)? };
+        let race = if s.device_time_up() { s.cut(KNOB); Err("not measured: the calibration's time was used up".to_string()) } else { batch_race(s, *locked)? };
         match race {
             Ok((both, detail)) => {
                 entry["value"][name] = json!(if both { "both" } else { "cpu" });
@@ -585,6 +623,7 @@ fn batch_race(s: &mut Session, locked: bool) -> Result<Result<(bool, Value), Str
     let model = if locked { json!({"model": {"name": "tune", "postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}}, "player": "ip"}) } else { Value::Null };
     let report = |device: &str| json!({"spot": spot, "flops": flops, "refresh": true, "lead_raise": "", "device": device, "villain_model": model});
     let run = |device: &str| -> Result<(f64, Value), String> { s.clean(|| s.with_chosen(|| timed("postflop_report", &report(device)))) };
+    s.clean(|| Ok(()))?;
     let (busy, throttled) = machine_state(s);
     // Warm-up of both: it must run with a GPU worker, else both is not measured.
     let (_, warm) = run("both")?;
@@ -660,6 +699,27 @@ pub(super) fn planned(profile: Profile) -> Result<Vec<String>, String> {
         out.push("report/2/flop/*+locked".into());
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    /// A longer profile that runs out of time still has every class of the quick one, and then those a GPU wins or may win.
+    #[test]
+    fn what_the_quick_profile_measures_comes_first() {
+        let quick: std::collections::BTreeSet<String> = ordered(Profile::Quick).unwrap().into_iter().map(|x| x.1).collect();
+        for profile in [Profile::Default, Profile::Thorough] {
+            let order: Vec<String> = ordered(profile).unwrap().into_iter().map(|x| x.1).collect();
+            let (first, later) = order.split_at(quick.len());
+            assert_eq!(first.iter().cloned().collect::<std::collections::BTreeSet<_>>(), quick, "{profile:?}: {order:#?}");
+            assert!(later.iter().all(|k| !quick.contains(k)));
+            let at = |k: &str| order.iter().position(|x| x == k).unwrap_or_else(|| panic!("{k}"));
+            let exact = at("solve/2/turn/small/chipev/exact/compact");
+            assert!(exact < at("solve/2/turn/medium/chipev/none/f32") && at("solve/2/turn/medium/chipev/marginal/f32") < at("solve/2/flop/medium/chipev/none/f32"), "{order:#?}");
+            assert_eq!(order.iter().position(|k| k.contains("/flop/")), order.iter().rposition(|k| !k.contains("/flop/")).map(|i| i + 1), "flops last");
+        }
+    }
 }
 
 #[cfg(test)]

@@ -37,9 +37,8 @@ Everything else a table marks "not built yet" is open, not decided against.
 | Rule | Why it is not measured |
 |---|---|
 | What a kernel cannot do, or must not (above), runs on the CPU | nothing to race |
-| `postflop_solve_multiway` without `device` is the CPU | as it always was; `auto` has to be asked for there |
 | Not timed: 3-way on NVIDIA by decisions (600 and 3,000) | a default until `theta tune` has run, from two cards; the machine's own race goes before it |
-| `THETA_TUNE=off`: the CPU, but the GPU for exact bunching on a Mac | the measurements are switched off; the race it stands on is 2.2 to 2.4x |
+| `THETA_TUNE=off`: the CPU, but the GPU for exact bunching without nodelocks on a Mac | the measurements are switched off; the race it stands on is 2.2 to 2.4x |
 | The GPU must win by 5 %, or twice the noise | under that a race can fall either way the next day |
 | 3-way sizes at 600 and 3,000 decisions, 2-way ones at 64 MB and 1 GB | where one size ends and the next begins; each has its own race |
 | Which Metal kernel runs (`gpu_kernel::MIN_BREADTH_FIRST_RIVER_NODES`), the hands an FGS batch needs (64 a CPU thread), how dense a preflop flush must be (`nash_gpu::GPU_MIN_WORK`), the two threads of a report's GPU worker, the four threads and two flops a shared report needs | inside the GPU's path: the race times the path with them in |
@@ -59,7 +58,7 @@ Everything else a table marks "not built yet" is open, not decided against.
    machine, on a Mac and on an NVIDIA card. Every run from nothing: a new handle, no head start,
    and the same iterations on both sides. Count the set-up; leave the first run out and say so.
 6. **The bar**: `auto` takes the GPU only for a win of 5 % or twice the noise, whichever is more (speed settings other than the device: 3 %).
-7. **Memory**: a GPU run holds about 1.5x the tree in 32-bit storage; what does not fit is refused before the solve.
+7. **Memory**: `estimate.gpu` says what a GPU run needs: on a Mac counted for its kernel, elsewhere about 1.5x the tree in 32-bit storage; what does not fit is refused before the solve.
 8. **Its row** in `devices.json`, and the measurement under `results/`.
 
 ## Rules of thumb, from the measurements

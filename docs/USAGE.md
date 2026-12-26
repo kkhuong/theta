@@ -1001,8 +1001,8 @@ one call:
   (the CPU worker from the front of the list, the GPU worker from the back, and only while the CPU worker alone would
   take longer on what is left than the GPU on one flop); the CPU worker gets the cores less the GPU worker's
   (`THETA_BATCH_GPU_THREADS`, default 2: its host thread and its exploitability checks), and each worker's memory limit
-  leaves room for the other's tree (`run_device.memory`: the GPU worker's is 1.5x the full tree, or, where a CubeCL
-  GPU has no memory of its own, 2x and 320 MB). Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
+  leaves room for the other's tree (`run_device.memory`: the GPU worker's is 1.5x the full tree, or 2x and
+  320 MB where a CubeCL GPU has no memory of its own; on a Mac `estimate.gpu` of a flop's solve, below, where that is more). Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
   threads or more, f32 trees, both trees inside 90 % of the memory limit, no `villain_model` trusted below 1; else the
   CPU worker alone with the reason. A flop the GPU refuses, or fails on midway, goes back to the CPU worker, which
   takes the rest too. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
@@ -1373,8 +1373,8 @@ save loads into a tree with other levers (the numbers are full rows). Accuracy: 
 reported accuracy is met exactly; reaching it takes about as many iterations as `low_memory` (the same on GTO
 Wizard's Ks7d2c turn, about 15 % more on a one-size flop), and each iteration costs more (the river rows are decoded
 and encoded). `run.estimate` then has `"storage": "compact"` and `memory_bytes_compact`. It runs on the GPU too
-(`device`, below: the river rows decoded and encoded in place, the same encoder as the CPU's bit for bit), but the
-GPU's working rows take several times the compact storage, so on the GPU it saves no memory; `cfr_variant` must keep
+(`device`, below: the river rows decoded and encoded in place, the same encoder as the CPU's bit for bit), and
+on a Mac's subtree kernel it takes about twice the compact tree (`estimate.gpu`, below); `cfr_variant` must keep
 regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.theta` save
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
@@ -1519,7 +1519,7 @@ Exact, re-solve) keep the spot's `settle`.
 -p theta-server --features gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
 this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, storage, nodelocks; `theta tune`, §15
 "Auto-tuning"; `run.device_note` names the class). A class not measured runs on the CPU, and the note says so and what measures it;
-only with `THETA_TUNE=off` does a Mac keep its built-in rule (the GPU for exact bunching). Which is faster where, by device and
+only with `THETA_TUNE=off` does a Mac keep its built-in rule (the GPU for exact bunching without nodelocks). Which is faster where, by device and
 feature: README.md, "CPU or GPU", and [DEVICES.md](DEVICES.md). `"gpu"` forces the GPU
 for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; about 3x its CPU memory). Since
 2026-12-20 every GPU kernel (Metal breadth-first and subtree, CubeCL) solves the suit-isomorphic tree as the CPU builds it
@@ -1607,14 +1607,15 @@ and are never left on the CPU silently when a GPU is there):
 - **No waiting**: the first solve on a machine (or after the hardware, driver, build or theta version changed) starts
   the quick calibration in the background (a detached `theta tune` at low priority, or a thread of a server), which
   waits up to 10 minutes for a quiet machine (`THETA_TUNE_BACKGROUND_WAIT` seconds) and saves the file; the solve
-  itself runs at once on the built-in thread counts with postflop on the CPU. A class the valid file lacks starts the
+  itself runs at once on the built-in thread counts with postflop on the CPU. (With a valid file its choices stay in use meanwhile.) A class the valid file lacks starts the
   default profile in the background where the file is a quick one's, or, when the file is from before that class was measured, its own profile
   again; once per process, and only where it measures the class and there is a GPU. The thorough profile runs only when you ask for it.
   A solve that starts meanwhile, in any Theta program, has the machine at once: the calibration stops at its next iteration (it watches
   `tuning.json.solving`, a lock beside the file that every solve holds), waits for a quiet machine and goes on where it was; only the run that was
-  cut short is made again. After 30 such pauses, or an hour of waiting in all, it saves what it has beside what the file had (`interrupted` in the file
-  names it); the next one goes on from there. After three such files Theta leaves it: `theta tune` measures the rest. (`theta tune` by hand never waits for a calibration in the background: that
-  one ends, with what it has saved.) A running website takes
+  cut short is made again. It stands still the same way while other programs keep half the cores busy. After 30 such pauses, or an hour of waiting in all, it saves what it has beside what the file had (`interrupted` in the file
+  names it); the next one goes on from there. After three such files Theta leaves it: `theta tune` measures the rest.
+  A class the file has from a busy or throttled machine is used with a note; nothing measures it again by itself, `theta tune` does. (`theta tune` by hand never waits for a calibration in the background: that
+  one ends, with what it has saved. Nor for other programs: it measures and marks what it measured, and `theta tune --show` names those classes.) A running website takes
   the new file up by itself.
 - **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or
   more) and alone in its process records its cost (seconds per iteration per GB of the full tree) under its class and
@@ -1637,9 +1638,17 @@ where the solve ran.
 
 The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
 `storage: "compact"` with `cfr_variant` `dcfr+` (their default) and no `prune`. The GPU shares the game's regret arenas
-(f32 rows and the river's 8-bit rows, no copies; only each 8-bit row's scale is copied back after each chunk) and
-needs the tree plus its working rows (about 8 bytes per entry and a value row per node): checked against the
-memory limit (`theta_postflop::estimate::gpu_working_bytes`), else the CPU with the reason. auto's classes have a
+(f32 rows and the river's 8-bit rows, no copies; only each 8-bit row's scale is copied back after each chunk).
+
+**Memory of a GPU run**: `estimate.gpu` (also with `estimate_only`) says what it needs with the tree (`memory_bytes`), on which `kernel`, and whether that
+is inside the memory limit (`fits_in_memory`); the same number decides, and a refusal names it. On a Mac it is counted for the kernel that will run: the
+breadth-first one keeps rows for the whole tree, the subtree one only for the pieces it walks, so a tree too big for the first runs on the second. It is
+an upper bound (in 32 bits, with sums or without, the kernel works on the tree's own rows; in the other storages a copy of them is counted; a tenth is added but for `compact`); a built tree that still needs more than the limit leaves
+is refused before a buffer is made, and the CPU solves, with the reason (`theta_postflop::gpu_need`, results/gpu_memory_count_2026-12-25). On NVIDIA and Vulkan
+(`kernel: "cubecl"`) it is the older count, 1.5x the tree in 32 bits and the breadth-first rows in the other storages: too high for `compact`, and it does not
+look at the graphics card's own memory. The CPU and the GPU on one solve (`device: "both"`) keep that count as well, which can be too low.
+
+auto's classes have a
 `-lowmem` or `-compact` suffix (`theta tune` measures them); not measured, the CPU, as for f32. Measured on an M3 Pro: exact bunching 7.4-7.6x per iteration on a river and 4.7-5.0x on a turn
 (1.7-1.9x for whole solves with the CPU's exploitability checks); chip EV and ICM 0.5-0.97x (the CPU is faster).
 Agreement: the 8-bit encoder is the CPU's bit for bit; a compact solve differs from the CPU's as much as the CPU's
@@ -1679,11 +1688,11 @@ and the error names the player or the cards that are the reason.
 3-player spot on the native Metal kernel (off macOS on an NVIDIA card, `--features gpu-cubecl-cuda`): every `equity` model
 (chip EV with rake, ICM, tournament ICM, satellites, bounties, FGS; side pots and unequal stacks included), any betting menu, every
 storage (16-bit games are solved in f32 on the GPU and written back in 16 bits), `low_memory`, and the `dcfr`,
-`dcfr-pf`, `dcfr+`, `cfr+`, `linear` and `vanilla` algorithms, and `bunching` under every one of these models. Nodelocking, other
+`dcfr-pf`, `dcfr+`, `cfr+`, `linear` and `vanilla` algorithms, and `bunching` under every one of these models, nodelocks included. Other
 algorithms, 2 or 4 players, and spots over half the GPU's working memory solve on the CPU, with the reason in
-`run.device_note`. `"gpu_only"` is an error instead of that fallback, `"auto"` takes the GPU from the tree size where
-whole solves measured faster on that kind of GPU (without a measurement: the CPU) and only in chip EV (ICM, bounties and FGS
-stay on the CPU, with the reason), `"cpu"` and leaving it out use the CPU. With `device` given the answer has `run.device`, and
+`run.device_note`. `"gpu_only"` is an error instead of that fallback, `"auto"`, the default since 2026-12-25 (`THETA_DEVICE` sets another), takes what `theta tune` timed faster
+for the class of the solve, and without a measurement the CPU, or on NVIDIA the GPU for trees of some size (docs/DEVICES.md). `"cpu"` is the CPU, with the
+same bits on every run: name it to compare solves of a fixed number of iterations. The answer has `run.device` (not where a file is only read), and
 `run.gpu_kernel` (`metal`) after a GPU solve. When the GPU fails during the solve (a device error, work it never
 wrote, values that are not numbers, or a final gain far above what it measured), the spot is built again and solved
 from the start on the CPU, with `run.gpu_failure` and the reason in `run.device_note`; under `gpu_only` it is an error. `THETA_GPU_KERNEL` applies as in section 9. `THETA_GPU3_DF=0` sums the
@@ -2431,7 +2440,7 @@ in memory, never an answer.
 theta's speed-only settings ("knobs": they never change an answer beyond what is already accepted) are measured on
 each machine and saved in a tuning file; every later call uses them when the setting is not given or is `auto`.
 
-    theta tune                 # measure every knob and the device classes of river, turn and a flop (some minutes)
+    theta tune                 # measure every knob and the device classes of river and turn, a flop if there is time (some minutes)
     theta tune --quick         # the short profile (~15 s, about a minute with a GPU; what runs before the first solve)
     theta tune --thorough      # the full mode: more candidates and repeats, larger workloads, flops of every kind
     theta tune --show          # the file, and each knob's value now and where it comes from
@@ -2513,23 +2522,27 @@ Metal device) is never measured and never chosen.
 - **Statistics**: a warm-up, then at least 3 runs per path, interleaved; medians; noise = half the runs' spread over
   the median. A path other than the CPU must agree with the CPU's answer and beat its median by `max(5 %, twice the
   larger noise)`; ties go to the CPU.
-- **Memory**: a path whose estimate (the CPU's tree; the GPU's full tree at 1.5x) is over what the calibration may use
+- **Memory**: a path whose estimate (the CPU's tree; the GPU's full tree at 1.5x, on a Mac `estimate.gpu`; both on one solve: 1.5x the full tree) is over what the calibration may use
   is not run and cannot be chosen; each path's estimate and the process's peak after it are in the file.
 - **Classes not measured**: the choice of the nearest *smaller* measured class of the same street and feature (a
   smaller tree is harder for the GPU and both: a win there carries up), else the CPU or a stated default (above), and the note says so. With no tuning
-  file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching).
+  file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching without nodelocks).
 - **Fingerprint**: also the build's GPU features, the date its GPU kernels last changed speed (`gpu_kernels`), the GPU with its driver (`gpu_adapter`: the Metal device and macOS
   version; off macOS CubeCL's runtime and device), and the CPU's river walk this build runs by default (`cpu_walk`). A Mac's file from a
   build with CubeCL before 2026-12-24, which could hold the WGSL route's times, is measured again. Any change measures again; a solve that found the file stale says so
   in `run.device_note`.
-- **Quiet machine**: the load other programs make (not the calibration's own) and (macOS) the thermal state are read before each class; measured busy or throttled,
+- **Quiet machine**: the load other programs make (not the calibration's own, nor that of one that just ended) and (macOS) the thermal state are read before each class; measured busy or throttled,
   the file says `confidence: low` and every choice from it says so in `run.device_note`. For timings that matter, run
   `theta tune` on a quiet machine (here: under `scripts/bench.sh lock --quiet`).
 - **Holdout** (default and thorough profiles): other spots of the measured classes, every path on each; `device_holdout`
   reports the regret of the table's choice (its median over the fastest path's, minus 1).
+- **Order**: the devices have 10 minutes (quick 2, thorough 45); a class not started by then is listed as not measured. All that quick measures comes first, then the other
+  exact turns, turns past 64 MB, preflop, the short rivers and turns, big tables' FGS, the 2-way flop, the report's GPU worker, the realization and label flops, and the
+  holdout. An M3 Pro does not get through all of it: the default profile may end before the last of these, and on a slower machine before the flop.
+  `theta tune --thorough` has the time, and the notes name it where the default profile ran and left a class out. What the file had of such classes stays.
 - **Profiles**: quick (first use, about a minute: the river's chip EV, payoffs and exact bunching, the turn with exact
   bunching, a nodelocked river and turn, both with `marginal` bunching), default (some minutes: river and turn in every feature and storage, turns past 64 MB, nodelocks
-  under chip EV and ICM, 3-way rivers and turns, a nodelocked 3-way turn, the batch device, one 2-way flop, the holdout), thorough (the full mode: also
+  under chip EV and ICM, 3-way rivers and turns, a nodelocked 3-way turn; as far as its time goes, one 2-way flop, the batch device and the holdout), thorough (the full mode: also
   flops under ICM, with bunching, nodelocked and 3-way, 3-way rivers from 3,000 decisions, the CPU and the GPU together on turns, reports
   against a player model, and the rarer combinations). `theta tune --show` lists the classes this machine's file has no measurement for, and
   the ones no profile measures with the reason. Every file made before 2026-12-25 is measured again

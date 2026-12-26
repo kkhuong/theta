@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 use theta_preflop::tuning::{self, Workload};
 
 mod device;
-use device::{batch_device, device_classes};
+use device::{batch_device, device_classes, Turn};
 mod flops;
 mod preflop;
 mod preflop_fgs;
@@ -382,7 +382,7 @@ struct Machine {
     load: Option<f64>,
     available: Option<u64>,
     memory_limit: Option<u64>,
-    /// Other work keeps at least half the cores busy (1-minute load average).
+    /// Other work keeps at least half the cores busy (1-minute load average, less that of a calibration that just ended).
     busy: bool,
 }
 
@@ -395,7 +395,7 @@ impl Machine {
             load,
             available: theta_runtime::sysinfo::available_memory(),
             memory_limit: theta_preflop::resources::default_memory_limit(),
-            busy: std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| load.is_some_and(|l| l >= 0.5 * cores as f64)),
+            busy: std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| load.is_some_and(|l| l - tuning::left_load() >= 0.5 * cores as f64)),
         }
     }
 }
@@ -426,9 +426,13 @@ struct Session<'a> {
     low_confidence: bool,
     /// The load of other programs, for each class's own mark ([`Session::others_busy`]).
     others: std::cell::RefCell<theta_runtime::sysinfo::OthersLoad>,
+    /// Tests: whether other programs keep the machine busy, whatever its real load.
+    made_up_load: Option<fn() -> bool>,
     /// A calibration nobody asked for stops for solves ([`pause`]); how long it stood still.
     pause: Option<Pause>,
     paused: std::cell::Cell<Duration>,
+    /// Knobs and classes the time limit left out.
+    cut: std::cell::RefCell<Vec<String>>,
     /// What an interrupted calibration of this profile measured before ([`pause`]): taken over, not measured again.
     kept: Option<Value>,
     /// When the device measurements began, and what [`Self::paused`] was then.
@@ -439,11 +443,14 @@ struct Session<'a> {
 
 impl<'a> Session<'a> {
     fn new(profile: Profile, machine: Machine, deadline: Duration, cancel: Option<&'a AtomicBool>) -> Session<'a> {
-        Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, others: std::cell::RefCell::new(theta_runtime::sysinfo::OthersLoad::start()), pause: None, paused: Default::default(), kept: None, devices_since: Default::default(), holdout: None }
+        Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, others: std::cell::RefCell::new(theta_runtime::sysinfo::OthersLoad::start(tuning::left_load())), made_up_load: None, pause: None, paused: Default::default(), cut: Default::default(), kept: None, devices_since: Default::default(), holdout: None }
     }
 
     /// Whether other programs keep at least half the cores busy: not the calibration itself.
     fn others_busy(&self) -> bool {
+        if let Some(f) = self.made_up_load {
+            return f();
+        }
         std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| self.others.borrow_mut().now().is_some_and(|l| l >= 0.5 * self.machine.cores as f64))
     }
 
@@ -466,13 +473,6 @@ impl<'a> Session<'a> {
     /// What a race that runs no operation asks whether to stop.
     fn stop_flag(&self) -> std::sync::Arc<AtomicBool> {
         self.pause.as_ref().map(|p| p.stop.clone()).unwrap_or_default()
-    }
-
-    /// Whether the device measurements' time ([`device::device_budget`]) is used up (it starts at the first call).
-    fn device_time_up(&self) -> bool {
-        let (since, paused) = self.devices_since.get().unwrap_or_else(|| (Instant::now(), self.paused.get()));
-        self.devices_since.set(Some((since, paused)));
-        since.elapsed().saturating_sub(self.paused.get() - paused) > device::device_budget(self.profile)
     }
 
     fn repeats(&self) -> usize {
@@ -517,6 +517,7 @@ impl<'a> Session<'a> {
             return Ok(None);
         }
         if self.over_budget() {
+            self.cut(knob);
             self.skip(knob, "not measured: the profile's time was used up");
             return Ok(None);
         }
@@ -677,7 +678,7 @@ fn multiway_spot(iterations: u64) -> Value {
            "players": [{"name": "BB", "stack": 100, "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"},
                        {"name": "CO", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"},
                        {"name": "BTN", "stack": 100, "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"}],
-           "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": iterations, "check_every": 100000})
+           "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": iterations, "check_every": 100000, "device": "cpu"})
 }
 
 /// Others for MTT ICM: `n` stacks, a different set per repeat (DE-ICM keeps fields it worked out).
@@ -720,7 +721,9 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>, pause: Option<
     s.pause = pause;
     s.kept = kept;
     // Given up: what was measured stands, and the next calibration in the background goes on from it.
-    let whole = match measure_all(&mut s) {
+    let measured = measure_all(&mut s);
+    tuning::leave_load(s.others.borrow_mut().own(), s.start.elapsed());
+    let whole = match measured {
         Err(e) if e == GAVE_UP && s.measured > 0 => false,
         r => r.map(|()| true)?,
     };
@@ -835,18 +838,21 @@ fn measure_all(s: &mut Session) -> Result<(), String> {
         "not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right",
     );
 
-    // The device of each kind of work, the cheap classes of all before the dear ones of any: a time limit then leaves out big spots, not
-    // kinds. The preflop paths first (FGS and big tables are where a GPU gains most).
+    // The device of each kind of work. The time limit cuts the end, so what matters least is last: first all that the quick profile
+    // measures, then the turns a GPU wins or may win.
+    let planned = device::in_turns(s)?;
+    device_classes(s, &planned, Turn::Quick..=Turn::Big)?;
+    // The preflop paths, then the short postflop classes.
     preflop::preflop_classes(s)?;
-    // The postflop device per tree class.
-    device_classes(s, false)?;
-    // The batch device: a flop report with and without a GPU worker.
-    batch_device(s)?;
-    // The flop-solve classes: realization rounds' flops and leaf-net labels (CPU workers, a GPU worker beside them, the GPU).
-    flops::flop_classes(s)?;
+    device_classes(s, &planned, Turn::Rest..=Turn::Rest)?;
+    // Big tables' FGS (10 s a run; the GPU gains there), and the flops.
     preflop_fgs::dear_classes(s)?;
-    // Exact bunching and trees past 64 MB from the turn on, flops, then the holdout.
-    device_classes(s, true)?;
+    device_classes(s, &planned, Turn::Flop..=Turn::Flop)?;
+    // The batch device: a flop report with and without a GPU worker (16 s a run).
+    batch_device(s)?;
+    // The flop-solve classes, 11 to 18 s a run: realization rounds' flops and leaf-net labels (CPU workers, a GPU worker beside them, the GPU).
+    flops::flop_classes(s)?;
+    device::check_choices(s)?;
 
     // One-thread speed against the M3 Pro the time estimates were fitted on (their thread
     // scaling stays theirs): Monte Carlo deals and the postflop kernel's turn iterations.
@@ -886,6 +892,9 @@ fn document(s: &Session, whole: bool) -> Result<Value, String> {
     if let Some(why) = crate::postflop::gpu_unready_reason() {
         fp["gpu_note"] = json!(why);
     }
+    let knobs = json!(s.knobs);
+    // Taken over from the file before too.
+    let low = s.low_confidence || s.machine.busy || knobs["device"]["classes"].as_object().into_iter().flatten().any(|(_, c)| c["low_confidence"] == true);
     Ok(json!({
         "format": tuning::FORMAT,
         "fingerprint": fp,
@@ -896,9 +905,10 @@ fn document(s: &Session, whole: bool) -> Result<Value, String> {
         "device_plan": if whole { theta_runtime::tuning_plan::VERSION } else { 1 },
         "seconds": (s.elapsed().as_secs_f64() * 10.0).round() / 10.0,
         "margin": MARGIN,
-        "confidence": if s.low_confidence || s.machine.busy { "low" } else { "normal" },
+        "confidence": if low { "low" } else { "normal" },
         "device_holdout": s.holdout,
-        "knobs": s.knobs,
+        "not_reached": Some(s.cut.borrow().clone()).filter(|c| !c.is_empty()),
+        "knobs": knobs,
         "speeds": s.speeds,
         "machine": {
             "cores": s.machine.cores,
@@ -919,7 +929,7 @@ pub fn schema() -> Value {
         "type": "object",
         "properties": {
             "profile": {"type": "string", "enum": ["quick", "default", "thorough"],
-                        "description": "Required to measure (theta tune passes default). quick (~15 s, about a minute with a GPU: thread counts of the main parts, the river device classes, the turn with exact bunching, a nodelocked river and turn; what runs on first use), default (some minutes: every knob, river and turn device classes in every storage, nodelocked and 3-way ones, a flop, the batch device, a holdout check), thorough (the full mode: more candidates and repeats, larger workloads, flops of every kind, the CPU and the GPU together on turns, reports against a player model). Devices are raced to an exploitability target; a path other than the CPU needs to beat it by max(5 %, twice the noise)."},
+                        "description": "Required to measure (theta tune passes default). quick (~15 s, about a minute with a GPU: thread counts of the main parts, the river device classes, the turn with exact bunching, a nodelocked river and turn; what runs on first use), default (some minutes: every knob, river and turn device classes in every storage, nodelocked and 3-way ones; if its time allows a flop, the batch device, a holdout check), thorough (the full mode: more candidates and repeats, larger workloads, flops of every kind, the CPU and the GPU together on turns, reports against a player model). Devices are raced to an exploitability target; a path other than the CPU needs to beat it by max(5 %, twice the noise)."},
             "show": {"type": "boolean", "default": false, "description": "Print the tuning file and every knob's value now and where it comes from (argument, environment, tuning file, default); measures nothing."},
             "reset": {"type": "boolean", "default": false, "description": "Delete the tuning file (the next solve measures again unless THETA_TUNE=off)."},
             "save": {"type": "boolean", "default": true, "description": "Write the result to the tuning file (false: measure and report only)."},

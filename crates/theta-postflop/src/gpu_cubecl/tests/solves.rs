@@ -1004,9 +1004,10 @@ fn sixteen_bit_twins_suite<R: Runtime<Device: Default>>() {
     });
     // Both walks round at the first twin's place.
     for flat in [false, true] {
-        crate::bunching_spots::sixteen_bit_codes_are_the_cpus(!small, &mut |g| {
+        crate::bunching_spots::sixteen_bit_codes_are_the_cpus(!small, &mut |a, b| divided(&client::<R>(), a, b), &mut |g| {
+            let reduced = g.is_isomorphic();
             let mut s = CubeclSolver::with_variant(client::<R>(), g, None, Variant { flat: Some(flat), ..Default::default() })?;
-            assert!(s.shape().mr && s.shape().r16 && s.shape().flat == flat);
+            assert!(s.shape().mr == reduced && s.shape().r16 && s.shape().flat == flat);
             s.iterate(1)?;
             s.finish(g)
         });
@@ -1022,7 +1023,7 @@ fn gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught() {
         return;
     };
     let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        crate::bunching_spots::sixteen_bit_codes_are_the_cpus(false, &mut |g| {
+        crate::bunching_spots::sixteen_bit_codes_are_the_cpus(false, &mut |a, b| divided(&client, a, b), &mut |g| {
             TAMPER.set(Some(crate::bunching_spots::round_at_the_second_twin));
             let mut s = CubeclSolver::new(client.clone(), g)?;
             s.iterate(1)?;

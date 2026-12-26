@@ -218,7 +218,7 @@ fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
         let start = |spot: &Spot| spot.engine.game(|g| (g.is_isomorphic(), g.storage_bytes() as u64)).unwrap();
         let built = start(&spot);
         if device != "cpu" {
-            drop(spot.engine.gpu_start().unwrap());
+            drop(spot.engine.gpu_start(None, None).unwrap());
             assert_eq!(start(&spot), built, "{board} {storage}: the kernel built another tree");
         }
         let e = &info["estimate"];

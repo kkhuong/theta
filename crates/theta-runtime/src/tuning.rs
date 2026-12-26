@@ -759,6 +759,9 @@ struct Loaded {
     stale: Option<String>,
     /// [`low_confidence`].
     low_confidence: bool,
+    /// The classes measured on a busy or throttled machine; and all with a race in the file.
+    low: std::collections::HashSet<String>,
+    raced: std::collections::HashSet<String>,
     /// [`file_valid`].
     valid: bool,
     /// The calibration's cost per class and path (seconds per iteration per GB of the full tree): `knobs.device.costs`
@@ -849,6 +852,12 @@ fn parse(doc: &Value) -> Loaded {
         for (class, paths) in doc["knobs"]["device"]["costs"].as_object().into_iter().flatten() {
             out.device_costs.insert(class.clone(), costs(paths));
         }
+        for (class, c) in doc["knobs"]["device"]["classes"].as_object().into_iter().flatten().filter(|(_, c)| c["low_confidence"].is_boolean()) {
+            out.raced.insert(class.clone());
+            if c["low_confidence"] == true {
+                out.low.insert(class.clone());
+            }
+        }
     }
     if let Some(speeds) = doc["speeds"].as_object() {
         for (name, v) in speeds {
@@ -876,6 +885,12 @@ pub fn stale_reason() -> Option<String> {
 /// Whether the file's device measurements were taken on a busy or throttled machine (`confidence: low`).
 pub fn low_confidence() -> bool {
     loaded().low_confidence
+}
+
+/// The same of one class's race; of a class whose race the file does not have, the file's.
+pub fn class_low_confidence(class: &str) -> bool {
+    let l = loaded();
+    if l.raced.contains(class) { l.low.contains(class) } else { l.low_confidence }
 }
 
 /// A resource limit from the tuning file's `limits` object (e.g. `open_solves_mb`), when the file is
@@ -935,6 +950,14 @@ pub fn own_solves<R>(f: impl FnOnce() -> R) -> R {
 pub fn file_profile() -> Option<(String, u64)> {
     let l = loaded();
     l.valid.then(|| (l.profile.clone(), l.plan))
+}
+
+/// The profile to run for a class the file lacks and `level` measures. A file of that profile that lacks it was cut by the time limit, which would
+/// cut it again: the thorough one, which has the time.
+pub fn to_run(level: crate::tuning_plan::Level) -> crate::tuning_plan::Level {
+    use crate::tuning_plan::{Level, VERSION};
+    let ran = file_profile().is_some_and(|(p, plan)| plan >= VERSION && Level::parse(&p).is_some_and(|has| has >= level));
+    if ran { Level::Thorough } else { level }
 }
 
 /// Reads the file again (after a calibration wrote it, or a reset).
@@ -1044,12 +1067,16 @@ fn lock_at(lp: &std::path::Path, heartbeat: std::time::Duration) -> Option<Lock>
     None
 }
 
-/// Beside the lock while a calibration nobody asked for holds it: `tuning.json.background`. Who takes the file away asks it to end.
-pub struct Background(PathBuf);
+/// Beside the lock while a calibration nobody asked for holds it: `tuning.json.background`, with its process number, locked while it lives (a
+/// killed one's lock is gone with it). Who takes the file away asks it to end.
+pub struct Background {
+    path: PathBuf,
+    _held: std::fs::File,
+}
 
 impl Drop for Background {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 
@@ -1059,14 +1086,100 @@ fn background_path() -> Option<PathBuf> {
 
 /// Marks this process's calibration as one nobody asked for (under the lock).
 pub fn in_background() -> Option<Background> {
-    let p = background_path()?;
-    std::fs::write(&p, format!("{}\n", std::process::id())).ok()?;
-    Some(Background(p))
+    use std::io::Write;
+    let path = background_path()?;
+    let mut held = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(&path).ok()?;
+    // (Another program's look whether it lives holds it for a moment.)
+    (0..20).find(|_| held.try_lock().is_ok() || { std::thread::sleep(std::time::Duration::from_millis(5)); false })?;
+    writeln!(held, "{}", std::process::id()).ok()?;
+    Some(Background { path, _held: held })
 }
 
-/// Asks the calibration in the background, of any program, to end; false where there is none.
-pub fn end_background() -> bool {
-    background_path().is_some_and(|p| std::fs::remove_file(p).is_ok())
+/// What [`end_background`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InBackground {
+    None,
+    /// It runs, and is asked to end.
+    Asked,
+    /// It was killed: its calibration lock is taken away.
+    Dead,
+}
+
+/// Asks the calibration in the background, of any program, to end.
+pub fn end_background() -> InBackground {
+    look_at_background(true)
+}
+
+/// Takes the lock and the mark of a killed calibration in the background away; one that lives goes on.
+pub fn clear_dead_background() {
+    look_at_background(false);
+}
+
+fn look_at_background(end: bool) -> InBackground {
+    let Some(p) = background_path() else { return InBackground::None };
+    let Ok(f) = std::fs::OpenOptions::new().read(true).write(true).open(&p) else { return InBackground::None };
+    let dead = f.try_lock().is_ok();
+    // Read by its path, before the file goes (a locked one cannot be read on Windows: then it lives).
+    let pid = dead.then(|| {
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut &f, &mut text).ok().map(|_| text.trim().to_string())
+    }).flatten().filter(|t| !t.is_empty());
+    drop(f);
+    if !dead && !end {
+        return InBackground::None;
+    }
+    let _ = std::fs::remove_file(&p);
+    if !dead {
+        return InBackground::Asked;
+    }
+    // The calibration lock is the dead one's only while it names it.
+    if let (Some(pid), Some(lock)) = (pid, path().map(|p| p.with_extension("json.lock"))) {
+        if std::fs::read_to_string(&lock).is_ok_and(|t| t.split_whitespace().next() == Some(pid.as_str())) {
+            let _ = std::fs::remove_file(&lock);
+        }
+    }
+    InBackground::Dead
+}
+
+/// For who holds the calibration lock and is not in the background: a mark left there is nobody's.
+pub fn clear_background() {
+    if let Some(p) = background_path() {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+fn load_path() -> Option<PathBuf> {
+    path().map(|p| p.with_extension("json.load"))
+}
+
+fn unix_seconds() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// A calibration that began `began` ago and ends now says how much of the 1-minute load average is its own (`tuning.json.load`): the next one,
+/// started at once, would take it for another program's and mark all it measures as measured on a busy machine.
+pub fn leave_load(own: f64, began: std::time::Duration) {
+    if let Some(p) = load_path().filter(|_| !disabled()) {
+        let now = unix_seconds();
+        let _ = std::fs::write(p, format!("{own:.3} {now:.3} {:.3}\n", now - began.as_secs_f64()));
+    }
+}
+
+/// What is left of it in this process's load average now (0: none ended here in the last minutes).
+pub fn left_load() -> f64 {
+    let text = load_path().and_then(|p| std::fs::read_to_string(p).ok());
+    text.map_or(0.0, |t| left_of(&t, unix_seconds(), crate::os::load_average_age()))
+}
+
+/// [`left_load`] of the file's `text` at `now`, in an average that began `age` seconds ago. Windows keeps no average: a process makes its own from its
+/// first look on, and takes off only a calibration that began after that. One that ended before is not in it, and taking it off all the same
+/// would make a busy machine look quiet; one that was half over is left in, for the minute it takes to fade.
+fn left_of(text: &str, now: f64, age: f64) -> f64 {
+    let v: Vec<f64> = text.split_whitespace().filter_map(|x| x.parse().ok()).filter(|x: &f64| x.is_finite()).collect();
+    let [own, ended, began] = v[..] else { return 0.0 };
+    // (The times are written to the millisecond, so they can be a little ahead.)
+    let ago = now - ended;
+    if (-1.0..600.0).contains(&ago) && now - began <= age { crate::sysinfo::faded_load(own, ago) } else { 0.0 }
 }
 
 /// Whether the calibration that made the mark is asked to end.
@@ -1113,7 +1226,7 @@ pub fn limits() -> Value {
         "memory_limit_mb": crate::resources::default_memory_limit().map(|b| b >> 20),
         "available_memory_mb": crate::sysinfo::available_memory().map(|b| b >> 20),
         "load_1m": load.map(|l| (l * 100.0).round() / 100.0),
-        "busy": load.is_some_and(|l| l >= 0.5 * cores as f64),
+        "busy": load.is_some_and(|l| l - left_load() >= 0.5 * cores as f64),
     })
 }
 
@@ -1124,7 +1237,7 @@ fn device_classes(have: bool) -> Value {
     let l = loaded();
     let measured = |k: &str| l.device.contains_key(k) || k.starts_with("report/") && batch_device("flop", k.ends_with("+locked")).is_some();
     let missing: Vec<Value> = MEASURED.iter().filter(|_| have).flat_map(|(level, keys)| keys.iter().map(move |k| (level, k)))
-        .filter(|(_, k)| !measured(k)).map(|(level, k)| json!({"class": k, "measured_by": level.command()})).collect();
+        .filter(|(_, k)| !measured(k)).map(|(level, k)| json!({"class": k, "measured_by": to_run(*level).command()})).collect();
     json!({"not_measured": missing, "never": REFUSED.iter().chain(UNTIMED).map(|(p, why)| json!({"classes": p, "why": why})).collect::<Vec<_>>()})
 }
 
@@ -1139,6 +1252,8 @@ pub fn show() -> Value {
     for k in KNOBS {
         let (v, src) = match value(k.name) {
             Some((v, s)) => (v, s.name()),
+            // The file's device table is kept by class, not with the knobs.
+            None if k.name == "device" && !loaded().device.is_empty() => (Value::Object(loaded().device.clone()), Source::Tuned.name()),
             None => (Value::String(k.default.into()), Source::Default.name()),
         };
         let mut e = json!({"value": v, "source": src, "default": k.default, "what": k.what, "neutral": k.neutral});
@@ -1170,6 +1285,21 @@ pub fn show() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The load of a calibration that ended, in the system's average (Unix) and in the one a process on Windows makes for itself.
+    #[test]
+    fn a_calibrations_load_is_taken_off_only_where_it_is_in() {
+        // 8 cores, over from 1,000 to 1,100, as `leave_load` writes it.
+        let left = |now: f64, age: f64| left_of("8.000 1100.000 1000.000\n", now, age);
+        let near = |x: f64, y: f64| (x - y).abs() < 1e-9;
+        let unix = f64::INFINITY;
+        assert!(near(left(1100.0, unix), 8.0) && near(left(1160.0, unix), 8.0 * (-1.0f64).exp()));
+        assert_eq!(left(1701.0, unix), 0.0, "ten minutes later");
+        // Windows: a new process looks for the first time after it ended, or in the middle of it; the server that ran it looked before.
+        assert_eq!((left(1101.0, 0.25), left(1101.0, 0.0), left(1101.0, 50.0)), (0.0, 0.0, 0.0));
+        assert!(near(left(1160.0, 200.0), 8.0 * (-1.0f64).exp()));
+        assert_eq!((left_of("", 1.0, unix), left_of("8 1", 1.0, unix), left_of("NaN 1 1", 1.0, unix)), (0.0, 0.0, 0.0));
+    }
 
     #[test]
     fn registry_is_consistent() {

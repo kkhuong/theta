@@ -166,7 +166,7 @@ fn three(iterations: usize, k: usize, board: &str) {
         });
         let p = theta_api::postflop::multiway::parse(&args).unwrap();
         let mut g = Game3::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 12 << 30).unwrap();
-        g.set_bunching(k, &|m| b.rho_mask(m));
+        g.set_bunching(k, &|m| b.rho_mask(m)).unwrap();
         g
     };
     let mut small = make(true);

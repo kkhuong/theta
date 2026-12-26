@@ -605,10 +605,11 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
         text += " last iterate";
     }
     if r.chance(0.15) {
-        g.set_bunching(2, &|dead| {
-            1.0 + 0.01 * (dead % 97) as f64 / 97.0 + 0.02 * dead.count_ones() as f64
-        });
-        text += " bunching";
+        // (Weights that tell suits apart: refused, and the game as it was, where suits are reduced.)
+        let rho = |dead: u64| 1.0 + 0.01 * (dead % 97) as f64 / 97.0 + 0.02 * dead.count_ones() as f64;
+        if g.set_bunching(2, &rho).is_ok() {
+            text += " bunching";
+        }
     }
     if r.chance(0.35) {
         text += &format!(" [{}]", lock3(&mut g, r, &mut h));
