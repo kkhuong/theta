@@ -41,6 +41,15 @@ fn env_number(name: &str) -> Option<u64> {
     std::env::var(name).ok()?.trim().parse::<u64>().ok().filter(|&n| n > 0)
 }
 
+/// `THETA_MEMORY_MB` in bytes, also a fraction (41.5 was passed over without a word until 2026-12-26). None: unset, 0 or no number.
+fn env_memory() -> Option<u64> {
+    megabytes(&std::env::var(MEMORY_ENV).ok()?)
+}
+
+fn megabytes(text: &str) -> Option<u64> {
+    text.trim().parse::<f64>().ok().filter(|mb| mb.is_finite() && *mb > 0.0).map(|mb| (mb * MB as f64) as u64)
+}
+
 /// The default number of threads: `THETA_THREADS`, else every core.
 pub fn default_threads() -> usize {
     env_number(THREADS_ENV).map_or_else(crate::sysinfo::cores, |n| n as usize)
@@ -129,7 +138,7 @@ pub const MEMORY_FLOOR_DIVISOR: u64 = 8;
 /// that is already that, which pushed `storage: "auto"` to slower storages for trees that fit).
 /// None when neither is known.
 pub fn default_memory_limit() -> Option<u64> {
-    env_number(MEMORY_ENV).map(|mb| mb.saturating_mul(MB)).or_else(|| {
+    env_memory().or_else(|| {
         let floor = crate::sysinfo::total_memory().map(|t| t / MEMORY_FLOOR_DIVISOR);
         match (crate::sysinfo::available_memory(), floor) {
             (Some(a), Some(f)) => Some(a.max(f)),
@@ -142,7 +151,7 @@ pub fn default_memory_limit() -> Option<u64> {
 /// a file that opened yesterday is not refused because other programs are busy today.
 pub fn file_memory_limit() -> Option<u64> {
     let limit = default_memory_limit()?;
-    match env_number(MEMORY_ENV) {
+    match env_memory() {
         Some(_) => Some(limit),
         None => Some(limit.max(crate::sysinfo::total_memory().unwrap_or(0) / 2)),
     }
@@ -181,6 +190,11 @@ mod tests {
         assert!(memory_limit(Some(0)).is_none_or(|limit| limit > 0));
         assert!(check_memory("x", 1, Some(0)).is_ok());
         assert_eq!(memory_limit(Some(3)), Some(3 << 20));
+    }
+
+    #[test]
+    fn a_limit_may_be_a_fraction() {
+        assert_eq!([" 41.5", "3", "0", "-2", "much", "inf"].map(megabytes), [Some(83 << 19), Some(3 << 20), None, None, None, None]);
     }
 
     #[test]
