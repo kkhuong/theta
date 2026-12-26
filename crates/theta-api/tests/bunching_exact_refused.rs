@@ -4,8 +4,10 @@
 use serde_json::{json, Value};
 use theta_preflop::compat::{self, Compat};
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());

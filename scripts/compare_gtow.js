@@ -236,9 +236,7 @@ function postflop(fx, name, street) {
   const riverMenus = street === 'river' ? (RIVER_MENUS === 'preset' ? { tree_preset: 'gtow_library' } : {}) : RIVER_MENUS === 'preset' ? { tree_preset: 'gtow_library' }
     : RIVER_MENUS === 'saved' ? {} : { runout_bets: { file: path.resolve(RIVER_MENUS) } };
   if (street !== 'river' && RIVER_MENUS !== 'saved') say(`rivers below: ${RIVER_MENUS === 'preset' ? 'tree_preset gtow_library (river sizes by SPR)' : 'runout_bets ' + RIVER_MENUS}`);
-  // theta's own save (.theta): a .cfr of a tree with caps (the min-raise rule) does not load back (2026-12-17: the
-  // .cfr reader rebuilds the tree without the caps); --old-tree keeps the .cfr of the first comparison.
-  const cfr = path.join(OUT || '.', `${name.replace(/\.json$/, '')}_${street}.${OLD_TREE ? 'cfr' : 'theta'}`);
+  const cfr = path.join(OUT || '.', `${name.replace(/\.json$/, '')}_${street}.theta`);
   // GTO Wizard's postflop solutions leave the folded players' cards random: bunching off, said outright.
   const req = { bunching: 'none', board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, ...(street === 'river' && RIVER_MENUS === 'preset' ? {} : { bets }), cap: opt('--cap', null) != null ? +opt('--cap') : Math.max(b.cap, rvCap, 1),
     accuracy: +opt('--accuracy', street === 'river' ? 0.05 : street === 'turn' ? 0.2 : 0.3), max_iterations: 5000, ...(flag('--solve-only') ? {} : { save: cfr }), cache: false,

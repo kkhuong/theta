@@ -19,15 +19,13 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 theta-server = { path = "../theta-server" }
+theta-runtime = { path = "../theta-runtime" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
 # The system's Open and Save panels, used from Rust only: the page gets none of the plugin's own
 # commands (src/bridge.rs).
 tauri-plugin-dialog = "2"
-
-[dev-dependencies]
-theta-runtime = { path = "../theta-runtime" }
 
 # The unsaved-changes dot in the close button (NSWindow.documentEdited): safe calls of AppKit.
 [target.'cfg(target_os = "macos")'.dependencies]

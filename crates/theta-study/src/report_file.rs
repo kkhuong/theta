@@ -215,7 +215,6 @@ pub fn kind_of(path: &std::path::Path) -> (String, Option<&'static str>) {
     let kind = match ext.as_str() {
         "theta" => theta_save::report::file_kind(path),
         "hrcz" | "hrcv" => Some("preflop"),
-        "cfr" => Some("postflop"),
         "json" => Some("setup"),
         _ => None,
     };
@@ -235,6 +234,7 @@ pub fn kind(args: &Value) -> Result<Output, String> {
     let text = match (&meta, kind) {
         (None, _) => format!("{}: no such file", a.path),
         (Some(_), Some(kind)) => format!("{}: {kind} ({format})", a.path),
+        (Some(_), None) if json["format"] == "cfr" => theta_runtime::fault::said::cfr_refused(&a.path),
         (Some(_), None) => format!("{}: not a file theta opens", a.path),
     };
     Ok(Output { json, text })

@@ -2943,8 +2943,8 @@
         "board": "Ks9d5c2h2d",
         "player": "OOP",
         "pot": 20.0,
-        "hand": "AhQh",
-        "class": "AQs",
+        "hand": "AhQc",
+        "class": "AQo",
         "made": "ace_high",
         "draws": [],
         "equity": 0.3836,
@@ -2955,7 +2955,7 @@
         ]
       },
       "text": [
-        "OOP on Ks9d5c2h2d: AhQh (ace_high). Actions: Check, Bet 10 (50%), Bet 20 (100%)"
+        "OOP on Ks9d5c2h2d: AhQc (ace_high). Actions: Check, Bet 10 (50%), Bet 20 (100%)"
       ]
     },
     {

@@ -37,8 +37,10 @@ fn fixture(name: &str) -> String {
     theta_runtime::tempdir::canonical(&root().join("../../fixtures").join(name)).unwrap().display().to_string()
 }
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 /// "same", or where two files first differ (without dumping them).

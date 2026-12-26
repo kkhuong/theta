@@ -305,7 +305,7 @@ pub fn study_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string", "description": "A spot solved by postflop_solve (or loaded)."},
-            "file": {"type": "string", "description": "Instead of handle: a saved .cfr file."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta file."},
             "line": {"type": "string", "description": "The node, as postflop_node takes it (\"\" the root, \"check, bet 33\", or a Pio path)."},
             "buckets": {"type": "array", "items": {"type": "number"}, "description": "Equity thresholds of the buckets, high to low (default [0.75, 0.5, 0.25]: strong, good, weak, trash)."},
             "nut_equity": {"type": "number", "default": 0.9, "description": "Equity from which a hand counts as nutted for the nut advantage."},
@@ -475,7 +475,9 @@ pub fn study(args: &Value) -> Result<Output, String> {
         );
         p.insert("categories".into(), breakdown(&cats, &s.range, Some(&s.dealt), Some(&s.eq), Some(&s.ev), strat, nact));
         if a.curve {
-            points.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
+            // (A hand without an equity last: a NaN is the greatest in total_cmp's order.)
+            let by = |x: f64| if x.is_finite() { x } else { f64::NEG_INFINITY };
+            points.sort_by(|x, y| by(y.2).total_cmp(&by(x.2)));
             let mut cum = 0.0;
             let curve: Vec<Value> = points
                 .iter()
@@ -650,9 +652,9 @@ pub fn quiz_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string"},
-            "file": {"type": "string", "description": "Instead of handle: a saved .cfr file."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta file."},
             "line": {"type": "string", "description": "A decision node, as postflop_node takes it."},
-            "hand": {"type": "string", "description": "The hand to play (\"AhKh\"); default: one dealt at random from the range of the player to act, by its weight."},
+            "hand": {"type": "string", "description": "The hand to play (\"AhKh\"); default: one dealt at random from the range of the player to act, as often as it comes there."},
             "action": {"description": "The action chosen: its index in postflop_node's order, its label (\"Check\", \"Bet 2 (33%)\") or token (\"c\", \"b6\"). Without it the hand is only dealt."},
             "seed": {"type": "integer", "description": "Seed of the deal (repeatable)."},
         }
@@ -726,11 +728,12 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
                 x ^= x >> 7;
                 x ^= x << 17;
             }
-            let total: f64 = live.iter().map(|&i| side.range[i]).sum();
+            // As often as it is dealt here: its reach x the opponent's combos it leaves.
+            let total: f64 = live.iter().map(|&i| side.dealt[i]).sum();
             let mut target = (x >> 11) as f64 / (1u64 << 53) as f64 * total;
             let mut pick = live[live.len() - 1];
             for &i in &live {
-                target -= side.range[i];
+                target -= side.dealt[i];
                 if target <= 0.0 {
                     pick = i;
                     break;

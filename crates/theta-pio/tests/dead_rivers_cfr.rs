@@ -6,7 +6,8 @@
 use theta_pio::{Outcome, Session};
 
 fn run(s: &mut Session, line: &str) -> String {
-    match s.execute(line) {
+    // (.cfr files are parked: from inside.)
+    match s.execute_cfr(line) {
         Outcome::Reply(t) => t,
         _ => String::new(),
     }

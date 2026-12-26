@@ -7,14 +7,14 @@
 //! What a desktop app does that a web page cannot, and the shell does for it:
 //!
 //! * **The File menu** (`menu`): New Sim, Open… ⌘O, Open Recent, Close Window, Save ⌘S, Save As…
-//!   ⇧⌘S, Save Setup Only…, Save Report…, Export (HRC .hrcz, PioSOLVER .cfr), Show Sims Folder
+//!   ⇧⌘S, Save Setup Only…, Save Report…, Export (HRC .hrcz), Show Sims Folder
 //!   ⌥⌘R; on macOS in the screen's menu bar, on Windows and Linux in the window, with Ctrl.
 //! * **The system's Open and Save panels** (Tauri's dialog plugin, from Rust): the page chooses
 //!   theta's format and precision first, the panel the name and the folder (`desktop_save_panel`).
 //! * **The Sims folder**: every finished solve is saved there on its own (`desktop_autosave_path`;
 //!   default "Theta Poker/Sims" in the documents folder, `THETA_SIMS_DIR` or Settings to change
 //!   it), and saved and opened files are the recent files (Open Recent, the Start page).
-//! * **Files from outside**: a `.theta`, `.hrcz` or `.cfr` double-clicked in Finder / Explorer (the
+//! * **Files from outside**: a `.theta` or `.hrcz` double-clicked in Finder / Explorer (the
 //!   bundle's file associations, tauri.conf.json), named on the command line, or dropped on the
 //!   window opens in the page.
 //! * **Unsaved changes**: the dot in the close button on macOS (`edited`); the title stays "theta".

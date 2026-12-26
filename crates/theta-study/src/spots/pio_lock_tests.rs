@@ -539,7 +539,7 @@ fn a_file_solved_again_keeps_the_nodelock_on_its_card() {
                 let what = format!("{algorithm}, part {part}, .{ending}");
                 let file = d.join(format!("flop.{ending}")).to_string_lossy().into_owned();
                 save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
-                let again = opening::load(&json!({"file": file, "resolve": true})).unwrap().json["handle"].as_str().unwrap().to_string();
+                let again = cfr_parked::load(&json!({"file": file, "resolve": true})).unwrap().json["handle"].as_str().unwrap().to_string();
                 {
                     let spot = get(&again).unwrap();
                     let mut spot = spot.lock().unwrap();
@@ -581,7 +581,7 @@ fn a_file_solved_again_has_one_kind_of_lock() {
             for ending in ["theta", "cfr"] {
                 let file = d.join(format!("river.{ending}")).to_string_lossy().into_owned();
                 save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
-                let out = opening::load(&json!({"file": file, "resolve": true})).unwrap().json;
+                let out = cfr_parked::load(&json!({"file": file, "resolve": true})).unwrap().json;
                 let again = out["handle"].as_str().unwrap().to_string();
                 {
                     let spot = get(&again).unwrap();
@@ -614,7 +614,7 @@ fn a_file_solved_again_names_plain_where_its_storage_takes_no_nodelock() {
         let h = thetas(json!({"storage": storage}));
         assert!(!say(&h, &pios(&h, "r:0", 0.3, None)[1..]).contains("ERROR"), "{storage}");
         save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
-        let e = opening::load(&json!({"file": file, "resolve": true})).err().unwrap_or_else(|| panic!("{storage}: solved again"));
+        let e = cfr_parked::load(&json!({"file": file, "resolve": true})).err().unwrap_or_else(|| panic!("{storage}: solved again"));
         assert!(e.contains("r:0 is locked by a PioSolver command") && e.contains("plain: true") && !e.contains("f32"), "{storage}: {e}");
         assert_eq!(theta_runtime::fault::of(&e).unwrap().code, theta_runtime::fault::Code::StorageLock, "{e}");
         let plain = opening::load(&json!({"file": file, "resolve": true, "plain": true})).unwrap().json["handle"].as_str().unwrap().to_string();

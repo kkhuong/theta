@@ -217,7 +217,7 @@ pub async fn desktop_open_panel(
                     .set_parent(&window)
                     .set_title("Open")
                     .set_directory(start)
-                    .add_filter("theta, HRC and PioSOLVER files", &store::OPEN_EXTS)
+                    .add_filter("theta and HRC files", &store::OPEN_EXTS)
                     .blocking_pick_file(),
             )
         }
@@ -362,7 +362,6 @@ pub fn desktop_menu_state(
     setup: bool,
     report: bool,
     export_hrcz: bool,
-    export_cfr: bool,
 ) {
     crate::menu::set_enabled(
         &app,
@@ -372,7 +371,6 @@ pub fn desktop_menu_state(
             ("save-setup", setup),
             ("save-report", report),
             ("export-hrcz", export_hrcz),
-            ("export-cfr", export_cfr),
         ],
     );
 }

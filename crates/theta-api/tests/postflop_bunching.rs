@@ -2,8 +2,10 @@
 
 use serde_json::{json, Value};
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 fn f(v: &Value) -> f64 {
@@ -216,13 +218,11 @@ fn folded_ranges_that_hold_a_whole_rank() {
     }
 }
 
-/// Nor can a tree without the weights take the solve's place: built, loaded or after freeing it (a saved and loaded copy of the
+/// Nor can a tree without the weights take the solve's place: built or after freeing it (a saved and loaded copy of the
 /// same solve read OOP's EV 292 for 312, and Pio's commands answered again; found 2026-12-24).
 #[test]
 fn pios_commands_cannot_swap_the_tree() {
     let dir = theta_runtime::tempdir::TempDir::new("bunching-swap");
-    let file = dir.path().join("copy.cfr");
-    let file = file.to_str().unwrap();
     let mut a = river(Some(json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20})));
     a["handle"] = json!("swap");
     a["max_iterations"] = json!(60);
@@ -230,9 +230,9 @@ fn pios_commands_cannot_swap_the_tree() {
     let node = || call("postflop_node", json!({"handle": "swap", "line": ""}))["players"].clone();
     let before = node();
     let script = dir.path().join("script.txt");
-    std::fs::write(&script, format!("load_tree {file}\n")).unwrap();
-    let asked = [format!("load_tree {file}"), "build_tree".into(), "free_tree".into(), "build_preflop_tree".into(), format!("load_script {}", script.display()), "calc_ev OOP r:0".into()];
-    call("upi", json!({"handle": "swap", "commands": [format!("dump_tree {file}")]}));
+    std::fs::write(&script, "build_tree\n").unwrap();
+    // (load_tree, refused here too: theta-study's `load_tree_does_not_swap_a_tree_with_bunching`.)
+    let asked: [String; 5] = ["build_tree".into(), "free_tree".into(), "build_preflop_tree".into(), format!("load_script {}", script.display()), "calc_ev OOP r:0".into()];
     for c in &asked {
         let said = call("upi", json!({"handle": "swap", "commands": [c]}));
         assert!(said["replies"][0]["reply"].as_str().unwrap().contains("bunching weights"), "{c}: {said}");

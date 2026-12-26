@@ -26,7 +26,8 @@ fn run(script: &str, alg: &str, tmp: &Path) -> String {
         out.push_str("> ");
         out.push_str(&line.replace(&tmp_s, "{TMP}"));
         out.push('\n');
-        match s.execute(&line) {
+        // (.cfr files are parked: from inside.)
+        match s.execute_cfr(&line) {
             Outcome::Reply(t) => {
                 for l in t.replace(&tmp_s, "{TMP}").split_inclusive('\n') {
                     // The process's own memory (resident / peak RSS) is not the tree's.

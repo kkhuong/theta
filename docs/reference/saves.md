@@ -26,7 +26,7 @@ files and the settings beside a `.cfr` still hold the call: "Not done yet".) The
 | `.theta`, two players | reduced or full (`isomorphic`), `dead_rivers`, `storage` (since 2026-12-25), `averaging`, iterations, precision; the settings with the bunching method | `theta-postflop/src/save.rs` (`Index::built` reads it back) | `theta-study/src/spots/opening.rs`, for `postflop_load`, spots set aside, ladders, the solve cache |
 | `.theta`, three or more | `players`, `isomorphic`, `compressed`, `algorithm`, iterations, `suit_twins`; the settings | `theta-postflop/src/multiway/save.rs` | `theta-api/src/postflop/multiway.rs` (`load`) |
 | `.theta`, `.hrcz`, preflop | settings, tree and every number: nothing is rebuilt from choices | `theta-save`, `theta-hrc` | `theta-save/src/native.rs`, `theta-hrc` |
-| `.cfr` | Pio's format: strategies only, no regrets; the settings lie beside it (`.cfr.theta.json`) | `theta-pio` | `load_tree`, always f32 on the CPU |
+| `.cfr` | **parked: neither opened nor saved by any operation** ([cfr-parked.md](cfr-parked.md)); what this page says of it holds for the code behind. The layout of Pio's files: strategies only, no regrets; the settings lie beside it (`.cfr.theta.json`) | `theta-pio` | `load_tree`, always f32 on the CPU |
 
 ## The opening order (two players)
 
@@ -261,6 +261,7 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `spots/resolve.rs` | `resolve`: nodelocks, bonuses and a trusted read hold when a file is solved again, from both kinds of file and in every algorithm; what a `.cfr` left out is said; `pio_lock_tests.rs`: on the card named where a flop has twin suits, and a lock of a raw PioSolver command comes back as Theta's nodelock, said and listed |
 | `spots/cfr_tests.rs` | every setting of the game through a `.cfr`, one by one: the opened game is the solved one, in words, EVs, accuracy and solved on. A new setting of the game adds its row |
 | `round_trip_tests.rs`, `nodelocks_come_back_from_a_cfr` | nodelocks through a `.cfr`: its settings name the hands (`nodelocked_hands`), opening puts them back; an older file: the whole decision, said |
+| `spots/cfr_tests.rs`, `a_cfr_without_its_settings_says_so` | a `.cfr` alone, PioSOLVER's own among them: refused before anything is built, with the name of the settings file that is missing |
 | `spots/cfr_tests.rs`, `a_file_of_another_tree_*` | a file solved on another tree than its settings give today (a rule of the tree has changed since): refused with the first line that differs, a `.cfr` also where whole chips look the same (`tree` in its settings, a digest of the sizes, since 2026-12-26; an older one with a largest bet and an all-in rule in parts of a chip is refused too). `resolve` solves its settings and names the nodelocks, bonuses and trusted read it left behind |
 | `theta-api/tests/native_saves.rs` | `.cfr` of every storage or a refusal that keeps the tree; preflop `.theta` and `.hrcz`, there and back |
 | `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |
