@@ -78,6 +78,9 @@ fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
 ///
 /// The file may be opened on another person's computer (docs/reference/saves.md): nothing of this machine goes into it.
 pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
+    if spot.study_of.is_some() && spot.study_of == std::fs::canonicalize(path).ok() && spot.engine.with_game(|g| g.notes.strategy_only)? {
+        return Err(format!("{path} holds the full solve, and this spot was opened from it to study, with the strategies alone: writing it would lose the rest. Save it under another name"));
+    }
     let mut spec = spot.spec.clone();
     without_machine(&mut spec);
     crate::inputs::without_paths(&mut spec);

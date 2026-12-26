@@ -1373,7 +1373,15 @@ export function postflopPage() {
     if (kind === 'report') { await openSavedReport(path); return; }
     setStatus(`Opening ${path}…`);
     try {
-      const r = await run('postflop_load', { file: path });
+      let study = false;
+      const r = await run('postflop_load', { file: path }).catch(async (e) => {
+        // Too large here, but its strategies fit (the server names the argument).
+        if (e.code !== 'memory' || e.field !== 'contents') throw e;
+        setStatus();
+        study = await dialog({ title: 'This file does not fit in memory', body: [h('p', null, e.plain), h('p', null, 'Its strategies fit. Opened to study, it cannot be solved further; the file stays as it is.')], buttons: [['Cancel', null], ['Open to study', true, 'primary']] });
+        return study ? run('postflop_load', { file: path, contents: 'strategy' }) : null;
+      });
+      if (!r) return;
       ladderReset();
       if (handle) run('postflop_close', { handle }).catch(() => {});
       handle = r.handle;
@@ -1386,7 +1394,7 @@ export function postflopPage() {
       locks.reset();
       locks.refresh();
       recent.add({ path, kind: 'postflop', format: path.split('.').pop() });
-      treeFile = /\.theta$/i.test(path) ? path : null;
+      treeFile = /\.theta$/i.test(path) && !study ? path : null;
       treeAuto = null;
       markTree(false);
       if (r.spot) {

@@ -858,7 +858,8 @@ fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
         if ["f32", "16bit", "compact_avg"].contains(&storage) {
             let e = opening::open(&full, false, own(little), false, false).err().unwrap();
             assert!(e.contains(" MB in 16bit, more than the memory limit") && e.contains("contents \"strategy\"") && !e.contains("fewer bet sizes"), "{storage}: {e}");
-            assert_eq!(theta_runtime::fault::of(&e).unwrap().code, theta_runtime::fault::Code::Memory);
+            let f = theta_runtime::fault::of(&e).unwrap();
+            assert_eq!((f.code, f.field.as_deref()), (theta_runtime::fault::Code::Memory, Some("contents")));
             // Not offered where they do not fit either.
             assert!(!opening::open(&full, false, own(0.5), false, false).err().unwrap().contains("contents"), "{storage}");
         }
@@ -876,6 +877,7 @@ fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
             assert!(notes::file_info(&study).unwrap()["notes"].to_string().contains("opened to study"), "{what}");
             assert!(may_solve_on(&study, 20).unwrap_err().contains("strategies only"), "{what}");
             assert!(read(&mut study).len() > 1000 && read(&mut as_small).len() > 1000);
+            assert!(save_spot(&mut study, &full, false).unwrap_err().contains("another name"), "{what}");
             save_spot(&mut study, &at("again.theta"), false).unwrap();
             assert!(theta_postflop::save::Index::read(&mut std::fs::File::open(at("again.theta")).unwrap()).unwrap().strategies_only(), "{what}");
         }

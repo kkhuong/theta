@@ -234,7 +234,7 @@ fn report_files_keep_the_depth_they_were_made_with() {
         (json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_rules": "auto"}), 2),
     ] {
         let old = theta_save::report::Report { title: "old".into(), request: request(equity), flop: json!({"flops": []}), turn: Default::default(), river: Default::default() };
-        old.write_file(std::path::Path::new(&file), 0).unwrap();
+        old.write_file(std::path::Path::new(&file), 0, &Value::Null).unwrap();
         assert_eq!(depth(), want);
     }
 }

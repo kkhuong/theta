@@ -1925,7 +1925,10 @@ fn live_monte_carlo_hands_take_runs() {
     on_file["path"] = json!(work);
     on_file["save"] = json!(dir.join("copy.hrcz").to_str().unwrap());
     let file = post(addr, "/api/load", &on_file);
-    assert_eq!(ran.json()["result"], file.json()["result"]);
+    // (What a file says of itself, a session has no file for.)
+    let mut from_file = file.json()["result"].clone();
+    from_file.as_object_mut().unwrap().remove("file_info").unwrap();
+    assert_eq!(ran.json()["result"], from_file);
     assert_eq!(
         (
             ran.json()["revision"].as_u64(),

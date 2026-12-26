@@ -80,6 +80,7 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     spot.spec = settings;
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
     if study && full {
+        spot.study_of = std::fs::canonicalize(path).ok();
         spot.file_notes.push(format!("opened to study: the strategies alone, held in {}; the file itself has the full solve", spot.engine.with_game(|g| g.storage_name())?));
     }
     // Another storage than the file's: only for want of memory, and never without a word.
@@ -134,7 +135,9 @@ fn too_large(path: &str, args: &SolveArgs, smaller: Option<&SolveArgs>, after: A
         Some((mb, _, storage)) => format!("; its strategies alone, to study, fit ({mb:.0} MB in {storage}): postflop_load with contents \"strategy\""),
         None => String::new(),
     };
-    fault::said::memory_file(least, limit).text(format!(
+    let said = fault::said::memory_file(least, limit);
+    // (The field: the app then asks whether to open it so.)
+    if study.is_some() { said.field("contents") } else { said }.text(format!(
         "{path}: its tree needs {}, more than the memory limit {limit:.0} MB (THETA_MEMORY_MB, or the memory available){instead}. Else close other spots, or open it on a computer with more memory",
         list.join(" or ")
     ))

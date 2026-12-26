@@ -157,7 +157,7 @@ in every file; nothing is guessed, and what is not known is null:
 Said before the numbers are read, with what the tree takes and what the limit is (`fault` code `memory`), never a crash:
 
 - **Two players:** opened in a smaller storage where one holds the numbers (said: `storage_note`, `changes`). Else refused with what each storage takes, and, where they fit, the offer of `contents: "strategy"`: the strategies alone, in as little as compact, to study. It is
-  then a file of strategies like any other; the file on the disk stays the full solve.
+  then a file of strategies like any other; the file on the disk stays the full solve, and saving does not write over it. The app asks.
 - **Three or more:** f32 opens in 16 bits; else refused with both sizes. The numbers are read in pieces.
 - **Before the flop:** refused where the unpacked numbers, twice, are more than the limit; `load` with `lazy` shows such a hand decision by decision from the disk.
 
@@ -166,7 +166,6 @@ Said before the numbers are read, with what the tree takes and what the limit is
 - **A spot set aside for want of memory** and read back where only a smaller storage fits goes on in it; its exact file stays until the spot is closed and the answers say so (`storage_note`), but it is not
   read back in full when there is room again.
 - **3-way files too large in 16 bits** cannot be studied: no smaller storage exists for them.
-- **The app** shows the text of the refusal; it has no button yet that opens the strategies alone.
 - **Files from strangers:** every reader gets damaged files in the tests (`files_from_strangers`) and answers in words. That is no proof: a file made with intent by somebody who knows the code has not been tried.
 
 ## The tests
