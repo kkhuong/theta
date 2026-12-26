@@ -2658,3 +2658,4 @@ dd.im-v-mistake { color: var(--danger); }
 .pt-crumbs { align-items: center; gap: 4px; flex-wrap: wrap; }
 .pt-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 .pt-all td { font-weight: 600; }
+.sm-locked { display: inline-flex; align-items: center; margin-left: 4px; color: #00175A; }

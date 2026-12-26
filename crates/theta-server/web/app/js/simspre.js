@@ -19,7 +19,7 @@ import { h, clear, toast, store, kv, problemEl } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
 import { bb, pct } from './simsmodel.js';
-import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor, lastEdge } from './simspremodel.js';
+import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor, lastEdge, nodelockText } from './simspremodel.js';
 import { blindsText } from './tourney.js';
 import { compute as bubbleData } from './bubble.js';
 import { usedPreflop } from './usedmodel.js';
@@ -72,7 +72,7 @@ export function preflopSims({ edit, classic, flop }) {
     return preflopNode({
       path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
-      scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: list.some((a) => a.locked), reachedText: node.reached_text,
+      scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: !!nodelockText(node), reachedText: node.reached_text,
     });
   }
   async function nodeAt(path) {

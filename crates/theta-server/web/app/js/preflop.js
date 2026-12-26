@@ -19,6 +19,7 @@ import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
+import { nodelockText } from './simspremodel.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
@@ -497,7 +498,7 @@ export function preflopPage() {
     for (const st of steps) {
       lineEl.append(h('span', { class: 'ln-sep' }, '›'));
       const who = seats[st.node.player];
-      const lockedHere = st.node.actions.some((a) => a.locked);
+      const lockedHere = !!nodelockText(st.node);
       if (st.taken == null) {
         const cur = h('span', { class: 'ln-step current', 'aria-current': 'step' }, h('b', null, who), h('span', { class: 'faint' }, 'to act'), lockedHere ? icon(ICONS.lock, 12) : null);
         cur.addEventListener('contextmenu', (e) => { e.preventDefault(); openNodeMenu(st.node.path, defaultAction(d), e); });
@@ -526,7 +527,7 @@ export function preflopPage() {
       h('span', null, h('b', null, seats[node.player]), ' to act'),
       state ? h('span', null, 'Pot ', h('b', null, fmtAmt(state.pot))) : null,
       state ? h('span', null, 'Behind ', h('b', null, fmtAmt(state.stacks[node.player]))) : null,
-      node.actions.some((a) => a.locked) ? h('span', { class: 'pill lock' }, 'locked') : null,
+      nodelockText(node) ? h('span', { class: 'pill lock', title: `Nodelocked: ${nodelockText(node, node.actions.map((_, i) => deco.find((x) => x.index === i)?.label))}` }, 'nodelocked') : null,
       node.reached_text ? h('span', { title: 'How often the hand gets here (every player\'s share of hands that take the actions on the way)' }, 'Reached ', h('b', null, node.reached_text)) : null,
       node.visits != null ? h('span', { class: 'faint', title: 'Samples that reached this decision' }, `${fmt.num(node.visits, 0)} samples here`) : null,
       eqSummary(node),
@@ -751,11 +752,12 @@ export function preflopPage() {
         lockBefore ? h('td', { class: 'num' }, fmt.signed((res.ev?.[i] ?? 0) - (lockBefore[i] ?? 0), 2)) : null);
     });
     const locks = solver.current.locks || [];
-    const lockedHere = node.actions.some((a) => a.locked);
+    const lockedHere = !!nodelockText(node);
     clear(sideBody,
       h('div', { class: 'sec' }, rv.detailEl),
       preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv) }),
-      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', lockedHere ? h('span', { class: 'pill lock' }, 'locked') : null),
+      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', lockedHere ? h('span', { class: 'pill lock' }, 'nodelocked') : null),
+        lockedHere ? h('p', { class: 'small' }, `${nodelockText(node, node.actions.map((_, i) => d.acts.find((x) => x.index === i)?.label))}.`) : null,
         h('p', { class: 'small muted' }, mc() ? 'Fix a strategy here; the other players adapt as the tree samples on.' : 'Fix a strategy here and solve again: the other players adapt.'),
         h('div', { class: 'rin-btns' },
           button(mc() ? 'Frequency lock…' : 'Set a frequency…', () => (mc() ? COMMANDS.frequencyLock(page, path) : lockFrequency(path)).catch((e) => toast(e, 'error')), { kind: 'sm', title: mc() ? 'Target frequencies per action, kept by the sampling' : 'e.g. open 40%: hands are chosen by EV' }),
@@ -1022,7 +1024,7 @@ export function preflopPage() {
       const node = last.nodes.get(n) || (await solver.view(n, 'main', { fresh: true }).catch(() => null))?.nodes.get(n);
       node?.actions.forEach((a, i) => { if (a.locked) steps.push({ unlock: { node: n.slice(1, -1), action: i } }); });
       // A frequency lock is taken away by targets of -1 (Auto) everywhere.
-      if (mc() && (run.locks || []).some((l) => l.node === n && l.action == null)) steps.push({ frequency_lock: { node: n.slice(1, -1), targets: node ? node.actions.map(() => -1) : [], edge: [] } });
+      if (mc() && (node?.frequency_lock || (run.locks || []).some((l) => l.node === n && l.action == null))) steps.push({ frequency_lock: { node: n.slice(1, -1), targets: node ? node.actions.map(() => -1) : [], edge: [] } });
     }
     run.locks = [];
     if (!steps.length) { toast('Nothing is locked.'); draw(); return; }

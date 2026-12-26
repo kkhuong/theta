@@ -33,7 +33,7 @@
 //   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
-import { h, clear, toast, kv, problemEl } from './ui.js';
+import { h, clear, toast, kv, problemEl, icon, ICONS } from './ui.js';
 import { CLASS_NAMES, bb, pct, cellView, cardText, heat, groupFolds } from './simsmodel.js';
 import { fitNumbersIn } from './gridnumber.js';
 
@@ -208,7 +208,7 @@ export function createSimScreen(adapter) {
     }) : [h('span', { class: 'sm-act sm-chosen' }, h('span', { class: 'sm-sw', style: { background: '#D0D0D0' } }), 'to act')];
     const card = h('div', { class: cls },
       h('button', { type: 'button', class: 'sm-card-h', title: `Open ${c.pos}'s decision`, onclick: () => goTo(c.index) },
-        h('span', { class: 'sm-pos' }, c.pos), h('span', { class: 'sm-stack' }, bb(c.stack))),
+        h('span', { class: 'sm-pos' }, c.pos), c.locked ? h('span', { class: 'sm-locked', title: 'Nodelocked: not the solved strategy' }, icon(ICONS.lock, 11)) : null, h('span', { class: 'sm-stack' }, bb(c.stack))),
       c.name ? h('span', { class: 'sm-name' }, c.name) : null,
       acts,
       isCur ? h('div', { class: 'sm-tools' }, (adapter.cardTools?.(line[c.index]?.node) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', 'aria-disabled': t.off ? 'true' : null, title: t.off || t.title || '', onclick: t.off ? () => toast(t.off) : t.run }, t.label))) : null);

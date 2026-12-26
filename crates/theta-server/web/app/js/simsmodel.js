@@ -285,7 +285,7 @@ export function stripCards(line, { cur = line.length - 1, pos = { oop: 'OOP', ip
       cards.push({ kind: 'street', street: s, cards: s === 'FLOP' ? n.board.slice(0, 3) : s === 'TURN' ? n.board.slice(0, 4) : n.board.slice(0, 5), pot: n.potStart, index: i, status: i <= cur ? 'past' : 'next', first: true });
     }
     cards.push({
-      kind: 'seat', index: i, status, pos: n.actor, stack: n.behind[n.actorKey], path: n.path,
+      kind: 'seat', index: i, status, pos: n.actor, stack: n.behind[n.actorKey], path: n.path, ...(n.locked ? { locked: true } : {}),
       acts: n.actions.map((a) => ({ label: a.label, freq: a.freq, color: a.color, token: a.token, chosen: step.token === a.token })),
     });
   });

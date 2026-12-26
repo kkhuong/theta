@@ -134,4 +134,13 @@ eq('flop order: heads-up the BB first', flopOrder(2, false), [1, 0]);
 eq('flop order: dead small blind, BB, HJ, CO, BTN', flopOrder(4, true), [3, 0, 1, 2]);
 eq('flop order: no skip_sb given', flopOrder(3, undefined), [1, 2, 0]);
 
+// A nodelocked decision says so: a frequency lock is on the decision, a nodelocked range on an action.
+const acts = [{ action: 'F' }, { action: 'C100' }, { action: 'R250' }];
+eq('no nodelock', M.nodelockText({ actions: acts }, ['Fold', 'Call', 'Raise']), '');
+eq('no frequency asked', M.nodelockText({ actions: acts, frequency_lock: { targets: [null, null, null] } }), '');
+eq('a frequency lock', M.nodelockText({ actions: acts, frequency_lock: { targets: [null, null, 0.4] } }, ['Fold', 'Call', 'Raise']), 'Raise 40%, the others free');
+eq('a nodelocked range', M.nodelockText({ actions: [{ action: 'F', locked: true }, acts[1]] }), 'F by hand');
+const cardOf = (locked) => M.preflopStrip([{ node: { type: 'decision', actor: 'SB', behind: { SB: 20 }, path: '[]', actions: [], locked }, token: null }])[0].locked;
+eq('the strip marks it', [cardOf(true), cardOf(false)], [true, undefined]);
+
 process.stdout.write(JSON.stringify({ checks }));

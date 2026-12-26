@@ -134,7 +134,7 @@ export function preflopStrip(line, { cur = line.length - 1, names = {}, stacks =
       return;
     }
     cards.push({
-      kind: 'seat', index: i, status, pos: n.actor, stack: stacks[n.actor] ?? n.behind[n.actor], name: names[n.actor] || '', path: n.path,
+      kind: 'seat', index: i, status, pos: n.actor, stack: stacks[n.actor] ?? n.behind[n.actor], name: names[n.actor] || '', path: n.path, ...(n.locked ? { locked: true } : {}),
       acts: n.actions.map((a) => ({ label: a.label, freq: a.freq, color: a.color, token: a.token, chosen: step.token === a.token })),
     });
   });
@@ -143,6 +143,16 @@ export function preflopStrip(line, { cur = line.length - 1, names = {}, stacks =
     for (const p of last.pending || []) cards.push({ kind: 'next', status: 'next', text: p });
   }
   return cards;
+}
+
+/** The nodelock of a preflop decision: '' none, else what it holds ("Raise 40%, the others free"; a range: "Raise by hand"). `labels`: its
+ *  actions' names. A frequency lock is on the decision, a nodelocked range on an action. */
+export function nodelockText(node, labels = []) {
+  const name = (i) => labels[i] || node.actions[i]?.action || '';
+  const hands = (node?.actions || []).map((a, i) => (a.locked ? `${name(i)} by hand` : '')).filter(Boolean);
+  const want = (node?.frequency_lock?.targets || []).map((t, i) => (t == null ? '' : `${name(i)} ${Math.round(t * 1000) / 10}%`)).filter(Boolean);
+  const free = want.length && want.length < node.frequency_lock.targets.length ? ['the others free'] : [];
+  return [...hands, ...want, ...free].join(', ');
 }
 
 /** The pressure colour: 0 cream (no pressure) .. 1 the raise red (risk premium 25% and more). */
