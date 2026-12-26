@@ -98,7 +98,7 @@ fn every_operation_named_in_a_text_exists() {
         }
     }
     for f in &files {
-        let place = f.strip_prefix(&root).unwrap_or(f).display().to_string();
+        let place = f.strip_prefix(&root).unwrap_or(f).display().to_string().replace('\\', "/");
         literals(&std::fs::read_to_string(f).unwrap()).iter().for_each(|text| look(text, &place));
     }
     // Descriptions put together while running, and the pages people read.
