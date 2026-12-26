@@ -5,11 +5,12 @@ use crate::betting::{AnteType, HandSetup, Straddle};
 use crate::nash::{Bounty, EquityModel};
 use serde_json::{json, Value};
 
+/// Who posts an ante, as every file names it: a hand before the flop and a spot after it.
 pub fn ante_type(t: AnteType) -> &'static str {
     match t {
-        AnteType::Regular => "every player posts it",
-        AnteType::BigBlindAnteFirst => "the big blind posts it for the table, before the blind",
-        AnteType::BigBlindBlindFirst => "the big blind posts it for the table, after the blind",
+        AnteType::Regular => "every_player",
+        AnteType::BigBlindAnteFirst => "big_blind_ante_first",
+        AnteType::BigBlindBlindFirst => "big_blind_blind_first",
     }
 }
 
@@ -155,16 +156,28 @@ pub fn tournament(setup: &HandSetup, model: &EquityModel, in_the_pot: f64, autom
     out
 }
 
-/// `words` ([`tournament`], a table) of a postflop spot whose blinds nobody `gave`: the solver took some, and a model that plays no next hands
-/// never uses them. Null then: a file does not state as the table's what is a guess.
-pub fn unknown_blinds(words: &mut Value, model: &EquityModel, gave: bool) {
-    if gave || matches!(model, EquityModel::Fgs { .. } | EquityModel::Continuation { .. }) || !words.is_object() {
-        return;
-    }
-    for k in ["small_blind", "big_blind", "ante", "ante_type", "average_stack_bb"] {
-        if let Some(v) = words.get_mut(k) {
-            *v = Value::Null;
+/// `words` ([`tournament`], a table) of a postflop spot, whose `blinds` (small, big; chips) the call `gave`, or the solver filled in: then nothing is stated in
+/// big blinds, and a model that plays no next hands, which never uses them, has none. `ante`: as the call gave it, None where it did not. A file does not state as the table's what is a guess.
+pub fn blinds(words: &mut Value, model: &EquityModel, [small, big]: [f64; 2], gave: bool, ante: Option<f64>) {
+    let next_hands = matches!(model, EquityModel::Fgs { .. } | EquityModel::Continuation { .. });
+    let Some(words) = words.as_object_mut() else { return };
+    let in_bb = words.get("average_stack_chips").and_then(Value::as_f64).filter(|_| gave).map(|x| x / big);
+    let mut say = |k: &str, v: Value| {
+        if let Some(x) = words.get_mut(k) {
+            *x = v;
         }
+    };
+    say("average_stack_bb", json!(in_bb));
+    if gave || next_hands {
+        say("small_blind", json!(small));
+        say("big_blind", json!(big));
+    } else {
+        ["small_blind", "big_blind"].iter().for_each(|k| say(k, Value::Null));
+    }
+    match ante {
+        Some(a) => say("ante", json!(a)),
+        None if !next_hands => ["ante", "ante_type"].iter().for_each(|k| say(k, Value::Null)),
+        None => {}
     }
 }
 

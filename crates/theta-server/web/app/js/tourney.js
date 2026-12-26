@@ -90,6 +90,21 @@ export async function generated(generate, { stacks, bb, left, average }) {
   return g.other_stacks.map((x) => exact(Math.round(x) / k));
 }
 
+/** A stack and a list of them as their fields show them: six decimals; the form keeps all of them. */
+export const shownStack = (x) => (x == null || x === '' || !Number.isFinite(Number(x)) ? x : exact(Number(x)));
+export const shownText = (text) => String(text ?? '').replace(/\d+\.\d{7,}/g, (x) => String(exact(Number(x))));
+
+/** The stacks in the other unit, 'bb' or 'chips'. In big blinds unrounded (10,000 chips of 300 are 33.333…), so that the chips come back. */
+export function switchUnit(f, unit) {
+  if (unit === f.unit) return;
+  const bb = Number(f.bb) || 1;
+  const conv = (x) => (unit === 'bb' ? x / bb : exact(x * bb));
+  f.stacks = f.stacks.map((x) => conv(Number(x)));
+  f.avg = conv(Number(f.avg) || 0);
+  try { f.fieldText = parseStacks(f.fieldText).map(conv).join('\n'); } catch { /* keep the text */ }
+  f.unit = unit;
+}
+
 /** The table's stacks in chips. */
 export function tableChips(form) {
   const bb = num(form.bb);

@@ -9,16 +9,17 @@ import { isDeepStrictEqual } from 'node:util';
 
 const [jsDir] = process.argv.slice(2);
 const P = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+const { sayBlinds } = await import(pathToFileURL(path.join(jsDir, 'amounts.js')).href);
 const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
 const form = (x) => ({ ...structuredClone(P.DEFAULT_FORM), ...x });
 
 // Typed ranges: nothing sent, so the server solves without and says why; off is sent as off.
 // The charts by the two positions: on without being asked for, sent as `seats`.
-eq('typed spot', P.foldArgs(form({})), { seats: { oop: 'BB', ip: 'BTN', big_blind: 1 } });
-eq('typed spot, off', P.foldArgs(form({ bunching: 'none' })), { bunching: 'none', seats: { oop: 'BB', ip: 'BTN', big_blind: 1 } });
+eq('typed spot', P.foldArgs(form({})), { seats: { oop: 'BB', ip: 'BTN' } });
+eq('typed spot, off', P.foldArgs(form({ bunching: 'none' })), { bunching: 'none', seats: { oop: 'BB', ip: 'BTN' } });
 eq('typed spot, separable', P.foldArgs(form({ bunching: 'separable' })).bunching, { method: 'separable' });
-eq('players, pot and depth chosen', P.seatsArg(form({ dealt: '6', potType: '3bet', depth: 40 })), { oop: 'BB', ip: 'BTN', big_blind: 1, players: 6, depth_bb: 40, pot_type: '3bet' });
+eq('players, pot and depth chosen', P.seatsArg(form({ dealt: '6', potType: '3bet', depth: 40 })), { oop: 'BB', ip: 'BTN', players: 6, depth_bb: 40, pot_type: '3bet' });
 // Positions that cannot say who folded: asked for, nothing sent (not even a method alone, an error on the server).
 eq('one seat twice', [P.seatsAsk(form({ ipPos: 'BB' })), P.foldArgs(form({ ipPos: 'BB', bunching: 'separable' }))], ['Choose different positions', {}]);
 eq('no such seat at the table', P.seatsAsk(form({ ipPos: 'LJ', dealt: '5' })), 'Choose positions of a 5-handed table');
@@ -81,7 +82,7 @@ eq('back: a hand, the blinds first', [backForm({ ...hand, in_pot: ['HJ', 'SB'] }
 
 eq('badge: none', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'HRC mode' } } }), { label: 'No bunching', tip: 'Folded cards random: HRC mode' });
 eq('badge: marginal', P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['CO', 'SB'], line: 'F-F' } } }), { label: 'Bunching', tip: 'Folded CO SB\nF-F' });
-eq('badge: positions missing', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching' } } }).tip, 'Folded cards random: who folded before the flop is not known: choose the positions');
+eq('badge: positions missing', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching' } } }).tip, 'Folded cards random: who folded before the flop is not known: choose the positions');
 { const b = P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['HJ'], warning: 'the cheap method can be off' } } }); eq('badge: narrow folds', [b.label, b.warning, b.tip.split('\n')[0]], ['Bunching, unsure', 'the cheap method can be off', 'the cheap method can be off']); }
 eq('badge: a seat left out', P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['LJ'], left_out: ['HJ'], source: 'default', depth_bb: 40 } } }).tip, 'Folded LJ\nRandom cards HJ\n8-max charts, 40bb');
 eq('badge: separable', P.bunchingLabel({ run: { bunching: { method: 'separable', folded: ['SB'] } } }).label, 'Bunching, more exact');
@@ -89,7 +90,7 @@ eq('badge: separable', P.bunchingLabel({ run: { bunching: { method: 'separable',
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 // What the form sends, for the Rust side to resolve (bunching_form.rs): name, folded seats expected, request.
 const river = { board: 'Kh7d2c5s9h', pot: 5.5, stack: 18 };
-const sends = (x) => { const f = form({ ...river, ...x }); return { pot: f.pot, stack: f.stack, ...P.foldArgs(f), said: P.foldsText(f) }; };
+const sends = (x) => { const f = form({ ...river, ...x }); return { ...sayBlinds(f, { pot: f.pot, stack: f.stack, ...P.foldArgs(f) }), said: P.foldsText(f) }; };
 console.log(JSON.stringify([
   ['typed', 'U8 U7 LJ HJ CO SB', sends({})],
   ['nine players', 'U8 U7 LJ HJ CO BTN SB', sends({ ipPos: 'U9' })],

@@ -24,8 +24,33 @@ const form = (x) => M.spotForm(null, { ...BASE, ...x });
 const TABLE = '12, 25, 30, 25.5, 20'; // HJ CO BTN SB BB
 const RIVER = { river: { bet: [75], raise: [100], allin: true } };
 const api = (x, seats = null) => ({
-  board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { invested: 3, seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', ...x,
+  board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { invested: 3, seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', small_blind: 0.5, big_blind: 1, ...x,
 });
+// The game's own chips at 2,500/5,000 and $1/$3, typed in chips and in big blinds: one question; nodelocks by the names their bets have there.
+{
+  const U = await load('amounts.js');
+  const lock = { line: 'x-b33750', player: 'BTN', strategy: { f: '77', c: 'AQs', b101250: 'T9s,KJs' } };
+  const at = (amounts, blinds, k, more = {}) => {
+    const f = form({ amounts });
+    U.setBlinds(f, blinds);
+    const by = (x) => U.kept(f, amounts === 'chips' ? x * k : (x * k) / blinds.bigBlind);
+    Object.assign(f, { pot: by(9), rake: 5, rakeCap: by(1), maxBet: by(10) }, more);
+    f.players.forEach((p, i) => { p.stack = by(PLAYERS[i].stack); });
+    return f;
+  };
+  const [chips, bb] = ['chips', 'bb'].map((x) => M.requestOf(at(x, { sb: 2500, bigBlind: 5000 }, 5000, { locks: [lock] })));
+  eq('3-way in chips', [chips.pot, chips.players.map((p) => p.stack), chips.round_to, chips.rake.cap, chips.caps, chips.small_blind, chips.big_blind, chips.locks], [45000, [100000, 125000, 150000], 50, 5000, { max_bet: 50000 }, 2500, 5000, [lock]]);
+  eq('typed in big blinds: the same question', bb, chips);
+  const [dollars, inBb] = ['chips', 'bb'].map((x) => M.requestOf(at(x, { sb: 1, bigBlind: 3 }, 3, { roundTo: 1 })));
+  eq('$1/$3', [dollars.pot, dollars.players.map((p) => p.stack), dollars.round_to, dollars.small_blind, dollars.big_blind], [27, [60, 75, 90], 1, 1, 3]);
+  eq('$1/$3 in bb', inBb, dollars);
+  const back = M.requestFields(chips).fields;
+  eq('read back', [back.pot, back.players.map((p) => p.stack), back.locks, back.bigBlind, back.sb, back.amounts], [45000, [100000, 125000, 150000], [lock], 5000, 2500, 'chips']);
+  // Another big blind after the nodelock was made: the chips stay, its line with them.
+  const f = Object.assign(M.spotForm(null, back), { chipsTyped: true });
+  U.setBlinds(f, { sb: 5000, bigBlind: 10000 });
+  eq('the chips and the nodelock stay', [f.pot, f.locks], [45000, [lock]]);
+}
 const table = { table_stacks: [12, 25, 30, 25.5, 20] };
 const pays = { payouts: [50, 30, 20] };
 const MODELS = {
@@ -36,7 +61,7 @@ const MODELS = {
   'tournament ICM': [{ model: 'icm', payouts: '50, 30, 20', table: TABLE, fieldStacks: '10, 33.5, 60' }, api({ equity: { model: 'mtt_icm', ...pays, other_stacks: [10, 33.5, 60] }, ...table }, [4, 1, 2])],
   'progressive KO': [{ model: 'icm', payouts: '50, 30, 20', table: TABLE, bountyMode: 'pko', bounties: '1, 2, 3, 4, 5' }, api({ equity: { model: 'icm', ...pays, bounty: { type: 'progressive', bounties: [1, 2, 3, 4, 5], factor: 0.5 } }, ...table }, [4, 1, 2])],
   'satellite': [{ model: 'satellite', satSeats: 2, table: TABLE }, api({ equity: { model: 'satellite', seats: 2, seat_value: 1 }, ...table }, [4, 1, 2])],
-  'FGS': [{ model: 'fgs', payouts: '50, 30, 20', table: TABLE, ante: 1, anteType: 'bb_blind_first', fgsDepth: 1 }, api({ equity: { model: 'fgs', ...pays, depth: 1 }, ...table, blinds: { big_blind: 1, small_blind: 0.5, ante: 1, ante_type: 'bb_blind_first' } }, [4, 1, 2])],
+  'FGS': [{ model: 'fgs', payouts: '50, 30, 20', table: TABLE, ante: 1, anteType: 'bb_blind_first', fgsDepth: 1 }, api({ equity: { model: 'fgs', ...pays, depth: 1 }, ...table, ante: 1, ante_type: 'bb_blind_first' }, [4, 1, 2])],
 };
 const LOCK = { line: 'x', player: 'CO', strategy: { x: 'AA-22,AK,JT,A5', 'b6.75': 'KK' } };
 
@@ -109,6 +134,7 @@ refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '
 eq('bets and raises: blank', [M.requestOf(form({ cap: '' })).cap, M.requestOf(form({ cap: 3 })).cap], [2, 3]);
 refuses('bets and raises: 0', () => M.requestOf(form({ cap: 0 })), 'cap', 'at least 1');
 refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');
+refuses('FGS: the ante is asked', () => M.requestOf(form({ model: 'fgs', payouts: '50, 30, 20', table: TABLE })), 'ante', 'does not say their ante');
 refuses('seats missing', () => M.requestOf(form({ model: 'icm', payouts: '50, 30', table: '12, 25' })), 'table.seats', 'no CO');
 
 // From a preflop line: chips at 100 a big blind, seats HJ CO BU SB BB, the CO opened, BU and BB called.
@@ -116,11 +142,19 @@ const args = { big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_blind_
 const st = { stacks: [1200, 2280, 2780, 2500, 1980] };
 const spot = M.flopSpot({ args, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) });
 const handed = M.requestOf(M.spotForm(null, { ...spot.fields, board: 'Kh7d2c' }));
-eq('from preflop', [spot.note, handed.pot, handed.players, handed.table_stacks], [null, 8.1, [['BB', 19.8, 3.2, 4], ['CO', 22.8, 2.2, 1], ['BTN', 27.8, 2.2, 2]].map(([name, stack, invested, seat]) => ({ name, stack, range: 'AA,KK', invested, seat })), [12, 22.8, 27.8, 25, 19.8]]);
+eq('from preflop', [spot.note, handed.pot, handed.players, handed.table_stacks], [null, 810, [['BB', 1980, 320, 4], ['CO', 2280, 220, 1], ['BTN', 2780, 220, 2]].map(([name, stack, invested, seat]) => ({ name, stack, range: 'AA,KK', invested, seat })), [1200, 2280, 2780, 2500, 1980]]);
+eq('from preflop: its blinds, ante and step, under ICM too', [handed.small_blind, handed.big_blind, handed.ante, handed.ante_type, handed.round_to], [50, 100, 100, 'bb_blind_first', 1]);
+for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['regular', 0.125], ['bb_blind_first', 1], ['bb_ante_first', 1], ['regular', 0]]) {
+  const x = (v) => v * bb;
+  const hand = { big_blind: bb, small_blind: sb, ante: x(ante), ante_type: type, moving_button: true, stacks: [12, 25, 30, 25.5, 23].map(x), equity: { model: 'fgs', payouts: [50, 30, 20], depth: 1, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } } };
+  const left = { stacks: [12, 22.8, 27.8, 25, 19.8].map(x) };
+  const q = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: hand, pot: x(8.1), table: left.stacks, folded: null, players: M.livePlayers({ args: hand, st: left, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));
+  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.small_blind, q.big_blind, q.ante, q.ante_type, q.moving_button, q.table_stacks, q.equity, q.players.map((p) => p.seat)], [sb, bb, x(ante), ante && type !== 'regular' ? type : undefined, true, left.stacks, hand.equity, [4, 1, 2]]);
+}
 // A cash game's rake and bet limits go along, as to a 2-way flop: without them the pot is solved free of rake.
 const cashLine = { ...args, ante: 0, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
 const raked = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: cashLine, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args: cashLine, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));
-eq('from preflop: rake and bet limits', [raked.rake, raked.caps], [{ fraction: 0.05, cap: 3 }, { max_bet: 50, max_bet_total: 80, max_raises_per_street: 3, bet_increment: 0.5, min_bet: 1 }]);
+eq('from preflop: rake and bet limits', [raked.rake, raked.caps], [{ fraction: 0.05, cap: 300 }, { max_bet: 5000, max_bet_total: 8000, max_raises_per_street: 3, bet_increment: 50, min_bet: 100 }]);
 
 // A decision as the Sims screen's node.
 const ctx = { board: 'Kh7d2c5s9h', pot: 9, players: [{ pos: 'BB', stack: 20 }, { pos: 'CO', stack: 25 }, { pos: 'BTN', stack: 30 }] };

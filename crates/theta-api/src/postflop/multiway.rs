@@ -4,6 +4,7 @@
 //! (chip EV, ICM, MTT ICM, satellites, FGS, bounties) is theta-preflop's `Valuation`, handed to the engine as
 //! an `EndValue` ([`PreflopValue`]).
 
+mod amounts;
 mod estimate;
 /// What a spot is built from, everything filled in: what a file holds.
 pub mod inputs;
@@ -33,6 +34,8 @@ pub(crate) use saving::{unknown, without_the_call};
 pub struct PreflopValue {
     pub setup: HandSetup,
     pub valuation: Valuation,
+    /// `parts_of_steps`.
+    pub parts: i64,
 }
 
 impl EndValue for PreflopValue {
@@ -41,7 +44,7 @@ impl EndValue for PreflopValue {
         let mut values = self.valuation.end(&self.setup, &state)?;
         // Chip EV in the caller's chips, whatever the grain the hand is counted in.
         if self.chip_ev() {
-            values.iter_mut().for_each(|v| *v = self.setup.grain.value(*v));
+            values.iter_mut().for_each(|v| *v = self.setup.grain.value(*v) / self.parts as f64);
         }
         Ok(values)
     }
@@ -630,7 +633,7 @@ pub fn schema() -> Value {
     });
     let range = json!({"description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax) or 1326 weights",
                        "oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "number"}, "minItems": 1326, "maxItems": 1326}]});
-    json!({
+    let mut s = json!({
         "type": "object",
         "required": ["board", "pot", "players"],
         "properties": {
@@ -663,8 +666,6 @@ pub fn schema() -> Value {
             "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | satellite | fgs, payouts, bounty, other_stacks, seats, seat_value, depth, ...}"},
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs)"},
-            "blinds": {"type": "object", "description": "of the next hands (fgs)", "properties": {"big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number"},
-                "ante_type": {"enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "who posts the ante, as in nash; left out: every player"}}},
             "moving_button": {"type": "boolean", "description": "how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule"},
             "locks": {"type": "array", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
                 "line": {"type": "string"}, "player": {"description": "name or index"},
@@ -693,5 +694,7 @@ pub fn schema() -> Value {
             "save_settings": {"type": "object", "description": "the arguments stored in the save (default: these arguments without the file keys)"},
             "load": {"type": "string", "description": "a multiway .theta saved from these same arguments: its numbers are installed after building, then iterations continue up to 'iterations' (total)"}
         }
-    })
+    });
+    theta_study::spots::blinds::schema(&mut s["properties"]);
+    s
 }

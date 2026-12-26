@@ -194,8 +194,6 @@ struct Args {
     #[serde(default)]
     max_iterations: Option<u64>,
     #[serde(default)]
-    bb: Option<f64>,
-    #[serde(default)]
     min_use: Option<f64>,
     #[serde(default)]
     choose_raises: Option<bool>,
@@ -228,7 +226,6 @@ pub fn schema() -> Value {
             "rounds": {"type": "integer", "minimum": 1, "maximum": 5, "default": 2, "description": "Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree."},
             "accuracy": {"type": "number", "description": "Every solve's target, % of the pot (default: the spot's, else 0.5)."},
             "max_iterations": {"type": "integer"},
-            "bb": {"type": "number", "default": 1, "description": "Chips per big blind, for the bb figures."},
             "min_use": {"type": "number", "default": 0.002, "description": "Sizes used less than this share of the slot's decisions are dropped before any measure."},
             "handle": {"type": "string", "description": "The simplified solve's handle (default: a new one)."},
             "choose_raises": {"type": "boolean", "default": true, "description": "Also choose the first-raise sizes (false: the focus streets raise r55 or all-in, the bet stage's menu)."},
@@ -1219,10 +1216,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         .collect();
     let root_street = (board.len() / 2).clamp(3, 5) - 3;
     let pot = m.get("pot").and_then(Value::as_f64).ok_or("spot: pot")?;
-    let bb = a.bb.unwrap_or(1.0);
-    if bb.is_nan() || bb <= 0.0 {
-        return Err("bb: chips per big blind, above 0".into());
-    }
+    // (For the figures in bb.)
+    let bb = super::blinds::Blinds::filled(m.get("small_blind").and_then(Value::as_f64), m.get("big_blind").and_then(Value::as_f64))?.big;
     let streets: Vec<usize> = match &a.streets {
         None => vec![root_street],
         Some(v) => street_list(v, "streets")?,

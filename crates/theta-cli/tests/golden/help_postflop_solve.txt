@@ -16,6 +16,14 @@ Options:
           
       --stack <STACK>
           Effective stack behind
+      --small-blind <SMALL_BLIND>
+          The small blind in chips (default 0.5, or half of --big-blind)
+      --big-blind <BIG_BLIND>
+          The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3
+      --ante <ANTE>
+          The ante in chips (0: none; left out: not known). fgs and continuation play the next hands with it
+      --ante-type <ANTE_TYPE>
+          Who posts the ante: regular (every player), bb-ante-first or bb-blind-first
       --oop <OOP>
           OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'
       --ip <IP>
@@ -35,7 +43,7 @@ Options:
       --rake-cap <RAKE_CAP>
           Rake cap per hand, in chips
       --cash <CASH>
-          A live cash game preset (wa-1-3, wa-3-5-10): rake and betting limits
+          A live cash game preset (wa-1-3, wa-3-5-10): blinds, rake and betting limits
       --max-bet <MAX_BET>
           Largest bet, and largest raise increment, in chips (live caps: larger sizes become the cap)
       --max-raises <MAX_RAISES>
@@ -43,7 +51,7 @@ Options:
       --equity <EQUITY>
           How final stacks are valued, nash's equity JSON: '{"model":"icm","payouts":[50,30,20]}', mtt_icm, fgs, satellite, with bounty (knockout, progressive). Values are then in payout units
       --table <TABLE>
-          The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'. fgs with three or more players needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1],"big_blind":100,"small_blind":50}' (preflop order, the big blind last; the places of OOP and IP, from 0)
+          The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'. fgs with three or more players needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1]}' (preflop order, the big blind last; the places of OOP and IP, from 0), and --small-blind, --big-blind and --ante for the next hands
       --bunching <BUNCHING>
           The bunching effect (the players who folded before the flop held weaker cards than random): marginal (the default where the folded players are known: ranges from one saved GTO Wizard line, --in-pot, or JSON here), separable (~5x the time, CPU), exact (turns and rivers), none, or postflop_solve's bunching as JSON
       --in-pot <IN_POT>

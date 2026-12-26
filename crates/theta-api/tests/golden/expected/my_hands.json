@@ -80,6 +80,10 @@
                 "cap": 2,
                 "accuracy": 10.0,
                 "max_iterations": 15,
+                "small_blind": 100.0,
+                "big_blind": 200.0,
+                "ante": 25.0,
+                "ante_type": null,
                 "bunching": {
                   "default": "8max",
                   "players": 6,

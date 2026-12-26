@@ -940,6 +940,9 @@ pub fn canonical(name: &str, args: &Value) -> Value {
     // What `seats` say is in `bunching` by now (`inputs::resolve`): the same folds named another way are the same solve.
     let spot = if obj.get("spot").is_some_and(Value::is_object) { obj.get_mut("spot").and_then(Value::as_object_mut) } else { Some(&mut obj) };
     if let (Ok(_), Some(m)) = (&resolved, spot) {
+        if name.starts_with("postflop_") && m.contains_key("pot") {
+            theta_study::spots::blinds::as_a_question(m);
+        }
         if m.contains_key("bunching") || m.contains_key("seats") {
             m.remove("seats");
             if let Some(b) = m.get_mut("bunching").and_then(Value::as_object_mut).filter(|b| b.contains_key("default")) {

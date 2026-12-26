@@ -15,6 +15,7 @@ const Y = await load('payouts.js');
 const M = await load('advancedmodel.js');
 const S = await load('postflopsettings.js');
 const U = await load('usedmodel.js');
+const { sayBlinds } = await load('amounts.js');
 const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
 const refuses = (name, run, arg, says) => { try { run(); bad.push(`${name}: not refused`); } catch (e) { if (e.arg !== arg || !e.message.includes(says)) bad.push(`${name}: ${e.arg}: ${e.message}`); } };
@@ -30,12 +31,12 @@ const request = (f) => {
   const b = P.bunchingArg(f);
   if (b !== undefined) args.bunching = b;
   if (f.treePreset) { delete args.bets; delete args.cap; }
-  return M.sendSettings(S.POSTFLOP_SETTINGS, f, Object.assign(args, P.limitArgs(f)));
+  return sayBlinds(f, M.sendSettings(S.POSTFLOP_SETTINGS, f, Object.assign(args, P.limitArgs(f))));
 };
 
 /** Every payout model from the form, and the same question written by hand as an API call. */
 const table = { table_stacks: [12, 45, 8, 30, 25.5, 20], seats: [5, 3] };
-const next = { big_blind: 1, small_blind: 0.5, ante: 1, ante_type: 'bb_blind_first' };
+const next = { ante: 1, ante_type: 'bb_blind_first' };
 const pays = { payouts: [50, 30, 20] };
 const MODELS = {
   'chip EV': [{}, {}],
@@ -51,11 +52,11 @@ const MODELS = {
   'satellite': [{ model: 'satellite', satSeats: 2, satValue: 215, satExtra: '100, 50', ...SEATS }, { equity: { model: 'satellite', seats: 2, seat_value: 215, extra: [100, 50] }, table }],
   'satellite in a field': [{ model: 'satellite', satSeats: 7, satValue: 1, ...SEATS, fieldStacks: '10, 33.5, 60' }, { equity: { model: 'satellite', seats: 7, seat_value: 1, other_stacks: [10, 33.5, 60] }, table }],
   'target stack': [{ model: 'satellite', satSeats: 2, satTarget: 60, ...SEATS }, { equity: { model: 'satellite', seats: 2, seat_value: 1, milestone: { target: 60 } }, table }],
-  'FGS': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 1 }, { equity: { model: 'fgs', ...pays, depth: 1 }, table: { ...table, ...next } }],
-  'FGS, knockout, blinds up': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 2, fgsDepth3: 0, nextAt: 1, nextSb: 1, nextBb: 2, nextAnte: 2, movingButton: true, bountyMode: 'ko', koAmount: 5 }, { equity: { model: 'fgs', ...pays, depth: 2, depth_3way: 0, next_level: { at_depth: 1, big_blind: 2, small_blind: 1, ante: 2 }, bounty: { type: 'knockout', amount: 5 } }, table: { ...table, ...next, moving_button: true } }],
-  'continuation': [{ model: 'continuation', payouts: '50, 30, 20', seated: false, table: '20, 30, 20', contSteps: 12, contPot: 2, contPlayers: 3 }, { equity: { model: 'continuation', ...pays, steps: 12, max_active: 2, players: 3 }, table: { table_stacks: [20, 30, 20], seats: [2, 0], big_blind: 1, small_blind: 0.5, ante: 0 } }],
+  'FGS': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 1 }, { equity: { model: 'fgs', ...pays, depth: 1 }, table, ...next }],
+  'FGS, knockout, blinds up': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 2, fgsDepth3: 0, nextAt: 1, nextSb: 1, nextBb: 2, nextAnte: 2, movingButton: true, bountyMode: 'ko', koAmount: 5 }, { equity: { model: 'fgs', ...pays, depth: 2, depth_3way: 0, next_level: { at_depth: 1, big_blind: 2, small_blind: 1, ante: 2 }, bounty: { type: 'knockout', amount: 5 } }, table: { ...table, moving_button: true }, ...next }],
+  'continuation': [{ model: 'continuation', payouts: '50, 30, 20', seated: false, table: '20, 30, 20', contSteps: 12, contPot: 2, contPlayers: 3, anteType: 'none' }, { equity: { model: 'continuation', ...pays, steps: 12, max_active: 2, players: 3 }, table: { table_stacks: [20, 30, 20], seats: [2, 0] }, ante: 0 }],
 };
-const HANDS = { board: RIVER.board, pot: 6, stack: 20, oop_range: RIVER.oop, ip_range: RIVER.ip, bets: { river: { bet: '75,a', raise: 'a' } }, cap: 2, chip_unit: 0.01, settle: 'early', accuracy: 0.5, max_iterations: 200, mode: 'default' };
+const HANDS = { board: RIVER.board, pot: 6, stack: 20, oop_range: RIVER.oop, ip_range: RIVER.ip, bets: { river: { bet: '75,a', raise: 'a' } }, cap: 2, chip_unit: 0.01, settle: 'early', accuracy: 0.5, max_iterations: 200, mode: 'default', small_blind: 0.5, big_blind: 1 };
 const CHARTS = { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 23 };
 
 if (mode === '--cases') {
@@ -94,10 +95,11 @@ if (mode === '--cases') {
 // ---------- the payout models: sent as by hand, and back into the form ----------
 for (const [name, [f, api]] of Object.entries(MODELS)) {
   const F = form({ ...RIVER, ...f });
-  const sent = P.limitArgs(F);
-  eq(`${name}: sent`, sent, api);
+  const asks = (f) => sayBlinds(f, P.limitArgs(f));
+  const sent = asks(F);
+  eq(`${name}: sent`, sent, { ...api, small_blind: 0.5, big_blind: 1 });
   const again = P.spotForm({}, P.solveSpotFields({ board: F.board, pot: F.pot, stack: F.stack, ...sent }).fields);
-  eq(`${name}: opened and sent again`, P.limitArgs({ ...again, bets: F.bets }), api);
+  eq(`${name}: opened and sent again`, asks({ ...again, bets: F.bets }), { ...api, small_blind: 0.5, big_blind: 1 });
 }
 // The method of a tournament's ICM: "auto" is sent as nothing, however the field changes, and a method by hand stays; opened again, both are as they were.
 for (const mttMethod of ['auto', 'hrc', 'de']) {
@@ -112,7 +114,7 @@ for (const mttMethod of ['auto', 'hrc', 'de']) {
 }
 // In chips at 100 a big blind: stacks, target and levels are divided, prizes and bounties are not.
 const chips = P.solveSpotFields({ board: RIVER.board, pot: 600, stack: 2000, equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [1000, 3350], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [1200, 3000, 2550, 2000], seats: [3, 1] } }, 100).fields;
-eq('chips to big blinds', P.limitArgs(P.spotForm({}, chips)), { equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [10, 33.5], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [12, 30, 25.5, 20], seats: [3, 1] } });
+eq('an opened spot in its own chips', P.limitArgs(P.spotForm({}, chips)), { equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [1000, 3350], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [1200, 3000, 2550, 2000], seats: [3, 1] } });
 eq('pasted ladder', Y.numbersIn('1,234,567; 800000\n400,000'), [1234567, 800000, 400000]);
 eq('a ladder without spaces', [Y.numbersIn('500,300,200'), Y.numbersIn('12,45,100'), Y.numbersIn('10,000'), Y.numbersIn('1,000, 500')], [[500, 300, 200], [12, 45, 100], [10000], [1000, 500]]);
 eq('standing', Y.standing(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS, fieldStacks: '10, 33' })), '8 left, 3 paid');
@@ -131,8 +133,17 @@ refuses('nobody could bust, a list', () => P.limitArgs(form({ ...icm, seated: fa
 refuses('bounties missing', L({ bountyMode: 'pko', bounties: '1, 2' }), 'equity.bounty.bounties', '6 bounties');
 refuses('no knockout amount', L({ bountyMode: 'ko' }), 'equity.bounty.amount', 'above 0');
 refuses('everyone has a seat', L({ model: 'satellite', satSeats: 6 }), 'equity.seats', 'everyone has one');
-refuses('half a level', L({ model: 'fgs', nextAt: 1 }), 'equity.next_level', 'big blind');
-refuses('depth', L({ model: 'fgs', fgsDepth: 'x' }), 'equity.depth', 'whole number');
+// The models that play the next hands ask for the ante: none is assumed. The others never do.
+for (const model of ['fgs', 'continuation']) {
+  refuses(`${model}: the ante is asked`, L({ model }), 'ante', 'does not say their ante');
+  refuses(`${model}: an ante without a size`, L({ model, anteType: 'bb_blind_first' }), 'ante', 'has no size');
+  eq(`${model}: no ante by choice`, sayBlinds(form({ ...icm, model, anteType: 'none', ante: 3 }), {}).ante, 0);
+}
+eq('ICM and chip EV do not ask', [sayBlinds(form(icm), L({})()).ante, P.limitArgs(form({}))], [undefined, {}]);
+eq('the next hands in words', [U.blindsText({ small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_blind_first' }), U.blindsText({ small_blind: 2500, big_blind: 5000, ante: 625 }), U.blindsText({ ante: 0 })], ['0.5/1 (1)', '2,500/5,000 (625 each)', '0.5/1']);
+eq('FGS in words', U.payoutsText({ model: 'fgs', payouts: [5, 3], depth: 2 }, { table_stacks: [1, 2, 3] }, 1, { small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_ante_first' }), 'FGS, 3 left, 2 paid, 2 hands ahead, next hands 0.5/1 (1)');
+refuses('half a level', L({ model: 'fgs', anteType: 'none', nextAt: 1 }), 'equity.next_level', 'big blind');
+refuses('depth', L({ model: 'fgs', anteType: 'none', fgsDepth: 'x' }), 'equity.depth', 'whole number');
 refuses('other tables', L({ fieldStacks: '10, 0' }), 'equity.other_stacks', 'above 0');
 
 // ---------- Advanced: nothing changed sends nothing; a changed one is counted, sent, read back ----------
@@ -162,14 +173,14 @@ eq('6-handed', P.foldsText(form({ folded: { ...CHARTS, players: 6 } })), 'Folded
 eq('Pio\'s algorithms', P.bunchingArg(form({ folded: CHARTS, algorithm: 'pio_cfr' })), undefined);
 eq('deals', P.bunchingArg(form({ folded: CHARTS, bunchCount: '200000' })).counting, { samples: 200000 });
 // The charts' depth follows the pot and the stack until it is typed.
-// Big blinds to two decimals; an opened spot keeps its own unit: chips, its own, or the server's rule (blank, not sent).
+// An opened spot keeps its own unit: chips, its own, or the server's rule (blank, not sent).
 const unit = (spot, bb) => P.solveSpotFields({ board: 'Kh7d2c', pot: 6 * bb, stack: 20 * bb, oop_range: 'AA', ip_range: 'KK', ...spot }, bb).fields.chipUnit;
-eq('the unit of an opened spot', [unit({}, 1), unit({}, 200), unit({ chip_unit: 5 }, 100), unit({ chip_unit: 0.05 }, 1)], ['', 0.005, 0.05, 0.05]);
+eq('the unit of an opened spot', [unit({}, 1), unit({}, 200), unit({ chip_unit: 5 }, 100), unit({ chip_unit: 0.05 }, 1)], ['', '', 5, 0.05]);
 eq('blank is the server\'s rule', 'chip_unit' in M.sendSettings(S.POSTFLOP_SETTINGS, form({ chipUnit: '' }), {}), false);
 // A player with nothing left behind still has a bounty; a range from a file is said, not replaced by the form's own.
 eq('a bounty for a stack of 0', Y.equityArgs(form({ model: 'icm', stack: 20, payouts: '50, 30', behind: '20, 30', others: '0, 25', bountyMode: 'pko', bounties: '1, 2, 3, 4' })).equity.bounty.bounties, [1, 2, 3, 4]);
 const filed = P.solveSpotFields({ board: 'Kh7d2c', pot: 6, stack: 20, oop_range: { gtow: 'x.json' }, ip_range: 'KK' });
-eq('a range from a file', [filed.fields.oop, filed.fields.ip, filed.note], ['', 'KK', 'big blinds, without the range of OOP: the spot takes it from a file']);
+eq('a range from a file', [filed.fields.oop, filed.fields.ip, filed.note], ['', 'KK', 'without the range of OOP: the spot takes it from a file']);
 eq('the depth follows the stack', [P.foldsText(form({ pot: 6, stack: 20 })), P.foldsText(form({ pot: 6, stack: 20, depth: 40 }))].map((x) => x.split(', ')[1]), ['25bb', '40bb']);
 // What does not count under a model is said; a list made from the seats keeps every stack and bounty with its player.
 eq('not used', [Y.unusedText(form({ ...icm, model: 'fgs', fieldStacks: '10' })), Y.unusedText(form({ ...icm, model: 'continuation', fieldStacks: '10', bountyMode: 'ko' })), Y.unusedText(form(icm))], ['Not used with FGS: the other tables', 'Not used with the continuation model: the other tables and the bounties', '']);
@@ -180,7 +191,7 @@ const seatsOf = (bunching, table) => { const x = P.spotForm({}, P.solveSpotField
 eq('positions of an opened spot', [seatsOf({ ...CHARTS, in_pot: ['BTN', 'SB'] }), seatsOf({ ...CHARTS, in_pot: ['HJ', 'CO'] }), seatsOf({ ...CHARTS, in_pot: ['CO', 'BB'] }, { table_stacks: [12, 45, 30, 20], seats: [3, 1] }), seatsOf(CHARTS, { table_stacks: [12, 45, 30, 20], seats: [3, 1] })],
   [['SB', 'BTN', false], ['HJ', 'CO', false], ['BB', 'CO', true], ['BB', 'BTN', false]]);
 // After a dead small blind, without the button in the pot: opened and sent again it is the same seats.
-const deadSent = { ...P.limitArgs(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', seated: true, table: '12, 45, 30, 20', deadSb: true, ipPos: 'CO' })), seats: { oop: 'BB', ip: 'CO', big_blind: 1, players: 4, dead_sb: true } };
+const deadSent = { ...P.limitArgs(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', seated: true, table: '12, 45, 30, 20', deadSb: true, ipPos: 'CO' })), seats: { oop: 'BB', ip: 'CO', players: 4, dead_sb: true } };
 const deadAgain = P.spotForm({}, P.solveSpotFields({ board: RIVER.board, pot: 6, stack: 20, ...deadSent }).fields);
 eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(deadAgain).table, P.seatsArg(deadAgain)], ['CO', true, deadSent.table, deadSent.seats]);
 eq('nine at the table, no small blind: eight have names', P.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);

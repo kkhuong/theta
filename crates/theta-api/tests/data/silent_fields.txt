@@ -202,6 +202,7 @@ summary.accuracy.exploitability_pct_of_the_pot
 summary.accuracy.gains
 summary.accuracy.largest_gain
 summary.accuracy.largest_gain_pct_of_the_pot
+summary.ante
 summary.big_blind
 summary.board
 summary.contents

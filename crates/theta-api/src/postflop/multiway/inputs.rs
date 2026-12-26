@@ -4,6 +4,7 @@
 //!
 //! Lists by player are in the order the players act, for any number of them: how many this Theta solves is [`SOLVES`]'s to say.
 
+use super::amounts::grain_and_parts;
 use super::{Parsed, PreflopValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -13,8 +14,8 @@ use theta_postflop::multiway::payoff::{PayoffModel, RakeRule};
 use theta_postflop::multiway::tree::{Caps as TreeCaps, EndKey, StreetMenu, TreeConfig};
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
-use theta_preflop::grain::Grain;
 use theta_preflop::nash::{EquityModel, Valuation};
+use theta_study::spots::blinds::Blinds;
 use theta_study::spots::resolved::{self, named, Folds, Hand, Hands, Rake, Table};
 
 /// The players this Theta solves a pot of (the engine's own limit; a file may have more).
@@ -27,6 +28,15 @@ pub struct Inputs {
     version: u32,
     /// "fixed", or "hrc" (HRC's own bugs reproduced).
     rules: String,
+    /// Chips, as a two-player list's: what a chip is worth.
+    small_blind: f64,
+    big_blind: f64,
+    /// As a two-player list's: else the program filled them in.
+    blinds_given: bool,
+    #[serde(deserialize_with = "named")]
+    ante: Option<f64>,
+    #[serde(deserialize_with = "named")]
+    ante_type: Option<String>,
     tree: Tree,
     /// By player.
     hands: Vec<Hands>,
@@ -55,7 +65,7 @@ struct Tree {
     caps: Caps,
     /// By player: can only fold at the first decision.
     sits_out: Vec<bool>,
-    /// Parts of a chip that are counted: 100, 10,000 or 1,000,000.
+    /// Parts of a chip that are counted: 100, 10,000 or 1,000,000; under chip EV also a multiple of them (300 where bets go in steps of 1/3).
     parts_of_a_chip: i64,
 }
 
@@ -93,15 +103,15 @@ pub(super) struct Read {
     pub model: EquityModel,
     pub seats: Vec<usize>,
     pub behind: Vec<i64>,
-    pub blinds_given: bool,
+    pub blinds: Blinds,
     pub rake: Option<RakeRule>,
     pub folds: Option<Folds>,
 }
 
 impl Inputs {
     pub(super) fn of(r: Read) -> Result<Inputs, String> {
-        let grain = r.setup.grain;
-        let chips = |u: i64| grain.chips(u);
+        let count = r.cfg.chip as f64;
+        let chips = |u: i64| u as f64 / count;
         // (Taken apart by name: a setting added to the tree does not compile until it is saved.)
         let TreeConfig { board, pot, stacks, menus, cap, allin_threshold, caps, round_to, sit_out, chip, iso_swaps: _ } = r.cfg;
         let TreeCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = caps;
@@ -112,6 +122,11 @@ impl Inputs {
         Ok(Inputs {
             version: resolved::VERSION,
             rules: if r.setup.compat.is_hrc() { "hrc" } else { "fixed" }.into(),
+            small_blind: r.blinds.small,
+            big_blind: r.blinds.big,
+            blinds_given: r.blinds.named,
+            ante: r.blinds.ante,
+            ante_type: r.blinds.kind_of_a_list(),
             tree: Tree {
                 board: board.iter().map(|&c| card_str(c)).collect(),
                 pot: chips(pot),
@@ -129,7 +144,7 @@ impl Inputs {
             rake: r.rake.map(|k| Rake { fraction: k.fraction, cap: (k.cap < NO_CAP).then(|| chips(k.cap)), on_folds: true }),
             payoffs: match &r.model {
                 EquityModel::ChipEv { .. } => None,
-                m => Some(resolved::table_from(&r.setup, m, &r.behind, &r.seats, r.blinds_given)?),
+                m => Some(resolved::table_from(&r.setup, m, &r.behind, &r.seats)?),
             },
             bunching: r.folds,
         })
@@ -142,6 +157,10 @@ impl Inputs {
     /// By player: 1326 weights.
     pub fn ranges(&self) -> Result<Vec<Vec<f32>>, String> {
         self.hands.iter().map(|h| Ok(resolved::range_of(h)?.0)).collect()
+    }
+
+    pub fn blinds(&self) -> Result<Blinds, String> {
+        Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given, self.ante, &self.ante_type)
     }
 
     pub fn rules(&self) -> &str {
@@ -158,8 +177,9 @@ impl Inputs {
         if [t.bets.len(), t.sits_out.len(), self.hands.len()] != [n; 3] {
             return Err(format!("{n} stacks, {} menus of bets, {} players' hands: one of each per player", t.bets.len(), self.hands.len()));
         }
-        let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
-        let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(grain.units(x)) } else { Err(format!("an amount of {x} chips")) };
+        let count = t.parts_of_a_chip;
+        let (grain, parts) = grain_and_parts(count).filter(|(_, parts)| *parts == 1 || self.payoffs.is_none()).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
+        let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(if parts == 1 { grain.units(x) } else { (x * count as f64).round() as i64 }) } else { Err(format!("an amount of {x} chips")) };
         let limits = [t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet];
         resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()), grain)?;
         // (Who folded counts by each hand's weight alone with three and more.)
@@ -198,31 +218,31 @@ impl Inputs {
             Some(r) => Some(RakeRule { fraction: r.fraction, cap: some(r.cap)?.unwrap_or(NO_CAP) }),
             None => None,
         };
+        let blinds = self.blinds()?;
         let hand = match &self.payoffs {
-            Some(t) => resolved::hand_of(t, rules)?,
+            Some(t) => resolved::hand_of(t, blinds, rules)?,
             // Chips: the table is the pot's players, and its values need no blinds.
             None => Hand {
                 setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_compat(rules).with_grain(grain),
                 model: EquityModel::ChipEv { rake: None },
                 behind: cfg.stacks.clone(),
                 seats: (0..n).collect(),
-                blinds_given: false,
             },
         };
         if hand.seats.len() != n || hand.setup.grain != grain || (0..n).any(|p| hand.behind[hand.seats[p]] != cfg.stacks[p]) {
             return Err("the table of the payoffs has other players or stacks than the pot".into());
         }
-        let Hand { setup, model, behind, seats, blinds_given } = hand;
+        let Hand { setup, model, behind, seats } = hand;
         let chip_ev = matches!(model, EquityModel::ChipEv { .. });
         let valuation = Valuation::new(model, &setup)?;
         let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
         let put_in: i64 = seats.iter().map(|&s| setup.stacks[s] - behind[s]).sum();
-        let dead = grain.chips((cfg.pot - if chip_ev { 0 } else { put_in }).max(0));
+        let dead = (cfg.pot - if chip_ev { 0 } else { put_in }).max(0) as f64 / count as f64;
         let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
-        theta_preflop::named::unknown_blinds(&mut tournament, &valuation.model, blinds_given);
+        theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named, blinds.ante);
         let pot = cfg.pot;
         // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
-        let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation }), seats, behind, pot, rake, grain.per_chip())?;
+        let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, rake, count)?;
         Ok(Parsed { cfg, ranges, names: (0..n).map(|i| format!("P{i}")).collect(), payoff, chip_ev, warnings: vec![], payoffs, tournament, inputs: self })
     }
 }

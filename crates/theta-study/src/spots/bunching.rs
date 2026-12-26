@@ -204,7 +204,7 @@ pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &str {
         Some(b) if !b.is_null() => "off (asked for)",
         _ if !theta_kernel => "Pio's algorithms do not model it",
         _ if theta_preflop::compat::hrc() => "HRC mode",
-        _ => "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        _ => "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
     }
 }
 
@@ -398,8 +398,7 @@ pub fn seats_schema() -> Value {
             "ip": seat("The in-position player's seat."),
             "in_pot": {"type": "array", "items": {"type": "string", "enum": SEATS_9MAX}, "description": "In place of oop and ip: every seat that saw the flop (3-way pots)."},
             "players": {"type": "integer", "minimum": 2, "maximum": 9, "description": "Players dealt in. Left out: the table's (table_stacks, or other_stacks and the pot's) when the spot has one, else 8 (9 with U9 in the pot)."},
-            "big_blind": {"type": "number", "exclusiveMinimum": 0, "description": "The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart."},
-            "depth_bb": {"type": "number", "exclusiveMinimum": 0, "description": "In place of big_blind: the effective stack before the flop, in big blinds."},
+            "depth_bb": {"type": "number", "exclusiveMinimum": 0, "description": "The effective stack before the flop, in big blinds: it picks the chart. Left out: by the spot's stack, pot and big_blind."},
             "pot_type": {"type": "string", "enum": ["auto", "limped", "raised", "3bet"], "default": "auto",
                          "description": "auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise."},
             "raiser": seat("The seat that raised first (default: the first seat in the pot)."),
@@ -415,7 +414,7 @@ pub fn seats_schema() -> Value {
 pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
     let given = spot.get("seats").filter(|s| !s.is_null()).cloned();
     let Some(s) = given.or_else(|| seats_of_table(spot)) else { return Ok(None) };
-    let s = s.as_object().ok_or("seats: an object (oop, ip, big_blind)")?;
+    let s = s.as_object().ok_or("seats: an object (oop, ip)")?;
     let known = seats_schema();
     if let Some(k) = s.keys().find(|k| known["properties"].get(k.as_str()).is_none()) {
         return Err(format!("seats: unknown field `{k}` ({})", known["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(", ")));
@@ -445,8 +444,14 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
         None => num(&spot["stack"]).ok_or("seats: the spot has no stack")?,
     } + pot_chips / pot.len() as f64;
     let positive = |k: &str| s.get(k).and_then(Value::as_f64).filter(|x| *x > 0.0);
-    let depth = positive("depth_bb").or_else(|| positive("big_blind").map(|bb| stack / bb)).ok_or("seats: give big_blind (in chips) or depth_bb: the charts go by the stacks before the flop")?;
-    let each_bb = positive("big_blind").map_or(pot_chips * depth / stack, |bb| pot_chips / bb) / pot.len() as f64;
+    let blinds = super::blinds::Blinds::of(spot)?;
+    let (depth, pot_bb) = match (positive("depth_bb"), blinds.named) {
+        (Some(depth), false) => (depth, pot_chips * depth / stack),
+        (depth, true) => (depth.unwrap_or(stack / blinds.big), pot_chips / blinds.big),
+        // (A spot in chips read at the default blinds would take the charts of thousands of big blinds.)
+        (None, false) => return Err("seats: give the spot's small_blind and big_blind (in chips), or depth_bb: the charts go by the stacks before the flop".into()),
+    };
+    let each_bb = pot_bb / pot.len() as f64;
     let first = pot[0];
     let last = pot[pot.len() - 1];
     let players = s.get("players").and_then(Value::as_u64).or_else(|| {
@@ -510,11 +515,12 @@ pub(super) fn two_seats(spec: &Value) -> crate::worst_gain::Seats {
 }
 
 /// The `seats` of a spot whose tournament table says where the players sit (`table.table_stacks` with `table.seats`, or 3-way
-/// `table_stacks` with every player's `seat`) and gives the big blind.
+/// `table_stacks` with every player's `seat`) and that names its blinds: they turn the folded players on by themselves, at a depth nobody guessed.
 fn seats_of_table(spot: &Value) -> Option<Value> {
-    let (stacks, places, bb) = match spot["players"].as_array() {
-        Some(p) => (spot["table_stacks"].as_array()?, p.iter().map(|p| p["seat"].as_u64()).collect::<Option<Vec<_>>>()?, spot["blinds"]["big_blind"].as_f64()?),
-        None => (spot["table"]["table_stacks"].as_array()?, serde_json::from_value(spot["table"]["seats"].clone()).ok()?, spot["table"]["big_blind"].as_f64()?),
+    super::blinds::Blinds::of(spot).ok().filter(|b| b.named)?;
+    let (stacks, places) = match spot["players"].as_array() {
+        Some(p) => (spot["table_stacks"].as_array()?, p.iter().map(|p| p["seat"].as_u64()).collect::<Option<Vec<_>>>()?),
+        None => (spot["table"]["table_stacks"].as_array()?, serde_json::from_value(spot["table"]["seats"].clone()).ok()?),
     };
     let n = stacks.len();
     // The last to act after the flop sits right before the big blind only when nobody is in the small blind.
@@ -523,7 +529,7 @@ fn seats_of_table(spot: &Value) -> Option<Value> {
         return None;
     }
     let names: Vec<&str> = places.iter().map(|&p| SEATS_9MAX[8 - (n - 1 - p as usize) - usize::from(dead && p as usize + 1 < n)]).collect();
-    Some(json!({"in_pot": names, "players": n, "big_blind": bb, "dead_sb": dead}))
+    Some(json!({"in_pot": names, "players": n, "dead_sb": dead}))
 }
 
 /// The pot per player in it, in big blinds, that `seats.pot_type` auto reads as limped (up to) and as 3-bet (from). A limped pot

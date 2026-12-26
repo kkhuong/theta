@@ -14,6 +14,7 @@
 //   blank    what a blank field means where the default is not blank (it is then not sent); shown as the placeholder
 //   send(value, args, f)  how it is sent when that is not args[arg] = value
 
+import { blindOf, stepOf } from './amounts.js';
 import { Problem } from './problem.js';
 
 const blank = (x) => x == null || (typeof x === 'string' && x.trim() === '');
@@ -30,6 +31,8 @@ const valueOf = (s, f) => (f[s.key] === undefined ? (s.kind === 'grid' ? {} : s.
 export function isChanged(s, f) {
   const v = valueOf(s, f);
   if (s.kind === 'grid') return cellsOf(s, v).length > 0;
+  // The step of the bets goes with the big blind: its default is no change (amounts.js).
+  if (s.step && Number(v) === stepOf(blindOf(f))) return false;
   return blank(v) ? !blank(s.def) : String(v) !== String(s.def);
 }
 
@@ -79,7 +82,7 @@ export function firstProblem(settings, f) {
 export function sendSettings(settings, f, args) {
   const wrong = firstProblem(settings, f);
   if (wrong) throw wrong;
-  for (const s of settings.filter((x) => (isChanged(x, f) || x.always) && !reasonOff(x, f))) {
+  for (const s of settings.filter((x) => (isChanged(x, f) || x.always || (x.step && blindOf(f) !== 1)) && !reasonOff(x, f))) {
     const v = valueOf(s, f);
     if (blank(v) && s.blank) continue;
     if (s.send) { s.send(v, args, f); continue; }

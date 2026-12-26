@@ -402,7 +402,7 @@ fn bb_against_btn(more: Value) -> Value {
         "board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100,
         "oop_range": "KK,65s,AQ,T9s", "ip_range": "QQ,AJs,KJs,A5s",
         "bets": {"river": {"bet": "50,100"}},
-        "seats": {"oop": "BB", "ip": "BTN", "big_blind": 5},
+        "seats": {"oop": "BB", "ip": "BTN"}, "big_blind": 5,
         "max_iterations": 12, "accuracy": 0, "threads": 1,
     });
     a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());

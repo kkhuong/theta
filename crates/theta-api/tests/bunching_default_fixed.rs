@@ -169,8 +169,10 @@ fn resolved(spot: Value) -> Result<Value, String> {
     theta_study::inputs::resolve("postflop_solve", &spot).map(|s| theta_study::spots::bunching::used_by(&s))
 }
 
-fn seated(pot: f64, stack: f64, seats: Value) -> Value {
+/// `seats` with the spot's big blind among them.
+fn seated(pot: f64, stack: f64, mut seats: Value) -> Value {
     let mut a = river();
+    a["big_blind"] = seats.as_object_mut().and_then(|s| s.shift_remove("big_blind")).unwrap_or_default();
     (a["pot"], a["stack"], a["seats"]) = (json!(pot), json!(stack), seats);
     a
 }
@@ -226,7 +228,7 @@ fn resolving_twice_changes_nothing() {
     compat::set(Compat::Fixed);
     let file = small_tree();
     let gtow = |line: &str, actor: &str| json!({"gtow": {"file": file.path, "line": line, "actor": actor}});
-    let seats = json!({"oop": "BB", "ip": "BTN", "big_blind": 100});
+    let seats = json!({"oop": "BB", "ip": "BTN"});
     let folded = json!({"folded": [{"seat": "HJ", "range": "KK"}, {"seat": "CO", "range": gtow("F", "BTN")}]});
     let charts = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20});
     let of_line = json!({"from_gtow": {"file": file.path, "line": "F-R2-F-C"}});
@@ -236,6 +238,7 @@ fn resolving_twice_changes_nothing() {
         for seats in [Value::Null, seats.clone(), json!({"oop": "BB", "ip": "SB", "players": 2, "depth_bb": 20}), json!({"oop": "BB", "ip": "CO", "depth_bb": 20, "pot_type": "limped"})] {
             for named in [false, true] {
                 let mut a = river();
+                a["big_blind"] = json!(100);
                 (a["bunching"], a["seats"]) = (bunching.clone(), seats.clone());
                 if named {
                     (a["oop_range"], a["ip_range"]) = (gtow("F-R2-F-C", "BB"), gtow("F-R2-F-C", "BTN"));
@@ -319,11 +322,12 @@ fn seats_of_every_table_and_pot() {
     assert_eq!(resolved(icm).unwrap()["folded"], json!(["CO", "SB"]));
     // A seated table with its big blind says who sits where: no `seats` needed. A dead small blind is seen from the button's place.
     let mut seated_table = river();
-    seated_table["table"] = json!({"table_stacks": [1500, 2000, 1800, 900, 1200, 1800], "seats": [5, 3], "big_blind": 100});
+    seated_table["table"] = json!({"table_stacks": [1500, 2000, 1800, 900, 1200, 1800], "seats": [5, 3]});
+    seated_table["big_blind"] = json!(100);
     assert_eq!(resolved(seated_table.clone()).unwrap()["folded"], json!(["LJ", "HJ", "CO", "SB"]));
-    seated_table["table"] = json!({"table_stacks": [1500, 2000, 1800, 900, 1800], "seats": [4, 3], "big_blind": 100});
+    seated_table["table"] = json!({"table_stacks": [1500, 2000, 1800, 900, 1800], "seats": [4, 3]});
     assert_eq!(resolved(seated_table.clone()).unwrap()["folded"], json!(["LJ", "HJ", "CO"]));
-    seated_table["table"]["big_blind"] = Value::Null;
+    seated_table["big_blind"] = Value::Null;
     assert!(resolved(seated_table).unwrap()["reason"].as_str().unwrap().contains("give seats"));
     // Everyone who folded faced a 3-bet: off, with that reason, and still so when the spot comes back.
     let none = theta_study::inputs::resolve("postflop_solve", &seated(1900.0, 3000.0, json!({"oop": "SB", "ip": "BTN", "players": 3, "big_blind": 100}))).unwrap();
@@ -369,7 +373,8 @@ fn three_players_know_who_folded() {
     assert!(open["bunching"]["reason"].as_str().unwrap().contains("not known"), "{}", open["bunching"]);
     let mut typed = args(&|_| json!("22+,A2s+,K9s+,QTs+,ATo+"));
     assert!(call("postflop_solve_multiway", typed.clone())["bunching"]["reason"].as_str().unwrap().contains("seats"));
-    typed["seats"] = json!({"in_pot": ["SB", "BB", "BTN"], "players": 6, "big_blind": 100});
+    typed["seats"] = json!({"in_pot": ["SB", "BB", "BTN"], "players": 6});
+    typed["big_blind"] = json!(100);
     assert_eq!(call("postflop_solve_multiway", typed.clone())["bunching"]["folded"], json!(["LJ", "HJ", "CO"]));
     typed["bunching"] = json!("none");
     assert_eq!(call("postflop_solve_multiway", typed)["bunching"]["reason"], "off (asked for)");
@@ -386,7 +391,7 @@ fn a_save_keeps_what_was_used() {
         (a["bunching"], a["save"], a["max_iterations"]) = (bunching, json!(file), json!(5));
         call("postflop_solve", a);
         let back = call("postflop_load", json!({"file": file}))["spot"].clone();
-        assert_eq!(back["seats"], seats);
+        assert_eq!((&back["seats"], &back["big_blind"], &back["small_blind"]), (&json!({"oop": "BB", "ip": "BTN"}), &json!(100.0), &json!(50.0)));
         let got = &back["bunching"];
         assert!(got == want || got["default"] == want || got["reason"] == want, "{got} for {want}");
         assert_eq!(resolved(back.clone()).unwrap()["method"], if want == "8max" { "marginal" } else { "none" });
@@ -401,7 +406,8 @@ fn every_operation_on_a_spot_follows_the_seats() {
         let mut s = json!({"pot": 550, "stack": 600, "oop_range": "AA,KQs,98s,76s,A5s", "ip_range": "QQ,AK,T9s,65s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
             "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}});
         if seats {
-            s["seats"] = json!({"oop": "BB", "ip": "CO", "players": 6, "big_blind": 100});
+            s["seats"] = json!({"oop": "BB", "ip": "CO", "players": 6});
+            s["big_blind"] = json!(100);
         }
         s
     };

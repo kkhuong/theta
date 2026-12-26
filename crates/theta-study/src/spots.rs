@@ -19,6 +19,8 @@ pub mod as_model;
 /// `postflop_auto_sizing`: automatic bet and raise sizes (GTO Wizard's dynamic sizing).
 pub mod auto_sizing;
 /// The `bunching` argument (was theta-api's `postflop_bunching.rs`).
+/// What a chip is worth: the blinds of every spot.
+pub mod blinds;
 pub mod bunching;
 mod engine;
 pub mod exploit;
@@ -631,6 +633,15 @@ struct SolveArgs {
     caps: Option<CapsArgs>,
     #[serde(default)]
     cash: Option<String>,
+    /// `spots::blinds`.
+    #[serde(default)]
+    small_blind: Option<f64>,
+    #[serde(default)]
+    big_blind: Option<f64>,
+    #[serde(default)]
+    ante: Option<f64>,
+    #[serde(default)]
+    ante_type: Option<crate::equity::AnteKind>,
     #[serde(default)]
     accuracy: Option<f64>,
     #[serde(default)]
@@ -722,6 +733,12 @@ struct SolveArgs {
     settle: Option<Value>,
 }
 
+impl SolveArgs {
+    fn blinds(&self) -> Result<blinds::Blinds, String> {
+        blinds::Blinds::filled(self.small_blind, self.big_blind)?.with_ante(self.ante, self.ante_type)
+    }
+}
+
 use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
@@ -776,7 +793,7 @@ fn player_schema() -> Value {
 }
 
 pub fn solve_schema() -> Value {
-    json!({
+    let mut s = json!({
         "type": "object",
         "additionalProperties": false,
         "required": ["board", "pot", "stack", "oop_range", "ip_range"],
@@ -823,7 +840,7 @@ pub fn solve_schema() -> Value {
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
                        "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for chip EV or tournament payoffs, without bunching or with method marginal or exact (separable: the CPU) (the suit-isomorphic tree as the CPU builds it; the full tree with exact bunching or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with exact bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, lowmem / compact / 16bit, nodelocks; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the CPU (nodelocked: the device of the same tree without nodelocks), and run.device_note says so. A solve after postflop_lock or postflop_play_as_model is chosen again, for its nodelocked class. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
-            "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
+            "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills the blinds, rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
             "max_iterations": {"type": "integer", "description": "Stop after this many iterations. Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer", "description": "Measure exploitability every this many iterations (default: adaptive, 10 to 50)."},
@@ -856,7 +873,9 @@ pub fn solve_schema() -> Value {
             "spike_grace": crate::spike_guard::grace_schema(),
             "settle": crate::settle::schema(),
         }
-    })
+    });
+    blinds::schema(&mut s["properties"]);
+    s
 }
 
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
@@ -880,7 +899,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     };
     let table = match (&a.inputs, &a.equity) {
         (Some(i), _) => i.payoffs()?.map(|t| (t, vec![])),
-        (None, Some(eq)) => Some(icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
+        (None, Some(eq)) => Some(icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.blinds()?, a.pot, a.stack, a.chip_unit)?),
         (None, None) => None,
     };
     let (seated, payoffs) = match table {
@@ -1368,6 +1387,10 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "rake", json!(a.rake));
     opt(m, "caps", json!(a.caps));
     opt(m, "cash", json!(a.cash));
+    opt(m, "small_blind", json!(a.small_blind));
+    opt(m, "big_blind", json!(a.big_blind));
+    opt(m, "ante", json!(a.ante));
+    opt(m, "ante_type", json!(a.ante_type));
     opt(m, "accuracy", json!(a.accuracy));
     opt(m, "max_iterations", json!(a.max_iterations));
     opt(m, "algorithm", json!(a.algorithm));
@@ -2816,7 +2839,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         bunching::of_a_save(&mut spec);
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
-        let table = a.equity.as_ref().map(|eq| icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)).transpose()?;
+        let table = a.equity.as_ref().map(|eq| icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.blinds()?, a.pot, a.stack, a.chip_unit)).transpose()?;
         let table = table.filter(|(t, _)| !matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. })).map(|(t, w)| Ok::<_, String>((resolved::through_a_file(&t)?, w))).transpose()?;
         // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
         // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).

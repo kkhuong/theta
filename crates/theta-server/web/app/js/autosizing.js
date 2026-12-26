@@ -8,6 +8,7 @@ import { pageAdvanced } from './pageadvanced.js';
 import { AUTO_SIZE_SETTINGS } from './pagesettings.js';
 import { h, clear, store, kv, runJob, progressBar, toast, showProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
+import { blindOf } from './amounts.js';
 import { limitArgs, foldArgs, bunchingLabel } from './postflopform.js';
 import { askFolds } from './bunchingform.js';
 import { pct } from './simsmodel.js';
@@ -138,7 +139,7 @@ export function autoSizingPage() {
   right.hidden = true;
   // Before a run: the spot it would solve, or the way to one.
   const empty = h('section', { class: 'panel-box as-spot' }, form.board
-    ? kv([['Players', `${pos.oop} vs ${pos.ip}`], ...spotFacts(form)])
+    ? kv([['Players', `${pos.oop} vs ${pos.ip}`], ...spotFacts({ board: form.board, pot: form.pot / blindOf(form), stack: form.stack / blindOf(form) })])
     : [h('span', { class: 'muted' }, 'No spot'), h('a', { class: 'btn', href: '#/postflop' }, 'Set up a spot')]);
   const unused = form.board ? unusedSettings(form) : [];
   if (unused.length) empty.append(h('p', { class: 'small muted' }, `Not used here, from the Postflop form's Advanced settings: ${unused.join(', ')}.`));
@@ -193,7 +194,7 @@ export function autoSizingPage() {
   function openSolve(handle) {
     store.set('postflop.handle', handle);
     store.set('postflop.solvedArgs', null);
-    store.set('postflop.solvedSpot', { oop: pos.oop, ip: pos.ip, model: 'chip', pot: Number(ran?.pot), stack: Number(ran?.stack), board: ran?.board });
+    store.set('postflop.solvedSpot', { oop: pos.oop, ip: pos.ip, big_blind: ran?.big_blind, model: 'chip', pot: Number(ran?.pot), stack: Number(ran?.stack), board: ran?.board });
     store.set('postflop.simView', true);
     store.set('postflop.simPath', 'r:0');
     location.hash = '#/postflop';
@@ -221,8 +222,10 @@ export function autoSizingPage() {
     job = runJob('postflop_auto_sizing', req, (p) => { last = p; show(); });
     try {
       const r = await job.promise;
-      ran = { board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack };
-      result = { raw: r, built: buildResult(r, { pos, maxBet: req.spot.caps?.max_bet, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), preset: askedPreset };
+      ran = req.spot;
+      // (The figures are in big blinds, as the answer's.)
+      const big = ran.big_blind;
+      result = { raw: r, built: buildResult(r, { pos, maxBet: ran.caps?.max_bet / big, board: ran.board, pot: ran.pot / big, stack: ran.stack / big }), preset: askedPreset };
       result.menu = result.built.menu;
       empty.hidden = true;
       right.hidden = false;

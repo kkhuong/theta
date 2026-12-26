@@ -8,6 +8,7 @@
 //
 // Every amount in the form is in big blinds. Sources in chips or dollars are converted here (inBb) and nowhere else.
 
+import { AMOUNTS, blindFields, blindOf, exact, stepOf } from './amounts.js';
 import { cashGame, capField } from './cashgames.js';
 import { ANTES, POSITIONS, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, seatOf, positionOf, equityArgs, equityFields, stacksOf } from './payouts.js';
 import { AVERAGING, bunchingOff, POSTFLOP_SETTINGS, sizeText } from './postflopsettings.js';
@@ -34,6 +35,8 @@ export const DEFAULT_FORM = {
   bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false,
   // The payout model, the seats and stacks (payouts.js).
   ...PAYOUT_DEFAULTS,
+  // The big blind, and the unit the fields show and take (amounts.js); the small blind is the payouts' `sb`.
+  ...AMOUNTS,
   // The Advanced settings (postflopsettings.js).
   ...defaultsOf(POSTFLOP_SETTINGS),
 };
@@ -45,7 +48,7 @@ export const freshForm = () => structuredClone(DEFAULT_FORM);
 /** The averaging a solve used (`run.cfr_variant`), as in AVERAGING; null: not one of them, or the run does not name it. */
 export const averagingLabel = (run) => AVERAGING.find(([v]) => v && v === run?.cfr_variant)?.[1] ?? null;
 
-const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'threads', ...POSTFLOP_SETTINGS.filter((s) => s.how).map((s) => s.key)];
+const KEPT = ['amounts', 'accuracy', 'accuracyV', 'maxIterations', 'threads', ...POSTFLOP_SETTINGS.filter((s) => s.how).map((s) => s.key)];
 const FIELDS = Object.keys(DEFAULT_FORM);
 
 const round = (x) => Math.round(x * 1e4) / 1e4;
@@ -84,12 +87,12 @@ export function seatsAsk(f) {
   return null;
 }
 
-/** The form's positions as postflop_solve's `seats` (in big blinds); undefined while they cannot say (seatsAsk). */
+/** The form's positions as postflop_solve's `seats` (the charts' depth goes by the question's big blind); undefined while they cannot say (seatsAsk). */
 export function seatsArg(f) {
   if (seatsAsk(f)) return undefined;
   const n = dealtOf(f);
   return {
-    ...(f.live ? { in_pot: [...f.live] } : { oop: f.oopPos, ip: f.ipPos }), big_blind: 1,
+    ...(f.live ? { in_pot: [...f.live] } : { oop: f.oopPos, ip: f.ipPos }),
     ...(n ? { players: n } : {}), ...(deadSb(f) ? { dead_sb: true } : {}),
     ...(Number(f.depth) > 0 ? { depth_bb: Number(f.depth) } : {}),
     ...(f.potType && f.potType !== 'auto' ? { pot_type: f.potType } : {}),
@@ -109,13 +112,13 @@ export const asksFolds = (f) => (f.bunching || 'auto') !== 'none' && !f.folded &
 /** The stacks before the flop: what is left (3-way: the second biggest) and an equal share of the pot. */
 export function depthOf(f) {
   const stack = f.live ? f.players.map((p) => Number(p.stack) || 0).sort((a, b) => b - a)[1] : Number(f.stack);
-  return Number(f.depth) > 0 ? Number(f.depth) : round((stack || 0) + (Number(f.pot) || 0) / livePositions(f).length);
+  return Number(f.depth) > 0 ? Number(f.depth) : round(((stack || 0) + (Number(f.pot) || 0) / livePositions(f).length) / blindOf(f));
 }
 
 /** The pot as the server's `auto` reads it: by its big blinds per player. */
 export function potKind(f) {
   if (f.potType && f.potType !== 'auto') return f.potType;
-  const each = Number(f.pot) / livePositions(f).length;
+  const each = Number(f.pot) / livePositions(f).length / blindOf(f);
   return each <= 2 ? 'limped' : each >= 5 ? '3bet' : 'raised';
 }
 
@@ -283,7 +286,14 @@ function limitFields(limits, bigBlind) {
 export function handLimits(args) {
   const limits = Object.fromEntries(['max_bet', 'max_bet_total', 'max_raises_per_street', 'bet_increment', 'min_bet'].map((k) => [k, args.postflop?.[`postflop_${k}`] ?? args.tree?.[k]]));
   const total = [].concat(limits.max_bet_total ?? [])[0];
-  return { ...rakeFields(args.equity?.rake, args.big_blind), ...limitFields(limits, args.big_blind), ...(total > 0 ? { maxBetTotal: inBb(total, args.big_blind) } : {}) };
+  return { ...rakeFields(args.equity?.rake, 1), ...limitFields(limits, 1), ...(total > 0 ? { maxBetTotal: total } : {}) };
+}
+
+/** The hand's blinds and ante, and the step of its bets: the hand's own (a cash game's $1), else the default for its big blind. */
+export function handBlinds(args, step = 'chipUnit') {
+  const { bigBlind, sb, ante, anteType } = blindFields({ ...args, ante: args.ante ?? 0 });
+  const own = [].concat(args.postflop?.postflop_bet_increment ?? args.tree?.bet_increment ?? [])[0];
+  return { bigBlind, sb, ante, anteType, [step]: own > 0 ? own : stepOf(bigBlind) };
 }
 
 /**
@@ -292,16 +302,15 @@ export function handLimits(args) {
  * `table`: every seat's chips after the line (preflop order) and `seats` the two players' places in it, for FGS.
  */
 export function flopSpotFields({ args, pot, behind, others = [], table = null, seats = null, oop, ip, oopSeat, ipSeat, folded = null }) {
-  const bb = args.big_blind;
   const { note = null, ...model } = equityFields(args.equity, { others, behind, table: table && seats
-    ? { stacks: table, seats, deadSb: !!args.skip_sb, small_blind: args.small_blind, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button, straddle: args.straddle } : null }, bb);
+    ? { stacks: table, seats, deadSb: !!args.skip_sb, moving_button: args.moving_button, straddle: args.straddle } : null }, 1);
   const seat = (p) => (POSITIONS.includes(p) ? p : null);
   return {
     note,
     fields: {
-      pot: inBb(pot, bb), stack: inBb(Math.min(...behind), bb), oop, ip, oopPos: seat(oopSeat), ipPos: seat(ipSeat),
+      pot, stack: Math.min(...behind), oop, ip, oopPos: seat(oopSeat), ipPos: seat(ipSeat),
       folded, lineFolded: folded,
-      ...handLimits(args), ...model,
+      ...handLimits(args), ...model, ...handBlinds(args),
     },
   };
 }
@@ -330,23 +339,21 @@ function streetSizes(bets, street) {
 /** Bets and raises a street where a request gives only the raises: a bet and that many, as the server takes it. */
 const capOfRaises = (caps) => { const r = [].concat(caps?.max_raises_per_street ?? [])[0]; return r >= 0 ? Number(r) + 1 : null; };
 
-/** A postflop_solve request (a saved tree's, a pack's, a review's; its chips at `bigBlind` a big blind) as form fields. */
-export function solveSpotFields(s, bigBlind = 1) {
-  // The next hands' blinds make the big blind, and the form's is 1: such a request is in its own big blinds (default a
-  // tenth of the pot, as the server's).
-  if (s.equity?.model === 'fgs' || s.equity?.model === 'continuation') bigBlind = s.table?.big_blind || s.pot / 10;
-  const { note = null, ...model } = equityFields(s.equity, stacksOf(s), bigBlind);
+/** A postflop_solve request (a saved tree's, a pack's, a review's) as form fields, in its own chips with its blinds. `big`: its big blind where it does not
+ *  say one; `amounts`: how it is shown (amounts.js blindFields). */
+export function solveSpotFields(s, big = 1, amounts = undefined) {
+  const { note = null, ...model } = equityFields(s.equity, stacksOf(s), 1);
   // A range the spot takes from elsewhere ({"gtow": ..}) is no text for the form: left blank and said, never the form's own.
   const text = (r) => (typeof r === 'string' ? r : r == null ? null : '');
   const elsewhere = [['OOP', s.oop_range], ['IP', s.ip_range]].filter(([, r]) => r != null && typeof r !== 'string').map(([who]) => who);
   return {
-    note: elsewhere.length ? `${note || 'big blinds'}, without the range of ${elsewhere.join(' and ')}: the spot takes it from a file` : note,
+    note: elsewhere.length ? `${note ? `${note}, ` : ''}without the range of ${elsewhere.join(' and ')}: the spot takes it from a file` : note,
     fields: {
-      board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: inBb(s.pot, bigBlind), stack: inBb(s.stack, bigBlind), oop: text(s.oop_range), ip: text(s.ip_range),
+      board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: s.pot ?? null, stack: s.stack ?? null, oop: text(s.oop_range), ip: text(s.ip_range),
       bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st)])),
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
-      ...readSettings(POSTFLOP_SETTINGS, s, bigBlind),
-      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
+      ...readSettings(POSTFLOP_SETTINGS, s),
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, 1), ...limitFields(s.caps, 1), ...model, ...blindFields(s, s.big_blind ?? big, amounts), ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
 }
@@ -366,7 +373,8 @@ export function capOf(typed, usual) {
 export function limitArgs(f) {
   const game = f.cash ? cashGame(f.cash) : null;
   if (f.cash && !game) throw new Problem('This cash game is not in the list any more.', { fix: 'Choose another preset, or None.', details: String(f.cash) });
-  const dollars = (x) => (game ? inBb(x, game.bb) : null);
+  // The preset's dollars are the form's where its blinds are the game's.
+  const dollars = (x) => (!game || x == null ? null : blindOf(f) === game.bb ? x : blindOf(f) === 1 ? inBb(x, game.bb) : exact((x * blindOf(f)) / game.bb));
   const out = {};
   // What the form says wins over the cash game's own; a rake of 0 is no rake.
   const rake = numberIn(f.rake);

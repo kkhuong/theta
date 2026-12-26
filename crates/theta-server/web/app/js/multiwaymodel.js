@@ -3,9 +3,11 @@
 //
 // The server keeps no open 3-way spot: a solve writes its file, and every decision is read from that file by its line
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
+import { viewNow } from './answerunit.js';
+import { AMOUNTS, blindFields, blindOf, exact, sayBlinds } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
-import { bunchingFields, capOf, foldArgs, handLimits, inBb, limitArgs } from './postflopform.js';
+import { bunchingFields, capOf, foldArgs, handBlinds, handLimits, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, POSITIONS, equityFields, numbersIn, positionOf, seatOf } from './payouts.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
@@ -24,10 +26,10 @@ export const DEFAULT_FORM = {
   bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['66', 'a'] }, cap: 2, cash: '', rake: '', rakeCap: '',
   iterations: '', accuracy: '', threads: 0, locks: [],
   bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false,
-  ...PAYOUT_DEFAULTS, seated: true,
+  ...PAYOUT_DEFAULTS, seated: true, ...AMOUNTS,
   ...defaultsOf(MULTIWAY_SETTINGS),
 };
-const KEPT = ['iterations', 'accuracy', 'threads', ...MULTIWAY_SETTINGS.filter((s) => s.how).map((s) => s.key)];
+const KEPT = ['amounts', 'iterations', 'accuracy', 'threads', ...MULTIWAY_SETTINGS.filter((s) => s.how).map((s) => s.key)];
 
 /** After the flop the small blind acts first, then the big blind, then the others in order, the button last. */
 const order = (pos) => (pos === 'SB' ? -2 : pos === 'BB' ? -1 : -POSITIONS.indexOf(pos) + 20);
@@ -76,7 +78,7 @@ export function requestOf(form) {
     if (!(Number(p.stack) > 0)) fail('players', `${p.pos}: enter a stack above 0.`);
     if (!String(p.range || '').trim()) fail('players', `${p.pos}: enter a range.`);
     // What a player put in before the flop: his stack at the start of the hand (bounties, FGS). Not said: equal shares.
-    const put = String(p.put ?? '').trim() === '' ? round(Number(f.pot) / f.players.length) : Number(p.put);
+    const put = String(p.put ?? '').trim() === '' ? (blindOf(f) === 1 ? round : exact)(Number(f.pot) / f.players.length) : Number(p.put);
     if (!(put >= 0)) fail('players', `${p.pos}: chips put in before the flop, at least 0.`);
     return { name: p.pos, stack: Number(p.stack), range: p.range, ...(equity ? { invested: put, seat: table.seats[i] } : {}) };
   });
@@ -96,17 +98,16 @@ export function requestOf(form) {
     args.equity = equity;
     args.table_stacks = table.table_stacks;
     if (equity.model === 'fgs') {
-      args.blinds = { big_blind: table.big_blind, small_blind: table.small_blind, ante: table.ante, ...(table.ante_type ? { ante_type: table.ante_type } : {}) };
       if (table.moving_button) args.moving_button = true;
     }
   }
   Object.assign(args, foldArgs(f));
   if (f.locks?.length) args.locks = f.locks;
-  return sendSettings(MULTIWAY_SETTINGS, f, args);
+  return sayBlinds(f, sendSettings(MULTIWAY_SETTINGS, f, args));
 }
 
-/** A request (a saved file's) as form fields; `note` says what the form cannot hold. */
-export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
+/** A request (a saved file's) as form fields, in its own chips with its blinds; `note` says what the form cannot hold. */
+export function requestFields(a) {
   const n = a.table_stacks?.length;
   const live = a.players.map((p) => p.seat);
   // The last to act after the flop sits right before the big blind only after a dead small blind.
@@ -115,12 +116,12 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
   const known = names.every(Boolean);
   const free = ['BB', 'CO', 'BTN', 'HJ'];
   const pos = names.map((x, i) => (known ? x : free[i]));
-  const at = n ? { table: { stacks: a.table_stacks, seats: live, deadSb, ...(a.blinds || {}), moving_button: a.moving_button } } : null;
+  const at = n ? { table: { stacks: a.table_stacks, seats: live, deadSb, moving_button: a.moving_button } } : null;
   const eq = a.equity && a.equity.model !== 'chip_ev' ? a.equity : null;
   // Without seats the tournament stacks are the players' in action order, then the others: seated as far as that goes.
   let note = null;
   let model = {};
-  if (eq && at) ({ note = null, ...model } = equityFields({ ...eq }, { ...at, table: { ...at.table, seats: live.slice(0, 2) } }, bigBlind));
+  if (eq && at) ({ note = null, ...model } = equityFields({ ...eq }, { ...at, table: { ...at.table, seats: live.slice(0, 2) } }, 1));
   else if (eq) note = 'chip EV: this spot does not say who sits where';
   delete model.oopPos; delete model.ipPos;
   const street = (s) => menuText(a.bets?.[s] || (a.bets?.bet ? a.bets : null));
@@ -132,14 +133,14 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
   return {
     note: [note || (known ? null : 'the players\' positions are not in the file'), method && `bunching is marginal with three or more players (the file asks for ${method})`].filter(Boolean).join('; ') || null,
     fields: {
-      board: String(a.board).replace(/\s+/g, ''), pot: inBb(a.pot, bigBlind),
-      players: a.players.map((p, i) => ({ pos: pos[i], stack: inBb(p.stack, bigBlind), range: p.range, put: p.invested != null ? inBb(p.invested, bigBlind) : '' })),
+      board: String(a.board).replace(/\s+/g, ''), pot: a.pot,
+      players: a.players.map((p, i) => ({ pos: pos[i], stack: p.stack, range: p.range, put: p.invested ?? '' })),
       bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
-      rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap ? inBb(rake.cap, bigBlind) : '',
+      rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap || '',
       ...folds, posGuess: !known,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
       // Without a unit of its own the solver bets whole chips.
-      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }, bigBlind), ...model, seated: true,
+      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }), ...model, seated: true, ...blindFields(a),
     },
   };
 }
@@ -153,14 +154,13 @@ export const livePlayers = ({ args, st, live, seats, range }) => live.map((i) =>
  * [{ seat (its place), pos, stack, put, range }] in chips; `table` every seat's chips after the line; `folded` (lineFolds).
  */
 export function flopSpot({ args, pot, players, table, folded = null }) {
-  const big = args.big_blind;
-  const at = { table: { stacks: table, seats: players.slice(0, 2).map((p) => p.seat), deadSb: !!args.skip_sb, small_blind: args.small_blind, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button, straddle: args.straddle } };
+  const at = { table: { stacks: table, seats: players.slice(0, 2).map((p) => p.seat), deadSb: !!args.skip_sb, moving_button: args.moving_button, straddle: args.straddle } };
   const supported = !['continuation'].includes(args.equity?.model) && !args.equity?.milestone;
-  const { note = null, oopPos: _, ipPos: __, ...model } = supported ? equityFields(args.equity, at, big) : { note: 'chip EV: 3-way solves have no such payout model' };
+  const { note = null, oopPos: _, ipPos: __, ...model } = supported ? equityFields(args.equity, at, 1) : { note: 'chip EV: 3-way solves have no such payout model' };
   const pos = (p) => (p.pos === 'BU' ? 'BTN' : p.pos);
   return {
     note,
-    fields: { board: '', pot: inBb(pot, big), players: players.map((p) => ({ pos: pos(p), stack: inBb(p.stack, big), range: p.range, put: inBb(p.put, big) })), folded, lineFolded: folded, ...handLimits(args), ...model, seated: true },
+    fields: { board: '', pot, players: players.map((p) => ({ pos: pos(p), stack: p.stack, range: p.range, put: p.put })), folded, lineFolded: folded, ...handLimits(args), ...model, ...handBlinds(args, 'roundTo'), seated: true },
   };
 }
 
@@ -202,7 +202,7 @@ export function replay(path, ctx) {
     acted[i] = true;
     if (t === 'f') s.folded[i] = true;
     else if (t !== 'x') {
-      const to = t === 'c' ? Math.min(Math.max(...s.put), s.put[i] + s.behind[i]) : Number(t.slice(1));
+      const to = t === 'c' ? Math.min(Math.max(...s.put), s.put[i] + s.behind[i]) : Number(t.slice(1)) / viewNow().per; // (the line is in the solver's chips)
       const more = to - s.put[i];
       s.put[i] = to; s.behind[i] = round(s.behind[i] - more); s.pot = round(s.pot + more);
     }
@@ -230,7 +230,7 @@ export function multiwayNode(raw, ctx) {
     locked: (ctx.locks || []).some((l) => (l.line || '') === raw.path),
   });
   out.actions = orderActions(raw.actions.map((t, k) => {
-    const to = t[0] === 'b' ? Number(t.slice(1)) : 0;
+    const to = t[0] === 'b' ? Number(t.slice(1)) / viewNow().per : 0;
     const allin = to > 0 && to >= s.put[i] + s.behind[i] - 1e-6;
     const action = t === 'x' ? 'check' : t === 'c' ? 'call' : t === 'f' ? 'fold' : top > 0 ? 'raise' : 'bet';
     // The size as the 2-way screens name it: a bet as a share of the pot, a raise of the pot after calling.

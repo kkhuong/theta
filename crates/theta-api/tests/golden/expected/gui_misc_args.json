@@ -835,7 +835,7 @@
           "iterate_ms": "<masked>",
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
           }
         },
         "root": {
@@ -969,7 +969,7 @@
         "  Bet 7.50 (75%)         33.3%   EV 12.917",
         "OOP 9.0 combos, EV 12.306, equity 1.000   IP 12.0 combos, EV -2.306, equity 0.000",
         "EQR (EV as a share of the pot / (equity x P)): OOP 123.1% (P 10)   IP - (P 10)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {

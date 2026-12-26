@@ -18,7 +18,7 @@
 //                                          postflop_turn_cards rules, also on a four-card board)
 //   keepRow, sortRows, average, columnsOf, groupRowsOf   the views' filters, sorting and weighted averages
 
-import { orderActions, bb, stopLabel, unitSuffix } from './simsmodel.js';
+import { bb, orderActions, stopLabel, unitSuffix } from './simsmodel.js';
 import { skippedText } from './problem.js';
 
 /**
@@ -95,16 +95,16 @@ function tex(t) {
  * Report actions ({ key: 'check'|'call'|'fold'|'allin'|'bet 33'|'raise 55' }) in the redesign's form: bNN with the
  * amount, rNN, All-in with the chips behind; ordered most aggressive first with their colours.
  */
-export function reportActs(list, { pot, behind } = {}) {
+export function reportActs(list, { pot, behind, unit = unitSuffix() } = {}) {
   return orderActions(list.map((a) => {
     const [k, n] = String(a.key).split(' ');
     const size = Number(n);
-    if (k === 'allin') return { key: a.key, kind: 'allin', size: 1e9, short: 'All-in', label: behind != null ? `All-in ${bb(behind)}` : 'All-in' };
+    if (k === 'allin') return { key: a.key, kind: 'allin', size: 1e9, short: 'All-in', label: behind != null ? `All-in ${bb(behind, unit)}` : 'All-in' };
     // a bet that leaves under a chip behind is the all-in (a report saved before 2026-12-19 may key it "bet 607")
-    if (k === 'bet' && pot != null && behind > 0 && (pot * size) / 100 >= Math.max(behind - 1, 0.9 * behind)) return { key: a.key, kind: 'allin', size: 1e9, short: 'All-in', label: `All-in ${bb(behind)}` };
+    if (k === 'bet' && pot != null && behind > 0 && (pot * size) / 100 >= Math.max(behind - 1, 0.9 * behind)) return { key: a.key, kind: 'allin', size: 1e9, short: 'All-in', label: `All-in ${bb(behind, unit)}` };
     if (k === 'bet' || k === 'raise') {
       const short = `${k === 'bet' ? 'b' : 'r'}${Math.round(size)}`;
-      return { key: a.key, kind: k, size, short, label: pot != null ? `${short} (${bb((pot * size) / 100)})` : short };
+      return { key: a.key, kind: k, size, short, label: pot != null ? `${short} (${bb((pot * size) / 100, unit)})` : short };
     }
     const name = { check: 'Check', call: 'Call', fold: 'Fold' }[k] || a.label || k;
     return { key: a.key, kind: k, size: 0, short: name, label: name };
@@ -150,8 +150,8 @@ export function fromFlopReport(r, ctx = {}) {
   // Under a payout model an EV is prize money, and the pot here is chips: no EQR is worked out of the two (the server's own, from the chip EV,
   // stands per flop).
   const prizes = inPrizes(r, ctx.model);
-  const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind }) };
-  const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind }) };
+  const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind, unit: 'bb' }) };
+  const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind, unit: 'bb' }) };
   const rows = flops.map((x) => {
     const cards = String(x.flop).match(/[2-9TJQKA][cdhs]/gi) || [];
     const t = x.texture ? tex(x.texture) : tex(flopTexture(cards));
@@ -166,7 +166,8 @@ export function fromFlopReport(r, ctx = {}) {
     };
   });
   return {
-    kind: 'flop', pot, prizes, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
+    // (A flop report counts in big blinds, whatever the page shows: postflop.js reportSpot.)
+    kind: 'flop', unit: 'bb', pot, prizes, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
     n: rows.length, accuracy: r.spot?.accuracy ?? null, settleOn: r.spot?.settle !== false,
     unsettled: rows.filter((x) => x.settled === false).map((x) => x.id), skipped: skippedText(r),
     // Flops where the default bunching can be clearly wrong (the server's measure).
@@ -344,10 +345,10 @@ export function groupRowsOf(doc, rows) {
 }
 
 /** A row's value as the report writes it: EV "2.73bb", EQ / EQR "52.0%"; '–' where there is none. */
-export function metricText(v, metric, model = 'chip') {
+export function metricText(v, metric, model = 'chip', unit = unitSuffix()) {
   if (v == null || !Number.isFinite(v)) return '–';
   // Under a payout model an EV is prize money, which has no unit here.
-  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}${model === 'icm' ? '' : unitSuffix()}`;
+  if (metric === 'ev') return `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}${model === 'icm' ? '' : unit}`;
   return `${(v * 100).toFixed(1)}%`;
 }
 /** A frequency in a mix bar: whole percent, "<1%" under one. */

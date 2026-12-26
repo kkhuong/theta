@@ -43,6 +43,10 @@ import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
 import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, capOf, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
+import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
+import { cashGame } from './cashgames.js';
+import { inBigBlinds, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
+import { amountField, amountInput, amountSwitch } from './amountswitch.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { isTournament } from './payouts.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
@@ -52,7 +56,7 @@ import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { showUsed, usedSettings } from './usedsettings.js';
 import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
-import { amountUnit, chipsABlind, dealtOf, setAmountUnit, stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
+import { amountUnit, dealtOf, setAmountUnit, stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 import { saidLines, sayInPassing } from './usedsettings.js';
 import { fileHolds, solveSays } from './usedmodel.js';
@@ -139,9 +143,9 @@ export function postflopPage() {
     }
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), f.treePreset ? h('p', { class: 'small muted' }, 'GTO Wizard\'s library tree has its own sizes (Advanced, Whole tree).') : presets, h('div', { class: 'sizes' }, rows),
       h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, disabled: !!f.treePreset, onInput: (v) => { f.cap = v; save(); } })),
-        field('Max bet (bb)', num(f.maxBet, { min: 0, step: 1, onInput: (v) => { f.maxBet = v ?? ''; save(); } }), 'live cap; blank: none'),
-        field('Bet step (bb)', num(f.increment, { min: 0, step: 0.5, onInput: (v) => { f.increment = v ?? ''; save(); } }), 'blank: any size'),
-        field('Min bet (bb)', num(f.minBet, { min: 0, step: 1, onInput: (v) => { f.minBet = v ?? ''; save(); } }), 'blank: none'),
+        amountField(f, 'Max bet', f.maxBet, (v) => { f.maxBet = v ?? ''; save(); }, { min: 0, hint: 'live cap; blank: none', step: 1 }),
+        amountField(f, 'Bet step', f.increment, (v) => { f.increment = v ?? ''; save(); }, { min: 0, hint: 'blank: any size', step: 0.5 }),
+        amountField(f, 'Min bet', f.minBet, (v) => { f.minBet = v ?? ''; save(); }, { min: 0, hint: 'blank: none', step: 1 }),
         field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
@@ -191,15 +195,15 @@ export function postflopPage() {
         h('div', { class: 'grid2' },
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
-      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
-        h('div', { class: 'grid2' }, field('Pot', named('pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => putStacks({ pot: v }) }))), field('Effective stack', named('stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => putStacks({ stack: v }) })))),
+      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Pot and stacks (${unitText(f)})`), amountSwitch({ f, save, redraw: drawForm, shownNow }),
+        h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { min: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { min: 0, step: 0.5, label: 'Effective stack' })))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop'), 'oop_range'), rangeInput(f, 'ip', 'IP', save, take('ip'), 'ip_range')),
       drawBunching(),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
-        field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
-        h('div', { class: 'grid2' }, field('Rake (%)', named('rake', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } }))), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
+        field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; takeGame(f, cashGame(v), 'chipUnit'); save(); drawForm(); })),
+        h('div', { class: 'grid2' }, field('Rake (%)', named('rake', num(f.rake, { min: 0, placeholder: cashGame(f.cash) ? String(cashGame(f.cash).rake.fraction * 100) : null, onInput: (v) => { f.rake = v ?? ''; save(); } }))), amountField(f, 'Rake cap', f.rakeCap, (v) => { f.rakeCap = v ?? ''; save(); }, { min: 0, placeholder: cashGame(f.cash)?.rake.cap })),
         payoutSection({ f, save, redraw: drawForm })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
@@ -211,11 +215,14 @@ export function postflopPage() {
     advanced.refresh();
   }
 
-  function argsOf({ noBoard = false } = {}) {
+  function argsOf({ noBoard = false, inBlinds = false } = {}) {
+    return questionOf(inBlinds ? inBigBlinds(f) : f, noBoard);
+  }
+  function questionOf(f, noBoard) {
     const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
     if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
-    if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot in big blinds.', field: 'pot' });
-    if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left, in big blinds.', field: 'stack' });
+    if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot.', field: 'pot' });
+    if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left.', field: 'stack' });
     for (const [k, who] of [['oop', f.oopPos], ['ip', f.ipPos]]) if (!String(f[k] || '').trim()) throw new Problem(`The range of the ${who} is empty.`, { fix: 'Add hands to it, or paste a range.', field: `${k}_range` });
     const n = board.length / 2;
     const bets = {};
@@ -229,8 +236,8 @@ export function postflopPage() {
     Object.assign(args, foldArgs(f));
     // GTO Wizard's whole tree: its own sizes and cap (a call's win).
     if (f.treePreset) { delete args.bets; delete args.cap; }
-    // Rake, bet limits and ICM or FGS, all in big blinds (a cash game's dollars converted; postflopform.js).
-    return sendSettings(POSTFLOP_SETTINGS, f, Object.assign(args, limitArgs(f)));
+    // Rake, bet limits and ICM or FGS (postflopform.js); every amount in the game's own chips, with its blinds (amounts.js). A report counts in big blinds.
+    return sayBlinds(f, sendSettings(POSTFLOP_SETTINGS, f, Object.assign(args, limitArgs(f))));
   }
 
   // ---------- memory: shown live, asked before a big tree ----------
@@ -329,6 +336,7 @@ export function postflopPage() {
     ladderReset();
     const started = Date.now();
     setBusy(true);
+    showIn(f, args);
     pb.set(null, 'Building the tree…');
     // Its memory first: the server chooses the storage, or refuses, by what is free when the solve starts. (At most 2 s: a sleeping window can
     // keep the list of who shows what.)
@@ -342,8 +350,7 @@ export function postflopPage() {
       store.set('postflop.handle', handle);
       holders.hold(`spot:${handle}`);
       store.set('postflop.solvedArgs', args);
-      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: isTournament(f) ? 'icm' : 'chip', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
-      setAmountUnit();
+      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, big_blind: args.big_blind, model: args.equity ? 'icm' : 'chip', pot: args.pot, stack: args.stack, board: f.board });
       stale.solved(args, formNow());
       locks.refresh();
       treeFile = null;
@@ -378,15 +385,15 @@ export function postflopPage() {
       const { checks: _c, check_times: _ct, ...said } = info.run;
       info.run = said.settle ? { ...said, settle: { ...said.settle, history: undefined } } : said;
     }
-    store.set('postflop.solvedInfo', { handle, info });
+    store.set('postflop.solvedInfo', { handle, info, unit: viewed() });
   }
   /** What was kept of this handle's solve ({}: nothing), null when `n` (its first decision now) is another spot. */
   function keptSolve(n) {
     const was = store.get('postflop.solvedInfo', null);
     const sp = store.get('postflop.solvedSpot', null) || {};
     const flat = (b) => String(b || '').replace(/\s+/g, '').toLowerCase();
-    const same = (!sp.board || flat(sp.board) === flat(n.board)) && (sp.pot == null || Math.abs(sp.pot - n.pot) < 0.011 * Math.max(1, sp.pot));
-    return same ? (was?.handle === handle && was.info) || {} : null;
+    const same = (!sp.board || flat(sp.board) === flat(n.board)) && (sp.pot == null || Math.abs(sp.pot / viewNow().per - n.pot) < 0.011 * Math.max(1, n.pot));
+    return same ? (was?.handle === handle && reUnit(was.info, was.unit)) || {} : null;
   }
 
   /** The accuracy line under the Solve button: what the answer reached, and Exact after a Fast answer. */
@@ -536,7 +543,7 @@ export function postflopPage() {
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
   function openPackSpot(a) {
     // The pack's question exactly: nothing of the form's last spot stays (postflopform.js).
-    f = spotForm(f, solveSpotFields(a).fields);
+    f = spotForm(f, solveSpotFields(a, 1, f.amounts).fields);
     if (a.accuracy) f.accuracy = a.accuracy;
     store.set('postflop.form', f);
     drawForm();
@@ -613,8 +620,9 @@ export function postflopPage() {
     const sp = store.get('postflop.solvedSpot', null) || {};
     const pos = { oop: sp.oop || 'OOP', ip: sp.ip || 'IP' };
     const info = {
-      pot: Number(solveInfo?.spot?.pot ?? solveInfo?.pot ?? sp.pot ?? f.pot),
-      stack: Number(solveInfo?.spot?.stack ?? solveInfo?.stack ?? sp.stack ?? f.stack),
+      // (In the unit on screen; a question's own are chips.)
+      pot: Number(solveInfo?.spot?.pot ?? sp.pot ?? f.pot) / viewNow().per,
+      stack: Number(solveInfo?.spot?.stack ?? sp.stack ?? f.stack) / viewNow().per,
       board: solveInfo?.board || sp.board || f.board,
       name: treeFile ? treeFile.split(/[\\/]/).pop() : '',
     };
@@ -1472,6 +1480,10 @@ export function postflopPage() {
         return study ? run('postflop_load', { file: path, contents: 'strategy' }) : null;
       });
       if (!r) return;
+      // A file is shown in its own chips, one at 0.5 / 1 in big blinds. (It came in the unit on screen until now.)
+      const came = arrived(r.spot);
+      showIn({ amounts: (r.spot?.big_blind ?? 1) === 1 ? 'bb' : 'chips' }, r.spot);
+      reUnit(r, came);
       ladderReset();
       letGo();
       handle = r.handle;
@@ -1484,10 +1496,9 @@ export function postflopPage() {
       trustState = { level: 1, points: [], on: false, hero: null };
       clearProblem(formErr, formBody);
       showAccuracy(null);
-      const spot = { oop: 'OOP', ip: 'IP', chips: chipsABlind(r.spot), model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', pot: r.spot?.pot ?? r.pot, stack: r.spot?.stack ?? r.stack, board: r.board, file: path };
+      const spot = { oop: 'OOP', ip: 'IP', big_blind: r.spot?.big_blind ?? 1, model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', pot: r.spot?.pot ?? r.pot, stack: r.spot?.stack ?? r.stack, board: r.board, file: path };
       store.set('postflop.solvedArgs', null);
       store.set('postflop.solvedSpot', spot);
-      setAmountUnit(spot.chips ? 'chips' : 'bb');
       stale.clear();
       solveTick++;
       locks.reset();
@@ -1499,7 +1510,7 @@ export function postflopPage() {
       if (r.spot) {
         // How the tree was built (also off where no two suits are alike), not a setting: it would stay for the next spots.
         delete r.spot.isomorphic;
-        const { fields, note } = solveSpotFields(r.spot, spot.chips || 1);
+        const { fields, note } = solveSpotFields(r.spot);
         f = spotForm(f, fields);
         store.set('postflop.form', f);
         drawForm();
@@ -1514,6 +1525,29 @@ export function postflopPage() {
       // (The Sims screen keeps them under "Solved with".)
       for (const note of fileSays(r)) toast(`${note[0].toUpperCase()}${note.slice(1)}.`);
     } catch (e) { toast(e, 'error'); } finally { setStatus(); }
+  }
+
+  /** The open spot read from the server again, at `p`: the page opened again, or its amounts wanted in the other unit. */
+  async function shownAgain(p) {
+    const sp = store.get('postflop.solvedSpot', null) || {};
+    showIn(f, { big_blind: sp.big_blind, equity: sp.model === 'icm' ? { model: 'icm' } : null });
+    const n = await run('postflop_node', { handle, line: 'r:0' });
+    const kept = keptSolve(n);
+    if (!kept) throw new Error('another spot');
+    solveInfo = { ...kept, ...n.results, board: n.board };
+    if (solveInfo.accuracy) showAccuracy(solveInfo, store.get('postflop.solvedArgs', null));
+    locks.refresh();
+    await go(p);
+  }
+  /** The switch "bb / Chips": what is on screen of the open spot follows it. (A solve that runs is shown in it when it is there.) */
+  function shownNow() {
+    if (job) { showIn(f, { ...viewNow(), big_blind: viewNow().big, equity: viewNow().payouts ? { model: 'icm' } : null }); return; }
+    if (!handle) return;
+    solveTick++; // (views kept in the other unit)
+    ladderReset();
+    lockCompare = null;
+    if (lastReport) lastReport = { ...lastReport, turn: undefined, river: undefined }; // (read from the tree again)
+    shownAgain(path).then(() => { if (simOn && handle) showSims(sims?.node?.path || store.get('postflop.simPath', 'r:0')); }).catch((e) => toast(e, 'error'));
   }
 
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
@@ -1532,7 +1566,7 @@ export function postflopPage() {
   /** The spot of the form without its board: what a flop report solves on every flop. */
   function reportSpot() {
     let args;
-    try { args = argsOf(); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true }); }
+    try { args = argsOf({ inBlinds: true }); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true, inBlinds: true }); }
     const { board, ...spot } = args;
     void board;
     return spot;
@@ -1679,15 +1713,7 @@ export function postflopPage() {
     handle = saved;
     holders.hold(`spot:${handle}`);
     stale.solved(store.get('postflop.solvedArgs', null), formNow());
-    run('postflop_node', { handle, line: 'r:0' }).then((n) => {
-      const kept = keptSolve(n);
-      if (!kept) throw new Error('another spot');
-      setAmountUnit(store.get('postflop.solvedSpot', null)?.chips ? 'chips' : 'bb');
-      solveInfo = { ...kept, ...n.results, board: n.board };
-      if (solveInfo.accuracy) showAccuracy(solveInfo, store.get('postflop.solvedArgs', null));
-      locks.refresh();
-      return go('r:0');
-    }).then(() => { if (simOn && handle) showSims(store.get('postflop.simPath', 'r:0')); }).catch(() => { handle = null; emptyState(); });
+    shownAgain('r:0').then(() => { if (simOn && handle) showSims(store.get('postflop.simPath', 'r:0')); }).catch(() => { handle = null; emptyState(); });
   } else emptyState();
   // A file for this page while it is on screen (files.js routeOpen without the page's own handler).
   const onPending = () => { const a = pendingOpenEntry('postflop'); if (a) openTree(a.path, a.as); };

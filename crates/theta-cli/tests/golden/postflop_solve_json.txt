@@ -94,7 +94,7 @@ exit: 0
     "iterate_ms": "<masked>",
     "bunching": {
       "method": "none",
-      "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+      "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
     }
   },
   "root": {

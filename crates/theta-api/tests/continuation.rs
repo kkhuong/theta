@@ -35,7 +35,7 @@ fn postflop_spot_with_continuation_payoffs() {
     let args = json!({"board": "KcQd7h4s2c", "pot": 200, "stack": 600, "oop_range": "KK,65s,AQ", "ip_range": "QQ,AK,JTs",
         "bets": {"river": {"bet": "100", "raise": ""}}, "threads": 2, "accuracy": 0.5, "max_iterations": 500,
         "equity": {"model": "continuation", "payouts": [50, 30, 20], "steps": 12},
-        "table": {"table_stacks": [900, 1200, 600], "seats": [2, 0], "big_blind": 100, "small_blind": 50}});
+        "table": {"table_stacks": [900, 1200, 600], "seats": [2, 0]}, "big_blind": 100, "small_blind": 50});
     let r = theta_api::call("postflop_solve", &args).unwrap().json;
     let v = r["game_value"]["oop"].as_f64().unwrap() + r["game_value"]["ip"].as_f64().unwrap();
     assert!(v > 0.0 && v < 100.0, "{r}");

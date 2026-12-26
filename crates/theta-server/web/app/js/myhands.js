@@ -481,7 +481,7 @@ export function myHandsPage() {
       }
     } catch { /* no estimate: the review's own sizes */ }
     const pos = (i) => (i != null && POSITIONS.includes(r.positions?.[i]) ? r.positions[i] : null);
-    const { fields, note: model } = solveSpotFields(s, bb);
+    const { fields, note: model } = solveSpotFields(s, bb, 'bb');
     store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2), oopPos: fields.oopPos ?? pos(d.open.oop), ipPos: fields.ipPos ?? pos(d.open.ip) }));
     handoff.postflop = null;
     toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}${model ? `; set up in ${model}` : ''}). Solve it to study it.`);

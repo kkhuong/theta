@@ -1,5 +1,6 @@
 // theta app: what a solve really used, read from its answer (`run`) and its request: accuracy, payouts, bunching, device,
 // storage, algorithm and the settings changed from their defaults. No DOM; tested in node (tests/payouts.rs).
+import { chipsABlind } from './simsmodel.js';
 import { changedOf, readSettings } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { averagingLabel, bunchingLabel } from './postflopform.js';
@@ -10,8 +11,15 @@ const n = (x, d = 0) => Number(x).toLocaleString('en-US', { maximumFractionDigit
 const STORAGE = { f32: '32-bit', '16bit': '16-bit', compact: 'compact', compact_avg: 'compact, averaged' };
 const SHOWN = ['device', 'gpuShare', 'storage', 'lowMemory', 'algorithm', 'variant'];
 
+/** The blinds and ante a request's next hands are played at, in its own chips: "0.5/1 (1)", "0.5/1 (0.125 each)", without an ante "0.5/1". */
+export function blindsText(spot) {
+  const x = (v) => n(v, 6);
+  const each = !spot.ante_type || spot.ante_type === 'regular';
+  return `${x(spot.small_blind ?? 0.5)}/${x(spot.big_blind ?? 1)}${spot.ante > 0 ? ` (${x(spot.ante)}${each ? ' each' : ''})` : ''}`;
+}
+
 /** The payout model of a request in words: "Tournament ICM, 2,891 left, 436 paid, progressive KO". */
-export function payoutsText(equity, table, bigBlind = 1) {
+export function payoutsText(equity, table, bigBlind = 1, spot = null) {
   if (!equity || equity.model === 'chip_ev') return 'Chip EV';
   const here = table?.table_stacks?.length ?? 2 + (table?.other_stacks || []).filter((x) => x > 0).length;
   const left = here + (equity.other_stacks?.length || 0);
@@ -20,6 +28,7 @@ export function payoutsText(equity, table, bigBlind = 1) {
   if (equity.model === 'satellite') parts.push(`${n(equity.seats)} seats`, equity.milestone ? `target ${n(equity.milestone.target / bigBlind, 2)}bb` : '');
   else parts.push(`${n(equity.payouts.filter((x) => x > 0).length)} paid`);
   if (equity.model === 'fgs') parts.push(equity.depth != null ? `${equity.depth} hands ahead` : 'automatic depth');
+  if (spot && (equity.model === 'fgs' || equity.model === 'continuation')) parts.push(`next hands ${blindsText(spot)}`);
   if (equity.bounty) parts.push(equity.bounty.type === 'progressive' ? 'progressive KO' : `knockout ${n(equity.bounty.amount, 2)}`);
   return parts.filter(Boolean).join(', ');
 }
@@ -44,7 +53,7 @@ export function usedRows(r, args) {
   if (fileHolds(r)) rows.push(['File', fileHolds(r), '']);
   for (const note of fileNotes(r)) rows.push(['Note', note, '']);
   if (!r?.file_info) for (const w of solveWarnings(r)) rows.push(['Note', w.text, '', w.serious]);
-  rows.push(['Payouts', payoutsText(spot.equity, spot.table), '']);
+  rows.push(['Payouts', payoutsText(spot.equity, spot.table, chipsABlind(spot) ?? 1, spot), '']);
   const b = bunchingLabel(r?.run ? r : { spot });
   if (b) rows.push(['Bunching', b.label.replace(/^Bunching$/, 'On, marginal').replace(/^Bunching, /, 'On, ').replace(/^No bunching$/, 'Off'), b.tip]);
   if (run.device) rows.push(['Solved on', { cpu: 'CPU', gpu: 'GPU', both: 'CPU and GPU' }[run.device] || run.device, run.device_warning || run.device_note || '']);
@@ -54,7 +63,7 @@ export function usedRows(r, args) {
   const weight = averagingLabel(run) || averagingLabel(r) || averagingLabel({ cfr_variant: s.variant });
   if (weight) rows.push(['Averaging', weight, `Iteration t counts ${weight} in the average strategy`]);
   if (s.algorithm !== 'theta' || (s.variant && !weight)) rows.push(['Algorithm', [s.algorithm !== 'theta' ? POSTFLOP_SETTINGS.find((x) => x.key === 'algorithm').options.find((o) => o[0] === s.algorithm)?.[1] : '', s.variant && !weight ? s.variant.toUpperCase() : ''].filter(Boolean).join(', '), '']);
-  const form = { ...s, board: spot.board, model: spot.equity && spot.equity.model !== 'chip_ev' ? 'icm' : 'chip' };
+  const form = { ...s, bigBlind: chipsABlind(spot) ?? 1, board: spot.board, model: spot.equity && spot.equity.model !== 'chip_ev' ? 'icm' : 'chip' };
   const rest = changedOf(POSTFLOP_SETTINGS, form).filter((x) => !SHOWN.includes(x.key));
   if (rest.length) rows.push(['Also changed', rest.map((x) => x.label).join(', '), '']);
   return rows;
