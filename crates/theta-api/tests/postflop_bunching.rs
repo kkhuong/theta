@@ -231,7 +231,7 @@ fn pios_commands_cannot_swap_the_tree() {
     let before = node();
     let script = dir.path().join("script.txt");
     std::fs::write(&script, "build_tree\n").unwrap();
-    // (load_tree, refused here too, is parked with the .cfr files: docs/reference/cfr-parked.md.)
+    // (load_tree, refused here too: theta-study's `load_tree_does_not_swap_a_tree_with_bunching`.)
     let asked: [String; 5] = ["build_tree".into(), "free_tree".into(), "build_preflop_tree".into(), format!("load_script {}", script.display()), "calc_ev OOP r:0".into()];
     for c in &asked {
         let said = call("upi", json!({"handle": "swap", "commands": [c]}));

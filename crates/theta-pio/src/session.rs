@@ -103,8 +103,7 @@ test_iso                      test_sums              take_a_break <seconds> verb
 load_script <path>            load_script_silent <path> file_checksum <path>
 stdoutredi <path>             stdoutredi_append <path> stdoutback
 show_build_version            show_save_version <path>
-dump_tree <file> [full|no_rivers|no_turns|no_compress|drop_locks]
-load_tree <file> [full|fast|auto]
+dump_tree, load_tree          (parked: .cfr files are neither saved nor opened for now)
 clear_cache                   load_all_nodes
 reset_icm_tables              set_icm_point <player> <index> <f>
 show_board_no_iso             show_cpu_info          show_ticks             solver_time
@@ -630,7 +629,6 @@ impl Session {
             .is_some()
     }
 
-    /// Run one input line. The caller does not add an end string; `Reply` already has it.
     /// [`Session::execute`], with `dump_tree` and `load_tree` as they are: to whoever types them, in a script too, they answer that .cfr files are
     /// parked (docs/reference/cfr-parked.md). Theta's own code and the tests come in here.
     pub fn execute_cfr(&mut self, line: &str) -> Outcome {
@@ -640,6 +638,7 @@ impl Session {
         out
     }
 
+    /// Run one input line. The caller does not add an end string; `Reply` already has it.
     pub fn execute(&mut self, line: &str) -> Outcome {
         // The dispatcher clears the script-skip flag on entry, before it looks at the line.
         self.script_abort = false;

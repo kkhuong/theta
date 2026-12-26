@@ -47,6 +47,21 @@ pub fn save(args: &Value) -> Result<Output, String> {
 mod tests {
     use super::*;
 
+    /// A tree without the bunching weights does not take the place of a solve with them: `load_tree` too, were it open.
+    #[test]
+    fn load_tree_does_not_swap_a_tree_with_bunching() {
+        let d = theta_runtime::tempdir::TempDir::new("cfr-swap");
+        let file = d.join("copy.cfr").to_string_lossy().into_owned();
+        let a = json!({"board": "As7d2c9h4s", "pot": 100, "stack": 100, "oop_range": "AcAd,KcQc", "ip_range": "AhKs,QsQd", "bets": {"river": {"bet": "100", "raise": []}},
+            "bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal"}, "device": "cpu", "threads": 1, "max_iterations": 50});
+        let mut spot = build_and_solve(&crate::parse(&a).unwrap(), None).unwrap().0;
+        spot.engine.cfr(&format!("dump_tree {file}")).unwrap();
+        let before = spot_results(&mut spot).unwrap().ev;
+        let e = spot.engine.cfr(&format!("load_tree {file}")).unwrap_err();
+        assert!(e.contains("without the bunching weights"), "{e}");
+        assert_eq!(spot_results(&mut spot).unwrap().ev, before);
+    }
+
     /// Every way in, with the same words; nothing is solved, written or read before.
     #[test]
     fn no_operation_opens_or_saves_a_cfr() {

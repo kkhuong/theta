@@ -83,7 +83,7 @@ export function libraryPage() {
       location.hash = '#/import';
       return;
     }
-    if (!OPEN_EXTS.includes(ext)) { toast(`${f.name}: not a file the app opens (download it instead)`); return; }
+    if (!OPEN_EXTS.includes(ext) && ext !== 'cfr') { toast(`${f.name}: not a file the app opens (download it instead)`); return; }
     routeOpen(f.path, 'files', null).catch((e) => toast(e, 'error'));
   }
 
