@@ -83,8 +83,10 @@ export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
       help: 'Keeps this much of the round before: against swings' },
     { key: 'flopTournament', arg: 'postflop.tournament', group: 'flop', under: 'flopValues', label: 'Payouts in the flop solves', kind: 'select', def: 'off', options: onOff('On', 'Off'), off: (f) => inRounds(solves)(f) || (f.chip ? 'chip EV has no payouts' : ''), ...bool('tournament'),
       help: 'Flops are solved for prize money, not for chips: the risk of busting after the flop counts. Slower' },
-    { key: 'leafIcm', arg: 'postflop.icm', group: 'flop', under: 'flopValues', label: 'Leaf net for payouts', kind: 'select', def: 'off', options: onOff('On', 'Off'), off: (f) => inRounds(values('leafnet'))(f) || (f.chip ? 'chip EV has no payouts' : ''), ...bool('icm'),
-      help: 'Experiment: a net trained on flops solved for prize money' },
+    { key: 'leafIcm', arg: 'postflop.icm', group: 'flop', under: 'flopValues', label: 'Which leaf net', kind: 'select', def: 'auto', off: (f) => inRounds(values('leafnet'))(f) || (f.chip ? 'chip EV has no payouts' : ''),
+      options: [['auto', 'Auto (the net for payouts)'], ['on', 'The net for payouts', 'Trained on flops solved for prize money'], ['off', 'The net for chips', 'It does not know the payouts: far off, most in satellites']],
+      send: (v, a) => { a.postflop.icm = v === 'on'; },
+      help: 'Experiment. The answer says which net it was and how far it is off. With two players left or one prize, prize money counts as chips and Auto takes the net for chips' },
     { key: 'flopThreeWay', arg: 'postflop.three_way', group: 'flop', under: 'flopValues', label: '3-way flops by a net', kind: 'select', def: 'off', options: onOff('On', 'Off'), off: (f) => inRounds(both)(f) || (f.chip ? '' : 'the 3-way net knows chip EV only'), ...bool('three_way'),
       help: 'Experiment: 3-way flops get their own values. Needs a net file on the server (THETA_LEAFNET3); without it the solve is refused' },
     // ---------- betting tree ----------
