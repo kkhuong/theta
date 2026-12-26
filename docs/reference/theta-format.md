@@ -32,7 +32,7 @@ For lists of many files: read without unpacking a number. Nothing opens a file b
 | `kind`, `players` | "postflop", "multiway", "preflop", "report"; how many |
 | `stacks`, `effective_stack` | by player, chips behind (null where only one stack was given); the second largest |
 | `table_stacks` | by seat, chips |
-| `big_blind` | chips: what a chip is worth. Of every file, also under chip EV |
+| `big_blind` | chips: what a chip is worth, also under chip EV; null: nobody named it |
 | `ante` | chips, 0: none; null: not known |
 | `positions` | by player ("BB", "BTN"); never a name that could be a person's |
 | `board`, `pot` | cards in a row, "none" before the flop; chips |

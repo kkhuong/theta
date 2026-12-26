@@ -72,6 +72,11 @@ impl Blinds {
         Blinds { small, big, named: given, ante: None, ante_type: AnteKind::Regular }.with_ante(ante, kind)
     }
 
+    /// The big blind for a file's summary: null where nobody named it.
+    pub fn big_if_named(self) -> Option<f64> {
+        self.named.then_some(self.big)
+    }
+
     /// `ante_type` as a list has it: null where nobody gave an ante.
     pub fn kind_of_a_list(self) -> Option<String> {
         self.ante.map(|_| ANTES.iter().find(|a| a.1 == self.ante_type).map_or("", |a| a.0).into())
@@ -109,12 +114,6 @@ impl Blinds {
             u => Ok(u),
         }
     }
-
-    /// The blinds the program fills in.
-    pub fn are_the_default(self) -> bool {
-        let d = crate::defaults::now();
-        (self.small, self.big) == (d.small_blind, d.big_blind)
-    }
 }
 
 /// How files name who posts an ante, before the flop too.
@@ -144,13 +143,17 @@ pub fn not_named() -> String {
 /// The same where it names no ante; one of 0 is an answer.
 pub const NO_ANTE: &str = "no ante given: the hands that follow are played without one";
 
-/// For the solve cache's key: the blinds of a spot as the solve fills them in; the default ones not at all where no answer goes by them: one question, whoever names them. (FGS and
-/// continuation always name them: until 2026-12-26 they took a tenth of the pot.)
-pub fn as_one_question(spot: &mut Map<String, Value>) {
+/// For the solve cache's key: the blinds and the ante of a spot as the solve reads them. Named, they are another question than left out, also where they are
+/// the same: the cache keeps the solve's file and its warnings, which say it.
+pub fn as_a_question(spot: &mut Map<String, Value>) {
     let next_hands = spot.get("equity").is_some_and(|e| e["model"] == "fgs" || e["model"] == "continuation");
     let mut said = Value::Object(std::mem::take(spot));
     if let Ok(b) = Blinds::of(&said) {
-        Blinds { named: next_hands || !b.are_the_default(), ..b }.put_back(&mut said);
+        b.put_back(&mut said);
+        if next_hands && !b.named {
+            // (By their numbers: until 2026-12-26 such a solve took a tenth of the pot.)
+            said["blinds_filled_in"] = json!([b.small, b.big]);
+        }
     }
     if let Value::Object(m) = said {
         *spot = m;

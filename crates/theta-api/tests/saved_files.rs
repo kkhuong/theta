@@ -99,12 +99,12 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     assert_eq!((&b["players"], &b["positions"], &b["stacks"]), (&json!(3), &json!(["SB", "BB", "BTN"]), &json!([60.0, 60.0, 60.0])), "{b}");
     assert!(summary("people.theta")["positions"].is_null(), "a person's name");
     assert_eq!((&c["kind"], &c["players"], &c["positions"], &c["board"]), (&json!("preflop"), &json!(3), &json!(["BU", "SB", "BB"]), &json!("none")), "{c}");
-    // The second largest stack, for any number of players; the big blind of every file, the default where nobody gave it.
+    // The second largest stack, for any number of players; not the blinds the solver took where nobody gave them.
     assert_eq!((&a["effective_stack"], &b["effective_stack"], &c["effective_stack"]), (&json!(200.0), &json!(60.0), &json!(10.0)), "{a} {b} {c}");
     let mut plain = two.clone();
     (plain["seats"], plain["big_blind"], plain["save"]) = (Value::Null, Value::Null, json!(at("plain.theta")));
     call("postflop_solve", &plain).unwrap();
-    assert_eq!((&summary("plain.theta")["big_blind"], &b["big_blind"]), (&json!(1.0), &json!(1.0)));
+    assert!(summary("plain.theta")["big_blind"].is_null() && b["big_blind"].is_null());
     three["equity"] = two["equity"].clone();
     call("postflop_solve_multiway", &three).unwrap();
     let meta = |f: &str| if f == "plain.theta" { theta_postflop::save::Index::read(&mut std::fs::File::open(at(f)).unwrap()).unwrap().meta } else { theta_postflop::multiway::save::Index::read_file(&at(f)).unwrap().meta };

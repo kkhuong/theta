@@ -57,7 +57,7 @@ fn every_file_says_what_a_chip_is_worth() {
             let (words, summary) = meta(&file);
             let inputs = &words["settings"]["inputs"];
             let given = typed.get("big_blind").is_some();
-            assert_eq!((&inputs["small_blind"], &inputs["big_blind"], &inputs["blinds_given"], &summary["big_blind"]), (&json!(small), &json!(big), &json!(given), &json!(big)), "{solve}");
+            assert_eq!((&inputs["small_blind"], &inputs["big_blind"], &inputs["blinds_given"], &summary["big_blind"]), (&json!(small), &json!(big), &json!(given), &if given { json!(big) } else { Value::Null }), "{solve}");
             assert!(inputs["payoffs"].is_null());
             let opened = call(load, &json!({"file": file, "device": "cpu"})).unwrap();
             // (What the program filled in is no word of the call.)
@@ -180,24 +180,58 @@ fn one_name_each() {
     }
 }
 
-/// The cache: the default blinds named or left out are one question, other blinds another (its file says them).
+/// The cache: blinds and an ante that the call names are another question than the same ones left out, as the kept file and the warnings are.
 #[test]
-fn the_default_blinds_are_no_other_question() {
+fn a_named_blind_is_another_question() {
     let fgs = json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}});
     let default = json!({"small_blind": 0.5, "big_blind": 1});
     for (op, a) in [("postflop_solve", two()), ("postflop_solve_multiway", three())] {
         let key = |more: Value| canonical(op, &with(&a, more));
-        assert_eq!(key(default.clone()), key(json!({})));
         assert!(key(json!({})).get("big_blind").is_none(), "the key of every spot solved before is another");
-        assert_ne!(key(json!({"big_blind": 3})), key(json!({})));
-        assert_eq!(key(json!({"big_blind": 3})), key(json!({"small_blind": 1.5, "big_blind": 3})));
+        for base in [json!({}), fgs.clone()] {
+            let of = |more: Value| key(with(&base, more));
+            let all = [of(json!({})), of(default.clone()), of(json!({"big_blind": 3})), of(json!({"ante": 0})), of(json!({"ante": 1})), of(json!({"ante": 1, "ante_type": "bb_blind_first"}))];
+            assert!((0..all.len()).all(|i| !all[..i].contains(&all[i])), "{op}");
+            assert_eq!(of(json!({"big_blind": 3})), of(json!({"small_blind": 1.5, "big_blind": 3})));
+            assert_eq!(of(json!({"ante": 1})), of(json!({"ante": 1.0, "ante_type": "regular"})));
+        }
         // (Until 2026-12-26 a tenth of the pot: those answers are not found again.)
-        assert_eq!(key(with(&fgs, default.clone())), key(fgs.clone()));
-        assert_eq!(key(fgs.clone())["big_blind"], 1);
+        assert_eq!(key(fgs.clone())["blinds_filled_in"], json!([0.5, 1]));
     }
     let report = |more: Value| canonical("postflop_report", &json!({"spot": with(&two(), more)}));
-    assert_eq!(report(default), report(json!({})));
-    assert_ne!(report(json!({"big_blind": 3})), report(json!({})));
+    assert_ne!(report(default), report(json!({})));
+}
+
+/// With the cache on, in a program of its own (the cache's folder is the whole program's): solved without blinds, then with the same ones named and saved.
+#[test]
+fn a_cached_answer_has_the_callers_words() {
+    const FOLDER: &str = "THETA_TEST_BLINDS_CACHE";
+    let Some(d) = std::env::var_os(FOLDER) else {
+        let d = TempDir::new("blinds-cache");
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "a_cached_answer_has_the_callers_words", "--nocapture"])
+            .env(FOLDER, d.path())
+            .env("THETA_CACHE_DIR", d.join("cache"))
+            .env_remove("THETA_CACHE")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        return;
+    };
+    let d = std::path::PathBuf::from(d);
+    let mut cached = 0;
+    for (op, a) in [("postflop_solve", two()), ("postflop_solve_multiway", three())] {
+        let named = json!({"small_blind": 0.5, "big_blind": 1, "ante": 0});
+        for (k, (more, given)) in [(json!({}), false), (named.clone(), true), (json!({}), false), (named, true)].into_iter().enumerate() {
+            let file = d.join(format!("{op}-{k}.theta")).to_string_lossy().into_owned();
+            let out = theta_api::call(op, &with(&with(&a, more), json!({"save": file}))).unwrap().json;
+            cached += usize::from(out["cached"].is_object() || out["cached"] == true);
+            let (words, _) = meta(&file);
+            let inputs = &words["settings"]["inputs"];
+            assert_eq!((&inputs["blinds_given"], inputs["ante"].is_null()), (&json!(given), !given), "{op}, call {k}");
+        }
+    }
+    assert!(cached >= 2, "the cache answered {cached} times: this test asks nothing of it");
 }
 
 /// The ante beside them, under chip EV and ICM: the same answer and the same fingerprint, whatever it is; the list, the summary and the opened spot have it,

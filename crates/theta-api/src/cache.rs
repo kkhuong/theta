@@ -941,7 +941,7 @@ pub fn canonical(name: &str, args: &Value) -> Value {
     let spot = if obj.get("spot").is_some_and(Value::is_object) { obj.get_mut("spot").and_then(Value::as_object_mut) } else { Some(&mut obj) };
     if let (Ok(_), Some(m)) = (&resolved, spot) {
         if name.starts_with("postflop_") && m.contains_key("pot") {
-            theta_study::spots::blinds::as_one_question(m);
+            theta_study::spots::blinds::as_a_question(m);
         }
         if m.contains_key("bunching") || m.contains_key("seats") {
             m.remove("seats");

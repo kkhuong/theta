@@ -36,7 +36,7 @@ pub fn of_settings(spec: &Value) -> Value {
     let stacks = |k: &str| table[k].as_array().cloned();
     let all = stacks("table_stacks").or_else(|| Some([stacks("stacks")?, stacks("other_stacks").unwrap_or_default()].concat()));
     let blinds = super::blinds::Blinds::of(spec).ok();
-    let (bb, ante) = (blinds.map(|b| b.big), blinds.and_then(|b| b.ante));
+    let (bb, ante) = (blinds.and_then(|b| b.big_if_named()), blinds.and_then(|b| b.ante));
     json!({"positions": positions, "line_before_the_flop": line, "pot_type": pot_type, "table_stacks": all, "stacks": stacks("stacks"), "big_blind": bb, "ante": ante})
 }
 
@@ -44,7 +44,7 @@ pub fn of_settings(spec: &Value) -> Value {
 pub(super) fn of_spot(spot: &Spot, spec: &Value) -> Value {
     let mut s = of_settings(spec);
     if let Some(i) = &spot.inputs {
-        (s["big_blind"], s["ante"]) = (json!(i.big_blind), json!(i.ante));
+        (s["big_blind"], s["ante"]) = (json!(i.blinds().ok().and_then(|b| b.big_if_named())), json!(i.ante));
     }
     if spot.iterations > 0 && spot.nodelocks.stale.is_none() {
         let gains: Vec<f64> = spot.results.mes.iter().zip(&spot.results.ev).map(|(best, ev)| best - ev).collect();
