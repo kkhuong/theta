@@ -100,6 +100,7 @@ pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
         let newer = n > u64::from(VERSION);
         return Err(theta_runtime::fault::said::file_version(Some(newer)).text(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
     }
+    theta_runtime::poker::solved(v)?;
     T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
 }
 

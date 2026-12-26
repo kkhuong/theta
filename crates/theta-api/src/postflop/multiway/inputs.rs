@@ -26,6 +26,9 @@ pub const SOLVES: std::ops::RangeInclusive<usize> = 2..=4;
 pub struct Inputs {
     /// `resolved::VERSION`: of this list, whatever it lies in.
     version: u32,
+    /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
+    poker_game: String,
+    betting: String,
     /// "fixed", or "hrc" (HRC's own bugs reproduced).
     rules: String,
     /// Chips, as a two-player list's: what a chip is worth.
@@ -68,6 +71,8 @@ impl Inputs {
         let chips = |u: i64| u as f64 / count;
         Ok(Inputs {
             version: resolved::VERSION,
+            poker_game: theta_runtime::poker::GAME.into(),
+            betting: theta_runtime::poker::BETTING.into(),
             rules: if r.setup.compat.is_hrc() { "hrc" } else { "fixed" }.into(),
             small_blind: r.blinds.small,
             big_blind: r.blinds.big,

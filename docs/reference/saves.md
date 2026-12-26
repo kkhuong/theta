@@ -71,9 +71,9 @@ opened in another storage, whose rounding is its own. A difference below 0.1 % o
 
 **How dealt hands are sampled** (`inputs.bunching.counted.deals`) is part of the game: the same number of deals means the same deals in every version. A program that deals them otherwise needs a new name beside `deals`.
 
-**The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
+**The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: the poker game (`poker_game`, `betting`), board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
 is not in it: those functions differ in the last bit between machines. `pot_worth` says what each player has with the pot lost and won, with no more chips put in and all-in; where this Theta pays otherwise, the note on opening says so, with both numbers.
-Before the flop (`settings.fingerprint`, `theta-save/src/fingerprint.rs`) it is of the rules, the whole table (stacks in the order of the seats, blinds, ante and who pays it, straddle, splash, how the button moves, bet caps, parts of a chip), the board and weights of a calculation from
+Before the flop (`settings.fingerprint`, `theta-save/src/fingerprint.rs`) it is of the poker game, the rules, the whole table (stacks in the order of the seats, blinds, ante and who pays it, straddle, splash, how the button moves, bet caps, parts of a chip), the board and weights of a calculation from
 a later street, and every node's line, street, player, card groups and actions. The groups themselves have their own checksum. A hand given other card groups afterwards (`change_abstraction`) or made from an `.hrcz` has none until it is saved again.
 
 ## A line of play

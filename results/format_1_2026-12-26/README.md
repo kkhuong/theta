@@ -86,3 +86,11 @@ The same bytes. Times: no part slower (a flop of 3 s 3 s, Play's river built in 
 
 One number changed on purpose: PioSolver's `set_rake` reads 32-bit numbers, so 5 % was 0.05000000074505806 in a two-player solve and 0.05 with three. Theta's kernel has the list's number now: a pot of 100 with 5 % and no cap gives OOP 40.93996487, was 40.93998525.
 Raked two-player files have another fingerprint for it. Pio's own algorithms keep Pio's number. The other 106 reference spots are the same to the bit.
+
+## Step 12: the poker game's name
+
+A file said nowhere that it is of no-limit hold'em; a later Theta that also solves PLO could not have told its files from today's. Two fields in every list, in the summary and in the fingerprint: `poker_game` "holdem", `betting` "no_limit" (`theta-runtime/src/poker.rs`).
+- Who else reads it: the three readers of a list (two players, more, before the flop) and the three fingerprints. The `.cfr` settings file and the API's calls have nothing new.
+- What would be silent: another game's file read as hold'em. So the name is looked at before the list is read, the answer names the game ("This Theta does not solve PLO4") and says the file is whole. A missing name is refused by the field's name.
+- What moves: every fingerprint, once. The 108 reference spots are the same to the bit; the 48 files are recorded again.
+- Which test notices: `theta-api/tests/poker_game.rs`, for each kind: known, other, missing, and the fingerprint computed from the file's own words.

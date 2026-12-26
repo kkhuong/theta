@@ -21,6 +21,9 @@ use theta_postflop::range::Range;
 pub struct Inputs {
     /// [`VERSION`]: of this list, whatever it lies in.
     version: u32,
+    /// The cards (`theta_runtime::poker`): "holdem". And how bets are made: "no_limit". A file of another game is refused by its name.
+    poker_game: String,
+    betting: String,
     /// "fixed", or "hrc": HRC's own bugs reproduced (`theta_runtime::compat`).
     rules: String,
     /// Chips (`blinds`): what a chip is worth. No answer under chip EV depends on them, and they are not in the fingerprint.
@@ -317,6 +320,8 @@ impl Inputs {
     pub fn of_parts(p: Parts) -> Result<Inputs, String> {
         Ok(Inputs {
             version: VERSION,
+            poker_game: theta_runtime::poker::GAME.into(),
+            betting: theta_runtime::poker::BETTING.into(),
             rules: if p.rules.is_hrc() { "hrc" } else { "fixed" }.into(),
             small_blind: p.blinds.small,
             big_blind: p.blinds.big,

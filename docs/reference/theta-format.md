@@ -30,6 +30,7 @@ For lists of many files: read without unpacking a number. Nothing opens a file b
 | Field | What |
 |---|---|
 | `kind`, `players` | "postflop", "multiway", "preflop", "report"; how many |
+| `poker_game`, `betting` | "holdem", "no_limit": as in the list |
 | `stacks`, `effective_stack` | by player, chips behind (null where only one stack was given); the second largest |
 | `table_stacks` | by seat, chips |
 | `big_blind` | chips: what a chip is worth, also under chip EV; null: nobody named it |
@@ -50,6 +51,7 @@ The spot is built from this and nothing else.
 | Field | What |
 |---|---|
 | `version` | 1: of this list itself, wherever it lies |
+| `poker_game`, `betting` | the cards: "holdem"; how bets are made: "no_limit". One value each today; a file with another is of a game this Theta does not solve, and says which, before anything else of the list is read. In the `fingerprint` |
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced) |
 | `small_blind`, `big_blind` | chips, for any number of players and every payoff: what a chip is worth, so that a file opens in its own unit. No answer under chip EV depends on them: they are not in the `fingerprint` (two files of one game may name others). FGS and the continuation model play the next hands at them |
 | `blinds_given` | true: the call, or its cash game, named the blinds; false: the program filled in 0.5 / 1, and what a chip is worth is not known. Words only, not in the `fingerprint`: where it is false, `tournament` states nothing in big blinds, and `settings.spot` names no blinds |
@@ -139,6 +141,7 @@ Filled in by: **C** the call, as it is; **D** a default of Theta's where the cal
 | Field | What | By |
 |---|---|---|
 | `version` | 1: of this list | T |
+| `poker_game`, `betting` | the cards: "holdem"; how bets are made: "no_limit". One value each today; a file with another is of a game this Theta does not solve, and says which, before anything else of the list is read. In the `fingerprint` | T |
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced). The file decides, not the program that opens it | D |
 | `algorithm` | "monte_carlo". ("fictitious_play", "cfr_plus": the enumerated engine, whose hands are built from the same list and saved in no file) | D |
 | `table.stacks` | by seat, chips, before blinds and antes | C |
