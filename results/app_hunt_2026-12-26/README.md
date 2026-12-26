@@ -56,6 +56,10 @@ new weight fields. The bytes written (`cfr.write.*`, `cfr.read_write.*`) are as 
 A branch that changes the same answers conflicts here, and neither side's checksum is right after the merge: record again with both changes
 in, and prove it with the script against a program from before each.
 
+Recorded once more after the merge of main 5f4bcacf, which changes the same two answers (8af31eb3: the players' gains of an opened `.cfr`,
+0 before). Both sides proved with the script: main's program against the merged one differs only in the averages and their weights, this
+branch's against the merged one only in `gain`, `worst_gain` and `weaker_side`.
+
 ## 4be5e576: `postflop_exploit_trust_why`, `postflop_report` (for aaeae502)
 
 The parts of WHY split a difference of EVs, so they take the EVs' weight; by reach alone the parts of a kind of hand did not add up to what
