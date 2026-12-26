@@ -152,6 +152,9 @@ export function splitPath(path) {
   };
 }
 
+/** A name part that no other page or window uses, also one that asks in the same millisecond: files of the work folder. */
+export const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
+
 export function joinPath(dir, name, separator = '/') {
   return /[\\/]$/.test(dir) ? dir + name : dir + separator + name;
 }

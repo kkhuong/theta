@@ -14,7 +14,7 @@
 // `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
-import { run, call as apiCall } from './api.js';
+import { run, call as apiCall, unique } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
@@ -967,7 +967,7 @@ export function postflopPage() {
   async function runLadder() {
     if (!handle || job || node?.type !== 'decision') return;
     let args;
-    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${Date.now()}` }); } catch (e) { toast(e, 'error'); return; }
+    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${unique()}` }); } catch (e) { toast(e, 'error'); return; }
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Ladder: solving the steps…');

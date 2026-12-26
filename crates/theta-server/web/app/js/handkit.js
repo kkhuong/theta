@@ -6,7 +6,7 @@
 //
 // ctx is the preflop page's (see handtools.js).
 
-import { live, run as call, fs, joinPath, splitPath } from './api.js';
+import { live, run as call, fs, joinPath, splitPath, unique } from './api.js';
 import { handTree } from './hand.js';
 import { actionsOf, fakeHand, lineOf } from './handdata.js';
 import { decorate } from './actions.js';
@@ -113,7 +113,7 @@ export async function ensureSession(ctx, onStatus) {
   if (run.session) return run.session;
   if (!run.file) throw new Error('Nothing is open.');
   const info = await fs.info();
-  run.spot.work = run.spot.work || joinPath(info.work, `preflop-${Date.now().toString(36)}.hrcz`, info.separator);
+  run.spot.work = run.spot.work || joinPath(info.work, `preflop-${unique()}.hrcz`, info.separator);
   onStatus?.('Reading the whole hand into memory…');
   const id = await live.create({ path: run.file, work: run.spot.work, autosave_seconds: autosave() });
   for (;;) {
@@ -216,7 +216,7 @@ export function downloadServerFile(path) {
 /** A path in a folder of its own in the server's work directory: a result fetched as a download. */
 export async function scratchPath(name) {
   const info = await fs.info();
-  const dir = await fs.mkdir(joinPath(info.work, `out-${Date.now().toString(36)}`, info.separator));
+  const dir = await fs.mkdir(joinPath(info.work, `out-${unique()}`, info.separator));
   return joinPath(dir.path || dir, name.replace(/[\\/:*?"<>|]+/g, ' '), info.separator);
 }
 

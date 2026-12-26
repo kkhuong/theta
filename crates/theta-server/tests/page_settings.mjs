@@ -3,7 +3,7 @@
 //
 //   node tests/page_settings.mjs WEB_APP_JS_DIR            the checks
 //   node tests/page_settings.mjs WEB_APP_JS_DIR --cases    JSON for the server: { page: { setting: arguments } }
-import { writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -87,6 +87,17 @@ eq('all typed, rounded thirds', near(sharesOf([0.4, 0.3, 0.3], ['33.3', '33.3', 
 refuses('140 %', () => sharesOf([0.2, 0.8], ['80', '60']), '140 %');
 refuses('all typed, 60 %', () => sharesOf([0.2, 0.8], ['40', '20']), '60 %');
 refuses('no number', () => sharesOf([0.2, 0.8], ['-1', null]), '0 to 100');
+
+// Two windows that solve in the same millisecond get two work files: one name for both held one of the spots, and the answer cache
+// kept that file for the other one too.
+const { unique } = await load('api.js');
+const now = Date.now;
+Date.now = () => 1;
+eq('names made in the same millisecond differ', new Set(Array.from({ length: 50 }, unique)).size, 50);
+Date.now = now;
+for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
+  if (/joinPath\(.*Date\.now\(\)|saveTo:.*Date\.now\(\)/.test(line)) bad.push(`${f}: a file named by the time alone (api.js, unique): ${line.trim().slice(0, 90)}`);
+}
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

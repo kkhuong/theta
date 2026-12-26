@@ -4,7 +4,7 @@
 //
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
-import { run, fs, joinPath, splitPath } from './api.js';
+import { run, fs, joinPath, splitPath, unique } from './api.js';
 import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
@@ -196,7 +196,7 @@ export function multiwayPage() {
     busy(true);
     pb.set(null, 'Building the tree…');
     try {
-      const file = joinPath((await fs.info()).work, `3way-${started}.theta`);
+      const file = joinPath((await fs.info()).work, `3way-${unique()}.theta`);
       job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (p) => {
         const gain = p.exploitability_pct ?? p.max_gain_pct_pot;
         const t = `${gain != null ? `${fmt.num(gain, 2)}% of the pot, ` : ''}${p.iterations != null ? `${fmt.num(p.iterations, 0)} it, ` : ''}${sec((Date.now() - started) / 1000)}`;
@@ -263,7 +263,7 @@ export function multiwayPage() {
     busy(true);
     pb.set(null, 'Reading the solution…');
     try {
-      const file = joinPath((await fs.info()).work, `3way-${Date.now()}.theta`);
+      const file = joinPath((await fs.info()).work, `3way-${unique()}.theta`);
       job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (p) => pb.set(p.fraction ?? null, p.status || (p.iterations != null ? `${fmt.num(p.iterations, 0)} it` : '')));
       const r = await job.promise;
       forget();
