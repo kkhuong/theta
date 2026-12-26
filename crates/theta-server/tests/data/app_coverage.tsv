@@ -694,6 +694,7 @@ postflop_load	app	postflop.js#postflop_load
 postflop_load.file	app	postflop.js
 postflop_load.handle	out	the page keeps one open spot
 postflop_load.resolve	out	Re-solve on the opened spot goes on to the accuracy, also from a rounded file
+postflop_load.plain	out	solves a file again from its settings alone, without its nodelocks: for calls; the app does not solve files again (postflop_load.resolve)
 postflop_load.hands	out	the grid asks postflop_node for the hands
 postflop_load.contents	app	postflop.js
 postflop_load.device	out	a solve that goes on from an opened spot runs where a new one would (auto)

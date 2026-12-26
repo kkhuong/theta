@@ -880,9 +880,10 @@ pub(super) enum PostflopArgs {
         cache_dir: Option<String>,
         #[serde(default)]
         average: bool,
-        /// Under ICM payouts: the ICM leaf net (theta-preflop `realize::leafnet::shipped_icm`).
-        #[serde(default)]
-        icm: bool,
+        /// The net for payouts (theta-preflop `realize::leafnet::shipped_tour`) or, false, the chip net; left out: the one the equity model
+        /// calls for (`leafnet::for_payouts`, which settles it).
+        #[serde(default, deserialize_with = "not_null")]
+        icm: Option<bool>,
         /// Value the three-way ends with the three-player leaf net (theta-preflop `realize::leafnet3`).
         #[serde(default)]
         three_way: bool,
@@ -1046,7 +1047,7 @@ impl PostflopArgs {
                 })
             }
             PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average, icm, three_way, nodelocks_in_rounds } => Some(realize::RealizeOptions {
-                settings: theta_preflop::realize::Settings { leafnet: true, leafnet_icm: *icm, average: *average, leafnet3: *three_way, ..Default::default() },
+                settings: theta_preflop::realize::Settings { leafnet: true, leafnet_icm: *icm == Some(true), average: *average, leafnet3: *three_way, ..Default::default() },
                 rounds: *rounds,
                 round_iterations: *round_iterations,
                 cache_dir: cache_dir.clone(),

@@ -48,6 +48,7 @@ import { staleWatch } from './stale.js';
 import { preflopSims } from './simspre.js';
 import { tournamentSetup } from './simstourney.js';
 import { Problem } from './problem.js';
+import { seatValueOf } from './payouts.js';
 
 const secs = (s) => (!Number.isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
@@ -737,7 +738,7 @@ export function preflopPage() {
     });
     const res = last.result;
     const unit = res.unit?.symbol || '';
-    const sat = spot.model === 'satellite' ? (spot.form?.satValue ?? spot.args.equity?.payouts?.[0]) : null;
+    const sat = spot.model === 'satellite' ? seatValueOf(spot.args.equity, spot.form) : null;
     const ex = Array.isArray(res.exploitability) ? res.exploitability : null;
     const bbOf = (i) => spot.args.stacks[i] / spot.args.big_blind;
     const evRows = (res.seats || []).map((s, i) => {

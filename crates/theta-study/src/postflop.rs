@@ -751,7 +751,11 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
     if let Some(v) = &a.action {
         let k = action_index(&actions, v)?;
         let strategy: Vec<f64> = d.strategy.iter().map(|r| r[i]).collect();
-        let evs: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
+        let mut evs: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
+        // An action the solve never plays has no EV of its own: a mistake was graded "close", at no loss (until 2026-12-26).
+        if let (true, Some(h), Some(path)) = (evs.iter().any(|x| x.is_nan()), n["handle"].as_str(), n["path"].as_str()) {
+            evs = crate::spots::best_values(h, path, &combo_name(i))?;
+        }
         // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
         let g = grade(&strategy, &evs, k, n["pot_value"].as_f64().or_else(|| n["pot"].as_f64()).unwrap_or(0.0));
         text = format!(

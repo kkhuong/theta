@@ -94,12 +94,13 @@ pub(super) fn noted(meta: &Value) -> Option<u8> {
 }
 
 /// What a loaded `.cfr` is solved on with (a nodelock, trust, more iterations). Its tree always holds averages, so where the
-/// settings name no variant it is the automatic weight, also for a spot that was solved without averages. None: the settings
-/// name a variant outside the family, or one of Pio's algorithms.
+/// settings name no variant it is the automatic weight, also for a spot that was solved without averages. None: one of Pio's algorithms.
 pub(super) fn after_load(spec: Option<&Value>, board: &str, pot: f64, stack: f64) -> Option<CfrVariant> {
     let Some(s) = spec.filter(|s| s.is_object()) else { return Some(automatic(board, pot, stack)) };
     let unnamed = s["cfr_variant"].as_str().is_none_or(|v| v == "auto") && s["algorithm"].as_str().is_none_or(|x| x == "theta");
-    of(s).or_else(|| unnamed.then(|| automatic(board, s["pot"].as_f64().unwrap_or(pot), s["stack"].as_f64().unwrap_or(stack))))
+    // (A variant of no averaging weight by its name; one with a last iterate only cannot go on from averages.)
+    let named = || s["cfr_variant"].as_str().and_then(|v| CfrVariant::parse(v).ok()).filter(|v| v.averaging().is_none() && !v.last_iterate_only());
+    of(s).or_else(named).or_else(|| unnamed.then(|| automatic(board, s["pot"].as_f64().unwrap_or(pot), s["stack"].as_f64().unwrap_or(stack))))
 }
 
 /// `cfr_variant` as an answer names it: where the settings name one, where the averages are weighted by another power than t^2, and on
@@ -157,7 +158,7 @@ mod tests {
         assert_eq!(on(json!({}), 10.0, 20.0), Some("dcfr-g4"));
         assert_eq!(on(json!({"cfr_variant": "dcfr"}), 10.0, 20.0), Some("dcfr"));
         assert_eq!(on(json!({"storage": "compact"}), 10.0, 20.0), Some("dcfr-g4"));
-        assert_eq!(on(json!({"cfr_variant": "pcfr+"}), 10.0, 20.0), None);
+        assert_eq!(on(json!({"cfr_variant": "pcfr+"}), 10.0, 20.0), Some("pcfr+"));
         assert_eq!(on(json!({"algorithm": "pio_cfr"}), 10.0, 20.0), None);
         // A Pio file without settings.
         assert_eq!([after_load(None, "Ks7d2c5h", 10.0, 20.0), after_load(None, "Ks7d2c5h9s", 10.0, 20.0)], [Some(CfrVariant::DcfrG4), Some(CfrVariant::Dcfr)]);

@@ -292,19 +292,21 @@ impl Engine {
     /// Looks for locks of Pio's commands: after such a command, and in a file just opened. They hold what is shown
     /// (`locks::play_the_average`).
     pub fn look_for_raw_locks(&mut self) -> Result<(), String> {
-        self.raw_lock = self.game(|g| tp::locks::play_the_average(g))?;
+        self.raw_lock = self.game(tp::locks::play_the_average)?;
         Ok(())
     }
 
     /// One UPI line on a spot of Theta's kernel. A command that locks, or writes strategies over what a nodelock holds (Pio's
-    /// own solve too: its walks do not know Theta's nodelocks), is refused beside Theta's nodelocks; `combo_lock_node` also where rounded rows could not hold some hands. One that
+    /// own solve too: its walks do not know Theta's nodelocks), is refused beside Theta's nodelocks; `combo_lock_node` also
+    /// where rounded rows could not hold some hands. One that
     /// unlocks says that Theta's stay.
     pub fn raw_on_thetas(&mut self, line: &str) -> Result<String, String> {
         let mut words = line.split_whitespace();
         let command = words.next().unwrap_or("");
-        const THEIRS: [&str; 10] = ["lock_node", "lock_line", "lock_up_to", "combo_lock_node", "set_strategy", "set_equal_strats", "set_mes", "go", "go_cfr", "solve_partial"];
+        // (A script's lines would go past this question.)
+        const THEIRS: [&str; 12] = ["load_script", "load_script_silent", "lock_node", "lock_line", "lock_up_to", "combo_lock_node", "set_strategy", "set_equal_strats", "set_mes", "go", "go_cfr", "solve_partial"];
         if THEIRS.contains(&command) && self.game(|g| tp::locks::has_nodelocks(g) || g.trust().is_some())? {
-            return Err(format!("{command}: this spot has Theta's nodelocks, a player model or a trusted read: remove them (postflop_lock with unlock_all, postflop_as_model with off, postflop_trust without a level), or use postflop_lock, and postflop_resolve to solve on"));
+            return Err(format!("{command}: this spot has Theta's nodelocks, a player model or a trusted read: remove them (postflop_lock with unlock_all, postflop_play_as_model with off, postflop_trust without a level), or use postflop_lock, and postflop_resolve to solve on"));
         }
         if command == "combo_lock_node" {
             let storage = self.game(|g| g.storage_name())?;
@@ -320,7 +322,7 @@ impl Engine {
             let _ = self.look_for_raw_locks();
         }
         if command.starts_with("unlock_") && self.game(|g| tp::locks::has_nodelocks(g)).unwrap_or(false) {
-            return reply.map(|r| format!("{}\nTheta's nodelocks stay: remove them with postflop_lock (unlock, unlock_all), a player model with postflop_as_model (off)\n", r.trim_end()));
+            return reply.map(|r| format!("{}\nTheta's nodelocks stay: remove them with postflop_lock (unlock, unlock_all), a player model with postflop_play_as_model (off)\n", r.trim_end()));
         }
         reply
     }
@@ -444,11 +446,12 @@ impl Engine {
     }
 
     /// Game values, best-response values and exploitability on the fast walk (chips, or the
-    /// payoff's units), and each player's own gap.
+    /// payoff's units), and each player's own gap. An error where they cannot be of one strategy (`worst_gain::one_strategy`).
     pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
         let pool = self.solve_pool(threads)?;
         apply_split();
-        self.game(|g| {
+        let (r, gaps, depth) = self.game(|g| {
+            let depth = 1.0 + 2.0 * g.cfg.eff_stack / g.cfg.pot;
             pool.install(|| {
                 let ev = g.ev_fast();
                 // "Trust the read" (postflop/exploit.rs): convergence is the trust game's gap.
@@ -460,13 +463,17 @@ impl Engine {
                     // The average is of the hero's gain and the villain's, his read's and his free play's weighed by the trust.
                     let mut gain = [t.gap_hero; 2];
                     gain[1 - t.hero] = 2.0 * t.exploitability - t.gap_hero;
-                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps);
+                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps, None);
                 }
                 let (e, br) = g.exploitability_fast();
                 let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
-                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps)
+                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps, Some(depth))
             })
-        })
+        })?;
+        if let Some(depth) = depth {
+            crate::worst_gain::one_strategy(r.ev, r.mes, r.gain, depth)?;
+        }
+        Ok((r, gaps))
     }
 
     /// Pays every terminal `value(terminal)`: `[player][OOP wins, IP wins, split]`.
