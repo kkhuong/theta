@@ -62,6 +62,9 @@ mod reach;
 pub type Hands = Vec<f64>;
 type Reach = Option<Arc<Hands>>;
 
+use crate::mtt_de::MttMethod;
+/// A table has at most this many players, so the stacks of so many are the most one hand can bring together.
+const LARGEST: usize = 10;
 /// Bounties on the players' heads (theta-payout).
 pub use theta_payout::bounty::{add_bounty_pool, Bounty};
 
@@ -82,7 +85,7 @@ pub enum EquityModel {
         other_stacks: Vec<f64>,
         bounty: Option<Bounty>,
         other_bounty: f64,
-        /// HRC's computation, DE-ICM ([`crate::mtt_de`]), or DE-ICM where HRC would approximate.
+        /// HRC's computation, DE-ICM ([`crate::mtt_de`]), or by the players left ([`EquityModel::with_method`]).
         method: crate::mtt_de::MttMethod,
     },
     /// Milestone ("American") satellite, not in HRC: a player whose stack reaches `target` chips
@@ -165,8 +168,38 @@ pub(crate) fn settle_finish(out: &mut [f64], next: &equity::NextHand, survivors:
 }
 
 impl EquityModel {
-    /// Equity of each player for the given stacks at the start of a hand (`compat`: the hand's mode).
-    fn value(&self, stacks: &[i64], bounty: Option<&Bounty>, compat: Compat) -> Result<Vec<f64>, String> {
+    /// The model with the method of tournament ICM named that the hand `setup` is valued with: "auto" is decided here and nowhere
+    /// else, from the players with chips at the start of the hand (whoever folds or busts in it counts) and those at the
+    /// other tables, so that every street and every end of one hand has the same. In HRC mode it is HRC's. What is decided stays (a file's, on going on with its solve).
+    pub fn with_method(mut self, setup: &HandSetup) -> Self {
+        if let EquityModel::MttIcm { other_stacks, method, .. } = &mut self {
+            if *method == MttMethod::Auto {
+                *method = method.resolve(setup.stacks.iter().filter(|&&s| s > 0).count(), other_stacks.len(), setup.compat);
+            }
+        }
+        self
+    }
+
+    /// Refuses stacks too far apart for DE-ICM, in plain words, where the hand is valued with it. `who`: a seat's name for a person, and the
+    /// argument it came from.
+    pub fn check_stacks(&self, setup: &HandSetup, who: &dyn Fn(usize) -> (String, String)) -> Result<(), String> {
+        let model = self.clone().with_method(setup);
+        let EquityModel::MttIcm { other_stacks, method, .. } = &model else { return Ok(()) };
+        if !method.is_de() {
+            return Ok(());
+        }
+        let seats: Vec<usize> = (0..setup.stacks.len()).filter(|&i| setup.stacks[i] > 0).collect();
+        let all: Vec<f64> = seats.iter().map(|&i| setup.grain.chips(setup.stacks[i])).chain(other_stacks.iter().map(|&s| setup.grain.outer(s))).collect();
+        let Some((at, together)) = crate::mtt_de::too_small(&all, LARGEST) else { return Ok(()) };
+        let (name, field) = match seats.get(at) {
+            Some(&seat) => who(seat),
+            None => (format!("Player {} at the other tables", at - seats.len() + 1), "equity.other_stacks".into()),
+        };
+        Err(theta_runtime::fault::said::stacks_too_far_apart(&name, all[at], all.len().min(LARGEST), together, &field))
+    }
+
+    /// Equity of each player for the given stacks at the start of a hand.
+    fn value(&self, stacks: &[i64], bounty: Option<&Bounty>) -> Result<Vec<f64>, String> {
         match self {
             EquityModel::ChipEv { .. } => Ok(equity::chip_ev(stacks)),
             EquityModel::Icm { payouts, .. } => Ok(icm_value(payouts, stacks, bounty)),
@@ -179,9 +212,16 @@ impl EquityModel {
                 &|s: &[f64], p: &[f64]| equity::icm(s, p),
             )),
             EquityModel::MttIcm { payouts, other_stacks, method, .. } => {
+                debug_assert!(*method != MttMethod::Auto, "decided by with_method");
                 let chips = equity::to_chips(stacks);
-                let mut out = match method.resolve(other_stacks.len(), compat) {
-                    crate::mtt_de::MttMethod::De => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
+                let mut out = match method {
+                    // (A hand that starts so is refused before, by [`Self::check_stacks`]: here an end leaves somebody next to nothing.)
+                    m if m.is_de() && crate::mtt_de::too_far_apart(&chips, other_stacks) => {
+                        let all: Vec<f64> = chips.iter().chain(other_stacks).copied().collect();
+                        let (at, together) = crate::mtt_de::too_small(&all, LARGEST).unwrap_or_default();
+                        return Err(theta_runtime::fault::said::stacks_too_far_apart("At one end of the hand a player", all[at], all.len().min(LARGEST), together, "stacks"));
+                    }
+                    m if m.is_de() => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
                     _ => crate::mtt::equities(payouts, &chips, other_stacks)?,
                 };
                 self.add_mtt_bounties(&mut out, stacks, &chips, bounty);
@@ -197,14 +237,14 @@ impl EquityModel {
     }
 
     /// [`Self::value`] of the continuation model for a next hand that may have a dead small blind; the others value stacks alone.
-    fn next_value(&self, stacks: &[i64], dead_sb: bool, compat: Compat) -> Result<Vec<f64>, String> {
+    fn next_value(&self, stacks: &[i64], dead_sb: bool) -> Result<Vec<f64>, String> {
         if let (true, EquityModel::Continuation { table, .. }) = (dead_sb, self) {
             let threads = crate::resources::threads_for(crate::tuning::Workload::Nash);
             if let Some(values) = table.0.as_ref().map(|t| t.value_dead(stacks, threads)).transpose()?.flatten() {
                 return Ok(values);
             }
         }
-        self.value(stacks, None, compat)
+        self.value(stacks, None)
     }
 
     /// MTT ICM: all bounties in the tournament, valued in proportion to chips (`li.b`, `lh.a()`),
@@ -283,13 +323,13 @@ pub struct Valuation {
     pub model: EquityModel,
     /// Shared by the copies of a solver: it only remembers values it has computed.
     fgs: Option<Arc<fgs::Calculator>>,
-    /// The hand's mode ([`HandSetup::compat`]).
-    compat: Compat,
 }
 
 impl Valuation {
     pub fn new(mut model: EquityModel, setup: &HandSetup) -> Result<Self, String> {
         model.validate(setup)?;
+        model = model.with_method(setup);
+        model.check_stacks(setup, &|seat| (format!("Seat {}", seat + 1), format!("stacks.{seat}")))?;
         if let EquityModel::Continuation { payouts, options, table } = &mut model {
             if table.0.is_none() {
                 let total: i64 = setup.stacks.iter().sum();
@@ -304,7 +344,7 @@ impl Valuation {
             }
             _ => None,
         };
-        Ok(Valuation { model, fgs, compat: setup.compat })
+        Ok(Valuation { model, fgs })
     }
 
     /// Where FGS's future hands were solved, for the answer's `run.fgs` ([`fgs::gpu::Run::block`]).
@@ -317,8 +357,8 @@ impl Valuation {
         match &self.fgs {
             // HRC reports the value of these stacks one hand on (`lc.a()`), not of the hand being solved.
             Some(fgs) => fgs.value(&setup.stacks, setup.skip_sb, 1, self.model.bounty()),
-            None if setup.skip_sb && matches!(self.model, EquityModel::Continuation { .. }) => self.model.next_value(&setup.stacks, true, self.compat),
-            None => self.model.value(&setup.stacks, self.model.bounty(), self.compat),
+            None if setup.skip_sb && matches!(self.model, EquityModel::Continuation { .. }) => self.model.next_value(&setup.stacks, true),
+            None => self.model.value(&setup.stacks, self.model.bounty()),
         }
     }
 
@@ -327,20 +367,20 @@ impl Valuation {
     pub fn end(&self, setup: &HandSetup, end: &EndState) -> Result<Vec<f64>, String> {
         let bounty = self.model.bounty();
         let payouts = match &self.model {
-            EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None, self.compat),
+            EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None),
             EquityModel::Fgs { .. } => return self.fgs.as_ref().expect("FGS calculator").end(setup, 0, end, bounty),
             EquityModel::Continuation { payouts, .. } => {
-                return settle_hand(payouts, setup, end, None, true, &mut |next, _| self.model.next_value(&next.stacks, next.skip_sb, self.compat));
+                return settle_hand(payouts, setup, end, None, true, &mut |next, _| self.model.next_value(&next.stacks, next.skip_sb));
             }
             EquityModel::Icm { payouts, .. } => &payouts[..],
             EquityModel::Milestone { seats, seat_value, extra, .. } => {
                 let payouts = crate::satellite::payouts(*seats, *seat_value, extra);
-                return settle_hand(&payouts, setup, end, None, false, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
+                return settle_hand(&payouts, setup, end, None, false, &mut |next, _| self.model.value(&next.stacks, None));
             }
             // The players at the other tables are assumed to outlast anyone busting here.
             EquityModel::MttIcm { payouts, other_stacks, .. } => payouts.get(other_stacks.len()..).unwrap_or(&[]),
         };
-        settle_hand(payouts, setup, end, bounty, false, &mut |next, bounty| self.model.value(&next.stacks, bounty, self.compat))
+        settle_hand(payouts, setup, end, bounty, false, &mut |next, bounty| self.model.value(&next.stacks, bounty))
     }
 }
 
@@ -366,7 +406,7 @@ impl Valuation {
             }
         }
         if let EquityModel::MttIcm { payouts, other_stacks, method, .. } = &self.model {
-            if method.resolve(other_stacks.len(), self.compat) == crate::mtt_de::MttMethod::De && ends.len() > 1 && !classic_ends() {
+            if method.is_de() && ends.len() > 1 && !classic_ends() {
                 let bounty = self.model.bounty();
                 let tail = payouts.get(other_stacks.len()..).unwrap_or(&[]);
                 let started: Vec<_> = ends.iter().map(|end| settle_start(tail, setup, end, bounty, false)).collect();

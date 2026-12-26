@@ -46,11 +46,11 @@ pub fn openable(path: &Path) -> Result<PathBuf, String> {
 pub fn formats_of(kind: &str) -> Result<&'static [&'static str], String> {
     Ok(match kind {
         "preflop" => &["theta", "hrcz"],
-        "postflop" | "multiway" | "report" => &["theta"],
+        "postflop" | "multiway" => &["theta"],
         "setup" => &["json"],
         other => {
             return Err(format!(
-                "kind {other:?}: preflop, postflop, multiway, report or setup"
+                "kind {other:?}: preflop, postflop, multiway or setup"
             ))
         }
     })
@@ -159,7 +159,7 @@ pub fn default_sims_dir(documents: &Path) -> PathBuf {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RecentFile {
     pub path: String,
-    /// preflop, postflop, multiway, report or setup.
+    /// preflop, postflop, multiway or setup.
     #[serde(default)]
     pub kind: String,
     /// A line under the name: "ICM · 8 left · Exact".
@@ -225,7 +225,8 @@ impl Kept {
     pub fn existing_recent(&self) -> Vec<RecentFile> {
         self.recent
             .iter()
-            .filter(|e| Path::new(&e.path).is_file())
+            // (Reports are not opened from files for now: docs/reference/reports-parked.md.)
+            .filter(|e| e.kind != "report" && Path::new(&e.path).is_file())
             .cloned()
             .collect()
     }
@@ -293,7 +294,7 @@ mod tests {
         assert_eq!(check_format("postflop", "theta").unwrap(), "theta");
         assert!(check_format("postflop", "cfr").is_err());
         assert!(check_format("postflop", "hrcz").is_err());
-        assert!(check_format("report", "cfr").is_err());
+        assert!(check_format("report", "theta").is_err());
         assert!(check_format("setup", "json").is_ok());
         assert!(formats_of("anything").is_err());
         assert_eq!(

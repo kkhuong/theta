@@ -86,7 +86,7 @@ codes! {
     FileKind = "file_kind",
     /// A file another version of theta wrote.
     FileVersion = "file_version",
-    /// A .cfr file, which theta neither opens nor saves for now.
+    /// A .cfr file or a report, which theta neither opens nor saves for now.
     FileParked = "file_parked",
     /// A .cfr without the settings theta writes beside it: theta needs them to open it.
     FileSettings = "file_settings",

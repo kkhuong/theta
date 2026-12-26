@@ -128,11 +128,6 @@ export function openReport({ spot, onPick, pos = {} }) {
     pb.el, queueEl, results);
   takes();
   watchQueue();
-  // A report opened from its file (reportHooks saved), and Save… for the report on screen (reportHooks onSave).
-  const saveBtn = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => hooks.onSave?.() }, 'Save…');
-  if (hooks.onSave) runBtn.parentElement?.append(saveBtn);
-  // Drawn once this function has run to its end (drawResults' state is declared below).
-  if (hooks.saved) { const r = hooks.saved; hooks.saved = null; setTimeout(() => { drawResults(r); saveBtn.hidden = false; }, 0); }
 
   async function estimate() {
     estEl.textContent = 'Building the first flop\'s tree and timing a few iterations…';
@@ -182,7 +177,6 @@ export function openReport({ spot, onPick, pos = {} }) {
         shownId = dn.id;
         drawResults(r);
         hooks.onReport?.(r, args());
-        saveBtn.hidden = !!r.cancelled;
         toast(r.cancelled ? 'Stopped: the flops done so far' : r.cached ? 'From the cache' : `Report done in ${fmtSec(r.seconds)}`);
         takes();
         shownId = null;
@@ -396,8 +390,7 @@ function exportCsv(rows, oopKeys, ipKeys, freq) {
 function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }
 
 /**
- * What the page does around the next report dialog (postflop.js): saved, a report to show at once
- * (opened from its file); onReport(report, request) when a report finishes; onSave() for Save….
+ * What the page does around the next report dialog (postflop.js): onReport(report, request) when a report finishes.
  */
 const hooks = {};
-export function reportHooks(x) { Object.assign(hooks, { saved: null, onReport: null, onSave: null }, x); }
+export function reportHooks(x) { Object.assign(hooks, { onReport: null }, x); }

@@ -1,5 +1,5 @@
-//! `.cfr` files are parked: no operation opens or saves one (docs/reference/cfr-parked.md). The tests of the code behind call it here, by theta-study's own
-//! door (`spots::cfr_parked`); everything else goes to the operations.
+//! `.cfr` files and report files are parked: no operation opens or saves one (docs/reference/cfr-parked.md, reports-parked.md). The tests of the code behind call it here, by theta-study's own
+//! door (`spots::cfr_parked`, `report_file::inside`); everything else goes to the operations.
 
 use serde_json::{json, Value};
 use theta_api::Output;
@@ -23,6 +23,8 @@ pub fn call(op: &str, args: &Value) -> Result<Output, String> {
             node["handle"] = cfr_parked::load(&json!({"file": file}))?.json["handle"].take();
             theta_api::call(op, &node)
         }
+        "postflop_report_save" => theta_study::report_file::inside::save(args).map(ours),
+        "postflop_report_load" => theta_study::report_file::inside::load(args).map(ours),
         _ => theta_api::call(op, args),
     }
 }

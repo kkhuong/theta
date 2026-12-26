@@ -197,6 +197,21 @@ for (const [name, x, want] of [
   eq(`seat chance, ${name}`, seatOf(spot), want);
 }
 // An opened file that is not ours: its arguments alone, without the form.
+// The method of a tournament's ICM: "auto" is sent as nothing, however the field changes, and a method by hand stays; opened again, both are as they were.
+for (const method of ['auto', 'hrc', 'de']) {
+  const more = method === 'auto' ? {} : { method };
+  const f = { ...T.defaultForm(), players: 3, stacks: [8, 14, 11], payouts: '50, 30, 20', ante: 1, model: 'icm', mttMode: 'typed', more };
+  const g = { ...Q.defaultQuick(), players: 3, stacks: [16000, 28000, 22000], payouts: [50, 30, 20], fieldMode: 'list', more: { ...more } };
+  for (const left of [20, 21, 120, 20]) {
+    f.left = g.left = left;
+    f.mttText = Array(left - 3).fill(20).join(', ');
+    g.fieldText = Array(left - 3).fill(20000).join('\n');
+    for (const [form, args] of [['Tournament', await T.argsOf(f)], ['quick', await Q.requestOf(g)]]) {
+      eq(`${form}, ${left} left, ${method}`, [args.equity.other_stacks?.length, args.equity.method ?? 'auto', S.moreFrom(args).method ?? 'auto'], [left - 3, method, method]);
+    }
+  }
+}
+
 const openedSeat = (equity) => seatOf(spotFromArgs({ stacks: [800, 1500, 1000], big_blind: 100, equity }, 'x', 'x.hrcz'));
 eq('seat chance, opened', [{}, { bounty: { type: 'knockout', amount: 20 } }, { bounty: { type: 'progressive', bounties: [10, 20, 10], factor: 0.5 } }].map((b) => openedSeat({ model: 'icm', payouts: [100, 100], ...b })), [100, null, null]);
 eq('seat chance, opened, with cash or a field', [openedSeat({ model: 'icm', payouts: [100, 60] }), openedSeat({ model: 'mtt_icm', payouts: [100, 100, 100], other_stacks: [900, 900] }), openedSeat({ model: 'mtt_icm', payouts: [100, 100], other_stacks: [900], other_bounty: 5 })], [null, 100, null]);

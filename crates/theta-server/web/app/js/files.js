@@ -29,7 +29,6 @@ const FORMATS = {
     ['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the locks; exact, can be solved further.'],
   ],
   multiway: [['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the nodelocks; exact, can be solved further.']],
-  report: [['theta', 'theta (.theta)', 'The whole report: the flop report, then its turn and river reports.']],
   setup: [['json', 'Setup (.json)', 'The spot\'s settings (HRC\'s hand config): opens in the form, solves again.']],
 };
 /** Kinds whose .theta files have a precision (Exact or Small). */
@@ -54,17 +53,16 @@ export const recent = {
     store.set(KEY, recent.list().filter((e) => e.path !== path));
     return desktop.isDesktop() ? desktop.forgetRecent(path).catch(() => {}) : Promise.resolve();
   },
-  /** The list to show: the desktop app's (kept by the shell), else this browser's. */
+  /** The list to show: the desktop app's (kept by the shell), else this browser's. No reports: they are not opened from files for now. */
   async shown() {
-    if (!desktop.isDesktop()) return recent.list();
+    if (!desktop.isDesktop()) return recent.list().filter((e) => e.kind !== 'report');
     return (await desktop.recentFiles().catch(() => [])).map((e) => ({ path: e.path, kind: e.kind, format: e.detail, at: e.at * 1000 }));
   },
 };
 
-/** The line under a recent file's name: the format and the precision ("theta Exact", "HRC", "Report"). */
+/** The line under a recent file's name: the format and the precision ("theta Exact", "HRC"). */
 function detailOf(entry) {
   const f = String(entry.format || '');
-  if (entry.kind === 'report') return 'Report';
   if (/strategy16/.test(f)) return 'theta Small';
   if (/theta/.test(f)) return 'theta Exact';
   return { hrcz: 'HRC', hrcv: 'HRC viewer', json: 'Setup' }[f] || f;
@@ -273,16 +271,14 @@ export async function kindOf(path) {
 }
 
 /**
- * Opens a file on its page: the page itself calls `here(path, kind)` when it is its kind. A report
- * (postflop_report_save) opens on the Postflop page, with kind "report".
+ * Opens a file on its page: the page itself calls `here(path, kind)` when it is its kind.
  */
 export async function routeOpen(path, page, here) {
   const kind = await kindOf(path);
-  const target = kind === 'report' ? 'postflop' : kind;
-  if (target === page && here) { await here(path, kind); return; }
-  store.set('app.pendingOpen', { path, kind: target, as: kind });
-  if (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === target) window.dispatchEvent(new CustomEvent('theta-pending-open'));
-  else location.hash = `#/${target}`;
+  if (kind === page && here) { await here(path, kind); return; }
+  store.set('app.pendingOpen', { path, kind, as: kind });
+  if (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === kind) window.dispatchEvent(new CustomEvent('theta-pending-open'));
+  else location.hash = `#/${kind}`;
 }
 
 /** A file another page asked this page to open (routeOpen), taken once. */
@@ -290,7 +286,7 @@ export function pendingOpen(kind) {
   return pendingOpenEntry(kind)?.path || null;
 }
 
-/** As pendingOpen, with what the file is: { path, as } (as: "report" for a report file). */
+/** As pendingOpen, with what the file is: { path, as }. */
 export function pendingOpenEntry(kind) {
   const p = store.get('app.pendingOpen', null);
   if (!p || p.kind !== kind) return null;

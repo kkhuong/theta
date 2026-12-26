@@ -983,16 +983,10 @@ report_queue.args	app	simsreport.js
 report_queue.id	app	simsreport.js
 report_queue.label	app	simsreport.js
 report_queue.summary	app	report.js
-postflop_report_save	app	postflop.js#postflop_report_save
-postflop_report_save.path	app	postflop.js
-postflop_report_save.flop	app	postflop.js
-postflop_report_save.request	app	postflop.js
-postflop_report_save.turn	app	postflop.js
-postflop_report_save.river	app	postflop.js
-postflop_report_save.title	app	postflop.js
-postflop_report_save.overwrite	app	postflop.js
-postflop_report_load	app	postflop.js#postflop_report_load
-postflop_report_load.path	app	postflop.js
+postflop_report_save	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
+postflop_report_save.*	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
+postflop_report_load	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
+postflop_report_load.*	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
 file_kind	app	files.js#file_kind
 file_kind.path	app	files.js
 fast_pack	app	postflop.js#fast_pack

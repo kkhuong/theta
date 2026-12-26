@@ -436,6 +436,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     }
     let iterations = a.iterations.unwrap_or(300);
     // What HRC keeps as the settings of such a hand (`HandSetupWizard.m1222_a`).
+    let model = model.with_method(&setup);
     let json_settings = {
         let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&setup, &model);
         let mode = if rules == TreeRules::PushFold { "basic" } else { "scripted" };

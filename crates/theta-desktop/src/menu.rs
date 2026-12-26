@@ -2,7 +2,7 @@
 //! Windows and Linux the same menus inside the window, Ctrl in place of ⌘.
 //!
 //! File: New Sim ⌘N, Open… ⌘O, Open Recent ▸, Close Window ⌘W, Save ⌘S, Save As… ⇧⌘S, Save Setup
-//! Only…, Save Report…, Export ▸ (HRC .hrcz), Show Sims Folder ⌥⌘R. Open, Open
+//! Only…, Export ▸ (HRC .hrcz), Show Sims Folder ⌥⌘R. Open, Open
 //! Recent and Show Sims Folder are the shell's own; the other items go to the page as
 //! `{"type": "menu", "id"}` events (`web/app/js/desktop.js`), which knows what is on screen and
 //! tells the shell which items apply (`desktop_menu_state`).
@@ -17,12 +17,11 @@ use tauri::menu::{
 use tauri::{AppHandle, Manager, Wry};
 
 /// Menu items the page handles.
-pub const PAGE_ITEMS: [&str; 10] = [
+pub const PAGE_ITEMS: [&str; 9] = [
     "new",
     "save",
     "save-as",
     "save-setup",
-    "save-report",
     "export-hrcz",
     "settings",
     "about",
@@ -90,7 +89,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             false,
         )?)
         .item(&item("save-setup", "Save Setup Only…", None, false)?)
-        .item(&item("save-report", "Save Report…", None, false)?)
         .item(&sep()?)
         .item(&export)
         .item(&sep()?)

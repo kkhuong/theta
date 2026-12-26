@@ -160,6 +160,6 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
   return h('details', { class: 'sec-more', open: xs.length ? true : null, 'data-arg': 'equity.other_stacks' }, h('summary', null, 'Other tables ', h('span', { class: 'small muted' }, sum)),
     h('div', { class: 'sec-more-b' }, h('div', { class: 'row' }, nf('Players left', 'fieldLeft', 'equity.other_stacks', { min: 3, step: 1 }), nf('Average (bb)', 'fieldAvg', 'equity.other_stacks', { min: 0 }), make),
       field('Their stacks (bb)', area, 'the pot of this hand counts for the two players'),
-      f.model === 'icm' && xs.length ? arg('equity.method', field('ICM method', select([['auto', 'Automatic'], ['de', 'Exact (DE-ICM)'], ['hrc', 'As HRC']], f.mttMethod || 'auto', (v) => { f.mttMethod = v; save(); }, { label: 'Tournament ICM computed' }), 'as HRC: an approximation from 100 players elsewhere')) : null,
+      f.model === 'icm' && xs.length ? arg('equity.method', field('ICM method', select([['auto', 'Automatic'], ['de', 'DE-ICM'], ['hrc', 'As HRC']], f.mttMethod || 'auto', (v) => { f.mttMethod = v; save(); redraw(); }, { label: 'Tournament ICM computed' }), (f.mttMethod || 'auto') === 'auto' ? 'by the players left, decided anew for every solve' : `chosen by hand: stays, whatever the field${f.mttMethod === 'hrc' ? '; an approximation from 100 players elsewhere' : ''}`)) : null,
       xs.length ? button('No other tables', () => { f.fieldStacks = ''; save(); redraw(); }, { kind: 'ghost sm' }) : null));
 }

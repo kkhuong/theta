@@ -123,7 +123,7 @@ export function createReports(o) {
   async function openTurn(path, side = 'first') {
     let doc = Object.values(turns).find((d) => d.line === path && (!info.board || sameFlop(d.flop, info.board)));
     if (!doc) {
-      if (!handle()) { toast('Solve the spot or open the report file first.'); return; }
+      if (!handle()) { toast('Solve the spot first.'); return; }
       show('turn', side, { kind: 'turn', loading: 'Reading every turn card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
@@ -143,7 +143,7 @@ export function createReports(o) {
   async function openRiver(path, side = 'first') {
     let doc = Object.values(rivers).find((d) => d.line === path && (!info.board || sameFlop(d.flop, info.board)));
     if (!doc) {
-      if (!handle()) { toast('Solve the spot or open the report file first.'); return; }
+      if (!handle()) { toast('Solve the spot first.'); return; }
       show('river', side, { kind: 'river', loading: 'Reading every river card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);

@@ -2351,7 +2351,7 @@ next hands, so it takes the seats in preflop order (heads-up: IP is the small bl
 \paragraph{Models.} \emph{ICM}: exact Malmuth--Harville by subset recursion (Theta visits each subset once in increasing
 order, and values ICM end states eight at a time, one per SIMD lane, with each lane's operations in the original order,
 so results are bit-identical: 9 players 38\,$\mu$s $\to$ 2.5\,$\mu$s per state). \emph{MTT ICM}: HRC's exact integral
-for fields below 100 other players and, from 100, the Plackett--Luce quadrature of Inariba~\cite{inariba2026deicm} (accurate
+with up to 20 players left and, above that, the Plackett--Luce quadrature of Inariba~\cite{inariba2026deicm} (accurate
 to about $10^{-13}$ of the equity), with the other tables' contribution computed once per calculation.
 \emph{FGS}: future hands solved with one threshold per decision over a fixed hand ranking (the first raiser, caller and
 overcaller decide), ICM at the last depth; Theta computes the same numbers breadth-first (every distinct future hand at
