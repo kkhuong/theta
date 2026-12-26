@@ -436,6 +436,37 @@ pub fn file_version(newer: Option<bool>) -> Fault {
     .field("path")
 }
 
+/// `.cfr` files are parked (owner, 2026-12-26; docs/reference/cfr-parked.md): the code stays, and every way in asks here for its words.
+pub fn cfr_parked() -> Fault {
+    say(
+        Code::FileParked,
+        "Theta does not open or save .cfr files for now.",
+        "Save as .theta: one file with everything in it.",
+    )
+    .field("path")
+}
+
+/// [`cfr_parked`] as the error of an operation on `what` (a path, a command).
+pub fn cfr_refused(what: &str) -> String {
+    cfr_parked().text(format!("{what}: Theta does not open or save .cfr files for now. Save as .theta: one file with everything in it"))
+}
+
+/// A `.cfr` alone: PioSOLVER's own, or one parted from its settings. `beside`: a settings file is there and does not say how the spot was set up.
+pub fn file_settings(path: &str, beside: bool) -> Fault {
+    let name = name_of(path);
+    let what = if beside {
+        format!("The settings beside {name} ({name}.theta.json) do not say how the spot was set up.")
+    } else {
+        format!("Theta needs the settings file it writes beside a .cfr, and {name}.theta.json is not there.")
+    };
+    say(
+        Code::FileSettings,
+        what,
+        "Put that file next to the .cfr, or enter the spot and press Solve.",
+    )
+    .field("path")
+}
+
 /// The tree of the file is not the one its settings give today.
 pub fn file_tree() -> Fault {
     say(
@@ -569,6 +600,9 @@ mod tests {
             file_version(None),
             file_version(Some(true)),
             file_tree(),
+            cfr_parked(),
+            file_settings("/a/b.cfr", false),
+            file_settings("/a/b.cfr", true),
             file_kind("a 3-way pot", Some("3-way")),
             file_kind("a postflop spot", Some("Postflop")),
             file_outside("/theta"),

@@ -567,3 +567,30 @@ fn a_session_never_opens_an_older_hand() {
         assert_eq!(std::fs::read(&work).unwrap(), old, "the older hand is as it was");
     }
 }
+
+/// A hand's id is the solve's from its first save on: `save` and `save_viewer` of one call, and a session saved again and after more deals, whose hand
+/// was never opened from a `.theta`, are files of one solve; another solve of the same hand has another.
+#[test]
+fn a_hand_saved_again_keeps_its_id() {
+    let _serial = serial();
+    let dir = theta_runtime::tempdir::TempDir::new("live-one-id");
+    let at = |n: &str| scratch(&dir, n).to_string_lossy().into_owned();
+    let id_of = |n: &str| {
+        let id = theta_save::native::Index::read(&mut std::fs::File::open(at(n)).unwrap()).unwrap().meta["id"].clone();
+        assert!(id.as_str().is_some_and(|x| x.len() == 32), "{n}: {id}");
+        id
+    };
+    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    crate::call("nash", &merged(&hand, json!({"save": at("whole.theta"), "save_viewer": at("small.theta")}))).unwrap();
+    assert_eq!(id_of("whole.theta"), id_of("small.theta"));
+    // (An `.hrcz` keeps no id.)
+    let id = create(&merged(&hand, json!({"work": at("work.hrcz"), "autosave_seconds": 0}))).unwrap();
+    wait(&id).unwrap();
+    save(&id, &json!({"path": at("first.theta")})).unwrap();
+    save(&id, &json!({"path": at("again.theta")})).unwrap();
+    live_run(&id, &json!({"iterations": 500, "threads": 1})).unwrap();
+    save(&id, &json!({"path": at("on.theta")})).unwrap();
+    assert!(close(&id));
+    assert_eq!([id_of("again.theta"), id_of("on.theta")], [id_of("first.theta"), id_of("first.theta")]);
+    assert_ne!(id_of("first.theta"), id_of("whole.theta"));
+}

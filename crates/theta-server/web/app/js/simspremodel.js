@@ -153,10 +153,23 @@ export function preflopStrip(line, { cur = line.length - 1, names = {}, stacks =
 }
 
 // ---------- averages of EVs before the flop ----------
-/** How many combos of a range (169 weights) one hand of each class leaves: with one opponent, how often the class is dealt against it. */
-export const combosLeft = (range) => COMBOS.map(([[x, y]]) => COMBOS.reduce((sum, list, k) => (range[k] > 0 ? sum + range[k] * list.filter(([p, q]) => p !== x && p !== y && q !== x && q !== y).length : sum), 0));
-/** The EV of an action over the classes that take it: per class its reach, how often it takes the action, its combos, and `left` (combosLeft;
- *  null where the opponents' ranges are not one: by reach alone, off by a few hundredths of a big blind). null: nobody takes it. */
+/** How many combos of a range (169 weights) one hand of each class leaves: with one opponent, how often the class is dealt against it. All of
+ *  them, less those with the one card and those with the other; the hand itself was taken off twice. */
+export function combosLeft(range) {
+  const total = COMBOS.reduce((sum, list, k) => sum + range[k] * list.length, 0);
+  // Per card: every suit of a rank is in as many combos of a class.
+  const withCard = new Float64Array(13);
+  COMBOS.forEach((list, k) => { for (const c of list[0]) withCard[c >> 2] += (range[k] * list.length) / 4; });
+  return COMBOS.map(([[x, y]], k) => total - withCard[x >> 2] - withCard[y >> 2] + range[k]);
+}
+
+/** How often each class is dealt against the ranges of all the others at once (`ranges`, 169 weights each): the product of what each leaves.
+ *  Exact with one; the others' hands do not make room for one another here, which moves an average EV by up to 0.003 bb with three or
+ *  four players and 0.01 bb with six (results/preflop_averages_2026-12-26). */
+export const dealtAgainst = (ranges) => ranges.map(combosLeft).reduce((a, b) => a.map((x, k) => x * b[k]));
+
+/** The EV of an action over the classes that take it: per class its reach, how often it takes the action, its combos, and `left` (dealtAgainst;
+ *  null where the ranges are not known: by reach alone). null: nobody takes it. */
 export function actionEv({ ev, strategy, reach = null, left = null }) {
   let sum = 0;
   let w = 0;

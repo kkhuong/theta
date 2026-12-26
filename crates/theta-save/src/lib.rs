@@ -217,6 +217,8 @@ impl Save {
             vec![Value::Null; solver.setup.players()]
         };
         let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
+        // (The id before the copy: every later save of this solver is of the same solve.)
+        solver.notes.id.get();
         let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null };
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();

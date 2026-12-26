@@ -15,7 +15,7 @@ const HISTORY = new Set(['txt', 'xml']);
 /** The kind of a file, from its extension and folder: hands, spots, postflop, histories, other. */
 export function kindOfFile(f) {
   const ext = splitPath(f.name).ext;
-  if (ext === 'cfr' || (ext === 'theta' && /(^|[\\/])postflop/i.test(f.rel))) return 'postflop';
+  if (ext === 'theta' && /(^|[\\/])postflop/i.test(f.rel)) return 'postflop';
   if (ext === 'theta' || ext === 'hrcz' || ext === 'hrcv') return 'hands';
   if (ext === 'json') return 'spots';
   if (HISTORY.has(ext)) return 'histories';
@@ -83,7 +83,7 @@ export function libraryPage() {
       location.hash = '#/import';
       return;
     }
-    if (!OPEN_EXTS.includes(ext)) { toast(`${f.name}: not a file the app opens (download it instead)`); return; }
+    if (!OPEN_EXTS.includes(ext) && ext !== 'cfr') { toast(`${f.name}: not a file the app opens (download it instead)`); return; }
     routeOpen(f.path, 'files', null).catch((e) => toast(e, 'error'));
   }
 

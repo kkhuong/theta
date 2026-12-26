@@ -65,6 +65,8 @@ impl McHand {
 
     /// The settings and state of the hand as a save without nodes, for what reads only those of a file.
     pub(crate) fn header(&self) -> Save {
+        // (The id before the copy, as Save::of_solver.)
+        self.solver.notes.id.get();
         Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new(), notes: self.solver.notes.clone(), game: Value::Null }
     }
 }

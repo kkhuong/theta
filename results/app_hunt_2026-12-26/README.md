@@ -74,10 +74,10 @@ The command line's own recorded texts were not in the suites run for those commi
 
 ## Not changed, known
 
-- The page's average EV of a preflop action with three or more players still goes by reach and combos: heads-up, where it is fixed, that was
-  0.004 bb (8 bb) to 0.018 bb (20 bb) too high for the call of a jam, and 0.05 to 0.09 bb against the top 30 % of it.
 - A report's WHY over several flops weighs each flop's lines by combos, not by the deals.
-- The turn card groups (`postflop_turn_cards`, turn_cards.rs) average their EVs by combos, not by the deals.
-- The board view of a whole preflop hand (handdata.js averageCombos) averages a class's EVs by reach; so does the legend beside it.
-- A postflop calculation in the preflop pages (solve.js perClass) averages a class's EVs over its combos by reach.
-- The quiz picks a hand class by reach and combos (trainer.js), not by how often it is dealt against the other range.
+- The board view of a whole preflop hand (handdata.js averageCombos) and a postflop calculation in the preflop pages (solve.js perClass) average a
+  class's EVs by the player's own reach: the page has not the other ranges there. It says so above the grid.
+- The river report's averages over the cards (simsreportmodel.js fromRiverNodes) weigh a card by both players' combos multiplied, without the cards they
+  hold from one another: its answers carry no deals (`postflop_node` gives them with `hands` only).
+- With PioSOLVER's own algorithms `postflop_exploit` refuses, so the page has no value for an action nobody takes: with several frequencies typed, in the
+  nodelock panel's sliders and in the quiz it falls back (every hand takes such an action as often; in the quiz it is a mistake without a number).

@@ -2,7 +2,7 @@
 //! Windows and Linux the same menus inside the window, Ctrl in place of ⌘.
 //!
 //! File: New Sim ⌘N, Open… ⌘O, Open Recent ▸, Close Window ⌘W, Save ⌘S, Save As… ⇧⌘S, Save Setup
-//! Only…, Save Report…, Export ▸ (HRC .hrcz, PioSOLVER .cfr), Show Sims Folder ⌥⌘R. Open, Open
+//! Only…, Save Report…, Export ▸ (HRC .hrcz), Show Sims Folder ⌥⌘R. Open, Open
 //! Recent and Show Sims Folder are the shell's own; the other items go to the page as
 //! `{"type": "menu", "id"}` events (`web/app/js/desktop.js`), which knows what is on screen and
 //! tells the shell which items apply (`desktop_menu_state`).
@@ -17,14 +17,13 @@ use tauri::menu::{
 use tauri::{AppHandle, Manager, Wry};
 
 /// Menu items the page handles.
-pub const PAGE_ITEMS: [&str; 11] = [
+pub const PAGE_ITEMS: [&str; 10] = [
     "new",
     "save",
     "save-as",
     "save-setup",
     "save-report",
     "export-hrcz",
-    "export-cfr",
     "settings",
     "about",
     "help",
@@ -73,7 +72,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let recent = SubmenuBuilder::with_id(app, "recent", "Open Recent").build()?;
     let export = SubmenuBuilder::new(app, "Export")
         .item(&item("export-hrcz", "HRC (.hrcz)…", None, false)?)
-        .item(&item("export-cfr", "PioSOLVER (.cfr)…", None, false)?)
         .build()?;
     let mut file = SubmenuBuilder::new(app, "File")
         .item(&item("new", "New Sim", Some("CmdOrCtrl+N"), true)?)

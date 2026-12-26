@@ -961,7 +961,8 @@ fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
 #[test]
 fn a_file_written_again_is_read_again() {
     let d = theta_runtime::tempdir::TempDir::new("written-again");
-    for name in ["spot.theta", "spot.cfr"] {
+    // (A .cfr and the settings beside it: parked, no operation opens one by its name.)
+    for name in ["spot.theta"] {
         let file = d.join(name).to_string_lossy().into_owned();
         let look = || {
             let n = node(&json!({"file": file, "line": ""})).unwrap().json;
@@ -1018,7 +1019,7 @@ fn nodelocks_come_back_from_a_cfr() {
             let mut meta: Value = serde_json::from_slice(&std::fs::read(sidecar(&file)).unwrap()).unwrap();
             meta.as_object_mut().unwrap().remove(cfr_locks::KEY).unwrap();
             std::fs::write(sidecar(&file), meta.to_string()).unwrap();
-            let older = load(&json!({"file": file})).unwrap().json;
+            let older = cfr_parked::load(&json!({"file": file})).unwrap().json;
             assert!(older["warnings"][0].as_str().unwrap().contains("r:0") && (older["exploitability"].as_f64().unwrap() - spot.results.exploitability).abs() < 0.01, "{older}");
             spots().remove(older["handle"].as_str().unwrap());
         }

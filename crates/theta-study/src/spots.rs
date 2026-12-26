@@ -43,6 +43,7 @@ mod aside;
 use aside::{make_room, Aside};
 mod caps;
 mod cfr_locks;
+pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
 mod notes;
@@ -317,6 +318,7 @@ fn spot_for(handle: &Option<String>, file: &Option<String>) -> Result<(String, A
     match (handle, file) {
         (Some(h), _) => Ok((h.clone(), get(h)?)),
         (None, Some(f)) => {
+            cfr_parked::opens(f)?;
             let key = format!("file:{f}");
             let now = stamp(f);
             let mut again = None;
@@ -837,7 +839,7 @@ pub fn solve_schema() -> Value {
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
             "isomorphic": {"type": "boolean", "default": true,
                            "description": "With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Also rivers that differ only in a card neither range can hold are built once (dead-card rivers, less memory on narrow ranges, rainbow boards too). The result's isomorphic: whether the tree is reduced by either rule. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start."},
-            "save": {"type": "string", "description": "Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json)."},
+            "save": {"type": "string", "description": "Also save the solved tree to this file: .theta (or no extension) for theta's exact native save."},
             "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ..., on a server with an end of its own for each start); an open spot with that name is replaced."},
             "hands": {"type": "boolean", "default": false, "description": "Include every hand's strategy and EV at the root."},
             "equity": icm::schema(),
@@ -2676,7 +2678,7 @@ pub fn node_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string", "description": "A spot solved by postflop_solve (or loaded)."},
-            "file": {"type": "string", "description": "Instead of handle: a saved .theta or .cfr file, kept open under \"file:<path>\" and read again when it was written again."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta file, kept open under \"file:<path>\" and read again when it was written again."},
             "line": {"type": "string", "description": "The actions from the root, comma separated: \"check, bet 33, call, Ah, bet 75\" (\"bet 33\" is the size nearest 33% of the pot, \"b120\" bets to 120 chips invested, \"allin\", \"x\"/\"check\", \"c\"/\"call\", \"f\"/\"fold\", a card for a chance node), or a Pio path \"r:0:c:b33:c:Ah\". \"\" is the root."},
             "hands": {"type": "boolean", "default": false, "description": "Also every hand: weight, strategy, EV, equity, EV of each action, and both players' 1326 rows."},
         }
@@ -2736,6 +2738,24 @@ fn set_rake(e: &mut Engine, inputs: &resolved::Inputs, fast: bool) -> Result<(),
     Ok(())
 }
 
+/// The settings theta wrote beside the `.cfr` at `path`.
+fn cfr_settings(path: &str) -> Result<Value, String> {
+    let beside = sidecar(path);
+    let alone = |why: &str, there: bool| {
+        said::file_settings(path, there).text(format!("{path}: {why}. Theta opens a .cfr with the settings file it wrote beside it: put that next to it, solve the spot again, or set the spot up with upi commands and load_tree there"))
+    };
+    let text = match std::fs::read_to_string(&beside) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(alone(&format!("its settings file {beside} is missing"), false)),
+        Err(e) => return Err(said::file(&beside, &e).text(format!("{beside}: {e}"))),
+    };
+    let meta: Value = serde_json::from_str(&text).map_err(|e| said::file_unreadable(&beside).text(format!("{beside}: {e}")))?;
+    if !meta["spot"].is_object() {
+        return Err(alone(&format!("its settings file {beside} does not say how the spot was set up"), true));
+    }
+    Ok(saved_meta(meta))
+}
+
 /// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
     load_spot_as(path, resolve_again, false, device)
@@ -2754,14 +2774,15 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     if path.ends_with(".theta") {
         return Err(said::file_unreadable(path).text(format!("{path}: not a .theta file, or its first bytes are damaged")));
     }
-    let mut meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
+    // (Before anything is built: without its settings a .cfr was compared with an empty session's tree and called damaged, until 2026-12-26.)
+    let mut meta = Some(cfr_settings(path)?);
     let built = meta.as_ref().and_then(weight::noted);
     if let Some(m) = &mut meta {
         without_machine(&mut m["spot"]);
         weight::keep(&mut m["spot"], built.filter(|g| *g > 0));
     }
     if resolve_again {
-        let meta = meta.ok_or_else(|| format!("{} is missing: only a tree saved by theta can be solved again", sidecar(path)))?;
+        let meta = meta.unwrap_or_default();
         let mut spec = meta["spot"].clone();
         bunching::of_a_save(&mut spec);
         if let Some(d) = device {
@@ -2807,12 +2828,11 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         }
         solved = Some(a);
     }
-    e.cmd(&format!("load_tree {path}")).map_err(|m| {
-        let hint = if meta.is_some() { String::new() } else { format!(" (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path)) };
-        if meta.is_some() && m.contains(theta_pio::OTHER_TREE) {
+    e.cfr(&format!("load_tree {path}")).map_err(|m| {
+        if m.contains(theta_pio::OTHER_TREE) {
             return said::file_tree().text(format!("loading {path}: {m}. {}", cfr_tree::again(path)));
         }
-        said::file_unreadable(path).text(format!("loading {path}: {m}{hint}"))
+        said::file_unreadable(path).text(format!("loading {path}: {m}"))
     })?;
     if let Some(m) = meta.as_ref().filter(|_| solved.is_some()) {
         cfr_tree::check(&e, m, path)?;
@@ -2875,13 +2895,18 @@ struct SaveArgs {
 pub fn save_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["handle", "save"], "properties": {
         "handle": {"type": "string"},
-        "save": {"type": "string", "description": "The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load), or .cfr for Pio's format (16-bit strategies; the settings go to <file>.theta.json)."},
+        "save": {"type": "string", "description": "The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load)."},
         "precision": {"type": "string", "enum": ["f32", "strategy16"], "description": "For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing)."},
     }})
 }
 
 pub fn save(args: &Value) -> Result<Output, String> {
     let a: SaveArgs = crate::parse(args)?;
+    cfr_parked::saves(&a.save)?;
+    save_any(a)
+}
+
+fn save_any(a: SaveArgs) -> Result<Output, String> {
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
     let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;
