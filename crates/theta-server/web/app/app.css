@@ -2531,6 +2531,8 @@ dd.im-v-mistake { color: var(--danger); }
 .nl-left { flex: 0 0 320px; display: flex; flex-direction: column; gap: 14px; }
 .nl-centre { flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .nl-right { flex: 0 0 290px; display: flex; flex-direction: column; gap: 12px; }
+/* A phone or a narrow window: one under the other. Side by side the grid had no width and Nodelock and re-solve was off the screen. */
+@media (max-width: 1000px) { .nl-body { flex-direction: column; align-items: stretch; } .nl-left, .nl-centre, .nl-right { flex: none; } }
 .nl-card h3 { margin: 0 0 8px; font-size: 15px; }
 .nl-label { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: var(--text-2); margin-bottom: 6px; }
 .nl-seg { display: flex; width: 100%; padding: 3px; }
