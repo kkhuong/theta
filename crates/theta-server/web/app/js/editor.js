@@ -25,6 +25,7 @@ import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, 
 import { libraryManager, libraryFile, rangeWarnings } from './libmanager.js';
 import { heatLegend } from './heat.js';
 import { fitGrid } from './fit.js';
+import { canvasNumber } from './gridnumber.js';
 
 const cssVar = (el, n) => getComputedStyle(el).getPropertyValue(n).trim();
 const SUIT_NAMES = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -544,9 +545,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
             if (strength > 0.6) ink = '#ffffff';
             if (cell > 34) {
               ctx.fillStyle = ink;
-              ctx.font = `500 ${fontPx * 0.8}px ${font}`;
               ctx.textBaseline = 'bottom';
-              ctx.fillText(fmt.signed(v, Math.abs(v) >= 10 ? 1 : 2), x + 3, y + cell - 2);
+              ctx.fillText(canvasNumber(ctx, v, cell - 5, { px: fontPx * 0.8, font, d: Math.abs(v) >= 10 ? 1 : 2, sign: true }), x + 3, y + cell - 2);
             }
           }
           if (m > 0) { ctx.strokeStyle = text; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1); }
@@ -636,7 +636,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   });
   canvas.addEventListener('pointermove', (e) => {
     const k = classAt(e);
-    if (k !== hover) { hover = k; if (!dragging) draw(); }
+    if (k !== hover) { hover = k; canvas.title = showEv && evs?.[k] != null ? `${CLASS_NAMES[k]}: EV ${fmt.signed(evs[k], 2)}` : ''; if (!dragging) draw(); }
     if (dragging) {
       const before = undo.length;
       paintAt(k);

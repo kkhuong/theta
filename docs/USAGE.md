@@ -2306,6 +2306,9 @@ on to see how the other player adapted.
 - **EV in cells** (`E` on the grid, toolbar toggle, on by default): each hand's EV in the bottom-right corner of its
   cell in the Strategy display, in the node's unit (bb, or $ under ICM and bounties), when cells are at least 46 px
   (never in the small grids).
+- **Large EVs in the grids** (here, Sims, the range editor) are written to fit their cell: 1000.02 as 1000.0 or 1000,
+  then in smaller type, and only when that is still too wide as 12.3k or 1.2M. The exact EV is in the cell's tooltip
+  and the hand panel.
 - **CSV** above the combo table downloads the combos shown (hand, weight, equity, EV, each action).
 
 **Ranges** (`R`), the range editor: the grid, sized to fit the window, and beside it the brush and the tools in

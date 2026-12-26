@@ -35,6 +35,7 @@
 
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { CLASS_NAMES, bb, pct, cellView, cardText, heat, groupFolds } from './simsmodel.js';
+import { fitNumbersIn } from './gridnumber.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
 export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${x <= -0.005 ? '−' : ''}${Math.abs(x).toFixed(2)}bb`);
@@ -271,6 +272,7 @@ export function createSimScreen(adapter) {
     const acts = n.actions;
     const byClass = layout === 'horiz' ? groupHands(n.hands) : null;
     const showNum = view !== 'strategy' && !el.classList.contains('sm-phone');
+    const evs = showNum && shownView() === 'ev';
     clear(gridEl, CLASS_NAMES.map((cls) => {
       const cell = n.cells[cls] || null;
       const v = cellView(cell, acts, { view: showNum ? shownView() : 'strategy', height, layout, combos: byClass?.get(cls) });
@@ -281,7 +283,8 @@ export function createSimScreen(adapter) {
         type: 'button', class: `sm-cell${v.inRange ? '' : ' sm-out'}${cls === sel ? ' sm-sel' : ''}`,
         'aria-label': cell ? `${cls}: ${acts.map((a) => `${a.label} ${pct(cell.strategy[a.index] || 0)}`).join(', ')}` : `${cls}: not in range`,
         'data-cls': cls,
-      }, fill, h('span', { class: 'sm-ink', style: { color: v.inRange ? v.ink : '#9A9A9A' } }, h('span', { class: 'sm-cname' }, cls), h('span', { class: 'sm-cnum' }, v.num)));
+        title: evs && cell?.ev != null ? `${cls}: EV ${ev2(cell.ev).replace(/bb$/, '')}` : null,
+      }, fill, h('span', { class: 'sm-ink', style: { color: v.inRange ? v.ink : '#9A9A9A' } }, h('span', { class: 'sm-cname' }, cls), h('span', { class: 'sm-cnum', 'data-fit': evs && cell?.ev != null ? cell.ev : null }, v.num)));
       b.addEventListener('click', () => { sel = cls; tab = 'hand'; drawGridSel(); drawPanels(); });
       return b;
     }));
@@ -316,6 +319,7 @@ export function createSimScreen(adapter) {
       gridEl.style.height = s;
     }
     gridEl.classList.toggle('sm-tiny', parseFloat(gridEl.style.width) < 300);
+    fitNumbersIn(el);
   }
 
   // ---------- a chance node: pick the card ----------
@@ -358,6 +362,8 @@ export function createSimScreen(adapter) {
       (p.column === 'mid' ? midEl : sideEl).append(sec);
     }
     midEl.hidden = !midEl.childElementCount;
+    fitNumbersIn(sideEl);
+    fitNumbersIn(midEl);
   }
 
   // ---------- phone: the action bar ----------
@@ -482,12 +488,12 @@ export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv
         h('span'), acts.map((a) => h('span', { class: 'sm-ct-h' }, h('i', { class: 'sm-dot', style: { background: a.color } }), a.short || a.label)),
         combos.map((x) => {
           const bestX = Math.max(...acts.map((a) => (x.strategy[a.index] > 0 ? x.actionEv[a.index] ?? -Infinity : -Infinity)));
-          return [h('span', { class: 'sm-ct-c', title: x.combo }, h('span', { class: 'sm-ct-cards' }, [x.combo.slice(0, 2), x.combo.slice(2, 4)].map((id) => { const t = cardText(id); return h('span', { style: { color: t.color } }, t.t); })), h('span', { class: 'sm-ct-ev' }, ev(x.ev))),
+          return [h('span', { class: 'sm-ct-c', title: `${x.combo}: EV ${ev(x.ev)}` }, h('span', { class: 'sm-ct-cards' }, [x.combo.slice(0, 2), x.combo.slice(2, 4)].map((id) => { const t = cardText(id); return h('span', { style: { color: t.color } }, t.t); })), h('span', { class: 'sm-ct-ev', 'data-fit': x.ev, 'data-unit': ev(0).replace('0.00', '') }, ev(x.ev))),
             acts.map((a) => {
               const f = x.strategy[a.index] || 0;
               const e = x.actionEv[a.index];
               return h('span', { class: 'sm-ct-v', style: { background: f > 0 ? `${a.color}${Math.round(40 + 120 * f).toString(16).padStart(2, '0')}` : '#F6F6F6' }, title: `${x.combo} ${a.label}: at ${pct(f)} frequency${e == null ? '' : `, EV ${ev(e)}`}` },
-                h('span', null, pct(f, 0)), actionEv ? h('span', { class: f > 0 && e === bestX ? 'sm-best' : '' }, e == null ? '–' : (Math.round(e * 100) / 100).toFixed(2)) : null);
+                h('span', null, pct(f, 0)), actionEv ? h('span', { class: f > 0 && e === bestX ? 'sm-best' : '', 'data-fit': e }, e == null ? '–' : (Math.round(e * 100) / 100).toFixed(2)) : null);
             })];
         }))) : null);
 }
