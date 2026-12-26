@@ -73,4 +73,5 @@ house's value 4.776 -> 4.753, its denial 1.049 -> 1.043; bloat -2.224 -> -2.273.
 - A report's WHY over several flops weighs each flop's lines by combos, not by the deals.
 - The turn card groups (`postflop_turn_cards`, turn_cards.rs) average their EVs by combos, not by the deals.
 - The board view of a whole preflop hand (handdata.js averageCombos) averages a class's EVs by reach; so does the legend beside it.
+- A postflop calculation in the preflop pages (solve.js perClass) averages a class's EVs over its combos by reach.
 - The quiz picks a hand class by reach and combos (trainer.js), not by how often it is dealt against the other range.
