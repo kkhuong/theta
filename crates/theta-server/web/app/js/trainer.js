@@ -9,7 +9,8 @@
 //
 // Verdicts (the same rules as the postflop_quiz operation): best (an action with the top EV played
 // 5%+, or any action played 50%+), good (25%+), ok (5-25%), close (rarer, but loses less than
-// closeLoss: 1% of the pot postflop), mistake.
+// closeLoss: 1% of the pot postflop), mistake. An action without an EV is no free one: rarely played, it is a mistake (postflop.js gives
+// the hands of a quiz the value of actions the solve never plays, frequencies.js `valued`).
 
 import { h, clear, fmt, icon, ICONS, store } from './ui.js';
 import { cardsText } from './rangeviewer.js';
@@ -17,10 +18,11 @@ import { cardsText } from './rangeviewer.js';
 export function grade(strategy, aev, chosen, closeLoss) {
   let best = 0;
   for (let i = 1; i < aev.length; i++) if ((aev[i] ?? -Infinity) > (aev[best] ?? -Infinity)) best = i;
-  const loss = aev[chosen] != null && aev[best] != null ? Math.max(0, aev[best] - aev[chosen]) : 0;
+  const known = aev[chosen] != null && aev[best] != null;
+  const loss = known ? Math.max(0, aev[best] - aev[chosen]) : 0;
   const f = strategy[chosen] ?? 0;
-  const verdict = (loss <= 1e-9 && f >= 0.05) || f >= 0.5 ? 'best' : f >= 0.25 ? 'good' : f >= 0.05 ? 'ok' : loss < closeLoss ? 'close' : 'mistake';
-  return { best, loss, frequency: f, verdict };
+  const verdict = (known && loss <= 1e-9 && f >= 0.05) || f >= 0.5 ? 'best' : f >= 0.25 ? 'good' : f >= 0.05 ? 'ok' : known && loss < closeLoss ? 'close' : 'mistake';
+  return { best, loss, known, frequency: f, verdict };
 }
 
 const VERDICT = { best: 'Best', good: 'Good: the solver mixes it', ok: 'OK: the solver plays it sometimes', close: 'Close: rare, but it costs little', mistake: 'Mistake' };
@@ -80,7 +82,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '' }) {
     if (answered) {
       const v = answered.verdict;
       parts.push(h('div', { class: `tr-verdict tr-${v}` }, h('b', null, VERDICT[v]),
-        answered.loss > 0.0005 ? h('span', { class: 'num' }, `, EV loss ${fmt.num(answered.loss, 2)} ${unit}`) : h('span', null, ', no EV lost')));
+        answered.loss > 0.0005 ? h('span', { class: 'num' }, `, EV loss ${fmt.num(answered.loss, 2)} ${unit}`) : h('span', null, answered.known ? ', no EV lost' : ', its EV is not known: the solver does not play it')));
       parts.push(h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Solver'), h('th', null, ''), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, `EV (${unit})`))),
         h('tbody', null, hand.actions.map((a) => h('tr', { class: a.index === answered.chosen ? 'tr-row-chosen' : '' },
@@ -112,7 +114,7 @@ export function postflopDeal(node, deco, keep = () => true) {
     cards: x.hand, label: x.hand,
     note: x.equity != null ? `equity ${fmt.pct(x.equity)} against the range` : '',
     actions: deco, strategy: x.strategy.map((v) => v ?? 0), aev: x.action_ev.map((v) => v ?? null),
-    closeLoss: 0.01 * (node.pot || 0),
+    closeLoss: 0.01 * (node.pot_value ?? node.pot ?? 0), // in the unit of the EVs: prize money under a payout model
   };
 }
 

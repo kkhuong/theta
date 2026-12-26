@@ -114,6 +114,15 @@ eq('the hand that loses least folds', fillByEv(worth, [{ index: 0 }, { index: 1 
 eq('asked once, and not where every EV is there', [await valued(three, async () => { askedFor++; }), askedFor], [three, 1]);
 eq('no answer: the hands as they are', await valued(always, async () => { throw new Error('no'); }), always);
 
+// The quiz: an action without an EV was "close", at no loss.
+const { grade, postflopDeal } = await load('trainer.js');
+const verdicts = (...x) => { const g = grade(...x); return [g.verdict, g.loss]; };
+eq('never played, no EV', verdicts([0, 1], [null, 200], 0, 1), ['mistake', 0]);
+eq('never played, by its best play', verdicts([0, 1], [0, 200], 0, 1), ['mistake', 200]);
+eq('rare and cheap', verdicts([0.01, 0.99], [199.5, 200], 0, 1), ['close', 0.5]);
+eq('the best one', verdicts([0, 1], [null, 200], 1, 1), ['best', 0]);
+eq('cheap goes by the pot in the EVs\' own unit', [postflopDeal({ hands: always, pot: 300, pot_value: 4 }, []).closeLoss, postflopDeal({ hands: always, pot: 300 }, []).closeLoss], [0.04, 3]);
+
 // Two windows that solve in the same millisecond get two work files: one name for both held one of the spots, and the answer cache
 // kept that file for the other one too.
 const { unique } = await load('api.js');
