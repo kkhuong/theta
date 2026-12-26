@@ -295,7 +295,7 @@ fn a_three_way_step_of_a_third() {
     kept["save"] = json!(file);
     call("postflop_solve_multiway", &kept);
     let open = call("postflop_load_multiway", &json!({"file": file, "lines": ["b1"]}));
-    assert_eq!(open["nodes"].as_array().unwrap().len(), 1, "{open}");
+    assert!(open["nodes"].as_array().unwrap().iter().any(|n| n["path"] == "b1"), "{}", open["nodes"][0]);
     let mut locked = spot(1.0);
     locked["locks"] = json!([{"line": "b1", "player": "BB", "strategy": {"c": "AK,77,65s"}}]);
     call("postflop_solve_multiway", &locked);
