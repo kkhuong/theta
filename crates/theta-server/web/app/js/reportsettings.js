@@ -54,3 +54,7 @@ const lists = (more) => ({ models: more.villain ? [{ name: more.villain }] : [] 
 export const addReport = (args, more = {}, sizes = 'gtow') => sendSettings(reportSettings(lists(more)).filter((s) => !s.best), { ...more, sizes }, args);
 /** Puts Best size's settings into postflop_best_size's arguments. */
 export const addBestSize = (args, more = {}) => sendSettings(reportSettings(lists(more)).filter((s) => s.best), more, args);
+/** What Best size says a size loses a hand: big blinds, or under a payout model prize money. */
+export const lossText = (loss, spot) => `${loss} ${(spot?.equity?.model ?? 'chip_ev') === 'chip_ev' ? 'bb' : 'in prize money'} a hand`;
+/** Best size solves both players at equilibrium: said where the report's settings have a player model. */
+export const notInBestSize = (more = {}) => (more.villain ? ` Both players play the equilibrium here: Best size does not take the player model (${more.villain}).` : '');
