@@ -134,16 +134,16 @@ struct Table {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "name", rename_all = "snake_case", deny_unknown_fields)]
 enum Model {
-    Icm { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<Bounty> },
-    MttIcm { payouts: Vec<f64>, other_stacks: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<Bounty>, other_bounty: f64, method: String },
+    Icm { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm> },
+    MttIcm { payouts: Vec<f64>, other_stacks: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, other_bounty: f64, method: String },
     Milestone { seats: usize, seat_value: f64, extra: Vec<f64>, target: f64 },
-    Fgs { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<Bounty>, depth: usize, depth_3way: usize, #[serde(deserialize_with = "named")] next_level: Option<NextLevel> },
+    Fgs { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, depth: usize, depth_3way: usize, #[serde(deserialize_with = "named")] next_level: Option<NextLevel> },
     Continuation { payouts: Vec<f64>, players: usize, steps: usize, max_active: usize },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-enum Bounty {
+enum BountyForm {
     Knockout { amount: f64 },
     Progressive { bounties: Vec<f64>, factor: f64 },
 }
@@ -288,17 +288,17 @@ fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
 
 const ANTES: [(&str, AnteType); 3] = [("every_player", AnteType::Regular), ("big_blind_ante_first", AnteType::BigBlindAnteFirst), ("big_blind_blind_first", AnteType::BigBlindBlindFirst)];
 
-fn bounty_of(b: &Option<Prize>) -> Option<Bounty> {
+fn bounty_of(b: &Option<Prize>) -> Option<BountyForm> {
     b.as_ref().map(|b| match b {
-        Prize::Knockout(x) => Bounty::Knockout { amount: *x },
-        Prize::Progressive { bounties, factor } => Bounty::Progressive { bounties: bounties.clone(), factor: *factor },
+        Prize::Knockout(x) => BountyForm::Knockout { amount: *x },
+        Prize::Progressive { bounties, factor } => BountyForm::Progressive { bounties: bounties.clone(), factor: *factor },
     })
 }
 
-fn prize(b: &Option<Bounty>) -> Option<Prize> {
+fn prize(b: &Option<BountyForm>) -> Option<Prize> {
     b.as_ref().map(|b| match b {
-        Bounty::Knockout { amount } => Prize::Knockout(*amount),
-        Bounty::Progressive { bounties, factor } => Prize::Progressive { bounties: bounties.clone(), factor: *factor },
+        BountyForm::Knockout { amount } => Prize::Knockout(*amount),
+        BountyForm::Progressive { bounties, factor } => Prize::Progressive { bounties: bounties.clone(), factor: *factor },
     })
 }
 

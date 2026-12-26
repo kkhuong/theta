@@ -59,7 +59,7 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod setup;
 pub use setup::model_lock_bytes;
-use setup::{set_up_tree, TreeSetup};
+use setup::{configure, set_up_tree, TreeSetup};
 
 mod device;
 use device::{choose_device, Device, REQUIRED};
@@ -843,52 +843,6 @@ pub fn solve_schema() -> Value {
 }
 
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
-/// What a solve only runs with: threads, and which of Pio's algorithms.
-fn configure_run(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
-    // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
-    // threads tuned for it unless the call gives `threads`.
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    let w = if fast { theta_preflop::tuning::Workload::Postflop } else { theta_preflop::tuning::Workload::Pio };
-    let threads = theta_preflop::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
-    e.cmd(&format!("set_threads {threads}"))?;
-    if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
-        e.cmd(&format!("set_algorithm {alg}"))?;
-    }
-    Ok(())
-}
-
-fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
-    configure_run(e, a)?;
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
-    e.cmd(&format!("set_board {board}")).map_err(|m| faults::board(&a.board, &m))?;
-    let cards = board.len() / 2;
-    set_range(e, "OOP", &a.oop_range)?;
-    set_range(e, "IP", &a.ip_range)?;
-    e.cmd(&format!("set_pot 0 0 {}", a.pot))?;
-    e.cmd(&format!("set_eff_stack {}", a.stack))?;
-    // UPI's set_eff_stack reads whole chips (`%lld`: 97.5 is 97). theta's kernel builds the exact stack, so a 97.5bb
-    // stack's all-in is 97.5 (before 2026-12-22: 97, silently, a smaller SPR); Pio's walks keep UPI's whole chips
-    // (and the solve warns: `tree_stack_of`).
-    if fast {
-        e.set_eff_stack_exact(a.stack);
-    }
-    for line in bet_commands(&a.bets, cards)? {
-        e.cmd(&line)?;
-    }
-    // A bet and max_raises_per_street raises: Pio's cap counts the bet.
-    let cap = a.cap.or(a.caps.as_ref().and_then(|c| c.max_raises_per_street).map(|r| r + 1)).unwrap_or(crate::defaults::now().cap);
-    e.cmd(&format!("set_cap {cap}"))?;
-    if let Some(t) = a.allin_threshold {
-        e.cmd(&format!("set_allin_threshold {t}"))?;
-    }
-    allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
-    if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
-        return Err("chip_unit: a positive number of chips".into());
-    }
-    Ok(board)
-}
-
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
     if !(a.pot > 0.0 && a.pot.is_finite()) || !(a.stack >= 0.0 && a.stack.is_finite()) {
         return Err(faults::pot_or_stack(a.pot).text("pot must be positive and stack at least 0"));
