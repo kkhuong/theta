@@ -15,8 +15,8 @@ import { advancedSection } from './advanced.js';
 import { POSITIONS, isTournament, seatOf, numbersIn } from './payouts.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
-import { usedList, warningLines } from './usedsettings.js';
-import { answerWarnings, payoutsText } from './usedmodel.js';
+import { usedList, saidLines, sayInPassing } from './usedsettings.js';
+import { answerSays, payoutsText } from './usedmodel.js';
 import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
 import { bb, isCard, stripCards } from './simsmodel.js';
@@ -207,7 +207,7 @@ export function multiwayPage() {
       forget();
       open(r, args, file, question);
       showSims();
-      sayWarnings(r);
+      sayInPassing(answerSays(r));
     } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
   /** The work file of the solve before goes: a copy made with Save… stays. */
@@ -219,20 +219,17 @@ export function multiwayPage() {
     store.set('multiway.last', { file: solved.file, args, question });
     sims = null;
     const rough = bunchingLabel({ run: { bunching: r.bunching } })?.warning;
-    clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, warningLines(r));
+    clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, saidLines(answerSays(r)));
     accEl.hidden = false;
     stale();
     drawMiddle();
   }
 
-  /** The Sims screen opens over the accuracy line: what is serious there is said in passing too. */
-  function sayWarnings(r) { for (const w of answerWarnings(r)) if (w.serious) toast(w.text); }
-
   /** What the solve really used, for "Solved with". */
   function used() {
     const { result: r, args } = solved;
     const rows = [['Accuracy', `${M.gainsText(r)}${r.iterations ? `, ${fmt.num(r.iterations, 0)} iterations` : ''}`, 'No equilibrium is guaranteed with three players: this is how far each one is from his best answer to the others']];
-    for (const w of answerWarnings(r)) rows.push(['Note', w.serious ? h('span', { class: 'warn-text' }, w.text) : w.text, '']);
+    for (const w of answerSays(r)) rows.push(['Note', w.text, '', w.serious]);
     rows.push(['Payouts', payoutsText(args.equity, args.table_stacks ? { table_stacks: args.table_stacks } : {}), '']);
     const b = bunchingLabel({ run: { bunching: r.bunching } });
     if (b) rows.push(['Bunching', r.bunching?.method === 'none' ? 'Off' : 'On, marginal', b.tip]);
@@ -417,7 +414,7 @@ export function multiwayPage() {
       recent.add({ path, kind: 'multiway', format: 'theta' });
       if (note) toast(`The form was set up without everything: ${note}.`);
       showSims();
-      sayWarnings(r);
+      sayInPassing(answerSays(r));
     } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
 

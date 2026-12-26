@@ -3,7 +3,7 @@
 //
 //   node tests/payouts.mjs WEB_APP_JS_DIR            the checks
 //   node tests/payouts.mjs WEB_APP_JS_DIR --cases    JSON for the server: what the form sends (payouts.rs solves it)
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -191,6 +191,16 @@ eq('used', rows, { Accuracy: 'accurate to 0.09% of the pot, 96 iterations', Payo
 const withNotes = { exploitability_pct: 1, storage_note: 'rounded', warnings: ['guessed'], file_info: { notes: ['to study'] }, spot: {} };
 eq('file notes', U.usedRows(withNotes).filter((x) => x[0] === 'Note').map((x) => x[1]), ['rounded', 'guessed', 'to study']);
 eq('no file', U.fileNotes({ warnings: ['x'] }), []);
+// A solve's own stand there too, once, the serious ones out; not those with a badge.
+const warned = { exploitability_pct: 1, warnings: ['stack 10.5: rounded', 'on the CPU', 'not saved: no room'], run: { device_warning: 'on the CPU' }, spot: {} };
+eq('a solve\'s warnings', U.usedRows(warned).filter((x) => x[0] === 'Note'), [['Note', 'Not saved: no room.', '', true], ['Note', 'Stack 10.5: rounded.', '', false]]);
+// An opened 3-way file: its warnings, then what the file says.
+const file3 = { warnings: [{ code: 'amount_rounded', message: 'pot: rounded.' }], storage_note: 'held in 16 bits', file_info: { notes: ['saved in 16 bits', 'to study'] } };
+eq('an opened 3-way file', U.answerSays(file3), [{ text: 'Pot: rounded.', serious: false }, ...['Held in 16 bits.', 'Saved in 16 bits.', 'To study.'].map((text) => ({ text, serious: false, file: true }))]);
+eq('a 3-way solve', U.answerSays({}), []);
+// The page of a 2-way file opened after a solve does not keep that solve's accuracy line.
+const opens = readFileSync(path.join(jsDir, 'postflop.js'), 'utf8').split('async function openTree(')[1].split('\n  }\n')[0];
+eq('opening a file takes the line away', /solveInfo = r;\s*accEl\.hidden = true;/.test(opens), true);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

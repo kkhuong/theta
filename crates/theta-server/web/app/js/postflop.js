@@ -52,7 +52,8 @@ import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
-import { warningLines } from './usedsettings.js';
+import { saidLines, sayInPassing } from './usedsettings.js';
+import { solveWarnings } from './usedmodel.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -349,7 +350,7 @@ export function postflopPage() {
       }
       toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable${weakerBeside(r)}`));
       await go('r:0');
-      if (simOn) showSims('r:0');
+      if (simOn) { showSims('r:0'); sayInPassing(solveWarnings({ ...r, range_warnings: null })); }
     } catch (e) {
       showProblem(formErr, e, formBody);
     } finally {
@@ -367,7 +368,7 @@ export function postflopPage() {
     clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), bunchingBadge(r), unstableBadge(r), unsettledBadge(r), averagingBadge(r), deviceBadge(r), usedSettings(r, args),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null,
       // (The device and the bunching have badges, the ranges their own message.)
-      warningLines({ warnings: r.warnings }, [r.run?.device_warning, r.run?.bunching?.warning]));
+      saidLines(solveWarnings({ ...r, range_warnings: null })));
     accEl.hidden = false;
   }
 
@@ -1399,6 +1400,7 @@ export function postflopPage() {
       if (handle) run('postflop_close', { handle }).catch(() => {});
       handle = r.handle;
       solveInfo = r;
+      accEl.hidden = true; // the spot before's
       store.set('postflop.handle', handle);
       store.set('postflop.solvedArgs', null);
       store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', file: path });
