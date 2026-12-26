@@ -25,7 +25,14 @@ export const SERVER_CLASSES = Array.from({ length: 169 }, (_, k) => {
   if (a === b) return R[a] + R[a];
   return a > b ? `${R[a]}${R[b]}s` : `${R[b]}${R[a]}o`;
 });
-const combosOf = (k) => { const a = Math.floor(k / 13); const b = k % 13; return a === b ? 6 : a > b ? 4 : 12; };
+/** The two cards (rank * 4 + suit) of every combo of the classes, read from the class's name: one order for both. */
+const COMBOS = SERVER_CLASSES.map((name) => {
+  const [hi, lo] = [R.indexOf(name[0]), R.indexOf(name[1])];
+  const out = [];
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (hi === lo ? a < b : (name[2] === 's') === (a === b)) out.push([hi * 4 + a, lo * 4 + b]);
+  return out;
+});
+const combosOf = (k) => COMBOS[k].length;
 
 /** A preflop action as the strip and the panels write it (sizes in bb, the raise-to amount). */
 export function preflopLabel({ kind, amount }) {
@@ -146,13 +153,6 @@ export function preflopStrip(line, { cur = line.length - 1, names = {}, stacks =
 }
 
 // ---------- averages of EVs before the flop ----------
-// The two cards of every combo of the 169 classes (the grid's order: rows and columns from the ace down, suited above the diagonal).
-const COMBOS = Array.from({ length: 169 }, (_, k) => {
-  const [i, j] = [Math.floor(k / 13), k % 13];
-  const out = [];
-  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (i === j ? a < b : i < j ? a === b : a !== b) out.push([i * 4 + a, j * 4 + b]);
-  return out;
-});
 /** How many combos of a range (169 weights) one hand of each class leaves: with one opponent, how often the class is dealt against it. */
 export const combosLeft = (range) => COMBOS.map(([[x, y]]) => COMBOS.reduce((sum, list, k) => (range[k] > 0 ? sum + range[k] * list.filter(([p, q]) => p !== x && p !== y && q !== x && q !== y).length : sum), 0));
 /** The EV of an action over the classes that take it: per class its reach, how often it takes the action, its combos, and `left` (combosLeft;

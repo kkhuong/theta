@@ -39,6 +39,7 @@ export function actionsOf(spot, tree, node, nodes) {
     const d = allIns[i] || { word: a.action, amountBb: null, allIn: false };
     const series = actionSeries(node.actions, i, d.allIn);
     const strategy = Array.isArray(a.strategy) && a.strategy.length === 169 ? a.strategy : a.range != null ? Array.from(parseRange(a.range).classes) : null;
+    const averageOf = (ev) => (strategy && Array.isArray(ev) ? actionEv({ ev, strategy, reach, left }) : null);
     let combos = 0;
     if (strategy) {
       for (let k = 0; k < 169; k++) {
@@ -60,7 +61,7 @@ export function actionsOf(spot, tree, node, nodes) {
     return {
       index: i, token: a.action, word: d.word, label,
       series, color: colorOf(series), frequency: a.frequency ?? 0, strategy, ev: Array.isArray(a.ev) ? a.ev : null,
-      evBest: Array.isArray(a.ev_vs_best) ? a.ev_vs_best : null, combos, evAvg: strategy && Array.isArray(a.ev) ? actionEv({ ev: a.ev, strategy, reach, left }) : null,
+      evBest: Array.isArray(a.ev_vs_best) ? a.ev_vs_best : null, combos, evAvg: averageOf(a.ev), evBestAvg: averageOf(a.ev_vs_best),
     };
   });
 }
