@@ -485,6 +485,10 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                 // Follows links, so that a linked directory can be entered.
                 let Ok(meta) = std::fs::metadata(entry.path()) else { continue };
                 let is_dir = meta.is_dir();
+                // (Reports are not opened from files for now: no list offers one.)
+                if !is_dir && theta_api::is_report(&entry.path()) {
+                    continue;
+                }
                 entries.push((
                     !is_dir,
                     name.to_lowercase(),

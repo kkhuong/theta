@@ -148,7 +148,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Desktop app** (`crates/theta-desktop`, 2026-12-18; designs "Desktop app: File menu" and "Desktop app: Save panel"):
   the native File menu (desktop.js receives its items; each page lists what applies with `fileActions`), theta's
   Format / Precision sheet before the system's Save panel, the Sims folder autosave, drops and Finder opens routed to
-  their page (`files.js` routeOpen, `file_kind`), a report file opened on the Sims report page, and the close
+  their page (`files.js` routeOpen, `file_kind`), and the close
   button's unsaved dot. The browser build keeps the in-page dialogs (`isDesktop()` false). Screens:
   `results/desktop_files_2026-12-18/`.
 - **Preflop on the Sims screen** (`js/simspre.js` on the foundation, model `js/simspremodel.js` tested in node by
@@ -302,9 +302,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   sentences, and a table by kind of flop; a kind opens its turn cards, a kind of turn card its river cards.
   Turn report: two
   postflop_turn_cards reads (after "" and the check); river report: postflop_node at every river card and after its
-  check (six at a time). Save Report writes the flop report with every turn and river report read
-  (postflop_report_save `turn` / `river`); opening the file shows the report page (on the Sims screen when the
-  file's flops include the solved one, else on its own page, Sims › Postflop › Report). The setup's Flop report…
+  check (six at a time). Reports are not saved to files for now
+  ([reference/reports-parked.md](reference/reports-parked.md)). The setup's Flop report…
   opens the same page. Phones: the line above the report, one column, 44px controls. CSS: section "Sims reports" of
   `app.css`, classes `sr-*`.
 - **Phones and tablets** (every Sims page; 2026-12-19; the design's PhoneHome, PhoneTournament, PhoneHandStudy,

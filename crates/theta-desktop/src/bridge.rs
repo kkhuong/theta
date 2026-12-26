@@ -314,7 +314,7 @@ pub fn desktop_note_recent(
     theta_server::files::allowed(&file)?;
     let kind = if matches!(
         kind.as_str(),
-        "preflop" | "postflop" | "multiway" | "report" | "setup"
+        "preflop" | "postflop" | "multiway" | "setup"
     ) {
         kind
     } else {
@@ -360,7 +360,6 @@ pub fn desktop_menu_state(
     app: AppHandle,
     save: bool,
     setup: bool,
-    report: bool,
     export_hrcz: bool,
 ) {
     crate::menu::set_enabled(
@@ -369,7 +368,6 @@ pub fn desktop_menu_state(
             ("save", save),
             ("save-as", save),
             ("save-setup", setup),
-            ("save-report", report),
             ("export-hrcz", export_hrcz),
         ],
     );
