@@ -47,10 +47,11 @@ import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection } from './advanced.js';
 import { sendSettings } from './advancedmodel.js';
 import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
-import { showUsed, usedSettings, warningLines } from './usedsettings.js';
+import { showUsed, usedSettings } from './usedsettings.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
+import { warningLines } from './usedsettings.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
