@@ -93,7 +93,7 @@ fn together_in(chunks: &[(u64, u32, u32)], from: usize, most: usize, room: u64) 
 const SUMMARY_MAX: u64 = 1 << 20;
 
 /// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15): read with two small reads, no number unpacked. `meta`: the file's own words; `more`: what only the caller knows (`positions`, `stacks`,
-/// `table_stacks`, `big_blind`, `line_before_the_flop`, `pot_type`, `accuracy`). Every name is there, null where it is not known. Nothing opens or
+/// `table_stacks`, `big_blind`, `ante`, `line_before_the_flop`, `pot_type`, `accuracy`). Every name is there, null where it is not known. Nothing opens or
 /// solves a file by it.
 pub fn summary(meta: &Value, more: &Value) -> Value {
     let (game, table) = (&meta["game"], &meta["game"]["table"]);
@@ -111,10 +111,12 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
         l.sort_by(|a, b| b.total_cmp(a));
         l.get(1).copied()
     });
+    // (After the flop the table has the blinds the solve took, also where nobody named them: only the caller knows.)
+    let hand = if meta["kind"] == "preflop" { table } else { &Value::Null };
     let mut s = json!({
         "kind": meta["kind"], "players": first(&[&game["players"], &table["players"]]),
         "stacks": stacks, "effective_stack": first(&[&game["effective_stack"], &json!(second)]),
-        "big_blind": first(&[&more["big_blind"], &table["big_blind"]]), "ante": first(&[&more["ante"], &table["ante"]]), "positions": first(&[&more["positions"], &table["positions"]]),
+        "big_blind": first(&[&more["big_blind"], &hand["big_blind"]]), "ante": first(&[&more["ante"], &hand["ante"]]), "positions": first(&[&more["positions"], &table["positions"]]),
         "board": first(&[&game["board"], &json!("none")]), "pot": game["pot"],
         "payoffs": {"model": first(&[&pay["model"], &json!("chip_ev")]), "fgs_depth": pay["depth"], "bounties": bounties},
         "contents": meta["contents"], "storage": first(&[&meta["storage"], &meta["precision"]]), "iterations": if report { Value::Null } else { first(&[&meta["iteration"], deals]) },

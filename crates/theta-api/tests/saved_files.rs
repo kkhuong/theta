@@ -105,6 +105,19 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     (plain["seats"], plain["big_blind"], plain["save"]) = (Value::Null, Value::Null, json!(at("plain.theta")));
     call("postflop_solve", &plain).unwrap();
     assert!(summary("plain.theta")["big_blind"].is_null() && b["big_blind"].is_null());
+    // Nor where the solve played the next hands at them.
+    for equity in [json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}), json!({"model": "continuation", "payouts": [50, 30, 20], "steps": 6})] {
+        let mut next = plain.clone();
+        (next["equity"], next["table"], next["save"]) = (equity, json!({"table_stacks": [200, 900, 400], "seats": [0, 1]}), json!(at("next.theta")));
+        call("postflop_solve", &next).unwrap();
+        let s = summary("next.theta");
+        assert!(s["big_blind"].is_null() && s["ante"].is_null(), "{s}");
+        (next["big_blind"], next["ante"]) = (json!(20), json!(2));
+        call("postflop_solve", &next).unwrap();
+        let s = summary("next.theta");
+        assert_eq!((&s["big_blind"], &s["ante"]), (&json!(20.0), &json!(2.0)));
+    }
+    assert_eq!((&c["big_blind"], &c["ante"]), (&json!(1.0), &json!(0.0)), "before the flop the hand has them");
     three["equity"] = two["equity"].clone();
     call("postflop_solve_multiway", &three).unwrap();
     let meta = |f: &str| if f == "plain.theta" { theta_postflop::save::Index::read(&mut std::fs::File::open(at(f)).unwrap()).unwrap().meta } else { theta_postflop::multiway::save::Index::read_file(&at(f)).unwrap().meta };

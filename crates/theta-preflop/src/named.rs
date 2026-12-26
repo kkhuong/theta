@@ -5,11 +5,12 @@ use crate::betting::{AnteType, HandSetup, Straddle};
 use crate::nash::{Bounty, EquityModel};
 use serde_json::{json, Value};
 
+/// Who posts an ante, as every file names it: a hand before the flop and a spot after it.
 pub fn ante_type(t: AnteType) -> &'static str {
     match t {
-        AnteType::Regular => "every player posts it",
-        AnteType::BigBlindAnteFirst => "the big blind posts it for the table, before the blind",
-        AnteType::BigBlindBlindFirst => "the big blind posts it for the table, after the blind",
+        AnteType::Regular => "every_player",
+        AnteType::BigBlindAnteFirst => "big_blind_ante_first",
+        AnteType::BigBlindBlindFirst => "big_blind_blind_first",
     }
 }
 

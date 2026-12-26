@@ -5,6 +5,7 @@
 use serde_json::{json, Map, Value};
 use crate::equity::AnteKind;
 use theta_preflop::grain::Grain;
+use theta_preflop::named::ante_type;
 use theta_runtime::fault::said;
 
 /// In the spot's chips.
@@ -65,7 +66,7 @@ impl Blinds {
     /// Of a list a file holds.
     pub fn of_a_list(small: f64, big: f64, given: bool, ante: Option<f64>, kind: &Option<String>) -> Result<Blinds, String> {
         checked(small, big)?;
-        let kind = kind.as_ref().map(|k| ANTES.iter().find(|a| a.0 == k).map(|a| a.1).ok_or_else(|| format!("no way to post an ante: {k}"))).transpose()?;
+        let kind = kind.as_ref().map(|k| KINDS.into_iter().find(|a| ante_type((*a).into()) == k).ok_or_else(|| format!("no way to post an ante: {k}"))).transpose()?;
         if ante.is_some() != kind.is_some() {
             return Err("ante and ante_type: both, or null for an ante nobody gave".into());
         }
@@ -79,7 +80,7 @@ impl Blinds {
 
     /// `ante_type` as a list has it: null where nobody gave an ante.
     pub fn kind_of_a_list(self) -> Option<String> {
-        self.ante.map(|_| ANTES.iter().find(|a| a.1 == self.ante_type).map_or("", |a| a.0).into())
+        self.ante.map(|_| ante_type(self.ante_type.into()).into())
     }
 
     /// Into the spot a file gives back: the list's where the call named them. Filled-in ones are left out there, as they were in the call: named, they
@@ -116,8 +117,7 @@ impl Blinds {
     }
 }
 
-/// How files name who posts an ante, before the flop too.
-const ANTES: [(&str, AnteKind); 3] = [("every_player", AnteKind::Regular), ("big_blind_ante_first", AnteKind::BbAnteFirst), ("big_blind_blind_first", AnteKind::BbBlindFirst)];
+const KINDS: [AnteKind; 3] = [AnteKind::Regular, AnteKind::BbAnteFirst, AnteKind::BbBlindFirst];
 
 /// Blinds a hand can have.
 pub fn checked(small: f64, big: f64) -> Result<(), String> {
