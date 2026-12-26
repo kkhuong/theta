@@ -564,6 +564,8 @@ mod tests {
         (c.river_kept, c.river_words) = compact_river(&cfg, &r, CompactLevers::ON);
         // The compact layout's metadata: `Builder::build` checks it against the built arena (compact_river builds one).
         c.meta_compact = e.count.meta_compact;
+        // The GPU cut's pieces: `gpu_need`'s tests hold them to the plans.
+        (c.slots, c.deals) = (e.count.slots, e.count.deals);
         assert_eq!(e.count, c);
         assert!(e.bytes_compressed < e.bytes_uncompressed && e.seconds > 0.0 && e.iterations == 120);
     }
@@ -586,6 +588,8 @@ mod tests {
         walk(&g.root, &mut c);
         (c.river_kept, c.river_words) = compact_river(&cfg, &r, CompactLevers::ON);
         c.meta_compact = count.meta_compact;
+        // The GPU cut's pieces: `gpu_need`'s tests hold them to the plans.
+        (c.slots, c.deals) = (count.slots, count.deals);
         let mut packed = 0u64;
         fn bodies(n: &Node, packed: &mut u64, entries: &mut u64, street: &mut [u64; 3], chunk: usize) {
             match n {
@@ -697,6 +701,8 @@ mod tests {
             // The compact river figures of an isomorphic count are averages over every runout.
             (c.river_kept, c.river_words) = (e.count_isomorphic.river_kept, e.count_isomorphic.river_words);
             c.meta_compact = e.count_isomorphic.meta_compact;
+            // The GPU cut's pieces: `gpu_need`'s tests hold them to the plans.
+            (c.slots, c.deals) = (e.count_isomorphic.slots, e.count_isomorphic.deals);
             assert_eq!(e.count_isomorphic, c, "{board}");
             println!("{board}: {} of {} entries", c.entries, e.count.entries);
             assert!(c.entries <= e.count.entries);
@@ -747,6 +753,8 @@ mod tests {
                     e.count_isomorphic.river_words,
                 );
                 c.meta_compact = e.count_isomorphic.meta_compact;
+                // The GPU cut's pieces: `gpu_need`'s tests hold them to the plans.
+                (c.slots, c.deals) = (e.count_isomorphic.slots, e.count_isomorphic.deals);
                 assert_eq!(
                     e.count_isomorphic, c,
                     "{name} dead {dead}: the count is the built tree's"

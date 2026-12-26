@@ -31,6 +31,10 @@ pub(super) struct Device {
     pub(super) again: Again,
     /// The device of the solve that runs (or ran last), where it is not the spot's own: a nodelocked one's.
     pub(super) now: Option<Box<Device>>,
+    /// What the memory limit leaves a GPU run beside the built tree, bytes (None: no limit): the kernel is held to it when it starts.
+    pub(super) room: Option<u64>,
+    /// The kernel it was counted for ([`GpuNeed::metal`]).
+    pub(super) metal: Option<theta_postflop::gpu_need::Kernel>,
     /// Why this solve ran on the CPU although the spot is for the GPU (set by [`start`] for each solve: a lock, a
     /// kernel's refusal). The device asked for stays in the other fields, so an unlocked re-solve has it back.
     pub(super) solve_note: Option<String>,
@@ -43,8 +47,9 @@ pub(super) struct Again {
     pub(super) gpu_why: Option<String>,
     /// The tree written out in full, in bytes of the class's measure: a lock that breaks a suit symmetry builds it.
     pub(super) full_bytes: u64,
-    /// What a GPU run takes of the reduced tree (if the spot was built so) and of the full one, the bunching's tables with it, in bytes.
-    pub(super) run_bytes: [u64; 2],
+    /// What a GPU run takes of the reduced tree (if the spot was built so) and of the full one, and the bunching's tables beside it.
+    pub(super) needs: [GpuNeed; 2],
+    pub(super) held: u64,
     pub(super) limit_mb: f64,
 }
 
@@ -67,6 +72,103 @@ impl Device {
             _ => "cpu",
         }
     }
+}
+
+/// What a GPU run of a spot needs: the one number of the choice, its refusal and the estimate.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct GpuNeed {
+    /// At the peak, the tree in its storage included, bytes.
+    pub(super) bytes: u64,
+    /// The tree alone.
+    pub(super) game: u64,
+    /// The kernel counted for ("": no GPU here), and which of native Metal's the run is to start on.
+    pub(super) kernel: &'static str,
+    pub(super) metal: Option<theta_postflop::gpu_need::Kernel>,
+}
+
+impl GpuNeed {
+    /// What the limit leaves a kernel beside the game and the `held` tables, bytes (None: no limit).
+    fn room(&self, limit_mb: f64, held: u64) -> Option<u64> {
+        limit_mb.is_finite().then(|| ((limit_mb * 1e6) as u64).saturating_sub(self.game + held))
+    }
+
+    /// `estimate.gpu` (None: no GPU here, or none asked for).
+    pub(super) fn estimate(&self, held: u64, limit_mb: f64) -> Option<Value> {
+        let bytes = self.bytes + held;
+        (!self.kernel.is_empty()).then(|| serde_json::json!({"memory_bytes": bytes, "kernel": self.kernel, "fits_in_memory": bytes as f64 / 1e6 <= limit_mb}))
+    }
+}
+
+/// A spot's GPU runs before the tree is built: its counts, storage and bunching.
+pub(super) struct Counted<'a> {
+    pub(super) est: &'a theta_postflop::estimate::Estimate,
+    pub(super) board_cards: usize,
+    pub(super) sixteen: bool,
+    pub(super) compact: bool,
+    pub(super) low_memory: bool,
+    pub(super) trim: bool,
+    pub(super) bunching: Option<&'a Value>,
+    /// Something but the CPU is asked for.
+    pub(super) asks: bool,
+    pub(super) limit_mb: f64,
+}
+
+impl Counted<'_> {
+    /// The storage as the device classes name it.
+    pub(super) fn storage(&self) -> &'static str {
+        match (self.sixteen, self.compact, self.low_memory) {
+            (true, ..) => "16bit",
+            (_, true, _) => "compact",
+            (.., true) => "lowmem",
+            _ => "f32",
+        }
+    }
+
+    /// What a run takes on the tree `reduced` or in full, or shared with the CPU (`split`).
+    pub(super) fn need(&self, reduced: bool, split: bool) -> GpuNeed {
+        use theta_postflop::{gpu_need::{Rows, Run, Weights}, tree::CompactLevers};
+        let weights = if bunching::is(self.bunching, BunchingMethod::Exact) { Weights::Exact } else if self.bunching.is_some() { Weights::Marginal } else { Weights::None };
+        let est = self.est;
+        // The tree in its storage. (The GPU builds the river subtrees for good: the trim lever only.)
+        let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: self.trim, share: false }).unwrap_or(0);
+        let count = match reduced {
+            true if self.compact => &est.count_isomorphic_unmerged,
+            true => &est.count_isomorphic,
+            false => &est.count,
+        };
+        let (rows, game) = match self.storage() {
+            "16bit" => (Rows::Sixteen, if reduced { est.bytes_isomorphic_compressed } else { est.bytes_compressed }),
+            "compact" => (Rows::Compact { trim: self.trim }, if reduced { est.bytes_isomorphic_compact_levers[at] } else { est.bytes_compact_levers[at] }),
+            "lowmem" => (Rows::NoSums, if reduced { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory }),
+            _ => (Rows::F32, gpu_tree_bytes(est, reduced) as u64),
+        };
+        let before = if rows == Rows::F32 { game + game / 2 } else { game + theta_postflop::estimate::gpu_working_bytes(count, est.hands, self.board_cards) };
+        gpu_need(self.asks, &Run { count, hands: est.hands, board_cards: self.board_cards, rows, reduced, weights }, game, before, split, self.limit_mb)
+    }
+}
+
+impl Counted<'_> {
+    /// Why the CPU and the GPU together cannot share the full tree.
+    pub(super) fn split_refusal(&self, held: u64) -> Option<String> {
+        let need = (self.need(false, true).bytes + held) as f64 / 1e6;
+        (need > self.limit_mb).then(|| format!("the CPU+GPU split needs the full tree and its working rows, about {need:.0} MB, over the memory limit {:.0} MB", self.limit_mb))
+    }
+}
+
+/// [`GpuNeed`] of `run` on a tree of `game` bytes. The CPU+GPU split and CubeCL's kernel (NVIDIA, Vulkan) keep the count they had (`before`: a tree and a half, or the
+/// breadth-first kernel's rows for the whole tree), and so does a machine without a GPU, where nothing runs by it. A solve that asks for the CPU
+/// (`asks` false) looks for no GPU.
+fn gpu_need(asks: bool, run: &theta_postflop::gpu_need::Run, game: u64, before: u64, split: bool, limit_mb: f64) -> GpuNeed {
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    if asks && gpu_ready() {
+        let limit = limit_mb.is_finite().then_some((limit_mb * 1e6) as u64);
+        return match theta_postflop::gpu_kernel::need(run, game, limit).filter(|_| !split) {
+            Some(n) => GpuNeed { bytes: n.machine, game, kernel: n.kernel.name(), metal: Some(n.kernel) },
+            None => GpuNeed { bytes: before, game, kernel: if split { "both" } else { "cubecl" }, metal: None },
+        };
+    }
+    let _ = (asks, run, split, limit_mb);
+    GpuNeed { bytes: before, game, kernel: "", metal: None }
 }
 
 thread_local! {
@@ -153,9 +255,8 @@ fn both_refusal() -> Option<String> {
 /// low_memory and compact (results/gpu_compact_2026-12-18: exact bunching 4-7x on the GPU, chip EV 0.6-0.9x).
 /// auto picks both only where theta tune measured it fastest for the class (never by a built-in rule).
 /// both that cannot run falls back to what auto would pick between the CPU and the GPU, with the reason.
-/// `last_iterate`: Some((storage, bytes)) for those modes: "lowmem" or "compact" (the class's feature suffix) and the
-/// bytes a GPU run needs in all (the tree it solves in that storage and the GPU's working rows); "16bit" for storage 16bit
-/// (DCFR with sums on the subtree kernels, 2026-12-21) the same way.
+/// `storage`: the class's, "f32", "lowmem", "compact" or "16bit" (DCFR with sums on the subtree kernels, 2026-12-21); `need`: what a GPU run
+/// takes in all.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn choose_device(
     requested: Option<&str>,
@@ -165,7 +266,8 @@ pub(super) fn choose_device(
     limit_mb: f64,
     board_cards: usize,
     payoffs: bool,
-    last_iterate: Option<(&str, u64)>,
+    storage: &str,
+    need: GpuNeed,
     held: u64,
     gpu_share: Option<f32>,
 ) -> Result<Device, String> {
@@ -178,12 +280,12 @@ pub(super) fn choose_device(
     // tournament payoff, the bunching (marginal weights are one multiplication per hand and terminal, but not the same one on
     // either device: 1.6x an iteration on an M3 Pro's CPU, 1.15x on its GPU, results/device_choice_2026-12-25), the storage.
     let method = [BunchingMethod::Marginal, BunchingMethod::Exact, BunchingMethod::Separable].into_iter().find(|m| bunching::is(bunching, *m));
-    let class = solve_class(board_cards, full_tree_bytes, payoffs, method, last_iterate.map_or("f32", |(storage, _)| storage), false);
+    let class = solve_class(board_cards, full_tree_bytes, payoffs, method, storage, false);
     // Explicit CPU solves need no GPU probe (recorded under their class too: real data for auto).
-    let why_not = if requested == "cpu" { None } else { gpu_why_not(fast, bunching, full_tree_bytes, limit_mb, last_iterate, held) };
+    let why_not = if requested == "cpu" { None } else { gpu_why_not(fast, bunching, limit_mb, need, held) };
     // Both: the GPU's reasons first, then the split engine's own (the 16-bit storage's here too: auto may pick both from
     // the tuning file, after the caller's check of the device asked for).
-    let sixteen = last_iterate.is_some_and(|(storage, _)| storage == "16bit");
+    let sixteen = storage == "16bit";
     let gpu_why = why_not.clone();
     let split = sixteen.then(|| sixteen_refusal(false, true)).flatten().or_else(|| if exact { Some("exact bunching is not on the split engine (device gpu runs it)".into()) } else { both_refusal() });
     let cx = theta_runtime::device::Context {
@@ -207,8 +309,10 @@ pub(super) fn choose_device(
         warning: d.warning,
         strict: d.strict,
         auto: d.auto,
+        room: need.room(limit_mb, held),
+        metal: need.metal,
         solve_note: None,
-        again: Again { gpu_why, full_bytes: full_tree_bytes, run_bytes: [run_bytes(full_tree_bytes, last_iterate) + held; 2], limit_mb },
+        again: Again { gpu_why, full_bytes: full_tree_bytes, needs: [need; 2], held, limit_mb },
         now: None,
     })
 }
@@ -225,26 +329,6 @@ pub fn solve_class(board_cards: usize, tree_bytes: u64, payoffs: bool, bunching:
     if locked { class.with_extra("locked") } else { class }
 }
 
-/// A last-iterate run on the GPU (low memory, or `compact`): the class's storage, and the bytes of the tree in it and of the GPU's working rows.
-pub(super) fn last_iterate_run(est: &theta_postflop::estimate::Estimate, compact: bool, trim: bool, reduced: bool, board_cards: usize) -> (&'static str, u64) {
-    use theta_postflop::tree::CompactLevers;
-    // (The GPU builds the river subtrees for good: the trim lever only.)
-    let at = CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim, share: false }).unwrap_or(0);
-    let storage_bytes = match (compact, reduced) {
-        (true, true) => est.bytes_isomorphic_compact_levers[at],
-        (true, false) => est.bytes_compact_levers[at],
-        (false, true) => est.bytes_isomorphic_low_memory,
-        (false, false) => est.bytes_low_memory,
-    };
-    let count = if reduced && !compact { &est.count_isomorphic } else if reduced { &est.count_isomorphic_unmerged } else { &est.count };
-    (if compact { "compact" } else { "lowmem" }, storage_bytes + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
-}
-
-/// What a GPU run of a tree of `bytes` takes in all: the last-iterate and 16-bit storages count it themselves.
-fn run_bytes(bytes: u64, last_iterate: Option<(&str, u64)>) -> u64 {
-    last_iterate.map_or(bytes + bytes / 2, |(_, all)| all)
-}
-
 /// The device of the solve that is about to run on a spot with nodelocks (`postflop_lock`, a player model's, UPI's): the choice the
 /// spot was built with is the open spot's, and nodelocks make it another class (`...+locked`), with another measurement. The
 /// tree is taken as it is now: a lock that broke a suit symmetry has built it in full. `requested`: auto, or both where the
@@ -257,8 +341,10 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
     let expanded = a.full_bytes > own.tree_bytes && !spot.engine.is_isomorphic()?;
     let bytes = if expanded { a.full_bytes } else { own.tree_bytes };
     let class = class.at_size(device::size_bucket(bytes)).with_extra("locked");
+    let locks = crate::postflop::GPU_LOCK_LISTS * spot.engine.lock_list_bytes().unwrap_or(0);
+    let run = a.needs[expanded as usize];
     let gpu = a.gpu_why.clone().or_else(|| {
-        let need = (a.run_bytes[expanded as usize] + crate::postflop::GPU_LOCK_LISTS * spot.engine.lock_list_bytes().unwrap_or(0)) as f64 / 1e6;
+        let need = (run.bytes + a.held + locks) as f64 / 1e6;
         (need > a.limit_mb).then(|| format!("the GPU needs the tree, its working rows and the nodelocks, about {need:.0} MB, over the memory limit {:.0} MB", a.limit_mb))
     });
     let refusals = Refusals { gpu, split: Some(NO_LOCKS_ON_SPLIT.into()) };
@@ -270,24 +356,15 @@ fn choose_again(spot: &super::Spot, requested: &str) -> Result<Device, String> {
         ..Context::default()
     };
     let d = device::decide(requested, &class, &refusals, &cx)?;
-    Ok(Device { gpu: d.choice.uses_gpu(), both: None, note: d.note, warning: d.warning, class: Some(d.class), tree_bytes: bytes, now: None, solve_note: None, ..own.clone() })
+    Ok(Device { gpu: d.choice.uses_gpu(), both: None, note: d.note, warning: d.warning, class: Some(d.class), tree_bytes: bytes, room: run.room(a.limit_mb, a.held + locks), metal: run.metal, now: None, solve_note: None, ..own.clone() })
 }
 
 const NO_LOCKS_ON_SPLIT: &str = "node locks are not on the CPU+GPU split (device gpu runs them)";
 
 /// Why the GPU cannot run this heads-up spot (None: it can): the hardware's own line first (which GPU is there and what
 /// it lacks, probed only when the GPU is unusable), the build, Pio's algorithms, separable bunching, memory.
-fn gpu_why_not(fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit_mb: f64, last_iterate: Option<(&str, u64)>, held: u64) -> Option<String> {
-    // The GPU uses the game's own regret and strategy-sum arenas (no copies) and keeps the
-    // current strategy (4 bytes per entry), reaches and a value row per node: about 1.5 times the
-    // full tree in all (measured: a flop of 0.72 GB solves in 1.03 GB peak on the GPU, 2.05 GB
-    // when the regrets and sums were copied; results/layout_2026-12-15).
-    // The last-iterate modes: no sums, the regrets shared too, and the working rows estimated from the tree's counts
-    // (theta_postflop::estimate::gpu_working_bytes).
-    let gpu_mb = match last_iterate {
-        Some((_, bytes)) => bytes as f64 / 1e6,
-        None => full_tree_bytes as f64 * 1.5 / 1e6,
-    } + held as f64 / 1e6;
+fn gpu_why_not(fast: bool, bunching: Option<&Value>, limit_mb: f64, need: GpuNeed, held: u64) -> Option<String> {
+    let gpu_mb = (need.bytes + held) as f64 / 1e6;
     let unusable = !engine::gpu_built() || !gpu_available_cached();
     if let Some(why) = unusable.then(gpu_unused_reason).flatten() {
         Some(why)
@@ -300,10 +377,7 @@ fn gpu_why_not(fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit
     } else if bunching::is(bunching, BunchingMethod::Separable) {
         Some("separable bunching is not on the GPU (methods \"marginal\" and \"exact\" are)".into())
     } else if gpu_mb > limit_mb {
-        Some(match last_iterate {
-            Some(_) => format!("the GPU needs the tree and its working rows, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
-            None => format!("the GPU needs the tree and its own copy, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
-        })
+        Some(format!("a GPU run needs about {gpu_mb:.0} MB with the tree, over the memory limit {limit_mb:.0} MB"))
     } else {
         None
     }
@@ -487,12 +561,6 @@ pub(super) fn gpu_tree_bytes(est: &theta_postflop::estimate::Estimate, reduced: 
     (if reduced { est.bytes_isomorphic } else { est.bytes_uncompressed }) as usize
 }
 
-/// What a 16-bit GPU run holds, in bytes: the tree's rows and the GPU's working rows.
-pub(super) fn sixteen_bytes(est: &theta_postflop::estimate::Estimate, reduced: bool, board_cards: usize) -> u64 {
-    let (rows, count) = if reduced { (est.bytes_isomorphic_compressed, &est.count_isomorphic) } else { (est.bytes_compressed, &est.count) };
-    rows as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards)
-}
-
 /// Why storage 16bit cannot run on the GPU here (None: it can, on the subtree kernels: native Metal and CubeCL since
 /// 2026-12-21, results/gpu_cubecl_storage_2026-12-21): with exact bunching (`exact`: neither subtree kernel takes it
 /// with 16-bit rows; the marginal weights run) or on device both (the split engine walks the top tree on the CPU in f32).
@@ -627,7 +695,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
     // Node locks run on the GPU too (Metal and CubeCL, 2026-12-21: theta-postflop `subtree_plan::lock_entry`); a kernel
     // that refuses one gives its reason and the solve runs on the CPU, loudly.
     if spot.device.current().gpu && spot.device.current().both.is_none() {
-        match spot.engine.gpu_start() {
+        match spot.engine.gpu_start(spot.device.current().room, spot.device.current().metal) {
             Ok(g) => gpu = Some(g),
             Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(theta_runtime::fault::said::gpu().text(format!("{DEVICE_REFUSED}{}: {e}", spot.device.current().name()))),
             Err(e) => spot.device.solve_note = Some(format!("solved on the CPU: {e}")),

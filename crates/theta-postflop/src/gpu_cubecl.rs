@@ -1726,6 +1726,7 @@ fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize, split: bool,
 /// to 14, then the tables; word 10, each unit's showdown layout, is the native Metal kernel's `ulay`; 11-13 the 8-bit
 /// rows' `lo8` / `lt8` and exact bunching's strengths; 14 the locks (`Plan::lk`)).
 fn table(plan: &Plan, strength: &[u32]) -> Vec<u32> {
+    // (`table_lens` counts it.)
     let mut tab: Vec<u32> = vec![0; 18];
     let mut slot = 0usize;
     let mut put = |words: Vec<u32>, tab: &mut Vec<u32>| {
@@ -2031,6 +2032,19 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+/// The plan's lengths as this kernel holds them: the suit tables only for a reduced tree, exact bunching's matrices and strengths.
+fn table_lens(plan: &Plan, shape: &Shape, bmat: usize) -> crate::gpu_need::Lens {
+    let mut l = plan.lens(None);
+    if !shape.mr {
+        (l.perm, l.orb, l.mir) = (0, 0, 0);
+    }
+    if shape.bx {
+        l.weights = bmat as u64;
+        l.strengths = l.layouts * l.hands;
+    }
+    l
+}
+
 impl CubeclSolver {
     /// Why this solve's terminal sums are plain f32 (`None`: the split sums run).
     /// Whether the terminal sums are split (double-float) rather than f32 (`sums_note` says why not).
@@ -2228,6 +2242,11 @@ impl CubeclSolver {
     /// The game's rows are never wrapped in place (CubeCL has no API to import host memory: they are copied).
     pub fn is_shared(&self) -> bool {
         false
+    }
+
+    /// The buffers in the terms a run is counted in before it is built (`gpu_need::Lens::cubecl_bytes` of it is [`bytes`](Self::bytes)).
+    pub fn lens(&self) -> crate::gpu_need::Lens {
+        table_lens(&self.plan, &self.shape, self.bmat_len)
     }
 
     /// Bytes held on the GPU: the table, the copies of the regrets and sums, the value rows.

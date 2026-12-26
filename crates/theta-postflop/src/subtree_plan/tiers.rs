@@ -134,22 +134,34 @@ pub fn forced() -> Option<(usize, usize)> {
 }
 
 /// The cut with the least estimated time a pass on a device that runs `par` workgroups side by side at full speed, or
-/// with the sizes `only` names.
-pub fn tiers(tree: &Tree, cap: usize, par: usize, only: Option<(usize, usize)>) -> Tiers {
+/// with the sizes `only` names. `bounded`: with no more value rows than a run is counted with (native Metal; `gpu_need`).
+pub fn tiers(tree: &Tree, cap: usize, par: usize, only: Option<(usize, usize)>, bounded: bool) -> Tiers {
     let par = par.max(1) as f64;
     let deals = tree.deals();
-    let most = only.map_or(vec![2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 256], |o| vec![o.0]);
+    let most = only.map_or(vec![2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, crate::gpu_need::UNIT_TERMINALS], |o| vec![o.0]);
+    // The value rows (one per unit and walk; the root's walk has slot 0) the cut may take: `gpu_need::most_slots` of what the largest units need,
+    // whatever their walks. A run's memory is counted by it before the tree is built.
+    let rows = |t: usize| {
+        let (units, upper) = tree.units(&deals, t, cap);
+        (units.len() + upper.len()) as u64
+    };
+    let room = if only.is_some() || !bounded { u64::MAX } else { crate::gpu_need::most_slots(rows(crate::gpu_need::UNIT_TERMINALS)) };
     let costs = only.map_or(vec![2.0, 4.0, 8.0, 16.0, 32.0, f64::INFINITY], |o| vec![o.1 as f64]);
     // Each unit size with its best tiers (each on its own core), then the first of the least.
     let of = |t: usize| -> (f64, Tiers) {
         let (units, upper) = tree.units(&deals, t, cap);
+        if units.len() as u64 > room {
+            return (f64::INFINITY, Tiers { units: vec![], walks: vec![] });
+        }
         let base = tree.unit_time(&units, par);
         if upper.is_empty() {
             return (base, Tiers { units, walks: vec![] });
         }
         let mut leaf = vec![false; tree.kids.len()];
         units.iter().for_each(|&u| leaf[u as usize] = true);
-        let least = costs.iter().map(|&f| tree.tiers(&upper, &mut leaf, f, par)).reduce(|a, b| if b.1 < a.1 { b } else { a });
+        let fits = |walks: &[Vec<u32>]| units.len() as u64 + walks.iter().map(|w| w.len() as u64).sum::<u64>() <= room;
+        let time_of = |(walks, time): (Vec<Vec<u32>>, f64)| if fits(&walks) { (walks, time) } else { (walks, f64::INFINITY) };
+        let least = costs.iter().map(|&f| time_of(tree.tiers(&upper, &mut leaf, f, par))).reduce(|a, b| if b.1 < a.1 { b } else { a });
         let (walks, time) = least.expect("a walk size");
         (base + time, Tiers { units, walks })
     };
@@ -198,7 +210,7 @@ mod tests {
             }
             let tree = Tree { kids: &kids, terms: &terms, size: &size, depth: &depth, chance: &chance };
             for (cap, par) in [(usize::MAX, 128), (usize::MAX, 1), (7, 128), (usize::MAX, 100_000)] {
-                let c = tiers(&tree, cap, par, s.is_multiple_of(3).then_some((1 + s as usize % 5, 3)));
+                let c = tiers(&tree, cap, par, s.is_multiple_of(3).then_some((1 + s as usize % 5, 3)), s % 2 == 0);
                 trees += 1;
                 tiered += (c.walks.len() > 1) as u32;
                 // The pass a node was walked in (0: its unit's).

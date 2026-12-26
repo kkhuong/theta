@@ -884,9 +884,6 @@ struct Params {
     first: u32,
 }
 
-/// Threadgroup memory of one threadgroup (Apple GPUs: 32 KB).
-const TG_MEMORY: usize = 32 << 10;
-
 /// The subtree-major solver (see the module comment). Same interface as `crate::gpu::GpuSolver`.
 pub struct SubtreeSolver {
     /// The split (double-float) terminal sums, or f32 (`subtree_plan::split_sums`, the range's width).
@@ -978,38 +975,44 @@ impl SubtreeSolver {
     /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced, its left-out
     /// cards read through their twins (`subtree_plan::Plan::mir`) as the CPU does.
     pub fn new(game: &mut Game) -> Result<SubtreeSolver, String> {
-        Self::build(game, true, None, true)
+        Self::build(game, true, None, true, None)
+    }
+
+    /// `new` with `room` bytes left beside the game under the memory limit (None: no limit): a plan that takes more is refused before a
+    /// buffer is made.
+    pub fn new_within(game: &mut Game, room: Option<u64>) -> Result<SubtreeSolver, String> {
+        Self::build(game, true, None, true, room)
     }
 
     /// `new`, a reduced tree expanded to the full one first when `keep_reduced` is false (the path before 2026-12-20,
     /// for the differential tests and the A/B).
     pub fn with_isomorphism(game: &mut Game, keep_reduced: bool) -> Result<SubtreeSolver, String> {
-        Self::build(game, true, None, keep_reduced)
+        Self::build(game, true, None, keep_reduced, None)
     }
 
     /// `new` with copies of the rows instead of the game's own arenas (`share` false, tests), and an explicit unit
     /// target (default: the cut that minimises the estimated time per pass, `best_cut`).
     pub fn with_options(game: &mut Game, share: bool, units: Option<usize>) -> Result<SubtreeSolver, String> {
-        Self::build(game, share, units, true)
+        Self::build(game, share, units, true, None)
     }
 
     /// `new` with the cut CubeCL uses (`subtree_plan::tiers`: many small units, the upper walks side by side) for a GPU of
     /// `cores` cores. `new`'s cut since a Mac measured it (M3 Pro, 2026-12-24, results/gpu_speed_2026-12-24: flops 1.6-1.8x,
     /// turns 1.1-1.2x, rivers even, the same bits). `THETA_METAL_TIERS=0` is the old cut, `=CORES` another core count.
     pub fn with_tiers(game: &mut Game, cores: usize) -> Result<SubtreeSolver, String> {
-        Self::build_on(game, true, None, true, Some(cores))
+        Self::build_on(game, true, None, true, Some(cores), None)
     }
 
-    fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool) -> Result<SubtreeSolver, String> {
+    fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool, room: Option<u64>) -> Result<SubtreeSolver, String> {
         // The CPU+GPU split (`keep_reduced` false) walks the one top tree on the CPU.
         // The core count only shapes the cut, never the answer: 10 (an M3's) where the system does not say.
         let tiers = (keep_reduced && unit_target.is_none())
             .then(|| std::env::var("THETA_METAL_TIERS").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| theta_runtime::sysinfo::gpu_cores().unwrap_or(10)))
             .filter(|&n| n > 0);
-        Self::build_on(game, share, unit_target, keep_reduced, tiers)
+        Self::build_on(game, share, unit_target, keep_reduced, tiers, room)
     }
 
-    fn build_on(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool, tiers: Option<usize>) -> Result<SubtreeSolver, String> {
+    fn build_on(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool, tiers: Option<usize>, room: Option<u64>) -> Result<SubtreeSolver, String> {
         // Which games, the pre-order tree, the cut and every table: the host side shared with the CubeCL kernel
         // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
         // The compact storage's 8-bit rows and (2026-12-21) the 16-bit storage's rows too.
@@ -1019,22 +1022,10 @@ impl SubtreeSolver {
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
         let order = subtree_plan::preorder(game);
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
-        // Threadgroup memory: the sweep rows, the reductions, then node records.
-        // One set of sweep rows: Rj (maxh), S (maxh + 1), C (2 maxh + 52), ST (32); two sets when 128+ node records
-        // still fit beside them.
-        // With split sums (`XSUM`) S, C and ST are pairs, and each simdgroup's mass has a slot (32). An even number of
-        // floats, so every set starts 8-byte aligned.
-        let sweep_of = |split: bool| (if split { 7 * maxh + 2 * (53 + 32) + 32 } else { 4 * maxh + 53 + 32 }).next_multiple_of(2);
-        // The reductions: 2 x 32 floats, 2 x 40 with 8-bit rows (`RH` in the shader).
+        // Threadgroup memory: the sweep rows, the reductions, then node records (`gpu_need::threadgroup`, which the memory check counts with too).
         let r8rows = game.is_compact();
         let r16rows = game.is_compressed();
-        let fixed = if r8rows { 80 } else if r16rows { 144 } else { 64 } * 4 + 512 + if mirrors { maxh * 4 } else { 0 };
-        // A range too wide for the pairs (over about 1100 hands, fewer with left-out cards) keeps the f32 sums.
-        let split = subtree_plan::split_sums() && TG_MEMORY >= sweep_of(true) * 4 + fixed + 16 * (std::mem::size_of::<GNode>() + 16);
-        let sweep = sweep_of(split);
-        let nb = if TG_MEMORY >= 2 * sweep * 4 + fixed + 128 * (std::mem::size_of::<GNode>() + 16) { 2 } else { 1 };
-        // Each cached node: its record and a terminal's coefficients.
-        let ncap = (TG_MEMORY - nb * sweep * 4 - fixed) / (std::mem::size_of::<GNode>() + 16);
+        let crate::gpu_need::Threadgroup { split, sweep, sets: nb, nodes: ncap } = crate::gpu_need::threadgroup(maxh, r8rows, r16rows, mirrors, subtree_plan::split_sums());
         // Rows: shared arenas or copies (pre-order).
         let order4: Vec<(&Node, u32, u32, u32)> = order.iter().map(|x| (x.0, x.1, x.2, x.3)).collect();
         let shared = if share && !li { shareable(&order4) } else { None };
@@ -1055,6 +1046,7 @@ impl SubtreeSolver {
                 row: 0,
             },
         )?;
+        crate::gpu_need::left(plan.lens(None).metal_beside(shared.is_some() || shared_li.is_some(), shared_fp8.is_some()), room)?;
         // Tests break one table entry here, to see the bounds check refuse the plan before any launch.
         #[cfg(test)]
         let plan = tests::tamper(plan);
@@ -1268,12 +1260,12 @@ impl SubtreeSolver {
         }
         if rows16 > 0 {
             // The 16-bit rows: copies (pre-order, at their `roff`).
-            let (r, w) = plan.gather_fp16(&order);
             // SAFETY: `r16` is a new buffer of ours of `fp16_len` i16s, used by no command yet; this slice is its only
-            // reference until the statement ends.
-            unsafe { slice::<i16>(&mut s.r16, s.fp16_len) }.copy_from_slice(&r);
+            // reference until the block ends.
+            let r = unsafe { slice::<i16>(&mut s.r16, s.fp16_len) };
             // SAFETY: as above, the u16 sums' buffer (`s16`, distinct from `r16`).
-            unsafe { slice::<u16>(&mut s.s16, s.fp16_len) }.copy_from_slice(&w);
+            let w = unsafe { slice::<u16>(&mut s.s16, s.fp16_len) };
+            plan.gather_fp16_into(&order, r, w);
         }
         if s.shared_fp8.is_none() && fp8_len > 0 {
             // SAFETY: not shared, so `fp8` is a new buffer of ours of `fp8_len` words, used by no command yet; this

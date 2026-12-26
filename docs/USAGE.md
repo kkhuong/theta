@@ -993,8 +993,8 @@ one call:
   (the CPU worker from the front of the list, the GPU worker from the back, and only while the CPU worker alone would
   take longer on what is left than the GPU on one flop); the CPU worker gets the cores less the GPU worker's
   (`THETA_BATCH_GPU_THREADS`, default 2: its host thread and its exploitability checks), and each worker's memory limit
-  leaves room for the other's tree (`run_device.memory`: the GPU worker's is 1.5x the full tree, or, where a CubeCL
-  GPU has no memory of its own, 2x and 320 MB). Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
+  leaves room for the other's tree (`run_device.memory`: the GPU worker's is `estimate.gpu` of a
+  flop's solve, below). Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
   threads or more, f32 trees, both trees inside 90 % of the memory limit, no `villain_model` trusted below 1; else the
   CPU worker alone with the reason. A flop the GPU refuses, or fails on midway, goes back to the CPU worker, which
   takes the rest too. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
@@ -1362,8 +1362,8 @@ save loads into a tree with other levers (the numbers are full rows). Accuracy: 
 reported accuracy is met exactly; reaching it takes about as many iterations as `low_memory` (the same on GTO
 Wizard's Ks7d2c turn, about 15 % more on a one-size flop), and each iteration costs more (the river rows are decoded
 and encoded). `run.estimate` then has `"storage": "compact"` and `memory_bytes_compact`. It runs on the GPU too
-(`device`, below: the river rows decoded and encoded in place, the same encoder as the CPU's bit for bit), but the
-GPU's working rows take several times the compact storage, so on the GPU it saves no memory; `cfr_variant` must keep
+(`device`, below: the river rows decoded and encoded in place, the same encoder as the CPU's bit for bit), and
+on a Mac's subtree kernel it takes about twice the compact tree (`estimate.gpu`, below); `cfr_variant` must keep
 regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.theta` save
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
@@ -1626,9 +1626,17 @@ where the solve ran.
 
 The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
 `storage: "compact"` with `cfr_variant` `dcfr+` (their default) and no `prune`. The GPU shares the game's regret arenas
-(f32 rows and the river's 8-bit rows, no copies; only each 8-bit row's scale is copied back after each chunk) and
-needs the tree plus its working rows (about 8 bytes per entry and a value row per node): checked against the
-memory limit (`theta_postflop::estimate::gpu_working_bytes`), else the CPU with the reason. auto's classes have a
+(f32 rows and the river's 8-bit rows, no copies; only each 8-bit row's scale is copied back after each chunk).
+
+**Memory of a GPU run**: `estimate.gpu` (also with `estimate_only`) says what it needs with the tree (`memory_bytes`), on which `kernel`, and whether that
+is inside the memory limit (`fits_in_memory`); the same number decides, and a refusal names it. On a Mac it is counted for the kernel that will run: the
+breadth-first one keeps rows for the whole tree, the subtree one only for the pieces it walks, so a tree too big for the first runs on the second. It is
+an upper bound (copies of the tree's rows are counted although the kernel mostly works on them in place); a built tree that still needs more than the limit leaves
+is refused before a buffer is made, and the CPU solves, with the reason (`theta_postflop::gpu_need`, results/gpu_memory_count_2026-12-25). On NVIDIA and Vulkan
+(`kernel: "cubecl"`) it is the older count, 1.5x the tree in 32 bits and the breadth-first rows in the other storages: too high for `compact`, and it does not
+look at the graphics card's own memory. The CPU and the GPU on one solve (`device: "both"`) keep that count as well.
+
+auto's classes have a
 `-lowmem` or `-compact` suffix (`theta tune` measures them); not measured, the CPU, as for f32. Measured on an M3 Pro: exact bunching 7.4-7.6x per iteration on a river and 4.7-5.0x on a turn
 (1.7-1.9x for whole solves with the CPU's exploitability checks); chip EV and ICM 0.5-0.97x (the CPU is faster).
 Agreement: the 8-bit encoder is the CPU's bit for bit; a compact solve differs from the CPU's as much as the CPU's
@@ -2502,7 +2510,7 @@ Metal device) is never measured and never chosen.
 - **Statistics**: a warm-up, then at least 3 runs per path, interleaved; medians; noise = half the runs' spread over
   the median. A path other than the CPU must agree with the CPU's answer and beat its median by `max(5 %, twice the
   larger noise)`; ties go to the CPU.
-- **Memory**: a path whose estimate (the CPU's tree; the GPU's full tree at 1.5x) is over what the calibration may use
+- **Memory**: a path whose estimate (the CPU's tree; the GPU's `estimate.gpu`; both on one solve: 1.5x the full tree) is over what the calibration may use
   is not run and cannot be chosen; each path's estimate and the process's peak after it are in the file.
 - **Classes not measured**: the choice of the nearest *smaller* measured class of the same street and feature (a
   smaller tree is harder for the GPU and both: a win there carries up), else the CPU or a stated default (above), and the note says so. With no tuning

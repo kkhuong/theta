@@ -552,6 +552,8 @@ fn diffs(a: &Value, b: &Value, p: &str, notes: &GpuNotes, out: &mut Vec<String>)
                     (Some(u), Some(v)) => diffs(u, v, &format!("{p}/{k}"), notes, out),
                     (Some(u), None) if k == "run" && notes.preflop_run(u) => {}
                     (Some(u), None) if k == "device_note" && notes.unmeasured && GpuNotes::a_flop(p) && unmeasured_note(u) => {}
+                    // What a run on this build's kernel needs (masked, as all that the machine's GPU decides).
+                    (Some(u), None) if k == "gpu" && p.ends_with("/estimate") && notes.unmeasured && *u == "<masked>" => {}
                     (u, v) => out.push(format!("{p}/{k}: got {u:?}, want {v:?}")),
                 }
             }
@@ -766,6 +768,13 @@ fn only_the_whole_note_of_an_unmeasured_class_is_let_through() {
     assert_eq!(answer(json!({"device": "gpu", "fgs": cpu(fgs())})), 1, "another device");
     assert_eq!(answer(json!({"device": "cpu", "fgs": cpu(json!("another"))})), 1, "another note");
     assert_eq!(answer(json!({"device": "cpu", "device_note": fgs(), "gpu_failure": "x"})), 1, "a field more");
+    // What a GPU run needs, beside the estimate of the tree.
+    let estimate = |gpu: Value| json!({"estimate": {"nodes": 3, "gpu": gpu}});
+    let need = || json!("<masked>");
+    let without = || json!({"estimate": {"nodes": 3}});
+    assert_eq!(diff(estimate(need()), without(), gpu()), 0);
+    assert_eq!(diff(estimate(need()), without(), GpuNotes::default()), 1, "a build without a GPU path");
+    assert_eq!(diff(json!({"gpu": need()}), json!({}), gpu()), 1, "another place");
     // Every difference is told, not the first alone.
     assert_eq!(diff(json!({"a": 1, "b": [1, 2], "c": 3}), json!({"a": 2, "b": [1, 3, 4], "d": 3}), gpu()), 5);
 }

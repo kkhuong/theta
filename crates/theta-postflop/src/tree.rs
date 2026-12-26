@@ -354,6 +354,11 @@ pub struct TreeCount {
     /// `meta_bytes` of a compact build (`build_compact`): each river deal's subtrees shared (`crate::rivers`: a shape,
     /// each card's scales and rows' handles), an 8-bit body per river decision that is not shared (a river root's).
     pub meta_compact: u64,
+    /// The value rows the subtree GPU kernels need at least: one per unit and per node above the units, where a unit is a subtree on one board
+    /// of at most `gpu_need::UNIT_TERMINALS` terminals and `gpu_need::least_unit_nodes` nodes. At most this many for the coarsest cut
+    /// `subtree_plan::tiers` tries. `deals`: chance nodes with play after them.
+    pub slots: u64,
+    pub deals: u64,
 }
 
 impl TreeCount {
@@ -376,6 +381,13 @@ impl TreeCount {
         let meta = if levers.share { self.meta_compact } else { self.meta_bytes + self.action[2] * std::mem::size_of::<Packed>() as u64 };
         (words, meta)
     }
+    /// This subtree with its root counted: a unit, or a node above the units.
+    fn cut(mut self, unit_nodes: u64) -> TreeCount {
+        let unit = self.deals == 0 && self.fold + self.showdown <= crate::gpu_need::UNIT_TERMINALS as u64 && self.nodes() <= unit_nodes;
+        self.slots = if unit { 1 } else { self.slots + 1 };
+        self
+    }
+
     fn times(self, k: u64) -> TreeCount {
         TreeCount {
             action: self.action.map(|x| x * k),
@@ -390,6 +402,8 @@ impl TreeCount {
             river_kept: self.river_kept * k,
             river_words: self.river_words * k,
             meta_compact: self.meta_compact * k,
+            slots: self.slots * k,
+            deals: self.deals * k,
         }
     }
 }
@@ -412,6 +426,8 @@ impl std::ops::AddAssign for TreeCount {
         self.river_kept += o.river_kept;
         self.river_words += o.river_words;
         self.meta_compact += o.meta_compact;
+        self.slots += o.slots;
+        self.deals += o.deals;
     }
 }
 
@@ -1732,6 +1748,8 @@ pub struct Builder<'a> {
     blocks: [([u64; 52], std::collections::HashSet<(Card, Card)>); 2],
     /// `dead_rivers`: the cards no hand of either player holds (0: off).
     dead: u64,
+    /// The nodes a unit of the GPU's cut is held to (`TreeCount::slots`), while a tree is counted.
+    unit_nodes: std::cell::Cell<u64>,
 }
 
 /// The arenas `Builder::build` hands rows out of: regrets and strategy sums (f32), or the 16-bit
@@ -1759,6 +1777,7 @@ impl<'a> Builder<'a> {
             lives: HashMap::new(),
             next_id: 0,
             shape: false,
+            unit_nodes: std::cell::Cell::new(0),
             share: LEVERS.with(|x| x.get()).share,
             trim: LEVERS.with(|x| x.get()).trim,
             runout: (!cfg.runout.is_empty()).then(|| RunoutIndex::new(&cfg.runout, cfg.board.len())),
@@ -2132,6 +2151,8 @@ impl<'a> Builder<'a> {
             line: LINE_ROOT,
             street_line: LINE_ROOT,
         };
+        let maxh = self.hands[0].len().max(self.hands[1].len());
+        self.unit_nodes.set(crate::gpu_need::least_unit_nodes(maxh, self.iso.is_some() || self.dead != 0));
         let mut c = self.count_action(&s);
         if self.runout.is_some() {
             // `river_kept` / `river_words` counted decision by decision (`count_action`); no river deal is shared
@@ -2219,7 +2240,7 @@ impl<'a> Builder<'a> {
             n.acted[p] = true;
             n.line = self.line_after(s, a);
             c += match a {
-                Action::Fold => TreeCount { fold: 1, ..Default::default() },
+                Action::Fold => TreeCount { fold: 1, slots: 1, ..Default::default() },
                 Action::Check if !n.acted[o] => {
                     n.to_act = o;
                     self.count_action(&n)
@@ -2242,12 +2263,12 @@ impl<'a> Builder<'a> {
                 }
             };
         }
-        c
+        c.cut(self.unit_nodes.get())
     }
 
     fn count_street_end(&self, s: &State) -> TreeCount {
         if s.board.len() == 5 {
-            return TreeCount { showdown: 1, ..Default::default() };
+            return TreeCount { showdown: 1, slots: 1, ..Default::default() };
         }
         let allin = self.remaining(s, 0) <= 0.0 || self.remaining(s, 1) <= 0.0;
         let next = |card: Card| {
@@ -2302,7 +2323,9 @@ impl<'a> Builder<'a> {
                 + (cards * std::mem::size_of::<Run>()) as u64;
         }
         c.chance += 1;
-        c
+        // Play after the card, or another card: such a subtree spans boards.
+        c.deals += (!allin || s.board.len() == 3) as u64;
+        c.cut(self.unit_nodes.get())
     }
 
     /// The actions offered at `s` (bet menu, cap, duplicates merged, live-game caps).

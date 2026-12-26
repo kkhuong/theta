@@ -41,11 +41,7 @@ use crate::gpu_cubecl::CubeclSolver;
 use crate::gpu_subtree::SubtreeSolver;
 use crate::Game;
 
-/// Below this many hands (the larger range) the breadth-first kernel is faster: a 32-thread threadgroup of the
-/// subtree kernel scans the 52 card segments one by one (river_polar, ~10 hands: 0.126 vs 0.055 ms per iteration).
-/// River_srp (416 hands) is 2.07x the other way; nothing was measured in between, so the bound is the first
-/// threadgroup size above one simdgroup's worth of hands (64), as the gate's README proposed.
-pub const MIN_SUBTREE_HANDS: usize = 64;
+pub use crate::gpu_need::{MIN_BREADTH_FIRST_RIVER_NODES, MIN_SUBTREE_HANDS};
 
 /// A family of GPU kernels ([`family`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,28 +221,8 @@ pub fn subtree_unsupported(game: &Game) -> Option<String> {
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub fn subtree_slower(game: &Game) -> Option<String> {
     let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
-    if game.is_compressed() {
-        // The 16-bit storage runs on the subtree kernel only (the breadth-first kernel refuses it).
-        None
-    } else if maxh < MIN_SUBTREE_HANDS {
-        Some(format!("{maxh} hands: under {MIN_SUBTREE_HANDS} the breadth-first kernel is faster"))
-    } else if game.cfg.board.len() < 4 {
-        Some("a flop tree: the breadth-first kernel is faster (the subtree kernel walks its top tree in one threadgroup)".into())
-    } else if game.cfg.board.len() == 4 {
-        Some("a turn tree: the breadth-first kernel with prefix-sum showdowns is faster".into())
-    } else {
-        // Rivers: the breadth-first kernel's dispatch per level pays on a big tree only (results/gpu_speed_2026-12-20:
-        // 141 nodes 1.0-1.28x faster, 33 nodes 0.68-0.97x).
-        let nodes = river_nodes(&game.root);
-        (nodes >= MIN_BREADTH_FIRST_RIVER_NODES).then(|| {
-            format!("a river tree of {nodes} nodes: the breadth-first kernel with prefix-sum showdowns is faster")
-        })
-    }
+    crate::gpu_need::breadth_first_faster(maxh, game.cfg.board.len(), game.is_compressed(), || river_nodes(&game.root))
 }
-
-/// River trees from this many nodes run on the breadth-first kernel, smaller ones on the subtree kernel (both measured,
-/// results/gpu_speed_2026-12-20: 33-node trees 0.68-0.97x on the breadth-first kernel, 141-node ones 1.0-1.28x).
-pub const MIN_BREADTH_FIRST_RIVER_NODES: u64 = 64;
 
 /// The nodes of a river tree (decisions and terminals).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -296,24 +272,10 @@ pub fn breadth_first_bytes(game: &Game) -> u64 {
         }
     }
     let hands = [game.t.hands[0].len() as u64, game.t.hands[1].len() as u64];
-    let maxh = hands[0].max(hands[1]);
     let mut c = [0u64; 3];
     walk(&game.root, hands, &mut c);
     let [nodes, entries, showdowns] = c;
-    let rivers: u64 = match game.cfg.board.len() {
-        5 => 1,
-        4 => 48,
-        _ => 49 * 48 / 2,
-    };
-    let layouts = 1 + showdowns.min(rivers);
-    // Marginal bunching's weights: two rows of hands per board.
-    let boards = match game.cfg.board.len() {
-        5 => 1,
-        4 => 49,
-        _ => 1 + 49 + 49 * 48 / 2,
-    };
-    let weights = if game.bunching().is_some() { boards * 4 * (hands[0] + hands[1]) } else { 0 };
-    weights + 12 * entries + nodes * (4 * maxh + 4 * (hands[0] + hands[1]) + 64) + layouts * (28 * (hands[0] + hands[1]) + 448)
+    crate::gpu_need::breadth_first_rows(nodes, entries, showdowns, [hands[0] as usize, hands[1] as usize], game.cfg.board.len(), game.bunching().is_some())
 }
 
 /// Whether the breadth-first kernel's working rows fit `budget` bytes (None: no limit known).
@@ -364,6 +326,30 @@ pub fn copies_in_host_memory() -> bool {
     }
 }
 
+/// What `run` needs here (`game`: the game's bytes in its storage and tree, `limit`: the memory limit), on the kernel [`GpuRun::start_within`] will
+/// start on. None: no kernel, or CubeCL's, whose count is the caller's.
+pub fn need(run: &crate::gpu_need::Run, game: u64, limit: Option<u64>) -> Option<crate::gpu_need::Need> {
+    use crate::gpu_need as need;
+    match family().ok()? {
+        Family::Metal => {
+            let forced = forced_kernel().and_then(|k| match k {
+                theta_runtime::device::Kernel::MetalBf => Some(need::Kernel::BreadthFirst),
+                theta_runtime::device::Kernel::MetalSubtree => Some(need::Kernel::Subtree),
+                _ => None,
+            });
+            // Split sums asked for by name, and the range too wide for them on the subtree kernel.
+            let maxh = run.hands[0].max(run.hands[1]);
+            let wide = || {
+                let r8 = matches!(run.rows, need::Rows::Compact { .. });
+                run.rows != need::Rows::Sixteen && crate::subtree_plan::split_sums_required() && !need::threadgroup(maxh, r8, false, run.reduced, true).split
+            };
+            let forced = forced.or_else(|| wide().then_some(need::Kernel::BreadthFirst));
+            Some(need::metal(run, game, limit, theta_runtime::sysinfo::available_memory(), forced))
+        }
+        Family::Cubecl => None,
+    }
+}
+
 impl GpuRun {
     /// Whether this machine has a GPU for the run: a device of [`family`]'s kernel (a Metal device; a CubeCL runtime's
     /// device). False when `THETA_GPU_KERNEL` names a kernel this build lacks ([`unavailable_reason`]).
@@ -390,7 +376,14 @@ impl GpuRun {
     /// CubeCL: its one kernel, no fallback. An error gives the reasons; the game is then as the last
     /// kernel's `new` leaves it on a refusal.
     pub fn start(game: &mut Game) -> Result<GpuRun, String> {
-        Self::start_with(game, family()?)
+        Self::start_within(game, None, None)
+    }
+
+    /// [`start`](GpuRun::start) on native Metal as it was counted ([`need`]): with `room` bytes left beside the built game under the memory limit (None: no
+    /// limit), more is refused before a buffer is made; and on the kernel `planned` (None: chosen here), or on the smaller one where that is refused, never
+    /// on the larger. CubeCL's kernel looks at neither.
+    pub fn start_within(game: &mut Game, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, String> {
+        Self::sums_checked(Self::start_family(game, family()?, room, planned))
     }
 
     /// Which terminal sums the kernel uses: "split" (double-float) or "f32".
@@ -430,15 +423,16 @@ impl GpuRun {
 
     /// [`start`](GpuRun::start) on the given family's kernel (tests, benchmarks).
     pub fn start_with(game: &mut Game, family: Family) -> Result<GpuRun, String> {
-        Self::sums_checked(Self::start_family(game, family))
+        Self::sums_checked(Self::start_family(game, family, None, None))
     }
 
-    fn start_family(game: &mut Game, family: Family) -> Result<GpuRun, String> {
+    #[allow(unused_variables)]
+    fn start_family(game: &mut Game, family: Family, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, String> {
         match family {
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Family::Metal => {
                 game.unmerge_dead_rivers_for_gpu(true);
-                Self::start_metal(game)
+                Self::start_metal(game, room, planned)
             }
             #[cfg(feature = "gpu-cubecl")]
             Family::Cubecl => {
@@ -453,10 +447,23 @@ impl GpuRun {
     }
 
     #[cfg(all(feature = "gpu", target_os = "macos"))]
-    fn start_metal(game: &mut Game) -> Result<GpuRun, String> {
-        match forced_kernel() {
-            Some(k) => Self::start_kernel(game, k),
-            None => Self::start_with_budget(game, default_budget()),
+    fn start_metal(game: &mut Game, room: Option<u64>, planned: Option<crate::gpu_need::Kernel>) -> Result<GpuRun, String> {
+        use crate::gpu_need::Kernel as Planned;
+        match (forced_kernel(), planned) {
+            (Some(k), _) => Self::start_kernel(game, k),
+            (None, None) => Self::start_with_budget(game, [default_budget(), room].into_iter().flatten().min(), room),
+            (None, Some(Planned::BreadthFirst)) => Self::start_with_budget(game, room, room),
+            (None, Some(Planned::Subtree)) => {
+                if let Some(why) = subtree_unsupported(game) {
+                    return Err(why);
+                }
+                let s = SubtreeSolver::new_within(game, room)?;
+                if crate::subtree_plan::split_sums_required() && !s.split_sums() {
+                    return Err("the subtree kernel has f32 terminal sums only for this range (split sums required)".into());
+                }
+                let note = subtree_slower(game).map(|_| "subtree GPU kernel: the breadth-first kernel's working rows were counted over the memory for them".to_string());
+                Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note, failed: None })
+            }
         }
     }
 
@@ -485,9 +492,9 @@ impl GpuRun {
     /// (`subtree_slower`) and its working rows fit `budget` bytes (`start`: half the available memory), or where the
     /// subtree kernel does not take the game; else the subtree kernel. An error (none accepts it) gives the reasons.
     ///
-    /// `start` with `budget` bytes for the breadth-first kernel's working rows (None: no limit).
+    /// `start` with `budget` bytes for the breadth-first kernel's working rows (None: no limit) and `room` for whichever kernel runs.
     #[cfg(all(feature = "gpu", target_os = "macos"))]
-    pub fn start_with_budget(game: &mut Game, budget: Option<u64>) -> Result<GpuRun, String> {
+    pub fn start_with_budget(game: &mut Game, budget: Option<u64>, room: Option<u64>) -> Result<GpuRun, String> {
         let (refusal, mut note) = match subtree_unsupported(game) {
             Some(why) => (Some(why), None),
             None => match subtree_slower(game) {
@@ -500,7 +507,7 @@ impl GpuRun {
             },
         };
         let why = match refusal.clone() {
-            None => match SubtreeSolver::new(game) {
+            None => match SubtreeSolver::new_within(game, room) {
                 // Split sums required and the range too wide for them beside the subtree kernel's rows: the
                 // breadth-first kernel has them at any width.
                 Ok(s) if crate::subtree_plan::split_sums_required() && !s.split_sums() => {
@@ -511,12 +518,15 @@ impl GpuRun {
             },
             Some(why) => why,
         };
-        match GpuSolver::new(game) {
+        // The other kernel's memory is another: held against the limit again. (Exact bunching has only this one, and its matrices were counted
+        // before the tree was built.)
+        let fits = if crate::subtree_plan::exact_bunching(game) { Ok(()) } else { breadth_first_fits(game, room) };
+        match fits.and_then(|()| GpuSolver::new(game)) {
             Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")), failed: None }),
             Err(e) => {
                 // Preferred for speed but refused: the subtree kernel, when it takes the game and was not tried yet.
                 if refusal.is_some() && subtree_unsupported(game).is_none() {
-                    if let Ok(s) = SubtreeSolver::new(game).map_err(drop).and_then(|s| if crate::subtree_plan::split_sums_required() && !s.split_sums() { Err(()) } else { Ok(s) }) {
+                    if let Ok(s) = SubtreeSolver::new_within(game, room).map_err(drop).and_then(|s| if crate::subtree_plan::split_sums_required() && !s.split_sums() { Err(()) } else { Ok(s) }) {
                         return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")), failed: None });
                     }
                 }
@@ -684,7 +694,7 @@ mod tests {
         for (budget, how) in [(None, 0), (Some(0), 0), (None, 3), (Some(0), 3)] {
             for c in checks {
                 let mut g = nudged(how);
-                let mut run = GpuRun::start_with_budget(&mut g, budget).unwrap();
+                let mut run = GpuRun::start_with_budget(&mut g, budget, None).unwrap();
                 let name = format!("{}{}", run.kernel().name(), if how == 0 { "" } else { ", both +1" });
                 run.iterate(c).unwrap();
                 run.finish(&mut g).unwrap();
@@ -716,7 +726,7 @@ mod tests {
         for (budget, kernel, says) in [(None, Kernel::BreadthFirst, "river tree"), (Some(0), Kernel::Subtree, "working rows")] {
             let mut g = big(board, OOP, IP);
             assert!(g.t.hands[0].len().min(g.t.hands[1].len()) >= MIN_SUBTREE_HANDS);
-            let mut run = GpuRun::start_with_budget(&mut g, budget).unwrap();
+            let mut run = GpuRun::start_with_budget(&mut g, budget, None).unwrap();
             assert_eq!(run.kernel(), kernel);
             assert!(run.note().is_some_and(|n| n.contains(says)), "{:?}", run.note());
             run.iterate(1000).unwrap();
@@ -731,21 +741,21 @@ mod tests {
         // A budget the working rows fit: the breadth-first kernel.
         let mut g = big(board, OOP, IP);
         let need = breadth_first_bytes(&g);
-        assert_eq!(GpuRun::start_with_budget(&mut g, Some(need)).unwrap().kernel(), Kernel::BreadthFirst);
+        assert_eq!(GpuRun::start_with_budget(&mut g, Some(need), None).unwrap().kernel(), Kernel::BreadthFirst);
         let mut g = big(board, OOP, IP);
-        assert_eq!(GpuRun::start_with_budget(&mut g, Some(need - 1)).unwrap().kernel(), Kernel::Subtree);
+        assert_eq!(GpuRun::start_with_budget(&mut g, Some(need - 1), None).unwrap().kernel(), Kernel::Subtree);
 
         // A small river tree: the subtree kernel (faster there), no note.
         let mut g = game(board, OOP, IP);
         assert!(river_nodes(&g.root) < MIN_BREADTH_FIRST_RIVER_NODES, "{}", river_nodes(&g.root));
-        let run = GpuRun::start_with_budget(&mut g, None).unwrap();
+        let run = GpuRun::start_with_budget(&mut g, None, None).unwrap();
         assert_eq!(run.kernel(), Kernel::Subtree);
         assert!(run.note().is_none(), "{:?}", run.note());
         run.finish(&mut g).unwrap();
 
         // A turn: the breadth-first kernel.
         let mut g = game("Ks 7d 2c 5h", OOP, IP);
-        let run = GpuRun::start_with_budget(&mut g, None).unwrap();
+        let run = GpuRun::start_with_budget(&mut g, None, None).unwrap();
         assert_eq!(run.kernel(), Kernel::BreadthFirst);
         assert!(run.note().is_some_and(|n| n.contains("turn tree")), "{:?}", run.note());
         run.finish(&mut g).unwrap();
@@ -761,7 +771,7 @@ mod tests {
         let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+"].iter().map(|r| Range::parse(r).unwrap()).collect();
         let mut g = game(board, OOP, IP);
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
-        let run = GpuRun::start_with_budget(&mut g, Some(0)).unwrap();
+        let run = GpuRun::start_with_budget(&mut g, Some(0), None).unwrap();
         assert_eq!(run.kernel(), Kernel::BreadthFirst);
         assert!(run.note().is_some_and(|n| n.contains("bunching")), "{:?}", run.note());
         run.finish(&mut g).unwrap();
@@ -776,7 +786,7 @@ mod tests {
             let turn = "Ks 7d 2c 5h";
             let mut g = game(turn, OOP, IP);
             g.set_bunching(&Bunching::new(&folds, &parse_board(turn).unwrap(), BunchingMethod::Marginal).unwrap()).unwrap();
-            let run = GpuRun::start_with_budget(&mut g, budget).unwrap();
+            let run = GpuRun::start_with_budget(&mut g, budget, None).unwrap();
             assert_eq!(run.kernel(), kernel);
             run.finish(&mut g).unwrap();
         }
@@ -784,7 +794,7 @@ mod tests {
         // A flop tree: breadth-first (measured faster), saying why.
         let mut g = game("Ks 7d 2c", "AA,KK,QQ,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s", "AA,KK,JJ,AK,AJ,KQ,KT,QJ,JT,T9s,87s,A4s,K9s,54s");
         assert!(subtree_unsupported(&g).is_none());
-        let run = GpuRun::start_with_budget(&mut g, None).unwrap();
+        let run = GpuRun::start_with_budget(&mut g, None, None).unwrap();
         assert_eq!(run.kernel(), Kernel::BreadthFirst);
         assert!(run.note().is_some_and(|n| n.contains("flop")), "{:?}", run.note());
         run.finish(&mut g).unwrap();
@@ -793,7 +803,7 @@ mod tests {
         for (budget, kernel) in [(None, Kernel::BreadthFirst), (Some(0), Kernel::Subtree)] {
             let mut g = crate::tree::build_compact(|| big(board, OOP, IP));
             g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
-            let run = GpuRun::start_with_budget(&mut g, budget).unwrap();
+            let run = GpuRun::start_with_budget(&mut g, budget, None).unwrap();
             assert_eq!(run.kernel(), kernel);
             run.finish(&mut g).unwrap();
         }

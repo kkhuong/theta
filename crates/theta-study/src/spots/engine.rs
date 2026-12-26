@@ -844,15 +844,16 @@ impl Engine {
     /// Puts the built game on the GPU; an error says why it cannot run there: separable bunching, 16-bit
     /// storage with exact bunching or locks, compact storage with sums, a CFR variant other than dcfr or dcfr+ for the last
     /// iterate, pruning, a hand with almost no compatible opponent range, no device; and what the kernel in use lacks.
+    /// `room`: what the memory limit leaves beside the built game, bytes (None: no limit); `kernel`: the one the run was counted for.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-    pub fn gpu_start(&self) -> Result<Gpu, String> {
+    pub fn gpu_start(&self, room: Option<u64>, kernel: Option<tp::gpu_need::Kernel>) -> Result<Gpu, String> {
         self.game(|g| {
             g.settle();
-            tp::gpu_kernel::GpuRun::start(g)
+            tp::gpu_kernel::GpuRun::start_within(g, room, kernel)
         })?
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-    pub fn gpu_start(&self) -> Result<Gpu, String> {
+    pub fn gpu_start(&self, _room: Option<u64>, _kernel: Option<tp::gpu_need::Kernel>) -> Result<Gpu, String> {
         Err(format!("this theta was built without the GPU ({})", super::device::gpu_build_hint()))
     }
 

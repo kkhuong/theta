@@ -77,12 +77,13 @@ pub(super) fn device_budget(profile: Profile) -> std::time::Duration {
     })
 }
 
-/// A spot's class with what its trees need: the CPU's bytes and the GPU's (its copies and working rows), and the bytes a cost is
-/// given per (3-way solves: none, a cost per iteration).
+/// A spot's class with what its trees need: the CPU's bytes, the GPU's (counted for its kernel) and those of both on one solve, and the bytes a
+/// cost is given per (3-way solves: none, a cost per iteration).
 struct Sized {
     class: theta_runtime::device::Class,
     cpu_need: f64,
     gpu_need: f64,
+    both_need: f64,
     tree_bytes: f64,
 }
 
@@ -100,13 +101,13 @@ fn sized(spot: &ClassSpot) -> Result<Sized, String> {
         let class = if spot.args["locks"].is_array() { class.with_extra("locked") } else { class };
         // The kernels keep the rows as f32 with working rows beside them, whatever the storage: about three times those.
         let (cpu, f32_rows) = (e["memory_mb_compressed"].as_f64().unwrap_or(0.0) * 1048576.0, e["bytes"].as_f64().unwrap_or(0.0));
-        return Ok(Sized { class, cpu_need: cpu, gpu_need: cpu + 3.0 * f32_rows, tree_bytes: 0.0 });
+        return Ok(Sized { class, cpu_need: cpu, gpu_need: cpu + 3.0 * f32_rows, both_need: f64::INFINITY, tree_bytes: 0.0 });
     }
     let e = &crate::call_uncached("postflop_solve", &a)?.json["estimate"];
     let full = e["memory_bytes_full_tree"].as_f64().unwrap_or(0.0);
     let class = spot_class(cards, full as u64, &spot.feature);
     let class = if spot.work == Work::Locked { class.with_extra("locked") } else { class };
-    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need: full * 1.5, tree_bytes: full })
+    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need: e["gpu"]["memory_bytes"].as_f64().unwrap_or(full * 1.5), both_need: full * 1.5, tree_bytes: full })
 }
 
 /// (busy, throttled): other programs' part of the 1-minute load over half the cores; macOS's thermal or performance warning (`pmset -g therm`
@@ -242,7 +243,7 @@ fn dear(spot: &ClassSpot) -> bool {
 /// may use); the calibration goes on with the next class.
 fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Result<Decision, String>, String> {
     let started = std::time::Instant::now();
-    let Sized { class, cpu_need, gpu_need, tree_bytes: full } = s.with_chosen(|| sized(spot))?;
+    let Sized { class, cpu_need, gpu_need, both_need, tree_bytes: full } = s.with_chosen(|| sized(spot))?;
     let (class, street) = (class.key(), class.street);
     let room = memory_room(&s.machine).map(|r| r as f64);
     let (busy, throttled) = machine_state(s);
@@ -262,7 +263,11 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     }
     let mut paths: Vec<Path> = Vec::new();
     for n in &names {
-        let need = if n == "cpu" { cpu_need } else { gpu_need };
+        let need = match n.as_str() {
+            "cpu" => cpu_need,
+            "gpu" => gpu_need,
+            _ => both_need,
+        };
         if let Some(why) = over_room(need, room) {
             skipped.insert(n.clone(), json!(why));
             continue;
