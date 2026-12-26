@@ -305,7 +305,7 @@ pub fn study_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string", "description": "A spot solved by postflop_solve (or loaded)."},
-            "file": {"type": "string", "description": "Instead of handle: a saved .cfr file."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta file."},
             "line": {"type": "string", "description": "The node, as postflop_node takes it (\"\" the root, \"check, bet 33\", or a Pio path)."},
             "buckets": {"type": "array", "items": {"type": "number"}, "description": "Equity thresholds of the buckets, high to low (default [0.75, 0.5, 0.25]: strong, good, weak, trash)."},
             "nut_equity": {"type": "number", "default": 0.9, "description": "Equity from which a hand counts as nutted for the nut advantage."},
@@ -650,7 +650,7 @@ pub fn quiz_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string"},
-            "file": {"type": "string", "description": "Instead of handle: a saved .cfr file."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta file."},
             "line": {"type": "string", "description": "A decision node, as postflop_node takes it."},
             "hand": {"type": "string", "description": "The hand to play (\"AhKh\"); default: one dealt at random from the range of the player to act, by its weight."},
             "action": {"description": "The action chosen: its index in postflop_node's order, its label (\"Check\", \"Bet 2 (33%)\") or token (\"c\", \"b6\"). Without it the hand is only dealt."},

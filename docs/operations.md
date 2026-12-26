@@ -41,8 +41,8 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_lock`](#postflop_lock) | Nodelock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): to its current strategy; to given frequencies for every hand, hand classes, single hands or all 1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO Wizard does. partial nodelocks only the hands named; all_runouts the same line on every turn and river card (Pio's lock_line); earlier keeps earlier play as solved (none: the whole hand re-solves; line, player, or streets: Pio's lock_up_to). |
 | [`postflop_locks`](#postflop_locks) | The nodelocked decisions of an open postflop spot (by postflop_lock), as Pio paths, with who acts, the nodelocked mix, whole or partial and (combos) which hands (Pio's show_locked_combos); those kept as solved for earlier play (held); every nodelocked decision in the tree (in_tree); incentives. |
 | [`postflop_incentives`](#postflop_incentives) | Per-action incentives at a decision of a postflop spot (Pio's set_incentives_node / _line, show_incentives, clear_incentives): a bonus per action added while solving only, never to the EVs reported. |
-| [`postflop_save`](#postflop_save) | Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) with its settings in <file>.theta.json. |
-| [`postflop_load`](#postflop_load) | Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree. |
+| [`postflop_save`](#postflop_save) | Save a solved postflop spot with everything in it: a .theta file. |
+| [`postflop_load`](#postflop_load) | Open a saved heads-up postflop tree (.theta) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree. |
 | [`postflop_close`](#postflop_close) | Free an open postflop spot (or "all"); "" lists the open ones. |
 | [`postflop_solve_multiway`](#postflop_solve_multiway) | Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player postflop mode, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. |
 | [`postflop_load_multiway`](#postflop_load_multiway) | Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve. |
@@ -77,7 +77,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
 | [`postflop_report_save`](#postflop_report_save) | Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again. |
 | [`postflop_report_load`](#postflop_report_load) | Open a report file written by postflop_report_save: the flop report as postflop_report returned it, the turn and river reports, the arguments it was run with, its title and when it was saved. |
-| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta, .cfr), multiway (.theta), report (.theta of postflop_report_save), setup (a hand config .json), or null for a file theta does not open. |
+| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), report (.theta of postflop_report_save), setup (a hand config .json), or null for a file theta does not open. |
 | [`fast_pack`](#fast_pack) | Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, "Fast packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. |
 | [`spot_fingerprint`](#spot_fingerprint) | The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments normalised as the solve cache does (defaults filled in, range texts without spaces) without those that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). |
 | [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
@@ -1330,8 +1330,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `prune` | boolean |  | `false` | With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly. |
 | `algorithm` | "theta" \| "auto" \| "original_pio" \| "pio_cfr" \| "v4_large" \| "v4_small" |  | `"theta"` | theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes. |
 | `isomorphic` | boolean |  | `true` | With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Also rivers that differ only in a card neither range can hold are built once (dead-card rivers, less memory on narrow ranges, rainbow boards too). The result's isomorphic: whether the tree is reduced by either rule. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start. |
-| `save` | string |  |  | Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json). |
-| `handle` | string |  |  | Name to keep the solved spot under (default pf1, pf2, ..., on a server with an end of its own for each start); an open spot with that name is replaced. |
+| `save` | string |  |  | Also save the solved tree to this file: .theta (or no extension) for theta's exact native save. |
+| `handle` | string |  |  | Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced. |
 | `hands` | boolean |  | `false` | Include every hand's strategy and EV at the root. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by the preflop engine's equity models and the postflop engine solves the general-sum game (algorithm theta); values are then in payout units. |
 | `table` | object |  |  | The table, for equity models other than chip_ev: either stacks and other_stacks (a progressive bounty's bounties are then in the order OOP, IP, others), or table_stacks and seats (bounties in the order of table_stacks). fgs and continuation play the next hands from the seating, so with three or more players at the table they need table_stacks and seats; with two, IP is the button and small blind and OOP the big blind. Each of OOP and IP starts the hand with its chips behind plus half the pot. |
@@ -1532,7 +1532,7 @@ Any node of a solved postflop spot, by action line ("check, bet 33, call, Ah, be
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string |  |  | A spot solved by postflop_solve (or loaded). |
-| `file` | string |  |  | Instead of handle: a saved .theta or .cfr file, kept open under "file:<path>" and read again when it was written again. |
+| `file` | string |  |  | Instead of handle: a saved .theta file, kept open under "file:<path>" and read again when it was written again. |
 | `line` | string | yes |  | The actions from the root, comma separated: "check, bet 33, call, Ah, bet 75" ("bet 33" is the size nearest 33% of the pot, "b120" bets to 120 chips invested, "allin", "x"/"check", "c"/"call", "f"/"fold", a card for a chance node), or a Pio path "r:0:c:b33:c:Ah". "" is the root. |
 | `hands` | boolean |  | `false` | Also every hand: weight, strategy, EV, equity, EV of each action, and both players' 1326 rows. |
 
@@ -1601,28 +1601,28 @@ Per-action incentives at a decision of a postflop spot (Pio's set_incentives_nod
 
 ## postflop_save
 
-Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) with its settings in <file>.theta.json.
+Save a solved postflop spot with everything in it: a .theta file.
 
 `theta --json call postflop_save '{..}'` · `POST /api/postflop_save` · MCP tool `postflop_save`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
-| `save` | string | yes |  | The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load), or .cfr for Pio's format (16-bit strategies; the settings go to <file>.theta.json). |
+| `save` | string | yes |  | The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load). |
 | `precision` | "f32" \| "strategy16" |  |  | For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing). |
 
 
 ## postflop_load
 
-Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree.
+Open a saved heads-up postflop tree (.theta) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree.
 
 `theta --json call postflop_load '{..}'` · `POST /api/postflop_load` · MCP tool `postflop_load`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `file` | string | yes |  | A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible). |
-| `handle` | string |  |  | Name to keep it under (default pf1, pf2, ..., on a server with an end of its own for each start). |
-| `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold; a .cfr holds no bonuses and no trusted read, and the answer's file_info.notes says what it had to leave out. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the notes name the nodelocks, bonuses and trusted read that were not taken over. |
+| `file` | string | yes |  | A .theta file (theta's postflop save). |
+| `handle` | string |  |  | Name to keep it under (default pf1, pf2, ...). |
+| `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings for the same number of iterations, with the averaging weight it was solved with (cfr_variant). The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the answer's file_info.notes name the nodelocks, bonuses and trusted read that were not taken over. |
 | `plain` | boolean |  | `false` | With resolve: solve the game alone, without the file's nodelocks, bonuses and trusted read. |
 | `hands` | boolean |  | `false` |  |
 | `contents` | "strategy" |  |  | Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed. |
@@ -1743,7 +1743,7 @@ Run PioSOLVER UPI commands in theta's interpreter (the theta-upi program) and re
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `commands` | string \| array of string | yes |  | PioSOLVER UPI commands, one per line (or an array of lines): set_range, set_board, set_pot, set_eff_stack, set_bet_sizes, build_tree, go 100 steps, wait_for_solver, calc_results, show_strategy r:0, calc_ev OOP r:0:c, lock_node, dump_tree... (theta-upi's `help` lists them). |
+| `commands` | string \| array of string | yes |  | PioSOLVER UPI commands, one per line (or an array of lines): set_range, set_board, set_pot, set_eff_stack, set_bet_sizes, build_tree, go 100 steps, wait_for_solver, calc_results, show_strategy r:0, calc_ev OOP r:0:c, lock_node... (theta-upi's `help` lists them). |
 | `handle` | string |  |  | Run them in this open spot's session (a solved spot, or one kept by an earlier upi call). |
 | `keep` | boolean |  | `false` | Without handle: keep the new session open and return its handle, for more commands and postflop_node. |
 
@@ -2086,7 +2086,7 @@ Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and h
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string |  |  | A spot solved by postflop_solve (or loaded). |
-| `file` | string |  |  | Instead of handle: a saved .cfr file. |
+| `file` | string |  |  | Instead of handle: a saved .theta file. |
 | `line` | string | yes |  | The node, as postflop_node takes it ("" the root, "check, bet 33", or a Pio path). |
 | `buckets` | array of number |  |  | Equity thresholds of the buckets, high to low (default [0.75, 0.5, 0.25]: strong, good, weak, trash). |
 | `nut_equity` | number |  | `0.9` | Equity from which a hand counts as nutted for the nut advantage. |
@@ -2102,7 +2102,7 @@ Trainer: deal a hand from the range of the player to act at a decision of a solv
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string |  |  |  |
-| `file` | string |  |  | Instead of handle: a saved .cfr file. |
+| `file` | string |  |  | Instead of handle: a saved .theta file. |
 | `line` | string | yes |  | A decision node, as postflop_node takes it. |
 | `hand` | string |  |  | The hand to play ("AhKh"); default: one dealt at random from the range of the player to act, by its weight. |
 | `action` | any |  |  | The action chosen: its index in postflop_node's order, its label ("Check", "Bet 2 (33%)") or token ("c", "b6"). Without it the hand is only dealt. |
@@ -2222,9 +2222,6 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 | `player` | "oop" \| "ip" |  | `"oop"` | Whose flop bet: OOP's first bet, or IP's bet after a check. |
 | `refine` | boolean |  | `false` | Per flop, also solve halfway between the best size and each neighbour. |
 | `threads` | integer |  |  |  |
-| `device` | "auto" \| "cpu" \| "gpu" \| "both" |  | `"auto"` | Where the flops are solved, as postflop_report's device. |
-| `lead_raise` | string |  |  | IP's raise against a lead where the tree has all-in only, as postflop_report's lead_raise. |
-| `refresh` | boolean |  | `false` | Solve every flop again, also where the same report was made before. |
 | `size_menu` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone. |
 
 
@@ -2329,7 +2326,7 @@ Open a report file written by postflop_report_save: the flop report as postflop_
 
 ## file_kind
 
-What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta, .cfr), multiway (.theta), report (.theta of postflop_report_save), setup (a hand config .json), or null for a file theta does not open. Reads only the file's first bytes.
+What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), report (.theta of postflop_report_save), setup (a hand config .json), or null for a file theta does not open. Reads only the file's first bytes.
 
 `theta --json call file_kind '{..}'` · `POST /api/file_kind` · MCP tool `file_kind`
 
@@ -2384,7 +2381,7 @@ A turn decision read by what the turn card did to the flop (GTOpen's Turn cards 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string |  |  | A flop spot solved by postflop_solve (or loaded). |
-| `file` | string |  |  | Instead of handle: a saved .cfr file. |
+| `file` | string |  |  | Instead of handle: a saved .theta file. |
 | `line` | string | yes |  | The flop actions up to the turn card, as postflop_node's line ("check, check", "bet 33, call") or a Pio path ("r:0:c:c"). |
 | `after` | string |  | `""` | Turn actions after the card ("": the first turn decision; "bet 75": the reply to that bet; with a Pio path, Pio tokens: "b56", "b56:c"). |
 

@@ -5,8 +5,10 @@
 use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 fn f(v: &Value) -> f64 {
@@ -124,7 +126,7 @@ fn a_cfr_of_every_storage_or_a_refusal_that_keeps_the_tree() {
         }
         call("postflop_solve", args);
         let want = root_frequencies("cfr-storage");
-        let saved = theta_api::call("postflop_save", &json!({"handle": "cfr-storage", "save": cfr}));
+        let saved = cfr_inside::call("postflop_save", &json!({"handle": "cfr-storage", "save": cfr}));
         if compact {
             let e = saved.map(|o| o.text).unwrap_err();
             assert!(e.contains(".theta") && !e.contains("internal error"), "{what}: {e}");
@@ -175,12 +177,14 @@ fn a_save_that_fails_loses_no_solve() {
     assert!(refused("nash", hand, json!({"save": nowhere})).contains("no such folder"));
     assert!(!std::path::Path::new(&ok).exists());
 
-    // A .cfr below a file: found out only when it is written.
-    std::fs::write(d.join("file"), "x").unwrap();
+    // A disk that is full by then: found out only when it is written.
+    let full = d.join("full.theta");
     let mut args = turn();
     args["handle"] = json!("save-fails");
-    args["save"] = json!(d.join("file").join("x.cfr").to_string_lossy());
+    args["save"] = json!(full.to_string_lossy());
+    theta_runtime::files::full::set(&full, true);
     let out = theta_api::call("postflop_solve", &args).unwrap();
+    theta_runtime::files::full::set(&full, false);
     assert!(out.json["save_error"].is_string() && out.json["saved"].is_null(), "{}", out.json);
     assert!(out.text.contains("not saved: ") && out.json["warnings"].to_string().contains("save-fails"), "{}", out.text);
     call("postflop_save", json!({"handle": "save-fails", "save": ok}));
@@ -352,7 +356,7 @@ fn a_full_disk_keeps_the_older_file() {
     args["handle"] = json!("keeps-old");
     call("postflop_solve", args);
     let (cfr, settings) = (d.join("old.cfr"), d.join("old.cfr.theta.json"));
-    let save = || theta_api::call("postflop_save", &json!({"handle": "keeps-old", "save": cfr.to_string_lossy()}));
+    let save = || cfr_inside::call("postflop_save", &json!({"handle": "keeps-old", "save": cfr.to_string_lossy()}));
     std::fs::write(&cfr, "an older spot").unwrap();
     std::fs::write(&settings, "its settings").unwrap();
     full::set(&cfr, true);

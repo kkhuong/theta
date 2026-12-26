@@ -18,6 +18,8 @@ fn strange(op: &str, names: &[&str], more: Value, how: impl Fn(&[u8], &mut Dice)
     strange_files(op, names.iter().map(read).collect(), more, how);
 }
 
+mod cfr_inside;
+
 fn strange_files(op: &str, files: Vec<(String, Vec<u8>)>, more: Value, how: impl Fn(&[u8], &mut Dice) -> Vec<u8>) {
     // (THETA_TEST_SECONDS: longer, to look for more. What a busy machine reaches in four seconds is a part of what an idle one does.)
     let seconds = std::env::var("THETA_TEST_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(4u64);
@@ -49,7 +51,7 @@ fn strange_files(op: &str, files: Vec<(String, Vec<u8>)>, more: Value, how: impl
             // (What a list of many files reads of each.)
             let _ = theta_runtime::stored::read_summary(&mut std::fs::File::open(&at).unwrap());
             theta_api::call("file_kind", &json!({"path": at.to_string_lossy()})).unwrap();
-            theta_api::call(op, &args)
+            cfr_inside::call(op, &args)
         });
         refused += usize::from(matches!(answer, Ok(Err(_))));
         let panics = std::mem::take(&mut *PANICS.lock().unwrap());

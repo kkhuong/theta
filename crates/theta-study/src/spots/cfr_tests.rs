@@ -225,3 +225,32 @@ fn a_file_of_another_tree_is_solved_again_from_its_settings() {
         }
     }
 }
+
+/// A `.cfr` alone (PioSOLVER's own, or parted from its settings) is no damaged file: it says what is missing, by name, opened and solved again.
+#[test]
+fn a_cfr_without_its_settings_says_so() {
+    let d = theta_runtime::tempdir::TempDir::new("cfr-alone");
+    let file = d.join("mine.cfr").to_string_lossy().into_owned();
+    save_spot(&mut solved(&with(RIVER, json!({}))), &file, false).unwrap();
+    let settings = std::fs::read_to_string(sidecar(&file)).unwrap();
+    let refused = |resolve: bool| {
+        let e = cfr_parked::load(&json!({"file": file, "resolve": resolve})).err().expect("opened");
+        let f = theta_runtime::fault::of(&e).unwrap();
+        assert!(!e.contains("damaged") && !f.plain.contains("damaged"), "{e}");
+        (f.code.as_str(), f.plain, e)
+    };
+    for resolve in [false, true] {
+        std::fs::remove_file(sidecar(&file)).unwrap();
+        let (code, plain, e) = refused(resolve);
+        assert_eq!((code, plain.as_str()), ("file_settings", "Theta needs the settings file it writes beside a .cfr, and mine.cfr.theta.json is not there."));
+        assert!(e.contains("mine.cfr.theta.json is missing"), "{e}");
+        std::fs::write(sidecar(&file), json!({"spot": null}).to_string()).unwrap();
+        assert_eq!(refused(resolve).0, "file_settings");
+        // Its settings are what cannot be read, not the .cfr.
+        std::fs::write(sidecar(&file), "{").unwrap();
+        let e = cfr_parked::load(&json!({"file": file, "resolve": resolve})).err().unwrap();
+        assert!(theta_runtime::fault::of(&e).unwrap().plain.starts_with("mine.cfr.theta.json cannot be read"), "{e}");
+        std::fs::write(sidecar(&file), &settings).unwrap();
+        cfr_parked::load(&json!({"file": file, "resolve": resolve})).unwrap();
+    }
+}

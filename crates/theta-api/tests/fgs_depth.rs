@@ -91,8 +91,10 @@ fn a_deep_simulation_can_be_stopped() {
     assert!(error.contains("stopped"), "{error}");
 }
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 /// A file as theta wrote it before 2026-12-24: its FGS depth, 1, left out of the arguments it keeps, and with `rules`

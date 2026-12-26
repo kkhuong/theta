@@ -5,8 +5,10 @@
 use serde_json::{json, Value};
 use std::path::Path;
 
+mod cfr_inside;
+
 fn call(op: &str, args: &Value) -> Result<Value, String> {
-    theta_api::call(op, args).map(|o| o.json)
+    cfr_inside::call(op, args).map(|o| o.json)
 }
 
 /// The first place two answers differ: numbers by more than a rounding.

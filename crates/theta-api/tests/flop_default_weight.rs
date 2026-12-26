@@ -13,8 +13,10 @@ fn fixed() {
     theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
 }
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 fn f(v: &Value) -> f64 {

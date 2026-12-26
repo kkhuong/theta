@@ -372,6 +372,8 @@ pub struct Session {
     /// Set by an error epilogue. `load_script` skips later lines while this is set.
     /// Cleared at the start of every command, which is when the dispatcher clears it.
     script_abort: bool,
+    /// Within [`Session::execute_cfr`].
+    cfr_inside: bool,
     /// Nested `load_script` depth. The ninth entry is refused.
     script_depth: u32,
     tail: Tail,
@@ -512,6 +514,7 @@ impl Session {
             payload_pending: false,
             defer_payload: false,
             output_dir: None,
+            cfr_inside: false,
         }
     }
 
@@ -628,6 +631,15 @@ impl Session {
     }
 
     /// Run one input line. The caller does not add an end string; `Reply` already has it.
+    /// [`Session::execute`], with `dump_tree` and `load_tree` as they are: to whoever types them, in a script too, they answer that .cfr files are
+    /// parked (docs/reference/cfr-parked.md). Theta's own code and the tests come in here.
+    pub fn execute_cfr(&mut self, line: &str) -> Outcome {
+        self.cfr_inside = true;
+        let out = self.execute(line);
+        self.cfr_inside = false;
+        out
+    }
+
     pub fn execute(&mut self, line: &str) -> Outcome {
         // The dispatcher clears the script-skip flag on entry, before it looks at the line.
         self.script_abort = false;
@@ -655,6 +667,10 @@ impl Session {
         }
         if cmd == "load_script_silent" {
             return self.read_script("load_script_silent", &args, true);
+        }
+        if matches!(cmd.as_str(), "dump_tree" | "load_tree") && !self.cfr_inside {
+            let refused = theta_runtime::fault::said::cfr_refused(args.first().copied().unwrap_or(".cfr"));
+            return self.fail_cmd(cmd, &refused);
         }
         if matches!(cmd.as_str(), "load_tree" | "free_tree") {
             self.payload_pending = false;
@@ -15778,30 +15794,30 @@ mod tests {
     #[test]
     fn cfr_save_and_load() {
         let mut s = Session::new();
-        let missing = text(s.execute("dump_tree"));
+        let missing = text(s.execute_cfr("dump_tree"));
         assert!(missing.contains(NO_TREE), "{missing}");
-        let no_arg = text(s.execute("load_tree"));
+        let no_arg = text(s.execute_cfr("load_tree"));
         assert!(no_arg.contains(BAD_ARG), "{no_arg}");
 
         tiny(&mut s);
         let long = "a".repeat(0x400);
-        let long_msg = text(s.execute(&format!("dump_tree {long}")));
+        let long_msg = text(s.execute_cfr(&format!("dump_tree {long}")));
         assert!(long_msg.contains("longer than 1023"), "{long_msg}");
 
-        let bad_opt = text(s.execute("dump_tree x.cfr nope"));
+        let bad_opt = text(s.execute_cfr("dump_tree x.cfr nope"));
         assert!(
             bad_opt.contains("nope option is not supported")
                 && bad_opt.contains("only full, no_rivers, no_turns, no_compress and drop_locks"),
             "{bad_opt}"
         );
-        let river_limit = text(s.execute("dump_tree x.cfr no_rivers"));
+        let river_limit = text(s.execute_cfr("dump_tree x.cfr no_rivers"));
         assert!(
             river_limit.contains("can't use no_rivers option on a river tree"),
             "{river_limit}"
         );
 
         s.gate.begin();
-        let running = text(s.execute("dump_tree x.cfr"));
+        let running = text(s.execute_cfr("dump_tree x.cfr"));
         assert!(running.contains(RUNNING), "{running}");
         s.gate.finish();
 
@@ -15812,13 +15828,13 @@ mod tests {
         let blocker = dir.join(format!("hiros-cfr-block-{pid}"));
         std::fs::write(&blocker, b"x").unwrap();
         let nested = blocker.join("tree.cfr");
-        let dirs = text(s.execute(&format!("dump_tree \"{}\"", nested.display())));
+        let dirs = text(s.execute_cfr(&format!("dump_tree \"{}\"", nested.display())));
         assert!(dirs.contains("Couldn't create directories"), "{dirs}");
         let _ = std::fs::remove_file(&blocker);
 
         let before = text(s.execute("node_count"));
         let kids = text(s.execute("show_children r:0"));
-        let dumped = text(s.execute(&format!(
+        let dumped = text(s.execute_cfr(&format!(
             "dump_tree \"{}\" full no_compress",
             path.display()
         )));
@@ -15874,9 +15890,9 @@ mod tests {
 
         let full_path = dir.join(format!("hiros-cfr-full-{pid}.cfr"));
         let drop_path = dir.join(format!("hiros-cfr-drop-{pid}.cfr"));
-        let full_msg = text(s.execute(&format!("dump_tree \"{}\" full", full_path.display())));
+        let full_msg = text(s.execute_cfr(&format!("dump_tree \"{}\" full", full_path.display())));
         assert!(full_msg.starts_with("dump_tree ok!"), "{full_msg}");
-        let drop_msg = text(s.execute(&format!(
+        let drop_msg = text(s.execute_cfr(&format!(
             "dump_tree \"{}\" full drop_locks",
             drop_path.display()
         )));
@@ -15893,12 +15909,12 @@ mod tests {
         let _ = std::fs::remove_file(&drop_path);
 
         assert!(text(s.execute("free_tree")).starts_with("free_tree ok!"));
-        let loaded = text(s.execute(&format!("load_tree \"{}\" fast", path.display())));
+        let loaded = text(s.execute_cfr(&format!("load_tree \"{}\" fast", path.display())));
         assert!(loaded.starts_with("load_tree ok!"), "{loaded}");
         assert_eq!(text(s.execute("node_count")), before);
         assert_eq!(text(s.execute("show_children r:0")), kids);
         assert!(text(s.execute("set_bet_sizes oop,river,bet,50")).starts_with("set_bet_sizes ok!"));
-        let mismatch = text(s.execute(&format!("load_tree \"{}\"", path.display())));
+        let mismatch = text(s.execute_cfr(&format!("load_tree \"{}\"", path.display())));
         assert!(mismatch.contains(crate::cfr::OTHER_TREE), "{mismatch}");
         assert_eq!(text(s.execute("node_count")), before);
 
@@ -15908,7 +15924,7 @@ mod tests {
         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
         let flop_before = text(s.execute("node_count"));
         let flop_path = dir.join(format!("hiros-cfr-flop-{pid}.cfr"));
-        let flop_dump = text(s.execute(&format!("dump_tree \"{}\"", flop_path.display())));
+        let flop_dump = text(s.execute_cfr(&format!("dump_tree \"{}\"", flop_path.display())));
         assert!(flop_dump.starts_with("dump_tree ok!"), "{flop_dump}");
         let flop_bytes = std::fs::read(&flop_path).unwrap();
         let turn_rec = 0x1000 + 0x40 + 0x2970 + 0x3c;
@@ -15922,26 +15938,26 @@ mod tests {
             "a turn decision row is 1326 wide"
         );
         assert!(text(s.execute("free_tree")).starts_with("free_tree ok!"));
-        let flop_load = text(s.execute(&format!("load_tree \"{}\" full", flop_path.display())));
+        let flop_load = text(s.execute_cfr(&format!("load_tree \"{}\" full", flop_path.display())));
         assert!(flop_load.starts_with("load_tree ok!"), "{flop_load}");
         assert_eq!(text(s.execute("node_count")), flop_before);
         let _ = std::fs::remove_file(&flop_path);
 
         let old = dir.join(format!("hiros-cfr-old-{pid}.cfr"));
         std::fs::write(&old, b"8920818a").unwrap();
-        let fast_old = text(s.execute(&format!("load_tree \"{}\" fast", old.display())));
+        let fast_old = text(s.execute_cfr(&format!("load_tree \"{}\" fast", old.display())));
         assert!(
             fast_old.contains("doesn't support fast loads"),
             "{fast_old}"
         );
         let junk = dir.join(format!("hiros-cfr-junk-{pid}.cfr"));
         std::fs::write(&junk, b"not-a-pio-save!!").unwrap();
-        let not_pio = text(s.execute(&format!("load_tree \"{}\"", junk.display())));
+        let not_pio = text(s.execute_cfr(&format!("load_tree \"{}\"", junk.display())));
         assert!(not_pio.contains("not a Pio save"), "{not_pio}");
 
         assert!(text(s.execute("set_pot 70000")).starts_with("set_pot ok!"));
         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let dead = text(s.execute(&format!("dump_tree \"{}\"", path.display())));
+        let dead = text(s.execute_cfr(&format!("dump_tree \"{}\"", path.display())));
         assert!(dead.contains("65535 chips of dead money"), "{dead}");
 
         let _ = std::fs::remove_file(&path);

@@ -247,7 +247,7 @@ pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> 
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct LoadArgs {
+pub(super) struct LoadArgs {
     file: String,
     #[serde(default)]
     handle: Option<String>,
@@ -265,9 +265,9 @@ struct LoadArgs {
 
 pub fn load_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
-        "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
+        "file": {"type": "string", "description": "A .theta file (theta's postflop save)."},
         "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ..., on a server with an end of its own for each start)."},
-        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold; a .cfr holds no bonuses and no trusted read, and the answer's file_info.notes says what it had to leave out. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the notes name the nodelocks, bonuses and trusted read that were not taken over."},
+        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings for the same number of iterations, with the averaging weight it was solved with (cfr_variant). The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the answer's file_info.notes name the nodelocks, bonuses and trusted read that were not taken over."},
         "plain": {"type": "boolean", "default": false, "description": "With resolve: solve the game alone, without the file's nodelocks, bonuses and trusted read."},
         "hands": {"type": "boolean", "default": false},
         "contents": {"type": "string", "enum": ["strategy"], "description": "Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed."},
@@ -277,6 +277,11 @@ pub fn load_schema() -> Value {
 
 pub fn load(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
+    cfr_parked::opens(&a.file)?;
+    load_any(a)
+}
+
+pub(super) fn load_any(a: LoadArgs) -> Result<Output, String> {
     if a.plain && !a.resolve {
         return Err("plain goes with resolve: true (an opened file has what it has; postflop_lock unlock_all takes nodelocks off)".into());
     }
@@ -293,6 +298,7 @@ pub fn load(args: &Value) -> Result<Output, String> {
 /// `postflop_load` of a file of the solve cache: the answer of a solve, which goes on from the start where the file is a fast pack's.
 pub fn load_cached(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
+    cfr_parked::opens(&a.file)?;
     let mut spot = load_spot(&a.file, a.resolve, a.device.as_deref())?;
     spot.from_cache = true;
     opened(&a, spot)

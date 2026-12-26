@@ -68,6 +68,8 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `file_unreadable` | A file theta cannot read: damaged, or not one of its kinds. |
 | `file_kind` | A file another page or operation opens. |
 | `file_version` | A file another version of theta wrote. |
+| `file_parked` | A .cfr file, which theta neither opens nor saves for now ([cfr-parked.md](cfr-parked.md)). |
+| `file_settings` | A .cfr without the settings theta writes beside it: theta needs them to open it (parked with .cfr files). |
 | `file_tree` | A solve whose tree is not the one its settings give in this version of theta: solve it again. |
 | `file_outside` | A file outside the folder the server may use. |
 | `stopped` | Stopped before there was anything to show. Not a failure. |

@@ -107,7 +107,7 @@ pub fn schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string", "description": "A flop spot solved by postflop_solve (or loaded)."},
-            "file": {"type": "string", "description": "Instead of handle: a saved .cfr file."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta file."},
             "line": {"type": "string", "description": "The flop actions up to the turn card, as postflop_node's line (\"check, check\", \"bet 33, call\") or a Pio path (\"r:0:c:c\")."},
             "after": {"type": "string", "default": "", "description": "Turn actions after the card (\"\": the first turn decision; \"bet 75\": the reply to that bet; with a Pio path, Pio tokens: \"b56\", \"b56:c\")."},
         }

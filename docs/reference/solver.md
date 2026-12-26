@@ -882,7 +882,7 @@ tree is stored as built (only the representative cards); loading builds the game
 settings with the same isomorphism, checks every decision's shape and installs the numbers, so
 `postflop_load` gives back exactly the solved spot. A 2-way turn
 or flop saved with t^2 averages, before t^4 became the default there (2026-12-24), goes on with t^2 when it is solved on, and
-`run.cfr_variant` says so (`dcfr`). Pio's `.cfr` stays available for Pio; its settings file names the weight since 2026-12-25, one
+`run.cfr_variant` says so (`dcfr`). The code for `.cfr` files is parked ([cfr-parked.md](cfr-parked.md)); its settings file names the weight since 2026-12-25, one
 without it is solved again with the default.
 The format did not change with the arena layout below (the version stays 1): a decision's record is
 its row, written from and installed into the tree's arenas, so files from before load as they were.

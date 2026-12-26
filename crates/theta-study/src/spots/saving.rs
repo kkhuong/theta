@@ -11,6 +11,7 @@ pub(super) fn native_path(path: &str) -> bool {
 /// `save` and `save_precision` of a solve, before it runs: what is wrong with them must not be found out once the tree is solved.
 pub(super) fn check_save(a: &SolveArgs) -> Result<(), String> {
     let Some(path) = a.save.as_deref().filter(|_| !a.estimate_only) else { return Ok(()) };
+    super::cfr_parked::saves(path)?;
     let strategy16 = strategy16("save_precision", a.save_precision.as_deref())?;
     if native_path(path) {
         // (A .cfr makes the folders it needs, `dump_tree`.)
@@ -126,7 +127,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
         if !spot.spec.is_object() {
-            return Err("only a spot solved by theta (postflop_solve) can be saved as .theta; save it as .cfr".into());
+            return Err("only a spot solved by theta (postflop_solve) can be saved: one made by upi commands has no settings to open it with".into());
         }
         meta["summary"] = super::summary::of_spot(spot, &spec);
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
@@ -139,7 +140,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     if let Some(why) = spot.engine.with_game(|g| theta_pio::cfr_refusal(g))? {
         return Err(why.into());
     }
-    spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
+    spot.engine.cfr(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     weight::note(&mut meta, spot)?;
     if spot.fast {
         // A lock of Pio's commands opens as Theta's nodelock: on the list, or no unlock_all would find it.
