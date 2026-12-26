@@ -4,6 +4,7 @@
 // the full menu and with the chosen sizes) and EV, EQ and EQR by player. Numbers and short labels only; definitions are
 // tooltips. The model (request, table building) is autosizingmodel.js.
 
+import { windowId } from './api.js';
 import { pageAdvanced } from './pageadvanced.js';
 import { AUTO_SIZE_SETTINGS } from './pagesettings.js';
 import { h, clear, store, kv, runJob, progressBar, toast, showProblem } from './ui.js';
@@ -192,6 +193,7 @@ export function autoSizingPage() {
   /** The simplified solve in the Postflop page's Sims screen. */
   function openSolve(handle) {
     store.set('postflop.handle', handle);
+    store.set('postflop.handleOwner', windowId);
     store.set('postflop.solvedArgs', null);
     store.set('postflop.solvedSpot', { oop: pos.oop, ip: pos.ip, model: 'chip', pot: Number(ran?.pot), stack: Number(ran?.stack), board: ran?.board });
     store.set('postflop.simView', true);

@@ -153,6 +153,16 @@ export function splitPath(path) {
 }
 
 /** A name part that no other page or window uses, also one that asks in the same millisecond: files of the work folder. */
+/** This window, also after a reload; another tab, a duplicated one too, is another window. For what one window may delete or close and
+ *  another only looks at. */
+export const windowId = (() => {
+  try {
+    const again = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    const id = (again && sessionStorage.getItem('theta.window')) || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    sessionStorage.setItem('theta.window', id);
+    return id;
+  } catch { return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; }
+})();
 export const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
 
 export function joinPath(dir, name, separator = '/') {

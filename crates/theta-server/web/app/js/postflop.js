@@ -14,7 +14,7 @@
 // `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
-import { run, call as apiCall, unique } from './api.js';
+import { run, call as apiCall, unique, windowId } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
@@ -313,7 +313,7 @@ export function postflopPage() {
         if (!ok) return;
       }
     } catch { /* the solve itself says what is wrong */ }
-    if (handle) run('postflop_close', { handle }).catch(() => {});
+    letGo();
     handle = null;
     node = null;
     path = 'r:0';
@@ -331,6 +331,8 @@ export function postflopPage() {
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
+      store.set('postflop.handleOwner', windowId);
+      ownSpot = true;
       store.set('postflop.solvedArgs', args);
       store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: isTournament(f) ? 'icm' : 'chip', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
       stale.solved(args, formNow());
@@ -390,6 +392,10 @@ export function postflopPage() {
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
     accEl.hidden = false;
   }
+
+  /** The spot shown before is closed, but not one another window solved: it may be on screen there. */
+  let ownSpot = true;
+  function letGo() { if (handle && ownSpot) run('postflop_close', { handle }).catch(() => {}); }
 
   /** The open spot was solved again (nodelocks, a bonus, trust the read, a player model): what the page says of the solve is the new
    *  one's. `r`: that answer, also of a solve with nothing left to solve (a model that fixes every decision: 0 iterations). Not for an edit
@@ -1458,10 +1464,12 @@ export function postflopPage() {
       });
       if (!r) return;
       ladderReset();
-      if (handle) run('postflop_close', { handle }).catch(() => {});
+      letGo();
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
+      store.set('postflop.handleOwner', windowId);
+      ownSpot = true;
       // Nothing of the spot shown before stays: its accuracy line, its before and after of a nodelock, its trust levels.
       lockCompare = null;
       trustState = { level: 1, points: [], on: false, hero: null };
@@ -1704,6 +1712,7 @@ export function postflopPage() {
   if (asked) openTree(asked.path, asked.as);
   else if (saved) {
     handle = saved;
+    ownSpot = store.get('postflop.handleOwner', null) === windowId;
     stale.solved(store.get('postflop.solvedArgs', null), formNow());
     run('postflop_node', { handle, line: 'r:0' }).then((n) => {
       const kept = keptSolve(n);
