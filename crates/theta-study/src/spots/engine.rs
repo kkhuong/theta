@@ -648,6 +648,20 @@ impl Engine {
         })?
     }
 
+    /// Whether some decision has a lock of Pio's on part of the range (`combo_lock_node`).
+    pub fn holds_hands(&self) -> Result<bool, String> {
+        use tp::tree::Node;
+        fn held(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.frozen().is_some() || a.children.iter().any(held),
+                // (Shared river subtrees hold no locks.)
+                Node::Chance(c) => c.built_children().iter().any(held),
+                _ => false,
+            }
+        }
+        self.game(|g| held(&g.root))
+    }
+
     /// Pio's own lock at `path` where it is on part of the range (`combo_lock_node`): its hands, 1326 order. None: a whole decision (`lock_node`), or no lock.
     pub fn pio_lock_at(&self, path: &str) -> Result<Option<Vec<usize>>, String> {
         self.game_at(path, |g| {

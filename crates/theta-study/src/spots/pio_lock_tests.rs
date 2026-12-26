@@ -78,6 +78,111 @@ fn every_algorithm_holds_a_nodelock() {
     assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
 }
 
+/// The solve around a nodelock reaches its accuracy: what the nodelocked hands could win is not counted. (Until 2026-12-26 it was with Pio's algorithms.)
+#[test]
+fn a_solve_around_a_nodelock_gets_accurate() {
+    let mut bad = vec![];
+    for algorithm in ALGORITHMS {
+        for (kind, how, _) in cases("AQ", "AsQs") {
+            let h = solve(&spot_of(algorithm, "Kc Qd 7h 4s 2c")).unwrap().json["handle"].as_str().unwrap().to_string();
+            let mut a = json!({"handle": h, "line": "", "max_iterations": 3000, "accuracy": 0.3});
+            a.as_object_mut().unwrap().extend(how.as_object().unwrap().clone());
+            let after = lock(&a).unwrap().json["after"].clone();
+            if after["exploitability_pct"].as_f64().unwrap() > 0.3 {
+                bad.push(format!("{algorithm}, {kind}: {after}"));
+            }
+            spots().remove(&h);
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Part of both players' ranges, one decision after the other: both stay, also when the first is nodelocked otherwise later, and an unlocked hand learns again.
+#[test]
+fn nodelocks_of_both_players_hold_together() {
+    let mut bad = vec![];
+    for algorithm in ALGORITHMS {
+        for board in ["Kc Qd 7h 4s 2c", "Kc Qd 7h 4s"] {
+            let h = solve(&spot_of(algorithm, board)).unwrap().json["handle"].as_str().unwrap().to_string();
+            let set = |line: &str, how: Value| {
+                let mut a = json!({"handle": h, "line": line, "max_iterations": 200, "accuracy": 0});
+                a.as_object_mut().unwrap().extend(how.as_object().unwrap().clone());
+                lock(&a).unwrap().json["path"].as_str().unwrap().to_string()
+            };
+            let mut check = |when: &str, held: &[(&str, &str, f64)]| {
+                let spot = get(&h).unwrap();
+                let mut spot = spot.lock().unwrap();
+                for &(path, hand, x) in held {
+                    bad.extend(wrong(&mut spot, path, &[(hand, x)]).into_iter().map(|w| format!("{algorithm}, {board}, {when}: {w}")));
+                }
+            };
+            let root = set("", json!({"partial": true, "strategy": {"AQ": [0.6, 0.4]}}));
+            let next = set("check", json!({"partial": true, "strategy": {"QQ": [0.3, 0.7]}}));
+            check("both", &[(&root, "AQ", 0.6), (&next, "QQ", 0.3)]);
+            set("", json!({"partial": true, "strategy": {"AQ": [0.2, 0.8]}}));
+            check("the first again", &[(&root, "AQ", 0.2), (&next, "QQ", 0.3)]);
+            set("", json!({"unlock": true}));
+            check("the first unlocked", &[(&next, "QQ", 0.3)]);
+            let spot = get(&h).unwrap();
+            let free = played(&mut spot.lock().unwrap(), &root, "AQ");
+            assert!(free.iter().any(|(_, x)| (x - 0.2).abs() > 0.05), "{algorithm}, {board}: unlocked, and still {free:?}");
+            spots().remove(&h);
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Every hand of IP nodelocked to half and half, or all but one of weight 0.001: what is left to win is about the same. (Until 2026-12-26 the held hands
+/// counted as free beside a free one: 5.97 chips for 0.001.) Nodelocked by `postflop_lock` and by Pio's commands.
+#[test]
+fn one_free_hand_does_not_free_the_others() {
+    for algorithm in ALGORITHMS {
+        let mut left = vec![];
+        for part in [false, true] {
+            for upi_commands in [false, true] {
+                let mut a = spot_of(algorithm, "Kc Qd 7h 4s 2c");
+                a["oop_range"] = json!("AcQh");
+                a["ip_range"] = json!("KhKs,6c5d,JhTh:0.001");
+                a["bets"] = json!({"river": {"bet": "100"}});
+                let h = solve(&a).unwrap().json["handle"].as_str().unwrap().to_string();
+                if upi_commands {
+                    let spot = get(&h).unwrap();
+                    let free: Vec<usize> = spot.lock().unwrap().hands.iter().enumerate().filter(|x| part && (*x.1 == "JhTh" || *x.1 == "ThJh")).map(|x| x.0).collect();
+                    let mask: Vec<&str> = (0..NUM_COMBOS).map(|i| if free.contains(&i) { "0" } else { "1" }).collect();
+                    drop(spot);
+                    let mut commands = vec![format!("set_strategy r:0:c{}", " 0.5".repeat(2 * NUM_COMBOS)), format!("combo_lock_node r:0:c {}", mask.join(" "))];
+                    if algorithm != "theta" {
+                        commands.extend(["go 3000 steps".into(), "wait_for_solver".into()]);
+                    }
+                    let r = upi(&json!({"handle": h, "commands": commands})).unwrap();
+                    assert!(!r.text.contains("ERROR"), "{algorithm}: {}", r.text);
+                    if algorithm == "theta" {
+                        run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 3000, None, None).unwrap();
+                    }
+                } else {
+                    let strategy = if part { json!({"KK": [0.5, 0.5], "65s": [0.5, 0.5], "65o": [0.5, 0.5]}) } else { json!({"all": [0.5, 0.5]}) };
+                    lock(&json!({"handle": h, "line": "check", "strategy": strategy, "partial": part, "max_iterations": 3000, "accuracy": 0})).unwrap();
+                }
+                left.push(get(&h).unwrap().lock().unwrap().results.exploitability);
+                spots().remove(&h);
+            }
+        }
+        assert!(left.iter().all(|x| (-0.001..0.05).contains(x)), "{algorithm}: {left:?}");
+    }
+}
+
+/// ICM and bounties are Theta's algorithm's: Pio's refuse them, before anything is solved.
+#[test]
+fn pios_algorithms_refuse_a_payout_model() {
+    for algorithm in &ALGORITHMS[1..] {
+        let mut a = spot_of(algorithm, "Kc Qd 7h 4s 2c");
+        a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+        a["table"] = json!({"stacks": [150, 150], "other_stacks": [300]});
+        let e = solve(&a).map(|o| o.json["algorithm"].clone()).expect_err(algorithm);
+        assert!(e.contains("theta"), "{algorithm}: {e}");
+    }
+}
+
 /// The same through a file: opened, read, solved on.
 #[test]
 fn every_algorithm_holds_a_nodelock_through_a_file() {
@@ -90,7 +195,7 @@ fn every_algorithm_holds_a_nodelock_through_a_file() {
                 let mut a = json!({"handle": h, "line": "", "max_iterations": 40, "accuracy": 0});
                 a.as_object_mut().unwrap().extend(how.as_object().unwrap().clone());
                 lock(&a).unwrap();
-                for ending in ["theta"] {
+                for ending in ["theta", "cfr"] {
                     let what = format!("{algorithm}, {board}, {kind}, .{ending}");
                     let file = d.join(format!("spot.{ending}")).to_string_lossy().into_owned();
                     save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
@@ -101,6 +206,14 @@ fn every_algorithm_holds_a_nodelock_through_a_file() {
                     }
                     run_solver(&mut open, 0.0, 60, None, None).unwrap();
                     bad.extend(wrong(&mut open, "r:0", held).into_iter().map(|w| format!("{what}, solved on: {w}")));
+                    if board.len() == 14 {
+                        // The other player learns against the nodelock, not against what the hands began with.
+                        run_solver(&mut open, 0.3, 3000, None, None).unwrap();
+                        let left = open.results.exploitability / open.scale * 100.0;
+                        if left > 0.3 {
+                            bad.push(format!("{what}, solved on: {left} % left"));
+                        }
+                    }
                 }
                 spots().remove(&h);
             }

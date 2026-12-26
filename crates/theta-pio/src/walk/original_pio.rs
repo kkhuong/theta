@@ -1089,7 +1089,7 @@ pub(crate) fn original_pio_walk(
                     }
                 }
                 if let Some(m) = dmask {
-                    mask_dead_rows(&mut a.strat_sum, m, n);
+                    mask_dead_strategy(a, m, n);
                 }
                 v
             } else {

@@ -46,9 +46,12 @@ fn thetas_nodelock_is_honoured() {
 #[test]
 fn pios_own_locks_print_what_they_printed() {
     assert_eq!(results(&|_| ()).0, "EV OOP: 64.253\nEV IP: 35.747\nOOP's MES: 65.102\nIP's MES: 36.556\nExploitable for: 0.829\n");
-    let whole = results(&|s| drop(say(s, "lock_node r:0"))).0;
+    let (whole, measured) = results(&|s| drop(say(s, "lock_node r:0")));
     assert_eq!(whole, "EV OOP: 37.335\nEV IP: 62.665\nOOP's MES: 37.335\nIP's MES: 64.286\nExploitable for: 0.811\n");
+    assert!((measured - 0.811).abs() < 1e-3, "Theta's own measure: {measured}");
     let half: String = (0..1326).map(|i| if i % 2 == 0 { "1 " } else { "0 " }).collect();
-    let part = results(&|s| drop(say(s, &format!("combo_lock_node r:0 {half}")))).0;
+    let (part, measured) = results(&|s| drop(say(s, &format!("combo_lock_node r:0 {half}"))));
     assert_eq!(part, "EV OOP: 56.920\nEV IP: 43.080\nOOP's MES: 65.157\nIP's MES: 48.346\nExploitable for: 6.751\n");
+    // Theta's own measure leaves out what the locked hands could win.
+    assert!((0.0..3.0).contains(&measured), "{measured}");
 }

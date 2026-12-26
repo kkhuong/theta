@@ -1626,7 +1626,7 @@ impl Session {
             let i = combo_index(c1, c2);
             let on_board = blocked & (1u64 << c1 | 1u64 << c2) != 0;
             // (On a river too every hand counts: its lane is its strength position, always below the width. Until 2026-12-26
-            // hands of combo index 1081 and more, the A, K and Q high ones, did not, and a lock beside them locked them too.)
+            // hands of combo index 1081 and more, those with the ace or king of spades, did not, and a lock beside them locked them too.)
             if !on_board && w > 0.0 && scattered[i] == 0 {
                 covered = false;
                 break;
@@ -1839,6 +1839,7 @@ impl Session {
         let small = self.built_small_strats;
         let mut slot = self.game_lock();
         let g = slot.as_mut().expect("tree checked");
+        g.look_at_suits();
         let (idx, reach) = partial_target(g, path)?;
         let node = node_at(&g.root, &idx).expect("partial path");
         let street = pio_street(node);
@@ -5908,6 +5909,9 @@ impl Session {
             Some(n) => start_iter.saturating_add(n).min(i32::MAX as u32),
             None => i32::MAX as u32,
         };
+        if let Some(g) = self.game_lock().as_mut() {
+            g.look_at_suits();
+        }
         self.gate.begin();
         // A calibration in the background stops for it.
         let solving = theta_runtime::tuning::solving();

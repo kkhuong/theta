@@ -501,6 +501,75 @@ fn a_mixed_lock_holds_for_a_decision_and_for_a_hand() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// Only the spades of a hand held on Kh7h2c, whose spades and diamonds are twins: the suit average Pio makes there by default goes
+/// off by itself (until 2026-12-26 it stayed: IP's gain stood still at 0.06 % of the pot), and stays on where both suits are held.
+#[test]
+fn a_lock_on_one_suit_of_a_flop_ends_the_suit_average() {
+    let mut bad = vec![];
+    for alg in ["auto", "v4_small", "v4_large", "pio_cfr", "original_pio"] {
+        for held in [vec!["As5s", "KsQs", "QsJs"], vec!["As5s", "Ad5d"]] {
+            let mut s = Session::new();
+            for l in [
+                "set_threads 2",
+                "set_range OOP A5s,KQs,QJs,99",
+                "set_range IP AKs,QTs,JTs,88",
+                "set_board Kh7h2c",
+                "set_pot 0 0 100",
+                "set_eff_stack 60",
+                "set_bet_sizes oop,flop,bet,60",
+                "set_bet_sizes ip,flop,bet,60",
+                &format!("set_algorithm {alg}"),
+            ] {
+                assert!(run(&mut s, l).contains("ok"), "{alg} {l}");
+            }
+            assert!(run(&mut s, "build_tree").starts_with("build_tree ok"));
+            let names = hand_order(&mut s);
+            let mut mask = vec!["0"; 1326];
+            for x in &held {
+                mask[names.iter().position(|n| n == x).unwrap()] = "1";
+            }
+            assert!(run(&mut s, &format!("set_strategy r:0{}{}", " 0.4".repeat(1326), " 0.6".repeat(1326))).contains("ok!"));
+            assert!(run(&mut s, &format!("combo_lock_node r:0 {}", mask.join(" "))).contains("ok!"));
+            run(&mut s, "go 600 steps");
+            run(&mut s, "wait_for_solver");
+            let show = nums(&run(&mut s, "show_strategy r:0"));
+            for (i, _) in mask.iter().enumerate().filter(|x| *x.1 == "1") {
+                assert!((show[0][i] - 0.4).abs() < 1e-3, "{alg}: {} plays {}", names[i], show[0][i]);
+            }
+            let e = s
+                .with_game(|g| {
+                    let (br, ev) = (g.exploitability_fast().1, g.ev_fast());
+                    [br[0] - ev[0], br[1] - ev[1]]
+                })
+                .unwrap();
+            println!("{alg}, held {held:?}: gains {e:?}");
+            if e.iter().any(|&x| x > 0.05) {
+                bad.push(format!("{alg}, held {held:?}: gains {e:?}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// `kill_branch` beside a held hand: its row keeps its numbers, as a locked decision's does, so they are there when the lock is read.
+#[test]
+fn a_dead_action_leaves_a_held_row() {
+    for alg in ["auto", "v4_small", "v4_large", "pio_cfr", "original_pio"] {
+        let mut s = polar(alg);
+        let names = hand_order(&mut s);
+        let air = names.iter().position(|x| x == "6c5d").unwrap();
+        let mut mask = vec!["0"; 1326];
+        mask[air] = "1";
+        run(&mut s, &format!("set_strategy r:0:c{}{}", " 0.7".repeat(1326), " 0.3".repeat(1326)));
+        assert!(run(&mut s, &format!("combo_lock_node r:0:c {}", mask.join(" "))).contains("ok!"));
+        assert!(run(&mut s, "kill_branch r:0:c:b100").contains("ok!"));
+        run(&mut s, "go 60 steps");
+        run(&mut s, "wait_for_solver");
+        let now = nums(&run(&mut s, "show_strategy r:0:c"));
+        assert!((now[1][air] - 0.3).abs() < 1e-3, "{alg}: the held row bets {}", now[1][air]);
+    }
+}
+
 /// The golden river spot (tests/golden/river.upi: two sizes and a raise, 6-7 hand classes a side) after 5000
 /// iterations. Before the v4 walks showed their average (bug 3): auto / v4_small 0.90 % of the pot, v4_large 1.70 %;
 /// after: 0.013 each; pio_cfr 0.000.
