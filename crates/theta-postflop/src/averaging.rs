@@ -44,7 +44,8 @@ impl Game {
     pub(super) fn settle_averaging(&mut self, v: CfrVariant) {
         // A variant outside the family keeps what was there, as before.
         let Some(g) = v.averaging() else { return };
-        if g != self.averaging && self.iteration > 0 {
+        // (A last iterate has no averages to start again: its file names none, and the clock alone went back to 10 when it went on.)
+        if g != self.averaging && self.iteration > 0 && !self.last_iterate {
             self.restart_averaging(10);
             self.clear_trust_sums();
         }
@@ -133,6 +134,31 @@ mod tests {
         let mut v = vec![];
         go(&g.root, &mut v);
         v
+    }
+
+    /// A last iterate goes on from its file as it would have without it, whatever the variant's weight: there are no averages the file could name one of
+    /// (`t^3` and `t^4` went on with the clock at 10; found by the random search, seed 2193).
+    #[test]
+    fn a_last_iterate_goes_on_from_its_file() {
+        for v in [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4, CfrVariant::DcfrPlus] {
+            let new = || {
+                let mut g = game("Ks7d2c5h9s", false);
+                g.set_kernel_options(KernelOptions { variant: v, prune: None, last_iterate: true });
+                g
+            };
+            let mut g = new();
+            (0..20).for_each(|_| g.iterate());
+            let mut file = std::io::Cursor::new(vec![]);
+            crate::save::save(&g, "{}", &mut file, Default::default()).unwrap();
+            let mut open = new();
+            file.set_position(0);
+            crate::save::install(&mut open, &mut file).unwrap();
+            for _ in 0..5 {
+                g.iterate();
+                open.iterate();
+            }
+            assert_eq!((open.iteration, state(&open) == state(&g)), (25, true), "{}", v.name());
+        }
     }
 
     /// The factors: the default's bits untouched, and the general kernel's for the others.
