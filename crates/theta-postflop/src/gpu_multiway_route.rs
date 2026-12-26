@@ -281,11 +281,11 @@ mod tests {
         let table = serde_json::json!({"solve/3/turn/medium/icm/none/16bit": "gpu", "solve/3/turn/medium/chipev/none/16bit": "cpu", "solve/2/river/small/chipev/none/16bit": "gpu"});
         theta_runtime::tuning::with_override("device", table, || {
             for backend in ["metal", "cubecl-vulkan", "cubecl-cuda"] {
-                let auto = |c: &Class, backend: &str, n: usize| auto(c, backend, n, true);
+                let auto = |c: &Class, backend: &str, n: usize| theta_runtime::device::as_on_a_mac(backend == "metal", || auto(c, backend, n, true));
                 let d = auto(&of(4, 700, "icm"), backend, 700).unwrap();
                 assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("measured on this machine"), "{backend}: {d:?}");
-                // A bigger tree of the class: the smaller one's win carries up.
-                assert_eq!(auto(&of(4, 50_000, "icm"), backend, 50_000).unwrap().choice, Choice::Gpu, "{backend}");
+                // A bigger tree of the class: the smaller one's win carries up, but not on a Mac.
+                assert_eq!(auto(&of(4, 50_000, "icm"), backend, 50_000).unwrap().choice == Choice::Gpu, backend != "metal", "{backend}");
                 // The CPU measured faster at this size: also where the default for later solves is the GPU. On a smaller tree only: not
                 // against a GPU default, and the note says what was measured.
                 let d = super::auto(&of(4, 700, "chipev"), backend, 700, false).unwrap();

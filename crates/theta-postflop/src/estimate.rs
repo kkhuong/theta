@@ -151,9 +151,7 @@ pub fn memory_on(platform: Platform, c: &TreeCount, hands: [usize; 2], board_len
         Storage::Compact(l) => (4 * (c.entries - river) + 2 * c.compact_parts(hands, l).0, 0),
         Storage::CompactSums => (8 * (c.entries - river) + 2 * c.compact_parts(hands, CompactLevers::OFF).0 + 2 * river + 4 * c.action[2], 0),
     };
-    let maxh = hands[0].max(hands[1]) as u64;
     let deals = board_len < 5;
-    let per_thread = if deals { SCRATCH_PER_THREAD_HAND } else { SCRATCH_PER_THREAD_HAND / 8 };
     Memory {
         rows,
         // A compact build shares each river deal's subtrees (`crate::rivers`): its own layout's count.
@@ -163,9 +161,30 @@ pub fn memory_on(platform: Platform, c: &TreeCount, hands: [usize; 2], board_len
             _ => c.meta_bytes + bodies,
         },
         tables: if c.showdown > 0 { river_boards(board_len) * showdown_bytes(hands) } else { 0 },
-        scratch: threads.max(1) as u64 * per_thread * maxh,
+        scratch: scratch(hands, board_len, threads),
         base: BYTES_BASE + if deals { BYTES_CHANCE_BASE } else { 0 } + BYTES_PER_NODE * c.nodes() + os_overhead(platform, threads, deals),
     }
+}
+
+/// The threads a tree's size class is counted with ([`size_bytes`]): the M3 Pro's, whose tuning files keep their classes so.
+const SIZE_THREADS: usize = 11;
+
+/// The bytes that name a tree's size class (`theta_runtime::device::size_bucket`) from its `bytes` in the estimate of a solve on `threads` threads: the
+/// same on every system and for any number of threads. The estimate itself is what the process takes: each thread's rows, and on Linux 5 MB a thread and
+/// 21 MB more, which made `theta tune`'s small turns medium there, and a solve on other threads than the ones timed another class.
+pub fn size_bytes(bytes: u64, hands: [usize; 2], board_len: usize, threads: usize) -> u64 {
+    size_bytes_on(Platform::current(), bytes, hands, board_len, threads)
+}
+
+fn size_bytes_on(platform: Platform, bytes: u64, hands: [usize; 2], board_len: usize, threads: usize) -> u64 {
+    let around = |platform, threads| scratch(hands, board_len, threads) + os_overhead(platform, threads, board_len < 5);
+    (bytes + around(Platform::Model, SIZE_THREADS)).saturating_sub(around(platform, threads))
+}
+
+/// The solving threads' rows.
+fn scratch(hands: [usize; 2], board_len: usize, threads: usize) -> u64 {
+    let per_thread = if board_len < 5 { SCRATCH_PER_THREAD_HAND } else { SCRATCH_PER_THREAD_HAND / 8 };
+    threads.max(1) as u64 * per_thread * hands[0].max(hands[1]) as u64
 }
 
 /// River boards a tree on a board of `board_len` cards can reach (every turn and river card: an upper bound for an
@@ -499,6 +518,23 @@ mod tests {
 
     /// The compact storage's river rows leave out the hands each river board blocks: the count's `river_kept` and
     /// `river_words` are the built rows', on flop, turn and river roots.
+    /// A tree's size class goes by the tree: whatever the system and the threads, the size is the same, and on the M3 Pro it is the estimate itself.
+    #[test]
+    fn a_size_class_is_the_trees_own() {
+        for board in ["Kh7d2c5s9h", "Kh7d2c5s", "Kh7d2c"] {
+            let cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 200.0, cap: 1, ..Default::default() };
+            let r = Range::parse("22+,A2s+,KTs+,QJs,AJo+").unwrap();
+            let est = estimate(&cfg, [&r, &r], 1, 1.0).unwrap();
+            let bytes = |platform, threads| memory_on(platform, &est.count, est.hands, cfg.board.len(), threads, Storage::F32).total();
+            for platform in [Platform::Model, Platform::Linux] {
+                for threads in [1, 4, 11, 64] {
+                    let size = size_bytes_on(platform, bytes(platform, threads), est.hands, cfg.board.len(), threads);
+                    assert_eq!(size, bytes(Platform::Model, 11), "{board}, {platform:?}, {threads} threads");
+                }
+            }
+        }
+    }
+
     /// The Linux overhead (results/mem_xplat_2026-12-19): only in `base`, a fixed part plus a part per thread on a
     /// tree that deals cards, and nothing elsewhere; with it every Linux run of that study is under its estimate.
     #[test]
