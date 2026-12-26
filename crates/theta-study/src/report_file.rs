@@ -137,7 +137,12 @@ pub fn load(args: &Value) -> Result<Output, String> {
 
 /// Refuses a call that names a report file to be read, whichever operation it is.
 pub fn given(args: &Value) -> Result<(), String> {
-    let report = |p: &&str| theta_save::report::file_kind(p) == Some("report");
+    // (Damage in the byte that names the kind makes a report of any other file: who opens it says that it is damaged.)
+    let damaged = |p: &str| {
+        let read = std::fs::File::open(p).map_err(|e| e.to_string()).and_then(|mut f| theta_runtime::stored::header::Header::read(&mut f).map(drop));
+        read.is_err_and(|e| theta_runtime::fault::of(&e).is_some_and(|f| f.json()["code"] == "file_unreadable"))
+    };
+    let report = |p: &&str| theta_save::report::file_kind(p) == Some("report") && !damaged(p);
     match ["file", "path", "input"].iter().filter_map(|k| args[*k].as_str()).find(report) {
         Some(path) => Err(theta_runtime::fault::said::report_refused(path)),
         None => Ok(()),

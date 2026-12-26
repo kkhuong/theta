@@ -618,6 +618,11 @@ mod tests {
             }
             // Calling without arguments must fail cleanly, naming what is missing.
             let err = call(op.name, &json!({})).unwrap_err();
+            // (Parked, docs/reference/reports-parked.md: refused in their own words before the arguments are looked at.)
+            if ["postflop_report_save", "postflop_report_load"].contains(&op.name) {
+                assert!(err.contains("does not save reports to a file for now"), "{}: {err}", op.name);
+                continue;
+            }
             assert!(err.contains("missing field"), "{}: {err}", op.name);
         }
         assert!(call("nope", &json!({})).unwrap_err().contains("available"));
