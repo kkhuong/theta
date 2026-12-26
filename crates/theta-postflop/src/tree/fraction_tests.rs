@@ -113,13 +113,13 @@ fn bets_are_whole_steps_apart_whatever_the_step() {
     fn walk(n: &Node, stack: f64, step: f64, before: f64, out: &mut Vec<Vec<i64>>) {
         match n {
             Node::Action(a) => {
-                let one = (step * 1e6).round() as i64;
                 let bets = a.actions.iter().filter_map(|x| if let Action::Bet(t) = x { Some(*t) } else { None });
                 out.push(bets.map(|t| {
-                    let units = (t * 1e6).round() as i64;
+                    assert!(before + t < stack + 1e-6, "{before} and a bet of {t} of {stack}");
                     if (before + t - stack).abs() < 2e-6 { return -1 }
-                    assert_eq!(units % one, 0, "a bet of {t} in steps of {step}");
-                    units / one
+                    let k = (t / step).round();
+                    assert!((t - k * step).abs() < 2e-6, "a bet of {t} in steps of {step}");
+                    k as i64
                 }).collect());
                 a.children.iter().for_each(|c| walk(c, stack, step, before, out));
             }
@@ -155,4 +155,36 @@ fn bets_are_whole_steps_apart_whatever_the_step() {
         }
     }
     assert!(seen > 1000, "{seen}");
+}
+
+/// A bet is shown as it was meant: 1 blind is b1 where a chip is a third or a sixtieth of it, a rule for the line b1 finds it, and nobody has more in than a stack.
+#[test]
+fn a_bet_of_a_blind_is_named_so() {
+    fn most(n: &Node) -> f64 {
+        match n {
+            Node::Action(a) => a.children.iter().map(most).fold(a.invested[0].max(a.invested[1]), f64::max),
+            Node::Chance(c) => c.children().iter().map(most).fold(0.0, f64::max),
+            Node::Fold { invested, .. } | Node::Showdown { invested, .. } => invested[0].max(invested[1]),
+        }
+    }
+    let r = crate::range::Range::parse("AA").unwrap();
+    for step in [1.0 / 3.0, 1.0 / 6.0, 1.0 / 7.0, 1.0 / 60.0] {
+        let sizes = |bet: f64| StreetSizes { bet: vec![bet], allin: true, ..Default::default() };
+        let mut cfg = TreeConfig { board: crate::cards::parse_board("Kh 9h 5d 2d").unwrap(), pot: 4.0, eff_stack: 10.0, chip_unit: step, ..Default::default() };
+        cfg.sizes = [0, 1].map(|_| [sizes(25.0), sizes(25.0), sizes(50.0)]);
+        cfg.runout.rules.push(RunoutRule { street: 2, cards: vec![], line: Some(vec!["b1".into(), "c".into()]), spr: None, sizes: [Some(sizes(100.0)), None] });
+        let g = crate::solver::Game::new(cfg, [&r, &r]).unwrap();
+        let bets = |path: &str| {
+            let Node::Action(a) = g.walk_path(path).unwrap().node else { panic!("{path}") };
+            a.actions.iter().map(|x| x.token()).filter(|t| t.starts_with('b')).collect::<Vec<_>>()
+        };
+        assert_eq!(bets("r:0"), ["b1", "b10"], "{step}");
+        // The rule's pot, not the half of it the tree has.
+        assert_eq!((bets("r:0:b1:c:3s"), bets("r:0:c:b1:c:3s")[0].as_str()), (vec!["b6".to_string(), "b9".into()], "b3"), "{step}");
+        // 99.999 % of the pot, beside an all-in.
+        let mut cfg = TreeConfig { board: crate::cards::parse_board("Kh 9h 5d 2d").unwrap(), pot: 1000.0, eff_stack: 1000.0, chip_unit: step, ..Default::default() };
+        cfg.sizes = [0, 1].map(|_| [0; 3].map(|_| sizes(99.999)));
+        let most = most(&crate::solver::Game::new(cfg, [&r, &r]).unwrap().root);
+        assert_eq!(most, 1000.0, "{step}");
+    }
 }

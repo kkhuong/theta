@@ -104,6 +104,11 @@ impl Step {
         steps.unwrap_or_else(|| Amount::near(chips))
     }
 
+    /// `x` in chips: whole steps are as many of the step as given (three thirds are 1 chip, not 0.999999), to the nearest millionth.
+    pub fn chips(self, x: Amount) -> f64 {
+        if x.0 % self.one.0 == 0 { Amount::near((x.0 / self.one.0) as f64 * self.chips).chips() } else { x.chips() }
+    }
+
     /// The multiple nearest to `x`, half a step upwards.
     pub fn nearest(self, x: Amount) -> Amount {
         let (down, up) = (self.down(x), self.up(x));
@@ -169,6 +174,7 @@ mod tests {
         assert_eq!((s.nearest_share(5.175), Step::new(250.0).nearest_share(25_875.0)), (near(5.2), near(26_000.0)));
         // Thirds: one amount, whole numbers of it, and a chip is three.
         let third = Step::new(1.0 / 3.0);
+        assert_eq!([third.chips(third.count(1.0)), third.chips(third.one()), third.chips(near(0.5)), Step::new(1.0 / 60.0).chips(Step::new(1.0 / 60.0).count(1.0))], [1.0, 0.333333, 0.5, 1.0]);
         assert_eq!((third.count(1.0), third.count(100.0), third.count(0.5)), (near(0.999999), near(99.9999), near(0.5)));
         assert_eq!((third.nearest(near(100.1)), third.up(third.count(1.0)), third.down(third.count(1.0))), (near(99.9999), near(0.999999), near(0.999999)));
     }

@@ -401,3 +401,38 @@ fn a_solves_progress_follows_its_exploitability() {
     assert_eq!(at(3.0, 0.9), 0.9);
     assert_eq!(at(0.4, 0.95), 1.0);
 }
+
+/// What a size plays under caps is what the tree has, also in steps with no end in decimals (a chip of a third, a sixtieth of a blind).
+#[test]
+fn sizes_under_caps_are_the_trees() {
+    use theta_postflop::tree::{Node, StreetCaps, StreetSizes, TreeConfig};
+    let r = theta_postflop::range::Range::parse("AA").unwrap();
+    let menu = [Size::Pct(13.0), Size::Pct(71.0)];
+    let mut seen = 0;
+    for step in [1.0 / 3.0, 1.0 / 60.0, 0.05] {
+        for (pot, stack) in [(2.0, 40.0), (5.0, 97.0)] {
+            let mut cfg = TreeConfig { board: theta_postflop::cards::parse_board("Kh 9h 5d 2d 3s").unwrap(), pot, eff_stack: stack, chip_unit: step, ..Default::default() };
+            cfg.caps = StreetCaps { min_bet: Some(1.0), max_bet: Some(7.0), ..Default::default() };
+            for sizes in cfg.sizes.iter_mut().flatten() {
+                *sizes = StreetSizes { bet: vec![13.0, 71.0], raise: vec![13.0, 71.0], ..Default::default() };
+            }
+            let g = theta_postflop::solver::Game::new(cfg.clone(), [&r, &r]).unwrap();
+            let mut left = vec![&g.root];
+            while let Some(n) = left.pop() {
+                let Node::Action(a) = n else { continue };
+                left.extend(a.children.iter());
+                let [mine, theirs] = [a.invested[a.player], a.invested[1 - a.player]];
+                let at = Chips { mine, theirs, pot: pot + mine + theirs, all_in: stack };
+                // (A raise of a raise needs its last increment, which `Chips` does not have: the first two decisions of a line.)
+                if mine > 0.0 {
+                    continue;
+                }
+                for t in a.actions.iter().filter_map(|x| if let Action::Bet(t) = x { Some(*t) } else { None }) {
+                    seen += 1;
+                    assert!(menu.iter().any(|s| (at.under_caps(&cfg, *s) - t).abs() < 2e-6), "step {step}, pot {pot}, {theirs} bet: {t} is none of {:?}", menu.map(|s| at.under_caps(&cfg, s)));
+                }
+            }
+        }
+    }
+    assert!(seen > 20, "{seen}");
+}

@@ -51,7 +51,7 @@ impl Counted {
 
     /// Chips put in since the root, for a node.
     pub fn invested(&self, x: Amount) -> f64 {
-        if x == self.stack { self.given_stack } else { x.chips() }
+        if x == self.stack { self.given_stack } else { self.increment.chips(x) }
     }
 
     /// The node's action; `before`: what the player had in when the street began.
@@ -60,8 +60,8 @@ impl Counted {
             Play::Fold => Action::Fold,
             Play::Check => Action::Check,
             Play::Call => Action::Call,
-            Play::Bet(t) if before + t == self.stack => Action::Bet(Amount::near(self.given_stack - before.chips()).chips()),
-            Play::Bet(t) => Action::Bet(t.chips()),
+            // (What it adds to the chips of the streets before, so that both names of a bet follow from each other: `line::name_of`.)
+            Play::Bet(t) => Action::Bet(Amount::near(self.invested(before + t) - self.invested(before)).chips()),
         }
     }
 }
