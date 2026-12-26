@@ -30,6 +30,8 @@ pub(crate) use saving::{unknown, without_the_call};
 pub struct PreflopValue {
     pub setup: HandSetup,
     pub valuation: Valuation,
+    /// `parts_of_steps`.
+    pub parts: i64,
 }
 
 impl EndValue for PreflopValue {
@@ -38,13 +40,32 @@ impl EndValue for PreflopValue {
         let mut values = self.valuation.end(&self.setup, &state)?;
         // Chip EV in the caller's chips, whatever the grain the hand is counted in.
         if self.chip_ev() {
-            values.iter_mut().for_each(|v| *v = self.setup.grain.value(*v));
+            values.iter_mut().for_each(|v| *v = self.setup.grain.value(*v) / self.parts as f64);
         }
         Ok(values)
     }
     fn chip_ev(&self) -> bool {
         matches!(self.valuation.model, EquityModel::ChipEv { .. })
     }
+}
+
+/// Whether `x` is a whole number, but for a double's own error.
+fn whole(x: f64) -> bool {
+    (x - x.round()).abs() <= 1e-9 * x.abs().max(1.0)
+}
+
+/// How many parts a unit of `grain` is cut into for the steps of the bets to be whole numbers of them: 1, or 3 for a step of a third of a chip (a chip at a
+/// big blind of 3, typed in blinds), so that three steps are the bet of 1, and named so. Under chip EV only: a tournament's stacks are counted by the grain,
+/// and its step is the nearest unit, with a warning.
+fn parts_of_steps(args: &Value, given: &[(String, f64)], grain: Grain) -> Result<i64, String> {
+    let model = args["equity"]["model"].as_str().unwrap_or("chip_ev");
+    let steps: Vec<f64> = [num(args, "round_to")?, num(&args["caps"], "bet_increment")?].into_iter().flatten().filter(|x| *x > 0.0).collect();
+    if model != "chip_ev" || steps.iter().all(|&x| grain.rounded(x).is_none()) {
+        return Ok(1);
+    }
+    let per = grain.per_chip() as f64;
+    let largest = given.iter().fold(0.0, |m: f64, x| m.max(x.1.abs()));
+    Ok((2..=1000).find(|&k| largest * per * k as f64 <= 1e15 && steps.iter().all(|x| whole(x * per * k as f64))).unwrap_or(1))
 }
 
 /// As `nash`'s `finer_than_hundredths`, for a call of this operation.
@@ -296,8 +317,10 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
             return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest()));
         }
     }
-    let warnings = theta_study::equity::rounding_warnings(&given, grain);
-    let units = |chips: f64| grain.units(chips);
+    let parts = parts_of_steps(args, &given, grain)?;
+    let (count, unheld) = (grain.per_chip() * parts, given.into_iter().filter(|(_, x)| parts == 1 || !whole(x * (grain.per_chip() * parts) as f64)).collect::<Vec<_>>());
+    let warnings = theta_study::equity::rounding_warnings(&unheld, grain);
+    let units = |chips: f64| if parts == 1 { grain.units(chips) } else { (chips * count as f64).round() as i64 };
     let n = players.len();
     if !(2..=4).contains(&n) {
         return Err("2 to 4 players".into());
@@ -344,7 +367,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         allin_threshold: num(args, "allin_threshold")?.unwrap_or(0.0),
         caps,
         round_to: units(num(args, "round_to")?.unwrap_or(1.0)).max(1),
-        chip: grain.per_chip(),
+        chip: count,
         sit_out,
         // Suit isomorphism: on unless asked off, or with node locks / MCCFR (which need every card).
         iso_swaps: [args.get("isomorphism").and_then(Value::as_bool).unwrap_or(true)
@@ -404,7 +427,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     };
     let blinds = args.get("blinds").cloned().unwrap_or(json!({}));
     let bb = units(num(&blinds, "big_blind")?.unwrap_or(1.0));
-    let sb = units(num(&blinds, "small_blind")?.unwrap_or(grain.chips(bb) / 2.0));
+    let sb = units(num(&blinds, "small_blind")?.unwrap_or(bb as f64 / count as f64 / 2.0));
     let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
     if bb <= 0 || sb < 0 || ante < 0 {
         return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: a big blind above 0, a small blind and an ante of at least 0"));
@@ -423,11 +446,11 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let valuation = Valuation::new(model, &setup)?;
     let depth = |k: &str| args["equity"].get(k).is_some_and(|v| !v.is_null());
     let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
-    let dead = grain.chips((units(pot) - invested.iter().sum::<i64>()).max(0));
+    let dead = (units(pot) - invested.iter().sum::<i64>()).max(0) as f64 / count as f64;
     let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, !depth("depth") || depth("depth_rules"), &Value::Null);
     theta_preflop::named::unknown_blinds(&mut tournament, &valuation.model, !blinds["big_blind"].is_null());
     // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
-    let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation }), seat, behind, units(pot), rake, grain.per_chip())?;
+    let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seat, behind, units(pot), rake, count)?;
     Ok(Parsed { cfg, ranges, names, payoff, chip_ev, warnings, payoffs, tournament })
 }
 

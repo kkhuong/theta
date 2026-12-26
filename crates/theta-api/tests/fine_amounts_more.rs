@@ -273,3 +273,30 @@ fn blinds_and_chips_are_one_hand() {
         assert!((p["ev"].as_f64().unwrap() - q["ev"].as_f64().unwrap() / BB).abs() < 1e-3, "{} {}", p["ev"], q["ev"]);
     }
 }
+
+/// 3-way with a step that has no end in decimals (a chip at a big blind of 3, typed in blinds): the tree of the same hand in chips, a bet of a blind named so
+/// and allowed beside a smallest bet of one; saved, opened and nodelocked by that name.
+#[test]
+fn a_three_way_step_of_a_third() {
+    let spot = |x: f64| json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 4.0 * x, "round_to": x / 3.0, "cap": 2, "bunching": "none",
+        "players": [{"name": "SB", "stack": 10.0 * x, "range": "KK,QQ,A5s"}, {"name": "BB", "stack": 7.0 * x, "range": "AK,77,65s"}, {"name": "CO", "stack": 9.0 * x, "range": "TT,AQ,JTs"}],
+        "caps": {"min_bet": x}, "bets": {"bet": [11, 71], "raise": [61], "allin": true}, "iterations": 40, "device": "cpu", "threads": 1, "hand_evs": true,
+    });
+    let (a, b) = (call("postflop_solve_multiway", &spot(1.0)), call("postflop_solve_multiway", &spot(3.0)));
+    assert_eq!(a.get("warnings"), None, "{}", a["warnings"]);
+    let bets = |v: &Value| v["nodes"][0]["actions"].as_array().unwrap().iter().filter_map(|t| t.as_str().unwrap().strip_prefix('b').map(String::from)).collect::<Vec<_>>();
+    assert_eq!((bets(&a), bets(&b)), (["1", "3", "9"].map(String::from).to_vec(), ["3", "9", "27"].map(String::from).to_vec()));
+    let evs = |v: &Value| v["players"].as_array().unwrap().iter().map(|p| p["ev"].as_f64().unwrap()).collect::<Vec<_>>();
+    assert!(evs(&a).iter().zip(evs(&b)).all(|(x, y)| (x - y / 3.0).abs() < 1e-4), "{:?} {:?}", evs(&a), evs(&b));
+    let d = TempDir::new("third");
+    let file = d.join("third.theta").to_string_lossy().into_owned();
+    let mut kept = spot(1.0);
+    kept["save"] = json!(file);
+    call("postflop_solve_multiway", &kept);
+    let open = call("postflop_load_multiway", &json!({"file": file, "lines": ["b1"]}));
+    assert_eq!(open["nodes"].as_array().unwrap().len(), 1, "{open}");
+    let mut locked = spot(1.0);
+    locked["locks"] = json!([{"line": "b1", "player": "BB", "strategy": {"c": "AK,77,65s"}}]);
+    call("postflop_solve_multiway", &locked);
+}
