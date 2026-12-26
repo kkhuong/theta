@@ -4,7 +4,7 @@
 //
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
-import { run, fs, joinPath, splitPath, unique, holders } from './api.js';
+import { run, fs, joinPath, splitPath, unique, holders, letGo } from './api.js';
 import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
@@ -212,8 +212,7 @@ export function multiwayPage() {
   /** The work file of the solve before goes: a copy made with Save… stays. */
   function forget() {
     if (!solved?.work) return;
-    const { file } = solved;
-    holders.release(`file:${file}`).then((last) => { if (last) fs.remove(file); });
+    letGo(`file:${solved.file}`).catch(() => {});
   }
 
   function open(r, args, file, question = null, asked = question) {

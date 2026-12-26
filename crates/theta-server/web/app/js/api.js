@@ -1,7 +1,7 @@
 // The HTTP API of theta-website. Every calculation in the GUI goes through call()
 // or, for the ones that take long, through jobs; files through fs.
 
-import { make } from './holders.js';
+import { make, GRACE } from './holders.js';
 import { OFFLINE, Problem, problemOf, written } from './problem.js';
 
 /** A refused call: a Problem (what is wrong, what to do, the field, the technical text) with the HTTP status. */
@@ -153,7 +153,6 @@ export function splitPath(path) {
   };
 }
 
-/** A name part that no other page or window uses, also one that asks in the same millisecond: files of the work folder. */
 /** This window, also after a reload; another tab, a duplicated one too, is another window. For what one window may delete or close and
  *  another only looks at. */
 export const windowId = (() => {
@@ -166,13 +165,33 @@ export const windowId = (() => {
 })();
 /** Which windows show a work file or an open spot (holders.js). */
 export const holders = make({ id: windowId, storage: globalThis.localStorage, locks: globalThis.navigator?.locks ?? null });
-/** Clears what closed windows left behind: 3-way work files, 2-way spots open in the server. `keep`: as holders.sweep. */
-export async function clearLeftBehind(keep) {
-  for (const t of await holders.sweep(keep)) {
-    const name = t.slice(5);
-    if (t.startsWith('file:')) fs.remove(name); else run('postflop_close', { handle: name }).catch(() => {});
-  }
+function clearThing(t) {
+  const name = t.slice(5);
+  if (t.startsWith('spot:')) run('postflop_close', { handle: name }).catch(() => {});
+  else fs.remove(name);
 }
+let looking = 0;
+/** What the pages show again when they open next: the last solves. */
+const lastSolves = () => {
+  const of = (key) => { try { return JSON.parse(localStorage.getItem(`theta.${key}`)); } catch { return null; } };
+  return [`file:${of('multiway.last')?.file}`, `spot:${of('postflop.handle')}`];
+};
+/** A window whose lock is missing may only be reloading (holders.js): look again when it had the time to come back. */
+function lookAgain() {
+  if (looking || !holders.unsure()) return;
+  looking = setTimeout(() => { looking = 0; clearLeftBehind().catch(() => {}); }, GRACE + 1000);
+}
+/** Clears what closed windows left behind: 3-way work files, 2-way spots open in the server; not the last solves. */
+export async function clearLeftBehind() {
+  for (const t of await holders.sweep(lastSolves())) clearThing(t);
+  lookAgain();
+}
+/** This window shows `thing` ("file:…", "spot:…") no more: it goes, unless another window shows it. */
+export async function letGo(thing) {
+  if (await holders.release(thing)) clearThing(thing);
+  lookAgain();
+}
+/** A name part that no other page or window uses, also one that asks in the same millisecond: files of the work folder. */
 export const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
 
 export function joinPath(dir, name, separator = '/') {

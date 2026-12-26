@@ -117,7 +117,7 @@ for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(js
 }
 
 // Windows that share a last solve: a thing goes when no living window shows it, and not before.
-const { make } = await load('holders.js');
+const { make, GRACE = 20000 } = await load('holders.js');
 const shared = new Map();
 const storage = { getItem: (k) => shared.get(k) ?? null, setItem: (k, v) => shared.set(k, v) };
 const held = new Map(); // the browser's Web Locks: name -> { over: it is let go, end: lets it go }
@@ -130,7 +130,8 @@ const locks = {
   },
   query: async () => ({ held: [...held.keys()].map((name) => ({ name })) }),
 };
-const opened = (id, l = locks) => make({ id, storage, locks: l });
+let clock = 1e12;
+const opened = (id, l = locks) => make({ id, storage, locks: l, now: () => clock });
 const close = (id) => held.get(`theta-window-${id}`).end();
 const [winA, winB] = [opened('a'), opened('b')];
 await winA.hold('file:1'); await winB.hold('file:1');
@@ -138,11 +139,33 @@ eq('another window shows it', await winA.release('file:1'), false);
 eq('the last one lets it go', await winB.release('file:1'), true);
 await winA.hold('file:2'); await winA.hold('spot:x'); await winB.hold('file:3');
 eq('all alive: nothing is left behind', await winB.sweep(), []);
+// A reload: the lock is away for a moment, and another window opens or solves on just then.
 close('a');
+eq('the first sight of a missing lock clears nothing', await winB.sweep(), []);
+eq('and asks for another look', winB.unsure?.(), true);
+await winB.hold('file:2');
+eq('nor does the last one that is sure to live', await winB.release('file:2'), false);
+clock += GRACE - 1;
+eq('nor a look too soon', await winB.sweep(), []);
+const backA = opened('a'); await backA.hold('file:2'); await backA.hold('spot:x');
+clock += GRACE;
+eq('back from the reload it shows its thing again', [await winB.sweep(), await winB.release('file:2')], [[], false]);
+close('a');
+eq('its next reload is not counted from the one before', await winB.sweep(), []);
+clock += GRACE;
 eq('a closed window\'s things, but for what a page shows again', await winB.sweep(['spot:x']), ['file:2']);
+eq('nothing left to wait for', winB.unsure?.(), false);
 eq('and then those', await winB.sweep(), ['spot:x']);
-await winB.hold('file:4'); await opened('c').hold('file:4'); close('c');
+await winB.hold('file:4'); await opened('c').hold('file:4'); await winB.hold('file:7'); await opened('e').hold('file:7'); await opened('e2').hold('file:8');
+close('e'); close('e2');
+await opened('e').hold('file:9'); await opened('e2').hold('file:9');
+eq('a reloaded window that shows another thing now holds the old one no more', [await winB.sweep(), await winB.release('file:7')], [['file:8'], true]);
+close('c');
+await winB.sweep();
+clock += GRACE;
 eq('beside it only a closed window shows it: goes', await winB.release('file:4'), true);
+await winB.hold('file:6');
+eq('one that no other window ever showed goes at once', await winB.release('file:6'), true);
 const plain = opened('d', null);
 shared.set('theta.holders', JSON.stringify({ 'file:5': ['gone'] }));
 await plain.hold('file:5');

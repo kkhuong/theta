@@ -14,7 +14,7 @@
 // `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
-import { run, call as apiCall, unique, holders } from './api.js';
+import { run, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
@@ -399,8 +399,7 @@ export function postflopPage() {
   /** The spot shown before is closed, but not while another window shows it. */
   function letGo() {
     if (!handle) return;
-    const was = handle;
-    holders.release(`spot:${was}`).then((last) => { if (last) run('postflop_close', { handle: was }).catch(() => {}); });
+    letThingGo(`spot:${handle}`).catch(() => {});
   }
 
   /** The open spot was solved again (nodelocks, a bonus, trust the read, a player model): what the page says of the solve is the new
