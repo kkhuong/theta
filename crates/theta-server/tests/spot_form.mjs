@@ -42,7 +42,7 @@ const kindsOf = (...types) => ({ oneOf: types.map((t) => ({ properties: { type: 
 const operations = [{ name: 'nash', input_schema: { properties: { tree: kindsOf('simple', 'general', 'script'), postflop: kindsOf('off', 'basic', 'general') } } }];
 globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ operations }), text: async () => JSON.stringify({ operations }) });
 const { formFromArgs } = await import(pathToFileURL(path.join(jsDir, 'spotform.js')).href);
-const fgs = (x, level = {}) => ({ ...T.defaultForm(), players: 3, stacks: [8, 14, 11], left: 3, payouts: '50, 30, 20', model: 'fgs', ...x, nextLevel: { on: true, at: 1, sb: 1, bb: 2, ante: 2, from: '', ...level } });
+const fgs = (x, level = {}) => ({ ...T.defaultForm(), anteMode: 'bb', ante: 1, players: 3, stacks: [8, 14, 11], left: 3, payouts: '50, 30, 20', model: 'fgs', ...x, nextLevel: { on: true, at: 1, sb: 1, bb: 2, ante: 2, from: '', ...level } });
 const sent = async (f) => { try { const a = await T.argsOf(f); return [a.ante, a.ante_type, a.equity.next_level.ante]; } catch (e) { return e.arg; } };
 const none = { anteMode: 'none' };
 for (const [name, f, want] of [
@@ -53,7 +53,7 @@ for (const [name, f, want] of [
   ['an ante of 0 now is none', fgs({ ante: 0 }), 'equity.next_level.ante'],
   ['none now, the big blind pays', fgs(none, { from: 'bb_ante_first' }), [0, 'bb_ante_first', 200]],
   ['none now, every player pays', fgs(none, { from: 'regular', ante: 0.25 }), [0, 'regular', 25]],
-  ['none at all', fgs(none, { ante: 0 }), [undefined, undefined, 0]],
+  ['none at all', fgs(none, { ante: 0 }), [0, undefined, 0]],
   ['no new small blind', fgs({}, { sb: null }), 'equity.next_level.small_blind'], ['no new big blind', fgs({}, { bb: null }), 'equity.next_level.big_blind'],
   ['this hand\'s ante without a size', fgs({ ante: null }), 'ante'], ['this hand without a small blind', fgs({ sb: null }), 'small_blind'],
 ]) eq(`the raised ante: ${name}`, await sent(f), want);
@@ -66,7 +66,7 @@ delete old.equity.next_level.ante;
 eq('a level that does not say its ante, opened', await sent(await formFromArgs('tournament', old, 'x')), 'equity.next_level.ante');
 // A dead small blind is dead in this hand only.
 eq('dead small blind, FGS', [await sent(fgs({ sb: '', skipSb: true })), (await T.argsOf(fgs({ skipSb: true }))).small_blind, sbFieldState({ skipSb: true }, true).disabled], ['small_blind', 50, false]);
-eq('dead small blind, ICM', (await T.argsOf({ ...fgs({ sb: '', skipSb: true }), model: 'icm' })).small_blind, 0);
+eq('dead small blind, ICM', [await sent({ ...fgs({ sb: '', skipSb: true }), model: 'icm' }), sbFieldState({ skipSb: true, sb: '' }).disabled], ['small_blind', false]);
 // A form kept from before the size was asked: its 0 is nobody's word, a size is.
 const kept = (nl) => T.keptForm({ ...fgs({}), nextLevel: nl }).nextLevel;
 eq('a kept form', [kept({ on: false, at: 2, sb: 1, bb: 2, ante: 0 }).ante, kept({ on: true, at: 2, sb: 1, bb: 2, ante: 0.5 }).ante, kept({ on: true, at: 2, sb: 1, bb: 2, ante: 0, from: '' }).ante, T.keptForm({ players: 3 })], ['', 0.5, 0, { players: 3 }]);
@@ -85,6 +85,20 @@ T.changeAnteMode(m, 'bb');
 eq('the same payer keeps the size', m.ante, 1);
 T.changeAnteMode(m, 'all');
 eq('every player: asked again, the raised one too', [m.anteMode, m.ante, m.nextLevel.ante, await sent(m)], ['all', '', '', 'ante']);
+// What nash arguments do not say of their ante is asked, in both tournament forms.
+for (const [name, change] of [['no ante', { ante: undefined, ante_type: undefined }], ['no kind', { ante_type: undefined }]]) {
+  const given = { ...await T.argsOf({ ...fgs({}), model: 'icm' }), ...change };
+  eq(`opened, ${name}`, [await (async () => { try { await T.argsOf(await formFromArgs('tournament', given, 'x')); return 'sent'; } catch (e) { return e.arg; } })(),
+    await (async () => { const Q = await import(pathToFileURL(path.join(jsDir, 'tourney.js')).href); try { await Q.requestOf(Q.formFromSpotFile(given)); return 'sent'; } catch (e) { return e.arg; } })()], ['ante', 'ante']);
+}
+// A new form says nothing of an ante, nor does a preset: the one chosen stays.
+const fresh = { ...T.defaultForm(), model: 'fgs', nextLevel: { on: true, at: 1, sb: 1, bb: 2, ante: 2, from: '' } };
+eq('a new form', [await sent(fresh), await quick0()], ['ante', 'ante']);
+T.changeAnteMode(fresh, 'none');
+eq('None from the start: nobody is taken for the raised ante', [fresh.nextLevel.from, await sent(fresh)], ['', 'equity.next_level.ante']);
+const preset = (x) => { const p = T.applyPreset({ ...T.defaultForm(), ...x }, 'bubble'); return [p.players, p.anteMode, p.ante]; };
+eq('a preset', [preset({}), preset({ anteMode: 'all', ante: 0.125 })], [[8, '', ''], [8, 'all', 0.125]]);
+async function quick0() { const Q = await import(pathToFileURL(path.join(jsDir, 'tourney.js')).href); try { await Q.requestOf({ ...Q.defaultQuick(), payouts: [50, 30, 20], left: 8 }); return 'sent'; } catch (e) { return e.arg; } }
 // Another payer: a size for the table is none per player.
 const p = fgs({});
 T.changeAnte(p, () => { p.anteMode = 'none'; });
@@ -101,7 +115,7 @@ T.changeAnte(p, () => { p.anteMode = 'none'; });
 eq('None after every player', p.nextLevel.from, 'regular');
 // The quick form too.
 const Q = await import(pathToFileURL(path.join(jsDir, 'tourney.js')).href);
-const quick = async (x) => { try { const a = await Q.requestOf({ ...Q.defaultQuick(), players: 3, stacks: [16000, 28000, 22000], left: 3, payouts: [50, 30, 20], ...x }); return [a.small_blind, a.ante]; } catch (e) { return e.arg; } };
-eq('quick form', [await quick({}), await quick({ ante: null }), await quick({ ante: null, anteKind: 'none' }), await quick({ ante: 0 }), await quick({ sb: null })], [[1000, 2000], 'ante', [1000, undefined], [1000, undefined], 'small_blind']);
+const quick = async (x) => { try { const a = await Q.requestOf({ ...Q.defaultQuick(), anteKind: 'bb', ante: 2000, players: 3, stacks: [16000, 28000, 22000], left: 3, payouts: [50, 30, 20], ...x }); return [a.small_blind, a.ante]; } catch (e) { return e.arg; } };
+eq('quick form', [await quick({}), await quick({ ante: null }), await quick({ ante: null, anteKind: 'none' }), await quick({ ante: 0 }), await quick({ sb: null })], [[1000, 2000], 'ante', [1000, 0], [1000, 0], 'small_blind']);
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

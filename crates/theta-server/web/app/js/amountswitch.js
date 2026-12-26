@@ -19,7 +19,7 @@ export function amountSwitch({ f, save, redraw, shownNow = () => {} }) {
   const noteSize = () => { sizeNote.textContent = !anteWithoutSize(f) ? '' : playsOn(f) ? 'needed: this model plays the next hands' : 'no size: not said'; };
   noteSize();
   const ante = h('div', { class: 'grid2' },
-    h('div', { 'data-arg': 'ante ante_type' }, field('Ante', select(ANTE_CHOICES.map(([v, l]) => [v, v === '' && !playsOn(f) ? 'Not said' : l]), kind, (v) => { chooseAnte(f, v); save(); redraw(); }, { label: 'Ante' }), !kind && playsOn(f) ? 'needed: this model plays the next hands' : null)),
+    h('div', { 'data-arg': 'ante ante_type' }, field('Ante', select(ANTE_CHOICES.map(([v, l]) => [v, v === '' && !playsOn(f) ? 'Not said' : l]), kind, (v) => { chooseAnte(f, v); save(); redraw(); }, { label: 'Ante' }), kind ? null : Number(f.ante) > 0 ? `an ante of ${shown(f, f.ante)}: who posts it?` : playsOn(f) ? 'needed: this model plays the next hands' : null)),
     kind && kind !== 'none' ? h('div', { 'data-arg': 'ante' }, amountField(f, kind === 'regular' ? 'Ante per player' : 'Big blind ante', f.ante, (v) => { f.ante = v ?? ''; save(); noteSize(); }, { min: 0, label: kind === 'regular' ? 'Ante per player' : 'Big blind ante' }), sizeNote) : h('span'));
   return h('div', null, h('div', { class: 'grid3 amount-unit' },
     h('div', { 'data-arg': 'small_blind' }, blind('Small blind', smallOf(f), (v) => { f.sb = v; })),

@@ -55,7 +55,8 @@ export function chooseAnte(f, type, { raised = false } = {}) {
   const was = payer();
   if (raised) f.nextAnteType = type;
   else {
-    if (!same(f.anteType, type)) f.ante = '';
+    // (A size nobody is said to post keeps it for the one chosen.)
+    if (type === 'none' || (f.anteType && !same(f.anteType, type))) f.ante = '';
     // (None now: who pays the raised one stays as it was.)
     f.nextAnteType = type === 'none' ? was : '';
     f.anteType = type;

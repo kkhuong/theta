@@ -173,7 +173,7 @@ export function playPage() {
       const blinds = h('b', { class: 'pl-blinds' }, M.sessionBlinds(form.ante, form));
       const customEl = h('div', { class: 'pl-row pl-wrap-row', hidden: form.ante !== 'custom' });
       const anteBb = h('input', { type: 'text', inputmode: 'decimal', class: 'pl-input pl-w80', value: String(form.anteBb), 'aria-label': 'Ante in bb' });
-      anteBb.addEventListener('input', () => { form.anteBb = Number(anteBb.value); anteBb.classList.toggle('bad', !(form.anteBb >= 0 && form.anteBb <= 1)); blinds.textContent = M.sessionBlinds(form.ante, form); check(); saveForm(); });
+      anteBb.addEventListener('input', () => { form.anteBb = anteBb.value.trim() === '' ? NaN : Number(anteBb.value); anteBb.classList.toggle('bad', !(form.anteBb >= 0 && form.anteBb <= 1)); blinds.textContent = M.sessionBlinds(form.ante, form); check(); saveForm(); });
       customEl.append(
         h('label', { class: 'pl-fld' }, h('span', { class: 'pl-fld-l' }, 'Ante'), h('span', { class: 'pl-row' }, anteBb, h('span', null, 'bb'))),
         seg('Who posts', [['regular', 'Everyone'], ['bb', 'BB ante'], ['bb_ante_first', 'BB ante, ante first']], form.anteType, (v) => { form.anteType = v; blinds.textContent = M.sessionBlinds(form.ante, form); saveForm(); }),

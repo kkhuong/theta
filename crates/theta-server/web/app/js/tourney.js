@@ -26,8 +26,8 @@
 import { applySettings, moreFrom } from './preflopsettings.js';
 import { Problem } from './problem.js';
 
-/** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked, but not where the model plays the next hands (`playsOn`), which have one. */
-export const sbFieldState = (form, playsOn = false) => ({ disabled: !!form.skipSb && !playsOn, title: !form.skipSb ? '' : playsOn ? 'Dead small blind: none is posted in this hand; the next hands have this one' : 'Dead small blind: no small blind is posted' });
+/** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked, but not where it has no value yet, nor where the model plays the next hands (`playsOn`), which have one. */
+export const sbFieldState = (form, playsOn = false) => ({ disabled: !!form.skipSb && !playsOn && String(form.sb ?? '') !== '', title: !form.skipSb ? '' : playsOn ? 'Dead small blind: none is posted in this hand; the next hands have this one' : 'Dead small blind: no small blind is posted' });
 
 /** Seat names counted back from the BB: n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB
  * (heads-up: SB, BB). Ten or more players add U10, U11 ... before U9. */
@@ -52,7 +52,8 @@ export function defaultQuick() {
     fieldMode: 'average', avg: 25 * 2000, fieldText: '',
     // the table
     unit: 'chips', players: 8, stacks: [50000, 38000, 62000, 21000, 45000, 30000, 74000, 26000], names: [],
-    sb: 1000, bb: 2000, anteKind: 'bb', ante: 2000, bbOrder: 'blind_first',
+    sb: 1000, bb: 2000, anteKind: '', ante: '', // (who posts an ante is the user's word)
+    bbOrder: 'blind_first',
     // the Advanced settings that differ from their defaults (preflopsettings.js)
     more: {},
   };
@@ -169,9 +170,10 @@ export async function requestOf(form, generate) {
   stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${labels[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
   const args = { stacks, big_blind: bb, small_blind: sb };
   const ante = num(form.ante);
+  if (!form.anteKind) throw new Problem('Nobody is said to post the ante.', { fix: 'Choose who posts it, or None.', field: 'ante' });
   if (form.anteKind !== 'none' && blank(form.ante)) throw new Problem('The ante has no size.', { fix: 'Enter it, or choose None.', field: 'ante' });
-  if (form.anteKind !== 'none' && ante > 0) {
-    args.ante = ante;
+  args.ante = form.anteKind === 'none' ? 0 : ante;
+  if (args.ante > 0) {
     args.ante_type = form.anteKind === 'bb' ? (form.bbOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular';
   }
   const left = Math.round(num(form.left));
@@ -209,8 +211,9 @@ function fromNash(a, f) {
   f.stacks = a.stacks.map(Number);
   f.bb = Number(a.big_blind);
   f.sb = Number(a.small_blind ?? a.big_blind / 2);
-  f.ante = Number(a.ante || 0);
-  f.anteKind = !(a.ante > 0) ? 'none' : a.ante_type === 'bb_blind_first' || a.ante_type === 'bb_ante_first' ? 'bb' : 'all';
+  // (What the arguments do not say is asked: '' is no kind.)
+  f.ante = a.ante == null ? '' : Number(a.ante);
+  f.anteKind = a.ante == null ? '' : !(a.ante > 0) ? 'none' : { regular: 'all', bb_blind_first: 'bb', bb_ante_first: 'bb' }[a.ante_type] ?? '';
   f.bbOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
   const eq = a.equity || {};
   if (eq.model !== 'icm' && eq.model !== 'mtt_icm') throw new Error(`The spot's equity model is ${eq.model || 'chip EV'}; the quick form takes ICM and MTT ICM.`);
@@ -258,8 +261,8 @@ export function formFromSpotFile(d) {
   f.names = players.map((p) => p.name || '');
   f.sb = Number(s.small_blind);
   f.bb = Number(s.big_blind);
-  f.ante = Number(s.ante || 0);
-  f.anteKind = !(f.ante > 0) ? 'none' : s.ante_kind === 'per_player' ? 'all' : 'bb';
+  f.ante = s.ante == null ? '' : Number(s.ante);
+  f.anteKind = s.ante == null ? '' : !(f.ante > 0) ? 'none' : { per_player: 'all', bb_ante: 'bb' }[s.ante_kind] ?? '';
   f.bbOrder = req.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
   f.entries = Number(s.entries ?? t.entries);
   f.left = Number(s.players_left);
@@ -289,8 +292,9 @@ export function chipsShort(x) {
   return t(v);
 }
 
-/** The blinds in the owner's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none. */
-export function blindsText({ sb, bb, ante = 0, anteKind = 'bb' }) {
+/** The blinds in the owner's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none; 100/200(?) where nobody said it. */
+export function blindsText({ sb, bb, ante = 0, anteKind = '' }) {
+  if (!anteKind) return `${chipsShort(sb)}/${chipsShort(bb)}(?)`;
   const a = Number(ante) > 0 && anteKind !== 'none' ? chipsShort(ante) : null;
   if (!a) return `${chipsShort(sb)}/${chipsShort(bb)}`;
   return anteKind === 'all' ? `${chipsShort(sb)}(${a})/${chipsShort(bb)}(${a})` : `${chipsShort(sb)}/${chipsShort(bb)}(${a})`;
@@ -307,6 +311,7 @@ const chipsOf = (t) => {
  * Throws a readable error for anything else. */
 export function parseBlinds(text) {
   const t = String(text || '').replace(/\s+/g, '');
+  if (t.endsWith('(?)')) throw new Error('Say the ante: 100/200(200) for a BB ante, 100(25)/200(25) from everyone, 100/200 for none.');
   const bad = () => new Error('Blinds: write them as 100/200(200) (BB ante), 100(25)/200(25) (everyone antes) or 100/200.');
   const m = t.match(/^([\d.,kKmM]+)(?:\(([\d.,kKmM]+)\))?\/([\d.,kKmM]+)(?:\(([\d.,kKmM]+)\))?$/);
   if (!m) throw bad();

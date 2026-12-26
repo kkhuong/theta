@@ -164,7 +164,7 @@ export async function bubbleDialog({ path = null, args = null } = {}) {
   if (path) a = { path };
   else if (args) {
     a = { stacks: args.stacks, equity: args.equity || { model: 'chip_ev' }, skip_sb: !!args.skip_sb, moving_button: !!args.moving_button };
-    for (const k of ['big_blind', 'small_blind', 'ante']) if (args[k] != null) a[k] = args[k];
+    for (const k of ['big_blind', 'small_blind', 'ante', 'ante_type']) if (args[k] != null) a[k] = args[k];
   } else throw new Error('bubbleDialog needs a path or nash arguments');
   const holder = h('div', { class: 'tl-out' }, h('p', { class: 'small muted' }, 'Calculating…'));
   const p = dialog({ title: 'Bubble factors of this hand', body: holder, width: 760 });

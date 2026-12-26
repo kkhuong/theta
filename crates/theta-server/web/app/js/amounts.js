@@ -83,14 +83,14 @@ export const anteWithoutSize = (f) => !!f.anteType && f.anteType !== 'none' && !
 export function sayBlinds(f, args) {
   Object.assign(args, { small_blind: smallOf(f), big_blind: blindOf(f) });
   if (f.anteType === 'none') Object.assign(args, { ante: 0 }, args.equity?.next_level?.ante > 0 && f.nextAnteType ? { ante_type: f.nextAnteType } : {});
-  else if (f.anteType && !anteWithoutSize(f)) Object.assign(args, { ante: Number(f.ante) }, f.anteType === 'regular' ? {} : { ante_type: f.anteType });
+  else if (f.anteType && !anteWithoutSize(f)) Object.assign(args, { ante: Number(f.ante), ante_type: f.anteType });
   return args;
 }
-/** The ante of a question or a hand (`ante`: chips, null: not said) as form fields. An ante without a kind is every player's, as the solver takes it. */
+/** The ante of a question or a hand (`ante`: chips, null: not said) as form fields. What is not said is asked: who posts an ante without a kind, now or at the raised level. */
 export function anteFields({ ante, ante_type, equity }) {
   if (ante == null) return { ante: '', anteType: '', nextAnteType: '' };
-  if (Number(ante) > 0) return { ante, anteType: ante_type || 'regular', nextAnteType: '' };
-  return { ante: '', anteType: 'none', nextAnteType: equity?.next_level?.ante > 0 ? ante_type || 'regular' : '' };
+  if (Number(ante) > 0) return { ante, anteType: ante_type || '', nextAnteType: '' };
+  return { ante: '', anteType: 'none', nextAnteType: equity?.next_level?.ante > 0 ? ante_type || '' : '' };
 }
 
 /** The ante of a form this browser kept: until 2026-12-26 "every player" with no size was what nobody had chosen, and

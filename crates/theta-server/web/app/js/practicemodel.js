@@ -131,11 +131,13 @@ export function tableFacts(item) {
 
 /** The ante, always: "none", "0.125bb each", "BB 1bb". */
 export function anteFact(item) {
-  const a = Number(item.ante) || 0;
+  if (item.ante == null) return { t: 'Ante', v: 'not given', tip: 'This spot does not say its ante' };
+  const a = Number(item.ante);
   const big = Number(item.big_blind) || 1;
   if (!a) return { t: 'Ante', v: 'none', tip: 'No ante in this hand' };
   // Exact to 1/1000 bb (0.125bb each, not 0.13).
   const x = (Math.round((a / big) * 1000) / 1000).toFixed(3).replace(/\.?0+$/, '');
+  if (String(item.ante_type).startsWith('bb_')) return { t: 'Ante', v: `BB ${x}bb`, tip: 'The big blind posts the ante for the table, as the hand history has it' };
   return { t: 'Ante', v: `${x}bb each`, tip: 'The ante each player put in from the stack, as the hand history has it' };
 }
 

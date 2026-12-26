@@ -90,25 +90,26 @@ export function sessionBlinds(ante, { anteBb = 0.125, anteType = 'regular' } = {
 
 // ---------- the new-match form ----------
 
-/** Levels from CSV (sb,bb[,ante[,ante_type]] per line, a header skipped) or JSON (a list, or {levels, starting_stack, ...}). */
+/** Levels from CSV (sb,bb,ante[,ante_type] per line, the type with an ante above 0, a header skipped) or JSON (a list, or {levels, starting_stack, ...}). */
 export function parseLevels(text) {
   const t = String(text || '').trim();
   const typeOf = (x, ante) => {
     const s = String(x ?? '').trim().toLowerCase();
-    if (!s) return ante > 0 ? 'regular' : 'none';
+    if (!s || (s === 'none' && ante > 0)) throw new Error(`an ante of ${ante} without its type (regular, bb, bb_ante_first)`);
     if (/^bb[-_]ante[-_]first$/.test(s)) return 'bb_ante_first';
     if (s.startsWith('bb')) return 'bb';
     if (s === 'none') return 'none';
     if (['regular', 'each', 'all'].includes(s)) return 'regular';
     throw new Error(`ante type "${x}" (none, regular, bb, bb_ante_first)`);
   };
+  const size = (x, where) => { if (String(x ?? '').trim() === '') throw new Error(`${where}: say the ante, 0 for none`); return Number(x); };
   if (t.startsWith('[') || t.startsWith('{')) {
     const v = JSON.parse(t);
     const list = Array.isArray(v) ? v : v.levels;
     if (!Array.isArray(list) || !list.length) throw new Error('no levels in the JSON');
     const levels = list.map((l, i) => {
       if (typeof l === 'string') { const p = parseBlinds(l); if (!p) throw new Error(`level ${i + 1}: "${l}"`); return p; }
-      const sb = Number(l.sb); const bb = Number(l.bb); const ante = Number(l.ante || 0);
+      const sb = Number(l.sb); const bb = Number(l.bb); const ante = size(l.ante, `level ${i + 1}`);
       if (!(sb > 0 && bb >= sb && ante >= 0)) throw new Error(`level ${i + 1}: blinds must be positive with sb <= bb`);
       return { sb, bb, ante, ante_type: ante > 0 ? typeOf(l.ante_type, ante) : 'none' };
     });
@@ -131,11 +132,11 @@ export function parseLevels(text) {
       if (!levels.length) continue; // a header
       throw new Error(`"${s}": blinds are numbers`);
     }
-    const sb = Math.round(Number(f[0])); const bb = Math.round(Number(f[1])); const ante = Math.round(Number(f[2] || 0));
+    const sb = Math.round(Number(f[0])); const bb = Math.round(Number(f[1])); const ante = Math.round(size(f[2], `"${s}"`));
     if (!(sb > 0 && bb >= sb && ante >= 0)) throw new Error(`"${s}": blinds must be positive with sb <= bb`);
     levels.push({ sb, bb, ante, ante_type: ante > 0 ? typeOf(f[3], ante) : 'none' });
   }
-  if (!levels.length) throw new Error('no level lines (sb,bb[,ante[,ante_type]] or 100/200(200))');
+  if (!levels.length) throw new Error('no level lines (sb,bb,ante,ante_type or 100/200(200))');
   return { levels };
 }
 
