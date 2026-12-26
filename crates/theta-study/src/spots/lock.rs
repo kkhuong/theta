@@ -347,6 +347,33 @@ fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
     (1, class_members(&spot.classes, key))
 }
 
+/// The hands of a decision's report (`node_report` with hands): 1326 index, weight, and what each action is worth, for putting the hands in order.
+///
+/// An action a hand never takes has no EV in the report: past it the hand's own reach is 0. Such a hand is compared by its best play after each
+/// action, which does not ask how often the action was taken (`postflop_exploit`'s values), all its actions alike. (Until 2026-12-26 the
+/// missing EV was read as the lowest there is or as no hand at all: with a last iterate, whose zeros are exact, "fold 50 %" let the hands
+/// fold that lose most by it, and a ladder never moved a hand that never folded.)
+pub(super) fn action_values(spot: &mut Spot, path: &str, player: usize, report: &Value) -> Result<Vec<(usize, f64, Vec<f64>)>, String> {
+    let index: std::collections::HashMap<&str, usize> = spot.hands.iter().enumerate().map(|(i, h)| (h.as_str(), i)).collect();
+    let mut hands: Vec<(usize, f64, Vec<f64>)> = report["hands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|h| {
+            let ev = h["action_ev"].as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+            Some((*index.get(h["hand"].as_str()?)?, h["weight"].as_f64().unwrap_or(0.0), ev))
+        })
+        .collect();
+    let unplayed = |h: &(usize, f64, Vec<f64>)| h.1 > 0.0 && h.2.iter().any(|x| x.is_nan());
+    if hands.iter().any(unplayed) {
+        let (best, _) = spot.engine.node_best_response(path, player, spot.threads)?;
+        for h in hands.iter_mut().filter(|h| unplayed(h)) {
+            h.2 = best.iter().map(|row| row[h.0]).collect();
+        }
+    }
+    Ok(hands)
+}
+
 /// The new strategy rows of a lock and which hands it names.
 fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
     let mut strat = spot.strategy(path)?;
@@ -458,15 +485,11 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
         }
         // Per hand: weight, and the EV of the action over the best other one.
         let report = node_report(spot, path, labels.to_vec(), true)?;
-        let hands = report["hands"].as_array().cloned().unwrap_or_default();
         let mut order: Vec<(usize, f64, f64)> = Vec::new();
-        for h in &hands {
-            let name = h["hand"].as_str().unwrap_or("");
-            let Some(i) = spot.hands.iter().position(|x| x == name) else { continue };
-            let weight = h["weight"].as_f64().unwrap_or(0.0);
-            let aev: Vec<Option<f64>> = h["action_ev"].as_array().map(|a| a.iter().map(Value::as_f64).collect()).unwrap_or_default();
-            let mine = aev.get(k).copied().flatten().unwrap_or(f64::NEG_INFINITY);
-            let other = (0..n).filter(|&j| j != k).filter_map(|j| aev.get(j).copied().flatten()).fold(f64::NEG_INFINITY, f64::max);
+        for (i, weight, ev) in action_values(spot, path, player, &report)? {
+            let at = |j: usize| ev.get(j).copied().filter(|x| !x.is_nan());
+            let mine = at(k).unwrap_or(f64::NEG_INFINITY);
+            let other = (0..n).filter(|&j| j != k).filter_map(at).fold(f64::NEG_INFINITY, f64::max);
             order.push((i, weight, mine - other));
         }
         order.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
@@ -965,4 +988,63 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
         json["stale"] = json!(why);
     }
     Ok(Output { text: format!("{n} decision(s) with incentives"), json })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// OOP holds a set of deuces and kings facing a bet IP makes with every hand (three bluffs and AQ): both always call, and kings lose least by a fold.
+    fn bluffed(more: &Value) -> String {
+        let mut v = json!({"board": "As7d2c9h4s", "pot": 100, "stack": 100, "oop_range": "2h2d,KhKd", "ip_range": "JcTc,JdTd,JhTh,AcQd",
+            "bets": {"oop": {"river": {"bet": [], "raise": []}}, "ip": {"river": {"bet": "100"}}}, "bunching": "none", "device": "cpu", "threads": 1,
+            "accuracy": 0.01, "max_iterations": 500, "settle": false, "spike_guard": false});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let h = register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0);
+        lock(&json!({"handle": h, "line": "check", "strategy": {"all": [0, 1]}, "max_iterations": 500, "accuracy": 0})).unwrap();
+        h
+    }
+
+    fn folds(h: &str) -> [f64; 2] {
+        let spot = get(h).unwrap();
+        let mut spot = spot.lock().unwrap();
+        let rows = spot.strategy("r:0:c:b100").unwrap();
+        ["2h2d", "KhKd"].map(|k| rows[0][hands_named(&spot, k).1[0]])
+    }
+
+    /// Who folds first where nobody folded: the hand that loses least, though the fold (or the call) was never played and has no EV of its own.
+    #[test]
+    fn a_frequency_goes_to_the_hands_that_lose_least_where_an_action_was_never_played() {
+        let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [100, 100], "other_stacks": [100]}});
+        let mut icm_low = icm.clone();
+        icm_low["low_memory"] = json!(true);
+        for more in [json!({}), json!({"low_memory": true}), json!({"cfr_variant": "dcfr+"}), icm, icm_low, json!({"low_memory": true, "rake": {"fraction": 0.05, "cap": 5}})] {
+            let h = bluffed(&more);
+            let before = folds(&h);
+            assert!(before.iter().all(|&x| x < 0.01), "{more}: {before:?}");
+            let fold = |f: f64| lock(&json!({"handle": h, "line": "check, bet 100", "frequency": {"action": "fold", "frequency": f}, "max_iterations": 0})).map(|_| folds(&h)).unwrap();
+            let half = fold(0.5);
+            assert!(half[0] < 1e-6 && half[1] > 1.0 - 1e-6, "{more}: a set of deuces folds {}, kings {}", half[0], half[1]);
+            // And back: the calls return to the hand that wins most by them.
+            let all = fold(1.0);
+            assert!(all.iter().all(|&x| x > 1.0 - 1e-6), "{more}: {all:?}");
+            let back = fold(0.5);
+            assert!(back[0] < 1e-6 && back[1] > 1.0 - 1e-6, "{more}, from always folding: {back:?}");
+            spots().remove(&h);
+        }
+    }
+
+    /// A ladder's overfold is in the same order, and there is one: with the fold's EV missing no hand could leak at all.
+    #[test]
+    fn a_ladder_leaks_where_an_action_was_never_played() {
+        let d = theta_runtime::tempdir::TempDir::new("ladder-unplayed");
+        for more in [json!({}), json!({"low_memory": true})] {
+            let h = bluffed(&more);
+            let r = super::super::ladder::call("postflop_ladder", &json!({"handle": h, "line": "check, bet 100", "leak": "overfold", "steps": [25, 50], "save_to": d.join("x").to_string_lossy(), "max_iterations": 50})).unwrap().unwrap().json;
+            for (row, want) in r["rows"].as_array().unwrap().iter().zip([25.0, 50.0]) {
+                assert!((row["applied"].as_f64().unwrap() - want).abs() < 1.0, "{more}: {row}");
+            }
+            spots().remove(&h);
+        }
+    }
 }

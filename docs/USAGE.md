@@ -800,7 +800,8 @@ at the node, before and after):
 - `strategy`: action frequencies (in `postflop_node`'s action order) per `all`, hand class (`AKs`, `AK`, `QQ`) or hand
   (`AhKh`), the more specific winning; or `combos`: all 1326 x actions numbers.
 - `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
-  hands with the highest EV of that action over their best alternative take it first).
+  hands with the highest EV of that action over their best alternative take it first; a hand that never took an
+  action is compared by its best play after each, as `postflop_exploit` values them).
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy.
 - `freeze_line: true` also locks every decision on the way to this one (both players) at its current strategy, so

@@ -410,16 +410,14 @@ fn ladder(args: &Value) -> Result<Output, String> {
     let (from, to) = leak.moves(&kinds)?;
     let strat = spot.strategy(&path)?;
     let weight = spot.range(player, &path)?.into_iter().next().unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
-    let index: HashMap<String, usize> = spot.hands.iter().enumerate().map(|(i, h)| (h.clone(), i)).collect();
+    let equity: HashMap<&str, f64> = report["hands"].as_array().into_iter().flatten().filter_map(|h| Some((h["hand"].as_str()?, h["equity"].as_f64()?))).collect();
     let mut key = vec![f64::NAN; NUM_COMBOS];
-    for h in report["hands"].as_array().into_iter().flatten() {
-        let Some(&i) = h["hand"].as_str().and_then(|n| index.get(n)) else { continue };
-        let ev: Vec<f64> = h["action_ev"].as_array().map(|v| v.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
+    for (i, _, ev) in super::lock::action_values(&mut spot, &path, player, &report)? {
         let at = |k: usize| ev.get(k).copied().unwrap_or(f64::NAN);
         key[i] = match leak {
             Leak::Overfold => at(from[0]) - at(to),
             Leak::Overcall => -(at(to) - at(from[0])),
-            Leak::Underbluff => h["equity"].as_f64().unwrap_or(f64::NAN),
+            Leak::Underbluff => equity.get(spot.hands[i].as_str()).copied().unwrap_or(f64::NAN),
             Leak::Passive => from.iter().map(|&k| at(k)).fold(f64::NEG_INFINITY, f64::max) - at(to),
         };
     }
