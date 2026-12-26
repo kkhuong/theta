@@ -70,7 +70,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | target, iterations, time limit, spike guard, settling, check spacing (`check_timing`, `check_every`) | settings, `target` | settings |
 | regrets, averages, iteration; the predictions of the predictive variants | records, `iteration` | averages only: a solve goes on from the strategies |
 | averages that start again at the next iteration | `averages_restart` | they always do |
-| nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | whole decisions and hands, in Pio's bytes |
+| nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | the hands by decision in `.cfr.theta.json` (`nodelocked_hands`, since 2026-12-25), Pio's own locks among them; they come back as Theta's nodelocks, their rows are the file's strategies |
 | hands that do not learn (from a `.cfr` with some hands locked) | records; the file is version 2 | yes |
 | incentives | `incentives` | **no, said** |
 | a trusted read: who trusts, how much, the free villain's regrets and averages (of a small file his averages: its accuracy is measured against them) | `trusted_read`, records; the file is version 2 | **no, said** |
@@ -123,6 +123,11 @@ Names of players typed into a 3-way spot are in its file: they are the spot's.
   read back in full when there is room again.
 - **Named layout:** the meta does not say yet which fields a record holds, in which order, nor the order of the hands; preflop hands and reports do not name every default.
 - **What free text a file can still carry:** notes (`read_from` and the like), the settings of every kind of preflop hand (realization, leaf nets, imported hands), reports: read through and tested one by one.
+- **A nodelock on part of a range in a spot of Pio's algorithm `pio_cfr`** is not held while it solves (QQ nodelocked to check 25 % checked 76 to 100 % after 200 iterations): seen 2026-12-25, not looked into; the
+  other Pio algorithms not tried. A `.cfr` of such a spot holds what was played, and opening nodelocks that.
+- **An older `.cfr`** (before 2026-12-25) of a spot with a player model opens without the model's nodelocks, and nothing in the file tells that it had any.
+- **Pio's `lock_node` in Theta's own measure:** `exploitability` of Theta's kernel does not honour it (24.0 where Pio's text says 0.81), so `postflop_resolve` on such a spot aims at a number it cannot reach. After a
+  `upi` command a chip spot shows Pio's number. The fix belongs in the measuring walks (`fast.rs` best response and river, `measure.rs` `values`).
 - **3-way files** open on the CPU only (`postflop_load_multiway` takes no `device`).
 - **A tree larger than the reader's memory:** two and more players are refused with the size it needs; opening it to read only is not there. A preflop hand is read whole, without a check.
 - **Other systems:** the tests' files are all from Linux x86-64. They are opened on Linux (both processors), Windows and macOS in CI; files written there are still to be added.
@@ -147,6 +152,7 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`), for ever; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
 | `theta-postflop`, `check_lock_saves` | a nodelocked 3-way solve of a GPU kernel (CubeCL: `gpu3_cubecl_nodelocked_solves_open_as_saved`, on software Vulkan with `THETA_GPU3_DF=0`; Metal: `gpu3_nodelocked_solves_open_as_saved`), saved, opened, solved on by the CPU and the device: to the bit |
 | `theta-api/tests/preflop_mc_gpu.rs`, `a_nodelocked_hand_of_the_device_opens_with_its_nodelocks` | a preflop hand nodelocked and dealt on the device (the kernel's safe twin), as `.theta` and `.hrcz`: read and sampled on, the nodelocks held |
+| `round_trip_tests.rs`, `nodelocks_come_back_from_a_cfr` | nodelocks through a `.cfr`: its settings name the hands (`nodelocked_hands`), opening puts them back; an older file: the whole decision, said |
 | `theta-api/tests/native_saves.rs` | `.cfr` of every storage or a refusal that keeps the tree; preflop `.theta` and `.hrcz`, there and back |
 | `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |
 | `theta-api/tests/multiway_save.rs`, `mc_load_seed.rs` | 3-way nodelocks and variants; a preflop hand sampled on from a file |

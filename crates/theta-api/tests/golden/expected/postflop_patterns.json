@@ -760,6 +760,15 @@
             "skipped": 0,
             "skip_reason": null,
             "exploitability_pct": 4.6963,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.682654467,
+              "gain_pct": 6.82654467
+            },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 6.82654467
+            },
             "device": "cpu",
             "cfr_variant": "dcfr-g4"
           },
@@ -770,6 +779,15 @@
             "skipped": 0,
             "skip_reason": null,
             "exploitability_pct": 6.9173,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.86907434,
+              "gain_pct": 8.6907434
+            },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 8.6907434
+            },
             "device": "cpu",
             "cfr_variant": "dcfr-g4"
           }
@@ -1126,6 +1144,15 @@
             "skipped": 0,
             "skip_reason": null,
             "exploitability_pct": 4.6963,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.682654467,
+              "gain_pct": 6.82654467
+            },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 6.82654467
+            },
             "device": "cpu",
             "cfr_variant": "dcfr-g4"
           }

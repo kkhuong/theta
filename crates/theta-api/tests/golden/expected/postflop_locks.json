@@ -24,6 +24,15 @@
         "algorithm": "theta",
         "iterations": 77,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0421423322,
+          "gain_pct": 0.210711661
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.210711661
+        },
         "handle": "g-lock",
         "pot": 20.0,
         "stack": 40.0,
@@ -897,7 +906,7 @@
       },
       "text": [
         "g-lock: Ks9d5c2h2d pot 20 stack 40",
-        "EV OOP 10.118  IP 9.882 chips  exploitable for 0.0338 chips (0.169% of the pot) after 77 iterations",
+        "EV OOP 10.118  IP 9.882 chips  exploitable for 0.0338 chips (0.169% of the pot; weaker side: in position, 0.211%) after 77 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -948,7 +957,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 77,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0421423322,
+            "gain_pct": 0.210711661
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.210711661
+          }
         },
         "after": {
           "game_value": {
@@ -970,6 +988,15 @@
           "algorithm": "theta",
           "iterations": 77,
           "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0771012276,
+            "gain_pct": 0.385506138
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.385506138
+          },
           "stale": "nodelocks changed without a solve (max_iterations 0): solve again"
         },
         "compare": {
@@ -1927,11 +1954,20 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 20,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0475772297,
+            "gain_pct": 0.237886148
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.237886148
+          }
         }
       },
       "text": [
-        "solved 10 more iterations: 0.157% of the pot exploitable"
+        "solved 10 more iterations: 0.157% of the pot exploitable (weaker side: in position, 0.238%)"
       ]
     },
     {
@@ -2708,7 +2744,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 20,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0475772297,
+            "gain_pct": 0.237886148
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.237886148
+          }
         }
       },
       "text": [
@@ -2756,7 +2801,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 20,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0475772297,
+            "gain_pct": 0.237886148
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.237886148
+          }
         },
         "after": {
           "game_value": {
@@ -2777,7 +2831,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 20,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.101888379,
+            "gain_pct": 0.509441895
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 0.509441895
+          }
         },
         "compare": {
           "game_value": {
@@ -4463,7 +4526,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 20,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.101888379,
+            "gain_pct": 0.509441895
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 0.509441895
+          }
         }
       },
       "text": [
@@ -4510,7 +4582,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 20,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.101888379,
+            "gain_pct": 0.509441895
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 0.509441895
+          }
         },
         "after": {
           "game_value": {
@@ -4532,6 +4613,15 @@
           "algorithm": "theta",
           "iterations": 20,
           "isomorphic": false,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.296233071,
+            "gain_pct": 1.48116535
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 1.48116535
+          },
           "stale": "nodelocks changed without a solve (max_iterations 0): solve again"
         },
         "compare": {

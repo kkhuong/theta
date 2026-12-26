@@ -237,7 +237,7 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
                     break;
                 }
                 solved.push(json!({"id": s.id, "label": s.label, "seconds": t0.elapsed().as_secs_f64(),
-                                   "exploitability_pct": out.json["exploitability_pct"], "cached": out.json["cached"] == json!(true)}));
+                                   "exploitability_pct": out.json["exploitability_pct"], "worst_gain": out.json["worst_gain"], "weaker_side": out.json["weaker_side"], "cached": out.json["cached"] == json!(true)}));
             }
             Err(e) => failed.push(json!({"id": s.id, "label": s.label, "error": e})),
         }

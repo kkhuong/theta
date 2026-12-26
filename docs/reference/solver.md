@@ -28,6 +28,9 @@ button), and locking a range at a decision so the other players adapt (`Solver::
 
 ## How it is checked
 
+**When a solve stops:** 2-way on the average of the two players' gains, 3+ way on the worst player's. Why, what was given up and when to look at it again:
+[design note](../design/two_way_accuracy_2026-12-25.md).
+
 Against HRC itself, not just against poker sense. `re/harness` runs HRC's own classes
 headlessly; for the same hand the port produces the same tree, the same final stacks and
 equities for every showdown outcome, and the same strategy for every hand class after every

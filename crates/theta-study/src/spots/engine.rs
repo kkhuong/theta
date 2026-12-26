@@ -38,6 +38,8 @@ pub(crate) struct Results {
     pub ev: [f64; 2],
     pub mes: [f64; 2],
     pub exploitability: f64,
+    /// The two gains whose average `exploitability` is (OOP, IP).
+    pub gain: [f64; 2],
 }
 
 /// `show_node`: what kind of node a path names.
@@ -129,6 +131,7 @@ impl Engine {
                 _ => {}
             }
         }
+        r.gain = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]];
         Ok(r)
     }
 
@@ -376,11 +379,14 @@ impl Engine {
                     let mut gaps = [0.0; 2];
                     gaps[t.hero] = t.gap_hero;
                     gaps[1 - t.hero] = t.gap_read;
-                    return (Results { ev, mes: br, exploitability: t.exploitability }, gaps);
+                    // The average is of the hero's gain and the villain's, his read's and his free play's weighed by the trust.
+                    let mut gain = [t.gap_hero; 2];
+                    gain[1 - t.hero] = 2.0 * t.exploitability - t.gap_hero;
+                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps);
                 }
                 let (e, br) = g.exploitability_fast();
                 let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
-                (Results { ev, mes: br, exploitability: e }, gaps)
+                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps)
             })
         })
     }
@@ -639,6 +645,25 @@ impl Engine {
                 }
             }
             Ok(Some((rows, mask)))
+        })?
+    }
+
+    /// Pio's own lock at `path` where it is on part of the range (`combo_lock_node`): its hands, 1326 order. None: a whole decision (`lock_node`), or no lock.
+    pub fn pio_lock_at(&self, path: &str) -> Result<Option<Vec<usize>>, String> {
+        self.game_at(path, |g| {
+            let tp::tree::Node::Action(a) = g.walk_path(path)?.node else {
+                return Err(format!("{path} is not a decision"));
+            };
+            let hands = &g.t.hands[a.player];
+            Ok(a.frozen().filter(|_| !a.locked).map(|f| f.iter().zip(hands).filter(|x| *x.0).map(|(_, &(c, d))| tp::cards::combo_index(c, d)).collect()))
+        })?
+    }
+
+    /// The hands (1326 order) of `player`'s range that the cards on the way to `path` leave.
+    pub fn dealt_hands(&self, path: &str, player: usize) -> Result<Vec<usize>, String> {
+        self.game_at(path, |g| {
+            let v = g.walk_path(path)?;
+            Ok(g.t.hands[player].iter().filter(|h| !v.board.contains(&h.0) && !v.board.contains(&h.1)).map(|&(a, b)| tp::cards::combo_index(a, b)).collect())
         })?
     }
 

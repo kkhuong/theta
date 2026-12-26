@@ -80,6 +80,7 @@ const mark = { street: 'flop', stage: 'bets', round: 1, rounds: 2, part: 'solve'
 eq('progress: before the first report', M.progressOf(null, 3.4), { fraction: null, label: '3 s' });
 eq('progress: stage, round, exploitability, time', M.progressOf({ iterations: 40, exploitability_pct: 0.84, auto_sizing: mark }, 12), { fraction: 0.05, label: 'Flop bets 1/2, 0.84%, 12 s' });
 eq('progress: measuring', M.progressOf({ auto_sizing: { ...mark, part: 'measure', fraction: 0.2 } }, 12), { fraction: 0.2, label: 'Flop bets 1/2, EV lost, 12 s' });
+eq('progress: the weaker side beside it', M.progressOf({ iterations: 40, exploitability_pct: 0.84, weaker_side: { player: 'oop', gain_pct: 1.2 }, auto_sizing: mark }, 12).label.includes('0.84% (weaker side: out of position, 1.20%), 12 s'), true);
 eq('progress: the last solve', M.progressOf({ iterations: 0, exploitability_pct: 90, auto_sizing: { ...mark, street: null, stage: 'chosen', fraction: 0.8 } }, 60).label, 'Chosen sizes, 60 s');
 
 // The request.
