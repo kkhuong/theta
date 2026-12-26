@@ -65,8 +65,9 @@ them). (The first set is from a tool that may write MiB as MB; its CPU runs are 
 | 40bb KhTh4c, 2 sizes, cap 2 | 32 bits | 4,988 | 7,482 | 6,698 | 3,160 |
 
 - **`compact`, no sums and 16 bits: safe, not sharp.** The rows are counted twice, in the tree and as a copy. For `compact` that is still a fourth of the old number.
-- **32 bits: the rows lent, and a tenth on top.** The kernel works on the game's own rows. Where they cannot be lent, which shows once the tree is built, the start holds the
-  run to the limit as copied, and the CPU solves, with the reason, where that is too much.
+- **32 bits: the rows lent, and a tenth on top.** The kernel works on the game's own rows. A tree of more than 2^32 entries (regrets and sums of about 17 GB each)
+  has them in several blocks, which cannot be lent: it is counted with the copy (`gpu_need::lendable`, which `gpu::shareable` asks too). A row replaced on its own is rare
+  and shows only once the tree is built: the start holds the run to the limit as copied, and the CPU solves, with the reason, where that is too much.
 - **Footprints are too low in 32 bits**: rows lent to Metal that only the GPU writes are hardly in them (a test of 1 GB: 0.06 GB more footprint, 1.1 GB more memory in
   use). By the whole machine's memory the 100bb flop with 1 size and cap 2 took 3.05 to 3.09 GB in 32 bits, 1.22 to 1.26 `compact`. The count must not go down because
   of a footprint.

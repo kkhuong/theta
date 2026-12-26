@@ -251,11 +251,17 @@ pub struct Need {
 /// Metal's driver: what a process has mapped before a tree is solved (54 to 62 MB, an M3 Pro, 2026-12-25), and the kernel it compiles (a river of 15 MB held 83).
 const METAL_DRIVER: u64 = 70_000_000;
 
+/// Whether a tree's f32 rows of `entries` can be one block, which is what a kernel can work on in place: a bigger tree's regrets, and its sums, are in several
+/// (`arena_fast::MAX_BLOCK`; about 17 GB each), and are copied. `gpu::shareable` asks this of a built tree first, and then what only it can show.
+pub fn lendable(entries: u64) -> bool {
+    entries <= crate::arena_fast::MAX_BLOCK as u64
+}
+
 /// Whether a run is counted with the game's rows lent to the kernel, which works on them in place: 32 bits with sums, whose allocation the kernels take as it is, and a
 /// tenth on top (a Mac's whole memory: 3.05 to 3.09 GB for 3.17, 2026-12-25). It shows only once the tree is built, so the start looks again: rows that must be copied are
 /// held to the limit as copies ([`left`]). The other storages are counted with copies at once.
 fn lent(run: &Run) -> bool {
-    run.rows == Rows::F32 && run.weights != Weights::Exact
+    run.rows == Rows::F32 && run.weights != Weights::Exact && lendable(run.count.entries)
 }
 
 fn with_margin(run: &Run, bytes: u64) -> u64 {
@@ -500,6 +506,24 @@ mod tests {
         let c = cfg("Kh 7d 2c 5s 9h", 300.0, &[75.0], &[], 1);
         let est = crate::estimate::estimate(&c, [&r, &r], 1, 0.3).unwrap();
         assert_eq!(metal(&run_of(&est, &c, Rows::F32, false, Weights::None), est.bytes_uncompressed, None, None, None).kernel, Kernel::Subtree);
+    }
+
+    /// Over 2^32 entries a tree's rows are in several blocks and are copied: the count says so, on both kernels. (A made-up count: such a tree takes 34 GB.)
+    #[test]
+    fn rows_of_several_blocks_are_counted_as_copied() {
+        let r = Range::parse(FEW).unwrap();
+        let est = crate::estimate::estimate(&cfg("Kh 7d 2c", 100.0, &[75.0], &[], 1), [&r, &r], 1, 0.3).unwrap();
+        let most = crate::arena_fast::MAX_BLOCK as u64;
+        let need = |entries: u64| {
+            let count = crate::tree::TreeCount { entries, ..est.count };
+            let run = Run { count: &count, hands: est.hands, board_cards: 3, rows: Rows::F32, reduced: false, weights: Weights::None };
+            [subtree(&run, 8 * entries).machine, breadth_first(&run, 8 * entries).machine]
+        };
+        // One entry more: the rows a second time (8 bytes an entry), and no tenth on top.
+        for (lent, copied) in need(most).into_iter().zip(need(most + 1)) {
+            assert!(lent < 8 * most * 17 / 10 && copied > 8 * most * 2, "{lent} {copied}");
+            assert!(copied.abs_diff(lent * 10 / 11 + 8 * most) < 1000, "{lent} {copied}");
+        }
     }
 
     /// What a Mac's process held at its peak (M3 Pro, the footprint, taken as MiB, the larger reading; results/device_choice_2026-12-25/raw/device_times/m3pro_big.jsonl and
