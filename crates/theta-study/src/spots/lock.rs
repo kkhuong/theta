@@ -535,11 +535,15 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if a.all_runouts && a.fit.as_deref() == Some("exploit") {
         return Err("fit \"exploit\" nodelocks one decision: drop all_runouts or choose fit \"ev\" or \"scale\"".into());
     }
+    if a.fit.as_deref() == Some("exploit") && !a.unlock && !spot.fast {
+        return Err("fit \"exploit\" needs a spot solved with theta's kernel (algorithm \"theta\", the default), not one of Pio's algorithms: choose fit \"ev\" or \"scale\"".into());
+    }
     let targets = if a.all_runouts { runouts(&mut spot, &path)? } else { vec![path.clone()] };
     let before = results_json(&spot);
     let node_before = node_report(&mut spot, &path, labels.clone(), false)?;
     let mut frozen = Vec::new();
     let mut kind = "all";
+    let mut fit = None;
     let mut edit = Edit::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
@@ -557,7 +561,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
                 continue;
             }
             let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
-                exploit::least_exploitable(&mut spot, t, &a, &labels)?
+                let (strat, named, how) = exploit::least_exploitable(&mut spot, t, &a, &labels)?;
+                fit = Some(how);
+                (strat, named)
             } else {
                 lock_rows(&mut spot, t, &a, &labels)?
             };
@@ -598,7 +604,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     }
     edit.commit(&mut spot);
     let max_iterations = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
-    let run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))?;
+    let mut run = run_solver(&mut spot, a.accuracy.unwrap_or(0.5), max_iterations, a.check_every, Some(&a.handle))?;
     if max_iterations == 0 {
         spot.nodelocks.stale = Some("nodelocks changed without a solve (max_iterations 0): solve again".into());
     }
@@ -621,12 +627,14 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if let Some(line) = crate::settle::run_text(&run) {
         text.push_str(&format!("\n{line}"));
     }
-    Ok(Output {
-        json: json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked,
-                     "frozen": frozen, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
-                     "before": before, "after": after, "compare": compare, "run": run, "node": node}),
-        text,
-    })
+    let mut out = json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked,
+                         "frozen": frozen, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
+                         "before": before, "after": after, "compare": compare, "node": node});
+    if let Some(fit) = fit {
+        fit.say(&mut run, &mut out, &mut text);
+    }
+    out["run"] = run;
+    Ok(Output { json: out, text })
 }
 
 /// `unlock_all`, `undo`, `undo_all`: change the nodelocks, then solve again as postflop_lock does.
@@ -1046,5 +1054,59 @@ mod tests {
             }
             spots().remove(&h);
         }
+    }
+
+    /// A bonus and a fit "exploit" in every storage and variant: the bonus moves the play, the fit comes to its number, and one that does not says so.
+    #[test]
+    fn a_bonus_and_a_fit_work_in_every_storage_and_variant() {
+        let base = json!({"board": "Kh9h5d2d3c", "pot": 100, "stack": 300, "oop_range": "AA,KK:0.5,QJs,T9s,A5s", "ip_range": "QQ,JJ,AKs,KQs,T8s,65s:0.7",
+            "bets": {"river": {"bet": "50", "raise": "a"}}, "bunching": "none", "device": "cpu", "threads": 1, "accuracy": 0.05, "max_iterations": 2000, "settle": false});
+        let mut wrong = vec![];
+        for more in [json!({}), json!({"low_memory": true}), json!({"storage": "compact_avg"}), json!({"storage": "16bit"}), json!({"cfr_variant": "dcfr+"}), json!({"cfr_variant": "pcfr+"}), json!({"cfr_variant": "sapcfr+"}),
+                     json!({"cfr_variant": "linear"}), json!({"cfr_variant": "dcfr-pf"}), json!({"cfr_variant": "iro-prm+"}), json!({"prune": true}),
+                     json!({"low_memory": true, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [300, 300], "other_stacks": [150]}})] {
+            let mut v = base.clone();
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let h = register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0);
+            let often = |action: usize, line: &str| {
+                let spot = get(&h).unwrap();
+                let mut spot = spot.lock().unwrap();
+                node_report(&mut spot, line, vec![], false).unwrap()["actions"][action]["frequency"].as_f64().unwrap()
+            };
+            let (free, worth) = (often(0, "r:0:c:b50"), get(&h).unwrap().lock().unwrap().scale / 100.0);
+            incentives(&json!({"handle": h, "line": "check, bet 50", "incentives": {"fold": 200.0 * worth}})).unwrap();
+            run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 400, None, None).unwrap();
+            let bonus = often(0, "r:0:c:b50");
+            if bonus < free + 0.2 {
+                wrong.push(format!("{more}: folds {free:.3}, {bonus:.3} with a bonus for it"));
+            }
+            incentives(&json!({"handle": h, "clear": true})).unwrap();
+            if more["storage"] == "compact_avg" || more["storage"] == "16bit" {
+                // No nodelock there: said before the fit has changed anything.
+                let at = |h: &str| get(h).unwrap().lock().unwrap().engine.iteration().unwrap();
+                let before = (at(&h), often(0, "r:0:c:b50"));
+                let e = lock(&json!({"handle": h, "line": "check, bet 50", "frequency": {"action": "fold", "frequency": 0.5}, "fit": "exploit"})).unwrap_err();
+                assert!(e.contains("lock") && (at(&h), often(0, "r:0:c:b50")) == before, "{more}: {e}");
+            } else {
+                for want in [0.75, 0.2] {
+                    lock(&json!({"handle": h, "unlock_all": true, "max_iterations": 400, "accuracy": 0})).unwrap();
+                    let r = lock(&json!({"handle": h, "line": "check, bet 50", "frequency": {"action": "fold", "frequency": want}, "fit": "exploit", "max_iterations": 2000, "accuracy": 0.3})).unwrap().json;
+                    // (An average over thousands of iterations moves slowly, a linear one most: near the number, or the answer says that it is not there.)
+                    let off = (r["fit"]["reached"].as_f64().unwrap() - want).abs();
+                    let near = if more["cfr_variant"] == "linear" { 0.3 } else { 0.03 };
+                    if off > near || (r["fit"]["met"] == true) != (off < 0.006) || r["fit"]["met"] != true && r["run"]["converged"] != false {
+                        wrong.push(format!("{more}: {} (converged {})", r["fit"], r["run"]["converged"]));
+                    }
+                }
+                lock(&json!({"handle": h, "unlock_all": true, "max_iterations": 400, "accuracy": 0})).unwrap();
+                let r = lock(&json!({"handle": h, "line": "check, bet 50", "frequency": {"action": "fold", "frequency": 0.97}, "fit": "exploit", "max_iterations": 50, "accuracy": 100})).unwrap();
+                let said = r.json["warnings"][0].as_str().is_some_and(|w| w.contains("not the 97.0 %")) && r.text.contains("warning: fit");
+                if r.json["fit"]["met"] != true && (r.json["run"]["converged"] != false || !said) {
+                    wrong.push(format!("{more}: a fit that missed says {} {}", r.json["run"]["converged"], r.json["warnings"]));
+                }
+            }
+            spots().remove(&h);
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }

@@ -18,7 +18,7 @@
 use rayon::prelude::*;
 
 use super::super::rnr::Alt;
-use super::{average_into, average_of, chance_sum, fold_terminal, no_reach, regret_match_into, showdown_terminal, Buf, Discount, Own, Pay, Tables};
+use super::{add_incentives, average_into, average_of, chance_sum, fold_terminal, no_reach, regret_match_into, showdown_terminal, Buf, Discount, Own, Pay, Tables};
 use crate::tree::Node;
 
 /// The opponent reach of `trav` at a terminal: the two blocks summed (`k = 2`) or the one.
@@ -148,6 +148,9 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter_mut().zip(reach.par_chunks(n)).zip(alt_kids.par_iter())).for_each(run);
                 } else {
                     cfv.chunks_mut(nt).zip(a.children.iter_mut().zip(reach.chunks(n)).zip(alt_kids.iter())).for_each(run);
+                }
+                if a.incentives().is_some() {
+                    add_incentives(g, a, hero, &summed(reach_o, g.hands[1 - hero].len()), pay.board, &mut cfv);
                 }
                 out.copy_from_slice(&cfv[..n]);
                 for (o, s) in out.iter_mut().zip(&strat[..n]) {
@@ -284,6 +287,7 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
                 cfv.chunks_mut(nt).zip(a.children.iter().zip(reach.chunks(n)).zip(kids.iter_mut())).for_each(run);
             }
             if p == villain {
+                add_incentives(g, a, villain, reach_o, pay.board, &mut cfv);
                 out.copy_from_slice(&cfv[..n]);
                 for (o, s) in out.iter_mut().zip(&strat[..n]) {
                     *o *= *s;

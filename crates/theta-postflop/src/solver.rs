@@ -1247,12 +1247,9 @@ impl Game {
         walk(&self.root)
     }
 
-    /// Lock the decision at `path` (`tree::find` syntax, e.g. `r:0:c`) for the fast DCFR:
-    /// hands with `mask[h]` (all hands when `None`) play `strategy` — action-major, `actions x
-    /// hands` of the acting player, each locked hand's row normalised here — and stop learning;
-    /// their strategy sum is set to the locked row so the average strategy is the lock. Unlocked
-    /// hands keep learning. Solving continues from the current state (`iterate`), no restart.
-    pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), String> {
+    /// Whether `lock_strategy` takes the decision at `path` in this storage (the error says why not), and its player and number of actions.
+    /// For a caller that solves on before it locks.
+    pub fn can_lock(&self, path: &str) -> Result<(usize, usize), String> {
         if self.is_compressed() {
             return Err(theta_runtime::fault::said::storage_lock().text("storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), or with low_memory, which takes as much memory as 16bit"));
         }
@@ -1267,6 +1264,16 @@ impl Game {
                 "{path}: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
             )));
         }
+        Ok((player, n_act))
+    }
+
+    /// Lock the decision at `path` (`tree::find` syntax, e.g. `r:0:c`) for the fast DCFR:
+    /// hands with `mask[h]` (all hands when `None`) play `strategy` — action-major, `actions x
+    /// hands` of the acting player, each locked hand's row normalised here — and stop learning;
+    /// their strategy sum is set to the locked row so the average strategy is the lock. Unlocked
+    /// hands keep learning. Solving continues from the current state (`iterate`), no restart.
+    pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), String> {
+        let (player, n_act) = self.can_lock(path)?;
         let n = self.t.hands[player].len();
         if strategy.len() != n_act * n {
             return Err(format!("strategy has {} values, the node needs {} ({} actions x {} hands)", strategy.len(), n_act * n, n_act, n));

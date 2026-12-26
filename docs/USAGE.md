@@ -811,7 +811,10 @@ at the node, before and after):
   or `"exploit"` (least exploitable: the solve finds the way to the number that gives the other player the least: a
   price per action, added as an incentive (value + price x matchup, Pio's `set_incentives_node` semantics, never in the
   reported EVs), tuned between chunks of 10 iterations until the range takes the action as asked; then the node is
-  locked at its average strategy and solved on; theta's kernel only).
+  locked at its average strategy and solved on; theta's kernel only, in every storage and `cfr_variant` that takes a
+  nodelock). The answer's `fit` has `asked`, `reached` and `met` (within half a point); where the iterations ran out
+  before it came there `run.converged` is false and `warnings` says so (an average over many iterations moves slowly:
+  more `max_iterations`, or another `fit`).
 - `max_iterations` (default the street's, as `postflop_solve`: 2000 on a flop, 1200 on a turn or a river; decided
   2026-12-20); `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).

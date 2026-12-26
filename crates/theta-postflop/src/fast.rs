@@ -485,6 +485,34 @@ fn sum_rows(cfv: &[f32], out: &mut [f32]) {
 /// `Down`'s rows as `action_up` takes them: strategy, decoded regrets, reaches.
 type DownRows<'a> = (&'a [f32], Option<&'a mut [f32]>, &'a [f32]);
 
+/// Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit): each action's value (the rows of `cfv`)
+/// gains incentive x the hand's matchup, before the regret update. The readers (EVs, best responses) never see them. Every
+/// walk that updates regrets calls this at the traverser's decisions, or its solve goes on as if there were none
+/// (until 2026-12-26 only `walk` did: not the other variants, the last iterate, nor a trusted read's hero and free player).
+#[inline]
+pub(super) fn add_incentives(g: &Tables, a: &crate::tree::ActionNode, trav: usize, reach_o: &[f32], board: u64, cfv: &mut [f32]) {
+    if let Some(inc) = a.incentives() {
+        add_bonus(g, inc, trav, reach_o, board, cfv);
+    }
+}
+
+#[cold]
+fn add_bonus(g: &Tables, inc: &[f32], trav: usize, reach_o: &[f32], board: u64, cfv: &mut [f32]) {
+    let n = g.hands[trav].len();
+    if inc.len() * n != cfv.len() || inc.iter().all(|&x| x == 0.0) {
+        return;
+    }
+    let mut m = Buf::new(n);
+    fold_terminal(g, trav, reach_o, 1.0, board, &mut m);
+    for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
+        if b != 0.0 {
+            for (c, &x) in row.iter_mut().zip(m.iter()) {
+                *c += b * x;
+            }
+        }
+    }
+}
+
 /// The second half of `walk` at a decision: the node value into `out` from the children's
 /// values `cfv` (rows of `out.len()`), and at the traverser's own decision the regret and
 /// strategy-sum updates.
@@ -495,20 +523,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
     let n = g.hands[p].len();
     let (strat, mut unpacked, reach) = down;
     if p == trav {
-        // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
-        // each action's value gains incentive x the hand's matchup, before the regret
-        // update. The readers (EVs, best responses) never see them.
-        if let Some(inc) = a.incentives().filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
-            let mut m = Buf::new(n);
-            fold_terminal(g, trav, reach_o, 1.0, pay.board, &mut m);
-            for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
-                if b != 0.0 {
-                    for (c, &x) in row.iter_mut().zip(m.iter()) {
-                        *c += b * x;
-                    }
-                }
-            }
-        }
+        add_incentives(g, a, trav, reach_o, pay.board, cfv);
         played_value(cfv, strat, out);
         // A locked node keeps the regret-match it had. Children still see that
         // strategy, and the opponent's reach still flows through it.
