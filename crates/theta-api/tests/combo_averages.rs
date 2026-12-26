@@ -117,3 +117,22 @@ fn three_players_too() {
     assert!((mean(&|_| true) - f(&node["ev"][0])).abs() < 1e-3, "{} beside {}", mean(&|_| true), node["ev"]);
     assert!((mean(&|h| h.starts_with('A')) - f(&node["classes"]["AA"]["ev"])).abs() < 1e-3, "{}", node["classes"]["AA"]);
 }
+
+/// WHY: what a kind of hand gains by betting is the mean of its hands' gains, each as often as it is dealt, so it is the difference of the EVs
+/// it explains.
+#[test]
+fn why_adds_up_to_the_ev_it_explains() {
+    let s = call("postflop_solve", spot(json!({"max_iterations": 30, "accuracy": 5})));
+    let why = call("postflop_why", json!({"handle": s["handle"], "line": "", "target": "bet 100", "hands": true}));
+    let hands = why["hands"].as_array().unwrap();
+    let mut kinds = 0;
+    for l in why["lines"].as_array().unwrap() {
+        let own: Vec<_> = hands.iter().filter(|h| h["kind"] == l["kind"]).collect();
+        let w: f64 = own.iter().map(|h| f(&h["ev_weight"])).sum();
+        let want = own.iter().map(|h| f(&h["ev_weight"]) * f(&h["gain"])).sum::<f64>() / w;
+        let parts: f64 = l["parts"].as_object().unwrap().values().map(f).sum();
+        assert!((parts - want).abs() < 1e-3 * want.abs().max(1.0), "{}: {parts} is not {want}", l["kind"]);
+        kinds += 1;
+    }
+    assert!(kinds > 0);
+}
