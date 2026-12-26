@@ -42,3 +42,23 @@ On the eighth merge (`a9d358c70`). The rules are in docs/reference/saves.md; thi
 | A report's summary had no positions, writer or big blind, and called its number of flops iterations; 3+ way and preflop files had no effective stack | this branch | the library index |
 | A 3-way file was read whole into memory beside its game | on main | large 3-way files |
 | Study-only opening made it possible to save the strategies over the full solve: refused, another name is asked for | this round | |
+
+### Measured (4 cores, Linux x86-64, `fast-test` build)
+
+- **The summary against the whole file:** a flop solve in f32 of 1.98 GB (K84 rainbow, SPR 17.7, 10 GB in memory): summary 0.03 ms (0.34 ms from a cold disk), the whole file opened in 56 s. `theta-runtime/examples/file_summary.rs`.
+- **A library of 10,032 files** (33 shapes, copied): 66 to 79 ms, 0.8 s from a cold disk.
+- **That file with a limit of 2,000 MB:** refused with 10,080 MB in f32 and 5,302 MB in 16 bits, and the offer of its strategies in 1,693 MB, which then open.
+- **New files in an older Theta** (main 318fbcf86, from before the quick fixes; `older_program.mjs`): 35 files of every shape open with the same answers; a trusted read and hands that do not learn (version 2) are refused as "another version".
+
+### Goldens
+
+Recorded again from the program. Compared place by place: fields added (`file_info` in every answer that opens a file, `game` and `solved_with` in a report) and sizes of files; the hashes in `formats.json` are of answers with `file_info` and of a `.cfr`'s settings, which name the mode now. No strategy, EV or gain changed.
+The command line's list of operations: `contents` of `postflop_load`, and descriptions.
+
+### Not run, open
+
+- **The CI step for files of Windows and a Mac** (`ci.yml`, `saves elsewhere`) is written and its script was run here on Linux only: it needs a public run. Its artifacts are then the fixtures of those systems.
+- Metal: nothing here touches a kernel; the round trip's Metal cells are the Mac's (`--features gpu`). CUDA: not run.
+- The study-only opening in the app (a question where a file is too large) was not looked at in a browser.
+- A ladder's name and a report's title stay as the user typed them: if they may not go into a file either, `saving::ladder_of_a_file` and `report_file::save` are the places.
+- 3+ way files too large in 16 bits have no smaller form.

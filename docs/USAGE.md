@@ -1241,7 +1241,8 @@ and left out of the table and the patterns. Requests for a real spot (SRP BTN vs
 - `.cfr`: Pio's format (strategies in 16 bits) and `<file>.theta.json` (the settings); an isomorphic spot is expanded
   to the full tree first. Loading gives the strategies within 16/64800 per action (before 2026-12-14 a loaded `.cfr`
   played every non-argmax action at about 50%; fixed).
-  A spot in the compact storage (`compact`, `compact_avg`) is refused; save it as `.theta`.
+  A spot in the compact storage (`compact`, `compact_avg`) is refused; save it as `.theta`. It holds no nodelocks, bonuses or trusted read: the save
+  says so (`warnings`), and a solve that goes on from it goes without.
 
 What is wrong with the file (no such folder, a wrong precision) is said before the solve. If it cannot be written afterwards (a full disk), a solve that was saved in the
 same call (`postflop_solve`, `postflop_solve_multiway`, `postflop_load_multiway` with more iterations, `nash` and `load` of the Monte Carlo engine) is still answered, with
@@ -1251,7 +1252,14 @@ Monte Carlo session whose working file cannot be written when it starts: its han
 (saves, `.cfr`, a cached answer's file, `duplicate_hand`), so for a moment the disk needs room for both.
 
 `postflop_load` reads either (`resolve: true` solves it again from the saved settings for the exact tree);
-`postflop_node` takes `file` instead of `handle`.
+`postflop_node` takes `file` instead of `handle`, and reads it again when it was written again.
+
+**A file is made to be shared:** nothing of your computer goes into it but a note of the machine for finding faults, no folder paths, and no names of
+players: who is no seat ("BTN", "BB") goes by the place, P0, P1, ... What you type as a report's title or a ladder's name stays: whoever opens the file reads it.
+`file_info` in the answer says what a file holds (`contents`: `full`, or `strategy` to study only), where it was solved and what changed on the way.
+
+**A tree larger than your memory** opens in a smaller storage where one holds its numbers (`storage_note`), else the refusal says what it takes. Where its
+strategies fit, `"contents": "strategy"` opens them alone, to study; the file is not changed. A preflop hand: `load` with `lazy` and `nodes`.
 
     theta call postflop_save '{"handle":"pf1","save":"turn.theta"}'
     theta call postflop_load '{"file":"turn.theta"}' 
@@ -1745,7 +1753,7 @@ writes the arguments (cash preset and bunching included) and every regret and st
 game, compressed (`"save_precision": "strategy16"`: only the average strategies in 16 bits, smaller, for viewing).
 `postflop_load_multiway` rebuilds the game from the file's arguments, puts the numbers back (exact: the same
 strategies, EVs and gains as the solve that wrote it) and returns the same report; `iterations` solves on that many
-more, `lines` / `hand_evs` / `detail_depth` choose what to report, `save` writes it again. `postflop_load` on a
+more, `lines` / `hand_evs` / `detail_depth` choose what to report, `save` writes it again. Players with names of people come back as P0, P1, ... (the save says so). `postflop_load` on a
 multiway file says to use `postflop_load_multiway`.
 
     theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c", ..., "save":"three.theta"}'
