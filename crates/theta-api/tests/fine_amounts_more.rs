@@ -265,8 +265,6 @@ fn blinds_and_chips_are_one_hand() {
     let node = call("postflop_node", &json!({"handle": open["handle"], "line": jam}));
     assert_eq!(node["actions"].as_array().unwrap().len(), 2, "{node}");
     call("postflop_lock", &json!({"handle": open["handle"], "line": jam, "strategy": {"all": [0, 1]}, "max_iterations": 0}));
-    let e = try_call("postflop_save", &json!({"handle": b["handle"], "save": d.join("chips.cfr").to_string_lossy()})).unwrap_err();
-    assert!(e.contains("65,535 chips") && e.contains(".theta"), "{e}");
     // 3-way.
     let (a, b) = (call("postflop_solve_multiway", &three_way(1.0, chip_ev.clone())), call("postflop_solve_multiway", &three_way(BB, chip_ev.clone())));
     let totals = |v: &Value, x: f64| v["nodes"][0]["actions"].as_array().unwrap().iter().filter_map(|t| t.as_str().unwrap().strip_prefix('b')).map(|t| (t.parse::<f64>().unwrap() / x * 1e6).round()).collect::<Vec<_>>();

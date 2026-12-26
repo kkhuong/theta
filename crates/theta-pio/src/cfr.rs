@@ -1076,6 +1076,18 @@ mod tests {
     use theta_postflop::solver::Game;
     use theta_postflop::tree::{Node, TreeConfig};
 
+    /// The format has 16 bits for a player's chips: more is refused before anything is written.
+    #[test]
+    fn more_chips_than_the_format_holds_are_refused() {
+        let r = theta_postflop::range::Range::parse("AA").unwrap();
+        let why = |pot: f64, eff_stack: f64| {
+            let cfg = theta_postflop::tree::TreeConfig { board: theta_postflop::cards::parse_board("Kh 9h 5d 2d 3s").unwrap(), pot, eff_stack, ..Default::default() };
+            refusal(&theta_postflop::Game::new(cfg, [&r, &r]).unwrap())
+        };
+        assert_eq!(why(100.0, 65_535.0), None);
+        assert!([why(100.0, 65_536.0), why(70_000.0, 100.0)].iter().all(|w| w.is_some_and(|w| w.contains("65,535 chips"))));
+    }
+
     #[test]
     fn save_writes_a_file_and_load_restores_the_average() {
         let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
