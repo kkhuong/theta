@@ -400,10 +400,11 @@ fn table_of(setup: &HandSetup) -> Result<Table, String> {
 fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, String> {
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     // (Whole parts of a chip, as they were written: a number between two is another hand's.)
-    let units = |what: &str, x: f64| {
+    let any = |what: &str, x: f64| {
         let u = grain.units(x);
-        if x.is_finite() && (0.0..theta_preflop::grain::MOST_CHIPS).contains(&x) && grain.chips(u) == x { Ok(u) } else { Err(format!("{what}: {x} chips cannot be")) }
+        if x.is_finite() && x >= 0.0 && grain.chips(u) == x { Ok(u) } else { Err(format!("{what}: {x} chips cannot be")) }
     };
+    let units = |what: &str, x: f64| any(what, x).and_then(|u| if x < theta_preflop::grain::MOST_CHIPS { Ok(u) } else { Err(format!("{what}: {x} chips are too many")) });
     let stacks = t.stacks.iter().map(|&x| units("stacks", x)).collect::<Result<Vec<_>, _>>()?;
     let mut setup = HandSetup::new(stacks, units("big_blind", t.big_blind)?, units("small_blind", t.small_blind)?, units("ante", t.ante)?).with_compat(rules).with_grain(grain);
     setup.ante_type = by_name(&ANTES, &t.ante_type, "ante_type")?;
@@ -411,7 +412,7 @@ fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, String> {
     setup.splash = units("splash", t.splash)?;
     setup.skip_sb = t.dead_small_blind;
     setup.moving_button = t.moving_button;
-    setup.caps = BetCaps { preflop: street_caps(&t.bet_caps[0], &units)?, postflop: street_caps(&t.bet_caps[1], &units)? };
+    setup.caps = BetCaps { preflop: street_caps(&t.bet_caps[0], &any)?, postflop: street_caps(&t.bet_caps[1], &any)? };
     Ok(setup)
 }
 
@@ -943,7 +944,7 @@ pub(crate) mod tests {
         let s = |t: &str| Sizings::parse(t).unwrap();
         let caps = StreetCaps { max_bet: Some(1234), max_bet_total: None, max_raises: Some(3), bet_increment: Some(500), min_bet: None };
         let mut setup = HandSetup::new(vec![1_500_012_345, 900_000_001, 77_777], 10_000, 5_000, 1_250);
-        setup.caps = BetCaps { preflop: caps, postflop: StreetCaps { min_bet: Some(700), ..Default::default() } };
+        setup.caps = BetCaps { preflop: caps, postflop: StreetCaps { min_bet: Some(700), max_bet_total: Some(Grain::ONE.units(1e30)), ..Default::default() } };
         (setup.splash, setup.moving_button) = (40, true);
         let level = || Some(fgs::NextLevel { at_depth: 2, big_blind: 20_001, small_blind: 10_000, ante: 7 });
         let third = 1.0 / 3.0;

@@ -36,7 +36,8 @@ fn hands() -> Vec<(&'static str, Value)> {
         ("after the flop, by hands", hand(json!({"stacks": [1500, 900], "tree": {"type": "general"}, "postflop": {"type": "general", "postflop_add_allin_spr": [2, 3]}, "abstraction": "classes"}))),
         ("a table of card groups", hand(json!({"stacks": [1500, 1500], "tree": {"type": "general"}, "postflop": {"type": "basic"}, "abstraction": "64", "sampling": "explore", "runouts": 2}))),
         ("a flop by rule", hand(json!({"stacks": [1500, 900], "postflop": {"type": "basic"}, "abstraction": "strict,balanced,relaxed", "subtree": table}))),
-        ("the leaf net", hand(json!({"tree": {"type": "general"}, "postflop": {"type": "leafnet", "rounds": 1, "round_iterations": 4000, "cache_dir": ""}}))),
+        ("flops by the leaf net", hand(json!({"tree": {"type": "general"}, "postflop": {"type": "leafnet", "rounds": 1, "round_iterations": 4000, "cache_dir": ""}}))),
+        ("flops solved", hand(json!({"stacks": [1500, 1500], "tree": {"type": "general"}, "postflop": {"type": "realization", "flops": 1, "rounds": 1, "round_iterations": 4000, "max_spots": 1, "target_pct": 40, "max_iterations": 10, "cache_dir": ""}}))),
     ]
 }
 
@@ -63,7 +64,7 @@ fn a_file_opens_the_same_whatever_the_program_fills_in() {
             let solved = call("nash", &with(a, &json!({"save": file, "full": true}))).unwrap_or_else(|e| panic!("{what}: {e}"));
             let read = || {
                 let opened = call("load", &json!({"path": file, "full": true}))?;
-                let on = if what == "the leaf net" { Value::Null } else { numbers(&call("load", &json!({"path": file, "full": true, "iterations": 500, "threads": 1}))?) };
+                let on = if what.starts_with("flops") { Value::Null } else { numbers(&call("load", &json!({"path": file, "full": true, "iterations": 500, "threads": 1}))?) };
                 let lazy = call("load", &json!({"path": file, "lazy": true, "nodes": {"open": ["[]"], "depth": 1}})).map_or(Value::Null, |v| numbers(&v));
                 Ok::<_, String>((json!([numbers(&opened), on, lazy]), notes(&opened)))
             };
@@ -113,7 +114,7 @@ fn a_file_is_solved_again_from_its_own_list() {
                 }
             }
             let mut call_again = with(again.clone(), &json!({"iterations": a["iterations"], "seed": 3, "threads": 1, "device": "cpu", "full": true}));
-            if what == "the leaf net" {
+            if what.starts_with("flops") {
                 call_again["postflop"]["cache_dir"] = json!("");
             }
             use_others(true);
