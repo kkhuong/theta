@@ -44,6 +44,8 @@ fn a_field_at_other_tables_is_no_burden() {
 fn the_answer_names_the_method() {
     assert!(two_way(14, json!({"model": "icm", "payouts": [50, 30, 20]}))["icm_method"].is_null());
     assert_eq!(two_way(15, json!({"model": "satellite", "seats": 3, "seat_value": 10}))["icm_method"], "de_icm");
+    let target = two_way(15, json!({"model": "satellite", "seats": 3, "seat_value": 10, "milestone": {"target": 90}}));
+    assert!(target["game_value"]["oop"].as_f64().is_some_and(f64::is_finite), "{target}");
     for (others, method) in [(4, Value::Null), (40, json!("de_icm"))] {
         let r = call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 9, "players": [
             {"name": "SB", "stack": 20, "range": "KQ,77"}, {"name": "BB", "stack": 25, "range": "AK,55"}, {"name": "BTN", "stack": 30, "range": "KJ,99"}],
