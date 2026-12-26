@@ -46,13 +46,12 @@ pub(super) fn for_payouts(asked: Option<bool>, model: &EquityModel, players: usi
 
 /// What a file says of the nets behind its flop values: the name, and the net itself by its fingerprint. None: no net values them.
 pub(super) fn nets(settings: &Settings) -> Result<Option<Nets>, String> {
-    if !settings.leafnet && !settings.leafnet3 {
-        return Ok(None);
-    }
-    Ok(Some(Nets {
+    let nets = Nets {
         of_two: settings.leafnet.then(|| named(settings)).transpose()?,
-        of_three: settings.leafnet3.then(|| leafnet3::shipped3().map(|n| n.fingerprint())).transpose()?,
-    }))
+        // (Only a pot of three on the flop asks for the net: a hand that has none is solved and saved without a net file.)
+        of_three: settings.leafnet3.then(leafnet3::shipped3).and_then(|n| n.ok()).map(|n| n.fingerprint()),
+    };
+    Ok(Some(nets).filter(|n| n.of_two.is_some() || n.of_three.is_some()))
 }
 
 fn named(settings: &Settings) -> Result<Net, String> {

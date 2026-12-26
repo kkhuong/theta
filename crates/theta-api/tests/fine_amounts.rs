@@ -355,8 +355,9 @@ fn a_saved_hand_keeps_the_callers_chips() {
             let chips = equity["model"] == "chip_ev";
             let same = |op: &str, extra: Value| {
                 let (mut a, mut b) = (call(op, &with(json!({"path": small}), extra.clone())).unwrap(), call(op, &with(json!({"path": large}), larger(&extra, 2))).unwrap());
-                // (The machine at the moment each was solved; and the average stack, a division with its own last digit: the total is compared.)
+                // (Each solve's own id; the machine at the moment each was solved; and the average stack, a division with its own last digit: the total is compared.)
                 for m in [&mut a, &mut b].into_iter().filter_map(|v| v["file_info"].as_object_mut()) {
+                    m.remove("solve_id");
                     m.remove("solved_with");
                     m.get_mut("tournament").and_then(Value::as_object_mut).map(|t| t.remove("average_stack_chips"));
                 }

@@ -24,6 +24,9 @@ Linux x86-64.
 
 Time: the first use of a card table in a process now checks its SHA-256: 0.85 s for the two tables of 16,384 groups together, 4 cores. The solves and openings themselves: no difference seen (single runs, not a benchmark).
 
+After the merge with the two-player format and the day's landings (e2cb01021) the same comparison was made again, that head without the preflop part against this one: the same bytes, both rule sets. The nine crates' tests there: 233 programs, 3 failed (two compared the ids of
+two solves, one asked for a net of three that no pot needed); corrected and run again.
+
 ## Lost settings
 
 `theta-api/tests/preflop_files.rs` changes one setting of a file and opens it: rake (none, another share, cap or kind), a stack, the ante, who posts it, straddle, splash, a prize, FGS depth, the ICM method, a bounty, a stack at another table, the
