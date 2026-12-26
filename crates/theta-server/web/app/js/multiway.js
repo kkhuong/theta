@@ -38,7 +38,7 @@ export function multiwayPage() {
     setTimeout(() => toast(`${f.live.join(', ')} after ${given.where}. ${given.note ? `Set up in ${given.note}. ` : ''}Pick a flop.`), 50);
   }
   let job = null;
-  let solved = null; // { result, args, file, ctx }
+  let solved = null; // { result, args, file, ctx, asked: the form's request of this spot as text, question: the same of a solve made here }
 
   // ---------- the form ----------
   const formBody = h('div', { class: 'pane-body' });
@@ -69,7 +69,7 @@ export function multiwayPage() {
   const redraw = () => { M.settle(f); store.set('multiway.form', f); drawForm(); estimate(); stale(); };
   const advanced = advancedSection({ id: 'multiway', settings: MULTIWAY_SETTINGS, groups: GROUPS, form: () => f, onChange: (k, v) => { f[k] = v; save(); } });
   const now = () => { try { return JSON.stringify(M.requestOf(f)); } catch { return null; } };
-  function stale() { staleEl.hidden = !solved || !solved.question || solved.question === now(); }
+  function stale() { staleEl.hidden = !solved || !solved.asked || solved.asked === now(); }
 
   function playersSection() {
     const tournament = isTournament(f);
@@ -212,10 +212,10 @@ export function multiwayPage() {
   /** The work file of the solve before goes: a copy made with Save… stays. */
   function forget() { if (solved?.work) fs.remove(solved.file); }
 
-  function open(r, args, file, question = null) {
+  function open(r, args, file, question = null, asked = question) {
     // A cached answer points at the file it was written to then; read from the one just asked for when it is there.
-    solved = { result: r, args, file: r.saved?.file || file, work: !!question, question, ctx: { board: args.board, pot: args.pot, players: args.players.map((p) => ({ pos: p.name, stack: p.stack })), locks: args.locks || [] } };
-    store.set('multiway.last', { file: solved.file, args, question });
+    solved = { result: r, args, file: r.saved?.file || file, work: !!question, question, asked, ctx: { board: args.board, pot: args.pot, players: args.players.map((p) => ({ pos: p.name, stack: p.stack })), locks: args.locks || [] } };
+    store.set('multiway.last', { file: solved.file, args, question, asked });
     sims = null;
     const rough = bunchingLabel({ run: { bunching: r.bunching } })?.warning;
     clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null);
@@ -267,7 +267,7 @@ export function multiwayPage() {
       job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (p) => pb.set(p.fraction ?? null, p.status || (p.iterations != null ? `${fmt.num(p.iterations, 0)} it` : '')));
       const r = await job.promise;
       forget();
-      open(r, old.args, file, old.question);
+      open(r, old.args, file, old.question, old.asked);
       if (!old.question) solved.work = true;
     } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
@@ -363,7 +363,7 @@ export function multiwayPage() {
     });
     if (!go) return;
     // The form is the solved spot's: a nodelock belongs to its tree.
-    if (solved.question !== now()) f = M.spotForm(f, M.requestFields(solved.args).fields);
+    if (solved.asked !== now()) f = M.spotForm(f, M.requestFields(solved.args).fields);
     f.locks = f.locks.filter((l) => l.line !== n.path);
     if (go === 'on') f.locks.push({ line: n.path, player: n.actor, strategy: Object.fromEntries(inputs.map((x) => [x.a.token, x.input.value.trim()]).filter((x) => x[1])) });
     redraw();
@@ -406,7 +406,7 @@ export function multiwayPage() {
       store.set('multiway.form', f);
       drawForm();
       forget();
-      open(r, r.spot, path);
+      open(r, r.spot, path, null, note ? null : now());
       recent.add({ path, kind: 'multiway', format: 'theta' });
       if (note) toast(`The form was set up without everything: ${note}.`);
       showSims();
@@ -436,7 +436,7 @@ export function multiwayPage() {
     try {
       await fs.stat(last.file);
       const r = await run('postflop_load_multiway', { file: last.file, detail_depth: 1, hand_evs: true });
-      if (!solved && !job) open(r, last.args, last.file, last.question);
+      if (!solved && !job) open(r, last.args, last.file, last.question, last.asked ?? last.question);
     } catch { store.set('multiway.last', null); }
   }
   return { el, onKey, dispose() { clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };

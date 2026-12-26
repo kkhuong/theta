@@ -358,8 +358,30 @@ export function postflopPage() {
     }
   }
 
+  /** What the page knows of the open spot's solve beside its nodes, kept for the page opened again: without its numbers by hand
+   *  and by check. */
+  function keepSolve() {
+    if (!handle || !solveInfo) return;
+    const { root: _r, tree: _t, results: _n, ...info } = solveInfo;
+    if (info.run) {
+      const { checks: _c, check_times: _ct, ...said } = info.run;
+      info.run = said.settle ? { ...said, settle: { ...said.settle, history: undefined } } : said;
+    }
+    store.set('postflop.solvedInfo', { handle, info });
+  }
+  /** What was kept of this handle's solve ({}: nothing), null when `n` (its first decision now) is another spot: a restarted
+   *  server gives the same handles out again. */
+  function keptSolve(n) {
+    const was = store.get('postflop.solvedInfo', null);
+    const sp = store.get('postflop.solvedSpot', null) || {};
+    const flat = (b) => String(b || '').replace(/\s+/g, '').toLowerCase();
+    const same = (!sp.board || flat(sp.board) === flat(n.board)) && (sp.pot == null || Math.abs(sp.pot - n.pot) < 0.011 * Math.max(1, sp.pot));
+    return same ? (was?.handle === handle && was.info) || {} : null;
+  }
+
   /** The accuracy line under the Solve button: what the answer reached, and Exact after a Fast answer. */
   function showAccuracy(r, args) {
+    keepSolve();
     const a = r?.accuracy;
     if (!a) { accEl.hidden = true; return; }
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
@@ -1435,8 +1457,14 @@ export function postflopPage() {
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
+      // Nothing of the spot shown before stays: its accuracy line, its before and after of a nodelock, its trust levels.
+      lockCompare = null;
+      trustState = { level: 1, points: [], on: false, hero: null };
+      clearProblem(formErr, formBody);
+      showAccuracy(null);
+      const spot = { oop: 'OOP', ip: 'IP', model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', pot: r.spot?.pot ?? r.pot, stack: r.spot?.stack ?? r.stack, board: r.board, file: path };
       store.set('postflop.solvedArgs', null);
-      store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', file: path });
+      store.set('postflop.solvedSpot', spot);
       stale.clear();
       solveTick++;
       locks.reset();
@@ -1452,6 +1480,9 @@ export function postflopPage() {
         f = spotForm(f, fields);
         store.set('postflop.form', f);
         drawForm();
+        // The players' seats where the file says them; and the form as the file fills it is the solved spot, to say when it is edited.
+        if (!f.posGuess) store.set('postflop.solvedSpot', { ...spot, oop: f.oopPos, ip: f.ipPos });
+        if (!note) { const asked = formNow(); store.set('postflop.solvedArgs', asked); stale.solved(asked, asked); }
         if (note) toast(`The form was set up in ${note}.`);
       }
       history.length = 0;
@@ -1669,7 +1700,14 @@ export function postflopPage() {
   else if (saved) {
     handle = saved;
     stale.solved(store.get('postflop.solvedArgs', null), formNow());
-    run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; locks.refresh(); return go('r:0'); }).then(() => { if (simOn && handle) showSims(store.get('postflop.simPath', 'r:0')); }).catch(() => { handle = null; emptyState(); });
+    run('postflop_node', { handle, line: 'r:0' }).then((n) => {
+      const kept = keptSolve(n);
+      if (!kept) throw new Error('another spot');
+      solveInfo = { ...kept, ...n.results, board: n.board };
+      if (solveInfo.accuracy) showAccuracy(solveInfo, store.get('postflop.solvedArgs', null));
+      locks.refresh();
+      return go('r:0');
+    }).then(() => { if (simOn && handle) showSims(store.get('postflop.simPath', 'r:0')); }).catch(() => { handle = null; emptyState(); });
   } else emptyState();
   // A file for this page while it is on screen (files.js routeOpen without the page's own handler).
   const onPending = () => { const a = pendingOpenEntry('postflop'); if (a) openTree(a.path, a.as); };
