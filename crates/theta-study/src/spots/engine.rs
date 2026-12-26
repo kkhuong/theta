@@ -292,19 +292,21 @@ impl Engine {
     /// Looks for locks of Pio's commands: after such a command, and in a file just opened. They hold what is shown
     /// (`locks::play_the_average`).
     pub fn look_for_raw_locks(&mut self) -> Result<(), String> {
-        self.raw_lock = self.game(|g| tp::locks::play_the_average(g))?;
+        self.raw_lock = self.game(tp::locks::play_the_average)?;
         Ok(())
     }
 
     /// One UPI line on a spot of Theta's kernel. A command that locks, or writes strategies over what a nodelock holds (Pio's
-    /// own solve too: its walks do not know Theta's nodelocks), is refused beside Theta's nodelocks; `combo_lock_node` also where rounded rows could not hold some hands. One that
+    /// own solve too: its walks do not know Theta's nodelocks), is refused beside Theta's nodelocks; `combo_lock_node` also
+    /// where rounded rows could not hold some hands. One that
     /// unlocks says that Theta's stay.
     pub fn raw_on_thetas(&mut self, line: &str) -> Result<String, String> {
         let mut words = line.split_whitespace();
         let command = words.next().unwrap_or("");
-        const THEIRS: [&str; 10] = ["lock_node", "lock_line", "lock_up_to", "combo_lock_node", "set_strategy", "set_equal_strats", "set_mes", "go", "go_cfr", "solve_partial"];
+        // (A script's lines would go past this question.)
+        const THEIRS: [&str; 12] = ["load_script", "load_script_silent", "lock_node", "lock_line", "lock_up_to", "combo_lock_node", "set_strategy", "set_equal_strats", "set_mes", "go", "go_cfr", "solve_partial"];
         if THEIRS.contains(&command) && self.game(|g| tp::locks::has_nodelocks(g) || g.trust().is_some())? {
-            return Err(format!("{command}: this spot has Theta's nodelocks, a player model or a trusted read: remove them (postflop_lock with unlock_all, postflop_as_model with off, postflop_trust without a level), or use postflop_lock, and postflop_resolve to solve on"));
+            return Err(format!("{command}: this spot has Theta's nodelocks, a player model or a trusted read: remove them (postflop_lock with unlock_all, postflop_play_as_model with off, postflop_trust without a level), or use postflop_lock, and postflop_resolve to solve on"));
         }
         if command == "combo_lock_node" {
             let storage = self.game(|g| g.storage_name())?;
@@ -320,7 +322,7 @@ impl Engine {
             let _ = self.look_for_raw_locks();
         }
         if command.starts_with("unlock_") && self.game(|g| tp::locks::has_nodelocks(g)).unwrap_or(false) {
-            return reply.map(|r| format!("{}\nTheta's nodelocks stay: remove them with postflop_lock (unlock, unlock_all), a player model with postflop_as_model (off)\n", r.trim_end()));
+            return reply.map(|r| format!("{}\nTheta's nodelocks stay: remove them with postflop_lock (unlock, unlock_all), a player model with postflop_play_as_model (off)\n", r.trim_end()));
         }
         reply
     }
