@@ -4487,6 +4487,7 @@ dependencies = [
  "objc2-metal",
  "rayon",
  "serde_json",
+ "sha2 0.10.9",
  "theta-cards",
  "theta-payout",
  "theta-runtime",

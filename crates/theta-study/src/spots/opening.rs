@@ -97,7 +97,9 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
     }
     spot.file_notes.extend(passed_over);
-    spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"], theta_runtime::compat::name()));
+    if spot.inputs.is_none() {
+        spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"], theta_runtime::compat::name()));
+    }
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
@@ -107,11 +109,26 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
+    if full && !study && built.anywhere == false && was == now && spot.nodelocks.stale.is_none() {
+        spot.file_notes.extend(measured_otherwise(&meta["results"], &spot));
+    }
     if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.locked.is_empty()) {
         note.push_str(". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)");
     }
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// The file's results against those measured on opening: the same strategies in the same storage give the same numbers, unless this program pays the
+/// ends or counts the folded hands otherwise than the one that solved it. A thousandth of the pot is no rounding.
+fn measured_otherwise(said: &Value, spot: &Spot) -> Option<String> {
+    let now = json!({"ev": spot.results.ev, "exploitability": spot.results.exploitability});
+    let pairs = [(&said["ev"][0], &now["ev"][0]), (&said["ev"][1], &now["ev"][1]), (&said["exploitability"], &now["exploitability"])];
+    let off = pairs.iter().filter_map(|(a, b)| Some((a.as_f64()? - b.as_f64()?).abs())).fold(0.0, f64::max);
+    (off > 1e-3 * spot.scale).then(|| format!(
+        "this Theta reads other values from the file than the one that solved it (up to {:.2} % of the pot): it pays the ends or counts the folded hands otherwise. The strategies are the file's; solve again for exact values",
+        off / spot.scale * 100.0
+    ))
 }
 
 /// `e`, where it says that the tree of `path` does not fit, in the words of somebody who opens a file: its bets are what they are. What each

@@ -161,25 +161,21 @@ struct NextLevel {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Folds {
-    folded: Vec<Fold>,
+    /// Each player's hands (who they were does not matter to the game).
+    folded: Vec<Hands>,
     method: String,
     counted: Counted,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Fold {
-    seat: String,
-    hands: Hands,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-enum Counted {
-    /// Exactly, in groups of at most this many players.
-    Groups(usize),
-    /// This many dealt hands (the same on every machine).
-    Deals(u64),
+struct Counted {
+    /// Exactly, in groups of at most this many players; null: by dealt hands.
+    #[serde(deserialize_with = "named")]
+    groups_of: Option<usize>,
+    /// This many dealt hands (the same ones on every machine); null: exactly.
+    #[serde(deserialize_with = "named")]
+    deals: Option<u64>,
 }
 
 // ---------------------------------------------------------------- hands
@@ -398,11 +394,11 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
     let folds = |b: &Value| {
         let (folded, method, counted) = bunching::in_full(b)?;
         Ok::<_, String>(Folds {
-            folded: folded.iter().map(|(seat, r)| Fold { seat: seat.clone(), hands: hands_of(r) }).collect(),
+            folded: folded.iter().map(|(_, r)| hands_of(r)).collect(),
             method,
             counted: match counted {
-                theta_postflop::bunching::Counting::Groups(n) => Counted::Groups(n),
-                theta_postflop::bunching::Counting::Sampled(n) => Counted::Deals(n),
+                theta_postflop::bunching::Counting::Groups(n) => Counted { groups_of: Some(n), deals: None },
+                theta_postflop::bunching::Counting::Sampled(n) => Counted { groups_of: None, deals: Some(n) },
                 theta_postflop::bunching::Counting::Auto => return Err("a count without a number".into()),
             },
         })
@@ -421,6 +417,10 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
 impl Inputs {
     pub fn parse(v: &Value) -> Result<Inputs, String> {
         Self::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
+    }
+
+    pub fn rules(&self) -> &str {
+        &self.rules
     }
 
     fn compat(&self) -> Result<theta_preflop::betting::Compat, String> {
@@ -443,10 +443,11 @@ impl Inputs {
     /// The players who folded as `bunching` takes them, nothing left to fill in.
     pub fn bunching(&self) -> Result<Option<Value>, String> {
         let Some(f) = &self.bunching else { return Ok(None) };
-        let folded: Vec<Value> = f.folded.iter().map(|x| Ok(json!({"seat": x.seat, "range": {"combos": range_of(&x.hands)?.0}}))).collect::<Result<_, String>>()?;
-        let counting = match f.counted {
-            Counted::Groups(n) => json!({"groups": n}),
-            Counted::Deals(n) => json!({"samples": n}),
+        let folded: Vec<Value> = f.folded.iter().enumerate().map(|(i, x)| Ok(json!({"seat": format!("folded {}", i + 1), "range": {"combos": range_of(x)?.0}}))).collect::<Result<_, String>>()?;
+        let counting = match (f.counted.groups_of, f.counted.deals) {
+            (Some(n), None) => json!({"groups": n}),
+            (None, Some(n)) => json!({"samples": n}),
+            _ => return Err("counted: groups_of or deals, one of them".into()),
         };
         Ok(Some(json!({"folded": folded, "method": f.method, "counting": counting})))
     }

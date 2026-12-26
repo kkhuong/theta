@@ -91,6 +91,37 @@ fn instances(game: &Game) -> Vec<Node> {
     out
 }
 
+/// The game as it was built, in one number that is the same on every machine and in every version (docs/reference/saves.md): SHA-256 over, in this
+/// order, each player's hands (two cards by name, the weight's four bytes), the rake (fraction, cap, 1 where pots won by a fold are raked), and per decision in file order its path, the
+/// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. What the ends pay is not
+/// in it: tournament values come from functions whose last bit differs between machines.
+fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    for p in 0..2 {
+        for (&(a, b), w) in game.t.hands[p].iter().zip(&game.t.weights[p]) {
+            h.update(crate::cards::card_str(a));
+            h.update(crate::cards::card_str(b));
+            h.update(w.to_le_bytes());
+        }
+        h.update([0]);
+    }
+    h.update(game.rake_fraction.to_le_bytes());
+    h.update(game.rake_cap.to_le_bytes());
+    h.update([u8::from(game.rake_folds)]);
+    for (path, a) in decisions {
+        h.update(path);
+        h.update([0, a.player as u8]);
+        h.update(a.pot.to_le_bytes());
+        a.invested.iter().for_each(|x| h.update(x.to_le_bytes()));
+        a.actions.iter().for_each(|x| {
+            h.update(x.token());
+            h.update([0]);
+        });
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// The decisions of a game in file order, with their paths (actions and cards as the solver
 /// names them, e.g. `r:0:c:b30:c:Kd`); a shared river deal's from `inst` (`instances`).
 fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tree::ActionNode)> {
@@ -455,6 +486,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     }
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     meta["layout"] = layout(game, options.precision);
+    meta["fingerprint"] = fingerprint(game, &list).into();
     if let Some((_, solve)) = game.strategies_of.as_ref().filter(|(at, _)| *at == game.iteration) {
         // Read from a small file and not solved since: the names are those of the solve the strategies came from.
         meta["strategies_only"] = true.into();
@@ -1045,12 +1077,19 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         // One list of the tree's decisions (paths and nodes) for both checks.
         let inst = instances(game);
         let nodes = decisions(game, &inst);
+        // The rows are by place: another order of the hands would put them on other hands, and nothing below would see it.
+        if index.meta["layout"]["hands"].as_array().is_some_and(|h| *h != layout(game, Precision::F32)["hands"].as_array().cloned().unwrap_or_default()) {
+            return Err("the file's hands are not this game's, or in another order".into());
+        }
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
             return Err(format!(
                 "the file's tree ({} decisions) is not this game's ({}): another game, or a flop solve saved before 2026-12-21, when theta \
                  left out river cards it should not have; solve it again",
                 index.paths.len(), nodes.len()
             ));
+        }
+        if index.meta.get("fingerprint").is_some_and(|f| *f != fingerprint(game, &nodes)) {
+            return Err("this Theta builds another game from the file's settings than the one it was solved on (its fingerprint differs)".into());
         }
         let mut chunk = 0;
         while chunk < index.chunks.len() {
