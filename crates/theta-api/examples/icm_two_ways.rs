@@ -48,6 +48,12 @@ fn solves(t: &FlopIcm, pot: f64, method: &str) -> Result<(f64, f64, [u32; 2], [f
     Ok((far(|f| &f.ev), gains, [x.iterations, y.iterations], [x.exploitability, y.exploitability].map(|e| e / pot * 100.0)))
 }
 
+/// A satellite with a third of the others' number in seats: one player with `big` against one with 20, the others with 8 to 38.
+fn satellite(others: usize, big: f64) -> FlopIcm {
+    let seats = (others / 3).max(2);
+    FlopIcm { behind: [big, 20.0], others: (0..others).map(|k| 8.0 + (k % 13) as f64 * 2.5).collect(), payouts: vec![1.0 / seats as f64; seats] }
+}
+
 fn main() {
     let spots: u64 = std::env::args().nth(1).and_then(|x| x.parse().ok()).unwrap_or(1000);
     theta_runtime::compat::set(theta_runtime::compat::Compat::Fixed);
@@ -76,11 +82,22 @@ fn main() {
             }
         }
     }
+    // The smallest cases with both numbers, and the subset recursion as a third way where the table is small enough for it.
+    for (others, big) in [(9usize, 1000.0), (9, 3000.0), (40, 1000.0), (40, 3000.0)] {
+        let t = satellite(others, big);
+        let (de, auto) = (whole(&t, 10.0, "de").unwrap().worth, whole(&t, 10.0, "auto").unwrap().worth);
+        println!("satellite, {} seats, {} left, {big} bb against 20, pot 10: winning the pot adds, of the pool, DE-ICM {:.6e} and {:.6e}; the default method {:.6e} and {:.6e}", t.payouts.len(), others + 2, de[0].swing, de[1].swing, auto[0].swing, auto[1].swing);
+        if others < 12 {
+            let end = |a: f64, b: f64| theta_payout::equity::icm_with_busted(&[vec![a, b], t.others.clone()].concat(), &t.payouts);
+            let (won, lost) = (end(big + 10.0, 20.0), end(big, 30.0));
+            println!("  subset recursion: {:.6e} and {:.6e}", won[0] - lost[0], lost[1] - won[1]);
+        }
+    }
     // Seats nearly safe: a satellite of 10 seats, one player far ahead.
     for others in [5usize, 9, 40, 150, 1000] {
         for big in [100.0, 300.0, 1000.0, 3000.0] {
-            let seats = (others / 3).max(2);
-            let t = FlopIcm { behind: [big, 20.0], others: (0..others).map(|k| 8.0 + (k % 13) as f64 * 2.5).collect(), payouts: vec![1.0 / seats as f64; seats] };
+            let t = satellite(others, big);
+            let seats = t.payouts.len();
             let line = |m: &str| error(&t, 10.0, m).map_or_else(|e| e, |(e, w)| format!("{e:.1e} (worth {w:.1e} of the pool)"));
             println!("satellite, {seats} seats, {} left, {big} bb against 20: auto {}, de {}; solves {:?}", others + 2, line("auto"), line("de"), solves(&t, 10.0, "auto"));
         }

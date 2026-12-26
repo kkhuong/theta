@@ -1,0 +1,26 @@
+822 spots, 108 with 11 to 101 left; the default's error of the pot's worth is over 0.01 %: 3, 0.1 %: 0, 1 %: 0
+the 20 where the pot is worth least to a player:
+  n 9050046: 31 left for 30 seats, pot 15.98, behind [43.57,7.08]: worth 3.8e-4 of a seat, default off by 0.0298 %
+  n 9500289: 12 left for 10 seats, pot 3.12, behind [61.23,41.19]: worth 1.5e-3 of a seat, default off by 0.0045 %
+  n 9500273: 30 left for 29 seats, pot 14.16, behind [34.95,37.26]: worth 3.3e-3 of a seat, default off by 0.0087 %
+  n 9600091: 26 left for 24 seats, pot 6.3, behind [5.6,35.9]: worth 3.5e-3 of a seat, default off by 0.0116 %
+  n 9500039: 18 left for 16 seats, pot 5.9, behind [54.12,23.38]: worth 4.1e-3 of a seat, default off by 0.0022 %
+  n 9600105: 34 left for 31 seats, pot 17.5, behind [8.3,28.1]: worth 4.8e-3 of a seat, default off by 0.0304 %
+  n 9600208: 17 left for 13 seats, pot 3, behind [10.9,48]: worth 5.2e-3 of a seat, default off by 0.0002 %
+  n 9500034: 16 left for 13 seats, pot 6.25, behind [11.43,44.22]: worth 5.7e-3 of a seat, default off by 0.0023 %
+  n 9600015: 16 left for 14 seats, pot 3.5, behind [15.1,10]: worth 6.0e-3 of a seat, default off by 0.0051 %
+  n 9500325: 28 left for 26 seats, pot 5.66, behind [5.91,17.7]: worth 6.9e-3 of a seat, default off by 0.0048 %
+  n 9050010: 11 left for 10 seats, pot 12.1, behind [16.28,38.13]: worth 1.0e-2 of a seat, default off by 0.0027 %
+  n 9600236: 38 left for 31 seats, pot 3, behind [16.1,22.7]: worth 1.1e-2 of a seat, default off by 0.0000 %
+  n 9600202: 15 left for 13 seats, pot 3, behind [18.9,8.6]: worth 1.3e-2 of a seat, default off by 0.0003 %
+  n 9600239: 36 left for 33 seats, pot 3, behind [15.6,21.1]: worth 1.3e-2 of a seat, default off by 0.0000 %
+  n 9500425: 15 left for 8 seats, pot 3, behind [15.31,67.71]: worth 1.3e-2 of a seat, default off by 0.0000 %
+  n 9600117: 14 left for 11 seats, pot 16.9, behind [37.7,18.5]: worth 1.5e-2 of a seat, default off by 0.0029 %
+  n 9600004: 32 left for 28 seats, pot 19.1, behind [21.6,27.4]: worth 1.6e-2 of a seat, default off by 0.0023 %
+  n 9600077: 27 left for 25 seats, pot 19.3, behind [10.3,22.9]: worth 1.6e-2 of a seat, default off by 0.0049 %
+  n 9500244: 21 left for 19 seats, pot 2.8, behind [9.61,6.05]: worth 1.6e-2 of a seat, default off by 0.0003 %
+  n 9600061: 21 left for 18 seats, pot 3.5, behind [15.7,24.4]: worth 1.7e-2 of a seat, default off by 0.0000 %
+solved three ways, the same iterations: DE-ICM, the default, and DE-ICM with prizes in another unit (what rounding alone does):
+  n 9600105 (default off by 0.030 %): 30 ends asked for a solve; exploitability 0.04 / 0.04 %; the default differs in a hand's EV by at most 0.513 % of the pot, a frequency of the first decision by 0.11 points on average; rounding alone in a hand's EV by at most 0.004 % of the pot, a frequency of the first decision by 0.00 points on average
+  n 9050046 (default off by 0.030 %): 30 ends asked for a solve; exploitability 0.03 / 0.03 %; the default differs in a hand's EV by at most 0.026 % of the pot, a frequency of the first decision by 0.00 points on average; rounding alone in a hand's EV by at most 0.000 % of the pot, a frequency of the first decision by 0.00 points on average
+  n 9600091 (default off by 0.012 %): 45 ends asked for a solve; exploitability 0.06 / 0.06 %; the default differs in a hand's EV by at most 0.047 % of the pot, a frequency of the first decision by 0.06 points on average; rounding alone in a hand's EV by at most 0.003 % of the pot, a frequency of the first decision by 0.00 points on average

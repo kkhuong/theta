@@ -51,8 +51,8 @@ pub struct Run {
     pub merge_rivers: bool,
     pub check_every: u32,
     pub target: Target,
-    /// By player, in the unit of the list's prizes (chips without prizes: 0 and the pot).
-    pub pot_worth: Vec<PotWorth>,
+    /// A file's `pot_worth`; None: chips, where losing the pot is 0 and winning it the pot.
+    pub pot_worth: Option<PotWorth>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,16 +64,20 @@ pub struct Target {
     pub max_iterations: u32,
 }
 
-/// What a player has when losing the pot and when winning it, no more chips put in.
+/// By player, in the unit of the list's prizes: what the player has with the pot lost and with it won, no more chips put in
+/// (`theta_study::spots::icm::Payoffs::pot_worth`). The fingerprint does not see the prizes; this does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PotWorth {
-    pub lose: f64,
-    pub win: f64,
+    pub losing: Vec<f64>,
+    pub winning: Vec<f64>,
 }
 
-/// Whether two machines' worth of the pot is the same: within a millionth of what winning it adds.
-pub fn same_worth(a: &[PotWorth], b: &[PotWorth]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x.lose - y.lose).abs().max((x.win - y.win).abs()) <= 1e-6 * (y.win - y.lose).abs())
+/// Whether two machines' worth of the pot is the same: within a millionth of what winning it adds. A file says a difference; a
+/// record is refused for it.
+pub fn same_worth(a: &PotWorth, b: &PotWorth) -> bool {
+    let n = b.losing.len();
+    [a.losing.len(), a.winning.len(), b.winning.len()] == [n; 3]
+        && (0..n).all(|p| (a.losing[p] - b.losing[p]).abs().max((a.winning[p] - b.winning[p]).abs()) <= 1e-6 * (b.winning[p] - b.losing[p]).abs())
 }
 
 /// A shared list, read for what the data tools need of it.
@@ -261,9 +265,9 @@ mod tests {
 
     #[test]
     fn the_worth_of_the_pot_is_compared_within_a_millionth_of_it() {
-        let w = |lose: f64, win: f64| vec![PotWorth { lose, win }];
+        let w = |lose: f64, win: f64| PotWorth { losing: vec![lose], winning: vec![win] };
         assert!(same_worth(&w(0.2, 0.200001), &w(0.2, 0.200001 + 1e-13)));
         assert!(!same_worth(&w(0.2, 0.200001), &w(0.2, 0.200001 + 1e-11)));
-        assert!(!same_worth(&w(0.2, 0.3), &[]));
+        assert!(!same_worth(&w(0.2, 0.3), &PotWorth { losing: vec![], winning: vec![] }));
     }
 }

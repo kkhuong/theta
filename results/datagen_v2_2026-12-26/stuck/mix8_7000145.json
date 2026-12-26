@@ -1,0 +1,55 @@
+{
+ "board": "Ks7d2c9h",
+ "pot": 10,
+ "stack": 118.3,
+ "chip_unit": 0.01,
+ "oop_range": "22+,A2s+,K9s+,QTs+,JTs,T9s,98s,A9o+,KTo+",
+ "ip_range": "55+,A8s+,KTs+,QJs,ATo+,KQo",
+ "bets": {
+  "turn": {
+   "bet": "66,a",
+   "raise": "a"
+  },
+  "river": {
+   "bet": "75,a",
+   "raise": "a"
+  }
+ },
+ "cap": 2,
+ "equity": {
+  "model": "icm",
+  "payouts": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ]
+ },
+ "table": {
+  "stacks": [
+   144.1,
+   118.3
+  ],
+  "other_stacks": [
+   4.71,
+   4.71,
+   3.84,
+   3.49,
+   10.51,
+   5.25,
+   3.27
+  ]
+ },
+ "algorithm": "theta",
+ "cfr_variant": "dcfr",
+ "storage": "16bit",
+ "accuracy": 0.3,
+ "max_iterations": 400,
+ "check_every": 20,
+ "device": "cpu",
+ "cache": false
+}
