@@ -59,6 +59,7 @@ refuses('short', { ...form, stack: 8 }, 'smaller than the effective stack');
 const icm = flopSpotFields({ ...line, args: { ...args, equity: { model: 'icm', payouts: [50, 30, 20] } } }).fields;
 eq('ICM', limitArgs(spotForm({}, icm)), { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { table_stacks: [9, 13, 4.5, 7], seats: [3, 1] } });
 eq('chip EV', limitArgs(spotForm({}, {})), {});
+eq('raises alone: a bet and that many', [spotForm({}, solveSpotFields({ ...chips, caps: { max_raises_per_street: 1 } }).fields).cap, spotForm({}, solveSpotFields({ ...chips, cap: 3, caps: { max_raises_per_street: 1 } }).fields).cap, spotForm({}, solveSpotFields(chips).fields).cap], [2, 3, 4]);
 // A cash game's rake and every bet limit of the solve go along to the flop.
 const cash = { ...args, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
 const cashForm = spotForm({}, flopSpotFields({ ...line, args: cash }).fields);

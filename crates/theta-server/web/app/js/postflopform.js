@@ -327,6 +327,9 @@ function streetSizes(bets, street) {
   return ['bet', 'raise'].map((k) => (of[k] == null ? SERVER_SIZES[k] : sizeText(of[k])));
 }
 
+/** Bets and raises a street where a request gives only the raises: a bet and that many, as the server takes it. */
+const capOfRaises = (caps) => { const r = [].concat(caps?.max_raises_per_street ?? [])[0]; return r >= 0 ? Number(r) + 1 : null; };
+
 /** A postflop_solve request (a saved tree's, a pack's, a review's; its chips at `bigBlind` a big blind) as form fields. */
 export function solveSpotFields(s, bigBlind = 1) {
   // The next hands' blinds make the big blind, and the form's is 1: such a request is in its own big blinds (default a
@@ -343,7 +346,7 @@ export function solveSpotFields(s, bigBlind = 1) {
       bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st)])),
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s, bigBlind),
-      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
 }
