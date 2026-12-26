@@ -802,7 +802,9 @@ at the node, before and after):
 - `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
   hands with the highest EV of that action over their best alternative take it first).
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
-  not named keep their solved strategy.
+  not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
+  2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
+  too, and the v4 algorithms forgot a partial one in a `.theta` file).
 - `freeze_line: true` also locks every decision on the way to this one (both players) at its current strategy, so
   both ranges arrive as solved (`frozen` in the result lists them); `fit` chooses how a `frequency` lock reaches its
   number: `"ev"` (default: least EV loss), `"scale"` (every hand's frequency of the action scaled by one factor,
@@ -1278,7 +1280,7 @@ refuse: Pio's walks know no weights. Use `postflop_node` and `postflop_solve`, o
     theta upi < tools/upi-harness/scripts/river_polar.upi        # as theta-upi does
     theta-upi < tools/upi-harness/scripts/river_polar.upi
 
-`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high); so do `calc_mes` and the accuracy at which `go` stops. Pio's text always counts chips: under a tournament model or a trusted read the solve stops on another number, the one in Theta's own answers. A lock set by Pio's own commands (`lock_node`, `combo_lock_node`) is shown as Pio shows it.
+`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high); so do `calc_mes` and the accuracy at which `go` stops. Pio's text always counts chips: under a tournament model or a trusted read the solve stops on another number, the one in Theta's own answers. In that text a lock set by Pio's own commands (`lock_node`, `combo_lock_node`) counts as Pio counts it: the hands of a partial one as if they could leave it. Theta's own answers count for no locked hand (since 2026-12-26), so there a solve around such a lock reaches its accuracy. On a spot in storage 16bit, compact or compact_avg `combo_lock_node` is refused (rounded rows cannot hold some hands beside others; `lock_node` holds the whole decision). A spot solved with theta's algorithm has nodelocks of `postflop_lock` (a player model's, a trusted read) or locks of these commands, never both: beside a lock of Pio's every edit of nodelocks is refused until it is gone (`unlock_node`, `unlock_all`, or `postflop_lock` with `unlock: true` on that decision), and beside a nodelock the commands that lock are refused.
 
 A UPI script sets the board, pot, stacks, ranges and bet sizes, builds the tree, solves and queries it (`set_board`,
 `set_pot`, `set_eff_stack`, `set_range`, `set_bet_sizes`, `build_tree`, `go`, `wait_for_solver`, `show_strategy`,

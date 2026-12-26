@@ -29,7 +29,12 @@ pub(crate) struct Engine {
     /// The estimate counts the tree without the dead-card river merge (a feature that unmerges after the build: the
     /// bunching effect).
     unmerged_estimate: bool,
+    /// A spot of Theta's kernel holds a lock set by a command of Pio's (`look_for_raw_locks`).
+    raw_lock: bool,
 }
+
+/// Why a spot's nodelocks cannot be edited (`Engine::may_edit_locks`).
+const RAW_LOCK: &str = "this spot has a lock set by a PioSolver command (lock_node, lock_line, lock_up_to, combo_lock_node): remove it with unlock_node or unlock_all of the upi operation, or solve again, and use Theta's nodelock (postflop_lock)";
 
 /// What `calc_results` reports: the game value of each player (chips of the pot they win on
 /// average), each one's best-response value (MES) and the exploitability in chips.
@@ -58,6 +63,7 @@ impl Engine {
             broken: None,
             pool: std::sync::Mutex::new(None),
             unmerged_estimate: false,
+            raw_lock: false,
         }
     }
 
@@ -215,6 +221,7 @@ impl Engine {
 
     /// Everything attached to `from`'s game, set on this one too (`Game::attach_from`).
     pub fn attach_from(&self, from: &Engine) -> Result<(), String> {
+        from.may_edit_locks()?;
         from.game(|f| self.game(|g| g.attach_from(f)))??
     }
 
@@ -246,6 +253,71 @@ impl Engine {
     pub fn load_native(&self, path: &str) -> Result<(), String> {
         let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
+    }
+
+    /// The hands a loaded file holds, for Pio's algorithms (`theta_pio`'s `Session::take_frozen_hands`).
+    pub fn take_frozen_hands(&mut self) {
+        self.session.take_frozen_hands();
+    }
+
+    /// Pio's algorithms: every dealt card its own (`theta_pio`'s `Session::tell_twin_cards_apart`).
+    pub fn tell_twin_cards_apart(&mut self) {
+        self.session.tell_twin_cards_apart();
+    }
+
+    /// Takes away the lock a command of Pio's set at `path`, on a spot of Theta's kernel; the averages begin again.
+    pub fn unlock_raw(&mut self, path: &str) -> Result<(), String> {
+        self.cmd(&format!("unlock_node {path}"))?;
+        self.game(|g| if g.iteration > 0 { g.restart_averaging(10) })?;
+        self.look_for_raw_locks()
+    }
+
+    /// Whether the decision at `path` is locked by a command of Pio's, wholly or in part.
+    pub fn has_pios_lock(&self, path: &str) -> Result<bool, String> {
+        self.game_at(path, |g| match g.walk_path(path)?.node {
+            tp::tree::Node::Action(a) => Ok(a.locked || a.frozen().is_some()),
+            _ => Ok(false),
+        })?
+    }
+
+    /// Asked before every edit of nodelocks and of what is attached like them (postflop_lock and its undo, incentives, a player
+    /// model, a trusted read, a private copy to edit), and by the functions here that make one: a spot of Theta's kernel has
+    /// Theta's nodelocks or locks of Pio's commands, never both. Neither knows the other's, and each edit lost or changed one
+    /// of them without a word (until 2026-12-26). `postflop_lock` on a spot of Pio's algorithms sets its locks by those
+    /// commands itself: not asked there.
+    pub fn may_edit_locks(&self) -> Result<(), String> {
+        if self.raw_lock { Err(RAW_LOCK.into()) } else { Ok(()) }
+    }
+
+    /// Looks for locks of Pio's commands: after such a command, and in a file just opened. They hold what is shown
+    /// (`locks::play_the_average`).
+    pub fn look_for_raw_locks(&mut self) -> Result<(), String> {
+        self.raw_lock = self.game(|g| tp::locks::play_the_average(g))?;
+        Ok(())
+    }
+
+    /// One UPI line on a spot of Theta's kernel. A command that locks is refused beside Theta's nodelocks, and where rounded
+    /// rows could not hold some hands.
+    pub fn raw_on_thetas(&mut self, line: &str) -> Result<String, String> {
+        let mut words = line.split_whitespace();
+        let command = words.next().unwrap_or("");
+        if ["lock_node", "lock_line", "lock_up_to", "combo_lock_node"].contains(&command) && self.game(|g| tp::locks::has_nodelocks(g) || g.trust().is_some())? {
+            return Err(format!("{command}: this spot has Theta's nodelocks, a player model or a trusted read: remove them (postflop_lock with unlock_all, postflop_as_model with off, postflop_trust without a level), or use postflop_lock"));
+        }
+        if command == "combo_lock_node" {
+            let storage = self.game(|g| g.storage_name())?;
+            if ["16bit", "compact", "compact_avg"].contains(&storage) {
+                return Err(format!("storage {storage} cannot hold some hands of a decision with combo_lock_node: solve the spot again with storage \"f32\", or lock the whole decision with lock_node"));
+            }
+        }
+        let reply = self.raw(line);
+        // (After any command beside a lock: set_strategy changes what the locked hands play.)
+        if self.raw_lock || ["lock", "tree", "load", "script"].iter().any(|w| command.contains(w)) {
+            // (No tree: no lock.)
+            self.raw_lock = false;
+            let _ = self.look_for_raw_locks();
+        }
+        reply
     }
 
     /// [`Self::load_native`] of the strategies alone.
@@ -434,6 +506,7 @@ impl Engine {
     /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy
     /// rows in Pio's 1326-hand order (`show_strategy`), `mask` the hands to lock (all if None).
     pub fn fast_lock(&self, path: &str, rows: &[Vec<f64>], mask: Option<&[bool]>) -> Result<(), String> {
+        self.may_edit_locks()?;
         self.game_at(path, |g| {
             // Any card on an isomorphic build; `lock_strategy` keeps the reduced tree when the
             // lock is suit-symmetric and builds the full tree otherwise.
@@ -478,6 +551,7 @@ impl Engine {
     }
 
     pub fn fast_unlock(&self, path: &str) -> Result<bool, String> {
+        self.may_edit_locks()?;
         self.game_at(path, |g| g.unlock_strategy(path))?
     }
 
@@ -649,6 +723,20 @@ impl Engine {
         })?
     }
 
+    /// Whether some decision has a lock of Pio's on part of the range (`combo_lock_node`).
+    pub fn holds_hands(&self) -> Result<bool, String> {
+        use tp::tree::Node;
+        fn held(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.frozen().is_some() || a.children.iter().any(held),
+                // (Shared river subtrees hold no locks.)
+                Node::Chance(c) => c.built_children().iter().any(held),
+                _ => false,
+            }
+        }
+        self.game(|g| held(&g.root))
+    }
+
     /// Pio's own lock at `path` where it is on part of the range (`combo_lock_node`): its hands, 1326 order. None: a whole decision (`lock_node`), or no lock.
     pub fn pio_lock_at(&self, path: &str) -> Result<Option<Vec<usize>>, String> {
         self.game_at(path, |g| {
@@ -727,11 +815,13 @@ impl Engine {
 
     /// Per-action incentives at `path` (theta-postflop `Game::set_incentives`), or none.
     pub fn set_incentives(&self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
+        self.may_edit_locks()?;
         self.game_at(path, |g| g.set_incentives(path, incentives))?
     }
 
     /// "Trust the read" on (`hero` 0/1, level `p`) or off (`None`): theta-postflop's RNR.
     pub fn set_trust(&self, trust: Option<(usize, f64)>) -> Result<(), String> {
+        self.may_edit_locks()?;
         self.game(|g| match trust {
             Some((hero, p)) => g.set_trust(hero, p),
             None => {

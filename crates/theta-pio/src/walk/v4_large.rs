@@ -620,6 +620,7 @@ pub(crate) fn v4l_walk(
             if n_act >= 2 && a_pio.as_ref().is_none_or(|p| p.v4_large.is_none()) {
                 a_pio.get_or_insert_with(Default::default).v4_large =
                     Some(Box::new(v4l_fresh(n, n_act)));
+                v4_play_held_rows(a, a_pio, &g.hands[p]);
             }
             // The acting callee's vector body uses `1 - sum` with no floor.
             // The non-acting reach split stores 0 once that sum passes 1.
@@ -723,7 +724,7 @@ pub(crate) fn v4l_walk(
                         v4l_update_wide(a, a_pio, &vals, g, reach_o, t, &gate);
                     }
                     if let Some(m) = dmask {
-                        mask_dead_rows(&mut a.strat_sum, m, n);
+                        mask_dead_strategy(a, m, n);
                     }
                 }
                 let m = if want_matchup {

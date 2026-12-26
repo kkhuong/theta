@@ -49,9 +49,6 @@ pub(super) fn put_back(spot: &mut Spot, settings: &Value) -> Result<Option<Strin
         let rows = spot.strategy(&path)?;
         spot.engine.fast_lock(&path, &rows, mask.as_deref())?;
     }
-    if named.is_some() || !older.is_empty() {
-        spot.results = spot_results(spot)?;
-    }
     Ok((!older.is_empty()).then(|| {
         format!("this .cfr names the nodelocked decisions ({}) but not which hands: every hand of them is nodelocked now. If only some were, unlock and nodelock them again", older.iter().map(|x| x.0.as_str()).collect::<Vec<_>>().join(", "))
     }))
