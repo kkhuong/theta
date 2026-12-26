@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The NVIDIA run of 2026-12-25 on one card, run INSIDE the container by scripts/gpu-cloud/runpod.sh (`run --script`, image nvidia/cuda:12.8.1-base-ubuntu24.04): the CUDA suites
+# The NVIDIA run of 2026-12-25 and 26 on one card, run INSIDE the container by scripts/gpu-cloud/runpod.sh (`run --script`, image nvidia/cuda:12.8.1-base-ubuntu24.04): the CUDA suites
 # nobody has run yet, a short list on Vulkan, reduced against full 16-bit trees, theta tune, and what its choices are worth against timed solves.
 #
 # Every step has its own time limit, a failed one is written down and the next one starts, and after each the results are packed again
@@ -11,16 +11,20 @@
 #   nvidia_1225_session.sh --rehearse  a machine without a card: every test filter must name tests (`--list` of the Vulkan build; the CUDA build fetches
 #                                      its own LLVM, so names with `cuda` are looked for in the source), the timing scripts run small on software Vulkan, nothing is installed. OUT, CARGO_TARGET_DIR and the environment are the caller's.
 #
-# Launch (the coordinator, never from here; 110 minutes, hard stop at 140): the mirror's commit has the code, this script goes along as a patch.
-#   export THETA_POD_IMAGE=nvidia/cuda:12.8.1-base-ubuntu24.04 THETA_POD_DISK=80 THETA_CODE_MIRROR_PAIR=6ff271a11:25388c2db1ebccc30ad154debed5c734239f2a99
-#   scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA GeForce RTX 4090" --cloud secure --minutes 110 --retries 1 --code --script scripts/gpu-cloud/nvidia_1225_session.sh --dry-run   (then --yes)
+# THETA_BENCH_SKIP_MAIN=1 (the second pod): without the suites that passed on the first one (2026-12-25: 3-way and Monte Carlo locks, saves, the other CUDA suites), with the 16-bit codes again,
+# judged by the device's own arithmetic. The first pod built no program (`nice` cannot run a shell function), so everything timed is the second one's.
+#
+# Launch (the coordinator, never from here; 80 minutes, hard stop at 110): the mirror's commit has the code, this script goes along as a patch.
+#   export THETA_BENCH_SKIP_MAIN=1 THETA_POD_IMAGE=nvidia/cuda:12.8.1-base-ubuntu24.04 THETA_POD_DISK=80 THETA_CODE_MIRROR_PAIR=6ff271a11:25388c2db1ebccc30ad154debed5c734239f2a99
+#   scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA GeForce RTX 4090" --cloud secure --minutes 80 --retries 1 --code --script scripts/gpu-cloud/nvidia_1225_session.sh --dry-run   (then --yes)
 #
 # No key, nothing private: the pod holds the public mirror's commit. No ante in the postflop spots; device-times.mjs names its preflop antes.
 set -uo pipefail
 MODE=${1:-run}
 THETA=$(cd "$(dirname "$0")/../.." && pwd)
-END=$(( $(date +%s) + ${THETA_BENCH_MINUTES:-110} * 60 ))
+END=$(( $(date +%s) + ${THETA_BENCH_MINUTES:-80} * 60 ))
 FEATS=gpu-cubecl,gpu-cubecl-cuda
+SECOND=${THETA_BENCH_SKIP_MAIN:-0}
 export DEBIAN_FRONTEND=noninteractive CARGO_TERM_COLOR=never THETA_DEVICE_WARNINGS=off THETA_NO_UPDATE_CHECK=1
 say() { echo "[nvidia $(date -u +%H:%M:%S)] $*"; }
 
@@ -68,7 +72,7 @@ step() {
   local how=ok; [ $rc = 124 ] || [ $rc = 137 ] && how="out of time"; [ $rc != 0 ] && [ "$how" = ok ] && how="FAILED ($rc)"
   printf '%s\t%s\t%s\t%s\n' "$name" $(($(date +%s) - t0)) "$limit" "$how" >> "$STEPS"
   say "$name: $how"
-  grep -aE "^test .*FAILED|^test result|panicked at|^error|added up as|^RESULT|^PASS|^FAIL|^ALONE|no test passed" "$OUT/raw/$name.txt" | cut -c1-240 | head -30
+  grep -aE "^test .*FAILED|^test result|panicked at|^error|strategy sums on this device|the nearest way|^RESULT|^PASS|^FAIL|^ALONE|no test passed" "$OUT/raw/$name.txt" | cut -c1-240 | head -30
   pack; step_block "$name"
 }
 within() { timeout -k 10 "$STEP_LIMIT" "$@"; }
@@ -106,14 +110,17 @@ packages() {
 build_tests() {
   [ "$MODE" = --rehearse ] && return 0
   # (One package at a time, with the arguments of its runs: built together their features would join, and every run would build again.)
-  local p rc=0
-  for p in "theta-postflop --lib" "theta-preflop --lib" "theta-study --lib" "theta-api --test gpu_multiway_locks --test preflop_mc_gpu"; do
+  local p rc=0 all=("theta-postflop --lib" "theta-postflop --test suit_twins_2way" "theta-preflop --lib" "theta-study --lib" "theta-api --test gpu_multiway_locks --test preflop_mc_gpu")
+  [ "$SECOND" = 1 ] && all=("theta-postflop --lib" "theta-postflop --test suit_twins_2way")
+  for p in "${all[@]}"; do
     within cargo test --profile fast-test --locked --no-run --features "$FEATS" -p $p || rc=$?
   done
   return $rc
 }
-# The programs that are timed, built as they are released, beside the test suites (which need one processor).
+# The programs that are timed, beside the test suites (which need one processor). Release, but with thin LTO in 16 parts: the released build's one-part LTO takes a pod's few slow cores most of
+# an hour. The kernels are the same; the CPU's side is a few percent slower than released at most, which no choice of device hangs on.
 build_release() {
+  export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
   cargo build --release --locked -p theta-postflop --features "$FEATS" --example cubecl_bench &&
     cargo build --release --locked -p theta-cli --bin theta -p theta-server --bin theta-website --features "theta-cli/gpu-cubecl-cuda,theta-server/gpu-cubecl-cuda"
 }
@@ -130,8 +137,12 @@ export BIN=$R/examples/cubecl_bench
 locks_3way() { on cuda suite theta-postflop --lib -- gpu3_cubecl_nodelock gpu3_cubecl_timed_unlocks gpu3_cubecl_an_ignored_nodelock; }
 api_locks() { on cuda suite theta-api --test gpu_multiway_locks --test preflop_mc_gpu -- lock; }
 mc_locks() { on cuda suite theta-preflop --lib -- mc_gpu::tests::locked_hands mc_gpu::tests::a_frequency_target mc_gpu::tests::what_the_locks mc_gpu::cubecl_backend; }
-codes() { # RUNTIME: which way the sum is added up is the line "added up as"
+codes() { # RUNTIME: which way the sum is added up is the line "strategy sums on this device"
+  mkdir -p "$OUT/raw/codes_dump_$1"; export THETA_CODES_DUMP=$OUT/raw/codes_dump_$1 # (what fits no way, to look at afterwards)
   on "$1" suite theta-postflop --lib -- "$2" gpu_cubecl_16bit_rounding_at_the_second_twin gpu_cubecl_16bit_twins_that_come_back_apart
+}
+twins_true() { # eight random turns solved on the device in 16 bits: the reported exploitability is the answer's with every suit written out
+  on "$1" suite theta-postflop --test suit_twins_2way -- gpu_
 }
 saves() { on "$1" suite theta-study --lib -- round_trip_tests gpu_solve_is_built; }
 saves_short() { on wgpu suite theta-study --lib -- a_reduced_16_bit_file nodelocked_spots_open; }
@@ -203,6 +214,19 @@ choices() { # what auto takes with each tuning file, against the times
   [ $n -gt 0 ] # (no tuning file: nothing was asked)
 }
 
+finish() { # the table, and the whole folder in the log
+  say "done"; column -t -s "$(printf '\t')" "$STEPS" 2>/dev/null || cat "$STEPS"
+  if [ "$MODE" = run ]; then
+    pack
+    tgz=$(cat /root/theta-bench/done)
+    echo; cat "$OUT/summary.txt"
+    echo "=====THETA-RESULTS-BEGIN $(basename "$tgz") sha256=$(sha256sum "$tgz" | cut -d' ' -f1)====="
+    base64 -w 1000 "$tgz"
+    echo "=====THETA-RESULTS-END====="
+    sleep $((${THETA_IDLE_MINUTES:-10} * 60))
+  fi
+}
+
 cd "$THETA" || exit 2
 if [ "$MODE" = run ]; then
   step packages 420 90 packages
@@ -223,43 +247,43 @@ fi
 step build_tests 1200 300 build_tests
 if [ "$MODE" = run ]; then
   rm -f /root/release.rc
-  ( nice build_release > "$OUT/raw/release.build.txt" 2>&1; echo $? > /root/release.rc ) &
+  ( renice -n 10 -p "$BASHPID" > /dev/null; build_release > "$OUT/raw/release.build.txt" 2>&1; echo $? > /root/release.rc ) &
 fi
 # (a) CUDA
+if [ "$SECOND" = 0 ]; then
 step a_locks_3way 480 90 locks_3way
 step a_mc_locks 480 90 mc_locks
 step a_api_locks 900 240 api_locks
-step a_codes_16bit 480 60 codes cuda gpu_cubecl_cuda_16bit
+fi
+step a_codes_16bit 480 90 codes cuda gpu_cubecl_cuda_16bit
+step b_codes_16bit 420 90 codes wgpu gpu_cubecl_wgpu_16bit
+step a_twins_true 300 60 twins_true cuda
+step b_twins_true 300 60 twins_true wgpu
+if [ "$SECOND" = 0 ]; then
 step a_saves 600 240 saves cuda
 step a_2way 900 240 cuda_2way
 # (b) the same card on Vulkan
-step b_codes_16bit 420 60 codes wgpu gpu_cubecl_wgpu_16bit
 step b_locks_3way 420 90 on wgpu suite theta-postflop --lib -- gpu3_cubecl_nodelock
 step b_saves 420 120 saves_short
+fi
 # (c) needs the release build
-step release_build 1500 300 release_ready
+step release_build 1800 600 release_ready
+if [ "$MODE" = run ] && [ "$(cat /root/release.rc 2>/dev/null)" != 0 ]; then
+  say "no release build: nothing below can run, so the pod ends here"; finish; exit 1
+fi
 step a_compact_over_4gb 300 60 compact_over_4gb
-step c_reduced_cuda 900 420 reduced cc_cuda
+step c_reduced_cuda 900 480 reduced cc_cuda
 [ "$MODE" = --rehearse ] || step c_narrow_cuda 240 60 reduced_narrow cc_cuda
-[ "$MODE" = --rehearse ] || step c_reduced_vulkan 900 420 reduced cc_min
+[ "$MODE" = --rehearse ] || step c_reduced_vulkan 900 480 reduced cc_min
 # (d) and (e)
 step d_tune_quick 240 120 tune quick
 step d_tune_default 900 660 tune default
 step e_device_times 1800 1200 times
 step e_choices 240 60 choices
+[ "$MODE" = --rehearse ] || step f_memory 480 180 memory
 # the first to go
 [ "$MODE" = --rehearse ] || step c_narrow_vulkan 240 60 reduced_narrow cc_min
 [ "$MODE" = --rehearse ] || step c_gain_cuda 600 300 gains cc_cuda
-[ "$MODE" = --rehearse ] || step f_memory 480 180 memory
 
 if [ "$MODE" = --plan ]; then echo "all: about $((TOTAL / 60)) min"; exit 0; fi
-say "done"; column -t -s "$(printf '\t')" "$STEPS" 2>/dev/null || cat "$STEPS"
-if [ "$MODE" = run ]; then
-  pack
-  tgz=$(cat /root/theta-bench/done)
-  echo; cat "$OUT/summary.txt"
-  echo "=====THETA-RESULTS-BEGIN $(basename "$tgz") sha256=$(sha256sum "$tgz" | cut -d' ' -f1)====="
-  base64 -w 1000 "$tgz"
-  echo "=====THETA-RESULTS-END====="
-  sleep $((${THETA_IDLE_MINUTES:-10} * 60))
-fi
+finish
