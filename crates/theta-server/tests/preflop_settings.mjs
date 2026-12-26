@@ -73,7 +73,7 @@ const QUICKLY = { flops: 1, maxSpots: 1, flopIterations: 20, roundSamples: 2000,
 const VALUES = {
   algorithm: ['cfr_plus'], sampling: ['explore', 'plain'], runouts: [1], seed: [7], bunching: ['none'], flopValues: ['leafnet'], method: ['hrc', 'de'], device: ['cpu', 'gpu'], memory: [2000],
   maxTotal: [3], maxTotalPost: [1], flopRounds: [1, 0], roundSamples: [500], flops: [2], maxSpots: [2], minFrequency: [30], flopBets: [{ flop: { size: '50' }, turn: { size: '50' } }], flopAllin: ['off'],
-  flopCap: [1], flopTarget: [30], flopIterations: [30], flopFloor: [10], flopSmooth: [50], flopAverage: ['on'], flopDamping: [50], flopTournament: ['on'], leafIcm: ['off', 'on'], flopThreeWay: ['on'],
+  flopCap: [1], flopTarget: [30], flopIterations: [30], flopFloor: [10], flopSmooth: [50], flopAverage: ['on'], flopDamping: [50], flopTournament: ['on'], leafIcm: ['on', 'off'] /* the hand with flop values has two players: Auto is the net for chips there */, flopThreeWay: ['on'],
 };
 const settings = S.preflopSettings();
 

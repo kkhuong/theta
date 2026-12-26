@@ -6,11 +6,15 @@ use theta_hrc::HrcSave;
 use theta_runtime::tempdir::TempDir;
 
 fn solve(equity: &Value, icm: Option<bool>, save: Option<&str>) -> Result<Value, String> {
+    solve_at(&[15.0, 20.0, 25.0], equity, icm, save)
+}
+
+fn solve_at(stacks: &[f64], equity: &Value, icm: Option<bool>, save: Option<&str>) -> Result<Value, String> {
     let mut postflop = json!({"type": "leafnet", "rounds": 1, "round_iterations": 2000, "cache_dir": ""});
     if let Some(icm) = icm {
         postflop["icm"] = json!(icm);
     }
-    let mut args = json!({"stacks": [15, 20, 25], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first",
+    let mut args = json!({"stacks": stacks, "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first",
         "engine": "monte_carlo", "iterations": 2000, "seed": 7, "threads": 1, "tree": {"type": "general"}, "equity": equity, "postflop": postflop});
     if let Some(path) = save {
         args["save"] = json!(path);
@@ -36,13 +40,14 @@ fn every_kind_of_payouts_gets_the_net_for_payouts() {
     let ko = json!({"type": "knockout", "amount": 5});
     let pay = json!([50, 30, 20]);
     let cases = [
-        ("icm", json!({"model": "icm", "payouts": pay}), "3.6 %", None),
-        ("one prize", json!({"model": "icm", "payouts": [100]}), "3.1 %", None),
-        ("icm, bounties", json!({"model": "icm", "payouts": pay, "bounty": ko}), "3.6 %", Some("bounties")),
+        ("icm", json!({"model": "icm", "payouts": pay}), "1.9 %", None),
+        ("bubble", json!({"model": "icm", "payouts": [60, 40]}), "2.5 %", None),
+        ("icm, bounties", json!({"model": "icm", "payouts": pay, "bounty": ko}), "1.9 %", Some("bounties")),
+        ("one prize, bounties", json!({"model": "icm", "payouts": [100], "bounty": ko}), "3.1 %", Some("bounties")),
         ("fgs", json!({"model": "fgs", "payouts": pay, "depth": 1}), "3.7 %", None),
         ("satellite", json!({"model": "satellite", "seats": 2, "seat_value": 100}), "6.4 %", None),
-        ("field", json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10], "other_stacks": [9, 25, 18]}), "3.6 %", Some("other tables")),
-        ("field, bounties", json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10], "other_stacks": [9, 25, 18], "bounty": ko}), "3.6 %", Some("other tables and bounties")),
+        ("field", json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10], "other_stacks": [9, 25, 18]}), "2.5 %", Some("other tables")),
+        ("field, bounties", json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10], "other_stacks": [9, 25, 18], "bounty": ko}), "2.5 %", Some("other tables and bounties")),
         ("satellite with a field", json!({"model": "satellite", "seats": 3, "seat_value": 100, "other_stacks": [9, 25, 18]}), "6.4 %", Some("other tables")),
     ];
     for (name, equity, off, unchecked) in &cases {
@@ -60,9 +65,48 @@ fn every_kind_of_payouts_gets_the_net_for_payouts() {
         assert_ne!(numbers(&chip), numbers(&auto), "{name}");
         let said = warnings(&chip);
         assert!(said.len() == 1 && said[0].0 == "leafnet_chip_under_payouts" && said[0].1.contains("does not know the payouts"), "{name}: {said:?}");
-        assert_eq!(said[0].1.contains("Solve again"), *name != "one prize", "{name}");
+        assert!(said[0].1.contains("Solve again") && !said[0].1.contains("18 %"), "{name}: {}", said[0].1);
         assert_eq!(said[0].1.contains("31 %"), name.starts_with("satellite"), "{name}");
     }
+}
+
+/// Where prize money is linear in chips the hand is the chip EV hand: the same strategies with the same net, the prizes shared out as the chips are
+/// and all of them handed out. The net for payouts, asked for by name, is worse there and says so.
+#[test]
+#[cfg_attr(miri, ignore = "preflop solves")]
+fn payouts_linear_in_chips_are_the_chip_ev_hand() {
+    let field = json!({"model": "mtt_icm", "payouts": [112], "other_stacks": [9, 25, 18]});
+    // One prize as large as all the chips: a deal is then worth the same number in both units, so the same deals teach the same (another prize
+    // is the same game with other rounding, equal only after many deals).
+    let cases = [
+        ("two players", vec![15.0, 25.0], json!({"model": "icm", "payouts": [60, 40]}), 60.0, 40.0, 0.0),
+        ("one prize", vec![15.0, 20.0, 25.0], json!({"model": "icm", "payouts": [60]}), 60.0, 0.0, 0.0),
+        ("one prize, other tables", vec![15.0, 20.0, 25.0], field, 112.0, 0.0, 52.0),
+    ];
+    for (name, stacks, equity, first, second, elsewhere) in &cases {
+        let auto = solve_at(stacks, equity, None, None).unwrap();
+        assert_eq!((&auto["leaf_net"], warnings(&auto)), (&json!("chip"), vec![]), "{name}");
+        let by_name = solve_at(stacks, equity, Some(false), None).unwrap();
+        assert_eq!((numbers(&by_name), warnings(&by_name)), (numbers(&auto), vec![]), "{name}: the chip net by name");
+        let chips = solve_at(stacks, &json!({"model": "chip_ev"}), None, None).unwrap();
+        let ev = |out: &Value| -> Vec<f64> { out["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect() };
+        let table: f64 = stacks.iter().sum();
+        for (prize, chip) in ev(&auto).iter().zip(ev(&chips)) {
+            let share = second + (first - second) * chip / (table + elsewhere);
+            assert!((prize - share).abs() < 1e-3, "{name}: {prize}, as chips {share}");
+        }
+        if *elsewhere == 0.0 {
+            assert!((ev(&auto).iter().sum::<f64>() - first - second).abs() < 1e-6, "{name}: {:?}", ev(&auto));
+        }
+        let tournament = solve_at(stacks, equity, Some(true), None).unwrap();
+        let said = warnings(&tournament);
+        assert!(tournament["leaf_net"] == "tournament" && said.len() == 1 && said[0].0 == "leafnet_linear", "{name}: {said:?}");
+        assert_eq!(said[0].1.contains("trained on tables of 3 to 9 players"), stacks.len() == 2, "{name}");
+    }
+    // Two players with bounties or next hands to come: not chips, and not what the net was tested with either.
+    let knockout = json!({"model": "icm", "payouts": [60, 40], "bounty": {"type": "knockout", "amount": 5}});
+    let said = warnings(&solve_at(&[15.0, 25.0], &knockout, None, None).unwrap());
+    assert!(said[0].0 == "leafnet_error" && said[1].1.contains("bounties and two players. It was trained on tables of 3 to 9 players"), "{said:?}");
 }
 
 #[test]

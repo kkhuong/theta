@@ -347,7 +347,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("the realization postflop model needs the monte_carlo engine".into());
     }
     if let (Some(r), PostflopArgs::Leafnet { icm, .. }) = (&mut realization, &a.postflop) {
-        r.settings.leafnet_icm = leafnet::for_payouts(*icm, &model)?;
+        r.settings.leafnet_icm = leafnet::for_payouts(*icm, &model, a.stacks.len())?;
     }
     let script = a.tree.script_rules()?;
     let (rules, postflop) = match &script {

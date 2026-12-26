@@ -412,8 +412,9 @@ the model's value of the stacks after the hand (under FGS: the simulated next ha
 priced like a bust), it values a class as a share of what the pot is worth in prize money
 ([reference](reference/leafnet.md#the-tournament-net-icm-mtt-icm-fgs-bounties); experimental;
 `THETA_LEAFNET_TOUR=file.tdat` uses another). Without a tournament net it uses the **ICM leaf net**, plain ICM only
-([reference](reference/leafnet.md#the-icm-net); `THETA_LEAFNET_ICM=file.tdat`). `icm: false` asks for the chip net under payouts too, which it does not know: 18 % of the pot's
-prize money off, 31 % in satellites, against 3.6 % and 6.4 %. The answer and the saved hand name the net (`leaf_net`), and `warnings` say how
+([reference](reference/leafnet.md#the-icm-net); `THETA_LEAFNET_ICM=file.tdat`). `icm: false` asks for the chip net under payouts too, which it does not know: 13 to 15 % of the
+pot's prize money off and 31 % in satellites, against 2 to 2.5 % and 6.4 %. With two players and no other tables, or one prize, prize money is
+linear in chips and the chip net is taken by itself. The EVs with the tournament net need not add up to the prize pool exactly. The answer and the saved hand name the net (`leaf_net`), and `warnings` say how
 far it is off and what it was never tested with; in the app: Advanced > Values after the flop > Which leaf net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
 (realization 2.66, buckets 1.43); the BB defends early opens as Octopi does but only 30 % against a BTN open, so it
 stays opt-in; the net was trained on only 204 spots this night (more are being generated).
