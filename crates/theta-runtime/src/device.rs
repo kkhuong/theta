@@ -506,6 +506,11 @@ fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
     })
 }
 
+/// The note of a class that is the CPU's because the GPU failed when `theta tune` raced it: nothing was found faster.
+fn failed_race(why: &str, measured: &str) -> String {
+    format!("CPU: the GPU failed when it was measured here: {why} (`theta tune` measures it again; {measured})")
+}
+
 /// The decision for `class`: see the module documentation. `requested` is [`requested`]'s answer: auto, cpu, gpu,
 /// gpu_only or both. Errors: an unknown device; a required device that cannot run (message starts with
 /// [`DEVICE_REFUSED`]).
@@ -594,7 +599,9 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
                             Some(l) => format!("; `{}` measures this size", crate::tuning::to_run(l).command()),
                             None => String::new(),
                         };
+                        let failed = crate::tuning::class_gpu_failure(raced).filter(|_| source == Source::Tuned);
                         cpu(with(match crate::tuning::measured_margin(&key) {
+                            _ if failed.is_some() => failed_race(&failed.unwrap_or_default(), &measured),
                             _ if source == Source::Learned => format!("CPU: measured on this machine, and by its solves the faster ({key})"),
                             // Near, or cheaper per iteration and not at the target first: the CPU keeps it.
                             Some((ratio, _)) if ratio < 1.05 => format!("CPU: measured the better choice on this machine (theta tune{low}; {measured}){bigger}"),

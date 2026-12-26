@@ -30,7 +30,8 @@ Everything else a table marks "not built yet" is open, not decided against.
 3. Not timed here: the CPU, and the note says so in a sentence, with what times it and the class. Three stated defaults: nodelocks go by the same tree without them; so does
    `marginal` bunching; on NVIDIA (CUDA) a 3-way solve goes to the GPU from 3,000 decisions, and from 600 after the first 3-way solve of a run
    (the first GPU solve also builds the kernels). The background measurement then runs, if the default profile has the class.
-4. A race at the size of the solve itself always goes before one on a smaller tree, the open tree's before a nodelocked smaller one's too.
+4. A GPU that failed in its race (no memory, a lost device) is not a slower GPU: the CPU solves, the note gives the error, and `theta tune` races the class again.
+5. A race at the size of the solve itself always goes before one on a smaller tree, the open tree's before a nodelocked smaller one's too.
 
 ### Fixed rules that stay
 

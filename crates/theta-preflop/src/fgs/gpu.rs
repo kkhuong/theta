@@ -261,6 +261,8 @@ pub(super) trait Backend: Send {
     fn finish(&mut self) -> Result<Vec<f64>, String>;
     /// Forgets the batches started (after a failure).
     fn clear(&mut self);
+    /// Gives device memory that no buffer is in back: all of it, or what is over the little that may stay for the next solve.
+    fn give_back(&mut self, _all: bool) {}
     /// The most bytes one buffer may have: a batch's end equities have to fit.
     fn largest(&self) -> usize;
 
@@ -276,11 +278,13 @@ pub(super) trait Backend: Send {
     }
 }
 
+/// [`backend`]'s device.
+static DEVICE: Mutex<Option<Box<dyn Backend>>> = Mutex::new(None);
+
 /// The process's device for FGS: kept, so that its tables and compiled kernels serve every later solve. A new one first has to
 /// pass [`self_check`]. One that computes something else is refused for good; one that could not run the check (out of memory while
 /// another program uses the card) is an error now and tried again by the next solve.
 fn backend() -> Result<std::sync::MutexGuard<'static, Option<Box<dyn Backend>>>, String> {
-    static DEVICE: Mutex<Option<Box<dyn Backend>>> = Mutex::new(None);
     static REFUSED: OnceLock<String> = OnceLock::new();
     let mut d = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
     checked_device(&mut d, &REFUSED, new_backend)?;
@@ -651,15 +655,28 @@ thread_local! {
     static CURRENT: std::cell::RefCell<Option<std::sync::Arc<Run>>> = const { std::cell::RefCell::new(None) };
 }
 
-/// The calculators `f` makes on this thread go by `run`.
+/// [`Backend::give_back`] of the process's device, if it is made and no other solve is on it (that one asks when it ends).
+fn give_back(all: bool) {
+    if let Ok(mut device) = DEVICE.try_lock() {
+        if let Some(d) = device.as_mut() {
+            d.give_back(all);
+        }
+    }
+}
+
+/// The calculators `f` makes on this thread go by `run`. Before it and after it the device's free memory goes back.
 pub fn with<T>(run: &std::sync::Arc<Run>, f: impl FnOnce() -> T) -> T {
     struct Back(Option<std::sync::Arc<Run>>);
     impl Drop for Back {
         fn drop(&mut self) {
             CURRENT.with(|c| *c.borrow_mut() = self.0.take());
+            give_back(false);
         }
     }
     let _back = Back(CURRENT.with(|c| c.replace(Some(run.clone()))));
+    if run.on_device {
+        give_back(true);
+    }
     f()
 }
 
@@ -769,7 +786,8 @@ impl Calculator {
 
     /// Solves the hands `items` of `depth` on the device, by number of players, and remembers their values. The CPU's
     /// threads work out the next batch's end states while the device solves the one before. Hands it leaves out (a batch
-    /// under `min_hands`, everything after a failure) are not in the cache afterwards.
+    /// under `min_hands`, everything after a failure) are not in the cache afterwards. A device without memory gives its free pages back
+    /// and is asked once more for what is left.
     pub(super) fn solve_on_device(&self, run: &Run, items: &[Item], depth: usize, threads: usize) {
         let start = std::time::Instant::now();
         let mut by_players: std::collections::BTreeMap<usize, Vec<&Item>> =
@@ -791,7 +809,7 @@ impl Calculator {
             return;
         }
         let rounds = rounds(Self::iterations(depth));
-        let shapes: Vec<(Shape, Vec<&Item>)> = by_players
+        let mut shapes: Vec<(Shape, Vec<&Item>)> = by_players
             .into_iter()
             .map(|(n, v)| (Shape::new(n), v))
             .collect();
@@ -809,12 +827,41 @@ impl Calculator {
             Ok(most) => run.batch_bytes.min(most),
             Err(e) => return fail(e),
         };
+        let batches = (table, &rounds[..], batch_bytes);
+        let mut done = self.solve_batches(run, &shapes, batches, depth, threads);
+        if done.as_ref().is_err_and(|e| theta_runtime::gpu_fault::is_no_memory(e)) && !self.stopped() {
+            {
+                let cache = self.cache[depth].lock().unwrap();
+                let left = |i: &&Item| !cache.contains_key(&Self::cache_key(&i.stacks, i.skip_sb, i.bounty.as_ref()));
+                shapes.iter_mut().for_each(|(_, items)| items.retain(left));
+            }
+            done = self.solve_batches(run, &shapes, batches, depth, threads);
+        }
+        if let Err(e) = done {
+            fail(e);
+        }
+        run.lock().wall += start.elapsed().as_secs_f64();
+    }
+
+    /// The batches of [`Self::solve_on_device`]: the hands of `shapes` with the tables, rounds and bytes a batch of `batches`. An error is the
+    /// device's; what it solved before is in the cache.
+    fn solve_batches(
+        &self,
+        run: &Run,
+        shapes: &[(Shape, Vec<&Item>)],
+        (table, rounds, batch_bytes): (&'static Tables, &[Round], usize),
+        depth: usize,
+        threads: usize,
+    ) -> Result<(), String> {
+        let failed = Mutex::new(None);
+        let fail = |why: String| {
+            failed.lock().unwrap().get_or_insert(why);
+        };
         type Work<'w> = (&'w Shape, &'w [&'w Item], Vec<Group>);
         std::thread::scope(|scope| {
             // One batch waits while one runs.
             let (send, receive) = std::sync::mpsc::sync_channel::<Work>(1);
             let fail = &fail;
-            let rounds = &rounds;
             scope.spawn(move || {
                 #[cfg(test)]
                 let mut stand = run.test_device.0.lock().unwrap();
@@ -891,10 +938,13 @@ impl Calculator {
                 };
                 if let Err(e) = go() {
                     device.clear();
+                    if theta_runtime::gpu_fault::is_no_memory(&e) {
+                        device.give_back(true);
+                    }
                     fail(e);
                 }
             });
-            for (shape, items) in &shapes {
+            for (shape, items) in shapes {
                 let lanes = LANES as usize;
                 let size = (batch_bytes / (shape.size * 8 * lanes)).max(1) * lanes;
                 for batch in items.chunks(size) {
@@ -924,7 +974,7 @@ impl Calculator {
             }
             drop(send);
         });
-        run.lock().wall += start.elapsed().as_secs_f64();
+        failed.into_inner().unwrap().map_or(Ok(()), Err)
     }
 }
 
