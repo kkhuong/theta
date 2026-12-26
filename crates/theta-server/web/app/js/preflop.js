@@ -24,7 +24,7 @@ import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
 import { usedPreflop } from './usedmodel.js';
-import { showUsedRows } from './usedsettings.js';
+import { showUsedRows, warningLines } from './usedsettings.js';
 import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses } from './range.js';
@@ -67,6 +67,9 @@ export function preflopPage() {
   optsBtn.hidden = true;
   pb.el.hidden = true;
   const convEl = h('p', { class: 'small muted pf-conv', 'aria-live': 'polite' });
+  const warnEl = h('div', null);
+  /** The accuracy of the hand on screen and what its answer warns of. */
+  const sayConvergence = (none) => { convEl.textContent = none ? '' : convergenceText(); clear(warnEl, none ? null : warningLines(last?.result)); };
   const planEl = h('div', { class: 'pf-plan small', hidden: true, role: 'status' });
   // Before the build: the RAM and GPU memory the game needs and where it solves (preflop_memory).
   const memEl = h('p', { class: 'small muted pf-mem', 'aria-live': 'polite' });
@@ -106,7 +109,7 @@ export function preflopPage() {
   exactBtn.hidden = true;
   const usedBtn = button('Solved with', () => { const x = solver.solvedWith(last?.result); if (x) showUsedRows(usedPreflop(x)); }, { kind: 'ghost sm', title: 'Engine, accuracy, payouts, bunching, device and the changed settings of the hand on screen' });
   usedBtn.hidden = true;
-  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, usedBtn, exactBtn), staleEl);
+  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, warnEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, usedBtn, exactBtn), staleEl);
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page (⌘/Ctrl+O)', onclick: () => openSaved() }, 'Open…'),
@@ -295,7 +298,7 @@ export function preflopPage() {
         h('li', null, 'Press ', h('kbd', null, 'Solve'), ' (', h('kbd', null, '⌘'), h('kbd', null, '↵'), '). Push/fold spots take a second or two.'),
         h('li', null, 'Click the actions above the grid to walk the tree; each player\'s range at the node is on the right.'))));
     clear(sideBody, h('p', { class: 'muted small' }, 'The hand you hover, the players\' ranges and node locks show here once a spot is solved.'));
-    convEl.textContent = '';
+    sayConvergence(true);
     optsBtn.hidden = true;
     usedBtn.hidden = true;
   }
@@ -365,7 +368,7 @@ export function preflopPage() {
       setStatus();
     }
     if (run?.state === 'failed') { showProblem(formErr, run.error, document.getElementById('main') || form.el); }
-    convEl.textContent = busy ? '' : convergenceText();
+    sayConvergence(busy);
     exactBtn.hidden = busy || !last?.result?.accuracy?.exact_available;
   }
 
@@ -603,7 +606,7 @@ export function preflopPage() {
     // the side: hand panel, locks, ranges, players, table, comparison, settings
     drawSide({ spot, steps, seats, deco, node, state, d });
     publishRanges({ spot, steps, seats });
-    convEl.textContent = solver.busy() ? '' : convergenceText();
+    sayConvergence(solver.busy());
     exactBtn.hidden = solver.busy() || !last?.result?.accuracy?.exact_available;
   }
 

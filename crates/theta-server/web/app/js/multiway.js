@@ -15,8 +15,8 @@ import { advancedSection } from './advanced.js';
 import { POSITIONS, isTournament, seatOf, numbersIn } from './payouts.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
-import { usedList } from './usedsettings.js';
-import { payoutsText } from './usedmodel.js';
+import { usedList, saidLines, sayInPassing } from './usedsettings.js';
+import { answerSays, fileHolds, payoutsText } from './usedmodel.js';
 import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
 import { bb, chipsABlind, isCard, setAmountUnit, stripCards } from './simsmodel.js';
@@ -206,6 +206,7 @@ export function multiwayPage() {
       forget();
       open(r, args, file, question);
       showSims();
+      sayInPassing(answerSays(r));
     } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
   /** The work file of the solve before goes: a copy made with Save… stays. */
@@ -219,7 +220,7 @@ export function multiwayPage() {
     store.set('multiway.last', { file: solved.file, args, question, asked, owner });
     sims = null;
     const rough = bunchingLabel({ run: { bunching: r.bunching } })?.warning;
-    clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null);
+    clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, saidLines(answerSays(r)));
     accEl.hidden = false;
     stale();
     drawMiddle();
@@ -229,6 +230,7 @@ export function multiwayPage() {
   function used() {
     const { result: r, args } = solved;
     const rows = [['Accuracy', `${M.gainsText(r)}${r.iterations ? `, ${fmt.num(r.iterations, 0)} iterations` : ''}`, 'No equilibrium is guaranteed with three players: this is how far each one is from his best answer to the others']];
+    for (const w of answerSays(r)) rows.push(['Note', w.text, '', w.serious]);
     rows.push(['Payouts', payoutsText(args.equity, args.table_stacks ? { table_stacks: args.table_stacks } : {}), '']);
     const b = bunchingLabel({ run: { bunching: r.bunching } });
     if (b) rows.push(['Bunching', r.bunching?.method === 'none' ? 'Off' : 'On, marginal', b.tip]);
@@ -254,6 +256,7 @@ export function multiwayPage() {
   /** More iterations on the solved spot: the saved game goes on (postflop_load_multiway). */
   async function further() {
     if (!solved || job) return;
+    if (fileHolds(solved.result)) { toast('Opened to study: this file has the strategies only, nothing to solve further from. Press Solve: it is solved again from the start.'); return; }
     const its = num(300, { min: 1, step: 100, label: 'More iterations' });
     const target = num('', { min: 0.01, step: 0.1, label: 'Target', placeholder: 'as before' });
     const ok = await dialog({ title: 'Solve further', body: h('div', { class: 'grid2' }, field('More iterations, at most', its), field('Stop at (% of the pot)', target)), buttons: [['Cancel', null], ['Solve', true, 'primary']] });
@@ -412,6 +415,7 @@ export function multiwayPage() {
       recent.add({ path, kind: 'multiway', format: 'theta' });
       if (note) toast(`The form was set up without everything: ${note}.`);
       showSims();
+      sayInPassing(answerSays(r));
     } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
 
