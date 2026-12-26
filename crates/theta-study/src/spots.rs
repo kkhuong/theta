@@ -1815,10 +1815,12 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     if let Some(w) = warning {
         run["accuracy_warning"] = w;
     }
+    let at_target = !timed_out && results.exploitability <= target && settle.may_stop_at_target();
     if settle.on() {
         let sr = settle.report();
         run["settle"] = crate::settle::run_json(&sr, &tracked, target_at, stopped_early);
-        if let Some(w) = crate::settle::warning_json(&sr, if timed_out { "time" } else { "iterations" }).filter(|_| !cancelled) {
+        // With the early stop the target ends a solve that is still moving: no limit did, so nothing is flagged.
+        if let Some(w) = crate::settle::warning_json(&sr, if timed_out { "time" } else { "iterations" }).filter(|_| !cancelled && !(settle.config.early && at_target)) {
             run["settle_warning"] = w;
         }
     }
@@ -1833,7 +1835,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             "settled"
         } else if timed_out {
             "time"
-        } else if results.exploitability <= target && settle.may_stop_at_target() {
+        } else if at_target {
             "target"
         } else if gr.ending == Some(Ending::Recovered) {
             "recovered"
