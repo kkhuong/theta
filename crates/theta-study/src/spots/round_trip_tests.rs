@@ -243,6 +243,15 @@ fn a_strategy_file_is_read_and_solved_from_the_start() {
     // The solve cache's own small file (a fast pack) is an answer, no file of a person: it goes on from the start by itself.
     load_cached(&json!({"file": small, "handle": "contents"})).unwrap();
     assert!(on(json!({})).unwrap().json["run"]["solved_from_the_start"].is_string());
+    // So does a ladder, which solves on a private copy of it; on a person's small file it is refused.
+    let climb = |file: &str, cached: bool| {
+        let open = json!({"file": file, "handle": "contents"});
+        if cached { load_cached(&open) } else { load(&open) }.unwrap();
+        ladder::call("postflop_ladder", &json!({"handle": "contents", "line": "check, bet 66", "leak": "overfold", "steps": [0.1], "accuracy": 0, "max_iterations": 20})).unwrap()
+    };
+    let answer = climb(&small, true).unwrap().json;
+    assert_eq!(answer["rows"].as_array().map(Vec::len), Some(1), "{answer}");
+    assert!(climb(&small, false).unwrap_err().contains("strategies only"));
     close(&json!({"handle": "contents"})).unwrap();
 }
 

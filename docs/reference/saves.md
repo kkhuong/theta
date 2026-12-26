@@ -91,10 +91,22 @@ Set for the whole program and in no file: HRC's mode, and the switches of the ro
 
 ## What may be refused
 
-Opening: a file that is damaged, of another kind, or from a newer theta (a storage it does not know); a tree larger than the memory limit in every storage that
-holds its numbers; exact bunching weights over their own limit; a 3-way file from before 2026-12-24 (its solve could be wrong). Solving on: `gpu_only` where the GPU
-cannot run the spot. A player model on a spot of strategies alone (`postflop_play_as_model`, also `off`), before
-anything changes, unless `max_iterations` is 0: solve it from the start first (`postflop_resolve` with `from_start`). A file whose records share bytes or do not fit its tree (made by hand: no writer ever left one). For the matrix below the list is `REFUSED` in `round_trip_tests.rs`: a refusal that is not on it fails the test, and so does an entry nothing meets.
+Opening:
+- a file that is damaged, of another kind, or from a newer theta (a storage it does not know, or a setting that changes the answer: a setting the file says may be passed over is, with a note);
+- a file whose records share bytes or do not fit its tree (made by hand: no writer ever left one);
+- a tree larger than the memory limit in every storage that holds its numbers. After the flop its strategies alone are offered where they fit (`contents: "strategy"`); before the flop `load` with `lazy` and `nodes` shows
+  the hand decision by decision;
+- exact bunching weights over their own limit;
+- a 3-way file from before 2026-12-24 (its solve could be wrong).
+
+Solving on:
+- a small file (strategies alone), or a full one opened to study: there are no regrets to go on from. `postflop_resolve` with `from_start` solves it again, its nodelocks kept. What the solve cache opened goes on from the start by itself;
+- a player model on such a spot (`postflop_play_as_model`, also `off`), before anything changes, unless `max_iterations` is 0;
+- `gpu_only` where the GPU cannot run the spot.
+
+Saving: a spot opened to study over its own file, which holds the full solve: save it under another name.
+
+For the matrix below the list is `REFUSED` in `round_trip_tests.rs`: a refusal that is not on it fails the test, and so does an entry nothing meets.
 
 ## What of the writer is in a file
 

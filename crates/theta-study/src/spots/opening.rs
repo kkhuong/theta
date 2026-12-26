@@ -30,7 +30,9 @@ fn load_for_study(path: &str, device: Option<&str>) -> Result<Spot, String> {
 /// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
 pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
     let threads = (spot.threads > 0).then_some(spot.threads);
-    open(path, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true, false)
+    let copy = open(path, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true, false)?;
+    // (An answer of the solve cache goes on from the start by itself, and so does its copy.)
+    Ok(Spot { from_cache: spot.from_cache, ..copy })
 }
 
 /// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session. `study`: the
