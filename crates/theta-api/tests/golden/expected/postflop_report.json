@@ -3082,7 +3082,7 @@
               "group": "Draws",
               "share": 0.0119,
               "actions": [
-                0.4103,
+                0.4104,
                 0.2194,
                 0.3703
               ]
@@ -3348,8 +3348,8 @@
             },
             "oop": {
               "equity": 0.71596016,
-              "ev": 8.66767571,
-              "eqr": 1.2106366,
+              "ev": 8.66767648,
+              "eqr": 1.2106367,
               "actions": [
                 {
                   "key": "check",
@@ -3430,8 +3430,8 @@
             },
             "ip": {
               "equity": 0.28403984,
-              "ev": 1.33232457,
-              "eqr": 0.469062568,
+              "ev": 1.33232374,
+              "eqr": 0.469062277,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -3455,7 +3455,7 @@
                   "key": "allin",
                   "label": "All-in",
                   "frequency": 0.0023,
-                  "ev": 1.511
+                  "ev": 1.51
                 }
               ],
               "by_class_after_check": [
@@ -3550,15 +3550,15 @@
               ],
               "why_after_check": null
             },
-            "exploitability_pct": 0.640611035,
+            "exploitability_pct": 0.641078816,
             "worst_gain": {
               "player": "oop",
-              "gain": 0.10292934,
-              "gain_pct": 1.0292934
+              "gain": 0.103027751,
+              "gain_pct": 1.03027751
             },
             "weaker_side": {
               "player": "ip",
-              "gain_pct": 1.0292934
+              "gain_pct": 1.03027751
             },
             "iterations": 25,
             "seconds": "<masked>",
@@ -3570,7 +3570,7 @@
             "root_movement_pp": 35.76,
             "settle_warning": {
               "kind": "unsettled",
-              "movement_pp": 35.75633,
+              "movement_pp": 35.75553,
               "band_pp": 5.0,
               "span": 0.5,
               "iterations": 25,
@@ -3588,8 +3588,8 @@
             },
             "oop": {
               "equity": 0.620443535,
-              "ev": 6.8846175,
-              "eqr": 1.10962837,
+              "ev": 6.88461738,
+              "eqr": 1.10962835,
               "actions": [
                 {
                   "key": "check",
@@ -3671,7 +3671,7 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.4103
+                      "frequency": 0.4104
                     },
                     {
                       "key": "bet 33",
@@ -3706,8 +3706,8 @@
             },
             "ip": {
               "equity": 0.379556468,
-              "ev": 3.11538272,
-              "eqr": 0.820795583,
+              "ev": 3.11538288,
+              "eqr": 0.820795624,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -3826,15 +3826,15 @@
               ],
               "why_after_check": null
             },
-            "exploitability_pct": 1.54404161,
+            "exploitability_pct": 1.54404209,
             "worst_gain": {
               "player": "oop",
-              "gain": 0.18579101,
-              "gain_pct": 1.8579101
+              "gain": 0.18579111,
+              "gain_pct": 1.8579111
             },
             "weaker_side": {
               "player": "ip",
-              "gain_pct": 1.8579101
+              "gain_pct": 1.8579111
             },
             "iterations": 25,
             "seconds": "<masked>",
@@ -3846,7 +3846,7 @@
             "root_movement_pp": 37.96,
             "settle_warning": {
               "kind": "unsettled",
-              "movement_pp": 37.95564,
+              "movement_pp": 37.95569,
               "band_pp": 5.0,
               "span": 0.5,
               "iterations": 25,
@@ -3931,15 +3931,15 @@
                 "from": [
                   {
                     "group": "Two pair or better",
-                    "share": 0.437766848
+                    "share": 0.437763661
                   },
                   {
                     "group": "Middle and weak pairs",
-                    "share": 0.284790854
+                    "share": 0.284788781
                   },
                   {
                     "group": "Overpair / top pair",
-                    "share": 0.213152112
+                    "share": 0.21315056
                   }
                 ]
               }
@@ -4071,15 +4071,15 @@
         },
         "least_exact": {
           "flop": "As8s3d",
-          "exploitability_pct": 1.54404161,
+          "exploitability_pct": 1.54404209,
           "worst_gain": {
             "player": "oop",
-            "gain": 0.18579101,
-            "gain_pct": 1.8579101
+            "gain": 0.18579111,
+            "gain_pct": 1.8579111
           },
           "weaker_side": {
             "player": "ip",
-            "gain_pct": 1.8579101
+            "gain_pct": 1.8579111
           }
         },
         "game": {
