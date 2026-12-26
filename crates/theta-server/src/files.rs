@@ -169,7 +169,26 @@ fn resolve(path: &Path, base: &Path) -> PathBuf {
     }
     let mut existing = plain.clone();
     let mut rest = Vec::new();
+    let mut links = 0;
     while !existing.exists() {
+        // A link to a file that is not there: what is written to it goes where it points. (A ring of links has no end: 40, as Linux.)
+        if let (Ok(to), true) = (std::fs::read_link(&existing), links < 40) {
+            links += 1;
+            let real = |p: PathBuf| theta_runtime::tempdir::canonical(&p).unwrap_or(p);
+            let mut at = real(existing.parent().unwrap_or(base).to_path_buf());
+            for part in to.components() {
+                match part {
+                    std::path::Component::ParentDir => {
+                        at = real(at); // of a link in the way, the folder it leads to
+                        at.pop();
+                    }
+                    std::path::Component::CurDir => {}
+                    other => at.push(other),
+                }
+            }
+            existing = at;
+            continue;
+        }
         match (existing.file_name().map(|n| n.to_os_string()), existing.parent().map(Path::to_path_buf)) {
             (Some(name), Some(parent)) => {
                 rest.push(name);

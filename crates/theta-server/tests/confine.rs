@@ -118,6 +118,24 @@ fn every_file_of_the_server_is_inside_its_root() {
             assert_eq!(put(&at), 400, "{}", at.display());
         }
         assert_eq!(std::fs::read_to_string(&own).unwrap(), "a page's");
+        // The page has removed its file: the links to it lead nowhere, and a save through one would make it again, in the page's name.
+        std::fs::remove_file(&own).unwrap();
+        std::os::unix::fs::symlink(std::path::Path::new("work/../work/open").join(name), root.join("by-hand.theta")).unwrap();
+        for at in [root.join("mine.theta"), root.join("by-hand.theta")] {
+            assert!(saved(at.clone()).unwrap_err().contains("another folder"), "{}", at.display());
+            assert_eq!(put(&at), 400, "{}", at.display());
+        }
+        assert!(!own.exists());
+        // Nor does such a link lead out of the root; a ring of links is no way in or out, and ends.
+        std::os::unix::fs::symlink(outside.join("new.theta"), root.join("out.theta")).unwrap();
+        assert!(saved(root.join("out.theta")).unwrap_err().contains("outside"));
+        assert_eq!(put(&root.join("out.theta")), 403);
+        assert!(!outside.join("new.theta").exists());
+        std::os::unix::fs::symlink(root.join("ring"), root.join("ring")).unwrap();
+        let _ = saved(root.join("ring"));
+        for link in ["by-hand.theta", "out.theta", "ring"] {
+            std::fs::remove_file(root.join(link)).unwrap();
+        }
         for link in [root.join("mine.theta"), root.join("again"), open.clone()] {
             std::fs::remove_file(link).unwrap();
         }
