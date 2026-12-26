@@ -315,8 +315,8 @@ fn strategies_open_where_only_compact_fits() {
         let (mut spot, _) = build_and_solve(&request(storage, "reduced", "none", "cpu"), None).unwrap();
         let file = d.join(format!("{storage}.theta")).to_string_lossy().into_owned();
         save_spot(&mut spot, &file, true).unwrap();
-        let mut index = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
-        let built = index.built(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        let index = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        let built = index.built().unwrap();
         for (memory, want) in [(limit, "compact"), (1e6, if storage == "low_memory" { "low_memory" } else { "f32" })] {
             let mut a = opening::as_built(crate::parse(&index.settings()["spot"]).unwrap(), built);
             // (A storage the person asked for is kept where it fits.)

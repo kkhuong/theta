@@ -92,10 +92,9 @@ fn together_in(chunks: &[(u64, u32, u32)], from: usize, most: usize, room: u64) 
 /// The most a summary takes.
 const SUMMARY_MAX: u64 = 1 << 20;
 
-/// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15, which
-/// were 0): read with two small reads, no number unpacked. `meta`: the file's own words; `more`: what only the caller knows (`positions`, `stacks`,
+/// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15): read with two small reads, no number unpacked. `meta`: the file's own words; `more`: what only the caller knows (`positions`, `stacks`,
 /// `table_stacks`, `big_blind`, `line_before_the_flop`, `pot_type`, `accuracy`). Every name is there, null where it is not known. Nothing opens or
-/// solves a file by it. A program from before it passes over it: chunks and directory are found by their places.
+/// solves a file by it.
 pub fn summary(meta: &Value, more: &Value) -> Value {
     let (game, table) = (&meta["game"], &meta["game"]["table"]);
     let first = |of: &[&Value]| of.iter().find(|v| !v.is_null()).map_or(Value::Null, |v| (*v).clone());
@@ -141,7 +140,7 @@ fn today() -> String {
     format!("{:04}-{month:02}-{day:02}", yoe + era * 400 + i64::from(month < 3))
 }
 
-/// The summary of a `.theta` file of any kind; None: one from before 2026-12-26, whose words are in its directory.
+/// The summary of a `.theta` file of any kind.
 pub fn read_summary<R: Read + Seek>(r: &mut R) -> Result<Value, String> {
     let (_, summary) = header::Header::read(r)?;
     serde_json::from_slice(&summary).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file's summary: {e}")))

@@ -323,8 +323,8 @@ fn forget_the_choice(file: &str, ext: &str) {
     }
     // The same game under the settings without it.
     let mut r = std::fs::File::open(file).unwrap();
-    let mut index = theta_postflop::save::Index::read(&mut r).unwrap();
-    assert_eq!(index.averaging(&mut r).unwrap(), Some(2));
+    let index = theta_postflop::save::Index::read(&mut r).unwrap();
+    assert_eq!(index.averaging(), Some(2));
     let mut settings = index.settings().clone();
     assert!(settings["spot"].as_object_mut().unwrap().remove("cfr_variant").is_some());
     let range = |t: &str| theta_postflop::range::Range::parse(t).unwrap();

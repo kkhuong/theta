@@ -459,9 +459,9 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     // Nor where the averages are of no power of t: Pio's algorithms, the predictive variants (the weight of a .cfr's note, too).
     let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && pio(&meta["settings"]).is_none() && game.kernel_options().variant.averaging().is_some();
     meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
-    // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it (until 2026-12-25).
+    // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it.
     meta["averages_restart"] = game.averages_restart().into();
-    // The bonuses on actions (`Game::set_incentives`), by decision: until 2026-12-25 they were in no file, and a solve went on without them.
+    // The bonuses on actions (`Game::set_incentives`), by decision.
     let bonuses = |(line, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"line": line, "per_action": a.incentives()?}));
     // The trusted read (`Game::set_trust`), `hero` by his place in the order the players act.
     meta["trusted_read"] = game.trust().map_or("none".into(), |(hero, trust)| {
@@ -478,7 +478,6 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     meta["fingerprint"] = fingerprint(game, &list).into();
     if let Some((_, solve)) = game.strategies_of.as_ref().filter(|(at, _)| *at == game.iteration) {
         // Read from a small file and not solved since: the names are those of the solve the strategies came from.
-        meta["strategies_only"] = true.into();
         if options.precision == Precision::F32 {
             meta["written_as"] = "strategies alone, as f32 sums: no regrets of a solve".into();
         }
@@ -632,7 +631,7 @@ pub struct Built {
     /// Suit-isomorphic cards left out, dead-card rivers merged (`Mirror`s of either kind make a tree "isomorphic").
     pub isomorphic: bool,
     pub dead_rivers: bool,
-    /// [`Game::storage_name`]. None: a file from before 2026-12-25 that does not say, or one for viewing (`Strategy16`), which goes into any.
+    /// [`Game::storage_name`]. None: a file for viewing (`Strategy16`), which goes into any.
     pub storage: Option<&'static str>,
     /// Whether the rows are averages with the regrets they came from: the storages without sums cannot hold them.
     pub averages: bool,
@@ -716,11 +715,10 @@ impl Decision {
 }
 
 impl Index {
-    /// The trusted read the game was solved with: the player who trusts it (0 OOP, 1 IP) and how much. None: none, or a file from before
-    /// 2026-12-25, which did not say.
+    /// The trusted read the game was solved with: the player who trusts it (0 OOP, 1 IP) and how much.
     pub fn trusted_read(&self) -> Result<Option<(usize, f64)>, String> {
         let t = &self.meta["trusted_read"];
-        if t.is_null() || t == "none" {
+        if t == "none" {
             return Ok(None);
         }
         match (t["hero"].as_u64(), t["trust"].as_f64()) {
@@ -731,46 +729,25 @@ impl Index {
 
     /// Whether the file holds strategies and no regrets: written small, or such a file saved again in f32.
     pub fn strategies_only(&self) -> bool {
-        self.meta["precision"] == "strategy16" || self.meta["strategies_only"] == true || self.meta["contents"] == "strategy"
+        self.meta["contents"] == "strategy"
     }
 
-    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file from before
-    /// 2026-12-25 does not name the default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
-    pub fn averaging<R: Read + Seek>(&mut self, r: &mut R) -> Result<Option<u8>, String> {
-        if self.meta["iteration"].as_u64().unwrap_or(0) == 0 {
-            return Ok(None);
-        }
-        // (Null: the file says that it holds none, or averages of no power of t.)
-        if let Some(g) = self.meta.get("averaging") {
-            return Ok(g.as_u64().map(|g| g as u8));
-        }
-        // A last iterate says so in every record; one record that does not is enough (a nodelocked one can hold zeros only).
-        for i in 0..self.paths.len().min(64) {
-            if !self.decision(r, i)?.last_iterate() {
-                return Ok(Some(crate::solver::averaging::DEFAULT));
-            }
-        }
-        Ok(None)
+    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`). None: it holds no averages (nothing solved yet, a
+    /// last iterate), or averages of no power of t.
+    pub fn averaging(&self) -> Option<u8> {
+        self.meta["averaging"].as_u64().filter(|_| self.meta["iteration"] != 0).map(|g| g as u8)
     }
 
-    /// How the game was built. A file from before 2026-12-25 does not name its storage: 16 bits it shows (`compressed`), of the others
-    /// only whether they are averages.
-    pub fn built<R: Read + Seek>(&mut self, r: &mut R) -> Result<Built, String> {
+    /// How the game was built, as the file says.
+    pub fn built(&self) -> Result<Built, String> {
         let viewing = self.strategies_only();
-        let named = self.meta["storage"].as_str();
-        let storage = match named {
-            Some(name) => Some(*STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
-                theta_runtime::fault::said::file_version(Some(true)).text(format!("the file's storage {name:?} is not one this theta knows: a newer version made it; update theta"))
-            })?),
-            None => (self.meta["compressed"] == true).then_some("16bit"),
-        };
+        let name = self.meta["storage"].as_str().unwrap_or_default();
+        let storage = *STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
+            theta_runtime::fault::said::file_version(Some(true)).text(format!("the file's storage {name:?} is not one this Theta knows: a newer version made it; update Theta"))
+        })?;
         let anywhere = viewing || self.meta["iteration"] == 0;
-        let averages = match storage {
-            _ if anywhere => false,
-            Some(s) => !["low_memory", "compact"].contains(&s),
-            None => self.averaging(r)?.is_some(),
-        };
-        Ok(Built { isomorphic: self.meta["isomorphic"].as_bool().unwrap_or(true), dead_rivers: self.dead_rivers(), storage: storage.filter(|_| !viewing), averages, anywhere })
+        let averages = !anywhere && !["low_memory", "compact"].contains(&storage);
+        Ok(Built { isomorphic: self.meta["isomorphic"] == true, dead_rivers: self.dead_rivers(), storage: (!viewing).then_some(storage), averages, anywhere })
     }
 
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
@@ -788,6 +765,20 @@ impl Index {
         let meta_len = u32::from_le_bytes(take(4)?.try_into().unwrap()) as usize;
         let meta: serde_json::Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
         theta_runtime::file_notes::needs(&meta)?;
+        // What opening goes by: nothing of it is guessed below where a file leaves it out.
+        let there: [(&str, fn(&serde_json::Value) -> bool); 8] = [
+            ("contents", |v| v == "full" || v == "strategy"),
+            ("storage", |v| v.is_string()),
+            ("isomorphic", |v| v.is_boolean()),
+            ("dead_rivers", |v| v.is_boolean()),
+            ("iteration", |v| v.is_u64()),
+            ("averages_restart", |v| v.is_boolean()),
+            ("incentives", |v| v.is_array()),
+            ("trusted_read", |v| !v.is_null()),
+        ];
+        if let Some((k, _)) = there.iter().find(|(k, is)| !is(&meta[*k])).or((meta.get("averaging").is_none()).then_some(&("averaging", |_| true))) {
+            return Err(theta_runtime::fault::said::file_unreadable("This file").text(format!("the file does not say its {k}, or says it in a way this Theta cannot read: it is damaged")));
+        }
         let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
         let m = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
         let mut chunks = Vec::with_capacity(m.min(dir.len() / 16));
@@ -812,9 +803,9 @@ impl Index {
         Ok(Index { meta, paths, chunks, places, cache: None, remarks })
     }
 
-    /// Whether the file was saved from a game with dead-card rivers (`Game::has_dead_rivers`; absent: off).
+    /// Whether the file was saved from a game with dead-card rivers (`Game::has_dead_rivers`).
     pub fn dead_rivers(&self) -> bool {
-        self.meta["dead_rivers"].as_bool().unwrap_or(false)
+        self.meta["dead_rivers"] == true
     }
 
     /// The settings the game was saved with (the caller rebuilds the game from them).
@@ -1097,8 +1088,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         }
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
             return Err(format!(
-                "the file's tree ({} decisions) is not this game's ({}): another game, or a flop solve saved before 2026-12-21, when theta \
-                 left out river cards it should not have; solve it again",
+                "the file's tree ({} decisions) is not this game's ({}): another game",
                 index.paths.len(), nodes.len()
             ));
         }
@@ -1134,7 +1124,6 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         game.set_averaging(Some(index.meta["averaging"].as_u64().map_or(crate::solver::averaging::DEFAULT, |g| g as u8)));
         game.set_averages_restart(index.meta["averages_restart"] == true);
     }
-    // (A small file from before 2026-12-25 does not say how it was solved: null.)
     game.strategies_of = index.strategies_only().then(|| {
         let (m, g) = (&index.meta, &index.meta["game"]);
         let solve = serde_json::json!({"storage": m["storage"], "averaging": m["averaging"], "algorithm": g["algorithm"], "answer": g["answer"], "pruning": g["pruning"]});
@@ -1183,7 +1172,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     game.set_predictions(aux);
     game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     game.notes.remarks = index.remarks.clone().unwrap_or_default();
-    // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
+    // (No file of ours holds a nodelock its reduced tree cannot; a changed one is written out in full, not read wrong.)
     game.expand_if_asymmetric();
     match index.trusted_read()? {
         Some((hero, trust)) => game.install_trust(hero, trust, free)?,
@@ -1193,11 +1182,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         None => {}
     }
     let unread = || -> String { theta_runtime::fault::said::file_unreadable("This file").text("the file's incentives cannot be read") };
-    let bonuses = match index.meta.get("incentives") {
-        None => &[][..],
-        Some(list) => list.as_array().ok_or_else(unread)?,
-    };
-    for b in bonuses {
+    for b in index.meta["incentives"].as_array().ok_or_else(unread)? {
         let row: Option<Vec<f32>> = b["per_action"].as_array().and_then(|r| r.iter().map(|x| x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())).collect());
         let (Some(line), Some(row)) = (b["line"].as_str(), row) else { return Err(unread()) };
         let name = game.name_of_line(line)?;
@@ -1391,7 +1376,7 @@ mod tests {
     }
 
     /// Bonuses on later streets, facing a bet: river bets of 30 and 60 after a turn bet of 30 are 60 and 90 since the start, so the file's name of one is
-    /// the other's in a lookup. They come back where they were, also from a file of before 2026-12-26, which has the file's names only.
+    /// the other's in a lookup. They come back where they were.
     #[test]
     fn bonuses_on_a_later_street_come_back_where_they_were() {
         // (A bonus after a heart keeps the reduced tree, one after a club writes it out.)
@@ -1420,16 +1405,7 @@ mod tests {
                 install_from(&mut back, &mut file, index, false).map(|_| back)
             };
             assert_eq!(open(&|_| ()).unwrap().problem_fingerprint(), g.problem_fingerprint(), "{iso}");
-            // As it was written before: the file's name, no place.
-            let names = Index::read(&mut std::io::Cursor::new(out.get_ref().clone())).unwrap().paths;
-            let old = open(&|m| {
-                for b in m["incentives"].as_array_mut().unwrap() {
-                    let i = b.as_object_mut().unwrap().remove("decision").unwrap().as_u64().unwrap();
-                    b["path"] = names[i as usize].clone().into();
-                }
-            }).unwrap();
-            assert_eq!(old.problem_fingerprint(), g.problem_fingerprint(), "{iso}");
-            assert!(open(&|m| m["incentives"][0]["decision"] = 1_000_000.into()).is_err());
+            assert!(open(&|m| m["incentives"][0]["line"] = "b31-c".into()).is_err());
         }
     }
 }

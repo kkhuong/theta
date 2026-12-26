@@ -215,19 +215,10 @@ pub fn keep_solved(spot: &mut Value) {
     }
 }
 
-/// The settings of a saved spot, as it was solved: a save names its method since 2026-12-24; one from before without a
-/// method was solved with the default of then, `separable`.
+/// The settings of a saved spot, as it was solved.
 pub fn of_a_save(spot: &mut Value) {
     crate::inputs::without_paths(spot);
     keep_solved(spot);
-    if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut) {
-        b.entry("method").or_insert(json!("separable"));
-        // Marginal counted 4 M deals then, 500,000 now: a save names its counting since ([`resolve`]).
-        if b["method"] == "marginal" && !b.contains_key("counting") {
-            let folded = b.get("folded").and_then(Value::as_array).map_or(usize::MAX, Vec::len);
-            b.insert("counting".into(), if folded > 3 { json!({"samples": theta_postflop::bunching::DEFAULT_SAMPLES}) } else { json!("auto") });
-        }
-    }
 }
 
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)

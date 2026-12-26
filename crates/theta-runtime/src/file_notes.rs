@@ -19,10 +19,10 @@ const MACHINE: [&str; 20] = [
     "commit", "unit", "iterations_from", "iterations_to", "seconds", "stretches",
 ];
 /// The names at the top of a file's words, of every kind of file. A name that is not here is a newer Theta's: said ([`Notes::unknown`]), not refused.
-const TOP: [&str; 34] = [
+const TOP: [&str; 33] = [
     "format", "kind", "precision", "decisions", "nodes", "chunks", "planes", "isomorphic", "compressed", "iteration", "writer", "settings", "state", "storage", "written_as",
     "dead_rivers", "averaging", "averages_restart", "trusted_read", "incentives", "game", "contents", "solved_with", "changes", "tournament", "may_be_passed_over", "needs", "layout",
-    "fingerprint", "strategies_only", "players", "sums", "algorithm", "suit_twins",
+    "fingerprint", "players", "sums", "algorithm", "suit_twins",
 ];
 /// What a file may need of its reader (`needs`), by name: none yet. Something new without which the file would be read wrongly gets its name here.
 const HAS: [&str; 0] = [];
@@ -117,16 +117,11 @@ impl Notes {
         meta["needs"] = json!(HAS);
     }
 
-    /// From a file's meta. A file from before 2026-12-25 says only its precision.
+    /// From a file's meta.
     pub fn read(meta: &Value) -> Notes {
         let list = |k: &str, keys: &[&str]| newest(meta[k].as_array().into_iter().flatten().filter_map(|e| only(e, keys)).collect());
         Notes {
-            // (`strategies_only`: a small file saved again in full numbers on 2026-12-25, which has no `contents`.)
-            strategy_only: meta["strategies_only"] == true
-                || match meta["contents"].as_str() {
-                    Some(c) => c == "strategy",
-                    None => meta["precision"] == "strategy16",
-                },
+            strategy_only: meta["contents"] == "strategy",
             solved_with: list("solved_with", &MACHINE),
             changes: list("changes", &CHANGE),
             tournament: Some(&meta["tournament"]).filter(|t| t.is_object()).cloned().unwrap_or_default(),
@@ -278,7 +273,6 @@ mod tests {
     #[test]
     fn a_small_file_saved_again_in_full_numbers_is_still_strategies() {
         let read = |meta: Value| Notes::read(&meta).strategy_only;
-        assert!(read(json!({"precision": "f32", "strategies_only": true})) && read(json!({"precision": "f32", "contents": "strategy"})) && read(json!({"precision": "strategy16"})));
-        assert!(!read(json!({"precision": "f32"})) && !read(json!({"precision": "f32", "contents": "full"})));
+        assert!(read(json!({"precision": "f32", "contents": "strategy"})) && !read(json!({"precision": "f32", "contents": "full"})));
     }
 }

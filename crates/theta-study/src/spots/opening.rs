@@ -40,12 +40,12 @@ pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
 /// strategies alone. `plain`: solved again without the file's nodelocks, bonuses and trusted read.
 pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, held: bool, study: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
-    let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
-    let meta = saved_meta(index.settings().clone());
+    let index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let meta = index.settings().clone();
     let mut spec = meta["spot"].clone();
     bunching::of_a_save(&mut spec);
     // A solve goes on, or is solved again, with the averaging weight it was started with, whatever is automatic now.
-    weight::keep(&mut spec, index.averaging(&mut file).map_err(|e| format!("{path}: {e}"))?);
+    weight::keep(&mut spec, index.averaging());
     without_machine(&mut spec);
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
@@ -85,7 +85,7 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     let settings = spec_of(&a);
     let a = SolveArgs { inputs, ..a };
     let full = !index.strategies_only();
-    let mut built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let mut built = index.built().map_err(|e| format!("{path}: {e}"))?;
     let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };
     if study {
         built = studied(built);
@@ -102,7 +102,6 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     spot.spec = settings;
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
     if spot.fast {
-        // (A file of before 2026-12-26 may hold a lock of Pio's beside a last iterate.)
         spot.engine.look_for_raw_locks()?;
         let storage = spot.engine.with_game(|g| g.storage_name())?;
         if ["16bit", "compact", "compact_avg"].contains(&storage) && spot.engine.holds_hands()? {
@@ -247,8 +246,7 @@ fn tournament(spot: &mut Spot, said: Value) -> Result<(), String> {
     spot.engine.with_game(|g| g.notes.tournament = built)
 }
 
-/// The storage a file with the settings `a` ([`as_built`]) was solved in. (An old file may name compact and low_memory both: the storage is compact. Pio's
-/// algorithms know neither.)
+/// The storage a file with the settings `a` ([`as_built`]) was solved in. (Pio's algorithms know no other than f32.)
 fn solved_in(a: &SolveArgs) -> &'static str {
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     match Storage::parse(a.storage.as_deref()) {
@@ -262,8 +260,7 @@ fn solved_in(a: &SolveArgs) -> &'static str {
 pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> SolveArgs {
     (a.build_only, a.saved, a.opened) = (true, true, Some(built.averages));
     (a.isomorphic, a.dead_rivers) = (Some(built.isomorphic), Some(built.dead_rivers));
-    // A file from before 2026-12-25 names no storage: the settings may, and "auto" chose compact where the rows are a last iterate and
-    // low_memory was not asked for.
+    // (None: strategies alone, for viewing: what the settings ask for, else f32.)
     let asked = a.storage.clone().filter(|s| s != "auto");
     let low = a.low_memory == Some(true);
     let storage = match built.storage {
@@ -275,7 +272,7 @@ pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> 
             a.low_memory = Some(false);
             Some(s)
         }
-        None if asked.is_none() && !low => Some(if built.averages || built.anywhere { "f32" } else { "compact" }),
+        None if asked.is_none() && !low => Some("f32"),
         None => None,
     };
     if let Some(s) = storage {

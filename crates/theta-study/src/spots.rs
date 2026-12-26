@@ -149,7 +149,7 @@ struct Spot {
     file_stamp: Option<Stamp>,
     /// The full solve whose strategies alone this is: not written over while they are all there is.
     study_of: Option<std::path::PathBuf>,
-    /// What it was built from (None: read from a `.cfr`, or from a file from before 2026-12-26).
+    /// What it was built from (None: read from a `.cfr`).
     inputs: Option<Arc<resolved::Inputs>>,
 }
 
