@@ -629,24 +629,29 @@ impl Split {
     }
 }
 
-/// What kind of data a line is: (net, players who see the flop, payoff). A fleet record (`theta datagen`) names
-/// them in its `tags`; a line from before the fleet is read by its shape: three ranges in `ranges` (leafnet3_data)
-/// is a 3-way pot, `tour` is fgs, `icm` is icm, anything else chip.
+/// What kind of data a line is: (net, players who see the flop, payoff). A fleet record (`theta datagen`) names them in its
+/// `tags`, a line it exports in `net`, `pot_players` and `payoff`; a line from before the fleet is read by its shape: three
+/// ranges in `ranges` (leafnet3_data) is a 3-way pot, `tour` is fgs, `icm` is icm, anything else chip. What no net of today
+/// has seen (a spot that starts on the turn, rake, the folded players' cards out of the deck) stands in the first word.
 pub fn line_kind(line: &serde_json::Value) -> (String, u64, String) {
-    if let Some(t) = line.get("tags").filter(|t| t.is_object()) {
-        let s = |k: &str| t[k].as_str().unwrap_or("?").to_string();
-        return (s("net"), t["pot_players"].as_u64().unwrap_or(0), s("payoff"));
-    }
-    let players = if line["ranges"].as_array().is_some_and(|r| r.len() == 3) { 3 } else { 2 };
     let has = |k: &str| line.get(k).is_some_and(|x| !x.is_null());
-    let payoff = if has("tour") {
-        "fgs"
-    } else if has("icm") {
-        "icm"
+    let mut net = "flop-leaf".to_string();
+    let (players, payoff) = if let Some(t) = line.get("tags").filter(|t| t.is_object()).or(Some(line).filter(|l| l["pot_players"].is_u64())) {
+        net = t["net"].as_str().unwrap_or("?").to_string();
+        (t["pot_players"].as_u64().unwrap_or(0), t["payoff"].as_str().unwrap_or("?").to_string())
     } else {
-        "chip"
+        let players = if line["ranges"].as_array().is_some_and(|r| r.len() == 3) { 3 } else { 2 };
+        (players, if has("tour") { "fgs" } else if has("icm") { "icm" } else { "chip" }.to_string())
     };
-    ("flop-leaf".into(), players, payoff.into())
+    if let Some(s) = line["start"].as_str().filter(|s| *s != "flop") {
+        net += &format!(" from the {s}");
+    }
+    for k in ["rake", "bunching"] {
+        if has(k) {
+            net += &format!(" with {k}");
+        }
+    }
+    (net, players, payoff)
 }
 
 /// Refuses data of another kind than the net being trained: a flop leaf net for `pot_players`-way pots that
@@ -763,6 +768,16 @@ mod tests {
         assert!(super::refuse_other_kinds(&[hu_chip, tagged(2, "chip")], 3, &["chip"]).is_err());
         let other_net = json!({"n": 6, "tags": {"net": "turn-leaf", "pot_players": 2, "payoff": "chip"}});
         assert!(super::refuse_other_kinds(&[other_net], 2, &["chip"]).is_err());
+        // Lines the fleet exports: their own words first, and nothing no net has seen.
+        let line = |k: &str, v: serde_json::Value| {
+            let mut l = json!({"n": 7, "net": "flop-leaf", "pot_players": 2, "payoff": "chip", "start": "flop", "oop": [], "ip": []});
+            l[k] = v;
+            l
+        };
+        assert!(super::refuse_other_kinds(&[line("n", json!(8))], 2, &["chip"]).is_ok());
+        for (k, v) in [("start", json!("turn")), ("rake", json!({"pct": 5.0})), ("bunching", json!("exact")), ("payoff", json!("bounty")), ("pot_players", json!(4)), ("net", json!("turn-leaf"))] {
+            assert!(super::refuse_other_kinds(&[line(k, v)], 2, &["chip", "icm", "fgs"]).is_err(), "{k}");
+        }
     }
 
     /// Chips (a linear value) and winner-take-all heads-up (ICM = chips) give features 0; the
