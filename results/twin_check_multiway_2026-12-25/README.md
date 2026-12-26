@@ -106,6 +106,7 @@ answer rightly without it.
 |---|---|
 | Any one player's twins set apart by hand: 2, 3 and 4 players, f32, 16 bits, low memory, low memory in 16 bits, chips / ICM / bounties, with and without bunching: EVs, gain (both ways), best response and every hand's EV are the real game's; before the plant no card is walked on its own | failed |
 | The same through both deals of a flop, 3 and 4 players | failed |
+| All four of a rank on the turn (24 orders of the suits), 2, 3 and 4 players in every storage, parted by hand; and on the river, where nothing is left out | - |
 | Solves whose writers never tie (2, 3, 4 players; f32 and 16 bits; 400 iterations): the reported gain is true and the count is not zero | failed (the count) |
 | Every kind of solve on the list (864): twins equal to the bit, no card walked on its own, the real game's numbers | - |
 | A best response written against twins that part is worth what it says; also where one of the responder's own twins is nodelocked, the first or the second | failed |
@@ -115,6 +116,8 @@ answer rightly without it.
 | The answer's warnings `suits_written_out` and `suits_untested`, and none on a plain solve (`suits_apart` cannot be brought about from outside: not tested through the answer) | - |
 
 Without the tie, twins drift up to 0.44 apart in f32 and 1.0 in 16 bits with three players, 0.01 and 0.5 with four, 0.005 with two; the gain stays small (0.0001 to 0.02 %). So a forgotten tie costs little today, but nothing would have said so.
+
+Boards with four of a rank also got their rows in the tests of the true exploitability (`iso_true_gain_2way`, `multiway_iso_true_gain`): suits alike, one range that tells hearts apart, one nodelocked hand; turn and river. Reported and true agree.
 
 ## Cost, and the same bits
 

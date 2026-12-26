@@ -88,12 +88,13 @@ fn a_reduced_2_way_answer_holds_on_the_full_tree() {
 }
 
 /// All four of a rank on the board: on the turn every suit stands for every other (six swaps, 24 orders of the suits), so the river has one card a rank; on the river nothing is left to deal.
+/// (Twos and threes are in no range: their rivers are one a rank whatever the suits do, as dead cards, until the tree is written out.)
 /// With ranges that treat the suits alike, with one that tells hearts apart (three suits are left), and with one hand of one suit nodelocked (no swap is left; f32, as 16 bits take none).
 #[test]
 fn four_of_a_rank_hold_on_the_full_tree() {
     for (board, rivers) in [("JhJsJcJd", 12), ("JhJsJcJd2s", 0)] {
         for bits in [32, 16] {
-            for (what, oop, built) in [("alike", OOP.to_string(), rivers), ("a range with hearts apart", format!("{OOP},AhTh:0.5"), 2 * rivers), ("a nodelock on one suit", OOP.to_string(), 4 * rivers)] {
+            for (what, oop, built) in [("alike", OOP.to_string(), rivers), ("a range with hearts apart", format!("{OOP},AhTh:0.5"), if rivers > 0 { 10 * 2 + 2 } else { 0 }), ("a nodelock on one suit", OOP.to_string(), 4 * rivers)] {
                 let nodelock = what == "a nodelock on one suit";
                 if nodelock && bits == 16 {
                     continue;
