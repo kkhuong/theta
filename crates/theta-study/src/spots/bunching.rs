@@ -804,6 +804,9 @@ pub(super) struct Cost {
     pub held: u64,
     /// The most the building of those tables takes, before the tree exists.
     pub building: u64,
+    /// Of that, what a small solve still has in memory when it runs: the marginal method's sums of the sampled deals (one table a thread), or its joint tables. The
+    /// allocator keeps the freed blocks (a Mac's river held 47 MB more than without, 2026-12-26). The exact method's are smaller than what it then keeps.
+    pub freed: u64,
     /// Counting the folded players' cards, before the first iteration.
     pub seconds: f64,
     /// Time per iteration against the same solve without.
@@ -813,13 +816,13 @@ pub(super) struct Cost {
 }
 
 pub(super) fn cost(v: Option<&Value>, hands: [usize; 2], board_len: usize) -> Result<Cost, String> {
-    let Some(v) = v else { return Ok(Cost { held: 0, building: 0, seconds: 0.0, time_factor: 1.0, refused: None }) };
+    let Some(v) = v else { return Ok(Cost { held: 0, building: 0, freed: 0, seconds: 0.0, time_factor: 1.0, refused: None }) };
     let folds = folded(v)?.0.len();
     let e = theta_postflop::bunching::estimate_game(folds, method(v)?.ok_or("bunching is off")?, hands, board_len);
     let sampled = Bunching::estimate_sampled(folds);
     // Counted by sampled deals where the call says so (or, above three folds, by itself).
     let tables = if v["counting"]["samples"].is_u64() { &sampled } else { &e.tables };
-    Ok(Cost { held: e.weight_bytes + tables.kept_bytes, building: tables.peak_bytes, seconds: e.tables.seconds, time_factor: e.time_factor, refused: e.refused })
+    Ok(Cost { held: e.weight_bytes + tables.kept_bytes, building: tables.peak_bytes, freed: if is(Some(v), BunchingMethod::Exact) { 0 } else { tables.peak_bytes }, seconds: e.tables.seconds, time_factor: e.time_factor, refused: e.refused })
 }
 
 /// [`cost`] of the method that will run ([`settle`]'s choice, without solving), for a spot whose ranges are set in `e`; `v` as given, off too.

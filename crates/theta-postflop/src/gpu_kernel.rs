@@ -290,11 +290,14 @@ fn breadth_first_fits(game: &Game, budget: Option<u64>) -> Result<(), String> {
     }
 }
 
-/// Whether the Metal kernels can work on `game`'s own 32-bit rows.
+/// Whether `game`'s rows are what they were counted as: the Metal kernels can work on its own f32 rows, or it is `compact`, counted with copies.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
-fn rows_lent(game: &Game) -> bool {
+fn rows_as_counted(game: &Game) -> bool {
+    if game.is_compact() {
+        return true;
+    }
     let order: Vec<_> = crate::subtree_plan::preorder(game).iter().map(|x| (x.0, x.1, x.2, x.3)).collect();
-    crate::gpu::shareable(&order).is_some()
+    if game.is_last_iterate() { crate::gpu::shareable_li(&order).0.is_some() } else { crate::gpu::shareable(&order).is_some() }
 }
 
 /// The memory `GpuRun::start` lets the breadth-first kernel's working rows take: half of what is available now.
@@ -458,7 +461,7 @@ impl GpuRun {
         use crate::gpu_need::Kernel as Planned;
         match (forced_kernel(), planned) {
             // Named: that one or none, held to the limit as well.
-            (Some(theta_runtime::device::Kernel::MetalBf), _) if !(crate::subtree_plan::exact_bunching(game) && (game.is_last_iterate() || rows_lent(game))) => {
+            (Some(theta_runtime::device::Kernel::MetalBf), _) if !(crate::subtree_plan::exact_bunching(game) && rows_as_counted(game)) => {
                 breadth_first_fits(game, room)?;
                 Self::start_kernel(game, theta_runtime::device::Kernel::MetalBf)
             }
@@ -535,7 +538,7 @@ impl GpuRun {
         };
         // The other kernel's memory is another: held against the limit again, with its rows as copies. (Exact bunching has only this one, and it was counted before the
         // tree was built with the rows lent: only where they are not is it held again.)
-        let fits = if crate::subtree_plan::exact_bunching(game) && (game.is_last_iterate() || rows_lent(game)) { Ok(()) } else { breadth_first_fits(game, room) };
+        let fits = if crate::subtree_plan::exact_bunching(game) && rows_as_counted(game) { Ok(()) } else { breadth_first_fits(game, room) };
         match fits.and_then(|()| GpuSolver::new(game)) {
             Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")), failed: None }),
             Err(e) => {

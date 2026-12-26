@@ -933,7 +933,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
         // with exact bunching and on device both (the CPU+GPU split), which expand it (CubeCL too since 2026-12-22, 16 bits since 2026-12-25).
         let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, device::keeps_reduced_trees());
-        let counted = device::Counted { est: &est, board_cards, sixteen, compact, low_memory, trim: levers.trim, bunching, asks: requested != "cpu", limit_mb };
+        let counted = device::Counted { est: &est, board_cards, sixteen, compact, low_memory, trim: levers.trim, bunching, freed: cost.freed, asks: requested != "cpu", limit_mb };
         let gpu_need = counted.need(gpu_reduced, requested == "both");
         let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
         // The 16-bit storage on the GPU: its tree and the working rows; where the GPU cannot take it, the CPU with the reason.

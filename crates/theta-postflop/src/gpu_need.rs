@@ -257,15 +257,16 @@ pub fn lendable(entries: u64) -> bool {
     entries <= crate::arena_fast::MAX_BLOCK as u64
 }
 
-/// Whether a run is counted with the game's rows lent to the kernel, which works on them in place: 32 bits with sums, whose allocation the kernels take as it is, and a
-/// tenth on top (a Mac's whole memory: 3.05 to 3.09 GB for 3.17, 2026-12-25). It shows only once the tree is built, so the start looks again: rows that must be copied are
-/// held to the limit as copies ([`left`]). The other storages are counted with copies at once.
+/// Whether a run is counted with the game's f32 rows lent to the kernel, which works on them in place: with sums and without. It shows only once the tree is built, so the
+/// start looks again: rows that must be copied are held to the limit as copies ([`left`]). `compact` is counted with copies at once, 16 bits always copy.
 fn lent(run: &Run) -> bool {
-    run.rows == Rows::F32 && lendable(run.count.entries)
+    matches!(run.rows, Rows::F32 | Rows::NoSums) && lendable(run.count.entries)
 }
 
+/// A tenth on top, but for `compact` and other rows counted twice though they are lent (a Mac's whole memory: 3.05 to 3.09 GB for 3.17 counted in 32 bits, 3.4 for 3.2 in
+/// 16 bits, 2026-12-25).
 fn with_margin(run: &Run, bytes: u64) -> u64 {
-    if lent(run) { bytes + bytes / 10 } else { bytes }
+    if lent(run) || run.rows == Rows::Sixteen { bytes + bytes / 10 } else { bytes }
 }
 
 /// The native subtree kernel (`game`: the bytes of the game's rows and tree).
@@ -543,41 +544,46 @@ mod tests {
         }
     }
 
-    /// What a Mac's process held at its peak (M3 Pro, the footprint, taken as MiB, the larger reading; results/device_choice_2026-12-25/raw/device_times/m3pro_big.jsonl and
-    /// results/gpu_memory_count_2026-12-25), solving on the subtree kernel: never over the count. (A footprint leaves out
-    /// most of the rows the GPU alone writes in place, so those in 32 bits say nothing of how high the count must be. The 16-bit runs until then held two more
-    /// lists of all their rows and are not here.) And none is counted higher than until then: what ran inside a memory limit still does.
+    /// What a Mac's process held at its peak (M3 Pro, MB, the highest of the runs in results/device_choice_2026-12-25/raw/device_times/m3pro_big.jsonl, read as MiB, and
+    /// results/gpu_memory_count_2026-12-25), solving on the subtree kernel: never over the count. (A footprint leaves out most of the rows the GPU alone writes
+    /// in place, so those in 32 bits say nothing of how high the count must be; in 16 bits, whose rows are copied, it is the machine's whole memory where that was read.)
+    /// And none is counted higher than until then: what ran inside a memory limit still does.
     #[test]
     fn the_count_covers_what_a_mac_held() {
         const OOP: &str = "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o";
         const IP: &str = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo";
+        const ALL: &str = "22+,A2s+,A2o+,K2s+,K2o+,Q2s+,Q2o+,J2s+,J2o+,T2s+,T2o+,92s+,92o+,82s+,82o+,72s+,72o+,62s+,62o+,52s+,52o+,42s+,42o+,32s,32o";
         let (one, two): (&[f64], &[f64]) = (&[50.0], &[33.0, 75.0]);
-        // The board, the chips behind, bet sizes, cap; the peaks: f32, 16 bits, no sums, compact (0: not run).
-        let trees: [(&str, f64, &[f64], u32, [u64; 4]); 6] = [
-            ("Kh 7d 2c", 9670.0, one, 2, [1924, 0, 1698, 1243]),
-            ("Kh 7d 2c", 9670.0, one, 3, [2845, 0, 2684, 1367]),
-            ("Kh 7d 2c", 9670.0, two, 2, [0, 0, 0, 3934]),
-            ("Kh 7d 2c", 9670.0, two, 3, [0, 0, 0, 5827]),
-            ("Kh 7d 2c", 3670.0, two, 2, [0, 0, 5129, 2679]),
-            ("Kh Th 4c", 3670.0, two, 2, [3160, 0, 3314, 1684]),
+        // The board, both ranges, the chips behind, bet sizes, cap; the peaks: f32, 16 bits, no sums, compact (0: not run).
+        type Tree<'a> = (&'a str, [&'a str; 2], f64, &'a [f64], u32, [u64; 4]);
+        let trees: [Tree; 7] = [
+            ("Kh 7d 2c", [OOP, IP], 9670.0, one, 2, [2017, 3422, 1698, 1303]),
+            ("Kh 7d 2c", [OOP, IP], 9670.0, one, 3, [2983, 5184, 2684, 1433]),
+            ("Kh 7d 2c", [OOP, IP], 9670.0, two, 2, [0, 0, 0, 4125]),
+            ("Kh 7d 2c", [OOP, IP], 9670.0, two, 3, [0, 0, 0, 5827]),
+            ("Kh 7d 2c", [OOP, IP], 3670.0, two, 2, [0, 0, 5129, 2809]),
+            ("Kh Th 4c", [OOP, IP], 3670.0, two, 2, [3160, 0, 3347, 1766]),
+            // (The machine's memory went up by as much as 2,697 in one run in 16 bits; the process held this.)
+            ("Kh 7d 2c", [ALL, ALL], 1170.0, one, 1, [0, 2235, 0, 995]),
         ];
         let mut wrong = vec![];
-        for (board, stack, bet, cap, peaks) in trees {
+        for (board, [oop, ip], stack, bet, cap, peaks) in trees {
             let mut c = cfg(board, stack, bet, &[60.0], cap);
             c.pot = 610.0;
             c.sizes.iter_mut().flatten().for_each(|s| s.allin = false);
-            let est = crate::estimate::estimate(&c, [&Range::parse(OOP).unwrap(), &Range::parse(IP).unwrap()], 11, 0.5).unwrap();
+            let est = crate::estimate::estimate(&c, [&Range::parse(oop).unwrap(), &Range::parse(ip).unwrap()], 11, 0.5).unwrap();
             let storages = [(Rows::F32, est.bytes_isomorphic as u64), (Rows::Sixteen, est.bytes_isomorphic_compressed), (Rows::NoSums, est.bytes_isomorphic_low_memory), (Rows::Compact { trim: false }, est.bytes_isomorphic_compact)];
             for ((rows, game), peak) in storages.into_iter().zip(peaks) {
                 let run = run_of(&est, &c, rows, true, Weights::None);
                 let need = subtree(&run, game).machine;
-                let what = format!("{board} {stack} {bet:?} cap {cap} {rows:?}: the tree {} MB, counted {} MB, held {peak}", game / 1_000_000, need / 1_000_000);
-                println!("{what}");
                 let before = if rows == Rows::F32 { game + game / 2 } else { game + crate::estimate::gpu_working_bytes(run.count, run.hands, run.board_cards) };
                 // (As `gpu_kernel::need` asks, with that much for a limit and in the machine.)
                 let within = metal(&run, game, Some(before), Some(before), None).machine;
-                if need < peak << 20 || need > before || within > before {
-                    wrong.push(format!("{what}; until 2026-12-25 {before}, inside that {within}"));
+                let mb = |x: u64| x / 1_000_000;
+                let what = format!("{board} {stack} {bet:?} cap {cap} {rows:?}: the tree {} MB, counted {} MB (until 2026-12-25 {}, inside that {}), held {peak}", mb(game), mb(need), mb(before), mb(within));
+                println!("{what}");
+                if need < peak * 1_000_000 || need > before || within > before {
+                    wrong.push(what);
                 }
             }
         }

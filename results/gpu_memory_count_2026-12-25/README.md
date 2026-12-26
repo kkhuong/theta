@@ -41,43 +41,44 @@ kernel by itself where those do not fit: it refused runs for memory that would n
 
 ## What it says now
 
-Two sets of runs on an M3 Pro, 2026-12-25, all on the subtree kernel, in MB; the higher peak of each tree (`the_count_covers_what_a_mac_held` holds the count to
-them). (The first set is from a tool that may write MiB as MB; its CPU runs are 9 to 23 over their estimates read as MB, and
-5 % over read as MiB. The test takes every peak as MiB, the larger reading: all are covered.)
+Runs on an M3 Pro, 2026-12-25 and 26, all on the subtree kernel, in MB; the highest peak of each tree (`the_count_covers_what_a_mac_held` holds the count to them and
+to the old number). The process's footprint; in 16 bits the growth of the whole machine's memory where it was more. "Until now" is main's count.
 
-| 2-way flop | storage | the tree | the check until now | the count now | the run's peak |
+| 2-way flop | storage | the tree | until now | the count now | the peak |
 |---|---|---|---|---|---|
-| 40bb KhTh4c, 2 sizes, cap 2 | compact | 844 | 10,005 | 2,562 | 1,684 |
-| 40bb Kh7d2c, 2 sizes, cap 2 | compact | 1,362 | 16,449 | 4,102 | 2,679 |
-| 100bb Kh7d2c, 1 size, cap 2 | compact | 444 | 5,006 | 1,438 | 1,243 |
-| 100bb Kh7d2c, 1 size, cap 3 | compact | 684 | 8,045 | 2,179 | 1,367 |
-| 100bb Kh7d2c, 2 sizes, cap 2 | compact | 2,200 | 26,531 | 6,440 | 3,934 |
+| 40bb KhTh4c, 2 sizes, cap 2 | compact | 844 | 10,005 | 2,562 | 1,766 |
+| 40bb Kh7d2c, 2 sizes, cap 2 | compact | 1,362 | 16,449 | 4,102 | 2,809 |
+| 100bb Kh7d2c, 1 size, cap 2 | compact | 444 | 5,006 | 1,438 | 1,303 |
+| 100bb Kh7d2c, 1 size, cap 3 | compact | 684 | 8,045 | 2,179 | 1,433 |
+| 100bb Kh7d2c, 2 sizes, cap 2 | compact | 2,200 | 26,531 | 6,440 | 4,125 |
 | 100bb Kh7d2c, 2 sizes, cap 3 | compact | 3,474 | 42,432 | 10,178 | 5,827 |
-| 100bb Kh7d2c, 1 size, cap 2 | 16 bits | 1,324 | | 3,196 | 4,097, before the change |
-| 100bb Kh7d2c, 1 size, cap 3 | 16 bits | 2,098 | | 5,004 | 6,448, before the change |
-| 40bb KhTh4c, 2 sizes, cap 2 | 16 bits | 2,628 | | 6,125 | 7,901, before the change |
-| 100bb Kh7d2c, 1 size, cap 2 | no sums | 1,307 | | 3,177 | 1,698 |
-| 100bb Kh7d2c, 1 size, cap 3 | no sums | 2,073 | | 4,973 | 2,684 |
-| 40bb KhTh4c, 2 sizes, cap 2 | no sums | 2,597 | | 6,089 | 3,314 |
-| 40bb Kh7d2c, 2 sizes, cap 2 | no sums | 4,275 | | 9,962 | 5,129 |
-| 100bb Kh7d2c, 1 size, cap 2 | 32 bits | 2,486 | 3,729 | 3,494 | 1,924 |
-| 100bb Kh7d2c, 1 size, cap 3 | 32 bits | 3,968 | 5,952 | 5,471 | 2,845 |
+| 15bb Kh7d2c, every hand, 1 size, cap 1 | compact | 323 | 3,522 | 1,060 | 995 |
+| 100bb Kh7d2c, 1 size, cap 2 | 16 bits | 1,324 | 5,886 | 3,515 | 3,422 |
+| 100bb Kh7d2c, 1 size, cap 3 | 16 bits | 2,098 | 9,459 | 5,503 | 5,184 |
+| 15bb Kh7d2c, every hand, 1 size, cap 1 | 16 bits | 921 | 4,119 | 2,479 | 2,235 (the machine once 2,697) |
+| 100bb Kh7d2c, 1 size, cap 2 | no sums | 1,307 | 5,869 | 2,198 | 1,698 |
+| 100bb Kh7d2c, 1 size, cap 3 | no sums | 2,073 | 9,433 | 3,386 | 2,684 |
+| 40bb KhTh4c, 2 sizes, cap 2 | no sums | 2,597 | 11,758 | 4,068 | 3,347 |
+| 40bb Kh7d2c, 2 sizes, cap 2 | no sums | 4,275 | 19,362 | 6,593 | 5,129 |
+| 100bb Kh7d2c, 1 size, cap 2 | 32 bits | 2,486 | 3,729 | 3,494 | 2,017 |
+| 100bb Kh7d2c, 1 size, cap 3 | 32 bits | 3,968 | 5,952 | 5,471 | 2,983 |
 | 40bb KhTh4c, 2 sizes, cap 2 | 32 bits | 4,988 | 7,482 | 6,698 | 3,160 |
 
-- **`compact`, no sums and 16 bits: safe, not sharp.** The rows are counted twice, in the tree and as a copy. For `compact` that is still a fourth of the old number.
-- **32 bits: the rows lent, and a tenth on top.** The kernel works on the game's own rows. A tree of more than 2^32 entries (regrets and sums of about 17 GB each)
+- **32 bits and no sums: the rows lent, and a tenth on top.** The kernel works on the game's own rows. A tree of more than 2^32 entries (regrets and sums of about 17 GB each)
   has them in several blocks, which cannot be lent: it is counted with the copy (`gpu_need::lendable`, which `gpu::shareable` asks too). A row replaced on its own is rare
   and shows only once the tree is built: the start holds the run to the limit as copied, and the CPU solves, with the reason, where that is too much.
+- **16 bits: the kernel's copy, and a tenth on top.** Until this branch it gathered all rows in two lists on the host first and the allocator kept their memory (4,097 for the
+  first tree); now they go straight into its buffers. CubeCL's kernel still goes through such lists (16 bits, and the 8-bit rows of `compact` in their own way): for its own commit.
+- **`compact`: safe, not sharp.** The rows are counted twice, in the tree and as a copy. That is still a fourth of the old number.
 - **Footprints are too low in 32 bits**: rows lent to Metal that only the GPU writes are hardly in them (a test of 1 GB: 0.06 GB more footprint, 1.1 GB more memory in
   use). By the whole machine's memory the 100bb flop with 1 size and cap 2 took 3.05 to 3.09 GB in 32 bits, 1.22 to 1.26 `compact`. The count must not go down because
   of a footprint.
 - **Exact bunching** (32 bits) is counted with the rows lent as well, and its matrices twice. A turn of 219 MB with ranges of half of all hands: 829 MB, where the tree and a half
   said 329 (the bunching's own tables come on top of both). The difference is the matrices (121), the driver (70), the kernel's value rows and the tables, which it does hold.
 - **None of these trees is counted higher than before**, so what ran on the GPU inside a memory limit still does (the same test).
-- **16 bits**: these peaks (4.1 to 4.5 GB of the machine's memory for the first) are from before this branch's last change. The kernel gathered all rows in two lists on
-  the host, copied them into its buffers and dropped them, and the allocator kept the memory. They are now gathered straight into the buffers.
-  CubeCL's kernel does the same through such lists (16 bits here, the 8-bit rows of `compact` in their own way): noted for its own commit.
 - **The peak is at the start**, while the buffers are filled: the flattened tree and the tables they are filled from are still there, and are counted.
+- **Marginal bunching leaves memory behind**: counting the folded players' cards takes a table per thread for a moment before the tree is built (59 MB with six of them), and the
+  process keeps it. A Mac's river held 143 where 96 was counted; on Linux the same river's peak is 62 MB higher with bunching than without. It is counted on top (`Cost::freed`).
 
 ## What changes for `theta tune`
 

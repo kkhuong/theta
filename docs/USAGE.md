@@ -1631,7 +1631,7 @@ The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026
 **Memory of a GPU run**: `estimate.gpu` (also with `estimate_only`) says what it needs with the tree (`memory_bytes`), on which `kernel`, and whether that
 is inside the memory limit (`fits_in_memory`); the same number decides, and a refusal names it. On a Mac it is counted for the kernel that will run: the
 breadth-first one keeps rows for the whole tree, the subtree one only for the pieces it walks, so a tree too big for the first runs on the second. It is
-an upper bound (in 32 bits the kernel works on the tree's own rows, and a tenth is added; in the other storages a copy of them is counted); a built tree that still needs more than the limit leaves
+an upper bound (in 32 bits, with sums or without, the kernel works on the tree's own rows; in the other storages a copy of them is counted; a tenth is added but for `compact`); a built tree that still needs more than the limit leaves
 is refused before a buffer is made, and the CPU solves, with the reason (`theta_postflop::gpu_need`, results/gpu_memory_count_2026-12-25). On NVIDIA and Vulkan
 (`kernel: "cubecl"`) it is the older count, 1.5x the tree in 32 bits and the breadth-first rows in the other storages: too high for `compact`, and it does not
 look at the graphics card's own memory. The CPU and the GPU on one solve (`device: "both"`) keep that count as well, which can be too low.

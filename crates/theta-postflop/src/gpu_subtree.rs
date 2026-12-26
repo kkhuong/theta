@@ -56,7 +56,7 @@ use objc2_metal::{
 use crate::arena::BlockRef;
 use crate::gpu_submit::{command_buffer, commit, Submitted};
 use crate::gpu::{buffer, shareable, slice, wrap, zeros, Buffer, Pipeline};
-use crate::subtree_plan::{self, Plan, PlanOptions, GNode, FOLD};
+use crate::subtree_plan::{self, Plan, PlanOptions, FOLD};
 pub use crate::subtree_plan::Cut;
 use crate::tree::Node;
 use crate::Game;

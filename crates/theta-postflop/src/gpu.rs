@@ -1264,7 +1264,8 @@ pub(crate) fn shareable_li(order: &[(&Node, u32, u32, u32)]) -> (Option<BlockRef
         }
     }
     let (mut f, mut q) = (None, None);
-    let (mut ok_f, mut ok_q) = (true, true);
+    let rows = |n: &Node| if let Node::Action(a) = n { a.regrets.len().max(a.strat_sum.len()) as u64 } else { 0 };
+    let (mut ok_f, mut ok_q) = (crate::gpu_need::lendable(order.iter().map(|x| rows(x.0)).sum()), true);
     for &(node, ..) in order {
         let Node::Action(a) = node else { continue };
         match a.packed.as_deref() {

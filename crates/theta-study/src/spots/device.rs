@@ -84,12 +84,19 @@ pub(super) struct GpuNeed {
     /// The kernel counted for ("": no GPU here), and which of native Metal's the run is to start on.
     pub(super) kernel: &'static str,
     pub(super) metal: Option<theta_postflop::gpu_need::Kernel>,
+    /// Of `bytes`, what counting the folded hands left behind (native Metal).
+    pub(super) freed: u64,
 }
 
 impl GpuNeed {
+    /// With what counting the folded hands left in the process (CubeCL's kernel and the split keep their count).
+    fn after_bunching(self, freed: u64) -> GpuNeed {
+        if self.metal.is_some() { GpuNeed { bytes: self.bytes + freed, freed, ..self } } else { self }
+    }
+
     /// What the limit leaves a kernel beside the game and the `held` tables, bytes (None: no limit).
     fn room(&self, limit_mb: f64, held: u64) -> Option<u64> {
-        limit_mb.is_finite().then(|| ((limit_mb * 1e6) as u64).saturating_sub(self.game + held))
+        limit_mb.is_finite().then(|| ((limit_mb * 1e6) as u64).saturating_sub(self.game + held + self.freed))
     }
 
     /// `estimate.gpu` (None: no GPU here, or none asked for).
@@ -108,6 +115,8 @@ pub(super) struct Counted<'a> {
     pub(super) low_memory: bool,
     pub(super) trim: bool,
     pub(super) bunching: Option<&'a Value>,
+    /// [`bunching::Cost::freed`].
+    pub(super) freed: u64,
     /// Something but the CPU is asked for.
     pub(super) asks: bool,
     pub(super) limit_mb: f64,
@@ -143,7 +152,8 @@ impl Counted<'_> {
             _ => (Rows::F32, gpu_tree_bytes(est, reduced) as u64),
         };
         let before = if rows == Rows::F32 { game + game / 2 } else { game + theta_postflop::estimate::gpu_working_bytes(count, est.hands, self.board_cards) };
-        gpu_need(self.asks, &Run { count, hands: est.hands, board_cards: self.board_cards, rows, reduced, weights }, game, before, split, self.limit_mb)
+        let need = gpu_need(self.asks, &Run { count, hands: est.hands, board_cards: self.board_cards, rows, reduced, weights }, game, before, split, self.limit_mb);
+        need.after_bunching(self.freed)
     }
 }
 
@@ -169,12 +179,12 @@ fn gpu_need(asks: bool, run: &theta_postflop::gpu_need::Run, game: u64, before: 
     if asks && gpu_ready() {
         let limit = limit_mb.is_finite().then_some((limit_mb * 1e6) as u64);
         return match theta_postflop::gpu_kernel::need(run, game, limit).filter(|_| !split) {
-            Some(n) => GpuNeed { bytes: n.machine, game, kernel: n.kernel.name(), metal: Some(n.kernel) },
-            None => GpuNeed { bytes: before, game, kernel: if split { "both" } else { "cubecl" }, metal: None },
+            Some(n) => GpuNeed { bytes: n.machine, game, kernel: n.kernel.name(), metal: Some(n.kernel), freed: 0 },
+            None => GpuNeed { bytes: before, game, kernel: if split { "both" } else { "cubecl" }, metal: None, freed: 0 },
         };
     }
     let _ = (asks, run, split, limit_mb);
-    GpuNeed { bytes: before, game, kernel: "", metal: None }
+    GpuNeed { bytes: before, game, kernel: "", metal: None, freed: 0 }
 }
 
 thread_local! {
@@ -758,6 +768,20 @@ mod tests {
         assert_eq!(size(false, "gpu", false), full, "a kernel that expands it");
         assert_eq!(size(false, "both", true), full, "device both");
         assert_eq!(size(true, "gpu", true), full, "exact bunching");
+    }
+
+    /// A river with marginal bunching on a Mac: 96 MB counted, 143 held in every run (2026-12-26). The rest is what counting six folded players' cards leaves in the process.
+    #[test]
+    fn what_counting_the_folded_hands_leaves_is_counted_on_a_mac() {
+        let b = serde_json::json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "marginal"});
+        let cost = bunching::cost(Some(&b), [432, 333], 5).unwrap();
+        let river = GpuNeed { bytes: 94_000_000, game: 15_000_000, kernel: "metal-subtree", metal: Some(theta_postflop::gpu_need::Kernel::Subtree), freed: 0 };
+        let need = river.after_bunching(cost.freed);
+        assert!(need.bytes + cost.held > 143_000_000 && cost.freed < 100_000_000, "{need:?} {}", cost.held);
+        assert_eq!(need.room(1000.0, cost.held), Some(1_000_000_000 - 15_000_000 - cost.held - cost.freed));
+        // Not in the exact method's count, whose tables are more than that, nor on another kernel.
+        assert_eq!(bunching::cost(Some(&serde_json::json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"})), [432, 333], 5).unwrap().freed, 0);
+        assert_eq!(GpuNeed { metal: None, kernel: "cubecl", ..river }.after_bunching(cost.freed).bytes, river.bytes);
     }
 
     /// Dead-card rivers are merged for every device; `theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS` false takes
