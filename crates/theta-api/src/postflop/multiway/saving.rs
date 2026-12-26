@@ -58,7 +58,7 @@ pub(super) fn in_words(mut settings: Value, parsed: &Parsed, gain: Option<(&[f64
     let mut summary = theta_study::spots::summary::of_settings(&settings);
     if let Some((gain, pot)) = gain {
         let largest = gain.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        summary["accuracy"] = json!({"largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});
+        summary["accuracy"] = json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});
     }
     (settings["payoffs"], settings["mode"], settings["summary"]) = (parsed.payoffs.clone(), json!(theta_runtime::compat::name()), summary);
     settings

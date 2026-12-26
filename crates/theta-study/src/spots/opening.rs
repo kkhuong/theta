@@ -109,6 +109,7 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     let mut ladders = meta["ladders"].clone();
     saving::ladder_lines(&mut ladders, &own)?;
+    saving::ladder_players(&mut ladders, false);
     spot.ladders = ladders.as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
     if full && !study && built.anywhere == false && was == now && spot.nodelocks.stale.is_none() {

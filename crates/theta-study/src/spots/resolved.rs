@@ -55,7 +55,8 @@ pub(super) struct Rake {
 struct Tree {
     board: String,
     pot: f64,
-    effective_stack: f64,
+    /// What each player can still put in (OOP, IP). Between two it is the smaller stack for both.
+    stacks: Vec<f64>,
     /// Per player (OOP, IP) and street (flop, turn, river).
     bets: [[Menu; 3]; 2],
     bets_and_raises_per_street: u32,
@@ -245,7 +246,7 @@ fn tree_of(c: &pt::TreeConfig) -> Result<Tree, String> {
     Ok(Tree {
         board: board.iter().map(|&c| card_str(c)).collect(),
         pot: *pot,
-        effective_stack: *eff_stack,
+        stacks: vec![*eff_stack; 2],
         bets: [0, 1].map(|p| [0, 1, 2].map(|s| menu(&sizes[p][s]))),
         bets_and_raises_per_street: *cap,
         allin_threshold: *allin_threshold,
@@ -268,13 +269,14 @@ fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
         })
     };
     let good = |x: f64| x.is_finite() && x >= 0.0;
-    if !(t.pot > 0.0 && good(t.pot) && good(t.effective_stack) && t.chip_unit > 0.0 && good(t.chip_unit)) {
+    let [a, b] = t.stacks[..] else { return Err(format!("stacks: {} of them for two players", t.stacks.len())) };
+    if !(t.pot > 0.0 && good(t.pot) && good(a) && good(b) && t.chip_unit > 0.0 && good(t.chip_unit)) {
         return Err("a pot, a stack or a chip unit that cannot be".into());
     }
     Ok(pt::TreeConfig {
         board: theta_postflop::cards::parse_board(&t.board)?,
         pot: t.pot,
-        eff_stack: t.effective_stack,
+        eff_stack: a.min(b),
         sizes: [0, 1].map(|p| [0, 1, 2].map(|s| sizes(&t.bets[p][s]))),
         cap: t.bets_and_raises_per_street,
         allin_threshold: t.allin_threshold,
@@ -346,7 +348,10 @@ fn seated(t: &Table, rules: theta_preflop::betting::Compat) -> Result<icm::Seate
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     let n = t.stacks.len();
     let amounts = || t.behind.iter().chain(&t.stacks).chain([&t.big_blind, &t.small_blind, &t.ante]);
-    if t.behind.len() != n || !(2..=10).contains(&n) || t.seats[0] == t.seats[1] || t.seats.iter().any(|s| *s >= n) || amounts().any(|x| !(x.is_finite() && *x >= 0.0 && *x < 1e13)) {
+    if n > 10 {
+        return Err(format!("a table of {n} players: this Theta values tables of up to 10"));
+    }
+    if t.behind.len() != n || n < 2 || t.seats[0] == t.seats[1] || t.seats.iter().any(|s| *s >= n) || amounts().any(|x| !(x.is_finite() && *x >= 0.0 && *x < 1e13)) {
         return Err("a table that cannot be".into());
     }
     let units = |x: f64| grain.units(x);

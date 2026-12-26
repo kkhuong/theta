@@ -43,19 +43,25 @@ files and the settings beside a `.cfr` still hold the call: "Not done yet".) The
 
 ## What a two-player spot is built from (`inputs`)
 
+Every field with its unit: [theta-format.md](theta-format.md).
+
 `theta-study/src/spots/resolved.rs`. `of` fills in what a call left out, and is the only place that asks `theta-study/src/defaults.rs`; everything after it builds from `inputs` and asks nothing. Every field has to be there, null where there is nothing, and one this
 Theta does not know is refused by its name.
 
 | Field | What |
 |---|---|
 | `rules` | "fixed", or "hrc": HRC's own bugs reproduced. The file decides, not the program that opens it |
-| `tree` | board, pot, effective stack (chips); per player and street the bets, raises, later raises, donk bets (% of the pot; null: as the bets) and whether an all-in is always there; bets and raises per street, all-in rules, chip unit, caps, runout rules |
+| `tree` | board, pot, `stacks` (what each player can still put in, chips; between two the smaller one for both); per player and street the bets, raises, later raises, donk bets (% of the pot; null: as the bets) and whether an all-in is always there; bets and raises per street, all-in rules, chip unit, caps, runout rules |
 | `hands` | OOP, IP: each weight with the hands that have it, by name. What is not there has none |
 | `rake` | null, or fraction, cap (chips, null: none), whether a pot won by a fold is raked |
-| `payoffs` | null (chip EV), or the table as it was valued (stacks, seats, blinds, ante and who posts it, parts of a chip counted) and the model with every number and the method used |
+| `payoffs` | null (chip EV), or the table as it was valued (every stack, `seats`: which of them are the players', blinds, ante and who posts it, parts of a chip counted) and the model with every number and the method used |
 | `bunching` | null, or each folded player's hands with weights, the method, and how they were counted (exactly in groups, or how many dealt hands) |
 
-What was typed (`spot`) stays beside it, to fill the app's form.
+What was typed (`spot`) stays beside it, to fill the app's form: it alone has the words of the call (`oop_range`, `ip_range`).
+
+**Any number of players.** What a file says of players is a list in the order they act, never a field named for one of two: hands, sizes, stacks, seats, EVs, gains, the two values of a ladder; a trusted read's `hero` is a place in that order
+(`no_field_is_named_for_one_of_two_players`). So a two-player file is the case of two of the form that three and more get. What it has of its own is the kind (1) and its numbers' flags: another engine wrote the numbers, and its reader is chosen by the kind.
+
 
 **A tournament model computed otherwise, or folded hands counted otherwise, by a later Theta** changes values without changing the game: the note on opening then says that this Theta reads other values than the one that solved the file. The strategies are the ones that fitted the
 old values: solve on, or solve the spot again.
@@ -127,7 +133,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | the random numbers of `mccfr` | no: a solve goes on with others (read in the code, not compared) |
 
 Before the flop the file holds the hand, the payoffs, the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `game.method` (not in an `.hrcz`): a hand is sampled on
-the same way unless the call says another. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand.
+the same way unless the call says another. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand. The file names the leaf nets by their fingerprints (`engine.flopvalues.nets`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
 
 HRC's rules are in the file (`inputs.rules`); of 3+ way files the program's count. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
 

@@ -60,6 +60,28 @@ pub(super) fn ladder_lines(l: &mut Value, f: &dyn Fn(&str) -> Result<String, Str
     }
 }
 
+/// The two players' values of a ladder: a list by player in a file, as every value there; by "oop" and "ip" in the operations' answers.
+pub(super) fn ladder_players(l: &mut Value, in_a_file: bool) {
+    const TWO: [&str; 2] = ["oop", "ip"];
+    match l {
+        Value::Object(m) => {
+            for (k, v) in m.iter_mut() {
+                // (An action's own "change" is one number.)
+                let of_players = ["game_value", "change", "node_ev", "node_ev_change"].contains(&k.as_str());
+                if of_players && in_a_file && v.is_object() {
+                    *v = TWO.iter().map(|p| v[*p].clone()).collect();
+                } else if of_players && !in_a_file && v.is_array() {
+                    *v = json!({TWO[0]: v[0], TWO[1]: v[1]});
+                } else {
+                    ladder_players(v, in_a_file);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| ladder_players(x, in_a_file)),
+        _ => (),
+    }
+}
+
 /// A ladder as a file keeps it: without the folder and the files of its steps' trees, and with the day it was made.
 pub(super) fn ladder_of_a_file(mut l: Value) -> Value {
     if let Some(m) = l.as_object_mut() {
@@ -154,6 +176,9 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
             meta[k] = json!(list.iter().map(|p| theta_postflop::line::to_file(p)).collect::<Result<Vec<_>, _>>()?);
         }
         ladder_lines(&mut meta["ladders"], &theta_postflop::line::to_file)?;
+        ladder_players(&mut meta["ladders"], true);
+        // (In `inputs`.)
+        ["pot", "stack", "board"].iter().for_each(|k| drop(meta.as_object_mut().and_then(|m| m.shift_remove(*k))));
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));

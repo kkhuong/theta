@@ -647,6 +647,7 @@ impl Index {
         let mut meta: Value =
             serde_json::from_slice(c.get(4..4 + meta_len).ok_or("the directory ends early")?)
                 .map_err(|e| format!("meta: {e}"))?;
+        theta_runtime::file_notes::needs(&meta)?;
         c = &c[4 + meta_len..];
         let count = meta["nodes"].as_u64().ok_or("meta has no node count")? as usize;
         let chunks = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;

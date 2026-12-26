@@ -103,7 +103,9 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
     let bounties = !(pay["bounty"].is_null() || pay["bounty"] == "none") || pay["bounties"].is_object();
     let deals = &meta["solved_with"].as_array().and_then(|l| l.last()).map_or(Value::Null, |l| l["iterations_to"].clone());
     let report = meta["kind"] == "report";
-    let stacks = first(&[&more["stacks"], &game["stacks"], &table["stacks"]]);
+    // (A table's stacks are everybody's: the players' own are at their seats.)
+    let own = table["seats"].as_array().map(|l| l.iter().map(|s| s.as_u64().map_or(Value::Null, |i| table["stacks"][i as usize].clone())).collect::<Value>());
+    let stacks = first(&[&more["stacks"], &game["stacks"], own.as_ref().unwrap_or(&table["stacks"])]);
     // Of any number of players: what the second largest stack can win or lose.
     let second = stacks.as_array().and_then(|l| {
         let mut l: Vec<f64> = l.iter().filter_map(Value::as_f64).collect();

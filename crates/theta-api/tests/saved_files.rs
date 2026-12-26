@@ -155,6 +155,27 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     }
 }
 
+/// What a newer Theta adds to a file: a measured result by player (a seat's chance before the flop, say) is named and closes nothing; what the file
+/// says it `needs` is refused by its name. In every kind of file, and in one of strategies.
+#[test]
+fn a_newer_field_is_named_and_a_need_is_refused() {
+    let d = theta_runtime::tempdir::TempDir::new("newer-field");
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1");
+    for (name, op, path) in [
+        ("preflop.theta", "load", "path"), ("f32-reduced.theta", "postflop_load", "file"), ("strategy16.theta", "postflop_load", "file"), ("3way-f32.theta", "postflop_load_multiway", "file"),
+    ] {
+        let file = d.join(name).to_string_lossy().into_owned();
+        std::fs::copy(folder.join(name), &file).unwrap();
+        let open = || call(op, &json!({path: file}));
+        assert!(open().unwrap()["file_info"].get("not_known_here").is_none(), "{name}");
+        with_meta(&file, |m| m["seat_chances"] = json!([0.7, 0.2, 0.1]));
+        assert_eq!(open().unwrap()["file_info"]["not_known_here"], json!(["seat_chances"]), "{name}");
+        with_meta(&file, |m| m["needs"] = json!(["tomorrow"]));
+        let e = open().unwrap_err();
+        assert!(e.contains("(tomorrow): update Theta"), "{name}: {e}");
+    }
+}
+
 /// A file saved small says so, before the flop and 3-way too, is refused for what needs regrets, and is solved again from the start.
 #[test]
 fn strategies_are_for_study() {
@@ -396,11 +417,48 @@ fn a_trusted_read_that_cannot_be_read_is_refused() {
     call("postflop_solve", &spot).unwrap();
     call("postflop_lock", &json!({"handle": "trusted-damaged", "line": "r:0:c", "strategy": {"all": [1, 1]}, "max_iterations": 20})).unwrap();
     call("postflop_trust", &json!({"handle": "trusted-damaged", "hero": "oop", "trust": 0.5})).unwrap();
-    for (says, want) in [(json!({"hero": "BTN", "trust": 0.5}), "trusted read cannot be read"), (json!({"hero": "OOP"}), "trusted read cannot be read"), (json!("none"), "does not say who trusts it")] {
+    for (says, want) in [(json!({"hero": 2, "trust": 0.5}), "trusted read cannot be read"), (json!({"hero": 0}), "trusted read cannot be read"), (json!("none"), "does not say who trusts it")] {
         call("postflop_save", &json!({"handle": "trusted-damaged", "save": file})).unwrap();
         call("postflop_load", &json!({"file": file, "handle": "trusted-back"})).unwrap();
         with_meta(&file, |m| m["trusted_read"] = says.clone());
         let e = call("postflop_load", &json!({"file": file, "handle": "trusted-back"})).unwrap_err();
         assert!(e.contains(want), "{says}: {e}");
     }
+}
+
+/// What a file says of players is a list by player, for any number of them: no field is named for one of two (what the user typed, `spot`, is the call's own).
+#[test]
+fn no_field_is_named_for_one_of_two_players() {
+    fn named(v: &Value, at: &str, out: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => m.iter().filter(|(k, _)| at != "/settings" || *k != "spot").for_each(|(k, v)| {
+                if ["oop", "ip", "hero", "villain", "player_1", "player_2"].contains(&k.as_str()) && !(k == "hero" && v.is_u64()) {
+                    out.push(format!("{at}/{k}"));
+                }
+                named(v, &format!("{at}/{k}"), out);
+            }),
+            Value::Array(l) => l.iter().for_each(|x| named(x, at, out)),
+            _ => (),
+        }
+    }
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/2026-12-26-format-1");
+    let mut read = 0;
+    for file in std::fs::read_dir(folder).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "theta")) {
+        let r = &mut std::fs::File::open(&file).unwrap();
+        let summary = theta_runtime::stored::read_summary(r).unwrap();
+        let meta = match summary["kind"].as_str() {
+            Some("postflop") => theta_postflop::save::Index::read(r).unwrap().meta,
+            Some("multiway") => theta_postflop::multiway::save::Index::read_file(&file.to_string_lossy()).unwrap().meta,
+            _ => continue,
+        };
+        let mut out = vec![];
+        named(&meta, "", &mut out);
+        named(&summary, "/summary", &mut out);
+        assert!(out.is_empty(), "{}: {out:?}", file.display());
+        let n = summary["players"].as_u64().unwrap() as usize;
+        assert!(summary["stacks"].is_null() || summary["stacks"].as_array().unwrap().len() == n, "{}: {summary}", file.display());
+        assert!(summary["accuracy"]["gains"].as_array().is_none_or(|l| l.len() == n), "{}: {summary}", file.display());
+        read += 1;
+    }
+    assert!(read > 25, "{read}");
 }

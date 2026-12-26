@@ -18,6 +18,14 @@ const MACHINE: [&str; 20] = [
     "device", "gpu_kernel", "not_on_the_gpu", "threads", "cores", "performance_cores", "cpu", "gpus", "memory_bytes", "peak_process_bytes", "memory_limit_bytes", "os", "arch", "theta",
     "commit", "unit", "iterations_from", "iterations_to", "seconds", "stretches",
 ];
+/// The names at the top of a file's words, of every kind of file. A name that is not here is a newer Theta's: said ([`Notes::unknown`]), not refused.
+const TOP: [&str; 34] = [
+    "format", "kind", "precision", "decisions", "nodes", "chunks", "planes", "isomorphic", "compressed", "iteration", "writer", "settings", "state", "storage", "written_as",
+    "dead_rivers", "averaging", "averages_restart", "trusted_read", "incentives", "game", "contents", "solved_with", "changes", "tournament", "may_be_passed_over", "needs", "layout",
+    "fingerprint", "strategies_only", "players", "sums", "algorithm", "suit_twins",
+];
+/// What a file may need of its reader (`needs`), by name: none yet. Something new without which the file would be read wrongly gets its name here.
+const HAS: [&str; 0] = [];
 const CHANGE: [&str; 5] = ["at_iteration", "what", "from", "to", "why"];
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -30,6 +38,20 @@ pub struct Notes {
     pub tournament: Value,
     /// The user's own text and tags. Not in the meta: they have a place of their own in the file (`stored::header`).
     pub remarks: crate::stored::header::Remarks,
+    /// What the file it was read from says and this Theta does not know ([`TOP`]).
+    pub unknown: Vec<String>,
+}
+
+/// Refuses a file that needs something this Theta does not have. Asked of every file before anything else in its words is read.
+pub fn needs(meta: &Value) -> Result<(), String> {
+    let list = match &meta["needs"] {
+        Value::Null => return Ok(()),
+        v => v.as_array().ok_or("the file's needs cannot be read")?,
+    };
+    match list.iter().find(|n| !n.as_str().is_some_and(|n| HAS.contains(&n))) {
+        None => Ok(()),
+        Some(n) => Err(crate::fault::said::file_version(Some(true)).text(format!("the file needs something this Theta does not have ({}): update Theta", reason(n.as_str().unwrap_or("?"))))),
+    }
 }
 
 /// One stretch of solving on this machine.
@@ -92,6 +114,7 @@ impl Notes {
         meta["changes"] = json!(self.changes);
         meta["tournament"] = self.tournament.clone();
         meta["may_be_passed_over"] = json!([]);
+        meta["needs"] = json!(HAS);
     }
 
     /// From a file's meta. A file from before 2026-12-25 says only its precision.
@@ -108,6 +131,7 @@ impl Notes {
             changes: list("changes", &CHANGE),
             tournament: Some(&meta["tournament"]).filter(|t| t.is_object()).cloned().unwrap_or_default(),
             remarks: Default::default(),
+            unknown: meta.as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| !TOP.contains(&k.as_str())).take(MOST).map(|k| reason(k)).collect(),
         }
     }
 
@@ -174,6 +198,9 @@ impl Notes {
         }
         if !self.tournament.is_null() {
             told["tournament"] = self.tournament.clone();
+        }
+        if !self.unknown.is_empty() {
+            told["not_known_here"] = json!(self.unknown);
         }
         told
     }

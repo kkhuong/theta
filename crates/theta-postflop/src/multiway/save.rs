@@ -424,6 +424,7 @@ impl Index {
         };
         let meta_len = u32::from_le_bytes(take(4)?.try_into().unwrap()) as usize;
         let meta: Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
+        theta_runtime::file_notes::needs(&meta)?;
         let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
         let m = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
         let mut chunks = Vec::with_capacity(m.min(dir.len() / 16));
@@ -497,6 +498,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
         Ok(u32::from_le_bytes(h.try_into().unwrap()))
     };
     let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
+    crate::save::known_parts(flags, 14)?;
     let m = crate::save::entries(rec, actions, hands)?;
     let floats = |word: &mut dyn FnMut() -> Result<u32, String>, n: usize| -> Result<Vec<f32>, String> {
         (0..n).map(|_| word().map(f32::from_bits)).collect()
@@ -550,6 +552,9 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
     }
     if flags & 8 != 0 {
         d.acc = Some(floats(&mut word, 2 * hands)?);
+    }
+    if !c.is_empty() {
+        return Err(crate::save::TOO_LONG.into());
     }
     Ok(d)
 }

@@ -233,7 +233,8 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
 
 /// What the settings of a save say of the flop values (`engine.flopvalues`).
 pub(super) fn saved_model(r: &RealizeOptions) -> Value {
-    json!({"type": if r.settings.leafnet { "leafnet" } else { "realization" }, "rounds": r.rounds, "settings": r.settings})
+    let nets = (r.settings.leafnet || r.settings.leafnet3).then(theta_preflop::realize::leafnet::fingerprints);
+    json!({"type": if r.settings.leafnet { "leafnet" } else { "realization" }, "rounds": r.rounds, "settings": r.settings, "nets": nets})
 }
 
 /// Refuses to sample a saved hand on when its flops were not valued as checked down: the file does not hold the flop

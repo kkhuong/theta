@@ -532,6 +532,14 @@ pub fn identity() -> String {
     )
 }
 
+/// The nets of [`identity`] by name, for a file: a net trained again has another fingerprint. Null: this process has none.
+pub fn fingerprints() -> serde_json::Value {
+    let of = |net: Result<Option<&LeafNet>, String>| net.ok().flatten().map(LeafNet::fingerprint);
+    serde_json::json!({
+        "chips": of(shipped().map(Some)), "icm": of(shipped_icm().map(Some)), "tournament": of(shipped_tour()), "three_players": of(super::leafnet3::shipped3().map(Some)),
+    })
+}
+
 /// The leaf net theta ships (`data/leafnet.tdat`), or the file named by `THETA_LEAFNET`.
 pub fn shipped() -> Result<&'static LeafNet, String> {
     static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();

@@ -89,8 +89,9 @@ impl Report {
             "tournament": flop("tournament"),
             "solved_with": flop("solved_with"),
             "changes": [],
+            "needs": [],
             "layout": {
-                "document": "one zstd frame of JSON from byte 32, its length in the header",
+                "document": "one zstd frame of JSON, its place and length in the header",
                 "flop": "the flop report: a row per flop in flops, averages in overall; game, solved_with and tournament above are its own words",
                 "turn": "turn reports by flop", "river": "river reports by flop and turn", "request": "the arguments it was made with",
                 "frequencies": "shares of 1", "ev": "chips, or the payoff model's unit", "eqr": "EV / (equity x pot)",
@@ -116,6 +117,7 @@ impl Report {
         if version == 0 || version > DOCUMENT_VERSION {
             return Err(theta_runtime::fault::said::file_version(Some(version > DOCUMENT_VERSION)).text(format!("report version {version}: this theta reads version {DOCUMENT_VERSION}; update theta")));
         }
+        theta_runtime::file_notes::needs(&json!({"needs": doc.get("needs")}))?;
         let object = |value: Option<Value>, what: &str| match value {
             None | Some(Value::Null) => Ok(Map::new()),
             Some(Value::Object(map)) => Ok(map),

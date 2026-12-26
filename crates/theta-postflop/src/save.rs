@@ -463,9 +463,8 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     meta["averages_restart"] = game.averages_restart().into();
     // The bonuses on actions (`Game::set_incentives`), by decision: until 2026-12-25 they were in no file, and a solve went on without them.
     let bonuses = |(line, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"line": line, "per_action": a.incentives()?}));
-    // The trusted read (`Game::set_trust`): in no file until 2026-12-25 either.
+    // The trusted read (`Game::set_trust`), `hero` by his place in the order the players act.
     meta["trusted_read"] = game.trust().map_or("none".into(), |(hero, trust)| {
-        let hero = if hero == 0 { "OOP" } else { "IP" };
         serde_json::json!({"hero": hero, "trust": trust})
     });
     meta["incentives"] = list.iter().filter_map(bonuses).collect();
@@ -545,9 +544,9 @@ fn layout(game: &Game, precision: Precision) -> serde_json::Value {
     json!({
         "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
         "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path",
-        "record": ["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 1 node locked, 2 strategy lock follows, 4 predictions follow, 8 steps follow"],
+        "record": ["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 1 node locked, 2 strategy lock follows, 4 predictions follow, 8 steps follow, 16 a trusted read's free player follows, 32 hands that do not learn follow"],
         "numbers": numbers,
-        "after_the_numbers": ["2: lock strategy (f32) and a bit per hand", "4: predictions (f32)", "8: steps (f32, 2 x hands)"],
+        "after_the_numbers": ["2: lock strategy (f32) and a bit per hand", "4: predictions (f32)", "8: steps (f32, 2 x hands)", "16: his regrets and sums (f32; strategies alone: his strategy, u16)", "32: a bit per hand"],
         "order": "by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large",
         "answer": "the average strategy: a hand's sums divided by their total",
         "paths": "a line of play, empty at the root: x check, c call, f fold, bN a bet or raise to N chips on this street (an all-in too), joined by -; /7h a card, which begins the next street",
@@ -724,8 +723,8 @@ impl Index {
         if t.is_null() || t == "none" {
             return Ok(None);
         }
-        match (t["hero"].as_str(), t["trust"].as_f64()) {
-            (Some(hero @ ("OOP" | "IP")), Some(p)) => Ok(Some((usize::from(hero == "IP"), p))),
+        match (t["hero"].as_u64(), t["trust"].as_f64()) {
+            (Some(hero @ 0..=1), Some(p)) => Ok(Some((hero as usize, p))),
             _ => Err(theta_runtime::fault::said::file_unreadable("This file").text("the file's trusted read cannot be read")),
         }
     }
@@ -788,6 +787,7 @@ impl Index {
         };
         let meta_len = u32::from_le_bytes(take(4)?.try_into().unwrap()) as usize;
         let meta: serde_json::Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
+        theta_runtime::file_notes::needs(&meta)?;
         let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
         let m = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
         let mut chunks = Vec::with_capacity(m.min(dir.len() / 16));
@@ -890,6 +890,16 @@ pub(crate) fn entries(rec: &[u8], actions: usize, hands: usize) -> Result<usize,
     actions.checked_mul(hands).filter(|n| actions > 0 && hands <= rec.len() && *n <= rec.len()).ok_or_else(|| "a decision record ends early".into())
 }
 
+/// A part of a record this program does not know is a newer one's, and is not left out without a word.
+pub(crate) fn known_parts(flags: u32, known: u32) -> Result<(), String> {
+    if flags & !known != 0 {
+        return Err(theta_runtime::fault::said::file_version(Some(true)).text("the file has numbers this Theta does not know: update Theta"));
+    }
+    Ok(())
+}
+
+pub(crate) const TOO_LONG: &str = "a decision record goes on after its end";
+
 fn parse(rec: &[u8]) -> Result<Decision, String> {
     let mut c = rec;
     let mut word = || -> Result<u32, String> {
@@ -898,6 +908,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
         Ok(u32::from_le_bytes(h.try_into().unwrap()))
     };
     let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
+    known_parts(flags, 63)?;
     let n = entries(rec, actions, hands)?;
     let mut floats = |k: usize| -> Result<Vec<f32>, String> { (0..k).map(|_| word().map(f32::from_bits)).collect() };
     let mut d = Decision { player, actions, hands, locked: flags & 1 != 0, regrets: None, strat_sum: None, packed: None, strategy: Vec::new(), lock: None, pred: Vec::new(), acc: Vec::new(), free: None, frozen: None };
@@ -951,6 +962,9 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
     if flags & 32 != 0 {
         let words = floats(hands.div_ceil(32))?;
         d.frozen = Some((0..hands).map(|h| words[h / 32].to_bits() >> (h % 32) & 1 == 1).collect());
+    }
+    if !c.is_empty() {
+        return Err(TOO_LONG.into());
     }
     Ok(d)
 }
@@ -1251,6 +1265,19 @@ mod tests {
     /// The compact storage saved as `Strategy16` (theta-study's ladder saves its steps so) and opened again into the
     /// compact storage: its 8-bit river rows got zero regrets, so every river played uniformly. They get the saved
     /// strategies as regrets now, whose regret match is the strategy to the rows' 4 significant bits.
+    /// A record with a part of a newer program, or with more behind its end, is refused: read without it, the solve would be another.
+    #[test]
+    fn a_record_with_more_than_is_known_is_refused() {
+        let mut rec: Vec<u8> = [KIND_F32, 0, 2, 1, 0].iter().flat_map(|w| w.to_le_bytes()).collect();
+        rec.extend([0u8; 16]);
+        assert!(parse(&rec).is_ok());
+        let mut newer = rec.clone();
+        newer[16] = 64;
+        assert!(parse(&newer).err().unwrap().contains("update Theta"));
+        rec.extend([0u8; 4]);
+        assert_eq!(parse(&rec).err().unwrap(), TOO_LONG);
+    }
+
     #[test]
     fn strategy16_of_the_compact_storage_opens_in_it() {
         use crate::kernel::{CfrVariant, KernelOptions};
