@@ -60,7 +60,7 @@ impl Spot {
         if self.spilled.is_some() {
             return 0;
         }
-        self.engine.with_game(|g| g.memory_bytes() as u64).unwrap_or(0)
+        self.engine.with_game(|g| g.held_bytes() as u64).unwrap_or(0)
     }
 
     /// Whether the spot can go through a `.theta` file and come back the same.

@@ -1389,4 +1389,47 @@ mod tests {
             assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
         }
     }
+
+    /// Bonuses on later streets, facing a bet: river bets of 30 and 60 after a turn bet of 30 are 60 and 90 since the start, so the file's name of one is
+    /// the other's in a lookup. They come back where they were, also from a file of before 2026-12-26, which has the file's names only.
+    #[test]
+    fn bonuses_on_a_later_street_come_back_where_they_were() {
+        // (A bonus after a heart keeps the reduced tree, one after a club writes it out.)
+        for (iso, card) in [(true, "3h"), (false, "3c")] {
+            let mut cfg = TreeConfig { board: crate::cards::parse_board("Qh Jh 2h 8h").unwrap(), pot: 100.0, eff_stack: 400.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                cfg.sizes[p][1].bet = vec![30.0];
+                cfg.sizes[p][2].bet = vec![18.75, 37.5];
+            }
+            let r = Range::parse("AA,KK,QQ,AK,AQ,KQ,JT,T9s,22").unwrap();
+            let make = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { isomorphic: iso, ..Default::default() }).unwrap();
+            let mut g = make();
+            g.set_incentives(&format!("r:0:b30:c:{card}:b60"), Some(vec![5.0, 0.0])).unwrap();
+            g.set_incentives(&format!("r:0:b30:c:{card}:c:b90"), Some(vec![0.0, 7.0])).unwrap();
+            g.set_incentives(&format!("r:0:b30:c:{card}"), Some(vec![0.0, 0.0, 2.0])).unwrap();
+            assert_eq!(g.is_isomorphic(), iso);
+            let set = g.incentives_set();
+            assert!(set.contains(&format!("r:0:b30:c:{card}:b60")) && set.contains(&format!("r:0:b30:c:{card}:c:b90")), "{set:?}");
+            let mut out = std::io::Cursor::new(vec![]);
+            save(&g, "{}", &mut out, Options::default()).unwrap();
+            let open = |change: &dyn Fn(&mut serde_json::Value)| {
+                let mut back = make();
+                let mut file = std::io::Cursor::new(out.get_ref().clone());
+                let mut index = Index::read(&mut file).unwrap();
+                change(&mut index.meta);
+                install_from(&mut back, &mut file, index, false).map(|_| back)
+            };
+            assert_eq!(open(&|_| ()).unwrap().problem_fingerprint(), g.problem_fingerprint(), "{iso}");
+            // As it was written before: the file's name, no place.
+            let names = Index::read(&mut std::io::Cursor::new(out.get_ref().clone())).unwrap().paths;
+            let old = open(&|m| {
+                for b in m["incentives"].as_array_mut().unwrap() {
+                    let i = b.as_object_mut().unwrap().remove("decision").unwrap().as_u64().unwrap();
+                    b["path"] = names[i as usize].clone().into();
+                }
+            }).unwrap();
+            assert_eq!(old.problem_fingerprint(), g.problem_fingerprint(), "{iso}");
+            assert!(open(&|m| m["incentives"][0]["decision"] = 1_000_000.into()).is_err());
+        }
+    }
 }

@@ -587,16 +587,21 @@ fn all_diffs(a: &Value, b: &Value, notes: &GpuNotes) -> Vec<String> {
     out
 }
 
-/// The temporary folder of the settings files (play sessions, models, tuning) of this run.
-static ENV_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+/// The temporary folder of the settings files (play sessions, models, tuning) of the shard that runs.
+static ENV_DIR: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
 fn env_dir() -> PathBuf {
-    ENV_DIR.get().expect("setup_env ran first").clone()
+    ENV_DIR.lock().unwrap_or_else(|e| e.into_inner()).clone().expect("setup_env ran first")
 }
 
 fn setup_env() -> TempDir {
     let base = TempDir::new("golden-api-env");
-    ENV_DIR.set(base.to_path_buf()).expect("setup_env runs once per process");
+    *ENV_DIR.lock().unwrap_or_else(|e| e.into_inner()) = Some(base.to_path_buf());
+    // The decoded tables (170 MB) where every other test and program has them, built once and mapped, not once a
+    // process: a new file is written beside and renamed, so several may start at once (theta-preflop's native::mapped).
+    if let Some(tables) = theta_preflop::native::mapped::tables_dir() {
+        std::env::set_var("THETA_TABLE_CACHE_DIR", tables);
+    }
     std::env::set_var("THETA_THREADS", "4");
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
@@ -644,14 +649,14 @@ fn shard_names(k: usize) -> Vec<String> {
     names[start..end].to_vec()
 }
 
-/// One shard at a time in a process (the cases set process-wide variables and registries), and its settings once.
-static ONE_SHARD: std::sync::Mutex<Option<TempDir>> = std::sync::Mutex::new(None);
+/// One shard at a time in a process (the cases set process-wide variables and registries).
+static ONE_SHARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn api_golden(shard: usize) {
-    let mut env = ONE_SHARD.lock().unwrap_or_else(|e| e.into_inner());
-    if env.is_none() {
-        *env = Some(setup_env());
-    }
+    let _alone = ONE_SHARD.lock().unwrap_or_else(|e| e.into_inner());
+    // Goes with the shard. (Until 2026-12-26 a static held it, and what a static holds is never dropped: each process left its folder
+    // behind, 30 GB of them on one machine.)
+    let _env = setup_env();
     let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let expected_dir = golden_dir().join("expected");

@@ -449,7 +449,7 @@ fn every_edit_is_refused_beside_a_lock_of_pios() {
         let before = state();
         let shown = first(&h, "r:0", "KK");
         let strategy = pios(&h, "r:0", 0.9, None).remove(0);
-        for command in ["lock_node r:0:c", "lock_line r:0:c", "lock_up_to river", "combo_lock_node r:0:c 1", &strategy, "set_equal_strats", "set_mes OOP", "go 300 steps", "go_cfr 300", "solve_partial r:0"] {
+        for command in ["lock_node r:0:c", "lock_line r:0:c", "lock_up_to river", "combo_lock_node r:0:c 1", &strategy, "set_equal_strats", "set_mes OOP", "go 300 steps", "go_cfr 300", "solve_partial r:0", "load_script lines.txt", "load_script_silent lines.txt"] {
             let (name, text) = (&command[..command.len().min(30)], say(&h, &[command.into()]));
             assert!(text.contains("ERROR") && text.contains("Theta's nodelocks"), "{name}: {text}");
             assert_eq!((state(), first(&h, "r:0", "KK")), (before, shown.clone()), "{name}");
@@ -505,7 +505,7 @@ fn small_files_and_files_to_study_show_the_nodelocks() {
                 save_spot(&mut spot, &small, true).unwrap();
             }
             let own = || json!({"device": "cpu"});
-            for (how, mut open) in [("full", opening::open(&full, false, own(), false, false).unwrap()), ("small", opening::open(&small, false, own(), false, false).unwrap()), ("to study", opening::open(&full, false, own(), false, true).unwrap())] {
+            for (how, mut open) in [("full", opening::open(&full, false, false, own(), false, false).unwrap()), ("small", opening::open(&small, false, false, own(), false, false).unwrap()), ("to study", opening::open(&full, false, false, own(), false, true).unwrap())] {
                 let off: Vec<_> = played(&mut open, "r:0", "AQ").into_iter().filter(|x| (x.1 - 0.3).abs() > 0.005).collect();
                 if !off.is_empty() || open.engine.locked_paths().unwrap() != ["r:0"] {
                     bad.push(format!("{algorithm}, {hands:?}, {how}: {off:?}, held {:?}", open.engine.locked_paths().unwrap()));
@@ -515,4 +515,92 @@ fn small_files_and_files_to_study_show_the_nodelocks() {
         }
     }
     assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// `postflop_load` with `resolve` on a flop with twin suits: a nodelock on the 4d comes back on the 4d, from both kinds of file, and the 4s stays free.
+#[test]
+fn a_file_solved_again_keeps_the_nodelock_on_its_card() {
+    let d = theta_runtime::tempdir::TempDir::new("twin-again");
+    let mut bad = vec![];
+    for algorithm in ["theta", "auto", "v4_large", "pio_cfr", "original_pio"] {
+        for part in [false, true] {
+            let h = solve(&json!({
+                "board": "Kh 7h 2c", "pot": 100, "stack": 60, "oop_range": "KQs,99", "ip_range": "AKs,QJs", "bets": {"turn": {"bet": "60"}},
+                "max_iterations": 40, "accuracy": 0, "threads": 2, "algorithm": algorithm,
+            }))
+            .unwrap()
+            .json["handle"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            let at = "r:0:c:c:4d";
+            lock(&json!({"handle": h, "line": at, "strategy": {if part { "99" } else { "all" }: [0.2, 0.8]}, "partial": part, "max_iterations": 0})).unwrap();
+            for ending in ["theta", "cfr"] {
+                let what = format!("{algorithm}, part {part}, .{ending}");
+                let file = d.join(format!("flop.{ending}")).to_string_lossy().into_owned();
+                save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
+                let again = opening::load(&json!({"file": file, "resolve": true})).unwrap().json["handle"].as_str().unwrap().to_string();
+                {
+                    let spot = get(&again).unwrap();
+                    let mut spot = spot.lock().unwrap();
+                    let held = spot.engine.locked_paths().unwrap();
+                    if held != [at] {
+                        bad.push(format!("{what}: held {held:?}"));
+                    }
+                    bad.extend(wrong(&mut spot, at, &[("99", 0.2)]).into_iter().map(|w| format!("{what}: {w}")));
+                    // (The free twin finds its own play.)
+                    if wrong(&mut spot, "r:0:c:c:4s", &[("99", 0.2)]).is_empty() {
+                        bad.push(format!("{what}: the 4s is held too"));
+                    }
+                }
+                spots().remove(&again);
+            }
+            spots().remove(&h);
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Solved again, a lock of Pio's commands is Theta's nodelock, said and listed, also beside one of Theta's (a file of before 2026-12-26 may hold both):
+/// neither is lost, the solve gets accurate around them, and they can be edited.
+#[test]
+fn a_file_solved_again_has_one_kind_of_lock() {
+    let d = theta_runtime::tempdir::TempDir::new("raw-again");
+    for hands in [None, Some("AQ")] {
+        for both in [false, true] {
+            let what = format!("{hands:?}, beside Theta's {both}");
+            let h = thetas(json!({}));
+            if both {
+                lock(&json!({"handle": h, "line": "check", "partial": true, "strategy": {"QQ": [0.6, 0.4]}, "max_iterations": 0})).unwrap();
+            }
+            // (The commands alone, which upi refuses beside a nodelock now.)
+            for c in pios(&h, "r:0", 0.3, hands) {
+                get(&h).unwrap().lock().unwrap().engine.cmd(&c).unwrap();
+            }
+            run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 1500, None, None).unwrap();
+            for ending in ["theta", "cfr"] {
+                let file = d.join(format!("river.{ending}")).to_string_lossy().into_owned();
+                save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
+                let out = opening::load(&json!({"file": file, "resolve": true})).unwrap().json;
+                let again = out["handle"].as_str().unwrap().to_string();
+                {
+                    let spot = get(&again).unwrap();
+                    let spot = spot.lock().unwrap();
+                    let want: &[&str] = if both { &["r:0", "r:0:c"] } else { &["r:0"] };
+                    let mut listed = spot.locked.clone();
+                    listed.sort();
+                    assert_eq!((spot.engine.locked_paths().unwrap(), listed), (want.iter().map(|p| p.to_string()).collect(), want.iter().map(|p| p.to_string()).collect::<Vec<_>>()), "{what}, .{ending}");
+                    assert!(want.iter().all(|p| spot.engine.lock_at(p).unwrap().is_some() && !spot.engine.has_pios_lock(p).unwrap()), "{what}, .{ending}");
+                    assert!(spot.results.exploitability < 0.2, "{what}, .{ending}: {} chips left", spot.results.exploitability);
+                }
+                assert!(first(&again, "r:0", "AQ").iter().all(|x| (x.1 - 0.3).abs() < 1e-3), "{what}, .{ending}: {:?}", first(&again, "r:0", "AQ"));
+                assert!(!both || first(&again, "r:0:c", "QQ").iter().all(|x| (x.1 - 0.6).abs() < 1e-3), "{what}, .{ending}: {:?}, saved {:?}", first(&again, "r:0:c", "QQ"), first(&h, "r:0:c", "QQ"));
+                assert!(ending == "cfr" || out["file_info"]["notes"].to_string().contains("nodelocked by Theta now: r:0"), "{what}: {}", out["file_info"]);
+                lock(&json!({"handle": again, "unlock_all": true, "max_iterations": 0})).unwrap();
+                assert!(get(&again).unwrap().lock().unwrap().engine.locked_paths().unwrap().is_empty(), "{what}, .{ending}");
+                spots().remove(&again);
+            }
+            spots().remove(&h);
+        }
+    }
 }

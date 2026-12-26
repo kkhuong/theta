@@ -62,11 +62,8 @@ before.game.tree.preflop.settings.SIZES_OPEN_OTHERS
 before.game.tree.preflop.settings.SIZES_OPEN_SB
 before.settings.engine
 before.settings.engine.flopvalues
-before.settings.engine.flopvalues.nets
-before.settings.engine.flopvalues.nets.chips
-before.settings.engine.flopvalues.nets.icm
-before.settings.engine.flopvalues.nets.three_players
-before.settings.engine.flopvalues.nets.tournament
+before.settings.engine.flopvalues.net
+before.settings.engine.flopvalues.net_fingerprint
 before.settings.engine.flopvalues.rounds
 before.settings.engine.flopvalues.settings
 before.settings.engine.flopvalues.settings.average

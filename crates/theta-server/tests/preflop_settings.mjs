@@ -73,7 +73,7 @@ const QUICKLY = { flops: 1, maxSpots: 1, flopIterations: 20, roundSamples: 2000,
 const VALUES = {
   algorithm: ['cfr_plus'], sampling: ['explore', 'plain'], runouts: [1], seed: [7], bunching: ['none'], flopValues: ['leafnet'], method: ['hrc', 'de'], device: ['cpu', 'gpu'], memory: [2000],
   maxTotal: [3], maxTotalPost: [1], flopRounds: [1, 0], roundSamples: [500], flops: [2], maxSpots: [2], minFrequency: [30], flopBets: [{ flop: { size: '50' }, turn: { size: '50' } }], flopAllin: ['off'],
-  flopCap: [1], flopTarget: [30], flopIterations: [30], flopFloor: [10], flopSmooth: [50], flopAverage: ['on'], flopDamping: [50], flopTournament: ['on'], leafIcm: ['on'], flopThreeWay: ['on'],
+  flopCap: [1], flopTarget: [30], flopIterations: [30], flopFloor: [10], flopSmooth: [50], flopAverage: ['on'], flopDamping: [50], flopTournament: ['on'], leafIcm: ['on', 'off'] /* the hand with flop values has two players: Auto is the net for chips there */, flopThreeWay: ['on'],
 };
 const settings = S.preflopSettings();
 
@@ -179,8 +179,52 @@ for (const target of [60, '']) { T.changeModel(looked, () => { looked.satTarget 
 eq('players left comes back', seen, [6, 6, 120, 6, 120]);
 await refuses('every seat won', () => tournament({ model: 'satellite', satSeats: 3 }), null, 'already has a seat');
 
+// ---------- the Preflop page's seat chance: a player's EV over the seat value, where that is his chance ----------
+const Y = await load('payouts.js');
+const { spotFromArgs } = await load('files.js');
+// The page's own line; null leaves the column out.
+const [, seatLine] = /const sat = (.*);/.exec(readFileSync(path.join(jsDir, 'preflop.js'), 'utf8'));
+const seatOf = (spot) => new Function('spot', 'seatValueOf', `return ${seatLine};`)(spot, Y.seatValueOf);
+const SEAT = { players: 3, left: 3, stacks: [8, 15, 10], model: 'satellite', satSeats: 1, satValue: 100, satExtra: '', bountyMode: 'none' };
+for (const [name, x, want] of [
+  ['no cash', {}, 100], ['cash for the next place', { satExtra: '60' }, null], ['cash as large as a seat', { satExtra: '100' }, null], ['cash of 0', { satExtra: '0' }, 100],
+  ['two seats', { satSeats: 2 }, 100], ['a knockout bounty', { bountyMode: 'ko', koAmount: 20 }, null], ['a bounty of 0', { bountyMode: 'ko', koAmount: 0 }, 100],
+  ['progressive bounties', { bountyMode: 'pko', bounties: [10, 20, 10] }, null], ['a mystery bounty', { bountyMode: 'mystery', mysteryPool: 100, mysteryEnvelopes: 4 }, null],
+  ['a target stack', { satTarget: 20 }, 100], ['a target stack with cash', { satTarget: 20, satExtra: '60' }, null], ['FGS', { satFgs: true }, 100], ['FGS with cash', { satFgs: true, satExtra: '60' }, null],
+  ['FGS with cash as large as a seat', { satFgs: true, satExtra: '100' }, null],
+]) {
+  const spot = await T.spotOf({ ...T.defaultForm(), ...SEAT, ...x });
+  eq(`seat chance, ${name}`, seatOf(spot), want);
+}
+// An opened file that is not ours: its arguments alone, without the form.
+const openedSeat = (equity) => seatOf(spotFromArgs({ stacks: [800, 1500, 1000], big_blind: 100, equity }, 'x', 'x.hrcz'));
+eq('seat chance, opened', [{}, { bounty: { type: 'knockout', amount: 20 } }, { bounty: { type: 'progressive', bounties: [10, 20, 10], factor: 0.5 } }].map((b) => openedSeat({ model: 'icm', payouts: [100, 100], ...b })), [100, null, null]);
+eq('seat chance, opened, with cash or a field', [openedSeat({ model: 'icm', payouts: [100, 60] }), openedSeat({ model: 'mtt_icm', payouts: [100, 100, 100], other_stacks: [900, 900] }), openedSeat({ model: 'mtt_icm', payouts: [100, 100], other_stacks: [900], other_bounty: 5 })], [null, 100, null]);
+
+// ---------- the ICM page takes the tournament spot over: the cash behind the seats goes along, what it cannot hold is said ----------
+const I = await load('icm.js');
+const taken = (x) => { const { fields, lost } = I.fieldsFromSpot({ ...T.defaultForm(), ...SEAT, ...x }); return [I.prizesOf(fields), lost, fields.others]; };
+for (const [name, x, want] of [
+  ['seats', {}, [[100], [], '']], ['seats and cash', { satSeats: 2, satExtra: '60, 20' }, [[100, 100, 60, 20], [], '']],
+  ['payouts', { model: 'icm', payouts: '50, 30, 20' }, [[50, 30, 20], [], '']],
+  ['a field by its average', { left: 5, avgStack: 25 }, [[100], [], '25, 25']], ['a field typed in', { left: 9, mttMode: 'typed', mttText: '12, 30' }, [[100], [], '12, 30']],
+  ['a knockout bounty', { satExtra: '60', bountyMode: 'ko', koAmount: 20 }, [[100, 60], ['the bounties'], '']], ['a bounty of 0', { bountyMode: 'ko', koAmount: 0 }, [[100], [], '']],
+  ['progressive bounties', { bountyMode: 'pko', bounties: [10, 20, 10] }, [[100], ['the bounties'], '']], ['a mystery bounty', { bountyMode: 'mystery', mysteryPool: 100 }, [[100], ['the bounties'], '']],
+  ['chip EV', { model: 'chip', payouts: '50, 30' }, [[50, 30], ['chip EV (the payouts are those left in its form)'], '']],
+  ['a target stack', { satTarget: 20, bountyMode: 'ko', koAmount: 20 }, [[100], ['the target stack that wins a seat'], '']],
+  ['FGS with bounties', { satFgs: true, bountyMode: 'ko', koAmount: 20 }, [[100], ['the bounties', 'the next hands (FGS)'], '']],
+]) eq(`the ICM page, ${name}`, taken(x), want);
+
+// A final table where everyone is paid plays for the higher prizes; nothing is at stake only where all that are left get the same.
+for (const [prizes, left, want] of [[[50, 30, 20], 3, false], [[50, 30, 20], 2, false], [[50, 30, 30], 3, false], [[60, 40], 3, false], [[100], 2, false], [[100, 100, 100], 3, true], [[100, 100, 100], 2, true], [[100, 100], 3, false], [[100, 100, 60], 3, false], [[100, 100, 60], 2, true]]) eq(`at stake: ${prizes}, ${left} left`, I.nothingAtStake(prizes, left), want);
+// The page itself asks that before it refuses, and nothing else.
+const icmPage = readFileSync(path.join(jsDir, 'icm.js'), 'utf8').split('async function calculate()')[1].split('} catch (e) {')[0];
+eq('the ICM page refuses', [...icmPage.matchAll(/if \((.*?)\) throw/g)].map((m) => m[1]).filter((x) => /paid|payouts\.length|Stake/.test(x)), ['nothingAtStake(payouts, all.length)']);
+
 // ---------- the rest ----------
 eq('a hand with flop values cannot be sampled on', [!!S.notSampledOn({ postflop: { type: 'leafnet' } }), !!S.notSampledOn({ postflop: { type: 'realization' } }), S.notSampledOn({ postflop: { type: 'basic' } }), S.notSampledOn({})], [true, true, '', '']);
+// Under payouts a leaf net left alone is the server's choice, the net for payouts; the net for chips is asked for by name.
+for (const [v, sent] of [[undefined, undefined], ['on', true], ['off', false]]) eq(`which leaf net: ${v}`, (await tournament({ ...FULL, model: 'icm', more: { flopValues: 'leafnet', ...(v ? { leafIcm: v } : {}) } })).args.postflop, { type: 'leafnet', ...(sent === undefined ? {} : { icm: sent }) });
 eq('chip EV twin', S.chipTwin({ equity: { model: 'icm' }, postflop: { type: 'leafnet', icm: true, rounds: 3 } }), { equity: { model: 'chip_ev' }, postflop: { type: 'leafnet', rounds: 3 } });
 for (const s of settings) if (!s.help || /[—·]/.test(s.help + s.label)) bad.push(`${s.key}: help`);
 

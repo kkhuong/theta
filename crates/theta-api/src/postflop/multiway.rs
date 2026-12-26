@@ -181,7 +181,7 @@ fn equity_model(v: Option<&Value>, players: usize, grain: Grain) -> Result<(Equi
         Some("satellite") => {
             // As the `nash` operation: flat seat prizes, ICM of the table or (with other_stacks) the field.
             if v.get("milestone").is_some_and(|m| !m.is_null()) {
-                return Err("milestone satellites: coming (model not wired yet)".into());
+                return Err("a satellite with a target stack (milestone) is not supported with 3 or more players after the flop: solve it with two players, or leave milestone out".into());
             }
             let seats = num(v, "seats")?.unwrap_or(0.0) as usize;
             let seat_value = num(v, "seat_value")?.unwrap_or(0.0);
