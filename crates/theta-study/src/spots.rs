@@ -2788,14 +2788,15 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         said::file_unreadable(path).text(format!("loading {path}: {m}{hint}"))
     })?;
     let (pot, stack, board) = read_params(&mut e)?;
-    // The stack the tree was built with, not `show_effective_stack`, the most anyone can put in (100 of 250 with one bet of 100).
-    let stack = solved.as_ref().map_or(stack, tree_stack);
+    // The pot and the stack the tree was built with: Pio's text has whole chips only (a pot of 7.5 read as 0), and its `show_effective_stack` is the
+    // most anyone can put in (100 of 250 with one bet of 100).
+    let (pot, stack, tree_stack) = solved.as_ref().map_or((pot, stack, stack), |a| (a.pot, a.stack, tree_stack(a)));
     if let Some(a) = &solved {
         set_rake(&mut e, a)?;
         name_tournament(&e, payoffs.as_deref(), a)?;
     }
     if let Some(v) = weight::after_load(meta.as_ref().map(|m| &m["spot"]), &board, pot, stack) {
-        e.set_kernel_options(theta_postflop::kernel::KernelOptions { variant: v, ..Default::default() })?;
+        e.set_kernel_options(theta_postflop::kernel::KernelOptions { variant: v, prune: solved.as_ref().and_then(|a| a.prune).unwrap_or(false).then(Default::default), last_iterate: false })?;
     }
     // A spot saved under a payout model (ICM, bounties): its terminals pay the model's values again, so
     // EVs read back in payout units (before 2026-12-22 a loaded ICM spot reported chip EVs as "chips").
@@ -2824,7 +2825,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs };
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     // Theta's own measure, as after a .theta. A chip spot without nodelocks keeps the three decimals of Pio's text, with each player's
     // gain beside them (until 2026-12-26 it was 0).

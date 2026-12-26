@@ -49,6 +49,13 @@ fn an_opened_cfr_is_the_game_that_was_solved() {
         ("cash", json!({"cash": "wa-1-3"})),
         ("a stack nobody can put in", json!({"stack": 250})),
         ("a fraction of a chip", json!({"stack": 37.71, "pot": 10, "bets": {"river": {"bet": "75,a", "raise": "60"}}})),
+        ("a pot of 7.5", json!({"pot": 7.5, "stack": 20})),
+        ("a pot of 6.25 and rake", json!({"pot": 6.25, "stack": 20, "rake": rake})),
+        ("a pot of 7.5 under ICM", json!({"pot": 7.5, "stack": 20, "equity": icm, "table": {"stacks": [20, 20], "other_stacks": [30]}})),
+        ("a pot of 10.5, Pio's auto", json!({"pot": 10.5, "stack": 20, "algorithm": "auto", "device": null})),
+        ("half a chip of stack, Pio's algorithm", json!({"stack": 97.5, "algorithm": "pio_cfr", "device": null})),
+        ("pruning", json!({"prune": true})),
+        ("pcfr+", json!({"cfr_variant": "pcfr+"})),
         ("caps", json!({"stack": 900, "caps": {"max_bet": 60, "max_raises_per_street": 2, "min_bet": 5}, "bets": {"river": {"bet": "100", "raise": "100"}}})),
         ("thresholds", json!({"allin_threshold": 0.5, "allin_commit": {"river": 0.4}, "cap": 2, "stack": 300, "bets": {"river": {"bet": "50", "raise": "60"}}})),
         ("chip_unit", json!({"chip_unit": 5, "bets": {"river": {"bet": "33", "raise": "60"}}})),
@@ -81,6 +88,13 @@ fn an_opened_cfr_is_the_game_that_was_solved() {
             ["oop", "ip"].map(|k| p[k]["values"]["ev"].as_f64().unwrap())
         };
         same("EVs of the root", 0.02 * unit + 0.002, shown(&mut spot), shown(&mut open));
+        let pct = |s: &Spot| results_json(s)["exploitability_pct"].as_f64().unwrap_or(f64::NAN);
+        same("accuracy in % of the pot", 0.05, [pct(&spot); 2], [pct(&open); 2]);
+        if spot.fast && spot.engine.with_game(|g| !g.kernel_options().last_iterate).unwrap() {
+            // The method goes on as well.
+            let how = |s: &Spot| s.engine.with_game(|g| format!("{:?}", g.kernel_options())).unwrap();
+            assert_eq!(how(&open), how(&spot), "{name}");
+        }
         same("accuracy", 0.02 * unit + 0.002, [spot.results.exploitability; 2], [open.results.exploitability; 2]);
         // (One count of 16 bits is 0.025 of a bet of 100.)
         same("gains", 0.05 * unit, spot.gaps, open.gaps);
