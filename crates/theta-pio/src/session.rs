@@ -447,7 +447,7 @@ impl Session {
             .filter(|&n| n > 0)
             .unwrap_or_else(|| thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(1));
         Session {
-            cfg: TreeConfig::default(),
+            cfg: TreeConfig { pio_rounding: true, ..TreeConfig::default() },
             ranges: Default::default(),
             game: Arc::new(Mutex::new(None)),
             gate: Gate::new(),

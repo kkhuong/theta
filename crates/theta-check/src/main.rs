@@ -87,7 +87,7 @@ fn run_hiros(s: &Spot) -> Out {
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     };
     let (ro, ri) = (Range::parse(s.oop).unwrap(), Range::parse(s.ip).unwrap());
     let t0 = Instant::now();

@@ -21,6 +21,7 @@
 //! Every solve also says how its first decisions play ([`decisions_json`]: both players' EV, EQ and EQR and how often
 //! each action is taken, read by `postflop_node`'s own reader), and every slot its whole split ([`shares`]).
 
+use theta_runtime::amount::{Amount, Step as BetStep};
 use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -385,40 +386,29 @@ impl Chips {
     /// raise), in whole steps.
     fn under_caps(&self, cfg: &theta_postflop::tree::TreeConfig, size: Size) -> f64 {
         let caps = &cfg.caps;
-        let largest = self.mine.max(self.theirs);
-        let unit = if cfg.chip_unit > 0.0 {
-            cfg.chip_unit
-        } else {
-            1.0
-        };
-        let step = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
-        let top = [caps.max_bet.map(|by| largest + by), caps.max_bet_total]
-            .into_iter()
-            .flatten()
-            .fold(self.all_in, f64::min);
-        let full_raise = (self.theirs - self.mine).max(unit);
-        let low = largest + caps.min_bet.unwrap_or(0.0).max(full_raise);
+        let unit = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 };
+        let step = BetStep::new(caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit));
+        // (Counted in steps before anything is added, as the tree does: its nodes' chips are to the nearest millionth.)
+        let of = |chips: f64| step.count(chips);
+        let [mine, theirs, all_in, pot_now, one] = [self.mine, self.theirs, self.all_in, self.pot, unit].map(of);
+        let largest = mine.max(theirs);
+        let top = [caps.max_bet.map(|by| largest + of(by)), caps.max_bet_total.map(of)].into_iter().flatten().fold(all_in, Amount::min);
+        let low = largest + of(caps.min_bet.unwrap_or(0.0)).max((theirs - mine).max(one));
         let (base, pot) = self.base();
         let x = match size {
             Size::Pct(m) => {
-                let want = base + m / 100.0 * pot;
-                let x = ((want / unit).round() * unit).max(self.mine + unit);
-                let behind = self.all_in - x;
-                let nearly = behind < cfg.allin_threshold * (self.pot + x - self.mine);
-                if behind <= 0.0 || nearly && top >= self.all_in - 1e-9 {
-                    self.all_in
-                } else {
-                    x
-                }
+                let unit = BetStep::new(unit);
+                let x = unit.nearest_share(base + m / 100.0 * pot).max(mine + unit.one());
+                let behind = all_in - x;
+                let nearly = theta_postflop::tree::near_all_in(cfg, behind, pot_now + x - mine);
+                if behind <= Amount::ZERO || nearly && top >= all_in { all_in } else { x }
             }
-            Size::AllIn => self.all_in,
+            Size::AllIn => all_in,
         };
-        if x >= top && top == self.all_in {
+        if x >= top && top == all_in {
             return self.all_in;
         }
-        let nearest = (x.min(top) / step + 0.5).floor() * step;
-        let hi = (top / step + 1e-9).floor() * step;
-        nearest.max((low / step - 1e-9).ceil() * step).min(hi)
+        step.chips(step.nearest(x.min(top)).max(step.up(low)).min(step.down(top)))
     }
 }
 
@@ -442,7 +432,7 @@ fn menu_size(
     if cfg.caps.is_off() {
         return nearest(&|_| true);
     }
-    let plays_it = |s: &Size| (at.under_caps(cfg, *s) - t).abs() < 1e-6;
+    let plays_it = |s: &Size| (at.under_caps(cfg, *s) - t).abs() < 2e-6;
     nearest(&plays_it)
         .or_else(|| menu.iter().copied().find(plays_it))
         .or_else(|| nearest(&|_| true))

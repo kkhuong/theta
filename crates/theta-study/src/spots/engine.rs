@@ -398,6 +398,11 @@ impl Engine {
         self.session.set_tree_inputs(cfg, ranges);
     }
 
+    /// `TreeConfig::pio_rounding` for the next `build_tree`: Pio's algorithms.
+    pub fn set_pio_rounding(&mut self, on: bool) {
+        self.session.tree_config_mut().pio_rounding = on;
+    }
+
     /// The effective stack for the next `build_tree`, exactly (UPI's `set_eff_stack` reads whole chips).
     pub fn set_eff_stack_exact(&mut self, stack: f64) {
         self.session.tree_config_mut().eff_stack = stack;

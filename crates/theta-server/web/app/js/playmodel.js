@@ -62,7 +62,8 @@ export function blindsText({ sb, bb, ante = 0, ante_type: type = 'none' }) {
 export function parseBlinds(text) {
   const t = String(text || '').replace(/[,\s]/g, '');
   const m = t.match(/^(\d+(?:\.\d+)?)(?:\((\d+(?:\.\d+)?)\))?\/(\d+(?:\.\d+)?)(?:\((\d+(?:\.\d+)?)\))?$/);
-  if (!m) return null;
+  // (The matches played here are in whole chips: 0.5/1 would become 1/1.)
+  if (!m || m.slice(1).some((x) => x != null && !Number.isInteger(Number(x)))) return null;
   const sb = Math.round(Number(m[1]));
   const bb = Math.round(Number(m[3]));
   if (!(sb > 0) || !(bb >= sb)) return null;

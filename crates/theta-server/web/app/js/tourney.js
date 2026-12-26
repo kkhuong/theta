@@ -80,16 +80,26 @@ export function resizeTable(stacks, n, fill) {
   return [...Array(k - stacks.length).fill(stacks[0] ?? fill), ...stacks];
 }
 
+/** An amount to the millionth of a chip, as amounts are counted (12.5 big blinds of 1 are 12.5 chips). */
+export const exact = (x) => Number(x.toFixed(6));
+
+/** Stacks for the other tables. The generator makes whole chips: small blinds are counted a hundredfold and more for it. */
+export async function generated(generate, { stacks, bb, left, average }) {
+  const k = bb < 100 ? 10 ** Math.ceil(Math.log10(100 / bb)) : 1;
+  const g = await generate({ stacks: stacks.map((x) => Math.round(x * k)), big_blind: exact(bb * k), players: left, average: exact(average * k) });
+  return g.other_stacks.map((x) => exact(Math.round(x) / k));
+}
+
 /** The table's stacks in chips. */
 export function tableChips(form) {
   const bb = num(form.bb);
-  return form.stacks.slice(0, form.players).map((s) => (form.unit === 'bb' ? Math.round(num(s) * bb) : num(s)));
+  return form.stacks.slice(0, form.players).map((s) => (form.unit === 'bb' ? exact(num(s) * bb) : num(s)));
 }
 
 /** The field's listed stacks in chips (fieldMode 'list'). */
 export function fieldChips(form) {
   const bb = num(form.bb);
-  return parseStacks(form.fieldText, 'Stacks of the field').map((s) => (form.unit === 'bb' ? Math.round(s * bb) : s));
+  return parseStacks(form.fieldText, 'Stacks of the field').map((s) => (form.unit === 'bb' ? exact(s * bb) : s));
 }
 
 export const placesPaid = (form) => (form.payouts || []).filter((p) => p > 0).length;
@@ -164,8 +174,7 @@ export async function requestOf(form, generate) {
   } else {
     const avg = num(form.avg) * (form.unit === 'bb' ? bb : 1);
     if (!(avg > 0)) throw new Problem('The average stack of the field is missing.', { fix: 'Enter it, or paste the field\'s stacks.', field: 'equity.other_stacks.average' });
-    const gen = await generate({ stacks, big_blind: bb, players: left, average: avg });
-    other = gen.other_stacks.map((x) => Math.round(x));
+    other = await generated(generate, { stacks, bb, left, average: avg });
   }
   args.equity = { model: 'mtt_icm', payouts: payouts.slice(0, left), other_stacks: other };
   return applySettings(args, 'enumerated', form.more, { chips: bb });
@@ -199,7 +208,8 @@ function fromNash(a, f) {
   f.fieldText = others.join('\n');
   f.more = moreFrom(a);
   const all = [...f.stacks, ...others];
-  f.avg = Math.round(all.reduce((x, y) => x + y, 0) / all.length);
+  const avg = all.reduce((x, y) => x + y, 0) / all.length;
+  f.avg = f.bb < 100 ? Math.round(avg * 1e4) / 1e4 : Math.round(avg);
   return f;
 }
 
@@ -256,7 +266,7 @@ export function formFromSpotFile(d) {
 export function chipsShort(x) {
   const v = Number(x);
   if (!Number.isFinite(v)) return '';
-  const t = (y) => String(Math.round(y * 100) / 100);
+  const t = (y) => String(Number(y.toFixed(6)));
   if (v >= 1e6 && v % 1e4 === 0) return `${t(v / 1e6)}M`;
   if (v >= 1e4 && v % 100 === 0) return `${t(v / 1e3)}K`;
   return t(v);
@@ -272,7 +282,8 @@ export function blindsText({ sb, bb, ante = 0, anteKind = 'bb' }) {
 const chipsOf = (t) => {
   const m = String(t).trim().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/);
   if (!m) return NaN;
-  return Math.round(Number(m[1]) * (m[2] ? (/k/i.test(m[2]) ? 1e3 : 1e6) : 1));
+  // (To the millionth, as amounts are counted: 0.5/1 with an ante of 0.125 is typed as it is, 1.1K is 1100.)
+  return exact(Number(m[1]) * (m[2] ? (/k/i.test(m[2]) ? 1e3 : 1e6) : 1));
 };
 
 /** "2M/4M(4M)" → { sb, bb, ante, anteKind: 'bb' }; "100(25)/200(25)" → anteKind 'all'; "100/200" → 'none'.

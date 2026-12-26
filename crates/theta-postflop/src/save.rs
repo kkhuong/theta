@@ -85,7 +85,7 @@ fn instances(game: &Game) -> Vec<Node> {
 
 /// An amount of chips in whole millionths, as a fingerprint takes it.
 pub(crate) fn millionths(chips: f64) -> [u8; 8] {
-    ((chips * 1e6).round() as i64).to_le_bytes()
+    theta_runtime::amount::Amount::near(chips).units().to_le_bytes()
 }
 
 /// The game as it was built, in one number that is the same on every machine and in every version (docs/reference/saves.md): SHA-256 over, in this

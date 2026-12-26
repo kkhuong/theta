@@ -285,7 +285,7 @@ fn config(spot: &Spot, agg_flop: &[f64]) -> TreeConfig {
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     }
 }
 

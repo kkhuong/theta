@@ -86,7 +86,7 @@ fn main() {
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     };
     let (o, i) = (Range::parse(&oop).unwrap(), Range::parse(&ip).unwrap());
     let iso = kv("iso", "1") == "1";
