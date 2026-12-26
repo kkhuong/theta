@@ -231,7 +231,8 @@ impl Game {
 
     /// Low-memory mode, after solving: move each decision's regrets, floored at 0, into its
     /// strategy sums (no copy), so every reader of `strat_sum` (`average`) reads the last
-    /// iterate. `iterate` moves them back first (DCFR's negative regrets are then 0).
+    /// iterate. `iterate` moves them back first (DCFR's negative regrets are then 0). Nodelocked hands get their rows here: their regrets need not hold
+    /// them (a player model put on an opened file, a hero whose regrets start from nothing), and a reader of parked rows does not ask for the nodelock.
     pub fn park_last_iterate(&mut self) {
         if !self.last_iterate || self.parked {
             return;
@@ -242,6 +243,7 @@ impl Game {
                     if a.packed.is_none() && !a.regrets.is_empty() {
                         let mut r = std::mem::take(&mut a.regrets);
                         r.iter_mut().for_each(|x| *x = x.max(0.0));
+                        a.play_locked(&mut r);
                         // Sums of nodes built later (an isomorphic tree expanded) are replaced.
                         a.strat_sum = r;
                     }
@@ -1567,6 +1569,64 @@ mod tests {
         // Back to normal: sums again.
         g.set_kernel_options(KernelOptions::default());
         assert_eq!(g.storage_bytes(), full);
+    }
+
+    /// Parked rows are what every reader takes, so they hold the nodelocked hands' rows whatever the regrets held: a player model put on a game that
+    /// was not parked (an opened file), and a hero with a nodelock of his own whose regrets start from nothing (2026-12-26: both kept other rows, and the
+    /// EVs were of another strategy than the best responses). Low memory and the compact storage; the measure is the lock itself.
+    #[test]
+    fn parked_rows_hold_the_nodelocks() {
+        fn locked_rows(n: &Node, at: &mut usize) {
+            match n {
+                Node::Action(a) => {
+                    if let (Some(l), None) = (a.strategy_lock(), a.packed.as_deref()) {
+                        for (i, &x) in a.strat_sum.iter().enumerate() {
+                            assert!(!l.mask[i % l.mask.len()] || x == l.strategy[i], "{x} where the nodelock has {}", l.strategy[i]);
+                        }
+                        assert!(!a.strat_sum.is_empty());
+                        *at += 1;
+                    }
+                    a.children.iter().for_each(|c| locked_rows(c, at));
+                }
+                Node::Chance(c) => c.built_children().iter().for_each(|c| locked_rows(c, at)),
+                _ => {}
+            }
+        }
+        let o = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        for compact in [false, true] {
+            let mut g = if compact { crate::tree::build_compact(turn) } else { turn() };
+            g.set_kernel_options(o);
+            for _ in 0..40 {
+                g.iterate();
+            }
+            // As an opened file is: not parked. IP's turn decisions play their first action half the time, the last one the other half.
+            g.lock_player_with(1, &|_| false, &|n, avg, _| {
+                if n.board_len == 5 {
+                    return (None, ());
+                }
+                let (k, nh) = (n.tokens.len(), avg.len() / n.tokens.len());
+                let mut st = vec![0f32; avg.len()];
+                for h in 0..nh {
+                    st[h] += 0.5;
+                    st[(k - 1) * nh + h] += 0.5;
+                }
+                (Some(st), ())
+            }).unwrap();
+            g.park_last_iterate();
+            let mut seen = 0;
+            locked_rows(&g.root, &mut seen);
+            assert!(seen > 0, "compact {compact}: nothing nodelocked");
+            // The nodelocked player is the one who starts from nothing.
+            g.restart_cold_hero(1).unwrap();
+            locked_rows(&g.root, &mut seen);
+            for _ in 0..5 {
+                g.iterate();
+            }
+            g.park_last_iterate();
+            locked_rows(&g.root, &mut seen);
+            let (ev, (_, br)) = (g.ev_fast(), g.exploitability_fast());
+            assert!((0..2).all(|p| br[p] - ev[p] > -1e-3), "compact {compact}: best responses {br:?} under the EVs {ev:?}");
+        }
     }
 
     /// The adaptive variants work on 16-bit storage too.

@@ -367,11 +367,12 @@ impl Engine {
     }
 
     /// Game values, best-response values and exploitability on the fast walk (chips, or the
-    /// payoff's units), and each player's own gap.
+    /// payoff's units), and each player's own gap. An error where they cannot be of one strategy (`worst_gain::one_strategy`).
     pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
         let pool = self.solve_pool(threads)?;
         apply_split();
-        self.game(|g| {
+        let (r, gaps, depth) = self.game(|g| {
+            let depth = 1.0 + 2.0 * g.cfg.eff_stack / g.cfg.pot;
             pool.install(|| {
                 let ev = g.ev_fast();
                 // "Trust the read" (postflop/exploit.rs): convergence is the trust game's gap.
@@ -383,13 +384,17 @@ impl Engine {
                     // The average is of the hero's gain and the villain's, his read's and his free play's weighed by the trust.
                     let mut gain = [t.gap_hero; 2];
                     gain[1 - t.hero] = 2.0 * t.exploitability - t.gap_hero;
-                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps);
+                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps, None);
                 }
                 let (e, br) = g.exploitability_fast();
                 let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
-                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps)
+                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps, Some(depth))
             })
-        })
+        })?;
+        if let Some(depth) = depth {
+            crate::worst_gain::one_strategy(r.ev, r.mes, r.gain, depth)?;
+        }
+        Ok((r, gaps))
     }
 
     /// Pays every terminal `value(terminal)`: `[player][OOP wins, IP wins, split]`.
