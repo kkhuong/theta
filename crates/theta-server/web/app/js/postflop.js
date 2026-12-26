@@ -48,6 +48,7 @@ import { advancedSection } from './advanced.js';
 import { sendSettings } from './advancedmodel.js';
 import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { showUsed, usedSettings } from './usedsettings.js';
+import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -1366,8 +1367,7 @@ export function postflopPage() {
   }
   /** What the opened file, or the storage the spot is held in, has to say beside its accuracy (`r`: the answer shown). */
   function fileSays(r) {
-    const file = solveInfo?.file_info;
-    return [r?.storage_note ?? solveInfo?.storage_note, ...(file ? [...(solveInfo.warnings || []), ...(file.notes || [])] : [])].filter(Boolean);
+    return fileNotes({ ...solveInfo, storage_note: r?.storage_note ?? solveInfo?.storage_note });
   }
   async function openTree(path, kind) {
     if (kind === 'report') { await openSavedReport(path); return; }
@@ -1409,6 +1409,8 @@ export function postflopPage() {
       history.length = 0;
       await go('r:0');
       if (simOn) showSims('r:0');
+      // (The Sims screen keeps them under "Solved with".)
+      for (const note of fileSays(r)) toast(`${note[0].toUpperCase()}${note.slice(1)}.`);
     } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
 

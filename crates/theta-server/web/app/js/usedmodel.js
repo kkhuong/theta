@@ -23,6 +23,12 @@ export function payoutsText(equity, table, bigBlind = 1) {
   return parts.filter(Boolean).join(', ');
 }
 
+/** What an opened file, or the storage the spot is held in, has to say beside its accuracy: `r` the answer (postflop_load's has file_info). */
+export function fileNotes(r) {
+  const file = r?.file_info;
+  return [r?.storage_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean);
+}
+
 /** The rows [name, value, tooltip] of a solved or opened spot: `r` the answer, `args` its request (an opened tree: r.spot). */
 export function usedRows(r, args) {
   const run = r?.run || {};
@@ -31,6 +37,7 @@ export function usedRows(r, args) {
   const rows = [];
   const acc = r?.accuracy?.text || (r?.exploitability_pct != null ? `accurate to ${n(r.exploitability_pct, 3)} % of the pot` : '');
   if (acc) rows.push(['Accuracy', `${acc}${run.total_iterations ?? run.iterations ? `, ${n(run.total_iterations ?? run.iterations)} iterations` : ''}`, { settled: 'Stopped: the first decisions no longer moved', target: 'Stopped at the accuracy', time: 'Stopped at the time limit', time_limit: 'Stopped at the time limit' }[run.stopped_by] || run.stopped_by || '']);
+  for (const note of fileNotes(r)) rows.push(['Note', note, '']);
   rows.push(['Payouts', payoutsText(spot.equity, spot.table), '']);
   const b = bunchingLabel(r?.run ? r : { spot });
   if (b) rows.push(['Bunching', b.label.replace(/^Bunching$/, 'On, marginal').replace(/^Bunching, /, 'On, ').replace(/^No bunching$/, 'Off'), b.tip]);
