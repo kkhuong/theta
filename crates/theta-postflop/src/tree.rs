@@ -305,6 +305,9 @@ impl Action {
     }
 }
 
+/// Chips that are none: the rounding of sums, far below the smallest bet (`chip_unit` 0.0001).
+const NOTHING: f64 = 1e-7;
+
 /// A menu's identity for sharing its action list (`Builder::action_list`): per action its total's bits for a bet or
 /// raise, else a code no bet total has (a NaN pattern).
 fn menu_key(actions: &[Action]) -> Vec<u64> {
@@ -2072,8 +2075,11 @@ impl<'a> Builder<'a> {
         board.len() - 3
     }
 
+    /// Chips behind. What sums of fractional chips leave of a stack that is in (1e-15 of a chip) is nothing: until 2026-12-26 it was bet again, an
+    /// "all-in" over the all-in, or on the next street. The reference tree (`reference/fuzz/tree2.rs`) has the same margin.
     fn remaining(&self, s: &State, p: usize) -> f64 {
-        self.cfg.eff_stack - s.invested[p]
+        let behind = self.cfg.eff_stack - s.invested[p];
+        if behind <= NOTHING { 0.0 } else { behind }
     }
 
     fn pot_now(&self, s: &State) -> f64 {
@@ -2090,7 +2096,7 @@ impl<'a> Builder<'a> {
             ((total / unit).round() * unit).max(s.street_bet[p] + unit)
         };
         let behind = max_total - t;
-        if t >= max_total || behind < self.cfg.allin_threshold * (after_pot + (t - s.street_bet[p]))
+        if behind <= NOTHING || behind < self.cfg.allin_threshold * (after_pot + (t - s.street_bet[p]))
         {
             t = max_total;
         }
@@ -2369,7 +2375,7 @@ impl<'a> Builder<'a> {
         } else {
             actions.push(Action::Fold);
             actions.push(Action::Call);
-            let can_raise = self.remaining(s, p) > facing
+            let can_raise = self.remaining(s, p) > facing + NOTHING
                 && self.remaining(s, o) > 0.0
                 && s.bets_this_street < self.cfg.cap;
             if can_raise {
@@ -2380,7 +2386,7 @@ impl<'a> Builder<'a> {
                 for &pct in menu.raise_sizes(s.bets_this_street) {
                     let want = s.street_bet[o] + pct / 100.0 * after_call;
                     let t = self.clamp_total(s, p, want, pot_now);
-                    if t > s.street_bet[o] {
+                    if t > s.street_bet[o] + NOTHING {
                         actions.push(Action::Bet(t));
                     }
                 }
@@ -2969,3 +2975,6 @@ mod stochastic_mode_tests;
 mod row_fill_tests;
 #[cfg(test)]
 mod exact_dither_tests;
+
+#[cfg(test)]
+mod fraction_tests;
