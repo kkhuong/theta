@@ -96,13 +96,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
         }
     };
     let stacks_bb: Vec<f64> = stacks.iter().map(|&s| s as f64 / big_blind as f64).collect();
+    if nothing_at_stake(&model, stacks.len()) {
+        return Err("nothing is at stake: everybody left is already paid the same, so no all-in wins or loses prize money and there are no bubble factors".into());
+    }
     let text = match format.as_str() {
         "bf_csv" => csv(&names, &factors, &|x| jmath::round(x * 100.0) as f64 / 100.0),
         "rp_csv" => csv(&names, &factors, &|x| jmath::round(10.0 * risk_premium(x)) as f64 / 10.0),
         "json" => {
-            if nothing_at_stake(&model, stacks.len()) {
-                return Err("nothing is at stake: everybody left is already paid the same, so no all-in wins or loses prize money and there are no bubble factors".into());
-            }
             if stacks_bb.iter().chain(factors.iter().flatten()).any(|x| !x.is_finite()) {
                 // Gson refuses such a number; HRC's "Copy as JSON" then does nothing.
                 return Err("a stack in big blinds or a bubble factor is not a finite number, which JSON cannot hold (HRC's JSON copy fails too); use a CSV format".into());
@@ -149,9 +149,11 @@ mod tests {
     #[test]
     fn everybody_already_paid() {
         for (stacks, seats) in [(json!([800, 1500, 1000]), 3), (json!([1500, 1200, 490, 777]), 4), (json!([1234, 4321]), 2), (json!([1500, 1200, 490, 777]), 6)] {
-            let hand = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "format": "json", "equity": {"model": "satellite", "seats": seats, "seat_value": 215}});
-            let e = run(&hand).unwrap_err();
-            assert!(e.contains("nothing is at stake") && !e.contains("JSON"), "{stacks} {seats}: {e}");
+            for format in ["json", "bf_csv", "rp_csv"] {
+                let hand = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "format": format, "equity": {"model": "satellite", "seats": seats, "seat_value": 215}});
+                let e = run(&hand).unwrap_err();
+                assert!(e.contains("nothing is at stake") && !e.contains("JSON"), "{stacks} {seats} {format}: {e}");
+            }
         }
         // One seat short, or cash that differs: something is.
         for equity in [json!({"model": "satellite", "seats": 2, "seat_value": 215}), json!({"model": "satellite", "seats": 1, "seat_value": 215, "extra": [100, 50]})] {
