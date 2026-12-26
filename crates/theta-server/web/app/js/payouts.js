@@ -46,11 +46,21 @@ function asksAnte(f, name) {
   if (!f.anteType) fail('ante', `${name} plays the next hands, and the form does not say their ante.`, 'Choose None, a big blind ante or an ante from every player.');
   if (f.anteType !== 'none' && !(numberIn(f.ante) > 0)) fail('ante', `${name}: the ante of the next hands has no size.`, 'Enter it, or choose None.');
 }
-/** Another ante chosen in the form. A size for the whole table is none per player: it stays between the two big blind antes only. */
-export function chooseAnte(f, type) {
+/** Another ante chosen in the form, or (`raised`) who pays the raised level's where there is none now. A size for the whole table is none per player: it stays
+ *  between the two big blind antes only, the raised level's too, which the same players pay. */
+export function chooseAnte(f, type, { raised = false } = {}) {
   const table = (t) => t === 'bb_blind_first' || t === 'bb_ante_first';
-  if (f.anteType !== type && !(table(f.anteType) && table(type))) f.ante = '';
-  f.anteType = type;
+  const same = (a, b) => a === b || (table(a) && table(b));
+  const payer = () => (f.anteType === 'none' ? f.nextAnteType : f.anteType) || '';
+  const was = payer();
+  if (raised) f.nextAnteType = type;
+  else {
+    if (!same(f.anteType, type)) f.ante = '';
+    // (None now: who pays the raised one stays as it was.)
+    f.nextAnteType = type === 'none' ? was : '';
+    f.anteType = type;
+  }
+  if (was && !same(was, payer())) f.nextAnte = '';
 }
 export const BOUNTIES = [['none', 'No bounties'], ['pko', 'Progressive KO'], ['ko', 'Knockout'], ['mystery', 'Mystery']];
 
@@ -67,7 +77,7 @@ export const PAYOUT_DEFAULTS = {
   // The next hands (FGS, continuation): blinds, ante, the button after a bust-out.
   sb: 0.5, ante: '', anteType: '', movingButton: false,
   // FGS: hands ahead (blank: automatic, a number, or depth rules), 3-way pots, the next blind level.
-  fgsDepth: '', fgsDepth3: '', nextAt: '', nextSb: '', nextBb: '', nextAnte: '',
+  fgsDepth: '', fgsDepth3: '', nextAt: '', nextSb: '', nextBb: '', nextAnte: '', nextAnteType: '',
   contPlayers: '', contSteps: '', contPot: '',
 };
 
@@ -221,8 +231,9 @@ function fgsArgs(f) {
   if (d3 != null) out.depth_3way = d3;
   if (![f.nextAt, f.nextSb, f.nextBb, f.nextAnte].every(blank)) {
     const [at, sb, bb, ante] = [f.nextAt, f.nextSb, f.nextBb, f.nextAnte].map(numberIn);
-    if (!(Number.isInteger(at) && at >= 1) || !(bb > 0) || !(sb >= 0) || (ante ?? 0) < 0) fail('equity.next_level', 'FGS, the next level: from which hand on (1 or more), and its small and big blind in today\'s big blinds.');
+    if (!(Number.isInteger(at) && at >= 1) || !(bb > 0) || sb == null || sb < 0 || (ante != null && ante < 0)) fail('equity.next_level', 'FGS, the next level: from which hand on (1 or more), and its small and big blind in today\'s big blinds.');
     if (ante == null) fail('equity.next_level.ante', 'FGS, the next level: its ante is not given.', 'Enter it; 0 for none.');
+    if (ante > 0 && f.anteType === 'none' && !f.nextAnteType) fail('equity.next_level.ante', 'FGS, the next level: nobody is said to pay its ante.', 'Choose who posts it.');
     out.next_level = { at_depth: at, big_blind: bb, small_blind: sb, ante };
   }
   return out;
@@ -342,7 +353,7 @@ export function equityFields(equity, at, bigBlind) {
     const level = equity.next_level;
     return {
       ...out, model: 'fgs', fgsDepth: equity.depth_rules ? rules : equity.depth ?? '', fgsDepth3: equity.depth_3way ?? '',
-      ...(level ? { nextAt: level.at_depth, nextBb: inBb(level.big_blind, bigBlind), nextSb: inBb(level.small_blind, bigBlind), nextAnte: inBb(level.ante ?? 0, bigBlind) } : {}),
+      ...(level ? { nextAt: level.at_depth, nextBb: inBb(level.big_blind, bigBlind), nextSb: inBb(level.small_blind, bigBlind), nextAnte: inBb(level.ante, bigBlind) ?? '' } : {}),
     };
   }
   if (equity.model === 'continuation') return { ...out, model: 'continuation', contPlayers: equity.players ?? '', contSteps: equity.steps ?? '', contPot: equity.max_active ?? '' };
