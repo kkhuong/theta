@@ -77,7 +77,7 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
 // A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
-const { sharesOf } = await load('frequencies.js');
+const { fillByEv, sharesOf } = await load('frequencies.js');
 const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
 eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
 eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
@@ -87,6 +87,19 @@ eq('all typed, rounded thirds', near(sharesOf([0.4, 0.3, 0.3], ['33.3', '33.3', 
 refuses('140 %', () => sharesOf([0.2, 0.8], ['80', '60']), '140 %');
 refuses('all typed, 60 %', () => sharesOf([0.2, 0.8], ['40', '20']), '60 %');
 refuses('no number', () => sharesOf([0.2, 0.8], ['-1', null]), '0 to 100');
+
+// The hands of those frequencies: by EV, and the share asked for also where the action has no EV because nobody takes it (after
+// "always check" a bet of 50 % locked 0 %).
+const deco3 = [{ index: 2 }, { index: 1 }, { index: 0 }]; // all-in, bet, check: the node's order is check, bet, all-in
+const got = (hands, shares) => { const f = fillByEv(hands, deco3, shares); const w = hands.reduce((t, x) => t + x.weight, 0); return near([0, 1, 2].map((a) => hands.reduce((t, x) => t + (f[x.hand]?.[a] || 0) * x.weight, 0) / w)); };
+const hand = (h, weight, ...action_ev) => ({ hand: h, weight, action_ev });
+const three = [hand('AhKh', 1, 1, 3, 2), hand('7h7d', 0.5, 2, 1, 0), hand('5h4h', 1, 0, 0.5, 1)];
+eq('filled by EV', got(three, [0.1, 0.5, 0.4]), [0.4, 0.5, 0.1]);
+eq('the best hand bets first', near(fillByEv(three, deco3, [0, 0.4, 0.6]).AhKh), [0, 1, 0]);
+const never = three.map((x) => ({ ...x, action_ev: [x.action_ev[0], null, null] }));
+eq('bets nobody makes', got(never, [0.1, 0.5, 0.4]), [0.4, 0.5, 0.1]);
+eq('every hand as often', near(fillByEv(never, deco3, [0, 0.5, 0.5])['7h7d']), [0.5, 0.5, 0]);
+eq('one hand without the EV', got([{ ...three[0], action_ev: [1, null, 2] }, three[1], three[2]], [0.1, 0.6, 0.3]), [0.3, 0.6, 0.1]);
 
 // Two windows that solve in the same millisecond get two work files: one name for both held one of the spots, and the answer cache
 // kept that file for the other one too.

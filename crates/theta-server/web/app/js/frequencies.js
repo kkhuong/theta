@@ -22,3 +22,52 @@ export function sharesOf(now, typed) {
     return free.length || !(sum > 0) ? x / 100 : x / sum;
   });
 }
+
+/**
+ * Per-combo strategies that give each action its share of the range: combos are assigned by EV gain (the action's EV minus the best
+ * other), greedily, the last combo of an action in part. An action nobody takes has no EV (the solve never played it), so nothing
+ * says who would take it first: every hand takes it as often. `hands`: postflop_node's; `shares` in the order of `deco`.
+ * Returns { "AhKh": [freqs], ... } for postflop_lock.
+ */
+export function fillByEv(hands, deco, shares) {
+  const n = deco.length;
+  const live = hands.filter((x) => x.weight > 0);
+  const total = live.reduce((s, x) => s + x.weight, 0);
+  const share = new Array(n).fill(0);
+  deco.forEach((a, i) => { share[a.index] = shares[i]; });
+  const known = share.map((_, a) => live.some((x) => x.action_ev?.[a] != null));
+  const blind = share.map((v, a) => (known[a] ? 0 : v));
+  const strategy = new Map(live.map((x) => [x.hand, blind.slice()]));
+  const rest = Math.max(0, 1 - blind.reduce((s, v) => s + v, 0));
+  const left = new Map(live.map((x) => [x.hand, rest]));
+  const need = share.map((v, a) => (known[a] ? v * total : 0));
+  const pairs = [];
+  for (const x of live) {
+    const ev = x.action_ev || [];
+    for (let a = 0; a < n; a++) {
+      if (ev[a] == null) continue;
+      let best = -Infinity;
+      for (let b = 0; b < n; b++) if (b !== a && ev[b] != null) best = Math.max(best, ev[b]);
+      pairs.push({ hand: x.hand, a, gain: ev[a] - (best === -Infinity ? 0 : best), w: x.weight });
+    }
+  }
+  pairs.sort((p, q) => q.gain - p.gain);
+  for (const p of pairs) {
+    const l = left.get(p.hand);
+    if (l <= 1e-9 || need[p.a] <= 1e-9) continue;
+    const take = Math.min(l, need[p.a] / p.w);
+    strategy.get(p.hand)[p.a] += take;
+    left.set(p.hand, l - take);
+    need[p.a] -= take * p.w;
+  }
+  // What a hand has left (a hand without the EV of an action others have it for): the actions that are still short, then its best one.
+  for (const x of live) {
+    let l = left.get(x.hand);
+    for (let a = 0; a < n && l > 1e-9; a++) {
+      const take = Math.min(l, Math.max(0, need[a]) / x.weight);
+      strategy.get(x.hand)[a] += take; need[a] -= take * x.weight; l -= take;
+    }
+    if (l > 1e-9) { const ev = x.action_ev || []; let bi = 0; for (let a = 1; a < n; a++) if ((ev[a] ?? -Infinity) > (ev[bi] ?? -Infinity)) bi = a; strategy.get(x.hand)[bi] += l; }
+  }
+  return Object.fromEntries(strategy);
+}

@@ -11,7 +11,7 @@ import { run } from './api.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
 import { h, clear, fmt, button, icon, ICONS, kv, problemEl } from './ui.js';
 import { about } from './problem.js';
-import { fillByEv } from './postflop.js';
+import { fillByEv } from './frequencies.js';
 
 const SUIT_ORDER = 'shdc';
 

@@ -36,7 +36,7 @@ import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
-import { sharesOf } from './frequencies.js';
+import { fillByEv, sharesOf } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
@@ -1820,43 +1820,3 @@ export async function treeMemory(request) {
 
 function fmtMb(mb) { if (mb < 1) return '< 1 MB'; return mb >= 1000 ? `${fmt.num(mb / 1000, 1)} GB` : `${fmt.num(mb, 0)} MB`; }
 function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }
-
-/**
- * Per-combo strategies that give each action its share of the range: combos are assigned by EV
- * gain (the action's EV minus the best other), greedily, the last combo of an action in part.
- * Returns { "AhKh": [freqs], ... } for postflop_lock.
- */
-export function fillByEv(hands, deco, shares) {
-  const n = deco.length;
-  const live = hands.filter((x) => x.weight > 0);
-  const total = live.reduce((s, x) => s + x.weight, 0);
-  const need = new Array(n).fill(0);
-  deco.forEach((a, i) => { need[a.index] = shares[i] * total; });
-  const strategy = new Map(live.map((x) => [x.hand, new Array(n).fill(0)]));
-  const left = new Map(live.map((x) => [x.hand, 1]));
-  const pairs = [];
-  for (const x of live) {
-    const ev = x.action_ev || [];
-    for (let a = 0; a < n; a++) {
-      if (ev[a] == null) continue;
-      let best = -Infinity;
-      for (let b = 0; b < n; b++) if (b !== a && ev[b] != null) best = Math.max(best, ev[b]);
-      pairs.push({ hand: x.hand, a, gain: ev[a] - (best === -Infinity ? 0 : best), w: x.weight });
-    }
-  }
-  pairs.sort((p, q) => q.gain - p.gain);
-  for (const p of pairs) {
-    const l = left.get(p.hand);
-    if (l <= 1e-9 || need[p.a] <= 1e-9) continue;
-    const take = Math.min(l, need[p.a] / p.w);
-    strategy.get(p.hand)[p.a] += take;
-    left.set(p.hand, l - take);
-    need[p.a] -= take * p.w;
-  }
-  // Rounding leftovers: whatever a hand has left goes to its best action.
-  for (const x of live) {
-    const l = left.get(x.hand);
-    if (l > 1e-9) { const ev = x.action_ev || []; let bi = 0; for (let a = 1; a < n; a++) if ((ev[a] ?? -Infinity) > (ev[bi] ?? -Infinity)) bi = a; strategy.get(x.hand)[bi] += l; }
-  }
-  return Object.fromEntries(strategy);
-}
