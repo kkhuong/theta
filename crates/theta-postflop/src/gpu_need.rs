@@ -493,7 +493,7 @@ mod tests {
                     Plan::build(g, &sp::preorder(g), o).map(|_| ())
                 };
                 assert_eq!(plan(&mut g), Ok(()), "{rows:?} {reduced}");
-                g.set_incentives("r:0:c", Some(vec![0.0, 1.0])).unwrap();
+                g.set_incentives("r:0:c", Some(vec![0.0, 1.0, 0.0])).unwrap();
                 let why = plan(&mut g).unwrap_err();
                 assert!(why.contains("incentives") && why.contains("CPU"), "{rows:?} {reduced}: {why}");
                 let asked = sp::preorder(&g).iter().filter_map(|x| if let crate::tree::Node::Action(a) = x.0 { sp::decision_refusal(a) } else { None }).count();
