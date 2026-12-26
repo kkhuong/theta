@@ -8,7 +8,7 @@ import { pageAdvanced } from './pageadvanced.js';
 import { AUTO_SIZE_SETTINGS } from './pagesettings.js';
 import { h, clear, store, kv, runJob, progressBar, toast, showProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
-import { blindOf } from './amounts.js';
+import { blindOf, keptAnte } from './amounts.js';
 import { limitArgs, foldArgs, bunchingLabel } from './postflopform.js';
 import { askFolds } from './bunchingform.js';
 import { pct } from './simsmodel.js';
@@ -19,7 +19,7 @@ import {
 const STATE_KEY = 'autosizing.state';
 
 export function autoSizingPage() {
-  const form = store.get('postflop.form', null) || {};
+  const form = keptAnte(store.get('postflop.form', null) || {});
   let state = cleanState(store.get(STATE_KEY, null), form.board);
   let job = null;
   let gone = false; // the page was left

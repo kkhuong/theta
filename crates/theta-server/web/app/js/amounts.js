@@ -85,6 +85,13 @@ export function sayBlinds(f, args) {
 /** The ante of a question or a hand (`ante`: chips, null: not said) as form fields. */
 export const anteFields = ({ ante, ante_type }) => (ante == null ? { ante: '', anteType: '' } : Number(ante) > 0 ? { ante, anteType: ante_type || 'regular' } : { ante: '', anteType: 'none' });
 
+/** The ante of a form this browser kept: until 2026-12-26 "every player" with no size was what nobody had chosen. With a cash preset there is none, as a click
+ *  on the preset says. */
+export function keptAnte(form) {
+  if (form.anteType !== 'regular' || !blank(form.ante)) return form;
+  return form.cash ? { ...form, anteType: 'none' } : form.bigBlind === undefined ? { ...form, anteType: '' } : form;
+}
+
 /** The blinds of a question (`big`: its big blind) as form fields; `amounts`: how it is shown (left out: a file in its own chips, 0.5 / 1 in bb). */
 export function blindFields(args, big = args.big_blind ?? 1, amounts = big === 1 ? 'bb' : 'chips') {
   return { bigBlind: big, sb: Number(args.small_blind ?? exact(big / 2)), amounts, chipsTyped: amounts === 'chips', ...anteFields(args) };

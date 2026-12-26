@@ -134,6 +134,7 @@ refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '
 eq('bets and raises: blank', [M.requestOf(form({ cap: '' })).cap, M.requestOf(form({ cap: 3 })).cap], [2, 3]);
 refuses('bets and raises: 0', () => M.requestOf(form({ cap: 0 })), 'cap', 'at least 1');
 refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');
+refuses('FGS: the raised level\'s ante is asked', () => M.requestOf(form({ model: 'fgs', payouts: '50, 30, 20', table: TABLE, anteType: 'bb_blind_first', ante: 1, nextAt: 1, nextSb: 1, nextBb: 2 })), 'equity.next_level.ante', 'its ante is not given');
 refuses('FGS: the ante is asked', () => M.requestOf(form({ model: 'fgs', payouts: '50, 30, 20', table: TABLE })), 'ante', 'does not say their ante');
 refuses('seats missing', () => M.requestOf(form({ model: 'icm', payouts: '50, 30', table: '12, 25' })), 'table.seats', 'no CO');
 

@@ -11,11 +11,15 @@ const n = (x, d = 0) => Number(x).toLocaleString('en-US', { maximumFractionDigit
 const STORAGE = { f32: '32-bit', '16bit': '16-bit', compact: 'compact', compact_avg: 'compact, averaged' };
 const SHOWN = ['device', 'gpuShare', 'storage', 'lowMemory', 'algorithm', 'variant'];
 
-/** The blinds and ante a request's next hands are played at, in its own chips: "0.5/1 (1)", "0.5/1 (0.125 each)", without an ante "0.5/1". */
+/** The blinds and ante a request's next hands are played at, in its own chips: "0.5/1 (1)", "0.5/1 (0.125 each)", without an
+ *  ante "0.5/1", and said where the request names none. With the level they go up to: "0.5/1 (1), after 1 hand 1/2 (2)". */
 export function blindsText(spot) {
   const x = (v) => n(v, 6);
   const each = !spot.ante_type || spot.ante_type === 'regular';
-  return `${x(spot.small_blind ?? 0.5)}/${x(spot.big_blind ?? 1)}${spot.ante > 0 ? ` (${x(spot.ante)}${each ? ' each' : ''})` : ''}`;
+  const at = (sb, bb, ante) => `${x(sb)}/${x(bb)}${ante > 0 ? ` (${x(ante)}${each ? ' each' : ''})` : ''}`;
+  const up = spot.equity?.next_level;
+  return [`${at(spot.small_blind ?? 0.5, spot.big_blind ?? 1, spot.ante)}${spot.ante == null ? ' (ante not given)' : ''}`,
+    up && `after ${up.at_depth} ${up.at_depth === 1 ? 'hand' : 'hands'} ${at(up.small_blind, up.big_blind, up.ante)}`].filter(Boolean).join(', ');
 }
 
 /** The payout model of a request in words: "Tournament ICM, 2,891 left, 436 paid, progressive KO". */

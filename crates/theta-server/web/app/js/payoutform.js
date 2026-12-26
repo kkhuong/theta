@@ -6,7 +6,7 @@
 import { run } from './api.js';
 import { blindOf, exact, inChips, kept, keptList, shown, shownList, unitText } from './amounts.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
-import { ANTE_CHOICES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
+import { ANTE_CHOICES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, chooseAnte, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
 
 export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });
@@ -80,14 +80,14 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   if (playsOn(f)) {
     const kind = f.anteType || '';
     out.push(h('div', { class: 'grid2' },
-      h('div', { 'data-arg': 'ante ante_type' }, field('Ante of the next hands', select(ANTE_CHOICES, kind, (v) => { f.anteType = v; save(); redraw(); }, { label: 'Ante of the next hands' }), kind ? null : 'needed: this model plays the next hands')),
+      h('div', { 'data-arg': 'ante ante_type' }, field('Ante of the next hands', select(ANTE_CHOICES, kind, (v) => { chooseAnte(f, v); save(); redraw(); }, { label: 'Ante of the next hands' }), kind ? null : 'needed: this model plays the next hands')),
       kind && kind !== 'none' ? af(kind === 'regular' ? 'Ante per player' : 'Big blind ante', 'ante', 'ante', { min: 0, step: 0.125 }) : h('span')),
     check('Moving button', 'movingButton', 'table.moving_button', 'After a bust-out the button moves to a player still in; off: the dead button rule'));
   }
   if (f.model === 'fgs') {
     out.push(h('div', { class: 'grid2' }, tf('Future hands counted', 'fgsDepth', 'equity.depth', { placeholder: 'automatic', hint: 'each one takes several times longer' }), nf('In 3-way pots', 'fgsDepth3', 'equity.depth_3way', { min: 0, step: 1, placeholder: '1' })),
       h('details', { class: 'sec-more', open: String(f.nextAt ?? '') !== '' || null, 'data-arg': 'equity.next_level' }, h('summary', null, 'Blinds go up'),
-        h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('Blinds go up in (hands)', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), af('SB', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), af('BB', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), af('Ante', 'nextAnte', 'equity.next_level.ante', { min: 0 })),
+        h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('Blinds go up in (hands)', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), af('SB', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), af('BB', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), af('Ante', 'nextAnte', 'equity.next_level.ante', { min: 0, placeholder: '0 for none' })),
           blindOf(f) !== 1 ? null : h('small', { class: 'fld-h' }, 'in today\'s big blinds'))));
   }
   if (f.model === 'continuation') {
