@@ -20,7 +20,7 @@ export function fakeHand(spot, viewResult, key) {
 
 /** How often each class is dealt at `node` against the ranges of the others, also of those who folded (dealtAgainst); null after the flop, or
  *  where the view (`nodes`) has not every decision before it. */
-function dealtAt(spot, tree, node, nodes) {
+export function dealtAt(spot, tree, node, nodes) {
   if ((node.street ?? 0) > 0) return null;
   const steps = lineOf(nodes, '[]', node.path);
   if (steps.at(-1)?.node.path !== node.path) return null;

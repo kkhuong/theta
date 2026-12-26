@@ -20,7 +20,7 @@ import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
-import { actionsOf, averageHint, fakeHand, lineOf, rangesAlong } from './handdata.js';
+import { actionsOf, averageHint, dealtAt, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
 import { usedPreflop } from './usedmodel.js';
@@ -571,7 +571,7 @@ export function preflopPage() {
       const eqr = bdata || !preflopEqrShown() ? null : node.eq?.eqr?.[k] ?? null;
       return { w, s, aev, ev, aevBest, eq, eqr };
     });
-    quizData = needsBoard(d) && !bdata ? null : { cells, deco, who: seats[node.player], unit };
+    quizData = needsBoard(d) && !bdata ? null : { cells, deco, who: seats[node.player], unit, dealt: dealtAt(spot, htree, node, last.nodes) };
     if (quizData && cells.some((c) => c && c.aev?.some((v) => v != null))) actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     const sel = () => (isolated.length === 1 ? isolated[0] : null);
     const first = acts[0]?.word?.toLowerCase() === 'fold' ? 'fold' : acts[0]?.label?.toLowerCase() || 'first';
@@ -596,7 +596,7 @@ export function preflopPage() {
     } else if (needsBoard(d) && !bdata) {
       main = h('div', { class: 'bv' }, boardPicker({ need: boardNeed(node), board, onApply: (b) => applyBoard(b) }));
     } else {
-      main = h('div', null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here.`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
+      main = h('div', null, node.perHand && !bdata ? h('p', { class: 'small muted' }, 'Each cell averages the hand\'s combos, the EVs too, by how often the player gets here with them, not by which cards the others hold.') : null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here. (The EVs too: by the player's own hands alone, not by which cards the others hold.)`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
     clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
     // A whole Monte Carlo hand's postflop decisions without averaged strategies: HRC's warning (once per hand).
@@ -1044,8 +1044,8 @@ export function preflopPage() {
   let quizData = null;
   function quiz() {
     if (!quizData) return;
-    const { cells, deco, who, unit: u } = quizData;
-    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES), unit: u });
+    const { cells, deco, who, unit: u, dealt } = quizData;
+    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES, dealt), unit: u });
   }
 
   /** What the hand tools (handtools.js) need to know about the page; see its header. */

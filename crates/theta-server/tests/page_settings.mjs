@@ -115,13 +115,20 @@ eq('asked once, and not where every EV is there', [await valued(three, async () 
 eq('no answer: the hands as they are', await valued(always, async () => { throw new Error('no'); }), always);
 
 // The quiz: an action without an EV was "close", at no loss.
-const { grade, postflopDeal } = await load('trainer.js');
+const { grade, postflopDeal, preflopDeal } = await load('trainer.js');
 const verdicts = (...x) => { const g = grade(...x); return [g.verdict, g.loss]; };
 eq('never played, no EV', verdicts([0, 1], [null, 200], 0, 1), ['mistake', 0]);
 eq('never played, by its best play', verdicts([0, 1], [0, 200], 0, 1), ['mistake', 200]);
 eq('rare and cheap', verdicts([0.01, 0.99], [199.5, 200], 0, 1), ['close', 0.5]);
 eq('the best one', verdicts([0, 1], [null, 200], 1, 1), ['best', 0]);
 eq('cheap goes by the pot in the EVs\' own unit', [postflopDeal({ hands: always, pot: 300, pot_value: 4 }, []).closeLoss, postflopDeal({ hands: always, pot: 300 }, []).closeLoss], [0.04, 3]);
+
+// A hand of the quiz comes as often as it is dealt against the other range, not by the player's own reach alone.
+const often = (deal, is) => { const real = Math.random; let n = 0; try { for (let i = 0; i < 1000; i++) { Math.random = () => (i + 0.5) / 1000; n += is(deal()) ? 1 : 0; } } finally { Math.random = real; } return n; };
+const two = { hands: [{ ...hand('AhKh', 1, 1), ev_weight: 1, strategy: [1] }, { ...hand('7h7d', 1, 1), ev_weight: 4, strategy: [1] }] };
+eq('after the flop', often(() => postflopDeal(two, []), (x) => x.cards === '7h7d'), 800);
+const classes = [{ w: 1, s: [1], aev: [1] }, { w: 1, s: [1], aev: [1] }];
+eq('before it', [null, [1, 3]].map((dealt) => often(() => preflopDeal(classes, [], () => 6, ['22', '32o'], dealt), (x) => x.label === '32o')), [500, 750]);
 
 // Two windows that solve in the same millisecond get two work files: one name for both held one of the spots, and the answer cache
 // kept that file for the other one too.

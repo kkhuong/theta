@@ -75,7 +75,5 @@ The command line's own recorded texts were not in the suites run for those commi
 ## Not changed, known
 
 - A report's WHY over several flops weighs each flop's lines by combos, not by the deals.
-- The turn card groups (`postflop_turn_cards`, turn_cards.rs) average their EVs by combos, not by the deals.
-- The board view of a whole preflop hand (handdata.js averageCombos) averages a class's EVs by reach; so does the legend beside it.
-- A postflop calculation in the preflop pages (solve.js perClass) averages a class's EVs over its combos by reach.
-- The quiz picks a hand class by reach and combos (trainer.js), not by how often it is dealt against the other range.
+- The board view of a whole preflop hand (handdata.js averageCombos) and a postflop calculation in the preflop pages (solve.js perClass) average a
+  class's EVs by the player's own reach: the page has not the other ranges there. It says so above the grid.

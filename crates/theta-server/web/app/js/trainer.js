@@ -1,5 +1,5 @@
 // theta app: the trainer (quiz mode). A hand is dealt from the range of the player to act (by its
-// weight), you pick an action (click or 1-9), the solver's mix and each action's EV are shown with
+// weight and how often it is dealt against the others' ranges), you pick an action (click or 1-9), the solver's mix and each action's EV are shown with
 // your EV loss and a verdict; Space or Enter deals the next. The session score (hands, verdicts,
 // total EV lost) is kept in this browser.
 //
@@ -14,6 +14,7 @@
 
 import { h, clear, fmt, icon, ICONS, store } from './ui.js';
 import { cardsText } from './rangeviewer.js';
+import { dealtOf } from './simsmodel.js';
 
 export function grade(strategy, aev, chosen, closeLoss) {
   let best = 0;
@@ -102,14 +103,14 @@ export function openTrainer({ title, deal, unit = 'bb', board = '' }) {
   next();
 }
 
-/** Deals a combo of the player to act at a postflop decision, by weight (only combos passing `keep`). */
+/** Deals a combo of the player to act at a postflop decision, as often as it is dealt there (only combos passing `keep`). */
 export function postflopDeal(node, deco, keep = () => true) {
   const hands = (node.hands || []).filter((x) => x.weight > 0 && keep(x.hand));
-  const total = hands.reduce((s, x) => s + x.weight, 0);
+  const total = hands.reduce((s, x) => s + dealtOf(x), 0);
   if (!(total > 0)) return null;
   let t = Math.random() * total;
   let x = hands[hands.length - 1];
-  for (const y of hands) { t -= y.weight; if (t <= 0) { x = y; break; } }
+  for (const y of hands) { t -= dealtOf(y); if (t <= 0) { x = y; break; } }
   return {
     cards: x.hand, label: x.hand,
     note: x.equity != null ? `equity ${fmt.pct(x.equity)} against the range` : '',
@@ -118,11 +119,12 @@ export function postflopDeal(node, deco, keep = () => true) {
   };
 }
 
-/** Deals a hand class at a preflop decision from 169 cells ({ w, s, aev }), by weight x combos. */
-export function preflopDeal(cells, deco, combosIn, names) {
+/** Deals a hand class at a preflop decision from 169 cells ({ w, s, aev }), by weight x combos x `dealt`: how often the class is dealt against
+ *  the others' ranges (handdata.js dealtAt; null: not known, after the flop). */
+export function preflopDeal(cells, deco, combosIn, names, dealt = null) {
   const live = [];
   let total = 0;
-  cells.forEach((c, k) => { if (c && c.w > 0 && c.aev?.some((v) => v != null)) { const w = c.w * combosIn(k); live.push([k, w]); total += w; } });
+  cells.forEach((c, k) => { if (c && c.w > 0 && c.aev?.some((v) => v != null)) { const w = c.w * combosIn(k) * (dealt ? dealt[k] : 1); live.push([k, w]); total += w; } });
   if (!(total > 0)) return null;
   let t = Math.random() * total;
   let k = live[live.length - 1][0];

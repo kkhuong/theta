@@ -652,7 +652,7 @@ pub fn quiz_schema() -> Value {
             "handle": {"type": "string"},
             "file": {"type": "string", "description": "Instead of handle: a saved .cfr file."},
             "line": {"type": "string", "description": "A decision node, as postflop_node takes it."},
-            "hand": {"type": "string", "description": "The hand to play (\"AhKh\"); default: one dealt at random from the range of the player to act, by its weight."},
+            "hand": {"type": "string", "description": "The hand to play (\"AhKh\"); default: one dealt at random from the range of the player to act, as often as it comes there."},
             "action": {"description": "The action chosen: its index in postflop_node's order, its label (\"Check\", \"Bet 2 (33%)\") or token (\"c\", \"b6\"). Without it the hand is only dealt."},
             "seed": {"type": "integer", "description": "Seed of the deal (repeatable)."},
         }
@@ -726,11 +726,12 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
                 x ^= x >> 7;
                 x ^= x << 17;
             }
-            let total: f64 = live.iter().map(|&i| side.range[i]).sum();
+            // As often as it is dealt here: its reach x the opponent's combos it leaves.
+            let total: f64 = live.iter().map(|&i| side.dealt[i]).sum();
             let mut target = (x >> 11) as f64 / (1u64 << 53) as f64 * total;
             let mut pick = live[live.len() - 1];
             for &i in &live {
-                target -= side.range[i];
+                target -= side.dealt[i];
                 if target <= 0.0 {
                     pick = i;
                     break;

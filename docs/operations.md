@@ -2104,7 +2104,7 @@ Trainer: deal a hand from the range of the player to act at a decision of a solv
 | `handle` | string |  |  |  |
 | `file` | string |  |  | Instead of handle: a saved .cfr file. |
 | `line` | string | yes |  | A decision node, as postflop_node takes it. |
-| `hand` | string |  |  | The hand to play ("AhKh"); default: one dealt at random from the range of the player to act, by its weight. |
+| `hand` | string |  |  | The hand to play ("AhKh"); default: one dealt at random from the range of the player to act, as often as it comes there. |
 | `action` | any |  |  | The action chosen: its index in postflop_node's order, its label ("Check", "Bet 2 (33%)") or token ("c", "b6"). Without it the hand is only dealt. |
 | `seed` | integer |  |  | Seed of the deal (repeatable). |
 
