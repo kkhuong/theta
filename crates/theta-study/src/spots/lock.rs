@@ -348,7 +348,7 @@ fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
 }
 
 /// The new strategy rows of a lock and which hands it names.
-fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
+fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind: &mut usize) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
     let mut strat = spot.strategy(path)?;
     let n = strat.len();
     let mut named = vec![false; NUM_COMBOS];
@@ -436,7 +436,15 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
             return Err(theta_runtime::fault::said::lock_frequency().text("frequency: between 0 and 1"));
         }
         let k = action_index(&actions, &fl.action)?;
+        let report = node_report(spot, path, labels.to_vec(), true)?;
+        // Per hand of the report: its place, its weight, the EV of every action.
+        let hands: Vec<(usize, f64, Vec<Option<f64>>)> = report["hands"].as_array().into_iter().flatten().filter_map(|h| {
+            let i = spot.hands.iter().position(|x| Some(x.as_str()) == h["hand"].as_str())?;
+            let evs = h["action_ev"].as_array().map(|a| a.iter().map(Value::as_f64).collect()).unwrap_or_default();
+            Some((i, h["weight"].as_f64().unwrap_or(0.0), evs))
+        }).collect();
         if a.fit.as_deref() == Some("scale") {
+            let evs: std::collections::HashMap<usize, &[Option<f64>]> = hands.iter().map(|(i, _, e)| (*i, e.as_slice())).collect();
             // One factor for every hand: the action's share scaled toward the target from below,
             // the rest's share from above; the other actions keep their proportions.
             let range = row(&spot.range(player, path), 0).unwrap_or_default();
@@ -448,48 +456,51 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
                 }
                 let old = strat[k][i].clamp(0.0, 1.0);
                 let new = if fl.frequency <= now { if now > 0.0 { old * fl.frequency / now } else { 0.0 } } else { 1.0 - (1.0 - old) * (1.0 - fl.frequency) / (1.0 - now).max(1e-12) };
-                let others: f64 = (0..n).filter(|&j| j != k).map(|j| strat[j][i].max(0.0)).sum();
-                for j in 0..n {
-                    strat[j][i] = if j == k { new } else if others > 0.0 { (1.0 - new) * strat[j][i].max(0.0) / others } else { (1.0 - new) / (n - 1).max(1) as f64 };
-                }
+                *blind += share_rest(&mut strat, i, k, new, evs.get(&i).copied().unwrap_or(&[])) as usize;
                 named[i] = true;
             }
             return Ok((strat, named));
         }
         // Per hand: weight, and the EV of the action over the best other one.
-        let report = node_report(spot, path, labels.to_vec(), true)?;
-        let hands = report["hands"].as_array().cloned().unwrap_or_default();
-        let mut order: Vec<(usize, f64, f64)> = Vec::new();
-        for h in &hands {
-            let name = h["hand"].as_str().unwrap_or("");
-            let Some(i) = spot.hands.iter().position(|x| x == name) else { continue };
-            let weight = h["weight"].as_f64().unwrap_or(0.0);
-            let aev: Vec<Option<f64>> = h["action_ev"].as_array().map(|a| a.iter().map(Value::as_f64).collect()).unwrap_or_default();
+        let mut order: Vec<(usize, f64, f64, &[Option<f64>])> = Vec::new();
+        for (i, weight, aev) in &hands {
             let mine = aev.get(k).copied().flatten().unwrap_or(f64::NEG_INFINITY);
             let other = (0..n).filter(|&j| j != k).filter_map(|j| aev.get(j).copied().flatten()).fold(f64::NEG_INFINITY, f64::max);
-            order.push((i, weight, mine - other));
+            order.push((*i, *weight, mine - other, aev));
         }
         order.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
         let total: f64 = order.iter().map(|o| o.1).sum();
         let mut left = fl.frequency * total;
-        for &(i, weight, _) in &order {
+        for &(i, weight, _, aev) in &order {
             let share = if weight <= 0.0 { 0.0 } else { (left / weight).clamp(0.0, 1.0) };
             left -= share * weight;
-            // The rest of the hand plays the other actions as solved (or the best of them).
-            let others: f64 = (0..n).filter(|&j| j != k).map(|j| strat[j][i].max(0.0)).sum();
-            for j in 0..n {
-                strat[j][i] = if j == k {
-                    share
-                } else if others > 0.0 {
-                    (1.0 - share) * strat[j][i].max(0.0) / others
-                } else {
-                    (1.0 - share) / (n - 1).max(1) as f64
-                };
-            }
+            *blind += share_rest(&mut strat, i, k, share, aev) as usize;
             named[i] = true;
         }
     }
     Ok((strat, named))
+}
+
+/// Hand `i` takes action `k` `share` of the time, and the others the rest: as they shared it in the solve; a hand that never took one of
+/// them, the best of them by EV. Where none has an EV either (nobody ever got there), equal shares: true then, for the answer to say.
+fn share_rest(strat: &mut [Vec<f64>], i: usize, k: usize, share: f64, evs: &[Option<f64>]) -> bool {
+    let n = strat.len();
+    let rest = 1.0 - share;
+    let others: f64 = (0..n).filter(|&j| j != k).map(|j| strat[j][i].max(0.0)).sum();
+    let ev = |j: usize| evs.get(j).copied().flatten().filter(|x| x.is_finite());
+    let best = (0..n).filter(|&j| j != k && ev(j).is_some()).max_by(|&x, &y| ev(x).partial_cmp(&ev(y)).unwrap_or(std::cmp::Ordering::Equal).then(y.cmp(&x)));
+    for j in 0..n {
+        strat[j][i] = if j == k {
+            share
+        } else if others > 0.0 {
+            rest * strat[j][i].max(0.0) / others
+        } else if let Some(best) = best {
+            if j == best { rest } else { 0.0 }
+        } else {
+            rest / (n - 1).max(1) as f64
+        };
+    }
+    others <= 0.0 && best.is_none() && n > 2 && rest > 0.0
 }
 
 pub fn lock(args: &Value) -> Result<Output, String> {
@@ -516,6 +527,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let before = results_json(&spot);
     let node_before = node_report(&mut spot, &path, labels.clone(), false)?;
     let mut frozen = Vec::new();
+    let mut blind = 0;
     let mut kind = "all";
     let mut edit = Edit::new();
     // Every target or none: an error part way (a hand blocked on one runout, a fit that fails) puts back the decisions
@@ -536,7 +548,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
             let (strat, named) = if a.fit.as_deref() == Some("exploit") && spot.fast {
                 exploit::least_exploitable(&mut spot, t, &a, &labels)?
             } else {
-                lock_rows(&mut spot, t, &a, &labels)?
+                lock_rows(&mut spot, t, &a, &labels, &mut blind)?
             };
             if a.partial && !named.iter().any(|x| *x) {
                 // Every hand named is blocked by this runout's card (all_runouts): nothing to nodelock here.
@@ -598,12 +610,19 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     if let Some(line) = crate::settle::run_text(&run) {
         text.push_str(&format!("\n{line}"));
     }
-    Ok(Output {
+    if blind > 0 {
+        text.push_str(&format!("\n{blind} hand(s) never took another action and none of the others has an EV here: they share the rest equally"));
+    }
+    let mut out = Output {
         json: json!({"handle": a.handle, "path": path, "paths": targets, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked,
                      "frozen": frozen, "held": spot.nodelocks.held, "edits": spot.nodelocks.edits.len(),
                      "before": before, "after": after, "compare": compare, "run": run, "node": node}),
         text,
-    })
+    };
+    if blind > 0 {
+        out.json["rest_without_ev"] = json!(blind);
+    }
+    Ok(out)
 }
 
 /// `unlock_all`, `undo`, `undo_all`: change the nodelocks, then solve again as postflop_lock does.
@@ -965,4 +984,28 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
         json["stale"] = json!(why);
     }
     Ok(Output { text: format!("{n} decision(s) with incentives"), json })
+}
+
+#[cfg(test)]
+mod rest_tests {
+    use super::share_rest;
+
+    /// Three actions, one hand; the first is nodelocked at `share`.
+    fn rest(before: [f64; 3], share: f64, evs: &[Option<f64>]) -> (Vec<f64>, bool) {
+        let mut strat: Vec<Vec<f64>> = before.iter().map(|&x| vec![x]).collect();
+        let blind = share_rest(&mut strat, 0, 0, share, evs);
+        (strat.iter().map(|r| (r[0] * 1e9).round() / 1e9).collect(), blind)
+    }
+
+    /// The rest goes where the hand went in the solve; a hand that never went there, to the best other action by EV (half each until
+    /// 2026-12-26), and only without any EV to equal shares, which is said.
+    #[test]
+    fn the_rest_goes_to_the_best_other_action() {
+        let evs = [Some(5.0), Some(1.0), Some(3.0)];
+        assert_eq!(rest([0.2, 0.6, 0.2], 0.6, &evs), (vec![0.6, 0.3, 0.1], false));
+        assert_eq!(rest([1.0, 0.0, 0.0], 0.6, &evs), (vec![0.6, 0.0, 0.4], false));
+        assert_eq!(rest([1.0, 0.0, 0.0], 0.6, &[Some(5.0), Some(-1.0), None]), (vec![0.6, 0.4, 0.0], false));
+        assert_eq!(rest([1.0, 0.0, 0.0], 0.6, &[Some(5.0), None, None]), (vec![0.6, 0.2, 0.2], true));
+        assert_eq!(rest([1.0, 0.0, 0.0], 1.0, &[None, None, None]), (vec![1.0, 0.0, 0.0], false));
+    }
 }
