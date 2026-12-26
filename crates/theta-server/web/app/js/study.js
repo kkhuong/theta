@@ -392,14 +392,16 @@ export function createStudy({ onFilter } = {}) {
     const actSeg = h('div', { class: 'row st-bk-ctl' }, h('span', { class: 'small muted' }, 'Action'),
       segmented(deco.map((a) => [String(a.index), a.label]), String(blkAction), (v) => { blkAction = Number(v); drawBlockers(); }, { label: 'Blockers action', small: true }));
     const showSeg = h('div', { class: 'row st-bk-ctl' }, h('span', { class: 'small muted' }, 'Show'),
-      segmented([['freq', 'Frequency Δ', 'How much more or less often the combos holding the card take the action, in points'], ['ev', 'EV Δ', 'The action\'s EV for the combos holding the card minus the range\'s, in bb'], ['value', 'Blocks value', 'Share of the other range\'s value hands the card removes']],
+      segmented([['freq', 'Frequency Δ', 'How much more or less often the combos holding the card take the action, in points'], ['ev', 'EV Δ', 'The action\'s EV for the combos holding the card minus the range\'s'], ['value', 'Blocks value', 'Share of the other range\'s value hands the card removes']],
         blkShow, (v) => { blkShow = v; store.set('study.blkShow', v); drawBlockers(); }, { label: 'Blockers grid shows', small: true }));
     const legend = h('div', { class: 'st-bk-key small muted' }, h('span', null, blkShow === 'value' ? 'removes less' : blkShow === 'ev' ? 'less EV' : 'less often'), h('span', { class: 'st-bk-bar', 'aria-hidden': 'true' }), h('span', null, blkShow === 'value' ? 'removes more' : blkShow === 'ev' ? 'more EV' : 'more often'));
 
+    // Under a payout model EVs are prize money, not big blinds.
+    const unit = node?.ev_units === 'payout' ? '' : 'bb';
     // ---- the selected card's panel
     const cardPanel = () => {
       const c = blkCard ? byCard.get(blkCard) : null;
-      if (!c) return h('div', { class: 'st-bk-panel muted small' }, `Select a card. Range EV ${fmt.signed(model.range.ev, 2)}bb, EQ ${fmt.pct1(model.range.eq)}.`);
+      if (!c) return h('div', { class: 'st-bk-panel muted small' }, `Select a card. Range EV ${fmt.signed(model.range.ev, 2)}${unit}, EQ ${fmt.pct1(model.range.eq)}.`);
       const tile = (k, v, tip) => h('div', { class: 'st-bk-tile', title: tip }, h('span', { class: 'small muted' }, k), h('b', { class: 'num' }, v));
       const actRows = deco.map((a) => h('tr', { class: a.index === blkAction ? 'on' : '' },
         h('td', null, h('span', { class: 'sw', style: { background: a.color } }), a.label),
@@ -411,12 +413,12 @@ export function createStudy({ onFilter } = {}) {
       return h('div', { class: 'st-bk-panel' },
         h('div', { class: 'st-bk-t' }, h('b', null, `Card ${c.card}`), h('span', { class: 'small muted' }, `${fmt.combos(c.combos)} combos`)),
         h('div', { class: 'st-bk-tiles' },
-          tile('EV', `${fmt.signed(c.ev, 2)}bb`, `EV of the combos holding ${c.card}; the range ${fmt.signed(model.range.ev, 2)}bb`),
+          tile('EV', `${fmt.signed(c.ev, 2)}${unit}`, `EV of the combos holding ${c.card}; the range ${fmt.signed(model.range.ev, 2)}${unit}`),
           tile('EQ', fmt.pct1(c.eq), `Range ${fmt.pct1(model.range.eq)}`),
           tile('EQR', c.eqr != null ? fmt.pct(c.eqr) : '–', 'EV over EQ times pot'),
           tile('Removes', `${fmt.pct(c.valueRemoved)} / ${fmt.pct(c.bluffsRemoved)}`, 'Share of the other range\'s value hands and of its bluffs the card removes')),
         h('table', { class: 'tbl st-bk-tbl' },
-          h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num', title: 'Share of the range' }, 'Range'), h('th', { class: 'num', title: 'Share of the combos holding the card' }, `With ${c.card}`), h('th', { class: 'num', title: 'Difference in points' }, 'Δ pts'), h('th', { class: 'num', title: 'Difference of the action\'s EV in bb' }, 'EV Δ bb'))),
+          h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num', title: 'Share of the range' }, 'Range'), h('th', { class: 'num', title: 'Share of the combos holding the card' }, `With ${c.card}`), h('th', { class: 'num', title: 'Difference in points' }, 'Δ pts'), h('th', { class: 'num', title: `Difference of the action's EV${unit ? ' in bb' : ''}` }, unit ? 'EV Δ bb' : 'EV Δ'))),
           h('tbody', null, actRows)),
         h('div', { class: 'small muted st-bk-sub' }, `What it blocks, ${opp.toUpperCase()}'s range`),
         h('table', { class: 'tbl st-bk-tbl' },
@@ -434,7 +436,7 @@ export function createStudy({ onFilter } = {}) {
       for (const tr of rows) { const card = tr.title.slice(7); tr.addEventListener('click', () => pick(card)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(card); }); }
       return [h('div', { class: 'small muted st-bk-sub' }, title),
         h('table', { class: 'tbl st-bk-tbl' },
-          h('thead', null, h('tr', null, h('th', null, 'Card'), h('th', { class: 'num', title: 'Frequency change in points' }, 'Δ pts'), h('th', { class: 'num', title: 'EV change in bb' }, 'EV Δ'), h('th', { class: 'num', title: 'Value hands removed' }, 'Value'), h('th', { class: 'num', title: 'Bluffs removed' }, 'Bluffs'))),
+          h('thead', null, h('tr', null, h('th', null, 'Card'), h('th', { class: 'num', title: 'Frequency change in points' }, 'Δ pts'), h('th', { class: 'num', title: unit ? 'EV change in bb' : 'EV change' }, 'EV Δ'), h('th', { class: 'num', title: 'Value hands removed' }, 'Value'), h('th', { class: 'num', title: 'Bluffs removed' }, 'Bluffs'))),
           h('tbody', null, rows))];
     };
     clear(body, actSeg, showSeg, grid, legend, cardPanel(),

@@ -1172,8 +1172,8 @@ export function postflopPage() {
       const r = node.results || solveInfo;
       parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Solve'),
         h('dl', { class: 'kv' },
-          h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} bb`),
-          h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} bb`),
+          h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} ${unitOf()}`),
+          h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} ${unitOf()}`),
           h('dt', null, 'Exploitable'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           fileSays(r).map((t) => [h('dt', null, 'Note'), h('dd', { class: 'warn-text' }, t)]),

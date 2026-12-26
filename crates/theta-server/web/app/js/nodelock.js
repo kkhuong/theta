@@ -333,7 +333,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
         h('td', null, h('button', { type: 'button', class: `nl-pin${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': on ? `Unlock ${comboText(c)}` : `Nodelock ${comboText(c)}`, onclick: toggle }, icon(on ? ICONS.lock : ICONS.unlock, 13))));
     };
     return h('div', null, pick, h('table', { class: 'tbl nl-ctbl' },
-      h('thead', null, h('tr', null, h('th', null, 'Combo'), h('th', null, 'Strategy'), h('th', { class: 'num' }, 'Weight'), h('th', { class: 'num', title: 'Expected value, bb' }, 'EV'), h('th', { class: 'num', title: 'Equity' }, 'EQ'), h('th', { class: 'num', title: 'Equity realization' }, 'EQR'), h('th', null, ''))),
+      h('thead', null, h('tr', null, h('th', null, 'Combo'), h('th', null, 'Strategy'), h('th', { class: 'num' }, 'Weight'), h('th', { class: 'num', title: node.ev_units === 'payout' ? 'Expected value in prize money' : 'Expected value, bb' }, 'EV'), h('th', { class: 'num', title: 'Equity' }, 'EQ'), h('th', { class: 'num', title: 'Equity realization' }, 'EQR'), h('th', null, ''))),
       h('tbody', null, combosOf(name).map(row))));
   }
 
