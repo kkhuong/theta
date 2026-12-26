@@ -1070,8 +1070,8 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         let nodes = decisions(game, &inst);
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
             return Err(format!(
-                "the file's tree ({} decisions) is not this game's ({}): another game, or a flop solve saved before 2026-12-21, when theta \
-                 left out river cards it should not have; solve it again",
+                "the file's tree ({} decisions) is not this game's ({}): another game, a flop solve saved before 2026-12-21, when theta \
+                 left out river cards it should not have, or a spot with a largest bet (caps) and an all-in threshold saved before 2026-12-26, whose sizes were others; solve it again",
                 index.paths.len(), nodes.len()
             ));
         }
