@@ -11,7 +11,7 @@
         "precision": "f32",
         "nodes": 17,
         "input_bytes": 28583,
-        "output_bytes": 23499,
+        "output_bytes": 25480,
         "read_ms": "<masked>",
         "write_ms": "<masked>"
       },
@@ -27,7 +27,7 @@
         "format": "hrcz",
         "precision": "f32",
         "nodes": 17,
-        "input_bytes": 23499,
+        "input_bytes": 25480,
         "output_bytes": 28447,
         "read_ms": "<masked>",
         "write_ms": "<masked>"
@@ -375,6 +375,9 @@
             "type": "montecarlo",
             "maxactive": 2
           }
+        },
+        "file_info": {
+          "contents": "full"
         }
       },
       "text": {
@@ -408,7 +411,7 @@
         "precision": "strategy16",
         "nodes": 17,
         "input_bytes": 28583,
-        "output_bytes": 6019,
+        "output_bytes": 8009,
         "read_ms": "<masked>",
         "write_ms": "<masked>"
       },

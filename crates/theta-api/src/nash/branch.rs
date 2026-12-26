@@ -687,6 +687,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     }
     let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
+    save.check_rows(n)?;
     let seats = seat_names(n, setup.skip_sb);
     let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
     // The unit is made from the equities the file has (`CalculationInput.m247_c`).

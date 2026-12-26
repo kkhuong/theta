@@ -248,6 +248,12 @@ impl Engine {
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
     }
 
+    /// [`Self::load_native`] of the strategies alone.
+    pub fn load_strategies(&self, path: &str) -> Result<(), String> {
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
+        self.game(|g| tp::save::install_strategies(g, &mut file).map(|_| ()))?
+    }
+
     /// Refuses the configured spot when no two hands of its ranges can be dealt on its board, with the `folded` players'
     /// hands out of the deck (theta-postflop `deals`): by the cards alone, before anything is built.
     pub fn check_deals(&mut self, folded: &[Vec<u64>]) -> Result<(), String> {

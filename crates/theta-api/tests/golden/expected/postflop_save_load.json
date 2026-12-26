@@ -417,7 +417,7 @@
         "file": "{TMP}/turn.theta",
         "format": "theta",
         "precision": "f32",
-        "bytes": 615226
+        "bytes": "<masked>"
       },
       "text": [
         "saved g-save to {TMP}/turn.theta"
@@ -480,6 +480,10 @@
           "max_iterations": 80
         },
         "cfr_variant": "dcfr-g4",
+        "file_info": {
+          "contents": "full",
+          "solved_with": "<masked>"
+        },
         "root": {
           "path": "r:0",
           "line": [],
@@ -1280,7 +1284,7 @@
         "file": "{TMP}/turn16.theta",
         "format": "theta",
         "precision": "strategy16",
-        "bytes": 158709
+        "bytes": "<masked>"
       },
       "text": [
         "saved g-save to {TMP}/turn16.theta"
@@ -1343,6 +1347,10 @@
           "max_iterations": 80
         },
         "cfr_variant": "dcfr-g4",
+        "file_info": {
+          "contents": "strategy",
+          "solved_with": "<masked>"
+        },
         "root": {
           "path": "r:0",
           "line": [],
@@ -1695,6 +1703,9 @@
           "max_iterations": 80
         },
         "cfr_variant": "dcfr-g4",
+        "file_info": {
+          "contents": "full"
+        },
         "root": {
           "path": "r:0",
           "line": [],
@@ -2801,6 +2812,10 @@
           "max_iterations": 80
         },
         "cfr_variant": "dcfr-g4",
+        "file_info": {
+          "contents": "full",
+          "solved_with": "<masked>"
+        },
         "root": {
           "path": "r:0",
           "line": [],

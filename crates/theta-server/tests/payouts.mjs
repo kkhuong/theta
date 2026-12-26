@@ -187,5 +187,10 @@ eq('no warnings', [U.answerWarnings({}), U.answerWarnings(null)], [[], []]);
 const rows = Object.fromEntries(U.usedRows({ run: { device: 'cpu', device_note: 'CPU: measured', total_iterations: 96, stopped_by: 'target', estimate: { storage: 'f32', memory_bytes: 35e6 }, bunching: { method: 'marginal', folded: ['CO', 'SB'], source: 'default', depth_bb: 25 } }, accuracy: { text: 'accurate to 0.09% of the pot' } }, request(form({ ...icm, fieldStacks: '10, 33', timeLimit: 30 }))).map(([k, v]) => [k, v]));
 eq('used', rows, { Accuracy: 'accurate to 0.09% of the pot, 96 iterations', Payouts: 'Tournament ICM, 8 left, 3 paid', Bunching: 'On, marginal', 'Solved on': 'CPU', Storage: '32-bit, 35 MB', 'Also changed': 'Time limit' });
 
+// An opened file's notes stand under its accuracy; a solve's own warnings are shown elsewhere.
+const withNotes = { exploitability_pct: 1, storage_note: 'rounded', warnings: ['guessed'], file_info: { notes: ['to study'] }, spot: {} };
+eq('file notes', U.usedRows(withNotes).filter((x) => x[0] === 'Note').map((x) => x[1]), ['rounded', 'guessed', 'to study']);
+eq('no file', U.fileNotes({ warnings: ['x'] }), []);
+
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

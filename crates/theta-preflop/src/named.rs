@@ -1,0 +1,197 @@
+//! A hand, its table and its prizes in words, for the files (docs/reference/saves.md): everything by its name and as it was used, amounts in
+//! the caller's chips. Nothing opens or solves by these words.
+
+use crate::betting::{AnteType, HandSetup, Straddle};
+use crate::nash::{Bounty, EquityModel};
+use serde_json::{json, Value};
+
+fn ante_type(t: AnteType) -> &'static str {
+    match t {
+        AnteType::Regular => "every player posts it",
+        AnteType::BigBlindAnteFirst => "the big blind posts it for the table, before the blind",
+        AnteType::BigBlindBlindFirst => "the big blind posts it for the table, after the blind",
+    }
+}
+
+fn bounty(b: &Option<Bounty>) -> Value {
+    match b {
+        None => json!("none"),
+        Some(Bounty::Knockout(amount)) => json!({"type": "knockout", "each": amount}),
+        Some(Bounty::Progressive { bounties, factor }) => json!({"type": "progressive", "by_seat": bounties, "share_paid_out": factor}),
+    }
+}
+
+/// The seat names of theta's tables for `players` players (BB last; SB before it unless `skip_sb`; then BU,
+/// CO, HJ, LJ, UTG+n): the names `nash` gives seats and model assignments use.
+pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
+    let blinds = if skip_sb || players == 2 { 1 } else { 2 };
+    let mut names: Vec<String> = Vec::with_capacity(players);
+    for i in 0..players {
+        let from_end = players - 1 - i;
+        let name = if from_end == 0 {
+            "BB".to_string()
+        } else if players == 2 || (from_end == 1 && !skip_sb) {
+            "SB".to_string()
+        } else {
+            match from_end - blinds {
+                0 => "BU".to_string(),
+                1 => "CO".to_string(),
+                2 => "HJ".to_string(),
+                3 => "LJ".to_string(),
+                _ if i == 0 => "UTG".to_string(),
+                _ => format!("UTG+{i}"),
+            }
+        };
+        names.push(name);
+    }
+    names
+}
+
+/// The table: stacks before the blinds, blinds, ante.
+pub fn table(setup: &HandSetup) -> Value {
+    let c = |u: i64| setup.grain.chips(u);
+    json!({
+        "players": setup.stacks.len(),
+        "stacks": setup.stacks.iter().map(|&s| c(s)).collect::<Vec<_>>(),
+        "seats": "in the order they act before the flop", "positions": seat_names(setup.stacks.len(), setup.skip_sb),
+        "small_blind": if setup.skip_sb { 0.0 } else { c(setup.small_blind) }, "big_blind": c(setup.big_blind),
+        "ante": c(setup.ante), "ante_type": ante_type(setup.ante_type),
+        "straddle": match setup.straddle {
+            Straddle::Off => "none",
+            Straddle::Single => "the first seat, two big blinds",
+            Straddle::Double => "the first seat two big blinds, the second four",
+            Straddle::Button => "the button, two big blinds",
+        },
+        "dead_small_blind": setup.skip_sb, "moving_button": setup.moving_button, "splash_pot": c(setup.splash),
+        "bet_caps": if setup.caps.is_off() { json!("none") } else { json!(format!("{:?}", setup.caps)) },
+        "mode": if setup.compat.is_hrc() { "hrc" } else { "fixed" },
+        "smallest_amount": setup.grain.smallest(),
+    })
+}
+
+/// The payoff model with every number it was solved with.
+pub fn payoff(setup: &HandSetup, model: &EquityModel) -> Value {
+    let c = |u: i64| setup.grain.chips(u);
+    match model {
+        EquityModel::ChipEv { rake: None } => json!({"model": "chip_ev", "rake": "none"}),
+        EquityModel::ChipEv { rake: Some(r) } => json!({"model": "chip_ev", "rake": {"fraction": r.fraction, "cap_chips": c(r.cap), "kind": format!("{:?}", r.kind)}}),
+        EquityModel::Icm { payouts, bounty: b } => json!({"model": "icm", "payouts": payouts, "bounty": bounty(b)}),
+        EquityModel::MttIcm { payouts, other_stacks, bounty: b, other_bounty, method } => json!({
+            "model": "mtt_icm", "payouts": payouts, "other_stacks": other_stacks.iter().map(|&s| setup.grain.outer(s)).collect::<Vec<_>>(),
+            "bounty": bounty(b), "bounty_of_each_other_player": other_bounty, "method": format!("{method:?}").to_lowercase(),
+        }),
+        EquityModel::Milestone { seats, seat_value, extra, target } => json!({
+            "model": "milestone_satellite", "seats": seats, "seat_value": seat_value, "extra_prizes": extra, "target_stack": setup.grain.outer(*target),
+        }),
+        EquityModel::Fgs { payouts, bounty: b, depth, depth_3way, next_level } => json!({
+            "model": "fgs", "payouts": payouts, "bounty": bounty(b), "depth": depth, "depth_3way": depth_3way,
+            "next_level": next_level.as_ref().map_or(json!("none"), |l| json!({
+                "after_hands": l.at_depth, "small_blind": c(l.small_blind), "big_blind": c(l.big_blind), "ante": c(l.ante),
+            })),
+        }),
+        EquityModel::Continuation { payouts, options, .. } => json!({
+            "model": "continuation", "payouts": payouts, "players": options.players, "steps": options.steps, "max_active": options.max_active,
+        }),
+    }
+}
+
+/// The `tournament` block: Null for chips. `automatic_depth`: the FGS depth came from the depth rules. What nothing here says (entries,
+/// buy-in) is null, never guessed; `before` (the block of the file it came from) keeps what only that file knows. `in_the_pot`: chips of a
+/// pot that nobody's stack counts.
+pub fn tournament(setup: &HandSetup, model: &EquityModel, in_the_pot: f64, automatic_depth: bool, before: &Value) -> Value {
+    let mut spelled = payoff(setup, model);
+    if spelled["model"] == "chip_ev" {
+        return Value::Null;
+    }
+    let others: Vec<f64> = match model {
+        EquityModel::MttIcm { other_stacks, .. } => other_stacks.iter().map(|&s| setup.grain.outer(s)).collect(),
+        _ => vec![],
+    };
+    let here = setup.stacks.iter().filter(|&&s| s > 0).count();
+    let left = here + others.len();
+    let total = setup.grain.chips(setup.stacks.iter().sum()) + others.iter().sum::<f64>() + in_the_pot;
+    let prizes: Vec<f64> = match model {
+        EquityModel::Milestone { seats, seat_value, extra, .. } => std::iter::repeat_n(*seat_value, *seats).chain(extra.iter().copied()).collect(),
+        _ => serde_json::from_value(spelled["payouts"].take()).unwrap_or_default(),
+    };
+    let average = total / left.max(1) as f64;
+    let big_blind = setup.grain.chips(setup.big_blind);
+    let mut out = json!({
+        "model": spelled["model"],
+        "players_left": left, "players_at_the_table": here, "stacks": table(setup)["stacks"], "other_stacks": others,
+        "total_chips": total, "average_stack_chips": average, "average_stack_bb": average / big_blind,
+        "small_blind": setup.grain.chips(setup.small_blind), "big_blind": big_blind, "ante": setup.grain.chips(setup.ante), "ante_type": ante_type(setup.ante_type),
+        "places_paid": prizes.iter().filter(|&&p| p > 0.0).count(), "prizes": prizes, "prize_pool": prizes.iter().sum::<f64>(),
+        "prize_unit": "the unit the prizes were given in (money or percent of the pool): equities are in it too",
+        "bounty": if spelled["bounty"].is_null() { json!("none") } else { spelled["bounty"].take() },
+        "entries": null, "buy_in": null,
+    });
+    if let EquityModel::Fgs { depth, depth_3way, .. } = model {
+        out["fgs"] = json!({
+            "depth": depth, "depth_3way": depth_3way, "next_level": spelled["next_level"],
+            "depth_from": if automatic_depth { "the automatic rule (players left)" } else { "given" },
+        });
+    }
+    if !before.is_null() {
+        keep(before, &mut out);
+    }
+    out
+}
+
+/// `words` ([`tournament`], a table) of a postflop spot whose blinds nobody `gave`: the solver took some, and a model that plays no next hands
+/// never uses them. Null then: a file does not state as the table's what is a guess.
+pub fn unknown_blinds(words: &mut Value, model: &EquityModel, gave: bool) {
+    if gave || matches!(model, EquityModel::Fgs { .. } | EquityModel::Continuation { .. }) || !words.is_object() {
+        return;
+    }
+    for k in ["small_blind", "big_blind", "ante", "ante_type", "average_stack_bb"] {
+        if let Some(v) = words.get_mut(k) {
+            *v = Value::Null;
+        }
+    }
+}
+
+/// What only the file knows (`said`) into the block built from its settings.
+pub fn keep(said: &Value, built: &mut Value) {
+    for k in ["entries", "buy_in"] {
+        built[k] = said.get(k).cloned().unwrap_or(Value::Null);
+    }
+    if said["fgs"]["depth"] == built["fgs"]["depth"] && said["fgs"]["depth_from"].is_string() {
+        built["fgs"]["depth_from"] = said["fgs"]["depth_from"].clone();
+    }
+}
+
+/// What a file's tournament block says and the spot built from its settings does not: a note for the answer. The solve goes by the settings.
+pub fn differs(said: &Value, built: &Value) -> Option<String> {
+    let far = |a: &Value, b: &Value| match (a.as_f64(), b.as_f64()) {
+        (Some(a), Some(b)) => (a - b).abs() > 1e-6 * a.abs().max(b.abs()),
+        _ => a != b,
+    };
+    let keys = ["model", "players_left", "total_chips", "average_stack_chips", "places_paid", "prize_pool"];
+    let wrong: Vec<String> = keys.iter().filter(|k| said.get(**k).is_some_and(|v| far(v, &built[**k]))).map(|k| format!("{k} {} in the file's words, {} by its stacks and prizes", said[k], built[k])).collect();
+    (!wrong.is_empty()).then(|| format!("the file's tournament notes do not match its settings ({}): the solve goes by the settings", wrong.join("; ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tournament_in_words() {
+        let setup = HandSetup::new(vec![150_000, 90_000, 0], 10_000, 5_000, 1_000);
+        let model = EquityModel::MttIcm { payouts: vec![50.0, 30.0, 20.0, 0.0], other_stacks: vec![1500.0, 900.0], bounty: None, other_bounty: 0.0, method: Default::default() };
+        let t = tournament(&setup, &model, 0.0, false, &json!({"entries": 100}));
+        assert_eq!((&t["players_left"], &t["total_chips"], &t["average_stack_bb"]), (&json!(4), &json!(4800.0), &json!(12.0)));
+        assert_eq!((&t["places_paid"], &t["prize_pool"], &t["entries"], &t["buy_in"]), (&json!(3), &json!(100.0), &json!(100), &Value::Null));
+        assert_eq!(differs(&t, &t), None);
+        let mut other = t.clone();
+        other["total_chips"] = json!(5000);
+        assert!(differs(&other, &t).unwrap().contains("total_chips"));
+        assert!(tournament(&setup, &EquityModel::ChipEv { rake: None }, 0.0, false, &Value::Null).is_null());
+        let fgs = EquityModel::Fgs { payouts: vec![1.0], bounty: None, depth: 3, depth_3way: 1, next_level: None };
+        let t = tournament(&setup, &fgs, 0.0, true, &Value::Null);
+        assert_eq!(t["fgs"]["depth"], 3);
+        // What the file said of the depth's origin stays, for that depth.
+        assert_eq!(tournament(&setup, &fgs, 0.0, false, &t), t);
+    }
+}

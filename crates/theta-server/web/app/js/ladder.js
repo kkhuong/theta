@@ -115,7 +115,7 @@ export function ladderPanel(o) {
       h('dl', { class: 'kv' },
         ['oop', 'ip'].flatMap((p) => [
           h('dt', null, `${playerName(p, names)} EV`),
-          h('dd', { class: c.key === 'theory' ? '' : (c.change[p] > 0 ? 'up' : c.change[p] < 0 ? 'down' : '') }, c.key === 'theory' ? `${fmt.num(c.ev[p], 2)} ${unit}` : `${fmt.signed(c.change[p], 2)} ${unit}`)])));
+          h('dd', { title: c.exploitability != null ? `Solved to ${fmt.num(c.exploitability, 2)} % of the pot` : '', class: c.key === 'theory' ? '' : (c.change[p] > 0 ? 'up' : c.change[p] < 0 ? 'down' : '') }, c.key === 'theory' ? `${fmt.num(c.ev[p], 2)} ${unit}` : `${fmt.signed(c.change[p], 2)} ${unit}`)])));
     el.addEventListener('click', () => o.onPick?.(c));
     return el;
   }));

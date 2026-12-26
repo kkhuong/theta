@@ -48,6 +48,7 @@ import { advancedSection } from './advanced.js';
 import { sendSettings } from './advancedmodel.js';
 import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { showUsed, usedSettings } from './usedsettings.js';
+import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -577,6 +578,7 @@ export function postflopPage() {
       sims = postflopSims({
         handle, info, pos, model,
         edit: () => showSetup(),
+        noLock: () => noLock(),
         classic: (q) => { showSetup(); go(q); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
         turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
@@ -700,7 +702,9 @@ export function postflopPage() {
       h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
       node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
       // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
-      node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null);
+      node.stale ? h('span', { class: 'pill warn', title: node.stale }, 'Not re-solved') : null,
+      // Opened in a smaller storage than it was solved in.
+      solveInfo?.storage_note ? h('span', { class: 'pill warn', title: solveInfo.storage_note }, 'Rounded') : null);
     clear(actsEl, deco.map((a, i) => {
       const b = h('button', { type: 'button', class: 'act-btn', title: `${a.label} (${i + 1})` },
         h('span', { class: 'ab-c', style: { background: a.color } }),
@@ -1007,14 +1011,25 @@ export function postflopPage() {
     for (let i = 2; i <= toks.length; i++) await go(toks.slice(0, i).join(':'));
   }
 
+  /** The machines a file was solved on, as it notes them (nothing goes by them). */
+  function solvedOn(list) {
+    return list.map((m) => `${(m.device !== 'cpu' && m.gpus?.[0]) || m.cpu || m.device}, ${m.threads} threads, ${m.iterations_to} ${m.unit || 'iterations'}, ${fmt.num(m.seconds, 0)} s`).join('; ');
+  }
+
+  /** Why the open spot takes no nodelock ('' it does): one opened to study has nothing to go on from. */
+  const noLock = () => (solveInfo?.file_info?.contents === 'strategy' ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
+
   async function resolveAgain() {
     if (!handle || job) return;
     const started = Date.now();
     setBusy(true);
-    pb.set(null, 'Solving again with the locks…');
-    job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
+    pb.set(null, noLock() ? 'Solving from the start…' : 'Solving again with the locks…');
+    // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
+    const from_start = solveInfo?.file_info?.contents === 'strategy';
+    job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
       await job.promise;
+      if (from_start) delete solveInfo.file_info;
       solveTick++;
       locks.solved();
       toast('Solved again');
@@ -1147,6 +1162,9 @@ export function postflopPage() {
           h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} bb`),
           h('dt', null, 'Exploitable'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
+          fileSays(r).map((t) => [h('dt', null, 'Note'), h('dd', { class: 'warn-text' }, t)]),
+          solveInfo.file_info?.contents === 'strategy' ? [h('dt', null, 'File'), h('dd', null, 'strategies only: to study; solving on starts anew')] : null,
+          solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));
     }
@@ -1167,6 +1185,10 @@ export function postflopPage() {
   function lockSection(deco) {
     const sel = rv.selected;
     const s = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Nodelock this decision', node.locked ? h('span', { class: 'pill lock', title: 'This decision\'s strategy is fixed' }, 'nodelocked') : null));
+    if (noLock()) {
+      s.append(h('p', { class: 'small muted' }, noLock()), h('div', { class: 'rin-btns' }, button('Solve from the start', () => resolveAgain(), { kind: 'sm' })));
+      return s;
+    }
     const opt = (key, label, title) => {
       const cb = h('input', { type: 'checkbox', checked: !!lockOpts[key] });
       cb.addEventListener('change', () => { lockOpts[key] = cb.checked; store.set('postflop.lockOpts', lockOpts); });
@@ -1207,6 +1229,7 @@ export function postflopPage() {
 
   async function doLock(extra) {
     if (!handle) return;
+    if (noLock()) { toast(noLock()); return; }
     const solveNow = lockOpts.solve !== false;
     const beforeLock = await locks.capture(path).catch(() => null);
     extra = { ...extra, ...(lockOpts.freeze && !extra.unlock ? { freeze_line: true } : {}), ...(solveNow ? {} : { max_iterations: 0 }) };
@@ -1233,6 +1256,7 @@ export function postflopPage() {
 
   /** The nodelock panel (nodelock.js): its edits run as postflop_lock jobs with this page's progress bar. */
   function openPanel(deco) {
+    if (noLock()) { toast(noLock()); return; }
     if (!handle || node.type !== 'decision') return;
     const lockedPath = path;
     openNodelock({
@@ -1354,11 +1378,23 @@ export function postflopPage() {
     if (!path) return;
     try { await routeOpen(path, 'postflop', openTree); } catch (e) { toast(e, 'error'); }
   }
+  /** What the opened file, or the storage the spot is held in, has to say beside its accuracy (`r`: the answer shown). */
+  function fileSays(r) {
+    return fileNotes({ ...solveInfo, storage_note: r?.storage_note ?? solveInfo?.storage_note });
+  }
   async function openTree(path, kind) {
     if (kind === 'report') { await openSavedReport(path); return; }
     setStatus(`Opening ${path}…`);
     try {
-      const r = await run('postflop_load', { file: path });
+      let study = false;
+      const r = await run('postflop_load', { file: path }).catch(async (e) => {
+        // Too large here, but its strategies fit (the server names the argument).
+        if (e.code !== 'memory' || e.field !== 'contents') throw e;
+        setStatus();
+        study = await dialog({ title: 'This file does not fit in memory', body: [h('p', null, e.plain), h('p', null, 'Its strategies fit. Opened to study, it cannot be solved further; the file stays as it is.')], buttons: [['Cancel', null], ['Open to study', true, 'primary']] });
+        return study ? run('postflop_load', { file: path, contents: 'strategy' }) : null;
+      });
+      if (!r) return;
       ladderReset();
       if (handle) run('postflop_close', { handle }).catch(() => {});
       handle = r.handle;
@@ -1371,7 +1407,7 @@ export function postflopPage() {
       locks.reset();
       locks.refresh();
       recent.add({ path, kind: 'postflop', format: path.split('.').pop() });
-      treeFile = /\.theta$/i.test(path) ? path : null;
+      treeFile = /\.theta$/i.test(path) && !study ? path : null;
       treeAuto = null;
       markTree(false);
       if (r.spot) {
@@ -1386,6 +1422,8 @@ export function postflopPage() {
       history.length = 0;
       await go('r:0');
       if (simOn) showSims('r:0');
+      // (The Sims screen keeps them under "Solved with".)
+      for (const note of fileSays(r)) toast(`${note[0].toUpperCase()}${note.slice(1)}.`);
     } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
 

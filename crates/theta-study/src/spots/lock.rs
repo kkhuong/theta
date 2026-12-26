@@ -497,6 +497,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let earlier = Earlier::of(&a)?;
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
+    // Before a nodelock is changed, not after it.
+    may_solve_on(&spot, a.max_iterations.unwrap_or_else(|| spot.default_max_iterations()))?;
     if a.unlock_all || a.undo || a.undo_all {
         return book_edit(&mut spot, &a);
     }
@@ -948,10 +950,14 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
     if !edit.nodes.is_empty() {
         // Set without a solve: the strategies shown are those before the incentives until the spot is solved on.
         spot.nodelocks.stale = Some("incentives changed without a solve: solve again (postflop_resolve)".into());
+    }
+    let changed = !edit.nodes.is_empty();
+    edit.commit(&mut spot);
+    if changed {
         // Measured with them, as a file of this spot is when it is opened.
         spot.results = super::spot_results(&mut spot)?;
+        spot.engine.release_pool();
     }
-    edit.commit(&mut spot);
     let list = incentive_list(&spot);
     let n = list.as_array().map_or(0, Vec::len);
     let mut json = json!({"handle": a.handle, "incentives": list});

@@ -4526,6 +4526,7 @@ dependencies = [
  "objc2-metal",
  "rayon",
  "serde_json",
+ "zstd",
 ]
 
 [[package]]

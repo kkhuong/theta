@@ -1,15 +1,51 @@
 // Writes one small file per shape a save can have, with what the program that wrote it reads from it (`<name>.json`).
 //   node make.mjs THETA_PROGRAM FOLDER
+//   node make.mjs --check THETA_PROGRAM FOLDER...   opens the files of each folder and compares with what their writer read (ci.yml: the
+//                                                   files Windows and a Mac wrote, opened on Linux)
 // A file that is in the folder already stays as it is.
 // Run once per format change, with the program from BEFORE the change, into a folder named by the day (docs/reference/saves.md). The files are
 // never written again: `tests/saved_files.rs` opens every folder for ever.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-const [, , theta, folder] = process.argv;
+const check = process.argv[2] === '--check';
+const [program, ...folders] = process.argv.slice(check ? 3 : 2);
+const theta = resolve(program);
+const folder = resolve(folders[0]);
+if (!check) mkdirSync(folder, { recursive: true });
 const env = { ...process.env, THETA_CACHE: 'off', THETA_TUNE: 'off', THETA_COMPAT: 'hrc', THETA_DEVICE_WARNINGS: 'off' };
 const run = (...args) => execFileSync(theta, args, { env, cwd: folder, encoding: 'utf8', maxBuffer: 1 << 28 });
 const call = (op, args) => JSON.parse(run('--json', 'call', op, JSON.stringify(args)));
+/** The first place two answers differ (numbers: by more than a rounding), as tests/saved_files.rs compares them. */
+const differ = (a, b, at) => {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) > 1e-6 * (1 + Math.max(Math.abs(a), Math.abs(b))) ? `${at}: ${a} written, ${b} read` : null;
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) return a.map((x, i) => differ(x, b[i], `${at}[${i}]`)).find(Boolean) ?? null;
+  if (a && b && typeof a === 'object' && !Array.isArray(a) && !Array.isArray(b)) return Object.keys(a).map((k) => differ(a[k], b[k] ?? null, `${at}.${k}`)).find(Boolean) ?? null;
+  return a === b ? null : `${at}: ${JSON.stringify(a)} written, ${JSON.stringify(b)} read`;
+};
+if (check) {
+  let [files, wrong] = [0, 0];
+  for (const f of folders.map((f) => resolve(f))) {
+    for (const name of readdirSync(f).filter((n) => n.endsWith('.json') && !n.endsWith('.theta.json'))) {
+      const about = JSON.parse(readFileSync(`${f}/${name}`, 'utf8'));
+      let bad;
+      try {
+        const now = JSON.parse(execFileSync(theta, ['--json', 'call', about.op, JSON.stringify(about.args)], { env, cwd: f, encoding: 'utf8', maxBuffer: 1 << 28 }));
+        bad = about.answer ? differ(about.answer, now, '') : ': its writer did not finish';
+      } catch (e) {
+        bad = `: ${e.stderr || e.message}`;
+      }
+      files += 1;
+      if (bad) {
+        wrong += 1;
+        console.log(`${f}/${name}${bad}`);
+      }
+    }
+  }
+  console.log(`${files} files opened, ${wrong} wrong`);
+  process.exit(wrong || files < 35 * folders.length ? 1 : 0);
+}
 const there = new Set();
 const is = (name, file) => existsSync(`${folder}/${file}`) && there.add(name);
 const turn = { board: 'Kh9h5d2d', pot: 100, stack: 200, oop_range: 'QQ+,AKs,A5s', ip_range: 'QQ+,AKs', bets: { turn: { bet: '66' }, river: { bet: '66' } }, max_iterations: 40, accuracy: 0, threads: 1 };

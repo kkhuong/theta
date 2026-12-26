@@ -1452,6 +1452,8 @@ pub struct McSolver {
     gpu: Option<Box<gpu::GpuPath>>,
     /// What the device decision was, for the answer's `run` block (set by the caller that decided).
     pub run_device: Option<theta_runtime::device::RunDevice>,
+    /// What a file says of the hand beside the game: read by the writers and by what shows a file, never by a run.
+    pub notes: theta_runtime::file_notes::Notes,
 }
 
 /// The stores of a whole hand: [`StoreKind::BucketSums`] preflop,
@@ -1512,7 +1514,7 @@ impl McSolver {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None };
+            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1664,7 +1666,23 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None })
+        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+    }
+
+    /// The deals of this solver, a warm-up's too.
+    pub fn dealt(&self) -> u64 {
+        self.warm_up + self.iterations
+    }
+
+    /// How the hand is solved, in words, for the files.
+    pub fn method(&self) -> serde_json::Value {
+        serde_json::json!({
+            "algorithm": "Monte Carlo counterfactual regret minimisation, every action of one player on sampled cards",
+            "averaging": "linear: the t-th update of a decision counts t times",
+            "sampling": format!("{:?}", self.sampling).to_lowercase(),
+            "boards_per_showdown": self.runouts(),
+            "flop_values": if self.realization.is_some() { "realization (settings.engine.flopvalues)" } else { "as the tree plays them" },
+        })
     }
 
     /// Runs `iterations` sampled deals on the calling thread. With the same
@@ -2347,6 +2365,10 @@ fn build(
 
 /// The end of a hand at `pos`, with the equities of every showdown result.
 fn end_node(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> Result<End, String> {
+    // (Only a tree given from outside, a damaged file's, can have it.)
+    if pos.state.unfolded_players().is_empty() {
+        return Err(format!("nobody is left in the hand after [{}]", format_path(&pos.actions)));
+    }
     let (mut end, states) = end_shape(pos, setup, valuation);
     end.equity.reserve_exact(end.outcomes() * end.seats);
     for result in &states {

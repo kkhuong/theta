@@ -324,7 +324,7 @@ fn plain(v: &Value, tmp: &Path, handle: &str) -> Value {
     let timing = |k: &str| {
         k.ends_with("_ms") || k.ends_with("_s") || k.contains("second") || k.starts_with("elapsed") || k.starts_with("time") || k.starts_with("est_") || k.starts_with("available")
             || k.starts_with("memory_limit") || k.starts_with("cpu") || k.contains("rss")
-            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to" | "created" | "updated" | "open" | "head_start")
+            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to" | "created" | "updated" | "open" | "head_start" | "solved_with")
     };
     match v {
         Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| !timing(k)).map(|(k, x)| (k.clone(), plain(x, tmp, handle))).collect::<Map<_, _>>()),

@@ -19,7 +19,7 @@
 //   root() -> path; child(path, token) -> path
 //   node(path) -> Promise<node>                       simsmodel.js postflopNode's shape
 //   edit()                                            the spot's setup ("Change")
-//   cardTools(node) -> [{ label, title, run }]        under the current card (Lock, Edit, Report)
+//   cardTools(node) -> [{ label, title, run, off }]   under the current card (Lock, Edit, Report); off: why it cannot be used, greyed
 //   streetTools(card) -> [{ label, title, run }]      under a street card (Report)
 //   panels: [{ id, title, column: 'mid'|'side', draw(ctx) -> Node }]   ctx: { node, sel, cell, setSel, line, screen }
 //   nextCard(node) -> 'TURN' | 'RIVER' | null         what comes after the current decision when it ends the street
@@ -187,7 +187,7 @@ export function createSimScreen(adapter) {
         h('button', { type: 'button', class: 'sm-card-h', title: go ? `Go to the ${c.street.toLowerCase()}` : '', onclick: go || (() => {}) },
           h('span', { class: 'sm-street' }, c.street), h('span', { class: 'sm-pot' }, c.pot != null ? bb(c.pot) : '')),
         h('div', { class: 'sm-cards' }, c.cards.map((id) => cardChip(id)), c.empty ? h('span', { class: 'sm-card-empty', title: 'Pick the card' }) : null),
-        (adapter.streetTools?.(c) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', title: t.title || '', onclick: t.run }, t.label)));
+        (adapter.streetTools?.(c) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', 'aria-disabled': t.off ? 'true' : null, title: t.off || t.title || '', onclick: t.off ? () => toast(t.off) : t.run }, t.label)));
     }
     if (c.kind === 'end') return h('div', { class: cls }, h('span', { class: 'sm-street' }, 'HAND OVER'), h('span', { class: 'sm-pot' }, c.text));
     if (c.kind === 'folds') {
@@ -211,7 +211,7 @@ export function createSimScreen(adapter) {
         h('span', { class: 'sm-pos' }, c.pos), h('span', { class: 'sm-stack' }, bb(c.stack))),
       c.name ? h('span', { class: 'sm-name' }, c.name) : null,
       acts,
-      isCur ? h('div', { class: 'sm-tools' }, (adapter.cardTools?.(line[c.index]?.node) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', title: t.title || '', onclick: t.run }, t.label))) : null);
+      isCur ? h('div', { class: 'sm-tools' }, (adapter.cardTools?.(line[c.index]?.node) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', 'aria-disabled': t.off ? 'true' : null, title: t.off || t.title || '', onclick: t.off ? () => toast(t.off) : t.run }, t.label))) : null);
     if (!isCur && line[c.index]?.node?.cells) {
       card.addEventListener('mouseenter', () => showPreview(card, line[c.index].node));
       card.addEventListener('mouseleave', () => { previewEl.hidden = true; });

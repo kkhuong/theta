@@ -86,7 +86,7 @@ pub fn ladder_schema() -> Value {
             "save_to": {"type": "string", "description": "Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>."},
             "keep_trees": {"type": "boolean", "default": true, "description": "Save each step's solved tree (postflop_load opens it)."},
             "precision": {"type": "string", "enum": ["f32", "strategy16"], "default": "strategy16", "description": "The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further)."},
-            "name": {"type": "string", "description": "A name for the ladder."},
+            "name": {"type": "string", "description": "A name for the ladder. It goes into a file saved from the spot: whoever opens it reads it."},
             "lines": {"type": "integer", "default": 5, "description": "How many of the lines that change most to list per step."},
         }
     })

@@ -161,11 +161,20 @@ fn rng_seed() -> u64 {
     NEXT.fetch_add(7919, Ordering::Relaxed)
 }
 
+/// The result without what only a file's answer has.
+fn sessions(answer: &Value) -> Value {
+    let mut result = answer["result"].clone();
+    result.as_object_mut().map(|m| m.remove("file_info"));
+    result
+}
+
 fn same(live: &Result<Value, String>, file: &Result<Value, String>, what: &str) {
     match (live, file) {
         (Ok(live), Ok(file)) => {
             assert_eq!(live["text"], file["text"], "{what}: text");
-            assert!(live["result"] == file["result"], "{what}: the results differ at {}", first_difference(&live["result"], &file["result"], ""));
+            // (What a file says of itself, a session has no file for.)
+            let (live, file) = (sessions(live), sessions(file));
+            assert!(live == file, "{what}: the results differ at {}", first_difference(&live, &file, ""));
         }
         (Err(live), Err(file)) => assert_eq!(live, file, "{what}: errors"),
         _ => panic!("{what}: live {live:?}, file {file:?}"),
@@ -487,7 +496,7 @@ fn working_file_and_limits() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_ne!(std::fs::read(&work).unwrap(), before);
-    assert_eq!(job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))).unwrap(), shown);
+    assert_eq!(job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))).as_ref().map(sessions), Ok(sessions(&shown)));
 
     // Refusals.
     assert!(create(&json!({"path": work.to_str().unwrap(), "iterations": 5})).unwrap_err().contains("path, work and autosave_seconds"));

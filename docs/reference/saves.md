@@ -67,7 +67,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 |---|---|---|
 | board, ranges, pot, stack, bet menus, runout rules, caps, chip unit, all-in rules, rake, payoffs and table, bunching with its folds, method and count | settings (`spot`), in words in `game` | `.cfr.theta.json` |
 | algorithm, averaging weight, pruning, storage, last iterate | settings, `game`, `averaging`, `storage` | settings, `averaging`; always f32 on the CPU |
-| target, iterations, time limit, spike guard, settling, check spacing (`check_timing`, `check_every`) | settings, `target` | settings |
+| target, iterations, time limit, spike guard, settling, check spacing (`check_timing`, `check_every`: for the spot solved again from its file; a solve that goes on takes its caller's) | settings, `target` | settings |
 | regrets, averages, iteration; the predictions of the predictive variants | records, `iteration` | averages only: a solve goes on from the strategies |
 | averages that start again at the next iteration | `averages_restart` | they always do |
 | nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | the hands by decision in `.cfr.theta.json` (`nodelocked_hands`, since 2026-12-25), Pio's own locks among them; they come back as Theta's nodelocks, their rows are the file's strategies |
@@ -84,16 +84,29 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | regrets, averages, iteration, predictions, nodelocks as set | records |
 | the random numbers of `mccfr` | no: a solve goes on with others (read in the code, not compared) |
 
-Before the flop the file holds the hand, the payoffs, the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are not in it: a hand is sampled on with the call's or the
-defaults. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand.
+Before the flop the file holds the hand, the payoffs, the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `game.method` (not in an `.hrcz`): a hand is sampled on
+the same way unless the call says another. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand.
 
 Set for the whole program and in no file: HRC's mode, and the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
 
 ## What may be refused
 
-Opening: a file that is damaged, of another kind, or from a newer theta (a storage it does not know); a tree larger than the memory limit in every storage that
-holds its numbers; exact bunching weights over their own limit; a 3-way file from before 2026-12-24 (its solve could be wrong). Solving on: `gpu_only` where the GPU
-cannot run the spot. For the matrix below the list is `REFUSED` in `round_trip_tests.rs`: a refusal that is not on it fails the test, and so does an entry nothing meets.
+Opening:
+- a file that is damaged, of another kind, or from a newer theta (a storage it does not know, or a setting that changes the answer: a setting the file says may be passed over is, with a note);
+- a file whose records share bytes or do not fit its tree, whose tree leads back into itself, or with a decision of a seat or street its hand does not have (made by hand: no writer ever left one);
+- a tree larger than the memory limit in every storage that holds its numbers. After the flop its strategies alone are offered where they fit (`contents: "strategy"`); before the flop `load` with `lazy` and `nodes` shows
+  the hand decision by decision;
+- exact bunching weights over their own limit;
+- a 3-way file from before 2026-12-24 (its solve could be wrong).
+
+Solving on:
+- a small file (strategies alone), or a full one opened to study: there are no regrets to go on from. `postflop_resolve` with `from_start` solves it again, its nodelocks kept. What the solve cache opened goes on from the start by itself;
+- a player model on such a spot (`postflop_play_as_model`, also `off`), before anything changes, unless `max_iterations` is 0;
+- `gpu_only` where the GPU cannot run the spot.
+
+Saving: a spot opened to study over its own file, which holds the full solve: save it under another name.
+
+For the matrix below the list is `REFUSED` in `round_trip_tests.rs`: a refusal that is not on it fails the test, and so does an entry nothing meets.
 
 ## What of the writer is in a file
 
@@ -107,34 +120,72 @@ cannot run the spot. For the matrix below the list is `REFUSED` in `round_trip_t
 | reports | the request as it was sent: files its spot named, a models folder, `device`, `threads`; the time it was saved; the name of a player model, which may be a person's | what the files held; the day; of a player model the numbers the solve reads (`models::for_a_file`, a list of what goes in) under the name "player model". Saving says what could not be read |
 | all | `writer`: the program's version | the same |
 
-Names of players typed into a 3-way spot are in its file: they are the spot's.
+Names of players: "Names and free text" below.
 
-## Not done yet (`theta-shared-files`)
+## What every `.theta` file says of itself
 
-- **`tournament`:** with tournament payoffs, by name: the FGS depth as used (now in `game.payoffs`, not that the automatic rule chose it), players left, average and total chips, blinds and
-  ante, places paid, prizes, bounties; entries and buy-in where they were given, else null.
-- **`contents`:** `full` (can be solved further) or `strategy` (to study only), in every kind, said on opening; what a strategy-only file cannot do refused with that reason. Today only `precision`
-  and `written_as` tell, and a solve that goes on from such a file starts without regrets.
-- **`solved_with`:** a note of the machine a file was solved on (device, threads, cores, processor, GPU, memory, system, program version, iterations and seconds, one entry per stretch), for finding
-  faults. The machine is a note, never an instruction: nothing reads it for a decision.
-- **A switch of method said and written down:** a heads-up file whose storage does not fit opens in another and is measured again on opening. The answer says so (`storage_note`), the file does not yet; nothing says it for 3-way
-  and 4-way files (16 bits for f32). A GPU's refusal is said (`run.device_note`) and not written into the file. Preflop hands: not read through for these rules.
+The same words in every kind (`theta_runtime::file_notes`), beside the game and the numbers. Nothing opens or solves by them; the answers that open a file show them as `file_info`.
+
+- **`contents`:** `full` (regrets and averages: can be solved on) or `strategy` (to study). What needs regrets is refused for the second kind with the way out: from the start. A small file saved again in full numbers stays `strategy`; a report always is.
+- **`solved_with`:** a note of the machine and program for finding faults, one entry per machine and way of solving (at most 20). **Never an instruction:** no opener, key, estimate or tuning reads it. Reasons (why no GPU ran, what a GPU failed with) go in as their first line, as the
+  program said them.
+- **`changes`:** a change of storage or device on the way, with the iteration and the reason.
+- **`tournament`** (null: no tournament payoffs): model, the FGS depth as used and where it came from, players left and at the table, stacks, total and average stack in chips and bb, blinds, ante, places paid, prizes, bounties; `entries` and `buy_in` null until something gives
+  them. Blinds nobody gave are null, and so is the average in bb, unless the model plays the next hands with them (FGS): the solver takes a tenth of the pot then. Where these words and the settings differ the solve goes by the settings, with a note.
+- **`layout`:** which fields a record holds, in which order, and the order of the hands.
+- **`may_be_passed_over`:** settings that change no answer. An unknown setting that is not on it is refused: a newer version made the file.
+
+### The summary
+
+One JSON text in plain letters right behind the 32 bytes of the header (a report's: behind its body), its length in the header's bytes 12 to 15 (0: a file from before 2026-12-26). `theta_runtime::stored::read_summary` reads it with two small reads. Every name is
+in every file; nothing is guessed, and what is not known is null:
+
+| Field | Null when |
+|---|---|
+| `kind`, `payoffs.model`, `payoffs.bounties`, `contents`, `saved_on` (the day), `writer`, `board` ("none" before the flop, "95 flops" of a report) | never |
+| `players` | a report made before 2026-12-25 |
+| `stacks` (chips behind of those in the pot; before the flop the whole table) | two players in chip EV (only `effective_stack` counts), reports of such spots |
+| `effective_stack` (more than two players: the second largest stack) | a report made before 2026-12-25 |
+| `table_stacks` (everybody, those who folded too) | the call named no table; before the flop (`stacks` is the table) |
+| `positions` | the call named no `seats`; a player of a 3+ way spot is not named by a seat |
+| `big_blind` | the call gave none (chips only) |
+| `pot` | before the flop |
+| `line_before_the_flop` | the ranges did not come from a preflop file with a line |
+| `pot_type` | neither a line nor `seats` says it |
+| `payoffs.fgs_depth` | not FGS |
+| `storage`, `iterations` | a report |
+| `accuracy` | nothing solved, nodelocks changed since, before the flop (Monte Carlo has no measured accuracy), a report; `largest_gain_pct_of_the_pot` with tournament payoffs (gains are in prizes) |
+
+### Names and free text
+
+| Text | In the file |
+|---|---|
+| the name of a player of a 3+ way spot (`players[].name`), of somebody who folded (`bunching.folded[].seat`) | only seats, one letter, or a word such as "hero" or "P2". Any other is left out (the player goes by the place, P0, P1, ...; nodelocks follow) and the save says so (`warnings`); the answer of the call keeps it (`inputs::without_names`) |
+| a payout structure's name and notes in a hand from HRC | not in a `.theta`; an `.hrcz` written from an `.hrcz` keeps them |
+| a report's `title`, a ladder's `name` | as the user typed it: a label they chose, and the operation's description says that others read it. No title typed: null in the file, shown as the file's name of the day |
+| a player model's name and source | "player model" |
+| hand histories (My Hands) | never: they make a spot's ranges and stacks, not its text |
+
+## A tree larger than the memory here
+
+Said before the numbers are read, with what the tree takes and what the limit is (`fault` code `memory`), never a crash:
+
+- **Two players:** opened in a smaller storage where one holds the numbers (said: `storage_note`, `changes`). Else refused with what each storage takes, and, where they fit, the offer of `contents: "strategy"`: the strategies alone, in as little as compact, to study. It is
+  then a file of strategies like any other; the file on the disk stays the full solve, and saving does not write over it. The app asks.
+- **Three or more:** f32 opens in 16 bits; else refused with both sizes. The numbers are read in pieces.
+- **Before the flop:** refused where the unpacked numbers, twice, are more than the limit (`THETA_MEMORY_MB`, else at least half of the machine's memory: a file is not refused because other programs are busy); `load` with `lazy` shows such a hand decision by decision from the disk.
+
+## Not done yet
+
 - **A spot set aside for want of memory** and read back where only a smaller storage fits goes on in it; its exact file stays until the spot is closed and the answers say so (`storage_note`), but it is not
   read back in full when there is room again.
-- **Named layout:** the meta does not say yet which fields a record holds, in which order, nor the order of the hands; preflop hands and reports do not name every default.
-- **What free text a file can still carry:** notes (`read_from` and the like), the settings of every kind of preflop hand (realization, leaf nets, imported hands), reports: read through and tested one by one.
-- **A nodelock on part of a range in a spot of Pio's algorithm `pio_cfr`** is not held while it solves (QQ nodelocked to check 25 % checked 76 to 100 % after 200 iterations): seen 2026-12-25, not looked into; the
+- **A nodelock on part of a range in a spot of Pio's algorithms `pio_cfr` and `original_pio`** is not held while it solves (QQ nodelocked to check 25 % checked 76 to 100 % after 200 iterations): seen 2026-12-25, not looked into; the
   other Pio algorithms not tried. A `.cfr` of such a spot holds what was played, and opening nodelocks that.
 - **An older `.cfr`** (before 2026-12-25) of a spot with a player model opens without the model's nodelocks, and nothing in the file tells that it had any.
 - **Pio's `lock_node` in Theta's own measure:** `exploitability` of Theta's kernel does not honour it (24.0 where Pio's text says 0.81), so `postflop_resolve` on such a spot aims at a number it cannot reach. After a
   `upi` command a chip spot shows Pio's number. The fix belongs in the measuring walks (`fast.rs` best response and river, `measure.rs` `values`).
-- **3-way files** open on the CPU only (`postflop_load_multiway` takes no `device`).
-- **A tree larger than the reader's memory:** two and more players are refused with the size it needs; opening it to read only is not there. A preflop hand is read whole, without a check.
-- **Other systems:** the tests' files are all from Linux x86-64. They are opened on Linux (both processors), Windows and macOS in CI; files written there are still to be added.
-- **A newer version's file:** another format number, or a storage this program does not know, says "a newer version made it". An unknown setting inside a file is refused as an unknown field, without that sentence;
-  a setting that changes nothing should be passed over with a note.
-- **Files from strangers:** the readers check lengths against the file in most places, but sizes written in a file still decide how much is set aside for unpacking, and there is no fuzz test of any reader. Until
-  then open only files from people you trust.
+- **3-way files too large in 16 bits** cannot be studied: no smaller storage exists for them.
+- **Files from strangers:** every reader gets damaged files in the tests (`files_from_strangers`) and answers in words. That is no proof: a file made with intent by somebody who knows the code has not been tried.
 
 ## The tests
 
@@ -155,6 +206,11 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `round_trip_tests.rs`, `nodelocks_come_back_from_a_cfr` | nodelocks through a `.cfr`: its settings name the hands (`nodelocked_hands`), opening puts them back; an older file: the whole decision, said |
 | `theta-api/tests/native_saves.rs` | `.cfr` of every storage or a refusal that keeps the tree; preflop `.theta` and `.hrcz`, there and back |
 | `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |
+| `round_trip_tests.rs`, `a_full_file_opens_to_study_where_its_regrets_do_not_fit`; `theta-api/tests/files_too_large.rs` | a tree larger than the memory, in every storage; two players, three, before the flop |
+| `round_trip_tests.rs`, `a_file_written_again_is_read_again` | a file read by its name (`file`) and written again: read again, and said |
+| `theta-api/tests/saved_files.rs` | also: the summary of every kind and its nulls; `no_file_names_a_person`; settings of a newer version; a change of storage said and written |
+| `theta-api/tests/files_from_strangers.rs` | damaged files through every reader: two players, three, preflop, HRC's, Pio's, reports |
+| CI, `saves elsewhere` | the files Windows, a Mac and Linux on ARM write in the same run (`make.mjs`), opened on Linux with their writers' answers; kept 30 days as artifacts `saves-*` |
 | `theta-api/tests/multiway_save.rs`, `mc_load_seed.rs` | 3-way nodelocks and variants; a preflop hand sampled on from a file |
 
 Not covered: a file set aside by one program version and read by another of the same day; Metal's cells until a Mac has run them; 4-way turns (minutes each).

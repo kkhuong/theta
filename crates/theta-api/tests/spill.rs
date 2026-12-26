@@ -90,6 +90,12 @@ fn idle_spots_spill_and_come_back_the_same() {
     let note = n["results"]["storage_note"].as_str().unwrap_or_else(|| panic!("{}", n["results"]));
     let exact = note.split(" are in ").nth(1).and_then(|n| n.split(" until ").next()).unwrap_or("");
     assert!(note.contains("16bit") && std::path::Path::new(exact).is_file(), "{note}");
+    // The change goes into its next file, with the iteration.
+    let file = cache.join("wide.theta").to_string_lossy().into_owned();
+    theta_api::call("postflop_save", &json!({"handle": "wide", "save": file})).unwrap();
+    theta_api::call("postflop_close", &json!({"handle": "wide"})).unwrap();
+    let change = theta_api::call("postflop_load", &json!({"file": file, "handle": "wide"})).unwrap().json["file_info"]["changes"][0].clone();
+    assert_eq!((&change["what"], &change["from"], &change["to"], &change["at_iteration"]), (&json!("storage"), &json!("f32"), &json!("16bit"), &json!(10)));
     theta_api::call("postflop_close", &json!({"handle": "wide"})).unwrap();
     assert!(!std::path::Path::new(exact).exists());
     let open = theta_api::call("postflop_close", &json!({"handle": ""})).unwrap().json;

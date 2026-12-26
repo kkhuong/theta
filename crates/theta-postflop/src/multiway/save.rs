@@ -5,8 +5,8 @@
 //! and theta-postflop's heads-up one, with header flag 2 ("multiway").
 //!
 //! ```text
-//! header (32 bytes): magic "THETASAV" | version u16 = 1 | flags u16 = 2 | 0 u32 | directory offset u64 | length u64
-//! chunks: zstd frames (byte planes of 32-bit words) from byte 32
+//! header (32 bytes): magic "THETASAV" | version u16 = 1 | flags u16 = 2 | length of the summary u32 | directory offset u64 | length u64
+//! chunks: zstd frames (byte planes of 32-bit words) behind the summary, which starts at byte 32 (`theta_runtime::stored::summary`)
 //! directory (zstd): meta length u32 | meta JSON | per chunk: offset u64, stored u32, raw u32
 //!                   | per decision: chunk u32, offset u32, length u32, path length u16, path (UTF-8)
 //! ```
@@ -33,6 +33,7 @@ use crate::arena::Row;
 use crate::multiway::tree::{ActionNode, Lock, Node};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
+use theta_runtime::stored;
 
 pub const MAGIC: &[u8; 8] = b"THETASAV";
 pub const VERSION: u16 = 1;
@@ -278,9 +279,35 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
             Ok((stored, places, raw.len() as u32))
         })
         .collect();
+    // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
+    // theta-api `tests/saved_files.rs`).
+    let mut meta = json!({
+        "format": "theta-save", "version": VERSION, "kind": "multiway",
+        "precision": options.precision.name(),
+        "decisions": list.len(), "chunks": groups.len(), "planes": true,
+        "players": game.ctx.n, "isomorphic": game.ctx.cfg.iso_swaps.iter().any(|&s| s),
+        "compressed": game.packed, "iteration": game.iterations,
+        "storage": if game.packed { "16bit" } else { "f32" }, "sums": !game.last_iterate,
+        "game": named(game, settings),
+        "algorithm": format!("{:?}", game.algorithm).to_lowercase(),
+        // Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24). `install` refuses a file without
+        // it: a 3-way solve with suits reduced could be far from equilibrium and report a small gain.
+        "suit_twins": "equal",
+        "writer": concat!("theta multiway ", env!("CARGO_PKG_VERSION")),
+        "settings": settings,
+    });
+    if let Some(s) = meta["settings"].as_object_mut() {
+        // (In the game's words.)
+        ["payoffs", "mode"].iter().for_each(|k| drop(s.remove(*k)));
+    }
+    game.notes.write(&mut meta, options.precision == Precision::Strategy16);
+    meta["layout"] = layout(game, options.precision);
+    let more = meta["settings"].as_object_mut().and_then(|s| s.remove("summary")).unwrap_or_default();
+    let summary = serde_json::to_vec(&stored::summary(&meta, &more)).map_err(|e| e.to_string())?;
     let io = |e: std::io::Error| e.to_string();
     w.write_all(&[0u8; HEADER]).map_err(io)?;
-    let mut offset = HEADER as u64;
+    w.write_all(&summary).map_err(io)?;
+    let mut offset = (HEADER + summary.len()) as u64;
     let mut table = Vec::new();
     let mut index = Vec::new();
     let mut paths = list.iter().map(|(p, _)| p);
@@ -300,23 +327,6 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
             index.extend(path.as_bytes());
         }
     }
-    // How the game was built, for whoever opens it: docs/reference/saves.md (a new storage or shape: its word here and its row in
-    // theta-api `tests/saved_files.rs`).
-    let meta = json!({
-        "format": "theta-save", "version": VERSION, "kind": "multiway",
-        "precision": options.precision.name(),
-        "decisions": list.len(), "chunks": groups.len(), "planes": true,
-        "players": game.ctx.n, "isomorphic": game.ctx.cfg.iso_swaps.iter().any(|&s| s),
-        "compressed": game.packed, "iteration": game.iterations,
-        "storage": if game.packed { "16bit" } else { "f32" }, "sums": !game.last_iterate,
-        "game": named(game, settings),
-        "algorithm": format!("{:?}", game.algorithm).to_lowercase(),
-        // Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24). `install` refuses a file without
-        // it: a 3-way solve with suits reduced could be far from equilibrium and report a small gain.
-        "suit_twins": "equal",
-        "writer": concat!("theta multiway ", env!("CARGO_PKG_VERSION")),
-        "settings": settings,
-    });
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
     dir.extend((meta.len() as u32).to_le_bytes());
@@ -329,12 +339,34 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
     header.extend(MAGIC);
     header.extend(VERSION.to_le_bytes());
     header.extend(FLAG_MULTIWAY.to_le_bytes());
-    header.extend(0u32.to_le_bytes());
+    header.extend((summary.len() as u32).to_le_bytes());
     header.extend(offset.to_le_bytes());
     header.extend((dir.len() as u64).to_le_bytes());
     w.seek(SeekFrom::Start(0)).map_err(io)?;
     w.write_all(&header).map_err(io)?;
     w.flush().map_err(io)
+}
+
+/// How the records lie in the file, in the file's own words (as the heads-up file's `layout`).
+fn layout(game: &Game, precision: Precision) -> Value {
+    let hands: Vec<String> = game.ctx.hands.iter().map(|h| h.iter().map(|&c| crate::cards::combo_str(crate::cards::combo_cards(c as usize))).collect::<Vec<_>>().join(" ")).collect();
+    let numbers = match precision {
+        Precision::Strategy16 => json!(["strategy: u16 fractions of 65535, two a word, the first in the low half"]),
+        _ if game.packed => json!(["regret_scale: f32", "sum_scale: f32", "regrets: i16, two a word, value = code x regret_scale", "sums: u16, two a word, value = code x sum_scale"]),
+        _ => json!(["regrets: f32", "sums: f32"]),
+    };
+    json!({
+        "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
+        "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, per chunk offset (u64), stored and raw length (u32), per record chunk, offset, length (u32), path length (u16), path",
+        "record": ["kind: 1 f32, 2 16-bit, 3 strategies", "player", "actions", "hands", "flags: 2 strategy lock follows, 4 predictions follow, 8 steps follow"],
+        "numbers": numbers,
+        "after_the_numbers": ["4: predictions (f32)", "2: lock strategy (f32) and a bit per hand", "8: steps (f32, 2 x hands)"],
+        "order": "by action, then by hand; facing a bet: fold, call, raises from small to large; else check, then bets from small to large",
+        "answer": "the average strategy: a hand's sums divided by their total",
+        "paths": "actions from the start joined by '-'; x check, c call, f fold, bN a bet or raise to N chips on the street, a card by '/' and its name",
+        "players": "in the order they act, as in settings.players",
+        "hands": hands,
+    })
 }
 
 /// The game in words, defaults too, for a reader who does not know theta's (as the heads-up file's). Nothing opens a file by it.
@@ -350,9 +382,11 @@ fn named(game: &Game, settings: &Value) -> Value {
         "bets_and_raises_per_street": c.cap, "chip_unit": chips(c.round_to), "allin_threshold": c.allin_threshold,
         "caps": {"max_bet": c.caps.max_bet.map(chips), "max_bet_total": c.caps.max_bet_total.map(chips), "max_raises": c.caps.max_raises,
                  "bet_increment": c.caps.bet_increment.map(chips), "min_bet": c.caps.min_bet.map(chips)},
-        "rake": game.rake.map_or(json!("none"), |r| json!({"fraction": r.fraction, "cap": (r.cap < i64::MAX / 4).then(|| chips(r.cap))})), "payoffs": given("equity", json!({"model": "chip_ev"})),
+        "rake": game.rake.map_or(json!("none"), |r| json!({"fraction": r.fraction, "cap": (r.cap < i64::MAX / 4).then(|| chips(r.cap))})),
+        // As used, spelled out by the caller (this crate knows the values of a payoff model only).
+        "payoffs": given("payoffs", given("equity", json!({"model": "chip_ev"}))),
         "bunching": if game.ctx.bunching.is_some() { "marginal" } else { "none" },
-        "algorithm": format!("{:?}", game.algorithm).to_lowercase(), "answer": if game.last_iterate { "last iterate" } else { "average" },
+        "mode": settings["mode"], "algorithm": format!("{:?}", game.algorithm).to_lowercase(), "answer": if game.last_iterate { "last iterate" } else { "average" },
     })
 }
 
@@ -408,13 +442,7 @@ impl Index {
         if version != VERSION {
             return Err(crate::save::another_version(version, VERSION));
         }
-        let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
-        let len = u64::from_le_bytes(header[24..32].try_into().unwrap()) as usize;
-        let mut stored = vec![0u8; len];
-        r.seek(SeekFrom::Start(at)).map_err(io)?;
-        r.read_exact(&mut stored).map_err(io)?;
-        let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or("the directory has no size")?;
-        let dir = zstd::bulk::decompress(&stored, size as usize).map_err(|e| format!("the directory: {e}"))?;
+        let dir = stored::directory(r, &header)?;
         let mut c = &dir[..];
         let mut take = |n: usize| -> Result<&[u8], String> {
             let (h, t) = c.split_at_checked(n).ok_or("the directory ends early")?;
@@ -425,7 +453,7 @@ impl Index {
         let meta: Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
         let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
         let m = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
-        let mut chunks = Vec::with_capacity(m);
+        let mut chunks = Vec::with_capacity(m.min(dir.len() / 16));
         for _ in 0..m {
             let e = take(16)?;
             chunks.push((
@@ -434,8 +462,7 @@ impl Index {
                 u32::from_le_bytes(e[12..16].try_into().unwrap()),
             ));
         }
-        let mut places = Vec::with_capacity(n);
-        let mut paths = Vec::with_capacity(n);
+        let (mut places, mut paths) = (Vec::with_capacity(n.min(dir.len() / 14)), Vec::with_capacity(n.min(dir.len() / 14)));
         for _ in 0..n {
             let e = take(14)?;
             let word = |i: usize| u32::from_le_bytes(e[i..i + 4].try_into().unwrap());
@@ -443,6 +470,7 @@ impl Index {
             let plen = u16::from_le_bytes([e[12], e[13]]) as usize;
             paths.push(String::from_utf8(take(plen)?.to_vec()).map_err(|_| "a path is not UTF-8")?);
         }
+        stored::in_order(&chunks, &places, None)?;
         Ok(Index { meta, paths, chunks, places })
     }
 
@@ -461,35 +489,31 @@ impl Index {
         self.meta["iteration"].as_u64().unwrap_or(0) as u32
     }
 
-    /// Every decision, chunks decompressed side by side.
-    pub fn all<R: Read + Seek>(&self, r: &mut R) -> Result<Vec<Decision>, String> {
+    /// The decisions of the chunks from `chunk` on, as many chunks as are decompressed side by side, in file order: read in turn they take the
+    /// memory of one batch, not of the file. Second: the chunk after them.
+    fn batch<R: Read + Seek>(&self, r: &mut R, chunk: usize) -> Result<(Vec<Decision>, usize), String> {
         use rayon::prelude::*;
-        let mut stored = Vec::with_capacity(self.chunks.len());
-        for &(offset, len, _) in &self.chunks {
-            let mut b = vec![0u8; len as usize];
-            r.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
-            r.read_exact(&mut b).map_err(|e| format!("the file ends early: {e}"))?;
-            stored.push(b);
+        let end = stored::together(&self.chunks, chunk, rayon::current_num_threads())?;
+        let chunks = &self.chunks[chunk..end];
+        let mut stored = Vec::with_capacity(chunks.len());
+        for &(offset, len, _) in chunks {
+            stored.push(stored::read_at(r, offset, len.into()).map_err(|e| format!("the file ends early: {e}"))?);
         }
-        let raws: Vec<Result<Vec<u8>, String>> =
-            stored.par_iter().zip(self.chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
+        let raws: Vec<Result<Vec<u8>, String>> = stored.par_iter().zip(chunks.par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
         let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
-        self.places
+        // (Written chunk by chunk: `install` checks it.)
+        let first = self.places.partition_point(|&(c, _, _)| (c as usize) < chunk);
+        let decisions = self.places[first..]
             .iter()
-            .map(|&(c, at, len)| {
-                let raw = raws.get(c as usize).ok_or("a decision points to a missing chunk")?;
-                parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)
-            })
-            .collect()
+            .take_while(|&&(c, _, _)| (c as usize) < end)
+            .map(|&(c, at, len)| parse(stored::part(&raws[c as usize - chunk], at, len).ok_or("a decision points outside its chunk")?))
+            .collect::<Result<_, String>>()?;
+        Ok((decisions, end))
     }
 }
 
 fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
-    let raw = zstd::bulk::decompress(stored, raw_len as usize).map_err(|e| format!("zstd: {e}"))?;
-    if raw.len() != raw_len as usize {
-        return Err("a chunk has the wrong length".into());
-    }
-    Ok(unplanes(&raw))
+    Ok(unplanes(&stored::unpack(stored, raw_len.into(), stored::CHUNK_MAX)?))
 }
 
 fn parse(rec: &[u8]) -> Result<Decision, String> {
@@ -500,7 +524,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
         Ok(u32::from_le_bytes(h.try_into().unwrap()))
     };
     let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
-    let m = actions * hands;
+    let m = crate::save::entries(rec, actions, hands)?;
     let floats = |word: &mut dyn FnMut() -> Result<u32, String>, n: usize| -> Result<Vec<f32>, String> {
         (0..n).map(|_| word().map(f32::from_bits)).collect()
     };
@@ -569,12 +593,14 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if file != here && [file, here.as_str()].iter().any(|a| ["dcfrg3", "dcfrg4"].contains(a)) {
         return Err(format!("the file was solved with algorithm {file}, this game uses {here}: averages of two weights do not mix"));
     }
-    let records = index.all(r)?;
+    if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
+        return Err("the decisions are not in the order of their chunks".into());
+    }
     let paths: Vec<String> = decisions(&game.root, game.ctx.cfg.chip).into_iter().map(|(p, _)| p).collect();
-    if paths.len() != records.len() {
+    if paths.len() != index.paths.len() {
         return Err(format!(
             "the file has {} decisions, the tree built from its settings {}: not the same game (isomorphism or theta version?)",
-            records.len(),
+            index.paths.len(),
             paths.len()
         ));
     }
@@ -583,9 +609,20 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     }
     // A low-memory game keeps no strategy sums: a file's (or the current strategy standing in for them) are not taken.
     let no_sums = game.last_iterate;
-    let mut next = records.into_iter().zip(paths);
+    let mut paths = paths.into_iter();
+    let (mut read, mut chunk) = (vec![].into_iter(), 0);
     for_each_decision(&mut game.root, &mut |a| {
-        let (d, path) = next.next().ok_or("more decisions than the file")?;
+        let path = paths.next().ok_or("more decisions than the file")?;
+        let d = loop {
+            match read.next() {
+                Some(d) => break d,
+                None if chunk < index.chunks.len() => {
+                    let (batch, after) = index.batch(r, chunk)?;
+                    (read, chunk) = (batch.into_iter(), after);
+                }
+                None => return Err("a decision points to a missing chunk".into()),
+            }
+        };
         let hands = hands_of(a);
         if d.player != a.player || d.actions != a.actions.len() || d.hands != hands {
             return Err(format!(
@@ -651,6 +688,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         Ok(())
     })?;
     game.iterations = index.iteration();
+    game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     Ok(index)
 }
 

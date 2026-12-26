@@ -75,7 +75,11 @@ fn files_by_extension_and_content() {
             && !native::is_theta_file(&hrcz)
     );
     for p in [&theta, &bare, &hrcz] {
-        assert_eq!(Save::read_file(p).unwrap(), save);
+        let mut back = Save::read_file(p).unwrap();
+        // (A .theta file has the game in words besides, which an .hrcz has no place for.)
+        assert_eq!(back.game.is_null(), p == &hrcz);
+        (back.game, back.notes) = (save.game.clone(), save.notes.clone());
+        assert_eq!(back, save);
         assert_eq!(settings_of_file(p).unwrap(), save.settings);
     }
     // convert, both ways.
