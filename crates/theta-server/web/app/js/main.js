@@ -11,6 +11,7 @@ import * as solver from './solve.js';
 import { installUpdates, checkForUpdates, leavingForUpdate } from './update.js';
 import * as desktop from './desktop.js';
 import { brand as product, wordmark } from './brand.js';
+import { clearLeftBehind } from './api.js';
 
 const PAGES = {
   '': { title: 'Sims', section: 'sims', load: () => import('./home.js').then((m) => m.homePage()) },
@@ -272,3 +273,5 @@ desktop.installDesktop({
 });
 // The preflop hand: a solve running or results not saved anywhere.
 solver.on(() => { desktop.mark('preflop', busy() || solver.unsaved()); desktop.refreshMenu(); });
+// What closed windows left: not the last solves, which their pages show again.
+clearLeftBehind([`file:${store.get('multiway.last', null)?.file}`, `spot:${store.get('postflop.handle', null)}`]).catch(() => {});

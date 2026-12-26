@@ -4,7 +4,7 @@
 //
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
-import { run, fs, joinPath, splitPath, unique, windowId } from './api.js';
+import { run, fs, joinPath, splitPath, unique, holders } from './api.js';
 import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
@@ -210,14 +210,18 @@ export function multiwayPage() {
     } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
   /** The work file of the solve before goes: a copy made with Save… stays. */
-  function forget() { if (solved?.work) fs.remove(solved.file); }
+  function forget() {
+    if (!solved?.work) return;
+    const { file } = solved;
+    holders.release(`file:${file}`).then((last) => { if (last) fs.remove(file); });
+  }
 
-  /** `owner`: the window that solved it. A file another window made is shown, never removed: it is on screen there. */
-  function open(r, args, file, question = null, asked = question, owner = windowId) {
+  function open(r, args, file, question = null, asked = question) {
     // A cached answer points at the file it was written to then; read from the one just asked for when it is there.
-    solved = { result: r, args, file: r.saved?.file || file, work: !!question && owner === windowId, question, asked, ctx: { board: args.board, pot: args.pot, players: args.players.map((p) => ({ pos: p.name, stack: p.stack })), locks: args.locks || [] } };
+    solved = { result: r, args, file: r.saved?.file || file, work: !!question, question, asked, ctx: { board: args.board, pot: args.pot, players: args.players.map((p) => ({ pos: p.name, stack: p.stack })), locks: args.locks || [] } };
     setAmountUnit(chipsABlind(args) ? 'chips' : 'bb');
-    store.set('multiway.last', { file: solved.file, args, question, asked, owner });
+    store.set('multiway.last', { file: solved.file, args, question, asked });
+    if (solved.work) holders.hold(`file:${solved.file}`);
     sims = null;
     const rough = bunchingLabel({ run: { bunching: r.bunching } })?.warning;
     clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null, saidLines(answerSays(r)));
@@ -272,7 +276,7 @@ export function multiwayPage() {
       const r = await job.promise;
       forget();
       open(r, old.args, file, old.question, old.asked);
-      if (!old.question) solved.work = true;
+      if (!old.question) { solved.work = true; holders.hold(`file:${solved.file}`); }
     } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
 
@@ -442,7 +446,7 @@ export function multiwayPage() {
     try {
       await fs.stat(last.file);
       const r = await run('postflop_load_multiway', { file: last.file, detail_depth: 1, hand_evs: true });
-      if (!solved && !job) open(r, last.args, last.file, last.question, last.asked ?? last.question, last.owner ?? null);
+      if (!solved && !job) open(r, last.args, last.file, last.question, last.asked ?? last.question);
     } catch { store.set('multiway.last', null); }
   }
   return { el, onKey, dispose() { setAmountUnit(); clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };

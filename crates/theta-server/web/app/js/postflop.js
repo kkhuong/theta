@@ -14,7 +14,7 @@
 // `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
-import { run, call as apiCall, unique, windowId } from './api.js';
+import { run, call as apiCall, unique, holders } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
@@ -333,8 +333,7 @@ export function postflopPage() {
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
-      store.set('postflop.handleOwner', windowId);
-      ownSpot = true;
+      holders.hold(`spot:${handle}`);
       store.set('postflop.solvedArgs', args);
       store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: isTournament(f) ? 'icm' : 'chip', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
       setAmountUnit();
@@ -397,9 +396,12 @@ export function postflopPage() {
     accEl.hidden = false;
   }
 
-  /** The spot shown before is closed, but not one another window solved: it may be on screen there. */
-  let ownSpot = true;
-  function letGo() { if (handle && ownSpot) run('postflop_close', { handle }).catch(() => {}); }
+  /** The spot shown before is closed, but not while another window shows it. */
+  function letGo() {
+    if (!handle) return;
+    const was = handle;
+    holders.release(`spot:${was}`).then((last) => { if (last) run('postflop_close', { handle: was }).catch(() => {}); });
+  }
 
   /** The open spot was solved again (nodelocks, a bonus, trust the read, a player model): what the page says of the solve is the new
    *  one's. `r`: that answer, also of a solve with nothing left to solve (a model that fixes every decision: 0 iterations). Not for an edit
@@ -1474,8 +1476,7 @@ export function postflopPage() {
       solveInfo = r;
       accEl.hidden = true; // the spot before's
       store.set('postflop.handle', handle);
-      store.set('postflop.handleOwner', windowId);
-      ownSpot = true;
+      holders.hold(`spot:${handle}`);
       // Nothing of the spot shown before stays: its accuracy line, its before and after of a nodelock, its trust levels.
       lockCompare = null;
       trustState = { level: 1, points: [], on: false, hero: null };
@@ -1719,7 +1720,7 @@ export function postflopPage() {
   if (asked) openTree(asked.path, asked.as);
   else if (saved) {
     handle = saved;
-    ownSpot = store.get('postflop.handleOwner', null) === windowId;
+    holders.hold(`spot:${handle}`);
     stale.solved(store.get('postflop.solvedArgs', null), formNow());
     run('postflop_node', { handle, line: 'r:0' }).then((n) => {
       const kept = keptSolve(n);

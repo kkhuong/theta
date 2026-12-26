@@ -70,9 +70,25 @@ pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
     std::env::set_var("TEMP", root.join("tmp"));
     *root_cell().lock().unwrap() = Some(root.clone());
     *workspace_cell().lock().unwrap() = Some(root.clone());
+    clear_old_work(&root.join("work"), LEFT_FOR);
     // The files UPI commands name (`upi`: dump_tree, load_tree, ...) are confined too.
     theta_api::postflop::set_path_guard(|path: &str| allowed(path));
     Ok(root)
+}
+
+/// How long the 3-way pages' own files stay in `work` when nobody removed them: a page takes its own away (`js/holders.js`), but not one whose
+/// browser never came back.
+const LEFT_FOR: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+/// Removes the 3-way work files (`3way-*.theta`; saves a person named are elsewhere) not written for `age`.
+fn clear_old_work(work: &Path, age: std::time::Duration) {
+    for file in std::fs::read_dir(work).into_iter().flatten().flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        let old = || file.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|t| t > age);
+        if name.starts_with("3way-") && name.ends_with(".theta") && old() {
+            let _ = std::fs::remove_file(file.path());
+        }
+    }
 }
 
 /// The directory the server is confined to, if it is.
@@ -538,5 +554,20 @@ mod tests {
         let colon = if cfg!(windows) { "10_30.hrcz" } else { "10:30.hrcz" };
         assert_eq!(plain_name("10:30.hrcz").as_deref(), Some(colon));
         assert_eq!(plain_name("dir/"), None);
+    }
+
+    #[test]
+    fn old_work_files_of_the_3_way_page_go() {
+        use std::time::Duration;
+        let td = theta_runtime::tempdir::TempDir::new("old-work");
+        for name in ["3way-1-a.theta", "3way-notes.txt", "preflop-1.hrcz"] {
+            std::fs::write(td.join(name), "x").unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        super::clear_old_work(&td, Duration::from_secs(60));
+        assert!(td.join("3way-1-a.theta").exists(), "a new one stays");
+        super::clear_old_work(&td, Duration::from_millis(5));
+        assert!(!td.join("3way-1-a.theta").exists());
+        assert!(td.join("3way-notes.txt").exists() && td.join("preflop-1.hrcz").exists(), "only its own files");
     }
 }

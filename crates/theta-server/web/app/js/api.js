@@ -1,6 +1,7 @@
 // The HTTP API of theta-website. Every calculation in the GUI goes through call()
 // or, for the ones that take long, through jobs; files through fs.
 
+import { make } from './holders.js';
 import { OFFLINE, Problem, problemOf, written } from './problem.js';
 
 /** A refused call: a Problem (what is wrong, what to do, the field, the technical text) with the HTTP status. */
@@ -163,6 +164,15 @@ export const windowId = (() => {
     return id;
   } catch { return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; }
 })();
+/** Which windows show a work file or an open spot (holders.js). */
+export const holders = make({ id: windowId, storage: globalThis.localStorage, locks: globalThis.navigator?.locks ?? null });
+/** Clears what closed windows left behind: 3-way work files, 2-way spots open in the server. `keep`: as holders.sweep. */
+export async function clearLeftBehind(keep) {
+  for (const t of await holders.sweep(keep)) {
+    const name = t.slice(5);
+    if (t.startsWith('file:')) fs.remove(name); else run('postflop_close', { handle: name }).catch(() => {});
+  }
+}
 export const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
 
 export function joinPath(dir, name, separator = '/') {

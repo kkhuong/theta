@@ -116,5 +116,37 @@ for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(js
   if (/joinPath\(.*Date\.now\(\)|saveTo:.*Date\.now\(\)/.test(line)) bad.push(`${f}: a file named by the time alone (api.js, unique): ${line.trim().slice(0, 90)}`);
 }
 
+// Windows that share a last solve: a thing goes when no living window shows it, and not before.
+const { make } = await load('holders.js');
+const shared = new Map();
+const storage = { getItem: (k) => shared.get(k) ?? null, setItem: (k, v) => shared.set(k, v) };
+const held = new Map(); // the browser's Web Locks: name -> { over: it is let go, end: lets it go }
+const locks = {
+  request: async (name, f) => {
+    while (held.has(name)) await held.get(name).over;
+    let end; const over = new Promise((r) => { end = r; });
+    held.set(name, { over, end: () => { held.delete(name); end(); } });
+    try { return await Promise.race([f(), over]); } finally { held.delete(name); end(); }
+  },
+  query: async () => ({ held: [...held.keys()].map((name) => ({ name })) }),
+};
+const opened = (id, l = locks) => make({ id, storage, locks: l });
+const close = (id) => held.get(`theta-window-${id}`).end();
+const [winA, winB] = [opened('a'), opened('b')];
+await winA.hold('file:1'); await winB.hold('file:1');
+eq('another window shows it', await winA.release('file:1'), false);
+eq('the last one lets it go', await winB.release('file:1'), true);
+await winA.hold('file:2'); await winA.hold('spot:x'); await winB.hold('file:3');
+eq('all alive: nothing is left behind', await winB.sweep(), []);
+close('a');
+eq('a closed window\'s things, but for what a page shows again', await winB.sweep(['spot:x']), ['file:2']);
+eq('and then those', await winB.sweep(), ['spot:x']);
+await winB.hold('file:4'); await opened('c').hold('file:4'); close('c');
+eq('beside it only a closed window shows it: goes', await winB.release('file:4'), true);
+const plain = opened('d', null);
+shared.set('theta.holders', JSON.stringify({ 'file:5': ['gone'] }));
+await plain.hold('file:5');
+eq('without locks every window counts as alive', [await plain.release('file:5'), await plain.sweep()], [false, []]);
+
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

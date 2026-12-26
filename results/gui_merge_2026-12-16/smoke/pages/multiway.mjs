@@ -50,11 +50,12 @@ export default async function (t) {
   const l = store('theta.multiway.last').args.locks[0];
   t.check('the nodelock is part of the solve', l.player === 'BB' && l.line === '' && Object.keys(l.strategy).length > 0, JSON.stringify(l).slice(0, 200));
 
-  // A solve another window made is shown here, but its file is not this window's to remove; one's own goes with the next solve.
+  // A file another window shows too stays when this one solves on; one that nobody else shows goes.
   const there = async (file) => (await fetch(`${t.SERVER}api/fs/stat?path=${encodeURIComponent(file)}`).then((r) => r.json())).exists;
-  const again = async (owner) => {
+  const again = async (other) => {
     const last = store('theta.multiway.last');
-    localStorage.setItem('theta.multiway.last', JSON.stringify({ ...last, ...(owner ? { owner } : {}) }));
+    const all = store('theta.holders') || {};
+    if (other) localStorage.setItem('theta.holders', JSON.stringify({ ...all, [`file:${last.file}`]: [...(all[`file:${last.file}`] || []), other] }));
     location.hash = '#/tools';
     await t.sleep(300);
     location.hash = '#/multiway';
