@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 use theta_preflop::tuning::{self, Workload};
 
 mod device;
-use device::{batch_device, device_classes};
+use device::{batch_device, device_classes, Turn};
 mod flops;
 mod preflop;
 mod preflop_fgs;
@@ -842,18 +842,21 @@ fn measure_all(s: &mut Session) -> Result<(), String> {
         "not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right",
     );
 
-    // The device of each kind of work, the cheap classes of all before the dear ones of any: a time limit then leaves out big spots, not
-    // kinds. The preflop paths first (FGS and big tables are where a GPU gains most).
+    // The device of each kind of work. The time limit cuts the end, so what matters least is last: first all that the quick profile
+    // measures, then the turns a GPU wins or may win.
+    let planned = device::in_turns(s)?;
+    device_classes(s, &planned, Turn::Quick..=Turn::Big)?;
+    // The preflop paths, then the short postflop classes.
     preflop::preflop_classes(s)?;
-    // The postflop device per tree class.
-    device_classes(s, false)?;
-    // The batch device: a flop report with and without a GPU worker.
-    batch_device(s)?;
-    // The flop-solve classes: realization rounds' flops and leaf-net labels (CPU workers, a GPU worker beside them, the GPU).
-    flops::flop_classes(s)?;
+    device_classes(s, &planned, Turn::Rest..=Turn::Rest)?;
+    // Big tables' FGS (10 s a run; the GPU gains there), and the flops.
     preflop_fgs::dear_classes(s)?;
-    // Exact bunching and trees past 64 MB from the turn on, flops, then the holdout.
-    device_classes(s, true)?;
+    device_classes(s, &planned, Turn::Flop..=Turn::Flop)?;
+    // The batch device: a flop report with and without a GPU worker (16 s a run).
+    batch_device(s)?;
+    // The flop-solve classes, 11 to 18 s a run: realization rounds' flops and leaf-net labels (CPU workers, a GPU worker beside them, the GPU).
+    flops::flop_classes(s)?;
+    device::check_choices(s)?;
 
     // One-thread speed against the M3 Pro the time estimates were fitted on (their thread
     // scaling stays theirs): Monte Carlo deals and the postflop kernel's turn iterations.
@@ -929,7 +932,7 @@ pub fn schema() -> Value {
         "type": "object",
         "properties": {
             "profile": {"type": "string", "enum": ["quick", "default", "thorough"],
-                        "description": "Required to measure (theta tune passes default). quick (~15 s, about a minute with a GPU: thread counts of the main parts, the river device classes, the turn with exact bunching, a nodelocked river and turn; what runs on first use), default (some minutes: every knob, river and turn device classes in every storage, nodelocked and 3-way ones, a flop, the batch device, a holdout check), thorough (the full mode: more candidates and repeats, larger workloads, flops of every kind, the CPU and the GPU together on turns, reports against a player model). Devices are raced to an exploitability target; a path other than the CPU needs to beat it by max(5 %, twice the noise)."},
+                        "description": "Required to measure (theta tune passes default). quick (~15 s, about a minute with a GPU: thread counts of the main parts, the river device classes, the turn with exact bunching, a nodelocked river and turn; what runs on first use), default (some minutes: every knob, river and turn device classes in every storage, nodelocked and 3-way ones; if its time allows a flop, the batch device, a holdout check), thorough (the full mode: more candidates and repeats, larger workloads, flops of every kind, the CPU and the GPU together on turns, reports against a player model). Devices are raced to an exploitability target; a path other than the CPU needs to beat it by max(5 %, twice the noise)."},
             "show": {"type": "boolean", "default": false, "description": "Print the tuning file and every knob's value now and where it comes from (argument, environment, tuning file, default); measures nothing."},
             "reset": {"type": "boolean", "default": false, "description": "Delete the tuning file (the next solve measures again unless THETA_TUNE=off)."},
             "save": {"type": "boolean", "default": true, "description": "Write the result to the tuning file (false: measure and report only)."},

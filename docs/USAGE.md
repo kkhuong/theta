@@ -2421,7 +2421,7 @@ in memory, never an answer.
 theta's speed-only settings ("knobs": they never change an answer beyond what is already accepted) are measured on
 each machine and saved in a tuning file; every later call uses them when the setting is not given or is `auto`.
 
-    theta tune                 # measure every knob and the device classes of river, turn and a flop (some minutes)
+    theta tune                 # measure every knob and the device classes of river and turn, a flop if there is time (some minutes)
     theta tune --quick         # the short profile (~15 s, about a minute with a GPU; what runs before the first solve)
     theta tune --thorough      # the full mode: more candidates and repeats, larger workloads, flops of every kind
     theta tune --show          # the file, and each knob's value now and where it comes from
@@ -2517,9 +2517,13 @@ Metal device) is never measured and never chosen.
   `theta tune` on a quiet machine (here: under `scripts/bench.sh lock --quiet`).
 - **Holdout** (default and thorough profiles): other spots of the measured classes, every path on each; `device_holdout`
   reports the regret of the table's choice (its median over the fastest path's, minus 1).
+- **Order**: the devices have 10 minutes (quick 2, thorough 45); a class not started by then is listed as not measured. All that quick measures comes first, then the other
+  exact turns, turns past 64 MB, preflop, the short rivers and turns, big tables' FGS, the 2-way flop, the report's GPU worker, the realization and label flops, and the
+  holdout. An M3 Pro does not get through all of it: the default profile may end before the last of these, and on a slower machine before the flop.
+  `theta tune --thorough` has the time.
 - **Profiles**: quick (first use, about a minute: the river's chip EV, payoffs and exact bunching, the turn with exact
   bunching, a nodelocked river and turn, both with `marginal` bunching), default (some minutes: river and turn in every feature and storage, turns past 64 MB, nodelocks
-  under chip EV and ICM, 3-way rivers and turns, a nodelocked 3-way turn, the batch device, one 2-way flop, the holdout), thorough (the full mode: also
+  under chip EV and ICM, 3-way rivers and turns, a nodelocked 3-way turn; as far as its time goes, one 2-way flop, the batch device and the holdout), thorough (the full mode: also
   flops under ICM, with bunching, nodelocked and 3-way, 3-way rivers from 3,000 decisions, the CPU and the GPU together on turns, reports
   against a player model, and the rarer combinations). `theta tune --show` lists the classes this machine's file has no measurement for, and
   the ones no profile measures with the reason. Every file made before 2026-12-25 is measured again

@@ -232,10 +232,39 @@ fn multiway_check(args: &Value) -> Value {
     a
 }
 
-/// Whether a spot takes seconds a run: these are raced last.
-fn dear(spot: &ClassSpot) -> bool {
-    let street = spot.args["board"].as_str().map_or(5, |b| b.split_whitespace().collect::<String>().len() / 2);
-    street == 3 || street == 4 && (spot.feature.starts_with("exact") || spot.args["cap"].as_u64() >= Some(3))
+/// The turns of the postflop classes. The time limit cuts the end, so what matters least comes last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Turn {
+    /// Every class the quick profile measures: a longer profile has them all, whatever its time.
+    Quick,
+    /// The other exact turns: seconds a run, and a GPU wins them.
+    Exact,
+    /// Turns past 64 MB.
+    Big,
+    /// The rest of rivers and turns: short, and the CPU's as a rule.
+    Rest,
+    Flop,
+}
+
+pub(super) type Planned = Vec<(Turn, String, ClassSpot)>;
+
+/// The profile's spots with their classes, in their turns. Without a GPU to race: none.
+pub(super) fn in_turns(s: &Session) -> Result<Planned, String> {
+    if crate::postflop::gpu_ready() { s.with_chosen(|| ordered(s.profile)) } else { Ok(vec![]) }
+}
+
+fn ordered(profile: Profile) -> Result<Planned, String> {
+    use theta_runtime::tuning_plan::{measured_at, Level};
+    let turn = |spot: &ClassSpot, class: &theta_runtime::device::Class| match class.street.as_str() {
+        _ if measured_at(class) == Some(Level::Quick) => Turn::Quick,
+        "flop" => Turn::Flop,
+        "turn" if spot.feature.starts_with("exact") => Turn::Exact,
+        "turn" if spot.work != Work::Multiway && class.size != "small" => Turn::Big,
+        _ => Turn::Rest,
+    };
+    let mut all = class_spots(profile).into_iter().map(|spot| sized(&spot).map(|x| (turn(&spot, &x.class), x.class.key(), spot))).collect::<Result<Planned, _>>()?;
+    all.sort_by_key(|x| x.0);
+    Ok(all)
 }
 
 /// Ok(Err(why)): the class cannot be measured (the CPU path, the reference, does not fit in the memory the calibration
@@ -417,8 +446,8 @@ pub(super) fn no_gpu_note() -> String {
 }
 
 /// CPU vs GPU vs both per tree class (street x size x feature x storage): see the module documentation.
-/// `dear_ones`: the spots that take seconds a run ([`dear`]) and the holdout, else the others.
-pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), String> {
+/// The classes of `turns`.
+pub(super) fn device_classes(s: &mut Session, planned: &Planned, turns: std::ops::RangeInclusive<Turn>) -> Result<(), String> {
     let identity = theta_study::spots::gpu_identity();
     let software = identity.as_ref().is_some_and(|g| g.software);
     if !crate::postflop::gpu_ready() {
@@ -430,14 +459,8 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
     let mut costs = Map::new();
     let mut low = false;
     let mut ended = Ok(());
-    for spot in class_spots(s.profile).into_iter().filter(|c| dear(c) == dear_ones) {
-        let key = match s.with_chosen(|| sized(&spot)) {
-            Ok(x) => x.class.key(),
-            Err(e) => {
-                ended = Err(e);
-                break;
-            }
-        };
+    for (_, key, spot) in planned.iter().filter(|x| turns.contains(&x.0)) {
+        let key = key.clone();
         if s.take_class(&key, &mut table, &mut costs, &mut detail) {
             for c in written_under(&key).into_iter().skip(1) {
                 s.take_class(&c, &mut table, &mut costs, &mut Map::new());
@@ -448,7 +471,7 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
             detail.insert(key, json!({"note": "not measured: the calibration's time was used up"}));
             continue;
         }
-        let d = match decide(s, &spot, software) {
+        let d = match decide(s, spot, software) {
             Ok(Ok(d)) => d,
             Err(e) => {
                 ended = Err(e);
@@ -487,9 +510,13 @@ pub(super) fn device_classes(s: &mut Session, dear_ones: bool) -> Result<(), Str
         s.low_confidence = true;
     }
     s.measured += table_len;
-    ended?;
-    // The holdout: other spots, every path, the regret of the choice the table makes for them.
-    let holdout = if dear_ones { holdout_spots(s.profile) } else { vec![] };
+    ended
+}
+
+/// The holdout: other spots, every path, the regret of the choice the table makes for them. The last of all: it changes no choice.
+pub(super) fn check_choices(s: &mut Session) -> Result<(), String> {
+    let software = theta_study::spots::gpu_identity().is_some_and(|g| g.software);
+    let holdout = if crate::postflop::gpu_ready() { holdout_spots(s.profile) } else { vec![] };
     if !holdout.is_empty() {
         let mut rows = Vec::new();
         for spot in holdout {
@@ -663,6 +690,27 @@ pub(super) fn planned(profile: Profile) -> Result<Vec<String>, String> {
         out.push("report/2/flop/*+locked".into());
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    /// A longer profile that runs out of time still has every class of the quick one, and then those a GPU wins or may win.
+    #[test]
+    fn what_the_quick_profile_measures_comes_first() {
+        let quick: std::collections::BTreeSet<String> = ordered(Profile::Quick).unwrap().into_iter().map(|x| x.1).collect();
+        for profile in [Profile::Default, Profile::Thorough] {
+            let order: Vec<String> = ordered(profile).unwrap().into_iter().map(|x| x.1).collect();
+            let (first, later) = order.split_at(quick.len());
+            assert_eq!(first.iter().cloned().collect::<std::collections::BTreeSet<_>>(), quick, "{profile:?}: {order:#?}");
+            assert!(later.iter().all(|k| !quick.contains(k)));
+            let at = |k: &str| order.iter().position(|x| x == k).unwrap_or_else(|| panic!("{k}"));
+            let exact = at("solve/2/turn/small/chipev/exact/compact");
+            assert!(exact < at("solve/2/turn/medium/chipev/none/f32") && at("solve/2/turn/medium/chipev/marginal/f32") < at("solve/2/flop/medium/chipev/none/f32"), "{order:#?}");
+            assert_eq!(order.iter().position(|k| k.contains("/flop/")), order.iter().rposition(|k| !k.contains("/flop/")).map(|i| i + 1), "flops last");
+        }
+    }
 }
 
 #[cfg(test)]
