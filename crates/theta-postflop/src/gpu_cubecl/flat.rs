@@ -231,7 +231,7 @@ pub(super) fn visit_flat(
                     let aux = nd(tab, c, wg, u, 7usize) as usize;
                     let nt = c.nt;
                     let kk = keep_of(tab, fp8, sc8, c, kp, roff, aux, na, nt, s);
-                    close(tab, regrets, ssum, fp8, sc8, c, wg, kp, &kk, roff, aux, na, &den, &rt, &mut bufs, d * s.amax * s.hpt, &mut cv, s);
+                    close(tab, regrets, ssum, fp8, sc8, c, wg, kp, &kk, roff, aux, na, &den, &rt, &mut bufs, d * s.amax * s.hpt, u, &mut cv, s);
                 } else {
                     let mut wgt = 1.0f32;
                     if chance {
@@ -304,7 +304,7 @@ pub(super) fn visit_flat(
 
 /// The traverser's decision once its last child is valued, for both walks (`visit` and `visit_flat`): its value into `out`
 /// and its regrets and sums updated. The one place of the update rule in this kernel (discounts, averaging, locks, the
-/// last iterate, the packed rows). `bufs[at + a * hpt + q]` are the children's values; `kk` is the row's `keep_of`.
+/// last iterate, the packed rows). `bufs[at + a * hpt + q]` are the children's values; `kk` is the row's `keep_of`; `v` the node.
 #[cube]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn close(
@@ -324,6 +324,7 @@ pub(super) fn close(
     rt: &Array<f32>,
     bufs: &mut Array<f32>,
     at: usize,
+    v: u32,
     out: &mut Array<f32>,
     #[comptime] s: Shape,
 ) {
@@ -403,6 +404,9 @@ pub(super) fn close(
                         sk = max(x, 0.0f32) / den[q];
                     }
                     if comptime!(s.r16) {
+                        // Some compilers fuse one of the products into the addition (`fma`), the CPU rounds them first. Both are right, a unit in the last place apart, but the
+                        // row's rounding is seeded by its sums (`seed16`), so the codes part from the CPU's (up to a quarter of a tree's, each by one). As `visit` in
+                        // gpu_subtree.rs, where Metal fuses the decay. Change it in both or not at all: `bunching_spots::Sum` holds the codes to one of the three ways.
                         sb[k * s.hpt + q] = dec16s(kk.codes[k * s.hpt + q], kk.sd) * c.gamma + sk * rt[q];
                         buf[k * s.hpt + q] = x * f + (cv - vv);
                     } else {
@@ -420,6 +424,10 @@ pub(super) fn close(
         }
     }
     if comptime!(s.r16) {
-        encode16(fp8, sc8, c, wg, kk, roff, aux, na, &buf, &sb, s);
+        let mut swaps = 0usize;
+        if comptime!(s.mr) {
+            swaps = (nd(tab, c, wg, v, 5usize) & 63) as usize;
+        }
+        encode16(tab, fp8, sc8, c, wg, swaps, kk, roff, aux, na, &buf, &sb, s);
     }
 }

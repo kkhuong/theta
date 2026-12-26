@@ -25,7 +25,7 @@ pub use rnr::TrustReadout;
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
 #[path = "symmetry.rs"]
-mod symmetry;
+pub(crate) mod symmetry;
 pub(crate) use symmetry::Orbits;
 // The f64 walks that measure (EVs, best responses), and what they check of suit twins.
 #[path = "measure.rs"]

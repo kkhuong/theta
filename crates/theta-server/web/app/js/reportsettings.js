@@ -26,7 +26,7 @@ export function reportSettings({ models = [], pos = {} } = {}) {
       help: 'IP\'s raise when OOP leads, where the tree has all-in only',
       send: (v, a) => { a.lead_raise = v === 'none' ? '' : v; }, read: (a) => (a.lead_raise == null ? null : a.lead_raise === '' ? 'none' : a.lead_raise) },
     { key: 'device', arg: 'device', group: 'how', label: 'Device', kind: 'select', def: 'auto',
-      options: [['auto', 'Automatic', 'What was measured fastest here'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['both', 'CPU and GPU', 'The GPU takes whole flops beside the CPU', (f) => (f.villain ? 'a player model is solved on the CPU' : '')]],
+      options: [['auto', 'Automatic', 'What was measured fastest here'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['both', 'CPU and GPU', 'The GPU takes whole flops beside the CPU', (f) => (f.villain && f.villainTrust !== '' && f.villainTrust != null && Number(f.villainTrust) < 100 ? 'a read trusted below 100% is solved on the CPU' : '')]],
       help: 'Where the flops are solved' },
     { key: 'saved', arg: 'refresh', group: 'how', label: 'Saved answers', kind: 'select', def: 'use', options: [['use', 'Use them'], ['again', 'Solve again', 'Solves every flop again, also when the same report was made before']],
       help: 'The same report again comes at once', send: (v, a) => { a.refresh = true; a.cache = false; }, read: (a) => (a.refresh || a.cache === false ? 'again' : null) },

@@ -618,6 +618,8 @@ impl Worker {
             match command {
                 Command::Mc(McCommand::Run(args, reply)) => {
                     self.changed = false;
+                    // A calibration in the background stops for the run.
+                    let _solving = theta_runtime::tuning::solving();
                     let (mut outcome, warnings) = theta_preflop::range_warn::collect(|| self.run_command(*args));
                     if let (Ok(answer), false) = (&mut outcome, warnings.is_empty()) {
                         answer["result"]["range_warnings"] =

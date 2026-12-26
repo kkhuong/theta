@@ -7,7 +7,7 @@
 //! CPU did not open where its settings led to a GPU.
 //!
 //! What may still differ from the file: the storage, where the file's does not fit the memory limit and another holds its numbers (f32
-//! averages into 16 bits, a last iterate into compact). The device: a kernel that needs the full tree writes it out when a solve goes on,
+//! averages into 16 bits, a last iterate into compact): the answer says so ([`say_storage`]). The device: a kernel that needs the full tree writes it out when a solve goes on,
 //! or the CPU goes on where both trees do not fit.
 //!
 //! A refusal is one of the list in `round_trip_tests.rs`; a new one fails that test until it is on the list with its reason.
@@ -28,7 +28,7 @@ pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
 }
 
 /// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session.
-fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot, String> {
+pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
     let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = saved_meta(index.settings().clone());
@@ -66,6 +66,31 @@ fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> Result<Spot,
     spot.results = spot_results(&mut spot)?;
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// What the answer of `postflop_load` says where `spot` is held in another storage than `path` was solved in (the file's did not fit the memory): `storage_note`
+/// in `out`, and a line of its text. Nothing for a file of strategies alone, as well in any storage, nor for settings solved anew (`resolve_again`).
+pub(super) fn say_storage(path: &str, resolve_again: bool, spot: &Spot, out: &mut Value) -> Result<String, String> {
+    if resolve_again || !theta_save::native::is_theta_file(path) {
+        return Ok(String::new());
+    }
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+    let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let mut spec = saved_meta(index.settings().clone())["spot"].clone();
+    bunching::of_a_save(&mut spec);
+    let a = as_built(crate::parse(&spec)?, built);
+    let was = if a.low_memory == Some(true) { "low_memory" } else { a.storage.as_deref().unwrap_or("f32") };
+    let now = spot.engine.with_game(|g| g.storage_name())?;
+    if built.anywhere || was == now {
+        return Ok(String::new());
+    }
+    let mut note = format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones");
+    if now == "16bit" && !spot.locked.is_empty() {
+        note += ". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)";
+    }
+    out["storage_note"] = json!(note);
+    Ok(format!("\n{note}"))
 }
 
 /// The settings `a` of a file with its tree and storage as `built`.

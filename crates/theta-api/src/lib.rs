@@ -421,6 +421,7 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
     // First use on this machine (or a new theta): measure the speed settings first.
     tune::ensure(name, args);
+    let _solving = tune::mark_solving(name, args);
     let threads = args.get("threads").and_then(Value::as_u64).unwrap_or(0) as usize;
     let (result, warnings) =
         theta_preflop::resources::with_threads(threads, || theta_preflop::range_warn::collect(|| call_op(name, args)));

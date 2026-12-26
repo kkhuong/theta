@@ -43,6 +43,8 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
     person in it (never a path, serial number, user or computer name), the reader's device, threads and memory; everything in it is
     explicitly named, defaults too. Going on with a saved solve keeps the game always and the method where it can run, and says every switch
     (docs/reference/saves.md);
+  - `auto`: a feature that runs on a GPU brings its tuning class (`theta_runtime::tuning_plan`: the profile that races it, or the reason why none does); no fixed rule beside
+    `device::decide`. A feature that starts, stops or changes device changes its row in `docs/devices.json` and adds its measurement (docs/DEVICES.md);
   - copies of the same logic (kernels and their second walks, engine and app, schemas, docs, a number typed by hand).
   Then test the new feature together with at least two others it meets, not only alone: features each right alone have been wrong together.
   Measure accuracy at least once on the tree with every suit written out, or by brute force on a small spot.

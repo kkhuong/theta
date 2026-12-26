@@ -551,8 +551,8 @@ section 9):
   bunching 8.3x faster on a river and 4.7x on a turn; chip EV and ICM no faster (river 0.15 vs 0.08 ms, turn 3.9 vs
   3.1-3.7 ms, small flop 94 vs 83 ms per iteration). `device: "auto"` uses the crossover measured on the machine
   itself (`theta tune`: CPU vs GPU per tree class `street/size/feature`, saved in the tuning file; USAGE.md §15,
-  "Auto-tuning"); a class not measured, or no tuning file, falls back to the rule above: the GPU only for exact
-  bunching. `"gpu"` forces it. On a machine whose cores are busy with other work the GPU also wins plain turns
+  "Auto-tuning"); a class not measured is the CPU's, and the answer says so (docs/DEVICES.md has the rules, the reasons and which device is faster where).
+  `"gpu"` forces it. On a machine whose cores are busy with other work the GPU also wins plain turns
   (7-21 ms on the loaded CPU, below).
 - **Design**: the tree is flattened breadth-first into shared-memory buffers (unified memory: no copies, the CPU
   reads the results in place). Per iteration and traverser: regret matching (only the decisions of the player
@@ -602,7 +602,8 @@ section 9):
   - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): the tree cut into units of about equal work, one
     threadgroup walking each unit depth-first with the terminal sweep fused in, then the nodes above the cut in tiers of walks
     side by side (2026-12-24, `THETA_METAL_TIERS=0`: one threadgroup as before; M3 Pro: flops 1.6-1.8x, turns 1.1-1.2x). f32 storage with sums (DCFR) or without (low_memory, DCFR+), the compact storage's 8-bit rows, the
-    16-bit storage (2026-12-21, results/gpu_cubecl_storage_2026-12-21: the CPU's rounding bit for bit per row), chip
+    16-bit storage (2026-12-21, results/gpu_cubecl_storage_2026-12-21: the CPU's rounding bit for bit per row; on the suit-reduced
+    tree since 2026-12-25, results/sixteen_bit_reduced_2026-12-25), chip
     EV, rake, ICM and bounty payoff tables, chance nodes. About 16x less GPU working memory than the breadth-first
     kernel (1.8 vs 29.6 MB on a turn), so it runs where the breadth-first kernel's working rows
     (`gpu_kernel::breadth_first_bytes`, an upper bound of `GpuSolver::bytes`) would not fit half the available memory,

@@ -87,6 +87,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/preflopsettings.js", "text/javascript; charset=utf-8"),
     asset!("app/js/reportsettings.js", "text/javascript; charset=utf-8"),
     asset!("app/js/tunesection.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/devicelabel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/multiway.js", "text/javascript; charset=utf-8"),
     asset!("app/js/multiwaymodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/multiwaysettings.js", "text/javascript; charset=utf-8"),

@@ -110,7 +110,8 @@ fn solvers3() -> Vec<(String, Solve3)> {
     }
     #[cfg(feature = "gpu-cubecl")]
     for (rt, c) in crate::gpu_multiway_cubecl::test_clients() {
-        if let Some(why) = crate::gpu_df_cube::df_refusal(&c) {
+        // (`THETA_GPU3_DF=0`: compensated f32, which needs no probe.)
+        if let Some(why) = crate::gpu_df_cube::df_refusal(&c).filter(|_| !crate::gpu_multiway_cubecl::df_off()) {
             eprintln!("CubeCL {rt}: refused by the 3-way solver, skipped: {why}");
             continue;
         }

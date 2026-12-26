@@ -118,10 +118,65 @@ pub fn performance_cores() -> Option<usize> {
     }
 }
 
-/// The 1-minute load average of the machine (Unix; None elsewhere): about how many cores other work keeps busy
+/// The 1-minute load average of the machine (Unix's; on Windows the processors' busy time, averaged the same way; None elsewhere): about how many cores other work keeps busy
 /// when this process is idle.
 pub fn load_average() -> Option<f64> {
     crate::os::load_average()
+}
+
+/// What other programs add to the load: the load average less this process's own share of it, kept from the CPU time it used since the last
+/// look. A calibration is busy itself, so the load average alone calls every machine busy after a minute of it (an M3 Pro, 2026-12-25).
+pub struct OthersLoad {
+    at: std::time::Instant,
+    cpu: f64,
+    own: f64,
+}
+
+impl OthersLoad {
+    /// Before the work whose load is to be left out.
+    pub fn start() -> OthersLoad {
+        OthersLoad { at: std::time::Instant::now(), cpu: process_cpu_seconds(), own: 0.0 }
+    }
+
+    /// Cores other programs keep busy, by the 1-minute load average. None where the system gives none.
+    pub fn now(&mut self) -> Option<f64> {
+        let (at, cpu) = (std::time::Instant::now(), process_cpu_seconds());
+        self.own = own_load(self.own, cpu - self.cpu, (at - self.at).as_secs_f64());
+        (self.at, self.cpu) = (at, cpu);
+        load_average().map(|l| (l - self.own).max(0.0))
+    }
+}
+
+/// A 1-minute load average made of the processors' busy time, where the system keeps none (Windows).
+pub struct BusyAverage {
+    at: std::time::Instant,
+    busy: f64,
+    /// Processors busy, averaged with a time constant of a minute.
+    pub load: f64,
+}
+
+impl BusyAverage {
+    /// From two looks (`busy`: seconds all processors were busy until then): the average starts at what they show.
+    pub fn between(from: std::time::Instant, busy_from: f64, at: std::time::Instant, busy: f64) -> BusyAverage {
+        let seconds = (at - from).as_secs_f64();
+        BusyAverage { at, busy, load: if seconds > 0.0 { ((busy - busy_from) / seconds).max(0.0) } else { 0.0 } }
+    }
+
+    /// Another look.
+    pub fn look(&mut self, at: std::time::Instant, busy: f64) {
+        self.load = own_load(self.load, (busy - self.busy).max(0.0), (at - self.at).as_secs_f64());
+        (self.at, self.busy) = (at, busy);
+    }
+}
+
+/// This process's part of the 1-minute load average after `seconds` in which it used `cpu` seconds of CPU time: the average forgets with a
+/// time constant of a minute.
+fn own_load(own: f64, cpu: f64, seconds: f64) -> f64 {
+    if seconds <= 0.0 {
+        return own;
+    }
+    let keep = (-seconds / 60.0).exp();
+    own * keep + cpu / seconds * (1.0 - keep)
 }
 
 /// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix).
@@ -545,6 +600,26 @@ mod tests {
     }
 
     use super::*;
+
+    /// Eleven threads for ten minutes are the whole load of 11; after a minute's rest e^-1 of it is left; a first minute counts 1 - e^-1.
+    #[test]
+    fn a_process_knows_its_own_load() {
+        assert!((own_load(0.0, 11.0 * 600.0, 600.0) - 11.0).abs() < 0.01);
+        assert!((own_load(11.0, 0.0, 60.0) - 11.0 * (-1.0f64).exp()).abs() < 1e-9);
+        assert!((own_load(0.0, 60.0, 60.0) - (1.0 - (-1.0f64).exp())).abs() < 1e-9);
+        assert_eq!(own_load(3.0, 1.0, 0.0), 3.0);
+        // The average made of busy time: starts at the first two looks, then forgets as the load average does.
+        let start = std::time::Instant::now();
+        let after = |s: f64| start + std::time::Duration::from_secs_f64(s);
+        let mut a = BusyAverage::between(start, 100.0, after(0.25), 101.0);
+        assert!((a.load - 4.0).abs() < 1e-9);
+        a.look(after(0.25), 101.0);
+        assert!((a.load - 4.0).abs() < 1e-9, "two looks at once");
+        a.look(after(60.25), 101.0);
+        assert!((a.load - 4.0 * (-1.0f64).exp()).abs() < 1e-6);
+        a.look(after(1260.25), 101.0 + 1200.0 * 2.0);
+        assert!((a.load - 2.0).abs() < 1e-3);
+    }
 
     #[test]
     fn meminfo() {

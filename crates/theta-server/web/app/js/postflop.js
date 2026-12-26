@@ -38,6 +38,7 @@ import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
+import { deviceLabel } from './devicelabel.js';
 import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
@@ -397,17 +398,10 @@ export function postflopPage() {
   }
 
   /** Where the solve ran (run.device): GPU, CPU+GPU, or the CPU with why when a GPU is there (device_warning: not
-   *  usable, with the fix; being measured; measured slower). Nothing on a machine without a GPU. */
+   *  usable, with the fix; being measured; not measured; measured slower). Nothing on a machine without a GPU. */
   function deviceBadge(r) {
-    const run = r?.run;
-    if (!run) return null;
-    const note = run.device_note || '';
-    if (run.device === 'gpu') return h('span', { class: 'pill accent', title: [run.gpu_kernel ? `Kernel ${run.gpu_kernel}` : '', note].filter(Boolean).join('\n') }, 'GPU');
-    if (run.device === 'both') return h('span', { class: 'pill accent', title: `GPU share ${fmt.num(run.gpu_share, 2)}${note ? '\n' + note : ''}` }, 'CPU+GPU');
-    if (run.device_warning) return h('span', { class: 'pill warn', title: run.device_warning }, 'CPU, GPU unavailable');
-    if (note.startsWith('CPU while the GPU is being measured')) return h('span', { class: 'pill', title: note }, 'CPU, GPU being measured');
-    if (note.startsWith('CPU: measured')) return h('span', { class: 'pill', title: note }, 'CPU');
-    return null;
+    const d = deviceLabel(r?.run);
+    return d ? h('span', { class: d.kind ? `pill ${d.kind}` : 'pill', title: d.tip }, d.text) : null;
   }
 
   /** The averaging the solve used, where the run names it (a choice, or Automatic on a flop or a turn). */

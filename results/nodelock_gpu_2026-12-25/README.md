@@ -58,8 +58,8 @@ the action values shown for the decision, its count of updates, and what the han
 
 ### Behaviour that changes for a user
 
-`device: "gpu"` and `"gpu_only"` now run a locked hand on the GPU where they fell back or refused. `auto` keeps the CPU and says that locked
-solves are not measured. Answers of unlocked solves do not change.
+`device: "gpu"` and `"gpu_only"` now run a locked hand on the GPU where they fell back or refused. `auto` goes by its
+measurement of locked solves, else of the same solve without locks (since theta-tune-every-device; this branch alone kept the CPU). Answers of unlocked solves do not change.
 
 ### Any number of players
 
@@ -151,14 +151,14 @@ within 0.04 of its bar there.
 **Metal.** The host code and its tests type-check for macOS. The three new shader kernels were compiled as C++ and gave a hand-worked
 example's numbers and the host's proof. They have not been compiled or run by Metal. **Up to 3e1156ffa the file could not compile there:** `hold_best` used `alive` above its
 definition, so no 3-way solve would have started on a Mac. Since then the whole file passes a C++ compiler's check (its two thread-limit attributes apart),
-and `gpu3_metal_functions_are_defined_before_they_are_used` guards the order on every machine.
+and `metal_source_tests` guards the order in every build (at first in GPU builds only). At e1a9eb1fc the file compiled on the Mac and all lock tests passed there, in
+double-float. CI's macOS job now compiles it too.
 
 ## 5. For whoever measures and merges
 
 - **Classes for `theta tune`** (another branch owns the rules): `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+locked+tree=<pushfold|raise>`, and
-  3-way postflop solves with the extra `locked` (chip EV and tournament payoffs, by storage). Today `auto` looks at the number of decisions for 3-way
-  solves, so theta-api asks `gpu_multiway_plan::auto_declines_locks` first and keeps a locked game on the CPU. A new rule for 3-way solves has to ask it too,
-  or carry the class.
+  3-way postflop solves with the extra `locked` (chip EV and tournament payoffs, by storage). Done on theta-tune-every-device: the class goes through
+  `theta_runtime::device::decide` with every other, and `auto_declines_locks` is gone.
 - **On the Mac:**
   `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- mc_gpu nash_gpu`,
   `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu --lib -- gpu3_ gpu_multiway --nocapture`,
