@@ -1,6 +1,7 @@
 //! The texts of HRC's "Bubble Factors" dialog (`BubbleFactorsDialog`):
 //! "Copy BF as CSV", "Copy RP as CSV", "Copy as JSON" and "Export Grid".
 
+use theta_preflop::nash::EquityModel;
 use theta_hrc::HrcSave;
 use crate::Output;
 use theta_preflop::jmath;
@@ -77,10 +78,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
         .map(|rows| rows.iter().map(|row| row.as_array().map(|r| r.iter().map(number).collect()).unwrap_or_default()).collect())
         .unwrap_or_default();
     // The stacks in big blinds, as the dialog's constructor has them.
-    let (stacks, big_blind): (Vec<i64>, i64) = match hand["path"].as_str() {
+    let (stacks, big_blind, model): (Vec<i64>, i64, EquityModel) = match hand["path"].as_str() {
         Some(path) => {
-            let (setup, _) = theta_hrc::settings::hand_of(&theta_save::Save::read_file(path)?.settings)?;
-            (setup.stacks, setup.big_blind)
+            let (setup, model) = theta_hrc::settings::hand_of(&theta_save::Save::read_file(path)?.settings)?;
+            (setup.stacks, setup.big_blind, model)
         }
         None => {
             let chips = |v: &Value| v.as_f64().unwrap_or(0.0);
@@ -89,7 +90,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
             let mut amounts: Vec<(String, f64)> = stacks.iter().map(|&s| (String::new(), s)).collect();
             amounts.push((String::new(), big_blind));
             let grain = theta_study::equity::grain_of(&amounts, theta_preflop::compat::mode());
-            (stacks.into_iter().map(|s| grain.units(s)).collect(), grain.units(big_blind))
+            let equity: theta_study::equity::EquityArgs = serde_json::from_value(hand["equity"].clone()).map_err(|e| e.to_string())?;
+            let model = equity.into_model(stacks.len(), grain)?;
+            (stacks.into_iter().map(|s| grain.units(s)).collect(), grain.units(big_blind), model)
         }
     };
     let stacks_bb: Vec<f64> = stacks.iter().map(|&s| s as f64 / big_blind as f64).collect();
@@ -97,6 +100,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
         "bf_csv" => csv(&names, &factors, &|x| jmath::round(x * 100.0) as f64 / 100.0),
         "rp_csv" => csv(&names, &factors, &|x| jmath::round(10.0 * risk_premium(x)) as f64 / 10.0),
         "json" => {
+            if nothing_at_stake(&model, stacks.len()) {
+                return Err("nothing is at stake: everybody left is already paid the same, so no all-in wins or loses prize money and there are no bubble factors".into());
+            }
             if stacks_bb.iter().chain(factors.iter().flatten()).any(|x| !x.is_finite()) {
                 // Gson refuses such a number; HRC's "Copy as JSON" then does nothing.
                 return Err("a stack in big blinds or a bubble factor is not a finite number, which JSON cannot hold (HRC's JSON copy fails too); use a CSV format".into());
@@ -125,9 +131,33 @@ pub fn run(args: &Value) -> Result<Output, String> {
     Ok(Output { json: value, text })
 }
 
+/// Whether everybody left is paid the same whatever happens. (Asked of the prizes: the factors are then rounding over rounding.)
+fn nothing_at_stake(model: &EquityModel, players: usize) -> bool {
+    let (payouts, left) = match model {
+        EquityModel::Icm { payouts, bounty: None } | EquityModel::Fgs { payouts, bounty: None, .. } => (payouts, players),
+        EquityModel::MttIcm { payouts, other_stacks, bounty: None, .. } => (payouts, players + other_stacks.len()),
+        _ => return false,
+    };
+    payouts.len() >= left && payouts[..left].windows(2).all(|p| p[0] == p[1])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Everybody has a seat already: said in those words, not as a number JSON cannot hold.
+    #[test]
+    fn everybody_already_paid() {
+        for (stacks, seats) in [(json!([800, 1500, 1000]), 3), (json!([1500, 1200, 490, 777]), 4), (json!([1234, 4321]), 2), (json!([1500, 1200, 490, 777]), 6)] {
+            let hand = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "format": "json", "equity": {"model": "satellite", "seats": seats, "seat_value": 215}});
+            let e = run(&hand).unwrap_err();
+            assert!(e.contains("nothing is at stake") && !e.contains("JSON"), "{stacks} {seats}: {e}");
+        }
+        // One seat short, or cash that differs: something is.
+        for equity in [json!({"model": "satellite", "seats": 2, "seat_value": 215}), json!({"model": "satellite", "seats": 1, "seat_value": 215, "extra": [100, 50]})] {
+            run(&json!({"stacks": [800, 1500, 1000], "big_blind": 100, "small_blind": 50, "format": "json", "equity": equity})).unwrap();
+        }
+    }
 
     #[test]
     fn texts() {
