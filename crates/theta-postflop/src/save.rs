@@ -788,14 +788,12 @@ impl Index {
         header.expect(header::TWO_PLAYERS)?;
         let remarks = header.remarks(r);
         let dir = stored::directory(r, &header)?;
-        let mut c = &dir[..];
+        let (meta, mut c) = stored::words(&dir)?;
         let mut take = |n: usize| -> Result<&[u8], String> {
             let (h, t) = c.split_at_checked(n).ok_or("the directory ends early")?;
             c = t;
             Ok(h)
         };
-        let meta_len = u32::from_le_bytes(take(4)?.try_into().unwrap()) as usize;
-        let meta: serde_json::Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
         theta_runtime::file_notes::needs(&meta)?;
         // What opening goes by: nothing of it is guessed below where a file leaves it out.
         let there: [(&str, fn(&serde_json::Value) -> bool); 10] = [

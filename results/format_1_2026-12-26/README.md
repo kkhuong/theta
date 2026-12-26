@@ -70,4 +70,5 @@ Side pots of 4 to 9 players: 395 ends counted apart from Theta; those left out h
 A list goes to the solve beside the call, never in it: `inputs` typed into `postflop_solve_multiway` won over the pot and hands typed with it, without a word (seen before it was pushed; `a_call_cannot_bring_a_list_of_its_own`).
 The settings of a two-player file name the decisions locked by PioSolver commands too (`locked_by_commands`): solved again on another tree, those locks were lost without being named.
 The reading of a typed call is a file of its own (`multiway/filled_in.rs`), the only one here that asks a default.
+The words of a file are counted before they are read as values (`stored::words`, one reader for all three kinds): a small file with 12 million numbers in its directory took 850 MB under a limit of 300.
 Not done: solving 5 and more; an `averaging` field of its own (`method.algorithm` says it); turns of four players beyond one small file.
