@@ -29,10 +29,33 @@ export function sharesOf(now, typed) {
  */
 export function oneTyped(now, typed) {
   const shares = sharesOf(now, typed);
-  const own = typed.map((x, i) => (x == null || String(x).trim() === '' ? -1 : i)).filter((i) => i >= 0);
+  const own = filled(typed);
   const alone = own.find((i) => sharesOf(now, typed.map((x, j) => (j === i ? x : null))).every((x, j) => Math.abs(x - shares[j]) < 0.005));
   if (own.length && alone == null) throw new Problem('This way sets one action\'s frequency; the others keep their proportions.', { fix: 'Type one frequency only, or choose Least EV loss, which takes them all.' });
   return alone ?? null;
+}
+
+const filled = (typed) => typed.map((x, i) => (x == null || String(x).trim() === '' ? -1 : i)).filter((i) => i >= 0);
+
+/**
+ * How what is typed is nodelocked: { action, share } (its place in `now`), the server fitting that one action, or { shares }, every action's as
+ * typed, the hands given out by fillByEv. "ev" (Least EV loss) goes to the server when exactly one field is filled: with more, each number typed
+ * is locked, also where they happen to be in proportion. The other fits set one action (oneTyped); nothing typed, the largest as it is.
+ */
+export function planOf(now, typed, fit) {
+  const shares = sharesOf(now, typed);
+  const own = filled(typed);
+  if (fit === 'ev' && own.length !== 1) return { shares };
+  const action = fit === 'ev' ? own[0] : oneTyped(now, typed) ?? now.indexOf(Math.max(...now));
+  return { action, share: shares[action] };
+}
+
+/** The shares to show in the fields: null for one that the hands decide. With one action typed each hand keeps its own proportions of the
+ *  others, so their shares of the range are not known before the nodelock; between two actions the other takes the rest. */
+export function shownShares(now, typed, fit) {
+  const shares = sharesOf(now, typed);
+  const own = filled(typed);
+  return fit && own.length === 1 && now.length > 2 ? shares.map((x, i) => (i === own[0] ? x : null)) : shares;
 }
 
 /**

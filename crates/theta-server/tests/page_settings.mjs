@@ -78,7 +78,7 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
 // A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
-const { fillByEv, oneTyped, sharesOf, valued } = await load('frequencies.js');
+const { fillByEv, oneTyped, planOf, sharesOf, shownShares, valued } = await load('frequencies.js');
 const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
 eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
 eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
@@ -90,6 +90,18 @@ refuses('140 %', () => sharesOf([0.2, 0.8], ['80', '60']), '140 %');
 eq('one typed for a fit of one action', [oneTyped([0.1, 0.2, 0.7], [null, '80', null]), oneTyped([0.1, 0.9], ['30', '70']), oneTyped([0.1, 0.9], [null, null])], [1, 0, null]);
 eq('typed as the others come out anyway', oneTyped([0.1, 0.2, 0.7], ['2.5', '80', '17.5']), 0 + 1);
 refuses('two typed for a fit of one action', () => oneTyped([0.1, 0.2, 0.7], ['30', '40', null]), 'one action');
+// "Least EV loss": one field filled is the server's to fit; more, and every number typed is locked, also in proportion to one another.
+const solved3 = [0.71, 0.28, 0.01];
+eq('ev, one typed: the server', planOf(solved3, [null, null, '50'], 'ev'), { action: 2, share: 0.5 });
+eq('ev, all typed, two in proportion: all three', near(planOf([0.71, 0.275, 0.015], ['36', '14', '50'], 'ev').shares ?? []), [0.36, 0.14, 0.5]);
+eq('ev, two typed', near(planOf(solved3, ['40', '30', null], 'ev').shares ?? []), [0.4, 0.3, 0.3]);
+eq('ev, nothing typed: as it is', near(planOf(solved3, [null, null, null], 'ev').shares ?? []), solved3);
+eq('scale, nothing typed: the largest', planOf(solved3, [null, null, null], 'scale'), { action: 0, share: 0.71 });
+refuses('scale, two typed', () => planOf(solved3, ['30', '40', null], 'scale'), 'one action');
+eq('one typed: the others are the hands\' to set', shownShares(solved3, [null, null, '50'], 'ev'), [null, null, 0.5]);
+eq('between two actions the other takes the rest', near(shownShares([0.4, 0.6], ['30', null], 'ev')), [0.3, 0.7]);
+eq('two typed: the third takes the rest', near(shownShares(solved3, ['40', '30', null], 'ev')), [0.4, 0.3, 0.3]);
+eq('one hand\'s own mix: the numbers', near(shownShares([0.5, 0.25, 0.25], ['20', null, null], null)), [0.2, 0.4, 0.4]);
 refuses('all typed, 60 %', () => sharesOf([0.2, 0.8], ['40', '20']), '60 %');
 refuses('no number', () => sharesOf([0.2, 0.8], ['-1', null]), '0 to 100');
 
