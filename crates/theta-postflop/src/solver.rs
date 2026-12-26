@@ -1229,6 +1229,31 @@ impl Game {
         find(&self.root).unwrap_or(false)
     }
 
+    /// All the game's tree holds in memory: the rows, the nodes, what is attached to decisions (nodelocks), a predictive variant's predictions and
+    /// the free player of a trusted read. (Not the showdown tables, which are the smaller part and shared between boards.)
+    pub fn held_bytes(&self) -> usize {
+        use std::mem::size_of;
+        fn nodes(n: &Node) -> usize {
+            match n {
+                Node::Action(a) => {
+                    let extra = a.extra.as_deref().map_or(0, |e| {
+                        let lock = e.lock.as_ref().map_or(0, |l| 4 * l.strategy.len() + l.mask.len());
+                        size_of::<crate::tree::NodeExtra>() + lock + e.frozen.as_ref().map_or(0, Vec::len)
+                    });
+                    let body = size_of::<crate::tree::ActionNode>() + a.children.len() * size_of::<Node>() + a.packed.as_ref().map_or(0, |_| size_of::<crate::tree::Packed>());
+                    body + extra + a.children.iter().map(nodes).sum::<usize>()
+                }
+                // (A shared river deal holds one shape for its cards.)
+                Node::Chance(c) => size_of::<crate::tree::ChanceNode>() + c.built_children().len() * size_of::<Node>() + c.built_children().iter().chain(c.shape().filter(|_| c.is_shared())).map(nodes).sum::<usize>(),
+                _ => 0,
+            }
+        }
+        fn predicted(x: &crate::kernel::Aux) -> usize {
+            size_of::<crate::kernel::Aux>() + 4 * (x.pred.len() + x.acc.len()) + x.kids.iter().map(predicted).sum::<usize>()
+        }
+        self.storage_bytes() + nodes(&self.root) + self.predictions().map_or(0, predicted) + self.trust_bytes()
+    }
+
     /// Bytes of regrets and strategy sums actually held: 8 per entry in f32, 4 compressed.
     pub fn storage_bytes(&self) -> usize {
         fn walk(n: &Node) -> usize {
@@ -1778,8 +1803,10 @@ impl Game {
         (mes, w)
     }
 
+    /// The rows' bytes as they are held ([`Self::storage_bytes`]). Until 2026-12-26 8 for every f32 regret: 0 for a tree in 16 bits, next to nothing for a
+    /// compact one, and twice what a tree without strategy sums holds.
     pub fn memory_bytes(&self) -> usize {
-        self.root.count().1 * 8
+        self.storage_bytes()
     }
 }
 
