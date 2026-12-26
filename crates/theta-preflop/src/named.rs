@@ -155,6 +155,26 @@ pub fn tournament(setup: &HandSetup, model: &EquityModel, in_the_pot: f64, autom
     out
 }
 
+/// `words` ([`tournament`], a table) of a postflop spot, whose `blinds` (small, big; chips) the call `gave`, or the solver filled in: then nothing is stated in
+/// big blinds, and a model that plays no next hands, which never uses them, has none. A file does not state as the table's what is a guess.
+pub fn blinds(words: &mut Value, model: &EquityModel, [small, big]: [f64; 2], gave: bool) {
+    let next_hands = matches!(model, EquityModel::Fgs { .. } | EquityModel::Continuation { .. });
+    let Some(words) = words.as_object_mut() else { return };
+    let in_bb = words.get("average_stack_chips").and_then(Value::as_f64).filter(|_| gave).map(|x| x / big);
+    let mut say = |k: &str, v: Value| {
+        if let Some(x) = words.get_mut(k) {
+            *x = v;
+        }
+    };
+    say("average_stack_bb", json!(in_bb));
+    if gave || next_hands {
+        say("small_blind", json!(small));
+        say("big_blind", json!(big));
+    } else {
+        ["small_blind", "big_blind", "ante", "ante_type"].iter().for_each(|k| say(k, Value::Null));
+    }
+}
+
 /// What only the file knows (`said`) into the block built from its settings.
 pub fn keep(said: &Value, built: &mut Value) {
     for k in ["entries", "buy_in"] {

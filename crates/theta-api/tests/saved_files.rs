@@ -110,7 +110,7 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     let meta = |f: &str| if f == "plain.theta" { theta_postflop::save::Index::read(&mut std::fs::File::open(at(f)).unwrap()).unwrap().meta } else { theta_postflop::multiway::save::Index::read_file(&at(f)).unwrap().meta };
     for t in ["plain.theta", "people.theta"].map(|f| meta(f)["tournament"].clone()) {
         assert!(t["average_stack_chips"].is_number() && t["players_left"].is_number(), "{t}");
-        assert_eq!((&t["small_blind"], &t["big_blind"], &t["average_stack_bb"]), (&json!(0.5), &json!(1.0), &t["average_stack_chips"]), "{t}");
+        assert!(["small_blind", "big_blind", "ante", "average_stack_bb"].iter().all(|k| t.get(*k).is_some_and(Value::is_null)), "{t}");
     }
     // A report: the spot's part of it.
     let flop = json!({"flops": [{"flop": "Kh7d2c"}, {"flop": "As8d3c"}], "spot": two, "game": {"players": 2, "pot": 100, "effective_stack": 200}, "solved_with": [{"iterations_to": 2}]});

@@ -214,7 +214,7 @@ fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, rea
             }
         }
     }
-    let unused: Vec<&String> = asked.iter().filter(|x| !*x.1).map(|x| x.0).collect();
+    let unused: Vec<&String> = asked.iter().filter(|x| !*x.1).map(|x| x.0).filter(|p| *p != "/blinds_given").collect(); // (Words only.)
     let asked = asked.len();
     assert!(left.is_empty() && unused.is_empty(), "{asked} fields; not refused without:\n{}\nnot used:\n{}", left.join("\n"), unused.iter().map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
 }

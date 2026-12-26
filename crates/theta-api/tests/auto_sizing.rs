@@ -621,3 +621,36 @@ fn a_cancel_leaves_no_half_answer() {
         );
     }
 }
+
+/// The figures in big blinds go by the spot's own: at 2 / 4 chips they are a quarter of the ones where a chip is a blind, and no size is chosen otherwise.
+#[test]
+fn figures_in_big_blinds_go_by_the_spots_blinds() {
+    let at = |more: Value| {
+        let mut s = spot("Ks7d2c5h9s", 30.0);
+        s["bets"] = json!({"river": {"bet": "", "raise": ""}});
+        s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call("postflop_auto_sizing", &json!({"spot": s, "bets": "33,75,a", "raises": "55,a", "max_bets": 1, "rounds": 1}))
+    };
+    let (one, four) = (at(json!({})), at(json!({"small_blind": 2, "big_blind": 4})));
+    fn figures(v: &Value, key: &str, out: &mut Vec<f64>) {
+        match v {
+            Value::Object(m) => m.iter().for_each(|(k, x)| match x {
+                Value::Array(l) if k.ends_with(key) => out.extend(l.iter().filter_map(Value::as_f64)),
+                Value::Number(n) if k.ends_with(key) => out.extend(n.as_f64()),
+                x => figures(x, key, out),
+            }),
+            Value::Array(l) => l.iter().for_each(|x| figures(x, key, out)),
+            _ => {}
+        }
+    }
+    let of = |v: &Value, key: &str| {
+        let mut out = vec![];
+        figures(v, key, &mut out);
+        out
+    };
+    assert_eq!((one["settings"]["bb"].as_f64(), four["settings"]["bb"].as_f64()), (Some(1.0), Some(4.0)));
+    let (a, b) = (of(&one, "_bb"), of(&four, "_bb"));
+    assert!(a.len() > 8 && a.len() == b.len() && a.iter().any(|x| *x > 1.0), "{a:?}");
+    assert!(a.iter().zip(&b).all(|(x, y)| (x / 4.0 - y).abs() < 1.1e-3), "{a:?} {b:?}");
+    assert_eq!(of(&one, "_pct_pot"), of(&four, "_pct_pot"));
+}

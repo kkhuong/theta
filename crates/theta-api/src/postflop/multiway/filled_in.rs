@@ -34,8 +34,8 @@ pub(super) fn amounts(args: &Value) -> Result<Vec<(String, f64)>, String> {
             add(&format!("{part}.{k}"), num(v, k)?.filter(|x| part != "rake" || *x < 1e6));
         }
     }
-    // Chips are counted as finely as the blinds need where the next hands may be played, and only there.
-    if equity["model"].as_str().unwrap_or("chip_ev") != "chip_ev" {
+    // Chips are counted as finely as the blinds need where the next hands are played, and only there.
+    if equity["model"] == "fgs" {
         let blinds = Blinds::of(args)?;
         out.extend([("big_blind".into(), blinds.big), ("small_blind".into(), blinds.small)]);
         out.extend(num(args, "ante")?.map(|x| ("ante".into(), x)));
@@ -340,16 +340,21 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: small_blind, big_blind, ante and ante_type are given by themselves, beside pot"));
     }
     let blinds = Blinds::of(args)?;
-    let ante = units(num(args, "ante")?.unwrap_or(0.0));
+    let given = num(args, "ante")?;
+    let ante = units(given.unwrap_or(0.0));
     if ante < 0 {
         return Err(theta_runtime::fault::said::blinds("ante").text("the ante can't be negative"));
     }
-    if matches!(model, EquityModel::Fgs { .. }) && !blinds.named {
+    let next_hands = matches!(model, EquityModel::Fgs { .. });
+    if next_hands && !blinds.named {
         warnings.push(json!({"code": "blinds_not_given", "message": blinds::not_named()}));
+    }
+    if next_hands && given.is_none() {
+        warnings.push(json!({"code": "ante_not_given", "message": blinds::NO_ANTE}));
     }
     // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
     // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
-    let mut setup = HandSetup::new(start, units(blinds.big), units(blinds.small), ante).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+    let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, ante).with_compat(theta_preflop::compat::mode()).with_grain(grain);
     if let Some(kind) = args.get("ante_type").filter(|k| !k.is_null()) {
         let kind: theta_study::equity::AnteKind = serde_json::from_value(kind.clone()).map_err(|e| format!("ante_type: {e}"))?;
         setup.ante_type = kind.into();
@@ -364,6 +369,6 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
         None => (format!("Seat {}", at + 1), "table.table_stacks".into()),
     })?;
     let folds = folds.filter(|f| !f.is_null()).map(|f| theta_study::spots::resolved::Folds::of(f, true)).transpose()?;
-    let read = inputs::Read { cfg, ranges, setup, model, seats: seat, behind, blinds: [blinds.small, blinds.big], rake, folds };
+    let read = inputs::Read { cfg, ranges, setup, model, seats: seat, behind, blinds, rake, folds };
     Ok((inputs::Inputs::of(read)?, warnings))
 }

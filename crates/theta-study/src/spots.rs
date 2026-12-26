@@ -1379,11 +1379,8 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "rake", json!(a.rake));
     opt(m, "caps", json!(a.caps));
     opt(m, "cash", json!(a.cash));
-    // Filled in: every file says what a chip is worth.
-    if let Ok(b) = a.blinds() {
-        opt(m, "small_blind", json!(b.small));
-        opt(m, "big_blind", json!(b.big));
-    }
+    opt(m, "small_blind", json!(a.small_blind));
+    opt(m, "big_blind", json!(a.big_blind));
     opt(m, "accuracy", json!(a.accuracy));
     opt(m, "max_iterations", json!(a.max_iterations));
     opt(m, "algorithm", json!(a.algorithm));

@@ -150,8 +150,11 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         spot.as_object_mut().map(|m| m.shift_remove(&name));
     }
     let target = multiway::Target::of_file(&index, &mut spot)?;
-    // (The list's, whatever was typed and whatever is the default by now.)
-    (spot["small_blind"], spot["big_blind"]) = (json!(read.small_blind), json!(read.big_blind));
+    read.blinds()?.put_back(&mut spot);
+    // Solved without the players who folded: so it is again, whatever its seats would say to a new solve.
+    if read.bunching.is_none() && spot["bunching"].is_null() {
+        spot["bunching"] = json!("none");
+    }
     let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
     // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.

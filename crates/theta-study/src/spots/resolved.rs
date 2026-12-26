@@ -4,6 +4,7 @@
 //!
 //! Every field is needed, null where there is nothing: a field left out, or one this program does not know, is an error by its name.
 
+use super::blinds::Blinds;
 use super::*;
 use serde::Deserializer;
 use theta_postflop::cards::{card_str, combo_str, parse_card};
@@ -35,6 +36,8 @@ pub(super) struct Inputs {
     /// Chips (`blinds`): what a chip is worth. No answer under chip EV depends on them, and they are not in the fingerprint.
     pub small_blind: f64,
     pub big_blind: f64,
+    /// The call or its cash game named them; else the program filled them in, and what a chip is worth is a guess. Words only.
+    blinds_given: bool,
     tree: Tree,
     /// OOP, IP.
     hands: [Hands; 2],
@@ -386,13 +389,13 @@ pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats:
     })
 }
 
-fn seated(t: &Table, blinds: [f64; 2], rules: theta_preflop::betting::Compat) -> Result<icm::Seated, String> {
+fn seated(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat) -> Result<icm::Seated, String> {
     let Hand { setup, model, behind, seats } = hand_of(t, blinds, rules)?;
     let seats = <[usize; 2]>::try_from(seats).map_err(|s| format!("seats: {} of them for two players", s.len()))?;
-    Ok(icm::Seated { setup, model, behind, seats })
+    Ok(icm::Seated { setup, blinds, model, behind, seats })
 }
 
-/// A [`Table`] and the spot's blinds, small and big, as the engines take them.
+/// A [`Table`] and the spot's blinds as the engines take them.
 pub struct Hand {
     pub setup: HandSetup,
     pub model: EquityModel,
@@ -400,8 +403,9 @@ pub struct Hand {
     pub seats: Vec<usize>,
 }
 
-pub fn hand_of(t: &Table, [small_blind, big_blind]: [f64; 2], rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
+pub fn hand_of(t: &Table, blinds: Blinds, rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
+    let Blinds { small: small_blind, big: big_blind, .. } = blinds;
     super::blinds::checked(small_blind, big_blind)?;
     let n = t.stacks.len();
     let amounts = || t.behind.iter().chain(&t.stacks).chain([&big_blind, &small_blind, &t.ante]);
@@ -415,6 +419,7 @@ pub fn hand_of(t: &Table, [small_blind, big_blind]: [f64; 2], rules: theta_prefl
     }
     countable(amounts().copied().chain(t.model.next_blinds()), grain)?;
     let units = |x: f64| grain.units(x);
+    let next_hands = matches!(t.model, Model::Fgs { .. } | Model::Continuation { .. });
     let model = match &t.model {
         Model::Icm { payouts, bounty } => EquityModel::Icm { payouts: payouts.clone(), bounty: prize(bounty) },
         Model::MttIcm { payouts, other_stacks, bounty, other_bounty, method, method_chosen } => EquityModel::MttIcm {
@@ -435,7 +440,7 @@ pub fn hand_of(t: &Table, [small_blind, big_blind]: [f64; 2], rules: theta_prefl
             return Err("one bounty per player".into());
         }
     }
-    let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), units(big_blind), units(small_blind), units(t.ante)).with_compat(rules).with_grain(grain);
+    let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), blinds.units(big_blind, grain, next_hands)?, blinds.units(small_blind, grain, next_hands)?, units(t.ante)).with_compat(rules).with_grain(grain);
     setup.ante_type = ANTES.iter().find(|a| a.0 == t.ante_type).ok_or_else(|| format!("no way to post an ante: {}", t.ante_type))?.1;
     setup.moving_button = t.moving_button;
     Ok(Hand { setup, model, behind: t.behind.iter().map(|&x| units(x)).collect(), seats: t.seats.clone() })
@@ -443,8 +448,7 @@ pub fn hand_of(t: &Table, [small_blind, big_blind]: [f64; 2], rules: theta_prefl
 
 /// `t` as a file gives it back: a solve is valued at the very table its file will have.
 pub(super) fn through_a_file(t: &icm::Seated) -> Result<icm::Seated, String> {
-    let chips = |u: i64| t.setup.grain.chips(u);
-    seated(&table_of(t)?, [chips(t.setup.small_blind), chips(t.setup.big_blind)], t.setup.compat)
+    seated(&table_of(t)?, t.blinds, t.setup.compat)
 }
 
 // ---------------------------------------------------------------- all of it
@@ -461,6 +465,7 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
         rules: theta_preflop::compat::name().into(),
         small_blind: blinds.small,
         big_blind: blinds.big,
+        blinds_given: blinds.named,
         tree: tree_of(&cfg)?,
         hands: [hands_of(&ranges[0]), hands_of(&ranges[1])],
         rake,
@@ -574,12 +579,21 @@ impl Inputs {
 
     /// The tree's settings and the two ranges, for the engine.
     pub fn tree(&self) -> Result<(pt::TreeConfig, [Range; 2]), String> {
-        super::blinds::checked(self.small_blind, self.big_blind)?;
+        self.blinds()?;
         Ok((config_of(&self.tree)?, [range_of(&self.hands[0])?, range_of(&self.hands[1])?]))
     }
 
+    pub fn blinds(&self) -> Result<Blinds, String> {
+        Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given)
+    }
+
+    /// Solved without the cards of players who folded.
+    pub fn nobody_folded(&self) -> bool {
+        self.bunching.is_none()
+    }
+
     pub fn payoffs(&self) -> Result<Option<icm::Seated>, String> {
-        self.payoffs.as_ref().map(|t| seated(t, [self.small_blind, self.big_blind], self.compat()?)).transpose()
+        self.payoffs.as_ref().map(|t| seated(t, self.blinds()?, self.compat()?)).transpose()
     }
 
     /// The players who folded as `bunching` takes them, nothing left to fill in.

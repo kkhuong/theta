@@ -476,10 +476,9 @@
               ]
             }
           },
-          "small_blind": 0.5,
-          "big_blind": 1.0,
           "accuracy": 0.0,
-          "max_iterations": 80
+          "max_iterations": 80,
+          "bunching": "none"
         },
         "cfr_variant": "dcfr-g4",
         "file_info": {
@@ -1346,10 +1345,9 @@
               ]
             }
           },
-          "small_blind": 0.5,
-          "big_blind": 1.0,
           "accuracy": 0.0,
-          "max_iterations": 80
+          "max_iterations": 80,
+          "bunching": "none"
         },
         "cfr_variant": "dcfr-g4",
         "file_info": {
@@ -2021,10 +2019,9 @@
               ]
             }
           },
-          "small_blind": 0.5,
-          "big_blind": 1.0,
           "accuracy": 0.0,
-          "max_iterations": 80
+          "max_iterations": 80,
+          "bunching": "none"
         },
         "cfr_variant": "dcfr-g4",
         "file_info": {

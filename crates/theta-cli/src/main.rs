@@ -675,8 +675,8 @@ enum PostflopAction {
         #[arg(long)]
         equity: Option<String>,
         /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'. fgs with three or more players
-        /// needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1],"big_blind":100,"small_blind":50}' (preflop
-        /// order, the big blind last; the places of OOP and IP, from 0).
+        /// needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1],"ante":100}' (preflop order, the big
+        /// blind last; the places of OOP and IP, from 0), and --small-blind and --big-blind for the next hands.
         #[arg(long)]
         table: Option<String>,
         /// The bunching effect (the players who folded before the flop held weaker cards than random): marginal (the

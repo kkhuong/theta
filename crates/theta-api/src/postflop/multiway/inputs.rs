@@ -15,6 +15,7 @@ use theta_postflop::multiway::tree::{Caps as TreeCaps, EndKey, StreetMenu, TreeC
 use theta_postflop::range::Range;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::nash::{EquityModel, Valuation};
+use theta_study::spots::blinds::Blinds;
 use theta_study::spots::resolved::{self, named, Folds, Hand, Hands, Rake, Table};
 
 /// The players this Theta solves a pot of (the engine's own limit; a file may have more).
@@ -28,8 +29,10 @@ pub struct Inputs {
     /// "fixed", or "hrc" (HRC's own bugs reproduced).
     rules: String,
     /// Chips, as a two-player list's: what a chip is worth.
-    pub small_blind: f64,
-    pub big_blind: f64,
+    small_blind: f64,
+    big_blind: f64,
+    /// As a two-player list's: else the program filled them in.
+    blinds_given: bool,
     tree: Tree,
     /// By player.
     hands: Vec<Hands>,
@@ -96,8 +99,7 @@ pub(super) struct Read {
     pub model: EquityModel,
     pub seats: Vec<usize>,
     pub behind: Vec<i64>,
-    /// Small and big, chips.
-    pub blinds: [f64; 2],
+    pub blinds: Blinds,
     pub rake: Option<RakeRule>,
     pub folds: Option<Folds>,
 }
@@ -116,8 +118,9 @@ impl Inputs {
         Ok(Inputs {
             version: resolved::VERSION,
             rules: if r.setup.compat.is_hrc() { "hrc" } else { "fixed" }.into(),
-            small_blind: r.blinds[0],
-            big_blind: r.blinds[1],
+            small_blind: r.blinds.small,
+            big_blind: r.blinds.big,
+            blinds_given: r.blinds.named,
             tree: Tree {
                 board: board.iter().map(|&c| card_str(c)).collect(),
                 pot: chips(pot),
@@ -148,6 +151,10 @@ impl Inputs {
     /// By player: 1326 weights.
     pub fn ranges(&self) -> Result<Vec<Vec<f32>>, String> {
         self.hands.iter().map(|h| Ok(resolved::range_of(h)?.0)).collect()
+    }
+
+    pub fn blinds(&self) -> Result<Blinds, String> {
+        Blinds::of_a_list(self.small_blind, self.big_blind, self.blinds_given)
     }
 
     pub fn rules(&self) -> &str {
@@ -205,9 +212,9 @@ impl Inputs {
             Some(r) => Some(RakeRule { fraction: r.fraction, cap: some(r.cap)?.unwrap_or(NO_CAP) }),
             None => None,
         };
-        theta_study::spots::blinds::checked(self.small_blind, self.big_blind)?;
+        let blinds = self.blinds()?;
         let hand = match &self.payoffs {
-            Some(t) => resolved::hand_of(t, [self.small_blind, self.big_blind], rules)?,
+            Some(t) => resolved::hand_of(t, blinds, rules)?,
             // Chips: the table is the pot's players, and its values need no blinds.
             None => Hand {
                 setup: HandSetup::new(cfg.stacks.iter().map(|s| s + 1).collect(), grain.units(1.0), 0, 0).with_compat(rules).with_grain(grain),
@@ -225,7 +232,8 @@ impl Inputs {
         let payoffs = theta_preflop::named::payoff(&setup, &valuation.model);
         let put_in: i64 = seats.iter().map(|&s| setup.stacks[s] - behind[s]).sum();
         let dead = (cfg.pot - if chip_ev { 0 } else { put_in }).max(0) as f64 / count as f64;
-        let tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
+        let mut tournament = theta_preflop::named::tournament(&setup, &valuation.model, dead, depth_ruled, &Value::Null);
+        theta_preflop::named::blinds(&mut tournament, &valuation.model, [blinds.small, blinds.big], blinds.named);
         let pot = cfg.pot;
         // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
         let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation, parts }), seats, behind, pot, rake, count)?;

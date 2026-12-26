@@ -611,7 +611,7 @@ back, with the same numbers, the next time their handle is used.
   Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
 - **Blinds** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own): 1/3, 3/5 and 2500/5000 are given as they are, with every other
   amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV they change no answer. FGS and the continuation
-  model play the next hands at them (and say so where they are not given), and `seats` reads the depth of its charts by them. The same two fields stand at the top of
+  model play the next hands at them (and say so where they, or the ante, are not given; `ante: 0` is an answer), and `seats` reads the depth of its charts by them. The same two fields stand at the top of
   `postflop_solve_multiway` and in the `spot` of every operation that takes one.
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and

@@ -100,7 +100,10 @@ fn amounts_of(equity: &crate::equity::EquityArgs, table: &TableArgs, blinds: Bli
     if !behind.1.contains(&stack) {
         push("stack", stack);
     }
-    let rest = [("chip_unit", chip_unit), ("big_blind", Some(blinds.big)), ("small_blind", Some(blinds.small)), ("ante", table.ante)];
+    // (The other models play no next hands: their blinds are words.)
+    let next_hands = matches!(equity, crate::equity::EquityArgs::Fgs { .. } | crate::equity::EquityArgs::Continuation { .. });
+    let blind = |x: f64| next_hands.then_some(x);
+    let rest = [("chip_unit", chip_unit), ("big_blind", blind(blinds.big)), ("small_blind", blind(blinds.small)), ("ante", table.ante)];
     rest.into_iter().filter_map(|(name, x)| Some((name, x?))).for_each(|(name, x)| push(name, x));
     table.other_stacks.iter().for_each(|&s| push("other_stacks", s));
     out
@@ -225,6 +228,8 @@ fn seat_bounties(model: &mut EquityModel, seating: &Seating) -> Result<(), Strin
 #[derive(Clone)]
 pub(super) struct Seated {
     pub setup: HandSetup,
+    /// The spot's, as they were given (`setup` counts them in its units).
+    pub blinds: Blinds,
     pub model: EquityModel,
     pub behind: Vec<i64>,
     pub seats: [usize; 2],
@@ -234,6 +239,7 @@ pub struct Payoffs {
     valuation: Valuation,
     /// The hand, its stacks in the valuation's order.
     setup: HandSetup,
+    blinds: Blinds,
     /// Chips behind at the start of the spot, in that order.
     behind: Vec<i64>,
     /// The places of OOP and IP in it.
@@ -271,7 +277,7 @@ impl Payoffs {
             start[s] = units(seating.behind[s] + pot / 2.0);
         }
         let filled = crate::defaults::now();
-        let mut setup = HandSetup::new(start, units(blinds.big), units(blinds.small), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+        let mut setup = HandSetup::new(start, blinds.units(blinds.big, grain, next_hands)?, blinds.units(blinds.small, grain, next_hands)?, units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
         setup.ante_type = table.ante_type.unwrap_or_default().into();
         setup.moving_button = table.moving_button.unwrap_or(filled.moving_button);
         model.check_stacks(&setup, &|at| {
@@ -293,13 +299,16 @@ impl Payoffs {
         if next_hands && !blinds.named {
             warnings.push(super::blinds::not_named());
         }
-        Ok((Seated { setup, model, behind, seats: seating.seats }, warnings))
+        if next_hands && table.ante.is_none() {
+            warnings.push(super::blinds::NO_ANTE.into());
+        }
+        Ok((Seated { setup, blinds, model, behind, seats: seating.seats }, warnings))
     }
 
     pub(super) fn build(seated: Seated, warnings: Vec<String>) -> Result<Payoffs, String> {
-        let Seated { setup, model, behind, seats } = seated;
+        let Seated { setup, blinds, model, behind, seats } = seated;
         let valuation = Valuation::new(model, &setup)?;
-        Ok(Payoffs { valuation, setup, behind, seats, warnings, cache: Mutex::default() })
+        Ok(Payoffs { valuation, setup, blinds, behind, seats, warnings, cache: Mutex::default() })
     }
 
     /// The payoff model with every number it was solved with.
@@ -314,17 +323,23 @@ impl Payoffs {
 
     /// The `tournament` block of a file (`theta_preflop::named`).
     pub fn tournament(&self, automatic_depth: bool, before: &Value) -> Value {
-        theta_preflop::named::tournament(&self.setup, &self.valuation.model, 0.0, automatic_depth, before)
+        self.known(theta_preflop::named::tournament(&self.setup, &self.valuation.model, 0.0, automatic_depth, before))
+    }
+
+    fn known(&self, mut words: Value) -> Value {
+        let b = self.blinds;
+        theta_preflop::named::blinds(&mut words, &self.valuation.model, [b.small, b.big], b.named);
+        words
     }
 
     /// The table in words for a file: every stack behind when the spot starts, whose of them the players' are (`seats`, in the order they act), the blinds of the hands that follow.
     pub fn table_in_words(&self) -> Value {
         let c = |u: i64| self.setup.grain.chips(u);
-        json!({
+        self.known(json!({
             "stacks": self.behind.iter().map(|&s| c(s)).collect::<Vec<_>>(), "seats": self.seats,
             "small_blind": c(self.setup.small_blind), "big_blind": c(self.setup.big_blind), "ante": c(self.setup.ante),
             "ante_type": theta_preflop::named::ante_type(self.setup.ante_type), "moving_button": self.setup.moving_button,
-        })
+        }))
     }
 
     pub fn is_chip_ev(&self) -> bool {

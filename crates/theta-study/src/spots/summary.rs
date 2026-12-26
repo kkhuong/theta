@@ -42,6 +42,9 @@ pub fn of_settings(spec: &Value) -> Value {
 /// Of an open spot, with how exact its solve is (null: not measured since a change).
 pub(super) fn of_spot(spot: &Spot, spec: &Value) -> Value {
     let mut s = of_settings(spec);
+    if let Some(i) = &spot.inputs {
+        s["big_blind"] = json!(i.big_blind);
+    }
     if spot.iterations > 0 && spot.nodelocks.stale.is_none() {
         let gains: Vec<f64> = spot.results.mes.iter().zip(&spot.results.ev).map(|(best, ev)| best - ev).collect();
         s["accuracy"] = json!({"gains": gains, "exploitability_pct_of_the_pot": 100.0 * spot.results.exploitability / spot.scale});

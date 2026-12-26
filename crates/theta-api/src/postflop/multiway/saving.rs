@@ -121,10 +121,10 @@ pub fn settings_of(args: &Value) -> (Value, Vec<String>) {
 
 /// The settings with what only the caller can spell out, for the file's words: the payoff model as used, HRC's mode, its part of the summary.
 /// `gain`: every player's, and the pot (None: nothing solved).
-pub(super) fn in_words(mut settings: Value, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
-    // Every file says what a chip is worth, named by the call or not.
-    (settings["small_blind"], settings["big_blind"]) = (json!(parsed.inputs.small_blind), json!(parsed.inputs.big_blind));
+pub(super) fn in_words(settings: Value, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
     let mut summary = theta_study::spots::summary::of_settings(&settings);
+    // Every file says what a chip is worth, named by the call or not.
+    summary["big_blind"] = json!(parsed.inputs.blinds()?.big);
     if let Some((gain, pot)) = gain {
         let largest = gain.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         summary["accuracy"] = json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});

@@ -3,6 +3,7 @@
 //! continuation) and the folding charts' depth (`seats`) go by them.
 
 use serde_json::{json, Map, Value};
+use theta_preflop::grain::Grain;
 use theta_runtime::fault::said;
 
 /// In the spot's chips.
@@ -40,9 +41,34 @@ impl Blinds {
         }
     }
 
+    /// Of a list a file holds.
+    pub fn of_a_list(small: f64, big: f64, given: bool) -> Result<Blinds, String> {
+        checked(small, big)?;
+        Ok(Blinds { small, big, named: given })
+    }
+
+    /// Into the spot a file gives back: the list's where the call named them. Filled-in ones are left out there, as they were in the call: named, they
+    /// would say more than it did (the charts of a table's folded players go by blinds that somebody named).
+    pub fn put_back(self, spot: &mut Value) {
+        if self.named {
+            self.put(spot);
+        } else if let Some(m) = spot.as_object_mut() {
+            ["small_blind", "big_blind"].iter().for_each(|k| drop(m.shift_remove(*k)));
+        }
+    }
+
     /// Into a spot's arguments, whatever they say.
     pub fn put(self, spot: &mut Value) {
         (spot["small_blind"], spot["big_blind"]) = (json!(self.small), json!(self.big));
+    }
+
+    /// One of them in parts of a chip. `next_hands`: a model that plays them, for which a blind of no part would be another game.
+    pub fn units(self, blind: f64, grain: Grain, next_hands: bool) -> Result<i64, String> {
+        match grain.units(blind) {
+            0 if blind > 0.0 && next_hands => Err(said::blinds("big_blind").text(format!("a blind of {blind} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest()))),
+            0 if blind > 0.0 => Ok(1),
+            u => Ok(u),
+        }
     }
 
     /// The blinds the program fills in.
@@ -54,8 +80,8 @@ impl Blinds {
 
 /// Blinds a hand can have.
 pub fn checked(small: f64, big: f64) -> Result<(), String> {
-    let good = big.is_finite() && big > 0.0 && small.is_finite() && small >= 0.0;
-    if good { Ok(()) } else { Err(said::blinds("big_blind").text(format!("blinds of {small} and {big}: a big blind above 0 and a small blind of at least 0, in chips"))) }
+    let good = big.is_finite() && big > 0.0 && (0.0..=big).contains(&small);
+    if good { Ok(()) } else { Err(said::blinds("big_blind").text(format!("blinds of {small} and {big}: a big blind above 0 and a small blind from 0 to the big one, in chips"))) }
 }
 
 /// The two arguments, for the operations' schemas.
@@ -71,18 +97,18 @@ pub fn not_named() -> String {
     format!("small_blind and big_blind are not given: the hands that follow are played at {}/{}", d.small_blind, d.big_blind)
 }
 
+/// The same where it names no ante; one of 0 is an answer.
+pub const NO_ANTE: &str = "no ante given: the hands that follow are played without one";
+
 /// For the solve cache's key: the blinds of a spot as the solve fills them in; the default ones not at all where no answer goes by them: one question, whoever names them. (FGS and
 /// continuation always name them: until 2026-12-26 they took a tenth of the pot.)
 pub fn as_one_question(spot: &mut Map<String, Value>) {
     let next_hands = spot.get("equity").is_some_and(|e| e["model"] == "fgs" || e["model"] == "continuation");
-    let mut named = Value::Object(std::mem::take(spot));
-    if let Ok(b) = Blinds::of(&named) {
-        b.put(&mut named);
-        if b.are_the_default() && !next_hands {
-            ["small_blind", "big_blind"].iter().for_each(|k| drop(named.as_object_mut().and_then(|m| m.remove(*k))));
-        }
+    let mut said = Value::Object(std::mem::take(spot));
+    if let Ok(b) = Blinds::of(&said) {
+        Blinds { named: next_hands || !b.are_the_default(), ..b }.put_back(&mut said);
     }
-    if let Value::Object(m) = named {
+    if let Value::Object(m) = said {
         *spot = m;
     }
 }

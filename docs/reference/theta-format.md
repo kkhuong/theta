@@ -51,6 +51,7 @@ The spot is built from this and nothing else.
 | `version` | 1: of this list itself, wherever it lies |
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced) |
 | `small_blind`, `big_blind` | chips, for any number of players and every payoff: what a chip is worth, so that a file opens in its own unit. No answer under chip EV depends on them: they are not in the `fingerprint` (two files of one game may name others). FGS and the continuation model play the next hands at them |
+| `blinds_given` | true: the call, or its cash game, named the blinds; false: the program filled in 0.5 / 1, and what a chip is worth is not known. Words only, not in the `fingerprint`: where it is false, `tournament` states nothing in big blinds, and `settings.spot` names no blinds |
 | `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in |
 | `tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `reraise` (a list per later raise, the last repeating; empty: as `raise`), `donk` (null: as `bet`), `allin` (always offered) |
 | `tree.bets_and_raises_per_street` | the first bet counts as one |
