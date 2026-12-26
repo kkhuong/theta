@@ -5,7 +5,7 @@
 //! and FGS's every batch is a thread, so each left its pages behind and nobody could use them again: 18 small solves on threads of
 //! their own took 363 MB of the device with nothing in use, and `theta tune` ran out of a 24 GB card's memory.
 //!
-//! So: a kernel's solver holds a [`GivesBack`], which asks for the free pages of **every** stream when the solver's buffers are gone and
+//! So: a postflop kernel's solver holds a [`GivesBack`], and preflop calls [`give_back`] after a solve: that asks for the free pages of **every** stream when the solver's buffers are gone and
 //! more than [`keeps`] lie free; [`make_room`] asks before a set-up that needs more than that, and [`once_more`] when the device
 //! says it has no memory. Buffers that something still holds (a running solve's on another thread, a finished one's) are not
 //! given back: CubeCL frees pages that nothing holds. Native Metal kernels do not come here: their buffers are the system's.
@@ -32,7 +32,17 @@ impl Held {
 
 /// [`Held`] now.
 pub fn held(client: &Client) -> Held {
-    let report = client.memory_report(cubecl::MemoryScope::Device);
+    held_in(client, cubecl::MemoryScope::Device)
+}
+
+/// The same of the calling thread's stream alone: what other tests of the process do at the same time is not in it.
+#[doc(hidden)]
+pub fn held_by_this_thread(client: &Client) -> Held {
+    held_in(client, cubecl::MemoryScope::CurrentStream)
+}
+
+fn held_in(client: &Client, scope: cubecl::MemoryScope) -> Held {
+    let report = client.memory_report(scope);
     let usage = report.usage();
     Held { streams: report.streams.len(), in_use: usage.bytes_in_use, reserved: usage.bytes_reserved }
 }
@@ -65,6 +75,7 @@ pub fn give_back(client: &Client, over: u64) {
 
 /// Gives free pages back when it is dropped ([`keeps`] may stay). A solver's **last** field, and the first thing its set-up makes: its
 /// buffers are then gone before it, also when the set-up fails half-way.
+/// Never in a `thread_local`: its drop waits for CubeCL's thread, and at a thread's or the program's end that can hang. What lives there calls [`give_back`] itself.
 pub struct GivesBack(Client);
 
 impl GivesBack {

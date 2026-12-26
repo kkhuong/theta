@@ -29,4 +29,13 @@ fn a_failed_race_is_said_as_one() {
     assert!(said.contains("the GPU failed") && said.contains(why) && said.contains("`theta tune` measures it again") && !said.contains("more lines"), "{said}");
     assert!(!said.contains("fastest") && !said.contains("faster"), "{said}");
     assert!(note(&raced).contains("2.0x faster"), "{}", note(&raced));
+    // The nodelocked tree goes by the open one: the same failure, and no "faster" either. By a race with both times: "faster".
+    let locked = |c: &Class| {
+        let d = decide("auto", &c.clone().with_extra("locked"), &Refusals::default(), &Context::default()).unwrap();
+        assert_eq!(d.choice, Choice::Cpu, "{d:?}");
+        d.note.unwrap()
+    };
+    let said = locked(&failed);
+    assert!(said.contains("the GPU failed when the same tree without nodelocks was measured here") && said.contains(why) && !said.contains("faster"), "{said}");
+    assert!(locked(&raced).contains("it was faster on the same tree without nodelocks"), "{}", locked(&raced));
 }

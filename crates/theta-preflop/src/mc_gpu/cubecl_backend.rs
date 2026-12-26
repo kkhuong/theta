@@ -18,7 +18,7 @@
 use super::*;
 use cubecl::prelude::*;
 use theta_runtime::cubecl_device::{CubeBuf, DeviceInfo, device};
-use theta_runtime::cubecl_memory::{self, GivesBack, once_more};
+use theta_runtime::cubecl_memory::{self, once_more};
 
 // The per-deal scratch (`me`), in words: the twin's `Walk` fields.
 const HANDS: usize = 0; // MAX_SEATS combos
@@ -733,8 +733,6 @@ pub struct CubeclBackend {
     client: Client,
     info: DeviceInfo,
     tables: Option<Tables>,
-    /// Last, so that the tables are gone when it asks for their pages.
-    _back: GivesBack,
 }
 
 fn words(client: &Client, x: &[u32]) -> CubeBuf {
@@ -746,7 +744,6 @@ impl CubeclBackend {
     pub fn new() -> Result<Self, String> {
         let (client, info) = device()?;
         Ok(CubeclBackend {
-            _back: GivesBack::new(&client),
             client,
             info,
             tables: None,
@@ -761,6 +758,13 @@ impl CubeclBackend {
 impl Backend for CubeclBackend {
     fn name(&self) -> String {
         self.info.text()
+    }
+
+    fn give_back(&mut self, failed: bool) {
+        if failed {
+            self.tables = None;
+        }
+        cubecl_memory::give_back(&self.client, cubecl_memory::keeps(&self.client));
     }
 
     fn prepare(&mut self, plan: &Plan) -> Result<(), String> {

@@ -302,7 +302,13 @@ fn checked_device(
     }
     if device.is_none() {
         let mut new = make()?;
-        if let Some(why) = self_check(&mut *new)? {
+        let mut checked = self_check(&mut *new);
+        if checked.as_ref().is_err_and(|e| theta_runtime::gpu_fault::is_no_memory(e)) {
+            new.clear();
+            new.give_back(true);
+            checked = self_check(&mut *new);
+        }
+        if let Some(why) = checked? {
             return Err(refused.get_or_init(|| why).clone());
         }
         *device = Some(new);

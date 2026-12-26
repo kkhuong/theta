@@ -32,7 +32,8 @@ CUDA goes through the same per-thread stores and the same call (read in its sour
 - **After a solve** (2-way, 3-way, preflop Monte Carlo, FGS): when more than 256 MB lie free over **all** stores, those of ended threads with them, they
   go back. On a card under 8 GB the limit is a 32nd of its memory. Short solves stay under it and reuse their pages.
 - **Before a solve** that needs more than that limit: every free page goes back first. How much the card has left is not asked: CubeCL does not say it on every
-  backend. FGS and preflop Monte Carlo do this before every solve, as their need is not known yet.
+  backend. FGS does this before every solve and preflop Monte Carlo whenever it uploads a new tree, as their need is not known yet.
+- **Preflop Monte Carlo** gives back at the end of every sampling. Its tables stay on the card with the thread that sampled, as before, until that thread ends or samples another tree.
 - **No memory for the set-up**: every free page goes back and it is tried once more; then the CPU solves, with the second error as the reason. For FGS and preflop Monte Carlo
   this holds for every batch, not only the set-up.
 - **FGS keeps to one stream**, whichever thread sends a group of hands, so later groups reuse the pages of earlier ones.
@@ -53,6 +54,7 @@ CUDA goes through the same per-thread stores and the same call (read in its sour
 - `gpu_cubecl_solves_on_fresh_threads_give_their_memory_back`: 30 solves on fresh threads, 2-way and 3-way, stay under the limit; then two solves at once, one giving everything back
   after each solve: the same bits as alone. With the giving back switched off it fails after the eighth solve (312 MB).
 - `solves_after_solves_take_no_more_memory`: 32 FGS solves; no new streams, the same bits.
+- `a_sampling_gives_its_memory_back_before_its_thread_ends`: preflop Monte Carlo, after a good and after a failed sampling.
 - `a_failing_device_leaves_the_rest_to_the_cpu`: no memory once is no failure, twice is one.
 - `a_failed_race_is_said_as_one`, `a_class_whose_gpu_failed_is_raced_again`, `a_gpu_that_fails_is_no_slower_gpu`.
 

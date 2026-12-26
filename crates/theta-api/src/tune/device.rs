@@ -367,9 +367,15 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
         for (p, same) in paths.iter().zip(&mut same_answer) {
             *same = match s.clean(|| run_once(s, spot.work, &multiway_check(&p.args))) {
                 Err(e) if super::ends(&e) => return Err(e),
-                Err(e) => Err(format!("the comparing solve failed: {e}")),
+                Err(e) => {
+                    failed = (p.name == "gpu").then(|| e.clone()).or(failed);
+                    Err(format!("the comparing solve failed: {e}"))
+                }
                 // A fallback would compare the CPU with itself.
-                Ok((.., ran)) if ran["device"] != p.name.as_str() => Err(format!("the comparing solve ran on the {}: {}", ran["device"].as_str().unwrap_or("?"), ran["note"].as_str().unwrap_or(""))),
+                Ok((.., ran)) if ran["device"] != p.name.as_str() => Err({
+                    failed = gpu_failure(&ran).or(failed);
+                    format!("the comparing solve ran on the {}: {}", ran["device"].as_str().unwrap_or("?"), ran["note"].as_str().unwrap_or(""))
+                }),
                 Ok((_, a, ..)) => cpu.as_ref().map_or(Ok(()), |c| agrees(c, &a, 0.0)).map(|()| {
                     cpu.get_or_insert(a);
                 }),

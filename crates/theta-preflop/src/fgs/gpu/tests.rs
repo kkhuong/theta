@@ -930,6 +930,11 @@ fn a_passing_failure_does_not_refuse_a_device_for_good() {
         assert!(e.contains("lost the device") && device.is_none(), "{e}");
     }
     let good = || -> Result<Box<dyn Backend>, String> { Ok(Box::new(CppShim::new().unwrap())) };
+    // No memory for the check: free pages go back and it is run once more.
+    let e = checked_device(&mut device, &refused, || Ok(broken(Fault::NoMemory(2)))).unwrap_err();
+    assert!(theta_runtime::gpu_fault::is_no_memory(&e) && device.is_none(), "{e}");
+    checked_device(&mut device, &refused, || Ok(broken(Fault::NoMemory(1)))).unwrap();
+    device = None;
     checked_device(&mut device, &refused, good).unwrap();
     assert!(device.is_some());
     device = None;
