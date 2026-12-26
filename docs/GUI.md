@@ -296,7 +296,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   report_queue with the report settings (the settle check stays on), the rows filling in as flops finish, Stop;
   Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV, and an Advanced section from
   `reportsettings.js`: a player model for one of the two with trust, IP's raise against a lead, device, solve again, and whose bet and
-  which sizes Best size compares; both ways to run a report use them, and a report against a model carries "Against nit").
+  which sizes Best size compares; both ways to run a report use them, and a report against a model carries "Against nit"). Best size solves both players at
+  equilibrium: it does not take the player model, and says so where one is chosen; under a payout model its losses are prize money.
   Patterns… (`patterns.js`, model `patternsmodel.js`, operation postflop_patterns): where each player bets most and least, in
   sentences, and a table by kind of flop; a kind opens its turn cards, a kind of turn card its river cards.
   Turn report: two
