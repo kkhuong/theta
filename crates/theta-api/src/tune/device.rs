@@ -458,11 +458,12 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
         "target_pct": spot.args["accuracy"], "board": spot.args["board"], "tree_bytes": full as u64,
         "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0, "busy": busy, "throttled": throttled, "low_confidence": low,
         "measured": paths.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
-        // Each path's cost in the unit real solves record (seconds per iteration per GB of the full tree), so auto can
+        // Each path's cost in the unit real solves record (seconds per iteration per GB of the tree, which `PER` says), so auto can
         // compare them with solves later (theta_runtime::tuning::learned_device).
         // (3-way solves are not learned from: seconds per iteration.)
         "costs": paths.iter().filter(|p| !p.per_iteration.is_empty())
-            .map(|p| (p.name.clone(), json!((median(&mut p.per_iteration.clone()) / if full > 0.0 { full / 1e9 } else { 1.0 } * 1e6).round() / 1e6))).collect::<Map<String, Value>>(),
+            .map(|p| (p.name.clone(), json!((median(&mut p.per_iteration.clone()) / if full > 0.0 { full / 1e9 } else { 1.0 } * 1e6).round() / 1e6)))
+            .chain((full > 0.0).then(|| (tuning::PER.0.to_string(), json!(tuning::PER.1)))).collect::<Map<String, Value>>(),
         // The old keys (text tables, results scripts).
         "cpu_ms": entries.get("cpu").map(|e| e["median_ms"].clone()), "gpu_ms": entries.get("gpu").map(|e| e["median_ms"].clone()),
         "gpu_speedup": entries.get("gpu").map(|e| json!(((c / (e["median_ms"].as_f64().unwrap_or(f64::NAN) / 1e3)) * 1000.0).round() / 1000.0)),
@@ -799,6 +800,18 @@ mod tests {
             wrong.push(format!("the thread race: {first:?}, then {second:?}"));
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A race's costs say that they are per GB of the tree, as a real solve's are: auto learns from no others.
+    #[test]
+    fn a_races_costs_are_per_gb_of_the_tree() {
+        let mut s = Session::new(Profile::Quick, super::super::Machine::now(), std::time::Duration::from_secs(3600), None);
+        let spot = open("chipev", to_target("Kh7d2c5s9h", 0.5, 3000, 2000));
+        let d = decide(&mut s, &spot, true).unwrap().unwrap();
+        let (costs, detail) = (&d.detail["costs"], &d.detail);
+        assert_eq!(costs[tuning::PER.0], tuning::PER.1, "{costs}");
+        // The size it is divided by names the class too.
+        assert!(costs["cpu"].as_f64().unwrap() > 0.0 && d.class == spot_class(5, detail["tree_bytes"].as_u64().unwrap(), "chipev").key(), "{detail}");
     }
 
     /// The threads a solve is given change its memory, not its class: the turn of the quick profile is a small one on 1 thread and on 128, in the

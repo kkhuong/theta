@@ -13,6 +13,7 @@ use crate::device::{Class, SIZES};
 /// classes count as not measured, and the first solve that meets one has the profile run again in the background.
 /// 3 (2026-12-25): nodelocked and 3-way solves, the two together, marginal bunching, reports against a player model, low memory and compact under ICM, ICM flops.
 /// 4 (2026-12-26): no new class; a tree's size no longer counts the threads and the system (`estimate::size_bytes`), so on Linux the small turns are small.
+/// A file's medium turns from before count as not measured there (`tuning::another_size`).
 pub const VERSION: u64 = 4;
 
 /// The profiles, shortest first.

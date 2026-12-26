@@ -136,6 +136,9 @@ impl Session<'_> {
     /// Takes a class of the device table over from it.
     pub(super) fn take_class(&self, class: &str, table: &mut Map<String, Value>, costs: &mut Map<String, Value>, detail: &mut Map<String, Value>) -> bool {
         let Some(d) = self.had(class).map(|k| &k["knobs"]["device"]).filter(|d| !d["value"][class].is_null()) else { return false };
+        if theta_runtime::tuning::another_size(class, &d["costs"][class]) {
+            return false;
+        }
         for (part, out) in [("value", table), ("costs", costs), ("classes", detail)] {
             if !d[part][class].is_null() {
                 out.insert(class.into(), d[part][class].clone());
@@ -395,6 +398,18 @@ mod tests {
         // Interrupted again before it came to `a`: `a` is still measured.
         let second = over(&first, new(&s));
         assert_eq!(second["interrupted"]["profiles"], json!({"default": {"times": 2, "measured": ["threads.nash", "a"]}}));
+    }
+
+    /// An interrupted file from before a tree's size was its own: its medium turns are raced again on Linux, where they may have been small ones.
+    #[test]
+    fn an_older_files_medium_turns_are_not_taken_over_on_linux() {
+        let (old, new) = ("solve/2/turn/medium/chipev/none/f32", "solve/2/turn/medium/icm/none/f32");
+        let mut s = session(30, Duration::from_secs(60), || false);
+        s.kept = Some(json!({"knobs": {"device": {"value": {old: "gpu", new: "gpu"}, "costs": {old: {"cpu": 1.0}, new: {"cpu": 1.0, "per": "tree"}}, "classes": {}}},
+            "interrupted": {"profiles": {"default": {"times": 1, "measured": [old, new]}}}}));
+        let [mut table, mut costs, mut detail] = [Map::new(), Map::new(), Map::new()];
+        assert_eq!(s.take_class(old, &mut table, &mut costs, &mut detail), !cfg!(target_os = "linux"));
+        assert!(s.take_class(new, &mut table, &mut costs, &mut detail) && costs[new]["per"] == "tree");
     }
 
     /// A class whose GPU failed is not measured: the next calibration races it again, also where an earlier one had it.

@@ -1616,12 +1616,13 @@ and are never left on the CPU silently when a GPU is there):
   one ends, with what it has saved. Nor for other programs: it measures and marks what it measured, and `theta tune --show` names those classes.) A running website takes
   the new file up by itself.
 - **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or
-  more) and alone in its process records its cost (seconds per iteration per GB of the full tree) under its class and
+  more) and alone in its process records its cost (seconds per iteration per GB of the tree) under its class and
   device in `observed.json` beside the tuning file (the last 20 per class and device, this machine and build only). A
   `threads: 2` solve, or one beside another solve (several at once in theta-website), is several times slower than
   the calibration's machine and is not recorded (review 2026-12-20, `representative` in theta-study `spots/device.rs`). When at least 5 real solves of auto's choice cost more than another path
   (its own 5+ real solves, else its calibrated cost) by `max(5 %, twice their noise)`, auto switches and says so in
-  `run.device_note` ("learned").
+  `run.device_note` ("learned"). Costs from before 2026-12-26 were per GB of the process's memory: they are not compared with new ones (`"per": "tree"` marks
+  the new ones), so a class raced before then keeps its race's choice until `theta tune` measures it again.
 - **A warm race (a few iterations on each device, then continuing on the winner) was not built**: the GPU accumulates in
   f32 and the CPU in f64, so handing the state from one to the other is not exact (the answer would depend on the
   race), and racing from one start needs a copy of the whole tree's state.
@@ -2548,7 +2549,7 @@ Metal device) is never measured and never chosen.
   against a player model, and the rarer combinations). `theta tune --show` lists the classes this machine's file has no measurement for, and
   the ones no profile measures with the reason. Every file made before 2026-12-25 is measured again
   (`races` below). A file whose profiles measured fewer classes than this theta's (`device_plan`) stays valid: the first solve that meets a new class has
-  the profile run again in the background. The text table shows each class's choice, its margin over the CPU, and every
+  the profile run again in the background. On Linux the medium 2-way turns of a quick or default file from before 2026-12-26 count as new: small ones were raced under that name. The text table shows each class's choice, its margin over the CPU, and every
   path's median and noise.
 
 **How it measures.** Small representative workloads through the real operations: Monte Carlo push/fold (6 players,

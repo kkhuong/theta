@@ -409,9 +409,30 @@ pub fn request_background(class: &str) -> bool {
 // ------------------------------------------------------------- learning from solves
 
 /// The file of costs observed in real solves (`observed.json` beside the tuning file): per tree class and device, the
-/// last [`OBSERVED_KEPT`] costs (seconds per iteration per GB of the full tree), for this machine and build only.
+/// last [`OBSERVED_KEPT`] costs (seconds per iteration per GB of the tree, its own size: [`PER`]), for this machine and build only.
 pub fn observed_path() -> Option<PathBuf> {
     path().map(|p| p.with_file_name("observed.json"))
+}
+
+/// What says, in a class's `costs` and in observed.json, that a cost is per GB of the tree's own size (`theta_postflop::estimate::size_bytes`): `"per": "tree"`.
+/// Without it the cost is from before 2026-12-26, per GB of the process's memory, up to 2.4 times as much on Linux: the two are never compared. It stands
+/// beside each class's costs, not once in a file: a file keeps what an older one had of the classes a run did not reach.
+pub const PER: (&str, &str) = ("per", "tree");
+
+/// Whether `d`, a class's costs or an observed file, is per GB of the tree's own size ([`PER`]).
+fn per_tree(d: &Value) -> bool {
+    d[PER.0] == PER.1
+}
+
+/// Whether `class`, raced with `costs`, may have been raced on another size of tree: Linux called the small turns medium until 2026-12-26. Such a race is
+/// none, and the class is raced again.
+pub fn another_size(class: &str, costs: &Value) -> bool {
+    cfg!(target_os = "linux") && maybe_small(class, costs)
+}
+
+fn maybe_small(class: &str, costs: &Value) -> bool {
+    let turn = |c: crate::device::Class| (c.path.as_str(), c.players, c.street.as_str(), c.size.as_str()) == ("solve", 2, "turn", "medium");
+    !per_tree(costs) && crate::device::Class::parse(class).is_some_and(turn)
 }
 
 /// Costs kept per class and device.
@@ -431,7 +452,7 @@ fn observed_load() -> Map<String, Value> {
     let m = observed_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .filter(|d| d.get("fingerprint") == Some(&fingerprint()))
+        .filter(|d| per_tree(d) && d.get("fingerprint") == Some(&fingerprint()))
         .and_then(|d| d.get("samples").and_then(Value::as_object).cloned())
         .map(|m| legacy_samples(&m))
         .unwrap_or_default();
@@ -457,7 +478,7 @@ fn legacy_samples(m: &Map<String, Value>) -> Map<String, Value> {
     out
 }
 
-/// Records a real solve's cost (seconds per iteration per GB of the full tree) for `class` on `device` ("cpu", "gpu",
+/// Records a real solve's cost (seconds per iteration per GB of the tree) for `class` on `device` ("cpu", "gpu",
 /// "both:0.3"): kept in memory and written to [`observed_path`]. Nothing with `THETA_TUNE=off` or without a valid
 /// tuning file (there is no calibration to compare with).
 pub fn observe(class: &str, device: &str, cost: f64) {
@@ -494,11 +515,11 @@ fn observe_at(p: &std::path::Path, fp: &Value, key: &str, cost: f64) -> Map<Stri
     let mut m = std::fs::read_to_string(p)
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .filter(|d| d.get("fingerprint") == Some(fp))
+        .filter(|d| per_tree(d) && d.get("fingerprint") == Some(fp))
         .and_then(|d| d.get("samples").and_then(Value::as_object).cloned())
         .unwrap_or_default();
     push_sample(&mut m, key, cost);
-    let doc = json!({"fingerprint": fp, "samples": m});
+    let doc = json!({"fingerprint": fp, PER.0: PER.1, "samples": m});
     let _ = crate::files::write_whole(p, doc.to_string());
     m
 }
@@ -517,9 +538,10 @@ fn observed_stats(m: &Map<String, Value>, class: &str, device: &str) -> Option<(
 /// The path real solves say is faster than the calibration's choice `chosen` for `class`, if they disagree by more
 /// than the margin: the choice's observed cost (at least [`OBSERVED_MIN`] solves) against each other path's (observed
 /// with at least as many solves, else calibrated), which must be lower by max(5 %, twice the observed noise). None:
-/// no disagreement (or too few solves).
+/// no disagreement (or too few solves), or a race whose costs are per GB of something else ([`PER`]).
 pub fn learned_device(class: &str, chosen: TunedDevice) -> Option<(TunedDevice, String)> {
-    let costs = loaded().device_costs.get(class).cloned()?;
+    let l = loaded();
+    let costs = l.device_costs.get(class).filter(|_| l.per_tree.contains(class))?.clone();
     learned_from(&costs, &observed_load(), class, chosen)
 }
 
@@ -766,9 +788,11 @@ struct Loaded {
     gpu_failed: HashMap<String, String>,
     /// [`file_valid`].
     valid: bool,
-    /// The calibration's cost per class and path (seconds per iteration per GB of the full tree): `knobs.device.costs`
+    /// The calibration's cost per class and path (seconds per iteration per GB of the tree): `knobs.device.costs`
     /// (format 2: `knobs.postflop.device.costs`, read under the format-3 classes).
     device_costs: HashMap<String, HashMap<String, f64>>,
+    /// The classes whose costs can be compared with solves ([`PER`]).
+    per_tree: std::collections::HashSet<String>,
     /// The device table (class key → choice): `knobs.device.value` (format 2: `postflop.device` and `batch.device`
     /// translated, [`legacy_table`]).
     device: Map<String, Value>,
@@ -818,6 +842,10 @@ fn loaded() -> Arc<Loaded> {
 }
 
 fn parse(doc: &Value) -> Loaded {
+    parse_on(doc, cfg!(target_os = "linux"))
+}
+
+fn parse_on(doc: &Value, linux: bool) -> Loaded {
     let mut out = Loaded { low_confidence: doc["confidence"] == "low", valid: true, profile: doc["profile"].as_str().unwrap_or("").into(), plan: doc["device_plan"].as_u64().unwrap_or(1), ..Loaded::default() };
     if let Some(knobs) = doc["knobs"].as_object() {
         for (name, entry) in knobs {
@@ -853,6 +881,15 @@ fn parse(doc: &Value) -> Loaded {
         }
         for (class, paths) in doc["knobs"]["device"]["costs"].as_object().into_iter().flatten() {
             out.device_costs.insert(class.clone(), costs(paths));
+            if per_tree(paths) {
+                out.per_tree.insert(class.clone());
+            }
+        }
+        // (`another_size`. A thorough file is never measured again by itself, and its medium turns' last race was on a medium one: it stands.)
+        if linux && out.profile != "thorough" {
+            let all = &doc["knobs"]["device"]["costs"];
+            out.device.retain(|class, _| !maybe_small(class, &all[class.as_str()]));
+            out.device_costs.retain(|class, _| !maybe_small(class, &all[class.as_str()]));
         }
         let classes = || doc["knobs"]["device"]["classes"].as_object().into_iter().flatten();
         out.gpu_failed = classes().filter_map(|(class, c)| Some((class.clone(), gpu_failure(c)?.lines().next()?.to_string()))).collect();
@@ -1483,6 +1520,32 @@ mod tests {
         let n = legacy_samples(&m);
         assert_eq!(n["solve/2/turn/small/chipev/exact/f32|gpu"], json!([2.0]), "the format-3 key's own samples first");
         assert_eq!(n["solve/2/turn/small/icm/exact/f32|gpu"], json!([1.0]));
+    }
+
+    /// A file from before a tree's size was its own: a medium turn on Linux may have been raced on a small one, and counts as not measured; nothing else goes,
+    /// nothing goes elsewhere or from a thorough file, and what was measured since stays wherever it is.
+    #[test]
+    fn an_older_files_medium_turns_are_raced_again_on_linux() {
+        let (turn, new, river, three) = ("solve/2/turn/medium/chipev/none/f32", "solve/2/turn/medium/icm/none/f32", "solve/2/river/small/chipev/none/f32", "solve/3/turn/medium/chipev/none/16bit");
+        let doc = |profile: &str| json!({"format": FORMAT, "profile": profile, "device_plan": 3, "knobs": {"device": {"value": {turn: "gpu", new: "gpu", river: "gpu", three: "gpu"},
+            "costs": {turn: {"cpu": 2.0, "gpu": 1.0}, new: {"cpu": 2.0, "gpu": 1.0, PER.0: PER.1}, river: {"cpu": 2.0, "gpu": 1.0}}}}});
+        for (profile, linux, stays) in [("default", true, false), ("quick", true, false), ("thorough", true, true), ("default", false, true)] {
+            let l = parse_on(&doc(profile), linux);
+            assert_eq!((l.device.contains_key(turn), l.device_costs.contains_key(turn)), (stays, stays), "{profile}, Linux {linux}");
+            assert!([new, river, three].iter().all(|c| l.device.contains_key(*c)), "{profile}: {:?}", l.device);
+            assert_eq!(l.per_tree.iter().collect::<Vec<_>>(), [new], "{profile}");
+            assert_eq!(l.device_costs[new].len(), 2, "the mark is no path");
+        }
+    }
+
+    /// Samples from before the mark are dropped with the first new one: they are per GB of something else.
+    #[test]
+    fn older_observed_samples_are_dropped() {
+        let dir = crate::tempdir::TempDir::new("observed-old");
+        let (p, fp) = (dir.join("observed.json"), json!({"cpu": "test"}));
+        std::fs::write(&p, json!({"fingerprint": fp, "samples": {"a|gpu": [0.4, 0.4], "b|cpu": [1.0]}}).to_string()).unwrap();
+        assert_eq!(Value::Object(observe_at(&p, &fp, "a|gpu", 1.0)), json!({"a|gpu": [1.0]}));
+        assert_eq!(Value::Object(observe_at(&p, &fp, "a|gpu", 1.1)), json!({"a|gpu": [1.0, 1.1]}));
     }
 
     #[test]
