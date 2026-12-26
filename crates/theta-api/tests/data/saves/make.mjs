@@ -11,6 +11,10 @@ import { resolve } from 'node:path';
 
 const check = process.argv[2] === '--check';
 const [program, ...folders] = process.argv.slice(check ? 3 : 2);
+if (!folders.length || [program, ...folders].some((x) => x.startsWith('--'))) {
+  console.error('node make.mjs THETA_PROGRAM FOLDER, or node make.mjs --check THETA_PROGRAM FOLDER...');
+  process.exit(2);
+}
 const theta = resolve(program);
 const folder = resolve(folders[0]);
 if (!check) mkdirSync(folder, { recursive: true });
