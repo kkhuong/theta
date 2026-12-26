@@ -64,9 +64,14 @@ pub fn warning_json(w: &AccuracyWarning) -> Value {
     })
 }
 
-/// The line a text answer adds for a run (`run` of a solve's JSON): the accuracy warning, or what the guard did
-/// past a limit; None when it did nothing.
+/// The lines a text answer adds for a run (`run` of a solve's JSON): the accuracy warning, or what the guard did past a limit; and why a
+/// storage without averages stopped above its target (`run.last_iterate_note`). None when there is nothing to say.
 pub fn run_text(run: &Value) -> Option<String> {
+    let lines: Vec<String> = guard_text(run).into_iter().chain(run["last_iterate_note"].as_str().map(String::from)).collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+fn guard_text(run: &Value) -> Option<String> {
     let f = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
     if let Some(w) = run.get("accuracy_warning").filter(|w| w.is_object()) {
         return Some(format!(

@@ -1867,6 +1867,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             "iterations"
         });
     }
+    if let Some(note) = notes::last_iterate(spot, &run)? {
+        run["last_iterate_note"] = json!(note);
+    }
     Ok(run)
 }
 
