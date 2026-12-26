@@ -2433,8 +2433,8 @@ in memory, never an answer.
 - **FGS and ICM, batched.** FGS values the next hands breadth first: all the different hands at each depth are
   collected, then valued from the last depth up, each depth as one batch on every thread, with the threshold solver
   remembering values while the thresholds they depend on stay the same; the end states valued by ICM are valued 8 at
-  a time side by side (`theta_payout::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with 100+ players at other
-  tables) the ends of a tree are too. The numbers are the same to the last bit as the classic order of work, which
+  a time side by side (`theta_payout::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with more than 20 players
+  left) the ends of a tree are too. The numbers are the same to the last bit as the classic order of work, which
   stays selectable for comparisons: `THETA_FGS=classic` (FGS recursion as HRC does it), `THETA_ICM=classic` (ICM and
   DE-ICM's field one at a time), `THETA_ENDS=classic` (tree ends one at a time). Measured on final tables (push/fold): FGS
   depth 1 3-3.7x faster, depth 2 1.8-2.5x, depth 3 1.75x; MTT ICM with 1000 players at other tables 2x (most of it

@@ -82,7 +82,7 @@ pub enum EquityModel {
         other_stacks: Vec<f64>,
         bounty: Option<Bounty>,
         other_bounty: f64,
-        /// HRC's computation, DE-ICM ([`crate::mtt_de`]), or DE-ICM where HRC would approximate.
+        /// HRC's computation, DE-ICM ([`crate::mtt_de`]), or by the players left ([`EquityModel::with_method`]).
         method: crate::mtt_de::MttMethod,
     },
     /// Milestone ("American") satellite, not in HRC: a player whose stack reaches `target` chips
@@ -165,6 +165,18 @@ pub(crate) fn settle_finish(out: &mut [f64], next: &equity::NextHand, survivors:
 }
 
 impl EquityModel {
+    /// The model with the method of tournament ICM named that the hand `setup` is valued with: "auto" is decided here and nowhere
+    /// else, from the players with chips at the start of the hand (whoever folds or busts in it counts) and those at the
+    /// other tables, so that every street and every end of one hand has the same. In HRC mode "auto" stays, and is HRC's.
+    pub fn with_method(mut self, setup: &HandSetup) -> Self {
+        if let EquityModel::MttIcm { other_stacks, method, .. } = &mut self {
+            if !setup.compat.is_hrc() {
+                *method = method.resolve(setup.stacks.iter().filter(|&&s| s > 0).count(), other_stacks.len(), setup.compat);
+            }
+        }
+        self
+    }
+
     /// Equity of each player for the given stacks at the start of a hand (`compat`: the hand's mode).
     fn value(&self, stacks: &[i64], bounty: Option<&Bounty>, compat: Compat) -> Result<Vec<f64>, String> {
         match self {
@@ -179,8 +191,9 @@ impl EquityModel {
                 &|s: &[f64], p: &[f64]| equity::icm(s, p),
             )),
             EquityModel::MttIcm { payouts, other_stacks, method, .. } => {
+                debug_assert!(compat.is_hrc() || *method != crate::mtt_de::MttMethod::Auto, "decided by with_method");
                 let chips = equity::to_chips(stacks);
-                let mut out = match method.resolve(other_stacks.len(), compat) {
+                let mut out = match method {
                     crate::mtt_de::MttMethod::De => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
                     _ => crate::mtt::equities(payouts, &chips, other_stacks)?,
                 };
@@ -290,6 +303,7 @@ pub struct Valuation {
 impl Valuation {
     pub fn new(mut model: EquityModel, setup: &HandSetup) -> Result<Self, String> {
         model.validate(setup)?;
+        model = model.with_method(setup);
         if let EquityModel::Continuation { payouts, options, table } = &mut model {
             if table.0.is_none() {
                 let total: i64 = setup.stacks.iter().sum();
@@ -366,7 +380,7 @@ impl Valuation {
             }
         }
         if let EquityModel::MttIcm { payouts, other_stacks, method, .. } = &self.model {
-            if method.resolve(other_stacks.len(), self.compat) == crate::mtt_de::MttMethod::De && ends.len() > 1 && !classic_ends() {
+            if *method == crate::mtt_de::MttMethod::De && ends.len() > 1 && !classic_ends() {
                 let bounty = self.model.bounty();
                 let tail = payouts.get(other_stacks.len()..).unwrap_or(&[]);
                 let started: Vec<_> = ends.iter().map(|end| settle_start(tail, setup, end, bounty, false)).collect();

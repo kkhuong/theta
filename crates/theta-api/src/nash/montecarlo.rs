@@ -239,6 +239,7 @@ pub(super) fn run_monte_carlo(
     // Without betting after the flop no abstraction is consulted.
     let (abstraction, configuration): (Box<dyn theta_preflop::mc::Buckets>, Option<Value>) =
         if *postflop == PostflopRules::Off { (Box::new(ClassBuckets), None) } else { abstraction_for(&a.abstraction)? };
+    let model = model.with_method(&setup);
     let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&setup, &model);
     // The settings of HRC's betting setup pages where they can describe the tree; "scripted" otherwise.
     let mut settings = json!({
@@ -365,6 +366,7 @@ pub(super) fn run_subtree_given(
     use theta_hrc::settings;
     let n = setup.players();
     let street = board.streets.len() - 1;
+    let model = model.with_method(&setup);
     let (handdata, eqmodel) = settings::hand_settings(&setup, &model);
     let streets = subtree_streets(&a.abstraction, street)?;
     let abstractions: Vec<Value> = streets

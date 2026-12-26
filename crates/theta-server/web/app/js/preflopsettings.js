@@ -100,7 +100,7 @@ export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
       read: (a) => { const x = a.postflop?.postflop_max_bet_total ?? a.tree?.postflop_max_bet_total; return x == null ? null : Number((x / chips).toPrecision(10)); } },
     // ---------- payouts ----------
     { key: 'method', arg: 'equity.method', group: 'icm', label: 'ICM of the field', kind: 'select', def: 'auto', off: (f) => (f.field ? '' : f.chip ? 'chip EV has no payouts' : 'only ICM with other tables'),
-      options: [['auto', 'Automatic', 'Exact up to 99 players at other tables, DE-ICM from 100'], ['de', 'DE-ICM', 'Accurate at any size and fastest in a big field'], ['hrc', 'As HRC', 'HRC\'s numbers: an approximation from 100 players at other tables']],
+      options: [['auto', 'Automatic', 'DE-ICM with more than 20 players left, HRC\'s exact integral up to 20'], ['de', 'DE-ICM', 'Accurate at any size and fastest in a big field'], ['hrc', 'As HRC', 'HRC\'s numbers: an approximation from 100 players at other tables']],
       help: 'How the prize money of a big field is computed' },
     // ---------- where ----------
     { key: 'device', arg: 'device', group: 'where', label: 'Device', kind: 'select', def: 'auto', how: true, off: (f) => (f.mc ? 'Monte Carlo runs on the CPU' : ''),

@@ -531,7 +531,13 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
         // StartHandFromSaveFileCommand's test of a `.json`.
         return Err(theta_runtime::fault::said::file_unreadable("This file").text("The selected file is not a valid hand configuration."));
     }
-    let (setup, model) = theta_hrc::settings::hand_of(settings)?;
+    let (setup, mut model) = theta_hrc::settings::hand_of(settings)?;
+    // A new hand from a file that names no method of tournament ICM takes today's automatic one.
+    if let EquityModel::MttIcm { method, .. } = &mut model {
+        if !theta_hrc::settings::names_mtt_method(settings) {
+            *method = theta_preflop::mtt_de::MttMethod::Auto;
+        }
+    }
     let chips = |units: i64| json!(setup.grain.chips(units));
     let mut out = Map::new();
     let mut notes = Vec::new();

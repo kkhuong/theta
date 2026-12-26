@@ -248,7 +248,7 @@ ICM for one table of a larger tournament.
 | `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
-| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as "auto". |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. A saved hand names the method it was solved with and reloads with it (HRC passes over the name). |
 
 **`{"model": "continuation"}`**
 
@@ -1207,7 +1207,7 @@ ICM for one table of a larger tournament.
 | `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
-| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as "auto". |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. A saved hand names the method it was solved with and reloads with it (HRC passes over the name). |
 
 **`{"model": "continuation"}`**
 
@@ -1463,7 +1463,7 @@ ICM for one table of a larger tournament.
 | `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
-| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as "auto". |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. A saved hand names the method it was solved with and reloads with it (HRC passes over the name). |
 
 **`{"model": "continuation"}`**
 
@@ -1881,7 +1881,7 @@ ICM for one table of a larger tournament.
 | `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
-| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as "auto". |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. A saved hand names the method it was solved with and reloads with it (HRC passes over the name). |
 
 **`{"model": "continuation"}`**
 

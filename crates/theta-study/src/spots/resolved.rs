@@ -355,13 +355,13 @@ fn table_of(p: &icm::Seated) -> Result<Table, String> {
 /// A hand's table for a file: `setup` with everybody's stacks, what is behind of them, the places of the pot's players.
 pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats: &[usize], blinds_given: bool) -> Result<Table, String> {
     let chips = |u: i64| setup.grain.chips(u);
-    let model = match model {
+    // The method of tournament ICM as it was used: "auto" says nothing to another program.
+    let model = match &model.clone().with_method(setup) {
         EquityModel::ChipEv { .. } => return Err("chip EV has no table".into()),
         EquityModel::Icm { payouts, bounty } => Model::Icm { payouts: payouts.clone(), bounty: bounty_of(bounty) },
         EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => Model::MttIcm {
             payouts: payouts.clone(), other_stacks: other_stacks.iter().map(|x| setup.grain.outer(*x)).collect(), bounty: bounty_of(bounty), other_bounty: *other_bounty,
-            // As it was used: "auto" says nothing to another program.
-            method: match method.resolve(other_stacks.len(), setup.compat) {
+            method: match method {
                 theta_preflop::mtt_de::MttMethod::De => "de",
                 _ => "hrc",
             }.into(),
