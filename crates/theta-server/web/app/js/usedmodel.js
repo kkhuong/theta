@@ -27,10 +27,13 @@ export function payoutsText(equity, table, bigBlind = 1) {
 /** What an opened file, or the storage the spot is held in, has to say beside its accuracy: `r` the answer (postflop_load's has file_info). */
 export function fileNotes(r) {
   const file = r?.file_info;
-  return [r?.storage_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean);
+  // (The storage's note is among a 3-way file's notes too.)
+  return [...new Set([r?.storage_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean))];
 }
+/** What an opened file holds, where that is less than a solve ('' it is all there). */
+export const fileHolds = (r) => (r?.file_info?.contents === 'strategy' ? 'strategies only: to study; solving on starts anew' : '');
 
-/** The rows [name, value, tooltip] of a solved or opened spot: `r` the answer, `args` its request (an opened tree: r.spot). */
+/** The rows [name, value, tooltip, whether it stands out] of a solved or opened spot: `r` the answer, `args` its request (an opened tree: r.spot). */
 export function usedRows(r, args) {
   const run = r?.run || {};
   const spot = args || r?.spot || {};
@@ -38,7 +41,9 @@ export function usedRows(r, args) {
   const rows = [];
   const acc = r?.accuracy?.text || (r?.exploitability_pct != null ? `accurate to ${n(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}` : '');
   if (acc) rows.push(['Accuracy', `${acc}${run.total_iterations ?? run.iterations ? `, ${n(run.total_iterations ?? run.iterations)} iterations` : ''}`, { settled: 'Stopped: the first decisions no longer moved', target: 'Stopped at the accuracy', time: 'Stopped at the time limit', time_limit: 'Stopped at the time limit' }[run.stopped_by] || run.stopped_by || '']);
+  if (fileHolds(r)) rows.push(['File', fileHolds(r), '']);
   for (const note of fileNotes(r)) rows.push(['Note', note, '']);
+  if (!r?.file_info) for (const w of solveWarnings(r)) rows.push(['Note', w.text, '', w.serious]);
   rows.push(['Payouts', payoutsText(spot.equity, spot.table), '']);
   const b = bunchingLabel(r?.run ? r : { spot });
   if (b) rows.push(['Bunching', b.label.replace(/^Bunching$/, 'On, marginal').replace(/^Bunching, /, 'On, ').replace(/^No bunching$/, 'Off'), b.tip]);
@@ -80,3 +85,22 @@ export function usedPreflop({ args = {}, engine, result = {}, did = {} }) {
   if (rest.length) rows.push(['Also changed', rest.map((s) => `${s.label}:${value(s) || ' own'}`).join(', '), '']);
   return rows;
 }
+
+/**
+ * What an answer warns of (`warnings`: texts or { code, message }; `range_warnings`), as [{ text, serious }], the serious ones first: solve
+ * again, not saved, a range read in another way than it was written. `shown`: texts the page shows elsewhere.
+ */
+export function answerWarnings(r, shown = []) {
+  const said = (r?.warnings || []).map((w) => ({ code: w?.code, text: typeof w === 'string' ? w : w?.message || '' }))
+    .filter((w) => w.text && !shown.includes(w.text))
+    .map(({ code, text }) => ({ text: text.replace('"isomorphism": false', '"Merge equal suits" off'), serious: code === 'suits_apart' || /^not saved|\bsolve (the spot )?again\b/i.test(text) }));
+  const ranges = (r?.range_warnings || []).map((w) => ({ text: `Range ${w.range.length > 40 ? `${w.range.slice(0, 40)}…` : w.range}: ${w.warning}`, serious: true }));
+  return [...said, ...ranges].map((w) => ({ ...w, text: sentence(w.text) })).sort((a, b) => b.serious - a.serious);
+}
+const sentence = (t) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}`;
+
+/** The same of a 2-way solve: its device and its bunching have badges. */
+export const solveWarnings = (r) => answerWarnings(r, [r?.run?.device_warning, r?.run?.bunching?.warning]);
+
+/** All a 3-way answer has to say beside its accuracy: its warnings, then what an opened file holds and its notes (`file`). */
+export const answerSays = (r) => [...answerWarnings(r), ...[fileHolds(r), ...fileNotes({ ...r, warnings: null })].filter(Boolean).map((t) => ({ text: sentence(t), serious: false, file: true }))];

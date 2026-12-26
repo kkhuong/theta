@@ -52,6 +52,8 @@ import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
+import { saidLines, sayInPassing } from './usedsettings.js';
+import { fileHolds, solveWarnings } from './usedmodel.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -348,7 +350,7 @@ export function postflopPage() {
       }
       toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable${weakerBeside(r)}`));
       await go('r:0');
-      if (simOn) showSims('r:0');
+      if (simOn) { showSims('r:0'); sayInPassing(solveWarnings({ ...r, range_warnings: null })); }
     } catch (e) {
       showProblem(formErr, e, formBody);
     } finally {
@@ -364,7 +366,9 @@ export function postflopPage() {
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
     const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
     clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), bunchingBadge(r), unstableBadge(r), unsettledBadge(r), averagingBadge(r), deviceBadge(r), usedSettings(r, args),
-      a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
+      a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null,
+      // (The device and the bunching have badges, the ranges their own message.)
+      saidLines(solveWarnings({ ...r, range_warnings: null })));
     accEl.hidden = false;
   }
 
@@ -1160,7 +1164,7 @@ export function postflopPage() {
           h('dt', null, 'Exploitable'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           fileSays(r).map((t) => [h('dt', null, 'Note'), h('dd', { class: 'warn-text' }, t)]),
-          solveInfo.file_info?.contents === 'strategy' ? [h('dt', null, 'File'), h('dd', null, 'strategies only: to study; solving on starts anew')] : null,
+          fileHolds(solveInfo) ? [h('dt', null, 'File'), h('dd', null, fileHolds(solveInfo))] : null,
           solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));
@@ -1396,6 +1400,7 @@ export function postflopPage() {
       if (handle) run('postflop_close', { handle }).catch(() => {});
       handle = r.handle;
       solveInfo = r;
+      accEl.hidden = true; // the spot before's
       store.set('postflop.handle', handle);
       store.set('postflop.solvedArgs', null);
       store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', file: path });

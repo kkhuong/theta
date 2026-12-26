@@ -383,6 +383,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   ("Not used: tournament payouts need Theta's algorithm"). Every field has the API's name as `data-arg`; `showArg("equity.payouts")`
   opens and focuses it, which a mistake in the form does. A new setting is one entry in the list. A setting that only details another
   one (`under`) stays out of sight until that one is chosen; the search finds it.
+  What the answer warns of (`answerWarnings`) stands as lines under the accuracy on the 2-way, 3-way and preflop pages, what asks to solve again
+  in amber; the 2-way and 3-way pages have them under "Solved with" too.
   **Solved with** (`usedsettings.js` on `usedmodel.js`), under the accuracy line and on the Sims spot card: accuracy and iterations,
   payouts, bunching, device, storage, algorithm, and the other settings changed.
   Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Default), the simpler tree when Fast used
