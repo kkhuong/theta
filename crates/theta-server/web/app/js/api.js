@@ -165,10 +165,12 @@ export const windowId = (() => {
 })();
 /** Which windows show a work file or an open spot (holders.js). */
 export const holders = make({ id: windowId, storage: globalThis.localStorage, locks: globalThis.navigator?.locks ?? null });
+/** A 3-way work file the page itself named (`3way-${unique()}.theta`), not one a person did (Save… proposes `3way-BOARD`). */
+export const ownWorkFile = (path) => /^3way-\d{13,}(-[a-z0-9]{6})?\.theta$/.test(splitPath(String(path)).name);
 function clearThing(t) {
   const name = t.slice(5);
   if (t.startsWith('spot:')) run('postflop_close', { handle: name }).catch(() => {});
-  else fs.remove(name);
+  else if (ownWorkFile(name)) fs.remove(name);
 }
 let looking = 0;
 /** What the pages show again when they open next: the last solves. */

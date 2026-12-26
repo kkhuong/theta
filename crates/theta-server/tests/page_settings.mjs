@@ -166,6 +166,8 @@ clock += GRACE;
 eq('beside it only a closed window shows it: goes', await winB.release('file:4'), true);
 await winB.hold('file:6');
 eq('one that no other window ever showed goes at once', await winB.release('file:6'), true);
+const { ownWorkFile } = await load('api.js');
+eq('only files the page named itself are deleted', ['/w/3way-1798272000000-ab12cd.theta', 'C:\\w\\3way-1798272000000.theta', '/w/3way-Kh7d2c5s9h.theta', '/w/3way-2.theta', '/w/my spot.theta'].map((f) => ownWorkFile?.(f)), [true, true, false, false, false]);
 const plain = opened('d', null);
 shared.set('theta.holders', JSON.stringify({ 'file:5': ['gone'] }));
 await plain.hold('file:5');
