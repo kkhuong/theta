@@ -25,6 +25,11 @@ struct S {
 
 const EPS: f64 = 1e-7;
 
+/// Whole millionths of a chip, which bets are rounded from and the all-in rules compare (docs/reference/solver.md).
+fn units(x: f64) -> f64 {
+    (x * 1e6).round()
+}
+
 /// The totals (this street, after the action) offered at `s`, ascending.
 fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     let (p, o) = (s.to_act, 1 - s.to_act);
@@ -66,9 +71,9 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     }
     let mut out: Vec<f64> = vec![];
     for w in wanted {
-        let t = ((w / unit).round() * unit).max(mine + unit);
+        let t = ((units(w) / units(unit) + 0.5).floor() * unit).max(mine + unit);
         let left = stack - t;
-        let t = if left <= EPS || left < cfg.allin_threshold * (pot + t - mine) {
+        let t = if left <= EPS || units(left) < units(cfg.allin_threshold * (pot + t - mine)) {
             stack
         } else {
             t
@@ -117,7 +122,7 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     let share = cfg.allin_commit[s.cards - 3];
     if share > 0.0 && caps.max_bet.is_none() && caps.max_bet_total.is_none() {
         for t in out.iter_mut() {
-            if *t - mine >= share * (stack - mine) - 1e-9 {
+            if units(*t - mine) >= units(share * (stack - mine)) {
                 *t = stack;
             }
         }

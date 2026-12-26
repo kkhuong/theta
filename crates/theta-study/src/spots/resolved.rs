@@ -236,7 +236,7 @@ const STREETS: [&str; 3] = ["flop", "turn", "river"];
 
 fn tree_of(c: &pt::TreeConfig) -> Result<Tree, String> {
     // (Taken apart by name: a setting added to the tree does not compile until it is saved.)
-    let pt::TreeConfig { board, pot, eff_stack, sizes, cap, allin_threshold, caps, chip_unit, allin_commit, runout } = c;
+    let pt::TreeConfig { board, pot, eff_stack, sizes, cap, allin_threshold, caps, chip_unit, allin_commit, runout, pio_rounding: _ } = c; // (the algorithm says it: `setup::set_up_tree`)
     let pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = *caps;
     let rule = |r: &pt::RunoutRule| {
         let pt::RunoutRule { street, cards, line, spr, sizes } = r;
@@ -315,6 +315,7 @@ fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
         chip_unit: t.chip_unit,
         allin_commit: t.allin_commit,
         runout: pt::RunoutSizes { rules: t.runout_rules.iter().map(rule).collect::<Result<_, _>>()? },
+        pio_rounding: false,
     })
 }
 

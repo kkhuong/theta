@@ -1,0 +1,156 @@
+//! An amount of chips, counted: whole millionths of a chip as the caller gives it ([`Amount`]).
+//!
+//! What a hand's money does (bets, calls, what is left of a stack) is added and compared in whole numbers, so nothing is left over of a stack that is
+//! in, whether the chips are blinds of 0.5 and 1 with an ante of 0.125 or of 2,500 and 5,000. The caller's numbers stay doubles outside, and
+//! [`Amount::chips`] gives back the double that was typed (4.33, not 4.330000001). EVs, frequencies and prizes are no amounts.
+
+use std::iter::Sum;
+use std::ops::{Add, AddAssign, Sub};
+
+/// Units of a chip.
+const PER_CHIP: f64 = 1e6;
+
+/// The most chips one amount may be: sums of a hand's amounts stay far inside an `i64`.
+pub const MOST_CHIPS: f64 = 1e12;
+
+/// Millionths of a chip.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Amount(i64);
+
+impl Amount {
+    pub const ZERO: Amount = Amount(0);
+
+    /// The nearest amount to `chips`; `what` it is, for the refusal of one that cannot be counted.
+    pub fn of(what: &str, chips: f64) -> Result<Amount, String> {
+        if !chips.is_finite() || chips.abs() > MOST_CHIPS {
+            return Err(format!("{what}: {chips} chips; at most {MOST_CHIPS:e} can be counted"));
+        }
+        let a = Amount::near(chips);
+        if chips != 0.0 && a == Amount::ZERO {
+            return Err(format!("{what}: {chips} chips; the smallest amount is a millionth of a chip"));
+        }
+        Ok(a)
+    }
+
+    /// The nearest amount to a computed number of chips (a share of the pot), at most [`MOST_CHIPS`] either way.
+    pub fn near(chips: f64) -> Amount {
+        Amount((chips.clamp(-MOST_CHIPS, MOST_CHIPS) * PER_CHIP).round() as i64)
+    }
+
+    pub fn chips(self) -> f64 {
+        self.0 as f64 / PER_CHIP
+    }
+
+    /// `share` of this amount, to the nearest unit.
+    pub fn times(self, share: f64) -> Amount {
+        Amount::near(self.chips() * share)
+    }
+}
+
+impl Add for Amount {
+    type Output = Amount;
+    fn add(self, o: Amount) -> Amount {
+        Amount(self.0 + o.0)
+    }
+}
+
+impl Sub for Amount {
+    type Output = Amount;
+    fn sub(self, o: Amount) -> Amount {
+        Amount(self.0 - o.0)
+    }
+}
+
+impl AddAssign for Amount {
+    fn add_assign(&mut self, o: Amount) {
+        self.0 += o.0;
+    }
+}
+
+impl Sum for Amount {
+    fn sum<I: Iterator<Item = Amount>>(i: I) -> Amount {
+        i.fold(Amount::ZERO, Add::add)
+    }
+}
+
+/// What bets are multiples of: a number of chips, which need not be a whole number of units (a third of a chip: the third multiple is 1 chip).
+#[derive(Clone, Copy, Debug)]
+pub struct Step(f64);
+
+impl Step {
+    /// `chips` above 0.
+    pub fn new(chips: f64) -> Step {
+        Step(chips)
+    }
+
+    fn multiple(self, k: f64) -> Amount {
+        Amount::near(k * self.0)
+    }
+
+    /// The step itself.
+    pub fn one(self) -> Amount {
+        self.multiple(1.0)
+    }
+
+    /// The multiple nearest to `x`, half a step upwards.
+    pub fn nearest(self, x: Amount) -> Amount {
+        let (down, up) = (self.down(x), self.up(x));
+        if up - x <= x - down { up } else { down }
+    }
+
+    /// The multiple nearest to a number of chips as doubles divide: half a step goes either way (5.175 is 103.49999999999999 times 0.05).
+    pub fn nearest_of_doubles(self, chips: f64) -> Amount {
+        self.multiple((chips / self.0).round())
+    }
+
+    /// The largest multiple that is not above `x`.
+    pub fn down(self, x: Amount) -> Amount {
+        let k = (x.chips() / self.0).round();
+        if self.multiple(k) > x { self.multiple(k - 1.0) } else { self.multiple(k) }
+    }
+
+    /// The smallest multiple that is not below `x`.
+    pub fn up(self, x: Amount) -> Amount {
+        let k = (x.chips() / self.0).round();
+        if self.multiple(k) < x { self.multiple(k + 1.0) } else { self.multiple(k) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_typed_comes_back_and_sums_leave_nothing() {
+        for x in [0.0, 0.125, 0.5, 1.0, 4.33, 40.1, 2500.0, 97.49, 123456789.01] {
+            assert_eq!(Amount::of("x", x).unwrap().chips(), x);
+        }
+        // 0.1 + 0.2 and 0.3, tenth by tenth.
+        assert_eq!((0..10).map(|_| Amount::near(0.1)).sum::<Amount>(), Amount::near(1.0));
+        assert_eq!(Amount::near(4.33) - Amount::near(4.0) - Amount::near(0.33), Amount::ZERO);
+        // The same share in blinds and in chips.
+        for (bb, chips) in [(7.0, 35_000.0), (0.35, 1_750.0)] {
+            assert_eq!(Amount::near(bb).times(0.07).chips() * 5000.0, Amount::near(chips).times(0.07).chips());
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_counted_is_refused() {
+        for x in [f64::NAN, f64::INFINITY, 1.1e12, -1.1e12, 1e-8] {
+            let e = Amount::of("stack", x).unwrap_err();
+            assert!(e.starts_with("stack: "), "{e}");
+        }
+        assert_eq!(Amount::near(1e300).chips(), MOST_CHIPS);
+    }
+
+    #[test]
+    fn steps() {
+        let s = Step::new(0.05);
+        let near = Amount::near;
+        assert_eq!((s.nearest(near(4.33)), s.down(near(4.34)), s.up(near(4.31)), s.up(near(4.35)), s.down(near(4.35))), (near(4.35), near(4.3), near(4.35), near(4.35), near(4.35)));
+        // Half a step, in blinds and in chips.
+        assert_eq!((s.nearest(near(5.175)), Step::new(250.0).nearest(near(25_875.0))), (near(5.2), near(26_000.0)));
+        let third = Step::new(1.0 / 3.0);
+        assert_eq!((third.nearest(near(100.1)), third.up(near(99.9)), third.down(near(100.0))), (near(100.0), near(100.0), near(100.0)));
+    }
+}

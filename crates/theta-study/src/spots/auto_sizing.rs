@@ -21,6 +21,7 @@
 //! Every solve also says how its first decisions play ([`decisions_json`]: both players' EV, EQ and EQR and how often
 //! each action is taken, read by `postflop_node`'s own reader), and every slot its whole split ([`shares`]).
 
+use theta_runtime::amount::{self, Amount};
 use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -402,9 +403,8 @@ impl Chips {
         let x = match size {
             Size::Pct(m) => {
                 let want = base + m / 100.0 * pot;
-                let x = ((want / unit).round() * unit).max(self.mine + unit);
-                let behind = self.all_in - x;
-                if behind <= 0.0 || behind < cfg.allin_threshold * (self.pot + x - self.mine) {
+                let x = amount::Step::new(unit).nearest(Amount::near(want)).chips().max(self.mine + unit);
+                if theta_postflop::tree::near_all_in(cfg, Amount::near(self.all_in - x), Amount::near(self.pot + x - self.mine)) {
                     self.all_in
                 } else {
                     x

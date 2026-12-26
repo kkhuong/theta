@@ -21,6 +21,7 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
             board
         }
     };
+    e.set_pio_rounding(!fast);
     // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
     let isomorphic = fast && a.isomorphic.unwrap_or(true);
     e.set_isomorphic_build(isomorphic);
@@ -88,6 +89,7 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
     if let Some(t) = a.allin_threshold {
         e.cmd(&format!("set_allin_threshold {t}"))?;
     }
+    e.set_pio_rounding(a.algorithm.as_deref().is_some_and(|x| x != "theta"));
     allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
     if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
         return Err("chip_unit: a positive number of chips".into());

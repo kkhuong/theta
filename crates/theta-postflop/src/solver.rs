@@ -236,6 +236,7 @@ impl Game {
         if cfg.pot <= 0.0 || cfg.eff_stack <= 0.0 {
             return Err("pot and effective stack must be positive".into());
         }
+        crate::tree::check_amounts(&cfg)?;
         cfg.runout.check(cfg.board.len())?;
         let board = mask_of(&cfg.board);
         let all = all_combos();

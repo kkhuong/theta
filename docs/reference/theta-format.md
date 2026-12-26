@@ -51,7 +51,7 @@ The spot is built from this and nothing else.
 | `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in |
 | `tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `reraise` (a list per later raise, the last repeating; empty: as `raise`), `donk` (null: as `bet`), `allin` (always offered) |
 | `tree.bets_and_raises_per_street` | the first bet counts as one |
-| `tree.allin_threshold` | a bet that leaves less than this fraction of the pot behind becomes all-in |
+| `tree.allin_threshold` | a bet that leaves less than this fraction of the pot behind becomes all-in (the fraction of the pot to the nearest millionth of a chip; `allin_commit` too) |
 | `tree.allin_commit` | flop, turn, river: a bet of at least this fraction of the player's chips behind becomes all-in; 0: off |
 | `tree.chip_unit` | bets are multiples of it, chips; 0.0001 or more |
 | `tree.caps` | `max_bet` (one bet or raise), `max_bet_total` (a player's bets on a street), `bet_increment`, `min_bet`: chips; `max_raises`: a street |
