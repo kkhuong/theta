@@ -9,7 +9,7 @@
 //   preflopSims({ edit, classic(path, tab), flop(spotForPostflop) }) -> the sim screen (simscreen.js)
 
 import * as solver from './solve.js';
-import { handTree, joinPath, describeEntry, postflopPlace } from './hand.js';
+import { handTree, joinPath, describeEntry, initialState, postflopPlace } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
@@ -180,9 +180,11 @@ export function preflopSims({ edit, classic, flop }) {
       if (a) did[s.node.actor] = a.label;
     }
     const sb = args.skip_sb ? null : n - 2;
+    const blinds = initialState(args);
     const rows = nd.seats.map((p, i) => {
       const isActor = nd.type === 'decision' && i === nd.actorIndex;
-      const posted = i === n - 1 ? `Posted ${bb(chip / chip)}` : i === sb ? `Posted ${bb((args.small_blind || 0) / chip)}` : '';
+      // What a blind really put in: a stack shorter than its blind (after an ante) posts what it has.
+      const posted = i === n - 1 || i === sb ? `Posted ${bb((blinds.bets[i] || 0) / chip)}` : '';
       const what = isActor ? 'To act' : did[p] || (st.folded[i] ? 'Fold' : posted);
       return h('tr', { class: `${isActor ? 'sp-actor' : ''}${st.folded[i] ? ' sp-folded' : ''}` },
         h('td', null, h('b', null, p), names[p] ? h('span', { class: 'sp-name' }, names[p]) : null),

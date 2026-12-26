@@ -28,5 +28,14 @@ eq('averaging: every weight can be chosen', AVERAGING.filter(([v]) => !variant[0
 eq('averaging used: automatic on a turn or a deep flop', averagingLabel({ cfr_variant: 'dcfr-g4' }), 't⁴');
 eq('averaging used: chosen', averagingLabel({ cfr_variant: 'dcfr' }), 't²');
 eq('averaging used: not named, or no averages', [averagingLabel({}), averagingLabel(null), averagingLabel({ cfr_variant: 'dcfr+' })], [null, null, null]);
+// A hand that does not say what it is: a chip EV tournament opened as a cash game showed its chips as dollars and lost its ante.
+globalThis.document ??= { addEventListener() {}, documentElement: { dataset: {}, style: {}, classList: { toggle() {} } } };
+globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const { gameKind } = await import(pathToFileURL(path.join(jsDir, 'spot.js')).href);
+const chipEv = { equity: { model: 'chip_ev' }, big_blind: 100, small_blind: 50 };
+eq('a tournament in chip EV', [gameKind({ ...chipEv, ante: 100 }), gameKind(chipEv), gameKind({ ...chipEv, big_blind: 2, ante: 0.25 })], ['tournament', 'tournament', 'tournament']);
+eq('prizes are a tournament', gameKind({ equity: { model: 'icm', payouts: [5, 3] }, big_blind: 1 }), 'tournament');
+eq('a cash game', [gameKind({ equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 5 } }, big_blind: 100 }), gameKind({ equity: { model: 'chip_ev' }, big_blind: 3 }), gameKind({ big_blind: 5 })], ['cash', 'cash', 'cash']);
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

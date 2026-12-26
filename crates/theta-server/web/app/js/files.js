@@ -16,7 +16,7 @@
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
 import { about, Problem } from './problem.js';
-import { seatLabels } from './spot.js';
+import { gameKind, seatLabels } from './spot.js';
 import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
 import * as desktop from './desktop.js';
 
@@ -303,7 +303,7 @@ export function spotFromArgs(args, name, path) {
   const flat = payouts.length > 1 && payouts.every((p) => p === payouts[0]);
   const bounties = args.equity?.bounty?.bounties || [];
   return {
-    kind: model === 'chip_ev' ? 'cash' : 'tournament', name, args, file: path,
+    kind: gameKind(args), name, args, file: path,
     engine: args.engine === 'monte_carlo' ? 'monte_carlo' : 'enumerated',
     iterations: args.engine === 'monte_carlo' ? 10_000_000 : 300,
     seats: seatLabels(args.stacks.length), bb: args.big_blind,
