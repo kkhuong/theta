@@ -312,10 +312,7 @@ pub fn desktop_note_recent(
 ) -> Result<(), String> {
     let file = store::openable(Path::new(&path))?;
     theta_server::files::allowed(&file)?;
-    let kind = if matches!(
-        kind.as_str(),
-        "preflop" | "postflop" | "multiway" | "setup"
-    ) {
+    let kind = if matches!(kind.as_str(), "preflop" | "postflop" | "multiway" | "setup") {
         kind
     } else {
         String::new()
@@ -356,12 +353,7 @@ pub fn desktop_forget_recent(app: AppHandle, state: tauri::State<'_, Desktop>, p
 
 /// Which File menu items apply on the page as it is (the others are greyed out).
 #[tauri::command(rename_all = "snake_case")]
-pub fn desktop_menu_state(
-    app: AppHandle,
-    save: bool,
-    setup: bool,
-    export_hrcz: bool,
-) {
+pub fn desktop_menu_state(app: AppHandle, save: bool, setup: bool, export_hrcz: bool) {
     crate::menu::set_enabled(
         &app,
         &[
