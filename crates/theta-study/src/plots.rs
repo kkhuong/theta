@@ -128,9 +128,7 @@ pub fn range_vs_hands(
     let saved: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|h| (0..actions).map(|a| d.strategy[a][h]).collect()).collect();
     let mut only = vec![0.0; actions];
     only[0] = 1.0;
-    for h in 0..NUM_CLASSES {
-        solver.set_class_strategy(node, h, &only)?;
-    }
+    solver.set_class_strategies(node, &vec![&only; NUM_CLASSES])?;
     only[0] = 0.0;
     only[action] = 1.0;
     let mut series: Vec<Vec<Value>> = vec![Vec::with_capacity(NUM_CLASSES); classes.len()];
@@ -157,9 +155,7 @@ pub fn range_vs_hands(
             }
         }
     }
-    for (h, strategy) in saved.iter().enumerate() {
-        solver.set_class_strategy(node, h, strategy)?;
-    }
+    solver.set_class_strategies(node, &saved)?;
     if let Some(error) = failure {
         return Err(error);
     }
@@ -288,9 +284,7 @@ pub fn range_vs_best_response(
         *changed = true;
         let mut only = vec![0.0; actions];
         only[0] = 1.0;
-        for h in 0..NUM_CLASSES {
-            solver.set_class_strategy(node, h, &only)?;
-        }
+        solver.set_class_strategies(node, &vec![&only; NUM_CLASSES])?;
         only[0] = 0.0;
         only[action] = 1.0;
         for &h in &order {
@@ -360,9 +354,7 @@ pub fn range_vs_best_response(
     };
     let result = work(solver, &mut changed);
     if changed {
-        for (h, strategy) in saved.iter().enumerate() {
-            solver.set_class_strategy(node, h, strategy)?;
-        }
+        solver.set_class_strategies(node, &saved)?;
     }
     for (a, &locked) in locks.iter().enumerate() {
         solver.set_locked(response, a, locked)?;

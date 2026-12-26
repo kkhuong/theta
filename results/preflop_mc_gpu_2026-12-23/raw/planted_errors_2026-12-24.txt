@@ -1,0 +1,30 @@
+Planted errors (2026-12-24), one at a time, and the test that saw each. The Metal ones ran as C++ against the twin
+(the_metal_source_run_as_cpp_is_the_twin), the twin's against the CPU engine's walk.
+
+mc.metal:
+the_metal_source_run_as_cpp_is_the_twin | the counter starts at 0
+the_metal_source_run_as_cpp_is_the_twin | the extra boards' counter starts at 0
+the_metal_source_run_as_cpp_is_the_twin | a flush needs six cards
+the_metal_source_run_as_cpp_is_the_twin | quads' signature shifted
+the_metal_source_run_as_cpp_is_the_twin | a tie loses
+the_metal_source_run_as_cpp_is_the_twin | own decisions not counted after a pruned one
+the_metal_source_run_as_cpp_is_the_twin | one extra board too few
+the_metal_source_run_as_cpp_is_the_twin | the fold beside a check keeps its regret
+the_metal_source_run_as_cpp_is_the_twin | exploration never takes the last action
+the_metal_source_run_as_cpp_is_the_twin | an update's kind lost
+the_metal_source_run_as_cpp_is_the_twin | the last seat's EV of the first end
+the_metal_source_run_as_cpp_is_the_twin | hole cards may repeat their second card
+the_metal_source_run_as_cpp_is_the_twin | the extra boards ignore the hands
+the_metal_source_run_as_cpp_is_the_twin | the log one entry past its room (lived until the log got guard words)
+not an error | the extra walk's end replaces the sampled one (the extra walk is the first action's, so the sampled one always comes later)
+
+reference.rs (the twin):
+the_kernel_samples_what_the_cpu_samples | prunes a third of the first decisions
+the_kernel_samples_what_the_cpu_samples, the_even_blinds_spot_has_no_bias | the extra boards ignore the hands
+the_kernel_samples_what_the_cpu_samples, the_even_blinds_spot_has_no_bias | a tie loses
+the_kernel_samples_what_the_cpu_samples, the_even_blinds_spot_has_no_bias | a hand's second card can come on the board
+the_kernel_samples_what_the_cpu_samples | three times the exploration
+the_even_blinds_spot_has_no_bias, the_kernel_samples_what_the_cpu_samples | the update's class is the first seat's
+the_kernel_samples_what_the_cpu_samples | the fold beside a check is played (lived until the test had a fresh hand)
+the_kernel_samples_what_the_cpu_samples | the fold is walked twice as often beside a check (lived until rare decisions counted)
+the_kernel_samples_what_the_cpu_samples | own decisions not counted after a pruned one (lived until the test had a decision's total)

@@ -39,7 +39,10 @@ impl IntervalSet {
             return 0;
         }
         let from = self.m.range(..=a).next_back().map(|(k, _)| *k).unwrap_or(a);
-        self.m.range(from..b).map(|(&s, &e)| e.min(b).saturating_sub(s.max(a))).sum()
+        self.m
+            .range(from..b)
+            .map(|(&s, &e)| e.min(b).saturating_sub(s.max(a)))
+            .sum()
     }
 
     pub fn len(&self) -> u64 {
@@ -96,7 +99,9 @@ mod tests {
         let mut s = IntervalSet::default();
         s.insert(10, 20);
         s.insert(30, 40);
-        assert!(s.contains(10) && s.contains(19) && !s.contains(20) && !s.contains(9) && s.contains(35));
+        assert!(
+            s.contains(10) && s.contains(19) && !s.contains(20) && !s.contains(9) && s.contains(35)
+        );
         assert_eq!(s.overlap(0, 100), 20);
         assert_eq!(s.overlap(15, 35), 10);
         assert_eq!(s.overlap(20, 30), 0);
@@ -105,6 +110,9 @@ mod tests {
 
     #[test]
     fn merge_sorts_and_joins() {
-        assert_eq!(merge(vec![(5, 6), (1, 3), (3, 4), (9, 9)]), vec![(1, 4), (5, 6)]);
+        assert_eq!(
+            merge(vec![(5, 6), (1, 3), (3, 4), (9, 9)]),
+            vec![(1, 4), (5, 6)]
+        );
     }
 }

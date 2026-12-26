@@ -1,0 +1,41 @@
+
+   --> crates/theta-postflop/src/gpu_cubecl.rs:952:19
+...
+
+   --> crates/theta-postflop/src/gpu_cubecl.rs:953:19
+...
+
+   --> crates/theta-postflop/src/gpu_cubecl.rs:954:19
+...
+
+   --> crates/theta-postflop/src/gpu_cubecl.rs:955:19
+...
+
+  --> crates/theta-postflop/src/gpu_cubecl/tests/solves.rs:97:44
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+    Finished `release` profile [optimized] target(s) in 2m 32s
+     Running unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/6bdb524469f4eb3e/out/theta_postflop-6bdb524469f4eb3e)
+
+running 1 test
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_with_bunching ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda
+river: 267 terminals, worst 2.0e-7
+gpu3-vs-cpu river: Gap3 { ev_pct: 0.05027563100455071, gain_pct: 0.07968830959712075, freq: 0.8460173598527021 }
+gpu-vs-cpu 3way-river on metal: exploitability CPU 0.04691 GPU 0.05372, EV gap 0.00452, frequencies 0.846 points (reference null)
+river: GPU Gap3 { ev_pct: 0.05027563100455071, gain_pct: 0.07968830959712075, freq: 0.8460173598527021 }, no bunching 0.198 % of the pot away
+
+thread 'gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_with_bunching' (14677) panicked at crates/theta-postflop/src/gpu_multiway_check.rs:245:9:
+river: the EVs do not tell bunching from none (0.19796585323175186 against Gap3 { ev_pct: 0.05027563100455071, gain_pct: 0.07968830959712075, freq: 0.8460173598527021 })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_with_bunching
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 251 filtered out; finished in 2.67s
+
+error: test failed, to rerun pass `-p theta-postflop --lib`
+

@@ -12,7 +12,7 @@
 //! theta builds the suit-isomorphic tree (`BuildOptions::default()`); `THETA_CHECK_FULL=1` builds the full tree and
 //! skips isomorphic cards while walking, `THETA_CHECK_COMPRESS=1` stores both engines in 16 bits, and with
 //! `--features gpu` (macOS) `THETA_CHECK_GPU=1` solves theta's side on the Metal prototype (river and turn spots).
-//! Kernel options (theta-postflop `kernel`): `THETA_CHECK_VARIANT=dcfr|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+` and
+//! Kernel options (theta-postflop `kernel`): `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+` and
 //! `THETA_CHECK_PRUNE=1` (regret-based pruning; exploitability is still measured without it).
 
 use std::collections::HashMap;
@@ -109,7 +109,14 @@ fn run_hiros(s: &Spot) -> Out {
         // The `device: "gpu"` kernel (subtree-major, else breadth-first; theta_postflop::gpu_kernel): 10 iterations
         // per command buffer, state written back for the check.
         let mut gpu = theta_postflop::gpu_kernel::GpuRun::start(&mut g).unwrap();
-        println!("  theta on the GPU ({} kernel{}, {} MB)", gpu.kernel().name(), gpu.note().map(|n| format!(": {n}")).unwrap_or_default(), gpu.bytes() >> 20);
+        println!(
+            "  theta on the GPU ({} kernel{}, {} MB; the {} tree, {} MB of rows)",
+            gpu.kernel().name(),
+            gpu.note().map(|n| format!(": {n}")).unwrap_or_default(),
+            gpu.bytes() >> 20,
+            if g.is_isomorphic() { "reduced" } else { "full" },
+            g.storage_bytes() >> 20
+        );
         while it < MAX_ITERS {
             gpu.iterate(10).unwrap();
             it += 10;

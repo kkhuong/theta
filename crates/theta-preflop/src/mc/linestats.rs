@@ -450,7 +450,7 @@ mod tests {
     use super::*;
 
     fn action(street: u8, player: u8, kind: ActionKind) -> Action {
-        Action { street, player, kind, amount: 0, all_in: false }
+        Action { street, player, kind, amount: 0, all_in: false, grain: Default::default() }
     }
 
     #[test]

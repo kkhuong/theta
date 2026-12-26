@@ -1,0 +1,26 @@
+   Compiling libc v0.2.191
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling crossbeam-utils v0.8.23
+   Compiling pkg-config v0.3.34
+   Compiling zmij v1.0.23
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde_core v1.0.230
+   Compiling serde_json v1.0.157
+   Compiling libm v0.2.16
+   Compiling crossbeam-deque v0.8.8
+   Compiling memchr v2.8.4
+   Compiling rayon-core v1.13.0
+   Compiling itoa v1.0.19
+   Compiling zstd-safe v6.0.6
+   Compiling either v1.19.0
+   Compiling theta-cards v0.1.0 (/root/base/crates/theta-cards)
+   Compiling jobserver v0.1.35
+   Compiling cc v1.14.0
+   Compiling rayon v1.12.0
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling theta-runtime v0.1.0 (/root/base/crates/theta-runtime)
+   Compiling theta-payout v0.1.0 (/root/base/crates/theta-payout)
+   Compiling zstd v0.12.4
+   Compiling theta-postflop v0.1.0 (/root/base/crates/theta-postflop)
+    Finished `release` profile [optimized] target(s) in 30.34s

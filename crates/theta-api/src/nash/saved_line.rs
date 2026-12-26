@@ -50,7 +50,7 @@ pub(crate) fn find<'a>(decisions: &'a [SavedDecision], selector: &Selector) -> R
         Selector::Label(label) => decisions
             .iter()
             .find(|d| normal(&format_path(&d.path)) == normal(label))
-            .ok_or_else(|| format!("no decision is reached by \"{label}\"")),
+            .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|d| format_path(&d.path)))),
     }
 }
 

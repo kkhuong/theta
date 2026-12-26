@@ -123,6 +123,32 @@ fn report_both_without_a_gpu() {
     assert_eq!(r["run_device"]["flops_by_device"]["cpu"], 3);
 }
 
+/// A report on the GPU whose flops cannot run there (this cfr_variant is the CPU's): each says that the CPU solved it, and why.
+#[test]
+fn report_gpu_says_why_a_flop_ran_on_the_cpu() {
+    if !theta_study::spots::gpu_ready() {
+        return;
+    }
+    let mut spot = report_spot();
+    spot["cfr_variant"] = json!("pcfr+");
+    let r = call("postflop_report", json!({"spot": spot, "flops": ["Kh7d2c"], "refresh": true, "lead_raise": "", "device": "gpu"}));
+    let row = &r["flops"][0];
+    assert_eq!((&r["run_device"]["used"], &row["device"]), (&json!("gpu"), &json!("cpu")), "{}", r["run_device"]);
+    assert!(row["device_note"].as_str().is_some_and(|n| n.contains("cfr_variant")), "{row}");
+}
+
+/// Without a GPU a report asked for it says that the CPU solved every flop, and why (until 2026-12-24 it said "gpu" and no reason).
+#[test]
+fn report_gpu_without_a_gpu_says_why() {
+    if theta_study::spots::gpu_ready() {
+        return;
+    }
+    let rd = report("gpu")["run_device"].clone();
+    assert_eq!(rd["used"], "cpu", "{rd}");
+    assert!(rd["why"].as_str().unwrap_or_default().starts_with("gpu refused: "), "{rd}");
+    assert_eq!(rd["flops_by_device"]["cpu"], 3, "{rd}");
+}
+
 /// With the GPU: a GPU worker beside the CPU worker. The rows come back in flop order; each says which device
 /// solved it; a CPU row is the same bits as the CPU-only report's (the kernel's answer does not depend on threads),
 /// a GPU row agrees within both exploitabilities + 0.2 % of the pot.
@@ -197,7 +223,9 @@ fn gpu_only_refuses_instead_of_falling_back() {
 /// GPU hardware there is nothing to warn about.
 #[test]
 fn a_gpu_left_unused_is_loud() {
-    let gpu_here = theta_study::spots::gpu_ready() || !theta_runtime::sysinfo::gpu_hardware().is_empty();
+    // (A software adapter, Mesa's lavapipe say, is no GPU left unused: the warning does not count it.)
+    let usable = theta_study::spots::gpu_ready() && !theta_study::spots::gpu_identity().is_some_and(|g| g.software);
+    let gpu_here = usable || !theta_runtime::sysinfo::gpu_hardware().is_empty();
     let mut a = river("gpu");
     a["algorithm"] = json!("pio_cfr");
     a.as_object_mut().unwrap().remove("cache");
@@ -229,6 +257,7 @@ fn the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota() {
         assert_eq!(theta_study::spots::gpu_ready(), first);
         assert_eq!(theta_study::spots::gpu_identity().map(|g| g.text), id);
     }
+    // windows: the answers are kept in memory (one probe a process); the bar leaves 10 ms for each of 500
     assert!(t.elapsed().as_secs_f64() < 5.0, "500 probes took {:?}", t.elapsed());
     assert_eq!(theta_runtime::sysinfo::cores(), std::thread::available_parallelism().map_or(1, |n| n.get()));
 }

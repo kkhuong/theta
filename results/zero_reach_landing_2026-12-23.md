@@ -138,3 +138,10 @@ Verdict: ready for public CI, no high or medium findings. What it added:
 
 Its four low findings are fixed: the bit tests say how many words differ and by how much; the early case has a tight bar per hand;
 two descriptions of the old rule are corrected; this section.
+
+## Landed (2026-12-23, about 23:50 UTC)
+
+Public CI run 51447348854 on the split 61deea219 is green on every platform (two macOS arm64 jobs were re-run because GitHub
+never gave them a machine), and so is the separate GPU run 51444902635: two green runs on Windows WARP, as the second review
+asked. Both mains were fast-forwarded: the monorepo to 2359bb3fa, the public mirror to 61deea219. Still owed: the Metal checks
+on a Mac.

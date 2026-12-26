@@ -68,13 +68,16 @@ fn spots(profile: Profile) -> Vec<FlopSpot> {
 }
 
 /// One batch on `path` ("cpu", "workers", "gpu"): seconds, each flop's answer and the flops the GPU solved.
-fn batch(spot: &FlopSpot, path: &str, at: Target) -> Result<(f64, Vec<FlopEvs>, usize), String> {
+fn batch(spot: &FlopSpot, path: &str, at: Target, stop: &std::sync::atomic::AtomicBool) -> Result<(f64, Vec<FlopEvs>, usize), String> {
     let (b, r) = (bets(), ranges());
     let payoff = match &spot.icm {
         Some(i) => FlopPayoff::Icm(i),
         None => FlopPayoff::Chips,
     };
     let solve = |k: usize, d: FlopDevice| {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err("stopped".to_string());
+        }
         theta_postflop::realize::solve_flop_evs_on(d, FLOPS[k], POT, EFF, &b, [&r[0], &r[1]], at.pct, at.max_it, payoff).map(|s| (s.evs, s.device == FlopDevice::Gpu))
     };
     let t = std::time::Instant::now();
@@ -90,9 +93,8 @@ fn batch(spot: &FlopSpot, path: &str, at: Target) -> Result<(f64, Vec<FlopEvs>, 
     }
     let threads = theta_preflop::resources::threads_for(theta_preflop::tuning::Workload::Realize);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
-    let never = std::sync::atomic::AtomicBool::new(false);
     let plan = Plan { cpu_workers: theta_preflop::realize::FLOPS_AT_ONCE, gpu_worker: path == "workers" };
-    let out = workers::run(FLOPS.len(), plan, &never, |k, w| {
+    let out = workers::run(FLOPS.len(), plan, stop, |k, w| {
         let d = if w == Worker::Gpu { FlopDevice::Gpu } else { FlopDevice::Cpu };
         match pool.install(|| solve(k, d)) {
             Ok(x) => Job::Done(x),
@@ -130,7 +132,7 @@ fn gap(a: &[FlopEvs], b: &[FlopEvs]) -> (f64, f64) {
 /// iteration more than it stopped at, and the largest per-hand postflop EV change, as a share of the pot. The CPU is
 /// bit-repeatable, so this is what one more step of the same solve moves the answer: the precision a label already has.
 /// The owner's data rule (2026-12-22): a GPU answer is only used where it is that close to the CPU's.
-fn one_step_spread(spot: &FlopSpot, cpu: &[FlopEvs]) -> Result<f64, String> {
+fn one_step_spread(spot: &FlopSpot, cpu: &[FlopEvs], stop: &std::sync::atomic::AtomicBool) -> Result<f64, String> {
     let (b, r) = (bets(), ranges());
     let payoff = match &spot.icm {
         Some(i) => FlopPayoff::Icm(i),
@@ -140,11 +142,22 @@ fn one_step_spread(spot: &FlopSpot, cpu: &[FlopEvs]) -> Result<f64, String> {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
     let mut spread = 0.0f64;
     for (k, a) in cpu.iter().enumerate() {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err("stopped".into());
+        }
         // Target 0: no early stop, exactly iterations + 1.
         let next = pool.install(|| theta_postflop::realize::solve_flop_evs_on(FlopDevice::Cpu, FLOPS[k], POT, EFF, &b, [&r[0], &r[1]], 0.0, a.iterations + 1, payoff))?.evs;
         spread = spread.max(gap(std::slice::from_ref(a), std::slice::from_ref(&next)).0);
     }
     Ok(spread)
+}
+
+/// The classes of the profile's flop spots, nothing solved.
+#[cfg(test)]
+pub(super) fn planned(profile: Profile) -> Result<Vec<String>, String> {
+    let (b, r) = (bets(), ranges());
+    let class = |s: &FlopSpot| theta_postflop::flop_device::class(s.path, FLOPS[0], POT, EFF, &b, [&r[0], &r[1]], s.icm.is_some(), ROUNDS.pct).map(|c| c.key());
+    if profile == Profile::Quick { Ok(vec![]) } else { spots(profile).iter().map(class).collect() }
 }
 
 /// Measures the flop classes and adds them to the device table (`device`): see the module documentation.
@@ -161,14 +174,33 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
     let mut table = Map::new();
     let mut costs = Map::new();
     let mut detail = Map::new();
-    for spot in spots(s.profile) {
-        s.check()?;
-        if s.over_budget() {
-            note(s, "flop classes: not all measured, the calibration's time was used up");
-            break;
+    // Set for a solve somebody starts: the batches stop at their next flop.
+    let stop = s.stop_flag();
+    let mut ended = Ok(());
+    'spots: for spot in spots(s.profile) {
+        // What ends the calibration ends the loop, with the classes before it kept.
+        macro_rules! run {
+            ($what:expr) => {
+                match s.clean(|| $what) {
+                    Err(e) if super::ends(&e) => {
+                        ended = Err(e);
+                        break 'spots;
+                    }
+                    r => r,
+                }
+            };
         }
         let (b, r) = (bets(), ranges());
         let class = theta_postflop::flop_device::class(spot.path, FLOPS[0], POT, EFF, &b, [&r[0], &r[1]], spot.icm.is_some(), ROUNDS.pct)?.key();
+        if s.take_class(&class, &mut table, &mut costs, &mut detail) {
+            continue;
+        }
+        if s.device_time_up() {
+            if s.cut(&class) {
+                note(s, "flop classes: not all measured, the calibration's time was used up");
+            }
+            continue;
+        }
         // The GPU alone is not raced: both users of these classes run a GPU choice as a GPU worker beside the CPU ones
         // (the rounds' worker queue; leafnet_data's process worker 0), so `workers` is what a GPU choice would run
         // (measure_flop_paths below times the GPU alone too). A third less calibration time.
@@ -177,7 +209,7 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
         let mut skipped = Map::new();
         let mut kept = Vec::new();
         for n in names {
-            match batch(&spot, n, ROUNDS) {
+            match run!(batch(&spot, n, ROUNDS, &stop)) {
                 Ok(_) => kept.push(n),
                 Err(e) if n == "cpu" => return Err(e),
                 Err(e) => {
@@ -192,18 +224,17 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
         for rep in 0..reps {
             for k in 0..kept.len() {
                 let i = (k + rep) % kept.len();
-                s.check()?;
-                let (t, a, g) = batch(&spot, kept[i], ROUNDS)?;
+                let (t, a, g) = run!(batch(&spot, kept[i], ROUNDS, &stop))?;
                 times[i].push(t);
                 on_gpu[i] = g;
                 answers[i].get_or_insert(a);
             }
         }
         // The data rule: a GPU path agrees only within the CPU's own one-step spread (and the 2 % label bar).
-        let spread = one_step_spread(&spot, answers[0].as_deref().unwrap_or(&[]))?;
+        let spread = run!(one_step_spread(&spot, answers[0].as_deref().unwrap_or(&[]), &stop))?;
         // Agreement is judged on every flop solved on the GPU, not only the flops the GPU worker happened to take
         // (which depend on timing): a GPU choice must be safe for whichever flops it gets.
-        let gpu_all = if kept.len() > 1 { Some(batch(&spot, "gpu", ROUNDS)?) } else { None };
+        let gpu_all = if kept.len() > 1 { Some(run!(batch(&spot, "gpu", ROUNDS, &stop))?) } else { None };
         let noise = |t: &[f64]| {
             let m = median(&mut t.to_vec());
             let (lo, hi) = t.iter().fold((f64::INFINITY, 0.0f64), |(l, h), &x| (l.min(x), h.max(x)));
@@ -248,8 +279,9 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
         detail.insert(class, json!({"choice": choice, "paths": entries, "skipped": skipped, "flops": FLOPS, "target_pct": TARGET_PCT, "max_iterations": MAX_IT,
             "pot": POT, "stack": EFF, "payoff": if spot.icm.is_some() { "icm 50/30/20" } else { "chip EV" }, "ante": "none: the pot is dead money"}));
     }
+    s.measured += table.len();
     merge(s, KNOB, table, costs, detail);
-    Ok(())
+    ended
 }
 
 /// A note on the device table's entry (kept beside its other notes).
@@ -263,20 +295,24 @@ pub(super) fn note(s: &mut Session, why: &str) {
 /// Adds measured classes to the device table (`value`, `costs`, `classes`) and keeps the table in force for what is
 /// measured later.
 pub(super) fn merge(s: &mut Session, knob: &str, table: Map<String, Value>, costs: Map<String, Value>, detail: Map<String, Value>) {
-    if table.is_empty() {
+    if table.is_empty() && detail.is_empty() {
         return;
     }
     let e = s.knobs.entry(knob).or_insert_with(|| json!({"value": null}));
     let mut value = e["value"].as_object().cloned().unwrap_or_default();
     value.extend(table);
-    e["value"] = Value::Object(value.clone());
+    if !value.is_empty() {
+        e["value"] = Value::Object(value.clone());
+    }
     for (key, add) in [("costs", costs), ("classes", detail)] {
         let mut m = e[key].as_object().cloned().unwrap_or_default();
         m.extend(add);
         e[key] = Value::Object(m);
     }
     s.chosen.retain(|(k, _)| k != knob);
-    s.chosen.push((knob.into(), Value::Object(value)));
+    if !value.is_empty() {
+        s.chosen.push((knob.into(), Value::Object(value)));
+    }
 }
 
 #[cfg(test)]
@@ -292,6 +328,7 @@ mod tests {
     /// THETA_FLOP_PATHS (default `cpu,workers,gpu`; the CPU always first); THETA_FLOP_CLASSES (e.g. `label/icm`, default
     /// all); THETA_FLOP_REPS=0 runs each path once (gaps only, no timing). Each line also has the CPU's one-step spread.
     fn measure_flop_paths() {
+        let never = std::sync::atomic::AtomicBool::new(false);
         let env = |k: &str| std::env::var(k).ok();
         let reps: usize = env("THETA_FLOP_REPS").and_then(|v| v.parse().ok()).unwrap_or(3);
         let at = Target { pct: env("THETA_FLOP_TARGET").and_then(|v| v.parse().ok()).unwrap_or(TARGET_PCT), max_it: env("THETA_FLOP_MAX_IT").and_then(|v| v.parse().ok()).unwrap_or(MAX_IT) };
@@ -310,7 +347,7 @@ mod tests {
             let mut answers: Vec<Option<Vec<FlopEvs>>> = vec![None; n];
             let mut on_gpu = vec![0usize; n];
             for (i, name) in names.iter().enumerate() {
-                let (t, a, g) = batch(&spot, name, at).unwrap();
+                let (t, a, g) = batch(&spot, name, at, &never).unwrap();
                 if reps == 0 {
                     times[i].push(t);
                     on_gpu[i] = g;
@@ -320,13 +357,13 @@ mod tests {
             for rep in 0..reps {
                 for k in 0..n {
                     let i = (k + rep) % n;
-                    let (t, a, g) = batch(&spot, names[i], at).unwrap();
+                    let (t, a, g) = batch(&spot, names[i], at, &never).unwrap();
                     times[i].push(t);
                     on_gpu[i] = g;
                     answers[i].get_or_insert(a);
                 }
             }
-            let spread = one_step_spread(&spot, answers[0].as_deref().unwrap()).unwrap();
+            let spread = one_step_spread(&spot, answers[0].as_deref().unwrap(), &never).unwrap();
             let iterations: Vec<u32> = answers[0].as_deref().unwrap().iter().map(|e| e.iterations).collect();
             let row: Vec<Value> = (0..n)
                 .map(|i| {

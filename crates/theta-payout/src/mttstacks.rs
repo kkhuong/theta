@@ -314,6 +314,9 @@ pub struct GeneratorSettings {
     pub compat: crate::Compat,
 }
 
+/// Most players of a generated field.
+pub const MOST_PLAYERS: i64 = 1_000_000;
+
 impl Generator {
     /// `hT.a()`: the average stack of the tournament, in chips.
     pub fn average(&self) -> f64 {
@@ -382,6 +385,10 @@ impl Generator {
         }
         if let Some(players) = players {
             g.players = players;
+        }
+        // Every player gets a stack in the answer: a total a thousand times too large must not ask for billions of them.
+        if g.players > MOST_PLAYERS {
+            return Err(format!("Remaining Players: {} are too many (at most {MOST_PLAYERS}); check the total chips", g.players));
         }
         // The dialog's checks (`hS.d()`).
         if g.players <= n {

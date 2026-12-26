@@ -1,0 +1,6 @@
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 4.47 s, 3074 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.919715 s per iteration (5 iterations, double-float true)
+gpu: 1.051220 s per iteration, one iteration a call
+gpu: exploitability check 3.043 s (largest gain 1.7470 chips)

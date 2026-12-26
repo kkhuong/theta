@@ -17,22 +17,15 @@
 // the call's own words), and ODDS (`odds`: pot odds, equity, the call's EQR, call minus fold, MDF, the folds a
 // bluff needs), computed by my_hands from the solve; the page only draws them.
 
-import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv } from './ui.js';
+import { pageAdvanced } from './pageadvanced.js';
+import { MY_HANDS_SETTINGS } from './pagesettings.js';
+import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv, showProblem } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
-import { POSITIONS, spotForm, solveSpotFields } from './postflopform.js';
-import { REASONS, COSTS } from './exploit.js';
-
-/** A call explained against the fold: the call's parts in its own words (GTOpen 1.52.0's). */
-const CALL_WORDS = {
-  value: { label: 'Ahead', tip: 'Hands you beat now: the call wins against them' },
-  draw: { label: 'Catches up', tip: 'Hands ahead of you now that the call still gains against by the river' },
-  pays: { label: 'Loses', tip: 'Hands ahead of you that stay ahead: the call pays them' },
-  bloat: { label: 'Loses later', tip: 'Hands you beat now that win by the river' },
-  split: { label: 'Chops', tip: 'The same hand: the call splits the pot with it' },
-};
+import { POSITIONS, spotForm, solveSpotFields, treeFits } from './postflopform.js';
+import { REASONS, COSTS, partWords, baseOf, bestSide, handNames } from './whymodel.js';
 
 /** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */
 const ODDS_TIPS = {
@@ -63,6 +56,8 @@ function played(text) {
 export function myHandsPage() {
   const pref = { payouts: '', maxPush: 15, postflop: true, postflopIcm: true, maxPost: 12, ...store.get('myhands.settings', {}) };
   const save = () => store.set('myhands.settings', pref);
+  pref.more ??= {};
+  const adv = pageAdvanced({ id: 'myhands', settings: MY_HANDS_SETTINGS, more: pref.more, form: () => ({ postflop: pref.postflop }), save });
   let textValue = '';
   let fileName = '';
   let result = null;
@@ -101,7 +96,7 @@ export function myHandsPage() {
       nashById = null;
       fileInfo.textContent = paths.length === 1 ? fileName : `${paths.length} files from the theta folder`;
       fileInfo.title = fileName;
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   input.addEventListener('change', () => readFiles(input.files));
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
@@ -114,7 +109,7 @@ export function myHandsPage() {
   const stopBtn = button('Stop', () => job?.cancel(), {});
   stopBtn.hidden = true;
   const postBox = h('input', { type: 'checkbox', checked: pref.postflop });
-  postBox.addEventListener('change', () => { pref.postflop = postBox.checked; save(); });
+  postBox.addEventListener('change', () => { pref.postflop = postBox.checked; save(); adv.refresh(); });
   // With payouts the server grades postflop under ICM (my_hands postflop_icm, on by default); off: chip EV.
   const icmBox = h('input', { type: 'checkbox', checked: pref.postflopIcm !== false });
   icmBox.addEventListener('change', () => { pref.postflopIcm = icmBox.checked; save(); });
@@ -129,6 +124,7 @@ export function myHandsPage() {
         h('label', { class: 'chk small', title: 'With payouts, each flop is solved under ICM with the hand\'s stacks, and postflop losses are prize money (shown in big blinds at what the pot is worth). Off: postflop in chip EV.' }, icmBox, ' Postflop under ICM (with payouts)'),
         h('p', { class: 'small faint' }, 'Preflop: push, call and overcall decisions of short stacks against push/fold Nash. Postflop: heads-up pots, each flop solved with a small tree; the ranges are assumed from the preflop line (top shares by position), not solved.'))),
     h('div', { class: 'solve-bar' }, err, pb.el, h('div', { class: 'row' }, runBtn, stopBtn)));
+  left.querySelector('.pane-body').append(h('div', { class: 'sec' }, adv.el));
 
   async function review() {
     if (job) return;
@@ -140,6 +136,7 @@ export function myHandsPage() {
       args.payouts = payouts;
       if (pref.postflopIcm === false) args.postflop_icm = false;
     }
+    try { adv.send(args); } catch (e) { showProblem(err, e); return; }
     runBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(null, 'Reading the hands and solving…');
     job = runJob('my_hands', args, (p) => pb.set(p.fraction ?? null, p.status || 'Solving…'));
@@ -152,7 +149,7 @@ export function myHandsPage() {
       draw();
       if (result.duplicates) fileInfo.textContent = `${fileInfo.textContent ? `${fileInfo.textContent}, ` : ''}${result.duplicates} repeated hand${result.duplicates === 1 ? '' : 's'} skipped`;
       toast(`${result.hands} hands${result.duplicates ? ` (${result.duplicates} repeats skipped)` : ''}, ${result.graded} decisions graded, ${fmt.num(result.loss_bb, 2)} bb lost`);
-    } catch (e) { err.textContent = e.message; err.hidden = false; } finally {
+    } catch (e) { showProblem(err, e); } finally {
       job = null; runBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
     }
   }
@@ -356,8 +353,8 @@ export function myHandsPage() {
    *  `d.why` (the bet against the check). A call against the fold (`closes`) reads in the call's own words. */
   function whyBlock(d, w) {
     const parts = w.parts || {};
-    const from = (key) => (w.who?.[key] || []).slice().sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2).map((o) => o.kind).join(', ');
-    const words = (x) => (w.closes && CALL_WORDS[x.key]) || x;
+    const from = (key) => handNames(w, key).join(', ');
+    const words = (x) => partWords(x.key, { river: d.street === 'river', closes: !!w.closes, base: baseOf(w.base) });
     const row = (x, sign) => {
       const v = parts[x.key] || 0;
       if (Math.abs(v) < 0.005) return null;
@@ -366,10 +363,11 @@ export function myHandsPage() {
       return h('div', { class: 'mh-why-row', title: t.tip }, h('span', { class: `sw${sign > 0 ? '' : ' cost'}`, style: sign > 0 ? { background: x.color } : null }), h('span', null, t.label), h('span', { class: 'num' }, fmt.signed(v, 2)), h('span', { class: 'faint' }, f ? `from ${f}` : ''));
     };
     const mark = (side) => (w.yours === side ? h('span', { class: 'faint' }, ' (yours)') : null);
+    const best = (side) => (bestSide(w) === side ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null);
     const kind = [w.kind, w.bet && w.bet !== 'none' ? w.bet : null].filter(Boolean).join(', ');
     const head = w.other == null
       ? [`${w.target} over ${w.base}`, /bet|raise|all-in/i.test(d.action || '') ? '' : ' (the solve\'s most played bet)']
-      : [w.best ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null, w.target, mark('target'), ' over ', w.base, mark('base')];
+      : [best('target'), w.target, mark('target'), ' over ', best('base'), w.base, mark('base')];
     return h('details', { class: 'mh-why', open: true },
       h('summary', { title: w.edge_bb != null ? `Your EV minus ${w.other}'s: ${fmt.signed(w.edge_bb, 2)} bb` : null }, h('b', null, 'Why '), ...head, ': ',
         h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), kind ? `, ${kind}` : '', w.frequency != null && !w.closes ? `, ${fmt.pct(w.frequency)}` : ''),
@@ -475,7 +473,7 @@ export function myHandsPage() {
         const args = { ...s, bets: Object.fromEntries(Object.entries(levels[k]).map(([st, [b, ra]]) => [st, { bet: b, raise: ra }])), cap: Math.max(2, s.cap || 2) };
         delete args.handle;
         const m = await treeMemory(args);
-        if (!m.availableMb || m.mb <= m.availableMb * 0.7) {
+        if (treeFits(m, 0.7)) {
           bets = levels[k];
           note = ['the hand\'s sizes and the common ones', 'the hand\'s sizes and the common ones but the flop overbet', 'the hand\'s sizes, common ones on the flop and river', 'the hand\'s sizes, common ones on the flop', 'the hand\'s own sizes'][k];
           break;
@@ -483,10 +481,10 @@ export function myHandsPage() {
       }
     } catch { /* no estimate: the review's own sizes */ }
     const pos = (i) => (i != null && POSITIONS.includes(r.positions?.[i]) ? r.positions[i] : null);
-    const { fields } = solveSpotFields(s, bb);
-    store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2), oopPos: pos(d.open.oop), ipPos: pos(d.open.ip) }));
+    const { fields, note: model } = solveSpotFields(s, bb);
+    store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2), oopPos: fields.oopPos ?? pos(d.open.oop), ipPos: fields.ipPos ?? pos(d.open.ip) }));
     handoff.postflop = null;
-    toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}). Solve it to study it.`);
+    toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}${model ? `; set up in ${model}` : ''}). Solve it to study it.`);
     location.hash = '#/postflop';
   }
 
@@ -503,7 +501,7 @@ export function myHandsPage() {
       handoff.spot = spotHandoff(x, payouts.length > 1 ? { payouts } : {});
       toast(`Hand ${r.hand}: its stacks and blinds are in the Preflop spot form`);
       location.hash = '#/preflop';
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   function onKey(e) {

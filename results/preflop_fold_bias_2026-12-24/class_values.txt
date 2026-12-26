@@ -1,0 +1,26 @@
+Small blind facing an open to 2.2bb after five and after two folds in between, 8 players 15bb, big blind ante 1bb (blind first), chip EV, 40 iterations.
+Value of the call over the fold per class, chips (1bb = 100): the engine now, the same strategies with bunching off, 600,000 dealt hands per class.
+[R220, F, F, F, F, F]  K7o  -4.93  -1.19  -4.79 +- 0.36
+[R220, F, F, F, F, F]  Q8o  -3.79  -0.14  -4.20 +- 0.36
+[R220, F, F, F, F, F]  J8o  -3.10  +1.21  -2.57 +- 0.36
+[R220, F, F, F, F, F]  T8o  -2.16  +2.69  -2.14 +- 0.36
+[R220, F, F, F, F, F]  97o  -7.85  -1.70  -7.05 +- 0.36
+[R220, F, F, F, F, F]  76o  -8.77  -1.62  -8.51 +- 0.36
+[R220, F, F, F, F, F]  64s  +2.43  +9.88  +2.93 +- 0.36
+[R220, F, F, F, F, F]  T5s  -3.80  +1.27  -3.33 +- 0.36
+[R220, F, F, F, F, F]  A5o +15.41 +15.97 +16.21 +- 0.36
+[R220, F, F, F, F, F]  KTo +16.92 +18.56 +16.35 +- 0.37
+[R220, F, F, F, F, F]  JTs +33.91 +36.38 +33.17 +- 0.40
+[R220, F, F, F, F, F]  77  +88.45 +95.86 +85.80 +- 1.04
+[F, F, F, R220, F, F]  K7o  +8.53 +13.34  +8.26 +- 0.36
+[F, F, F, R220, F, F]  Q8o  +4.90  +9.74  +5.28 +- 0.36
+[F, F, F, R220, F, F]  J8o  +6.25 +11.96  +6.64 +- 0.36
+[F, F, F, R220, F, F]  T8o  +8.91 +15.38  +8.45 +- 0.37
+[F, F, F, R220, F, F]  97o  +3.66 +11.88  +3.31 +- 0.36
+[F, F, F, R220, F, F]  76o  +1.07 +10.97  +1.57 +- 0.36
+[F, F, F, R220, F, F]  64s +10.13 +20.34 +10.73 +- 0.37
+[F, F, F, R220, F, F]  T5s  +4.54 +11.58  +4.93 +- 0.36
+[F, F, F, R220, F, F]  A5o +49.09 +51.65 +49.54 +- 0.40
+[F, F, F, R220, F, F]  KTo +38.04 +40.59 +37.95 +- 0.38
+[F, F, F, R220, F, F]  JTs +52.70 +55.07 +52.86 +- 1.03
+[F, F, F, R220, F, F]  77 +142.97 +153.01 +136.81 +- 1.08

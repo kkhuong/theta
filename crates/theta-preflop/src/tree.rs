@@ -91,7 +91,7 @@ pub fn take_error() -> Option<String> {
 impl Sizings {
     /// Parses the notation (`qw.a(String)`).
     pub fn parse(text: &str) -> Result<Self, String> {
-        let invalid = || format!("\"{text}\" is not a valid preflop sizing");
+        let invalid = || theta_runtime::fault::said::preflop_size(text).text(format!("\"{text}\" is not a valid preflop sizing"));
         let mut list = Vec::new();
         let mut s = text.to_lowercase();
         let all_in = s.contains("ai") || s.contains("allin") || s.contains("all-in");

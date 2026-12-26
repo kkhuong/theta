@@ -1,0 +1,114 @@
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:385:17
+    |
+385 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+404 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:524:17
+    |
+524 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+528 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:616:17
+    |
+616 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+622 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:630:17
+    |
+630 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+636 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:644:17
+    |
+644 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+653 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:645:17
+    |
+645 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+654 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:806:17
+    |
+806 |     let mut x = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+814 |         x = regrets[roff + k * np + h];
+    |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:973:19
+    |
+973 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+985 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:974:19
+    |
+974 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+986 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:975:19
+    |
+975 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+987 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:976:19
+    |
+976 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+988 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: variable does not need to be mutable
+   --> crates/theta-postflop/src/gpu_multiway_plan.rs:755:9
+    |
+755 |     let mut terminals = |d: &mut dyn Dispatch, full: bool, (mut at, end): (u32, u32)| {
+    |         ----^^^^^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `theta-postflop` (lib) generated 12 warnings (run `cargo fix --lib -p theta-postflop` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 2m 41s

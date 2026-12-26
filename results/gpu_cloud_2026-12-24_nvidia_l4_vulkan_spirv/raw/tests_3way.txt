@@ -1,0 +1,50 @@
+
+running 19 tests
+test gpu_df_check::tests::df_products_pass_and_a_contracted_product_fails ... ok
+test gpu_df_cube::gpu_df_tests::gpu_df_cubecl_canary ... CubeCL wgpu: df products of 1.0002441: Products { mul: (1.0004883, 0.0), mulf: (1.0004883, 0.0), sum_of_product: (2.0004883, 0.0) }
+CubeCL wgpu: df products of 1.1: Products { mul: (1.21, 0.0), mulf: (1.21, 0.0), sum_of_product: (2.21, 0.0) }
+CubeCL wgpu: df products of 0.7: Products { mul: (0.48999998, 0.0), mulf: (0.48999998, 0.0), sum_of_product: (1.49, 0.0) }
+CubeCL wgpu: df products of 3.3333333: Products { mul: (11.111111, 0.0), mulf: (11.111111, 0.0), sum_of_product: (12.111111, 0.0) }
+CubeCL wgpu: refused, the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_plan::tests::gpu3_a_failed_backend_is_an_error_not_a_solved_spot ... ok
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+router Gpu: cpu Some("CubeCL wgpu-vulkan-spirv: NVIDIA L4: the 3-way kernel does not run on Vulkan yet: CubeCL checks no buffer index there (SPIR-V) and this kernel has no bounds proof of its own") ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+router Auto: cpu Some("CubeCL wgpu-vulkan-spirv: NVIDIA L4: the 3-way kernel does not run on Vulkan yet: CubeCL checks no buffer index there (SPIR-V) and this kernel has no bounds proof of its own") ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+router Gpu: cpu Some("algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.628331047125456, 4.474748405013371, 3.896920637603506]
+router Auto: cpu Some("algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.628331047125456, 4.474748405013371, 3.896920637603506]
+ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 234 filtered out; finished in 7.02s
+

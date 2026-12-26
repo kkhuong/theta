@@ -36,6 +36,7 @@ fn game() -> Game {
         allin_threshold: 0.0,
         caps: Caps::default(),
         round_to: 1,
+        chip: theta_postflop::multiway::tree::UNIT,
         sit_out: vec![false; 3],
         iso_swaps: [false; 6],
     };
@@ -71,7 +72,7 @@ fn the_average_is_weighted_by_the_players_own_reach() {
     let Node::Action(root) = &g.root else {
         panic!("player 0 acts first")
     };
-    let check = root.actions[0].token();
+    let check = root.actions[0].token(theta_postflop::multiway::tree::UNIT);
     assert_eq!(check, "x");
     let mut rng = 0x9E37_79B9_7F4A_7C15u64;
     lock(&mut g, "", 0, &[0.01, 0.99]);

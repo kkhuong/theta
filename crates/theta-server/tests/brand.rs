@@ -21,10 +21,16 @@ fn desktop_file_types_name_the_selected_brand() {
         "poker" => ("Theta Poker", "Theta Solver"),
         b => panic!("brand.js: unknown BRAND {b:?}"),
     };
-    assert!(js.contains(&format!("name: '{name}'")), "brand.js lists {name}");
+    assert!(
+        js.contains(&format!("name: '{name}'")),
+        "brand.js lists {name}"
+    );
     let conf = read("../theta-desktop/tauri.conf.json");
     let v: serde_json::Value = serde_json::from_str(&conf).expect("tauri.conf.json is JSON");
-    assert_eq!(v["productName"], "theta", "the app's name stays theta whatever the brand");
+    assert_eq!(
+        v["productName"], "theta",
+        "the app's name stays theta whatever the brand"
+    );
     assert!(
         conf.contains(&format!("{name} sim")) && !conf.contains(other),
         "tauri.conf.json's file types must name {name} (BRAND = '{brand}'): run docs/design/brand/tools/switch.sh"

@@ -50,6 +50,9 @@ pub const TAIL_POWER: f64 = 1.15;
 /// Min cash in average buy-ins (prize pool / entries).
 pub const MIN_CASH_BUYINS: f64 = 2.0;
 
+/// Most entries a standard ladder is made for: it has one prize per place.
+pub const MOST_ENTRIES: usize = 10_000_000;
+
 /// Places paid for `entries` at `paid_share`: the share rounded to the nearest place, at least 1, at
 /// most `entries`.
 pub fn places_paid(entries: usize, paid_share: f64) -> usize {
@@ -100,6 +103,9 @@ fn standard_bands(paid: usize) -> Vec<(usize, usize)> {
 pub fn standard(entries: usize, prize_pool: f64, paid_share: f64) -> Result<Vec<f64>, String> {
     if entries == 0 {
         return Err("entries must be at least 1".into());
+    }
+    if entries > MOST_ENTRIES {
+        return Err(format!("{entries} entries are too many (at most {MOST_ENTRIES})"));
     }
     if !(prize_pool.is_finite() && prize_pool > 0.0) {
         return Err("the prize pool must be a positive number".into());

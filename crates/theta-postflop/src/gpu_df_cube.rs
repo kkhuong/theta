@@ -123,7 +123,8 @@ pub(crate) fn run_canary(client: &Client, x: &[f32], y: f32) -> Result<((f32, f3
 
 /// Why double-float arithmetic cannot be trusted on this device (`None`: it can): the shared sum and product cases of
 /// `gpu_df_check`. A run-time probe, because it depends on the compiler behind the runtime, not on the runtime's name:
-/// wgpu loses the low part on Metal, and on NVIDIA's Vulkan driver (RTX 3090, 580.95, 2026-12-21).
+/// wgpu loses the low part on NVIDIA's Vulkan driver (RTX 3090, 580.95, 2026-12-21) and lost it on Metal (not offered on
+/// a Mac since 2026-12-24).
 pub fn df_refusal(client: &Client) -> Option<String> {
     let mut x = vec![1.0f32];
     x.extend(std::iter::repeat_n(2f32.powi(-30), 1000));

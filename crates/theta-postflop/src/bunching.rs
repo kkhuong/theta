@@ -27,6 +27,12 @@ pub(crate) enum BoardWeights {
     ExactRiver { ord: [Vec<u32>; 2], st: [Vec<u32>; 2], m: Vec<f32> },
 }
 
+/// `a / b`, and 0 where `b` is: a board or hand the folded players' cards rule out (narrow folding ranges that must hold
+/// the card) weighs nothing. 0 / 0 made every value of the game NaN until 2026-12-24.
+pub(crate) fn ratio(a: f64, b: f64) -> f64 {
+    if b > 0.0 { a / b } else { 0.0 }
+}
+
 /// Every board of a game with its weights.
 pub struct GameBunching {
     pub(crate) boards: HashMap<u64, BoardWeights>,
@@ -38,6 +44,43 @@ pub struct GameBunching {
 impl GameBunching {
     pub(crate) fn at(&self, board: u64) -> &BoardWeights {
         self.boards.get(&board).expect("bunching weights for every board of the game")
+    }
+
+    /// Whether two games weigh every hand alike with the `Marginal` model (one spot edited in its stacks or sizes, the same
+    /// players folded): what a head start between them needs (`warm::edit_refusal`).
+    pub fn same_marginals(&self, o: &GameBunching) -> bool {
+        self.boards.len() == o.boards.len()
+            && self.boards.iter().all(|(m, a)| match (a, o.boards.get(m)) {
+                (BoardWeights::Marginal { rb, q }, Some(BoardWeights::Marginal { rb: r2, q: q2 })) => rb == r2 && q == q2,
+                _ => false,
+            })
+    }
+
+    /// Whether any two live hands can be dealt on the root `board`: apart, off the board, and not always held by the folded
+    /// players. (By cards and not by a sum: `Separable`'s rounding leaves a little where nothing can come.)
+    pub(crate) fn any_deal(&self, board: &[Card], hands: &[Vec<(Card, Card)>; 2], weights: [&[f32]; 2]) -> bool {
+        let bm = board.iter().fold(0u64, |m, &c| m | 1 << c);
+        let mask = |(a, c): (Card, Card)| 1u64 << a | 1 << c;
+        let live = |p: usize| (0..hands[p].len()).filter(|&h| weights[p][h] > 0.0 && mask(hands[p][h]) & bm == 0).collect::<Vec<_>>();
+        let (l0, l1) = (live(0), live(1));
+        let apart = |h: usize, g: usize| mask(hands[0][h]) & mask(hands[1][g]) == 0;
+        match self.at(bm) {
+            BoardWeights::Marginal { q, .. } | BoardWeights::Separable { q, .. } => l0.iter().any(|&h| q[0][h] > 0.0 && l1.iter().any(|&g| q[1][g] > 0.0 && apart(h, g))),
+            BoardWeights::Exact { m } => l0.iter().any(|&h| l1.iter().any(|&g| m[h * hands[1].len() + g] > 0.0)),
+            BoardWeights::ExactRiver { ord, m, .. } => {
+                ord[0].iter().enumerate().any(|(i, &h)| weights[0][h as usize] > 0.0 && ord[1].iter().enumerate().any(|(j, &g)| weights[1][g as usize] > 0.0 && m[i * ord[1].len() + j] > 0.0))
+            }
+        }
+    }
+
+    /// Whether the swaps a tree uses (`sym`, on the starting board `root`) take the weights of every board to those of its twin, bit
+    /// for bit: a left-out card's terminals are valued with its twin's board.
+    pub(crate) fn twins_alike(&self, root: &[Card], sym: &[bool; 6], seats: &[crate::twins::Seat<'_>; 2]) -> Result<(), String> {
+        let boards: Vec<u64> = self.boards.keys().copied().collect();
+        crate::twins::weights(root, sym, &boards, |board, twin, k| {
+            let swaps = [0, 1].map(|p| seats[p].swaps[k].as_deref().expect("checked by twins::swaps"));
+            self.boards.get(&twin).is_some_and(|w| self.boards[&board].same_swapped(w, crate::tree::SUIT_PAIRS[k], swaps))
+        })
     }
 
     /// Bytes held by the per-board weights.
@@ -86,8 +129,9 @@ impl GameBunching {
                         let rb = b.rho_mask(dead);
                         let mut s = [0.0f64; NUM_CARDS];
                         for (x, sx) in s.iter_mut().enumerate() {
+                            // (A board or a card that cannot be live, held by the folded players on every deal: weight 0, not 0 / 0.)
                             if bm & 1 << x == 0 {
-                                *sx = b.rho_mask(dead | 1 << x) / rb;
+                                *sx = ratio(b.rho_mask(dead | 1 << x), rb);
                             }
                         }
                         let mut k = vec![0.0f64; NUM_CARDS * NUM_CARDS];
@@ -96,10 +140,11 @@ impl GameBunching {
                                 continue;
                             }
                             for y in 0..x {
-                                if bm & 1 << y != 0 {
+                                if bm & 1 << y != 0 || s[x] * s[y] == 0.0 {
                                     continue;
                                 }
-                                let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * s[x] * s[y]) - 1.0;
+                                // `s[x] * s[y]` first: the same bits for a suit twin, whose cards may come in the other order.
+                                let v = ratio(b.rho_mask(dead | 1 << x | 1 << y), rb * (s[x] * s[y])) - 1.0;
                                 k[x * NUM_CARDS + y] = v;
                                 k[y * NUM_CARDS + x] = v;
                             }
@@ -193,8 +238,7 @@ pub struct GameBunchingEstimate {
     pub tables: BunchingEstimate,
     /// Per-board weights kept by the game (`Game::set_bunching`).
     pub weight_bytes: u64,
-    /// Time per iteration relative to the same solve without bunching (measured on the M3 Pro,
-    /// results/bunching_2026-12-14.md).
+    /// Time per iteration relative to the same solve without bunching (`estimate_game`).
     pub time_factor: f64,
     /// `Exact` weights over `exact_limit_bytes`: `Game::set_bunching` refuses.
     pub refused: Option<String>,
@@ -204,24 +248,25 @@ pub struct GameBunchingEstimate {
 /// `board_len` cards and `folded` folded players.
 pub fn estimate_game(folded: usize, method: BunchingMethod, hands: [usize; 2], board_len: usize) -> GameBunchingEstimate {
     let tables = if folded > 3 && method != BunchingMethod::Exact {
-        BunchingEstimate {
-            folded,
-            groups: vec![folded],
-            peak_bytes: 64 * 4 * (BINOM[N][4] + BINOM[N][3] + BINOM[N][2] + N) as u64,
-            kept_bytes: 8 * (BINOM[N][4] + BINOM[N][3] + BINOM[N][2] + N + 1) as u64,
-            seconds: 0.4 * DEFAULT_SAMPLES as f64 / 1e6 * folded as f64 / 6.0,
-        }
+        BunchingEstimate { seconds: 0.4 * auto_samples(method) as f64 / 1e6 * folded as f64 / 6.0, ..Bunching::estimate_sampled(folded) }
     } else {
         Bunching::estimate(folded, method, 3)
     };
     let boards = boards_count(board_len);
+    // Time per iteration against no bunching, by street (river, turn, flop), on a 4-core x86 machine (results/bunching_everywhere_2026-12-24,
+    // `bunching_exact_time`). Where solves without weights have the faster river walk (`kernel::phases`), which none of the methods
+    // has, the same work weighs more against them.
+    let fast = crate::kernel::phases();
+    let street = |by: [f64; 3]| by[5 - board_len.clamp(3, 5)];
+    let marginal = if fast { street([2.2, 1.8, 1.35]) } else { 1.13 };
+    let exact = if fast { street([0.15, 0.1, 0.05]) } else { street([0.07, 0.055, 0.03]) };
     let (weight_bytes, time_factor) = match method {
         BunchingMethod::Separable => (boards * ((hands[0] + hands[1]) as u64 * 4 + 52 * 52 * 8), 5.0),
-        BunchingMethod::Marginal => (boards * (hands[0] + hands[1]) as u64 * 4, 1.3),
-        BunchingMethod::Exact => (GameBunching::exact_bytes(hands, board_len), 0.4 * hands[0].min(hands[1]) as f64),
+        BunchingMethod::Marginal => (boards * (hands[0] + hands[1]) as u64 * 4, marginal),
+        BunchingMethod::Exact => (GameBunching::exact_bytes(hands, board_len), (exact * hands[0].min(hands[1]) as f64).max(marginal)),
     };
     let refused = (method == BunchingMethod::Exact && weight_bytes > exact_limit_bytes()).then(|| {
-        format!("exact weights need {:.1} GB (limit {:.1} GB): use the separable model", weight_bytes as f64 / 1e9, exact_limit_bytes() as f64 / 1e9)
+        format!("exact weights need {:.1} GB (limit {:.1} GB): use the marginal or the separable model", weight_bytes as f64 / 1e9, exact_limit_bytes() as f64 / 1e9)
     });
     GameBunchingEstimate { tables, weight_bytes, time_factor: if folded == 0 { 1.0 } else { time_factor }, refused }
 }
@@ -335,6 +380,40 @@ pub(crate) fn fold_into(
 }
 
 impl BoardWeights {
+    /// Whether `other` holds these weights with the suits of `pair` swapped (`swaps`: each player's hands), to the bit.
+    fn same_swapped(&self, other: &BoardWeights, pair: (u8, u8), swaps: [&[u32]; 2]) -> bool {
+        let rows = |a: &[f32], b: &[f32], q: &[u32]| a.len() == b.len() && a.iter().zip(q).all(|(x, &h)| x.to_bits() == b[h as usize].to_bits());
+        let hands = |a: &[Vec<f32>; 2], b: &[Vec<f32>; 2]| (0..2).all(|p| rows(&a[p], &b[p], swaps[p]));
+        match (self, other) {
+            (BoardWeights::Marginal { rb, q }, BoardWeights::Marginal { rb: rb2, q: q2 }) => rb.to_bits() == rb2.to_bits() && hands(q, q2),
+            (BoardWeights::Separable { rb, q, k }, BoardWeights::Separable { rb: rb2, q: q2, k: k2 }) => {
+                let to: [usize; NUM_CARDS] = std::array::from_fn(|c| crate::tree::swap_suits(c as Card, pair) as usize);
+                rb.to_bits() == rb2.to_bits()
+                    && hands(q, q2)
+                    && k.chunks_exact(NUM_CARDS).zip(&to).all(|(row, &y)| {
+                        let twin = &k2[y * NUM_CARDS..(y + 1) * NUM_CARDS];
+                        row.iter().zip(&to).all(|(x, &z)| x.to_bits() == twin[z].to_bits())
+                    })
+            }
+            (BoardWeights::Exact { m }, BoardWeights::Exact { m: m2 }) => {
+                let n1 = swaps[1].len();
+                m.len() == m2.len() && m.chunks_exact(n1).zip(swaps[0]).all(|(row, &h)| rows(row, &m2[h as usize * n1..(h as usize + 1) * n1], swaps[1]))
+            }
+            (BoardWeights::ExactRiver { ord, m, .. }, BoardWeights::ExactRiver { ord: ord2, m: m2, .. }) => {
+                // The hands by strength: where each hand's twin stands in the other board's order.
+                let at: [Option<Vec<u32>>; 2] = [0, 1].map(|p| {
+                    let mut place = vec![u32::MAX; swaps[p].len()];
+                    ord2[p].iter().enumerate().for_each(|(i, &h)| place[h as usize] = i as u32);
+                    let to: Vec<u32> = ord[p].iter().map(|&h| place[swaps[p][h as usize] as usize]).collect();
+                    (ord[p].len() == ord2[p].len() && !to.contains(&u32::MAX)).then_some(to)
+                });
+                let ([Some(rows_to), Some(cols_to)], n1) = (&at, ord[1].len()) else { return false };
+                n1 == 0 || m.chunks_exact(n1).zip(rows_to).all(|(row, &i)| rows(row, &m2[i as usize * n1..(i as usize + 1) * n1], cols_to))
+            }
+            _ => false,
+        }
+    }
+
     /// `Marginal` weights: `(rho(B), q)`.
     pub(crate) fn marginal(&self) -> Option<(f64, &[Vec<f32>; 2])> {
         match self {
@@ -673,5 +752,67 @@ mod tests {
             ev.push(g.ev_fast()[0]);
         }
         assert!((ev[0] - ev[1]).abs() < 0.05, "{ev:?}");
+    }
+
+    /// A reduced tree is exact with sampled counts: per board, twin hands and card pairs weigh the same to the bit, and
+    /// the answer written out on the full tree has the reported gain (before 2026-12-24 the sampling noise of the
+    /// left-out cards came on top: 20,000 deals here, so it shows).
+    #[test]
+    fn a_reduced_tree_reports_its_true_gain_with_sampled_counts() {
+        for (board, method) in [("Qs7s2h5s", BunchingMethod::Marginal), ("Kh5d5hKd", BunchingMethod::Separable), ("Qh7h5h2c", BunchingMethod::Marginal)] {
+            let mut g = game(board, &[75.0], BB, BTN);
+            assert!(g.is_isomorphic(), "{board}");
+            let b = Bunching::build(&folds(6), &g.cfg.board, method, Counting::Sampled(20_000)).unwrap();
+            g.set_bunching(&b).unwrap();
+            for _ in 0..30 {
+                g.iterate();
+            }
+            let (said, ev) = (g.exploitability_fast().0, g.ev_fast());
+            g.expand_isomorphic();
+            let (gain, full) = (g.exploitability_fast().0, g.ev_fast());
+            assert!((said - gain).abs() < 1e-4, "{board} {method:?}: reported {said}, on the full tree {gain}");
+            assert!((ev[0] - full[0]).abs() < 1e-4 && (ev[1] - full[1]).abs() < 1e-4, "{board} {method:?}: {ev:?} vs {full:?}");
+        }
+    }
+
+    /// The per-board weights themselves: every suit swap that takes one board of the game into another takes the weights
+    /// of its hands and card pairs along, to the bit.
+    #[test]
+    fn twin_boards_have_the_same_weights() {
+        let mut g = game("KhKd5h", &[], BB, BTN);
+        let b = Bunching::build(&folds(6), &g.cfg.board, BunchingMethod::Separable, Counting::Sampled(20_000)).unwrap();
+        g.set_bunching(&b).unwrap();
+        let flop = flop_mask(b.flop());
+        let w = g.bunching().unwrap();
+        let mut seen = 0;
+        for (&bm, x) in &w.boards {
+            for sw in crate::tree::SUIT_PAIRS {
+                let to = |c: Card| c - c % 4 + if c % 4 == sw.0 { sw.1 } else if c % 4 == sw.1 { sw.0 } else { c % 4 };
+                let other = (0..52u8).filter(|&c| bm >> c & 1 == 1).fold(0u64, |m, c| m | 1 << to(c));
+                if other & flop != flop {
+                    continue;
+                }
+                let (BoardWeights::Separable { rb, q, k }, BoardWeights::Separable { rb: rb2, q: q2, k: k2 }) = (x, w.at(other)) else { panic!() };
+                assert_eq!(rb.to_bits(), rb2.to_bits());
+                for p in 0..2 {
+                    for (h, &(a, c)) in g.t.hands[p].iter().enumerate() {
+                        if bm & (1 << a | 1 << c) != 0 {
+                            continue; // on the board: weight 0, and its twin may lie on the flop
+                        }
+                        let (y, z) = (to(a), to(c));
+                        let t = g.t.hands[p].iter().position(|&u| u == (y, z) || u == (z, y)).unwrap();
+                        assert_eq!(q[p][h].to_bits(), q2[p][t].to_bits(), "board {bm:x}, hand {a} {c}");
+                    }
+                }
+                for a in 0..52u8 {
+                    for c in 0..52u8 {
+                        let at = |x: Card, y: Card| x as usize * NUM_CARDS + y as usize;
+                        assert_eq!(k[at(a, c)].to_bits(), k2[at(to(a), to(c))].to_bits(), "board {bm:x}, cards {a} {c}");
+                    }
+                }
+                seen += 1;
+            }
+        }
+        assert!(seen > 1000, "{seen} twins");
     }
 }

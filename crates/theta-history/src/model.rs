@@ -25,7 +25,13 @@ pub struct Seat {
 
 impl Seat {
     pub(crate) fn new(name: &str, seat: i32, stack: f64) -> Seat {
-        Seat { name: name.to_string(), seat, stack, bounty: 0.0, cards: 0 }
+        Seat {
+            name: name.to_string(),
+            seat,
+            stack,
+            bounty: 0.0,
+            cards: 0,
+        }
     }
 
     /// Hole cards, highest first ("Ah", "Kd"); empty if unknown.
@@ -63,7 +69,10 @@ pub enum Event {
     /// stored: 1 to 3 for PokerStars-style parsers, 0 to 2 (or -1) for most
     /// others; only the position of the event in the list matters to HRC.
     /// `cards` are the cards the site printed last on that line.
-    Board { street: i32, cards: u64 },
+    Board {
+        street: i32,
+        cards: u64,
+    },
 }
 
 /// The tournament a hand belongs to (`C_mR_`).
@@ -84,7 +93,14 @@ pub struct Tournament {
 
 impl Tournament {
     pub(crate) fn new(id: Option<&str>, date: Option<i64>) -> Tournament {
-        Tournament { id: id.map(str::to_string), first_hand: date, last_hand: date, buy_in: 0.0, fee: 0.0, entrants: 0 }
+        Tournament {
+            id: id.map(str::to_string),
+            first_hand: date,
+            last_hand: date,
+            buy_in: 0.0,
+            fee: 0.0,
+            entrants: 0,
+        }
     }
 }
 
@@ -156,7 +172,8 @@ impl Hand {
 
     /// Bounties per player if there are any (the `bounties` of HRC's `HandSetup`).
     pub fn bounties(&self) -> Option<Vec<f64>> {
-        self.has_bounties().then(|| self.seats.iter().map(|s| s.bounty).collect())
+        self.has_bounties()
+            .then(|| self.seats.iter().map(|s| s.bounty).collect())
     }
 
     /// The hand as a solver setup (`C_mN_.m1863_a`): stacks in action order,
@@ -164,7 +181,8 @@ impl Hand {
     /// straddle, ever; bounties are separate ([`Hand::bounties`]).
     pub fn setup(&self) -> HandSetup {
         let [big, small, ante] = self.blinds();
-        let mut setup = HandSetup::new(self.stacks(), big, small, ante).with_compat(theta_preflop::compat::mode());
+        let mut setup = HandSetup::new(self.stacks(), big, small, ante)
+            .with_compat(theta_preflop::compat::mode());
         setup.ante_type = self.ante_type;
         setup.skip_sb = self.skip_sb;
         setup.moving_button = self.moving_button;
@@ -180,7 +198,11 @@ impl Hand {
     /// hand number if that starts with a digit (`CreateCalculationJob`).
     pub fn name(&self) -> Option<String> {
         let id = self.id.as_deref()?;
-        Some(if id.starts_with(|c: char| c.is_ascii_digit()) { format!("H-{id}") } else { id.to_string() })
+        Some(if id.starts_with(|c: char| c.is_ascii_digit()) {
+            format!("H-{id}")
+        } else {
+            id.to_string()
+        })
     }
 
     /// Actions of one street, 0 = preflop (`C_mN_.m1869_a`): the actions
@@ -200,12 +222,16 @@ impl Hand {
 
     /// Preflop actions of one player (`C_mN_.m1876_b`).
     pub fn preflop_actions_of(&self, player: usize) -> Vec<PlayerAction> {
-        self.street_actions(0).into_iter().filter(|a| a.player == player).collect()
+        self.street_actions(0)
+            .into_iter()
+            .filter(|a| a.player == player)
+            .collect()
     }
 
     /// Preflop actions of the hero (`C_mN_.m1862_a`).
     pub fn hero_actions(&self) -> Vec<PlayerAction> {
-        self.hero.map_or_else(Vec::new, |h| self.preflop_actions_of(h))
+        self.hero
+            .map_or_else(Vec::new, |h| self.preflop_actions_of(h))
     }
 
     /// The hero's effective stack in hundredths (`C_mP_.m1879_a`): his stack,
@@ -217,7 +243,11 @@ impl Hand {
         let stacks = self.stacks();
         let opponents = (0..self.seats.len()).filter(|&p| {
             p > hero
-                || (p < hero && self.preflop_actions_of(p).first().map_or(true, |a| a.kind != ActionKind::Fold))
+                || (p < hero
+                    && self
+                        .preflop_actions_of(p)
+                        .first()
+                        .is_none_or(|a| a.kind != ActionKind::Fold))
         });
         match opponents.map(|p| stacks[p]).max() {
             Some(largest) => stacks[hero].min(largest),
@@ -233,7 +263,9 @@ impl Hand {
     pub fn is_push_fold(&self, strict: bool) -> bool {
         let hero = self.hero.map_or(-1, |h| h as i64);
         let preflop = self.street_actions(0);
-        let first = preflop.iter().find(|a| a.kind != ActionKind::Fold && a.player as i64 <= hero);
+        let first = preflop
+            .iter()
+            .find(|a| a.kind != ActionKind::Fold && a.player as i64 <= hero);
         if let Some(a) = first {
             if a.kind != ActionKind::Raise && !a.all_in {
                 return false;

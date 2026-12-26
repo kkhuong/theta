@@ -1,21 +1,33 @@
 //! The native rules of `theta-preflop` for a case of `re/harness/compare_script.py`
 //! that uses HRC's own scripts: the settings carry the scripts' names.
 
-use theta_preflop::tree::{
-    BasicPostflop, GeneralPostflop, GeneralRules, PostflopRules, PostflopSizings, SimpleRules, Sizings, TreeRules,
-};
 use serde_json::Value;
+use theta_preflop::tree::{
+    BasicPostflop, GeneralPostflop, GeneralRules, PostflopRules, PostflopSizings, SimpleRules,
+    Sizings, TreeRules,
+};
 
 pub fn tree_rules(input: &Value) -> TreeRules {
     let s = &input["preflopSettings"];
     let sizes = |v: &Value| Sizings::parse(v.as_str().unwrap()).unwrap();
-    let flats = |v: &Value| -> Vec<u32> { v.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u32).collect() };
+    let flats = |v: &Value| -> Vec<u32> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_u64().unwrap() as u32)
+            .collect()
+    };
     match input["preflop"].as_str() {
         None => TreeRules::PushFold,
         Some("bundled:simple") => {
             let mut r = SimpleRules::default();
             if let Some(v) = s.get("PREFLOP_SIZES") {
-                r.sizes = v.as_array().unwrap().iter().map(|x| (!x.is_null()).then(|| sizes(x))).collect();
+                r.sizes = v
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| (!x.is_null()).then(|| sizes(x)))
+                    .collect();
             }
             if let Some(v) = s.get("PREFLOP_ALLIN_THRESHOLD") {
                 r.allin_threshold = v.as_f64().unwrap();
@@ -32,7 +44,11 @@ pub fn tree_rules(input: &Value) -> TreeRules {
             let mut r = GeneralRules::default();
             let set = |key: &str, field: &mut Sizings| {
                 if let Some(v) = s.get(key) {
-                    *field = if v.is_null() { Sizings::null() } else { sizes(v) };
+                    *field = if v.is_null() {
+                        Sizings::null()
+                    } else {
+                        sizes(v)
+                    };
                 }
             };
             set("SIZES_OPEN_OTHERS", &mut r.open_others);
@@ -86,9 +102,19 @@ pub fn postflop_rules(input: &Value) -> PostflopRules {
         Some("bundled:postflop_general") => false,
         Some(other) => panic!("no native rules for {other}"),
     };
-    let numbers = |v: &Value| -> Vec<f64> { v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect() };
+    let numbers = |v: &Value| -> Vec<f64> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_f64().unwrap())
+            .collect()
+    };
     let (mut basic, mut general) = (BasicPostflop::default(), GeneralPostflop::default());
-    let common = if basic_script { &mut basic.common } else { &mut general.common };
+    let common = if basic_script {
+        &mut basic.common
+    } else {
+        &mut general.common
+    };
     if let Some(v) = s.get("POSTFLOP_ADD_ALLIN_SPR") {
         common.add_allin_spr = [v[0].as_f64().unwrap(), v[1].as_f64().unwrap()];
     }
@@ -99,7 +125,12 @@ pub fn postflop_rules(input: &Value) -> PostflopRules {
         common.allow_donk_prev_aggression = [v[0].as_bool().unwrap(), v[1].as_bool().unwrap()];
     }
     if let Some(v) = s.get("POSTFLOP_FORCE_CHECKDOWN_AFTER") {
-        common.force_checkdown_after = v.as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as u8).collect();
+        common.force_checkdown_after = v
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_u64().unwrap() as u8)
+            .collect();
     }
     if let Some(v) = s.get("POSTFLOP_MAX_BETS_PER_STREET") {
         common.max_bets_per_street = [v[0].as_i64().unwrap() as i32, v[1].as_i64().unwrap() as i32];

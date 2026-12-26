@@ -5,13 +5,17 @@
 //! weight that is not a number; a board the same card sets, except that the
 //! port refuses the boards of more than five cards that HRC's parser reads.
 
+use serde_json::Value;
 use theta_preflop::cards::Board;
 use theta_preflop::range::parse_combo_range_checked;
-use serde_json::Value;
 
 #[test]
 fn parsers_equal_hrc() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/parse_cases.jsonl")).unwrap();
+    let text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/parse_cases.jsonl"
+    ))
+    .unwrap();
     let (mut ranges, mut errors, mut boards, mut long) = (0, 0, 0, 0);
     for line in text.lines() {
         let case: Value = serde_json::from_str(line).unwrap();
@@ -38,8 +42,11 @@ fn parsers_equal_hrc() {
             }
             ranges += 1;
         } else {
-            let ours = Board::parse(input).map(|b| b.streets.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-            let theirs: Option<Vec<String>> = hrc["boards"].as_array().map(|l| l.iter().map(|x| x.as_str().unwrap().to_string()).collect());
+            let ours = Board::parse(input)
+                .map(|b| b.streets.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+            let theirs: Option<Vec<String>> = hrc["boards"]
+                .as_array()
+                .map(|l| l.iter().map(|x| x.as_str().unwrap().to_string()).collect());
             if theirs.as_ref().is_some_and(|b| b.len() > 4) {
                 assert!(ours.is_none(), "{input:?}");
                 long += 1;

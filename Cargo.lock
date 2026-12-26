@@ -1426,8 +1426,6 @@ dependencies = [
  "hashbrown 0.17.2",
  "itertools 0.15.0",
  "log",
- "objc2",
- "objc2-foundation",
  "objc2-metal",
  "pliron",
  "sanitize-filename",
@@ -4441,6 +4439,7 @@ dependencies = [
  "theta-history",
  "theta-hrc",
  "theta-preflop",
+ "theta-runtime",
 ]
 
 [[package]]
@@ -4500,6 +4499,7 @@ version = "0.1.0"
 dependencies = [
  "brotli-decompressor",
  "crc32fast",
+ "cubecl",
  "libm",
  "memmap2",
  "objc2",
@@ -4519,11 +4519,14 @@ dependencies = [
 name = "theta-runtime"
 version = "0.1.0"
 dependencies = [
+ "cubecl",
  "libc",
  "libm",
  "objc2",
  "objc2-metal",
+ "rayon",
  "serde_json",
+ "zstd",
 ]
 
 [[package]]
@@ -4566,6 +4569,7 @@ dependencies = [
  "serde",
  "serde_json",
  "theta-history",
+ "theta-hrc",
  "theta-library",
  "theta-pio",
  "theta-postflop",

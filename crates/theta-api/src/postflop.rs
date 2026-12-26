@@ -57,21 +57,25 @@ pub(crate) fn multiway_schema() -> Value {
         "properties": {
             "board": {"type": "string", "description": "3 to 5 cards."},
             "pot": {"type": "number", "description": "Chips in the pot at the start."},
-            "players": {"type": "array", "items": {"type": "object"}, "description": "In postflop action order: {name, stack, range, bets?, invested?, seat?}."},
+            "players": {"type": "array", "items": {"type": "object"}, "description": "In postflop action order: {name, stack, range, bets?, invested?, seat?}. range: text, or {\"gtow\": {file, line, actor}} as postflop_solve's."},
             "bets": {"type": "object", "description": "{bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river."},
             "cap": {"type": "integer"}, "allin_threshold": {"type": "number"},
             "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
             "rake": {"type": "object", "description": "{fraction, cap}"},
             "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills rake and caps."},
-            "bunching": {"type": "object", "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting). Always the marginal model (each hand's weight; no cross terms between the live hands)."},
+            "bunching": {"type": ["object", "string"], "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting; \"none\": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU."},
+            "seats": theta_study::spots::bunching::seats_schema(),
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
+            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it."},
+            "blinds": {"type": "object", "description": "Of the next hands (fgs): {big_blind, small_blind, ante, ante_type}, as nash's."},
+            "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule."},
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
             "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
             "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available)."},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "Where the solve iterates (absent: the CPU). gpu: a 3-player chip-EV solve on the Apple GPU (a theta built with --features gpu, macOS); what it does not run (locks, bunching, tournament payoffs, mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: the GPU for the trees it measured faster on."},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "Where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda), bunching, nodelocks and timed unlocks included; what it does not run (mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so."},
             "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
         }
@@ -99,6 +103,8 @@ struct MultiwayLoadArgs {
     #[serde(default)]
     memory_limit_mb: Option<f64>,
     #[serde(default)]
+    device: Option<String>,
+    #[serde(default)]
     save: Option<String>,
     #[serde(default)]
     save_precision: Option<String>,
@@ -113,6 +119,7 @@ pub(crate) fn multiway_load_schema() -> Value {
         "lines": {"type": "array", "items": {"type": "string"}, "description": "Full reports of these decisions (as postflop_solve_multiway)."},
         "hand_evs": {"type": "boolean"}, "detail_depth": {"type": "integer"}, "threads": {"type": "integer"},
         "memory_limit_mb": {"type": "number"},
+        "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "default": "auto", "description": "Where the new iterations run, as postflop_solve_multiway's. The file does not choose: it may come from another computer."},
         "save": {"type": "string", "description": "Write the game again (after the new iterations) to this .theta file."},
         "save_precision": {"enum": ["f32", "strategy16"]},
     }})
@@ -127,7 +134,25 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     if !spot.is_object() {
         return Err(format!("{}: the file has no settings", a.file));
     }
+    // The reader's threads and memory, whatever an older file says of its writer's.
+    multiway::without_the_call(&mut spot);
+    theta_study::inputs::without_paths(&mut spot);
+    theta_study::equity::saved_fgs_depth(&mut spot);
+    crate::postflop_bunching::keep_solved(&mut spot);
+    let mut passed_over = vec![];
+    for name in multiway::unknown(&spot) {
+        // (Until 2026-12-26 a file kept whatever a call had, a slip of the pen too, which changed nothing.)
+        let note = match index.meta.get("may_be_passed_over") {
+            Some(_) => theta_runtime::file_notes::unknown_setting(&index.meta, &name)?,
+            None => format!("the file has {name}, which is no setting: passed over"),
+        };
+        passed_over.push(note);
+        spot.as_object_mut().map(|m| m.shift_remove(&name));
+    }
+    let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
+    // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
+    m.shift_remove("compress");
     m.insert("load".into(), json!(a.file));
     m.insert("iterations".into(), json!(index.iteration() as u64 + a.iterations.unwrap_or(0)));
     let mut put = |k: &str, v: Value| {
@@ -146,11 +171,33 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("memory_limit_mb", json!(a.memory_limit_mb));
     put("save", json!(a.save));
     put("save_precision", json!(a.save_precision));
+    put("device", json!(a.device));
     let mut out = multiway(&spot)?;
     out.json["file"] = json!(a.file);
-    out.json["spot"] = index.settings().clone();
+    if !passed_over.is_empty() {
+        passed_over.extend(out.json["file_info"]["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>());
+        out.json["file_info"]["notes"] = json!(passed_over);
+    }
+    out.json["spot"] = settings;
     out.text = serde_json::to_string_pretty(&out.json).unwrap_or_default();
     Ok(out)
+}
+
+/// Solving on from a saved game (`load`): FGS without a `depth` of its own keeps the file's, which its numbers belong to
+/// (the automatic depth was 1 before 2026-12-24).
+fn keep_loaded_fgs_depth(args: &mut Value) -> Result<(), String> {
+    let equity = &args["equity"];
+    let Some(path) = args.get("load").and_then(Value::as_str) else { return Ok(()) };
+    if equity["model"] != "fgs" || (!equity["depth"].is_null() && equity["depth_rules"].is_null()) {
+        return Ok(());
+    }
+    let mut saved = theta_postflop::multiway::save::Index::read_file(path)?.settings().clone();
+    theta_study::equity::saved_fgs_depth(&mut saved);
+    if saved["equity"]["model"] == "fgs" {
+        args["equity"]["depth"] = saved["equity"]["depth"].clone();
+        args["equity"].as_object_mut().unwrap().remove("depth_rules");
+    }
+    Ok(())
 }
 
 pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
@@ -163,34 +210,60 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
         }
     }
     // Files the arguments name, read once: the solve and the save's settings see the same content.
-    let args = &theta_study::inputs::resolve("postflop_solve_multiway", args)?;
+    let mut args = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
+    keep_loaded_fgs_depth(&mut args)?;
+    let args = &args;
     let mut a = with_cash(args)?;
     if a.get("save").is_some_and(|s| !s.is_null()) {
         // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
         // rebuilds the game from them.
         let mut settings = args.clone();
-        for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
-            settings.as_object_mut().unwrap().remove(k);
-        }
+        multiway::without_the_call(&mut settings);
         a["save_settings"] = settings;
     }
     a.as_object_mut().unwrap().remove("cash");
-    let bunching = a.as_object_mut().unwrap().remove("bunching").filter(|b| !b.is_null());
+    let asked = a.as_object_mut().unwrap().remove("bunching");
+    a.as_object_mut().unwrap().remove("seats");
+    let bunching = match &asked {
+        Some(b) if crate::postflop_bunching::method(b)?.is_some() => Some(b.clone()),
+        _ => None,
+    };
     let out = match bunching {
-        None => multiway::solve(a)?,
+        None => {
+            let mut out = multiway::solve(a)?;
+            out["bunching"] = crate::postflop_bunching::used(&Value::Null, false, crate::postflop_bunching::why_none(asked.as_ref(), true));
+            out
+        }
         Some(b) => {
             let board = a["board"].as_str().ok_or("board: a string")?.to_string();
-            let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;
-            let k = tables.folded();
-            let setup = move |g: &mut theta_postflop::multiway::Game| -> Result<(), String> {
-                g.set_bunching(k, &|m| tables.rho_mask(m));
-                Ok(())
-            };
-            let mut out = multiway::solve_with(a, Some(&setup))?;
+            let (tables, mut info) = crate::postflop_bunching::build(&b, &board, true)?;
+            if let Some(n) = crate::postflop_bunching::narrow(&b, &board, &multiway::ranges(&a)?)? {
+                n.report(&mut info);
+            }
+            // (The owner, 2026-12-24: keep the cheap method for three players and say so.)
+            if let Some(m) = b["method"].as_str().filter(|m| *m != "marginal") {
+                info["note"] = json!(format!("asked for {m}: three and more players are always solved with the marginal method"));
+            }
+            let mut out = multiway::solve_with(a, Some(&tables))?;
             out["bunching"] = info;
             out
         }
     };
     let text = serde_json::to_string_pretty(&out).unwrap_or_default();
     Ok(Output { json: out, text })
+}
+
+/// `run` of a 3-way solve asked for on `device` (`named`: by the call or `THETA_DEVICE`, not by default).
+fn multiway_run(backend: &str, note: Option<String>, gpu_failure: Option<String>, device: theta_postflop::gpu_multiway_route::Device, named: bool) -> Value {
+    // A build without a GPU kernel has nothing to tell who named no device.
+    let note = note.filter(|_| named || device != theta_postflop::gpu_multiway_route::Device::Auto || cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")));
+    let cpu = backend == "cpu";
+    let mut run = json!({"device": if cpu { "cpu" } else { "gpu" }, "device_note": note});
+    if !cpu {
+        run["gpu_kernel"] = json!(backend);
+    }
+    if let Some(why) = gpu_failure {
+        run["gpu_failure"] = json!({"device": device.name(), "error": why});
+    }
+    run
 }

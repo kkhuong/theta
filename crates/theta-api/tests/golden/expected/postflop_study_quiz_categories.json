@@ -414,6 +414,15 @@
         "algorithm": "theta",
         "iterations": 77,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0421423322,
+          "gain_pct": 0.210711661
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.210711661
+        },
         "handle": "g-study",
         "pot": 20.0,
         "stack": 40.0,
@@ -495,7 +504,11 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          }
         },
         "root": {
           "path": "r:0",
@@ -1283,7 +1296,7 @@
       },
       "text": [
         "g-study: Ks9d5c2h2d pot 20 stack 40",
-        "EV OOP 10.118  IP 9.882 chips  exploitable for 0.0338 chips (0.169% of the pot) after 77 iterations",
+        "EV OOP 10.118  IP 9.882 chips  exploitable for 0.0338 chips (0.169% of the pot; weaker side: in position, 0.211%) after 77 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -1291,7 +1304,8 @@
         "  Bet 10 (50%)           25.0%   EV 13.150",
         "  Bet 20 (100%)           6.4%   EV 13.319",
         "OOP 235.0 combos, EV 10.118, equity 0.528   IP 227.0 combos, EV 9.882, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)",
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
       ]
     },
     {

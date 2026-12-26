@@ -1300,8 +1300,17 @@
             "file": "{TMP}/ladder/step-5.theta",
             "run": {
               "iterations": 10,
-              "exploitability_pct": null,
-              "seconds": "<masked>"
+              "exploitability_pct": 0.21412,
+              "seconds": "<masked>",
+              "worst_gain": {
+                "player": "ip",
+                "gain": 0.0699458978,
+                "gain_pct": 0.349729489
+              },
+              "weaker_side": {
+                "player": "oop",
+                "gain_pct": 0.349729489
+              }
             }
           },
           {
@@ -1957,8 +1966,17 @@
             "file": "{TMP}/ladder/step-20.theta",
             "run": {
               "iterations": 10,
-              "exploitability_pct": null,
-              "seconds": "<masked>"
+              "exploitability_pct": 0.46749,
+              "seconds": "<masked>",
+              "worst_gain": {
+                "player": "ip",
+                "gain": 0.164911357,
+                "gain_pct": 0.824556784
+              },
+              "weaker_side": {
+                "player": "oop",
+                "gain_pct": 0.824556784
+              }
             }
           }
         ],

@@ -26,6 +26,39 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   Tests write only under the system's temporary folder (`theta_runtime::tempdir::TempDir`), never the working folder
   or the source tree: theta-pio's `output.txt` (Pio's `show_regrets` file) goes to the session's
   `Session::set_output_dir` (2026-12-18; it was a tracked file every run changed).
+- **Before changing the solver, write down what the change touches** (decided by the owner 2026-12-24). Two days of silent wrong answers had one
+  pattern: a change right in its own place and missing in another. Before the first edit, go through this list and note, for each line that
+  applies, the place, what could go wrong without an error, and the test that would notice:
+  - players: 2-way, 3-way, 4-way, and written so that 5 to 9 can follow; streets: preflop, flop, turn, river start;
+  - payoffs: chip EV, rake, ICM, tournament ICM, satellite, bounties, FGS, utility tables; amounts under a hundredth of a chip;
+  - storage: f32, 16-bit, low memory and the last iterate, compact, compact_avg; averaging weights;
+  - devices: CPU (each fast path), Metal, CubeCL (Metal, Vulkan), CUDA, the CPU+GPU split. The CPU and GPU answers must
+    still agree: compare them in a test, or refuse the feature on the device with a reason. Every GPU change names both kernels (Metal and
+    CubeCL; their files say which is whose twin), or says why one is not touched;
+  - reduced trees: suit twins must play alike, or the answer AND its reported accuracy are wrong together; dead-card rivers;
+  - bunching (each method), nodelocks, frozen hands, trust the read, warm starts, spike guard;
+  - readers: node EVs, WHY, reports, exports, Play, My Hands, the app's forms; saves old and new, cache keys. The file decides how
+    it is opened (its tree and storage, not today's settings); a change to a storage, tree shape or default adds its row to the round trip of
+    saves (`theta-study/src/spots/round_trip_tests.rs`); a file is opened on another person's computer: nothing of the writer's machine or
+    person in it (never a path, serial number, user or computer name), the reader's device, threads and memory; everything in it is
+    explicitly named, defaults too. Going on with a saved solve keeps the game always and the method where it can run, and says every switch
+    (docs/reference/saves.md);
+  - `auto`: a feature that runs on a GPU brings its tuning class (`theta_runtime::tuning_plan`: the profile that races it, or the reason why none does); no fixed rule beside
+    `device::decide`. A feature that starts, stops or changes device changes its row in `docs/devices.json` and adds its measurement (docs/DEVICES.md);
+  - copies of the same logic (kernels and their second walks, engine and app, schemas, docs, a number typed by hand).
+  Then test the new feature together with at least two others it meets, not only alone: features each right alone have been wrong together.
+  Measure accuracy at least once on the tree with every suit written out, or by brute force on a small spot.
+- **Speed comes before design** (the owner, 2026-12-24: "performant code > better design"). Share code where it costs nothing: rules, payoffs, saves, loops
+  around a solve, options. In the hot loops a specialised copy stays when a measured A/B shows that sharing is slower; then the copy gets a test that
+  compares its answer with the general form, bit for bit where possible. No refactor lands that makes a solve slower (medians before and after).
+- **Any number of players, up to 9** (decided by the owner 2026-12-24: "the solver is not just gonna work for just 2 ways and 3 ways forever. We do need
+  to grow"). Today postflop solves 2 to 4 players on the CPU (4-way showdowns by brute force, slow) and 3 on the GPU kernels; the
+  rest is too slow, not unwanted. So: rules, payoffs, side pots, locks, bunching, saves, API and app take a list of players, never "the
+  third one"; a loop runs over the players, a constant 3 has a name; a fast path for 2 or 3 players sits beside a general
+  one that gives the same answer, and says which counts it takes; what a count cannot do yet is refused with the reason,
+  never answered as if there were fewer players; file formats hold 9. A new multiway feature is tested at 3 and 4 players, and its
+  payoffs and rules, which cost nothing, up to 9 against a brute-force count. How 5 or more players will be solved is open (CPU, GPU, neural
+  networks, a mix): keep the game (rules, cards, payoffs, saves, API) apart from the method that solves it, so that another method can take its place.
 - **Safety layer first, then speed** (decided by the owner 2026-12-17; ARCHITECTURE principle 9): new engine code and speed changes
   start with a safe reference, differential tests and checked invariants; only then the fastest version (`unsafe`
   allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).

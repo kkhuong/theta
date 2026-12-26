@@ -147,7 +147,7 @@ window.__t = {
 // ---------- the views ----------
 // Each: setup(page) puts the app in the state; main: [label, selector, all?] that must be in view; tabs: the editor's tool
 // tabs are each opened and their panel checked.
-const FORM = { board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 200, threads: 2, accuracy: 0.5 };
+const FORM = { bunching: 'none', board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 200, threads: 2, accuracy: 0.5 };
 const EDITOR_MAIN = (pre) => [['editor grid', `${pre} .re-grid canvas`], ['undo / redo / clear', `${pre} .re .rv-head .rv-tools`], ['brush', `${pre} .re-brush`], ['tool tabs', `${pre} .re-tabs`]];
 const preflopSolve = async (p) => {
   await p.go('#/preflop');

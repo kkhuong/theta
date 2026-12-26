@@ -1,0 +1,74 @@
+cpu_ft6_1: ft6 1 mode=default threads=15 median 0.021s min 0.020s max 0.056s (n=3) checksum 4.445141683296e4 ends 41
+cuda_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.825980087, wall: 1.242716757, failed: None }
+cuda_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.43293073699999995, wall: 0.434917826, failed: None }
+cuda_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.42957696700000003, wall: 0.431955653, failed: None }
+cuda_f64_ft6_1: ft6 1 mode=default threads=15 median 0.440s min 0.437s max 1.318s (n=3) checksum 4.445141683296e4 ends 41
+vulkan_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 1.0571174509999999, wall: 1.620586094, failed: None }
+vulkan_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.6757636039999999, wall: 0.678011696, failed: None }
+vulkan_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.6714771589999999, wall: 0.673355377, failed: None }
+vulkan_f64_ft6_1: ft6 1 mode=default threads=15 median 0.682s min 0.678s max 1.656s (n=3) checksum 4.445141683296e4 ends 41
+cuda_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.730957332, wall: 1.077026143, failed: None }
+cuda_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.298206588, wall: 0.299897593, failed: None }
+cuda_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.297222044, wall: 0.301221862, failed: None }
+cuda_df_ft6_1: ft6 1 mode=default threads=15 median 0.307s min 0.306s max 1.127s (n=3) checksum 4.445141683296e4 ends 41
+vulkan_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 1.733042287, wall: 2.778351414, failed: None }
+vulkan_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.834746567, wall: 0.837131932, failed: None }
+vulkan_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.817543495, wall: 0.819453652, failed: None }
+vulkan_df_ft6_1: ft6 1 mode=default threads=15 median 0.842s min 0.823s max 2.823s (n=3) checksum 4.445141683296e4 ends 41
+cpu_ft9_1: ft9 1 mode=default threads=15 median 0.214s min 0.212s max 0.270s (n=3) checksum 1.967543808026e5 ends 129
+cuda_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 2.0668910069999997, wall: 2.483685648, failed: None }
+cuda_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.7009040930000001, wall: 1.721883932, failed: None }
+cuda_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.673185567, wall: 1.694666583, failed: None }
+cuda_f64_ft9_1: ft9 1 mode=default threads=15 median 1.732s min 1.704s max 2.534s (n=3) checksum 1.967543808026e5 ends 129
+vulkan_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 2.682398825, wall: 3.202181877, failed: None }
+vulkan_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 2.517739898, wall: 2.538928889, failed: None }
+vulkan_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 2.516883954, wall: 2.537764111, failed: None }
+vulkan_f64_ft9_1: ft9 1 mode=default threads=15 median 2.554s min 2.550s max 3.286s (n=3) checksum 1.967543807527e5 ends 129
+cuda_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.493722101, wall: 1.8602714040000001, failed: None }
+cuda_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.084008677, wall: 1.104449257, failed: None }
+cuda_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.089399465, wall: 1.109284368, failed: None }
+cuda_df_ft9_1: ft9 1 mode=default threads=15 median 1.125s min 1.116s max 1.934s (n=3) checksum 1.967543808026e5 ends 129
+vulkan_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 3.5322476839999997, wall: 3.95628008, failed: None }
+vulkan_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 7.688459999, wall: 7.708950239, failed: None }
+vulkan_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 3.0753456349999997, wall: 3.095640242, failed: None }
+vulkan_df_ft9_1: ft9 1 mode=default threads=15 median 4.009s min 3.106s max 7.723s (n=3) checksum 1.967543807527e5 ends 129
+cpu_ft6_2: ft6 2 mode=default threads=15 median 0.266s min 0.265s max 0.333s (n=3) checksum 4.445171693548e4 ends 41
+cuda_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.1129044799999999, wall: 1.28658395, failed: None }
+cuda_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 0.698531227, wall: 0.703726733, failed: None }
+cuda_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 0.7020995, wall: 0.70764665, failed: None }
+cuda_f64_ft6_2: ft6 2 mode=default threads=15 median 0.721s min 0.719s max 1.341s (n=3) checksum 4.445171693548e4 ends 41
+vulkan_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.194792624, wall: 1.50988757, failed: None }
+vulkan_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.03653579, wall: 1.045604672, failed: None }
+vulkan_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.042805743, wall: 1.051731373, failed: None }
+vulkan_f64_ft6_2: ft6 2 mode=default threads=15 median 1.069s min 1.063s max 1.576s (n=3) checksum 4.445171693548e4 ends 41
+cuda_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.02282142, wall: 1.225467674, failed: None }
+cuda_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 0.520630733, wall: 0.530112754, failed: None }
+cuda_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 0.503628045, wall: 0.509905387, failed: None }
+cuda_df_ft6_2: ft6 2 mode=default threads=15 median 0.545s min 0.525s max 1.295s (n=3) checksum 4.445171693548e4 ends 41
+vulkan_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.720860316, wall: 2.0473153010000003, failed: None }
+vulkan_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.221495136, wall: 1.227841828, failed: None }
+vulkan_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.224681941, wall: 1.231034585, failed: None }
+vulkan_df_ft6_2: ft6 2 mode=default threads=15 median 1.241s min 1.239s max 2.098s (n=3) checksum 4.445171693548e4 ends 41
+cpu_ft9_2: ft9 2 mode=default threads=15 median 7.728s min 7.728s max 7.728s (n=1) checksum 1.967572570637e5 ends 129
+cuda_f64_ft9_2:   device: Stats { hands: 25285, batches: 10, seconds: 5.081100214, wall: 5.384021123, failed: None }
+cuda_f64_ft9_2: ft9 2 mode=default threads=15 median 5.490s min 5.490s max 5.490s (n=1) checksum 1.967572570637e5 ends 129
+vulkan_f64_ft9_2:   device: Stats { hands: 25285, batches: 10, seconds: 7.824037026999999, wall: 8.280673954000001, failed: None }
+vulkan_f64_ft9_2: ft9 2 mode=default threads=15 median 8.376s min 8.376s max 8.376s (n=1) checksum 1.967572570636e5 ends 129
+cuda_df_ft9_2:   device: Stats { hands: 25285, batches: 10, seconds: 3.7518550289999997, wall: 3.993512376, failed: None }
+cuda_df_ft9_2: ft9 2 mode=default threads=15 median 4.096s min 4.096s max 4.096s (n=1) checksum 1.967572570637e5 ends 129
+vulkan_df_ft9_2:   device: Stats { hands: 25285, batches: 10, seconds: 8.690526273, wall: 9.177299608, failed: None }
+vulkan_df_ft9_2: ft9 2 mode=default threads=15 median 9.280s min 9.280s max 9.280s (n=1) checksum 1.967572570636e5 ends 129
+cpu_ft6_3: ft6 3 mode=default threads=15 median 4.761s min 4.730s max 4.761s (n=2) checksum 4.445174885859e4 ends 41
+cuda_f64_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 2.090446655, wall: 2.4348607700000002, failed: None }
+cuda_f64_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 1.69597605, wall: 1.8825049600000001, failed: None }
+cuda_f64_ft6_3: ft6 3 mode=default threads=15 median 2.571s min 1.984s max 2.571s (n=2) checksum 4.445174885859e4 ends 41
+vulkan_f64_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 2.9572285509999996, wall: 3.400931555, failed: None }
+vulkan_f64_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 2.8999423479999997, wall: 3.055575064, failed: None }
+vulkan_f64_ft6_3: ft6 3 mode=default threads=15 median 3.525s min 3.152s max 3.525s (n=2) checksum 4.445174885359e4 ends 41
+cuda_df_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 1.820665001, wall: 2.2430789939999998, failed: None }
+cuda_df_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 1.2702479500000001, wall: 1.536751533, failed: None }
+cuda_df_ft6_3: ft6 3 mode=default threads=15 median 2.391s min 1.649s max 2.391s (n=2) checksum 4.445174885859e4 ends 41
+vulkan_df_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 3.5066072279999996, wall: 3.9377566870000003, failed: None }
+vulkan_df_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 3.075481207, wall: 3.2485108869999997, failed: None }
+vulkan_df_ft6_3: ft6 3 mode=default threads=15 median 4.060s min 3.331s max 4.060s (n=2) checksum 4.445174885359e4 ends 41
+cpu1_ft6_2: ft6 2 mode=default threads=1 median 3.384s min 3.384s max 3.384s (n=1) checksum 4.445171693548e4 ends 41

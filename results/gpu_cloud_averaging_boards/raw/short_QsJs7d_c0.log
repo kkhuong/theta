@@ -1,0 +1,5 @@
+load at start 
+short:QsJs7d dcfr: 0.5% at 50 it 1.07s, 0.3% at 85 it 1.81s (last 0.093%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:QsJs7d dcfr-g3: 0.5% at 45 it 1.02s, 0.3% at 75 it 1.67s (last 0.094%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:QsJs7d dcfr-g4: 0.5% at 45 it 1.00s, 0.3% at 70 it 1.55s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

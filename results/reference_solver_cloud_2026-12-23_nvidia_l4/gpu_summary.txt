@@ -1,0 +1,26 @@
+== CubeCL runtime cuda
+test reference::gpu_tests::every_3way_gpu_kernel_against_the_reference ... river 1                    cubecl 3-way (cuda)    reference gains [0.019, 0.210, 0.293] engine [0.019, 0.210, 0.293] (pot 3000)
+river 3                    cubecl 3-way (cuda)    reference gains [0.325, 0.053, 0.002] engine [0.325, 0.053, 0.002] (pot 2000)
+zero-reach river           cubecl 3-way (cuda)    reference gains [0.188, 0.071, 0.115] engine [0.188, 0.071, 0.115] (pot 1000)
+zero-reach river, lock: cubecl 3-way (cuda) refused: node locks run on the CPU (the 3-way GPU kernel has no locks yet)
+test reference::gpu_tests::every_gpu_kernel_against_the_reference ... CubeCL device: cuda / NVIDIA L4 (software: false)
+river 1                              cubecl               ref 0.00580 engine 0.00580 f32 0.00580 (0.0097 % of the pot, 1.3s)
+river 2                              cubecl               ref 0.01149 engine 0.01149 f32 0.01149 (0.0115 % of the pot, 0.9s)
+river 3 (rake)                       cubecl               ref 0.01923 engine 0.01923 f32 0.01923 (0.0137 % of the pot, 0.9s)
+river fold-lock                      cubecl               ref 0.00249 engine 0.00249 f32 0.00249 (0.0025 % of the pot, 1.3s)
+turn 1                               cubecl               ref 0.00484 engine 0.00484 f32 0.00484 (0.0081 % of the pot, 1.7s)
+nodelock repro (zero reach)          cubecl               ref 0.11601 engine 0.11607 f32 0.11605 (0.0026 % of the pot, 1.8s)
+narrow low-SPR turn 8 (zero reach)   cubecl               ref 0.15304 engine 0.15311 f32 0.15317 (0.0035 % of the pot, 1.7s)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 268 filtered out; finished in 19.71s
+== CubeCL runtime wgpu
+test reference::gpu_tests::every_3way_gpu_kernel_against_the_reference ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+no 3-way GPU: skipped
+test reference::gpu_tests::every_gpu_kernel_against_the_reference ... CubeCL device: wgpu-vulkan / NVIDIA L4 (software: false)
+river 1                              cubecl               ref 0.00580 engine 0.00580 f32 0.00580 (0.0097 % of the pot, 1.1s)
+river 2                              cubecl               ref 0.01167 engine 0.01167 f32 0.01167 (0.0117 % of the pot, 0.8s)
+river 3 (rake)                       cubecl               ref 0.01698 engine 0.01698 f32 0.01698 (0.0121 % of the pot, 0.8s)
+river fold-lock                      cubecl               ref 0.00250 engine 0.00250 f32 0.00250 (0.0025 % of the pot, 1.1s)
+turn 1                               cubecl               ref 0.00421 engine 0.00421 f32 0.00421 (0.0070 % of the pot, 1.7s)
+nodelock repro (zero reach)          cubecl               ref 0.11703 engine 0.11708 f32 0.11709 (0.0027 % of the pot, 1.7s)
+narrow low-SPR turn 8 (zero reach)   cubecl               ref 0.16227 engine 0.16234 f32 0.16236 (0.0037 % of the pot, 1.7s)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 268 filtered out; finished in 10.30s

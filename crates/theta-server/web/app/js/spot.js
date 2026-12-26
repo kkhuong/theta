@@ -5,20 +5,22 @@ import { run, schemaOf } from './api.js';
 import { settings } from './settings.js';
 import { betArgs, defaultBet } from './treeform.js';
 import { seatLabels } from './tourney.js';
+import { applySettings } from './preflopsettings.js';
+import { Problem } from './problem.js';
 
 /** "50, 30, 20" or one per line -> [50, 30, 20]. */
 export function parseList(text, name) {
   const parts = String(text).split(/[\s,;]+/).map((s) => s.replace(/[$%]/g, '')).filter(Boolean);
   const values = parts.map(Number);
-  if (values.some((v) => !Number.isFinite(v) || v < 0)) throw new Error(`${name}: numbers separated by commas.`);
+  if (values.some((v) => !Number.isFinite(v) || v < 0)) throw new Problem(`${name}: one of them is not a number of 0 or more.`, { fix: 'Write numbers with commas between them.', field: name === 'Payouts' ? 'payouts' : 'other_stacks' });
   return values;
 }
 
 export const CHIPS = 100;
 
-/** Blinds and antes of a hand in big blinds, to the solver's smallest amount (a hundredth of a chip at CHIPS a big blind): 25 at 150 is 0.1667. */
+/** An amount of a hand in big blinds, to the solver's smallest amount (a hundredth of a chip at CHIPS a big blind): 25 at 150 is 0.1667. */
 export const toBb = (chips, bb) => Math.round(((chips || 0) / bb) * CHIPS * 100) / (CHIPS * 100);
-/** And back: chips at CHIPS a big blind, not whole ones (0.1667bb is 16.67, not 17). */
+/** And back: chips at CHIPS a big blind, not whole ones (0.1667bb is 16.67, not 17; a stack of 40.125bb is 4012.5, not 4013). */
 export const postChips = (x) => Math.round((Number(x) || 0) * CHIPS * 100) / 100;
 
 /** Seat names counted back from the BB (tourney.js, the one copy). */
@@ -62,6 +64,7 @@ export function defaultForm() {
     bbAnteOrder: 'blind_first', straddle: 'off', splash: 0, skipSb: false, movingButton: false, chipBB: '',
     fgsAuto: true, fgsDepth: 2, fgsDepth3: '', nextLevel: { on: false, at: 2, sb: 1, bb: 2, ante: 0 }, satFgs: false,
     pkoFactor: 50, chips: null, mttMode: 'average', mttText: '', solver: 'auto', bet: defaultBet(),
+    satExtra: '', satTarget: '', contPlayers: '', contSteps: '', contPot: '', more: {},
   };
 }
 
@@ -73,9 +76,40 @@ export function applyPreset(form, id) {
 
 /** The prizes a form stands for (satellite: N equal seats). */
 export function payoutsOf(form) {
-  if (form.model === 'satellite') return Array(Math.max(0, Math.round(form.satSeats))).fill(Number(form.satValue) || 1);
+  if (form.model === 'satellite') return [...Array(Math.max(0, Math.round(form.satSeats))).fill(Number(form.satValue) || 1), ...parseList(form.satExtra || '', 'Prizes after the seats')];
   if (form.model === 'chip') return [];
   return parseList(form.payouts, 'Payouts');
+}
+
+/** A target stack wins the seat (American satellite). */
+export const isMilestone = (form) => form.model === 'satellite' && String(form.satTarget ?? '').trim() !== '';
+/** The payout models that hold only this table: FGS and the continuation model play its next hands, a target stack ends its seats. */
+export const tableOnly = (form) => form.model === 'fgs' || form.model === 'continuation' || isMilestone(form) || (form.model === 'satellite' && !!form.satFgs);
+
+/** Changes a form's payout model (`edit`): one that holds only this table sets players left to it, and leaving it brings the
+ *  field's players left back. */
+export function changeModel(form, edit) {
+  const was = tableOnly(form);
+  edit();
+  if (tableOnly(form)) {
+    if (!was) form.leftInField = form.left;
+    form.left = form.players;
+  } else if (was && form.leftInField != null) {
+    form.left = Math.max(form.players, form.leftInField);
+    form.leftInField = null;
+  }
+}
+
+/** What the Advanced settings' reasons need to know of the form (preflopsettings.js contextOf, before there is a request). */
+export function contextOfForm(form) {
+  const mc = engineOf(form) === 'monte_carlo';
+  const full = form.engine === 'full';
+  const script = full && form.bet?.tree === 'script';
+  const others = form.model !== 'chip' && !tableOnly(form) && (form.mttMode === 'typed' ? String(form.mttText || '').trim() !== '' : Math.round(form.left) > form.players);
+  return {
+    mc, tree: !full ? 'push_fold' : script ? 'script' : 'full', post: !full || !mc || script ? 'off' : !form.bet || form.bet.post === 'quick' ? (form.postflop ? 'basic' : 'off') : form.bet.post,
+    chip: form.model === 'chip', field: others && !(form.model === 'satellite' && String(form.satExtra || '').trim() !== ''),
+  };
 }
 
 const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
@@ -99,7 +133,7 @@ export const engineOf = (form) => (form.solver === 'monte_carlo' || form.solver 
 
 /** The other tables' stacks typed in the MTT stacks section (bb), or null when the field is generated. */
 export function typedOthers(form) {
-  if (form.model === 'chip' || form.model === 'fgs' || form.mttMode !== 'typed') return null;
+  if (form.model === 'chip' || tableOnly(form) || form.mttMode !== 'typed') return null;
   return parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0);
 }
 
@@ -111,7 +145,7 @@ export function fgsDepthOf(form) {
     else out.depth = Math.max(1, Math.round(Number(settings.get('fgsDepth')) || 1));
   } else {
     const d = Math.round(Number(form.fgsDepth));
-    if (!(d >= 1 && d <= 19)) throw new Error('FGS depth: a whole number from 1 to 19.');
+    if (!(d >= 1 && d <= 19)) throw new Problem('The FGS depth has to be a whole number from 1 to 19.', { fix: 'Change it, or set the depth to Auto.', field: 'equity.depth' });
     out.depth = d;
   }
   const d3 = String(form.fgsDepth3 ?? '').trim() !== '' ? Number(form.fgsDepth3) : Number(settings.get('fgsDepth3way'));
@@ -128,30 +162,34 @@ export function fgsDepthOf(form) {
 export async function argsOf(form) {
   const n = form.players;
   const labels = formLabels(form);
-  if (form.stacks.length !== n) throw new Error('Every seat needs a stack.');
-  form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Error(`${labels[i]}: enter a stack above 0.`); });
-  const stacks = form.stacks.map((s) => Math.round(s * CHIPS));
+  if (form.stacks.length !== n) throw new Problem('Every seat needs a stack.', { fix: 'Enter one for each seat, or remove the seat.', field: 'stacks' });
+  form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${labels[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
+  const stacks = form.stacks.map(postChips);
   const args = { stacks, big_blind: CHIPS, small_blind: postChips(form.sb) };
   if (form.anteMode !== 'none' && form.ante > 0) {
     args.ante = postChips(form.ante);
     args.ante_type = form.anteMode === 'bb' ? (form.bbAnteOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular';
   }
   if (form.straddle && form.straddle !== 'off') args.straddle = form.straddle;
-  if (Number(form.splash) > 0) args.splash = Math.round(Number(form.splash) * CHIPS);
+  if (Number(form.splash) > 0) args.splash = postChips(form.splash);
   if (form.skipSb) args.skip_sb = true;
   if (form.movingButton) args.moving_button = true;
   const others = typedOthers(form);
   const left = others ? n + others.length : Math.round(form.left);
-  if (form.model !== 'chip' && left < n) throw new Error(`Players left (${left}) cannot be fewer than the players at this table (${n}).`);
+  if (form.model !== 'chip' && left < n) throw new Problem(`Players left is ${left || 'blank'}, but ${n} sit at this table.`, { fix: `Set players left to ${n} or more.`, field: 'equity.other_stacks.left' });
   let equity;
   if (form.model === 'chip') {
     equity = { model: 'chip_ev' };
   } else {
     let payouts = payoutsOf(form);
-    if (!payouts.length) throw new Error('Enter the payouts, top prize first.');
-    if (form.model === 'satellite' && payouts.length >= left) throw new Error(`With ${payouts.length} seats and ${left} players left, everyone already has a seat. Lower the seats or raise players left.`);
+    if (!payouts.length) throw new Problem('The payouts are missing.', { fix: 'Enter the prizes, first place first, or load a structure.', field: 'equity.payouts' });
+    if (form.bountyMode === 'none' && !payouts.some((p) => p > 0)) throw new Problem('Every payout is 0, so no result is worth more than another.', { fix: 'Enter the prizes, first place first, or choose Chip EV.', field: 'equity.payouts' });
+    const seats = Math.round(form.satSeats);
+    if (form.model === 'satellite' && !isMilestone(form) && seats >= left) throw new Problem(`With ${seats} seats and ${left} players left, everyone already has a seat.`, { fix: 'Lower the seats or raise players left.', field: 'equity.other_stacks.left' });
     let bounty = null;
-    if (form.bountyMode === 'pko') {
+    if (form.model === 'continuation' || isMilestone(form)) {
+      // Neither takes bounties; the form hides them.
+    } else if (form.bountyMode === 'pko') {
       const b = form.bounties.slice(0, n);
       if (b.length !== n || b.some((x) => !(x >= 0))) throw new Error('PKO: enter the bounty of every seat.');
       const factor = (Number(form.pkoFactor ?? 50)) / 100;
@@ -167,20 +205,34 @@ export async function argsOf(form) {
       if (!(pool >= 0) || !(envelopes >= 1)) throw new Error('Mystery bounty: enter the money left in the envelopes and how many envelopes are left.');
       bounty = { type: 'knockout', amount: pool / envelopes };
     }
-    if (form.model === 'fgs' || (form.model === 'satellite' && form.satFgs)) {
-      if (left !== n) throw new Error('FGS plays the next hands at this table, so it needs the whole field here: set players left to the players at the table.');
+    if (isMilestone(form)) {
+      const target = Number(form.satTarget);
+      if (!(target > 0)) throw new Problem('Satellite: the target stack is above 0, in big blinds.', { fix: 'Correct it, or leave it blank for none.', field: 'equity.milestone.target' });
+      const extra = payouts.slice(seats);
+      equity = { model: 'satellite', seats, seat_value: Number(form.satValue) || 1, ...(extra.length ? { extra } : {}), milestone: { target: Math.round(target * CHIPS) } };
+    } else if (form.model === 'continuation') {
+      if (left !== n) throw new Problem('The continuation model plays on at this table, so everyone left has to sit here.', { fix: `Set players left to ${n}, or choose ICM.`, field: 'equity.other_stacks.left' });
+      equity = { model: 'continuation', payouts: payouts.slice(0, n) };
+      for (const [key, arg, name, lo, hi] of [['contPlayers', 'players', 'players solved', 2, 4], ['contSteps', 'steps', 'grid steps', 6, 400], ['contPot', 'max_active', 'players in a pot', 2, 3]]) {
+        if (String(form[key] ?? '').trim() === '') continue;
+        const x = Number(form[key]);
+        if (!Number.isInteger(x) || x < lo || x > hi) throw new Problem(`Continuation, ${name}: a whole number from ${lo} to ${hi}, or blank.`, { field: `equity.${arg}` });
+        equity[arg] = x;
+      }
+    } else if (form.model === 'fgs' || (form.model === 'satellite' && form.satFgs)) {
+      if (left !== n) throw new Problem('FGS plays the next hands at this table, so everyone left has to sit here.', { fix: `Set players left to ${n}, or choose ICM.`, field: 'equity.other_stacks.left' });
       equity = { model: 'fgs', payouts: payouts.slice(0, n), ...fgsDepthOf(form) };
     } else if (left === n) {
-      equity = { model: 'icm', payouts: payouts.slice(0, n) };
+      equity = form.model === 'satellite' && payouts.length > seats ? { model: 'satellite', seats, seat_value: Number(form.satValue) || 1, extra: payouts.slice(seats) } : { model: 'icm', payouts: payouts.slice(0, n) };
     } else {
       let other;
-      if (others) other = others.map((x) => Math.round(x * CHIPS));
+      if (others) other = others.map(postChips);
       else {
-        if (!(form.avgStack > 0)) throw new Error('Enter the average stack of the field.');
+        if (!(form.avgStack > 0)) throw new Problem('The average stack of the field is missing.', { fix: 'Enter it in big blinds.', field: 'equity.other_stacks.average' });
         const gen = await run('mtt_stacks', { stacks, big_blind: CHIPS, players: left, average: form.avgStack * CHIPS });
         other = gen.other_stacks.map((x) => Math.round(x));
       }
-      equity = { model: 'mtt_icm', payouts: payouts.slice(0, left), other_stacks: other };
+      equity = form.model === 'satellite' && payouts.length > seats ? { model: 'satellite', seats, seat_value: Number(form.satValue) || 1, extra: payouts.slice(seats), other_stacks: other } : { model: 'mtt_icm', payouts: payouts.slice(0, left), other_stacks: other };
       if (bounty?.type === 'progressive') equity.other_bounty = Number(form.otherBounty) || 0;
     }
     if (bounty) equity.bounty = bounty;
@@ -204,7 +256,7 @@ export async function argsOf(form) {
     const m = Number(form.bet.maxActive);
     if (Number.isInteger(m) && m >= 2) args.max_active = mc ? m : Math.min(3, m);
   }
-  return args;
+  return applySettings(args, engineOf(form), form.more, { unit: 'bb', chips: CHIPS });
 }
 
 /** The spot the solver takes from a form. */

@@ -1,0 +1,115 @@
+8 players 15bb | U8 13.8 / 13.0 / 12.9 | U7 15.9 / 14.7 / 14.4 | LJ 18.2 / 16.8 / 16.7 | HJ 21.9 / 19.9 / 19.6 | CO 27.9 / 24.8 / 24.4 | BTN 35.1 / 31.3 / 30.8 | SB 74.5 / 67.9 / 67.2
+   first: 7 decisions, before 3.0 (worst 7.3), now 0.3 (worst 0.7)
+   open: 28 decisions, before 1.4 (worst 6.5), now 1.0 (worst 7.9)
+   other: 74 decisions, before 0.5 (worst 3.4), now 0.2 (worst 0.8)
+   EVs bb/100 off MC: before 2.6 2.4 2.3 1.9 1.6 0.6 -1.3 -10.3; now -0.4 -0.3 -0.1 -0.3 -0.1 0.3 0.4 0.5
+8 players 25bb | U8 16.8 / 15.4 / 15.5 | U7 18.8 / 17.2 / 17.0 | LJ 21.4 / 20.2 / 19.1 | HJ 25.0 / 23.1 / 21.9 | CO 30.3 / 28.1 / 27.6 | BTN 38.9 / 34.9 / 34.2 | SB 75.6 / 70.1 / 69.1
+   first: 7 decisions, before 3.2 (worst 6.5), now 0.7 (worst 1.2)
+   open: 28 decisions, before 2.3 (worst 7.9), now 1.0 (worst 7.8)
+   other: 109 decisions, before 0.6 (worst 2.8), now 0.3 (worst 1.2)
+   EVs bb/100 off MC: before 3.6 3.2 2.5 2.2 1.5 0.5 -1.6 -12.0; now -0.4 -0.1 -0.3 -0.2 0.0 0.5 0.4 0.1
+8 players 40bb | U8 24.6 / 22.9 / 22.2 | U7 26.7 / 25.0 / 23.8 | LJ 29.9 / 28.1 / 27.1 | HJ 33.1 / 31.2 / 29.5 | CO 38.7 / 35.9 / 34.5 | BTN 47.4 / 43.3 / 42.4 | SB 82.0 / 79.1 / 76.4
+   first: 7 decisions, before 3.8 (worst 5.6), now 1.4 (worst 2.7)
+   open: 28 decisions, before 1.5 (worst 5.7), now 1.2 (worst 7.5)
+   other: 56 decisions, before 1.0 (worst 5.1), now 0.3 (worst 1.4)
+   EVs bb/100 off MC: before 4.9 4.0 3.1 1.5 0.9 -0.4 -3.1 -10.9; now 0.5 0.2 0.4 0.1 -0.0 0.3 -0.2 -1.2
+9 players 15bb | U9 12.8 / 11.9 / 11.8 | U8 13.8 / 13.1 / 12.7 | U7 15.4 / 14.4 / 14.0 | LJ 18.8 / 16.5 / 16.4 | HJ 22.1 / 19.5 / 19.6 | CO 27.9 / 24.8 / 24.6 | BTN 35.0 / 30.8 / 30.7 | SB 74.2 / 67.9 / 67.4
+   first: 8 decisions, before 2.9 (worst 6.8), now 0.3 (worst 0.5)
+   open: 36 decisions, before 1.3 (worst 4.6), now 1.4 (worst 8.7)
+   other: 80 decisions, before 0.5 (worst 3.7), now 0.2 (worst 1.2)
+   EVs bb/100 off MC: before 2.5 2.4 2.4 2.2 1.8 1.3 0.3 -1.8 -11.2; now -0.5 -0.3 -0.4 -0.2 -0.1 -0.1 0.4 0.2 0.9
+9 players 25bb | U9 15.1 / 14.4 / 13.6 | U8 16.8 / 15.3 / 15.3 | U7 19.7 / 17.3 / 16.8 | LJ 22.1 / 19.6 / 18.9 | HJ 25.3 / 22.5 / 21.7 | CO 30.8 / 27.4 / 27.2 | BTN 39.4 / 34.8 / 34.3 | SB 76.5 / 69.4 / 68.3
+   first: 8 decisions, before 3.7 (worst 8.2), now 0.6 (worst 1.1)
+   open: 36 decisions, before 1.7 (worst 6.5), now 0.9 (worst 10.2)
+   other: 118 decisions, before 0.9 (worst 3.2), now 0.3 (worst 1.0)
+   EVs bb/100 off MC: before 3.3 3.1 2.7 2.5 1.9 1.1 0.0 -2.1 -12.6; now -0.2 -0.5 -0.1 -0.1 -0.1 0.2 0.4 0.3 -0.0
+9 players 40bb | U9 22.4 / 21.2 / 19.1 | U8 24.0 / 23.1 / 21.7 | U7 26.9 / 25.3 / 23.3 | LJ 29.9 / 27.9 / 26.3 | HJ 32.0 / 30.5 / 29.1 | CO 38.2 / 35.4 / 33.7 | BTN 47.5 / 44.1 / 42.6 | SB 83.0 / 75.9 / 75.9
+   first: 8 decisions, before 4.0 (worst 7.1), now 1.5 (worst 2.1)
+   open: 36 decisions, before 1.8 (worst 6.6), now 1.1 (worst 6.8)
+   other: 84 decisions, before 1.1 (worst 4.3), now 0.3 (worst 1.7)
+   EVs bb/100 off MC: before 5.3 4.1 3.3 2.1 1.1 0.5 -1.1 -4.0 -11.3; now 0.2 0.3 0.1 0.2 0.2 0.3 0.4 -0.1 -1.7
+ALL first 45 before 3.4 now 0.8
+ALL open 192 before 1.6 now 1.1
+ALL other 521 before 0.8 now 0.3
+
+## 8 players 15bb: gain worst before 0.226 now 0.099 chips; EV change bb/100: -3.06 -2.70 -2.45 -2.24 -1.68 -0.33 1.68 10.78
+first in: 8 decisions, play change (points) mean 1.94, worst 6.53; hands that play differently mean 1.94 % worst 6.5 %
+facing an open: 28 decisions, play change (points) mean 1.79, worst 8.11; hands that play differently mean 2.86 % worst 9.0 %
+facing a re-raise: 83 decisions, play change (points) mean 1.39, worst 26.17; hands that play differently mean 0.95 % worst 29.5 %
+other: 68 decisions, play change (points) mean 1.33, worst 9.62; hands that play differently mean 1.59 % worst 9.3 %
+    U8 [] 86.2/13.8 -> 87.0/13.0
+    U7 [F] 84.1/15.9 -> 85.3/14.7
+    LJ [F, F] 81.8/18.2 -> 83.2/16.8
+    HJ [F, F, F] 78.1/21.9 -> 80.1/19.9
+    CO [F, F, F, F] 72.1/27.9 -> 75.2/24.8
+    BTN [F, F, F, F, F] 64.9/35.1 -> 68.7/31.3
+    SB [F, F, F, F, F, F] 25.5/74.5 -> 32.1/67.9
+    BB [F, F, F, F, F, F, F] 100.0 -> 100.0
+## 8 players 25bb: gain worst before 0.392 now 0.273 chips; EV change bb/100: -4.00 -3.33 -2.81 -2.45 -1.47 0.00 2.02 12.04
+first in: 8 decisions, play change (points) mean 1.90, worst 5.48; hands that play differently mean 1.90 % worst 5.5 %
+facing an open: 28 decisions, play change (points) mean 2.83, worst 15.29; hands that play differently mean 3.96 % worst 16.3 %
+facing a re-raise: 82 decisions, play change (points) mean 0.96, worst 12.74; hands that play differently mean 0.89 % worst 10.8 %
+other: 77 decisions, play change (points) mean 1.00, worst 4.67; hands that play differently mean 1.53 % worst 7.8 %
+    U8 [] 83.2/16.8 -> 84.6/15.4
+    U7 [F] 81.2/18.8 -> 82.8/17.2
+    LJ [F, F] 78.6/21.4 -> 79.8/20.2
+    HJ [F, F, F] 75.0/25.0 -> 76.9/23.1
+    CO [F, F, F, F] 69.7/30.3 -> 71.9/28.1
+    BTN [F, F, F, F, F] 61.1/38.9 -> 65.1/34.9
+    SB [F, F, F, F, F, F] 24.4/75.6 -> 29.9/70.1
+    BB [F, F, F, F, F, F, F] 100.0 -> 100.0
+## 8 players 40bb: gain worst before 0.185 now 0.260 chips; EV change bb/100: -4.40 -3.79 -2.79 -1.47 -0.91 0.72 2.88 9.76
+first in: 8 decisions, play change (points) mean 1.94, worst 4.11; hands that play differently mean 1.94 % worst 4.1 %
+facing an open: 28 decisions, play change (points) mean 2.22, worst 9.43; hands that play differently mean 3.41 % worst 10.2 %
+facing a re-raise: 56 decisions, play change (points) mean 0.59, worst 2.46; hands that play differently mean 0.70 % worst 2.6 %
+other: 110 decisions, play change (points) mean 1.09, worst 5.02; hands that play differently mean 1.60 % worst 7.1 %
+    U8 [] 75.4/24.6 -> 77.1/22.9
+    U7 [F] 73.3/26.7 -> 75.0/25.0
+    LJ [F, F] 70.1/29.9 -> 71.9/28.1
+    HJ [F, F, F] 66.9/33.1 -> 68.8/31.2
+    CO [F, F, F, F] 61.3/38.7 -> 64.1/35.9
+    BTN [F, F, F, F, F] 52.6/47.4 -> 56.7/43.3
+    SB [F, F, F, F, F, F] 18.0/82.0 -> 20.9/79.1
+    BB [F, F, F, F, F, F, F] 100.0 -> 100.0
+## 9 players 15bb: gain worst before 0.080 now 0.159 chips; EV change bb/100: -2.98 -2.75 -2.74 -2.39 -1.95 -1.44 0.13 2.04 12.08
+first in: 9 decisions, play change (points) mean 1.85, worst 6.30; hands that play differently mean 1.85 % worst 6.3 %
+facing an open: 36 decisions, play change (points) mean 2.17, worst 9.23; hands that play differently mean 3.14 % worst 11.7 %
+facing a re-raise: 118 decisions, play change (points) mean 1.33, worst 15.29; hands that play differently mean 0.91 % worst 9.2 %
+other: 98 decisions, play change (points) mean 1.21, worst 8.55; hands that play differently mean 1.53 % worst 10.5 %
+    U9 [] 87.2/12.8 -> 88.1/11.9
+    U8 [F] 86.2/13.8 -> 86.9/13.1
+    U7 [F, F] 84.6/15.4 -> 85.6/14.4
+    LJ [F, F, F] 81.2/18.8 -> 83.5/16.5
+    HJ [F, F, F, F] 77.9/22.1 -> 80.5/19.5
+    CO [F, F, F, F, F] 72.1/27.9 -> 75.2/24.8
+    BTN [F, F, F, F, F, F] 65.0/35.0 -> 69.2/30.8
+    SB [F, F, F, F, F, F, F] 25.8/74.2 -> 32.1/67.9
+    BB [F, F, F, F, F, F, F, F] 100.0 -> 100.0
+## 9 players 25bb: gain worst before 0.275 now 0.202 chips; EV change bb/100: -3.45 -3.54 -2.76 -2.63 -1.97 -0.87 0.35 2.37 12.51
+first in: 9 decisions, play change (points) mean 2.22, worst 7.15; hands that play differently mean 2.22 % worst 7.2 %
+facing an open: 36 decisions, play change (points) mean 2.26, worst 13.56; hands that play differently mean 3.43 % worst 14.2 %
+facing a re-raise: 117 decisions, play change (points) mean 0.87, worst 5.99; hands that play differently mean 0.88 % worst 9.0 %
+other: 101 decisions, play change (points) mean 1.16, worst 6.74; hands that play differently mean 1.55 % worst 7.0 %
+    U9 [] 84.9/15.1 -> 85.6/14.4
+    U8 [F] 83.2/16.8 -> 84.7/15.3
+    U7 [F, F] 80.3/19.7 -> 82.7/17.3
+    LJ [F, F, F] 77.9/22.1 -> 80.4/19.6
+    HJ [F, F, F, F] 74.7/25.3 -> 77.5/22.5
+    CO [F, F, F, F, F] 69.2/30.8 -> 72.6/27.4
+    BTN [F, F, F, F, F, F] 60.6/39.4 -> 65.2/34.8
+    SB [F, F, F, F, F, F, F] 23.5/76.5 -> 30.6/69.4
+    BB [F, F, F, F, F, F, F, F] 100.0 -> 100.0
+## 9 players 40bb: gain worst before 0.200 now 0.258 chips; EV change bb/100: -5.11 -3.88 -3.17 -1.92 -0.92 -0.14 1.59 3.92 9.63
+first in: 9 decisions, play change (points) mean 1.60, worst 7.09; hands that play differently mean 1.60 % worst 7.1 %
+facing an open: 36 decisions, play change (points) mean 2.32, worst 8.75; hands that play differently mean 3.25 % worst 9.6 %
+facing a re-raise: 48 decisions, play change (points) mean 0.59, worst 2.84; hands that play differently mean 0.65 % worst 2.7 %
+other: 100 decisions, play change (points) mean 1.10, worst 3.41; hands that play differently mean 1.51 % worst 4.5 %
+    U9 [] 77.6/22.4 -> 78.8/21.2
+    U8 [F] 76.0/24.0 -> 76.9/23.1
+    U7 [F, F] 73.1/26.9 -> 74.7/25.3
+    LJ [F, F, F] 70.1/29.9 -> 72.1/27.9
+    HJ [F, F, F, F] 68.0/32.0 -> 69.5/30.5
+    CO [F, F, F, F, F] 61.8/38.2 -> 64.6/35.4
+    BTN [F, F, F, F, F, F] 52.5/47.5 -> 55.9/44.1
+    SB [F, F, F, F, F, F, F] 17.0/83.0 -> 24.1/75.9
+    BB [F, F, F, F, F, F, F, F] 100.0 -> 100.0

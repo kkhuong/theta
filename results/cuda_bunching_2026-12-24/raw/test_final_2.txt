@@ -1,0 +1,67 @@
+
+running 1 test
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+step bunching Ks 7d 2c 5h 9s li false it 0 player 0: largest regret gap 8.2e-7 of the largest regret 4745, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 0 player 1: largest regret gap 5.1e-7 of the largest regret 9506, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 1 player 0: largest regret gap 5.4e-7 of the largest regret 19850, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 1 player 1: largest regret gap 3.5e-7 of the largest regret 8324, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 2 player 0: largest regret gap 1.7e-7 of the largest regret 17698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 2 player 1: largest regret gap 5.3e-7 of the largest regret 22013, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 4 player 0: largest regret gap 1.8e-7 of the largest regret 16336, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 4 player 1: largest regret gap 3.2e-7 of the largest regret 13602, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 9 player 0: largest regret gap 1.9e-7 of the largest regret 16138, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 9 player 1: largest regret gap 3.4e-7 of the largest regret 9306, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 39 player 0: largest regret gap 4.0e-7 of the largest regret 7309, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 39 player 1: largest regret gap 4.8e-7 of the largest regret 6059, 0 hands play otherwise
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07643 vs 47.07643
+  player 0: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+  player 1: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+step bunching Ks 7d 2c 5h 9s li true it 0 player 0: largest regret gap 8.2e-7 of the largest regret 4745, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 0 player 1: largest regret gap 5.1e-7 of the largest regret 9506, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 1 player 0: largest regret gap 1.3e-6 of the largest regret 8047, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 1 player 1: largest regret gap 2.9e-7 of the largest regret 8540, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 2 player 0: largest regret gap 4.5e-7 of the largest regret 6666, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 2 player 1: largest regret gap 3.1e-7 of the largest regret 8001, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 4 player 0: largest regret gap 5.0e-7 of the largest regret 7746, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 4 player 1: largest regret gap 2.6e-7 of the largest regret 5591, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 9 player 0: largest regret gap 3.2e-7 of the largest regret 9127, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 9 player 1: largest regret gap 3.3e-7 of the largest regret 3887, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 39 player 0: largest regret gap 4.4e-7 of the largest regret 6649, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 39 player 1: largest regret gap 5.4e-7 of the largest regret 3612, 0 hands play otherwise
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+  player 0: largest hand EV gap 8.40e-5 (bar 7.27e-1)
+  player 1: largest hand EV gap 6.92e-5 (bar 7.27e-1)
+step bunching Ks 7d 2c 5h li false it 0 player 0: largest regret gap 6.2e-7 of the largest regret 4698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 0 player 1: largest regret gap 2.4e-7 of the largest regret 9195, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 1 player 0: largest regret gap 2.0e-7 of the largest regret 29283, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 1 player 1: largest regret gap 3.1e-7 of the largest regret 11114, 244 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 2 player 0: largest regret gap 2.1e-7 of the largest regret 27974, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 2 player 1: largest regret gap 2.2e-7 of the largest regret 21888, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 4 player 0: largest regret gap 2.9e-7 of the largest regret 20260, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 4 player 1: largest regret gap 1.9e-7 of the largest regret 20567, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 9 player 0: largest regret gap 2.6e-7 of the largest regret 18639, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 9 player 1: largest regret gap 1.9e-7 of the largest regret 15047, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 39 player 0: largest regret gap 2.0e-7 of the largest regret 22382, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 39 player 1: largest regret gap 4.2e-7 of the largest regret 9287, 0 hands play otherwise
+bunching Ks 7d 2c 5h li false: exploitability 0.12722 vs 0.12483, OOP EV 47.35313 vs 47.35540
+  player 0: largest hand EV gap 1.10e-1 (bar 6.27e-1)
+  player 1: largest hand EV gap 6.67e-2 (bar 6.27e-1)
+step bunching Ks 7d 2c 5h li true it 0 player 0: largest regret gap 6.2e-7 of the largest regret 4698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 0 player 1: largest regret gap 2.4e-7 of the largest regret 9195, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 1 player 0: largest regret gap 7.6e-7 of the largest regret 7697, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 1 player 1: largest regret gap 4.7e-7 of the largest regret 8371, 285 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 2 player 0: largest regret gap 6.0e-7 of the largest regret 5678, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 2 player 1: largest regret gap 6.3e-7 of the largest regret 6184, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 4 player 0: largest regret gap 7.5e-7 of the largest regret 7794, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 4 player 1: largest regret gap 4.6e-7 of the largest regret 6395, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 9 player 0: largest regret gap 4.1e-7 of the largest regret 7152, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 9 player 1: largest regret gap 3.8e-7 of the largest regret 5113, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 39 player 0: largest regret gap 6.3e-7 of the largest regret 6246, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 39 player 1: largest regret gap 6.6e-7 of the largest regret 5908, 0 hands play otherwise
+bunching Ks 7d 2c 5h li true: exploitability 0.05075 vs 0.05091, OOP EV 47.37602 vs 47.37608
+  player 0: largest hand EV gap 3.36e-2 (bar 5.51e-1)
+  player 1: largest hand EV gap 9.58e-2 (bar 5.51e-1)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 249 filtered out; finished in 11.72s
+

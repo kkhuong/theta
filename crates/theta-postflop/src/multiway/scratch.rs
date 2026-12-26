@@ -27,6 +27,11 @@ impl Buf {
         Buf(src.to_vec())
     }
 
+    /// `v` as a buffer.
+    pub fn of(v: Vec<f32>) -> Buf {
+        Buf(v)
+    }
+
     pub fn into_vec(self) -> Vec<f32> {
         self.0
     }

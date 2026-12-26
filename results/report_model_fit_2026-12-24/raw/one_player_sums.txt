@@ -1,0 +1,12 @@
+compact_avg with the sums of the model's player only (raw/one_player_sums.patch, not built in), engine level: checks every 10 iterations, 0.3 % of the
+pot, model: IP bets 60 % of the time, no size; fast-test build, 2 threads beside other runs (times indicative). No ante. rows: regrets and sums without the nodelocks.
+r200-Kh7d2c both:    90 + 30 iterations, 13.5 s, rows  9.6 MB, OOP EV  91.01 % of the pot, left 0.069 %
+r200-Kh7d2c model's: 130 + 20 iterations, 15.4 s, rows  6.2 MB, OOP EV  90.96 % of the pot, left 0.143 %
+r200-9s8s4d both:    80 + 30 iterations,  8.1 s, rows  6.6 MB, OOP EV  83.91 % of the pot, left 0.179 %
+r200-9s8s4d model's: 140 + 30 iterations, 12.1 s, rows  4.3 MB, OOP EV  83.89 % of the pot, left 0.214 %
+r200-Ah9h5h both:    90 + 30 iterations,  4.4 s, rows  2.9 MB, OOP EV  88.45 % of the pot, left 0.078 %
+r200-Ah9h5h model's: 150 + 20 iterations,  5.8 s, rows  2.0 MB, OOP EV  88.91 % of the pot, left 0.241 %
+r100-Tc7d3s both:    80 + 20 iterations, 10.7 s, rows 10.0 MB, OOP EV  55.13 % of the pot, left 0.180 %
+r100-Tc7d3s model's: 120 + 20 iterations, 13.9 s, rows  6.4 MB, OOP EV  55.35 % of the pot, left 0.109 %
+r400-9s8s4d both:    120 + 40 iterations, 23.9 s, rows 16.4 MB, OOP EV 108.78 % of the pot, left 0.294 %
+r400-9s8s4d model's: 290 + 40 iterations, 50.4 s, rows 10.8 MB, OOP EV 108.55 % of the pot, left 0.218 %

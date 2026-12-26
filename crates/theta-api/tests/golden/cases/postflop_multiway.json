@@ -65,7 +65,8 @@
      "allin": true
     },
     "iterations": 100,
-    "threads": 1
+    "threads": 1,
+    "device": "cpu"
    }
   },
   {
@@ -118,7 +119,8 @@
      ],
      "depth_bb": 40
     },
-    "save": "{TMP}/three.theta"
+    "save": "{TMP}/three.theta",
+    "device": "cpu"
    }
   },
   {
@@ -134,7 +136,8 @@
    "op": "postflop_load_multiway",
    "args": {
     "file": "{TMP}/three.theta",
-    "iterations": 10
+    "iterations": 10,
+    "device": "cpu"
    }
   },
   {

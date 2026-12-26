@@ -2,7 +2,8 @@
 //!
 //! - `GET /api/operations` lists the operations with the JSON schema of their arguments.
 //! - `POST /api/<operation>` with a JSON object returns `{"result": .., "text": ..}`,
-//!   or `{"error": ".."}` with a 4xx status.
+//!   or `{"error": ".."}` with a 4xx status. Beside the text, where theta knows more: `"code"` (stable), `"plain"` (the same
+//!   for a person), `"fix"` (what to do) and `"field"` (the argument at fault); theta-runtime `fault`.
 //! - `POST /api/jobs/<operation>` and `GET /api/jobs/<n>` run an operation in the background.
 //! - `/api/live/..` keeps hands of the enumerated engine in memory between requests ([`crate::live`]).
 //! - `/api/fs/..` lists, reads and writes files for the GUI's file dialogs ([`crate::files`]).
@@ -68,7 +69,34 @@ static ASSETS: &[Asset] = &[
     asset!("app/app.css", "text/css; charset=utf-8"),
     asset!("app/js/about.js", "text/javascript; charset=utf-8"),
     asset!("app/js/actions.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/advanced.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/advancedmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/api.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/autosizing.js", "text/javascript; charset=utf-8"),
+    asset!(
+        "app/js/autosizingmodel.js",
+        "text/javascript; charset=utf-8"
+    ),
+    asset!("app/js/bunchingform.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/incentives.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/pageadvanced.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/pagesettings.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/patterns.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/patternsmodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/preflopadvanced.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/preflopsettings.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/reportsettings.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/tunesection.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/devicelabel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/multiway.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/multiwaymodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/multiwaysettings.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/payoutform.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/payouts.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/postflopsettings.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/spotparts.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/usedmodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/usedsettings.js", "text/javascript; charset=utf-8"),
     asset!("app/js/apiconsole.js", "text/javascript; charset=utf-8"),
     asset!("app/js/ask.js", "text/javascript; charset=utf-8"),
     asset!("app/js/boardtext.js", "text/javascript; charset=utf-8"),
@@ -89,6 +117,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/filebrowser.js", "text/javascript; charset=utf-8"),
     asset!("app/js/files.js", "text/javascript; charset=utf-8"),
     asset!("app/js/fit.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/gridnumber.js", "text/javascript; charset=utf-8"),
     asset!("app/js/gridpng.js", "text/javascript; charset=utf-8"),
     asset!("app/js/hand.js", "text/javascript; charset=utf-8"),
     asset!("app/js/handdata.js", "text/javascript; charset=utf-8"),
@@ -118,6 +147,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/postflopcalc.js", "text/javascript; charset=utf-8"),
     asset!("app/js/practice.js", "text/javascript; charset=utf-8"),
     asset!("app/js/practicemodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/problem.js", "text/javascript; charset=utf-8"),
     asset!("app/js/preflop.js", "text/javascript; charset=utf-8"),
     asset!("app/js/range.js", "text/javascript; charset=utf-8"),
     asset!("app/js/rangeviewer.js", "text/javascript; charset=utf-8"),
@@ -128,6 +158,8 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/sidebyside.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simscreen.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simsmodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/blockersmodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/foldmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simspost.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simspre.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simspremodel.js", "text/javascript; charset=utf-8"),
@@ -152,6 +184,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/turncards.js", "text/javascript; charset=utf-8"),
     asset!("app/js/ui.js", "text/javascript; charset=utf-8"),
     asset!("app/js/update.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/whymodel.js", "text/javascript; charset=utf-8"),
 ];
 
 /// How a server is started.
@@ -368,7 +401,16 @@ struct Reply {
 }
 
 impl Reply {
+    /// Every JSON answer goes through here, so this is where an error's fault (code, field, plain, fix) joins its text.
     fn json(status: u16, value: &Value) -> Reply {
+        let mut told;
+        let value = if theta_runtime::fault::has_error(value) {
+            told = value.clone();
+            theta_runtime::fault::annotate(&mut told);
+            &told
+        } else {
+            value
+        };
         Reply { status, content_type: "application/json", body: value.to_string().into_bytes(), allow: None, attachment: None, location: None }
     }
 

@@ -57,7 +57,7 @@ note() { echo "runpod.sh: $*" >&2; }
 
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
-COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=""; PATCH_FILE=""
+COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=${THETA_PATCH_B64:-}; [ -z "$PATCH_B64" ] && [ -r "${THETA_PATCH_B64_FILE:-}" ] && PATCH_B64=$(tr -d "\n" < "$THETA_PATCH_B64_FILE"); PATCH_FILE=""; BUNDLE=""
 # Results (2026-12-21: paid results are never lost): an ssh box's job writes under RESULTS; it is copied to the Mac
 # every SYNC seconds and once more, by checksum, before terminate, which refuses without that copy.
 RESULTS=/root/out; SYNC=${THETA_SYNC_SECS:-120}; DISCARD=0; PRIVATE=0; NOJOB=0; FETCHED=""
@@ -91,7 +91,7 @@ api() {
   # The key reaches curl as a config file on a file descriptor: not in argv (ps), not in the environment.
   if [ -n "$body" ]; then
     code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
-      -H 'Content-Type: application/json' --data-binary "$body" "$url") || { rm -f "$out"; return 1; }
+      -H 'Content-Type: application/json' --data-binary @<(printf %s "$body") "$url") || { rm -f "$out"; return 1; }
   else
     code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
       "$url") || { rm -f "$out"; return 1; }
@@ -220,6 +220,12 @@ health_command() {
 # part, `--code`), and the fetch is the network test: under THETA_MIN_MBPS (default 5) MB/s the pod prints
 # THETA-NET SLOW and exits, and launch treats the host as bad (slow network). THETA-POD-READY when all is in place.
 code_command() {
+  # --bundle (2026-12-23): the code is a tarball sent through the exec API once the pod is healthy (`push_bundle`), for a tree
+  # the public mirror does not have and a patch cannot describe; the pod waits for /root/bundle.ok.
+  if [ -n "$BUNDLE" ]; then
+    printf '%s' 'mkdir -p /opt/theta; rm -f /root/bundle.ok /root/bundle.b64; echo THETA-BUNDLE-WAIT; while [ ! -e /root/bundle.ok ]; do sleep 3; done; echo THETA-POD-READY; '
+    return 0
+  fi
   [ -n "$COMMIT" ] || return 0
   printf '%s' 'mkdir -p /opt/theta && cd /opt/theta && git init -q && git remote add origin https://github.com/kkhuong/theta && t0=$(date +%s%N) && git fetch -q --depth 1 origin $THETA_COMMIT && git checkout -q FETCH_HEAD || { echo THETA-NET SLOW fetch failed; exit 4; }; ms=$(( ($(date +%s%N) - t0) / 1000000 + 1 )); kb=$(du -sk .git | cut -f1); mbps=$(awk -v k=$kb -v ms=$ms '"'"'BEGIN { printf "%.1f", k / 1024 / (ms / 1000) }'"'"'); if awk -v m=$mbps -v t=${THETA_MIN_MBPS:-5} '"'"'BEGIN { exit !(m < t) }'"'"'; then echo THETA-NET SLOW $mbps MB/s for $kb KB; exit 4; fi; echo THETA-NET OK $mbps MB/s for $kb KB; if [ -n "${THETA_PATCH_B64:-}" ]; then echo $THETA_PATCH_B64 | base64 -d | gunzip | git apply --whitespace=nowarn || { echo THETA-PATCH-FAILED; exit 5; }; fi; echo THETA-POD-READY; cd /; '
 }
@@ -243,6 +249,13 @@ inner_command() {
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
+# The mirror's last 100 commits as "tree commit", over git (cloud sessions: GitHub's API is closed to them).
+mirror_trees() {
+  local d; d=$(mktemp -d) && git init -q --bare "$d" \
+    && git -C "$d" fetch -q --depth 100 --filter=tree:0 "$MIRROR" main && git -C "$d" log --format='%T %H' FETCH_HEAD
+  local rc=$?; rm -rf "$d"; return $rc
+}
+
 mirror_head() { git ls-remote "$MIRROR" refs/heads/main 2>/dev/null | cut -f1; }
 
 pod_body() { # name stop_at
@@ -258,7 +271,7 @@ pod_body() { # name stop_at
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
     --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
-    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" \
+    --arg mbps "${THETA_MIN_MBPS:-5}" --rawfile patch <(printf %s "$PATCH_B64") \
     --arg hfsecret "$HF_SECRET" --arg hfds "$HF_DATASET_POD" --arg usdhr "${POD_RATE:-}" \
     --arg from "$(git -C "$THETA" rev-parse HEAD 2>/dev/null || echo unknown)$([ -z "$(git -C "$THETA" status --porcelain -- . 2>/dev/null | head -1)" ] || echo ' (uncommitted changes)')" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
@@ -285,20 +298,39 @@ LAUNCHED=""
 # --code: the newest commit of this checkout's main (THETA_CODE_BASE, default origin/main) under HEAD whose theta/
 # tree is a commit of the public mirror (GitHub's API, read only, no key), and the patch from it to HEAD (committed
 # work only), credential-scanned first (scripts/secret-scan.sh BASE..HEAD). A patch over 256 KB is refused: push the
-# branch with scripts/ci-branch.sh and pass --commit instead.
+# branch with scripts/ci-branch.sh and pass --commit instead. THETA_CODE_EXCLUDE="results crates/theta-api/tests/golden" leaves paths out of the patch (the pod
+# needs code, not results text; with THETA_CODE_MIRROR_PAIR a cloud session passes the pair it matched by hand).
 resolve_code() {
   local base_ref=${THETA_CODE_BASE:-origin/main} mb c tree map
-  mb=$(git -C "$THETA" merge-base HEAD "$base_ref") || die "--code: no merge base of HEAD and $base_ref"
-  map=$(curl -fsS "https://api.github.com/repos/kkhuong/theta/commits?sha=main&per_page=100" | jq -r '.[] | "\(.commit.tree.sha) \(.sha)"') \
-    || die "--code: could not read the mirror's commits"
-  for c in $(git -C "$THETA" rev-list --first-parent -n 200 "$mb"); do
-    tree=$(git -C "$THETA" rev-parse "$c:theta" 2>/dev/null) || continue
-    COMMIT=$(echo "$map" | awk -v t="$tree" '$1 == t { print $2; exit }')
-    [ -n "$COMMIT" ] && break
-  done
-  [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
+  # THETA_CODE_MIRROR_PAIR=<checkout commit>:<mirror commit>: the pair is known already (its tree matched to a checkout
+  # commit by hand); the patch is then from that commit to HEAD, as below.
+  if [ -n "${THETA_CODE_MIRROR_PAIR:-}" ]; then
+    c=${THETA_CODE_MIRROR_PAIR%%:*}; COMMIT=${THETA_CODE_MIRROR_PAIR##*:}
+    git -C "$THETA" rev-parse --verify -q "$c^{commit}" >/dev/null || die "--code: THETA_CODE_MIRROR_PAIR: no commit $c here"
+  else
+    mb=$(git -C "$THETA" merge-base HEAD "$base_ref") || die "--code: no merge base of HEAD and $base_ref"
+    map=$(curl -fsS "https://api.github.com/repos/kkhuong/theta/commits?sha=main&per_page=100" 2>/dev/null | jq -r '.[] | "\(.commit.tree.sha) \(.sha)"') \
+      || map=$(mirror_trees) || die "--code: could not read the mirror's commits"
+    for c in $(git -C "$THETA" rev-list --first-parent -n 200 "$mb"); do
+      tree=$(git -C "$THETA" rev-parse "$c:theta" 2>/dev/null) || continue
+      COMMIT=$(echo "$map" | awk -v t="$tree" '$1 == t { print $2; exit }')
+      [ -n "$COMMIT" ] && break
+    done
+    [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
+  fi
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
-  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
+  local excl=() x
+  for x in ${THETA_CODE_EXCLUDE:-}; do excl+=(":(exclude)$x"); done
+  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' ${excl[@]+"${excl[@]}"} | gzip -9 | base64 | tr -d '\n')
+  if [ ${#PATCH_B64} -gt 90000 ] && [ "$SSH" != 1 ]; then
+    # Runpod takes a request of at most 100 KB (HTTP 413, 2026-12-24). A script pod builds without the branch's new
+    # results, Markdown and THETA_PATCH_EXCLUDE (paths the job does not build), with one line of context.
+    local skip=(':(exclude)results' ':(exclude)*.md' ${excl[@]+"${excl[@]}"})
+    for x in ${THETA_PATCH_EXCLUDE:-}; do skip+=(":(exclude)$x"); done
+    PATCH_B64=$(git -C "$THETA" diff -U1 --binary "$c" HEAD --relative=theta -- . "${skip[@]}" | gzip -9 | base64 | tr -d '\n')
+    note "code: the patch leaves out results/, Markdown and '${THETA_PATCH_EXCLUDE:-}' (Runpod's request limit)"
+    [ ${#PATCH_B64} -le 90000 ] || die "--code: the patch is still ${#PATCH_B64} bytes (over 90 KB): name paths the job does not build in THETA_PATCH_EXCLUDE, or push the branch with ci-branch.sh and pass --commit"
+  fi
   if [ ${#PATCH_B64} -gt 262144 ]; then
     # Too big for the pod's environment: an ssh box takes it over ssh once ready (`push_patch`); a script pod cannot.
     [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 256 KB): push the branch with ci-branch.sh and pass --commit"
@@ -311,8 +343,9 @@ resolve_code() {
 cmd_launch() {
   local r est spent live total name stop body resp bal
   [ "$CODE" = 1 ] && [ -z "$COMMIT" ] && [ -z "$PATCH_B64" ] && resolve_code
-  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || COMMIT=$(mirror_head)
-  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
+  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || [ -n "$BUNDLE" ] || COMMIT=$(mirror_head)
+  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || [ -n "$BUNDLE" ] || die "no --commit and the mirror's head could not be read"
+  [ -z "$BUNDLE" ] || [ -f "$BUNDLE" ] || die "--bundle $BUNDLE: no such file"
   # The pod fetches one commit by name, and GitHub serves only a full id: an abbreviated one failed the fetch, which
   # read as a slow network and marked a good host bad (2026-12-22).
   if [ -n "$COMMIT" ] && ! printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
@@ -359,6 +392,7 @@ cmd_launch() {
   local h=0
   wait_health "$LAUNCHED" || h=$?
   [ "$h" = 0 ] && [ -n "$PATCH_FILE" ] && { push_patch "$LAUNCHED" || h=2; }
+  [ "$h" = 0 ] && [ -n "$BUNDLE" ] && { push_bundle "$LAUNCHED" || h=2; }
   [ "$h" = 0 ] && return 0
   [ "$h" = 2 ] && { POD_ARG=$LAUNCHED NOJOB=1 REASON="patch failed" cmd_terminate || true; die "the patch did not apply on the mirror commit: nothing to retry"; }
   # Unhealthy: terminated (its cost in the ledger), the host marked bad, and another try (secure cloud after a
@@ -369,6 +403,24 @@ cmd_launch() {
   RETRIES=$((RETRIES - 1))
   [ "$CLOUD" = community ] && { note "retrying on secure cloud"; CLOUD=secure; } || note "retrying"
   cmd_launch
+}
+
+# --bundle: the tarball (gzip) as base64 in pieces of 96 KB, each cut into arguments of 4000 characters of one exec call
+# (`POST /v2/pods/{id}/exec`: at most 256 arguments of 4096), appended to /root/bundle.b64, then decoded, checked against its
+# sha256 and unpacked into /opt/theta, where the waiting pod command goes on.
+push_bundle() { # pod
+  local pod=$1 b64 n i chunk body sum
+  b64=$(base64 < "$BUNDLE" | tr -d '\n'); sum=$(sha256sum "$BUNDLE" | cut -d' ' -f1); n=${#b64}
+  api POST "$V2/pods/$pod/exec" '{"command": ["sh", "-c", "rm -f /root/bundle.b64; touch /root/bundle.b64"], "timeoutSeconds": 20}' > /dev/null || { note "exec failed on $pod"; return 1; }
+  # A call's body is an argument of curl (at most ~128 KB on Linux): 96,000 characters of base64 per call, 24 arguments of 4000.
+  for ((i = 0; i < n; i += 96000)); do
+    chunk=${b64:i:96000}
+    body=$(printf '%s' "$chunk" | jq -Rsc '{command: (["sh", "-c", "for a in \"$@\"; do printf %s \"$a\"; done >> /root/bundle.b64", "sh"] + [range(0; length; 4000) as $k | .[$k:$k + 4000]]), timeoutSeconds: 20}')
+    api POST "$V2/pods/$pod/exec" "$body" > /dev/null || { note "the bundle's piece at $i did not reach $pod"; return 1; }
+  done
+  body=$(jq -cn --arg s "$sum" '{command: ["sh", "-c", "base64 -d /root/bundle.b64 > /root/bundle.tgz && [ \"$(sha256sum /root/bundle.tgz | cut -d\" \" -f1)\" = \"$1\" ] && tar xzf /root/bundle.tgz -C /opt/theta && touch /root/bundle.ok && echo THETA-BUNDLE-OK", "sh", $s], timeoutSeconds: 25}')
+  api POST "$V2/pods/$pod/exec" "$body" | jq -r '.stdout // ""' | grep -q THETA-BUNDLE-OK || { note "the bundle did not unpack on $pod"; return 1; }
+  note "bundle on $pod ($(wc -c < "$BUNDLE") bytes gzip, through exec)"
 }
 
 # A patch too big for the environment, into an ssh box's /opt/theta once its sshd answers (2 minutes at most).
@@ -475,13 +527,19 @@ cmd_status() {
 # The container log as plain lines (SSE `data: {"line": ...}` events), backfilling up to 5000 lines.
 logs_raw() { # pod follow
   load_key
-  local args=(-sS -N -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") -H 'Accept: text/event-stream')
+  # The key goes to curl as its config on stdin (`-K -`): not in argv, not in the environment, and (unlike a process
+  # substitution held across the pipeline, which Linux's bash closed: "-K: error encountered when reading a file", 2026-12-23)
+  # also on Linux.
+  local args=(-sS -N -K - -H 'Accept: text/event-stream')
   [ "$2" = 1 ] || args+=(-m 60)
   [ "$DRY" = 1 ] && { echo "--- dry run: GET $V2/pods/$1/logs?source=container&tail=5000 (Authorization: Bearer <redacted>)" >&2; return 0; }
-  curl "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
+  printf 'header = "Authorization: Bearer %s"\n' "$KEY" | curl "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
 }
 
 cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
+
+# `bundle POD --bundle FILE`: the bundle into a pod that is already waiting for it (a `run` that was interrupted).
+cmd_bundle() { [ -n "$BUNDLE" ] && [ -f "$BUNDLE" ] || die "bundle POD --bundle FILE"; push_bundle "$POD_ARG"; }
 
 cmd_fetch() {
   if [ "$DRY" != 1 ] && [ "$(pod_field "$POD_ARG" 8)" = ssh ]; then pull_pod "$POD_ARG" final; return; fi
@@ -522,11 +580,11 @@ fetch_from_text() { # file
   got=$( (shasum -a 256 "$tmp/$name" 2>/dev/null || sha256sum "$tmp/$name") | cut -d' ' -f1)
   [ "$got" = "$sum" ] || die "checksum mismatch for $name (got $got, want $sum): the log is incomplete or was cut; files in $tmp"
   dest="$THETA/results"
-  grep -qvE '^gpu_(cubecl_)?cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
+  grep -qvE '^((gpu_(cubecl_|twins_)?|reference_solver_)cloud|gpu_tests)_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
   tar -C "$dest" -xzf "$tmp/$name"
   rm -rf "$tmp"
   echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"
-  [ -f "$dest/${name%.tgz}/summary.txt" ] && cat "$dest/${name%.tgz}/summary.txt"
+  [ ! -f "$dest/${name%.tgz}/summary.txt" ] || cat "$dest/${name%.tgz}/summary.txt"
 }
 
 # --- Results kept on this Mac -----------------------------------------------------------------------------------------
@@ -758,6 +816,7 @@ while [ $# -gt 0 ]; do
     --reason) REASON=$2; shift ;;
     --retries) RETRIES=$2; shift ;;
     --code) CODE=1 ;;
+    --bundle) BUNDLE=$2; shift ;;
     --results) RESULTS=$2; shift ;;
     --private) PRIVATE=1 ;;
     --discard-results) DISCARD=1 ;;
@@ -795,6 +854,7 @@ case $CMD in
   gone) cmd_gone ;;
   sync-loop) [ -n "$POD_ARG" ] || die "sync-loop POD"; cmd_sync_loop ;;
   logs) [ -n "$POD_ARG" ] || die "logs POD"; cmd_logs ;;
+  bundle) [ -n "$POD_ARG" ] || die "bundle POD --bundle FILE"; cmd_bundle ;;
   fetch) [ -n "$POD_ARG" ] || die "fetch POD"; cmd_fetch ;;
   terminate) [ -n "$POD_ARG" ] || die "terminate POD"; cmd_terminate ;;
   cleanup) cmd_cleanup ;;

@@ -70,7 +70,10 @@ pub fn parse_rules(text: &str) -> Result<Vec<[i32; 3]>, String> {
 /// first rule that holds `players`, else 1. The second value is the rule's index.
 pub fn depth_for(rules: &[[i32; 3]], players: usize) -> (i32, Option<usize>) {
     let players = players as i32;
-    match rules.iter().position(|r| r[0] <= players && r[1] >= players) {
+    match rules
+        .iter()
+        .position(|r| r[0] <= players && r[1] >= players)
+    {
         Some(index) => (rules[index][2], Some(index)),
         None => (1, None),
     }
@@ -78,7 +81,11 @@ pub fn depth_for(rules: &[[i32; 3]], players: usize) -> (i32, Option<usize>) {
 
 /// The rules an FGS model asks for with `depth_rules` (`"auto"` or `"default"`: HRC's own).
 pub fn rules_of(text: &str) -> Result<Vec<[i32; 3]>, String> {
-    parse_rules(if text == "auto" || text == "default" { DEFAULT_RULES } else { text })
+    parse_rules(if text == "auto" || text == "default" {
+        DEFAULT_RULES
+    } else {
+        text
+    })
 }
 
 #[cfg(test)]
@@ -89,7 +96,10 @@ mod tests {
     fn rules() {
         let rules = parse_rules(DEFAULT_RULES).unwrap();
         assert_eq!(rules, [[2, 4, 3], [5, 7, 2], [2, 10, 1]]);
-        assert_eq!((2..=10).map(|n| depth_for(&rules, n).0).collect::<Vec<_>>(), [3, 3, 3, 2, 2, 2, 1, 1, 1]);
+        assert_eq!(
+            (2..=10).map(|n| depth_for(&rules, n).0).collect::<Vec<_>>(),
+            [3, 3, 3, 2, 2, 2, 1, 1, 1]
+        );
         assert_eq!(rule_text([2, 4, 3]), "Players: 2 - 4 => Depth: 3");
         assert_eq!(rule_text([2, 10, 1]), "Else => Depth: 1");
         assert_eq!(parse_rule("Players: 3 - 6 => Depth: 4").unwrap(), [3, 6, 4]);

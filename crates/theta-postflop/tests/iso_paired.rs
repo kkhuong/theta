@@ -20,7 +20,17 @@ fn game(board: &str, isomorphic: bool, bets: bool) -> Game {
         }
     }
     let r = Range::parse("AA,KK,QQ,AK,KQ,76s,65s").unwrap();
-    Game::with_options(cfg, [&r, &r], BuildOptions { compressed: false, isomorphic }).unwrap()
+    // Suit symmetry only: the dead-card river merge (on by default) builds fewer rivers still (tests/dead_rivers.rs).
+    Game::with_dead_rivers(
+        cfg,
+        [&r, &r],
+        BuildOptions {
+            compressed: false,
+            isomorphic,
+        },
+        false,
+    )
+    .unwrap()
 }
 
 /// The first chance node below `n`.
@@ -97,7 +107,16 @@ fn only_ranges_without_the_paired_rank_change_tree() {
         let cfg = TreeConfig { board: parse_board("Ks7h2d").unwrap(), pot: 100.0, eff_stack: 200.0, ..Default::default() };
         let r = Range::parse(&format!("AA,KK,QQ,AK,KQ,76s,65s{extra}")).unwrap();
         let ip = Range::parse("AA,KK,QQ,AK,KQ,76s,65s").unwrap();
-        Game::with_options(cfg, [&r, &ip], BuildOptions { compressed: false, isomorphic: true }).unwrap()
+        Game::with_dead_rivers(
+            cfg,
+            [&r, &ip],
+            BuildOptions {
+                compressed: false,
+                isomorphic: true,
+            },
+            false,
+        )
+        .unwrap()
     };
     // The old rule's river cards after the turn 2c: clubs and diamonds alike when the hands and weights are.
     let old_twins = |g: &Game| theta_postflop::solver::symmetric_pairs(&g.t.hands, &g.t.weights)[0];

@@ -1,0 +1,1 @@
+ft6ko 2 mode=default threads=10 median 0.601s min 0.591s max 0.635s (n=3) checksum 5.193837091575e4 ends 41

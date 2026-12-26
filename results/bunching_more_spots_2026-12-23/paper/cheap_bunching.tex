@@ -1,0 +1,312 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,caption,enumitem,xcolor,float}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\newcommand{\spd}{$\spadesuit$}
+\newcommand{\cl}{$\clubsuit$}
+\newcommand{\he}{\textcolor{red!75!black}{$\heartsuit$}}
+\newcommand{\di}{\textcolor{red!75!black}{$\diamondsuit$}}
+\newcommand{\Prob}{\Pr}
+\makeatletter\let\rowsfrom\@@input\makeatother
+\newcommand{\BR}{\mathrm{BR}}
+\newtheorem{proposition}{Proposition}
+\input{gen_macros.tex}
+\input{gen_labels.tex}
+\title{A Cheap Correction for the Bunching Effect\\in Postflop Poker Solving}
+\author{Kevin Khuong}
+\hypersetup{pdfauthor={Kevin Khuong},pdftitle={A Cheap Correction for the Bunching Effect in Postflop Poker Solving}}
+\date{24 December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+When players fold before the flop, the cards they threw away are not random: they are weaker than average, so the cards
+left for the live players and the board are a little stronger. Most postflop solves ignore this \emph{bunching effect}.
+Modelling it fully makes the weight of a deal depend on both live hands at once, which breaks the fast showdown
+sweep that solvers rely on. We describe the \emph{marginal} method, which keeps how the folds change the chance of
+each player's own hand and each board, and drops only the interaction between the two live hands. It then needs one
+multiplication per hand before and after an unchanged sweep. On \CSpots{} heads-up flop spots with six folded players,
+a strategy that ignores bunching gives a perfect opponent an extra \CNoneMin--\CNoneMax\,\% of the pot (mean \CNoneMean\,\%). The marginal method gives up at most \CMargMax\,\% (mean \CMargMean\,\%) against a model that includes the pairwise interactions, for \CMargTime{} times the time per
+iteration of a solve without bunching; the pairwise model needs \CSepTime{} times.
+\end{abstract}
+
+\section{The problem}
+
+In an 8-handed tournament hand where the button opens and the big blind calls, six players have folded. Each of them looked at two
+cards and chose to fold, so those cards contain few aces and few big pairs. The remaining cards are therefore richer in high cards. This
+changes which hands the two live players hold, and which cards fall on the flop, turn and river.
+
+A postflop solver normally starts from two preflop ranges and treats every remaining card as equally likely. To include
+bunching, each complete deal must be weighted by how likely the folds were, given the cards that deal uses. The
+difficulty is speed. Modern solvers evaluate a showdown for all hands at once by sorting them by strength and sweeping
+through the list, which takes time proportional to the \emph{number of hands}. A weight that depends on the \emph{pair}
+of hands does not fit into that sweep.
+
+\section{The exact weights}\label{sec:exact}
+
+Fix the flop. Let $D$ be a set of further cards already seen (the live hands, the turn and the river), and let $F$ be the event that every
+folded player folded. Write $W(D)$ for the total weight of the ways to deal the folded players pairwise-disjoint
+hands that avoid the flop and $D$, where each hand counts with the frequency at which that player folds it. Let $U(n)$ be the same count
+with every frequency set to one, for $n=|D|$ seen cards. Then $W(D)/U(|D|)$ is the probability that everybody folds given
+that $D$ is seen, and we normalise it:
+\begin{equation}
+  \rho(D)=\frac{W(D)}{U(|D|)}\bigg/\frac{W(\varnothing)}{U(0)}=\frac{\Prob(F\mid D)}{\Prob(F)} .
+\end{equation}
+By Bayes' rule, $\rho(D)$ is exactly the factor by which the folds change the probability of $D$. If the folded hands were
+random, $\rho\equiv1$.
+
+For a turn and river $B$, an out-of-position hand $h$ and an in-position hand $g$, the correct weight of the deal is, up to a constant, the usual one times
+\begin{equation}
+  \rho(B\cup h\cup g).
+\end{equation}
+
+\paragraph{Counting.} $W(D)$ follows from inclusion--exclusion over the subsets of $D$, using tables of the total weight of folded
+deals that contain a given set of cards. This counting follows the open-source \emph{postflop-solver} of Wataru
+Inariba~\cite{pfs}. We count up to three folded players exactly. Beyond that, the methods in this paper that need only
+sets of up to four cards estimate the tables from four million rejection-sampled deals of the folded hands.
+
+\section{Splitting the weight}
+
+Write $q_B(h)=\rho(B\cup h)/\rho(B)$ for the effect of one hand on its own, and, for two single cards $x$ and $y$,
+\begin{equation}
+  K_B(x,y)=\frac{\rho(B\cup\{x,y\})\,\rho(B)}{\rho(B\cup\{x\})\,\rho(B\cup\{y\})}-1 ,
+\end{equation}
+which is zero when the effects of $x$ and $y$ on the folds multiply. The weight can then be approximated at two levels.
+
+\paragraph{Separable (pairwise) model.} Keep each hand's own weight, and add the interaction of every card of $h$ with every card of
+$g$:
+\begin{equation}\label{eq:sep}
+  \rho(B\cup h\cup g)\;\approx\;\rho(B)\,q_B(h)\,q_B(g)\Bigl(1+\sum_{x\in h}\sum_{y\in g}K_B(x,y)\Bigr).
+\end{equation}
+
+\paragraph{Marginal model.} Drop the cross terms:
+\begin{equation}\label{eq:marg}
+  \boxed{\;\rho(B\cup h\cup g)\;\approx\;\rho(B)\,q_B(h)\,q_B(g)\;}
+\end{equation}
+
+In words: the folds still tell us that some boards and some hands are more likely than usual. We only assume that, once the board is known,
+\emph{what the folds say about one live hand does not depend on the other live hand}. Ordinary card removal between the two live hands is not affected:
+they still cannot share a card, and that is handled exactly.
+
+Three things stay exact in \eqref{eq:marg}, up to the accuracy of the counting: the weight of the board, $\rho(B)$; the weight of each hand on that board, including the
+interaction between its \emph{own} two cards, $q_B(h)$; and the case of random folds, where every factor is one. To
+first order, the relative error compared with \eqref{eq:sep} is the sum of the four $K_B(x,y)$ that link the two hands.
+
+\section{Why it is cheap}
+
+Let $r(g)$ be the opponent's reach at a showdown or fold on board $B$, and $u(h,g)$ the chips won, which depend only on who
+wins. With exact weights, the value of our hand $h$ is
+\begin{equation}
+  v(h)=\sum_{g\,\cap\,h=\varnothing}\rho(B\cup h\cup g)\,r(g)\,u(h,g),
+\end{equation}
+which needs a separate weight for every pair of hands.
+
+\begin{proposition}
+Under \eqref{eq:marg}, $v$ is computed by the ordinary evaluation without bunching, applied to the reach
+$r'(g)=q_B(g)\,r(g)$, followed by one multiplication per hand:
+\begin{equation}
+  v(h)=\rho(B)\,q_B(h)\sum_{g\,\cap\,h=\varnothing}r'(g)\,u(h,g).
+\end{equation}
+\end{proposition}
+\begin{proof}
+Substitute \eqref{eq:marg}. The factors $\rho(B)$ and $q_B(h)$ do not depend on $g$ and leave the sum.
+\end{proof}
+
+The sum is what the solver already computes, so its optimised sweep is reused as it is. Because $q_B$ changes with every turn and river,
+this is not the same as adjusting the two preflop ranges once. Table~\ref{tab:cost} compares the methods for $n$ hands per player.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Method & Work at each showdown or fold & Stored per board & Cards counted\\
+\midrule
+Marginal & sweep $+$ two multiplications per hand & one number per hand & 4\\
+Separable & sweep $+$ about $3\times52$ multiply-adds per hand & the same $+$ a $52\times52$ table & 4\\
+Exact pairs & $n^2$ multiply-adds & $n^2$ numbers & 6\\
+\bottomrule
+\end{tabular}
+\caption{Cost of each method; each also stores one number per board, $\rho(B)$ (except exact pairs). ``Cards counted'' is the largest set of seen cards whose weight is needed. A flop has 1{,}226 boards below it, counting the flop itself, 49 turns and 1{,}176 turn-and-river pairs.}
+\label{tab:cost}
+\end{table}
+
+\section{How we measured it}\label{sec:method}
+
+Comparing frequencies says little, because a mixed strategy can move a lot at no cost. We measure what the approximation \emph{costs in chips}.
+
+\begin{enumerate}
+\item Solve the same spot three times: without bunching, with the marginal model and with the separable model, each until the exploitability (the average of what the two players could gain by a best response, checked every 10 iterations) is at most 0.2\,\% of the pot (0.3\,\% for the second list below).
+\item Take the separable game as the reference. Fix one player's whole strategy, on every street and runout, to the strategy found by the cheaper
+solve, and let the other player respond as well as possible in the reference game.
+\item The loss is the increase in that best response over the one against the reference strategy:
+\begin{equation}
+  \mathrm{loss}_p(\sigma)=\BR_{-p}\bigl(\sigma_p\bigr)-\BR_{-p}\bigl(\sigma^{\mathrm{sep}}_p\bigr).
+\end{equation}
+\end{enumerate}
+
+This is a worst case: it is what an opponent gains who knows the fixed strategy and answers it perfectly, not what is lost to an ordinary opponent.
+
+The reference strategy is itself only solved to 0.2\,\% (0.3\,\%), which leaves up to 0.4\,\% (0.6\,\%) of the pot between the two players. A loss can therefore come out slightly negative, and losses of a few
+hundredths of a per cent are well within the solving accuracy. They should be read as ``too small to resolve'', not as precise values.
+
+\paragraph{Spots.} A first list of \ASpots{} heads-up flops, chip EV, no ante, 100bb deep except one at 20bb: single-raised pots of the BTN, CO and U8 (first to act, 8-handed) against the BB, SB against BB, and pots where the BB 3-bets the BTN and is called. Each player may bet 33\,\% of the pot on the flop and 75\,\% on the turn and river, or go all-in on any street; raises are all-in. In every spot six players have folded. Their folding ranges come from solved 8-handed chip-EV
+preflop trees with a 1bb big-blind ante, which the pots here do not have. The live ranges are typical ones chosen for this study, and some are reused: the CO spot has the BB's range against a BTN
+open, and the 20bb spot has the 100bb live ranges. The solves behind Table~\ref{tab:main} ran on 16 virtual cores of an AMD EPYC~9654. Times are medians of three rounds of 12 iterations, with the methods interleaved.
+A second list adds \BSpots{} more flops, to cover more board types, in the same BTN pots with the same bets and ranges. To save time these were solved to 0.3\,\% of the pot instead of 0.2\,\%, on 16 virtual cores of an
+AMD EPYC~9655.
+
+\section{Results}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,width=0.72\textwidth,height=9.6cm,bar width=4.2pt,xmin=0,xmax=3.2,enlarge y limits=0.04,
+  xlabel={Loss (\% of the pot), average of the two players},spotlabels,
+  yticklabel style={font=\footnotesize},xticklabel style={font=\footnotesize},xlabel style={font=\small},
+  axis x line*=bottom,axis y line*=left,xmajorgrids,grid style={gray!20},ytick style={draw=none},
+  legend style={at={(0.97,0.06)},anchor=south east,draw=none,font=\small},legend cell align=left,reverse legend]
+\input{gen_bars.tex}
+\end{axis}
+\end{tikzpicture}
+\caption{What each strategy gives up to a perfect opponent in the separable reference game. The marginal bars are drawn to the same scale; the one for the 20bb spot is very slightly negative and not visible.}
+\label{fig:bars}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Bunching ignored} & \multicolumn{2}{c}{Marginal} & \multicolumn{2}{c}{Time per iteration}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Pot & Flop & OOP & IP & OOP & IP & Marginal & Separable\\
+\midrule
+\rowsfrom gen_main.tex 
+\bottomrule
+\end{tabular}
+\caption{Loss in \% of the pot, against a perfect opponent, for the out-of-position (OOP) and in-position (IP) player, and time per iteration relative to no bunching.}
+\label{tab:main}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Ignoring bunching is a real mistake.} Over the \AResults{} player results it costs \ANoneMean\,\% of the pot on average and up to \ANoneMax\,\%. The largest losses are the button's, on low and
+paired boards against the big blind.
+\item \textbf{The marginal method recovers nearly all of it, about 99\,\%.} Its mean loss is \AMargMean\,\% and its largest \AMargMax\,\%, below the 0.2\,\% to which
+the games were solved.
+\item \textbf{It is cheap.} An iteration takes \AMargTimeMin--\AMargTimeMax{} times as long as without bunching (median \AMargTime), against
+\ASepTimeMin--\ASepTimeMax{} (median \ASepTime) for the separable model. Preparing the weights took under a second. Over a whole solve, with the accuracy checks and
+the preparation, the medians are \AMargSolve{} times and \ASepSolve{} times; these also move with the number of iterations each solve happened to need.
+\end{itemize}
+
+\subsection{More board types}
+The second list covers three-broadway, connected, dry, low, two-tone, monotone, paired and three-of-a-kind flops (Table~\ref{tab:boards}). The picture is the same. Ignoring bunching costs \BNoneMin--\BNoneMax\,\% of the pot (mean \BNoneMean\,\%), most on
+low flops and, averaged over the two players of a single-raised pot, least on high paired ones. The marginal method costs at most \BMargMax\,\% (mean \BMargMean\,\%), for \BMargTime{} times the time per iteration (median) against \BSepTime{} for the separable model.
+No board type stood out as a bad case for the marginal method.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{Bunching ignored} & \multicolumn{2}{c}{Marginal} & \multicolumn{2}{c}{Time per iteration}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(l){7-8}
+Pot & Flop & OOP & IP & OOP & IP & Marginal & Separable\\
+\midrule
+\rowsfrom gen_boards.tex 
+\bottomrule
+\end{tabular}
+\caption{The second list: loss in \% of the pot against a perfect opponent, solved to 0.3\,\%, and time per iteration relative to no bunching.}
+\label{tab:boards}
+\end{table}
+
+\subsection{Is the reference good enough?}
+
+The separable model is itself an approximation, so we checked it in three ways.
+
+\paragraph{Weights against simulation.} On K\he\,7\di\,2\cl{} we drew 400 random sets of two live hands, a turn and a river, and compared $\rho$ with a Monte Carlo
+simulation (Table~\ref{tab:rho}). With two or three folded players the folds can be counted exactly, so the only error left is the model's. The marginal model then misses 5--7\,\% of
+the bunching effect (20bb and 100bb ranges); the separable model misses under 1\,\%. With six folded players and sampled counting, the separable model's error is about 1\,\% of the effect, close to the
+simulation's own noise. The marginal model was run with six folded players only on the less accurate grouped counting, so its own error is not isolated there.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Folded players (100bb ranges) & Effect, mean $|\rho-1|$ & Separable error & Marginal error\\
+\midrule
+2, counted exactly & 0.0271 & 0.0002 & 0.0018\\
+3, counted exactly & 0.0447 & 0.0003 & 0.0028\\
+6, two independent groups of three & 0.1209 & 0.0076 & 0.0116\\
+6, eight million sampled deals & 0.1209 & 0.0012 & not measured\\
+\bottomrule
+\end{tabular}
+\caption{Mean absolute error of the weights against Monte Carlo, whose own noise is a few units in the fourth decimal, and up to about 0.001 with six folded players. The solves in this paper sample four million deals, not eight.}
+\label{tab:rho}
+\end{table}
+
+\paragraph{Against another program.} On one river and one turn (K\he\,7\di\,2\cl\,5\spd, with the river 9\he), with no betting, one to three folded players and exact pair weights, Theta's values match postflop-solver's
+to the printed precision (0.000\,\% of the pot). In the same test the marginal model is off by at most 0.004\,\% of the pot in total value, where bunching itself moves the value by 0.03--0.21\,\%. Averaged over hands, the difference per hand is at most 0.015\,\%.
+
+\paragraph{Against a weight for every pair.} In two 3-bet pots the ranges are narrow enough to store a weight for each pair of hands (Table~\ref{tab:exact}). \emph{This is not ground truth here.} A weight per pair needs six-card
+tables, and for six folded players our program builds them from two groups of three that are treated as independent. In the simulation test above, that shortcut had a mean error of 0.0074,
+about six times that of the sampled separable weights. The separable strategy's loss of about 0.03\,\% of the pot in this game may come from that counting or simply from the solving accuracy; the data do not tell them apart. The table still shows that the marginal
+method stays within 0.08\,\% of the pot under a second, differently counted reference.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Flop (3-bet pot) & Strategy from & OOP loss & IP loss\\
+\midrule
+\rowsfrom gen_exact.tex 
+\bottomrule
+\end{tabular}
+\caption{Loss in \% of the pot when the reference is a weight for every pair of hands, counted in two groups of three folded players. Run on 32 virtual cores of an AMD EPYC~9655.}
+\label{tab:exact}
+\end{table}
+
+\section{Why dropping the interaction costs so little}
+
+Two effects help, the first partly measured and the second an argument. First, the interaction is small: with exact counting it is about 5--7\,\% of the total effect on the weights with two or three folded players (Table~\ref{tab:rho}). We expect something similar with six, but have not isolated it. Most of what the folds
+say is about single cards and boards, and the marginal model keeps all of that. Second, a strategy near equilibrium is insensitive to small changes in the
+weights. Near a best response, a small error in the values only changes decisions that were already close, so the loss shrinks faster than the
+error. That fits the data: about 1\,\% of the loss remains, a smaller share than that of the interaction in the weights.
+
+\section{Limits}
+
+\begin{itemize}
+\item \textbf{One family of games.} All spots are chip EV, heads-up, with one bet size plus all-in on each street and six folded players, and only one spot is shallower than 100bb. Tournament payouts (ICM), richer bet menus and
+other folding ranges have not been tested.
+\item \textbf{Chosen live ranges.} The live ranges are not solved for these exact spots, and two spots reuse ranges from another position or depth. The losses depend on them.
+\item \textbf{Mixed ante.} The folding ranges come from trees with a 1bb big-blind ante; the pots have none.
+\item \textbf{Worst-case losses.} All losses are against an opponent who answers perfectly. Against ordinary opponents they were not measured.
+\item \textbf{Reference.} Tables~\ref{tab:main} and~\ref{tab:boards} measure the marginal model against the separable one, not against the truth. No exact six-player count was available. The simulation test covers one flop and uniformly random live hands, not hands drawn from the ranges.
+\item \textbf{Totals.} The approximate weights of a street need not add up exactly to the weight of the street before, for the marginal and separable models alike, so the two players' values need not sum exactly to the pot. In the games of Tables~\ref{tab:main} and~\ref{tab:boards} they fall up to 0.03\,\% of the pot short with the marginal model, and are within 0.01\,\% with the separable one.
+\item \textbf{Three or more live players.} The same idea gives one factor per live hand, and Theta uses it there, but the losses in this paper are for two players only.
+\item \textbf{Implementation.} In Theta the method runs on the CPU only at the time of writing. The separable model remains the default.
+\item \textbf{Novelty.} We arrived at this simplification while building Theta. We have not surveyed other solvers and do not claim that it is new.
+\end{itemize}
+
+\section{Conclusion}
+
+Folded cards matter: ignoring them gave a perfect opponent \CNoneMin--\CNoneMax\,\% of the pot in these \CSpots{} spots. Nearly all of that comes from how the folds change the probability of each hand and each board, and very little from the
+interaction between the two live hands. Keeping the first part and dropping the second turns an expensive correction into two multiplications per hand, with a loss too small to
+resolve at the accuracy solvers are normally run at.
+
+\begin{thebibliography}{9}
+\bibitem{pfs} Wataru Inariba. \emph{postflop-solver}: an open-source postflop solver (AGPL-3.0). \texttt{src/bunching.rs}. \url{https://github.com/b-inary/postflop-solver}.
+\end{thebibliography}
+
+\appendix
+\section{Reproducing the numbers}
+\sloppy The measuring program is \path{crates/theta-postflop/examples/bunching_value.rs} (command \texttt{methods}). The weights are in
+\path{crates/theta-cards/src/bunching.rs} and \path{crates/theta-postflop/src/bunching.rs}. Raw results: \path{results/gpu_cloud_bunching_spots} (Table~\ref{tab:main}), \path{results/gpu_cloud_bunching_boards} (Table~\ref{tab:boards}), \path{results/gpu_cloud_bunching_spots2} (Table~\ref{tab:exact}), and \path{results/bunching_2026-12-14} (Table~\ref{tab:rho} and the comparison with postflop-solver). \texttt{tables.mjs}, next to this paper's source,
+writes Tables~\ref{tab:main}, \ref{tab:boards} and~\ref{tab:exact}, Figure~\ref{fig:bars} and the summary numbers of the first two, separately and pooled, from the raw files.
+
+\end{document}

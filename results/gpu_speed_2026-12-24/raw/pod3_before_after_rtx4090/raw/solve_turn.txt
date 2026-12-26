@@ -1,0 +1,5 @@
+{"spot":"turn","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":13,"hands":[419,325],"game_mb":18,"build_ms":5.4}
+{"spot":"turn","mode":"setup","cold_ms":59.14,"first_iter_ms":502.04,"second_iter_ms":0.529,"plan_ms":11.885,"solver_ms":35.693,"sync_sums_ms":11.059,"finish_ms":2.023}
+{"spot":"turn","mode":"solve","rep":0,"iterations":125,"exploitability_pct":0.26787,"setup_ms":18.66,"iterate_ms":53.93,"sync_ms":23.55,"check_ms":23.77,"finish_ms":12.27,"total_ms":132.18}
+{"spot":"turn","mode":"solve","rep":1,"iterations":125,"exploitability_pct":0.26787,"setup_ms":19.04,"iterate_ms":53.77,"sync_ms":14.49,"check_ms":23.80,"finish_ms":11.30,"total_ms":122.40}
+{"spot":"turn","mode":"solve","rep":2,"iterations":125,"exploitability_pct":0.26787,"setup_ms":18.98,"iterate_ms":50.75,"sync_ms":13.20,"check_ms":23.77,"finish_ms":13.45,"total_ms":120.15}

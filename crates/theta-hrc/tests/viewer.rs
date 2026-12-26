@@ -21,7 +21,12 @@ fn reads_a_viewer_save_hrc_wrote() {
     let (mut with_data, mut cut) = (0, 0);
     for node in &save.nodes {
         match &node.body {
-            Body::Decision { street, children, data, .. } => {
+            Body::Decision {
+                street,
+                children,
+                data,
+                ..
+            } => {
                 // Strategies for the first street only; the tree ends with the decisions two streets on.
                 assert_eq!(data.is_some(), *street == 0);
                 assert_eq!(children.iter().any(Option::is_none), *street == 2);
@@ -50,7 +55,11 @@ fn reads_a_viewer_save_hrc_wrote() {
     assert_eq!(viewer.settings, save.settings);
     for (id, node) in save.nodes.iter().enumerate() {
         assert_eq!(&viewer.node(id).unwrap(), node, "node {id} of HRC's file");
-        assert_eq!(&ours.node(id).unwrap(), node, "node {id} of the port's file");
+        assert_eq!(
+            &ours.node(id).unwrap(),
+            node,
+            "node {id} of the port's file"
+        );
     }
     assert!(viewer.node(save.nodes.len()).is_err());
 }
@@ -72,10 +81,13 @@ fn makes_a_viewer_save() {
             _ => panic!("node kinds differ"),
         }
     }
-    let river = Save::read_file(fixture("subtree_hu_river.hrcz")).unwrap().viewer();
+    let river = Save::read_file(fixture("subtree_hu_river.hrcz"))
+        .unwrap()
+        .viewer();
     assert_eq!(river.first_street(), 3);
     assert!(river.nodes.iter().all(|n| match &n.body {
-        Body::Decision { data, children, .. } => data.is_some() && children.iter().all(Option::is_some),
+        Body::Decision { data, children, .. } =>
+            data.is_some() && children.iter().all(Option::is_some),
         Body::End { data } => data.is_none(),
     }));
 
@@ -93,14 +105,18 @@ fn with_legacy_index(path: &str) -> std::io::Cursor<Vec<u8>> {
     use std::io::{Read, Write};
     let mut source = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for i in 0..source.len() {
         let mut entry = source.by_index(i).unwrap();
         let name = entry.name().unwrap().to_string();
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).unwrap();
         if name == "idx.dat" {
-            let offsets: Vec<u8> = bytes.chunks(24).flat_map(|e| [&e[0..8], &e[12..20]].concat()).collect();
+            let offsets: Vec<u8> = bytes
+                .chunks(24)
+                .flat_map(|e| [&e[0..8], &e[12..20]].concat())
+                .collect();
             out.start_file("index.dat", options).unwrap();
             out.write_all(&offsets).unwrap();
         } else {
@@ -118,7 +134,11 @@ fn with_legacy_index(path: &str) -> std::io::Cursor<Vec<u8>> {
 /// files the same through both (`re/harness/legacy_index.py --check`).
 #[test]
 fn reads_the_older_index() {
-    for name in ["mc_hu_simple_tree.hrcz", "subtree_hu_river.hrcz", "selfplay_3way_pko.hrcz"] {
+    for name in [
+        "mc_hu_simple_tree.hrcz",
+        "subtree_hu_river.hrcz",
+        "selfplay_3way_pko.hrcz",
+    ] {
         let path = fixture(name);
         let save = Save::read_file(&path).unwrap();
         let mut legacy = Viewer::new(with_legacy_index(&path)).unwrap();
@@ -139,12 +159,21 @@ fn reads_the_older_index() {
     }
     // Neither index: HRC's "Invalid save format".
     let mut empty = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    for name in ["settings.json", "state.json", "gametree.dat", "nodedata.dat"] {
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for name in [
+        "settings.json",
+        "state.json",
+        "gametree.dat",
+        "nodedata.dat",
+    ] {
         empty.start_file(name, options).unwrap();
         std::io::Write::write_all(&mut empty, b"{}").unwrap();
     }
     let mut bytes = empty.finish().unwrap();
     bytes.set_position(0);
-    assert!(Viewer::new(bytes).err().unwrap().contains("Invalid save format"));
+    assert!(Viewer::new(bytes)
+        .err()
+        .unwrap()
+        .contains("Invalid save format"));
 }

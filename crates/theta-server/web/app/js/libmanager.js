@@ -16,7 +16,7 @@
 // "0.2#1" an item in it. Addresses shift with every change, so every action redraws from the result.
 
 import { run, fs } from './api.js';
-import { h, clear, fmt, field, button, toast, dialog, copyText, select } from './ui.js';
+import { h, clear, fmt, field, button, toast, dialog, copyText, select, showProblem } from './ui.js';
 import { settings } from './settings.js';
 import { askText, askPath, confirmAsk, fullPath } from './ask.js';
 import { createRangeViewer } from './rangeviewer.js';
@@ -87,7 +87,7 @@ export async function editStructure(existing) {
       const c = await run('structure', args());
       if (c.problem) throw new Error(c.problem);
       return c.structure;
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 }
 
@@ -140,7 +140,7 @@ export async function editSavedRange(existing) {
       const c = await run('range', { range: text.value });
       if (!(c.combos > 0)) throw new Error('The range is empty.');
       return { name: name.value.trim(), range: c.notation };
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 }
 
@@ -343,8 +343,7 @@ export function libraryManager(kind, { file: fixedFile = null, onChange = null, 
       }
       return r;
     } catch (e) {
-      errEl.textContent = e.message;
-      errEl.hidden = false;
+      showProblem(errEl, e);
       return null;
     }
   }
@@ -603,7 +602,7 @@ export function libraryManager(kind, { file: fixedFile = null, onChange = null, 
       drawWhere();
       draw(false);
       drawDetail();
-    } catch (e) { errEl.textContent = e.message; errEl.hidden = false; }
+    } catch (e) { showProblem(errEl, e); }
   }
   function foldersOf(list) {
     const top = { id: 'builtin', name: 'Built-in', folders: [], structures: [] };

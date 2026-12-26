@@ -20,10 +20,36 @@ pub struct Plan {
     pub pot: f64,
     /// MCCFR: sampled deals per player per "iteration".
     pub mccfr_samples: usize,
-    /// `(iteration, line)`: lift the lock at `line` when the game reaches the iteration.
+    /// `(iteration, line)`: lift the lock at `line` when the game reaches the iteration (the target waits for it:
+    /// `unlock_pending`).
     pub unlock_at: Vec<(u32, String)>,
     /// The spike guard (on for the low-memory last iterate; `GuardConfig::for_last_iterate`).
     pub guard: GuardConfig,
+}
+
+impl Plan {
+    /// The locks to lift before iteration `it` + 1. One at or past `iterations` never comes, not even while the spike
+    /// guard extends the run: a game unlocked for its last few iterations is no answer.
+    pub fn unlocks(&self, it: u32) -> impl Iterator<Item = &str> {
+        self.unlock_at.iter().filter(move |&&(u, _)| u == it && u < self.iterations).map(|(_, line)| line.as_str())
+    }
+
+    /// The iteration of the next timed unlock after `it`, if one is still to come.
+    pub fn next_unlock(&self, it: u32) -> Option<u32> {
+        self.unlock_at.iter().map(|&(u, _)| u).filter(|&u| u > it && u < self.iterations).min()
+    }
+
+    /// Whether a timed unlock is still to come at iteration `it`. The loops do not stop on the target before it: until
+    /// then the solve answers the locked game, which reaches the target on its own.
+    pub fn unlock_pending(&self, it: u32) -> bool {
+        self.unlock_at.iter().any(|&(u, _)| u >= it && u < self.iterations)
+    }
+
+    /// The spike guard of a run, new at the start and at every lift: the checks before a lift measured another game, and
+    /// the gain's jump after it is no spike.
+    pub fn new_guard(&self) -> Guard {
+        Guard::new(self.guard, if self.stop_at_target { self.target_pct } else { 0.0 })
+    }
 }
 
 /// One measurement of the loop.
@@ -69,16 +95,15 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
     let (mut ev, mut gain, mut root_values) = (vec![], vec![], vec![]);
     let mut checked_at = None;
     let mut rng = mccfr_seed(g.iterations);
-    let mut guard = Guard::new(plan.guard, if plan.stop_at_target { plan.target_pct } else { 0.0 });
+    let mut guard = plan.new_guard();
     let mut cap = plan.iterations;
     // While the guard extends the run: the iteration of the next check (checks twice as close).
     let mut next_check: Option<u32> = None;
     let t0 = std::time::Instant::now();
     while g.iterations < cap {
-        for (u, line) in &plan.unlock_at {
-            if g.iterations == *u {
-                g.unlock(line)?;
-            }
+        for line in plan.unlocks(g.iterations) {
+            g.unlock(line)?;
+            guard = plan.new_guard();
         }
         if g.algorithm == Algorithm::Mccfr {
             // One "iteration" = `mccfr_samples` sampled deals per player.
@@ -101,10 +126,11 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: g.iterations, max_gain: worst, max_gain_pct_pot: pct });
             guard.record(g.iterations as u64, pct);
-            if plan.stop_at_target && pct <= plan.target_pct {
+            let pending = plan.unlock_pending(g.iterations);
+            if plan.stop_at_target && pct <= plan.target_pct && !pending {
                 break;
             }
-            if guard.settled() {
+            if guard.settled() && !pending {
                 break;
             }
             if g.iterations >= cap && guard.extend(Limit::Iterations, g.iterations as u64, t0.elapsed().as_secs_f64(), plan.iterations as u64, None) {

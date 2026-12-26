@@ -63,8 +63,9 @@ export function leakRows(leaks) {
 export const leakShort = (key) => String(key || '').split(' · ').slice(-1)[0];
 
 /** practice_round's arguments from the page's settings. */
-export function roundArgs({ review, by = 'spot', leak = null, hands = 12, mixRight = true, closeOnly = false, seed = 1, only = null }) {
+export function roundArgs({ review, by = 'spot', leak = null, hands = 12, mixRight = true, closeOnly = false, closeBb = '', seed = 1, only = null }) {
   const a = { review, by, hands: Math.max(1, Math.min(200, Math.round(Number(hands) || 12))), mix_right: !!mixRight, close_only: !!closeOnly, seed: Math.max(0, Math.floor(seed)) };
+  if (closeOnly && String(closeBb ?? '').trim() !== '' && Number(closeBb) > 0) a.close_bb = Number(closeBb);
   if (leak) a.leak = leak;
   if (only && only.length) a.only = only;
   return a;

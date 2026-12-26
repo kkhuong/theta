@@ -1,0 +1,19 @@
+  it 100: 1.793% pot, 5s
+  it 200: 0.645% pot, 9s
+  it 300: 0.365% pot, 13s
+  it 400: 0.250% pot, 16s
+srp_Kc8c4c none: 460 it, 0.191% pot, 18.3s + checks 1.7s, prep 0.0s
+  it 100: 1.739% pot, 4s
+  it 200: 0.579% pot, 8s
+  it 300: 0.400% pot, 12s
+  it 400: 0.252% pot, 16s
+srp_Kc8c4c marginal: 460 it, 0.195% pot, 18.9s + checks 3.8s, prep 0.7s
+  it 100: 1.714% pot, 17s
+  it 200: 0.583% pot, 33s
+  it 300: 0.362% pot, 49s
+  it 400: 0.250% pot, 64s
+  it 500: 0.221% pot, 79s
+  it 600: 0.230% pot, 96s
+srp_Kc8c4c separable: 640 it, 0.193% pot, 101.8s + checks 43.9s, prep 0.6s
+  none's strategy in the separable game: OOP loses 0.743% pot, IP 1.128% pot
+  marginal's strategy in the separable game: OOP loses -0.012% pot, IP 0.066% pot

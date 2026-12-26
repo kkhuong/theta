@@ -1,0 +1,51 @@
+   Compiling theta-preflop v0.1.0 (~/code-wt-theta-preflop-gpu-2/theta/crates/theta-preflop)
+    Finished `fast-test` profile [optimized] target(s) in 21.36s
+     Running unittests src/lib.rs (~/Code/.theta-target-theta-preflop-gpu-2/fast-test/deps/theta_preflop-117b13f3fcc72205)
+
+running 18 tests
+test nash_gpu::tests::auto_keeps_inexact_classes_on_the_cpu ... ok
+test nash_gpu::tests::bounds_checks_catch_bad_batches ... ok
+test nash_gpu::tests::a_gpu_failure_falls_back_or_fails_loudly ... ok
+bunched flushes: 186 tasks bit for bit; twin vs f64 worst gap 7.335605704096508e-14 of the terms' magnitudes
+test nash_gpu::tests::bunched_flushes_match_the_twin_bit_for_bit ... ok
+test nash_gpu::tests::bunching_is_no_refusal ... ok
+test nash_gpu::tests::classes_split_by_tree_and_algorithm ... ok
+bunched chip3_bbante FictitiousPlay 200 it: strategy 0e0, EV 0e0, exploitability 0e0
+bunched chip3_bbante CfrPlus { seed: 1 } 200 it: strategy 0e0, EV 6.483559560520051e-16, exploitability 0e0
+bunched icm3_ante FictitiousPlay 200 it: strategy 0e0, EV 0e0, exploitability 0e0
+bunched icm3_ante CfrPlus { seed: 1 } 200 it: strategy 1.735625532184315e-13, EV 1.8270655867891692e-16, exploitability 0e0
+bunched chip6_bbante FictitiousPlay 40 it: strategy 0e0, EV 1.8349327657663816e-16, exploitability 1.8349327657663816e-16
+bunched chip6_bbante CfrPlus { seed: 1 } 40 it: strategy 4.802436226469808e-12, EV 3.6699597771368253e-16, exploitability 3.6699597771368253e-16
+bunched icm6_noante FictitiousPlay 40 it: strategy 0e0, EV 0e0, exploitability 7.61814927533707e-17
+bunched icm6_noante CfrPlus { seed: 1 } 40 it: strategy 1.687627815272208e-11, EV 4.572188908106351e-16, exploitability 1.5240629693687837e-16
+bunched chip9_ante FictitiousPlay 20 it: strategy 0e0, EV 0e0, exploitability 3.724039205006396e-16
+bunched chip9_ante CfrPlus { seed: 1 } 20 it: strategy 2.6645352591003757e-15, EV 1.8646315469019684e-16, exploitability 1.8646315469019684e-16
+bunched icm9_bbante FictitiousPlay 20 it: strategy 0e0, EV 9.898046844494401e-17, exploitability 9.898046844494401e-17
+bunched icm9_bbante CfrPlus { seed: 1 } 20 it: strategy 1.1102230246251565e-16, EV 1.9857391226016578e-16, exploitability 1.9857391226016578e-16
+test nash_gpu::tests::bunched_whole_solves_match_the_cpu ... ok
+test nash_gpu::tests::metal_contexts_are_capped ... ok
+test nash_gpu::tests::metal_matches_the_twin_bit_for_bit ... ok
+test nash_gpu::tests::refusals_and_gpu_only ... ok
+test nash_gpu::tests::rows_follow_the_table_layout ... ok
+chip3_raise CfrPlus { seed: 1 } 150 it: strategy 1.0698220087590471e-11, EV 3.451566136875996e-14, exploitability 5.337473407540199e-16
+chip3_raise FictitiousPlay 150 it: strategy 7.622831609112197e-1, EV 4.6330474873363314e-5, exploitability 8.860547627005136e-4
+test nash_gpu::tests::raise_trees_match_the_cpu ... ok
+test nash_gpu::tests::split_keeps_48_bits ... ok
+chip6_bbante: default threshold 0: GpuFlush { strict: true, on: true, failure: None, batches: 19, tasks: 2042, pairs: 251417, cpu_flushes: 0, min_work: 0 }; EV gap 1.8346789403300827e-16, exploitability gap 3.6693578806601655e-16
+test nash_gpu::tests::sparse_flushes_stay_on_the_cpu ... ok
+test nash_gpu::tests::unwritten_or_broken_results_are_refused ... ok
+chip3_bbante FictitiousPlay 200 it: strategy 0e0, EV 2.158570166015238e-16, exploitability 0e0
+chip3_bbante CfrPlus { seed: 1 } 200 it: strategy 0e0, EV 1.7268561328122039e-15, exploitability 2.1585701660152548e-16
+double-float twin vs f64: worst gap 1.287451836248069e-13 of the terms' magnitudes
+test nash_gpu::tests::the_twin_matches_the_engine_in_f64 ... ok
+test nash_gpu::tests::zero_changes_give_zero ... ok
+icm4_ante FictitiousPlay 200 it: strategy 0e0, EV 0e0, exploitability 0e0
+icm4_ante CfrPlus { seed: 1 } 200 it: strategy 7.197964446703509e-12, EV 4.116000634226462e-15, exploitability 2.2248652076899796e-16
+icm4_dead_sb FictitiousPlay 200 it: strategy 0e0, EV 1.042736034530003e-16, exploitability 0e0
+icm4_dead_sb CfrPlus { seed: 1 } 200 it: strategy 5.544897874187882e-12, EV 4.1708918879656196e-16, exploitability 1.0427229719914049e-16
+chip6_bbante FictitiousPlay 60 it: strategy 0e0, EV 3.6676777811503313e-16, exploitability 5.501516671725497e-16
+chip6_bbante CfrPlus { seed: 1 } 60 it: strategy 5.2260695770911525e-11, EV 5.501105799380762e-16, exploitability 1.8337019331269205e-16
+test nash_gpu::tests::whole_solves_match_the_cpu ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 109 filtered out; finished in 49.49s
+

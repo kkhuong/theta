@@ -411,13 +411,13 @@ impl McSolver {
     ) -> Result<(TreeSize, OwnSize), String> {
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err("between 2 and 10 players are supported".into());
+            return Err(theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
         }
         if max_active < 2 {
             return Err("max_active must be at least 2".into());
         }
         if setup.stacks.iter().any(|&s| s <= 0) || setup.big_blind <= 0 || setup.small_blind < 0 || setup.ante < 0 {
-            return Err("stacks and blinds must be positive".into());
+            return Err(crate::faults::stacks_or_blinds(setup).text("stacks and blinds must be positive"));
         }
         let mut root = Position::new(setup);
         for &action in start {

@@ -1,13 +1,16 @@
 //! Bovada, Ignition and Bodog tournaments (`C_na`). Players are anonymous and
 //! named by position; the hero is the one marked "[ME]" and is renamed "Hero".
 
-use super::{actor, action, all_in_calls_that_raise, empty_seats, find, index_of, put, street_from_zero, substring, Parser, State};
-use theta_preflop::betting::ActionKind;
+use super::{
+    action, actor, all_in_calls_that_raise, empty_seats, find, index_of, put, street_from_zero,
+    substring, Parser, State,
+};
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
 use crate::jtext::{buy_in, cards, decimal, lines, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_preflop::betting::ActionKind;
 
 pub(crate) struct Bovada {
     head: Pattern,
@@ -39,7 +42,10 @@ impl Bovada {
                 r"([^:]+?) : (Folds?|Call ([\d\,]+)|All-in ([\d\,]+)|Raises [\d\,]+ to ([\d\,]+)|Bets ([\d\,]+)|All-in\(raise\) [\d\,]+ to ([\d\,]+)|Checks)",
                 0,
             ),
-            board: Pattern::new(r"\*{3} (FLOP|TURN|RIVER) \*{3} (\[[\w\ ]+\] )?\[([\w\ ]+)\]", 0),
+            board: Pattern::new(
+                r"\*{3} (FLOP|TURN|RIVER) \*{3} (\[[\w\ ]+\] )?\[([\w\ ]+)\]",
+                0,
+            ),
             dealt: Pattern::new(r"([^:]+?) \[ME\] : Card dealt to a spot \[([\w\ ]+)\]", 0),
             date: SimpleDateFormat::new("yyyy-MM-dd HH:mm:ss"),
         }
@@ -61,7 +67,10 @@ impl Parser for Bovada {
         hand.blind_chips[0] = decimal(m.group(5))?;
         hand.blind_chips[1] = decimal(m.group(4))?;
         let stamp = m.group(6).unwrap_or("").replace(" - ", " ");
-        let date = self.date.parse_plain(&stamp).ok_or_else(|| format!("date \"{stamp}\""))?;
+        let date = self
+            .date
+            .parse_plain(&stamp)
+            .ok_or_else(|| format!("date \"{stamp}\""))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(m.group(3), Some(date));
         let mut m = self.buy_in.matcher(text);
@@ -78,10 +87,16 @@ impl Parser for Bovada {
         let mut number = 1;
         while m.find() {
             let stack = decimal(m.group(3))?;
-            put(&mut seats, number - 1, Seat::new(m.group(2).unwrap_or(""), number as i32, stack))?;
+            put(
+                &mut seats,
+                number - 1,
+                Seat::new(m.group(2).unwrap_or(""), number as i32, stack),
+            )?;
             number += 1;
         }
-        let hero_index = seats.iter().rposition(|s| s.as_ref().is_some_and(|s| s.name.ends_with("[ME]")));
+        let hero_index = seats
+            .iter()
+            .rposition(|s| s.as_ref().is_some_and(|s| s.name.ends_with("[ME]")));
 
         let mut m = self.ante.matcher(text);
         let mut ante: f64 = 0.0;
@@ -94,15 +109,21 @@ impl Parser for Bovada {
         let mut big_blind = None;
         hand.skip_sb = true;
         while m.find() {
-            if m.group(2).unwrap_or("").to_lowercase().contains("small blind") {
+            if m.group(2)
+                .unwrap_or("")
+                .to_lowercase()
+                .contains("small blind")
+            {
                 hand.skip_sb = false;
             } else {
                 big_blind = m.group(1);
             }
         }
         let big_blind = big_blind.unwrap_or("Big Blind");
-        let big_blind_index =
-            seats.iter().position(|s| s.as_ref().is_some_and(|s| s.name == big_blind)).map_or(-1, |i| i as i64);
+        let big_blind_index = seats
+            .iter()
+            .position(|s| s.as_ref().is_some_and(|s| s.name == big_blind))
+            .map_or(-1, |i| i as i64);
         if let Some(i) = hero_index {
             if let Some(seat) = seats[i].as_mut() {
                 seat.name = "Hero".to_string();
@@ -126,29 +147,61 @@ impl Parser for Bovada {
             let mut m = self.action.matcher(line);
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else { continue };
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                    continue;
+                };
                 if verb.starts_with("Checks") {
-                    hand.events.push(action(player, ActionKind::Check, 0.0, false)?);
+                    hand.events
+                        .push(action(player, ActionKind::Check, 0.0, false)?);
                 } else if verb.starts_with("Fold") {
-                    hand.events.push(action(player, ActionKind::Fold, 0.0, false)?);
+                    hand.events
+                        .push(action(player, ActionKind::Fold, 0.0, false)?);
                 } else if verb.starts_with("Call") {
-                    hand.events.push(action(player, ActionKind::Call, decimal(m.group(3))?, false)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Call,
+                        decimal(m.group(3))?,
+                        false,
+                    )?);
                 } else if verb.starts_with("All-in(raise)") {
-                    hand.events.push(action(player, ActionKind::Raise, decimal(m.group(7))?, true)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Raise,
+                        decimal(m.group(7))?,
+                        true,
+                    )?);
                 } else if verb.starts_with("All-in") {
                     // An all-in that is not marked as a raise counts as a call, whatever it was.
-                    hand.events.push(action(player, ActionKind::Call, decimal(m.group(4))?, true)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Call,
+                        decimal(m.group(4))?,
+                        true,
+                    )?);
                 } else if verb.starts_with("Bets") {
-                    hand.events.push(action(player, ActionKind::Raise, decimal(m.group(6))?, false)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Raise,
+                        decimal(m.group(6))?,
+                        false,
+                    )?);
                 } else if verb.starts_with("Raises") {
-                    hand.events.push(action(player, ActionKind::Raise, decimal(m.group(5))?, false)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Raise,
+                        decimal(m.group(5))?,
+                        false,
+                    )?);
                 }
                 continue;
             }
             let mut m = self.board.matcher(line);
             if m.matches() {
                 let street = street_from_zero(m.group(1).unwrap_or(""));
-                hand.events.push(Event::Board { street, cards: cards(m.group(3))? });
+                hand.events.push(Event::Board {
+                    street,
+                    cards: cards(m.group(3))?,
+                });
                 continue;
             }
             let mut m = self.dealt.matcher(line);

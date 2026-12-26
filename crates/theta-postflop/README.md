@@ -60,6 +60,15 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   until the final value (rounding the win / tie sums to f32 first lost the difference of nearly equal masses: GTOpen
   PR #219's cases, tests `fold_keeps_a_tiny_compatible_mass`, `showdown_keeps_tiny_and_balanced_masses`).
   Terminals were 67 % of the K72r solve's CPU time; these changes took it 15 % lower (`results/pf_perf_2026-12-15`).
+- River subtrees are walked in phases (`src/river.rs`, 2026-12-23): every decision's strategy and reaches on the way down,
+  then the subtree's terminals, then values and updates on the way up. A river has one showdown table, so its showdowns
+  (and its folds) are swept four at a time (on arm64 eight, when at least six wait), one per SIMD lane (`src/lanes.rs`), each lane with the single sweep's sums in
+  its order: the same bits (`river::tests`). DCFR, the variants without predictions or pruning and the best responses
+  take it; bunching weights and `set_split_below(6)` go node by node, and so does a subtree of more than 256 action rows
+  until its children are smaller (the scratch stays at a few MB per thread). **Switch:** `kernel::phases`, on by default
+  (on Apple silicon since 2026-12-24: an M3 Pro is faster with the phases on every spot measured); `THETA_RIVER_PHASES=1` / `0` (or
+  `kernel::set_phases`) turns the phases, heads-up and 3-way, on or off for the process. The answers do not depend on it
+  (`tests/river_phases.rs`). Measured in `results/cpu_speed_2026-12-23` (x86) and `results/cpu_speed_arm64_2026-12-24`.
 - Checks against an exact answer: `tests/oracle.rs` solves a polar river game as a matrix game by linear
   programming and checks every CFR variant's frequencies, per-hand EVs, value and exploitability against it;
   `tests/iso_paired.rs` pins the suit symmetries of paired and trips boards (GTOpen PR #213's question: theta already
@@ -83,15 +92,20 @@ prune })`, read back with `kernel_options()`) make `iterate()` use them; `kernel
 `kernel::Kernel`; `Game::solve_with(opts, target_pct, every, max_iters) -> SolveReport` iterates until the exploitability
 (exact best response, never pruned) is at most `target_pct` % of the pot. `KernelOptions::default()` (DCFR, no
 pruning) is the plain DCFR kernel, same bits (tests `generic_walk_with_dcfr_is_iterate`,
-`game_options_drive_iterate`). The GPU (`gpu`) runs the default options and DCFR+ for the last iterate (below) and
+`game_options_drive_iterate`). The GPU (`gpu`) runs the default options, `dcfr-g3` / `dcfr-g4` and DCFR+ for the last iterate (below) and
 refuses the others; the Pio walks run their own algorithms and ignore these options. Keep one `Kernel` per game for the
 whole solve (the predictive variants keep their predictions in it: one more f32 per regret entry,
 `Kernel::extra_bytes`). Everything else works with every option: isomorphic trees, 16-bit storage, rake, ICM and
 terminal tables, bunching, locks (a locked node is never pruned). Measured in `results/kernel_2026-12-14.md`
 (`examples/kernel_bench.rs`); theta-check takes `THETA_CHECK_VARIANT=<name>` and `THETA_CHECK_PRUNE=1`.
 
-- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
+- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
+  - `dcfr-g3`, `dcfr-g4` (`results/averaging_weight_fast_2026-12-24`): `dcfr` with gamma 3 or 4, in the
+    same loop. `CfrVariant::automatic` is what `postflop_solve` runs when the call names none: `dcfr-g4` for a start on
+    the turn, or on a flop with an SPR of 1 or more (effective stack / pot at the root,
+    `results/averaging_flop_check_2026-12-24`), else `dcfr`. A `Game` built directly (Play, the leaf-net data, theta-check) runs `dcfr` unless told. `Game::averaging` is the exponent the strategy sums were built with (also in a save): sums never go on
+    under another one, the averages start again instead (`averaging.rs`).
   - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
     8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to
     0.05 %: 375 vs 320 iterations) and it stalls on the polarised river toy (never 0.01 %). An option for quick
@@ -388,7 +402,7 @@ compiled with fast math off. The f32 regret arena and the 8-bit word arena are w
 nodes (and the rows it holds copies of). A parked game (`park_last_iterate`) iterates on: parking moves rows, not
 numbers. Every update (DCFR and DCFR+) skips the traverser's decisions below a node no opponent hand reaches, as the
 CPU's walk returns there (`down` stamps the reached nodes each pass). Not supported (an error, the caller stays on
-the CPU): locks, separable / marginal bunching, 16-bit storage, other CFR variants, pruning. Memory beyond the game:
+the CPU): locks in 16-bit storage or on the compact storage's 8-bit rows (node locks run otherwise, 2026-12-21), separable bunching, 16-bit storage (the subtree kernel runs it), other CFR variants, pruning. Memory beyond the game:
 `estimate::gpu_working_bytes` (an upper bound, test `gpu_working_bytes_bound_the_solver`).
 An isomorphic game is expanded first. Memory: besides the game, the GPU keeps the current strategy (4 bytes per
 entry; 12 with copied regrets and sums), reaches and a value row per node: the small flop of `gpu_bench` peaks at
@@ -468,14 +482,14 @@ Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over
 ### The portable GPU kernel (`gpu_cubecl`, feature `gpu-cubecl`)
 
 The subtree-major kernel (one workgroup walks one unit of the tree depth-first; results/gpu_subtree_2026-12-18) in
-CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan / DX12 / Metal through its wgpu runtime, or its native Metal runtime
-(`gpu-cubecl-metal`). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare_full` (which games
+CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan (SPIR-V) through its wgpu runtime on Linux and Windows, or on a Mac its own Metal
+runtime (no wgpu in a Mac build since 2026-12-24). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare_full` (which games
 it takes, suit-isomorphic trees kept reduced), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build`
 (node and top tables, sweep layouts, terminal coefficients via `terminal_coefs`, the reduced tree's mirror tables).
 `CubeclSolver::new(&mut game)`, `iterate(n)`, `sync_strategy_sums`, `finish` (each returns the device's error, if any);
 rows go to the device and back in chunks of at most 32 MB. Tests: `gpu_cubecl` (against the CPU and native Metal) and
 `gpu_check` (every kernel built against the CPU: ICM, bounty, tiny ranges, flops, reduced trees); CI runs them on Mesa
-lavapipe and WARP (`.github/workflows/gpu.yml`). The hand-written WGSL kernel (`gpu_wgpu`, feature `gpu-wgpu`,
+lavapipe on Linux and Windows (`.github/workflows/gpu.yml`). The hand-written WGSL kernel (`gpu_wgpu`, feature `gpu-wgpu`,
 results/gpu_xplat_2026-12-19) was retired 2026-12-22: CubeCL does everything it did.
 
 ## Node locks
@@ -546,7 +560,7 @@ use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Countin
 // ChipEV trees, BB ante 1bb): BTN vs BB at 20bb -> U8 U7 LJ HJ CO (folded to them) and SB (facing the BTN open).
 let (folded, depth) = default_folded("8max", &["BTN", "BB"], 20.0)?;
 let ranges: Vec<Range> = folded.into_iter().map(|(_seat, r)| r).collect();
-let b = Bunching::new(&ranges, &game.cfg.board, BunchingMethod::Separable)?; // per flop; reusable
+let b = Bunching::new(&ranges, &game.cfg.board, BunchingMethod::Marginal)?; // per flop; reusable
 game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() removes it
 ```
 
@@ -554,7 +568,7 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
   that avoid the dead cards `D`, as postflop-solver's `BunchingData` (inclusion-exclusion over the folded cards,
   combinatorial-number-system tables; copied with credit, AGPL), filled by deterministic "pull" loops. Exact up to
   three folded players (1 s, 0.2 GB peak). More: `Sampled(n)` (default for the separable and marginal models,
-  `DEFAULT_SAMPLES` = 4 M accepted deals, about 1 s): every folded player is dealt a hand from its range and the
+  `DEFAULT_SAMPLES` = 4 M accepted deals, about 1 s, and `MARGINAL_SAMPLES` = 500,000): every folded player is dealt a hand from its range and the
   deal is kept when the hands are disjoint (HRC's method), and the frequencies of every set of up to four folded
   cards are counted (64 fixed random streams: the same bits on every run); or `Groups(g)`: exact groups of at most
   `g` players treated as independent (they may share a card). Against Monte Carlo with 6 folded players (BTN vs
@@ -562,13 +576,15 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
   mean effect `|rho - 1|` of 0.137.
 - **Weights in the solver** (`BunchingMethod`), with `rho(D) = W(D) / W` of random folded hands (1 when the folding
   ranges are random; chance nodes keep `1 / cards left`):
-  - `Separable` (default): `rho(B + h + g) ~ rho(B) q(h) q(g) (1 + sum K_xy)` over the cards `x` of one hand and
+  - `Separable`: `rho(B + h + g) ~ rho(B) q(h) q(g) (1 + sum K_xy)` over the cards `x` of one hand and
     `y` of the other, from the weights of up to four dead cards. The terminal sweep keeps per-card accumulators
     (`3 x 52` multiply-adds per opponent hand): about 5x the time per iteration of no bunching (river 5-7x, turn 5x), 2 tables of
     hands + a 52 x 52 table per board (25 MB on a flop).
-  - `Marginal`: the same without the cross terms (`K = 0`): the ordinary sweep on reweighted reaches, about 1.2-1.5x
-    the time (flop ~1x). Within 0.002bb of `Separable` in every BTN vs BB solve measured: the choice for flop roots
-    and many-flop runs. What the 3-player mode (`multiway`) uses.
+  - `Marginal` (default since 2026-12-24): the same without the cross terms (`K = 0`): the ordinary sweep on reweighted
+    reaches, about 1.1x the time with the same walk; where solves without weights take the faster river walk (x86, `kernel::phases`), 1.35x on flops, 1.8x on turns, 2.2x on rivers. Within 0.002bb of `Separable` in every BTN vs BB solve measured. What the 3-player
+    mode (`multiway`) uses, and the one approximate model on the GPU: `subtree_plan::Plan::mq` holds the per-hand
+    weights by board, the board's weight is folded into the terminal coefficients; reduced trees stay reduced (a dead-card
+    set and its suit twin weigh the same to the bit, `Bunching::rho_mask`).
   - `Exact`: a weight per hand pair and board from the 4-, 5- and 6-card tables: `O(hands^2)` per terminal (river
     and turn about 100x the time of no bunching; river boards are stored strength-sorted, three contiguous dot
     products per row) and `4 n_oop n_ip` bytes per board; refused over
@@ -582,7 +598,8 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
 - Default (no bunching): the fast walk is unchanged (one board mask carried in `Pay`), same bits. With bunching
   `ev`, `hand_evs` and `exploitability` answer on the fast walk, and `exploitability` measures against the EV sum
   (the per-street weights of the approximate models need not sum to exactly the pot). The Pio walks and
-  `iterate_reference` ignore bunching; the GPU supports the exact model only (`gpu` above).
+  `iterate_reference` ignore bunching; the GPU takes `Marginal` on every kernel and storage, and `Exact` as in `gpu` above.
+  Agreement tests: `*_marginal_bunching*` in `gpu`, `gpu_subtree`, `gpu_split`, `gpu_cubecl` (spots in `bunching_spots.rs`).
 - `bunching::estimate_game(folded, method, hands, board_len)` gives tables, weight bytes, the time factor and an
   `Exact` refusal before building; `Bunching::estimate` the tables alone. The default 8-max table is
   `data/bunching_8max.txt` (10-100bb; regenerate with theta-library's example `bunching_folds`).
@@ -660,3 +677,19 @@ tests are `crates/theta-api/tests/multiway_*.rs`. Before / after numbers of the 
 - `Game` is the heads-up mode; 3 players (2 to 4): `multiway::Game` (section "3-player mode" below). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
 - Verification: `cargo test --release -p theta-postflop` and `cargo run --release -p theta-check` (same spots in
   postflop-solver: values and per-hand EVs agree within both exploitabilities).
+
+## The independent reference solver (`reference`)
+
+A deliberately slow second solver that shares only the game definition with the engine (board, ranges, the betting tree as built,
+rake, node locks) and is otherwise written from scratch: explicit-node f64 CFR that visits every node for every deal whatever the
+reach, a 21-subset 7-card evaluator, its own best response and exploitability, and a 3-player version with its own side-pot payoff.
+Compiled for tests and with `--features reference`, never in a release binary. Every fast walk and GPU twin is judged by it
+(`reference::tests`, `reference::gpu_tests`): the reference's exploitability of the strategy a path produced must equal the engine's own
+reading and reach the solve's target. Design, bars, mutation checks, results and findings: `results/reference_solver_2026-12-23/README.md`.
+
+- CI-sized checks (about 30 s): `cargo test -p theta-postflop --profile fast-test --lib reference::`.
+- Heavy sweeps: `cargo run -p theta-postflop --profile fast-test --features reference --example reference_check -- --family all --from 1 --to 12`.
+- GPU: `THETA_GPU_TEST=1 cargo test -p theta-postflop --profile fast-test --features gpu,reference --lib reference::gpu_tests -- --nocapture --test-threads 1`
+  (Metal; `gpu-cubecl,reference` for CubeCL).
+- Mutation checks (reintroduce the zero-reach shortcut and other bugs locally, the checks must fail):
+  `results/reference_solver_2026-12-23/mutations/run.sh`.

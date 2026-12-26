@@ -1,0 +1,5 @@
+load at start 
+flop_twotone dcfr: 0.5% at 115 it 12.25s, 0.3% at 200 it 21.16s (last 0.098%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop_twotone dcfr-g3: 0.5% at 100 it 11.06s, 0.3% at 185 it 20.27s (last 0.096%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop_twotone dcfr-g4: 0.5% at 95 it 10.55s, 0.3% at 180 it 20.11s (last 0.098%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

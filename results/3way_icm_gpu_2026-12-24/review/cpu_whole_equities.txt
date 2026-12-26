@@ -1,0 +1,130 @@
+LOOP icm 16bit=false: eq 15.2413 worth 2.066e0; gpu says 6.87e-4; ok gain 6.87e-4; as % of worth: gpu-solve true 0.0333% cpu-solve measured 0.0406% true 0.0406%
+LOOP icm 16bit=true: eq 15.2413 worth 2.066e0; gpu says 6.87e-4; ok gain 6.88e-4; as % of worth: gpu-solve true 0.0333% cpu-solve measured 0.0203% true 0.0203%
+LOOP sat 5 of 6, one 1bb short 16bit=false: eq 49.7867 worth 4.693e-2; gpu says 1.10e-4; ok gain 1.10e-4; as % of worth: gpu-solve true 0.2338% cpu-solve measured 0.2404% true 0.2378%
+LOOP sat 5 of 6, one 1bb short 16bit=true: eq 49.7867 worth 4.693e-2; gpu says 1.10e-4; ok gain 1.11e-4; as % of worth: gpu-solve true 0.2348% cpu-solve measured 0.2316% true 0.2311%
+LOOP sat 5 of 6, short 0.1 16bit=false: eq 999.8761 worth 1.404e-3; gpu says 7.77e-4; ok gain 7.57e-4; as % of worth: gpu-solve true 54.8171% cpu-solve measured 54.7173% true 54.5647%
+LOOP sat 5 of 6, short 0.1 16bit=true: eq 999.8761 worth 1.404e-3; gpu says 7.77e-4; ok gain 7.66e-4; as % of worth: gpu-solve true 54.5432% cpu-solve measured 61.0647% true 61.4714%
+LOOP sat 5 of 6, short 0.01 deep 16bit=false: eq 9999.9775 worth 0.000e0; gpu says 8.53e-4; ok gain 3.23e-4; as % of worth: gpu-solve true inf% cpu-solve measured inf% true inf%
+LOOP sat 5 of 6, short 0.01 deep 16bit=true: eq 9999.9775 worth 0.000e0; gpu says 8.53e-4; ok gain 1.77e-4; as % of worth: gpu-solve true inf% cpu-solve measured inf% true inf%
+LOOP sat all paid but one tiny in hand 16bit=false: eq 2.0014 worth 1.181e1; gpu says 8.68e-3; ok gain 8.68e-3; as % of worth: gpu-solve true 0.0735% cpu-solve measured 0.0748% true 0.0748%
+LOOP sat all paid but one tiny in hand 16bit=true: eq 2.0014 worth 1.181e1; gpu says 8.68e-3; ok gain 8.68e-3; as % of worth: gpu-solve true 0.0735% cpu-solve measured 0.0680% true 0.0680%
+LOOP mtt big prizes 16bit=false: eq 71720.3125 worth 1.585e4; gpu says 3.73e0; ok gain 3.73e0; as % of worth: gpu-solve true 0.0236% cpu-solve measured 0.0279% true 0.0279%
+LOOP mtt big prizes 16bit=true: eq 71720.3125 worth 1.585e4; gpu says 3.73e0; ok gain 3.74e0; as % of worth: gpu-solve true 0.0236% cpu-solve measured 0.0292% true 0.0292%
+LOOP mtt min-cash deep field 16bit=false: eq 71.8785 worth 3.558e-1; gpu says 1.02e-2; ok gain 1.02e-2; as % of worth: gpu-solve true 2.8674% cpu-solve measured 2.8311% true 2.8309%
+LOOP mtt min-cash deep field 16bit=true: eq 71.8785 worth 3.558e-1; gpu says 1.02e-2; ok gain 1.02e-2; as % of worth: gpu-solve true 2.8681% cpu-solve measured 2.9258% true 2.9255%
+CPU icm 16bit=false it 100: gain % of worth: whole measured 0.4121 true 0.4121, net 0.5490; EV gap 0.3456%; freq gap whole-net (3.83, 25.3), band (4.42, 20.38)
+CPU icm 16bit=false it 300: gain % of worth: whole measured 0.0653 true 0.0653, net 0.0620; EV gap 0.0588%; freq gap whole-net (0.99, 19.94), band (0.82, 11.37)
+CPU icm 16bit=false it 1000: gain % of worth: whole measured 0.0072 true 0.0072, net 0.0078; EV gap 0.0033%; freq gap whole-net (0.28, 14.86), band (0.16, 5.04)
+CPU icm 16bit=true it 100: gain % of worth: whole measured 0.1726 true 0.1726, net 0.4091; EV gap 0.1978%; freq gap whole-net (4.35, 54.34), band (5.42, 28.79)
+CPU icm 16bit=true it 300: gain % of worth: whole measured 0.0306 true 0.0306, net 0.0683; EV gap 0.1766%; freq gap whole-net (2.65, 21.35), band (0.68, 24.93)
+CPU icm 16bit=true it 1000: gain % of worth: whole measured 0.0049 true 0.0049, net 0.0067; EV gap 0.0072%; freq gap whole-net (0.46, 23.09), band (0.2, 4.61)
+CPU sat 5 of 6, one 1bb short 16bit=false it 100: gain % of worth: whole measured 3.5331 true 3.5351, net 3.5046; EV gap 0.0242%; freq gap whole-net (0.13, 21.28), band (0.03, 0.82)
+CPU sat 5 of 6, one 1bb short 16bit=false it 300: gain % of worth: whole measured 0.3232 true 0.3240, net 0.3240; EV gap 0.0122%; freq gap whole-net (0.14, 9.02), band (0.03, 1.75)
+CPU sat 5 of 6, one 1bb short 16bit=false it 1000: gain % of worth: whole measured 0.0761 true 0.0766, net 0.0763; EV gap 0.0027%; freq gap whole-net (0.05, 1.09), band (0.01, 0.48)
+CPU sat 5 of 6, one 1bb short 16bit=true it 100: gain % of worth: whole measured 3.5179 true 3.5181, net 3.5860; EV gap 0.0773%; freq gap whole-net (0.28, 12.58), band (0.25, 73.04)
+CPU sat 5 of 6, one 1bb short 16bit=true it 300: gain % of worth: whole measured 0.3228 true 0.3214, net 0.3245; EV gap 0.0103%; freq gap whole-net (0.1, 11.64), band (0.38, 8.69)
+CPU sat 5 of 6, one 1bb short 16bit=true it 1000: gain % of worth: whole measured 0.0772 true 0.0764, net 0.0689; EV gap 0.0128%; freq gap whole-net (0.44, 4.65), band (0.58, 5.27)
+CPU sat 5 of 6, short 0.1 16bit=false it 100: gain % of worth: whole measured 83.2111 true 78.7636, net 78.8233; EV gap 0.0813%; freq gap whole-net (0.95, 5.02), band (0.0, 0.0)
+CPU sat 5 of 6, short 0.1 16bit=false it 300: gain % of worth: whole measured 54.2077 true 55.9652, net 55.9666; EV gap 0.0291%; freq gap whole-net (1.09, 29.1), band (0.0, 0.0)
+CPU sat 5 of 6, short 0.1 16bit=false it 1000: gain % of worth: whole measured 50.0378 true 50.5286, net 50.3991; EV gap 0.0413%; freq gap whole-net (1.87, 45.0), band (0.0, 0.0)
+CPU sat 5 of 6, short 0.1 16bit=true it 100: gain % of worth: whole measured 72.2305 true 72.5020, net 98.1560; EV gap 25.7525%; freq gap whole-net (0.81, 19.09), band (0.0, 0.06)
+CPU sat 5 of 6, short 0.1 16bit=true it 300: gain % of worth: whole measured 61.8523 true 61.0425, net 63.3038; EV gap 2.3077%; freq gap whole-net (0.95, 22.12), band (0.08, 1.53)
+CPU sat 5 of 6, short 0.1 16bit=true it 1000: gain % of worth: whole measured 65.5588 true 63.8806, net 63.2165; EV gap 0.0761%; freq gap whole-net (1.66, 37.34), band (0.06, 8.79)
+CPU sat 5 of 6, short 0.01 deep 16bit=false it 100: gain % of worth: whole measured inf true inf, net inf; EV gap inf%; freq gap whole-net (59.82, 100.0), band (0.0, 0.0)
+CPU sat 5 of 6, short 0.01 deep 16bit=false it 300: gain % of worth: whole measured inf true inf, net inf; EV gap inf%; freq gap whole-net (59.34, 100.0), band (0.0, 0.01)
+CPU sat 5 of 6, short 0.01 deep 16bit=false it 1000: gain % of worth: whole measured inf true inf, net inf; EV gap inf%; freq gap whole-net (61.47, 100.0), band (0.0, 0.0)
+CPU sat 5 of 6, short 0.01 deep 16bit=true it 100: gain % of worth: whole measured inf true inf, net inf; EV gap inf%; freq gap whole-net (61.56, 100.0), band (0.0, 0.05)
+CPU sat 5 of 6, short 0.01 deep 16bit=true it 300: gain % of worth: whole measured inf true inf, net inf; EV gap inf%; freq gap whole-net (77.24, 100.0), band (0.01, 0.15)
+CPU sat 5 of 6, short 0.01 deep 16bit=true it 1000: gain % of worth: whole measured inf true inf, net inf; EV gap inf%; freq gap whole-net (86.68, 100.0), band (0.24, 17.95)
+CPU sat all paid but one tiny in hand 16bit=false it 100: gain % of worth: whole measured 0.2236 true 0.2233, net 0.2229; EV gap 0.0006%; freq gap whole-net (0.32, 3.28), band (0.0, 0.04)
+CPU sat all paid but one tiny in hand 16bit=false it 300: gain % of worth: whole measured 0.0461 true 0.0462, net 0.0462; EV gap 0.0002%; freq gap whole-net (0.15, 2.01), band (0.04, 0.52)
+CPU sat all paid but one tiny in hand 16bit=false it 1000: gain % of worth: whole measured 0.0116 true 0.0116, net 0.0116; EV gap 0.0000%; freq gap whole-net (0.27, 8.17), band (0.01, 2.42)
+CPU sat all paid but one tiny in hand 16bit=true it 100: gain % of worth: whole measured 0.2232 true 0.2232, net 0.2223; EV gap 0.0008%; freq gap whole-net (0.17, 1.09), band (0.25, 1.16)
+CPU sat all paid but one tiny in hand 16bit=true it 300: gain % of worth: whole measured 0.0461 true 0.0461, net 0.0461; EV gap 0.0017%; freq gap whole-net (0.36, 5.3), band (0.48, 6.33)
+CPU sat all paid but one tiny in hand 16bit=true it 1000: gain % of worth: whole measured 0.0106 true 0.0106, net 0.0101; EV gap 0.0008%; freq gap whole-net (0.82, 9.14), band (0.25, 14.47)
+CPU mtt big prizes 16bit=false it 100: gain % of worth: whole measured 0.3534 true 0.3534, net 0.3467; EV gap 0.0135%; freq gap whole-net (0.52, 4.12), band (0.16, 2.58)
+CPU mtt big prizes 16bit=false it 300: gain % of worth: whole measured 0.0586 true 0.0586, net 0.0565; EV gap 0.0024%; freq gap whole-net (0.09, 2.79), band (0.14, 2.38)
+CPU mtt big prizes 16bit=false it 1000: gain % of worth: whole measured 0.0073 true 0.0073, net 0.0074; EV gap 0.0028%; freq gap whole-net (0.04, 2.17), band (0.04, 2.16)
+CPU mtt big prizes 16bit=true it 100: gain % of worth: whole measured 0.4830 true 0.4830, net 0.4392; EV gap 0.0735%; freq gap whole-net (2.03, 15.62), band (1.19, 27.22)
+CPU mtt big prizes 16bit=true it 300: gain % of worth: whole measured 0.0520 true 0.0520, net 0.0468; EV gap 0.0011%; freq gap whole-net (0.29, 4.48), band (0.55, 9.36)
+CPU mtt big prizes 16bit=true it 1000: gain % of worth: whole measured 0.0080 true 0.0080, net 0.0070; EV gap 0.0025%; freq gap whole-net (0.18, 4.67), band (0.18, 9.01)
+CPU mtt min-cash deep field 16bit=false it 100: gain % of worth: whole measured 13.0156 true 13.0156, net 12.1440; EV gap 0.1420%; freq gap whole-net (3.68, 9.12), band (1.04, 13.4)
+CPU mtt min-cash deep field 16bit=false it 300: gain % of worth: whole measured 3.5593 true 3.5586, net 3.4362; EV gap 0.0550%; freq gap whole-net (1.11, 10.57), band (0.89, 10.34)
+CPU mtt min-cash deep field 16bit=false it 1000: gain % of worth: whole measured 0.9970 true 0.9963, net 0.9868; EV gap 0.0236%; freq gap whole-net (0.65, 9.17), band (0.39, 4.58)
+CPU mtt min-cash deep field 16bit=true it 100: gain % of worth: whole measured 12.6737 true 12.6734, net 12.5544; EV gap 0.2112%; freq gap whole-net (4.0, 11.92), band (0.65, 5.69)
+CPU mtt min-cash deep field 16bit=true it 300: gain % of worth: whole measured 3.4569 true 3.4568, net 3.4013; EV gap 0.1191%; freq gap whole-net (0.5, 19.83), band (0.72, 10.42)
+CPU mtt min-cash deep field 16bit=true it 1000: gain % of worth: whole measured 0.9411 true 0.9415, net 1.0320; EV gap 0.0625%; freq gap whole-net (0.87, 12.71), band (0.46, 4.92)
+TWINS icm turn net=false 16bit=false it 40: gain 2.9408% of worth; worst twin gap 8.22e-1; reached 8.22e-1 mean 1.18e-1, 146 of 696 over 10 points; hand EV gap 2.63e1% of worth
+TWINS icm turn net=false 16bit=false it 300: gain 0.5351% of worth; worst twin gap 1.00e0; reached 1.00e0 mean 3.62e-1, 278 of 712 over 10 points; hand EV gap 3.90e1% of worth
+TWINS icm turn net=true 16bit=false it 40: gain 1.1749% of worth; worst twin gap 7.15e-7; reached 7.15e-7 mean 2.65e-8, 0 of 696 over 10 points; hand EV gap 1.93e-5% of worth
+TWINS icm turn net=true 16bit=false it 300: gain 0.0292% of worth; worst twin gap 1.25e-6; reached 1.25e-6 mean 6.53e-8, 0 of 696 over 10 points; hand EV gap 1.62e-5% of worth
+TWINS icm turn net=false 16bit=true it 40: gain 3.0085% of worth; worst twin gap 7.23e-1; reached 7.23e-1 mean 1.29e-1, 204 of 696 over 10 points; hand EV gap 2.98e1% of worth
+TWINS icm turn net=false 16bit=true it 300: gain 1.0117% of worth; worst twin gap 9.99e-1; reached 9.99e-1 mean 3.44e-1, 224 of 608 over 10 points; hand EV gap 4.28e1% of worth
+TWINS icm turn net=true 16bit=true it 40: gain 1.3293% of worth; worst twin gap 1.07e-4; reached 1.07e-4 mean 1.75e-5, 0 of 696 over 10 points; hand EV gap 4.10e-3% of worth
+TWINS icm turn net=true 16bit=true it 300: gain 0.0306% of worth; worst twin gap 2.29e-4; reached 2.05e-4 mean 2.53e-5, 0 of 696 over 10 points; hand EV gap 9.23e-4% of worth
+TWINS mtt turn net=false 16bit=false it 40: gain 1.6035% of worth; worst twin gap 1.17e-1; reached 1.17e-1 mean 3.08e-3, 6 of 696 over 10 points; hand EV gap 8.59e-1% of worth
+TWINS mtt turn net=false 16bit=false it 300: gain 0.4572% of worth; worst twin gap 9.98e-1; reached 9.98e-1 mean 3.03e-1, 194 of 542 over 10 points; hand EV gap 2.53e1% of worth
+TWINS mtt turn net=true 16bit=false it 40: gain 1.6130% of worth; worst twin gap 1.04e-6; reached 1.04e-6 mean 3.63e-8, 0 of 696 over 10 points; hand EV gap 1.51e-5% of worth
+TWINS mtt turn net=true 16bit=false it 300: gain 0.0371% of worth; worst twin gap 1.07e-6; reached 1.07e-6 mean 7.73e-8, 0 of 696 over 10 points; hand EV gap 1.35e-5% of worth
+TWINS mtt turn net=false 16bit=true it 40: gain 1.6280% of worth; worst twin gap 1.72e-1; reached 1.72e-1 mean 4.13e-3, 8 of 696 over 10 points; hand EV gap 1.09e0% of worth
+TWINS mtt turn net=false 16bit=true it 300: gain 0.8073% of worth; worst twin gap 9.98e-1; reached 9.98e-1 mean 3.90e-1, 250 of 542 over 10 points; hand EV gap 2.93e1% of worth
+TWINS mtt turn net=true 16bit=true it 40: gain 1.5740% of worth; worst twin gap 9.71e-5; reached 9.71e-5 mean 2.12e-5, 0 of 696 over 10 points; hand EV gap 3.57e-3% of worth
+TWINS mtt turn net=true 16bit=true it 300: gain 0.0372% of worth; worst twin gap 5.38e-4; reached 5.38e-4 mean 2.72e-5, 0 of 696 over 10 points; hand EV gap 4.48e-4% of worth
+TWINS icm river net=false 16bit=false it 40: gain 0.5072% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 686 over 10 points; hand EV gap 0.00e0% of worth
+TWINS icm river net=false 16bit=false it 300: gain 0.0162% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 670 over 10 points; hand EV gap 0.00e0% of worth
+TWINS icm river net=false 16bit=false it 1000: gain 0.0059% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 670 over 10 points; hand EV gap 0.00e0% of worth
+TWINS icm river net=true 16bit=false it 40: gain 0.5065% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 686 over 10 points; hand EV gap 0.00e0% of worth
+TWINS icm river net=true 16bit=false it 300: gain 0.0160% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 670 over 10 points; hand EV gap 0.00e0% of worth
+TWINS icm river net=true 16bit=false it 1000: gain 0.0059% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 670 over 10 points; hand EV gap 0.00e0% of worth
+TWINS icm river net=false 16bit=true it 40: gain 0.5372% of worth; worst twin gap 1.82e-2; reached 1.48e-4 mean 2.23e-5, 0 of 686 over 10 points; hand EV gap 1.87e-3% of worth
+TWINS icm river net=false 16bit=true it 300: gain 0.0166% of worth; worst twin gap 5.00e-1; reached 6.55e-4 mean 2.15e-5, 0 of 676 over 10 points; hand EV gap 1.35e-3% of worth
+TWINS icm river net=false 16bit=true it 1000: gain 0.0045% of worth; worst twin gap 5.00e-1; reached 1.96e-3 mean 3.58e-5, 0 of 670 over 10 points; hand EV gap 5.67e-4% of worth
+TWINS icm river net=true 16bit=true it 40: gain 0.4982% of worth; worst twin gap 1.16e-2; reached 1.67e-4 mean 2.24e-5, 0 of 686 over 10 points; hand EV gap 2.05e-3% of worth
+TWINS icm river net=true 16bit=true it 300: gain 0.0160% of worth; worst twin gap 5.00e-1; reached 2.33e-4 mean 2.06e-5, 0 of 676 over 10 points; hand EV gap 7.32e-4% of worth
+TWINS icm river net=true 16bit=true it 1000: gain 0.0054% of worth; worst twin gap 5.00e-1; reached 1.63e-3 mean 3.16e-5, 0 of 670 over 10 points; hand EV gap 2.29e-4% of worth
+TWINS satellite river net=false 16bit=false it 40: gain 0.3996% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 690 over 10 points; hand EV gap 0.00e0% of worth
+TWINS satellite river net=false 16bit=false it 300: gain 0.0070% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 680 over 10 points; hand EV gap 0.00e0% of worth
+TWINS satellite river net=false 16bit=false it 1000: gain 0.0028% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 680 over 10 points; hand EV gap 0.00e0% of worth
+TWINS satellite river net=true 16bit=false it 40: gain 0.4001% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 690 over 10 points; hand EV gap 0.00e0% of worth
+TWINS satellite river net=true 16bit=false it 300: gain 0.0069% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 680 over 10 points; hand EV gap 0.00e0% of worth
+TWINS satellite river net=true 16bit=false it 1000: gain 0.0029% of worth; worst twin gap 0.00e0; reached 0.00e0 mean 0.00e0, 0 of 680 over 10 points; hand EV gap 0.00e0% of worth
+TWINS satellite river net=false 16bit=true it 40: gain 0.3993% of worth; worst twin gap 3.63e-4; reached 3.33e-4 mean 1.80e-5, 0 of 690 over 10 points; hand EV gap 1.29e-2% of worth
+TWINS satellite river net=false 16bit=true it 300: gain 0.0073% of worth; worst twin gap 8.33e-2; reached 1.70e-4 mean 2.04e-5, 0 of 680 over 10 points; hand EV gap 3.39e-3% of worth
+TWINS satellite river net=false 16bit=true it 1000: gain 0.0030% of worth; worst twin gap 5.00e-1; reached 2.46e-4 mean 1.66e-5, 0 of 680 over 10 points; hand EV gap 7.57e-4% of worth
+TWINS satellite river net=true 16bit=true it 40: gain 0.3948% of worth; worst twin gap 3.59e-4; reached 3.07e-4 mean 2.02e-5, 0 of 690 over 10 points; hand EV gap 1.27e-2% of worth
+TWINS satellite river net=true 16bit=true it 300: gain 0.0071% of worth; worst twin gap 1.93e-1; reached 1.67e-4 mean 2.01e-5, 0 of 680 over 10 points; hand EV gap 4.85e-3% of worth
+TWINS satellite river net=true 16bit=true it 1000: gain 0.0031% of worth; worst twin gap 5.00e-1; reached 2.43e-4 mean 1.87e-5, 0 of 680 over 10 points; hand EV gap 3.86e-4% of worth
+ISO turn icm: cpu net, reduced it 40: reports a gain of 1.1749% of the pot's worth, the true one on the full tree 1.1749%; EV 0.0000% from the first; worth 1.943
+ISO turn icm: cpu net, reduced it 300: reports a gain of 0.0292% of the pot's worth, the true one on the full tree 0.0292%; EV 0.0000% from the first; worth 1.943
+ISO turn icm: cpu net, reduced it 1000: reports a gain of 0.0046% of the pot's worth, the true one on the full tree 0.0046%; EV 0.0000% from the first; worth 1.943
+ISO turn icm: cpu whole, reduced it 40: reports a gain of 2.9408% of the pot's worth, the true one on the full tree 2.9179%; EV 0.6024% from the first; worth 1.943
+ISO turn icm: cpu whole, reduced it 300: reports a gain of 0.5351% of the pot's worth, the true one on the full tree 6.2533%; EV 1.9565% from the first; worth 1.943
+ISO turn icm: cpu whole, reduced it 1000: reports a gain of 0.4862% of the pot's worth, the true one on the full tree 6.3613%; EV 1.9818% from the first; worth 1.943
+ISO turn icm: cpu whole, full tree it 40: reports a gain of 1.1781% of the pot's worth, the true one on the full tree 1.1781%; EV 0.0042% from the first; worth 1.943
+ISO turn icm: cpu whole, full tree it 300: reports a gain of 0.0306% of the pot's worth, the true one on the full tree 0.0306%; EV 0.0022% from the first; worth 1.943
+ISO turn icm: cpu whole, full tree it 1000: reports a gain of 0.0043% of the pot's worth, the true one on the full tree 0.0043%; EV 0.0006% from the first; worth 1.943
+ISO turn icm: gpu whole, reduced it 40: reports a gain of 2.6802% of the pot's worth, the true one on the full tree 2.1584%; EV 0.7773% from the first; worth 1.943
+ISO turn icm: gpu whole, reduced it 300: reports a gain of 0.5958% of the pot's worth, the true one on the full tree 6.3253%; EV 1.2499% from the first; worth 1.943
+ISO turn icm: gpu whole, reduced it 1000: reports a gain of 0.5337% of the pot's worth, the true one on the full tree 6.3446%; EV 1.2568% from the first; worth 1.943
+ISO turn satellite: cpu net, reduced it 40: reports a gain of 0.9278% of the pot's worth, the true one on the full tree 0.9278%; EV 0.0000% from the first; worth 8.950
+ISO turn satellite: cpu net, reduced it 300: reports a gain of 0.0293% of the pot's worth, the true one on the full tree 0.0293%; EV 0.0000% from the first; worth 8.950
+ISO turn satellite: cpu whole, reduced it 40: reports a gain of 2.7712% of the pot's worth, the true one on the full tree 3.2602%; EV 1.7811% from the first; worth 8.950
+ISO turn satellite: cpu whole, reduced it 300: reports a gain of 0.6144% of the pot's worth, the true one on the full tree 4.8310%; EV 2.6730% from the first; worth 8.950
+ISO turn satellite: cpu whole, full tree it 40: reports a gain of 0.9418% of the pot's worth, the true one on the full tree 0.9419%; EV 0.0300% from the first; worth 8.950
+ISO turn satellite: cpu whole, full tree it 300: reports a gain of 0.0354% of the pot's worth, the true one on the full tree 0.0354%; EV 0.0099% from the first; worth 8.950
+ISO turn satellite: gpu whole, reduced it 40: reports a gain of 2.2059% of the pot's worth, the true one on the full tree 4.1049%; EV 2.1270% from the first; worth 8.950
+ISO turn satellite: gpu whole, reduced it 300: reports a gain of 0.7120% of the pot's worth, the true one on the full tree 4.8386%; EV 2.9215% from the first; worth 8.950
+ISO turn chip ev: cpu net, reduced it 40: reports a gain of 1.8462% of the pot's worth, the true one on the full tree 1.8462%; EV 0.0000% from the first; worth 10.000
+ISO turn chip ev: cpu net, reduced it 300: reports a gain of 0.0419% of the pot's worth, the true one on the full tree 0.0419%; EV 0.0000% from the first; worth 10.000
+ISO turn chip ev: cpu whole, reduced it 40: reports a gain of 1.8462% of the pot's worth, the true one on the full tree 1.8462%; EV 0.0000% from the first; worth 10.000
+ISO turn chip ev: cpu whole, reduced it 300: reports a gain of 0.0419% of the pot's worth, the true one on the full tree 0.0419%; EV 0.0000% from the first; worth 10.000
+ISO turn chip ev: cpu whole, full tree it 40: reports a gain of 1.8448% of the pot's worth, the true one on the full tree 1.8448%; EV 0.0119% from the first; worth 10.000
+ISO turn chip ev: cpu whole, full tree it 300: reports a gain of 0.0421% of the pot's worth, the true one on the full tree 0.0421%; EV 0.0051% from the first; worth 10.000
+ISO turn chip ev: gpu whole, reduced it 40: reports a gain of 1.9055% of the pot's worth, the true one on the full tree 1.9055%; EV 0.0518% from the first; worth 10.000
+ISO turn chip ev: gpu whole, reduced it 300: reports a gain of 0.0412% of the pot's worth, the true one on the full tree 0.0412%; EV 0.0077% from the first; worth 10.000
+ISO flop icm: cpu net, reduced it 40: reports a gain of 1.1329% of the pot's worth, the true one on the full tree 1.1329%; EV 0.0000% from the first; worth 1.943
+ISO flop icm: cpu net, reduced it 300: reports a gain of 0.0196% of the pot's worth, the true one on the full tree 0.0196%; EV 0.0000% from the first; worth 1.943
+ISO flop icm: cpu whole, reduced it 40: reports a gain of 4.3201% of the pot's worth, the true one on the full tree 5.7627%; EV 1.1178% from the first; worth 1.943
+ISO flop icm: cpu whole, reduced it 300: reports a gain of 0.6953% of the pot's worth, the true one on the full tree 8.0425%; EV 1.7115% from the first; worth 1.943
+ISO flop icm: cpu whole, full tree it 40: reports a gain of 1.1265% of the pot's worth, the true one on the full tree 1.1265%; EV 0.0243% from the first; worth 1.943
+ISO flop icm: cpu whole, full tree it 300: reports a gain of 0.0194% of the pot's worth, the true one on the full tree 0.0194%; EV 0.0040% from the first; worth 1.943

@@ -118,10 +118,77 @@ pub fn performance_cores() -> Option<usize> {
     }
 }
 
-/// The 1-minute load average of the machine (Unix; None elsewhere): about how many cores other work keeps busy
+/// The 1-minute load average of the machine (Unix's; on Windows the processors' busy time, averaged the same way; None elsewhere): about how many cores other work keeps busy
 /// when this process is idle.
 pub fn load_average() -> Option<f64> {
     crate::os::load_average()
+}
+
+/// What other programs add to the load: the load average less this process's own share of it, kept from the CPU time it used since the last
+/// look. A calibration is busy itself, so the load average alone calls every machine busy after a minute of it (an M3 Pro, 2026-12-25).
+pub struct OthersLoad {
+    at: std::time::Instant,
+    cpu: f64,
+    own: f64,
+}
+
+impl OthersLoad {
+    /// Before the work whose load is to be left out. `own`: what is in the average already and is not others' either (a calibration that
+    /// just ended), as [`OthersLoad::own`] gives it.
+    pub fn start(own: f64) -> OthersLoad {
+        OthersLoad { at: std::time::Instant::now(), cpu: process_cpu_seconds(), own }
+    }
+
+    /// This process's own part of the load average now.
+    pub fn own(&mut self) -> f64 {
+        let (at, cpu) = (std::time::Instant::now(), process_cpu_seconds());
+        self.own = own_load(self.own, cpu - self.cpu, (at - self.at).as_secs_f64());
+        (self.at, self.cpu) = (at, cpu);
+        self.own
+    }
+
+    /// Cores other programs keep busy, by the 1-minute load average. None where the system gives none.
+    pub fn now(&mut self) -> Option<f64> {
+        let own = self.own();
+        load_average().map(|l| (l - own).max(0.0))
+    }
+}
+
+/// A 1-minute load average made of the processors' busy time, where the system keeps none (Windows).
+pub struct BusyAverage {
+    at: std::time::Instant,
+    busy: f64,
+    /// Processors busy, averaged with a time constant of a minute.
+    pub load: f64,
+}
+
+impl BusyAverage {
+    /// From two looks (`busy`: seconds all processors were busy until then): the average starts at what they show.
+    pub fn between(from: std::time::Instant, busy_from: f64, at: std::time::Instant, busy: f64) -> BusyAverage {
+        let seconds = (at - from).as_secs_f64();
+        BusyAverage { at, busy, load: if seconds > 0.0 { ((busy - busy_from) / seconds).max(0.0) } else { 0.0 } }
+    }
+
+    /// Another look.
+    pub fn look(&mut self, at: std::time::Instant, busy: f64) {
+        self.load = own_load(self.load, (busy - self.busy).max(0.0), (at - self.at).as_secs_f64());
+        (self.at, self.busy) = (at, busy);
+    }
+}
+
+/// What is left of `own` in the 1-minute load average `seconds` later.
+pub fn faded_load(own: f64, seconds: f64) -> f64 {
+    own_load(own, 0.0, seconds)
+}
+
+/// This process's part of the 1-minute load average after `seconds` in which it used `cpu` seconds of CPU time: the average forgets with a
+/// time constant of a minute.
+fn own_load(own: f64, cpu: f64, seconds: f64) -> f64 {
+    if seconds <= 0.0 {
+        return own;
+    }
+    let keep = (-seconds / 60.0).exp();
+    own * keep + cpu / seconds * (1.0 - keep)
 }
 
 /// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix).
@@ -181,6 +248,17 @@ pub fn gpu() -> Option<String> {
     }
 }
 
+/// The GPU's core count where the system tells it (Apple silicon, from [`gpu`]'s text). Read once a process.
+pub fn gpu_cores() -> Option<usize> {
+    static CORES: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
+    *CORES.get_or_init(|| gpu().as_deref().and_then(cores_in))
+}
+
+/// The core count in [`gpu`]'s text ("Apple M3 Pro, 14 cores").
+fn cores_in(gpu: &str) -> Option<usize> {
+    gpu.rsplit_once(", ")?.1.strip_suffix(" cores")?.parse().ok().filter(|&n| n > 0)
+}
+
 /// A GPU found in the machine's hardware, usable or not (2026-12-19: a cloud machine had an NVIDIA L4 with driver
 /// 595.112.13 but no Vulkan driver, so wgpu found no adapter and every GPU solve silently ran on the CPU).
 #[derive(Clone, Debug, PartialEq)]
@@ -208,9 +286,60 @@ pub fn parse_nvidia_version(text: &str) -> Option<String> {
     line.split_whitespace().find(|w| w.chars().next().is_some_and(|c| c.is_ascii_digit()) && w.contains('.')).map(str::to_string)
 }
 
+/// A display device on the PCI bus.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PciCard {
+    pub vendor_id: u32,
+    pub device_id: u32,
+    /// "0000:01:00.0".
+    pub slot: String,
+    /// "NVIDIA GeForce RTX 4090" where NVIDIA's driver says it, else "AMD GPU at 0000:03:00.0".
+    pub name: String,
+}
+
+/// NVIDIA's, AMD's and Intel's GPUs on this machine's PCI bus, whatever drivers there are: a few small files, no program started. A
+/// container sees its host's. Empty off Linux.
+pub fn pci_cards() -> Vec<PciCard> {
+    if cfg!(target_os = "linux") {
+        pci_cards_in(std::path::Path::new("/sys/bus/pci/devices"), std::path::Path::new("/proc/driver/nvidia/gpus"))
+    } else {
+        Vec::new()
+    }
+}
+
+/// [`pci_cards`] of a `/sys/bus/pci/devices` and a `/proc/driver/nvidia/gpus`. Without a card handed to a virtual machine.
+fn pci_cards_in(devices: &std::path::Path, nvidia: &std::path::Path) -> Vec<PciCard> {
+    let mut out: Vec<PciCard> = std::fs::read_dir(devices)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let hex = |file: &str| {
+                let text = std::fs::read_to_string(e.path().join(file)).ok()?;
+                u32::from_str_radix(text.trim().trim_start_matches("0x"), 16).ok()
+            };
+            // Class 0x03: display (VGA, 3D, other).
+            let vendor = gpu_vendor(hex("vendor")?).filter(|_| hex("class").is_some_and(|c| c >> 16 == 3))?;
+            let driver = std::fs::read_link(e.path().join("driver")).ok();
+            if driver.is_some_and(|d| d.ends_with("vfio-pci") || d.ends_with("pci-stub")) {
+                return None;
+            }
+            let slot = e.file_name().to_string_lossy().to_string();
+            let model = std::fs::read_to_string(nvidia.join(&slot).join("information")).ok().and_then(|t| {
+                let line = t.lines().find_map(|l| l.strip_prefix("Model:"))?;
+                Some(line.trim().to_string()).filter(|m| !m.is_empty())
+            });
+            let name = model.unwrap_or_else(|| format!("{vendor} GPU at {slot}"));
+            Some(PciCard { vendor_id: hex("vendor")?, device_id: hex("device")?, slot, name })
+        })
+        .collect();
+    out.sort_by(|a, b| a.slot.cmp(&b.slot));
+    out
+}
+
 /// The GPUs in the machine, found without a GPU API (so also when no driver theta can use is installed): Linux from
 /// `nvidia-smi`, `/proc/driver/nvidia/version` and `/sys/class/drm` (vendor ids), names from `lspci` where present;
-/// macOS the Apple GPU (I/O registry); Windows the video controllers (`wmic`, where present). Spawns programs: call it
+/// macOS the Apple GPU (I/O registry); Windows the video controllers (`wmic`, else PowerShell). Spawns programs: call it
 /// when tuning or explaining, not per solve.
 pub fn gpu_hardware() -> Vec<GpuHardware> {
     #[allow(unused_mut)]
@@ -261,18 +390,44 @@ pub fn gpu_hardware() -> Vec<GpuHardware> {
         }
     }
     #[cfg(windows)]
-    if let Ok(o) = std::process::Command::new("wmic").args(["path", "win32_VideoController", "get", "name,driverversion", "/format:csv"]).output() {
-        for l in String::from_utf8_lossy(&o.stdout).lines().skip(1) {
-            let f: Vec<&str> = l.trim().split(',').collect();
-            if f.len() >= 3 && !f[2].is_empty() {
-                let n = f[2].to_string();
-                let low = n.to_ascii_lowercase();
-                let vendor = if low.contains("nvidia") { "NVIDIA" } else if low.contains("amd") || low.contains("radeon") { "AMD" } else if low.contains("intel") { "Intel" } else { "other" };
-                if !low.contains("basic render") && !low.contains("basic display") {
-                    out.push(GpuHardware { vendor, name: n, driver: Some(f[1].to_string()).filter(|d| !d.is_empty()) });
-                }
-            }
+    {
+        // `wmic` is gone from Windows 11 24H2 and Server 2025 on (an optional feature there): PowerShell answers the same
+        // question, in the same `node,driver,name` lines; it takes about a second to start, so only where wmic is missing.
+        let list = program_text("wmic", &["path", "win32_VideoController", "get", "name,driverversion", "/format:csv"])
+            .map(|t| parse_video_controllers(&t))
+            .filter(|l| !l.is_empty());
+        out.extend(list.unwrap_or_else(|| controllers_from_powershell().map(|t| parse_video_controllers(&t)).unwrap_or_default()));
+    }
+    out
+}
+
+/// What a program that ends well prints.
+#[cfg(windows)]
+fn program_text(program: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(program).args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(windows)]
+fn controllers_from_powershell() -> Option<String> {
+    let query = "Get-CimInstance Win32_VideoController | ForEach-Object { 'pc,' + $_.DriverVersion + ',' + $_.Name }";
+    program_text("powershell", &["-NoProfile", "-NonInteractive", "-Command", query])
+}
+
+/// Windows' display adapters from lines `node,driver version,name` (wmic's CSV, whose lines end in `\r\r\n` and whose
+/// first is a header; PowerShell's of [`gpu_hardware`]), without its own software ones.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn parse_video_controllers(text: &str) -> Vec<GpuHardware> {
+    let mut out = Vec::new();
+    for l in text.lines() {
+        let f: Vec<&str> = l.trim().splitn(3, ',').collect();
+        let [_, driver, name] = f[..] else { continue };
+        let low = name.to_ascii_lowercase();
+        if name.is_empty() || low == "name" || low.contains("basic render") || low.contains("basic display") {
+            continue;
         }
+        let vendor = if low.contains("nvidia") { "NVIDIA" } else if low.contains("amd") || low.contains("radeon") { "AMD" } else if low.contains("intel") { "Intel" } else { "other" };
+        out.push(GpuHardware { vendor, name: name.to_string(), driver: Some(driver.to_string()).filter(|d| !d.is_empty()) });
     }
     out
 }
@@ -414,6 +569,30 @@ use crate::os::platform as os;
 
 #[cfg(test)]
 mod tests {
+    /// PowerShell gives the lines the parser reads, on a machine with or without `wmic` (every Windows has an adapter, if
+    /// only its own basic one, which the parser leaves out).
+    #[cfg(windows)]
+    #[test]
+    fn powershell_names_the_display_adapters() {
+        let text = controllers_from_powershell().expect("powershell answers");
+        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        assert!(!lines.is_empty() && lines.iter().all(|l| l.starts_with("pc,") && l.splitn(3, ',').nth(2).is_some_and(|n| !n.is_empty())), "{text:?}");
+        eprintln!("adapters: {lines:?}, read as {:?}", parse_video_controllers(&text).iter().map(|g| g.name.clone()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn windows_display_adapters() {
+        let wmic = "\r\r\nNode,DriverVersion,Name\r\r\nPC,32.0.15.6614,NVIDIA GeForce RTX 4090\r\r\nPC,10.0.26100.1,Microsoft Basic Render Driver\r\r\n";
+        let shell = "pc,31.0.101.5186,Intel(R) UHD Graphics, 770\r\npc,,AMD Radeon RX 7900\r\n";
+        let seen = |t: &str| parse_video_controllers(t).into_iter().map(|g| (g.vendor, g.name, g.driver)).collect::<Vec<_>>();
+        assert_eq!(seen(wmic), [("NVIDIA", "NVIDIA GeForce RTX 4090".to_string(), Some("32.0.15.6614".to_string()))]);
+        assert_eq!(seen(shell), [
+            ("Intel", "Intel(R) UHD Graphics, 770".to_string(), Some("31.0.101.5186".to_string())),
+            ("AMD", "AMD Radeon RX 7900".to_string(), None),
+        ]);
+        assert!(seen("").is_empty());
+    }
+
     #[test]
     fn gpu_vendor_ids_and_nvidia_driver_versions() {
         assert_eq!(super::gpu_vendor(0x10de), Some("NVIDIA"));
@@ -425,7 +604,34 @@ mod tests {
         assert_eq!(super::parse_nvidia_version("nothing"), None);
     }
 
+    #[test]
+    fn gpu_core_count_from_the_gpus_text() {
+        assert_eq!(super::cores_in("Apple M3 Pro, 14 cores"), Some(14));
+        assert_eq!(super::cores_in("Apple M2"), None);
+        assert_eq!(super::cores_in("Apple M9, 0 cores"), None);
+    }
+
     use super::*;
+
+    /// Eleven threads for ten minutes are the whole load of 11; after a minute's rest e^-1 of it is left; a first minute counts 1 - e^-1.
+    #[test]
+    fn a_process_knows_its_own_load() {
+        assert!((own_load(0.0, 11.0 * 600.0, 600.0) - 11.0).abs() < 0.01);
+        assert!((own_load(11.0, 0.0, 60.0) - 11.0 * (-1.0f64).exp()).abs() < 1e-9);
+        assert!((own_load(0.0, 60.0, 60.0) - (1.0 - (-1.0f64).exp())).abs() < 1e-9);
+        assert_eq!(own_load(3.0, 1.0, 0.0), 3.0);
+        // The average made of busy time: starts at the first two looks, then forgets as the load average does.
+        let start = std::time::Instant::now();
+        let after = |s: f64| start + std::time::Duration::from_secs_f64(s);
+        let mut a = BusyAverage::between(start, 100.0, after(0.25), 101.0);
+        assert!((a.load - 4.0).abs() < 1e-9);
+        a.look(after(0.25), 101.0);
+        assert!((a.load - 4.0).abs() < 1e-9, "two looks at once");
+        a.look(after(60.25), 101.0);
+        assert!((a.load - 4.0 * (-1.0f64).exp()).abs() < 1e-6);
+        a.look(after(1260.25), 101.0 + 1200.0 * 2.0);
+        assert!((a.load - 2.0).abs() < 1e-3);
+    }
 
     #[test]
     fn meminfo() {
@@ -639,6 +845,36 @@ mod tests {
         let big_cache = MacPages { external: 500_000, ..at_1405 };
         assert_eq!(mac_available(big_cache), 4_458 + 2_667 + 2 + 500_000 - 139_471);
         assert_eq!(mac_available(MacPages { filecache_min: None, ..at_1405 }), mac_available(at_1405));
+    }
+
+    /// The cards of a made-up bus: GPUs by class and vendor, NVIDIA's name from its driver, none that belongs to a virtual machine.
+    #[cfg(target_os = "linux")] // (the bus is Linux', and its names have colons)
+    #[test]
+    fn pci_cards_of_a_made_up_bus() {
+        let d = crate::tempdir::TempDir::new("pci");
+        let (bus, nvidia) = (d.path().join("devices"), d.path().join("gpus"));
+        let add = |slot: &str, class: &str, vendor: &str, device: &str, driver: &str| {
+            let p = bus.join(slot);
+            std::fs::create_dir_all(&p).unwrap();
+            for (file, text) in [("class", class), ("vendor", vendor), ("device", device)] {
+                std::fs::write(p.join(file), format!("{text}\n")).unwrap();
+            }
+            if !driver.is_empty() {
+                std::os::unix::fs::symlink(d.path().join(driver), p.join("driver")).unwrap();
+            }
+        };
+        add("0000:01:00.0", "0x030000", "0x10de", "0x2684", "nvidia");
+        add("0000:01:00.1", "0x040300", "0x10de", "0x22ba", "snd_hda_intel");
+        add("0000:00:02.0", "0x030000", "0x8086", "0x4680", "i915");
+        add("0000:03:00.0", "0x030000", "0x1002", "0x73bf", "vfio-pci");
+        add("0000:04:00.0", "0x030000", "0x1a03", "0x2000", "ast");
+        add("0000:05:00.0", "0x038000", "0x1002", "0x744c", "");
+        std::fs::create_dir_all(nvidia.join("0000:01:00.0")).unwrap();
+        std::fs::write(nvidia.join("0000:01:00.0/information"), "Model: \t\t NVIDIA GeForce RTX 4090\nIRQ: 5\n").unwrap();
+        let found: Vec<_> = pci_cards_in(&bus, &nvidia).into_iter().map(|c| (c.vendor_id, c.device_id, c.name)).collect();
+        let want = [(0x8086, 0x4680, "Intel GPU at 0000:00:02.0"), (0x10de, 0x2684, "NVIDIA GeForce RTX 4090"), (0x1002, 0x744c, "AMD GPU at 0000:05:00.0")];
+        assert_eq!(found, want.map(|(v, d, n)| (v, d, n.to_string())));
+        assert!(pci_cards_in(&d.path().join("none"), &nvidia).is_empty());
     }
 
     #[test]

@@ -28,6 +28,9 @@ button), and locking a range at a decision so the other players adapt (`Solver::
 
 ## How it is checked
 
+**When a solve stops:** 2-way on the average of the two players' gains, 3+ way on the worst player's. Why, what was given up and when to look at it again:
+[design note](../design/two_way_accuracy_2026-12-25.md).
+
 Against HRC itself, not just against poker sense. `re/harness` runs HRC's own classes
 headlessly; for the same hand the port produces the same tree, the same final stacks and
 equities for every showdown outcome, and the same strategy for every hand class after every
@@ -50,7 +53,8 @@ Two HRC behaviours the port reproduces on purpose, and one it fixes:
 - A caller always pays up to a full big blind even when the big blind is all-in for less.
 - FGS reports as "start equity" the value of the stacks one hand later.
 
-**FGS depth** is 0 to 20, as HRC's depth rules allow (its wizard's field takes 1 to 19). At
+**FGS depth** is 0 to 20, as HRC's depth rules allow (its wizard's field takes 1 to 19); without one, HRC's
+rules choose it by the players at the table (2 to 4: 3, 5 to 7: 2, more: 1). At
 depth 0 nothing is simulated: the end states are valued by ICM, as in HRC (`FgsCalculator`
 applies ICM below its depth), so the result is that of the ICM model. Compared with HRC through
 `re/harness/compare.py` (the `fgs` equity model), identical to the last bit: three players at
@@ -80,6 +84,37 @@ sums the stacks outside a subset by a recursion over subsets that adds them in s
 them. `THETA_FGS=classic`, `THETA_ICM=classic` and `THETA_ENDS=classic` select the previous order of work;
 `crates/theta-preflop/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
 progressive bounties, next level, dead small blind, moving button), and the HRC fixtures pass in HRC mode.
+
+**FGS seating** (`theta_payout::equity::next_hand`, `next_hand_played`). A hand's seats are in preflop order, the big blind
+last. In the next hand the survivors move on by one: the first to act now is the big blind then. With the dead button rule a
+busted big blind leaves a dead small blind (three or more left); with a moving button each busted blind moves the button one
+player further instead. So the next hand follows from the order, from who busted and from the button rule; whether this hand's
+small blind was dead does not enter. With a moving button and only the two blinds left, HRC gives the same player the big blind
+again; the default swaps them (hrc-differences.md). Postflop spots give the order as `table.table_stacks` + `table.seats`.
+Tests: `crates/theta-preflop/tests/fgs_seating.rs` (each kind of bust-out against the seats written out by hand).
+
+**FGS on the GPU** (`theta_preflop::fgs::gpu`, class `preflop.fgs`, 2026-12-24; results/fgs_gpu_2026-12-24). The breadth-first
+batches are what a GPU needs. The CPU works out each hand's end equities as above; the device runs the 200 (depth 1) or 50 rounds of
+threshold searches for all hands of a batch with the same number of players. Within a round every search (a push per seat, a call
+per pair of seats, an overcall per triple: 128 with 9 players) reads the round's thresholds and changes none of them, so all are
+independent. A round is three launches: `choose` lists, per search, the hands for which a threshold it reads or its window
+changed since the last round (another search would give the same answer again), `search` does those (neighbouring threads run the
+same search of different hands, so they take the same path), `settle` averages the answers into the thresholds in f32. The
+candidates, their order, the moving window and the order of every sum are the CPU's. Three number formats, one source
+(`cubecl_backend.rs`): f64 with no operation contracted (the CPU's bits on CUDA); double-float with a fused multiply-add (CUDA
+without f64, and `fgs.metal`); and double-float for WGSL devices, whose compilers may turn `(a + b) - a` into `b`: there each
+intermediate goes through an exclusive-or with a zero the compiler cannot know, and products use Dekker's splitting instead of
+`fma`. The f32 averages are guarded the same way in every format, because a last-bit change of an average at a half moves a
+threshold. No standard promises that this works on a driver nobody has tried, so a device has to give the CPU's values on 33 hands of 4
+players before its first solve (`self_check`, within 1e-11 of the prizes); the same source from a compiler that reorders sums is off by
+3e-4 there and refused. Averages fused into one operation do not show on so few hands, so the check has a round of its own for them: weights
+that put an average on a half, where fusing either product gives another threshold. An error while the check runs (a card out of memory) is
+no refusal: the next solve tries again. Two batches are on the device at a time, so one is uploaded while the other is solved; a batch
+holds up to 256 MB of end equities (about 3,000 hands of 9 players), less where the device's largest buffer is smaller, and the host up
+to three of them. No device checks an index, so each batch first needs a proof on the host that none leaves its buffer (`bounds`: the index table, the
+first thresholds, the rounds' weights, the sizes, the buffers as made), and `settle` clamps its average to the last threshold, 168, whatever a
+device's arithmetic does; a batch that fails goes to the CPU.
+
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
 
@@ -226,20 +261,31 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
   outcomes, enumerated over every board of every matchup by `theta-data gen2-bunch`. Random folders give `eps = 0`
   and change nothing. A first-order version (the change per removed card) recovered only 65-90 % of the Monte
   Carlo's shift (small pairs worst); the second order is what ships.
-- **Weights.** The solver divides each class's weights by `m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`: a class
-  reaches each end node as often as without the bunching effect, and the folders change only whom it meets there
-  and what the board brings. The end node's total keeps the joint weights. Children of a decision are then
-  conditioned on different folders, so HRC's bookkeeping check that a decision's children do not outweigh it is
-  not applied with the bunching effect on.
+- **How often an action is taken** (since 2026-12-24, `nash/tilt.rs`). To the other players, a decision is worth
+  `sum_c P(c | h) EV_c(h)` for their class `h`. Both parts know the folders: `EV_c` through the tables above, `P(c | h)` through a
+  tilt. A folder `j` leaves class `x` in the deck `P(j folds | x dead) / P(j folds)` times as often as chance (exact per folder),
+  `s(x)` is the product over those who folded before the decision, and an action taken with the range `R_c` (the actor's reach
+  times its frequency) has the share `sum_x R_c(x) s(x) co(h, x)`, divided by the sum over all actions, the fold included. With
+  two ranges in the pot that is the whole formula. With three, the plain weights know all three ranges and are multiplied by
+  `sum_x R_c s co / sum_x R_c co` before the division. The totals (a player's EV) use the same shares over all hands.
+- **Weights.** The end nodes count classes by the plain tables, folders or not, so HRC's bookkeeping check that a decision's
+  children do not outweigh it is as strict as without the bunching effect. Until 2026-12-24 a bunched showdown's weight carried
+  the folders' effect and the fold beside it did not: the last player folded too seldom (7 points at common decisions of
+  tables of 7 to 9) and the check had to be loose. `results/preflop_fold_bias_2026-12-24` has the maths, the forms
+  compared and the distances to dealt cards.
+- **What stays approximate:** the folders are independent of each other; three-way showdowns' equities (below) and, in pots of
+  three, how one folder's cards block two ranges at once; EQ, which the EQR is measured against, is by the plain tables.
 - **Refresh.** The folders' tables follow the strategies: before every iteration each set of folders whose ranges
   moved by more than 0.002 in some class since its table was built gets a new table (in parallel; each table on
   one thread, so the numbers do not depend on the thread count), shared by every showdown with those folders, which
   then recompute their tables from their players' reach. Fictitious play moves the ranges less every iteration, so
-  late iterations rebuild little.
+  late iterations rebuild little. The tilts follow by the same rule, and after a nodelock at once. The tables and tilts are
+  brought up to date once more when the iterations asked for are done, so the EVs reported go with the strategies reported.
 - **A third player who put chips in.** A two-way showdown after a third player raised (or called) and then folded
   counts that player as a folder whose range is the product of their actions on the way (the raise or call
   frequency, then the fold frequency), next to the players who only folded (since 2026-12-22, branch
-  `theta-bunching-3way`). The hand weights there still come from the three players' exact card removal.
+  `theta-bunching-3way`). The hand weights there come from the three players' exact card removal; that player is no folder
+  in the tilt.
 - **Left out: three-way showdowns** keep the plain three-way table. Against an independent Monte Carlo (8-max 20bb,
   big blind facing a CO jam and a BTN call after four folds and the SB's fold) the folders move the big blind's
   three-way equity by 0.002-0.008; the cheapest model a solver can afford per end node (each class's outcome
@@ -250,7 +296,9 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
 
 Checks: `crates/theta-preflop/src/bunching.rs` tests (inclusion-exclusion against brute force, random folders change
 nothing, the board table sums to zero), `crates/theta-preflop/tests/pushfold_bunching.rs` (heads-up unchanged,
-the direction of the effect, off again gives the plain engine), the example `bunching_equity` (the model's all-in
+the direction of the effect, off again gives the plain engine), `tests/dealt.rs` (seats' values and the last player's folds
+against dealt cards), `nash/bunching_tests.rs` (the bookkeeping, the best response, every way to read a node), the example
+`bunching_dealt` (many hands against dealt cards), the example `bunching_equity` (the model's all-in
 equity against an independent Monte Carlo that deals every folder), and `results/pushfold_bunching_2026-12-22/`
 (against the Monte Carlo and GTO Wizard's saved call-vs-jam spots; timings).
 
@@ -832,9 +880,15 @@ in depth-first order with its path: regrets and strategy sums (or the 16-bit pac
 compressed game, or `strategy16`), the whole-node lock flag and any strategy lock. An isomorphic
 tree is stored as built (only the representative cards); loading builds the game from the
 settings with the same isomorphism, checks every decision's shape and installs the numbers, so
-`postflop_load` gives back exactly the solved spot. Pio's `.cfr` stays available for Pio.
+`postflop_load` gives back exactly the solved spot. A 2-way turn
+or flop saved with t^2 averages, before t^4 became the default there (2026-12-24), goes on with t^2 when it is solved on, and
+`run.cfr_variant` says so (`dcfr`). Pio's `.cfr` stays available for Pio; its settings file names the weight since 2026-12-25, one
+without it is solved again with the default.
 The format did not change with the arena layout below (the version stays 1): a decision's record is
 its row, written from and installed into the tree's arenas, so files from before load as they were.
+Since 2026-12-23 an exact save of a predictive variant (`pcfr+` and its family) also holds what the variant keeps between
+iterations (the predictions, and the adaptive step's sums), at the end of each decision's record: solving on after a load gives the
+bits of a solve that was never saved. An older program ignores them; an older file loads and solves on as before.
 
 ## Postflop storage layout and the Pio boundary
 
@@ -972,7 +1026,8 @@ A script defines these functions; each gets a decision context:
 | `canFlatCallPostflop(ctx)` | optional; true if missing |
 | `hasNextStreetBetting(ctx)` | asked when a street's betting is over: false means the hand is checked down |
 
-Amounts are integers in hundredths of a chip and mean the total bet raised to. The tree builder
+Amounts are integers in hundredths of a chip and mean the total bet raised to. In a hand counted finer (an ante of 0.125
+with a big blind of 1) a script still sees hundredths of your chips, then not always whole (12.5), and may return such sizes. The tree builder
 moves each size into the legal range (minimum raise to all-in), sorts them and drops duplicates.
 Seats are numbered in action order, the big blind last. Globals: `FOLD`, `CHECK`, `CALL`, `RAISE`
 (compare with `==`), `PREFLOP`, `FLOP`, `TURN`, `RIVER` (0 to 3).
@@ -1345,7 +1400,13 @@ played out, solved, instead of the Malmuth-Harville formula:
   and a call; about 10x faster) or 3. The hand being solved always allows 3.
 - **Cost:** a 3-player table at 60 steps takes about 15 s on 4 threads with `max_active` 2; tables are kept per
   spec (payouts, chips in play, blinds, ante, options) for the process.
-- **Postflop:** `postflop_solve` takes the same `equity`; its seat order is [OOP, IP, others], like FGS.
+- **Postflop:** `postflop_solve` takes the same `equity`. The model depends on the seats as FGS does: with three or more
+  players at the table it needs `table.table_stacks` and `table.seats`, with two IP is the small blind and OOP the big blind.
+- **Seats in later hands:** a dead small blind (the big blind busted, three or more left) is a hand of its own: after it comes a
+  normal hand or one with fewer players, so its values are one solve of each state against the finished table
+  (`Table::value_dead`), made only when a hand can lead there. With at most three players at the table none can. Until 2026-12-24 it was played as a posted small blind,
+  0.15 of a 100 prize pool off in the hands measured (`results/continuation_seating_2026-12-24/README.md`). The table uses the dead
+  button rule; `moving_button` counts for the hand being solved only.
 - **Measured** (E1): reproduces the paper's 3-player experiment (ICM's mean value error $8,924 vs their $9,036 on a
   $1M pool; jam/call frequencies change 15.9 % vs 14.1 %). On 3-handed final-table spots, evaluated in the full
   model, the continuation policy loses less than ICM's and FGS's (tables in the results).
@@ -1422,7 +1483,54 @@ misread comes back with every operation that reads a range as `range_warnings`
 weight above 1 that is cut to 1, a hand given twice, a group whose closing weight differs, a
 percentage HRC reads as nothing (`"100%"`; outside HRC mode a text that is just a percentage is
 that share of hands, see "HRC bugs fixed"), characters dropped by the clean-up, text after
-`"100.0%"`. The key is there only when there is something to say (`warnings` is taken by other
+`"100.0%"`. A solve does not go on without a hand it was given (2026-12-24): a range, a folded player's range, a locked range or
+strategy with a part that cannot be read (a token that is no hand, a weight that is none, a dropped character) is refused, naming
+the part; HRC mode solves with the rest, as HRC. The key is there only when there is something to say (`warnings` is taken by other
 remarks of some operations). The live sessions put them in `last` (steps and runs); the GUI
 shows them under each range input (range editor, saved ranges, Range Equity, the postflop
 wizard's ranges, the tracker filter) and as a toast after a lock or a paste.
+
+## Dead-card rivers (on by default since 2026-12-23)
+
+`tree::Builder::dead_rivers`, in the suit-isomorphic build: at a river deal, cards of one rank in suits that cannot
+make a flush on that board and that no hand of either range holds are built once; the others are mirrors with the
+identity permutation (`tree::IDENTITY_PAIR`; the kernels' permutation tables have a 7th row for it,
+`subtree_plan::PERM_ROWS`). Lossless on the CPU bit for bit, within f32 on CubeCL and Metal. On by default on
+every device (`dead_rivers.rs`); one constant, `dead_rivers::METAL_SOLVES_DEAD_RIVERS`, takes native Metal out again:
+`postflop_solve` then estimates and builds the unmerged tree where a solve may run there, and `GpuRun::start` unmerges a
+game that arrives merged (a save from another machine), keeping its numbers. `THETA_DEAD_RIVERS=0` / `1` turns it off / on for every device;
+`Game::with_dead_rivers` forces it for one build. Features that make the
+merged rivers differ build them one by one first (`Game::unmerge_dead_rivers`): the bunching effect, a nodelock on a
+river, player models. The memory estimate (`estimate::estimate`) counts the merged tree exactly as the build walks
+it (`count_isomorphic`; `count_isomorphic_unmerged` is the tree without the merge, used for the compact storage and
+for bunching). Native saves record `"dead_rivers": true` in their meta and install only into a game built the same
+way; theta-study builds the game as saved. `Game::is_isomorphic` is true for a tree reduced by this merge alone (a
+rainbow board). Code that walks two trees of one spot together (`Game::attach_from`, the warm starts of `warm.rs`)
+reads a left-out card through its mirror with `fast::twin_child`, so either tree may be merged; `attach_from` refuses
+another tree (board, ranges, pots, menus, cards) whichever side is merged. Details and measurements:
+results/dead_rivers_gpu_2026-12-23.
+
+## Suit twins (2026-12-24)
+
+A suit-isomorphic tree reads a left-out card through its twin with the hands' suits swapped, which is exact only while
+suit twins play alike at the decisions above the deal. The compact storage's 8-bit river rows round by hand index, so
+twins get different noise, and the solve amplified it: the strategies drifted to a worse answer and the reported
+exploitability did not show it (worst found: 0.66 % of the pot reported, 2.28 % on the full tree). Every step of the
+kernel (`Game::iterate`, `iterate_with`, so `solve_with` too) now gives twins the mean of their regrets and
+sums at the flop and turn decisions of such a tree (`Game::tie_suit_twins`, no measurable time), in every
+`cfr_variant`, with and without the memory levers, and in `compact_avg`. 16-bit storage had the same fault only with its
+regrets rounded at random (`THETA_STOCHASTIC_ROUNDING=1`, not the default) and is tied there too. The GPU kernels already
+did this in every storage. Later the same day the CPU took it over for every storage: separable bunching weights part f32 twins
+often, and without bunching or with marginal weights they part rarely, with the same result (`Game::reads_through_twins`;
+`results/2way_bunching_baseline_2026-12-24`; `tests/suit_twins_2way.rs` and `tests/bunching_baseline_2way.rs` judge the storages
+on the full tree).
+
+**Measuring does not rely on the tie** (2-way, results/suit_check_2026-12-24). A walk that measures (exploitability, best
+responses, EVs, node EVs) compares the opponent's reach with itself under the swap at every deal that leaves cards out
+(`twins::left_out`). Equal to the bit: the twin's row is read, as before. Different: the left-out card is walked on its
+own, so the number is the one the strategy has with every suit written out, whoever wrote it: a solve, a GPU after its
+read-back, an old file. A compact save made before the tie, or one with separable bunching, now opens with its true
+exploitability (solve it again to improve it). `Game::left_out_walks` counts such cards: more after a check than before it
+means matching hands were played differently. The swap tables, the cards of every deal and the bunching weights of twin
+boards are checked when a game is built, before a file goes into it and when bunching is set (`Game::verify_twins`); a
+mismatch is an error. Not measured this way yet: "trust the read", WHY's batched pieces, and 3-way pots.

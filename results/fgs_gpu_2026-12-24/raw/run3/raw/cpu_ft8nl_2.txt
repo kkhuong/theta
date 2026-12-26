@@ -1,0 +1,1 @@
+ft8nl 2 mode=default threads=10 median 6.074s min 5.756s max 6.276s (n=3) checksum 1.292525810176e5 ends 92

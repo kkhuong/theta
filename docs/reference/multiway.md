@@ -54,10 +54,12 @@ terminal of one walk per traverser after some iterations, by kind, against the r
   //  {"model": "icm", "payouts": [...], "bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}}
   //  {"model": "mtt_icm", "payouts": [...], "other_stacks": [...], "method": "auto"}
   //  {"model": "satellite", "seats": 3, "seat_value": 100, "extra": [...], "other_stacks": [...]}
-  //  {"model": "fgs", "payouts": [...], "depth": 1}
+  //  {"model": "fgs", "payouts": [...]}   (depth automatic by the seats at the table; "depth": 1 fixes it)
   "others": [40, 25],                     // stacks of the other seats (ICM): table = players, then others
   "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
-  "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0},   // FGS only (next hands)
+  "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0,    // FGS only (next hands)
+             "ante_type": "regular"},     // or "bb_ante_first", "bb_blind_first", as nash
+  "moving_button": false,                 // FGS only: the button rule after a bust-out, as nash
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
   "algorithm": "dcfr",                    // dcfr (default), dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr
   "low_memory": false,                    // true: no strategy sums, the last iterate is the answer (E3)
@@ -78,10 +80,26 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 }
 ```
 
-Amounts are chips; internally hundredths of a chip (as theta-preflop). Bounty lists and `others` are in
+Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;
+a pot of 7.375 is 7.375). An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
+bet and raise is one chip, and `round_to` is in chips. Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 `table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next
-hands from that seating, so it needs `table_stacks` + `seat`.
+hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
+next hands do not depend on it otherwise.
+
+## Alike suits
+
+With `isomorphism` (the default) cards that differ only in a suit the ranges and the board treat alike are solved once. The accuracy walks check that matching hands play alike, for 2 to 4 players, and value the left-out
+cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for the first two:
+
+- `suits_written_out`: this kind of solve was never tested with alike suits solved once (today: an `evaluator` other than `fast`), so every suit is solved: a larger tree, a slower solve.
+- `suits_untested`: the same, but the larger tree does not fit in memory and the smaller one does, so alike suits are solved once all the same.
+- `suits_apart`: matching hands were played differently. The numbers are right; solve again with `isomorphism: false`.
+
+The app's 3-way page shows every warning, and what an opened file has to say (`storage_note`, `file_info.notes`), under the accuracy and in "Solved with"; one that asks to solve again stands out.
+
+A file solved in full opens in full: where that does not fit, the refusal says how much memory it needs.
 
 ## Node locking
 
@@ -93,7 +111,10 @@ weights): each combo's weights are normalised over the actions. Only the combos 
 iterations and the solve continues from the regrets it has. From Rust: `Game::lock(line, player, strategy, mask)`,
 `Game::unlock(line)`, then `iterate()` again.
 
-The locked player's `best_response_gain` measures what the lock costs it (its best response may leave the lock).
+A locked hand's best response is its locked row (since 2026-12-25, as in 2-way solves), so the locked player's
+`best_response_gain` counts only what its free hands and decisions could gain and falls to the target like the others'.
+It no longer says what the lock costs: for that, compare the player's `ev` with a solve without the lock. The target
+does not stop a run while an `until_iteration` below `iterations` is still to come.
 
 ## Estimate before solving
 
@@ -156,7 +177,7 @@ preflop and heads-up `.theta` files, header flag 2, meta `"kind": "multiway"`): 
 from (`settings`: board, players and ranges, bets, caps, rake, payoff model, locks; theta-api adds its own keys such as
 `cash` and `bunching`, passed as `save_settings`), then every decision in `tree::walk` order with its path, player,
 actions and hands, its regrets and strategy sums (f32, or the 16-bit storage as it is: both exact), predictive-CFR+
-regrets if any, and its lock; zstd-compressed in 1 MB chunks of byte planes, with an index. `"save_precision":
+regrets if any (and, since 2026-12-23, `apcfr+` / `apdcfr+`'s adaptive step), and its lock; zstd-compressed in 1 MB chunks of byte planes, with an index. `"save_precision":
 "strategy16"` keeps only each decision's average strategy in 16 bits (for viewing; installing it sets the strategy
 sums to it and the regrets to zero).
 
@@ -290,6 +311,16 @@ the same bits as before:
   walk per player: the opponents play their average strategies in both, so every terminal's value is the same and is
   evaluated once. `Game::exploitability_values` also returns the root values, from which `hand_evs_from` gives the hand
   EVs without another walk (`run::Outcome::root_values`; the operation's `hand_evs` uses them).
+- River and turn subtrees are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
+  on the way down, then the terminals, then values and updates on the way up. The terminals of one river with the same
+  kernel and opponents are valued four at a time in one sweep, one per SIMD lane (`multiway/lanes.rs`: `two_way`,
+  `sweep_u`, `semi`, `folded_showdown`); on the turn, the all-in runouts of all lines share the sweeps of each river card. Each
+  lane does the single kernel's operations in its order, so the bits are the same. On x86-64-v3 a 3-way turn iteration
+  takes about 0.6x the time and a check under half (`results/cpu_speed_2026-12-23`). With bunching weights or 4 players the walk is node
+  by node, as before; so is a subtree of more than 256 action rows, until its children are smaller. On arm64 the chip-EV
+  kernels take eight terminals at a time when at least six wait. On an M3 Pro (11 cores) a 3-way turn iteration takes
+  0.54-0.60x the time and a check 0.40-0.45x (`results/cpu_speed_arm64_2026-12-24`); `THETA_RIVER_PHASES=1` / `0` turns them on or off, with the same answers.
+- The payoff weights of the ICM kernels (`semi`, `folded_showdown`) are in `Route` too, worked out once per game.
 
 ## Bunching
 
@@ -301,7 +332,19 @@ build time), and the model is theta-postflop's `Marginal`: per board `B` the wei
 `rho(B) q(h)` (time about 1.2x). The interactions between the cards of different live hands are left out:
 heads-up that moves per-hand EVs by about 5 % of the bunching effect, 3-way (test `tests/bunching.rs`: river
 check-down, one folded player) A's EV change is 0.0109 chips vs 0.0123 by the definition (pot 30). The JSON
-interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR refuses bunching.
+interface takes it through `solve_with(args, Some(&tables))` (theta-api). MCCFR refuses bunching. The 3-player GPU kernels (Metal, CubeCL) take it since 2026-12-24: the same
+weights in a table, one block per board and player (`gpu_multiway_plan`'s `mq`), read by the terminal kernels and, with ICM, bounties or FGS, by
+`pairs` (`results/3way_icm_bunching_2026-12-24`). On through theta-api when the ranges name one closed preflop line or `seats` say who sat where; else off, with the reason in the answer.
+
+## Spots in which nothing can be dealt
+
+A spot whose players cannot all hold a hand of their range at once is refused before it is built (`theta_postflop::deals`,
+2-way and 3-way alike, since 2026-12-24; it ended in "the solve broke down: ... is NaN" before, or in numbers for a pot
+that cannot come). The error says "no three hands can be dealt together on this board" (2-way: "no pair of live hands
+can be dealt on this board") and why: a player's range with no hand left on the board, two players whose hands
+all share a card with each other's, or folded players (`bunching`) who always hold a card a player needs. It is decided by the cards: a search
+for one hand per player, folded players included, not a sum of weights. `estimate_only` refuses the same spots. A flop
+report leaves such flops out and lists them (`skipped_flops`).
 
 ## Assumptions and simplifications
 
@@ -309,7 +352,10 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 - Rake: each pot (main, side) is raked at `fraction`, with the per-hand cap shared, i.e. about
   `fraction x` the whole contested pot up to the cap (as theta-preflop). A postflop pot is always raked,
   uncontested too (no-flop-no-drop is moot after a flop). Uncalled chips are returned before raking.
-- Any raise reopens the betting, including an all-in for less than a full raise.
+- All-ins for less than a full raise follow TDA rule 49A: a player who has already acted on the street may raise again only
+  when facing at least the last full raise, whether one all-in or several short ones together put it there; else they call or fold.
+  The big blind is not known here: a checker facing a bet all-in for less than it may raise, unless `min_bet` gives the smallest bet.
+  (Until 2026-12-24 any raise reopened the betting.)
 - A bet or raise is capped at what the deepest opponent still in can put in (larger is the same game).
 - Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or
   set `round_to` (e.g. 0.1 for stacks in big blinds).
@@ -317,8 +363,11 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 - Suit isomorphism (`"isomorphism"`, on by default): at a chance node, a card that is the mirror of an earlier
   card under a swap of two suits that fixes the board and every range (e.g. clubs and hearts on Ks8s4s7d with
   suit-symmetric ranges) is not solved: its value is its representative's with the hands' suits swapped (as
-  postflop-solver). Exact: with and without it the values agree to 7 decimals for the first iterations, and to
-  1e-3 later (f32 rounding). Flop trees (the flop benchmark's tree): monotone Ks8s4s 3.5x fewer decisions and
+  postflop-solver). This is the real game only while hands that are each other's mirror (suit twins: AhKh and AcKc on
+  that board) play alike, so every update copies one twin's regrets and sums to the others (`tree::Twins`), in f32 and
+  16-bit storage and on the GPU: the gain a reduced tree reports is the gain on the full tree. With and without
+  isomorphism the values agree to 7 decimals for the first iterations, and to 1e-3 later (a full tree does not hold its
+  twins together, and f32 rounding moves them). Flop trees (the flop benchmark's tree): monotone Ks8s4s 3.5x fewer decisions and
   memory (850k -> 245k decisions), two-tone Ks8s4d 1.7x, rainbow Ks8d4c ~1x. Off with node
   locks and MCCFR; `lines` through a mirrored card name its representative.
 - Regrets and strategy sums are 16-bit by default (`compress`: i16 regrets and u16 strategy sums with one scale per
@@ -326,14 +375,43 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
   as well as f32: max gain 0.26% vs 0.29% of the pot after 250 iterations, EVs within 0.006 bb), or f32
   (`"compress": false`). MCCFR needs f32 (its default is `"auto"`).
 
+- Payoffs are net: under a tournament model each player's equity when they win nothing of the pot is taken off in f64
+  before the f32 payoff table is made (`PayoffModel::new`), as chip EV takes off the stack behind, and added back to
+  every EV `Game` returns. Reported EVs are whole equities, to about 1e-5 of the equity.
+
+### Solves from before 2026-12-24: solve these again
+
+Until 2026-12-24 (from the start of the 3-player mode, 2026-12-14) neither of the last two points held. A 3-way solve
+**under ICM, tournament ICM, satellite, bounty or FGS payoffs** that started **on the flop or turn** with **suits
+reduced** (`isomorphism`, the default) let suit twins drift apart and converged on a wrong answer: measured on 13 boards, 1 to 5 %
+of the pot's worth from equilibrium with stacks of about one pot, 2 to 9 % with two to six pots, 26 to 40 % with ten,
+while a small part of it was reported; more iterations made it worse. It affects boards where two suits can be swapped (two-tone, monotone, paired and trips flops; turns with two suits
+holding the same ranks) with ranges that treat those suits alike. Solve them again.
+
+Right as they were: rivers, boards with no two suits alike (Ks 8d 4c 7h), `"isomorphism": false`, solves with node locks
+or MCCFR, and 2-way postflop (`postflop_solve`) under any payoffs. 3-way **chip EV** drifted too, later and less: nothing seen on
+flops at 100 iterations, up to 0.06 % of the pot unreported at 300 iterations and 1.2 % at 1,000. A solve that stopped at
+the default target (0.3 %) early is right; long, precise ones on such boards are worth solving again.
+One more fault went with whole equities: with **bunching** under a tournament model, a solve from the flop or turn on any board was
+off by up to 0.16 % of the pot's worth (0.02 % reported; one turn, 1 to 5 folded players), because the bunching model does not keep a
+deal's weight from street to street, so the size of what is paid mattered. Net payoffs remove it.
+`postflop_load_multiway` and `load` refuse a file saved before the change. Measurements:
+`results/3way_icm_baseline_2026-12-24`.
+
 ## GPU
 
-`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player chip-EV solve on the Apple GPU. In theta-postflop:
+`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player solve on the Apple GPU, or on an NVIDIA one through CubeCL. In theta-postflop:
 `gpu_multiway_plan` (the host plan: the tree as flat tables, the pass order behind the `Dispatch` trait, the solve loop
 behind `Solver3`; no GPU code), `gpu_multiway` + `gpu_multiway.metal` (the Metal backend), `gpu_df.metal` (the
-double-float header), `gpu_multiway_route` (device choice and the CPU fallback) and `gpu_multiway_check` (the tests'
+double-float header), `gpu_multiway_route` (device choice and the CPU fallback: `auto` follows `theta tune`'s measurement of the class `solve/3/<street>/<size by
+decisions>/<chipev|icm>/<none|marginal>/<storage>`; not measured, on NVIDIA the GPU from 3,000 decisions, and from 600 after a process's first 3-way solve, else the CPU, said in `run.device_note`) and `gpu_multiway_check` (the tests'
 comparisons, generic over the backend). Terminals with at most two hands live use a cheaper formula than those with
-three. `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
+three. Payoffs that depend on who beats whom among the opponents (ICM, bounties, FGS) go through the same two kernels with
+their part by class (`split_payoff`, the `semi` split above) and then a third, `pairs`, which adds the four masses of
+ordered pairs times their weights; one opponent folded, or chip EV: nothing to add, and the kernel does not run
+(`results/3way_icm_gpu_2026-12-24`: the sums, their cost, the agreement with the CPU). `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
+Nodelocks and timed unlocks (since 2026-12-25) are tested in double-float on the Mac only; on NVIDIA that run is still owed. Software Vulkan (CI) runs them in
+compensated f32 (`THETA_GPU3_DF=0`), because it fails the double-float probe (`results/nodelock_gpu_2026-12-25`).
 
 ## Limits
 
@@ -377,10 +455,15 @@ three. `cargo run --release -p theta-postflop --features gpu --example gpu3_benc
 - `lines` reports a turn decision after a dealt card; node EVs add up to the pot; the root's EVs equal the players';
 - 16-bit storage gives the same values as f32 to within 1% of the pot;
 - suit isomorphism (Ks8s4s7d) gives the same values and gains as the full tree, with fewer decisions;
+- a reduced tree's answer written out on the full tree has the gain it reported, and suit twins play the same to the bit
+  (`tests/multiway_iso_true_gain.rs`): two-tone, monotone, paired and trips flops and turns, stacks of 1 to 11 pots, every
+  payoff model, f32 and 16-bit; the EVs reported are whole equities and add up to the prizes;
 - `schema()` lists every top-level key.
 - the 2026-12-21 speed changes give the same bits as the code they replaced (`tests/multiway_speed.rs`, and
   `showdown::tests::sweep_u_embedded_rows_same_bits` on random rivers, ranges, reaches and payoffs): routed kernels vs
   routing at every evaluation, one-walk vs two-walk exploitability, hand EVs from the check vs their own walk.
+- each lane of the lane kernels against its own single call, and the phases against the node-by-node walk, bit for bit
+  (`multiway::river::tests`: random rivers, ranges, reaches and payoffs; a river and a turn, a locked line).
 
 ## Credits
 

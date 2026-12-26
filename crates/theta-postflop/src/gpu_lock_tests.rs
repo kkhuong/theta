@@ -55,7 +55,7 @@ pub(crate) fn game(board: &str, storage: Storage) -> Game {
     }
 }
 
-/// A turn, or with `THETA_GPU_TEST_SPOTS=small` the same turn's river (the same locks on a kernel WARP compiles fast).
+/// A turn, or with `THETA_GPU_TEST_SPOTS=small` the same turn's river (the same locks on a kernel that compiles fast).
 fn turn_or_small() -> &'static str {
     if crate::gpu_check::small_spots() {
         "Ks 7d 2c 5h 9s"
@@ -335,6 +335,20 @@ fn a_16_bit_lock_is_refused_as_on_the_cpu() {
             assert!(e.contains("16-bit"), "{name}, {how}: {e}");
             eprintln!("{name}, {how}: refused ({e})");
         }
+    }
+}
+
+/// 16-bit rows of a last iterate hold no sums, which every kernel that takes 16-bit rows reads and writes: refused, not a panic.
+#[test]
+#[cfg_attr(miri, ignore = "GPU")]
+fn a_16_bit_last_iterate_is_refused() {
+    use crate::kernel::{CfrVariant, KernelOptions};
+    for (name, run) in runners() {
+        let mut g = game("Ks 7d 2c 5h", Storage::F32);
+        g.set_compression(true);
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+        let e = run(&mut g, 5).expect_err(&format!("{name}: a 16-bit last iterate must be refused"));
+        assert!(e.contains("16-bit"), "{name}: {e}");
     }
 }
 

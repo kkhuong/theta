@@ -1,0 +1,4 @@
+name, driver_version, memory.total [MiB]
+NVIDIA RTX 4000 Ada Generation, 595.112.13, 20475 MiB
+64
+model name	: AMD EPYC 7282 16-Core Processor

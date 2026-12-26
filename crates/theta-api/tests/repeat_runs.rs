@@ -101,7 +101,7 @@ fn turn() -> Value {
 }
 
 fn three() -> Value {
-    json!({"board": "KcQd7h4s2c", "pot": 30, "iterations": 60, "threads": 3, "bets": {"bet": [50], "raise": [], "allin": true}, "lines": ["x-x"],
+    json!({"board": "KcQd7h4s2c", "pot": 30, "iterations": 60, "device": "cpu", "threads": 3, "bets": {"bet": [50], "raise": [], "allin": true}, "lines": ["x-x"],
         "players": [{"name": "A", "stack": 40, "range": "KK,QQ,AK,65s"}, {"name": "B", "stack": 100, "range": "AA,KK,AK,KQ"},
                     {"name": "C", "stack": 70, "range": "QQ,TT,AQ,KJ"}]})
 }
@@ -160,7 +160,7 @@ fn cases() -> Vec<Case> {
         case("three players", vec![("postflop_solve_multiway", three())]),
         case("three players, saved and continued", vec![
             ("postflop_solve_multiway", with(three(), json!({"iterations": 30, "save": "{TMP}/three.theta"}))),
-            ("postflop_load_multiway", json!({"file": "{TMP}/three.theta", "iterations": 30, "lines": ["x-x"]}))]),
+            ("postflop_load_multiway", json!({"file": "{TMP}/three.theta", "device": "cpu", "iterations": 30, "lines": ["x-x"]}))]),
         case("reports", vec![
             ("postflop_report", json!({"spot": report_spot(), "flops": ["Kh7d2c", "As8s3d"]})),
             ("postflop_best_size", json!({"spot": report_spot(), "sizes": [33, 75], "flops": ["Kh7d2c"]}))]),
@@ -324,7 +324,7 @@ fn plain(v: &Value, tmp: &Path, handle: &str) -> Value {
     let timing = |k: &str| {
         k.ends_with("_ms") || k.ends_with("_s") || k.contains("second") || k.starts_with("elapsed") || k.starts_with("time") || k.starts_with("est_") || k.starts_with("available")
             || k.starts_with("memory_limit") || k.starts_with("cpu") || k.contains("rss")
-            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to" | "created" | "updated" | "open" | "head_start")
+            || matches!(k, "ms" | "speed" | "rate" | "threads" | "text" | "cached" | "cache" | "saved" | "storage_reason" | "estimate" | "free_bytes" | "check_times" | "device_reason" | "from_cache" | "bytes" | "save_to" | "created" | "updated" | "open" | "head_start" | "solved_with")
     };
     match v {
         Value::Object(m) => Value::Object(m.iter().filter(|(k, _)| !timing(k)).map(|(k, x)| (k.clone(), plain(x, tmp, handle))).collect::<Map<_, _>>()),

@@ -1,0 +1,26 @@
+device CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand of_it_transfers cores_equal largest_gap
+THR F64 3 128 0.4499 0.0792 0.0021 5.7 0.0e0
+THR F64 3 512 0.5765 0.0207 0.0010 27.9 0.0e0
+THR F64 3 2048 0.3708 0.0060 0.0005 61.7 0.0e0
+THR F64 3 8192 0.3090 0.0040 0.0011 77.7 0.0e0
+THR F64 6 128 2.0303 0.4549 0.0115 4.5 0.0e0
+THR F64 6 512 2.4131 0.1535 0.0215 15.7 0.0e0
+THR F64 6 2048 2.1023 0.0649 0.0204 32.4 0.0e0
+THR F64 6 8192 1.9881 0.0465 0.0182 42.7 0.0e0
+THR F64 9 128 7.6236 1.0887 0.0529 7.0 0.0e0
+THR F64 9 512 7.0345 0.5424 0.1187 13.0 0.0e0
+THR F64 9 2048 6.3167 0.2319 0.1002 27.2 0.0e0
+device CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat)
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand of_it_transfers cores_equal largest_gap
+THR DoubleFloat 3 128 0.3079 0.0851 0.0018 3.6 3.3e-13
+THR DoubleFloat 3 512 0.3141 0.0221 0.0008 14.2 3.3e-13
+THR DoubleFloat 3 2048 0.3061 0.0068 0.0005 45.3 3.3e-13
+THR DoubleFloat 3 8192 0.3108 0.0025 0.0004 125.4 3.3e-13
+THR DoubleFloat 6 128 2.0076 0.5994 0.0091 3.3 2.8e-13
+THR DoubleFloat 6 512 1.9561 0.1707 0.0068 11.5 2.8e-13
+THR DoubleFloat 6 2048 1.9566 0.0639 0.0194 30.6 2.8e-13
+THR DoubleFloat 6 8192 2.4266 0.0399 0.0160 60.8 2.8e-13
+THR DoubleFloat 9 128 6.2917 1.5825 0.0496 4.0 2.6e-13
+THR DoubleFloat 9 512 6.1800 0.5066 0.1141 12.2 2.6e-13
+THR DoubleFloat 9 2048 6.2483 0.2129 0.0972 29.4 2.6e-13

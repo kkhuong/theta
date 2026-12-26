@@ -1,0 +1,467 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling libc v0.2.191
+   Compiling serde_core v1.0.230
+   Compiling cfg-if v1.0.5
+   Compiling cfg_aliases v0.2.2
+   Compiling pkg-config v0.3.34
+   Compiling serde v1.0.230
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling libm v0.2.16
+   Compiling allocator-api2 v0.2.22
+   Compiling equivalent v1.0.3
+   Compiling autocfg v1.5.2
+   Compiling memchr v2.8.4
+   Compiling version_check v0.9.5
+   Compiling zmij v1.0.23
+   Compiling foldhash v0.2.0
+   Compiling log v0.4.35
+   Compiling zerocopy v0.8.66
+   Compiling const_fn v0.4.12
+   Compiling thiserror v2.0.21
+   Compiling bytes v1.12.2
+   Compiling num-traits v0.2.19
+   Compiling crossbeam-utils v0.8.23
+   Compiling scopeguard v1.2.0
+   Compiling libloading v0.8.9
+   Compiling lock_api v0.4.14
+   Compiling strsim v0.11.1
+   Compiling ident_case v1.0.1
+   Compiling unicode-segmentation v1.13.3
+   Compiling arrayvec v0.7.9
+   Compiling parking_lot_core v0.9.12
+   Compiling awint_internals v0.19.0
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling serde_json v1.0.157
+   Compiling pin-project-lite v0.2.19
+   Compiling awint_core v0.19.0
+   Compiling cpufeatures v0.3.2
+   Compiling recasting v0.2.3
+   Compiling parking v2.2.1
+   Compiling jobserver v0.1.35
+   Compiling itoa v1.0.19
+   Compiling dunce v1.0.5
+   Compiling static_assertions v1.1.0
+   Compiling awint_ext v0.19.0
+   Compiling triple_arena v0.15.2
+   Compiling convert_case v0.10.0
+   Compiling aho-corasick v1.1.5
+   Compiling cc v1.14.0
+   Compiling unicode-xid v0.2.6
+   Compiling getrandom v0.4.4
+   Compiling regex-syntax v0.8.12
+   Compiling linkme-impl v0.3.40
+   Compiling rustc-hash v2.1.3
+   Compiling futures-core v0.3.34
+   Compiling rand_core v0.10.1
+   Compiling event-listener v5.4.2
+   Compiling spin v0.12.3
+   Compiling awint_macro_internals v0.19.0
+   Compiling slotmap v1.1.1
+   Compiling hashbrown v0.17.2
+   Compiling gimli v0.34.1
+   Compiling bitflags v2.13.2
+   Compiling cmake v0.1.58
+   Compiling winnow v1.0.5
+   Compiling fnv v1.0.7
+   Compiling ciborium-io v0.2.2
+   Compiling rustc_apfloat v0.2.3+llvm-462a31f5a5ab
+   Compiling linkme v0.3.40
+   Compiling adler2 v2.0.1
+   Compiling indexmap v2.15.0
+   Compiling awint_macros v0.19.0
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling miniz_oxide v0.9.1
+   Compiling aws-lc-sys v0.48.0
+   Compiling regex-automata v0.4.19
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling darling_core v0.24.1
+   Compiling darling_core v0.20.11
+   Compiling event-listener-strategy v0.5.4
+   Compiling chacha20 v0.10.2
+   Compiling concurrent-queue v2.5.0
+   Compiling convert_case v0.11.0
+   Compiling combine v4.6.10
+   Compiling object v0.40.0
+   Compiling addr2line v0.27.1
+   Compiling serde_derive v1.0.230
+   Compiling bytemuck_derive v1.12.1
+   Compiling zerocopy-derive v0.8.66
+   Compiling thiserror-impl v2.0.21
+   Compiling derive_more-impl v2.1.1
+   Compiling derive-new v0.7.0
+   Compiling regex v1.13.2
+   Compiling bytemuck v1.25.2
+   Compiling wide v1.8.0
+   Compiling darling_macro v0.24.1
+   Compiling generic-array v0.14.7
+   Compiling cubecl-environment v0.11.4
+   Compiling anyhow v1.0.105
+   Compiling aws-lc-rs v1.20.0
+   Compiling either v1.19.0
+   Compiling fastrand v2.5.0
+   Compiling rustc-demangle v0.1.28
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling futures-io v0.3.34
+   Compiling zeroize v1.9.2
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling futures-lite v2.7.0
+   Compiling darling v0.24.1
+   Compiling darling_macro v0.20.11
+   Compiling async-channel v2.5.0
+   Compiling rand v0.10.5
+   Compiling awint v0.19.0
+   Compiling pliron-derive v0.19.0
+   Compiling serde_bytes v0.11.19
+   Compiling smallvec v1.16.7
+   Compiling utf8-chars v3.0.7
+   Compiling nom v8.0.0
+   Compiling cubecl-common v0.11.4
+   Compiling parking_lot v0.12.5
+   Compiling etcetera v0.11.0
+   Compiling thiserror v1.0.69
+   Compiling portable-atomic v1.15.0
+   Compiling foldhash v0.1.5
+   Compiling mutants v0.0.3
+   Compiling inflections v1.1.1
+   Compiling once_vec v0.4.0
+   Compiling typenum v1.20.1
+   Compiling oneshot v0.2.1
+   Compiling embassy-futures v0.1.2
+   Compiling web-time v1.1.0
+   Compiling downcast-rs v2.0.2
+   Compiling dyn-clone v1.0.20
+   Compiling unsynn v0.3.0
+   Compiling hashbrown v0.15.5
+   Compiling derive_more v2.1.1
+   Compiling backtrace v0.3.77
+   Compiling darling v0.20.11
+   Compiling rustls-pki-types v1.16.0
+   Compiling thiserror-impl v1.0.69
+   Compiling xxhash-rust v0.8.21
+   Compiling httparse v1.10.1
+   Compiling float4 v0.2.0
+   Compiling rustix v1.1.6
+   Compiling variadics_please v2.0.0
+   Compiling wrapcenum-derive v0.4.1
+   Compiling half v2.7.1
+   Compiling internment v0.8.6
+   Compiling cubecl-macros-internal v0.11.4
+   Compiling itertools v0.15.0
+   Compiling num-complex v0.4.6
+   Compiling liblzma-sys v0.4.11
+   Compiling ciborium-ll v0.2.2
+   Compiling float8 v0.7.0
+   Compiling tynm v0.2.0
+   Compiling num-integer v0.1.47
+   Compiling nvml-wrapper-sys v0.10.0
+   Compiling ciborium v0.2.2
+   Compiling cubecl-monitoring v0.11.4
+   Compiling prettyplease v0.3.0
+   Compiling untrusted v0.9.0
+   Compiling linux-raw-sys v0.12.1
+   Compiling float-ord v0.3.2
+   Compiling filetime v0.2.30
+   Compiling bumpalo v3.20.4
+   Compiling rustls v0.23.49
+   Compiling http v1.6.0
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling cubecl-runtime v0.11.4
+   Compiling option-ext v0.2.0
+   Compiling base64 v0.23.1
+   Compiling futures-task v0.3.34
+   Compiling nvml-wrapper v0.13.0
+   Compiling slab v0.4.12
+   Compiling once_cell v1.21.4
+   Compiling subtle v2.6.1
+   Compiling rustc-hash v1.1.0
+   Compiling naga-types v30.0.2
+   Compiling futures-util v0.3.34
+   Compiling ureq-proto v0.7.2
+   Compiling dirs-sys v0.5.0
+   Compiling digest v0.10.7
+   Compiling webpki-roots v1.0.12
+   Compiling cubecl-zspace v0.11.4
+   Compiling buildid v1.1.0
+   Compiling naga v30.0.2
+   Compiling utf8-zero v0.8.1
+   Compiling xattr v1.7.0
+   Compiling percent-encoding v2.3.2
+   Compiling unicode-width v0.2.3
+   Compiling same-file v1.0.6
+   Compiling cubecl-macros v0.11.4
+   Compiling ash v0.38.0+1.3.281
+   Compiling paste v1.0.15
+   Compiling cpufeatures v0.2.17
+   Compiling bit-vec v0.9.1
+   Compiling sha2 v0.10.9
+   Compiling bit-set v0.10.0
+   Compiling walkdir v2.5.1
+   Compiling codespan-reporting v0.13.1
+   Compiling tar v0.4.47
+   Compiling hi_sparse_bitset v0.10.1
+   Compiling dirs v6.0.0
+   Compiling spirv v0.4.0+sdk-1.4.341.0
+   Compiling wayland-sys v0.31.11
+   Compiling khronos-egl v6.0.0
+   Compiling lazy_static v1.5.1
+   Compiling semver v1.0.28
+   Compiling constcat v0.6.1
+   Compiling raw-window-handle v0.6.2
+   Compiling cudarc v0.19.10
+   Compiling pliron v0.19.0
+   Compiling regex-lite v0.1.9
+   Compiling wgpu-types v30.0.2
+   Compiling dlib v0.5.3
+   Compiling hashbrown v0.16.1
+   Compiling wgpu-hal v30.0.2
+   Compiling presser v0.3.1
+   Compiling hi_sparse_bitset v0.9.0
+   Compiling llvm-sys v231.0.0
+   Compiling ordered-float v5.5.1
+   Compiling profiling v1.0.18
+   Compiling renderdoc-sys v1.1.0
+   Compiling glow v0.17.0
+   Compiling crossbeam-epoch v0.9.21
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling libloading v0.9.1
+   Compiling wgpu-core v30.0.2
+   Compiling cubecl-server v0.11.4
+   Compiling crossbeam-deque v0.8.8
+   Compiling litrs v1.1.0
+   Compiling document-features v0.2.12
+   Compiling sanitize-filename v0.6.0
+   Compiling wgpu v30.0.2
+   Compiling cubecl-cpp v0.11.4
+   Compiling rayon-core v1.13.0
+   Compiling cubecl-wgpu v0.11.4
+   Compiling zstd-safe v6.0.6
+   Compiling theta-runtime v0.1.0 (/opt/icm/crates/theta-runtime)
+   Compiling cubecl v0.11.4
+   Compiling theta-cards v0.1.0 (/opt/icm/crates/theta-cards)
+   Compiling rayon v1.12.0
+   Compiling theta-payout v0.1.0 (/opt/icm/crates/theta-payout)
+   Compiling cubecl-cuda v0.11.4
+   Compiling liblzma v0.4.9
+   Compiling cubecl-ir v0.11.4
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling gpu-allocator v0.28.0
+   Compiling pliron-llvm v0.19.0
+   Compiling rustls-webpki v0.103.17
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling zstd v0.12.4
+   Compiling ureq v3.6.0
+   Compiling tracel-llvm-bundler v23.1.0-4
+   Compiling cubecl-llvm v0.11.4
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling theta-postflop v0.1.0 (/opt/icm/crates/theta-postflop)
+    Finished `release` profile [optimized] target(s) in 1m 06s
+     Running unittests src/lib.rs (/root/icm-target/release/build/theta-postflop/0b61391e61868e72/out/theta_postflop-0b61391e61868e72)
+
+running 37 tests
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_bunching_matches_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+cubecl-cuda river, ICM, 2 folded: terminals within 1.88e-7
+cubecl-cuda river, ICM, 2 folded: after 2 iterations the GPU is 0.000029 % of the pot away, no bunching 0.834 %
+cubecl-cuda river, satellite, 4 folded: terminals within 2.11e-7
+cubecl-cuda river, satellite, 4 folded: after 2 iterations the GPU is 0.000015 % of the pot away, no bunching 0.713 %
+cubecl-cuda river, bounties, 6 folded: terminals within 2.16e-7
+cubecl-cuda river, bounties, 6 folded: after 2 iterations the GPU is 0.000011 % of the pot away, no bunching 0.872 %
+cubecl-cuda turn, ICM, 4 folded: terminals within 2.22e-7
+cubecl-cuda turn, ICM, 4 folded: after 2 iterations the GPU is 0.000007 % of the pot away, no bunching 0.339 %
+cubecl-cuda turn, satellite, 6 folded: terminals within 2.10e-7
+cubecl-cuda turn, satellite, 6 folded: after 2 iterations the GPU is 0.000002 % of the pot away, no bunching 1.391 %
+cubecl-cuda turn, bounties, 2 folded: terminals within 2.06e-7
+cubecl-cuda turn, bounties, 2 folded: after 2 iterations the GPU is 0.000008 % of the pot away, no bunching 0.324 %
+cubecl-cuda isomorphic turn, ICM, 6 folded: terminals within 2.17e-7
+cubecl-cuda isomorphic turn, ICM, 6 folded: after 2 iterations the GPU is 0.000004 % of the pot away, no bunching 1.655 %
+cubecl-cuda isomorphic turn, satellite, 2 folded: terminals within 2.00e-7
+cubecl-cuda isomorphic turn, satellite, 2 folded: after 2 iterations the GPU is 0.000003 % of the pot away, no bunching 0.395 %
+cubecl-cuda isomorphic turn, bounties, 4 folded: terminals within 2.14e-7
+cubecl-cuda isomorphic turn, bounties, 4 folded: after 2 iterations the GPU is 0.000007 % of the pot away, no bunching 2.543 %
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_bunching_solves_match_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river, satellite, 4 folded cubecl-cuda: Gap3 { ev_pct: 0.007987149963795534, gain_pct: 0.007858706249711491, freq: 0.8218746526423959 }
+gpu-vs-cpu 3way-river, satellite, 4 folded cubecl-cuda on cubecl: exploitability CPU 0.00116 GPU 0.00120, EV gap 0.00020, frequencies 0.822 points (reference null)
+gpu3-vs-cpu turn, bounties, 2 folded cubecl-cuda: Gap3 { ev_pct: 0.01130793835039497, gain_pct: 0.0313275028412605, freq: 0.1209277999896119 }
+gpu-vs-cpu 3way-turn, bounties, 2 folded cubecl-cuda on cubecl: exploitability CPU 0.03573 GPU 0.03655, EV gap 0.00029, frequencies 0.121 points (reference null)
+gpu3-vs-cpu isomorphic turn, ICM, 6 folded cubecl-cuda: Gap3 { ev_pct: 0.017853022863605038, gain_pct: 0.0528663456087622, freq: 0.11834599594410244 }
+gpu-vs-cpu 3way-isomorphic turn, ICM, 6 folded cubecl-cuda on cubecl: exploitability CPU 0.03438 GPU 0.03433, EV gap 0.00030, frequencies 0.118 points (reference null)
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_in_batches_give_the_same_bits ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+cubecl-cuda planted: the opponents' order ignored: 9.10e-2 (sound 1.19e-7)
+cubecl-cuda planted: beating and tying swapped: 6.36e-1 (sound 1.05e-7)
+cubecl-cuda planted: ties between the opponents ignored: 2.27e-1 (sound 1.05e-7)
+cubecl-cuda planted: both weaker than the traverser ignored: 2.64e-2 (sound 1.03e-7)
+cubecl-cuda planted: the class part of b stronger, c weaker as it was: 4.23e-1 (sound 9.54e-8)
+cubecl-cuda planted: the opponents' classes transposed: 8.45e-2 (sound 9.54e-8)
+cubecl-cuda planted: one traverser's payoffs for another's: 8.60e-2 (sound 1.03e-7)
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_weights_are_caught ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+cubecl-cuda planted: the weights left out: 1.07e0 (sound 2.01e-7)
+cubecl-cuda planted: the weights used twice: 1.74e-1 (sound 2.01e-7)
+cubecl-cuda planted: another board's weights: 1.02e0 (sound 2.01e-7)
+cubecl-cuda planted: one player's weights left out: 1.07e0 (sound 2.01e-7)
+cubecl-cuda planted: the board's own weight left out: 5.93e-2 (sound 2.01e-7)
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_rivers_match_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_icm cubecl-cuda: Gap3 { ev_pct: 0.0015740565072803173, gain_pct: 0.0007868177323493226, freq: 0.3895928568877091 }
+gpu-vs-cpu 3way-river_icm cubecl-cuda on cubecl: exploitability CPU 0.00117 GPU 0.00116, EV gap 0.00002, frequencies 0.390 points (reference null)
+gpu3-vs-cpu river_pko cubecl-cuda: Gap3 { ev_pct: 0.012803856426478803, gain_pct: 0.010744019926351957, freq: 1.8620646200326385 }
+gpu-vs-cpu 3way-river_pko cubecl-cuda on cubecl: exploitability CPU 0.00094 GPU 0.00107, EV gap 0.00016, frequencies 1.862 points (reference null)
+gpu3-vs-cpu river_ties_pko cubecl-cuda: Gap3 { ev_pct: 0.009416120223089769, gain_pct: 0.0029899230824514287, freq: 0.2819095057198129 }
+gpu-vs-cpu 3way-river_ties_pko cubecl-cuda on cubecl: exploitability CPU 0.00060 GPU 0.00064, EV gap 0.00011, frequencies 0.282 points (reference null)
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+cubecl-cuda river_icm step 0: regrets within 4.77e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_icm step 1: regrets within 8.65e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_icm step 5: regrets within 8.64e-7 of the decision's largest, strategy sums 1.09e-7
+cubecl-cuda river_icm step 20: regrets within 1.71e-6 of the decision's largest, strategy sums 1.08e-7
+cubecl-cuda river_icm step 100: regrets within 1.38e-6 of the decision's largest, strategy sums 1.15e-7
+cubecl-cuda river_pko step 1: regrets within 8.54e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_pko step 20: regrets within 1.44e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_pko step 100: regrets within 1.28e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_any step 1: regrets within 4.48e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_any step 20: regrets within 1.51e-7 of the decision's largest, strategy sums 1.18e-7
+cubecl-cuda river_any step 100: regrets within 1.51e-7 of the decision's largest, strategy sums 1.13e-7
+cubecl-cuda river_ties step 1: regrets within 3.45e-5 of the decision's largest, strategy sums 1.52e-5
+cubecl-cuda river_ties step 20: regrets within 1.44e-4 of the decision's largest, strategy sums 1.54e-5
+cubecl-cuda turn_mtt_net step 1: regrets within 5.56e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda turn_mtt_net step 10: regrets within 4.66e-7 of the decision's largest, strategy sums 1.19e-7
+cubecl-cuda turn_iso_icm_net step 1: regrets within 8.07e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda turn_iso_icm_net step 10: regrets within 2.99e-7 of the decision's largest, strategy sums 1.19e-7
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_streets_match_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu turn_mtt cubecl-cuda: Gap3 { ev_pct: 0.0007273283006660316, gain_pct: 0.0009694972954357179, freq: 0.02120495848968451 }
+gpu-vs-cpu 3way-turn_mtt cubecl-cuda on cubecl: exploitability CPU 0.06878 GPU 0.06876, EV gap 0.00005, frequencies 0.021 points (reference null)
+gpu3-vs-cpu turn_iso_icm_net cubecl-cuda: Gap3 { ev_pct: 0.07808862094492719, gain_pct: 0.04458989016816708, freq: 0.2072198074505871 }
+gpu-vs-cpu 3way-turn_iso_icm_net cubecl-cuda on cubecl: exploitability CPU 0.03860 GPU 0.03882, EV gap 0.00154, frequencies 0.207 points (reference null)
+gpu3-vs-cpu flop_pko cubecl-cuda: Gap3 { ev_pct: 0.0015807951312992276, gain_pct: 0.005646716141578161, freq: 0.00774462585103608 }
+gpu-vs-cpu 3way-flop_pko cubecl-cuda on cubecl: exploitability CPU 0.27021 GPU 0.27030, EV gap 0.00003, frequencies 0.008 points (reference null)
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_suit_twins ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+twins turn_iso_icm_net cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.818e-5, CPU 1.609e-6
+twins turn_iso_icm_net cubecl-cuda: reduced vs CPU full tree: EV 0.0672 % gain 0.0602 % of the pot
+twins turn_iso_icm_net cubecl-cuda: reduced vs backend full tree: EV 0.0063 % gain 0.0588 % of the pot
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+cubecl-cuda river_icm: worst 1.18e-7 of the terminal's scale
+cubecl-cuda river_pko: worst 1.18e-7 of the terminal's scale
+cubecl-cuda river_any: worst 9.18e-8 of the terminal's scale
+cubecl-cuda river_stress_any: worst 9.66e-8 of the terminal's scale
+cubecl-cuda river_ties: worst 1.05e-7 of the terminal's scale
+cubecl-cuda river_all_tie: worst 1.37e-7 of the terminal's scale
+cubecl-cuda river_tiny: worst 1.05e-7 of the terminal's scale
+cubecl-cuda turn_mtt: worst 1.18e-7 of the terminal's scale
+cubecl-cuda turn_iso_icm: worst 1.18e-7 of the terminal's scale
+cubecl-cuda flop_pko: worst 1.15e-7 of the terminal's scale
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_values_match_the_cpus ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: failed steps are errors
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu turn_small_low_memory cubecl-cuda: Gap3 { ev_pct: 0.007387430778194037, gain_pct: 0.08181542785672773, freq: 0.05136765034012836 }
+gpu-vs-cpu 3way-turn_small_low_memory cubecl-cuda on cubecl: exploitability CPU 0.08071 GPU 0.07089, EV gap 0.00089, frequencies 0.051 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+low-memory step 0: regrets within 2.24e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 1: regrets within 1.51e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 5: regrets within 1.78e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 20: regrets within 1.17e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 45: regrets within 1.11e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 59: regrets within 1.16e-7 of the decision's largest, 0 of 44862 change sign
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+river_zero_reach cubecl-cuda: 6 decisions below lines an opponent left at iteration 100
+gpu3-vs-cpu river_zero_reach cubecl-cuda: Gap3 { ev_pct: 4.8718131027136735e-5, gain_pct: 5.32176097234327e-5, freq: 0.00044710532800043556 }
+gpu-vs-cpu 3way-river_zero_reach cubecl-cuda on cubecl: exploitability CPU 0.01407 GPU 0.01407, EV gap 0.00000, frequencies 0.000 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.0011629300991522484, gain_pct: 0.004535652115325028, freq: 0.017046620725186257 }
+gpu-vs-cpu 3way-flop_label_small cubecl-cuda on cubecl: exploitability CPU 1.71196 GPU 1.71150, EV gap 0.00012, frequencies 0.017 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.00453757945276677, gain_pct: 0.008151650005351464, freq: 0.08093544531894148 }
+gpu-vs-cpu 3way-river_wide cubecl-cuda on cubecl: exploitability CPU 0.12273 GPU 0.12270, EV gap 0.00041, frequencies 0.081 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: terminals 267 checked, worst 1.35e-9 of the largest value
+CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_growing cubecl-cuda: Gap3 { ev_pct: 0.0006520033623225174, gain_pct: 0.0071817479886505785, freq: 0.07521190478264606 }
+gpu-vs-cpu 3way-river_growing cubecl-cuda on cubecl: exploitability CPU 0.12973 GPU 0.13038, EV gap 0.00006, frequencies 0.075 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.02234973687577524, gain_pct: 0.011542019309944695, freq: 0.27877792217247954 }
+gpu-vs-cpu 3way-river_stress cubecl-cuda on cubecl: exploitability CPU 0.05217 GPU 0.05127, EV gap 0.00223, frequencies 0.279 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.0013358951096738754, gain_pct: 0.003057996827182663, freq: 0.018963533954527434 }
+gpu-vs-cpu 3way-turn_small cubecl-cuda on cubecl: exploitability CPU 0.13564 GPU 0.13531, EV gap 0.00016, frequencies 0.019 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.0015334243541209602, gain_pct: 0.008690267285951236, freq: 0.08461128484162916 }
+gpu-vs-cpu 3way-turn_iso cubecl-cuda on cubecl: exploitability CPU 0.19079 GPU 0.19040, EV gap 0.00015, frequencies 0.085 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_with_bunching ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda
+river: 267 terminals, worst 2.0e-7
+gpu3-vs-cpu river: Gap3 { ev_pct: 0.05027563100455071, gain_pct: 0.07968830959712075, freq: 0.8460173598527021 }
+gpu-vs-cpu 3way-river on metal: exploitability CPU 0.04691 GPU 0.05372, EV gap 0.00452, frequencies 0.846 points (reference null)
+river: after 2 iterations the GPU is 0.000000 % of the pot away, no bunching 0.695 %
+turn: 22338 terminals, worst 2.5e-7
+gpu3-vs-cpu turn: Gap3 { ev_pct: 0.0013382759629587682, gain_pct: 0.001128043040118006, freq: 0.08809571240453451 }
+gpu-vs-cpu 3way-turn on metal: exploitability CPU 0.02047 GPU 0.02061, EV gap 0.00016, frequencies 0.088 points (reference null)
+turn: after 2 iterations the GPU is 0.000002 % of the pot away, no bunching 1.290 %
+isomorphic turn: 17133 terminals, worst 2.4e-7
+gpu3-vs-cpu isomorphic turn: Gap3 { ev_pct: 0.009320664605003692, gain_pct: 0.03965162527334254, freq: 0.21914773917743324 }
+gpu-vs-cpu 3way-isomorphic turn on metal: exploitability CPU 0.03750 GPU 0.03790, EV gap 0.00093, frequencies 0.219 points (reference null)
+isomorphic turn: after 2 iterations the GPU is 0.000000 % of the pot away, no bunching 1.630 %
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+twins turn_iso cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.237e-6, CPU 1.132e-6
+twins turn_iso cubecl-cuda: reduced vs CPU full tree: EV 0.0040 % gain 0.0310 % of the pot
+twins turn_iso cubecl-cuda: reduced vs backend full tree: EV 0.0023 % gain 0.0295 % of the pot
+twins turn_iso_low_memory cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.028e-6, CPU 1.609e-6
+twins turn_iso_low_memory cubecl-cuda: reduced vs CPU full tree: EV 0.0259 % gain 0.1017 % of the pot
+twins turn_iso_low_memory cubecl-cuda: reduced vs backend full tree: EV 0.2329 % gain 0.7024 % of the pot
+twins turn_iso_low_memory cubecl-cuda: backend vs CPU full tree: EV 0.2070 % gain 0.6376 %; the CPU's band under 1e-6 moves EV 0.1627 % gain 0.5625 % of the pot
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: terminals 267 checked, worst 1.58e-11 of the largest value
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: terminals 177 checked, worst 4.14e-8 of the largest value
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: terminals 22338 checked, worst 7.97e-10 of the largest value
+ok
+test gpu_multiway_pays::a_failed_backend_is_an_error_in_dollars ... ok
+test gpu_multiway_pays::bunching_with_tournament_payoffs_has_a_plan ... ok
+test gpu_multiway_pays::gpu3_dump_for_the_metal_twin ... ignored, a tool: writes THETA_TWIN_DUMP
+test gpu_multiway_pays::only_payoffs_that_need_pairs_get_them ... ok
+test gpu_multiway_pays::split_payoffs_add_up ... ok
+test gpu_multiway_plan::tests::gpu3_a_failed_backend_is_an_error_not_a_solved_spot ... ok
+test gpu_multiway_plan::tests::pair_terminals_are_added_once_and_in_order_in_any_batches ... ok
+test gpu_multiway_route::tests::auto_keeps_tournament_payoffs_on_the_cpu ... ok
+test gpu_multiway_route::tests::auto_needs_a_measured_minimum ... ok
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+router Gpu: cubecl-cuda None ev [3.6870830945907778, 4.719450373411831, 3.5934666139871934]
+router Auto: cpu Some("auto: 5541 decisions, under the 10000 from which cubecl-cuda measured faster") ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+router Gpu: cpu Some("algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.628331047125456, 4.474748405013371, 3.896920637603506]
+router Auto: cpu Some("algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.628331047125456, 4.474748405013371, 3.896920637603506]
+ok
+
+test result: ok. 36 passed; 0 failed; 1 ignored; 0 measured; 236 filtered out; finished in 73.24s
+
+exit 0

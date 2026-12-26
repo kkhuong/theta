@@ -23,7 +23,7 @@ use crate::tree::ActionNode;
 /// gets its value per hand (as `br_walk(.., avg = false, ..)`).
 pub(crate) fn install(g: &Tables, node: &mut Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, out: &mut [f32]) {
     match node {
-        Node::Fold { .. } | Node::Showdown { .. } => br_walk(g, node, trav, reach_o, pay, false, out),
+        Node::Fold { .. } | Node::Showdown { .. } => br_walk(g, node, trav, reach_o, pay, Measure { avg: false, apart: &Default::default() }, out),
         Node::Chance(ch) => {
             let ch = &mut **ch;
             let n = out.len();
@@ -40,7 +40,7 @@ pub(crate) fn install(g: &Tables, node: &mut Node, trav: usize, reach_o: &[f32],
                     row[h as usize] = 0.0;
                 }
             });
-            let sum = chance_sum(g, trav, &cfv, n, None, &ch.mirrors);
+            let sum = chance_sum(g, trav, &cfv, n, None, &ch.mirrors, &Own::NONE);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }

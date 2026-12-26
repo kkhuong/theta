@@ -13,9 +13,11 @@
 //     memory line; moved into this page's bar while it shows); setKind(k): the Tournament or Cash form
 
 import { run } from './api.js';
-import { h, clear, fmt, segmented, button, toast, kv } from './ui.js';
+import { h, clear, fmt, segmented, button, toast, kv, problemEl } from './ui.js';
 import { quickParts } from './tourneyform.js';
+import { preflopAdvanced } from './preflopadvanced.js';
 import {
+  contextOfForm,
   blindsText, parseBlinds, stages, prizeAt, nextJump, payoutBands, leftToSlider, sliderToLeft, placesPaid, modelOf,
   tableChips, fieldChips, seatLabels,
 } from './tourney.js';
@@ -38,7 +40,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
   let barSlot = null;
   const live = { hero: null, chart: null, icm: null, blinds: null };
 
-  const onChange = () => { form.save(); refreshLive(); };
+  const onChange = () => { form.save(); refreshLive(); live.advanced?.refresh(); };
 
   function draw() {
     const f = form.qForm;
@@ -104,6 +106,11 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       h('table', { class: 'ts-seats' }, h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th', null, 'Player'), h('th', null, 'Stack'))), h('tbody', null, seatRows)),
       h('div', { class: 'ts-field' }, h('h3', null, 'Other tables'), ...p.fieldRows));
 
+    // ---------- the settings of the solve ----------
+    f.more ??= {};
+    live.advanced = preflopAdvanced({ more: () => f.more, context: () => contextOfForm(f), units: { unit: 'bb', chips: Number(f.bb) || 1 }, onChange: () => form.save(), quick: true });
+    const advanced = h('section', { class: 'ts-card ts-adv', 'aria-label': 'Advanced settings' }, live.advanced.el);
+
     // ---------- live ICM ----------
     live.icm = h('aside', { class: 'ts-card ts-icm', 'aria-label': 'ICM equity' });
 
@@ -127,7 +134,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       live.hero,
       h('div', { class: 'ts-grid' },
         h('div', { class: 'ts-col' }, tournament, payouts),
-        h('div', { class: 'ts-col' }, table),
+        h('div', { class: 'ts-col' }, table, advanced),
         h('div', { class: 'ts-col ts-col-side' }, live.icm)),
       bar);
     refreshLive(true);
@@ -228,7 +235,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       else throw new Error(`MTT ICM over ${left} players: the equities come with the solve (or list the field's stacks).`);
       if (all.length > 20) throw new Error(`MTT ICM over ${left} players: the equities come with the solve.`);
       if (!(f.payouts || []).length) throw new Error('No payouts yet.');
-    } catch (e) { clear(box, head, h('p', { class: 'ts-note' }, e.message)); return; }
+    } catch (e) { clear(box, head, problemEl(e, { small: true })); return; }
     const seq = ++icmSeq;
     const payouts = f.payouts.slice(0, all.length).map(Number);
     try {
@@ -243,7 +250,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
           h('div', { class: 'ts-eqt' }, h('span', null, kv(h('b', null, x.pos), bbText(x.bb))), h('span', null, usd(x.eq))),
           h('div', { class: 'ts-eqbar', 'aria-hidden': 'true' }, h('div', { style: { width: `${(x.eq / top) * 100}%` } }))))),
         all.length > f.players ? h('p', { class: 'ts-note' }, `With the ${all.length - f.players} other stacks listed (${all.length} left)`) : null);
-    } catch (e) { if (seq === icmSeq) clear(box, head, h('p', { class: 'ts-note' }, e.message)); }
+    } catch (e) { if (seq === icmSeq) clear(box, head, problemEl(e, { small: true })); }
   }
 
   draw();

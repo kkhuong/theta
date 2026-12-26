@@ -1,0 +1,5 @@
+{"spot":"turn","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":21,"hands":[419,325],"game_mb":18,"build_ms":2.5}
+{"spot":"turn","mode":"chunks","step":1,"ms":0.51440}
+{"spot":"turn","mode":"chunks","step":10,"ms":0.41338}
+{"spot":"turn","mode":"chunks","step":25,"ms":0.39808}
+{"spot":"turn","mode":"chunks","step":400,"ms":0.38328}

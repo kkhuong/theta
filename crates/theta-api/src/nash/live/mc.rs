@@ -19,9 +19,10 @@
 //! `hand_histories`, `subtree_from`) take `"path": "live:<id>"` and read the session's hand where
 //! it is ([`live_hand`]); runs wait while they read.
 
+use theta_runtime::fault::Told;
 use theta_hrc::HrcSave;
 use super::super::{
-    abstraction_of, branch, decision_named, mc_rng, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
+    abstraction_of, branch, decision_named, load::mc_rng_again, mc_rng, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
     ResetArg, SubtreeView,
 };
 use super::{find_session, register, registry, Command, Error, Shared, State};
@@ -61,7 +62,7 @@ impl McHand {
 
     /// The settings and state of the hand as a save without nodes, for what reads only those of a file.
     pub(crate) fn header(&self) -> Save {
-        Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new() }
+        Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new(), notes: self.solver.notes.clone(), game: Value::Null }
     }
 }
 
@@ -83,6 +84,13 @@ fn settings_text_of(path: &str) -> Option<String> {
     theta_hrc::files::settings_text_of_file(path).ok()
 }
 
+/// Sets how the hand is sampled: as its file says (`McSolver::method`), else the defaults.
+fn as_sampled(solver: &mut McSolver, method: &Value) {
+    let (sampling, boards) = super::super::load::method_of(method);
+    solver.set_sampling(mc_sampling(sampling.unwrap_or_default()));
+    solver.set_runouts(boards.unwrap_or(super::super::montecarlo::DEFAULT_RUNOUTS));
+}
+
 /// Reads a complete save into a hand.
 fn open(path: &str) -> Result<McHand, String> {
     let _building = crate::control::building();
@@ -91,7 +99,8 @@ fn open(path: &str) -> Result<McHand, String> {
         return Err(format!("{path}: a viewer save has no whole tree to sample; open it for viewing"));
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
-    let solver = save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
+    let mut solver = save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
+    as_sampled(&mut solver, &save.game["method"]);
     Ok(McHand { solver, settings_text: settings_text_of(path), settings: save.settings, state: save.state, set })
 }
 
@@ -233,6 +242,7 @@ pub(super) fn create(args: &Value) -> Result<String, String> {
         None | Some(Value::Null) => super::limits().autosave,
         Some(value) => Duration::from_secs(value.as_u64().ok_or("autosave_seconds: a whole number of seconds, 0 for never")?),
     };
+    let mut rounded = Vec::new();
     let source = match args.remove("path") {
         Some(Value::String(path)) => {
             if let Some(key) = args.keys().next() {
@@ -246,13 +256,13 @@ pub(super) fn create(args: &Value) -> Result<String, String> {
                 return Err("save: the session keeps the hand; /save writes it to a file".into());
             }
             let nash = Value::Object(args);
-            let _: super::super::NashArgs = crate::parse(&nash)?;
+            rounded = super::super::rounding_warnings(&crate::parse(&nash)?);
             Source::Nash(nash)
         }
     };
     let hand: HandCell = Arc::new(RwLock::new(None));
     let status = McStatus { work: work.clone(), dirty: false, written: None, autosave, readers: 0, deals: 0 };
-    let shared = Shared::new(Some(status));
+    let shared = Shared::new(Some(status), rounded);
     let (thread_shared, thread_hand) = (shared.clone(), hand.clone());
     register(shared, Some(hand), move |id, inbox| Worker::run(id, source, work, thread_shared, thread_hand, inbox))
 }
@@ -277,7 +287,7 @@ pub fn run(id: &str, args: &Value, wait: bool) -> Result<Option<Value>, Error> {
         let mut status = shared.status.lock().unwrap();
         match status.state {
             State::Building | State::Running => return Err(Error::Busy),
-            State::Failed => return Err(Error::Failed(status.error.clone().unwrap_or_default())),
+            State::Failed => return Err(Error::Failed(status.said())),
             State::Idle => {}
         }
         if status.busy() {
@@ -294,7 +304,7 @@ pub fn run(id: &str, args: &Value, wait: bool) -> Result<Option<Value>, Error> {
         return Ok(None);
     }
     let gone = || match &*shared.status.lock().unwrap() {
-        status if status.state == State::Failed => Error::Failed(status.error.clone().unwrap_or_default()),
+        status if status.state == State::Failed => Error::Failed(status.said()),
         _ => Error::Unknown,
     };
     answer.recv().map_err(|_| gone())?.map(Some).map_err(Error::Rejected)
@@ -332,7 +342,7 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
     match answer.recv() {
         Ok(outcome) => outcome.map_err(Error::Rejected),
         Err(_) => Err(match &*shared.status.lock().unwrap() {
-            status if status.state == State::Failed => Error::Failed(status.error.clone().unwrap_or_default()),
+            status if status.state == State::Failed => Error::Failed(status.said()),
             _ => Error::Unknown,
         }),
     }
@@ -353,7 +363,7 @@ pub(super) fn view(shared: &Arc<Shared>, commands: &Sender<Command>, view: Optio
         return Err(Error::Rejected("a view changes nothing: iterations, steps, branches, resets and target_ci are for /run".into()));
     }
     let failed = || match &*shared.status.lock().unwrap() {
-        status if status.state == State::Failed => Error::Failed(status.error.clone().unwrap_or_default()),
+        status if status.state == State::Failed => Error::Failed(status.said()),
         _ => Error::Unknown,
     };
     let (reply, answer) = channel();
@@ -392,7 +402,7 @@ fn view_of(
     if let Some(path) = &options.more.save_viewer {
         Save::of_solver(solver, settings.clone())?.viewer().write_file(path)?;
     }
-    let mut out = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), iterations_before, (None, false, Vec::new()))?;
+    let mut out = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), iterations_before, (None, false, Vec::new(), None))?;
     out.json["settings"] = settings.clone();
     Ok(json!({"result": out.json, "text": out.text}))
 }
@@ -456,7 +466,7 @@ pub(crate) fn live_hand(path: &str) -> Result<Option<LiveHand>, String> {
             status = shared.settled.wait(status).unwrap();
         }
         if status.state == State::Failed {
-            return Err(Error::Failed(status.error.clone().unwrap_or_default()).to_string());
+            return Err(Error::Failed(status.said()).to_string());
         }
     }
     Ok(Some(LiveHand { cell, shared }))
@@ -532,7 +542,7 @@ impl Worker {
         }
         let mut status = shared.status.lock().unwrap();
         status.state = State::Failed;
-        status.error = Some(error);
+        status.error = Some(error.into());
         status.bytes = 0;
         shared.settled.notify_all();
     }
@@ -560,10 +570,15 @@ impl Worker {
                 Source::Nash(mut args) => {
                     // As the file-based way: `nash` writes the hand, which is then read from the file.
                     let target = work.clone().unwrap_or_else(|| {
-                        std::env::temp_dir().join(format!("theta-live-{}.hrcz", self.id)).to_string_lossy().into_owned()
+                        std::env::temp_dir().join(format!("theta-live-{}-{}.hrcz", std::process::id(), self.id)).to_string_lossy().into_owned()
                     });
                     args["save"] = json!(target);
-                    crate::call("nash", &args)?;
+                    let out = crate::call("nash", &args)?;
+                    // The hand is what the file holds. Not written, another hand may lie there (a working file is used again): the
+                    // session ends with the reason, and a hand solved in this call goes with it.
+                    if let Some(why) = theta_runtime::unsaved::why(&out.json) {
+                        return Err(why.to_string());
+                    }
                     let hand = open(&target);
                     if work.is_none() {
                         let _ = std::fs::remove_file(&target);
@@ -611,6 +626,8 @@ impl Worker {
             match command {
                 Command::Mc(McCommand::Run(args, reply)) => {
                     self.changed = false;
+                    // A calibration in the background stops for the run.
+                    let _solving = theta_runtime::tuning::solving();
                     let (mut outcome, warnings) = theta_preflop::range_warn::collect(|| self.run_command(*args));
                     if let (Ok(answer), false) = (&mut outcome, warnings.is_empty()) {
                         answer["result"]["range_warnings"] =
@@ -704,7 +721,11 @@ impl Worker {
                        "warnings": result.get("warnings").cloned().unwrap_or(json!([])), "deals": deals,
                        "range_warnings": result.get("range_warnings").cloned().unwrap_or(json!([]))})
             }
-            Err(error) => json!({"error": error, "cancelled": false, "ci": null, "warnings": [], "deals": deals}),
+            Err(error) => {
+                let mut last = json!({"error": null, "cancelled": false, "ci": null, "warnings": [], "deals": deals});
+                Told::from(error.clone()).join(&mut last);
+                last
+            }
         };
         {
             let mut status = self.shared.status.lock().unwrap();
@@ -730,23 +751,29 @@ impl Worker {
         let mut guard = cell.write().unwrap();
         let hand = guard.as_mut().expect("a built hand");
         let earlier = equities(&hand.state, "eqpost");
+        a.keep_method(&hand.solver.method());
         let options = a.options(equities(&hand.state, "eqpre"))?;
         let view = match (&hand.set, hand.solver.subtree()) {
             (Some(set), Some(subtree)) => Some(SubtreeView::new(set.clone(), subtree, a.runout.as_deref())?),
             _ => None,
         };
+        crate::nash::load::refuse_strategies(&options, a.reset, &hand.solver)?;
         if options.samples() && (a.reset != ResetArg::All || hand.settings["engine"]["flopvalues"].is_object()) {
             crate::nash::realize::refuse_without_flop_values(&hand.settings, &hand.solver)?;
         }
-        hand.solver.set_rng(mc_rng(&options)?);
-        hand.solver.set_sampling(mc_sampling(a.sampling));
+        // Refused before anything changes, as by `load`; the generator itself is set after the reset.
+        mc_rng(&options)?;
+        hand.solver.set_sampling(mc_sampling(a.sampling.unwrap_or_default()));
         let McHand { solver, settings, settings_text, state, set } = hand;
         // A run with later parts (locks, a branch, steps) can fail after it changed the hand: the
-        // hand as it was is kept, in memory as its save file would hold it, to go back to.
-        let snapshot = if options.has_later_parts() { Some(Save::of_solver(solver, settings.clone())?) } else { None };
+        // hand as it was is kept, in memory as its save file would hold it, to go back to. So can a run that must
+        // stay on the GPU (gpu_only), in any of its deals.
+        let can_fail = options.has_later_parts() || theta_runtime::device::requested(options.device.as_deref()) == "gpu_only";
+        let snapshot = if can_fail { Some(Save::of_solver(solver, settings.clone())?) } else { None };
         let started = Instant::now();
         self.changed = true;
         session::reset_all(solver, a.reset);
+        solver.set_rng(mc_rng_again(&options, solver)?);
         let before = solver.iterations;
         let control = crate::control::Control { cancel: self.shared.cancel.clone(), progress: Some(self.progress()) };
         let (settings, state_now, set_now): (&Value, &Value, &Option<AbstractionSet>) = (settings, state, set);
@@ -787,9 +814,10 @@ impl Worker {
             // During a long run the working file is written too: the hand as it is between two chunks.
             if !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
                 if let Some(work) = self.work.clone() {
-                    let _ = look(solver, |solver| write(solver, settings, None, &work, false, false));
+                    let written = look(solver, |solver| write(solver, settings, None, &work, false, false)).is_ok();
+                    // (A failed write is tried again after the next interval; the status goes on saying when the last good one was.)
                     self.since = Instant::now();
-                    if let Some(mc) = &mut self.shared.status.lock().unwrap().mc {
+                    if let Some(mc) = self.shared.status.lock().unwrap().mc.as_mut().filter(|_| written) {
                         mc.written = Some(Instant::now());
                     }
                 }
@@ -806,6 +834,7 @@ impl Worker {
                     // file written during the run is written again from it.
                     let (abstraction, _) = abstraction_of(settings)?;
                     *solver = snapshot.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
+                    as_sampled(solver, &snapshot.game["method"]);
                     if self.since >= started {
                         if let Some(work) = self.work.clone() {
                             write(solver, settings, Some(state), &work, false, false)?;

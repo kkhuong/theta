@@ -1,0 +1,5 @@
+free now 1199 MB of 24082
+
+thread 'main' (31450) panicked at crates/theta-postflop/examples/gpu_accuracy.rs:130:45:
+called `Result::unwrap()` on an `Err` value: "CubeCL: not enough memory on the GPU (out of device memory allocating 1670381568 bytes)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

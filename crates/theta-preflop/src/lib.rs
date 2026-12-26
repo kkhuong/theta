@@ -20,13 +20,19 @@ pub use theta_runtime::{compat, interrupt, jmath, resources, sysinfo, tuning};
 pub mod preflop;
 pub mod preflop3;
 pub mod betting;
+/// How finely the chips of a hand are counted: hundredths, or finer where its amounts need it.
+pub mod grain;
 pub mod tree;
 pub mod fgs;
 pub mod nash;
+pub(crate) mod faults;
 /// The enumerated engine's three-way updates on the GPU (class `preflop.nash`; Metal with feature `gpu`).
 pub mod nash_gpu;
 pub mod bunching;
 pub mod mc;
+pub mod mc_gpu;
+/// A hand, its table and its prizes in words, for the files.
+pub mod named;
 pub mod abstraction;
 pub mod rangetools;
 pub mod spot;

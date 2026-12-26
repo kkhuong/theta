@@ -10,12 +10,17 @@
 //!
 //! **Class key** ([`Class::key`]): `path/players/street/size/payoff/bunching/storage[+extras]`, one string so the file
 //! stays readable, e.g. `solve/2/turn/small/chipev/none/16bit` or `realize/2/flop/small/icm/none/f32`. A measurement
-//! stands only for its own class and the same class at bigger sizes (the nearest **smaller** size measured stands in);
+//! stands only for its own class and the same class at bigger sizes (the nearest **smaller** size measured stands in; the CPU's win only where no
+//! default says GPU);
 //! never across another field: exact bunching says nothing of chip EV, 2 players nothing of 3.
 //!
 //! **Missing measurement = the CPU, loudly**: a class a valid tuning file lacks runs on the CPU with a note naming the
-//! class (and a background measurement where the program starts one). There is no built-in GPU rule for any path but
-//! today's one (Metal with exact bunching under `THETA_TUNE=off`), which the caller passes as [`Context::builtin`].
+//! class and what measures it ([`crate::tuning_plan`]; and a background measurement where the program starts one). Nodelocks and
+//! marginal bunching go by the same tree without them (`stand_in`). Two callers pass something else: Metal with exact bunching under `THETA_TUNE=off` ([`Context::builtin`]) and 3-way
+//! trees on NVIDIA ([`Context::unmeasured`], a default with its reason in the note).
+//!
+//! **Every rule of `auto` goes through [`decide`]**, with a class of [`crate::tuning_plan::AXES`]: a feature that a kernel
+//! runs but nobody timed is an unmeasured class, never a fixed "the CPU" beside this module (the owner 2026-12-25).
 
 use serde_json::{json, Map, Value};
 
@@ -31,6 +36,15 @@ pub fn size_bucket(full_tree_bytes: u64) -> &'static str {
     }
 }
 
+/// Decisions from which a 3-way tree is `medium` and `large` ([`Class::multiway`]): there the crossover goes with the decisions, not
+/// with the bytes (results/gpu_crossover_2026-12-24: 65 to 10,410 decisions).
+pub const MULTIWAY_SIZES: [usize; 2] = [600, 3_000];
+
+/// The size class of a tree of three or more players by its decisions.
+pub fn decisions_bucket(decisions: usize) -> &'static str {
+    SIZES[MULTIWAY_SIZES.iter().filter(|&&n| decisions >= n).count()]
+}
+
 /// The street of a board of `cards` cards.
 pub fn street(cards: usize) -> &'static str {
     match cards {
@@ -44,9 +58,9 @@ pub fn street(cards: usize) -> &'static str {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Class {
     /// `solve` (postflop_solve), `report` (a batch of flops), `label` (leaf-net data), `realize` (the realization
-    /// rounds' flop solves), `play` (theta-play); later `preflop.mc`, `preflop.nash`, `preflop.fgs`.
+    /// rounds' flop solves), `play` (theta-play), `preflop.mc`, `preflop.nash`, `preflop.fgs`.
     pub path: String,
-    /// 2 or 3 (4 stays on the CPU).
+    /// 2 or more (4 stays on the CPU).
     pub players: u8,
     /// flop, turn, river (preflop paths: the table size).
     pub street: String,
@@ -54,11 +68,12 @@ pub struct Class {
     pub size: String,
     /// chipev, or icm for every tournament payoff (ICM, an FGS curve, bounties).
     pub payoff: String,
-    /// none, exact (separable and marginal get their own values once a GPU runs them).
+    /// none, marginal, exact, separable (no GPU kernel); the enumerated preflop engine's folded.
     pub bunching: String,
     /// f32, 16bit, lowmem, compact.
     pub storage: String,
-    /// `locked`, `variant=<name>`, `prune`: sorted, only when present.
+    /// `locked` (nodelocks of any kind, a player model's too), `tree=`, `alg=`, `depth=`, `target=`: sorted, only when present;
+    /// the ones a path has are in `tuning_plan::AXES`.
     pub extras: Vec<String>,
 }
 
@@ -77,9 +92,18 @@ impl Class {
         }
     }
 
+    /// A postflop solve of `players` (three or more), without bunching: the size from its decisions ([`decisions_bucket`]).
+    pub fn multiway(players: usize, board_cards: usize, decisions: usize, payoff: &str, storage: &str) -> Class {
+        Class { size: decisions_bucket(decisions).into(), ..Class::postflop("solve", players.min(255) as u8, board_cards, 0, payoff, "none", storage) }
+    }
+
+    /// With this bunching.
+    pub fn with_bunching(self, bunching: &str) -> Class {
+        Class { bunching: bunching.into(), ..self }
+    }
+
     /// A preflop class (`path` one of [`PREFLOP_PATHS`]): street `preflop`, the size from the work's bytes (sample
-    /// tables, ICM / FGS states), no bunching, f32. Every preflop class runs on the CPU until a GPU kernel exists
-    /// ([`decide_preflop`]); the class is here so tune, the tuning file and the run fields already carry it.
+    /// tables, ICM / FGS states), no bunching, f32.
     pub fn preflop(path: &str, players: u8, work_bytes: u64, payoff: &str) -> Class {
         Class {
             path: path.into(),
@@ -112,6 +136,21 @@ impl Class {
         Class { size: size.into(), ..self.clone() }
     }
 
+    /// The classes that stand in for this one where it was not raced, nearest first: without its nodelocks, without its marginal weights,
+    /// without either. The kernels walk the same tree with one table read more.
+    fn plainer(&self) -> Vec<Class> {
+        let locked = self.extras.iter().any(|e| e == "locked");
+        let open = Class { extras: self.extras.iter().filter(|e| *e != "locked").cloned().collect(), ..self.clone() };
+        let mut out = if locked { vec![open.clone()] } else { vec![] };
+        if self.bunching == "marginal" {
+            out.push(Class { bunching: "none".into(), ..self.clone() });
+            if locked {
+                out.push(Class { bunching: "none".into(), ..open });
+            }
+        }
+        out
+    }
+
     /// `path/players/street/size/payoff/bunching/storage[+extra+extra]`.
     pub fn key(&self) -> String {
         let mut k = format!("{}/{}/{}/{}/{}/{}/{}", self.path, self.players, self.street, self.size, self.payoff, self.bunching, self.storage);
@@ -122,10 +161,11 @@ impl Class {
         k
     }
 
-    /// The wildcard key of the class's path, players and street (`report/2/flop/*`): one value for every class there
-    /// (format 2's `batch.device` measured the flop report as a whole).
+    /// The wildcard key of the class's path, players and street (`report/2/flop/*`): one value for every class there with the
+    /// same extras (`report/2/flop/*+locked`: reports against a player model). (Format 2's `batch.device` measured the flop
+    /// report as a whole.)
     pub fn wildcard(&self) -> String {
-        format!("{}/{}/{}/*", self.path, self.players, self.street)
+        self.extras.iter().fold(format!("{}/{}/{}/*", self.path, self.players, self.street), |k, e| k + "+" + e)
     }
 
     /// Reads a [`key`](Class::key) back.
@@ -150,25 +190,9 @@ impl Class {
 
 /// The preflop paths (GPU everywhere plan item 9: preflop Monte Carlo, the Nash solver, FGS). `preflop.nash` has a GPU
 /// kernel since 2026-12-22 (theta-preflop `nash_gpu`: the enumerated engine's three-way updates on Metal; its caller
-/// decides with its own refusals); `preflop.mc` and `preflop.fgs` run on the CPU ([`decide_preflop`]).
+/// decides with its own refusals); `preflop.mc` has one since 2026-12-23 (theta-preflop `mc_gpu`, its own decision there); `preflop.fgs` since
+/// 2026-12-24 (theta-preflop `fgs::gpu`, the same).
 pub const PREFLOP_PATHS: [&str; 3] = ["preflop.mc", "preflop.nash", "preflop.fgs"];
-
-/// Why a preflop class without a kernel (`preflop.mc`, `preflop.fgs`) cannot run on the GPU yet.
-pub const PREFLOP_NO_KERNEL: &str = "no preflop GPU kernel yet (GPU everywhere plan item 9)";
-
-/// The decision for a preflop class: [`decide`] with the GPU refused ([`PREFLOP_NO_KERNEL`]) and no split, so `auto`
-/// and `cpu` give the CPU (auto saying why when the build has a GPU), `gpu` the CPU with a warning, `gpu_only` an
-/// error. A path with a kernel passes its own refusals to [`decide`] instead (`preflop.nash`: theta-preflop
-/// `nash_gpu::decide`).
-///
-/// Roadmap (docs/ROADMAP.md, "GPU everywhere"; handoff GPU_EVERYWHERE_PLAN.md section 9, and handoff
-/// theta-2026-12-22/preflop-gpu.md): `preflop.nash` first (2026-12-22); Monte Carlo after GTOpen's design (1.61-1.64:
-/// packed sample tables, equal ranges built once, big games in parts); FGS last.
-pub fn decide_preflop(requested: &str, class: &Class, gpu_built: bool) -> Result<Decision, String> {
-    let refusals = Refusals { gpu: Some(PREFLOP_NO_KERNEL.into()), split: Some(PREFLOP_NO_KERNEL.into()) };
-    let cx = Context { gpu_built, ..Context::default() };
-    decide(requested, class, &refusals, &cx)
-}
 
 /// The format-3 classes a format-2 `postflop.device` key (`street/size/feature[-storage]`, feature chipev | payoffs |
 /// exact) stands for: heads-up `postflop_solve` (`solve/2/...`). `chipev` → chipev/none, `payoffs` → icm/none,
@@ -201,7 +225,7 @@ pub enum Kernel {
     MetalBf,
     /// Native Metal, subtree-major (`gpu_subtree::SubtreeSolver`).
     MetalSubtree,
-    /// CubeCL (CUDA, or its wgpu runtime: Vulkan, DX12, Metal).
+    /// CubeCL (CUDA, or its wgpu runtime: Vulkan; on macOS its own Metal runtime).
     Cubecl,
 }
 
@@ -220,6 +244,39 @@ impl Kernel {
         let s = s.trim().to_ascii_lowercase();
         Kernel::ALL.into_iter().find(|k| k.name() == s)
     }
+}
+
+/// Why a Mac refuses CubeCL's WGSL route (the owner 2026-12-24: native Metal and CubeCL's Metal runtime only; the route
+/// missed three bars there, results/mac_no_wgsl_2026-12-24), naming the two routes that exist.
+pub const NO_WGPU_ON_MACOS: &str = "CubeCL's WGSL route (wgpu) is not offered on macOS; Theta's two GPU routes there are its \
+    native Metal kernels (THETA_GPU_KERNEL=metal, the default with feature gpu) and CubeCL's own Metal runtime \
+    (THETA_GPU_KERNEL=cubecl with THETA_CUBECL_RUNTIME unset or metal, feature gpu-cubecl)";
+
+/// [`NO_WGPU_ON_MACOS`] with the variable that asked for the route: `kernel` is `THETA_GPU_KERNEL`'s value, `runtime`
+/// `THETA_CUBECL_RUNTIME`'s (empty: not set). None off macOS, or when neither names it.
+pub fn wgpu_refusal(kernel: &str, runtime: &str, macos: bool) -> Option<String> {
+    let names_it = |v: &str| {
+        let v = v.trim().to_ascii_lowercase();
+        v == "wgsl" || v.starts_with("wgpu")
+    };
+    [
+        ("THETA_GPU_KERNEL", kernel),
+        ("THETA_CUBECL_RUNTIME", runtime),
+    ]
+    .into_iter()
+    .find(|(_, v)| macos && names_it(v))
+    .map(|(var, v)| format!("{var}={}: {NO_WGPU_ON_MACOS}", v.trim()))
+}
+
+/// [`wgpu_refusal`] for this process: the request is refused on every path ([`decide`], the postflop kernels' own
+/// choice), whichever kernel the path would have run, never answered with another route.
+pub fn wgpu_refused_here() -> Option<String> {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    wgpu_refusal(
+        &var("THETA_GPU_KERNEL"),
+        &var("THETA_CUBECL_RUNTIME"),
+        cfg!(target_os = "macos"),
+    )
 }
 
 /// What a class runs on, as the tuning file names it (format 3): `"cpu"`, `"gpu"`, `{"gpu": "<kernel>"}`,
@@ -314,7 +371,7 @@ pub enum Source {
     Tuned,
     /// Real solves of the class overruled the calibration (observed.json).
     Learned,
-    /// Not measured: the CPU (missing measurement = the CPU, loudly).
+    /// Not measured: the CPU (missing measurement = the CPU, loudly), or the caller's stated default ([`Context::unmeasured`]).
     Unmeasured,
     /// `THETA_TUNE=off`: the built-in rule.
     BuiltIn,
@@ -369,6 +426,9 @@ pub struct Context {
     /// `THETA_TUNE=off` without a measurement: the built-in choice (Metal with exact bunching for heads-up; None:
     /// the CPU).
     pub builtin: Option<Choice>,
+    /// What auto takes for a class nobody measured on this machine, and why, for the note; None: the CPU. Only where
+    /// measurements of other machines or the owner's decision stand behind it.
+    pub unmeasured: Option<(Choice, String)>,
     /// The share of device both when asked for by name (None: measured in the solve).
     pub share: Option<f32>,
 }
@@ -398,6 +458,54 @@ pub fn loud(cx: &Context, why: &str) -> Option<String> {
     cx.gpu_worth_telling.then(|| format!("GPU not used, solved on the CPU: {why}"))
 }
 
+/// This machine's measurement of a class: the device, the class measured, and whether real solves overruled the race. Not the path-wide
+/// "cpu" (`preflop.mc/*`), which the tuner writes for the classes it did not time.
+fn on_record(class: &Class) -> Option<(Choice, String, Source)> {
+    let (d, measured) = crate::tuning::tuned(class).filter(|(d, m)| !(*d == Choice::Cpu && *m == class.path_wildcard()))?;
+    // Real solves of this class that disagree with the calibration by more than the noise overrule it.
+    Some(match crate::tuning::learned_device(&class.key(), d).filter(|_| measured == class.key()) {
+        Some((learned, why)) => (learned, why, Source::Learned),
+        None => (d, measured, Source::Tuned),
+    })
+}
+
+/// How far a measurement speaks for a class, best first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Reach {
+    /// Raced (or learned from solves) at its own size.
+    Own,
+    /// The GPU won a smaller tree: it gains with the size.
+    GpuFromSmaller,
+    /// The CPU won a smaller tree: that says little of a big one.
+    CpuFromSmaller,
+}
+
+fn reach(class: &Class, (d, measured, source): &(Choice, String, Source)) -> Reach {
+    match d {
+        _ if *source == Source::Learned || *measured == class.key() || *measured == class.wildcard() => Reach::Own,
+        Choice::Cpu => Reach::CpuFromSmaller,
+        _ => Reach::GpuFromSmaller,
+    }
+}
+
+/// What the same tree without its nodelocks or marginal weights says of a class that was not raced at its size: the device, why (for the
+/// note), and how far it reaches; the first of the best reach.
+fn stand_in(class: &Class) -> Option<(Choice, String, Reach)> {
+    let (reach, c, d) = class.plainer().into_iter().filter_map(|c| on_record(&c).map(|r| (reach(&c, &r), c, r.0))).min_by_key(|x| x.0)?;
+    let locked = |c: &Class| c.extras.iter().any(|e| e == "locked");
+    let without = match (locked(class) && !locked(&c), class.bunching != c.bunching) {
+        (true, true) => "nodelocks and bunching",
+        (true, false) => "nodelocks",
+        _ => "bunching",
+    };
+    let tree = if reach == Reach::Own { "the same tree" } else { "a smaller tree" };
+    Some(match d {
+        // The split takes no nodelocks.
+        Choice::Both(_) if locked(class) => (Choice::Cpu, format!("the CPU and the GPU together were faster on {tree} without {without}, but that takes no nodelocks"), reach),
+        d => (d, format!("{} faster on {tree} without {without}", if matches!(d, Choice::Both(_)) { "they were" } else { "it was" }), reach),
+    })
+}
+
 /// The decision for `class`: see the module documentation. `requested` is [`requested`]'s answer: auto, cpu, gpu,
 /// gpu_only or both. Errors: an unknown device; a required device that cannot run (message starts with
 /// [`DEVICE_REFUSED`]).
@@ -408,17 +516,18 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         return Err(format!("device {requested:?}: auto, cpu, gpu, gpu_only or both"));
     }
     let key = class.key();
+    debug_assert!(crate::tuning_plan::known(class), "{key}: not in tuning_plan::AXES, so no profile measures it and no list says why");
     let base = Decision { choice: Choice::Cpu, note: None, warning: None, source: Source::Argument, class: key.clone(), auto: false, strict };
     if requested == "cpu" {
         return Ok(base);
     }
     let required = cx.required || strict;
-    let why_not = refusals.gpu.clone();
+    let why_not = wgpu_refused_here().or_else(|| refusals.gpu.clone());
     let both_why = why_not.clone().or_else(|| refusals.split.clone());
     if required && requested != "auto" {
         let why = if requested == "both" { &both_why } else { &why_not };
         if let Some(why) = why {
-            return Err(format!("{DEVICE_REFUSED}{requested}: {why}"));
+            return Err(crate::fault::said::gpu().text(format!("{DEVICE_REFUSED}{requested}: {why}")));
         }
     }
     // auto between the CPU and the GPU (and both or workers where measured and possible); `prefix` goes before its note.
@@ -438,21 +547,61 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
             }
             return d;
         }
-        // Real solves of this class that disagree with the calibration by more than the noise overrule it.
-        let tuned = crate::tuning::tuned(class).map(|(d, measured)| match crate::tuning::learned_device(&key, d).filter(|_| measured == key) {
-            Some((ld, why)) => (ld, why, Source::Learned),
-            None => (d, measured, Source::Tuned),
-        });
+        // What stands for a class that was not raced here at its size, best first: the same tree without nodelocks or bunching at this size, a
+        // GPU win on a smaller tree (its own class's before the plainer one's), the caller's default where that is the GPU, a CPU win on a
+        // smaller tree, the caller's default.
+        let own = on_record(class).map(|t| (reach(class, &t), t));
+        let gpu_default = cx.unmeasured.as_ref().is_some_and(|(c, _)| c.uses_gpu());
+        let default = match stand_in(class) {
+            Some((_, _, Reach::CpuFromSmaller)) if gpu_default => cx.unmeasured.clone(),
+            Some((Choice::Both(_), why, _)) if both_why.is_some() => Some((Choice::Cpu, format!("{why}, which cannot run here"))),
+            Some((choice, why, _)) => Some((choice, why)),
+            None => cx.unmeasured.clone(),
+        };
+        let tuned = own.filter(|(mine, _)| match (mine, stand_in(class).map(|s| s.2)) {
+            (Reach::Own, _) => true,
+            (_, Some(Reach::Own)) => false,
+            (Reach::GpuFromSmaller, _) => true,
+            (Reach::CpuFromSmaller, other) => !(gpu_default || other == Some(Reach::GpuFromSmaller)),
+        }).map(|x| x.1);
+        // The default for a class not measured here: a sentence for the reader, the class after it. Never without a word.
+        let stated = |(choice, why): (Choice, String), then: String| -> Decision {
+            let what = match choice {
+                Choice::Cpu => "the CPU",
+                Choice::Both(_) => "the CPU and the GPU together",
+                Choice::Workers { .. } => "a GPU worker beside the CPU",
+                _ => "the GPU",
+            };
+            Decision { choice, note: with(format!("auto chose {what}: {why}; {then} ({key} is not measured on this machine)")), source: Source::Unmeasured, ..base.clone() }
+        };
+        let untimed = || (Choice::Cpu, if crate::tuning::disabled() && !crate::tuning::file_valid() { "the measurements are switched off" } else { "there is no measurement of the GPU for this kind of solve" }.to_string());
         match tuned {
             Some((d, measured, source)) => {
-                let low = if crate::tuning::low_confidence() { "; low confidence: measured on a busy or throttled machine" } else { "" };
-                let note = |what: &str| with(format!("auto chose {what} as measured on this machine for {measured} (theta tune{low})"));
+                let raced = measured.split(' ').next().unwrap_or("");
+                // Used all the same: `theta tune` by hand on a quiet machine renews it.
+                let low = if crate::tuning::class_low_confidence(raced) { "; low confidence: measured on a busy or throttled machine" } else { "" };
+                let note = |what: &str| with(match source {
+                    Source::Learned => format!("auto chose {what}: by the solves on this machine it is faster ({key})"),
+                    _ => format!("auto chose {what} as measured on this machine (theta tune{low}; {measured})"),
+                });
                 let gpu = |choice: Choice, note: Option<String>| Decision { choice, note, source, ..base.clone() };
                 match d {
-                    Choice::Cpu => cpu(with(match crate::tuning::measured_margin(&key) {
-                        Some((ratio, other)) => format!("CPU: measured {ratio:.1}x faster than the {other} for {measured} on this machine (theta tune{low})"),
-                        None => format!("CPU: measured fastest for {measured} on this machine (theta tune{low})"),
-                    }), source),
+                    Choice::Cpu => {
+                        // The CPU won on a smaller tree: this size's own race, where a profile has one.
+                        let race = crate::tuning_plan::measured_at(class).filter(|_| source == Source::Tuned && measured != key);
+                        let bigger = match race {
+                            Some(_) if crate::tuning::request_background(&key) => "; this size is being measured in the background".to_string(),
+                            Some(l) => format!("; `{}` measures this size", crate::tuning::to_run(l).command()),
+                            None => String::new(),
+                        };
+                        cpu(with(match crate::tuning::measured_margin(&key) {
+                            _ if source == Source::Learned => format!("CPU: measured on this machine, and by its solves the faster ({key})"),
+                            // Near, or cheaper per iteration and not at the target first: the CPU keeps it.
+                            Some((ratio, _)) if ratio < 1.05 => format!("CPU: measured the better choice on this machine (theta tune{low}; {measured}){bigger}"),
+                            Some((ratio, other)) => format!("CPU: measured {ratio:.1}x faster than the {other} on this machine (theta tune{low}; {measured}){bigger}"),
+                            None => format!("CPU: measured fastest on this machine (theta tune{low}; {measured}){bigger}"),
+                        }), source)
+                    }
                     Choice::Gpu => gpu(d, note("the GPU")),
                     Choice::GpuKernel(k) => gpu(d, note(&format!("the GPU ({} kernel)", k.name()))),
                     Choice::Workers { gpu: n, .. } => gpu(d, note(&format!("a GPU worker{} beside the CPU workers", if n > 1 { "s" } else { "" }))),
@@ -460,8 +609,8 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
                         None => gpu(d, note(&format!("both (the GPU's share {share:.2})"))),
                         // Measured, but not possible here: the CPU (never a mode not measured faster).
                         Some(why) => {
-                            let mut c = cpu(with(format!("auto chose the CPU: both was measured fastest for {measured} but {why}")), source);
-                            c.warning = loud(cx, &format!("both was measured fastest for {measured} but {why}"));
+                            let mut c = cpu(with(format!("auto chose the CPU: both was measured fastest but {why} ({measured})")), source);
+                            c.warning = loud(cx, &format!("both was measured fastest but {why}"));
                             c
                         }
                     },
@@ -470,13 +619,10 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
             // A valid tuning file without this class (nor a smaller one): the CPU, never a guess, and a background
             // measurement where the program starts one.
             None if crate::tuning::file_valid() => {
-                let started = crate::tuning::request_background(&format!("{key} not measured"));
-                cpu(with(if started {
-                    format!("CPU while the GPU is being measured for {key} (in the background)")
-                } else {
-                    format!("auto chose the CPU: {key} not measured on this machine (theta tune --thorough measures it)")
-                }), Source::Unmeasured)
+                let started = crate::tuning::request_background(&key);
+                stated(default.clone().unwrap_or_else(untimed), if started { "it is being measured in the background".into() } else { crate::tuning_plan::how(class) })
             }
+            None if default.is_some() => stated(default.clone().unwrap(), crate::tuning_plan::how(class)),
             // Not measured yet (the calibration runs in the background): the CPU, never a guess.
             None if !crate::tuning::disabled() => cpu(with(match crate::tuning::stale_reason() {
                 Some(why) => format!("CPU while the GPU is being measured (the tuning file was not used: {why})"),
@@ -486,6 +632,7 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
             None => {
                 let note = match crate::tuning::stale_reason() {
                     Some(why) => with(format!("the tuning file was not used ({why}): the built-in rule")),
+                    None if cx.builtin.is_none_or(|c| !c.uses_gpu()) => stated(untimed(), crate::tuning_plan::how(class)).note,
                     None => prefix.clone(),
                 };
                 Decision { choice: cx.builtin.unwrap_or(Choice::Cpu), note, source: Source::BuiltIn, ..base.clone() }
@@ -583,19 +730,14 @@ mod tests {
         Class::postflop("solve", 2, street_cards, bytes, payoff, bunching, storage)
     }
 
-    /// Preflop classes exist; those without a kernel always decide the CPU, and gpu_only says why.
+    /// The preflop paths' keys: each kernel decides with its own refusals (theta-preflop `nash_gpu`, `mc_gpu`, `fgs::gpu`).
     #[test]
-    fn preflop_classes_run_on_the_cpu_for_now() {
-        // preflop.nash has its kernel (theta-preflop `nash_gpu::decide`, tested there); the others have none.
-        for path in ["preflop.mc", "preflop.fgs"] {
+    fn preflop_classes_have_keys() {
+        for path in PREFLOP_PATHS {
             let c = Class::preflop(path, 6, 1 << 20, "icm");
             assert_eq!(c.key(), format!("{path}/6/preflop/small/icm/none/f32"));
             assert_eq!(Class::parse(&c.key()).unwrap(), c);
             assert_eq!(c.path_wildcard(), format!("{path}/*"));
-            for asked in ["auto", "cpu", "gpu", "both"] {
-                assert_eq!(decide_preflop(asked, &c, true).unwrap().choice, Choice::Cpu, "{path} {asked}");
-            }
-            assert!(decide_preflop("gpu_only", &c, true).unwrap_err().contains(PREFLOP_NO_KERNEL));
         }
     }
 
@@ -631,6 +773,7 @@ mod tests {
         assert_eq!(Choice::parse(&json!("both")), None);
         assert_eq!(Choice::parse(&json!({"both": 0})), None);
         assert_eq!(Choice::parse(&json!({"gpu": "wgsl"})), None);
+        assert_eq!(Choice::parse(&json!({"gpu": "wgpu"})), None);
         assert_eq!(Choice::parse(&json!({"workers": {"gpu": 0}})), None);
         assert_eq!(Choice::parse(&json!({"workers": {"gpu": 1}})), Some(Choice::Workers { gpu: 1, cpu_threads: 0 }));
         assert_eq!(Kernel::parse("Metal-Subtree"), Some(Kernel::MetalSubtree));
@@ -650,22 +793,31 @@ mod tests {
         let river = class(5, 1 << 20, "chipev", "none", "f32");
         let river_med = class(5, 100 << 20, "chipev", "none", "f32");
         let table = json!({"solve/2/river/small/chipev/none/f32": "gpu", "solve/2/turn/small/chipev/none/f32": {"both": 0.4},
-                           "solve/2/turn/small/icm/none/f32": "cpu", "realize/2/flop/small/chipev/none/f32": {"workers": {"gpu": 1, "cpu_threads": 8}}});
+                           "solve/2/turn/small/icm/none/f32": "cpu", "realize/2/flop/small/chipev/none/f32+target=2": {"workers": {"gpu": 1, "cpu_threads": 8}}});
         with_override("device", table, || {
             // Measured.
             let d = decide("auto", &river, &none, &cx()).unwrap();
             assert_eq!((d.choice, d.source, d.auto), (Choice::Gpu, Source::Tuned, true));
-            assert!(d.note.as_deref().unwrap().contains("for solve/2/river/small/chipev/none/f32"), "{d:?}");
+            assert!(d.note.as_deref().unwrap().contains("; solve/2/river/small/chipev/none/f32)"), "{d:?}");
             // Nearest smaller size, named in the note.
             let d = decide("auto", &river_med, &none, &cx()).unwrap();
             assert_eq!(d.choice, Choice::Gpu);
             assert!(d.note.as_deref().unwrap().contains("nearest smaller class measured"), "{d:?}");
-            // Never across another field: 3 players, exact bunching, another storage, locked.
-            for other in [Class { players: 3, ..river.clone() }, class(5, 1 << 20, "chipev", "exact", "f32"), class(5, 1 << 20, "chipev", "none", "16bit"), river.clone().with_extra("locked")] {
+            // Never across another field: 3 players, exact bunching, another storage. (Nodelocks and marginal bunching: the next test.)
+            for other in [Class { players: 3, ..river.clone() }, class(5, 1 << 20, "chipev", "exact", "f32"), class(5, 1 << 20, "chipev", "none", "16bit")] {
                 let d = decide("auto", &other, &none, &cx()).unwrap();
                 assert_eq!((d.choice, d.source), (Choice::Cpu, Source::Unmeasured), "{}", other.key());
                 assert!(d.note.as_deref().unwrap().contains(&other.key()), "the note names the class: {d:?}");
                 assert!(d.warning.is_none(), "unmeasured is a note (the app's badge), not a refusal warning");
+            }
+            // CPU measured on a small tree, a big one with a GPU default: the small tree's result says nothing against it. With a CPU default,
+            // or none, it is the best there is.
+            let big = class(4, 3 << 30, "icm", "none", "f32");
+            let d = decide("auto", &big, &none, &Context { unmeasured: Some((Choice::Gpu, "it goes by a default".into())), ..cx() }).unwrap();
+            assert_eq!((d.choice, d.source), (Choice::Gpu, Source::Unmeasured), "{d:?}");
+            for unmeasured in [None, Some((Choice::Cpu, "it goes by a default".to_string()))] {
+                let d = decide("auto", &big, &none, &Context { unmeasured, ..cx() }).unwrap();
+                assert!(d.choice == Choice::Cpu && d.note.as_deref().unwrap().contains("nearest smaller"), "{d:?}");
             }
             // CPU measured.
             let d = decide("auto", &class(4, 1 << 20, "icm", "none", "f32"), &none, &cx()).unwrap();
@@ -679,7 +831,7 @@ mod tests {
             assert_eq!(d.choice, Choice::Cpu);
             assert!(d.note.as_deref().unwrap().contains("both was measured fastest") && d.warning.is_some(), "{d:?}");
             // Workers.
-            let rc = Class::postflop("realize", 2, 3, 1 << 20, "chipev", "none", "f32");
+            let rc = Class::postflop("realize", 2, 3, 1 << 20, "chipev", "none", "f32").with_extra("target=2");
             assert_eq!(decide("auto", &rc, &none, &cx()).unwrap().choice, Choice::Workers { gpu: 1, cpu_threads: 8 });
             // A refusal under auto: the CPU, the reason, a warning; none without a GPU worth telling.
             let r = Refusals { gpu: Some("no Metal device".into()), split: None };
@@ -709,6 +861,87 @@ mod tests {
             assert_eq!((d.choice, d.note.clone(), d.source), (Choice::Cpu, None, Source::Argument));
             assert!(decide("fast", &river, &none, &cx()).is_err());
         });
+    }
+
+    /// Nodelocks and marginal bunching without a race of their own go by the same tree without them: a win at its own size, or the GPU's from a
+    /// smaller one; a small nodelocked tree's CPU win does not stand against the open big tree's GPU win.
+    #[test]
+    fn a_class_without_its_race_goes_by_the_plain_tree() {
+        let _serial = crate::tuning::device_test_guard();
+        let none = Refusals::default();
+        let of = |mb: u64, bunching: &str, locked: bool| {
+            let c = class(4, mb << 20, "chipev", bunching, "f32");
+            if locked { c.with_extra("locked") } else { c }
+        };
+        let choose = |c: &Class| decide("auto", c, &none, &cx()).unwrap();
+        let table = json!({"solve/2/turn/small/chipev/none/f32+locked": "cpu", "solve/2/turn/small/chipev/none/f32": "cpu", "solve/2/turn/medium/chipev/none/f32": "gpu"});
+        with_override("device", table, || {
+            assert_eq!(choose(&of(1, "none", true)).choice, Choice::Cpu, "its own race");
+            let d = choose(&of(100, "none", true));
+            assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("the same tree without nodelocks"), "{d:?}");
+            // Two steps away, and at a size only the plain tree has.
+            for c in [of(100, "marginal", false), of(100, "marginal", true), of(3000, "marginal", false)] {
+                let d = choose(&c);
+                assert!(d.choice == Choice::Gpu && d.note.as_deref().unwrap().contains("not measured on this machine"), "{}: {d:?}", c.key());
+            }
+            assert_eq!(choose(&of(1, "marginal", false)).choice, Choice::Cpu);
+        });
+        // The open tree's race at this size, before the locked one's on a smaller tree, both ways round; with only smaller ones, a GPU win.
+        for (small_locked, medium_open) in [("gpu", "cpu"), ("cpu", "gpu")] {
+            let table = json!({"solve/2/turn/small/chipev/none/f32+locked": small_locked, "solve/2/turn/small/chipev/none/f32": small_locked, "solve/2/turn/medium/chipev/none/f32": medium_open});
+            with_override("device", table, || {
+                assert_eq!(choose(&of(100, "none", true)).choice.name(), medium_open);
+                assert_eq!(choose(&of(3000, "none", true)).choice, Choice::Gpu, "both smaller: the GPU's win carries up, the CPU's does not");
+            });
+        }
+        with_override("device", json!({"solve/2/turn/small/chipev/none/f32+locked": "gpu", "solve/2/turn/small/chipev/none/f32": "cpu"}), || {
+            let d = choose(&of(100, "none", true));
+            assert!(d.choice == Choice::Gpu && d.source == Source::Tuned, "{d:?}");
+        });
+        // Its own race decides, whatever the plain tree did; 3-way the same.
+        let table = json!({"solve/2/turn/small/chipev/marginal/f32": "gpu", "solve/2/turn/small/chipev/none/f32": "cpu", "solve/3/turn/large/chipev/marginal/16bit": "gpu", "solve/3/turn/large/chipev/none/16bit": "cpu"});
+        with_override("device", table, || {
+            assert_eq!(choose(&of(1, "marginal", false)).choice, Choice::Gpu);
+            assert_eq!(choose(&of(1, "none", false)).choice, Choice::Cpu);
+            let three = |bunching: &str| Class::multiway(3, 4, 5_000, "chipev", "16bit").with_bunching(bunching);
+            assert_eq!((choose(&three("marginal")).choice, choose(&three("none")).choice), (Choice::Gpu, Choice::Cpu));
+        });
+    }
+
+    /// CubeCL's WGSL route on a Mac: refused by the variable that names it, with both routes that exist in the reason;
+    /// Linux and Windows keep it, and nothing else is refused.
+    #[test]
+    fn a_mac_refuses_the_wgsl_route_by_name() {
+        for (kernel, runtime, var) in [
+            ("wgpu", "", "THETA_GPU_KERNEL=wgpu"),
+            (" WGSL ", "", "THETA_GPU_KERNEL=WGSL"),
+            ("", "wgpu", "THETA_CUBECL_RUNTIME=wgpu"),
+            ("cubecl", "Wgpu-Metal", "THETA_CUBECL_RUNTIME=Wgpu-Metal"),
+            ("metal", "wgsl", "THETA_CUBECL_RUNTIME=wgsl"),
+        ] {
+            let why = wgpu_refusal(kernel, runtime, true)
+                .unwrap_or_else(|| panic!("{kernel:?} {runtime:?}: accepted on a Mac"));
+            assert!(why.starts_with(&format!("{var}: ")), "{why}");
+            assert!(
+                why.contains("native Metal") && why.contains("CubeCL's own Metal runtime"),
+                "{why}"
+            );
+            assert_eq!(wgpu_refusal(kernel, runtime, false), None);
+        }
+        for (kernel, runtime) in [
+            ("", ""),
+            ("metal", ""),
+            ("metal-bf", ""),
+            ("cubecl", "metal"),
+            ("cubecl", ""),
+            ("vulkan", "cuda"),
+        ] {
+            assert_eq!(
+                wgpu_refusal(kernel, runtime, true),
+                None,
+                "{kernel:?} {runtime:?}"
+            );
+        }
     }
 
     #[test]

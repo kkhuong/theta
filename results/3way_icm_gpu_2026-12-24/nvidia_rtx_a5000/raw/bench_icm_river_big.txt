@@ -1,0 +1,8 @@
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0067 s per iteration (100 iterations, double-float true)
+set-up: 0.00 s of it the shared host plan
+gpu profile (1 iteration): rm 0.0001 s, down 0.0004 s, term 0.0049 s, pairs 0.0027 s, up 0.0010 s; total 0.0090 s in 106 launches
+gpu: exploitability check 0.046 s (largest gain 0.0096 chips)
+cpu (7 threads): 0.0173 s per iteration; gpu 2.58x

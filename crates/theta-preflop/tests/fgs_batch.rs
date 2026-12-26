@@ -151,3 +151,22 @@ fn hrc_fixtures_same_bits() {
         same(name, setup, model);
     }
 }
+
+/// theta's own mode (the tests above run in HRC mode, .cargo/config.toml), where FGS seats the last two players and holds
+/// all-in players in by rules HRC does not have: the button busts with a moving button in a hand further on, and stacks
+/// that the ante or a blind puts all-in.
+#[test]
+fn own_mode_same_bits() {
+    let own = |stacks: &[f64], moving: bool| {
+        let mut setup = table(stacks).with_compat(theta_preflop::betting::Compat::Fixed);
+        setup.moving_button = moving;
+        setup
+    };
+    for moving in [false, true] {
+        same(&format!("3p depth 3, moving {moving}"), own(&[3.0, 7.5, 20.0], moving), fgs(&PAYOUTS[..3], 3, None, None));
+        same(&format!("4p depth 2, moving {moving}"), own(&[2.0, 3.0, 12.0, 9.0], moving), fgs(&PAYOUTS[..3], 2, None, None));
+        let mut short = own(&[9.0, 0.4, 0.05, 6.0, 0.08], moving);
+        (short.ante_type, short.ante) = (AnteType::Regular, 1_000);
+        same(&format!("5p depth 2, all-in from the ante, moving {moving}"), short, fgs(&PAYOUTS[..3], 2, None, None));
+    }
+}

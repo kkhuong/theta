@@ -1,0 +1,7 @@
+  it 100: 2.034% pot, 442s
+  it 200: 0.727% pot, 872s
+  it 300: 0.343% pot, 1297s
+  it 400: 0.223% pot, 1713s
+  it 500: 0.161% pot, 2127s
+  it 600: 0.119% pot, 2536s
+srp25_KhQd5c RICH: 660 it, 0.097% pot, 2673s, 0.00 GB, EV bb Array [Number(1.2953798087650144), Number(3.20461988269685)]

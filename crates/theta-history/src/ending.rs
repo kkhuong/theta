@@ -37,7 +37,13 @@ impl Ending {
     /// The same for a text and the players' names in [`Hand::seats`] order.
     pub fn read_text(text: &str, names: &[&str]) -> Option<Ending> {
         let n = names.len();
-        let mut e = Ending { won: vec![0.0; n], returned: vec![0.0; n], shown: vec![None; n], rank: vec![None; n], showdown: false };
+        let mut e = Ending {
+            won: vec![0.0; n],
+            returned: vec![0.0; n],
+            shown: vec![None; n],
+            rank: vec![None; n],
+            showdown: false,
+        };
         let mut any = false;
         for raw in text.lines() {
             let line = raw.trim();
@@ -45,21 +51,27 @@ impl Ending {
             if upper.starts_with("*** SUMMARY") {
                 break;
             }
-            if upper.starts_with("***") && (upper.contains("SHOW DOWN") || upper.contains("SHOWDOWN")) {
+            if upper.starts_with("***")
+                && (upper.contains("SHOW DOWN") || upper.contains("SHOWDOWN"))
+            {
                 e.showdown = true;
                 continue;
             }
             if let Some(rest) = line.strip_prefix("Uncalled bet (") {
                 // "Uncalled bet (1500) returned to Hero"
                 if let (Some(close), Some(to)) = (rest.find(')'), rest.find(" returned to ")) {
-                    if let (Some(x), Some(p)) = (amount(&rest[..close]), who(&rest[to + 13..], names, true)) {
+                    if let (Some(x), Some(p)) =
+                        (amount(&rest[..close]), who(&rest[to + 13..], names, true))
+                    {
                         e.returned[p] += x;
                         any = true;
                     }
                 }
                 continue;
             }
-            let Some(p) = who(line, names, false) else { continue };
+            let Some(p) = who(line, names, false) else {
+                continue;
+            };
             let rest = line[names[p].len()..].trim_start_matches(':').trim_start();
             if let Some(r) = rest.strip_prefix("collected ") {
                 // "Hero collected 2050 from pot", "... from side pot-1", "... from main pot"
@@ -68,7 +80,10 @@ impl Ending {
                     e.won[p] += x;
                     any = true;
                 }
-            } else if let Some(r) = rest.strip_prefix("shows [").or_else(|| rest.strip_prefix("shows  [")) {
+            } else if let Some(r) = rest
+                .strip_prefix("shows [")
+                .or_else(|| rest.strip_prefix("shows  ["))
+            {
                 // "charlie: shows [Ah Kd] (a pair of Kings)"
                 if let Some(close) = r.find(']') {
                     let set = crate::jtext::cards(Some(&r[..close])).unwrap_or(0);
@@ -113,13 +128,21 @@ fn who(line: &str, names: &[&str], at_end: bool) -> Option<usize> {
 /// parser ([`crate::jtext::amount`]: one or two digits after a comma or point make it a decimal mark, three a
 /// thousands mark), so the ending's chips are the hand's.
 fn amount(s: &str) -> Option<f64> {
-    let t: String = s.trim().chars().take_while(|c| !c.is_alphabetic() || c.is_ascii_punctuation()).collect();
+    let t: String = s
+        .trim()
+        .chars()
+        .take_while(|c| !c.is_alphabetic() || c.is_ascii_punctuation())
+        .collect();
     // A sentence's full stop ("won 10.00.") is not a decimal mark: drop marks after the last digit.
-    let t = t.trim_end_matches(|c: char| !c.is_ascii_digit()).to_string();
+    let t = t
+        .trim_end_matches(|c: char| !c.is_ascii_digit())
+        .to_string();
     if !t.chars().any(|c| c.is_ascii_digit()) {
         return None;
     }
-    crate::jtext::amount(Some(&t)).ok().filter(|x| x.is_finite())
+    crate::jtext::amount(Some(&t))
+        .ok()
+        .filter(|x| x.is_finite())
 }
 
 #[cfg(test)]
@@ -161,9 +184,20 @@ mod tests {
     /// so a pot and what was paid out of it disagreed (My Hands' replay showed the gap as unexplained or rake).
     #[test]
     fn amounts_are_read_as_the_hand_reads_them() {
-        for (text, want) in [("€2,50", 2.5), ("1.500 ", 1500.0), ("[ 2,270 ]", 2270.0), ("$1.25", 1.25), ("2 050", 2050.0), ("23,500.00", 23500.0)] {
+        for (text, want) in [
+            ("€2,50", 2.5),
+            ("1.500 ", 1500.0),
+            ("[ 2,270 ]", 2270.0),
+            ("$1.25", 1.25),
+            ("2 050", 2050.0),
+            ("23,500.00", 23500.0),
+        ] {
             assert_eq!(amount(text), Some(want), "{text}");
-            assert_eq!(amount(text), crate::jtext::amount(Some(text)).ok(), "{text}");
+            assert_eq!(
+                amount(text),
+                crate::jtext::amount(Some(text)).ok(),
+                "{text}"
+            );
         }
         assert_eq!(amount("10.00."), Some(10.0));
         let e = Ending::read_text("Hero collected €2,50 from pot\n", &NAMES).unwrap();

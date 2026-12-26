@@ -11,11 +11,16 @@ pub use arena_fast as arena;
 #[cfg(feature = "checked-kernels")]
 pub use arena_checked as arena;
 pub mod bunching;
+#[cfg(test)]
+mod bunching_spots;
 /// When a solve checks its exploitability (the plain spacing as a grid, checks before the predicted target left out).
 pub mod check_timing;
+pub mod deals;
 /// Convergence read from a solve's exploitability checks; the spike guard of the last-iterate modes.
 pub mod convergence;
 pub mod estimate;
+/// What a GPU run holds in memory, before it is started.
+pub mod gpu_need;
 /// 8-bit regrets of the compact storage's river decisions (`tree::build_compact`).
 pub mod fp8;
 /// EV, EQ and EQR of hands and ranges at a node (GTO Wizard's definitions).
@@ -23,6 +28,9 @@ pub mod eqr;
 /// Exploit view, trust levels, the WHY split by kind of hand, the least-exploitable fit (was in theta-api).
 pub mod exploit;
 pub mod payoff;
+/// An independent, deliberately slow reference solver the fast walks are checked against (tests and the `reference` feature).
+#[cfg(any(test, feature = "reference"))]
+pub mod reference;
 /// The 3-player mode (2 to 4 players; was theta-multiway, refactor phase 2).
 pub mod multiway;
 /// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
@@ -47,6 +55,12 @@ mod df_accept_tests;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
+/// When the GPU kernels last changed speed enough to move `auto`'s choices. In the tuning file's fingerprint: a CPU / GPU
+/// measurement made with older kernels is taken again (2026-12-24: results/gpu_speed_2026-12-24; 2026-12-25: 16-bit trees are suit-reduced and suited
+/// boards wait less, results/sixteen_bit_reduced_2026-12-25: that also changes the size, and so the class, of a suited 16-bit spot).
+pub const GPU_SPEED_SINCE: &str = "2026-12-25";
+
+pub mod dead_rivers;
 /// Which kernel runs a `device: "gpu"` solve: on macOS the Metal subtree kernel, else the breadth-first fallback, and
 /// why; elsewhere the CubeCL kernel (feature `gpu-cubecl`).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
@@ -57,11 +71,15 @@ pub mod each_device;
 /// `device: "both"`: the subtree kernel's units split between the GPU and the CPU each pass.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_split;
+/// What nodelocks a game holds.
+pub mod locks;
 /// The subtree-major kernel's host side (the cut into units, the sweep layouts), shared by the Metal and CubeCL kernels.
 #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
 pub mod subtree_plan;
 /// The subtree kernel written once in CubeCL (feature `gpu-cubecl`): the GPU path off macOS (results/gpu_cubecl_2026-12-20).
 #[cfg(feature = "gpu-cubecl")]
+// `let mut x = 0` before the branches that set it: a `#[cube]` function has no uninitialised variables.
+#[allow(unused_assignments)]
 pub mod gpu_cubecl;
 /// What a device's double-float arithmetic must return (sums and products), shared by the GPU backends.
 #[cfg(any(feature = "gpu", feature = "gpu-cubecl", test))]
@@ -72,6 +90,9 @@ pub mod gpu_df_cube;
 /// The 3-player kernels in CubeCL (feature `gpu-cubecl`) over the native Metal 3-way solver's host plan (2026-12-21).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_multiway_cubecl;
+/// Tests: one iteration of a GPU kernel against the CPU's from the same state (2026-12-24).
+#[cfg(test)]
+pub(crate) mod gpu_step_check;
 /// Node locks on the GPU kernels against the CPU (Metal, CubeCL; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_lock_tests;
@@ -81,15 +102,27 @@ mod gpu_unreached_tests;
 /// Tests: the shared GPU-vs-CPU comparison (every kernel against a CPU solve, gaps per class; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_check;
+/// Tests: the Metal kernels' sources, read as text on every machine (2026-12-25).
+#[cfg(test)]
+mod metal_source_tests;
 /// The 3-player GPU solve's host plan, backend-free (flattening, tables, pass order; Metal and CubeCL; 2026-12-21).
 pub mod gpu_multiway_route;
 pub mod gpu_multiway_plan;
-/// 3-player postflop DCFR on Metal (chip EV; results/gpu_3way_2026-12-21).
+/// 3-player postflop DCFR on Metal (results/gpu_3way_2026-12-21; ICM, bounties, FGS: results/3way_icm_gpu_2026-12-24).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_multiway;
 /// Tests: the 3-way GPU kernels against the CPU engine (every terminal, solves), backend-agnostic (Metal, CubeCL).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_multiway_check;
+/// Tests: dead-card rivers (`tree::IDENTITY_PAIR` mirrors) on every GPU kernel against the CPU (2026-12-23).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+pub(crate) mod gpu_dead_rivers_tests;
+/// Tests: payoffs, dead-card rivers, reduced suits, nodelocks and storages together on every GPU kernel (2026-12-24).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu_feature_pairs_tests;
+/// Tests: the same kernels under payoffs that are not chip EV (ICM, tournament ICM, bounties, any).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+pub(crate) mod gpu_multiway_pays;
 /// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_fault_tests;
@@ -102,6 +135,10 @@ pub mod settle;
 pub mod simd;
 pub mod solver;
 pub mod tree;
+/// Suit twins: what a reduced tree reads through a suit swap, checked by whoever reads it.
+pub(crate) mod twins;
+#[cfg(test)]
+mod twins_tests;
 /// Warm start from a coarse solve: a lighter tree's regrets and strategy sums mapped onto the full tree.
 pub mod warm;
 
@@ -122,7 +159,10 @@ pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};
 
 /// The GPU tests' bar for a GPU answer against the CPU's (`gpu`, `gpu_subtree`), f32 with sums: after the
 /// same iterations, exploitability and both EVs within 0.2 % of the pot.
-#[cfg(all(test, feature = "gpu", target_os = "macos"))]
+#[cfg(all(
+    test,
+    any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")
+))]
 pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String> {
     let (eg, ec) = (gpu.exploitability_fast().0, cpu.exploitability_fast().0);
     let (vg, vc) = (gpu.ev_fast(), cpu.ev_fast());

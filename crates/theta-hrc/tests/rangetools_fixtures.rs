@@ -5,8 +5,8 @@
 //! line, written by `re/harness/compare_tools.py --save` from HRC's own
 //! classes (`ToolsHarness.java`). Doubles must be equal bit for bit.
 
-use theta_preflop::rangetools::{self, RankedFiller};
 use serde_json::Value;
+use theta_preflop::rangetools::{self, RankedFiller};
 
 fn floats(v: &Value) -> [f32; 169] {
     let list = v.as_array().expect("an array");
@@ -15,13 +15,20 @@ fn floats(v: &Value) -> [f32; 169] {
 
 /// HRC's doubles; NaN is stored as the string "NaN".
 fn doubles(v: &Value) -> Vec<f64> {
-    v.as_array().expect("an array").iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()
+    v.as_array()
+        .expect("an array")
+        .iter()
+        .map(|x| x.as_f64().unwrap_or(f64::NAN))
+        .collect()
 }
 
 fn same(ours: &[f64], theirs: &[f64], what: &str, line: usize) {
     assert_eq!(ours.len(), theirs.len(), "{what}, line {line}");
     for (a, b) in ours.iter().zip(theirs) {
-        assert!(a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan()), "{what}, line {line}: {a} is not HRC's {b}");
+        assert!(
+            a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan()),
+            "{what}, line {line}: {a} is not HRC's {b}"
+        );
     }
 }
 
@@ -38,20 +45,47 @@ fn hrc_fixtures() {
         let (input, hrc) = (&case["input"], &case["hrc"]);
         match input["op"].as_str().unwrap() {
             "equity" => {
-                let ranges: Vec<[f32; 169]> = input["ranges"].as_array().unwrap().iter().map(floats).collect();
+                let ranges: Vec<[f32; 169]> = input["ranges"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(floats)
+                    .collect();
                 if ranges.len() == 3 && !three_way {
                     continue;
                 }
                 let outcomes = match ranges.len() {
-                    2 => rangetools::two_way(&ranges[0], &ranges[1], theta_preflop::compat::mode()).to_vec(),
-                    _ => rangetools::three_way(&ranges[0], &ranges[1], &ranges[2], theta_preflop::compat::mode()).unwrap().to_vec(),
+                    2 => rangetools::two_way(&ranges[0], &ranges[1], theta_preflop::compat::mode())
+                        .to_vec(),
+                    _ => rangetools::three_way(
+                        &ranges[0],
+                        &ranges[1],
+                        &ranges[2],
+                        theta_preflop::compat::mode(),
+                    )
+                    .unwrap()
+                    .to_vec(),
                 };
                 same(&outcomes, &doubles(&hrc["outcomes"]), "outcomes", line);
-                same(&rangetools::equities(&outcomes), &doubles(&hrc["equities"]), "equities", line);
+                same(
+                    &rangetools::equities(&outcomes),
+                    &doubles(&hrc["equities"]),
+                    "equities",
+                    line,
+                );
                 if let Some(classes) = input["classes"].as_array() {
                     let ours: Vec<f64> = classes
                         .iter()
-                        .map(|c| rangetools::class_equity(c.as_u64().unwrap() as usize, &ranges[1], ranges.get(2), theta_preflop::compat::mode()).unwrap().unwrap_or(f64::NAN))
+                        .map(|c| {
+                            rangetools::class_equity(
+                                c.as_u64().unwrap() as usize,
+                                &ranges[1],
+                                ranges.get(2),
+                                theta_preflop::compat::mode(),
+                            )
+                            .unwrap()
+                            .unwrap_or(f64::NAN)
+                        })
                         .collect();
                     same(&ours, &doubles(&hrc["classes"]), "class equities", line);
                 }
@@ -60,10 +94,19 @@ fn hrc_fixtures() {
             "fill" => {
                 let filler = RankedFiller::new(&floats(&input["values"]));
                 let order: Vec<u64> = filler.order.iter().map(|&c| c as u64).collect();
-                let theirs: Vec<u64> = hrc["order"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect();
+                let theirs: Vec<u64> = hrc["order"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x.as_u64().unwrap())
+                    .collect();
                 assert_eq!(order, theirs, "order, line {line}");
                 let share = input["share"].as_f64().unwrap() as f32;
-                assert_eq!(filler.slide(share, &floats(&input["range"])), floats(&hrc["slide"]), "slider, line {line}");
+                assert_eq!(
+                    filler.slide(share, &floats(&input["range"])),
+                    floats(&hrc["slide"]),
+                    "slider, line {line}"
+                );
                 match filler.top(share, theta_preflop::compat::mode()) {
                     Some(top) => assert_eq!(top, floats(&hrc["top"]), "percent field, line {line}"),
                     None => assert_eq!(hrc["top"], "ERR", "line {line}"),
@@ -73,5 +116,8 @@ fn hrc_fixtures() {
             other => panic!("unknown case {other}"),
         }
     }
-    assert!(equity >= 5 && fill >= 15, "{equity} equity and {fill} fill cases");
+    assert!(
+        equity >= 5 && fill >= 15,
+        "{equity} equity and {fill} fill cases"
+    );
 }

@@ -1,0 +1,88 @@
+#!/usr/bin/env snake
+"""FGS seating of postflop spots: the seating before the fix ([OOP, IP, others] taken as preflop order) against the
+right one, and ICM on both builds (must print the same bits).
+
+    python3 measure.sn OLD_THETA NEW_THETA OUT.json     (OLD: 29279339d; two spots at a time, two threads each)
+"""
+import json, os, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+BLINDS = {"big_blind": 100, "small_blind": 50, "ante": 12.5}
+BETS = {s: {"bet": "33,75,a", "raise": "a"} for s in ("flop", "turn", "river")}
+WIDE_OOP = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,87s,76s,65s,A5o+,K9o+,QTo+,JTo"
+WIDE_IP = "22+,A2s+,K2s+,Q6s+,J7s+,T7s+,97s+,86s+,75s+,64s+,A2o+,K7o+,Q9o+,J9o+,T9o"
+RIVER, TURN = "Ks8d4c2h7s", "Ks8d4c2h"
+
+# name, board, pot, table (chips behind, preflop order, the big blind last), seat of OOP, seat of IP, payouts
+SPOTS = [
+    ("HU river, 3bb behind", RIVER, 400, [300, 900], 1, 0, [60, 40]),
+    ("HU river, 6bb behind", RIVER, 400, [600, 900], 1, 0, [60, 40]),
+    ("HU river, OOP covers", RIVER, 400, [600, 1800], 1, 0, [60, 40]),
+    ("HU turn, 5bb behind", TURN, 400, [500, 800], 1, 0, [60, 40]),
+    ("4-handed river, BB v BTN", RIVER, 450, [500, 700, 400, 500], 3, 1, [50, 30, 20]),
+    ("4-handed turn, BB v BTN", TURN, 450, [500, 700, 400, 500], 3, 1, [50, 30, 20]),
+    ("5-handed river, SB v BB", RIVER, 400, [600, 200, 800, 500, 700], 3, 4, [50, 30, 20]),
+    ("5-handed river, BB v HJ, short CO", RIVER, 450, [600, 150, 800, 500, 500], 4, 0, [50, 30, 20]),
+    ("6-handed river, BB v LJ", RIVER, 450, [700, 300, 900, 400, 600, 500], 5, 0, [50, 30, 20]),
+    ("6-handed turn, BB v BTN", TURN, 450, [700, 300, 900, 600, 400, 500], 5, 3, [50, 30, 20]),
+]
+
+
+def call(theta, op, args):
+    r = subprocess.run([theta, "call", op, json.dumps(args), "--json"], capture_output=True, text=True,
+                       env={**os.environ, "THETA_TUNE": "off", "THETA_CACHE": "off"})
+    if r.returncode:
+        raise SystemExit(f"{op}: {r.stderr.strip() or r.stdout.strip()}")
+    return json.loads(r.stdout)
+
+
+def run(theta, spot, model, seated):
+    _, board, pot, table, oop, ip, payouts = spot
+    seats = {"stacks": [table[oop], table[ip]], "other_stacks": [s for i, s in enumerate(table) if i not in (oop, ip)]}
+    if seated and len(table) > 2:
+        seats = {"table_stacks": table, "seats": [oop, ip]}
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "s.theta")
+        out = call(theta, "postflop_solve", {
+            "board": board, "pot": pot, "stack": min(table[oop], table[ip]), "oop_range": WIDE_OOP, "ip_range": WIDE_IP,
+            "bets": BETS, "cap": 3, "accuracy": 0.1, "max_iterations": 3000, "threads": 2, "device": "cpu", "save": f,
+            "equity": {"model": model, "payouts": payouts}, "table": {**seats, **BLINDS}})
+        nodes = {}
+        # The root, and IP's answer to a check and to every bet.
+        root = subprocess.run([theta, "postflop", "node", f, "--json"], capture_output=True, text=True, check=True)
+        root = json.loads(root.stdout)
+        lines = [("OOP", "r:0", root)]
+        for a in root["actions"]:
+            t = a.get("token") or a["action"]
+            n = subprocess.run([theta, "postflop", "node", f, "--json", "--line", f"r:0:{t}"], capture_output=True, text=True, check=True)
+            lines.append((f"IP after {a['action']}", t, json.loads(n.stdout)))
+        for name, _, n in lines:
+            nodes[name] = {a["action"]: a["frequency"] for a in n["actions"]}
+    return {"ev": out["game_value"], "gain": out.get("gain"), "pct": out["exploitability_pct"], "iterations": out["iterations"], "nodes": nodes}
+
+
+def one(spot):
+    row = {"spot": spot[0], "board": spot[1], "pot": spot[2], "table": spot[3], "oop_seat": spot[4], "ip_seat": spot[5], "payouts": spot[6]}
+    row["before"] = run(OLD, spot, "fgs", False)
+    if NEW != "-":
+        row["after"] = run(NEW, spot, "fgs", True)
+        a, b, c = run(OLD, spot, "icm", False), run(NEW, spot, "icm", False), run(NEW, spot, "icm", True)
+        row["icm_same_bits"] = a == b
+        row["icm_seated_same_bits"] = a == c
+    return row
+
+
+if __name__ == "__main__":
+    OLD, NEW, OUT = sys.argv[1:4]
+    with ThreadPoolExecutor(2) as pool:
+        rows = list(pool.map(one, SPOTS))
+    json.dump({"blinds": BLINDS, "oop_range": WIDE_OOP, "ip_range": WIDE_IP, "bets": BETS, "rows": rows}, open(OUT, "w"), indent=1)
+    for r in rows:
+        line = [r["spot"]]
+        for k in ("before", "after"):
+            if k in r:
+                line.append(f"{k}: OOP {r[k]['ev']['oop']:.4f} IP {r[k]['ev']['ip']:.4f} ({r[k]['pct']:.3f}%)")
+        if "after" in r:
+            most = max(((abs(f - r["after"]["nodes"][n].get(a, 0)), n, a) for n, x in r["before"]["nodes"].items() if n in r["after"]["nodes"] for a, f in x.items()))
+            line += [f"most {100 * most[0]:.1f} pts ({most[1]}: {most[2]})", f"ICM same bits {r['icm_same_bits']} / seated {r['icm_seated_same_bits']}"]
+        print(" | ".join(line))

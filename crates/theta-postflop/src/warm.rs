@@ -32,8 +32,8 @@
 //!
 //! Storages: any to any (f32, 16-bit, the low-memory f32 regrets, the compact storage's 8-bit river), through each
 //! node's own encoding. Strategy sums are copied where both trees keep them (`sums`); a fine tree that keeps sums from a
-//! coarse one without them starts its sums at zero. Isomorphic trees work as built: a full fine tree takes a reduced
-//! coarse one after `Game::expand_isomorphic` (done here), a reduced fine tree finds its cards in either. The GPU
+//! coarse one without them starts its sums at zero. Reduced trees (suit isomorphism, dead-card rivers merged) work as
+//! built on either side: a card the coarse tree left out is read through its mirror, the hands swapped with the suits. The GPU
 //! (`gpu::GpuSolver::new`) starts from the game's regrets, so a warm-started game solves there too.
 //!
 //! Safe code only; the invariants are checked: the same hands and weights in both games, a fresh fine game, every
@@ -42,7 +42,7 @@
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::solver::Game;
+use crate::solver::{twin_child, Frame, Game, Tables};
 use crate::tree::{Action, ActionNode, Node, StreetSizes, TreeConfig};
 
 /// How the coarse solve's numbers enter the fine game (module docs).
@@ -324,6 +324,8 @@ struct Counts {
 }
 
 struct Ctx<'a> {
+    /// The coarse game's tables (the frames of its mirrors).
+    coarse: &'a Tables,
     hands: [usize; 2],
     eff: [f64; 2],
     sums: bool,
@@ -345,7 +347,23 @@ fn count_decisions(n: &Node) -> u64 {
     }
 }
 
-fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: usize) {
+/// Rows of `perm.len()` hands in `perm`'s frame: hand `h` takes hand `perm[h]`'s number.
+fn reframed(rows: Vec<f32>, perm: &[u32]) -> Vec<f32> {
+    rows.chunks_exact(perm.len())
+        .flat_map(|row| perm.iter().map(|&q| row[q as usize]))
+        .collect()
+}
+
+/// `frame`: the fine subtree's cards and hands in the coarse one (`twin_child`; `None`: the same): a card the coarse
+/// tree left out (suit isomorphism, a dead-card river) reads the subtree that stands for it.
+fn walk(
+    fine: &mut Node,
+    coarse: Option<&Node>,
+    frame: Option<&Frame>,
+    sc: Scales,
+    ctx: &Ctx,
+    depth: usize,
+) {
     let Some(coarse) = coarse else {
         ctx.counts.decisions.fetch_add(count_decisions(fine), Ordering::Relaxed);
         return;
@@ -380,6 +398,13 @@ fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: us
             };
             let src_s = if ctx.sums && !ctx.strategy && !ctx.as_regrets && keeps_sums(fa) { read_sums(ca) } else { None };
             assert_eq!(src_r.len(), ck.len() * n, "a coarse decision's rows are not its actions x hands");
+            let (src_r, src_s) = match frame {
+                Some(f) => (
+                    reframed(src_r, &f.perm[p]),
+                    src_s.map(|s| reframed(s, &f.perm[p])),
+                ),
+                None => (src_r, src_s),
+            };
             let mut r = vec![0.0f32; fk.len() * n];
             let mut s = src_s.as_ref().map(|_| vec![0.0f32; fk.len() * n]);
             let mut shares = vec![0.0f32; fk.len()];
@@ -433,7 +458,7 @@ fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: us
                 .collect();
             let work = |(i, child): (usize, &mut Node)| {
                 let cc = map[i].map(|(j, _)| &ca.children[j]);
-                walk(child, cc, child_scales[i], ctx, depth + 1);
+                walk(child, cc, frame, child_scales[i], ctx, depth + 1);
             };
             if depth < 4 {
                 fa.children.par_iter_mut().enumerate().for_each(work);
@@ -442,9 +467,13 @@ fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: us
             }
         }
         (Node::Chance(fc), Node::Chance(cc)) => {
-            let idx: Vec<Option<usize>> = fc.cards.iter().map(|card| cc.cards.iter().position(|c| c == card)).collect();
+            let cards = fc.cards.clone();
             let work = |(i, child): (usize, &mut Node)| {
-                walk(child, idx[i].map(|j| &cc.children()[j]), sc, ctx, depth + 1);
+                let (cc, below) = match twin_child(ctx.coarse, cc, cards[i], frame) {
+                    Some((j, below)) => (Some(&cc.children()[j]), below),
+                    None => (None, None),
+                };
+                walk(child, cc, below.as_ref().or(frame), sc, ctx, depth + 1);
             };
             if depth < 6 {
                 fc.children_mut().par_iter_mut().enumerate().for_each(work);
@@ -517,7 +546,8 @@ fn rescale(n: &mut Node, pos: f32, neg: f32, sums: f32, hands: [usize; 2], depth
 /// Map `coarse`'s regrets and strategy sums onto `fine` (module docs) and set `fine`'s DCFR clock. `fine` must be
 /// fresh (no iteration yet) and both games must be the same spot: the same board, pot, stack, hands and weights.
 /// The caller gives both the same payoffs, rake and bunching. `coarse` is changed only in its form: a parked
-/// low-memory game is unparked, and a reduced (isomorphic) one is expanded when `fine` is the full tree.
+/// low-memory game is unparked, shared river subtrees are built. Either may be reduced (suit isomorphism, dead-card
+/// rivers merged) or the full tree: a card `coarse` left out is read through its mirror.
 pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Result<WarmReport, String> {
     transfer_with(coarse, fine, opts, false)
 }
@@ -562,11 +592,9 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
     fine.unshare_rivers();
     coarse.unpark_last_iterate();
     fine.unpark_last_iterate();
-    if coarse.is_isomorphic() && !fine.is_isomorphic() {
-        coarse.expand_isomorphic();
-    }
     let counts = Counts::default();
     let ctx = Ctx {
+        coarse: &coarse.t,
         hands: [fine.t.hands[0].len(), fine.t.hands[1].len()],
         eff: [fine.cfg.eff_stack, coarse.cfg.eff_stack],
         sums: opts.sums,
@@ -580,7 +608,17 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
         // The mapped answer as the regrets (scales 1: a strategy is not weighted by reach), then one iteration at the
         // DCFR clock 1, whose discounts are 0: the regrets become the mapped answer's own regrets in the fine game
         // and the sums its reach-weighted strategy. Weighted as `equivalent` iterations of it, the clock there.
-        walk(&mut fine.root, Some(&coarse.root), Scales { reg: [1.0; 2], sum: [1.0; 2] }, &ctx, 0);
+        walk(
+            &mut fine.root,
+            Some(&coarse.root),
+            None,
+            Scales {
+                reg: [1.0; 2],
+                sum: [1.0; 2],
+            },
+            &ctx,
+            0,
+        );
         fine.iteration = 0;
         fine.iterate();
         let (pos, neg, sums) = equivalent_weights(fine.kernel_options().variant, opts.equivalent);
@@ -588,7 +626,19 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
         fine.iteration = opts.equivalent;
     } else {
         let w = opts.weight as f32;
-        walk(&mut fine.root, Some(&coarse.root), Scales { reg: [w; 2], sum: [w; 2] }, &ctx, 0);
+        walk(
+            &mut fine.root,
+            Some(&coarse.root),
+            None,
+            Scales {
+                reg: [w; 2],
+                sum: [w; 2],
+            },
+            &ctx,
+            0,
+        );
+        // The sums come with the weight they were built with; without them there is nothing to mix.
+        fine.set_averaging(if opts.sums { Some(coarse.averaging()) } else { None });
         fine.iteration = ((opts.weight * coarse.iteration as f64).round() as u32).max(1);
     }
     let get = |x: &AtomicU64| x.load(Ordering::Relaxed);
@@ -611,18 +661,26 @@ pub const EDIT_CLOCK: u32 = 20;
 /// plays too differently).
 pub const EDIT_DEPTH_REACH: std::ops::RangeInclusive<f64> = 2.0 / 3.0..=2.0;
 
+/// DCFR with strategy sums under any averaging weight, no pruning: the kernels whose regrets are the same bits.
+fn plain_dcfr(o: crate::kernel::KernelOptions) -> bool {
+    o.variant.averaging().is_some() && o == crate::kernel::KernelOptions { variant: o.variant, ..Default::default() }
+}
+
 /// Why the solved `old` game is no head start for the edited `new` one (None: [`carry`] may run). Measured in
 /// results/warm_resolve_2026-12-22 for f32 DCFR trees with stack and bet-size edits in chip EV (ICM measured and
 /// refused: no reliable gain). Another rake and anything else is refused, so a head start never runs where it was not measured: an
 /// unsolved or barely solved old game (fewer than [`EDIT_CLOCK`] iterations), another board, other ranges, a
-/// nodelock or a trusted read on the old game (its regrets answer a locked game), tournament payoffs or bunching on
-/// either, 16-bit or compact storage, another or a last-iterate kernel, a new game already iterated, or a
+/// nodelock or a trusted read on the old game (its regrets answer a locked game), tournament payoffs on either, bunching that
+/// differs or is not `Marginal` (the same marginal weights: measured, results/bunching_default_2026-12-24), 16-bit or compact storage, another or
+/// a last-iterate kernel (any averaging weight will do, on either side: only regrets are carried and they do not depend on it,
+/// results/averaging_weight_fast_2026-12-24 "Head starts"), a new game already iterated, or a
 /// stack-to-pot ratio outside [`EDIT_DEPTH_REACH`] of the old one.
 pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
     let spr = |g: &Game| g.cfg.eff_stack / g.cfg.pot;
-    let ko = old.kernel_options();
     let why = if old.iteration < EDIT_CLOCK {
         "the old spot was barely solved"
+    } else if old.notes.strategy_only {
+        "the old spot holds strategies only"
     } else if new.iteration != 0 {
         "the new spot has started solving"
     } else if old.cfg.board != new.cfg.board {
@@ -634,12 +692,16 @@ pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
     } else if old.payoff.is_some() || new.payoff.is_some() {
         // ICM / tournament payoffs: measured, no gain on half the stack edits (1.00-1.08x the cold iterations)
         "tournament payoffs (measured: no reliable gain)"
-    } else if old.bunching().is_some() || new.bunching().is_some() {
-        "bunching (not measured)"
+    } else if !match (old.bunching(), new.bunching()) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.same_marginals(b),
+        _ => false,
+    } {
+        "another bunching setting (measured only for the marginal method with the same folded players)"
     } else if old.rake_fraction != new.rake_fraction || old.rake_cap != new.rake_cap || old.rake_folds != new.rake_folds {
         "another rake (not measured)"
-    } else if ko != new.kernel_options() || ko != crate::kernel::KernelOptions::default() {
-        "not the default DCFR kernel on both"
+    } else if !plain_dcfr(old.kernel_options()) || !plain_dcfr(new.kernel_options()) {
+        "not the DCFR kernel (dcfr, dcfr-g3, dcfr-g4, no pruning) on both"
     } else if old.is_compressed() || new.is_compressed() || old.is_compact() || new.is_compact() {
         "not f32 storage on both (16-bit and compact were not measured)"
     } else if !(old.cfg.pot > 0.0 && new.cfg.pot > 0.0 && EDIT_DEPTH_REACH.contains(&(spr(new) / spr(old).max(1e-9)))) {
@@ -676,12 +738,10 @@ pub fn carry(old: &mut Game, new: &mut Game, clock: u32) -> Result<WarmReport, S
     new.unshare_rivers();
     old.unpark_last_iterate();
     new.unpark_last_iterate();
-    if old.is_isomorphic() && !new.is_isomorphic() {
-        old.expand_isomorphic();
-    }
     let unit = (new.cfg.pot / old.cfg.pot) as f32;
     let counts = Counts::default();
     let ctx = Ctx {
+        coarse: &old.t,
         hands: [new.t.hands[0].len(), new.t.hands[1].len()],
         eff: [new.cfg.eff_stack, old.cfg.eff_stack],
         sums: false,
@@ -691,8 +751,19 @@ pub fn carry(old: &mut Game, new: &mut Game, clock: u32) -> Result<WarmReport, S
         as_regrets: false,
         pos_share: true,
     };
-    walk(&mut new.root, Some(&old.root), Scales { reg: [unit; 2], sum: [0.0; 2] }, &ctx, 0);
+    walk(
+        &mut new.root,
+        Some(&old.root),
+        None,
+        Scales {
+            reg: [unit; 2],
+            sum: [0.0; 2],
+        },
+        &ctx,
+        0,
+    );
     new.iteration = clock;
+    new.set_averaging(None);
     let get = |x: &AtomicU64| x.load(Ordering::Relaxed);
     Ok(WarmReport {
         decisions: get(&counts.decisions),

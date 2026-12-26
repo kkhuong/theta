@@ -1,0 +1,64 @@
+BUILD-DONE
+device CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand of_it_transfers cores_equal largest_gap
+THR F64 3 128 0.4499 0.0792 0.0021 5.7 0.0e0
+THR F64 3 512 0.5765 0.0207 0.0010 27.9 0.0e0
+THR F64 3 2048 0.3708 0.0060 0.0005 61.7 0.0e0
+THR F64 3 8192 0.3090 0.0040 0.0011 77.7 0.0e0
+THR F64 6 128 2.0303 0.4549 0.0115 4.5 0.0e0
+THR F64 6 512 2.4131 0.1535 0.0215 15.7 0.0e0
+THR F64 6 2048 2.1023 0.0649 0.0204 32.4 0.0e0
+THR F64 6 8192 1.9881 0.0465 0.0182 42.7 0.0e0
+THR F64 9 128 7.6236 1.0887 0.0529 7.0 0.0e0
+THR F64 9 512 7.0345 0.5424 0.1187 13.0 0.0e0
+THR F64 9 2048 6.3167 0.2319 0.1002 27.2 0.0e0
+device CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat)
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand of_it_transfers cores_equal largest_gap
+THR DoubleFloat 3 128 0.3079 0.0851 0.0018 3.6 3.3e-13
+THR DoubleFloat 3 512 0.3141 0.0221 0.0008 14.2 3.3e-13
+THR DoubleFloat 3 2048 0.3061 0.0068 0.0005 45.3 3.3e-13
+THR DoubleFloat 3 8192 0.3108 0.0025 0.0004 125.4 3.3e-13
+THR DoubleFloat 6 128 2.0076 0.5994 0.0091 3.3 2.8e-13
+THR DoubleFloat 6 512 1.9561 0.1707 0.0068 11.5 2.8e-13
+THR DoubleFloat 6 2048 1.9566 0.0639 0.0194 30.6 2.8e-13
+THR DoubleFloat 6 8192 2.4266 0.0399 0.0160 60.8 2.8e-13
+THR DoubleFloat 9 128 6.2917 1.5825 0.0496 4.0 2.6e-13
+THR DoubleFloat 9 512 6.1800 0.5066 0.1141 12.2 2.6e-13
+THR DoubleFloat 9 2048 6.2483 0.2129 0.0972 29.4 2.6e-13
+device CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand of_it_transfers cores_equal largest_gap
+THR F64 3 128 0.3057 0.1496 0.0031 2.0 7.1e-15
+THR F64 3 512 0.6311 0.0403 0.0012 15.6 7.1e-15
+THR F64 3 2048 0.4494 0.0104 0.0008 43.1 7.1e-15
+THR F64 3 8192 0.5347 0.0040 0.0013 133.7 7.1e-15
+THR F64 6 128 2.3112 1.0182 0.0111 2.3 1.1e-14
+THR F64 6 512 2.5228 0.2988 0.0311 8.4 1.1e-14
+THR F64 6 2048 2.4059 0.0904 0.0221 26.6 1.1e-14
+THR F64 6 8192 2.1282 0.0436 0.0174 48.8 1.1e-14
+THR F64 9 128 6.5677 2.5680 0.0437 2.6 1.1e-14
+THR F64 9 512 6.8647 0.8085 0.1498 8.5 1.1e-14
+THR F64 9 2048 7.1714 0.3142 0.1102 22.8 1.1e-14
+device CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (DoubleFloat)
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand of_it_transfers cores_equal largest_gap
+THR DoubleFloat 3 128 0.4034 0.1547 0.0055 2.6 3.1e-13
+THR DoubleFloat 3 512 0.4693 0.0404 0.0016 11.6 3.1e-13
+THR DoubleFloat 3 2048 0.5834 0.0106 0.0008 55.3 3.1e-13
+THR DoubleFloat 3 8192 0.5506 0.0034 0.0005 161.5 3.1e-13
+THR DoubleFloat 6 128 2.7165 1.3203 0.0135 2.1 2.4e-13
+THR DoubleFloat 6 512 2.5253 0.3166 0.0079 8.0 2.4e-13
+THR DoubleFloat 6 2048 2.5312 0.1032 0.0197 24.5 2.4e-13
+THR DoubleFloat 6 8192 2.2878 0.0467 0.0203 48.9 2.4e-13
+THR DoubleFloat 9 128 6.6822 3.1150 0.0439 2.1 2.2e-13
+THR DoubleFloat 9 512 7.0853 0.9878 0.1127 7.2 2.2e-13
+THR DoubleFloat 9 2048 6.4432 0.3442 0.1317 18.7 2.2e-13
+cpu_ft9_2: ft9 2 mode=default threads=10 median 16.246s min 16.183s max 16.591s (n=3) checksum 1.967572570637e5 ends 129
+cuda_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 3.3600674000000006, wall: 5.120198579, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 2.817513302, wall: 4.817170057, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 2.8726065889999997, wall: 4.911511207, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 2.809098292, wall: 4.8631352660000005, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 2.7078772009999996, wall: 4.746448547, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft9_2: ft9 2 mode=default threads=10 median 5.392s min 5.260s max 5.692s (n=5) checksum 1.967572570637e5 ends 129
+vulkan_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 4.250329357, wall: 4.968365932, device: Some("CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+vulkan_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 3.9350220730000003, wall: 4.958347116, device: Some("CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+vulkan_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 3.8354155359999997, wall: 4.953340108, device: Some("CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+vulkan_f64_ft9_2: ft9 2 mode=default threads=10 median 5.454s min 5.448s max 5.530s (n=3) checksum 1.967572570637e5 ends 129

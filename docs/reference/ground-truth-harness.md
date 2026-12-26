@@ -77,7 +77,7 @@ with `compare_eta.py [sequences] [steps] [seed]` the time-left estimate (`EtaHar
   and `"bountyType":"KO"|"PKO"` with `"bounty"` / `"progressiveFactor"` inside `"structure"`.
 - Chip EV rake: `{"id":"chipev","raked":true,"rakepct":0.05,"rakecap":3000}` plus `"nfnd":true` or
   `"raketype_ggnetwork":true`.
-- Units are hundredths of a chip. `blinds` is `[big blind, small blind, ante]`.
+- Units are hundredths of a chip (HRC mode never counts finer). `blinds` is `[big blind, small blind, ante]`.
 - Seats are in action order, ending with the blinds; heads-up is `[SB, BB]`.
 - Equity models: `{"id":"chipev","raked":false}` or `{"id":"icm","structure":{"prizes":{"1":50,"2":30}}}`.
 - The harness refers to classes by their current names, so update

@@ -2,7 +2,7 @@ $ theta postflop solve --board Ks9d5c2h2d --pot 20 --stack 40 --oop AA-22,AK-A8,
 exit: 0
 --- stdout
 pf1: Ks9d5c2h2d pot 20 stack 40
-EV OOP 10.130  IP 9.870 chips  exploitable for 0.0337 chips (0.168% of the pot) after 96 iterations
+EV OOP 10.130  IP 9.870 chips  exploitable for 0.0337 chips (0.168% of the pot; weaker side: out of position, 0.171%) after 96 iterations
 
 r:0
 OOP to act on Ks9d5c2h2d, pot 20, to call 0
@@ -11,5 +11,6 @@ OOP to act on Ks9d5c2h2d, pot 20, to call 0
   Bet 20 (100%)           3.5%   EV 13.388
 OOP 235.0 combos, EV 10.130, equity 0.528   IP 227.0 combos, EV 9.870, equity 0.472
 EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.5% (P 20)
+bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching
 --- stderr
 

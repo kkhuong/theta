@@ -4,7 +4,7 @@
 // Backspace, a past card, a branch; Change to the setup, "Sims screen" back, Lock in the full browser; a turn spot's
 // chance node (the card picker) and Runout hotness.
 export function before() {
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 150, threads: 2, accuracy: 1, oopPos: 'BB', ipPos: 'BTN' }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 150, threads: 2, accuracy: 1, oopPos: 'BB', ipPos: 'BTN' }));
   localStorage.setItem('theta.postflop.handle', 'null');
   localStorage.setItem('theta.postflop.simView', 'true');
 }
@@ -18,13 +18,13 @@ export default async function (t) {
   check('a solve opens the Sims screen', ok, text('.solve-bar .err'));
   if (!ok) return;
   check('the setup is hidden', $('.study').hidden && !$('.sm-host').hidden);
-  check('strip: back, spot card with positions and cEV', !!$('.sm-back') && /BTN vs BB · 20bb/.test(text('.sm-spot')) && /cEV/.test(text('.sm-spot .sm-tag')), text('.sm-spot'));
+  check('strip: back, spot card with positions and cEV', !!$('.sm-back') && /BTN vs BB\s*20bb/.test(text('.sm-spot')) && /cEV/.test(text('.sm-spot .sm-tag')), text('.sm-spot'));
   check('strip: RIVER card with the board', /RIVER/.test(text('.sm-strip .sm-street')) && $$('.sm-strip .sm-cards > span').length === 5, text('.sm-strip .sm-card.sm-street'));
   const curActs = () => $$('.sm-strip .sm-cur .sm-act').map((b) => b.textContent);
   check('current card: BB, every action with its frequency', /^BB/.test(text('.sm-cur .sm-card-h')) && curActs().length >= 2 && curActs().every((x) => /\d%$/.test(x)), curActs().join(' | '));
   check('actions most aggressive first, bNN', /^All-in/.test(curActs()[0]) && curActs().some((x) => /^b50 \(5bb\)/.test(x)) && /^Check/.test(curActs().slice(-1)[0]), curActs().join(' | '));
   check('the next card', !!$('.sm-strip .sm-card.sm-next'));
-  check('head: pot, SPR, stacks by position', /Pot 10bb/.test(text('.sm-head')) && /SPR 2/.test(text('.sm-head')) && /BB 20bb · BTN 20bb/.test(text('.sm-stacks')), text('.sm-head'));
+  check('head: pot, SPR, stacks by position', /Pot 10bb/.test(text('.sm-head')) && /SPR 2/.test(text('.sm-head')) && /BB 20bb\s*BTN 20bb/.test(text('.sm-stacks')), text('.sm-head'));
   check('legend: at X% frequency', $$('.sm-head .sm-legend > span').every((s) => / at [\d.<]+% frequency$/.test(s.title)));
   check('grid views', ['EV', 'Equity', 'EQR', 'Strategy'].every((x) => $$('.sm-ctrl button').some((b) => b.textContent === x)));
   const nums = () => $$('.sm-cell .sm-cnum').map((e) => e.textContent).filter(Boolean);
@@ -80,7 +80,7 @@ export default async function (t) {
   await sleep(300);
 
   // A turn spot: Runout hotness (every river card) and the card picker at the chance node.
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s', pot: 10, stack: 20, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['a', 'a'] }, cap: 2, oop: 'AA-99,AKs-ATs', ip: 'QQ-88,AQs-ATs', maxIterations: 100, threads: 2, accuracy: 1, oopPos: 'SB', ipPos: 'BB' }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s', pot: 10, stack: 20, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['a', 'a'] }, cap: 2, oop: 'AA-99,AKs-ATs', ip: 'QQ-88,AQs-ATs', maxIterations: 100, threads: 2, accuracy: 1, oopPos: 'SB', ipPos: 'BB' }));
   localStorage.setItem('theta.postflop.handle', 'null');
   await go('#/');
   await go('#/postflop');

@@ -1,0 +1,154 @@
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:361:17
+    |
+361 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+380 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:500:17
+    |
+500 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+504 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:592:17
+    |
+592 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+598 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:606:17
+    |
+606 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+612 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:620:17
+    |
+620 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+629 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:621:17
+    |
+621 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+630 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:782:17
+    |
+782 |     let mut x = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+790 |         x = regrets[roff + k * np + h];
+    |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:949:19
+    |
+949 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+961 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:950:19
+    |
+950 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+962 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:951:19
+    |
+951 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+963 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:952:19
+    |
+952 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+964 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: unused variable: `native`
+  --> crates/theta-postflop/src/gpu_cubecl/tests/solves.rs:97:44
+   |
+97 | fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+   |                                            ^^^^^^ help: if this is intentional, prefix it with an underscore: `_native`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `theta-postflop` (lib test) generated 12 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 1 suggestion)
+    Finished `fast-test` profile [optimized] target(s) in 0.27s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+
+running 3 tests
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... cubecl-wgpu planted: the opponents' order ignored: 9.10e-2 (sound 4.72e-7)
+cubecl-wgpu planted: beating and tying swapped: 1.01e1 (sound 4.77e-6)
+cubecl-wgpu planted: ties between the opponents ignored: 1.29e0 (sound 4.77e-6)
+cubecl-wgpu planted: both weaker than the traverser ignored: 2.64e-2 (sound 4.56e-7)
+cubecl-wgpu planted: the class part of b stronger, c weaker as it was: 2.98e0 (sound 4.75e-6)
+cubecl-wgpu planted: the opponents' classes transposed: 2.42e-1 (sound 4.75e-6)
+cubecl-wgpu planted: one traverser's payoffs for another's: 8.60e-2 (sound 4.56e-7)
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... cubecl-wgpu river_icm step 0: regrets within 5.57e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_icm step 1: regrets within 2.55e-6 of the decision's largest, strategy sums 1.86e-7
+cubecl-wgpu river_icm step 5: regrets within 5.46e-6 of the decision's largest, strategy sums 1.25e-7
+cubecl-wgpu river_icm step 20: regrets within 3.42e-6 of the decision's largest, strategy sums 1.08e-7
+cubecl-wgpu river_icm step 100: regrets within 2.75e-6 of the decision's largest, strategy sums 1.15e-7
+cubecl-wgpu river_pko step 1: regrets within 2.21e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 20: regrets within 4.03e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 100: regrets within 2.56e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_any step 1: regrets within 3.28e-6 of the decision's largest, strategy sums 1.66e-7
+cubecl-wgpu river_any step 20: regrets within 2.27e-7 of the decision's largest, strategy sums 1.18e-7
+cubecl-wgpu river_any step 100: regrets within 2.14e-7 of the decision's largest, strategy sums 1.13e-7
+cubecl-wgpu river_ties step 1: regrets within 3.43e-5 of the decision's largest, strategy sums 1.54e-5
+cubecl-wgpu river_ties step 20: regrets within 1.44e-4 of the decision's largest, strategy sums 1.54e-5
+cubecl-wgpu turn_mtt_net step 1: regrets within 5.03e-5 of the decision's largest, strategy sums 3.35e-7
+cubecl-wgpu turn_mtt_net step 10: regrets within 1.66e-6 of the decision's largest, strategy sums 2.05e-7
+cubecl-wgpu turn_iso_icm_net step 1: regrets within 5.05e-5 of the decision's largest, strategy sums 2.95e-7
+cubecl-wgpu turn_iso_icm_net step 10: regrets within 2.36e-6 of the decision's largest, strategy sums 1.81e-7
+ok
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... cubecl-wgpu river_icm: worst 5.66e-7 of the terminal's largest value
+cubecl-wgpu river_pko: worst 4.60e-7 of the terminal's largest value
+cubecl-wgpu river_any: worst 4.22e-6 of the terminal's largest value
+cubecl-wgpu river_stress_any: worst 5.96e-6 of the terminal's largest value
+cubecl-wgpu river_ties: worst 5.28e-6 of the terminal's largest value
+cubecl-wgpu river_all_tie: worst 6.47e-7 of the terminal's largest value
+cubecl-wgpu river_tiny: worst 4.00e-6 of the terminal's largest value
+cubecl-wgpu turn_mtt: worst 4.73e-7 of the terminal's largest value
+cubecl-wgpu turn_iso_icm: worst 5.41e-7 of the terminal's largest value
+cubecl-wgpu flop_pko: worst 4.39e-7 of the terminal's largest value
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 257 filtered out; finished in 14.09s
+

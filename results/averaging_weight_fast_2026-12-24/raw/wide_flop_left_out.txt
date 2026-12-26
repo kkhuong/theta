@@ -1,0 +1,640 @@
+left out, 0.21 s an iteration: 2000:5h4d3c	low connected	polar v condensed	1	50, donk 33	bunching
+left out, 0.36 s an iteration: 2001:KhKd6c	paired	condensed v polar	15	75	bunching
+left out, 0.67 s an iteration: 2002:AhKdJc	broadway	wide v narrow	8	75	rake
+left out, 0.15 s an iteration: 2005:9s7s2h	two tone	narrow	8	75	plain
+left out, 1.19 s an iteration: 2007:Kh7d2c	dry high	wide v wide	4	50, donk 33	plain
+left out, 0.15 s an iteration: 2008:Ks8s3d	two tone	narrow	15	75	plain
+left out, 0.22 s an iteration: 2010:KhQdTc	broadway	4bet pot	2	33 75	plain
+left out, 0.35 s an iteration: 2011:KhKd6c	paired	condensed v polar	15	75	bunching
+left out, 0.41 s an iteration: 2012:AhTd5c	ace high	condensed v polar	4	33 75	plain
+left out, 0.26 s an iteration: 2013:9h8h7c	wet two tone	4bet pot	4	33 75	icm
+left out, 0.12 s an iteration: 2014:Ad9s4h	ace high	4bet pot	2	50, donk 33	nodelock
+left out, 0.13 s an iteration: 2015:Ks8s3d	two tone	3bet pot	2	50, donk 33	nodelock
+left out, 0.13 s an iteration: 2016:Kh8h3h	monotone	wide v wide	2	75	plain
+left out, 0.35 s an iteration: 2017:9c5d3h	nine high	condensed v polar	2	33 75 150, raise 60	nodelock
+left out, 0.54 s an iteration: 2018:Qh7d2c	dry high	capped v wide	4	50, donk 33	rake
+left out, 0.89 s an iteration: 2020:7h6d5c	low connected	wide v wide	2	50, donk 33	icm
+left out, 0.10 s an iteration: 2021:Ad6d4s	two tone	capped v wide	1	75	plain
+left out, 1.66 s an iteration: 2022:KsJhTd	broadway	wide v wide	1	75	bunching
+left out, 0.38 s an iteration: 2023:KsJhTd	broadway	narrow	8	75	plain
+left out, 1.40 s an iteration: 2024:Kd8s3h	dry high	wide v wide	8	75	plain
+left out, 0.15 s an iteration: 2025:Ad9s4h	ace high	polar v condensed	2	50, donk 33	plain
+left out, 0.70 s an iteration: 2026:AhTd5c	ace high	3bet pot	2	50, raise 60	16bit
+left out, 0.16 s an iteration: 2027:9d7s4h	nine high	3bet pot	2	75	plain
+left out, 0.47 s an iteration: 2028:AhKdJc	broadway	narrow	1	75	bunching
+left out, 0.80 s an iteration: 2030:AhKdJc	broadway	narrow	15	50, donk 33	16bit
+left out, 1.27 s an iteration: 2031:8h7d5c	low connected	wide v narrow	4	50, donk 33	plain
+left out, 0.15 s an iteration: 2032:Ac5d3h	ace high	narrow	1	75	rake
+left out, 0.71 s an iteration: 2036:Kd8s3h	dry high	wide v wide	2	75	nodelock
+left out, 1.03 s an iteration: 2037:Ks8s3d	two tone	wide v narrow	1	75	bunching
+left out, 0.16 s an iteration: 2038:9h8h7c	wet two tone	polar v condensed	1	33 75 150, raise 60	bounty
+left out, 0.33 s an iteration: 2039:Kh7d2c	dry high	polar v condensed	15	75	16bit
+left out, 0.14 s an iteration: 2040:3h3d3c	trips	narrow	8	75	plain
+left out, 0.44 s an iteration: 2041:Ah7d2c	ace high	polar v condensed	4	50, raise 60	plain
+left out, 0.74 s an iteration: 2042:AhTd5c	ace high	3bet pot	4	50, raise 60	icm
+left out, 0.72 s an iteration: 2045:Ad9s4h	ace high	narrow	1	33 75 150, raise 60	16bit
+left out, 0.71 s an iteration: 2046:Ad9s4h	ace high	polar v condensed	2	33 75	16bit
+left out, 0.26 s an iteration: 2049:9h6d2c	nine high	polar v condensed	4	50, donk 33	plain
+left out, 0.72 s an iteration: 2050:QhJh6c	two tone	condensed v polar	4	33 75 150, raise 60	plain
+left out, 0.27 s an iteration: 2051:7h7d7c	trips	3bet pot	4	50, raise 60	plain
+left out, 0.26 s an iteration: 2052:KhKd6c	paired	3bet pot	15	50, donk 33	nodelock
+left out, 0.36 s an iteration: 2053:8h7d5c	low connected	narrow	8	75	plain
+left out, 0.85 s an iteration: 2055:8h8d3c	paired	wide v narrow	4	50, donk 33	plain
+left out, 0.32 s an iteration: 2056:Kh7d2c	dry high	3bet pot	15	75	nodelock
+left out, 0.26 s an iteration: 2058:8h7d5c	low connected	4bet pot	8	75	plain
+left out, 0.14 s an iteration: 2059:3h3d3c	trips	3bet pot	15	75	plain
+left out, 1.82 s an iteration: 2060:9h8d3c	nine high	3bet pot	2	33 75 150, raise 60	16bit
+left out, 0.23 s an iteration: 2061:9h8h7c	wet two tone	3bet pot	15	75	plain
+left out, 1.87 s an iteration: 2063:9d7s4h	nine high	wide v wide	8	50, donk 33	bounty
+left out, 0.89 s an iteration: 2064:Ad6d4s	two tone	wide v wide	15	75	icm
+left out, 1.07 s an iteration: 2065:8h8d3c	paired	wide v narrow	1	75	bunching
+left out, 0.24 s an iteration: 2066:Kh7d2c	dry high	polar v condensed	4	50, donk 33	plain
+left out, 0.85 s an iteration: 2067:9d7s4h	nine high	capped v wide	8	50, donk 33	plain
+left out, 2.23 s an iteration: 2068:Jh6d2c	dry high	4bet pot	4	33 75 150, raise 60	16bit
+left out, 0.16 s an iteration: 2069:KhKdKc	trips	condensed v polar	4	75	nodelock
+left out, 0.13 s an iteration: 2070:5h5dAc	paired	condensed v polar	8	75	plain
+left out, 0.11 s an iteration: 2071:Js9s5s	monotone	condensed v polar	2	75	nodelock
+left out, 0.29 s an iteration: 2072:Ah7d2c	ace high	3bet pot	4	75	plain
+left out, 0.30 s an iteration: 2073:Jh6d2c	dry high	4bet pot	0.5	33 75 150, raise 60	bunching
+left out, 0.16 s an iteration: 2074:5h5dAc	paired	capped v wide	2	75	nodelock
+left out, 1.17 s an iteration: 2075:5h5dAc	paired	3bet pot	15	50, donk 33	bunching
+left out, 0.47 s an iteration: 2076:8c6c5c	monotone	wide v wide	15	75	bounty
+left out, 0.18 s an iteration: 2077:Kh7d2c	dry high	polar v condensed	4	75	plain
+left out, 0.46 s an iteration: 2078:Ad7d4d	monotone	narrow	15	50, donk 33	bunching
+left out, 0.13 s an iteration: 2080:8h7d5c	low connected	narrow	1	50, donk 33	icm
+left out, 0.11 s an iteration: 2084:9c5d3h	nine high	capped v wide	0.5	75	16bit
+left out, 0.34 s an iteration: 2085:Jh6d2c	dry high	polar v condensed	15	75	16bit
+left out, 0.33 s an iteration: 2087:KhQdTc	broadway	narrow	15	75	icm
+left out, 0.38 s an iteration: 2088:Js9s5s	monotone	narrow	4	50, raise 60	16bit
+left out, 0.94 s an iteration: 2091:9d7s4h	nine high	wide v narrow	4	75	plain
+left out, 0.17 s an iteration: 2092:KhQdTc	broadway	4bet pot	8	75	nodelock
+left out, 0.44 s an iteration: 2093:Ad9s4h	ace high	narrow	4	50, donk 33	plain
+left out, 0.48 s an iteration: 2094:8c6c5c	monotone	wide v wide	8	75	plain
+left out, 0.21 s an iteration: 2097:Ks8s3d	two tone	capped v wide	1	50, donk 33	plain
+left out, 0.28 s an iteration: 2098:AhKdJc	broadway	condensed v polar	4	50, donk 33	nodelock
+left out, 0.99 s an iteration: 2099:QhJdTc	broadway	narrow	4	33 75	nodelock
+left out, 0.17 s an iteration: 2100:Ah7d2c	ace high	polar v condensed	8	75	plain
+left out, 0.11 s an iteration: 2101:Jh6d2c	dry high	wide v wide	0.5	75	plain
+left out, 0.36 s an iteration: 2102:AhTd5c	ace high	4bet pot	1	50, donk 33	bunching
+left out, 0.13 s an iteration: 2103:8h8d3c	paired	polar v condensed	15	75	plain
+left out, 0.46 s an iteration: 2104:7h7d7c	trips	capped v wide	8	75	16bit
+left out, 0.22 s an iteration: 2105:JhJdJs	trips	condensed v polar	15	75	bunching
+left out, 0.74 s an iteration: 2106:Qh7d2c	dry high	3bet pot	15	75	16bit
+left out, 0.44 s an iteration: 2107:JsTs8d	wet two tone	3bet pot	1	33 75	16bit
+left out, 0.38 s an iteration: 2109:QsTs9h	wet two tone	capped v wide	15	75	icm
+left out, 0.74 s an iteration: 2110:Ad9s4h	ace high	capped v wide	4	50, donk 33	plain
+left out, 0.45 s an iteration: 2111:9c5d3h	nine high	3bet pot	15	50, donk 33	rake
+left out, 1.29 s an iteration: 2115:KsJhTd	broadway	wide v narrow	15	50, donk 33	nodelock
+left out, 0.65 s an iteration: 2119:Jh6d2c	dry high	capped v wide	4	75	bounty
+left out, 0.61 s an iteration: 2120:JhJdJs	trips	3bet pot	4	33 75 150, raise 60	plain
+left out, 0.36 s an iteration: 2122:9c5d3h	nine high	narrow	15	75	rake
+left out, 0.21 s an iteration: 2123:9c5d3h	nine high	polar v condensed	2	50, donk 33	plain
+left out, 0.27 s an iteration: 2126:9d7s4h	nine high	polar v condensed	0.5	33 75	bunching
+left out, 0.38 s an iteration: 2127:9h8h7c	wet two tone	3bet pot	15	75	16bit
+left out, 0.22 s an iteration: 2128:QhJdTc	broadway	polar v condensed	8	50, donk 33	plain
+left out, 0.83 s an iteration: 2129:JsTs8d	wet two tone	wide v wide	4	75	nodelock
+left out, 3.08 s an iteration: 2130:Ac5d3h	ace high	wide v wide	8	75	16bit
+left out, 1.27 s an iteration: 2131:5h4d3c	low connected	wide v wide	2	75	16bit
+left out, 0.26 s an iteration: 2132:Ad9s4h	ace high	condensed v polar	15	50, donk 33	nodelock
+left out, 0.21 s an iteration: 2133:Kd8s3h	dry high	condensed v polar	15	75	icm
+left out, 1.36 s an iteration: 2134:QsJdJc	paired	wide v wide	1	75	bunching
+left out, 0.56 s an iteration: 2135:9d7s4h	nine high	wide v wide	1	75	nodelock
+left out, 0.63 s an iteration: 2136:Kh8h3h	monotone	narrow	4	33 75 150, raise 60	rake
+left out, 1.12 s an iteration: 2137:9h8h7c	wet two tone	wide v wide	4	50, donk 33	rake
+left out, 1.83 s an iteration: 2139:8h7d5c	low connected	wide v wide	15	50, donk 33	plain
+left out, 0.58 s an iteration: 2140:QsJdJc	paired	narrow	2	33 75 150, raise 60	icm
+left out, 1.40 s an iteration: 2141:Kd8s3h	dry high	capped v wide	15	75	16bit
+left out, 0.45 s an iteration: 2142:6h5d4c	low connected	narrow	15	75	rake
+left out, 0.29 s an iteration: 2143:JsTs8d	wet two tone	wide v narrow	2	75	rake
+left out, 0.37 s an iteration: 2144:5h4d3c	low connected	4bet pot	0.5	33 75	bunching
+left out, 0.68 s an iteration: 2146:QhJh6c	two tone	capped v wide	1	75	bunching
+left out, 1.14 s an iteration: 2147:KhQdTc	broadway	capped v wide	2	75	bunching
+left out, 0.13 s an iteration: 2148:KsJhTd	broadway	narrow	1	50, donk 33	nodelock
+left out, 0.83 s an iteration: 2149:KsJhTd	broadway	polar v condensed	1	33 75	bunching
+left out, 1.67 s an iteration: 2150:Ad6d4s	two tone	wide v narrow	8	50, donk 33	16bit
+left out, 0.57 s an iteration: 2151:Jh6d2c	dry high	wide v wide	2	75	icm
+left out, 0.76 s an iteration: 2152:Ad6d4s	two tone	capped v wide	2	50, donk 33	16bit
+left out, 1.39 s an iteration: 2154:Ad9s4h	ace high	wide v wide	2	50, donk 33	nodelock
+left out, 1.13 s an iteration: 2157:AhKdJc	broadway	wide v narrow	15	75	icm
+left out, 0.69 s an iteration: 2158:Kh8h3h	monotone	wide v narrow	15	75	16bit
+left out, 0.48 s an iteration: 2162:9h6d2c	nine high	wide v narrow	2	75	plain
+left out, 1.18 s an iteration: 2164:AhTd5c	ace high	wide v narrow	15	50, donk 33	rake
+left out, 0.12 s an iteration: 2166:AhKdJc	broadway	narrow	1	75	plain
+left out, 0.15 s an iteration: 2167:Ks8s3d	two tone	polar v condensed	8	50, donk 33	plain
+left out, 0.40 s an iteration: 2168:Ks8s3d	two tone	capped v wide	8	75	plain
+left out, 0.19 s an iteration: 2169:KsJhTd	broadway	polar v condensed	15	75	plain
+left out, 1.12 s an iteration: 2170:9d7s4h	nine high	condensed v polar	4	33 75 150, raise 60	plain
+left out, 0.39 s an iteration: 2171:Ks8s3d	two tone	capped v wide	8	75	plain
+left out, 1.51 s an iteration: 2172:5h5dAc	paired	wide v wide	4	75	16bit
+left out, 0.30 s an iteration: 2173:QhJdTc	broadway	3bet pot	8	75	nodelock
+left out, 0.48 s an iteration: 2174:8h7d5c	low connected	4bet pot	2	75	bunching
+left out, 0.29 s an iteration: 2178:8c6c5c	monotone	wide v narrow	8	75	plain
+left out, 1.52 s an iteration: 2179:9h8h7c	wet two tone	condensed v polar	4	33 75	bunching
+left out, 0.74 s an iteration: 2180:QhJh6c	two tone	wide v wide	4	75	plain
+left out, 0.94 s an iteration: 2181:KhQdTc	broadway	wide v narrow	8	75	nodelock
+left out, 0.36 s an iteration: 2182:Ks8s3d	two tone	4bet pot	2	33 75 150, raise 60	icm
+left out, 0.13 s an iteration: 2183:9c5d3h	nine high	3bet pot	1	75	plain
+left out, 0.42 s an iteration: 2184:Kh8h3h	monotone	wide v narrow	4	50, donk 33	plain
+left out, 0.19 s an iteration: 2185:9s7s2h	two tone	4bet pot	4	50, donk 33	rake
+left out, 0.33 s an iteration: 2186:5h5dAc	paired	4bet pot	4	33 75	plain
+left out, 0.24 s an iteration: 2187:7h6d5c	low connected	4bet pot	8	75	bounty
+left out, 0.24 s an iteration: 2188:QhJdTc	broadway	condensed v polar	4	50, donk 33	plain
+left out, 0.29 s an iteration: 2189:Ks8s3d	two tone	narrow	0.5	33 75	bunching
+left out, 2.77 s an iteration: 2190:Ac5d3h	ace high	narrow	4	50, raise 60	bunching
+left out, 0.14 s an iteration: 2191:JsTs8d	wet two tone	condensed v polar	2	50, raise 60	plain
+left out, 0.27 s an iteration: 2192:KhQdTc	broadway	capped v wide	2	75	plain
+left out, 0.61 s an iteration: 2193:Ks8s3d	two tone	wide v narrow	4	75	rake
+left out, 0.26 s an iteration: 2194:Kh7d2c	dry high	4bet pot	8	50, donk 33	plain
+left out, 0.40 s an iteration: 2195:5h5dAc	paired	polar v condensed	4	33 75	plain
+left out, 1.03 s an iteration: 2196:9d7s4h	nine high	narrow	2	33 75 150, raise 60	bounty
+left out, 0.15 s an iteration: 2197:QsJdJc	paired	polar v condensed	8	75	plain
+left out, 0.44 s an iteration: 2198:JhJdJs	trips	wide v narrow	15	50, donk 33	nodelock
+left out, 0.24 s an iteration: 2200:Jh6d2c	dry high	capped v wide	1	75	nodelock
+left out, 0.20 s an iteration: 2201:7d6d4c	wet two tone	narrow	4	75	plain
+left out, 0.19 s an iteration: 2204:Ad9s4h	ace high	polar v condensed	8	75	nodelock
+left out, 0.16 s an iteration: 2205:QhJh6c	two tone	condensed v polar	15	50, donk 33	plain
+left out, 0.90 s an iteration: 2206:JsTs8d	wet two tone	wide v wide	15	75	plain
+left out, 0.10 s an iteration: 2207:9h8h7c	wet two tone	4bet pot	2	50, donk 33	icm
+left out, 0.35 s an iteration: 2208:Jh6d2c	dry high	3bet pot	15	75	plain
+left out, 0.15 s an iteration: 2209:7h7d7c	trips	3bet pot	8	50, donk 33	nodelock
+left out, 0.25 s an iteration: 2210:JsTs8d	wet two tone	4bet pot	4	50, raise 60	plain
+left out, 0.25 s an iteration: 2211:9s7s2h	two tone	4bet pot	8	75	16bit
+left out, 0.53 s an iteration: 2212:Kd8s3h	dry high	polar v condensed	4	33 75	plain
+left out, 0.39 s an iteration: 2213:9s7s2h	two tone	3bet pot	2	50, donk 33	16bit
+left out, 1.13 s an iteration: 2214:8h7d5c	low connected	wide v narrow	8	75	plain
+left out, 0.20 s an iteration: 2215:9h8h7c	wet two tone	polar v condensed	15	75	16bit
+left out, 0.36 s an iteration: 2216:7d6d4c	wet two tone	condensed v polar	2	33 75 150, raise 60	nodelock
+left out, 0.36 s an iteration: 2217:Ad7d4d	monotone	wide v wide	2	75	16bit
+left out, 0.63 s an iteration: 2218:AhTd5c	ace high	wide v wide	2	75	nodelock
+left out, 0.24 s an iteration: 2222:AhTd5c	ace high	condensed v polar	15	75	plain
+left out, 0.25 s an iteration: 2223:Ks8s3d	two tone	wide v narrow	1	75	plain
+left out, 0.10 s an iteration: 2224:KhKdKc	trips	narrow	8	50, donk 33	icm
+left out, 0.93 s an iteration: 2228:7h7d7c	trips	wide v narrow	15	75	nodelock
+left out, 0.26 s an iteration: 2229:7h6d5c	low connected	condensed v polar	8	50, donk 33	nodelock
+left out, 0.28 s an iteration: 2230:JhJdJs	trips	condensed v polar	2	50, raise 60	bunching
+left out, 0.11 s an iteration: 2231:9d7s4h	nine high	3bet pot	0.5	33 75 150, raise 60	rake
+left out, 0.18 s an iteration: 2237:8h8d3c	paired	condensed v polar	2	50, raise 60	plain
+left out, 0.47 s an iteration: 2238:Ad9s4h	ace high	capped v wide	4	75	plain
+left out, 0.67 s an iteration: 2239:QhJh6c	two tone	wide v narrow	15	75	nodelock
+left out, 1.09 s an iteration: 2240:Qh7d2c	dry high	4bet pot	15	50, donk 33	bunching
+left out, 0.74 s an iteration: 2241:QsJdJc	paired	condensed v polar	15	50, donk 33	bunching
+left out, 2.82 s an iteration: 2243:Qh7d2c	dry high	wide v wide	2	75	bunching
+left out, 0.14 s an iteration: 2244:Ad7d4d	monotone	narrow	8	50, donk 33	plain
+left out, 0.27 s an iteration: 2245:Ah7d2c	ace high	4bet pot	8	50, donk 33	plain
+left out, 0.56 s an iteration: 2246:9d7s4h	nine high	wide v wide	2	75	plain
+left out, 0.32 s an iteration: 2248:Kh8h3h	monotone	3bet pot	15	75	nodelock
+left out, 0.11 s an iteration: 2249:7h7d7c	trips	3bet pot	15	75	rake
+left out, 0.50 s an iteration: 2250:8h7d5c	low connected	wide v wide	1	75	nodelock
+left out, 0.21 s an iteration: 2251:Kd8s3h	dry high	4bet pot	8	75	plain
+left out, 0.18 s an iteration: 2252:KhKd6c	paired	condensed v polar	8	75	bounty
+left out, 0.26 s an iteration: 2253:Kh7d2c	dry high	4bet pot	8	50, donk 33	plain
+left out, 0.31 s an iteration: 2255:9h8h7c	wet two tone	narrow	8	50, donk 33	nodelock
+left out, 0.19 s an iteration: 2256:Kh7d2c	dry high	3bet pot	0.5	33 75	16bit
+left out, 0.15 s an iteration: 2257:3h3d3c	trips	condensed v polar	15	75	16bit
+left out, 0.26 s an iteration: 2258:Kh7d2c	dry high	capped v wide	1	50, donk 33	nodelock
+left out, 0.70 s an iteration: 2260:QsTs9h	wet two tone	wide v narrow	8	75	rake
+left out, 0.51 s an iteration: 2262:7h6d5c	low connected	polar v condensed	4	33 75	plain
+left out, 0.12 s an iteration: 2263:9c5d3h	nine high	4bet pot	1	75	16bit
+left out, 0.50 s an iteration: 2264:5h4d3c	low connected	capped v wide	2	75	16bit
+left out, 3.42 s an iteration: 2265:Qh7d2c	dry high	wide v narrow	4	75	bunching
+left out, 0.96 s an iteration: 2267:Qh7d2c	dry high	wide v narrow	4	75	nodelock
+left out, 0.46 s an iteration: 2269:Ac5d3h	ace high	wide v wide	1	75	plain
+left out, 0.20 s an iteration: 2270:QhJdTc	broadway	polar v condensed	15	75	nodelock
+left out, 1.08 s an iteration: 2271:9s7s2h	two tone	wide v wide	4	50, donk 33	plain
+left out, 0.14 s an iteration: 2272:5h5dAc	paired	polar v condensed	8	75	plain
+left out, 0.21 s an iteration: 2274:Ad9s4h	ace high	polar v condensed	8	75	bounty
+left out, 0.56 s an iteration: 2277:9h8h7c	wet two tone	wide v wide	2	75	nodelock
+left out, 0.26 s an iteration: 2278:Qh7d2c	dry high	4bet pot	15	50, donk 33	icm
+left out, 0.32 s an iteration: 2279:KsJhTd	broadway	3bet pot	2	50, donk 33	bounty
+left out, 0.96 s an iteration: 2280:Ks8s3d	two tone	narrow	2	33 75 150, raise 60	16bit
+left out, 0.12 s an iteration: 2281:Kd8s3h	dry high	narrow	1	50, donk 33	plain
+left out, 0.37 s an iteration: 2282:Ks8s3d	two tone	capped v wide	4	75	plain
+left out, 0.18 s an iteration: 2283:KhQdTc	broadway	polar v condensed	8	75	plain
+left out, 0.17 s an iteration: 2284:KhKd6c	paired	capped v wide	2	75	icm
+left out, 0.25 s an iteration: 2286:8c6c5c	monotone	wide v narrow	2	50, donk 33	icm
+left out, 0.15 s an iteration: 2287:KhKd6c	paired	narrow	15	75	plain
+left out, 0.28 s an iteration: 2290:9d7s4h	nine high	3bet pot	2	50, raise 60	plain
+left out, 0.58 s an iteration: 3003:6h5d4c	low connected	condensed v polar	15	75	bunching
+left out, 0.25 s an iteration: 3004:KsJhTd	broadway	polar v condensed	8	50, donk 33	16bit
+left out, 0.27 s an iteration: 3005:JsTs8d	wet two tone	capped v wide	8	75	plain
+left out, 0.17 s an iteration: 3006:7d6d4c	wet two tone	wide v narrow	1	75	plain
+left out, 1.04 s an iteration: 3007:5h4d3c	low connected	wide v wide	8	75	plain
+left out, 3.55 s an iteration: 3010:9c5d3h	nine high	capped v wide	15	50, donk 33	bunching
+left out, 1.96 s an iteration: 3011:6h5d4c	low connected	narrow	4	33 75 150, raise 60	icm
+left out, 0.87 s an iteration: 3012:Ac5d3h	ace high	wide v narrow	4	75	plain
+left out, 0.27 s an iteration: 3013:5h5dAc	paired	narrow	4	75	nodelock
+left out, 0.19 s an iteration: 3014:9h8h7c	wet two tone	3bet pot	2	50, donk 33	icm
+left out, 0.19 s an iteration: 3016:KhQdTc	broadway	condensed v polar	2	50, donk 33	icm
+left out, 0.23 s an iteration: 3017:9d7s4h	nine high	4bet pot	1	33 75 150, raise 60	plain
+left out, 0.22 s an iteration: 3018:KhQdTc	broadway	condensed v polar	2	50, donk 33	plain
+left out, 0.16 s an iteration: 3019:9d7s4h	nine high	narrow	2	75	nodelock
+left out, 0.34 s an iteration: 3020:Js9s5s	monotone	4bet pot	4	33 75	16bit
+left out, 0.12 s an iteration: 3021:QsJdJc	paired	condensed v polar	15	75	plain
+left out, 0.24 s an iteration: 3022:AhKdJc	broadway	capped v wide	1	75	plain
+left out, 0.40 s an iteration: 3023:QsTs9h	wet two tone	narrow	15	75	16bit
+left out, 0.12 s an iteration: 3024:Js9s5s	monotone	3bet pot	15	50, donk 33	plain
+left out, 3.62 s an iteration: 3027:KhQdTc	broadway	wide v wide	4	50, donk 33	16bit
+left out, 1.57 s an iteration: 3028:9d7s4h	nine high	wide v wide	15	75	bounty
+left out, 0.16 s an iteration: 3030:Ad6d4s	two tone	4bet pot	8	75	plain
+left out, 0.47 s an iteration: 3032:Ad6d4s	two tone	3bet pot	2	33 75	plain
+left out, 0.10 s an iteration: 3033:JhJdJs	trips	3bet pot	4	75	plain
+left out, 1.29 s an iteration: 3036:Ah7d2c	ace high	wide v narrow	8	50, donk 33	icm
+left out, 0.24 s an iteration: 3037:KhQdTc	broadway	polar v condensed	1	33 75 150, raise 60	icm
+left out, 0.11 s an iteration: 3039:Ad7d4d	monotone	3bet pot	1	33 75 150, raise 60	icm
+left out, 3.34 s an iteration: 3040:AhKdJc	broadway	narrow	4	33 75 150, raise 60	16bit
+left out, 0.12 s an iteration: 3041:3h3d3c	trips	polar v condensed	2	33 75 150, raise 60	rake
+left out, 0.52 s an iteration: 3042:Ah7d2c	ace high	3bet pot	15	50, donk 33	bounty
+left out, 0.16 s an iteration: 3043:7h7d7c	trips	3bet pot	15	75	plain
+left out, 0.62 s an iteration: 3044:7d6d4c	wet two tone	polar v condensed	15	50, donk 33	bunching
+left out, 0.15 s an iteration: 3045:8c6c5c	monotone	3bet pot	15	50, donk 33	rake
+left out, 1.69 s an iteration: 3047:QsJdJc	paired	wide v wide	15	50, donk 33	nodelock
+left out, 0.53 s an iteration: 3048:9c5d3h	nine high	narrow	8	50, donk 33	nodelock
+left out, 1.83 s an iteration: 3049:8h7d5c	low connected	narrow	4	33 75 150, raise 60	nodelock
+left out, 1.29 s an iteration: 3050:KsJhTd	broadway	wide v narrow	8	50, donk 33	icm
+left out, 0.12 s an iteration: 3051:8c6c5c	monotone	polar v condensed	8	75	16bit
+left out, 0.71 s an iteration: 3053:9d7s4h	nine high	3bet pot	15	75	16bit
+left out, 1.51 s an iteration: 3054:9d7s4h	nine high	wide v wide	15	75	plain
+left out, 0.12 s an iteration: 3055:Ad7d4d	monotone	narrow	8	75	plain
+left out, 0.40 s an iteration: 3056:KhKd6c	paired	wide v wide	2	75	plain
+left out, 0.24 s an iteration: 3057:KsJhTd	broadway	condensed v polar	2	50, raise 60	bounty
+left out, 0.18 s an iteration: 3058:JhJdJs	trips	capped v wide	8	75	plain
+left out, 0.10 s an iteration: 3059:Jh6d2c	dry high	wide v wide	0.5	50, donk 33	bounty
+left out, 0.69 s an iteration: 3061:7h6d5c	low connected	capped v wide	8	75	plain
+left out, 0.11 s an iteration: 3062:AhTd5c	ace high	wide v wide	0.5	75	plain
+left out, 2.09 s an iteration: 3063:Jh6d2c	dry high	condensed v polar	2	33 75 150, raise 60	bunching
+left out, 1.23 s an iteration: 3064:KsJhTd	broadway	wide v wide	4	75	plain
+left out, 2.14 s an iteration: 3065:Ks8s3d	two tone	capped v wide	8	50, donk 33	bunching
+left out, 0.22 s an iteration: 3066:Jh6d2c	dry high	4bet pot	2	50, donk 33	plain
+left out, 0.10 s an iteration: 3067:KhQdTc	broadway	wide v wide	0.5	75	plain
+left out, 1.06 s an iteration: 3068:Js9s5s	monotone	3bet pot	4	33 75	nodelock
+left out, 0.21 s an iteration: 3070:Ad9s4h	ace high	condensed v polar	15	75	nodelock
+left out, 0.13 s an iteration: 3071:JsTs8d	wet two tone	polar v condensed	8	75	bounty
+left out, 0.18 s an iteration: 3072:Ad6d4s	two tone	condensed v polar	1	33 75	plain
+left out, 0.94 s an iteration: 3073:9c5d3h	nine high	wide v narrow	4	75	icm
+left out, 0.15 s an iteration: 3074:Ks8s3d	two tone	condensed v polar	1	33 75	rake
+left out, 0.42 s an iteration: 3075:Ad6d4s	two tone	capped v wide	8	75	plain
+left out, 0.40 s an iteration: 3076:QhJdTc	broadway	narrow	4	50, donk 33	plain
+left out, 0.18 s an iteration: 3077:5h4d3c	low connected	polar v condensed	8	75	plain
+left out, 0.64 s an iteration: 3078:Kd8s3h	dry high	wide v wide	2	75	plain
+left out, 0.46 s an iteration: 3079:5h4d3c	low connected	narrow	15	50, donk 33	nodelock
+left out, 0.15 s an iteration: 3080:QhJh6c	two tone	4bet pot	8	75	nodelock
+left out, 0.80 s an iteration: 3081:7h7d7c	trips	wide v wide	2	75	bunching
+left out, 0.36 s an iteration: 3082:9d7s4h	nine high	narrow	8	75	rake
+left out, 0.44 s an iteration: 3084:Ks8s3d	two tone	condensed v polar	2	33 75	16bit
+left out, 0.16 s an iteration: 3086:QsTs9h	wet two tone	4bet pot	8	50, donk 33	plain
+left out, 0.26 s an iteration: 3087:KhKdKc	trips	wide v narrow	4	75	plain
+left out, 0.48 s an iteration: 3088:Ah7d2c	ace high	condensed v polar	4	50, raise 60	icm
+left out, 0.33 s an iteration: 3090:7d6d4c	wet two tone	3bet pot	15	50, donk 33	plain
+left out, 0.46 s an iteration: 3092:9d7s4h	nine high	3bet pot	15	75	plain
+left out, 0.71 s an iteration: 3094:QhJh6c	two tone	wide v narrow	15	75	plain
+left out, 0.69 s an iteration: 3097:9c5d3h	nine high	capped v wide	15	75	nodelock
+left out, 0.66 s an iteration: 3098:Ks8s3d	two tone	wide v narrow	8	75	plain
+left out, 0.13 s an iteration: 3100:Ac5d3h	ace high	3bet pot	0.5	33 75 150, raise 60	bounty
+left out, 0.22 s an iteration: 3102:7h7d7c	trips	3bet pot	4	50, raise 60	plain
+left out, 0.42 s an iteration: 3103:9h8h7c	wet two tone	wide v wide	2	75	nodelock
+left out, 0.57 s an iteration: 3105:9s7s2h	two tone	capped v wide	15	50, donk 33	plain
+left out, 1.84 s an iteration: 3106:Jh6d2c	dry high	wide v wide	8	50, donk 33	bounty
+left out, 0.98 s an iteration: 3107:KsJhTd	broadway	narrow	2	33 75 150, raise 60	bounty
+left out, 1.13 s an iteration: 3108:9s7s2h	two tone	narrow	15	50, donk 33	bunching
+left out, 0.12 s an iteration: 3109:QsTs9h	wet two tone	condensed v polar	1	33 75 150, raise 60	plain
+left out, 0.17 s an iteration: 3110:8h7d5c	low connected	polar v condensed	15	75	plain
+left out, 0.26 s an iteration: 3112:Ad7d4d	monotone	narrow	4	50, raise 60	icm
+left out, 0.22 s an iteration: 3113:QhJh6c	two tone	4bet pot	1	33 75	nodelock
+left out, 0.11 s an iteration: 3114:JhJdJs	trips	narrow	8	75	icm
+left out, 0.85 s an iteration: 3115:KhQdTc	broadway	wide v narrow	4	75	icm
+left out, 0.83 s an iteration: 3117:AhKdJc	broadway	wide v narrow	4	75	rake
+left out, 0.21 s an iteration: 3118:Kd8s3h	dry high	condensed v polar	8	75	plain
+left out, 1.23 s an iteration: 3119:Jh6d2c	dry high	wide v narrow	15	75	bounty
+left out, 2.61 s an iteration: 3120:KhQdTc	broadway	wide v narrow	15	50, donk 33	16bit
+left out, 0.14 s an iteration: 3121:Ad6d4s	two tone	condensed v polar	2	50, raise 60	plain
+left out, 2.47 s an iteration: 3125:AhKdJc	broadway	wide v narrow	4	50, donk 33	16bit
+left out, 0.26 s an iteration: 3126:QhJh6c	two tone	polar v condensed	2	33 75 150, raise 60	plain
+left out, 0.84 s an iteration: 3127:Qh7d2c	dry high	capped v wide	4	50, donk 33	plain
+left out, 0.41 s an iteration: 3130:5h5dAc	paired	capped v wide	15	75	plain
+left out, 0.38 s an iteration: 3131:KhQdTc	broadway	3bet pot	15	75	nodelock
+left out, 0.31 s an iteration: 3132:QsTs9h	wet two tone	narrow	15	75	nodelock
+left out, 0.19 s an iteration: 3133:7d6d4c	wet two tone	capped v wide	2	75	nodelock
+left out, 0.35 s an iteration: 3135:KhKdKc	trips	condensed v polar	4	33 75 150, raise 60	plain
+left out, 0.20 s an iteration: 3136:JhJdJs	trips	4bet pot	8	75	nodelock
+left out, 0.71 s an iteration: 3137:8h8d3c	paired	wide v wide	4	75	nodelock
+left out, 0.24 s an iteration: 3138:9h8h7c	wet two tone	wide v narrow	2	75	icm
+left out, 0.13 s an iteration: 3139:Kh8h3h	monotone	wide v wide	1	75	plain
+left out, 0.20 s an iteration: 3141:Kh8h3h	monotone	capped v wide	15	75	plain
+left out, 0.43 s an iteration: 3142:5h4d3c	low connected	condensed v polar	4	50, raise 60	icm
+left out, 1.48 s an iteration: 3143:Qh7d2c	dry high	narrow	15	75	bunching
+left out, 1.54 s an iteration: 3144:9d7s4h	nine high	wide v wide	8	75	plain
+left out, 0.23 s an iteration: 3145:9d7s4h	nine high	polar v condensed	1	33 75 150, raise 60	plain
+left out, 0.20 s an iteration: 3146:KsJhTd	broadway	condensed v polar	8	75	rake
+left out, 0.67 s an iteration: 3147:9s7s2h	two tone	wide v narrow	15	75	plain
+left out, 1.37 s an iteration: 3148:KhQdTc	broadway	wide v wide	15	75	plain
+left out, 0.44 s an iteration: 3149:KhQdTc	broadway	condensed v polar	2	33 75	plain
+left out, 0.32 s an iteration: 3150:AhKdJc	broadway	polar v condensed	2	33 75	plain
+left out, 0.29 s an iteration: 3151:Ad6d4s	two tone	4bet pot	15	50, donk 33	16bit
+left out, 0.14 s an iteration: 3153:Kh8h3h	monotone	wide v wide	1	75	plain
+left out, 1.66 s an iteration: 3154:5h4d3c	low connected	wide v narrow	1	75	bunching
+left out, 0.55 s an iteration: 3155:JhJdJs	trips	narrow	4	33 75 150, raise 60	plain
+left out, 0.57 s an iteration: 3156:Kd8s3h	dry high	capped v wide	2	50, donk 33	plain
+left out, 0.23 s an iteration: 3157:5h5dAc	paired	condensed v polar	15	75	16bit
+left out, 0.17 s an iteration: 3159:KhKd6c	paired	4bet pot	8	50, donk 33	plain
+left out, 0.25 s an iteration: 3160:5h5dAc	paired	polar v condensed	2	33 75	plain
+left out, 0.53 s an iteration: 3161:Ks8s3d	two tone	capped v wide	15	50, donk 33	nodelock
+left out, 0.23 s an iteration: 3162:9h6d2c	nine high	3bet pot	0.5	33 75 150, raise 60	16bit
+left out, 0.33 s an iteration: 3163:AhKdJc	broadway	narrow	1	33 75	plain
+left out, 0.34 s an iteration: 3164:Ah7d2c	ace high	polar v condensed	1	33 75	16bit
+left out, 1.88 s an iteration: 3165:9s7s2h	two tone	wide v wide	15	75	16bit
+left out, 0.10 s an iteration: 3166:KhKd6c	paired	narrow	2	75	plain
+left out, 1.33 s an iteration: 3167:9h8d3c	nine high	wide v wide	2	50, donk 33	icm
+left out, 0.10 s an iteration: 3169:9d7s4h	nine high	4bet pot	1	50, raise 60	nodelock
+left out, 0.13 s an iteration: 3170:3h3d3c	trips	polar v condensed	4	50, raise 60	rake
+left out, 0.19 s an iteration: 3171:7d6d4c	wet two tone	capped v wide	2	75	plain
+left out, 0.81 s an iteration: 3172:9h8d3c	nine high	capped v wide	4	50, donk 33	bounty
+left out, 0.12 s an iteration: 3173:7d6d4c	wet two tone	wide v wide	0.5	75	16bit
+left out, 1.29 s an iteration: 3176:5h4d3c	low connected	wide v wide	4	75	plain
+left out, 0.42 s an iteration: 3177:KsJhTd	broadway	wide v narrow	2	75	plain
+left out, 2.24 s an iteration: 3178:QsTs9h	wet two tone	capped v wide	15	50, donk 33	bunching
+left out, 0.21 s an iteration: 3179:9h6d2c	nine high	polar v condensed	1	33 75 150, raise 60	rake
+left out, 0.12 s an iteration: 3180:AhKdJc	broadway	3bet pot	0.5	33 75	plain
+left out, 0.74 s an iteration: 3181:Ks8s3d	two tone	capped v wide	8	75	16bit
+left out, 0.33 s an iteration: 3182:Ad6d4s	two tone	4bet pot	4	33 75	nodelock
+left out, 0.23 s an iteration: 3183:JsTs8d	wet two tone	3bet pot	8	75	plain
+left out, 0.21 s an iteration: 3185:AhTd5c	ace high	narrow	1	50, raise 60	16bit
+left out, 0.14 s an iteration: 3186:QsJdJc	paired	polar v condensed	4	50, donk 33	plain
+left out, 0.19 s an iteration: 3188:8h7d5c	low connected	3bet pot	0.5	33 75	16bit
+left out, 0.18 s an iteration: 3189:AhTd5c	ace high	polar v condensed	8	75	plain
+left out, 0.11 s an iteration: 3190:QsJdJc	paired	narrow	2	75	plain
+left out, 0.62 s an iteration: 3191:KhQdTc	broadway	capped v wide	8	75	bounty
+left out, 0.70 s an iteration: 3192:Qh7d2c	dry high	narrow	4	50, raise 60	bounty
+left out, 0.13 s an iteration: 3193:7h7d7c	trips	narrow	1	33 75 150, raise 60	plain
+left out, 0.52 s an iteration: 3194:Kh7d2c	dry high	wide v wide	1	75	plain
+left out, 3.07 s an iteration: 3195:Jh6d2c	dry high	wide v wide	15	75	16bit
+left out, 0.51 s an iteration: 3197:QsTs9h	wet two tone	wide v narrow	4	75	bounty
+left out, 1.22 s an iteration: 3198:Kh7d2c	dry high	wide v narrow	4	50, donk 33	rake
+left out, 1.09 s an iteration: 3199:AhKdJc	broadway	wide v wide	4	75	plain
+left out, 0.62 s an iteration: 3200:8h7d5c	low connected	wide v wide	2	75	nodelock
+left out, 0.56 s an iteration: 3201:8h7d5c	low connected	wide v wide	1	75	rake
+left out, 1.07 s an iteration: 3202:3h3d3c	trips	wide v wide	4	75	nodelock
+left out, 0.11 s an iteration: 3204:7h7d7c	trips	narrow	1	33 75	icm
+left out, 0.94 s an iteration: 3205:AhKdJc	broadway	capped v wide	4	75	16bit
+left out, 0.33 s an iteration: 3207:Kd8s3h	dry high	condensed v polar	0.5	33 75 150, raise 60	bunching
+left out, 0.65 s an iteration: 3208:Ah7d2c	ace high	wide v narrow	1	75	16bit
+left out, 0.21 s an iteration: 3209:5h5dAc	paired	4bet pot	2	50, raise 60	nodelock
+left out, 0.19 s an iteration: 3210:Js9s5s	monotone	3bet pot	1	33 75 150, raise 60	16bit
+left out, 0.66 s an iteration: 3211:9h8h7c	wet two tone	wide v narrow	15	75	plain
+left out, 0.14 s an iteration: 3212:9c5d3h	nine high	narrow	1	75	nodelock
+left out, 0.17 s an iteration: 3213:QsTs9h	wet two tone	narrow	1	33 75 150, raise 60	plain
+left out, 0.50 s an iteration: 3214:5h4d3c	low connected	wide v wide	1	75	plain
+left out, 0.28 s an iteration: 3216:KhKd6c	paired	3bet pot	15	50, donk 33	plain
+left out, 3.76 s an iteration: 3218:KhQdTc	broadway	3bet pot	4	33 75 150, raise 60	16bit
+left out, 0.12 s an iteration: 3219:Ad6d4s	two tone	polar v condensed	15	75	bounty
+left out, 0.31 s an iteration: 3220:9s7s2h	two tone	wide v narrow	2	75	plain
+left out, 0.14 s an iteration: 3221:QhJh6c	two tone	polar v condensed	15	75	plain
+left out, 0.17 s an iteration: 3223:5h4d3c	low connected	3bet pot	1	50, raise 60	bounty
+left out, 1.39 s an iteration: 3224:Ad9s4h	ace high	wide v wide	15	75	icm
+left out, 0.45 s an iteration: 3225:5h4d3c	low connected	narrow	15	50, donk 33	plain
+left out, 0.99 s an iteration: 3226:7d6d4c	wet two tone	wide v wide	8	75	plain
+left out, 0.22 s an iteration: 3227:AhTd5c	ace high	condensed v polar	2	50, raise 60	plain
+left out, 0.17 s an iteration: 3228:Ad7d4d	monotone	capped v wide	8	75	icm
+left out, 0.35 s an iteration: 3230:Ac5d3h	ace high	narrow	8	75	nodelock
+left out, 0.45 s an iteration: 3231:QhJh6c	two tone	narrow	4	50, raise 60	icm
+left out, 0.68 s an iteration: 3234:KhQdTc	broadway	3bet pot	4	50, raise 60	plain
+left out, 1.39 s an iteration: 3235:6h5d4c	low connected	capped v wide	2	75	bunching
+left out, 0.19 s an iteration: 3236:8h7d5c	low connected	narrow	1	75	16bit
+left out, 0.33 s an iteration: 3238:AhKdJc	broadway	condensed v polar	2	33 75	nodelock
+left out, 1.04 s an iteration: 3239:KhQdTc	broadway	wide v narrow	8	75	plain
+left out, 0.25 s an iteration: 3241:Jh6d2c	dry high	4bet pot	1	33 75	plain
+left out, 0.73 s an iteration: 3242:Ad9s4h	ace high	3bet pot	2	50, raise 60	16bit
+left out, 0.19 s an iteration: 3244:8h8d3c	paired	4bet pot	15	50, donk 33	plain
+left out, 0.21 s an iteration: 3246:QsTs9h	wet two tone	polar v condensed	4	50, raise 60	nodelock
+left out, 0.55 s an iteration: 3247:6h5d4c	low connected	wide v wide	1	50, donk 33	plain
+left out, 0.30 s an iteration: 3248:AhTd5c	ace high	polar v condensed	1	50, raise 60	bunching
+left out, 0.14 s an iteration: 3249:9h6d2c	nine high	narrow	1	50, raise 60	plain
+left out, 0.28 s an iteration: 3250:9c5d3h	nine high	4bet pot	8	50, donk 33	plain
+left out, 0.42 s an iteration: 3252:Ac5d3h	ace high	4bet pot	4	50, raise 60	plain
+left out, 0.37 s an iteration: 3253:KhKd6c	paired	3bet pot	2	50, donk 33	16bit
+left out, 0.58 s an iteration: 3254:AhKdJc	broadway	capped v wide	8	75	rake
+left out, 0.16 s an iteration: 3256:Jh6d2c	dry high	polar v condensed	1	33 75	nodelock
+left out, 0.96 s an iteration: 3257:JsTs8d	wet two tone	wide v narrow	8	50, donk 33	plain
+left out, 0.83 s an iteration: 3258:AhKdJc	broadway	wide v narrow	4	75	plain
+left out, 0.17 s an iteration: 3259:KhKdKc	trips	capped v wide	8	75	nodelock
+left out, 1.05 s an iteration: 3260:5h4d3c	low connected	wide v narrow	4	75	icm
+left out, 0.36 s an iteration: 3261:Ac5d3h	ace high	narrow	1	33 75 150, raise 60	nodelock
+left out, 0.98 s an iteration: 3262:8h7d5c	low connected	wide v narrow	2	50, donk 33	plain
+left out, 1.28 s an iteration: 3263:7h6d5c	low connected	capped v wide	8	75	16bit
+left out, 0.45 s an iteration: 3264:9d7s4h	nine high	narrow	4	50, donk 33	plain
+left out, 0.11 s an iteration: 3265:QsJdJc	paired	polar v condensed	8	75	icm
+left out, 0.80 s an iteration: 3266:Ks8s3d	two tone	wide v wide	2	50, donk 33	rake
+left out, 0.57 s an iteration: 3267:JhJdJs	trips	wide v wide	8	50, donk 33	plain
+left out, 1.35 s an iteration: 3268:5h4d3c	low connected	wide v wide	4	75	plain
+left out, 1.57 s an iteration: 3269:Kh7d2c	dry high	capped v wide	8	50, donk 33	16bit
+left out, 0.42 s an iteration: 3270:QhJdTc	broadway	wide v narrow	2	75	plain
+left out, 0.48 s an iteration: 3271:9c5d3h	nine high	3bet pot	8	50, donk 33	bounty
+left out, 0.92 s an iteration: 3272:9c5d3h	nine high	wide v narrow	4	75	plain
+left out, 0.14 s an iteration: 3273:7d6d4c	wet two tone	polar v condensed	15	75	nodelock
+left out, 0.15 s an iteration: 3275:9s7s2h	two tone	4bet pot	1	33 75	rake
+left out, 0.11 s an iteration: 3276:Ac5d3h	ace high	wide v wide	0.5	50, donk 33	plain
+left out, 0.84 s an iteration: 3277:Ad9s4h	ace high	3bet pot	2	33 75 150, raise 60	icm
+left out, 0.45 s an iteration: 3278:8h8d3c	paired	polar v condensed	2	33 75 150, raise 60	nodelock
+left out, 0.47 s an iteration: 3281:9h8d3c	nine high	condensed v polar	1	33 75	16bit
+left out, 0.41 s an iteration: 3282:5h5dAc	paired	3bet pot	15	75	16bit
+left out, 0.13 s an iteration: 3283:7h7d7c	trips	wide v narrow	2	75	nodelock
+left out, 0.39 s an iteration: 3285:QhJdTc	broadway	narrow	8	50, donk 33	plain
+left out, 1.01 s an iteration: 3287:QsTs9h	wet two tone	wide v wide	2	50, donk 33	nodelock
+left out, 4.90 s an iteration: 3288:Kd8s3h	dry high	wide v narrow	8	50, donk 33	bunching
+left out, 0.13 s an iteration: 3289:3h3d3c	trips	3bet pot	8	75	nodelock
+left out, 0.17 s an iteration: 3290:KhKdKc	trips	condensed v polar	4	33 75	nodelock
+left out, 0.27 s an iteration: 3292:8c6c5c	monotone	wide v narrow	4	75	nodelock
+left out, 0.24 s an iteration: 3294:3h3d3c	trips	capped v wide	8	75	plain
+left out, 1.05 s an iteration: 3295:QhJdTc	broadway	polar v condensed	4	33 75 150, raise 60	plain
+left out, 0.45 s an iteration: 3296:Ac5d3h	ace high	3bet pot	8	75	bounty
+left out, 0.29 s an iteration: 4001:KhKd6c	paired	narrow	4	50, raise 60	bounty
+left out, 0.32 s an iteration: 4003:5h5dAc	paired	capped v wide	8	50, donk 33	plain
+left out, 0.49 s an iteration: 4004:9h6d2c	nine high	3bet pot	2	33 75	nodelock
+left out, 0.17 s an iteration: 4006:8c6c5c	monotone	capped v wide	8	50, donk 33	plain
+left out, 0.22 s an iteration: 4007:KhKd6c	paired	wide v wide	1	50, donk 33	icm
+left out, 0.12 s an iteration: 4009:Js9s5s	monotone	4bet pot	15	75	16bit
+left out, 0.13 s an iteration: 4011:KhKd6c	paired	4bet pot	15	75	icm
+left out, 0.30 s an iteration: 4012:QsTs9h	wet two tone	3bet pot	15	50, donk 33	icm
+left out, 2.36 s an iteration: 4015:Ac5d3h	ace high	polar v condensed	4	33 75	bunching
+left out, 0.49 s an iteration: 4016:Ks8s3d	two tone	narrow	2	33 75	rake
+left out, 0.46 s an iteration: 4018:9h6d2c	nine high	narrow	15	50, donk 33	plain
+left out, 0.12 s an iteration: 4019:KhKdKc	trips	narrow	8	50, donk 33	plain
+left out, 0.18 s an iteration: 4020:JsTs8d	wet two tone	capped v wide	1	50, donk 33	plain
+left out, 1.09 s an iteration: 4023:Kh7d2c	dry high	wide v narrow	8	75	plain
+left out, 0.19 s an iteration: 4024:8h7d5c	low connected	condensed v polar	8	75	nodelock
+left out, 0.18 s an iteration: 4025:Kh7d2c	dry high	4bet pot	2	50, donk 33	plain
+left out, 0.74 s an iteration: 4026:Jh6d2c	dry high	3bet pot	2	33 75	rake
+left out, 0.53 s an iteration: 4028:8c6c5c	monotone	polar v condensed	2	33 75 150, raise 60	nodelock
+left out, 0.23 s an iteration: 4029:9d7s4h	nine high	capped v wide	1	75	plain
+left out, 1.11 s an iteration: 4031:9d7s4h	nine high	wide v narrow	8	75	plain
+left out, 2.11 s an iteration: 4034:QsTs9h	wet two tone	capped v wide	4	50, donk 33	bunching
+left out, 0.12 s an iteration: 4035:KhKdKc	trips	narrow	15	75	rake
+left out, 0.50 s an iteration: 4037:QsJdJc	paired	wide v narrow	2	50, donk 33	plain
+left out, 0.18 s an iteration: 4039:Ad9s4h	ace high	polar v condensed	1	33 75 150, raise 60	plain
+left out, 1.10 s an iteration: 4040:Kd8s3h	dry high	condensed v polar	4	33 75 150, raise 60	nodelock
+left out, 0.60 s an iteration: 4042:KhKd6c	paired	wide v narrow	4	75	plain
+left out, 0.15 s an iteration: 4043:KhKd6c	paired	condensed v polar	15	75	icm
+left out, 1.36 s an iteration: 4044:AhTd5c	ace high	wide v narrow	4	50, donk 33	plain
+left out, 0.56 s an iteration: 4045:KhQdTc	broadway	wide v wide	1	75	plain
+left out, 0.76 s an iteration: 4046:KhQdTc	broadway	3bet pot	2	33 75	nodelock
+left out, 0.43 s an iteration: 4047:QhJh6c	two tone	capped v wide	4	75	plain
+left out, 0.16 s an iteration: 4049:9h6d2c	nine high	3bet pot	1	50, raise 60	plain
+left out, 0.80 s an iteration: 4050:9h6d2c	nine high	narrow	2	33 75 150, raise 60	plain
+left out, 0.16 s an iteration: 4051:8c6c5c	monotone	polar v condensed	4	33 75	rake
+left out, 0.90 s an iteration: 4053:KsJhTd	broadway	narrow	4	33 75	nodelock
+left out, 0.18 s an iteration: 4054:3h3d3c	trips	wide v wide	2	75	nodelock
+left out, 0.20 s an iteration: 4055:Ac5d3h	ace high	polar v condensed	2	50, raise 60	plain
+left out, 0.15 s an iteration: 4056:5h5dAc	paired	condensed v polar	8	75	bounty
+left out, 0.12 s an iteration: 4058:Kh8h3h	monotone	wide v narrow	1	75	plain
+left out, 0.97 s an iteration: 4061:6h5d4c	low connected	wide v narrow	2	50, donk 33	bounty
+left out, 1.20 s an iteration: 4062:Qh7d2c	dry high	4bet pot	4	33 75	16bit
+left out, 0.29 s an iteration: 4063:Ad7d4d	monotone	wide v narrow	15	75	plain
+left out, 0.45 s an iteration: 4064:9h6d2c	nine high	wide v narrow	2	75	bounty
+left out, 0.40 s an iteration: 4065:9d7s4h	nine high	3bet pot	15	75	plain
+left out, 0.16 s an iteration: 4069:3h3d3c	trips	4bet pot	2	33 75	plain
+left out, 0.29 s an iteration: 4070:5h5dAc	paired	condensed v polar	4	50, raise 60	plain
+left out, 0.66 s an iteration: 4072:Ah7d2c	ace high	capped v wide	8	75	plain
+left out, 0.32 s an iteration: 4076:AhTd5c	ace high	narrow	15	75	nodelock
+left out, 0.52 s an iteration: 4077:9h6d2c	nine high	wide v wide	1	75	plain
+left out, 0.60 s an iteration: 4078:Kh7d2c	dry high	wide v wide	1	75	bounty
+left out, 2.77 s an iteration: 4079:Ac5d3h	ace high	wide v narrow	8	50, donk 33	16bit
+left out, 0.21 s an iteration: 4080:Ad7d4d	monotone	capped v wide	15	50, donk 33	plain
+left out, 0.54 s an iteration: 4081:JhJdJs	trips	3bet pot	4	33 75 150, raise 60	plain
+left out, 0.58 s an iteration: 4083:9s7s2h	two tone	wide v narrow	4	75	plain
+left out, 6.52 s an iteration: 4084:7h6d5c	low connected	wide v wide	8	75	bunching
+left out, 0.26 s an iteration: 4085:Ad6d4s	two tone	polar v condensed	4	50, raise 60	plain
+left out, 0.27 s an iteration: 4086:KhKd6c	paired	4bet pot	15	50, donk 33	16bit
+left out, 0.11 s an iteration: 4087:9s7s2h	two tone	4bet pot	4	75	plain
+left out, 0.48 s an iteration: 4088:9d7s4h	nine high	3bet pot	4	50, donk 33	plain
+left out, 1.11 s an iteration: 4090:KhKd6c	paired	wide v narrow	2	50, donk 33	16bit
+left out, 1.74 s an iteration: 4092:AhKdJc	broadway	wide v wide	4	50, donk 33	bounty
+left out, 0.96 s an iteration: 4093:Ad6d4s	two tone	wide v wide	15	75	plain
+left out, 0.27 s an iteration: 4096:8c6c5c	monotone	capped v wide	15	50, donk 33	icm
+left out, 0.45 s an iteration: 4097:7h6d5c	low connected	wide v narrow	2	75	plain
+left out, 0.31 s an iteration: 4099:QhJh6c	two tone	capped v wide	2	75	nodelock
+left out, 0.22 s an iteration: 4100:Ad9s4h	ace high	capped v wide	1	75	plain
+left out, 0.52 s an iteration: 4101:AhTd5c	ace high	condensed v polar	2	33 75 150, raise 60	plain
+left out, 0.37 s an iteration: 4102:JhJdJs	trips	4bet pot	4	33 75 150, raise 60	icm
+left out, 1.45 s an iteration: 4105:Qh7d2c	dry high	wide v wide	8	75	plain
+left out, 0.70 s an iteration: 4106:Ad9s4h	ace high	3bet pot	4	50, raise 60	icm
+left out, 0.40 s an iteration: 4107:8h7d5c	low connected	narrow	2	50, raise 60	icm
+left out, 0.13 s an iteration: 4108:5h5dAc	paired	condensed v polar	4	75	nodelock
+left out, 0.58 s an iteration: 4109:9h8d3c	nine high	wide v wide	2	75	rake
+left out, 0.16 s an iteration: 4110:8c6c5c	monotone	narrow	15	50, donk 33	nodelock
+left out, 0.17 s an iteration: 4112:AhKdJc	broadway	polar v condensed	8	75	plain
+left out, 2.10 s an iteration: 4114:9h6d2c	nine high	narrow	4	33 75	16bit
+left out, 1.77 s an iteration: 4116:Ad9s4h	ace high	wide v wide	15	50, donk 33	nodelock
+left out, 0.25 s an iteration: 4117:Jh6d2c	dry high	condensed v polar	4	50, donk 33	bounty
+left out, 0.16 s an iteration: 4119:JsTs8d	wet two tone	4bet pot	1	33 75 150, raise 60	nodelock
+left out, 1.32 s an iteration: 4120:3h3d3c	trips	wide v wide	15	75	nodelock
+left out, 0.11 s an iteration: 4121:Ks8s3d	two tone	4bet pot	8	75	nodelock
+left out, 0.37 s an iteration: 4122:3h3d3c	trips	wide v narrow	8	75	plain
+left out, 0.59 s an iteration: 4123:5h4d3c	low connected	4bet pot	2	33 75 150, raise 60	plain
+left out, 1.27 s an iteration: 4125:AhTd5c	ace high	wide v wide	2	50, donk 33	rake
+left out, 0.38 s an iteration: 4127:6h5d4c	low connected	3bet pot	2	50, raise 60	bounty
+left out, 0.58 s an iteration: 4128:7h7d7c	trips	wide v wide	8	50, donk 33	plain
+left out, 0.46 s an iteration: 4129:Ad9s4h	ace high	capped v wide	2	75	16bit
+left out, 0.31 s an iteration: 4130:5h4d3c	low connected	4bet pot	4	50, donk 33	plain
+left out, 0.34 s an iteration: 4133:6h5d4c	low connected	wide v narrow	1	50, donk 33	plain
+left out, 0.30 s an iteration: 4134:JsTs8d	wet two tone	condensed v polar	2	33 75 150, raise 60	bounty
+left out, 0.17 s an iteration: 4135:KhKdKc	trips	wide v wide	2	75	plain
+left out, 1.07 s an iteration: 4136:AhTd5c	ace high	wide v narrow	8	75	nodelock
+left out, 1.03 s an iteration: 4137:Ad6d4s	two tone	wide v narrow	15	75	nodelock
+left out, 0.33 s an iteration: 4138:KhKd6c	paired	capped v wide	4	75	rake
+left out, 0.52 s an iteration: 4139:7h6d5c	low connected	wide v wide	1	50, donk 33	plain
+left out, 1.04 s an iteration: 4140:9h8d3c	nine high	wide v narrow	8	75	plain
+left out, 0.32 s an iteration: 4141:Ac5d3h	ace high	narrow	8	75	icm
+left out, 0.61 s an iteration: 4142:Ah7d2c	ace high	polar v condensed	4	75	bunching
+left out, 0.52 s an iteration: 4143:Ad9s4h	ace high	wide v wide	1	75	nodelock
+left out, 0.42 s an iteration: 4145:QhJdTc	broadway	3bet pot	8	50, donk 33	rake
+left out, 1.21 s an iteration: 4147:Ac5d3h	ace high	wide v wide	4	75	plain
+left out, 0.58 s an iteration: 4148:8h7d5c	low connected	condensed v polar	2	33 75 150, raise 60	nodelock
+left out, 0.14 s an iteration: 4149:Ad7d4d	monotone	3bet pot	15	50, donk 33	plain
+left out, 0.21 s an iteration: 4150:Kd8s3h	dry high	polar v condensed	1	33 75	plain
+left out, 0.39 s an iteration: 4151:KhKd6c	paired	capped v wide	15	75	icm
+left out, 2.05 s an iteration: 4154:Kh7d2c	dry high	3bet pot	4	33 75 150, raise 60	bounty
+left out, 0.20 s an iteration: 4157:9d7s4h	nine high	4bet pot	15	75	plain
+left out, 0.76 s an iteration: 4158:KhKd6c	paired	wide v narrow	4	50, donk 33	rake
+left out, 0.24 s an iteration: 4159:8h8d3c	paired	narrow	1	33 75	plain
+left out, 1.11 s an iteration: 4160:AhTd5c	ace high	condensed v polar	4	33 75 150, raise 60	nodelock
+left out, 0.35 s an iteration: 4162:9d7s4h	nine high	narrow	1	33 75	plain
+left out, 0.17 s an iteration: 4163:9h8h7c	wet two tone	capped v wide	1	75	rake
+left out, 0.24 s an iteration: 4164:Ad6d4s	two tone	wide v narrow	1	50, donk 33	icm
+left out, 1.67 s an iteration: 4165:AhKdJc	broadway	wide v wide	4	50, donk 33	icm
+left out, 0.18 s an iteration: 4166:3h3d3c	trips	narrow	4	75	16bit
+left out, 0.25 s an iteration: 4167:AhKdJc	broadway	polar v condensed	15	50, donk 33	nodelock
+left out, 0.37 s an iteration: 4168:QsJdJc	paired	3bet pot	4	50, donk 33	nodelock
+left out, 1.72 s an iteration: 4169:6h5d4c	low connected	wide v wide	15	50, donk 33	plain
+left out, 0.23 s an iteration: 4170:5h4d3c	low connected	capped v wide	1	75	plain
+left out, 0.25 s an iteration: 4171:AhTd5c	ace high	capped v wide	1	75	bounty
+left out, 0.28 s an iteration: 4172:QhJh6c	two tone	narrow	8	50, donk 33	plain
+left out, 0.17 s an iteration: 4173:7d6d4c	wet two tone	capped v wide	1	75	icm
+left out, 0.13 s an iteration: 4174:QsTs9h	wet two tone	capped v wide	1	50, donk 33	plain
+left out, 0.20 s an iteration: 4177:KhQdTc	broadway	polar v condensed	8	50, donk 33	nodelock
+left out, 0.11 s an iteration: 4179:8h8d3c	paired	polar v condensed	15	75	rake
+left out, 0.19 s an iteration: 4180:Qh7d2c	dry high	polar v condensed	8	75	nodelock
+left out, 0.28 s an iteration: 4183:9h8h7c	wet two tone	3bet pot	15	50, donk 33	plain
+left out, 0.21 s an iteration: 4184:8h7d5c	low connected	polar v condensed	15	50, donk 33	plain
+left out, 0.58 s an iteration: 4185:9c5d3h	nine high	4bet pot	2	33 75 150, raise 60	plain
+left out, 0.22 s an iteration: 4186:Kh7d2c	dry high	4bet pot	4	50, donk 33	nodelock
+left out, 1.10 s an iteration: 4188:JsTs8d	wet two tone	wide v wide	4	50, donk 33	rake
+left out, 0.24 s an iteration: 4190:QsTs9h	wet two tone	narrow	8	75	plain
+left out, 0.13 s an iteration: 4191:QhJdTc	broadway	wide v wide	0.5	50, donk 33	bounty
+left out, 0.24 s an iteration: 4192:Qh7d2c	dry high	polar v condensed	8	75	rake
+left out, 0.42 s an iteration: 4193:AhTd5c	ace high	4bet pot	2	33 75	plain
+left out, 0.18 s an iteration: 4194:Ac5d3h	ace high	polar v condensed	8	75	nodelock
+left out, 0.12 s an iteration: 4195:3h3d3c	trips	3bet pot	2	75	16bit
+left out, 0.86 s an iteration: 4196:Ks8s3d	two tone	wide v narrow	15	50, donk 33	plain
+left out, 0.13 s an iteration: 4197:8h7d5c	low connected	narrow	0.5	33 75	plain
+left out, 0.24 s an iteration: 4198:JsTs8d	wet two tone	3bet pot	15	75	plain
+left out, 0.21 s an iteration: 4199:9c5d3h	nine high	4bet pot	8	75	rake
+left out, 0.21 s an iteration: 4200:Ah7d2c	ace high	condensed v polar	1	33 75	plain
+left out, 0.22 s an iteration: 4202:5h5dAc	paired	condensed v polar	8	75	16bit
+left out, 0.43 s an iteration: 4203:Ad6d4s	two tone	capped v wide	8	75	bounty
+left out, 0.14 s an iteration: 4204:8c6c5c	monotone	4bet pot	4	50, raise 60	rake
+left out, 0.25 s an iteration: 4205:Ks8s3d	two tone	4bet pot	15	75	nodelock
+left out, 0.21 s an iteration: 4206:QsTs9h	wet two tone	narrow	15	75	bounty
+left out, 1.49 s an iteration: 4208:KsJhTd	broadway	wide v narrow	15	50, donk 33	icm
+left out, 1.68 s an iteration: 4209:Ad9s4h	ace high	wide v wide	4	50, donk 33	plain
+left out, 0.61 s an iteration: 4210:Js9s5s	monotone	wide v wide	4	50, donk 33	icm
+left out, 0.18 s an iteration: 4211:Qh7d2c	dry high	condensed v polar	4	75	bounty
+left out, 1.58 s an iteration: 4212:3h3d3c	trips	wide v narrow	15	50, donk 33	bunching
+left out, 0.52 s an iteration: 4213:9c5d3h	nine high	condensed v polar	2	33 75 150, raise 60	plain
+left out, 0.13 s an iteration: 4214:8h7d5c	low connected	narrow	0.5	50, donk 33	bunching
+left out, 0.23 s an iteration: 4215:7d6d4c	wet two tone	4bet pot	1	33 75 150, raise 60	nodelock
+left out, 0.97 s an iteration: 4216:Ah7d2c	ace high	wide v wide	1	75	16bit
+left out, 0.16 s an iteration: 4217:9h8h7c	wet two tone	4bet pot	8	75	plain
+left out, 1.69 s an iteration: 4220:QhJdTc	broadway	wide v wide	8	50, donk 33	plain
+left out, 1.14 s an iteration: 4221:QhJh6c	two tone	wide v narrow	4	75	16bit
+left out, 0.67 s an iteration: 4222:Ad9s4h	ace high	capped v wide	8	75	bounty
+left out, 0.44 s an iteration: 4223:Kd8s3h	dry high	4bet pot	4	50, donk 33	16bit
+left out, 0.35 s an iteration: 4224:JsTs8d	wet two tone	wide v wide	2	75	plain
+left out, 1.07 s an iteration: 4225:Ac5d3h	ace high	condensed v polar	4	33 75 150, raise 60	nodelock
+left out, 0.12 s an iteration: 4226:8h7d5c	low connected	narrow	0.5	33 75 150, raise 60	plain
+left out, 0.28 s an iteration: 4227:Ah7d2c	ace high	polar v condensed	1	33 75	16bit
+left out, 0.15 s an iteration: 4228:8h8d3c	paired	polar v condensed	15	50, donk 33	icm
+left out, 0.25 s an iteration: 4231:Qh7d2c	dry high	narrow	2	75	16bit
+left out, 0.55 s an iteration: 4233:8h8d3c	paired	wide v narrow	4	75	plain
+left out, 0.58 s an iteration: 4235:KsJhTd	broadway	wide v wide	1	50, donk 33	plain
+left out, 0.26 s an iteration: 4236:9s7s2h	two tone	polar v condensed	4	50, raise 60	nodelock
+left out, 0.28 s an iteration: 4237:JsTs8d	wet two tone	4bet pot	4	50, raise 60	plain
+left out, 0.24 s an iteration: 4238:JsTs8d	wet two tone	wide v narrow	1	75	icm
+left out, 0.73 s an iteration: 4240:5h4d3c	low connected	capped v wide	8	75	plain
+left out, 0.44 s an iteration: 4241:AhTd5c	ace high	wide v narrow	2	75	plain
+left out, 0.23 s an iteration: 4242:QsJdJc	paired	narrow	15	50, donk 33	plain
+left out, 1.38 s an iteration: 4243:Kd8s3h	dry high	narrow	1	33 75	bunching
+left out, 0.23 s an iteration: 4244:Kh8h3h	monotone	capped v wide	15	50, donk 33	plain
+left out, 0.21 s an iteration: 4245:7h6d5c	low connected	polar v condensed	15	75	plain
+left out, 0.22 s an iteration: 4248:KhKd6c	paired	narrow	8	75	bounty
+left out, 0.33 s an iteration: 4249:5h4d3c	low connected	polar v condensed	4	50, raise 60	nodelock
+left out, 0.11 s an iteration: 4250:KhQdTc	broadway	3bet pot	0.5	33 75	nodelock
+left out, 1.15 s an iteration: 4251:9c5d3h	nine high	wide v narrow	8	75	plain
+left out, 0.24 s an iteration: 4252:AhTd5c	ace high	polar v condensed	8	75	rake
+left out, 0.40 s an iteration: 4253:9h8d3c	nine high	polar v condensed	4	50, raise 60	bounty
+left out, 1.05 s an iteration: 4254:Ks8s3d	two tone	wide v wide	8	50, donk 33	icm
+left out, 0.38 s an iteration: 4255:QhJh6c	two tone	narrow	15	50, donk 33	nodelock
+left out, 0.40 s an iteration: 4256:JsTs8d	wet two tone	capped v wide	15	75	plain
+left out, 0.55 s an iteration: 4257:QhJh6c	two tone	4bet pot	2	33 75 150, raise 60	16bit
+left out, 0.52 s an iteration: 4259:7d6d4c	wet two tone	capped v wide	4	50, donk 33	plain
+left out, 0.18 s an iteration: 4260:Ad9s4h	ace high	condensed v polar	15	75	rake
+left out, 0.59 s an iteration: 4263:Ad9s4h	ace high	3bet pot	0.5	33 75	bunching
+left out, 0.30 s an iteration: 4264:KsJhTd	broadway	3bet pot	4	75	plain

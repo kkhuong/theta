@@ -24,6 +24,10 @@ pub trait Host: Send + Sync {
     fn cached(&self, _operation: &str, _args: &Value) -> bool {
         false
     }
+    /// Keeps the answer the solve cache has to this call for a fast pack, without solving.
+    fn pin(&self, _operation: &str, _args: &Value, _pack: &str) -> Result<(), String> {
+        Err("no solve cache".into())
+    }
     /// Removes a fast pack's pinned answers from the solve cache; returns how many.
     fn unpin(&self, _pack: &str) -> usize {
         0
@@ -61,6 +65,11 @@ pub fn call(operation: &str, args: &Value) -> Result<Output, String> {
 /// See [`Host::cached`] (false without a host).
 pub fn cached(operation: &str, args: &Value) -> bool {
     host().is_ok_and(|h| h.cached(operation, args))
+}
+
+/// See [`Host::pin`].
+pub fn pin(operation: &str, args: &Value, pack: &str) -> Result<(), String> {
+    host()?.pin(operation, args, pack)
 }
 
 /// See [`Host::unpin`].

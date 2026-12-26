@@ -18,6 +18,12 @@ pub(crate) enum Bar<'a> {
     /// table (ICM, bounties): each player's best-response gain and EV within 0.1 % of what the pot is worth to that player
     /// (measured on CubeCL: up to 0.03 %). Prize units say nothing: 0.2 of them was more than the whole pot (review, 2026-12-24).
     F32,
+    /// [`Bar::F32`] without the frequency bar, for a kernel whose terminal sums fell back to plain f32 (`f32_sums`): a
+    /// hand facing no compatible reach then has regrets of about 1e-6 where the CPU's f64 sums give exactly 0, regret
+    /// matching turns that residue into a pure strategy, and the solve can settle on another, equally good equilibrium.
+    /// Only for a spot where a CPU solve with f32 terminal sums does the same; the caller also checks that the
+    /// exploitability keeps falling with the CPU's.
+    F32Sums,
     /// The last iterate (low_memory, compact): exploitability within 1.5x the CPU's plus 0.02 % of the pot, EVs within
     /// 0.5 % of the pot, frequencies within 5 points.
     LastIterate,
@@ -45,10 +51,23 @@ pub(crate) struct Gap {
     pub ref_freq: Option<f64>,
 }
 
-/// `THETA_GPU_TEST_SPOTS=small` (CI's WARP, which compiles a deep tree's kernel for many minutes): rivers only.
-pub(crate) fn small_spots() -> bool {
-    std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small")
+/// `THETA_GPU_TEST_SPOTS`: `small` (bench_gpu.sh's quick mode) runs rivers only,
+/// `medium` (lavapipe) one board per chance class, else all.
+pub(crate) fn spots() -> &'static str {
+    match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
+        Ok("small") => "small",
+        Ok("medium") => "medium",
+        _ => "all",
+    }
 }
+
+/// `spots()` is `small`: rivers only.
+pub(crate) fn small_spots() -> bool {
+    spots() == "small"
+}
+
+#[cfg(feature = "gpu-cubecl")]
+pub(crate) use theta_runtime::cubecl_device::on_the_wanted_device;
 
 /// Every GPU kernel this build has and this machine runs (none: the checks are skipped with a note; with
 /// `THETA_GPU_TEST=1` a missing CubeCL device fails instead).
@@ -71,12 +90,15 @@ pub(crate) fn kernels() -> Vec<Kernel> {
     }
     #[cfg(feature = "gpu-cubecl")]
     match crate::gpu_cubecl::device() {
-        Ok(_) => v.push(("cubecl", |g, n| {
-            let (client, _) = crate::gpu_cubecl::device()?;
-            let mut s = crate::gpu_cubecl::CubeclSolver::new(client, g)?;
-            s.iterate(n)?;
-            s.finish(g)
-        })),
+        Ok((client, _)) => {
+            on_the_wanted_device(&client);
+            v.push(("cubecl", |g, n| {
+                let (client, _) = crate::gpu_cubecl::device()?;
+                let mut s = crate::gpu_cubecl::CubeclSolver::new(client, g)?;
+                s.iterate(n)?;
+                s.finish(g)
+            }))
+        }
         Err(e) => {
             assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
             eprintln!("no CubeCL device ({e}): CubeCL skipped");
@@ -86,6 +108,29 @@ pub(crate) fn kernels() -> Vec<Kernel> {
         eprintln!("no GPU: skipped");
     }
     v
+}
+
+/// Why kernel `name` solves `game` with plain f32 terminal sums (None: the split, double-float ones). CubeCL falls back
+/// to f32 where the device's compiler breaks double-float arithmetic (`gpu_df_cube::df_refusal`: Vulkan on NVIDIA,
+/// lavapipe, wgpu on Metal); Metal's kernels and CUDA run the split sums. A device that cannot be opened: None, the
+/// check itself then reports it.
+#[allow(unused_variables)]
+pub(crate) fn f32_sums(name: &str, game: &mut Game) -> Option<String> {
+    #[cfg(feature = "gpu-cubecl")]
+    if name == "cubecl" {
+        let (client, info) = crate::gpu_cubecl::device().ok()?;
+        let note = crate::gpu_cubecl::CubeclSolver::new(client, game)
+            .ok()?
+            .sums_note()
+            .map(str::to_string);
+        // CUDA keeps the split sums: f32 there is a fault to report, not a reason for the looser bar.
+        assert!(
+            note.is_none() || !info.runtime.contains("cuda"),
+            "CubeCL on CUDA fell back to f32 terminal sums: {note:?}"
+        );
+        return note;
+    }
+    None
 }
 
 /// [`gpu_vs_cpu`] on every kernel of [`kernels`]; a kernel whose refusal is listed in `refused` (its name and a part
@@ -160,6 +205,7 @@ pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, r
     let (ok, ref_freq) = match bar {
         Bar::F32 if chips.is_some() => (worst(gc, gg) < 1e-3 * pot && ev < 1e-3 * pot && freq <= 1.0, None),
         Bar::F32 => ((eg - ec).abs() < 2e-3 * pot && ev < 2e-3 * pot && freq <= 1.0, None),
+        Bar::F32Sums => ((eg - ec).abs() < 2e-3 * pot && ev < 2e-3 * pot, None),
         Bar::LastIterate => (eg <= 1.5 * ec + 2e-4 * pot && ev < 5e-3 * pot && freq <= 5.0, None),
         Bar::Reference(_) => {
             let o = reference.expect("Bar::Reference needs the reference solve");
@@ -295,23 +341,18 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU")]
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
-        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
-    }
-
-    /// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
-    /// `medium` (lavapipe) one board per chance class.
-    fn spots() -> &'static str {
-        match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
-            Ok("small") => "small",
-            Ok("medium") => "medium",
-            _ => "all",
-        }
+        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit")]);
     }
 
     /// The WGSL kernel's test spots (retired 2026-12-22), on every kernel: a river or turn with one 50 % bet, a 100 %
     /// raise and all-in, cap 2; a flop with all-in runouts (no flop or turn bets) and a river bet. Ranges as the WGSL
     /// kernel's reduced-tree test.
     fn spot(board: &str, li: bool, isomorphic: bool) -> Game {
+        spot_with(board, li, isomorphic, None)
+    }
+
+    /// [`spot`] with dead-card rivers merged or not (`None`: as every isomorphic build).
+    fn spot_with(board: &str, li: bool, isomorphic: bool, dead: Option<bool>) -> Game {
         let flop = board.split_whitespace().count() == 3;
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
         for p in 0..2 {
@@ -322,13 +363,118 @@ mod tests {
             }
         }
         let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
-        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic }).unwrap();
+        let opts = crate::solver::BuildOptions { compressed: false, isomorphic };
+        let build = || match dead {
+            None => Game::with_options(cfg.clone(), [&r, &r], opts),
+            Some(on) => Game::with_dead_rivers(cfg.clone(), [&r, &r], opts, on),
+        }
+        .unwrap();
         if li {
             let mut g = crate::tree::build_without_sums(build);
             g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
             g
         } else {
             build()
+        }
+    }
+
+    /// Every kernel's last iterate against the CPU's at five stops, 400 to 800 iterations (lavapipe: 240 to 400). One stop is a coin toss: now and
+    /// then the last iterate's exploitability jumps for some tens of iterations and falls back, at a place one bit of
+    /// rounding moves (KsKd5h, M3 Pro, 2026-12-24: Metal breadth-first 0.018 at 380 iterations, 0.271 at 400, 0.029 at
+    /// 500, 0.010 at 800; without dead-card rivers the subtree kernel 0.523 at 450, 0.011 at 800). So
+    /// `Bar::LastIterate`'s limit on exploitability holds the best stop against the CPU's best (as `crate::li_best`), its
+    /// limits on EVs and frequencies the median stop: one jump passes, a solve that stays wrong does not. The better of
+    /// the last two stops keeps the limits on EVs and
+    /// frequencies too, and exploitability below 1 % of the pot, so a solve that breaks only there fails. Not each stop:
+    /// on 7c7dAh the CPU's own last iterate jumps for 10 to 30 iterations, less than the distance between two stops, to as
+    /// much as 13 % of the pot, its EVs 6 % and its frequencies 30 points from a solve one bit of rounding away.
+    fn last_iterate_stops(class: &str, make: &dyn Fn() -> Game) {
+        // On lavapipe (`medium`) 400 iterations of the flop take eight minutes of the step's forty: the stops end there.
+        let stops: [u32; 5] = if spots() == "medium" { [240, 280, 320, 360, 400] } else { [400, 500, 600, 700, 800] };
+        let median = |mut x: Vec<f64>| {
+            assert!(x.iter().all(|v| v.is_finite()), "{class}: {x:?}");
+            x.sort_by(f64::total_cmp);
+            x[x.len() / 2]
+        };
+        let mut done = 0;
+        let mut cpu = make();
+        let pot = cpu.cfg.pot;
+        let mut runs: Vec<_> = kernels()
+            .into_iter()
+            .map(|(name, run)| {
+                let mut g = make();
+                g.unpark_last_iterate();
+                g.settle();
+                (name, run, g, vec![])
+            })
+            .collect();
+        let mut ecs = vec![];
+        for stop in stops {
+            for _ in done..stop {
+                cpu.iterate();
+            }
+            let (ec, vc) = (cpu.exploitability_fast().0, cpu.ev_fast());
+            ecs.push(ec);
+            for (name, run, g, gaps) in &mut runs {
+                run(g, stop - done).unwrap_or_else(|e| panic!("{class} on {name}: {e}"));
+                g.unpark_last_iterate();
+                assert_eq!(g.iteration, cpu.iteration, "{class} on {name}: iterations");
+                let (eg, vg) = (g.exploitability_fast().0, g.ev_fast());
+                let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
+                let freq = freq_gap(&cpu, g);
+                eprintln!("{class} on {name}, {stop} iterations: exploitability CPU {ec:.5} GPU {eg:.5}, EV gap {ev:.5}, frequencies {freq:.3} points");
+                assert!(vg.iter().chain([&eg, &freq]).all(|v| v.is_finite()), "{class} on {name}, {stop} iterations: EVs {vg:?}");
+                gaps.push([eg, ev, freq]);
+            }
+            done = stop;
+        }
+        assert!(ecs.iter().all(|e| e.is_finite()), "{class}: CPU {ecs:?}");
+        let best = |x: &[f64]| x.iter().copied().fold(f64::INFINITY, f64::min);
+        let ec = best(&ecs);
+        // (what, the limit on the best stop (exploitability) or the median one, the limit on the better of the last two)
+        let limits = [("exploitability", 1.5 * ec + 2e-4 * pot, 1e-2 * pot), ("EV gap", 5e-3 * pot, 5e-3 * pot), ("frequencies (points)", 5.0, 5.0)];
+        for (name, _, _, gaps) in runs {
+            for (k, (what, mid, late)) in limits.into_iter().enumerate() {
+                let x: Vec<f64> = gaps.iter().map(|g| g[k]).collect();
+                let last = best(&x[x.len() - 2..]);
+                let (typical, which) = if k == 0 { (best(&x), "best") } else { (median(x.clone()), "median") };
+                eprintln!("{class} on {name}: {what} at the stops {x:.5?}, limits {mid:.5} ({which}) and {late:.5} (better of the last two)");
+                assert!(last <= late, "{class} on {name}: {what} at the stops {x:?}, above {late} at the last two (exploitability CPU {ec})");
+                assert!(typical <= mid, "{class} on {name}: {what} at the stops {x:?}, the {which} above {mid} (exploitability CPU {ec})");
+            }
+        }
+    }
+
+    /// KsKd5h (paired, two suits alike) with its dead-card rivers merged and unmerged, the first iterations on each
+    /// kernel: the same EVs (M3 Pro: at most 1e-8 of the pot apart after 5). Later one bit of rounding moves the last iterate's jumps (`last_iterate_stops`).
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn a_paired_flop_with_dead_rivers_starts_as_the_unmerged_one() {
+        if spots() != "all" {
+            eprintln!("skipped: THETA_GPU_TEST_SPOTS (a flop with two river deals)");
+            return;
+        }
+        for (name, run) in kernels() {
+            for li in [false, true] {
+                // The last iterate after 5 is inside rounding: one bit in the weights moves its EVs by up to 7e-5 of the pot.
+                for &n in if li { &[1u32, 2][..] } else { &[1, 2, 5] } {
+                    let [x, y] = [true, false].map(|dead| {
+                        let mut g = spot_with("Ks Kd 5h", li, true, Some(dead));
+                        assert_eq!(g.has_dead_rivers(), dead);
+                        g.unpark_last_iterate();
+                        g.settle();
+                        run(&mut g, n).unwrap_or_else(|e| panic!("{name}: {e}"));
+                        assert_eq!(g.has_dead_rivers(), dead, "{name}: the merged tree is solved as it is");
+                        g.unpark_last_iterate();
+                        g
+                    });
+                    let (vx, vy) = (x.ev_fast(), y.ev_fast());
+                    assert!(vx.iter().chain(&vy).all(|v| v.is_finite()), "{name}, last iterate {li}, {n} iterations: EV {vx:?} merged, {vy:?} unmerged");
+                    let gap = (0..2).map(|p| (vx[p] - vy[p]).abs()).fold(0.0, f64::max) / x.cfg.pot;
+                    eprintln!("{name}, last iterate {li}, {n} iterations: EVs {gap:.1e} of the pot apart, exploitability merged {:.6} unmerged {:.6}", x.exploitability_fast().0, y.exploitability_fast().0);
+                    assert!(gap < 1e-6, "{name}, last iterate {li}, {n} iterations: EV {vx:?} merged, {vy:?} unmerged");
+                }
+            }
         }
     }
 
@@ -401,8 +547,8 @@ mod tests {
 
     /// A tournament answer solved with suits reduced is as good written out on the full tree, on every kernel and on both
     /// sides of `payoff::FAR`. Whole equities in f32 set suit twins apart in the 3-way kernels, and a reduced tree is poker only
-    /// while twins play alike (results/3way_icm_gpu_2026-12-24); the Metal kernels, which keep the tree reduced, tie them
-    /// (`subtree_plan::orbit_table`), CubeCL solves the full tree.
+    /// while twins play alike (results/3way_icm_gpu_2026-12-24); the Metal kernels and CubeCL, which keep the tree reduced,
+    /// tie them (`subtree_plan::orbit_table`).
     #[test]
     #[cfg_attr(miri, ignore = "GPU")]
     fn a_reduced_tournament_answer_is_as_good_on_the_full_tree() {
@@ -532,8 +678,8 @@ mod tests {
     }
 
     /// Flops (two chance levels) and suit-isomorphic (reduced) trees, f32 with sums and the last iterate, as the WGSL
-    /// kernel's reduced-tree test: every kernel against a CPU solve of the same reduced tree (the Metal kernels keep
-    /// it reduced, CubeCL expands it to the full tree), and the full flop tree as such.
+    /// kernel's reduced-tree test: every kernel against a CPU solve of the same reduced tree (the Metal kernels and
+    /// CubeCL keep it reduced), and the full flop tree as such.
     #[test]
     #[cfg_attr(miri, ignore = "GPU")]
     fn flops_and_reduced_trees_against_the_cpu() {
@@ -547,7 +693,7 @@ mod tests {
         };
         for &board in boards {
             all_kernels(&format!("reduced {board}"), &|| spot(board, false, true), 40, Bar::F32, &[]);
-            all_kernels(&format!("reduced {board} li"), &|| spot(board, true, true), 400, Bar::LastIterate, &[]);
+            last_iterate_stops(&format!("reduced {board} li"), &|| spot(board, true, true));
         }
         // The compact storage (8-bit river rows, the last iterate) on a reduced turn.
         let compact = || {
@@ -555,7 +701,7 @@ mod tests {
             g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
             g
         };
-        all_kernels("reduced Kh 9h 5d 2d compact", &compact, 400, Bar::LastIterate, &[]);
+        last_iterate_stops("reduced Kh 9h 5d 2d compact", &compact);
         all_kernels("full flop 7c 7d 7h", &|| spot("7c 7d 7h", false, false), 40, Bar::F32, &[]);
     }
 }

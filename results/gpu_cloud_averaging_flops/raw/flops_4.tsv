@@ -1,0 +1,13 @@
+spot	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	it_0.01
+4000:3d4h2d srp spr 2 menu 0	dcfr	40	55	70	120	170	0	0
+4000:3d4h2d srp spr 2 menu 0	dcfr-g3	40	50	65	110	160	0	0
+4000:3d4h2d srp spr 2 menu 0	dcfr-g4	35	50	60	105	155	0	0
+4001:5c2dAh srp spr 2 menu 0	dcfr	50	70	90	155	220	0	0
+4001:5c2dAh srp spr 2 menu 0	dcfr-g3	45	65	80	140	205	0	0
+4001:5c2dAh srp spr 2 menu 0	dcfr-g4	45	60	80	135	200	0	0
+4002:9dTsQs condensed spr 3 menu 3	dcfr	65	90	115	210	300	0	0
+4002:9dTsQs condensed spr 3 menu 3	dcfr-g3	60	85	105	190	275	0	0
+4002:9dTsQs condensed spr 3 menu 3	dcfr-g4	60	80	100	190	275	0	0
+4003:KhKcQd 3bet spr 1.8 menu 3	dcfr	65	95	125	205	275	0	0
+4003:KhKcQd 3bet spr 1.8 menu 3	dcfr-g3	60	90	110	185	255	0	0
+4003:KhKcQd 3bet spr 1.8 menu 3	dcfr-g4	60	85	110	180	250	0	0

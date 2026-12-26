@@ -5,7 +5,7 @@
 #   scripts/gpu-cloud/runpod.sh run --script scripts/gpu-cloud/bench_cubecl.sh --gpu "NVIDIA GeForce RTX 4090" --cloud community ...
 #
 # It builds `cubecl_bench` with the CubeCL kernel on CubeCL's wgpu runtime
-# (WGSL through naga, on a device Theta requests: cc_min) and its CUDA runtime (gpu-cubecl-cuda: LLVM NVPTX, PTX loaded by
+# (Vulkan, SPIR-V: cc_min) and its CUDA runtime (gpu-cubecl-cuda: LLVM NVPTX, PTX loaded by
 # the driver; the hand-written WGSL kernel it was compared with was retired 2026-12-22), runs the CubeCL differential tests, then times every path on the same spots: medians of 3, the paths
 # rotated every repeat, each run a fresh process.
 #
@@ -112,8 +112,7 @@ fi
 rustc --version | tee -a "$OUT/machine.txt"
 cd "$THETA"
 export CARGO_TARGET_DIR=/root/theta-target
-# No gpu-cubecl-spirv: its Vulkan device request (every adapter feature, through ash) fails on Runpod's partly mounted
-# NVIDIA driver; cc_min (a device Theta requests, WGSL) is the CubeCL Vulkan path here.
+# cc_min is CubeCL's SPIR-V compiler on Vulkan since 2026-12-24 (results/no_wgsl_2026-12-24).
 FEATS=gpu-cubecl,gpu-cubecl-cuda
 
 if [ "${THETA_BENCH_DEV:-0}" = 1 ]; then

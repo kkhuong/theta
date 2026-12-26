@@ -1,0 +1,11 @@
+date_utc: 2026-12-24T08:09:18Z
+theta_commit: 61deea219c917b3a80a30d0e16eedcc073154057 + patch, launched from 8d913768c59bd3c649a3cb2c77149a5b4241931c
+gpu: NVIDIA RTX A5000
+driver: 595.112.13
+cpus: 128
+cpu_model: AMD EPYC 7B13 64-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+tests_router_exit: 0
+tests_vulkan_exit: 101
+tests_3way_exit: 0
+minutes: 6

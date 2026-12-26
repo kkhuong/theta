@@ -1,0 +1,36 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.40s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+
+running 1 test
+test gpu_multiway_cubecl::tests::review_twins_band ... icm full false at 1: largest gain 22.579 %; GPU from CPU: EV 0.00000 gain 0.00000; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 5: largest gain 9.673 %; GPU from CPU: EV 0.00000 gain 0.00001; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 10: largest gain 3.898 %; GPU from CPU: EV 0.00003 gain 0.00033; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 20: largest gain 1.027 %; GPU from CPU: EV 0.00027 gain 0.00127; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 40: largest gain 0.385 %; GPU from CPU: EV 0.00964 gain 0.00649; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 80: largest gain 0.101 %; GPU from CPU: EV 0.00178 gain 0.00219; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 160: largest gain 0.023 %; GPU from CPU: EV 0.00181 gain 0.00096; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 1: largest gain 22.579 %; GPU from CPU: EV 0.00000 gain 0.00000; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 5: largest gain 9.673 %; GPU from CPU: EV 0.00000 gain 0.00007; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 10: largest gain 3.898 %; GPU from CPU: EV 0.00014 gain 0.00154; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 20: largest gain 1.026 %; GPU from CPU: EV 0.00222 gain 0.00344; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 40: largest gain 0.376 %; GPU from CPU: EV 0.01216 gain 0.00886; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 80: largest gain 0.101 %; GPU from CPU: EV 0.00306 gain 0.00277; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 160: largest gain 0.023 %; GPU from CPU: EV 0.00096 gain 0.00047; one step from the CPU's state: EV 0.000000 gain 0.000000
+low full false at 1: largest gain 230.124 %; GPU from CPU: EV 0.00000 gain 0.00000; one step from the CPU's state: EV 0.000001 gain 0.000001
+low full false at 5: largest gain 58.520 %; GPU from CPU: EV 0.00000 gain 0.00002; one step from the CPU's state: EV 0.000001 gain 0.000001
+low full false at 10: largest gain 35.023 %; GPU from CPU: EV 0.00008 gain 0.00050; one step from the CPU's state: EV 0.000001 gain 0.000001
+low full false at 20: largest gain 11.611 %; GPU from CPU: EV 0.00784 gain 0.01481; one step from the CPU's state: EV 0.000000 gain 0.000001
+low full false at 40: largest gain 3.571 %; GPU from CPU: EV 0.10858 gain 0.47668; one step from the CPU's state: EV 0.000000 gain 0.000001
+low full false at 80: largest gain 1.440 %; GPU from CPU: EV 0.03086 gain 0.21594; one step from the CPU's state: EV 0.000001 gain 0.000000
+low full false at 160: largest gain 0.606 %; GPU from CPU: EV 0.01190 gain 0.12047; one step from the CPU's state: EV 0.000000 gain 0.000000
+low full true at 1: largest gain 230.124 %; GPU from CPU: EV 0.00000 gain 0.00000; one step from the CPU's state: EV 0.000000 gain 0.000001
+low full true at 5: largest gain 58.520 %; GPU from CPU: EV 0.00001 gain 0.00001; one step from the CPU's state: EV 0.000000 gain 0.000003
+low full true at 10: largest gain 35.023 %; GPU from CPU: EV 0.00005 gain 0.00026; one step from the CPU's state: EV 0.000000 gain 0.000001
+low full true at 20: largest gain 11.613 %; GPU from CPU: EV 0.00013 gain 0.00017; one step from the CPU's state: EV 0.000001 gain 0.000001
+low full true at 40: largest gain 3.398 %; GPU from CPU: EV 0.20699 gain 0.63759; one step from the CPU's state: EV 0.000000 gain 0.000000
+low full true at 80: largest gain 1.171 %; GPU from CPU: EV 0.02055 gain 0.13862; one step from the CPU's state: EV 0.000000 gain 0.000000
+low full true at 160: largest gain 0.470 %; GPU from CPU: EV 0.01606 gain 0.04159; one step from the CPU's state: EV 0.000000 gain 0.000001
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 266 filtered out; finished in 28.66s
+

@@ -1,0 +1,6 @@
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+device: CubeCL cuda: NVIDIA GeForce RTX 4090
+gpu: set-up 0.05 s, 33 MB of buffers (1690 nodes, 10 depths, 804 terminal tables in flight)
+gpu: 0.000854 s per iteration (200 iterations, double-float true)
+gpu: 0.000954 s per iteration, one iteration a call
+gpu: exploitability check 0.021 s (largest gain 0.0132 chips)

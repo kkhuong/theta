@@ -13,7 +13,7 @@
 //   fmtSize(bytes), fmtAgo(seconds)
 
 import { fs, joinPath, splitPath } from './api.js';
-import { h, clear, button, dialog, field, store, toast } from './ui.js';
+import { h, clear, button, dialog, field, store, toast, problemEl } from './ui.js';
 
 export const fmtSize = (n) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1 << 20 ? `${Math.round(n / 1024)} KB` : n < 1 << 30 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${(n / (1 << 30)).toFixed(2)} GB`);
 export function fmtAgo(seconds) {
@@ -115,7 +115,7 @@ export function fileBrowser({ start = null, exts = null, onFile, onOpen, onDir, 
       onDir?.(dir);
       draw();
     } catch (e) {
-      clear(listEl, h('p', { class: 'err small' }, e.message));
+      clear(listEl, problemEl(e, { small: true }));
       if (d && d !== root) go(root);
     }
   }
@@ -136,7 +136,7 @@ export function fileBrowser({ start = null, exts = null, onFile, onOpen, onDir, 
       const p = joinPath(dir, name, info.separator);
       await fs.mkdir(p);
       await go(p);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   function pick(e) {
     if (!e) return;

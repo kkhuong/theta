@@ -1,0 +1,72 @@
+
+running 1 test
+DUMP li it 1: 0 of 77600 (decision, hand) rows play an action 1 % apart or more
+  0 rows with an action played on one side only; the first:
+DUMP li it 2: 285 of 77600 (decision, hand) rows play an action 1 % apart or more
+  303 rows with an action played on one side only; the first:
+  seed r:0:1 player 0 hand (31, 27) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.00012207031, 383.4336] gpu [0.0, 0.0, 383.43372]
+  seed r:0:1 player 0 hand (37, 34) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 286.71722] gpu [0.0, 0.00036621094, 286.7171]
+  seed r:0:1 player 0 hand (38, 33) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 286.7456] gpu [0.0, 0.00036621094, 286.74548]
+  seed r:0:1 player 0 hand (40, 36) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 373.46857] gpu [0.0, 0.00012207031, 373.46854]
+  seed r:0:1 player 0 hand (40, 37) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 368.65875] gpu [0.0, 0.00061035156, 368.65863]
+  seed r:0:1 player 0 hand (40, 38) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 368.659] gpu [0.0, 0.00048828125, 368.6589]
+  r:0:1:1:c6:0 player 1 hand (2, 1) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.8228604e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (3, 1) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.8228604e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (3, 2) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.8228604e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (16, 12) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.567536e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (17, 13) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.567536e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (19, 15) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.567536e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (20, 16) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.567536e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (22, 18) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.567536e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (22, 20) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.7000461e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (23, 19) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.567536e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (23, 20) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.7000461e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (23, 22) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [3.7000461e-6, 0.0]
+DUMP li it 3: 285 of 77600 (decision, hand) rows play an action 1 % apart or more
+  303 rows with an action played on one side only; the first:
+  seed r:0:1 player 0 hand (31, 27) [Fold, Call, Bet(150.0)]: cpu [0.0, 9.018507e-5, 283.27924] gpu [0.0, 0.0, 283.27933]
+  seed r:0:1 player 0 hand (37, 34) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 211.82558] gpu [0.0, 0.0002705552, 211.82549]
+  seed r:0:1 player 0 hand (38, 33) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 211.84654] gpu [0.0, 0.0002705552, 211.84645]
+  seed r:0:1 player 0 hand (40, 36) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 275.9171] gpu [0.0, 9.018507e-5, 275.9171]
+  seed r:0:1 player 0 hand (40, 37) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 272.36365] gpu [0.0, 0.00045092538, 272.36356]
+  seed r:0:1 player 0 hand (40, 38) [Fold, Call, Bet(150.0)]: cpu [0.0, 0.0, 272.36383] gpu [0.0, 0.0003607403, 272.36377]
+  r:0:1:1:c6:0 player 1 hand (2, 1) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.8243144e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (3, 1) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.8243144e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (3, 2) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.8243144e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (16, 12) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.6356818e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (17, 13) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.6356818e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (19, 15) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.6356818e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (20, 16) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.6356818e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (22, 18) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.6356818e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (22, 20) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.7335798e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (23, 19) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.6356818e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (23, 20) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.7335798e-6, 0.0]
+  r:0:1:1:c6:0 player 1 hand (23, 22) [Check, Bet(100.0)]: cpu [0.0, 0.0] gpu [2.7335798e-6, 0.0]
+DUMP li it 4: 611 of 77600 (decision, hand) rows play an action 1 % apart or more
+  414 rows with an action played on one side only; the first:
+  seed r:0:1:1:c6 player 0 hand (2, 1) [Check, Bet(100.0)]: cpu [844.9883, 431.32004] gpu [0.0, 431.32004]
+  seed r:0:1:1:c6 player 0 hand (3, 1) [Check, Bet(100.0)]: cpu [845.29395, 431.3473] gpu [0.0, 431.34714]
+  seed r:0:1:1:c6 player 0 hand (3, 2) [Check, Bet(100.0)]: cpu [844.9883, 431.32004] gpu [0.0, 431.32004]
+  seed r:0:1:1:c6 player 0 hand (22, 20) [Check, Bet(100.0)]: cpu [396.87207, 407.9422] gpu [0.0, 407.94205]
+  seed r:0:1:1:c6 player 0 hand (23, 20) [Check, Bet(100.0)]: cpu [397.1797, 407.96835] gpu [0.0, 407.96835]
+  seed r:0:1:1:c6 player 0 hand (23, 22) [Check, Bet(100.0)]: cpu [396.87305, 407.9422] gpu [0.0, 407.94205]
+  r:0:1:1:c6 player 0 hand (2, 1) [Check, Bet(100.0)]: cpu [844.9883, 431.32004] gpu [0.0, 431.32004]
+  r:0:1:1:c6 player 0 hand (3, 1) [Check, Bet(100.0)]: cpu [845.29395, 431.3473] gpu [0.0, 431.34714]
+  r:0:1:1:c6 player 0 hand (3, 2) [Check, Bet(100.0)]: cpu [844.9883, 431.32004] gpu [0.0, 431.32004]
+  r:0:1:1:c6 player 0 hand (22, 20) [Check, Bet(100.0)]: cpu [396.87207, 407.9422] gpu [0.0, 407.94205]
+  r:0:1:1:c6 player 0 hand (23, 20) [Check, Bet(100.0)]: cpu [397.1797, 407.96835] gpu [0.0, 407.96835]
+  r:0:1:1:c6 player 0 hand (23, 22) [Check, Bet(100.0)]: cpu [396.87305, 407.9422] gpu [0.0, 407.94205]
+  r:0:1:1:c6 player 0 hand (44, 36) [Check, Bet(100.0)]: cpu [1179.3817, 254.92322] gpu [807.4214, 254.92314]
+  r:0:1:1:c6 player 0 hand (44, 37) [Check, Bet(100.0)]: cpu [1168.0183, 252.94724] gpu [798.6675, 252.94724]
+  r:0:1:1:c6 player 0 hand (44, 38) [Check, Bet(100.0)]: cpu [1168.0212, 252.94754] gpu [798.6666, 252.94754]
+  r:0:1:1:c6 player 0 hand (44, 39) [Check, Bet(100.0)]: cpu [1179.3319, 254.92322] gpu [807.3606, 254.92314]
+  r:0:1:1:c6 player 0 hand (44, 40) [Check, Bet(100.0)]: cpu [1569.7162, 263.6144] gpu [1204.9026, 263.61447]
+  r:0:1:1:c6 player 0 hand (44, 41) [Check, Bet(100.0)]: cpu [1569.9094, 263.64392] gpu [1205.0703, 263.64395]
+TRACE li it    1: cpu 40.59357 gpu 40.59358 | nudged cpu 40.59357 .. 40.59357 .. 40.59357
+TRACE li it    2: cpu 38.42291 gpu 38.42290 | nudged cpu 38.42291 .. 38.42291 .. 38.42291
+TRACE li it    3: cpu 42.45152 gpu 42.45580 | nudged cpu 42.45152 .. 42.45152 .. 42.45152
+TRACE li it    4: cpu 33.81088 gpu 33.81702 | nudged cpu 33.81088 .. 33.81088 .. 33.81088
+test gpu_cubecl::tests::solves::bunching_trace_cuda ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 249 filtered out; finished in 1.93s
+

@@ -2,67 +2,7 @@
 //! its strategy (`NashDecisionNode` as a `DecisionNode`): the weight each
 //! hand arrives with, the EV of each action per hand, and the lock flags.
 
-use super::{combine_for_other_player, most_informative, own_evs, prior, Algorithm, AlgorithmKind, End, EndKind, HandEvs, Hands, NodeKind, Outweigh, Solver, EPS, N};
-
-impl End {
-    /// [`End::hand_evs`] with the EV of one player and the hands of another
-    /// (`m2310_a(player, of)` of the end node classes); `local` is the
-    /// position of `of` among the node's players.
-    fn hand_evs_cross(&self, player: usize, of: usize, local: Option<usize>) -> HandEvs {
-        let constant = |weight: Hands| {
-            let ev = weight.iter().map(|&w| if w < EPS { f64::NAN } else { self.equity[player][0] }).collect();
-            HandEvs { ev, weight, kind: 3 }
-        };
-        match (self.kind, local) {
-            (EndKind::UncontestedTriple, _) => {
-                let triple = self.triple.as_ref().expect("triple node without triple");
-                if triple.players.contains(&of) {
-                    constant(triple.weights(of))
-                } else {
-                    let reached = triple.total > EPS;
-                    let ev = if reached { self.equity[player][0] } else { f64::NAN };
-                    HandEvs::uniform(vec![ev; N], if reached { triple.total } else { 0.0 })
-                }
-            }
-            (EndKind::Uncontested, Some(_)) => constant(prior().to_vec()),
-            (EndKind::UncontestedPair, Some(local)) => constant(self.table[local].clone()),
-            (_, local) => {
-                let mut evs = match local {
-                    None => {
-                        let reached = self.total > EPS;
-                        let ev = if reached { self.ev(player).ev } else { f64::NAN };
-                        HandEvs::uniform(vec![ev; N], if reached { self.total } else { 0.0 })
-                    }
-                    Some(local) => {
-                        let k = self.outcomes();
-                        let equity = &self.equity[player];
-                        let mut ev = vec![0.0; N];
-                        let mut weight = vec![0.0; N];
-                        for h in 0..N {
-                            let row = &self.table[local][h * k..(h + 1) * k];
-                            for o in 0..k {
-                                ev[h] += row[o] * equity[o];
-                                weight[h] += row[o];
-                            }
-                            if weight[h] > EPS {
-                                ev[h] /= weight[h];
-                            } else {
-                                ev[h] = f64::NAN;
-                                weight[h] = 0.0;
-                            }
-                        }
-                        HandEvs { ev, weight, kind: 3 }
-                    }
-                };
-                if let Some(triple) = &self.triple {
-                    evs.weight = triple.weights(of);
-                    evs.kind = 3;
-                }
-                evs
-            }
-        }
-    }
-}
+use super::{combine_for_other_player, most_informative, own_evs, Algorithm, AlgorithmKind, HandEvs, Hands, NodeKind, Solver, N};
 
 impl Solver {
     /// The weight of each hand class in `player`'s range at `node`
@@ -113,7 +53,8 @@ impl Solver {
         if node >= self.nodes.len() {
             return Err("no such node".into());
         }
-        let evs = self.cross_evs(node, player, of)?;
+        let mut evs = self.cross_evs(node, player, of)?;
+        self.arrive(node, of, &mut [&mut evs]);
         Ok((evs.ev, evs.weight))
     }
 
@@ -131,7 +72,7 @@ impl Solver {
         if d.actor == of {
             Ok(own_evs(d, &refs))
         } else {
-            combine_for_other_player(&refs, Outweigh::of(self.bunching), &node.path_string())
+            combine_for_other_player(&refs, d.rest_first, self.reading_check(), &node.path_string(), d.tilt.as_deref())
         }
     }
 
@@ -141,7 +82,7 @@ impl Solver {
         if node >= self.nodes.len() {
             return Err("no such node".into());
         }
-        Ok(self.total_ev(node, player)?.weight)
+        Ok(self.total_ev(node, player)?.weight * self.arrival(node))
     }
 
     /// The EV of `player` at a decision for each hand class of the player
@@ -168,20 +109,22 @@ impl Solver {
             let mut locked_share = 0.0;
             for i in 0..shown.len() {
                 if !d.locked[i] {
-                    if best == usize::MAX || own[i].ev[h] > own[best].ev[h] {
+                    if best == usize::MAX || super::better(own[i].ev[h], own[best].ev[h]) {
                         best = i;
                     }
-                } else {
+                } else if d.strategy[i][h] != 0.0 {
                     locked_share += d.strategy[i][h];
                     ev[h] += d.strategy[i][h] * shown[i].ev[h];
                 }
             }
-            if best != usize::MAX {
+            if best != usize::MAX && locked_share < 1.0 {
                 ev[h] += (1.0 - locked_share) * shown[best].ev[h];
             }
         }
-        let refs: Vec<&HandEvs> = shown.iter().collect();
-        Ok((ev, shown[most_informative(&refs)].weight.clone()))
+        let source = most_informative(&shown.iter().collect::<Vec<_>>());
+        let mut source = shown.swap_remove(source);
+        self.arrive(node, of, &mut [&mut source]);
+        Ok((ev, source.weight))
     }
 
     /// Sets or clears the lock flag of an action without touching its
@@ -214,6 +157,24 @@ impl Solver {
     /// change of the player's reach at once, as for a lock. HRC's node plots
     /// rebuild a range hand by hand with this.
     pub fn set_class_strategy(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
+        self.put_class(node, class, strategy)?;
+        self.refresh_tilts(node);
+        Ok(())
+    }
+
+    /// [`Self::set_class_strategy`] for every class in turn (`rows[class]`), the decisions' tilts brought up to date once, after the
+    /// last: one refresh walks every decision below, which for 169 classes took nearly all of a plot's time.
+    pub fn set_class_strategies<R: AsRef<[f64]>>(&mut self, node: usize, rows: &[R]) -> Result<(), String> {
+        if rows.len() != N {
+            return Err(format!("node {node}: a strategy for each of {N} classes"));
+        }
+        let done = rows.iter().enumerate().try_for_each(|(class, row)| self.put_class(node, class, row.as_ref()));
+        self.refresh_tilts(node);
+        done
+    }
+
+    /// One class's strategy and the end nodes below, the tilts left as they are.
+    fn put_class(&mut self, node: usize, class: usize, strategy: &[f64]) -> Result<(), String> {
         let (actor, children) = match self.nodes.get(node).map(|n| &n.kind) {
             Some(NodeKind::Decision(d)) => (d.actor, d.children.clone()),
             _ => return Err(format!("node {node} is not a decision")),
@@ -222,15 +183,13 @@ impl Solver {
             return Err(format!("node {node} has {} actions", children.len()));
         }
         let reach = self.reach_classes(node, actor)[class];
-        for i in 1..children.len() {
-            let current = self.nodes[node].decision().unwrap().strategy[i][class];
-            let mut delta = vec![0.0; N];
-            delta[class] = reach * (strategy[i] - current);
-            self.push_reach(children[i], actor, &delta)?;
-        }
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        for (i, &value) in strategy.iter().enumerate() {
-            d.strategy[i][class] = value;
+        let moved = d.first_moved();
+        let before: Vec<f64> = d.strategy.iter_mut().zip(strategy).map(|(row, &value)| std::mem::replace(&mut row[class], value)).collect();
+        for i in moved..children.len() {
+            let mut delta = vec![0.0; N];
+            delta[class] = reach * (strategy[i] - before[i]);
+            self.push_reach(children[i], actor, &delta)?;
         }
         Ok(())
     }

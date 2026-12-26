@@ -28,7 +28,7 @@
 //! the compact storage's 8-bit rows since 2026-12-19) and at least two units. With 8-bit rows, a row the CPU updates
 //! keeps its scale in its node and a GPU row in the GPU's scale buffer; a re-split moves them across
 //! (`SubtreeSolver::write_back_keeping`, `load_scales`). Refused with the reason (`split_refusal`, `SplitRun::new`): no Metal device, a tree the
-//! subtree kernel refuses (exact bunching, locks, 16-bit), one unit only. Where the GPU copied
+//! subtree kernel refuses (exact bunching), node locks and 16-bit storage (device gpu runs both), one unit only. Where the GPU copied
 //! rows (an arena under one 16 KB page), the top tree's rows go into its copies after each top walk, and every row at a
 //! re-split.
 
@@ -54,7 +54,7 @@ pub fn split_refusal(game: &Game) -> Option<String> {
     if !SubtreeSolver::available() {
         return Some("no Metal device".into());
     }
-    if crate::subtree_plan::has_locks(game) {
+    if crate::locks::has_locks(game) {
         return Some("node locks are not on the CPU+GPU split (device gpu runs them)".into());
     }
     // What this module's own CPU half can hold, whatever the subtree kernel takes: the top walk and the CPU's units
@@ -116,7 +116,7 @@ impl SplitRun {
         }
         // The full tree: the CPU's top walk here sums a chance node's children itself, without a reduced tree's
         // left-out cards.
-        if crate::subtree_plan::has_locks(game) {
+        if crate::locks::has_locks(game) {
             return Err("node locks are not on the CPU+GPU split (device gpu runs them)".into());
         }
         let gpu = SubtreeSolver::with_isomorphism(game, false)?;
@@ -305,7 +305,7 @@ impl SplitRun {
         }
         let (nt, maxh) = self.gpu.hands(trav);
         let (size, top, _) = self.gpu.split_tree();
-        let (pos, neg, gamma) = crate::solver::dcfr_discounts(t);
+        let (pos, neg, gamma) = crate::solver::dcfr_discounts(t, game.averaging());
         let li = self.gpu.is_last_iterate();
         let (root, tables) = (&mut game.root, &game.t);
         let board: Vec<Card> = game.cfg.board.clone();
@@ -344,7 +344,7 @@ impl SplitRun {
     fn top_pass(&mut self, game: &mut Game, trav: usize, t: u32, cpu_rows: Vec<OnceLock<Vec<f32>>>) {
         let (nt, maxh) = self.gpu.hands(trav);
         let (size, top, vslot) = self.gpu.split_tree();
-        let (pos, neg, gamma) = crate::solver::dcfr_discounts(t);
+        let (pos, neg, gamma) = crate::solver::dcfr_discounts(t, game.averaging());
         let li = self.gpu.is_last_iterate();
         let (root, tables) = (&mut game.root, &game.t);
         let c = Top {
@@ -905,6 +905,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Marginal bunching on the CPU+GPU split against the CPU alone (`bunching_spots`: the storages and trees the split
+    /// takes), the GPU with half the work.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn split_matches_the_cpu_with_marginal_bunching() {
+        if !SplitRun::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let list: Vec<_> = crate::bunching_spots::spots(true).into_iter().filter(|s| split_refusal(&s.make(false)).is_none()).collect();
+        assert!(list.len() >= 8, "the split takes {} of the spots", list.len());
+        crate::bunching_spots::agrees_with_the_cpu(&list, &mut |g, iters| {
+            let mut s = SplitRun::new(g, Some(0.5), 0)?;
+            s.iterate(g, iters)?;
+            s.finish(g)
+        });
     }
 
     /// What the split refuses, with the reason, and a tree whose rows the GPU copies (it runs).

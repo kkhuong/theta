@@ -55,6 +55,52 @@ pub(crate) fn clean(input: &str) -> Option<String> {
     Some(out)
 }
 
+/// `AK-A8` as Pio reads it, suited and offsuit: `AKs-A8s,AKo-A8o`, a weight behind it on both; `AK@25` likewise. HRC knows only the two
+/// written out and drops the short form without a word, and so does HRC mode.
+pub(crate) fn both_suitings(text: String, compat: Compat) -> String {
+    if compat.is_hrc() {
+        return text;
+    }
+    let c: Vec<char> = text.chars().collect();
+    let ends = |k: usize| k >= c.len() || ",; [".contains(c[k]);
+    let mut out = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        let starts = i == 0 || ",; ]".contains(c[i - 1]);
+        let dash = starts
+            && i + 5 <= c.len()
+            && [0, 1, 3, 4].iter().all(|k| is_rank(c[i + k]))
+            && c[i + 2] == '-'
+            && c[i] == c[i + 3]
+            && c[i + 1] != c[i]
+            && c[i + 4] != c[i]
+            && (ends(i + 5) || c[i + 5] == ':');
+        // `AK@25`, as AK alone is both.
+        let share = starts && i + 3 <= c.len() && is_rank(c[i]) && is_rank(c[i + 1]) && c[i] != c[i + 1] && c[i + 2] == '@';
+        if share {
+            let end = (i + 3..).find(|&k| ends(k)).unwrap_or(c.len());
+            let (hand, weight): (String, String) = (c[i..i + 2].iter().collect(), c[i + 2..end].iter().collect());
+            // A share that is no number stays as it was typed, for the message.
+            if weight[1..].parse::<f32>().is_ok() {
+                out.push_str(&format!("{hand}s{weight},{hand}o{weight}"));
+                i = end;
+                continue;
+            }
+        }
+        if !dash {
+            out.push(c[i]);
+            i += 1;
+            continue;
+        }
+        let end = (i + 5..).find(|&k| ends(k)).unwrap_or(c.len());
+        let weight: String = c[i + 5..end].iter().collect();
+        let (high, from, to) = (c[i], c[i + 1], c[i + 4]);
+        out.push_str(&format!("{high}{from}s-{high}{to}s{weight},{high}{from}o-{high}{to}o{weight}"));
+        i = end;
+    }
+    out
+}
+
 /// Percentage of all 1326 combos in the range, as a fraction.
 pub fn fraction(range: &Range) -> f32 {
     (0..NUM_CLASSES).map(|c| range[c] * class_weight(c)).sum::<f32>() / 1326.0
@@ -91,19 +137,27 @@ pub fn parse_range(input: &str, compat: Compat) -> Option<Range> {
             });
         }
     }
-    let cleaned = clean(input)?;
+    let cleaned = both_suitings(clean(input)?, compat);
     let mut range = [0.0f32; NUM_CLASSES];
 
     let mut rest = cleaned.clone();
     for (whole, weight, body) in weighted_groups(&cleaned) {
-        apply_tokens(&mut range, &body, weight / 100.0);
+        apply_tokens(&mut range, &body, weight / 100.0, compat);
         rest = rest.replace(&whole, "");
     }
-    apply_tokens(&mut range, &rest, 1.0);
+    apply_tokens(&mut range, &rest, 1.0, compat);
     for v in range.iter_mut() {
         *v = v.clamp(0.0, 1.0);
     }
     Some(range)
+}
+
+/// [`parse_range`] for a solve: a text with a part it cannot read is refused with that part, not read without it.
+pub fn parse_whole(input: &str, compat: Compat) -> Result<Range, String> {
+    if let Some(part) = crate::range_warn::unread(input, compat) {
+        return Err(theta_runtime::fault::said::range_part(&part).text(format!("\"{part}\" in the range \"{input}\" is not a hand or a range")));
+    }
+    parse_range(input, compat).ok_or_else(|| format!("\"{input}\" is not a valid range"))
 }
 
 /// A text that is just a percentage (`"100%"`, `" 12.5 %"`), as a share of hands (1 for 100%).
@@ -165,11 +219,11 @@ fn match_group(c: &[char], start: usize, is_num: &dyn Fn(char) -> bool) -> Optio
     Some((j + 1, weight, c[body_start..slash - 1].iter().collect()))
 }
 
-fn apply_tokens(range: &mut Range, text: &str, weight: f32) {
+fn apply_tokens(range: &mut Range, text: &str, weight: f32, compat: Compat) {
     for tok in text.split([',', ';', ' ']) {
         let tok = tok.trim();
         if tok.chars().count() >= 2 {
-            apply_token(range, tok, weight);
+            apply_token(range, tok, weight, compat);
         }
     }
 }
@@ -213,7 +267,7 @@ fn split_multiplier(tok: &str) -> Option<(&str, f32)> {
     }
 }
 
-pub(crate) fn apply_token(range: &mut Range, mut tok: &str, mut weight: f32) {
+pub(crate) fn apply_token(range: &mut Range, mut tok: &str, mut weight: f32, compat: Compat) {
     while let Some((head, mult)) = split_multiplier(tok) {
         weight *= mult;
         tok = head;
@@ -222,6 +276,10 @@ pub(crate) fn apply_token(range: &mut Range, mut tok: &str, mut weight: f32) {
     let n = t.len();
     let s = |a: usize, b: usize| -> String { t[a..b].iter().collect() };
 
+    // The same card twice (`AsAs`) is no hand; HRC reads it as a combo of the pair.
+    if !compat.is_hrc() && n >= 4 && is_combo(&t[..4]) && t[..2] == t[2..4] {
+        return;
+    }
     if is_class(&t) {
         if t[0] != t[1] && n < 3 {
             set_class(range, &format!("{tok}s"), weight);

@@ -8,7 +8,7 @@
 // Preflop, H shows its history; Alt+A Quick analyze.
 
 import { run, fs, splitPath } from './api.js';
-import { h, clear, fmt, field, num, button, segmented, select, dialog, progressBar, store, toast, copyText, handoff } from './ui.js';
+import { h, clear, fmt, field, num, button, segmented, select, dialog, progressBar, store, toast, copyText, handoff, showProblem, problemEl } from './ui.js';
 import { seatLabels } from './spot.js';
 import { CLASS_INDEX } from './range.js';
 import { decorate } from './actions.js';
@@ -150,7 +150,7 @@ export function importPage() {
     err.hidden = true;
     pb.el.hidden = false;
     pb.set(null, label);
-    try { await fn(); } catch (e) { err.textContent = e.message; err.hidden = false; say(e.message); } finally { pb.el.hidden = true; }
+    try { await fn(); } catch (e) { showProblem(err, e); say(e.message); } finally { pb.el.hidden = true; }
     group();
     drawAll();
   }
@@ -390,7 +390,7 @@ export function importPage() {
       clear(grid, h('div', { class: 'sec-t' }, `Nash ${r.decision} range, ${r.hero_hand} pinned`), rv.el, rv.detailEl,
         h('p', { class: 'small faint' }, `EV is what a ${r.decision} gains over a fold with each hand, ${unit}.`));
       if (heroK != null) rv.select(heroK);
-    } catch (e) { if (mine === detailSeq) clear(grid, h('p', { class: 'err small' }, e.message)); }
+    } catch (e) { if (mine === detailSeq) clear(grid, problemEl(e, { small: true })); }
   }
 
   // ---------- one hand ----------

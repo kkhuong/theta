@@ -172,3 +172,14 @@ export function pressureRows({ seats, stacksBb = [], bf = [], rp = [], actor = n
     }),
   }));
 }
+
+/**
+ * The decision above `path` and the action taken there. An edge's label may hold a comma ("C120, X": the call that ends the
+ * street), so not every prefix is a node: the parent is the longest of `prefixes` (shortest first, `path` last) that is one of
+ * `nodes` (a Map by path). null: none is.
+ */
+export function lastEdge(nodes, prefixes, path) {
+  const parent = prefixes.slice(0, -1).reverse().find((p) => nodes.has(p));
+  if (!parent) return null;
+  return { parent, action: path.slice(parent === '[]' ? 1 : parent.length + 1, -1) };
+}

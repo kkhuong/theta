@@ -38,7 +38,10 @@ const POSITIONS: [&str; 9] = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "
 /// Reads a search into filters. Phrases ("near bubble", "final table", "range library", "heads
 /// up", "chip ev") count as one token; "vs" and "mtt" are skipped.
 pub fn parse_query(text: &str) -> (Filter, Vec<Token>) {
-    let mut t = format!(" {} ", text.to_ascii_lowercase().replace([',', ';', '·', '/'], " "));
+    let mut t = format!(
+        " {} ",
+        text.to_ascii_lowercase().replace([',', ';', '·', '/'], " ")
+    );
     for (phrase, joined) in [
         (" near bubble ", " near-bubble "),
         (" final table ", " final-table "),
@@ -55,10 +58,19 @@ pub fn parse_query(text: &str) -> (Filter, Vec<Token>) {
     }
     let mut f = Filter::default();
     let mut tokens = Vec::new();
-    let mut push = |field: &'static str, text: &str| tokens.push(Token { field, text: text.to_string() });
+    let mut push = |field: &'static str, text: &str| {
+        tokens.push(Token {
+            field,
+            text: text.to_string(),
+        })
+    };
     for w in t.split_whitespace() {
         let upper = w.to_ascii_uppercase();
-        let num = w.trim_end_matches("bb").parse::<f64>().ok().filter(|x| *x > 0.0 && *x <= 1000.0);
+        let num = w
+            .trim_end_matches("bb")
+            .parse::<f64>()
+            .ok()
+            .filter(|x| *x > 0.0 && *x <= 1000.0);
         match w {
             "vs" | "v" | "mtt" | "versus" => continue,
             _ if POSITIONS.contains(&upper.as_str()) => {
@@ -69,7 +81,10 @@ pub fn parse_query(text: &str) -> (Filter, Vec<Token>) {
             }
             _ if num.is_some() && !w.contains("max") => {
                 f.depth = num;
-                push("depth", &format!("{}bb", super::num_text(num.unwrap_or(0.0))));
+                push(
+                    "depth",
+                    &format!("{}bb", super::num_text(num.unwrap_or(0.0))),
+                );
             }
             "icm" => {
                 f.format = Some(Format::Icm);
@@ -107,7 +122,11 @@ pub fn parse_query(text: &str) -> (Filter, Vec<Token>) {
                 f.players = Some(2);
                 push("players", "Heads-up");
             }
-            _ if w.ends_with("max") || w.ends_with("-max") => match w.trim_end_matches("max").trim_end_matches('-').parse::<usize>() {
+            _ if w.ends_with("max") || w.ends_with("-max") => match w
+                .trim_end_matches("max")
+                .trim_end_matches('-')
+                .parse::<usize>()
+            {
                 Ok(n) if (2..=10).contains(&n) => {
                     f.players = Some(n);
                     push("players", &players_label(n));
@@ -197,7 +216,11 @@ impl Filter {
             return false;
         }
         let seats = [Some(e.hero.as_str()), e.villain.as_deref()];
-        if !self.positions.iter().all(|p| seats.contains(&Some(p.as_str()))) {
+        if !self
+            .positions
+            .iter()
+            .all(|p| seats.contains(&Some(p.as_str())))
+        {
             return false;
         }
         let hay = format!("{} {} {} {}", e.title, e.sub, e.pack, e.tree).to_ascii_lowercase();
@@ -214,7 +237,15 @@ impl Filter {
         self.positions.extend(q.positions.iter().cloned());
         self.words.extend(q.words.iter().cloned());
         if !q.sources.is_empty() {
-            self.sources = if self.sources.is_empty() { q.sources.clone() } else { q.sources.iter().copied().filter(|s| self.sources.contains(s)).collect() };
+            self.sources = if self.sources.is_empty() {
+                q.sources.clone()
+            } else {
+                q.sources
+                    .iter()
+                    .copied()
+                    .filter(|s| self.sources.contains(s))
+                    .collect()
+            };
         }
         self.favourites_only |= q.favourites_only;
         self.on_disk_only |= q.on_disk_only;
@@ -225,8 +256,26 @@ impl Filter {
 /// The order of a list of spots: seat to act (first seat first), the decision (open, vs open, ..),
 /// depth, Theta before the reference sources.
 pub fn sort(list: &mut [&Entry]) {
-    let seat = |e: &Entry| line::seat_names(e.players).iter().position(|s| *s == e.hero).unwrap_or(9);
-    let kind = |e: &Entry| [Kind::Open, Kind::VsLimp, Kind::VsOpen, Kind::Vs3bet, Kind::Vs4bet, Kind::Vs5bet, Kind::Multiway].iter().position(|k| *k == e.kind).unwrap_or(9);
+    let seat = |e: &Entry| {
+        line::seat_names(e.players)
+            .iter()
+            .position(|s| *s == e.hero)
+            .unwrap_or(9)
+    };
+    let kind = |e: &Entry| {
+        [
+            Kind::Open,
+            Kind::VsLimp,
+            Kind::VsOpen,
+            Kind::Vs3bet,
+            Kind::Vs4bet,
+            Kind::Vs5bet,
+            Kind::Multiway,
+        ]
+        .iter()
+        .position(|k| *k == e.kind)
+        .unwrap_or(9)
+    };
     list.sort_by(|a, b| {
         kind(a)
             .cmp(&kind(b))
@@ -241,7 +290,12 @@ pub fn sort(list: &mut [&Entry]) {
 
 /// The near spots of a search that found nothing: the same spot at other depths (nearest first),
 /// at other stages, in other formats.
-pub fn near<'a>(entries: &'a [Entry], f: &Filter, is_fav: &dyn Fn(&Entry) -> bool, limit: usize) -> Vec<(&'static str, Vec<&'a Entry>)> {
+pub fn near<'a>(
+    entries: &'a [Entry],
+    f: &Filter,
+    is_fav: &dyn Fn(&Entry) -> bool,
+    limit: usize,
+) -> Vec<(&'static str, Vec<&'a Entry>)> {
     let mut groups = Vec::new();
     let mut relax = |name: &'static str, g: Filter| {
         let mut list: Vec<&Entry> = entries.iter().filter(|e| g.matches(e, is_fav(e))).collect();
@@ -255,16 +309,42 @@ pub fn near<'a>(entries: &'a [Entry], f: &Filter, is_fav: &dyn Fn(&Entry) -> boo
         }
     };
     if f.depth.is_some() {
-        relax("other_depths", Filter { depth: None, ..f.clone() });
+        relax(
+            "other_depths",
+            Filter {
+                depth: None,
+                ..f.clone()
+            },
+        );
     }
     if f.stage.is_some() {
-        relax("other_stages", Filter { stage: None, ..f.clone() });
+        relax(
+            "other_stages",
+            Filter {
+                stage: None,
+                ..f.clone()
+            },
+        );
     }
     if f.format.is_some() {
-        relax("other_formats", Filter { format: None, stage: None, ..f.clone() });
+        relax(
+            "other_formats",
+            Filter {
+                format: None,
+                stage: None,
+                ..f.clone()
+            },
+        );
     }
     if f.depth.is_some() && f.stage.is_some() {
-        relax("other_depths_and_stages", Filter { depth: None, stage: None, ..f.clone() });
+        relax(
+            "other_depths_and_stages",
+            Filter {
+                depth: None,
+                stage: None,
+                ..f.clone()
+            },
+        );
     }
     groups
 }
@@ -283,7 +363,11 @@ pub fn near_label(group: &str) -> &'static str {
 pub fn tree(entries: &[&Entry]) -> Value {
     let mut formats = Vec::new();
     for format in Format::ALL {
-        let of: Vec<&Entry> = entries.iter().copied().filter(|e| e.format == format).collect();
+        let of: Vec<&Entry> = entries
+            .iter()
+            .copied()
+            .filter(|e| e.format == format)
+            .collect();
         let children = if format.staged() {
             Stage::ALL
                 .into_iter()
@@ -328,7 +412,13 @@ pub fn same_spot<'a>(entries: &'a [Entry], e: &Entry) -> Vec<&'a Entry> {
     entries
         .iter()
         .filter(|o| {
-            o.id != e.id && o.format == e.format && o.players == e.players && (o.depth - e.depth).abs() < 0.01 && o.hero == e.hero && o.villain == e.villain && o.kind == e.kind
+            o.id != e.id
+                && o.format == e.format
+                && o.players == e.players
+                && (o.depth - e.depth).abs() < 0.01
+                && o.hero == e.hero
+                && o.villain == e.villain
+                && o.kind == e.kind
         })
         .collect()
 }
@@ -350,17 +440,40 @@ mod tests {
         assert_eq!(f.format, Some(Format::Icm));
         assert_eq!(f.stage, Some(Stage::Bubble));
         assert!(f.words.is_empty());
-        assert_eq!(tokens.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["BTN", "BB", "25bb", "MTT ICM", "Bubble"]);
+        assert_eq!(
+            tokens.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(),
+            ["BTN", "BB", "25bb", "MTT ICM", "Bubble"]
+        );
     }
 
     #[test]
     fn reads_phrases_players_and_kinds() {
         let (f, _) = parse_query("near bubble 6-max CO open 40");
-        assert_eq!((f.stage, f.players, f.kind, f.depth), (Some(Stage::NearBubble), Some(6), Some(Kind::Open), Some(40.0)));
+        assert_eq!(
+            (f.stage, f.players, f.kind, f.depth),
+            (
+                Some(Stage::NearBubble),
+                Some(6),
+                Some(Kind::Open),
+                Some(40.0)
+            )
+        );
         let (f, _) = parse_query("BB vs BTN open");
-        assert_eq!(f.kind, Some(Kind::VsOpen), "two seats and open: the decision against the open");
+        assert_eq!(
+            f.kind,
+            Some(Kind::VsOpen),
+            "two seats and open: the decision against the open"
+        );
         let (f, _) = parse_query("hu final table chip ev 3-bet");
-        assert_eq!((f.players, f.stage, f.format, f.kind), (Some(2), Some(Stage::FinalTable), Some(Format::ChipEv), Some(Kind::Vs3bet)));
+        assert_eq!(
+            (f.players, f.stage, f.format, f.kind),
+            (
+                Some(2),
+                Some(Stage::FinalTable),
+                Some(Format::ChipEv),
+                Some(Kind::Vs3bet)
+            )
+        );
         let (f, _) = parse_query("range library squeeze");
         assert_eq!(f.sources, [Source::RangeLibrary]);
         assert_eq!(f.words, ["squeeze"]);

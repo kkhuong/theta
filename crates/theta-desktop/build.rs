@@ -16,5 +16,6 @@ fn main() {
         "desktop_choose_reference_folder",
         "desktop_keep_reference_folders",
     ]);
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest)).expect("tauri build step");
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
+        .expect("tauri build step");
 }

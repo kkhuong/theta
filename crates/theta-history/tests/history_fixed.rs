@@ -4,14 +4,16 @@
 //! runs in HRC mode. Each test also shows HRC's output on the same input: the tests of this
 //! file take turns ([`mode`]), since the setting is process-wide.
 
-use theta_preflop::betting::ActionKind;
-use theta_preflop::compat::{self, Compat};
-use theta_history::{self as history, Event, Hand, PlayerAction};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
+use theta_history::{self as history, Event, Hand, PlayerAction};
+use theta_preflop::betting::ActionKind;
+use theta_preflop::compat::{self, Compat};
 
 fn sample(name: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/history/samples").join(name);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/history/samples")
+        .join(name);
     String::from_utf8(std::fs::read(path).unwrap()).unwrap()
 }
 
@@ -34,7 +36,10 @@ fn import_hands(name: &str, m: Compat) -> Vec<Hand> {
 }
 
 fn hand<'a>(hands: &'a [Hand], id: &str) -> &'a Hand {
-    hands.iter().find(|h| h.id.as_deref() == Some(id)).unwrap_or_else(|| panic!("no hand {id}"))
+    hands
+        .iter()
+        .find(|h| h.id.as_deref() == Some(id))
+        .unwrap_or_else(|| panic!("no hand {id}"))
 }
 
 fn actions(h: &Hand) -> Vec<&PlayerAction> {
@@ -53,7 +58,10 @@ fn names(h: &Hand) -> Vec<&str> {
 
 /// Amounts are in hundredths of a chip.
 fn amounts(h: &Hand) -> Vec<(usize, ActionKind, i64)> {
-    actions(h).iter().map(|a| (a.player, a.kind, a.amount)).collect()
+    actions(h)
+        .iter()
+        .map(|a| (a.player, a.kind, a.amount))
+        .collect()
 }
 
 #[test]
@@ -64,7 +72,12 @@ fn ipoker_xml_amounts_are_chips() {
         // alpha folds, Hero raises to 150, bravo 430, Charlie B calls 380, Hero calls 280
         // (amounts in hundredths of a chip); HRC multiplies them by 100 once more.
         let seat = |name: &str| h.seats.iter().position(|s| s.name == name).unwrap();
-        let (alpha, hero, bravo, charlie) = (seat("alpha"), seat("Hero"), seat("bravo"), seat("Charlie B"));
+        let (alpha, hero, bravo, charlie) = (
+            seat("alpha"),
+            seat("Hero"),
+            seat("bravo"),
+            seat("Charlie B"),
+        );
         assert_eq!(
             amounts(h)[..5],
             [
@@ -88,28 +101,53 @@ fn merge_amounts_are_chips() {
         let (hero, charlie) = (seat("Hero"), seat("Charlie B"));
         let got = amounts(h);
         // "RAISE .. amount=150" by Hero, "CALL .. amount=380" by Charlie B, "BET .. amount=800".
-        assert!(got.contains(&(hero, ActionKind::Raise, 15_000 * scale)), "{m:?} {got:?}");
-        assert!(got.contains(&(charlie, ActionKind::Call, 38_000 * scale)), "{m:?} {got:?}");
-        assert!(got.contains(&(hero, ActionKind::Raise, 80_000 * scale)), "{m:?} {got:?}");
+        assert!(
+            got.contains(&(hero, ActionKind::Raise, 15_000 * scale)),
+            "{m:?} {got:?}"
+        );
+        assert!(
+            got.contains(&(charlie, ActionKind::Call, 38_000 * scale)),
+            "{m:?} {got:?}"
+        );
+        assert!(
+            got.contains(&(hero, ActionKind::Raise, 80_000 * scale)),
+            "{m:?} {got:?}"
+        );
     }
 }
 
 #[test]
 fn full_tilt_antes_and_all_in() {
     let all_in = |hands: &[Hand], id: &str| -> Vec<(i64, bool)> {
-        actions(hand(hands, id)).iter().filter(|a| a.amount > 0).map(|a| (a.amount, a.all_in)).collect()
+        actions(hand(hands, id))
+            .iter()
+            .filter(|a| a.amount > 0)
+            .map(|a| (a.amount, a.all_in))
+            .collect()
     };
     let fixed = import_hands("fulltilt.txt", Compat::Fixed);
     let hrc = import_hands("fulltilt.txt", Compat::Hrc);
     // "Hero antes 75": HRC reads the last digit.
-    assert_eq!(hand(&fixed, "23386075400").blind_chips, [600.0, 300.0, 75.0]);
+    assert_eq!(
+        hand(&fixed, "23386075400").blind_chips,
+        [600.0, 300.0, 75.0]
+    );
     assert_eq!(hand(&hrc, "23386075400").blind_chips, [600.0, 300.0, 5.0]);
     // "shorty raises to 835, and is all in" then "Hero calls 835", which is not all in;
     // for HRC every action with an amount is.
-    assert_eq!(all_in(&fixed, "23386075318"), [(83_500, true), (83_500, false)]);
-    assert_eq!(all_in(&hrc, "23386075318"), [(83_500, true), (83_500, true)]);
+    assert_eq!(
+        all_in(&fixed, "23386075318"),
+        [(83_500, true), (83_500, false)]
+    );
+    assert_eq!(
+        all_in(&hrc, "23386075318"),
+        [(83_500, true), (83_500, true)]
+    );
     // "BigStack_99 raises to 5,570, and is all in", "Hero calls 640, and is all in".
-    assert_eq!(all_in(&fixed, "23386075400"), [(557_000, true), (64_000, true)]);
+    assert_eq!(
+        all_in(&fixed, "23386075400"),
+        [(557_000, true), (64_000, true)]
+    );
 }
 
 #[test]
@@ -118,7 +156,10 @@ fn ipoker_text_noon_is_noon() {
     let fixed = import_hands("ipoker.txt", Compat::Fixed);
     assert_eq!(hand(&fixed, "3513216519").date, Some(1_388_924_491_000));
     let hrc = import_hands("ipoker.txt", Compat::Hrc);
-    assert_eq!(hand(&hrc, "3513216519").date, Some(1_388_924_491_000 - 12 * 3600 * 1000));
+    assert_eq!(
+        hand(&hrc, "3513216519").date,
+        Some(1_388_924_491_000 - 12 * 3600 * 1000)
+    );
 }
 
 #[test]
@@ -138,7 +179,10 @@ fn pokerstars_dead_small_blind() {
     // Fixed mode lists each seat's ante and refuses a hand where a seat posted none; HRC mode does neither, as HRC's
     // import: compared without them.
     assert_eq!(hand(&fixed, "200000000001").antes, [15.0, 15.0, 15.0, 15.0]);
-    assert!(hand(&fixed, "200000000002").unsolvable.as_deref().is_some_and(|w| w.contains("posted an ante of 0")));
+    assert!(hand(&fixed, "200000000002")
+        .unsolvable
+        .as_deref()
+        .is_some_and(|w| w.contains("posted an ante of 0")));
     for id in ["200000000001", "200000000002", "200000000004"] {
         let (mut f, mut h) = (hand(&fixed, id).clone(), hand(&hrc, id).clone());
         (f.antes, h.antes) = (Vec::new(), Vec::new());
@@ -156,10 +200,17 @@ fn pokerstars_dead_small_blind() {
 #[test]
 fn chat_line_is_ignored() {
     let text = sample("pokerstars.txt");
-    let chat = text.replacen("Dealt to Hero [Ah Kd]\n", "Dealt to Hero [Ah Kd]\nrailbird: folds\n", 1);
+    let chat = text.replacen(
+        "Dealt to Hero [Ah Kd]\n",
+        "Dealt to Hero [Ah Kd]\nrailbird: folds\n",
+        1,
+    );
     assert_ne!(chat, text);
     let rejected = |i: &history::Import| -> Vec<bool> {
-        i.chunks.iter().flat_map(|c| c.rejected.iter().map(Option::is_some)).collect()
+        i.chunks
+            .iter()
+            .flat_map(|c| c.rejected.iter().map(Option::is_some))
+            .collect()
     };
     let plain = import(&text, Compat::Fixed);
     let fixed = import(&chat, Compat::Fixed);
@@ -171,7 +222,10 @@ fn chat_line_is_ignored() {
     // HRC rejects the hand: "Player 'railbird'not found."
     let hrc = import(&chat, Compat::Hrc);
     assert_eq!(hrc.hands.len(), plain.hands.len() - 1);
-    assert_eq!(hrc.chunks[0].rejected, [Some("Player 'railbird'not found.".to_string())]);
+    assert_eq!(
+        hrc.chunks[0].rejected,
+        [Some("Player 'railbird'not found.".to_string())]
+    );
 }
 
 #[test]
@@ -183,7 +237,10 @@ fn unexpected_ipoker_xml_hand_is_skipped() {
     assert_eq!(result.hands[0].id.as_deref(), Some("7654322001"));
     let rejected: Vec<&Option<String>> = result.chunks.iter().flat_map(|c| &c.rejected).collect();
     assert_eq!(rejected.len(), 2);
-    assert!(rejected[1].as_deref().unwrap().contains("unknown player"), "{rejected:?}");
+    assert!(
+        rejected[1].as_deref().unwrap().contains("unknown player"),
+        "{rejected:?}"
+    );
     let _guard = mode(Compat::Hrc);
     assert!(history::import(&sample("ipoker_abort.xml")).is_err());
 }
@@ -268,18 +325,24 @@ Hero is all-In  [750]
         amounts(q),
         [
             (bravo, ActionKind::Raise, 80_000),
-            (hero, ActionKind::Raise, 220_000),  // 200 posted + 2,000
+            (hero, ActionKind::Raise, 220_000), // 200 posted + 2,000
             (alpha, ActionKind::Raise, 247_500), // 400 posted + 2,075, all-in
             (bravo, ActionKind::Raise, 687_500), // 800 + 6,075, all-in
-            (hero, ActionKind::Call, 75_000),    // 2,200 + 750 = 2,950: an all-in call
+            (hero, ActionKind::Call, 75_000),   // 2,200 + 750 = 2,950: an all-in call
         ]
     );
     assert!(actions(q)[4].all_in);
     // HRC: the printed numbers.
     let pacific_hrc = import(pacific, Compat::Hrc).hands;
-    assert_eq!(amounts(&pacific_hrc[0])[1], (seat(&pacific_hrc[0], "Hero"), ActionKind::Raise, 140_000));
+    assert_eq!(
+        amounts(&pacific_hrc[0])[1],
+        (seat(&pacific_hrc[0], "Hero"), ActionKind::Raise, 140_000)
+    );
     let party_hrc = import(party, Compat::Hrc).hands;
-    assert_eq!(amounts(&party_hrc[0])[4], (seat(&party_hrc[0], "Hero"), ActionKind::Raise, 75_000));
+    assert_eq!(
+        amounts(&party_hrc[0])[4],
+        (seat(&party_hrc[0], "Hero"), ActionKind::Raise, 75_000)
+    );
 }
 
 /// GGPoker's "and is all-in": HRC's pattern stops before it, so no GG action was ever all-in (the push/fold filter's
@@ -287,7 +350,16 @@ Hero is all-In  [750]
 #[test]
 fn ggpoker_all_in_is_read() {
     let all_in = |hands: &[Hand]| -> Vec<(i64, bool)> {
-        hands.iter().flat_map(|h| actions(h).into_iter().filter(|a| a.amount > 0).map(|a| (a.amount, a.all_in)).collect::<Vec<_>>()).collect()
+        hands
+            .iter()
+            .flat_map(|h| {
+                actions(h)
+                    .into_iter()
+                    .filter(|a| a.amount > 0)
+                    .map(|a| (a.amount, a.all_in))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     };
     let fixed = all_in(&import_hands("ggpoker.txt", Compat::Fixed));
     let hrc = all_in(&import_hands("ggpoker.txt", Compat::Hrc));
@@ -314,7 +386,13 @@ fn coinpoker_unknown_name_acts_for_nobody() {
     let hrc = import(&chat, Compat::Hrc).hands;
     let h = hand(&hrc, id);
     assert_eq!(actions(h).len(), actions(hand(&plain, id)).len() + 1);
-    assert!(actions(h).iter().any(|a| a.kind == ActionKind::Fold && a.player == 0), "{:?}", actions(h));
+    assert!(
+        actions(h)
+            .iter()
+            .any(|a| a.kind == ActionKind::Fold && a.player == 0),
+        "{:?}",
+        actions(h)
+    );
 }
 
 /// Play vs theta's hand histories (theta-play's `hh::write`) deal both players: "Dealt to Hero", then "Dealt to
@@ -410,15 +488,28 @@ fn bovada_all_in_that_raises_is_a_raise() {
     assert_eq!(shove(&hrc), (ActionKind::Call, 872_000));
     // The flop: "Bets 200", "Raises 600 to 600", "All-in 1095" (200 + 1,095 = 1,295, a raise), "Call 695".
     let flop = |hands: &[Hand]| -> Vec<(ActionKind, i64)> {
-        hand(hands, "3012345700").street_actions(1).iter().map(|a| (a.kind, a.amount)).collect()
+        hand(hands, "3012345700")
+            .street_actions(1)
+            .iter()
+            .map(|a| (a.kind, a.amount))
+            .collect()
     };
     assert_eq!(
         flop(&fixed),
-        [(ActionKind::Check, 0), (ActionKind::Raise, 20_000), (ActionKind::Raise, 60_000), (ActionKind::Raise, 129_500), (ActionKind::Call, 69_500)]
+        [
+            (ActionKind::Check, 0),
+            (ActionKind::Raise, 20_000),
+            (ActionKind::Raise, 60_000),
+            (ActionKind::Raise, 129_500),
+            (ActionKind::Call, 69_500)
+        ]
     );
     assert_eq!(flop(&hrc)[3], (ActionKind::Call, 109_500));
     // An all-in for less stays a call: "Raises 100 to 100", "All-in(raise) 1545 to 1545", "All-in 1345".
-    let first = actions(hand(&fixed, "3012345678")).into_iter().map(|a| (a.kind, a.amount)).collect::<Vec<_>>();
+    let first = actions(hand(&fixed, "3012345678"))
+        .into_iter()
+        .map(|a| (a.kind, a.amount))
+        .collect::<Vec<_>>();
     assert_eq!(first.last(), Some(&(ActionKind::Call, 134_500)));
 }
 
@@ -435,10 +526,19 @@ fn winning_legacy_all_in_for_less_is_a_call() {
         (a.kind, a.amount, a.all_in)
     };
     // bravo, the small blind (30), all in for 429 in all facing 600: calls 399 more.
-    assert_eq!(short(&import(&bigger, Compat::Fixed).hands), (ActionKind::Call, 39_900, true));
-    assert_eq!(short(&import(&bigger, Compat::Hrc).hands), (ActionKind::Raise, 42_900, true));
+    assert_eq!(
+        short(&import(&bigger, Compat::Fixed).hands),
+        (ActionKind::Call, 39_900, true)
+    );
+    assert_eq!(
+        short(&import(&bigger, Compat::Hrc).hands),
+        (ActionKind::Raise, 42_900, true)
+    );
     // Over a raise to 180 the same line is a raise, both ways.
-    assert_eq!(short(&import(&text, Compat::Fixed).hands), (ActionKind::Raise, 42_900, true));
+    assert_eq!(
+        short(&import(&text, Compat::Fixed).hands),
+        (ActionKind::Raise, 42_900, true)
+    );
 }
 
 /// Cake's "is all in 240" is a street total, also for an all-in call for less (hand 7CF1C3A5E800000B: the small
@@ -449,10 +549,20 @@ fn cake_all_in_for_less_is_a_call() {
         let a = actions(hand(hands, "7CF1C3A5E800000B"))[2];
         (a.kind, a.amount, a.all_in)
     };
-    assert_eq!(short(&import_hands("cake.txt", Compat::Fixed)), (ActionKind::Call, 19_000, true));
-    assert_eq!(short(&import_hands("cake.txt", Compat::Hrc)), (ActionKind::Raise, 24_000, true));
+    assert_eq!(
+        short(&import_hands("cake.txt", Compat::Fixed)),
+        (ActionKind::Call, 19_000, true)
+    );
+    assert_eq!(
+        short(&import_hands("cake.txt", Compat::Hrc)),
+        (ActionKind::Raise, 24_000, true)
+    );
     // An open shove stays a raise.
-    let shove = actions(hand(&import_hands("cake.txt", Compat::Fixed), "7CF1C3A5E800000C"))[0].kind;
+    let shove = actions(hand(
+        &import_hands("cake.txt", Compat::Fixed),
+        "7CF1C3A5E800000C",
+    ))[0]
+        .kind;
     assert_eq!(shove, ActionKind::Raise);
 }
 
@@ -462,14 +572,29 @@ fn cake_all_in_for_less_is_a_call() {
 #[test]
 fn ipoker_text_all_in_is_read() {
     let got = |hands: &[Hand], id: &str| -> Vec<(ActionKind, i64, bool)> {
-        actions(hand(hands, id)).iter().map(|a| (a.kind, a.amount, a.all_in)).collect()
+        actions(hand(hands, id))
+            .iter()
+            .map(|a| (a.kind, a.amount, a.all_in))
+            .collect()
     };
     let fixed = import_hands("ipoker.txt", Compat::Fixed);
     let hrc = import_hands("ipoker.txt", Compat::Hrc);
-    assert_eq!(got(&fixed, "3513216519")[2], (ActionKind::Raise, 43_000, true));
-    assert_eq!(got(&hrc, "3513216519")[2], (ActionKind::Call, 40_500, false));
-    assert_eq!(got(&fixed, "3513216600")[0], (ActionKind::Raise, 220_000, true));
-    assert_eq!(got(&hrc, "3513216600")[0], (ActionKind::Raise, 220_000, false));
+    assert_eq!(
+        got(&fixed, "3513216519")[2],
+        (ActionKind::Raise, 43_000, true)
+    );
+    assert_eq!(
+        got(&hrc, "3513216519")[2],
+        (ActionKind::Call, 40_500, false)
+    );
+    assert_eq!(
+        got(&fixed, "3513216600")[0],
+        (ActionKind::Raise, 220_000, true)
+    );
+    assert_eq!(
+        got(&hrc, "3513216600")[0],
+        (ActionKind::Raise, 220_000, false)
+    );
 }
 
 /// CoinPoker's "calls 405 and is all-in": HRC never reads the words, so no CoinPoker action was all-in, and a call
@@ -481,6 +606,12 @@ fn coinpoker_all_in_is_read() {
         let a = actions(hand(hands, "1234567"))[2];
         (a.kind, a.amount, a.all_in)
     };
-    assert_eq!(third(&import_hands("coinpoker.txt", Compat::Fixed)), (ActionKind::Raise, 43_000, true));
-    assert_eq!(third(&import_hands("coinpoker.txt", Compat::Hrc)), (ActionKind::Call, 40_500, false));
+    assert_eq!(
+        third(&import_hands("coinpoker.txt", Compat::Fixed)),
+        (ActionKind::Raise, 43_000, true)
+    );
+    assert_eq!(
+        third(&import_hands("coinpoker.txt", Compat::Hrc)),
+        (ActionKind::Call, 40_500, false)
+    );
 }

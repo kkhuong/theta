@@ -1,0 +1,769 @@
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+GPU 0: NVIDIA RTX A5000 (UUID: GPU-0b443c06-7a56-0d0d-6598-0aa5758aa86c)
+gpu probe: ok (context and 1 MiB on device 0)
+THETA-GPU-OK
+THETA-MACHINE:date_utc: 2026-12-24T01:17:02Z
+THETA-MACHINE:pod: xnaicvkdjv0h63
+THETA-MACHINE:commit: 61deea219c917b3a80a30d0e16eedcc073154057
+THETA-MACHINE:patch_sha256: 2fdc3a641f254b34017979609aea8c8d93326564af0c9c83fcaf2fe132036f85
+THETA-MACHINE:launched_from: 7616b75fbfbc377b5ff18c853c1e6cf8a96431dd
+THETA-MACHINE:cpu_model: Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz
+THETA-MACHINE:cpu_threads: 96
+THETA-MACHINE:cpu_quota: 765000 100000
+THETA-MACHINE:memory_kb: 527971116
+THETA-MACHINE:gpu: NVIDIA RTX A5000, 595.112.13, 24564 MiB;
+THETA-MACHINE:os: Ubuntu 24.04.1 LTS, kernel 6.8.0-149-generic
+THETA-MACHINE:cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+THETA-NET OK 19.5 MB/s for 350184 KB
+THETA-POD-READY
+[bench 01:17:20] theta 3-way tournament payoffs: hard limit 110 min for the work, then 10 min idle
+[bench 01:17:20] packages
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[bench 01:17:33] GPU: NVIDIA RTX A5000 -> /opt/theta/results/3way_icm_gpu_cloud_2026-12-24_nvidia_rtx_a5000
+[bench 01:17:33] NVIDIA Vulkan (nvidia_vulkan.sh)
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[vulkan diag] NVIDIA_DRIVER_CAPABILITIES=all
+[vulkan diag] NVIDIA_VISIBLE_DEVICES=void
+[vulkan diag] --- /proc/driver/nvidia/version
+[vulkan diag] NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  595.112.13  Release Build  (dvs-builder@U22-I3-B07-03-5)  Sat Nov 14 02:06:24 UTC 2026
+[vulkan diag] GCC version:  gcc version 12.3.0 (Ubuntu 12.3.0-1ubuntu1~22.04.5)
+[vulkan diag] --- /dev
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 254 Dec 23 19:03 /dev/nvidia-modeset
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 505,   0 Dec 23 19:03 /dev/nvidia-uvm
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 505,   1 Dec 23 19:03 /dev/nvidia-uvm-tools
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195,   8 Dec 23 19:03 /dev/nvidia8
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 255 Dec 23 19:03 /dev/nvidiactl
+[vulkan diag]
+[vulkan diag] /dev/dri:
+[vulkan diag] total 0
+[vulkan diag] drwxr-xr-x 2 root   root          80 Dec 24 01:16 by-path
+[vulkan diag] crw-rw---- 1 nobody nogroup 226,   9 Dec 23 19:03 card9
+[vulkan diag] crw-rw---- 1 nobody nogroup 226, 136 Dec 23 19:03 renderD136
+[vulkan diag]
+[vulkan diag] /dev/nvidia-caps:
+[vulkan diag] total 0
+[vulkan diag] --- /usr/lib/x86_64-linux-gnu/*nvidia*
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0 -> libEGL_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1288448 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1 -> libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2 -> libGLESv2_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   129488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0 -> libGLX_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1211968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 -> libnvidia-allocator.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   169064 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.1 -> libnvidia-cfg.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   391288 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1 -> libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    27064 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] lrwxrwxrwx 1 root   root          31 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1 -> libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    89592 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1 -> libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80952 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1 -> libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    85080 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 37889264 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          21 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so -> libnvidia-encode.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1 -> libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   289560 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 39850376 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   603016 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 10362800 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 94079960 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 -> libnvidia-ml.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  2621336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1 -> libnvidia-ngx.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  5427488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          28 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.4 -> libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 78298472 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 24829456 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm70.so.4
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.1 -> libnvidia-opencl.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 87291536 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so -> libnvidia-opticalflow.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          35 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1 -> libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    67720 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    14336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  6777704 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-present.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          38 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1 -> libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 32826968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 42109888 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          36 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1 -> libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    79528 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 97276648 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    18632 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 01:16 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1 -> libnvidia-vksc-core.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 11144408 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.595.112.13
+[vulkan diag] --- ldconfig -p | grep -i nvidia
+[vulkan diag] 	libvdpau_nvidia.so.1 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.1
+[vulkan diag] 	libvdpau_nvidia.so (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so
+[vulkan diag] 	libnvidia-vksc-core.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1
+[vulkan diag] 	libnvidia-tls.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] 	libnvidia-tileiras.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] 	libnvidia-sandboxutils.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1
+[vulkan diag] 	libnvidia-rtcore.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan] host driver 595.112.13
+[vulkan] libGLX_nvidia.so.595.112.13 and libnvidia-glvkspirv.so.595.112.13 are mounted already
+[vulkan] ICD: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.329" }}
+[vulkan] 	apiVersion         = 1.4.329
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+[vulkan] 	deviceName         = NVIDIA RTX A5000
+[vulkan] 	driverName         = NVIDIA
+[vulkan] 	driverInfo         = 595.112.13
+[vulkan] 	apiVersion         = 1.4.318
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+  vulkan: 	deviceName         = NVIDIA RTX A5000
+  vulkan: 	driverInfo         = 595.112.13
+  vulkan: 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+  vulkan: 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[bench 01:17:38] Rust
+rustc 1.100.1 (20ddd0171 2026-11-25)
+[bench 01:17:50] build the tests and the bench (--features gpu-cubecl,gpu-cubecl-cuda)
+    Finished `fast-test` profile [optimized] target(s) in 2m 12s
+  Executable unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+  Executable unittests examples/gpu3_cubecl_bench.rs (/root/theta-target/fast-test/build/theta-postflop/05ef3a7be10b9442/out/gpu3_cubecl_bench-05ef3a7be10b9442)
+== tests cuda: exit 0
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... cubecl-cuda planted: the opponents' order ignored: 9.10e-2 (sound 1.19e-7)
+cubecl-cuda planted: beating and tying swapped: 1.01e1 (sound 1.38e-6)
+cubecl-cuda planted: ties between the opponents ignored: 1.29e0 (sound 1.38e-6)
+cubecl-cuda planted: both weaker than the traverser ignored: 2.64e-2 (sound 1.03e-7)
+cubecl-cuda planted: the class part of b stronger, c weaker as it was: 2.98e0 (sound 6.09e-7)
+cubecl-cuda planted: the opponents' classes transposed: 2.42e-1 (sound 6.09e-7)
+cubecl-cuda planted: one traverser's payoffs for another's: 8.60e-2 (sound 1.03e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_rivers_match_the_cpu ... gpu3-vs-cpu river_icm cubecl-cuda: Gap3 { ev_pct: 0.0015740565072803173, gain_pct: 0.0007868177323493226, freq: 0.3895928568877091 }
+gpu3-vs-cpu river_pko cubecl-cuda: Gap3 { ev_pct: 0.012803856426478803, gain_pct: 0.010744019926351957, freq: 1.8620646200326385 }
+gpu3-vs-cpu river_ties_pko cubecl-cuda: Gap3 { ev_pct: 0.009416120223089769, gain_pct: 0.0029899230824514287, freq: 0.2819095057198129 }
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... cubecl-cuda river_icm step 0: regrets within 4.77e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_icm step 1: regrets within 8.65e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_icm step 5: regrets within 8.64e-7 of the decision's largest, strategy sums 1.09e-7
+cubecl-cuda river_icm step 20: regrets within 1.71e-6 of the decision's largest, strategy sums 1.08e-7
+cubecl-cuda river_icm step 100: regrets within 1.38e-6 of the decision's largest, strategy sums 1.15e-7
+cubecl-cuda river_pko step 1: regrets within 8.54e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_pko step 20: regrets within 1.44e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_pko step 100: regrets within 1.28e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_any step 1: regrets within 4.48e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_any step 20: regrets within 1.51e-7 of the decision's largest, strategy sums 1.18e-7
+cubecl-cuda river_any step 100: regrets within 1.51e-7 of the decision's largest, strategy sums 1.13e-7
+cubecl-cuda river_ties step 1: regrets within 3.45e-5 of the decision's largest, strategy sums 1.52e-5
+cubecl-cuda river_ties step 20: regrets within 1.44e-4 of the decision's largest, strategy sums 1.54e-5
+cubecl-cuda turn_mtt_net step 1: regrets within 5.56e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda turn_mtt_net step 10: regrets within 4.66e-7 of the decision's largest, strategy sums 1.19e-7
+cubecl-cuda turn_iso_icm_net step 1: regrets within 8.07e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda turn_iso_icm_net step 10: regrets within 2.99e-7 of the decision's largest, strategy sums 1.19e-7
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_streets_match_the_cpu ... gpu3-vs-cpu turn_mtt cubecl-cuda: Gap3 { ev_pct: 0.0007273283006660316, gain_pct: 0.0009694972954357179, freq: 0.02120495848968451 }
+gpu3-vs-cpu turn_iso_icm_net cubecl-cuda: Gap3 { ev_pct: 0.07808862094492719, gain_pct: 0.04458989016816708, freq: 0.2072198074505871 }
+gpu3-vs-cpu flop_pko cubecl-cuda: Gap3 { ev_pct: 0.0015807951312992276, gain_pct: 0.005646716141578161, freq: 0.00774462585103608 }
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_suit_twins ... twins turn_iso_icm_net cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.818e-5, CPU 1.609e-6
+twins turn_iso_icm_net cubecl-cuda: reduced vs CPU full tree: EV 0.0672 % gain 0.0602 % of the pot
+twins turn_iso_icm_net cubecl-cuda: reduced vs backend full tree: EV 0.0063 % gain 0.0588 % of the pot
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... cubecl-cuda river_icm: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda river_pko: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda river_any: worst 9.05e-7 of the terminal's largest value
+cubecl-cuda river_stress_any: worst 5.12e-7 of the terminal's largest value
+cubecl-cuda river_ties: worst 1.08e-6 of the terminal's largest value
+cubecl-cuda river_all_tie: worst 1.37e-7 of the terminal's largest value
+cubecl-cuda river_tiny: worst 8.03e-7 of the terminal's largest value
+cubecl-cuda turn_mtt: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda turn_iso_icm: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda flop_pko: worst 1.15e-7 of the terminal's largest value
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_values_match_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL cuda: failed steps are errors
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... gpu3-vs-cpu turn_small_low_memory cubecl-cuda: Gap3 { ev_pct: 0.007387430778194037, gain_pct: 0.08181542785672773, freq: 0.05136765034012836 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... low-memory step 0: regrets within 2.24e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 1: regrets within 1.51e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 5: regrets within 1.78e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 20: regrets within 1.17e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 45: regrets within 1.11e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 59: regrets within 1.16e-7 of the decision's largest, 0 of 44862 change sign
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... river_zero_reach cubecl-cuda: 6 decisions below lines an opponent left at iteration 100
+gpu3-vs-cpu river_zero_reach cubecl-cuda: Gap3 { ev_pct: 4.8718131027136735e-5, gain_pct: 5.32176097234327e-5, freq: 0.00044710532800043556 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.0011629300991522484, gain_pct: 0.004535652115325028, freq: 0.017046620725186257 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.00453757945276677, gain_pct: 0.008151650005351464, freq: 0.08093544531894148 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL cuda: terminals 267 checked, worst 1.35e-9 of the largest value
+gpu3-vs-cpu river_growing cubecl-cuda: Gap3 { ev_pct: 0.0006520033623225174, gain_pct: 0.0071817479886505785, freq: 0.07521190478264606 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.02234973687577524, gain_pct: 0.011542019309944695, freq: 0.27877792217247954 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.0013358951096738754, gain_pct: 0.003057996827182663, freq: 0.018963533954527434 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.0015334243541209602, gain_pct: 0.008690267285951236, freq: 0.08461128484162916 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... twins turn_iso cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.237e-6, CPU 1.132e-6
+twins turn_iso cubecl-cuda: reduced vs CPU full tree: EV 0.0040 % gain 0.0310 % of the pot
+twins turn_iso cubecl-cuda: reduced vs backend full tree: EV 0.0023 % gain 0.0295 % of the pot
+twins turn_iso_low_memory cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.028e-6, CPU 1.609e-6
+twins turn_iso_low_memory cubecl-cuda: reduced vs CPU full tree: EV 0.0259 % gain 0.1017 % of the pot
+twins turn_iso_low_memory cubecl-cuda: reduced vs backend full tree: EV 0.2329 % gain 0.7024 % of the pot
+twins turn_iso_low_memory cubecl-cuda: backend vs CPU full tree: EV 0.2070 % gain 0.6376 %; the CPU's band under 1e-6 moves EV 0.1627 % gain 0.5625 % of the pot
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL cuda: terminals 267 checked, worst 1.58e-11 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL cuda: terminals 177 checked, worst 4.14e-8 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL cuda: terminals 22338 checked, worst 7.97e-10 of the largest value
+test gpu_multiway_pays::a_failed_backend_is_an_error_in_dollars ... ok
+test gpu_multiway_pays::gpu3_dump_for_the_metal_twin ... ignored, a tool: writes THETA_TWIN_DUMP
+test gpu_multiway_pays::only_payoffs_that_need_pairs_get_them ... ok
+test gpu_multiway_pays::split_payoffs_add_up ... ok
+test gpu_multiway_plan::tests::gpu3_a_failed_backend_is_an_error_not_a_solved_spot ... ok
+test gpu_multiway_route::tests::auto_keeps_tournament_payoffs_on_the_cpu ... ok
+test gpu_multiway_route::tests::auto_needs_a_measured_minimum ... ok
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+test result: ok. 29 passed; 0 failed; 1 ignored; 0 measured; 230 filtered out; finished in 97.54s
+[bench 01:22:18] bench: the base commit and this one
+    Finished `release` profile [optimized] target(s) in 4m 22s
+nproc 96; the CPU timings use every one of them
+== bench PAYS=icm river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.05 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0039 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0001 s, term 0.0029 s, pairs 0.0014 s, up 0.0005 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.067 s (largest gain 0.0019 chips)
+cpu (7 threads): 0.0040 s per iteration; gpu 1.01x
+== bench PAYS=icm river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0067 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0004 s, term 0.0049 s, pairs 0.0027 s, up 0.0010 s; total 0.0090 s in 106 launches
+gpu: exploitability check 0.046 s (largest gain 0.0096 chips)
+cpu (7 threads): 0.0173 s per iteration; gpu 2.58x
+== bench PAYS=icm turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.18 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0095 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0061 s, pairs 0.0033 s, up 0.0012 s; total 0.0115 s in 119 launches
+gpu: exploitability check 0.053 s (largest gain 0.0067 chips)
+cpu (7 threads): 0.0741 s per iteration; gpu 7.79x
+== bench PAYS=icm turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.41 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0259 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0158 s, pairs 0.0094 s, up 0.0016 s; total 0.0277 s in 165 launches
+gpu: exploitability check 0.111 s (largest gain 0.1570 chips)
+cpu (7 threads): 0.1969 s per iteration; gpu 7.60x
+== bench PAYS=icm flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.92 s, 4287 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.4897 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0050 s, down 0.0094 s, term 0.3796 s, pairs 0.2492 s, up 0.0246 s; total 0.6678 s in 457 launches
+gpu: exploitability check 2.598 s (largest gain 0.7112 chips)
+cpu (7 threads): 2.9264 s per iteration; gpu 5.98x
+== bench PAYS=icm label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.47 s, 3079 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.6608 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0058 s, term 0.4743 s, pairs 0.3513 s, up 0.0156 s; total 0.8502 s in 510 launches
+gpu: exploitability check 2.757 s (largest gain 0.5711 chips)
+cpu (7 threads): 6.1374 s per iteration; gpu 9.29x
+== bench PAYS=pko river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0041 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0001 s, term 0.0029 s, pairs 0.0014 s, up 0.0004 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.035 s (largest gain 0.0022 chips)
+cpu (7 threads): 0.0041 s per iteration; gpu 1.00x
+== bench PAYS=pko river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0067 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0003 s, term 0.0045 s, pairs 0.0024 s, up 0.0006 s; total 0.0079 s in 106 launches
+gpu: exploitability check 0.044 s (largest gain 0.0115 chips)
+cpu (7 threads): 0.0165 s per iteration; gpu 2.47x
+== bench PAYS=pko turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.18 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0095 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0005 s, term 0.0058 s, pairs 0.0032 s, up 0.0010 s; total 0.0106 s in 119 launches
+gpu: exploitability check 0.049 s (largest gain 0.0067 chips)
+cpu (7 threads): 0.0739 s per iteration; gpu 7.80x
+== bench PAYS=pko turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.35 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0265 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0169 s, pairs 0.0098 s, up 0.0016 s; total 0.0293 s in 165 launches
+gpu: exploitability check 0.112 s (largest gain 0.1974 chips)
+cpu (7 threads): 0.1924 s per iteration; gpu 7.26x
+== bench PAYS=pko flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.56 s, 4287 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.6020 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0051 s, down 0.0096 s, term 0.4217 s, pairs 0.2702 s, up 0.0248 s; total 0.7313 s in 457 launches
+gpu: exploitability check 2.595 s (largest gain 0.6425 chips)
+cpu (7 threads): 3.2168 s per iteration; gpu 5.34x
+== bench PAYS=pko label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.28 s, 3079 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.7841 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0056 s, term 0.5003 s, pairs 0.3666 s, up 0.0157 s; total 0.8915 s in 510 launches
+gpu: exploitability check 2.755 s (largest gain 0.7845 chips)
+cpu (7 threads): 6.1336 s per iteration; gpu 7.82x
+== bench PAYS=mtt river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0040 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0002 s, term 0.0028 s, pairs 0.0014 s, up 0.0005 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.035 s (largest gain 0.0061 chips)
+cpu (7 threads): 0.0041 s per iteration; gpu 1.04x
+== bench PAYS=mtt river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0068 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0004 s, term 0.0049 s, pairs 0.0026 s, up 0.0009 s; total 0.0088 s in 106 launches
+gpu: exploitability check 0.046 s (largest gain 0.0438 chips)
+cpu (7 threads): 0.0171 s per iteration; gpu 2.51x
+== bench PAYS=mtt turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.16 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0097 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0005 s, term 0.0060 s, pairs 0.0033 s, up 0.0010 s; total 0.0109 s in 119 launches
+gpu: exploitability check 0.053 s (largest gain 0.0304 chips)
+cpu (7 threads): 0.0718 s per iteration; gpu 7.41x
+== bench PAYS=mtt turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.39 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0239 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0165 s, pairs 0.0071 s, up 0.0017 s; total 0.0261 s in 163 launches
+gpu: exploitability check 0.104 s (largest gain 0.4847 chips)
+cpu (7 threads): 0.1761 s per iteration; gpu 7.38x
+== bench PAYS=mtt flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.94 s, 4282 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.4740 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0051 s, down 0.0095 s, term 0.4081 s, pairs 0.1830 s, up 0.0251 s; total 0.6307 s in 398 launches
+gpu: exploitability check 2.242 s (largest gain 1.9972 chips)
+cpu (7 threads): 2.6239 s per iteration; gpu 5.54x
+== bench PAYS=mtt label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.44 s, 3077 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.6137 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0056 s, term 0.4953 s, pairs 0.2608 s, up 0.0153 s; total 0.7803 s in 443 launches
+gpu: exploitability check 2.397 s (largest gain 1.7007 chips)
+cpu (7 threads): 5.1503 s per iteration; gpu 8.39x
+== whole solves PAYS=icm river
+solve gpu: set-up 0.01 s, iterations 1.17 s, write-back 0.00 s
+solve gpu: 300 iterations 1.17 s, with the CPU's exploitability check 1.18 s; EV [20.7731, 16.3175, 18.9069], largest gain 0.0010 chips
+solve cpu (7 threads): 300 iterations 0.76 s, with the CPU's exploitability check 0.77 s; EV [20.7732, 16.3175, 18.9069], largest gain 0.0009 chips
+solve: gpu 0.65x
+== whole solves PAYS=icm turn
+solve gpu: set-up 0.20 s, iterations 6.05 s, write-back 0.05 s
+solve gpu: 300 iterations 6.30 s, with the CPU's exploitability check 6.79 s; EV [17.5339, 17.6124, 17.6496], largest gain 0.0014 chips
+solve cpu (7 threads): 300 iterations 40.60 s, with the CPU's exploitability check 40.93 s; EV [17.5339, 17.6125, 17.6496], largest gain 0.0016 chips
+solve: gpu 6.44x
+    Finished `release` profile [optimized] target(s) in 4m 18s
+chip EV river 400 base 1: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 new 1: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 base 2: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 new 2: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 base 3: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 new 3: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV turn_mid 60 base 1: gpu: 0.0062 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 new 1: gpu: 0.0063 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 base 2: gpu: 0.0064 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 new 2: gpu: 0.0063 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 base 3: gpu: 0.0064 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 new 3: gpu: 0.0065 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn 30 base 1: gpu: 0.0179 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 new 1: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 base 2: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 new 2: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 base 3: gpu: 0.0180 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 new 3: gpu: 0.0180 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV label 6 base 1: gpu: 0.4864 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 new 1: gpu: 0.4870 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 base 2: gpu: 0.4874 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 new 2: gpu: 0.4873 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 base 3: gpu: 0.4876 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 new 3: gpu: 0.4880 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+[bench 01:37:15] theta-api: the operation under theta-preflop's valuations
+== tests api: exit 101
+test every_valuation_steps_as_on_the_cpu ... icm step 0: regrets within 4.12e-7 of the largest (double-float true)
+icm step 1: regrets within 5.66e-7 of the largest (double-float true)
+icm step 10: regrets within 9.08e-7 of the largest (double-float true)
+icm step 100: regrets within 6.57e-7 of the largest (double-float true)
+pko step 0: regrets within 5.21e-7 of the largest (double-float true)
+pko step 1: regrets within 2.67e-7 of the largest (double-float true)
+pko step 10: regrets within 6.60e-7 of the largest (double-float true)
+pko step 100: regrets within 6.45e-7 of the largest (double-float true)
+knockout step 0: regrets within 4.76e-7 of the largest (double-float true)
+knockout step 1: regrets within 3.89e-7 of the largest (double-float true)
+knockout step 10: regrets within 1.35e-6 of the largest (double-float true)
+knockout step 100: regrets within 7.24e-7 of the largest (double-float true)
+satellite step 0: regrets within 2.10e-7 of the largest (double-float true)
+satellite step 1: regrets within 5.42e-7 of the largest (double-float true)
+satellite step 10: regrets within 4.27e-7 of the largest (double-float true)
+satellite step 100: regrets within 2.56e-7 of the largest (double-float true)
+mtt_icm step 0: regrets within 3.17e-7 of the largest (double-float true)
+mtt_icm step 1: regrets within 2.11e-7 of the largest (double-float true)
+mtt_icm step 10: regrets within 3.41e-7 of the largest (double-float true)
+mtt_icm step 100: regrets within 3.64e-7 of the largest (double-float true)
+fgs step 0: regrets within 4.14e-7 of the largest (double-float true)
+fgs step 1: regrets within 5.69e-7 of the largest (double-float true)
+fgs step 10: regrets within 9.19e-7 of the largest (double-float true)
+fgs step 100: regrets within 1.16e-6 of the largest (double-float true)
+fgs_pko step 0: regrets within 5.29e-7 of the largest (double-float true)
+fgs_pko step 1: regrets within 2.66e-7 of the largest (double-float true)
+fgs_pko step 10: regrets within 4.50e-7 of the largest (double-float true)
+fgs_pko step 100: regrets within 6.06e-7 of the largest (double-float true)
+test the_operation_runs_tournament_payoffs_on_the_gpu ...
+thread 'the_operation_runs_tournament_payoffs_on_the_gpu' (36872) panicked at crates/theta-api/tests/gpu_multiway_payoffs.rs:102:9:
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.22s
+== tests vulkan: exit 0
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_rivers_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_streets_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_suit_twins ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_values_match_the_cpus ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 253 filtered out; finished in 1.86s
+== tests vulkan_f32: exit 0
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... cubecl-wgpu planted: the opponents' order ignored: 9.10e-2 (sound 4.72e-7)
+cubecl-wgpu planted: beating and tying swapped: 1.01e1 (sound 4.77e-6)
+cubecl-wgpu planted: ties between the opponents ignored: 1.29e0 (sound 4.77e-6)
+cubecl-wgpu planted: both weaker than the traverser ignored: 2.64e-2 (sound 4.56e-7)
+cubecl-wgpu planted: the class part of b stronger, c weaker as it was: 2.98e0 (sound 4.75e-6)
+cubecl-wgpu planted: the opponents' classes transposed: 2.42e-1 (sound 4.75e-6)
+cubecl-wgpu planted: one traverser's payoffs for another's: 8.60e-2 (sound 4.56e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... cubecl-wgpu river_icm step 0: regrets within 5.57e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_icm step 1: regrets within 2.55e-6 of the decision's largest, strategy sums 1.86e-7
+cubecl-wgpu river_icm step 5: regrets within 5.46e-6 of the decision's largest, strategy sums 1.25e-7
+cubecl-wgpu river_icm step 20: regrets within 3.42e-6 of the decision's largest, strategy sums 1.08e-7
+cubecl-wgpu river_icm step 100: regrets within 2.75e-6 of the decision's largest, strategy sums 1.15e-7
+cubecl-wgpu river_pko step 1: regrets within 2.21e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 20: regrets within 4.03e-5 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_pko step 100: regrets within 2.56e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-wgpu river_any step 1: regrets within 3.28e-6 of the decision's largest, strategy sums 1.66e-7
+cubecl-wgpu river_any step 20: regrets within 2.27e-7 of the decision's largest, strategy sums 1.18e-7
+cubecl-wgpu river_any step 100: regrets within 2.14e-7 of the decision's largest, strategy sums 1.13e-7
+cubecl-wgpu river_ties step 1: regrets within 3.43e-5 of the decision's largest, strategy sums 1.54e-5
+cubecl-wgpu river_ties step 20: regrets within 1.44e-4 of the decision's largest, strategy sums 1.54e-5
+cubecl-wgpu turn_mtt_net step 1: regrets within 5.03e-5 of the decision's largest, strategy sums 3.35e-7
+cubecl-wgpu turn_mtt_net step 10: regrets within 1.66e-6 of the decision's largest, strategy sums 2.05e-7
+cubecl-wgpu turn_iso_icm_net step 1: regrets within 5.05e-5 of the decision's largest, strategy sums 2.95e-7
+cubecl-wgpu turn_iso_icm_net step 10: regrets within 2.36e-6 of the decision's largest, strategy sums 1.81e-7
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... cubecl-wgpu river_icm: worst 5.66e-7 of the terminal's largest value
+cubecl-wgpu river_pko: worst 4.60e-7 of the terminal's largest value
+cubecl-wgpu river_any: worst 4.22e-6 of the terminal's largest value
+cubecl-wgpu river_stress_any: worst 5.96e-6 of the terminal's largest value
+cubecl-wgpu river_ties: worst 5.28e-6 of the terminal's largest value
+cubecl-wgpu river_all_tie: worst 6.47e-7 of the terminal's largest value
+cubecl-wgpu river_tiny: worst 4.00e-6 of the terminal's largest value
+cubecl-wgpu turn_mtt: worst 4.73e-7 of the terminal's largest value
+cubecl-wgpu turn_iso_icm: worst 5.41e-7 of the terminal's largest value
+cubecl-wgpu flop_pko: worst 4.39e-7 of the terminal's largest value
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 257 filtered out; finished in 14.09s
+[bench 01:39:39] finished in 22 min
+== tests cuda: exit 0
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... cubecl-cuda planted: the opponents' order ignored: 9.10e-2 (sound 1.19e-7)
+cubecl-cuda planted: beating and tying swapped: 1.01e1 (sound 1.38e-6)
+cubecl-cuda planted: ties between the opponents ignored: 1.29e0 (sound 1.38e-6)
+cubecl-cuda planted: both weaker than the traverser ignored: 2.64e-2 (sound 1.03e-7)
+cubecl-cuda planted: the class part of b stronger, c weaker as it was: 2.98e0 (sound 6.09e-7)
+cubecl-cuda planted: the opponents' classes transposed: 2.42e-1 (sound 6.09e-7)
+cubecl-cuda planted: one traverser's payoffs for another's: 8.60e-2 (sound 1.03e-7)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_rivers_match_the_cpu ... gpu3-vs-cpu river_icm cubecl-cuda: Gap3 { ev_pct: 0.0015740565072803173, gain_pct: 0.0007868177323493226, freq: 0.3895928568877091 }
+gpu3-vs-cpu river_pko cubecl-cuda: Gap3 { ev_pct: 0.012803856426478803, gain_pct: 0.010744019926351957, freq: 1.8620646200326385 }
+gpu3-vs-cpu river_ties_pko cubecl-cuda: Gap3 { ev_pct: 0.009416120223089769, gain_pct: 0.0029899230824514287, freq: 0.2819095057198129 }
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... cubecl-cuda river_icm step 0: regrets within 4.77e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_icm step 1: regrets within 8.65e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_icm step 5: regrets within 8.64e-7 of the decision's largest, strategy sums 1.09e-7
+cubecl-cuda river_icm step 20: regrets within 1.71e-6 of the decision's largest, strategy sums 1.08e-7
+cubecl-cuda river_icm step 100: regrets within 1.38e-6 of the decision's largest, strategy sums 1.15e-7
+cubecl-cuda river_pko step 1: regrets within 8.54e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_pko step 20: regrets within 1.44e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_pko step 100: regrets within 1.28e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_any step 1: regrets within 4.48e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda river_any step 20: regrets within 1.51e-7 of the decision's largest, strategy sums 1.18e-7
+cubecl-cuda river_any step 100: regrets within 1.51e-7 of the decision's largest, strategy sums 1.13e-7
+cubecl-cuda river_ties step 1: regrets within 3.45e-5 of the decision's largest, strategy sums 1.52e-5
+cubecl-cuda river_ties step 20: regrets within 1.44e-4 of the decision's largest, strategy sums 1.54e-5
+cubecl-cuda turn_mtt_net step 1: regrets within 5.56e-6 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda turn_mtt_net step 10: regrets within 4.66e-7 of the decision's largest, strategy sums 1.19e-7
+cubecl-cuda turn_iso_icm_net step 1: regrets within 8.07e-7 of the decision's largest, strategy sums 0.00e0
+cubecl-cuda turn_iso_icm_net step 10: regrets within 2.99e-7 of the decision's largest, strategy sums 1.19e-7
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_streets_match_the_cpu ... gpu3-vs-cpu turn_mtt cubecl-cuda: Gap3 { ev_pct: 0.0007273283006660316, gain_pct: 0.0009694972954357179, freq: 0.02120495848968451 }
+gpu3-vs-cpu turn_iso_icm_net cubecl-cuda: Gap3 { ev_pct: 0.07808862094492719, gain_pct: 0.04458989016816708, freq: 0.2072198074505871 }
+gpu3-vs-cpu flop_pko cubecl-cuda: Gap3 { ev_pct: 0.0015807951312992276, gain_pct: 0.005646716141578161, freq: 0.00774462585103608 }
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_suit_twins ... twins turn_iso_icm_net cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.818e-5, CPU 1.609e-6
+twins turn_iso_icm_net cubecl-cuda: reduced vs CPU full tree: EV 0.0672 % gain 0.0602 % of the pot
+twins turn_iso_icm_net cubecl-cuda: reduced vs backend full tree: EV 0.0063 % gain 0.0588 % of the pot
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... cubecl-cuda river_icm: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda river_pko: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda river_any: worst 9.05e-7 of the terminal's largest value
+cubecl-cuda river_stress_any: worst 5.12e-7 of the terminal's largest value
+cubecl-cuda river_ties: worst 1.08e-6 of the terminal's largest value
+cubecl-cuda river_all_tie: worst 1.37e-7 of the terminal's largest value
+cubecl-cuda river_tiny: worst 8.03e-7 of the terminal's largest value
+cubecl-cuda turn_mtt: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda turn_iso_icm: worst 1.18e-7 of the terminal's largest value
+cubecl-cuda flop_pko: worst 1.15e-7 of the terminal's largest value
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_values_match_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL cuda: failed steps are errors
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... gpu3-vs-cpu turn_small_low_memory cubecl-cuda: Gap3 { ev_pct: 0.007387430778194037, gain_pct: 0.08181542785672773, freq: 0.05136765034012836 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... low-memory step 0: regrets within 2.24e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 1: regrets within 1.51e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 5: regrets within 1.78e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 20: regrets within 1.17e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 45: regrets within 1.11e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 59: regrets within 1.16e-7 of the decision's largest, 0 of 44862 change sign
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... river_zero_reach cubecl-cuda: 6 decisions below lines an opponent left at iteration 100
+gpu3-vs-cpu river_zero_reach cubecl-cuda: Gap3 { ev_pct: 4.8718131027136735e-5, gain_pct: 5.32176097234327e-5, freq: 0.00044710532800043556 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.0011629300991522484, gain_pct: 0.004535652115325028, freq: 0.017046620725186257 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.00453757945276677, gain_pct: 0.008151650005351464, freq: 0.08093544531894148 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL cuda: terminals 267 checked, worst 1.35e-9 of the largest value
+gpu3-vs-cpu river_growing cubecl-cuda: Gap3 { ev_pct: 0.0006520033623225174, gain_pct: 0.0071817479886505785, freq: 0.07521190478264606 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.02234973687577524, gain_pct: 0.011542019309944695, freq: 0.27877792217247954 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.0013358951096738754, gain_pct: 0.003057996827182663, freq: 0.018963533954527434 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.0015334243541209602, gain_pct: 0.008690267285951236, freq: 0.08461128484162916 }
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... twins turn_iso cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.237e-6, CPU 1.132e-6
+twins turn_iso cubecl-cuda: reduced vs CPU full tree: EV 0.0040 % gain 0.0310 % of the pot
+twins turn_iso cubecl-cuda: reduced vs backend full tree: EV 0.0023 % gain 0.0295 % of the pot
+twins turn_iso_low_memory cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.028e-6, CPU 1.609e-6
+twins turn_iso_low_memory cubecl-cuda: reduced vs CPU full tree: EV 0.0259 % gain 0.1017 % of the pot
+twins turn_iso_low_memory cubecl-cuda: reduced vs backend full tree: EV 0.2329 % gain 0.7024 % of the pot
+twins turn_iso_low_memory cubecl-cuda: backend vs CPU full tree: EV 0.2070 % gain 0.6376 %; the CPU's band under 1e-6 moves EV 0.1627 % gain 0.5625 % of the pot
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL cuda: terminals 267 checked, worst 1.58e-11 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL cuda: terminals 177 checked, worst 4.14e-8 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL cuda: terminals 22338 checked, worst 7.97e-10 of the largest value
+test gpu_multiway_pays::a_failed_backend_is_an_error_in_dollars ... ok
+test gpu_multiway_pays::gpu3_dump_for_the_metal_twin ... ignored, a tool: writes THETA_TWIN_DUMP
+test gpu_multiway_pays::only_payoffs_that_need_pairs_get_them ... ok
+test gpu_multiway_pays::split_payoffs_add_up ... ok
+test gpu_multiway_plan::tests::gpu3_a_failed_backend_is_an_error_not_a_solved_spot ... ok
+test gpu_multiway_route::tests::auto_keeps_tournament_payoffs_on_the_cpu ... ok
+test gpu_multiway_route::tests::auto_needs_a_measured_minimum ... ok
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+test result: ok. 29 passed; 0 failed; 1 ignored; 0 measured; 230 filtered out; finished in 97.54s
+nproc 96; the CPU timings use every one of them
+== bench PAYS=icm river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.05 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0039 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0001 s, term 0.0029 s, pairs 0.0014 s, up 0.0005 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.067 s (largest gain 0.0019 chips)
+cpu (7 threads): 0.0040 s per iteration; gpu 1.01x
+== bench PAYS=icm river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0067 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0004 s, term 0.0049 s, pairs 0.0027 s, up 0.0010 s; total 0.0090 s in 106 launches
+gpu: exploitability check 0.046 s (largest gain 0.0096 chips)
+cpu (7 threads): 0.0173 s per iteration; gpu 2.58x
+== bench PAYS=icm turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.18 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0095 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0061 s, pairs 0.0033 s, up 0.0012 s; total 0.0115 s in 119 launches
+gpu: exploitability check 0.053 s (largest gain 0.0067 chips)
+cpu (7 threads): 0.0741 s per iteration; gpu 7.79x
+== bench PAYS=icm turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.41 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0259 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0158 s, pairs 0.0094 s, up 0.0016 s; total 0.0277 s in 165 launches
+gpu: exploitability check 0.111 s (largest gain 0.1570 chips)
+cpu (7 threads): 0.1969 s per iteration; gpu 7.60x
+== bench PAYS=icm flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.92 s, 4287 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.4897 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0050 s, down 0.0094 s, term 0.3796 s, pairs 0.2492 s, up 0.0246 s; total 0.6678 s in 457 launches
+gpu: exploitability check 2.598 s (largest gain 0.7112 chips)
+cpu (7 threads): 2.9264 s per iteration; gpu 5.98x
+== bench PAYS=icm label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.47 s, 3079 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.6608 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0058 s, term 0.4743 s, pairs 0.3513 s, up 0.0156 s; total 0.8502 s in 510 launches
+gpu: exploitability check 2.757 s (largest gain 0.5711 chips)
+cpu (7 threads): 6.1374 s per iteration; gpu 9.29x
+== bench PAYS=pko river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0041 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0001 s, term 0.0029 s, pairs 0.0014 s, up 0.0004 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.035 s (largest gain 0.0022 chips)
+cpu (7 threads): 0.0041 s per iteration; gpu 1.00x
+== bench PAYS=pko river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0067 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0003 s, term 0.0045 s, pairs 0.0024 s, up 0.0006 s; total 0.0079 s in 106 launches
+gpu: exploitability check 0.044 s (largest gain 0.0115 chips)
+cpu (7 threads): 0.0165 s per iteration; gpu 2.47x
+== bench PAYS=pko turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.18 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0095 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0005 s, term 0.0058 s, pairs 0.0032 s, up 0.0010 s; total 0.0106 s in 119 launches
+gpu: exploitability check 0.049 s (largest gain 0.0067 chips)
+cpu (7 threads): 0.0739 s per iteration; gpu 7.80x
+== bench PAYS=pko turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.35 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0265 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0169 s, pairs 0.0098 s, up 0.0016 s; total 0.0293 s in 165 launches
+gpu: exploitability check 0.112 s (largest gain 0.1974 chips)
+cpu (7 threads): 0.1924 s per iteration; gpu 7.26x
+== bench PAYS=pko flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.56 s, 4287 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.6020 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0051 s, down 0.0096 s, term 0.4217 s, pairs 0.2702 s, up 0.0248 s; total 0.7313 s in 457 launches
+gpu: exploitability check 2.595 s (largest gain 0.6425 chips)
+cpu (7 threads): 3.2168 s per iteration; gpu 5.34x
+== bench PAYS=pko label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.28 s, 3079 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.7841 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0056 s, term 0.5003 s, pairs 0.3666 s, up 0.0157 s; total 0.8915 s in 510 launches
+gpu: exploitability check 2.755 s (largest gain 0.7845 chips)
+cpu (7 threads): 6.1336 s per iteration; gpu 7.82x
+== bench PAYS=mtt river 200 100
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0040 s per iteration (200 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0002 s, term 0.0028 s, pairs 0.0014 s, up 0.0005 s; total 0.0049 s in 77 launches
+gpu: exploitability check 0.035 s (largest gain 0.0061 chips)
+cpu (7 threads): 0.0041 s per iteration; gpu 1.04x
+== bench PAYS=mtt river_big 100 50
+class river_big: hands [377, 285, 215], 687 decisions, 1003 terminals, CPU state 4 MB (f32)
+gpu: set-up 0.06 s, 17 MB of buffers (1690 nodes, 10 depths, 282 terminal tables in flight)
+gpu: 0.0068 s per iteration (100 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0004 s, term 0.0049 s, pairs 0.0026 s, up 0.0009 s; total 0.0088 s in 106 launches
+gpu: exploitability check 0.046 s (largest gain 0.0438 chips)
+cpu (7 threads): 0.0171 s per iteration; gpu 2.51x
+== bench PAYS=mtt turn_mid 40 6
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+gpu: set-up 0.16 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0097 s per iteration (40 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0001 s, down 0.0005 s, term 0.0060 s, pairs 0.0033 s, up 0.0010 s; total 0.0109 s in 119 launches
+gpu: exploitability check 0.053 s (largest gain 0.0304 chips)
+cpu (7 threads): 0.0718 s per iteration; gpu 7.41x
+== bench PAYS=mtt turn 20 3
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+gpu: set-up 0.39 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0239 s per iteration (20 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0002 s, down 0.0007 s, term 0.0165 s, pairs 0.0071 s, up 0.0017 s; total 0.0261 s in 163 launches
+gpu: exploitability check 0.104 s (largest gain 0.4847 chips)
+cpu (7 threads): 0.1761 s per iteration; gpu 7.38x
+== bench PAYS=mtt flop 6 2
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+gpu: set-up 4.94 s, 4282 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.4740 s per iteration (6 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0051 s, down 0.0095 s, term 0.4081 s, pairs 0.1830 s, up 0.0251 s; total 0.6307 s in 398 launches
+gpu: exploitability check 2.242 s (largest gain 1.9972 chips)
+cpu (7 threads): 2.6239 s per iteration; gpu 5.54x
+== bench PAYS=mtt label 4 1
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+gpu: set-up 3.44 s, 3077 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.6137 s per iteration (4 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0033 s, down 0.0056 s, term 0.4953 s, pairs 0.2608 s, up 0.0153 s; total 0.7803 s in 443 launches
+gpu: exploitability check 2.397 s (largest gain 1.7007 chips)
+cpu (7 threads): 5.1503 s per iteration; gpu 8.39x
+== whole solves PAYS=icm river
+solve gpu: set-up 0.01 s, iterations 1.17 s, write-back 0.00 s
+solve gpu: 300 iterations 1.17 s, with the CPU's exploitability check 1.18 s; EV [20.7731, 16.3175, 18.9069], largest gain 0.0010 chips
+solve cpu (7 threads): 300 iterations 0.76 s, with the CPU's exploitability check 0.77 s; EV [20.7732, 16.3175, 18.9069], largest gain 0.0009 chips
+solve: gpu 0.65x
+== whole solves PAYS=icm turn
+solve gpu: set-up 0.20 s, iterations 6.05 s, write-back 0.05 s
+solve gpu: 300 iterations 6.30 s, with the CPU's exploitability check 6.79 s; EV [17.5339, 17.6124, 17.6496], largest gain 0.0014 chips
+solve cpu (7 threads): 300 iterations 40.60 s, with the CPU's exploitability check 40.93 s; EV [17.5339, 17.6125, 17.6496], largest gain 0.0016 chips
+solve: gpu 6.44x
+chip EV river 400 base 1: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 new 1: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 base 2: gpu: 0.0025 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 new 2: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 base 3: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV river 400 new 3: gpu: 0.0026 s per iteration (400 iterations, double-float true) state hash after 401 iterations: 954f32e98870160d
+chip EV turn_mid 60 base 1: gpu: 0.0062 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 new 1: gpu: 0.0063 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 base 2: gpu: 0.0064 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 new 2: gpu: 0.0063 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 base 3: gpu: 0.0064 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn_mid 60 new 3: gpu: 0.0065 s per iteration (60 iterations, double-float true) state hash after 61 iterations: e845fd615e0cb51b
+chip EV turn 30 base 1: gpu: 0.0179 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 new 1: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 base 2: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 new 2: gpu: 0.0178 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 base 3: gpu: 0.0180 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV turn 30 new 3: gpu: 0.0180 s per iteration (30 iterations, double-float true) state hash after 31 iterations: 1ae485f67ea00e53
+chip EV label 6 base 1: gpu: 0.4864 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 new 1: gpu: 0.4870 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 base 2: gpu: 0.4874 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 new 2: gpu: 0.4873 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 base 3: gpu: 0.4876 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+chip EV label 6 new 3: gpu: 0.4880 s per iteration (6 iterations, double-float true) state hash after 7 iterations: 748ff7fb5816f68e
+== tests api: exit 101
+test every_valuation_steps_as_on_the_cpu ... icm step 0: regrets within 4.12e-7 of the largest (double-float true)
+icm step 1: regrets within 5.66e-7 of the largest (double-float true)
+icm step 10: regrets within 9.08e-7 of the largest (double-float true)
+icm step 100: regrets within 6.57e-7 of the largest (double-float true)
+pko step 0: regrets within 5.21e-7 of the largest (double-float true)
+pko step 1: regrets within 2.67e-7 of the largest (double-float true)
+pko step 10: regrets within 6.60e-7 of the largest (double-float true)
+pko step 100: regrets within 6.45e-7 of the largest (double-float true)
+knockout step 0: regrets within 4.76e-7 of the largest (double-float true)
+knockout step 1: regrets within 3.89e-7 of the largest (double-float true)
+knockout step 10: regrets within 1.35e-6 of the largest (double-float true)
+knockout step 100: regrets within 7.24e-7 of the largest (double-float true)
+satellite step 0: regrets within 2.10e-7 of the largest (double-float true)
+satellite step 1: regrets within 5.42e-7 of the largest (double-float true)
+satellite step 10: regrets within 4.27e-7 of the largest (double-float true)
+satellite step 100: regrets within 2.56e-7 of the largest (double-float true)
+mtt_icm step 0: regrets within 3.17e-7 of the largest (double-float true)
+mtt_icm step 1: regrets within 2.11e-7 of the largest (double-float true)
+mtt_icm step 10: regrets within 3.41e-7 of the largest (double-float true)
+mtt_icm step 100: regrets within 3.64e-7 of the largest (double-float true)
+fgs step 0: regrets within 4.14e-7 of the largest (double-float true)
+fgs step 1: regrets within 5.69e-7 of the largest (double-float true)
+fgs step 10: regrets within 9.19e-7 of the largest (double-float true)
+fgs step 100: regrets within 1.16e-6 of the largest (double-float true)
+fgs_pko step 0: regrets within 5.29e-7 of the largest (double-float true)
+fgs_pko step 1: regrets within 2.66e-7 of the largest (double-float true)
+fgs_pko step 10: regrets within 4.50e-7 of the largest (double-float true)
+fgs_pko step 100: regrets within 6.06e-7 of the largest (double-float true)
+test the_operation_runs_tournament_payoffs_on_the_gpu ...
+thread 'the_operation_runs_tournament_payoffs_on_the_gpu' (36872) panicked at crates/theta-api/tests/gpu_multiway_payoffs.rs:102:9:
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.22s
+== tests vulkan: exit 0
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_planted_faults_are_caught ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_rivers_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_steps_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_streets_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_suit_twins ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_terminals_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_multiway_cubecl::pairs::tests::gpu3_cubecl_pairs_values_match_the_cpus ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 253 filtered out; finished in 1.86s
+== tests vulkan_f32: exit 0
+=====THETA-RESULTS-BEGIN 3way_icm_gpu_cloud_2026-12-24_nvidia_rtx_a5000.tgz sha256=b30c7332faa5f1def378d5fd30cee21ba6e869a0d0c353c4d52d0d0f406e7d53=====
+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
+=====THETA-RESULTS-END=====
+[bench 01:39:39] done; waiting 10 min for the logs to be read, then exiting

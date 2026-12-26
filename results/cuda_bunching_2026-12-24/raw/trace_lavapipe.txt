@@ -1,0 +1,61 @@
+
+running 1 test
+test gpu_cubecl::tests::solves::bunching_trace_wgsl has been running for over 60 seconds
+TRACE li it    1: cpu 40.59357 gpu 40.59358 | nudged cpu 40.59356 .. 40.59357 .. 40.59357
+TRACE li it    2: cpu 38.42291 gpu 38.42290 | nudged cpu 38.42291 .. 38.42291 .. 38.42291
+TRACE li it    3: cpu 42.45152 gpu 42.45153 | nudged cpu 42.45149 .. 42.45152 .. 42.45152
+TRACE li it    4: cpu 33.81088 gpu 33.81087 | nudged cpu 33.81088 .. 33.81088 .. 33.81088
+TRACE li it    5: cpu 28.30882 gpu 28.30875 | nudged cpu 28.30871 .. 28.30881 .. 28.30882
+TRACE li it    6: cpu 19.04979 gpu 19.04979 | nudged cpu 19.04975 .. 19.04979 .. 19.04979
+TRACE li it    7: cpu 14.08058 gpu 14.08059 | nudged cpu 14.08058 .. 14.08058 .. 14.08061
+TRACE li it    8: cpu 11.27568 gpu 11.27564 | nudged cpu 11.27567 .. 11.27567 .. 11.27568
+TRACE li it    9: cpu 10.08496 gpu 10.08498 | nudged cpu 10.08496 .. 10.08496 .. 10.08499
+TRACE li it   10: cpu 9.25983 gpu 9.25940 | nudged cpu 9.25954 .. 9.25982 .. 9.25984
+TRACE li it   12: cpu 6.83985 gpu 6.83874 | nudged cpu 6.83946 .. 6.83982 .. 6.83990
+TRACE li it   15: cpu 6.00798 gpu 6.01044 | nudged cpu 6.00792 .. 6.00857 .. 6.00967
+TRACE li it   20: cpu 4.25823 gpu 4.24277 | nudged cpu 4.24452 .. 4.25800 .. 4.25823
+TRACE li it   40: cpu 1.10399 gpu 1.46735 | nudged cpu 1.08784 .. 1.11241 .. 2.54557
+TRACE li it   80: cpu 0.77122 gpu 0.41156 | nudged cpu 0.24273 .. 0.37853 .. 0.87897
+TRACE li it  160: cpu 0.13219 gpu 0.12599 | nudged cpu 0.09112 .. 0.13081 .. 0.19752
+TRACE li it  320: cpu 0.05075 gpu 0.05328 | nudged cpu 0.04231 .. 0.04792 .. 0.06372
+TRACE li it  640: cpu 0.02510 gpu 0.02248 | nudged cpu 0.01888 .. 0.02251 .. 0.03205
+TRACE f32 it    1: cpu 40.84998 gpu 40.84998 | nudged cpu 40.84998 .. 40.84999 .. 40.85003
+TRACE f32 it    2: cpu 39.02239 gpu 39.02240 | nudged cpu 39.02239 .. 39.02239 .. 39.02239
+TRACE f32 it    3: cpu 32.36636 gpu 32.29829 | nudged cpu 31.88029 .. 32.33145 .. 32.36699
+TRACE f32 it    4: cpu 32.12703 gpu 32.07341 | nudged cpu 31.72924 .. 32.13684 .. 32.22973
+TRACE f32 it    5: cpu 23.30147 gpu 23.17328 | nudged cpu 22.11309 .. 23.22804 .. 23.31317
+TRACE f32 it    6: cpu 18.54889 gpu 18.50520 | nudged cpu 18.53176 .. 18.60142 .. 18.77576
+TRACE f32 it    7: cpu 14.56594 gpu 14.51417 | nudged cpu 14.23467 .. 14.56285 .. 15.05892
+TRACE f32 it    8: cpu 10.54803 gpu 10.51325 | nudged cpu 10.27333 .. 10.56603 .. 10.98455
+TRACE f32 it    9: cpu 9.43323 gpu 9.41650 | nudged cpu 8.59579 .. 9.40453 .. 9.43209
+TRACE f32 it   10: cpu 8.23754 gpu 8.20167 | nudged cpu 8.18739 .. 8.59541 .. 8.71068
+TRACE f32 it   12: cpu 6.49109 gpu 6.47087 | nudged cpu 6.13421 .. 6.51705 .. 7.01406
+TRACE f32 it   15: cpu 4.19267 gpu 4.13446 | nudged cpu 4.13276 .. 4.47463 .. 4.73116
+TRACE f32 it   20: cpu 2.36274 gpu 2.39222 | nudged cpu 2.38493 .. 2.68358 .. 2.74531
+TRACE f32 it   40: cpu 0.55271 gpu 0.55472 | nudged cpu 0.53587 .. 0.56803 .. 0.58564
+TRACE f32 it   80: cpu 0.12722 gpu 0.12635 | nudged cpu 0.12176 .. 0.13415 .. 0.14001
+TRACE f32 it  160: cpu 0.03019 gpu 0.02992 | nudged cpu 0.02864 .. 0.03160 .. 0.03444
+TRACE f32 it  320: cpu 0.01169 gpu 0.01174 | nudged cpu 0.01118 .. 0.01165 .. 0.01188
+TRACE f32 it  640: cpu 0.00429 gpu 0.00419 | nudged cpu 0.00409 .. 0.00454 .. 0.00465
+TRACE compact it    1: cpu 40.59357 gpu 40.59358 | nudged cpu 40.59356 .. 40.59357 .. 40.59357
+TRACE compact it    2: cpu 38.42047 gpu 38.41405 | nudged cpu 38.40033 .. 38.42024 .. 38.42504
+TRACE compact it    3: cpu 42.44777 gpu 42.41970 | nudged cpu 42.38413 .. 42.44082 .. 42.45423
+TRACE compact it    4: cpu 33.80257 gpu 33.76400 | nudged cpu 33.71649 .. 33.78758 .. 33.81832
+TRACE compact it    5: cpu 28.27783 gpu 28.18968 | nudged cpu 28.11561 .. 28.23355 .. 28.31765
+TRACE compact it    6: cpu 19.05633 gpu 19.01290 | nudged cpu 18.98234 .. 19.03305 .. 19.06681
+TRACE compact it    7: cpu 14.06896 gpu 14.11098 | nudged cpu 14.04252 .. 14.07999 .. 14.12845
+TRACE compact it    8: cpu 11.24834 gpu 11.34552 | nudged cpu 11.22807 .. 11.31809 .. 11.40458
+TRACE compact it    9: cpu 10.07398 gpu 10.14017 | nudged cpu 10.06433 .. 10.11373 .. 10.15136
+TRACE compact it   10: cpu 9.15540 gpu 9.22970 | nudged cpu 9.14925 .. 9.24393 .. 9.34248
+TRACE compact it   12: cpu 6.87294 gpu 6.84951 | nudged cpu 6.63529 .. 6.86137 .. 6.98542
+TRACE compact it   15: cpu 6.67813 gpu 6.38358 | nudged cpu 6.07984 .. 6.25843 .. 6.36240
+TRACE compact it   20: cpu 4.26489 gpu 4.01075 | nudged cpu 3.72965 .. 3.94712 .. 4.29064
+TRACE compact it   40: cpu 1.10573 gpu 0.87738 | nudged cpu 0.89038 .. 1.42963 .. 6.31838
+TRACE compact it   80: cpu 0.38382 gpu 0.27344 | nudged cpu 0.25898 .. 0.36964 .. 0.43090
+TRACE compact it  160: cpu 0.15239 gpu 0.14636 | nudged cpu 0.14116 .. 0.15145 .. 0.16029
+TRACE compact it  320: cpu 0.12033 gpu 0.13231 | nudged cpu 0.11688 .. 0.12259 .. 0.12664
+TRACE compact it  640: cpu 0.10451 gpu 0.10401 | nudged cpu 0.09563 .. 0.10262 .. 0.10571
+test gpu_cubecl::tests::solves::bunching_trace_wgsl ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 242 filtered out; finished in 432.73s
+

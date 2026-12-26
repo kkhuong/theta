@@ -10,24 +10,36 @@
 //! Every value vector is indexed by the traverser's hand list. Values are counterfactual: summed
 //! over the opponent's reach-weighted hands that don't share a card with ours.
 
-use rayon::prelude::*;
 
 #[path = "fast.rs"]
 mod fast;
+pub(crate) use fast::{twin_child, Frame};
+#[cfg(test)]
+pub(crate) use fast::no_reach as fast_no_reach;
 #[path = "rnr.rs"]
-mod rnr;
+pub(crate) mod rnr;
+#[path = "node_values.rs"]
+mod node_values;
 pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;
 // Play as model (theta-api player models): lock every decision of one player at once.
 #[path = "symmetry.rs"]
-mod symmetry;
+pub(crate) mod symmetry;
+pub(crate) use symmetry::Orbits;
+// The f64 walks that measure (EVs, best responses), and what they check of suit twins.
+#[path = "measure.rs"]
+mod measure;
+pub use measure::both_values;
+use measure::{both_values_counted, chance_rows_sum, values, Mode};
 // Simultaneous updates (an experiment, off: results/speed_exp_2026-12-22).
 #[path = "simultaneous.rs"]
 mod simultaneous;
 
 #[path = "problem.rs"]
 mod problem;
+#[path = "averaging.rs"]
+pub(crate) mod averaging;
 
 #[path = "model_lock.rs"]
 pub mod model_lock;
@@ -36,9 +48,15 @@ use crate::cards::{all_combos, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS
 use crate::arena::Row;
 use crate::range::Range;
 use crate::tree::{Builder, Node, Showdown, TreeConfig};
+use std::sync::atomic::AtomicU64;
 
 pub struct Game {
     pub cfg: TreeConfig,
+    /// What a file says of it beside the game: read by the writers and by what shows a file, never by a solve.
+    pub notes: theta_runtime::file_notes::Notes,
+    /// Set while the numbers are a file's strategies alone, without regrets (`save::install`): the iteration they were read at and what their
+    /// solve was called, so that a file of them names that solve and not this game's settings. Nothing else reads it.
+    pub(crate) strategies_of: Option<(u32, serde_json::Value)>,
     pub t: Tables,
     pub root: Node,
     pub iteration: u32,
@@ -78,6 +96,13 @@ pub struct Game {
     /// How often the averages started again (`restart_averaging`), so that a solve stopped at the same iteration
     /// number after a change is told from an untouched one (`state_fingerprint`).
     restarts: u32,
+    /// The averaging weight's exponent the strategy sums were built with (`averaging.rs`).
+    averaging: u8,
+    /// Left-out cards the measuring walks valued on their own so far (`left_out_walks`).
+    apart: AtomicU64,
+    /// Tests: `tie_suit_twins` does nothing, as if a writer of strategies had forgotten it.
+    #[cfg(test)]
+    pub(crate) untied: bool,
 }
 
 /// A new `Game::tree_stamp`.
@@ -93,8 +118,8 @@ pub struct BuildOptions {
     pub compressed: bool,
     /// Build only one turn / river card of each suit-isomorphic class (postflop-solver's suit
     /// isomorphism): a monotone flop needs about a third of the memory, a two-tone flop about
-    /// 60 %, a rainbow flop the same. Exact: the left-out cards' values are their twins' with the
-    /// suits swapped. The fast DCFR and every reader of `Game` handle it; the Pio walks and
+    /// 60 %, a rainbow flop the same (dead-card rivers, `Builder::dead_rivers`, come on top). Exact:
+    /// the left-out cards' values are their twins' with the suits swapped. The fast DCFR and every reader of `Game` handle it; the Pio walks and
     /// `lock_strategy` first call `expand_isomorphic` (the full tree, built on demand).
     pub isomorphic: bool,
 }
@@ -172,21 +197,39 @@ impl Game {
     /// The full tree (every turn and river card), f32 storage: what theta-pio (UPI, the Pio walks)
     /// use. `with_options(cfg, ranges, BuildOptions::default())` is the smaller isomorphic build.
     pub fn new(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
-        Game::build(cfg, ranges, false, false)
+        Game::build(cfg, ranges, false, false, None)
     }
 
-    /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage).
+    /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage). Refuses ranges without a deal
+    /// (`check_deal`).
     pub fn with_options(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic)
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, None)?.checked()
+    }
+
+    /// `with_options` with the dead-card river merge (`tree::Builder::dead_rivers`) on or off whatever
+    /// `THETA_DEAD_RIVERS` says (tests and measurements; only an isomorphic build merges).
+    pub fn with_dead_rivers(
+        cfg: TreeConfig,
+        ranges: [&Range; 2],
+        opts: BuildOptions,
+        dead: bool,
+    ) -> Result<Game, String> {
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))?.checked()
     }
 
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
     /// allocating the f32 vectors): about half the memory of `new`.
     pub fn new_compressed(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
-        Game::build(cfg, ranges, true, false)
+        Game::build(cfg, ranges, true, false, None)
     }
 
-    fn build(cfg: TreeConfig, ranges: [&Range; 2], compressed: bool, isomorphic: bool) -> Result<Game, String> {
+    fn build(
+        cfg: TreeConfig,
+        ranges: [&Range; 2],
+        compressed: bool,
+        isomorphic: bool,
+        dead: Option<bool>,
+    ) -> Result<Game, String> {
         if !(3..=5).contains(&cfg.board.len()) {
             return Err("board must have 3 to 5 cards".into());
         }
@@ -236,12 +279,13 @@ impl Game {
         let sym = Builder::new(&cfg, &hands).problem_pairs(sym);
         let iso = (isomorphic && cfg.board.len() < 5).then_some(sym);
         let root_cards = cfg.board.len();
-        // Dead-card rivers: an experiment, off unless THETA_DEAD_RIVERS=1 (`Builder::dead_rivers`,
-        // results/speed_exp_2026-12-22). Only with an isomorphic build, whose readers know mirrors.
-        let dead = isomorphic && cfg.board.len() < 5 && std::env::var("THETA_DEAD_RIVERS").is_ok_and(|v| v == "1");
+        // Dead-card rivers: on by default since 2026-12-23, `THETA_DEAD_RIVERS=0` turns them off (`Builder::dead_rivers`,
+        // results/speed_exp_2026-12-22, results/dead_rivers_default_2026-12-23). Only with an isomorphic build, whose
+        // readers know mirrors.
+        let dead = isomorphic && cfg.board.len() < 5 && dead.unwrap_or_else(crate::dead_rivers::on_cpu);
         let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).dead_rivers(dead).build();
         let reduced = has_mirrors(&root);
-        Ok(Game {
+        let g = Game {
             cfg,
             t: Tables {
                 hands,
@@ -266,14 +310,20 @@ impl Game {
             last_iterate: false,
             parked: false,
             compact_sums: false,
+            notes: Default::default(),
+            strategies_of: None,
             trust: None,
             restart_pending: false,
             restarts: 0,
-        })
+            averaging: averaging::DEFAULT,
+            apart: AtomicU64::new(0),
+            #[cfg(test)]
+            untied: false,
+        };
+        g.verify_twins()?;
+        Ok(g)
     }
 
-    /// Whether the tree leaves suit-isomorphic cards out (`BuildOptions::isomorphic` on a board
-    /// with interchangeable suits, before `expand_isomorphic`).
     /// A number that names the tree `root` is: new for every build and for `expand_isomorphic`
     /// (which builds the full tree). State kept beside the tree, keyed by `ActionNode::id` (theta-pio's),
     /// belongs to one stamp.
@@ -281,6 +331,9 @@ impl Game {
         self.stamp
     }
 
+    /// Whether the tree is reduced: cards left out by suit isomorphism (`BuildOptions::isomorphic` on a board with
+    /// interchangeable suits) or as dead-card rivers (`Builder::dead_rivers`: on a rainbow board too), before
+    /// `expand_isomorphic` or `unmerge_dead_rivers` built them.
     pub fn is_isomorphic(&self) -> bool {
         self.reduced
     }
@@ -290,39 +343,9 @@ impl Game {
     /// regrets and strategy: same results, the full tree's memory. Called by the Pio walks,
     /// `install_exploitative` and `lock_strategy`; a no-op on a full tree.
     pub fn expand_isomorphic(&mut self) {
-        if !self.reduced {
-            return;
+        if self.reduced {
+            self.rebuild_from_reduced(None);
         }
-        let compressed = self.is_compressed();
-        let compact = self.is_compact();
-        // The game's own river rows (with or without the blocked hands) on the full tree too.
-        let trim = self.compact_levers().trim;
-        // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
-        // both sides (`crate::rivers`).
-        self.unshare_rivers();
-        // A last-iterate game parked between chunks keeps its regrets in `strat_sum` (`park_last_iterate`): the rows
-        // are copied unparked, each where the full tree keeps it, and parked again after.
-        let parked = self.parked;
-        self.unpark_last_iterate();
-        // A game built without strategy sums (low_memory) gets a full tree without them too: sums rows of zeros would
-        // double the memory and read as the answer while the game is unparked.
-        let no_sums = !compressed && !compact && first_f32_row(&self.root).is_some_and(|a| a.strat_sum.is_empty());
-        let build = || {
-            Builder::new(&self.cfg, &self.t.hands)
-                .compressed(compressed)
-                .compact(compact)
-                .levers(crate::tree::CompactLevers { trim, share: false })
-                .build()
-        };
-        let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
-        fast::expand(&self.t, &mut self.root, &mut full);
-        self.root = full;
-        self.stamp = next_stamp();
-        self.reduced = false;
-        if parked {
-            self.park_last_iterate();
-        }
-        self.rebuild_trust();
     }
 
     /// Build every shared river subtree for good (the compact storage's `crate::rivers`: each card's subtree with its
@@ -385,10 +408,15 @@ impl Game {
         Ok(())
     }
 
-    /// Advance `iteration` and return its DCFR discounts.
-    fn next_discount(&mut self) -> Discount {
+    /// Advance `iteration` and return its DCFR discounts, the averages weighted by `t^averaging`.
+    fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
-        Discount::at(self.iteration)
+        self.averaging = averaging;
+        let mut d = Discount::weighted(self.iteration, averaging);
+        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) {
+            d.pos = 1.0;
+        }
+        d
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -405,10 +433,11 @@ impl Game {
             self.kernel = k;
             return;
         }
-        self.iterate_dcfr();
+        self.iterate_dcfr(averaging::DEFAULT);
     }
 
-    /// Apply a restart of the averages a lock change left pending (`restart_pending`); `iterate`
+    /// Apply a restart of the averages a lock change left pending (`restart_pending`), or another averaging weight
+    /// needs (`averaging.rs`); `iterate`
     /// does it first, other solvers (the GPU) call it before they take the game's sums.
     pub fn settle(&mut self) {
         if self.restart_pending {
@@ -416,6 +445,7 @@ impl Game {
             self.restart_averaging(10);
             self.clear_trust_sums();
         }
+        self.settle_averaging(self.kernel.opts.variant);
     }
 
     /// Forget everything solved and start again at iteration 0: every regret and strategy sum 0, whatever the rows held
@@ -470,14 +500,16 @@ impl Game {
         self.unpark_last_iterate();
         zero(&mut self.root, [self.t.hands[0].len(), self.t.hands[1].len()]);
         self.kernel.aux = None;
+        self.strategies_of = None;
         self.iteration = 0;
+        self.notes.from_the_start();
         self.restart_pending = false;
         Ok(())
     }
 
-    /// The plain DCFR iteration (`KernelOptions::default()`).
-    pub(crate) fn iterate_dcfr(&mut self) {
-        let d = self.next_discount();
+    /// The plain DCFR iteration (`KernelOptions::default()`, or its averaging weight `t^averaging`).
+    pub(crate) fn iterate_dcfr(&mut self, averaging: u8) {
+        let d = self.next_discount(averaging);
         let rake = Rake {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
@@ -501,13 +533,14 @@ impl Game {
                 &mut out,
             );
         }
+        self.tie_suit_twins();
     }
 
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the
     /// reference the fast kernel is checked against.
     pub fn iterate_reference(&mut self) {
         self.expand_isomorphic();
-        let d = self.next_discount();
+        let d = self.next_discount(self.wanted_averaging());
         let rake = Rake {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
@@ -560,6 +593,7 @@ impl Game {
                 rake,
                 true,
                 false,
+                &self.apart,
             );
             out[p] = v
                 .iter()
@@ -591,6 +625,7 @@ impl Game {
             rake,
             true,
             false,
+            &self.apart,
         );
         let norm = fold_values(&self.t, p, &self.t.weights[1 - p], 1.0);
         v.iter()
@@ -670,6 +705,7 @@ impl Game {
         self.root = root;
         self.restart_pending = false;
         // A changed state for `state_fingerprint` (the iteration number stays).
+        self.strategies_of = None;
         self.restarts += 1;
         Ok(())
     }
@@ -697,6 +733,7 @@ impl Game {
                 rake,
                 true,
                 false,
+                &self.apart,
             );
             br[p] = v
                 .iter()
@@ -722,17 +759,16 @@ impl Game {
 
     /// `pay` at a node whose board (in the tree's frame) is `board`.
     fn pay_at(&self, board: &[Card]) -> fast::Pay<'_> {
-        let kind = match self.payoff.as_deref() {
-            Some(t) => fast::PayKind::Table(t),
-            None => fast::PayKind::Chips(
-                Rake {
-                    fraction: self.rake_fraction,
-                    cap: self.rake_cap,
-                },
-                self.rake_folds,
-            ),
-        };
-        fast::Pay::new(kind, board)
+        match self.payoff.as_deref() {
+            Some(t) => fast::Pay::new(fast::PayKind::Table(t), board),
+            None => self.pay_chips(board),
+        }
+    }
+
+    /// `pay_at` in chips, whatever the game pays.
+    fn pay_chips(&self, board: &[Card]) -> fast::Pay<'_> {
+        let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
+        fast::Pay::new(fast::PayKind::Chips(rake, self.rake_folds), board)
     }
 
     /// Compatible opponent reach per hand of `p` (`fold_values` with `u = 1`), weighted by the
@@ -753,6 +789,15 @@ impl Game {
     /// answer on the fast walk) use it; the Pio walks and `iterate_reference` ignore it.
     /// Keep calling `iterate` (a solve started without bunching restarts its averaging).
     pub fn set_bunching(&mut self, b: &crate::bunching::Bunching) -> Result<(), String> {
+        self.restore_bunching(b)?;
+        if self.t.bunching.is_some() && self.iteration > 0 {
+            self.restart_averaging(10);
+        }
+        Ok(())
+    }
+
+    /// `set_bunching` on a game whose numbers were solved with these weights (a loaded save): the averages stay.
+    pub fn restore_bunching(&mut self, b: &crate::bunching::Bunching) -> Result<(), String> {
         let mut flop = [self.cfg.board[0], self.cfg.board[1], self.cfg.board[2]];
         flop.sort_unstable();
         if flop != b.flop() {
@@ -766,20 +811,27 @@ impl Game {
             let need = crate::bunching::GameBunching::exact_bytes([self.t.hands[0].len(), self.t.hands[1].len()], self.cfg.board.len());
             let limit = crate::bunching::exact_limit_bytes();
             if need > limit {
-                return Err(format!(
-                    "exact bunching weights need {:.1} GB ({} x {} hands on every board), over the {:.1} GB limit (THETA_BUNCHING_EXACT_MB); use the separable model",
+                return Err(theta_runtime::fault::said::exact_bunching(need as f64 / 1e9, limit as f64 / 1e9).text(format!(
+                    "exact bunching weights need {:.1} GB ({} x {} hands on every board), over the {:.1} GB limit (THETA_BUNCHING_EXACT_MB); use the marginal or the separable model",
                     need as f64 / 1e9,
                     self.t.hands[0].len(),
                     self.t.hands[1].len(),
                     limit as f64 / 1e9
-                ));
+                )));
             }
         }
+        // Dead-card rivers are alike only without it (`unmerge_dead_rivers`).
+        self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
-        self.t.bunching = Some(std::sync::Arc::new(gb));
-        if self.iteration > 0 {
-            self.restart_averaging(10);
+        if !gb.any_deal(&self.cfg.board, &self.t.hands, [&self.t.weights[0], &self.t.weights[1]]) {
+            return Err("bunching: no pair of live hands can be dealt on this board: the folded players or the two ranges themselves always hold a card they need".into());
         }
+        let before = self.t.bunching.replace(std::sync::Arc::new(gb));
+        if let Err(e) = self.verify_twins() {
+            self.t.bunching = before;
+            return Err(e);
+        }
+        self.count_payoffs_from_losing();
         Ok(())
     }
 
@@ -799,7 +851,7 @@ impl Game {
     /// reach-weighted compatible hands: best response (`br`) or the average strategy.
     pub(crate) fn fast_values(&self, p: usize, br: bool) -> Vec<f32> {
         let mut v = vec![0.0f32; self.t.hands[p].len()];
-        fast::br_walk(&self.t, &self.root, p, &self.t.weights[1 - p], self.pay(), !br, &mut v);
+        fast::br_walk(&self.t, &self.root, p, &self.t.weights[1 - p], self.pay(), self.measure(!br), &mut v);
         v
     }
 
@@ -917,6 +969,7 @@ impl Game {
         let rake = self.terminal_rake();
         let table = crate::payoff::TerminalTable::build(&self.root, start, &rake, &utility);
         self.payoff = Some(std::sync::Arc::new(table));
+        self.count_payoffs_from_losing();
         Ok(())
     }
 
@@ -963,6 +1016,7 @@ impl Game {
         let rake = self.terminal_rake();
         let table = crate::payoff::TerminalTable::build_less(&self.root, start, &rake, base, &mut value);
         self.payoff = Some(std::sync::Arc::new(table));
+        self.count_payoffs_from_losing();
         Ok(())
     }
 
@@ -997,13 +1051,16 @@ impl Game {
             r32: crate::arena::Arena<f32>,
             s32: crate::arena::Arena<f32>,
         }
-        fn walk(n: &mut Node, on: bool, ar: &mut Arenas) {
+        fn walk(n: &mut Node, on: bool, ar: &mut Arenas, twins: &mut Option<symmetry::Orbits>) {
             match n {
                 Node::Action(a) => {
                     if on && a.packed.is_none() {
                         let m = a.regrets.len();
                         let mut pk = crate::tree::Packed::new16(ar.r16.row(m), ar.s16.row(m));
                         pk.store(&a.regrets, &a.strat_sum);
+                        if let Some(t) = twins {
+                            t.round_alike(a.player, &a.board, &mut pk, &a.regrets, &a.strat_sum);
+                        }
                         a.packed = Some(ar.bodies.boxed(pk));
                         a.regrets = Row::new();
                         a.strat_sum = Row::new();
@@ -1016,12 +1073,12 @@ impl Game {
                         }
                     }
                     for c in &mut a.children {
-                        walk(c, on, ar);
+                        walk(c, on, ar, twins);
                     }
                 }
                 Node::Chance(c) => {
                     for ch in c.children_mut().iter_mut() {
-                        walk(ch, on, ar);
+                        walk(ch, on, ar, twins);
                     }
                 }
                 _ => {}
@@ -1044,7 +1101,8 @@ impl Game {
             r32: crate::arena::Arena::with_capacity(k32),
             s32: crate::arena::Arena::with_capacity(k32),
         };
-        walk(&mut self.root, on, &mut ar);
+        let mut twins = self.orbits();
+        walk(&mut self.root, on, &mut ar, &mut twins);
     }
 
     /// Whether `set_compression(true)` is in effect.
@@ -1064,18 +1122,17 @@ impl Game {
     /// row leaves out blocked hands, `share` when a river deal's subtrees are shared. Both off for other storages
     /// (and `trim` off on a river root, which blocks no hand).
     pub fn compact_levers(&self) -> crate::tree::CompactLevers {
+        // Every river decision until both are found: which hands a row leaves out depends on the river card and on the
+        // player, so one card's first decision says nothing about the others (until 2026-12-23 only the first card was
+        // looked at: a tree whose rivers were built for good read as untrimmed, and its expansion failed).
         fn walk(n: &Node, l: &mut crate::tree::CompactLevers) {
             if l.trim && l.share {
                 return;
             }
             match n {
                 Node::Action(a) => {
-                    if a.packed.as_ref().is_some_and(|p| p.live.is_some()) {
-                        l.trim = true;
-                    }
-                    if a.board.len() < 5 {
-                        a.children.iter().for_each(|c| walk(c, l));
-                    }
+                    l.trim |= a.packed.as_ref().is_some_and(|p| p.live.is_some());
+                    a.children.iter().for_each(|c| walk(c, l));
                 }
                 Node::Chance(c) if c.is_shared() => {
                     l.share = true;
@@ -1083,13 +1140,13 @@ impl Game {
                         l.trim = true;
                     }
                 }
-                Node::Chance(c) => {
-                    if let Some(first) = c.built_children().first() {
-                        walk(first, l);
-                    }
-                }
+                // Every card: a river card that blocks no hand (a deuce in ranges without one) has whole rows.
+                Node::Chance(c) => c.built_children().iter().for_each(|c| walk(c, l)),
                 _ => {}
             }
+        }
+        if !self.is_compact() {
+            return crate::tree::CompactLevers::OFF;
         }
         let mut l = crate::tree::CompactLevers::OFF;
         walk(&self.root, &mut l);
@@ -1197,7 +1254,7 @@ impl Game {
     /// hands keep learning. Solving continues from the current state (`iterate`), no restart.
     pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), String> {
         if self.is_compressed() {
-            return Err("turn compression off before locking".into());
+            return Err(theta_runtime::fault::said::storage_lock().text("storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), or with low_memory, which takes as much memory as 16bit"));
         }
         let (player, n_act, packed8) = match self.walk_path(path)?.node {
             Node::Action(a) => (a.player, a.actions.len(), a.packed.as_deref().is_some_and(|p| p.is_fp8())),
@@ -1206,9 +1263,9 @@ impl Game {
         // A locked hand's row is written into the strategy sums, or a parked last-iterate game's regrets
         // (`park_last_iterate`); the compact storage's 8-bit river rows have neither (before 2026-12-20: a panic).
         if packed8 {
-            return Err(format!(
+            return Err(theta_runtime::fault::said::storage_lock().text(format!(
                 "{path}: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
-            ));
+            )));
         }
         let n = self.t.hands[player].len();
         if strategy.len() != n_act * n {
@@ -1294,6 +1351,8 @@ impl Game {
             self.park_last_iterate();
         }
         self.iteration = self.iteration.min(restart_at);
+        // (The clock may come to the file's iteration again.)
+        self.strategies_of = None;
         self.restarts += 1;
     }
 
@@ -1378,6 +1437,7 @@ impl Game {
             walk(&mut self.root, keep);
         }
         self.iteration = self.iteration.min(clock);
+        self.strategies_of = None;
         self.restart_pending = false;
         self.clear_trust_sums();
         self.restarts += 1;
@@ -1454,52 +1514,6 @@ impl Game {
             self.unshare_rivers();
             fast::sync_isomorphic(&self.t, &mut self.root);
         }
-    }
-
-    /// Per-hand EV of `player` at the node `path` (`tree::find` syntax) under the average
-    /// strategies, in the game's payoff units (chips, or the utility / ICM / terminal values
-    /// set with `set_utility`, `set_icm`, `set_terminal_values`), and each hand's weight (its
-    /// reach to the node times the opponent's compatible reach). EV is NaN where the weight's
-    /// opponent part is 0. Reaches follow the average strategies (and locks) from the root.
-    /// With `set_fast_isomorphism`, call `sync_isomorphic` first when `path` goes through a
-    /// turn or river card. On an isomorphic build any card works (a left-out card is answered
-    /// from its twin).
-    pub fn node_hand_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
-        self.node_hand_values(path, player, false)
-    }
-
-    /// [`Self::node_hand_evs`], or with `best_response` each hand's best-response value against the opponent's
-    /// average strategy below the node (same units and weights): a subgame's own exploitability is the
-    /// weight-weighted gain of the best responses (the leaf-net generator's subgame samples, `realize`).
-    pub fn node_hand_values(&self, path: &str, player: usize, best_response: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
-        self.node_values_through(path, player, best_response, |x| self.in_payoff_units(player, x))
-    }
-
-    /// [`Self::node_hand_values`] with each value through `units`.
-    pub(crate) fn node_values_through(&self, path: &str, player: usize, best_response: bool, units: impl Fn(f64) -> f64) -> Result<(Vec<f64>, Vec<f64>), String> {
-        let avg = !best_response;
-        let v = self.walk_path(path)?;
-        let opp = &v.reach[1 - player];
-        let mut out = vec![0.0f32; self.t.hands[player].len()];
-        // The node's board in the tree's frame (bunching weights are keyed by it).
-        let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
-        let pay = self.pay_at(&tree_board);
-        match &v.perm {
-            None => fast::br_walk(&self.t, v.node, player, opp, pay, avg, &mut out),
-            Some(q) => {
-                let o = permute_in(opp, &q[1 - player]);
-                let mut w = vec![0.0f32; out.len()];
-                fast::br_walk(&self.t, v.node, player, &o, pay, avg, &mut w);
-                for (h, x) in out.iter_mut().enumerate() {
-                    *x = w[q[player][h] as usize];
-                }
-            }
-        }
-        // Weights in the path's frame: bunching weights are suit-symmetric.
-        let m = self.match_weights(player, opp, &v.board);
-        let ev = out.iter().zip(&m).map(|(&x, &d)| units(x as f64 / d)).collect();
-        let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
-        Ok((ev, w))
     }
 
     /// The node at `path` (`tree::find` syntax) with both players' reaches (average strategies
@@ -1655,7 +1669,8 @@ impl Game {
     /// Average EV and lock-aware MES for one player, in chips per hand pair.
     ///
     /// MES takes the max at an unlocked node of this player and the average
-    /// strategy at a locked one. One traversal fills both.
+    /// strategy at a locked one (`ActionNode::locked`, Pio's lock) and for the hands of a
+    /// nodelock (`lock_strategy`). One traversal fills both.
     pub fn player_results(&self, player: usize) -> (f64, f64) {
         let n = self.pair_weight();
         if n == 0.0 {
@@ -1665,13 +1680,14 @@ impl Game {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
         };
-        let (ev, mes) = both_values(
+        let (ev, mes) = both_values_counted(
             &self.t,
             &self.root,
             player,
             &self.t.weights[1 - player],
             rake,
             true,
+            &self.apart,
         );
         let dot = |v: &[f64]| {
             v.iter()
@@ -1690,7 +1706,8 @@ impl Game {
         [e0, e1, m0, m1, ((m0 + m1) - (e0 + e1)) * 0.5]
     }
 
-    /// Per-hand counterfactual EV and matchup weight at `node`.
+    /// Per-hand counterfactual EV and matchup weight at `node`. Pio's walk: it knows no bunching weights
+    /// (`node_chip_evs` does).
     ///
     /// Reaches are indexed by this tree's hand lists. EV is the payoff divided
     /// by the opponent matchup, so a zero matchup is NaN. The caller multiplies
@@ -1715,6 +1732,7 @@ impl Game {
             rake,
             true,
             true,
+            &self.apart,
         );
         let m = fold_values(&self.t, player, reach_opp, 1.0);
         let ev = v.into_iter().zip(&m).map(|(x, d)| x / d).collect();
@@ -1742,7 +1760,7 @@ impl Game {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
         };
-        let (_ev, mes) = both_values(&self.t, node, player, reach_opp, rake, true);
+        let (_ev, mes) = both_values_counted(&self.t, node, player, reach_opp, rake, true, &self.apart);
         let m = fold_values(&self.t, player, reach_opp, 1.0);
         let mes = mes.into_iter().zip(&m).map(|(x, d)| x / d).collect();
         let w = m
@@ -1812,20 +1830,6 @@ fn has_mirrors(n: &Node) -> bool {
     }
 }
 
-/// Sum of a chance node's per-card rows (f64 walks), each card left out by the isomorphic
-/// build (`mirrors`) taking its representative's row with the hands permuted.
-fn chance_rows_sum(g: &Tables, trav: usize, ch: &crate::tree::ChanceNode, rows: &[Vec<f64>], n: usize) -> Vec<f64> {
-    let mut sum = rows.iter().fold(vec![0.0; n], |acc, r| add(acc, r.clone()));
-    for m in &ch.mirrors {
-        let perm = g.suit_perm[trav][m.pair as usize].as_ref().expect("mirror of an asymmetric range");
-        let twin = &rows[m.rep];
-        for (s, &q) in sum.iter_mut().zip(perm) {
-            *s += twin[q as usize];
-        }
-    }
-    sum
-}
-
 /// One traverser's walk of a subtree with the CPU kernel at a given iteration: the CPU half of the GPU split
 /// (`crate::gpu_split`), whose units are walked here while the GPU walks the others over the same rows. DCFR with sums
 /// (`fast::walk`, the discounts of that iteration) or the last-iterate mode (`variants::walk_last_iterate`: the game's
@@ -1839,6 +1843,7 @@ pub(crate) struct UnitWalker {
     rake_folds: bool,
     /// `Some`: the last-iterate mode's kernel (its options).
     li: Option<crate::kernel::Kernel>,
+    averaging: u8,
 }
 
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
@@ -1851,6 +1856,7 @@ impl UnitWalker {
             rake: Rake { fraction: game.rake_fraction, cap: game.rake_cap },
             rake_folds: game.rake_folds,
             li: li.then(|| crate::kernel::Kernel::new(game.kernel_options())),
+            averaging: game.wanted_averaging(),
         }
     }
 
@@ -1864,7 +1870,7 @@ impl UnitWalker {
         };
         let pay = fast::Pay::new(kind, board);
         match &self.li {
-            None => fast::walk(tables, node, trav, rt, ro, Discount::at(t), pay, out),
+            None => fast::walk(tables, node, trav, rt, ro, Discount::weighted(t, self.averaging), pay, out),
             Some(k) => fast::variants::walk_last_iterate(tables, node, k, t, trav, rt, ro, pay, out),
         }
     }
@@ -1881,8 +1887,8 @@ struct Discount {
 /// walk, `crate::gpu_split`, applies them as `fast::walk` does).
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
-    let d = Discount::at(t);
+pub(crate) fn dcfr_discounts(t: u32, averaging: u8) -> (f32, f32, f32) {
+    let d = Discount::weighted(t, averaging);
     (d.pos, d.neg, d.strat)
 }
 
@@ -1926,6 +1932,9 @@ impl Rake {
 
 /// Normalise `n_act` action rows of length `n` (action-major) per hand; rows that sum to zero
 /// become uniform. Written as straight row loops so the compiler vectorises them.
+///
+/// Times `1 / t`, so the last bit can differ from `fast::average_into`'s `x / t`. Below 2.9e-39 `1 / t` is infinite (sums of 1e-45 in a
+/// low-memory flop made `results_line` NaN): those hands are divided.
 fn normalise(mut s: Vec<f32>, n_act: usize, n: usize) -> Vec<f32> {
     let mut sum = vec![0.0f32; n];
     for row in s.chunks_exact(n) {
@@ -1934,10 +1943,16 @@ fn normalise(mut s: Vec<f32>, n_act: usize, n: usize) -> Vec<f32> {
         }
     }
     let uniform = 1.0 / n_act as f32;
-    let inv: Vec<f32> = sum
+    let mut inv: Vec<f32> = sum
         .iter()
         .map(|&t| if t > 0.0 { 1.0 / t } else { 0.0 })
         .collect();
+    for h in 0..n {
+        if inv[h].is_infinite() {
+            s.chunks_exact_mut(n).for_each(|row| row[h] /= sum[h]);
+            inv[h] = 1.0;
+        }
+    }
     for row in s.chunks_exact_mut(n) {
         for ((x, &i), &t) in row.iter_mut().zip(&inv).zip(&sum) {
             *x = if t > 0.0 { *x * i } else { uniform };
@@ -2036,7 +2051,7 @@ fn cfr(
                 }
             }
             if !ch.mirrors.is_empty() {
-                return chance_rows_sum(g, trav, ch, &rows, n).into_iter().map(|x| x * w).collect();
+                return chance_rows_sum(g, trav, ch, &rows, |_| None, n).into_iter().map(|x| x * w).collect();
             }
             rows.into_iter().fold(vec![0.0; n], add).into_iter().map(|x| x * w).collect()
         }
@@ -2090,305 +2105,6 @@ fn cfr(
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Mode {
-    Average,
-    /// Max at every node of the traverser. `exploitability` uses this.
-    /// The results walk's second buffer is `both_values`: the same max, except
-    /// a locked node follows the average strategy.
-    BestResponse,
-}
-
-/// Values of player `trav` against the opponent's average strategy.
-///
-/// At `trav`'s own nodes, `Average` follows the average strategy and
-/// `BestResponse` takes the best action. `par` fans chance nodes. `fan` fans
-/// action children; `ev` leaves it off so those sums stay in the serial order.
-fn values(
-    g: &Tables,
-    node: &Node,
-    trav: usize,
-    reach_o: &[f32],
-    mode: Mode,
-    rake: Rake,
-    par: bool,
-    fan: bool,
-) -> Vec<f64> {
-    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        return vec![0.0; g.hands[trav].len()];
-    }
-    match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            fold_values(g, trav, reach_o, u)
-        }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => showdown_values(
-            g,
-            table,
-            trav,
-            reach_o,
-            *pot - rake.taken(*pot, *invested),
-            invested[trav],
-        ),
-        Node::Chance(ch) => {
-            let n = g.hands[trav].len();
-            let child_par = par && ch.board.len() == 3;
-            let one = |child: &Node, c: Card| {
-                let mut ro = reach_o.to_vec();
-                for &h in &g.card_hands[1 - trav][c as usize] {
-                    ro[h as usize] = 0.0;
-                }
-                let mut v = values(g, child, trav, &ro, mode, rake, child_par, fan);
-                for &h in &g.card_hands[trav][c as usize] {
-                    v[h as usize] = 0.0;
-                }
-                v
-            };
-            // Each card's values in card order (shared river subtrees as instances, `crate::rivers`), summed in
-            // that order.
-            let k = ch.cards.len();
-            let row = |i: usize| ch.child(i).with(|x| one(x, ch.cards[i]));
-            let rows: Vec<Vec<f64>> = if par || !ch.mirrors.is_empty() { (0..k).into_par_iter().map(row).collect() } else { (0..k).map(row).collect() };
-            if !ch.mirrors.is_empty() {
-                return chance_rows_sum(g, trav, ch, &rows, n).into_iter().map(|x| x * ch.weight).collect();
-            }
-            rows.into_iter().fold(vec![0.0; n], add).into_iter().map(|x| x * ch.weight).collect()
-        }
-        Node::Action(a) => {
-            let p = a.player;
-            let n_act = a.actions.len();
-            let n = g.hands[p].len();
-            let avg = average(&a.sums(), n_act, n);
-            let split = fan && a.children.len() > 1;
-            if p == trav {
-                let vals: Vec<Vec<f64>> = if split {
-                    a.children
-                        .par_iter()
-                        .map(|c| values(g, c, trav, reach_o, mode, rake, par, fan))
-                        .collect()
-                } else {
-                    a.children
-                        .iter()
-                        .map(|c| values(g, c, trav, reach_o, mode, rake, par, fan))
-                        .collect()
-                };
-                // Collecting in child order keeps the mix in the serial order.
-                let mix = mode == Mode::Average;
-                let mut v = vec![if mix { 0.0 } else { f64::NEG_INFINITY }; n];
-                for (i, va) in vals.iter().enumerate() {
-                    for h in 0..n {
-                        if mix {
-                            v[h] += avg[i * n + h] as f64 * va[h];
-                        } else {
-                            v[h] = theta_runtime::gains::max64(v[h], va[h]);
-                        }
-                    }
-                }
-                // A best response cannot deviate where the strategy is locked (as the fast walk, `fast::br_walk`):
-                // the locked hands play their nodelocked rows. Until 2026-12-22 they took the best action here, so
-                // `exploitability` (and `install_exploitative`'s values) disagreed with `exploitability_fast`.
-                if let (false, Some(l)) = (mix, a.strategy_lock()) {
-                    for h in (0..n).filter(|&h| l.mask[h]) {
-                        v[h] = (0..vals.len()).map(|i| l.strategy[i * n + h] as f64 * vals[i][h]).sum();
-                    }
-                }
-                v
-            } else {
-                let nt = g.hands[trav].len();
-                let parts: Vec<Vec<f64>> = if split {
-                    a.children
-                        .par_iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let r: Vec<f32> =
-                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
-                            values(g, c, trav, &r, mode, rake, par, fan)
-                        })
-                        .collect()
-                } else {
-                    a.children
-                        .iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let r: Vec<f32> =
-                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
-                            values(g, c, trav, &r, mode, rake, par, fan)
-                        })
-                        .collect()
-                };
-                parts.into_iter().fold(vec![0.0; nt], add)
-            }
-        }
-    }
-}
-
-/// Average EV and lock-aware MES of `trav` in one traversal.
-///
-/// The average component matches `values` in `Mode::Average`. MES takes the
-/// max at an unlocked node of `trav` and the average strategy at a locked one.
-/// `par` fans chance nodes the same way, and action children when it is set.
-pub fn both_values(
-    g: &Tables,
-    node: &Node,
-    trav: usize,
-    reach_o: &[f32],
-    rake: Rake,
-    par: bool,
-) -> (Vec<f64>, Vec<f64>) {
-    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        let z = vec![0.0; g.hands[trav].len()];
-        return (z.clone(), z);
-    }
-    match node {
-        Node::Fold {
-            folder,
-            pot,
-            invested,
-            ..
-        } => {
-            let paid = rake.taken(*pot, *invested);
-            let u = if *folder == trav {
-                -invested[trav]
-            } else {
-                *pot + invested[1 - trav] - paid
-            };
-            let v = fold_values(g, trav, reach_o, u);
-            (v.clone(), v)
-        }
-        Node::Showdown {
-            pot,
-            invested,
-            table,
-            ..
-        } => {
-            let v = showdown_values(
-                g,
-                table,
-                trav,
-                reach_o,
-                *pot - rake.taken(*pot, *invested),
-                invested[trav],
-            );
-            (v.clone(), v)
-        }
-        Node::Chance(ch) => {
-            let n = g.hands[trav].len();
-            let child_par = par && ch.board.len() == 3;
-            let one = |child: &Node, c: Card| {
-                let mut ro = reach_o.to_vec();
-                for &h in &g.card_hands[1 - trav][c as usize] {
-                    ro[h as usize] = 0.0;
-                }
-                let (mut ev, mut mes) = both_values(g, child, trav, &ro, rake, child_par);
-                for &h in &g.card_hands[trav][c as usize] {
-                    ev[h as usize] = 0.0;
-                    mes[h as usize] = 0.0;
-                }
-                (ev, mes)
-            };
-            // Each card's values in card order (shared river subtrees as instances, `crate::rivers`).
-            let k = ch.cards.len();
-            let row = |i: usize| ch.child(i).with(|x| one(x, ch.cards[i]));
-            if !ch.mirrors.is_empty() {
-                let (evs, mess): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (0..k).into_par_iter().map(row).unzip();
-                let ev = chance_rows_sum(g, trav, ch, &evs, n);
-                let mes = chance_rows_sum(g, trav, ch, &mess, n);
-                return (
-                    ev.into_iter().map(|x| x * ch.weight).collect(),
-                    mes.into_iter().map(|x| x * ch.weight).collect(),
-                );
-            }
-            let rows: Vec<(Vec<f64>, Vec<f64>)> = if par { (0..k).into_par_iter().map(row).collect() } else { (0..k).map(row).collect() };
-            let (ev, mes) = rows.into_iter().fold((vec![0.0; n], vec![0.0; n]), |acc, (e, m)| (add(acc.0, e), add(acc.1, m)));
-            (
-                ev.into_iter().map(|x| x * ch.weight).collect(),
-                mes.into_iter().map(|x| x * ch.weight).collect(),
-            )
-        }
-        Node::Action(a) => {
-            let p = a.player;
-            let n_act = a.actions.len();
-            let n = g.hands[p].len();
-            let avg = average(&a.sums(), n_act, n);
-            let split = par && a.children.len() > 1;
-            if p == trav {
-                let parts: Vec<(Vec<f64>, Vec<f64>)> = if split {
-                    a.children
-                        .par_iter()
-                        .map(|c| both_values(g, c, trav, reach_o, rake, par))
-                        .collect()
-                } else {
-                    a.children
-                        .iter()
-                        .map(|c| both_values(g, c, trav, reach_o, rake, par))
-                        .collect()
-                };
-                let mut ev = vec![0.0; n];
-                let mut mes = vec![if a.locked { 0.0 } else { f64::NEG_INFINITY }; n];
-                for (i, (ce, cm)) in parts.iter().enumerate() {
-                    for h in 0..n {
-                        let s = avg[i * n + h] as f64;
-                        ev[h] += s * ce[h];
-                        if a.locked {
-                            mes[h] += s * cm[h];
-                        } else {
-                            mes[h] = theta_runtime::gains::max64(mes[h], cm[h]);
-                        }
-                    }
-                }
-                (ev, mes)
-            } else {
-                let nt = g.hands[trav].len();
-                let parts: Vec<(Vec<f64>, Vec<f64>)> = if split {
-                    a.children
-                        .par_iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let r: Vec<f32> =
-                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
-                            both_values(g, c, trav, &r, rake, par)
-                        })
-                        .collect()
-                } else {
-                    a.children
-                        .iter()
-                        .enumerate()
-                        .map(|(i, c)| {
-                            let r: Vec<f32> =
-                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
-                            both_values(g, c, trav, &r, rake, par)
-                        })
-                        .collect()
-                };
-                let mut ev = vec![0.0; nt];
-                let mut mes = vec![0.0; nt];
-                for (ce, cm) in parts {
-                    for h in 0..nt {
-                        ev[h] += ce[h];
-                        mes[h] += cm[h];
-                    }
-                }
-                (ev, mes)
-            }
-        }
-    }
-}
-
 fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake: Rake) {
     match node {
         Node::Action(a) => {
@@ -2399,7 +2115,7 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
                     let vals: Vec<Vec<f64>> = a
                         .children
                         .iter()
-                        .map(|c| values(g, c, player, reach_o, Mode::BestResponse, rake, false, false))
+                        .map(|c| values(g, c, player, reach_o, Mode::BestResponse, rake, false, false, &AtomicU64::new(0)))
                         .collect();
                     let mut choice = vec![0usize; n];
                     let mut best = vec![f64::NEG_INFINITY; n];
@@ -2641,6 +2357,19 @@ mod tests {
     use crate::cards::parse_board;
 
     use crate::eval::eval;
+
+    /// Sums too small for `1 / t` (subnormal: a hand hardly ever there, discounted for long) are shares like any others; the hands beside
+    /// them keep the bits they had.
+    #[test]
+    fn tiny_sums_are_shares_too() {
+        let sums = [1e-45f32, 3.0, 0.0, 2e-39, 4e-45, 7.0, 0.0, 6e-39];
+        for s in [average(&sums, 2, 4), regret_match(&sums, 2, 4)] {
+            assert!((s[0] - 0.25).abs() < 1e-6 && (s[4] - 0.75).abs() < 1e-6, "{s:?}");
+            assert!((s[3] - 0.25).abs() < 1e-3 && (s[7] - 0.75).abs() < 1e-3, "{s:?}");
+            assert_eq!((s[1].to_bits(), s[5].to_bits()), ((3.0f32 * (1.0 / 10.0)).to_bits(), (7.0f32 * (1.0 / 10.0)).to_bits()));
+            assert_eq!((s[2], s[6]), (0.5, 0.5));
+        }
+    }
 
     /// Tiny deterministic generator, so the test needs no dependencies.
     fn rng(seed: &mut u64) -> f32 {

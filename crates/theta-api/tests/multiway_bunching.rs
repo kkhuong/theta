@@ -83,7 +83,7 @@ fn river_checkdown_matches_the_definition() {
     let want = num / den - num0 / den0;
     let plain = g.ev()[0];
     let b = Bunching::new(&[fold], &board, BunchingMethod::Marginal).unwrap();
-    g.set_bunching(1, &|m| b.rho_mask(m));
+    g.set_bunching(1, &|m| b.rho_mask(m)).unwrap();
     let got = g.ev()[0] - plain;
     println!("A: bunching effect {got:.5} chips, definition {want:.5} (pot 30)");
     assert!(want.abs() > 1e-3, "the folded range moves A's EV ({want})");
@@ -100,7 +100,7 @@ fn random_folds_are_the_identity() {
     let b = Bunching::new(&[all.clone(), all], &board, BunchingMethod::Marginal).unwrap();
     let mut a = game("Kc Qd 7h 4s", true);
     let mut c = game("Kc Qd 7h 4s", true);
-    c.set_bunching(2, &|m| b.rho_mask(m));
+    c.set_bunching(2, &|m| b.rho_mask(m)).unwrap();
     for _ in 0..20 {
         a.iterate();
         c.iterate();
@@ -108,5 +108,26 @@ fn random_folds_are_the_identity() {
     let (ea, ec) = (a.ev(), c.ev());
     for p in 0..3 {
         assert!((ea[p] - ec[p]).abs() < 1e-3, "player {p}: {} vs {}", ea[p], ec[p]);
+    }
+}
+
+/// Folded hands that hold every ace between them: no ace can come, and no live hand has one.
+#[test]
+fn cards_the_folded_players_must_hold_are_out_of_the_game() {
+    for board in ["Kc Qd 7h 4s", "Kc Qd 7h"] {
+        for model in ["chip_ev", "icm"] {
+            let seat = |s: &str| json!({"seat": s, "range": "AA"});
+            let players: Vec<_> = [R1, R2, R3].iter().map(|r| json!({"stack": 30, "range": r})).collect();
+            let mut a = json!({"board": board, "pot": 30, "players": players, "bets": {"bet": [], "raise": [], "allin": true},
+                "iterations": 20, "device": "cpu", "bunching": {"folded": [seat("LJ"), seat("HJ")]}});
+            if model == "icm" {
+                a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+            }
+            let r = theta_api::call("postflop_solve_multiway", &a).unwrap().json;
+            println!("{board} {model}: {}", r["players"]);
+            for p in r["players"].as_array().unwrap() {
+                assert!(p["ev"].as_f64().is_some_and(f64::is_finite), "{board} {model}: {}", r["players"]);
+            }
+        }
     }
 }

@@ -1,0 +1,54 @@
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 0.25 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0099 s per iteration (60 iterations, double-float true)
+state hash after 61 iterations: e845fd615e0cb51b
+gpu: exploitability check 0.094 s (largest gain 0.0261 chips)
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 0.22 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0100 s per iteration (60 iterations, double-float true)
+state hash after 61 iterations: e845fd615e0cb51b
+gpu: exploitability check 0.052 s (largest gain 0.0261 chips)
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 0.22 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0100 s per iteration (60 iterations, double-float true)
+state hash after 61 iterations: e845fd615e0cb51b
+gpu: exploitability check 0.080 s (largest gain 0.0261 chips)
+class turn_iso: hands [328, 249, 157], 7602 decisions, 11495 terminals, CPU state 18 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 0.41 s, 150 MB of buffers (19137 nodes, 14 depths, 2625 terminal tables in flight)
+gpu: 0.0184 s per iteration (30 iterations, double-float true)
+state hash after 31 iterations: 1857bc110306c2bf
+gpu: exploitability check 0.116 s (largest gain 0.6242 chips)
+class turn_iso: hands [328, 249, 157], 7602 decisions, 11495 terminals, CPU state 18 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 0.40 s, 150 MB of buffers (19137 nodes, 14 depths, 2625 terminal tables in flight)
+gpu: 0.0184 s per iteration (30 iterations, double-float true)
+state hash after 31 iterations: 1857bc110306c2bf
+gpu: exploitability check 0.122 s (largest gain 0.6242 chips)
+class turn_iso: hands [328, 249, 157], 7602 decisions, 11495 terminals, CPU state 18 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 0.41 s, 150 MB of buffers (19137 nodes, 14 depths, 2625 terminal tables in flight)
+gpu: 0.0191 s per iteration (30 iterations, double-float true)
+state hash after 31 iterations: 1857bc110306c2bf
+gpu: exploitability check 0.090 s (largest gain 0.6242 chips)
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 4.16 s, 3074 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.9158 s per iteration (6 iterations, double-float true)
+state hash after 7 iterations: 748ff7fb5816f68e
+gpu: exploitability check 3.024 s (largest gain 2.9733 chips)
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 4.17 s, 3074 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.9254 s per iteration (6 iterations, double-float true)
+state hash after 7 iterations: 748ff7fb5816f68e
+gpu: exploitability check 3.037 s (largest gain 2.9733 chips)
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 4.17 s, 3074 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.9312 s per iteration (6 iterations, double-float true)
+state hash after 7 iterations: 748ff7fb5816f68e
+gpu: exploitability check 3.061 s (largest gain 2.9733 chips)

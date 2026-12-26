@@ -138,6 +138,16 @@ pub fn default_memory_limit() -> Option<u64> {
     })
 }
 
+/// The limit for reading a file that is there: `THETA_MEMORY_MB`, else at least half of this machine's memory. What is available is of the moment, and
+/// a file that opened yesterday is not refused because other programs are busy today.
+pub fn file_memory_limit() -> Option<u64> {
+    let limit = default_memory_limit()?;
+    match env_number(MEMORY_ENV) {
+        Some(_) => Some(limit),
+        None => Some(limit.max(crate::sysinfo::total_memory().unwrap_or(0) / 2)),
+    }
+}
+
 /// The memory limit in bytes for an argument `memory_mb` (None or 0: [`default_memory_limit`], as `THETA_MEMORY_MB=0`
 /// and `threads: 0`; a limit of 0 bytes refused every solve).
 pub fn memory_limit(requested_mb: Option<u64>) -> Option<u64> {
@@ -151,12 +161,12 @@ pub fn memory_limit(requested_mb: Option<u64>) -> Option<u64> {
 /// `what` names the solve in the message.
 pub fn check_memory(what: &str, need: u64, requested_mb: Option<u64>) -> Result<(), String> {
     match memory_limit(requested_mb) {
-        Some(limit) if need > limit => Err(format!(
+        Some(limit) if need > limit => Err(crate::fault::said::memory_preflop(need as f64 / 1e6, limit as f64 / 1e6).text(format!(
             "{what} needs about {:.0} MB, above the memory limit of {:.0} MB (memory_mb, {MEMORY_ENV}, or the \
              memory available): raise the limit, or make the tree smaller",
             need as f64 / MB as f64,
             limit as f64 / MB as f64
-        )),
+        ))),
         _ => Ok(()),
     }
 }

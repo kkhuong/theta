@@ -182,7 +182,7 @@ pub(crate) fn steps_schema() -> Value {
 
 /// A range text as single-precision frequencies per class.
 fn parse(range: &str) -> Result<[f32; NUM_CLASSES], String> {
-    theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).ok_or_else(|| format!("\"{range}\" is not a valid range"))
+    theta_preflop::range::parse_whole(range, theta_preflop::compat::mode())
 }
 
 /// `PasteHandler.m592_a`: a range that counts the reach, as a strategy.
@@ -208,7 +208,7 @@ fn nash_decision(solver: &Solver, selector: &Selector) -> Result<usize, String> 
                 .iter()
                 .copied()
                 .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))
+                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
         }
     }
 }
@@ -263,6 +263,14 @@ pub(crate) fn begin_iterate(s: &IterateStep, solver: &mut Solver, seed: u64) -> 
 /// display unit (for the progress of an `iterate` under a job). Returns whether a job's cancel
 /// flag stopped an `iterate`: the steps after it are then left out.
 pub(crate) fn run_nash(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Result<bool, String> {
+    let cancelled = run_steps(steps, solver, seed, factor)?;
+    // A strategy set by hand (a step, a call's `locks` or `models`) moves the ranges the players before a showdown fold: its
+    // table, which only an iteration brings up to date, is read next. No iteration is run; without folders nothing is done.
+    solver.iterate(0)?;
+    Ok(cancelled)
+}
+
+fn run_steps(steps: &[Step], solver: &mut Solver, seed: u64, factor: f64) -> Result<bool, String> {
     for (index, step) in steps.iter().enumerate() {
         match step {
             Step::Iterate(s) => {
@@ -318,6 +326,8 @@ pub(crate) fn run_nash(steps: &[Step], solver: &mut Solver, seed: u64, factor: f
                 if action == 0 {
                     return Err("best_response: the first action of a decision has no EVs (HRC fails on it too)".into());
                 }
+                // The steps before may have set strategies: as at the end of `run_nash`.
+                solver.iterate(0)?;
                 // `NashActionRange.m221_a().m2241_a(0.0F)`.
                 let evs = solver.action_evs(node)?;
                 let mut range = [0f32; NUM_CLASSES];
@@ -350,7 +360,7 @@ fn mc_decision(solver: &McSolver, selector: &Selector) -> Result<usize, String> 
                 .iter()
                 .copied()
                 .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))
+                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
         }
     }
 }
@@ -400,6 +410,9 @@ pub(crate) fn reset_all(solver: &mut McSolver, reset: ResetArg) {
             decision.reset(reset == ResetArg::All, compat);
         }
     }
+    if reset == ResetArg::All {
+        solver.notes.from_the_start();
+    }
 }
 
 /// The same from one decision down, as for a run on a selected subtree.
@@ -420,7 +433,7 @@ pub(crate) fn reset_below(solver: &mut McSolver, node: usize, reset: ResetArg) {
 /// Runs the steps on a hand of the Monte Carlo engine. `sample` samples
 /// deals over the whole tree; `sampled` says whether the call has sampled
 /// any before the steps.
-pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut McSolver, u64), mut sampled: bool) -> Result<(), String> {
+pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut McSolver, u64) -> Result<(), String>, mut sampled: bool) -> Result<(), String> {
     for step in steps {
         match step {
             Step::Iterate(s) => {
@@ -432,7 +445,7 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                     ResetValue::Kind(kind) => reset_all(solver, kind),
                     ResetValue::Flag(true) => return Err("iterate.reset is \"sums\" or \"all\" for the monte_carlo engine".into()),
                 }
-                sample(solver, s.iterations);
+                sample(solver, s.iterations)?;
                 sampled |= s.iterations > 0;
             }
             Step::Lock(s) => {

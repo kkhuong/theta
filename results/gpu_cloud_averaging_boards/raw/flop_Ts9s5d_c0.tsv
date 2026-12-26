@@ -1,0 +1,4 @@
+spot	config	it_0.3	s_0.3	it_0.1	s_0.1	pruned_share	terminals_per_it	reps
+flop:Ts9s5d	dcfr	100	4.3688	170	7.2635	0.000	0	1
+flop:Ts9s5d	dcfr-g3	90	4.1799	155	7.0035	0.000	0	1
+flop:Ts9s5d	dcfr-g4	85	4.0134	150	6.8678	0.000	0	1

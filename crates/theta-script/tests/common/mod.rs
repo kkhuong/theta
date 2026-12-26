@@ -7,24 +7,36 @@ pub mod native;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use serde_json::Value;
 use theta_preflop::betting::{AnteType, HandSetup, Straddle};
 use theta_script::{decisions, with_settings, ScriptRules};
-use serde_json::Value;
 
 pub fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 pub fn lines(fixture: &str) -> Vec<Value> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(fixture);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(fixture);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    text.lines().filter(|l| !l.trim().is_empty()).map(|l| serde_json::from_str(l).unwrap()).collect()
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
 }
 
 pub fn setup(input: &Value) -> HandSetup {
-    let ints = |v: &Value| -> Vec<i64> { v.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect() };
+    let ints = |v: &Value| -> Vec<i64> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_i64().unwrap())
+            .collect()
+    };
     let blinds = ints(&input["blinds"]);
-    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2]).with_compat(theta_preflop::compat::mode());
+    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2])
+        .with_compat(theta_preflop::compat::mode());
     setup.skip_sb = input["skipSb"].as_bool().unwrap_or(false);
     setup.ante_type = match input["anteType"].as_i64().unwrap_or(0) {
         1 => AnteType::BigBlindAnteFirst,
@@ -41,7 +53,9 @@ pub fn setup(input: &Value) -> HandSetup {
 }
 
 pub fn max_active(input: &Value, setup: &HandSetup) -> usize {
-    input["maxActive"].as_u64().map_or(setup.players(), |m| m as usize)
+    input["maxActive"]
+        .as_u64()
+        .map_or(setup.players(), |m| m as usize)
 }
 
 pub fn limit(input: &Value) -> usize {
@@ -54,7 +68,12 @@ fn bundled(name: &str) -> Option<String> {
         n if n.starts_with("postflop_") => format!("postflop/{n}.js"),
         n => format!("preflop/preflop_{n}.js"),
     };
-    std::fs::read_to_string(root().join("re/extracted/net/holdemresources/scripting/treescripts/scripts").join(file)).ok()
+    std::fs::read_to_string(
+        root()
+            .join("re/extracted/net/holdemresources/scripting/treescripts/scripts")
+            .join(file),
+    )
+    .ok()
 }
 
 /// The text of a case's script with its settings appended; `None` if it is one of HRC's and missing.
@@ -64,7 +83,12 @@ fn source(input: &Value, file: &str, settings: &str) -> Option<String> {
         (None, Some(text)) if file.is_empty() => text.to_string(),
         _ => std::fs::read_to_string(root().join(file)).unwrap_or_else(|e| panic!("{file}: {e}")),
     };
-    let lines = input.get(settings).and_then(Value::as_object).into_iter().flatten().map(|(k, v)| (k.as_str(), v.to_string()));
+    let lines = input
+        .get(settings)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(k, v)| (k.as_str(), v.to_string()));
     Some(with_settings(&text, lines))
 }
 
@@ -87,5 +111,8 @@ pub fn rules(input: &Value) -> Option<Result<Rc<ScriptRules>, String>> {
 /// The tree of a case as the script builds it.
 pub fn script_tree(input: &Value) -> Option<Result<(Vec<String>, usize), String>> {
     let setup = setup(input);
-    Some(rules(input)?.and_then(|rules| decisions(&setup, max_active(input, &setup), &rules, limit(input))))
+    Some(
+        rules(input)?
+            .and_then(|rules| decisions(&setup, max_active(input, &setup), &rules, limit(input))),
+    )
 }

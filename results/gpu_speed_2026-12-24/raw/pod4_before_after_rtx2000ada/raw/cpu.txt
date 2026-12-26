@@ -1,0 +1,10 @@
+{"spot":"river","mode":"info","device":"CubeCL cuda: NVIDIA RTX 2000 Ada Generation","threads":5,"hands":[391,313],"game_mb":0,"build_ms":0.9}
+{"spot":"river","mode":"cpu","threads":5,"iters":3000,"ms":0.09464}
+{"spot":"river_big","mode":"info","device":"CubeCL cuda: NVIDIA RTX 2000 Ada Generation","threads":5,"hands":[391,313],"game_mb":0,"build_ms":0.7}
+{"spot":"river_big","mode":"cpu","threads":5,"iters":3000,"ms":0.38480}
+{"spot":"turn","mode":"info","device":"CubeCL cuda: NVIDIA RTX 2000 Ada Generation","threads":5,"hands":[419,325],"game_mb":18,"build_ms":5.2}
+{"spot":"turn","mode":"cpu","threads":5,"iters":280,"ms":5.36712}
+{"spot":"turn_big","mode":"info","device":"CubeCL cuda: NVIDIA RTX 2000 Ada Generation","threads":5,"hands":[419,325],"game_mb":110,"build_ms":17.5}
+{"spot":"turn_big","mode":"cpu","threads":5,"iters":53,"ms":28.54387}
+{"spot":"flop","mode":"info","device":"CubeCL cuda: NVIDIA RTX 2000 Ada Generation","threads":5,"hands":[432,333],"game_mb":497,"build_ms":80.9}
+{"spot":"flop","mode":"cpu","threads":5,"iters":12,"ms":125.28647}

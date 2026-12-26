@@ -1,0 +1,84 @@
+tests wgpu exit 0
+test fgs::gpu::tests::a_failing_device_leaves_the_rest_to_the_cpu ... ok
+test fgs::gpu::tests::cubecl_matches_the_cpu ... FGS kernel on CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)
+F64 2 players: 48 of 80 the same bits, largest gap 1.421e-14
+F64 3 players: 351 of 600 the same bits, largest gap 2.132e-14
+F64 4 players: 671 of 1200 the same bits, largest gap 2.132e-14
+F64 6 players: 335 of 600 the same bits, largest gap 1.066e-14
+F64 9 players: 53 of 108 the same bits, largest gap 7.105e-15
+DoubleFloat 2 players: 3 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 12 of 600 the same bits, largest gap 3.979e-13
+DoubleFloat 4 players: 36 of 1200 the same bits, largest gap 4.334e-13
+DoubleFloat 6 players: 17 of 600 the same bits, largest gap 3.695e-13
+DoubleFloat 9 players: 1 of 108 the same bits, largest gap 2.416e-13
+test fgs::gpu::tests::small_batches_and_refusals ... ok
+test fgs::gpu::tests::the_metal_source_run_as_cpp_matches_the_cpu ... FGS kernel on fgs.metal as C++
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 11 of 600 the same bits, largest gap 6.182e-13
+DoubleFloat 4 players: 36 of 1200 the same bits, largest gap 5.969e-13
+DoubleFloat 6 players: 19 of 600 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 2 of 108 the same bits, largest gap 2.593e-13
+test fgs::gpu::tests::whole_trees_match_the_cpu ... 4 players: 322 hands in 6 batches, largest gap 7.1e-15
+blinds all-in: 269 hands in 6 batches, largest gap 1.4e-14
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 7.1e-15
+knockouts, next level: 322 hands in 6 batches, largest gap 1.4e-14
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 1.4e-14
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 2.1e-14
+heads-up: 20 hands in 3 batches, largest gap 7.1e-15
+4 players: 322 hands in 6 batches, largest gap 3.0e-13
+blinds all-in: 269 hands in 6 batches, largest gap 3.2e-13
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 2.8e-13
+knockouts, next level: 322 hands in 6 batches, largest gap 4.7e-13
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 3.6e-13
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 3.2e-13
+heads-up: 20 hands in 3 batches, largest gap 2.5e-13
+test fgs::gpu::tests::whole_trees_on_the_metal_source_as_cpp_match_the_cpu ... 4 players: 322 hands in 6 batches, largest gap 3.0e-13
+blinds all-in: 269 hands in 6 batches, largest gap 4.5e-13
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 4.8e-13
+knockouts, next level: 322 hands in 6 batches, largest gap 3.0e-13
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 3.6e-13
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 6.2e-13
+heads-up: 20 hands in 3 batches, largest gap 3.6e-13
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 147 filtered out; finished in 81.27s
+tests cuda exit 0
+test fgs::gpu::tests::a_failing_device_leaves_the_rest_to_the_cpu ... ok
+test fgs::gpu::tests::cubecl_matches_the_cpu ... FGS kernel on CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)
+F64 2 players: 80 of 80 the same bits, largest gap 0.000e0
+F64 3 players: 600 of 600 the same bits, largest gap 0.000e0
+F64 4 players: 1200 of 1200 the same bits, largest gap 0.000e0
+F64 6 players: 600 of 600 the same bits, largest gap 0.000e0
+F64 9 players: 108 of 108 the same bits, largest gap 0.000e0
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 11 of 600 the same bits, largest gap 6.182e-13
+DoubleFloat 4 players: 36 of 1200 the same bits, largest gap 5.969e-13
+DoubleFloat 6 players: 19 of 600 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 2 of 108 the same bits, largest gap 2.593e-13
+test fgs::gpu::tests::small_batches_and_refusals ... ok
+test fgs::gpu::tests::the_metal_source_run_as_cpp_matches_the_cpu ... FGS kernel on fgs.metal as C++
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 11 of 600 the same bits, largest gap 6.182e-13
+DoubleFloat 4 players: 36 of 1200 the same bits, largest gap 5.969e-13
+DoubleFloat 6 players: 19 of 600 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 2 of 108 the same bits, largest gap 2.593e-13
+test fgs::gpu::tests::whole_trees_match_the_cpu ... 4 players: 322 hands in 6 batches, largest gap 0.0e0
+blinds all-in: 269 hands in 6 batches, largest gap 0.0e0
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 0.0e0
+knockouts, next level: 322 hands in 6 batches, largest gap 0.0e0
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 0.0e0
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 0.0e0
+heads-up: 20 hands in 3 batches, largest gap 0.0e0
+4 players: 322 hands in 6 batches, largest gap 3.0e-13
+blinds all-in: 269 hands in 6 batches, largest gap 4.5e-13
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 4.8e-13
+knockouts, next level: 322 hands in 6 batches, largest gap 3.0e-13
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 3.6e-13
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 6.2e-13
+heads-up: 20 hands in 3 batches, largest gap 3.6e-13
+test fgs::gpu::tests::whole_trees_on_the_metal_source_as_cpp_match_the_cpu ... 4 players: 322 hands in 6 batches, largest gap 3.0e-13
+blinds all-in: 269 hands in 6 batches, largest gap 4.5e-13
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 4.8e-13
+knockouts, next level: 322 hands in 6 batches, largest gap 3.0e-13
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 3.6e-13
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 6.2e-13
+heads-up: 20 hands in 3 batches, largest gap 3.6e-13
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 147 filtered out; finished in 77.94s

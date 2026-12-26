@@ -11,8 +11,16 @@ The rest of this note is the plan as approved. What the code does differently, a
 - **One dispatch per depth and kernel**, not one for the whole tree: value rows of depths two apart share memory, so a
   terminal must be valued in its own depth's turn.
 - **Double-float** is the default for the terminal sums; compensated f32 (`THETA_GPU3_DF=0`) is for experiments.
-- **Suit isomorphism** is kept (no expansion to the full tree); 16-bit games are decoded to f32 on the GPU.
-- **Not built**: nodelocking, tournament payoffs, 16-bit rows on the GPU. They solve on the CPU with the reason.
+- **Suit isomorphism** is kept (no expansion to the full tree); suit twins are kept equal by `tie`, a kernel after `rm` and
+  `avg` that copies one twin's strategy to the others (only for trees with twins; since 2026-12-24); 16-bit games are decoded to f32 on the GPU.
+- **ICM, bounties, FGS** (phase 2 below) were built on 2026-12-24: a kernel of their own, `pairs`, adds what the order of the
+  opponents' hands is worth to the chip-EV kernels' values (results/3way_icm_gpu_2026-12-24).
+- **Nodelocks and timed unlocks** (2026-12-25, results/nodelock_gpu_2026-12-25; the lock rows, the best response and the unlocks follow branch
+  `theta-3way-nodelocks`): kernels of their own, so that a solve without locks runs what it ran before. `hold` writes the locked
+  rows over the strategy rows after `rm` / `avg` and `tie`; `hold_best` values the locked hands of a best response by their
+  rows, after `up` of the depth; `held` reads the rows back at the end of every pass and the host compares them with the game's
+  locks. The table, its lists and its proof (`gpu_multiway_plan/locks.rs`) know no number of players.
+- **Not built**: 16-bit rows on the GPU (a 16-bit game is decoded).
 
 Results and the list of what is left: `results/gpu_3way_2026-12-21/README.md`.
 

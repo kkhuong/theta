@@ -354,6 +354,11 @@ pub struct TreeCount {
     /// `meta_bytes` of a compact build (`build_compact`): each river deal's subtrees shared (`crate::rivers`: a shape,
     /// each card's scales and rows' handles), an 8-bit body per river decision that is not shared (a river root's).
     pub meta_compact: u64,
+    /// The value rows the subtree GPU kernels need at least: one per unit and per node above the units, where a unit is a subtree on one board
+    /// of at most `gpu_need::UNIT_TERMINALS` terminals and `gpu_need::least_unit_nodes` nodes. At most this many for the coarsest cut
+    /// `subtree_plan::tiers` tries. `deals`: chance nodes with play after them.
+    pub slots: u64,
+    pub deals: u64,
 }
 
 impl TreeCount {
@@ -376,6 +381,13 @@ impl TreeCount {
         let meta = if levers.share { self.meta_compact } else { self.meta_bytes + self.action[2] * std::mem::size_of::<Packed>() as u64 };
         (words, meta)
     }
+    /// This subtree with its root counted: a unit, or a node above the units.
+    fn cut(mut self, unit_nodes: u64) -> TreeCount {
+        let unit = self.deals == 0 && self.fold + self.showdown <= crate::gpu_need::UNIT_TERMINALS as u64 && self.nodes() <= unit_nodes;
+        self.slots = if unit { 1 } else { self.slots + 1 };
+        self
+    }
+
     fn times(self, k: u64) -> TreeCount {
         TreeCount {
             action: self.action.map(|x| x * k),
@@ -390,6 +402,8 @@ impl TreeCount {
             river_kept: self.river_kept * k,
             river_words: self.river_words * k,
             meta_compact: self.meta_compact * k,
+            slots: self.slots * k,
+            deals: self.deals * k,
         }
     }
 }
@@ -412,6 +426,8 @@ impl std::ops::AddAssign for TreeCount {
         self.river_kept += o.river_kept;
         self.river_words += o.river_words;
         self.meta_compact += o.meta_compact;
+        self.slots += o.slots;
+        self.deals += o.deals;
     }
 }
 
@@ -975,6 +991,34 @@ impl Packed {
         self.strat = row;
     }
 
+    /// Sums that are decoded codes (a save of a compact_avg game) back as the same codes and scale, as `fp8::recover` for
+    /// the regrets; false, nothing stored, when `src` is not such a row (`store_strat` then rounds it).
+    fn recover_sums8(&mut self, src: &[f32]) -> bool {
+        let max = src.iter().fold(0.0f32, |m, &x| m.max(x));
+        if !(max > 0.0 && max.is_finite()) {
+            return false;
+        }
+        // The largest sum has the top code, or the one below when its rounding fell short of it (seed 400836).
+        let top = u16::MAX as f32;
+        for (code, d) in [top, top - 1.0].into_iter().flat_map(|c| [0i32, -1, 1, -2, 2, -3, 3].map(|d| (c, d))) {
+            let scale = f32::from_bits((((max as f64 * top as f64 / code as f64) as f32).to_bits() as i32 + d) as u32);
+            let dec = scale / top;
+            // As `load_strat` decodes.
+            if code * dec != max || src.iter().any(|&x| (x / dec).round() * dec != x) {
+                continue;
+            }
+            let n = src.len();
+            for (c, &x) in self.strat[..n].iter_mut().zip(src) {
+                *c = (x / dec).round() as u16;
+            }
+            let bits = scale.to_bits();
+            self.strat[n] = bits as u16;
+            self.strat[n + 1] = (bits >> 16) as u16;
+            return true;
+        }
+        false
+    }
+
     /// The scale of an 8-bit body's sums (`has_sums8`).
     #[inline]
     fn sums8_scale(&self) -> f32 {
@@ -1027,7 +1071,8 @@ impl Packed {
     /// `strat` as its sums too (encoded again: to one step of the row's largest sum).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
         if self.is_fp8() {
-            let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() { regrets } else { strat };
+            // With sums of its own (compact_avg) the regrets are the regrets, all zero included.
+            let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() || self.has_sums8() { regrets } else { strat };
             if src.len() == self.entries() {
                 // Decoded codes (a save of a compact game) come back as the same codes; anything else is encoded.
                 match crate::fp8::recover(src) {
@@ -1035,7 +1080,7 @@ impl Packed {
                     None => self.store_regrets(src, 0),
                 }
             }
-            if self.has_sums8() && strat.len() == self.entries() {
+            if self.has_sums8() && strat.len() == self.entries() && !self.recover_sums8(strat) {
                 self.store_strat(strat);
             }
             return;
@@ -1072,9 +1117,7 @@ impl Packed {
         if stochastic_rounding() {
             sr_fill_i16(&mut self.regrets[..], src, enc, dither_seed(scale, src), exact_dither());
         } else {
-            for (d, &x) in self.regrets.iter_mut().zip(src) {
-                *d = (x * enc).round() as i16;
-            }
+            near_fill_i16(&mut self.regrets[..], src, enc);
         }
         self.regret_scale = scale;
     }
@@ -1203,7 +1246,7 @@ pub fn set_stochastic_rounding_strategy_only(on: bool) {
     STOCHASTIC.store(if on { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn stochastic_rounding() -> bool {
+pub(crate) fn stochastic_rounding() -> bool {
     stochastic_mode() == 1
 }
 
@@ -1259,39 +1302,74 @@ pub fn sr16_exact(x: f32, f: f32, u: f32) -> f32 {
     fl + ((d >= -e) as u8 as f32) - ((fr == 0.0 && u < -e) as u8 as f32)
 }
 
+/// The whole number `y` clamped to [`lo`, `hi`] (within i17: -65536..=65535), as a saturating cast gives it (NaN: 0), in
+/// the low 16 bits: adding 1.5 x 2^23 puts it at the bottom of the f32's mantissa. On x86 a cast from f32 to an integer
+/// is compiled to one conversion per entry (its saturation); this is a vector loop.
+#[inline(always)]
+fn whole(y: f32, lo: f32, hi: f32) -> u32 {
+    let y = if y.is_nan() { 0.0 } else { y };
+    let y = if y > hi { hi } else { y };
+    let y = if y < lo { lo } else { y };
+    (y + 12_582_912.0).to_bits()
+}
+
+/// The whole number `y` as an i16, saturating (NaN: 0): `y as i16`. NEON has that conversion for vectors (`fcvtzs`,
+/// `sqxtn`), so arm64 keeps the cast: `whole` there is about 2.7 times the cycles (llvm-mca, apple-m1).
+#[inline(always)]
+fn code_i16(y: f32) -> i16 {
+    if cfg!(target_arch = "aarch64") { y as i16 } else { whole(y, i16::MIN as f32, i16::MAX as f32) as i16 }
+}
+
+/// As `code_i16`, a u16.
+#[inline(always)]
+fn code_u16(y: f32) -> u16 {
+    if cfg!(target_arch = "aarch64") { y as u16 } else { whole(y, 0.0, u16::MAX as f32) as u16 }
+}
+
+/// The dithers of entries 0, 1, 2, ... of a row: `dither(seed, i)`, the hash's product `(seed + i G) D` taken as the
+/// running sum `seed D + i (G D)`.
+#[inline(always)]
+fn dithers(seed: u64) -> impl Iterator<Item = f32> {
+    let mut z = seed.wrapping_mul(DITHER_MIX);
+    std::iter::repeat_with(move || {
+        let u = dither_of(z);
+        z = z.wrapping_add(DITHER_STEP.wrapping_mul(DITHER_MIX));
+        u
+    })
+}
+
+/// A row of i16 codes rounded to nearest: `(x enc).round() as i16`.
+pub(crate) fn near_fill_i16(dst: &mut [i16], src: &[f32], enc: f32) {
+    for (d, &x) in dst.iter_mut().zip(src) {
+        *d = code_i16((x * enc).round());
+    }
+}
+
 /// A row of i16 codes rounded stochastically: `floor(x enc + dither(seed, i))` (the default, in f32) or `sr16_exact`
 /// (`exact`), clamped as Rust's saturating cast. Also the 3-player 16-bit rows (`multiway::tree::Packed::store`).
 pub(crate) fn sr_fill_i16(dst: &mut [i16], src: &[f32], enc: f32, seed: u64, exact: bool) {
-    let (lo, hi) = (i16::MIN as f32, i16::MAX as f32);
+    let rows = dst.iter_mut().zip(src).zip(dithers(seed));
     if exact {
-        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-            *d = sr16_exact(x, enc, dither(seed, i)).clamp(lo, hi) as i16;
-        }
+        rows.for_each(|((d, &x), u)| *d = code_i16(sr16_exact(x, enc, u)));
     } else {
-        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-            let y = x * enc;
-            *d = (y + dither(seed, i)).floor().clamp(lo, hi) as i16;
-        }
+        rows.for_each(|((d, &x), u)| *d = code_i16((x * enc + u).floor()));
     }
 }
 
 /// As `sr_fill_i16` for a row of u16 codes (strategy sums), clamped to [0, 65535].
 pub(crate) fn sr_fill_u16(dst: &mut [u16], src: &[f32], enc: f32, seed: u64, exact: bool) {
-    let hi = u16::MAX as f32;
+    let rows = dst.iter_mut().zip(src).zip(dithers(seed));
     if exact {
-        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-            *d = sr16_exact(x, enc, dither(seed, i)).clamp(0.0, hi) as u16;
-        }
+        rows.for_each(|((d, &x), u)| *d = code_u16(sr16_exact(x, enc, u)));
     } else {
-        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-            let y = x * enc;
-            *d = (y + dither(seed, i)).floor().clamp(0.0, hi) as u16;
-        }
+        rows.for_each(|((d, &x), u)| *d = code_u16((x * enc + u).floor()));
     }
 }
 
 /// A row's dither seed: from its scale and first and last values, which change every iteration,
 /// so the same state always draws the same numbers (reproducible on any thread count).
+/// A unit in the last place of one of the three draws the whole row again: a GPU whose compiler fuses a product into the new sum gives
+/// other codes than the CPU for that alone (`bunching_spots::Way`).
 #[inline]
 pub(crate) fn dither_seed(scale: f32, src: &[f32]) -> u64 {
     let a = src.first().map_or(0, |x| x.to_bits()) as u64;
@@ -1301,11 +1379,20 @@ pub(crate) fn dither_seed(scale: f32, src: &[f32]) -> u64 {
     z ^ (z >> 27)
 }
 
-/// A uniform number in [0, 1) for entry `i` of a row (one multiply: Weyl sequence + mix).
-#[inline]
+const DITHER_STEP: u64 = 0x9E37_79B9_7F4A_7C15;
+const DITHER_MIX: u64 = 0xD1B5_4A32_D192_ED03;
+
+/// A uniform number in [0, 1) for entry `i` of a row (one multiply: Weyl sequence + mix): `dithers`' entry `i`, for the
+/// tests of the GPU encoders.
+#[cfg(test)]
 pub(crate) fn dither(seed: u64, i: usize) -> f32 {
-    let z = seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD1B5_4A32_D192_ED03);
-    (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
+    dither_of(seed.wrapping_add((i as u64).wrapping_mul(DITHER_STEP)).wrapping_mul(DITHER_MIX))
+}
+
+/// The hash's top 24 bits as a fraction (exact as an i32: x86 has no vector conversion from u64 below AVX-512).
+#[inline(always)]
+fn dither_of(z: u64) -> f32 {
+    (z >> 40) as i32 as f32 * (1.0 / (1u64 << 24) as f32)
 }
 
 pub struct ChanceNode {
@@ -1472,7 +1559,9 @@ pub const SUIT_PAIRS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (
 
 /// `Mirror::pair` of a dead-card river (`Builder::dead_rivers`): the representative's subtree stands for the card
 /// unchanged, with no suit swapped (`pair_suits` gives a suit swapped with itself; `Tables::suit_perm`'s last entry
-/// is the identity).
+/// is the identity; the GPU tables' 7th row, `subtree_plan::PERM_ROWS`). Sound only while nothing tells the two
+/// river cards apart: a feature that does (the bunching effect, a nodelock on one river) must call
+/// `Game::unmerge_dead_rivers` first, as `set_bunching` and `attach_at` do.
 pub const IDENTITY_PAIR: u8 = 6;
 
 /// The two suits a mirror's `pair` swaps: `SUIT_PAIRS[pair]`, or a suit with itself (no swap) for `IDENTITY_PAIR`.
@@ -1659,6 +1748,8 @@ pub struct Builder<'a> {
     blocks: [([u64; 52], std::collections::HashSet<(Card, Card)>); 2],
     /// `dead_rivers`: the cards no hand of either player holds (0: off).
     dead: u64,
+    /// The nodes a unit of the GPU's cut is held to (`TreeCount::slots`), while a tree is counted.
+    unit_nodes: std::cell::Cell<u64>,
 }
 
 /// The arenas `Builder::build` hands rows out of: regrets and strategy sums (f32), or the 16-bit
@@ -1686,6 +1777,7 @@ impl<'a> Builder<'a> {
             lives: HashMap::new(),
             next_id: 0,
             shape: false,
+            unit_nodes: std::cell::Cell::new(0),
             share: LEVERS.with(|x| x.get()).share,
             trim: LEVERS.with(|x| x.get()).trim,
             runout: (!cfg.runout.is_empty()).then(|| RunoutIndex::new(&cfg.runout, cfg.board.len())),
@@ -1809,12 +1901,12 @@ impl<'a> Builder<'a> {
         self
     }
 
-    /// Dead-card rivers (an experiment, off by default; results/speed_exp_2026-12-22; `Game` turns it on with
-    /// `THETA_DEAD_RIVERS=1`): at a river deal, cards of one rank in suits that cannot make a flush on that board (at
+    /// Dead-card rivers (on by default since 2026-12-23; results/speed_exp_2026-12-22; `Game` turns it off with
+    /// `THETA_DEAD_RIVERS=0`): at a river deal, cards of one rank in suits that cannot make a flush on that board (at
     /// most one card of the suit on the turn board) and that no hand of either range holds are built once; the others
     /// are mirrors with `IDENTITY_PAIR`. Lossless: no hand holds either card, so the two subtrees see the same hands,
     /// reaches and showdown order (a flush is impossible in both suits) and take the same values bit for bit. Not with
-    /// runout rules (menus by card) or the compact storage; the GPU refuses such a tree.
+    /// runout rules (menus by card) or the compact storage. The GPU kernels solve such a tree as it is.
     pub fn dead_rivers(mut self, on: bool) -> Self {
         self.dead = 0;
         if on {
@@ -2059,6 +2151,8 @@ impl<'a> Builder<'a> {
             line: LINE_ROOT,
             street_line: LINE_ROOT,
         };
+        let maxh = self.hands[0].len().max(self.hands[1].len());
+        self.unit_nodes.set(crate::gpu_need::least_unit_nodes(maxh, self.iso.is_some() || self.dead != 0));
         let mut c = self.count_action(&s);
         if self.runout.is_some() {
             // `river_kept` / `river_words` counted decision by decision (`count_action`); no river deal is shared
@@ -2146,7 +2240,7 @@ impl<'a> Builder<'a> {
             n.acted[p] = true;
             n.line = self.line_after(s, a);
             c += match a {
-                Action::Fold => TreeCount { fold: 1, ..Default::default() },
+                Action::Fold => TreeCount { fold: 1, slots: 1, ..Default::default() },
                 Action::Check if !n.acted[o] => {
                     n.to_act = o;
                     self.count_action(&n)
@@ -2169,12 +2263,12 @@ impl<'a> Builder<'a> {
                 }
             };
         }
-        c
+        c.cut(self.unit_nodes.get())
     }
 
     fn count_street_end(&self, s: &State) -> TreeCount {
         if s.board.len() == 5 {
-            return TreeCount { showdown: 1, ..Default::default() };
+            return TreeCount { showdown: 1, slots: 1, ..Default::default() };
         }
         let allin = self.remaining(s, 0) <= 0.0 || self.remaining(s, 1) <= 0.0;
         let next = |card: Card| {
@@ -2229,7 +2323,9 @@ impl<'a> Builder<'a> {
                 + (cards * std::mem::size_of::<Run>()) as u64;
         }
         c.chance += 1;
-        c
+        // Play after the card, or another card: such a subtree spans boards.
+        c.deals += (!allin || s.board.len() == 3) as u64;
+        c.cut(self.unit_nodes.get())
     }
 
     /// The actions offered at `s` (bet menu, cap, duplicates merged, live-game caps).
@@ -2369,7 +2465,9 @@ impl<'a> Builder<'a> {
         if let Some(by) = caps.min_bet {
             low = low.max(largest + by);
         }
-        if top.is_some_and(|t| t < low.min(all_in) && t != all_in) {
+        // Within the rounding of the sums: a cap and a last increment of 5 chips on totals of 9.29 and 4.29 are 14.29 and
+        // 14.290000000000001 (fractional chips), and the capped raise is legal.
+        if top.is_some_and(|t| t < low.min(all_in) - 1e-9 && t != all_in) {
             top = None;
         }
         let Some(top) = top else {
@@ -2522,39 +2620,45 @@ impl<'a> Builder<'a> {
         if let Some(t) = self.showdowns.get(&key) {
             return t.clone();
         }
-        let mut strength: [Vec<u32>; 2] = [vec![], vec![]];
-        let mut order: [Vec<u32>; 2] = [vec![], vec![]];
-        let mut seven = [0u8; 7];
-        seven[..5].copy_from_slice(board);
-        for p in 0..2 {
-            for (i, &(a, b)) in self.hands[p].iter().enumerate() {
-                if key & (1u64 << a | 1u64 << b) != 0 {
-                    strength[p].push(0);
-                    continue;
-                }
-                seven[5] = a;
-                seven[6] = b;
-                strength[p].push(eval(&seven));
-                order[p].push(i as u32);
-            }
-            let st = &strength[p];
-            order[p].sort_by_key(|&i| st[i as usize]);
-        }
-        let items = [0, 1].map(|p| {
-            let mut v = Vec::with_capacity(order[p].len() + 2);
-            let item = |strength: u32, index: u16, cards: [u8; 2]| ShowItem { strength, index, cards };
-            v.push(item(0, 0, [0, 0]));
-            v.extend(order[p].iter().map(|&i| {
-                let (a, b) = self.hands[p][i as usize];
-                item(strength[p][i as usize] + 1, i as u16, [a, b])
-            }));
-            v.push(item(u32::MAX, 0, [0, 0]));
-            v
-        });
-        let t = Arc::new(Showdown { strength, order, items });
+        let t = Arc::new(showdown_of(self.hands, board));
         self.showdowns.insert(key, t.clone());
         t
     }
+}
+
+/// The showdown table of a full board for two hand lists (hands touching the board: strength 0, in no order).
+pub(crate) fn showdown_of(hands: &[Vec<(Card, Card)>; 2], board: &[Card]) -> Showdown {
+    let key = mask_of(board);
+    let mut strength: [Vec<u32>; 2] = [vec![], vec![]];
+    let mut order: [Vec<u32>; 2] = [vec![], vec![]];
+    let mut seven = [0u8; 7];
+    seven[..5].copy_from_slice(board);
+    for p in 0..2 {
+        for (i, &(a, b)) in hands[p].iter().enumerate() {
+            if key & (1u64 << a | 1u64 << b) != 0 {
+                strength[p].push(0);
+                continue;
+            }
+            seven[5] = a;
+            seven[6] = b;
+            strength[p].push(eval(&seven));
+            order[p].push(i as u32);
+        }
+        let st = &strength[p];
+        order[p].sort_by_key(|&i| st[i as usize]);
+    }
+    let items = [0, 1].map(|p| {
+        let mut v = Vec::with_capacity(order[p].len() + 2);
+        let item = |strength: u32, index: u16, cards: [u8; 2]| ShowItem { strength, index, cards };
+        v.push(item(0, 0, [0, 0]));
+        v.extend(order[p].iter().map(|&i| {
+            let (a, b) = hands[p][i as usize];
+            item(strength[p][i as usize] + 1, i as u16, [a, b])
+        }));
+        v.push(item(u32::MAX, 0, [0, 0]));
+        v
+    });
+    Showdown { strength, order, items }
 }
 
 /// Number the decisions depth-first from 0 at the root (`ActionNode::id`, as `Builder::build` does), after a change
@@ -2852,5 +2956,8 @@ mod fp8_row_bench {
 #[cfg(test)]
 mod stochastic_mode_tests;
 
+#[cfg(test)]
+#[path = "tree/row_fill_tests.rs"]
+mod row_fill_tests;
 #[cfg(test)]
 mod exact_dither_tests;

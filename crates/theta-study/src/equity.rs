@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use theta_preflop::betting::{Rake, RakeType};
+use theta_preflop::betting::{AnteType, Rake, RakeType};
 use theta_preflop::nash::{Bounty, EquityModel};
 
 #[derive(Deserialize)]
@@ -47,15 +47,16 @@ pub enum EquityArgs {
     },
     Fgs {
         payouts: Vec<f64>,
-        #[serde(default = "default_depth")]
-        depth: usize,
-        #[serde(default = "default_depth")]
+        /// Hands simulated; none: the depth rules by the number of players (`fgs_depth`).
+        #[serde(default)]
+        depth: Option<usize>,
+        #[serde(default = "default_depth_3way")]
         depth_3way: usize,
         #[serde(default)]
         next_level: Option<NextLevelArgs>,
         #[serde(default)]
         bounty: Option<BountyArgs>,
-        /// HRC's "Auto Depth": the depth comes from these rules and the number of players (`fgsdepth`).
+        /// HRC's "Auto Depth" with other rules than its own; they win over `depth`.
         #[serde(default)]
         depth_rules: Option<String>,
     },
@@ -81,8 +82,92 @@ pub enum MttMethodArg {
     De,
 }
 
-pub fn default_depth() -> usize {
+pub fn default_depth_3way() -> usize {
     1
+}
+
+/// The FGS depth of an `equity` argument at a table of `players`: `depth_rules` if given, else `depth`, else HRC's
+/// default rules ("Auto Depth": 2 to 4 players 3 hands ahead, 5 to 7 players 2, more players 1).
+pub fn fgs_depth(depth: Option<usize>, rules: Option<&str>, players: usize) -> Result<usize, String> {
+    let rules = match (rules, depth) {
+        (None, Some(depth)) => return Ok(depth),
+        (rules, _) => theta_hrc::fgsdepth::rules_of(rules.unwrap_or("auto"))?,
+    };
+    let (depth, _) = theta_hrc::fgsdepth::depth_for(&rules, players);
+    usize::try_from(depth).map_err(|_| format!("the depth rules give a depth of {depth}"))
+}
+
+/// Who posts the ante (`ante_type` of `nash`, of a postflop spot's `table` and of the 3-way solver's `blinds`).
+#[derive(Deserialize, serde::Serialize, Default, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AnteKind {
+    #[default]
+    Regular,
+    BbAnteFirst,
+    BbBlindFirst,
+}
+
+impl From<AnteKind> for AnteType {
+    fn from(kind: AnteKind) -> Self {
+        match kind {
+            AnteKind::Regular => AnteType::Regular,
+            AnteKind::BbAnteFirst => AnteType::BigBlindAnteFirst,
+            AnteKind::BbBlindFirst => AnteType::BigBlindBlindFirst,
+        }
+    }
+}
+
+/// The players at the table of a solving call: `nash`'s `stacks`, the 3-way solver's `table_stacks` or a spot's
+/// `table.table_stacks`, else a spot's two players and `table.other_stacks` (as `spots::icm::Payoffs::new` counts them:
+/// a seat without chips is no player).
+fn table_players(args: &Value) -> usize {
+    let len = |v: &Value| v.as_array().map(Vec::len);
+    let seats = || [&args["table_stacks"], &args["table"]["table_stacks"]].into_iter().find_map(|v| len(v).filter(|n| *n > 0));
+    let given = len(&args["stacks"]).or_else(seats);
+    let others = || args["table"]["other_stacks"].as_array().map_or(0, |s| s.iter().filter(|s| s.as_f64() > Some(0.0)).count());
+    given.unwrap_or_else(|| 2 + others())
+}
+
+/// The FGS `equity` of a call's arguments or, in a report's, of its `spot`, with the players at that table.
+fn fgs_equity(args: &mut Value) -> Option<(&mut serde_json::Map<String, Value>, usize)> {
+    let args = if args["equity"].is_null() && args["spot"].is_object() { &mut args["spot"] } else { args };
+    let players = table_players(args);
+    let equity = args.get_mut("equity")?.as_object_mut()?;
+    (equity.get("model").and_then(Value::as_str) == Some("fgs")).then_some((equity, players))
+}
+
+/// Writes the FGS depth these arguments mean as `depth` (and drops `depth_rules`): for files, which must open with the
+/// depth they were solved with whatever the default becomes, and for the cache's key, where the same depth said in
+/// different ways is one question. Arguments the solver refuses stay as they are.
+pub fn name_fgs_depth(args: &mut Value) {
+    let Some((equity, players)) = fgs_equity(args) else { return };
+    let get = |k: &str| equity.get(k).filter(|v| !v.is_null());
+    let depth = match get("depth") {
+        None => None,
+        Some(d) => match d.as_u64().or_else(|| d.as_f64().filter(|d| *d >= 0.0 && d.fract() == 0.0).map(|d| d as u64)) {
+            Some(d) => Some(d as usize),
+            None => return,
+        },
+    };
+    let rules = match get("depth_rules") {
+        None => None,
+        Some(Value::String(rules)) => Some(rules.as_str()),
+        Some(_) => return,
+    };
+    if let Ok(depth) = fgs_depth(depth, rules, players) {
+        equity.insert("depth".into(), json!(depth));
+        equity.remove("depth_rules");
+    }
+}
+
+/// The arguments kept in a postflop or report file, with the FGS depth it was solved with. Files name the depth since
+/// 2026-12-24 ([`name_fgs_depth`]); in an older one a missing depth is 1, and `depth_rules` was not followed postflop.
+pub fn saved_fgs_depth(args: &mut Value) {
+    let Some((equity, _)) = fgs_equity(args) else { return };
+    if equity.get("depth").is_none_or(Value::is_null) {
+        equity.insert("depth".into(), json!(1));
+    }
+    equity.remove("depth_rules");
 }
 
 #[derive(Deserialize)]
@@ -113,29 +198,58 @@ pub fn default_factor() -> f64 {
 }
 
 impl EquityArgs {
-    /// The engine's equity model for these arguments (amounts in chips become hundredths).
-    pub fn into_model(self) -> Result<EquityModel, String> {
+    /// The amounts of chips the engine keeps in whole units (stacks elsewhere and a milestone's target are numbers, and
+    /// rounded nowhere).
+    pub fn amounts(&self) -> Vec<(String, f64)> {
+        match self {
+            EquityArgs::ChipEv { rake: Some(rake) } => vec![("rake.cap".into(), rake.cap)],
+            EquityArgs::Fgs { next_level: Some(l), .. } => vec![
+                ("next_level.big_blind".into(), l.big_blind),
+                ("next_level.small_blind".into(), l.small_blind),
+                ("next_level.ante".into(), l.ante),
+            ],
+            _ => Vec::new(),
+        }
+    }
+
+    /// The engine's equity model for these arguments, for a hand of `players` counted in `grain`.
+    pub fn into_model(self, players: usize, grain: Grain) -> Result<EquityModel, String> {
         Ok(match self {
             EquityArgs::Icm { payouts, bounty } => {
                 check_payouts(&payouts)?;
+                check_bounty(&bounty, 0.0)?;
                 EquityModel::Icm { payouts, bounty: bounty.map(Into::into) }
             }
             EquityArgs::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => {
                 check_payouts(&payouts)?;
+                check_bounty(&bounty, other_bounty)?;
                 if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
-                    return Err("other_stacks must be positive numbers".into());
+                    return Err(theta_runtime::fault::said::other_stacks("equity.other_stacks").text("other_stacks must be positive numbers"));
                 }
                 let method = match method {
                     MttMethodArg::Auto => theta_preflop::mtt_de::MttMethod::Auto,
                     MttMethodArg::Hrc => theta_preflop::mtt_de::MttMethod::Hrc,
                     MttMethodArg::De => theta_preflop::mtt_de::MttMethod::De,
                 };
-                EquityModel::MttIcm { payouts, other_stacks, bounty: bounty.map(Into::into), other_bounty, method }
+                EquityModel::MttIcm {
+                    payouts,
+                    other_stacks: other_stacks.into_iter().map(|s| grain.inner(s)).collect(),
+                    bounty: bounty.map(Into::into),
+                    other_bounty,
+                    method,
+                }
             }
             EquityArgs::Satellite { seats, seat_value, extra, other_stacks, bounty, other_bounty, milestone } => {
                 if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
                     return Err("a satellite needs at least one seat and a positive seat_value".into());
                 }
+                if seats > 1_000_000 {
+                    return Err("a satellite has at most a million seats".into());
+                }
+                if extra.iter().any(|x| !x.is_finite() || *x < 0.0) {
+                    return Err("extra must be non-negative numbers".into());
+                }
+                check_bounty(&bounty, other_bounty)?;
                 if let Some(MilestoneArgs { target }) = milestone {
                     if !(target.is_finite() && target > 0.0) {
                         return Err("milestone.target must be a positive number of chips".into());
@@ -143,18 +257,18 @@ impl EquityArgs {
                     if other_stacks.is_some() || bounty.is_some() {
                         return Err("a milestone satellite takes seats, seat_value, extra and milestone only (no other_stacks or bounty yet)".into());
                     }
-                    return Ok(EquityModel::Milestone { seats, seat_value, extra, target });
+                    return Ok(EquityModel::Milestone { seats, seat_value, extra, target: grain.inner(target) });
                 }
                 let payouts = theta_preflop::satellite::payouts(seats, seat_value, &extra);
                 check_payouts(&payouts)?;
                 match other_stacks {
                     Some(other_stacks) => {
                         if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
-                            return Err("other_stacks must be positive numbers".into());
+                            return Err(theta_runtime::fault::said::other_stacks("equity.other_stacks").text("other_stacks must be positive numbers"));
                         }
                         EquityModel::MttIcm {
                             payouts,
-                            other_stacks,
+                            other_stacks: other_stacks.into_iter().map(|s| grain.inner(s)).collect(),
                             bounty: bounty.map(Into::into),
                             other_bounty,
                             method: theta_preflop::mtt_de::MttMethod::Auto,
@@ -163,14 +277,21 @@ impl EquityArgs {
                     None => EquityModel::Icm { payouts, bounty: bounty.map(Into::into) },
                 }
             }
-            EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules: _ } => {
+            EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules } => {
                 check_payouts(&payouts)?;
-                let next_level = next_level.map(|l| theta_preflop::fgs::NextLevel {
-                    at_depth: l.at_depth,
-                    big_blind: units(l.big_blind),
-                    small_blind: units(l.small_blind),
-                    ante: units(l.ante),
-                });
+                let depth = fgs_depth(depth, depth_rules.as_deref(), players)?;
+                check_bounty(&bounty, 0.0)?;
+                let next_level = next_level
+                    .map(|l| {
+                        check_table(&[], l.big_blind, l.small_blind, l.ante, 0.0, grain).map_err(|e| format!("next_level: {e}"))?;
+                        Ok::<_, String>(theta_preflop::fgs::NextLevel {
+                            at_depth: l.at_depth,
+                            big_blind: grain.units(l.big_blind),
+                            small_blind: grain.units(l.small_blind),
+                            ante: grain.units(l.ante),
+                        })
+                    })
+                    .transpose()?;
                 EquityModel::Fgs { payouts, bounty: bounty.map(Into::into), depth, depth_3way, next_level }
             }
             EquityArgs::Continuation { payouts, players, steps, max_active } => {
@@ -187,12 +308,15 @@ impl EquityArgs {
                         if !(0.0..=1.0).contains(&r.fraction) || !r.cap.is_finite() || r.cap < 0.0 {
                             return Err("rake needs a fraction between 0 and 1 and a cap of at least 0".to_string());
                         }
+                        if r.cap > 0.0 && grain.units(r.cap) == 0 {
+                            return Err(format!("rake.cap: {} is less than {} of a chip, the smallest amount this hand can hold", r.cap, grain.smallest()));
+                        }
                         Ok(r)
                     })
                     .transpose()?
                     .map(|r| Rake {
                     fraction: r.fraction,
-                    cap: units(r.cap),
+                    cap: grain.units(r.cap),
                     kind: match r.kind {
                         RakeKind::NoFlopNoDrop => RakeType::NoFlopNoDrop,
                         RakeKind::GgNetwork => RakeType::GgNetwork,
@@ -233,7 +357,7 @@ pub enum RakeKind {
 /// Payouts as the equity models take them: at least one, none negative.
 pub fn check_payouts(payouts: &[f64]) -> Result<(), String> {
     if payouts.is_empty() || payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err("payouts must be non-negative numbers".into());
+        return Err(theta_runtime::fault::said::payouts("equity.payouts").text("payouts must be non-negative numbers"));
     }
     Ok(())
 }
@@ -247,9 +371,91 @@ impl From<BountyArgs> for Bounty {
     }
 }
 
-/// Chips to the engine's integer hundredths.
-pub fn units(chips: f64) -> i64 {
-    (chips * 100.0).round() as i64
+/// The largest amount of chips taken ([`theta_preflop::grain`]).
+pub use theta_preflop::grain::{Grain, MOST_CHIPS};
+
+/// `chips` as an amount of a hand (0 or more) counted in `grain`: a number the engine can count.
+pub fn amount(name: &str, chips: f64, grain: Grain) -> Result<i64, String> {
+    if !chips.is_finite() || chips < 0.0 {
+        return Err(format!("{name} must be a finite number of chips, 0 or more"));
+    }
+    if chips >= MOST_CHIPS {
+        return Err(format!("{name}: {chips} chips are too many (below 1e13)"));
+    }
+    if chips > 0.0 && grain.units(chips) == 0 {
+        return Err(format!("{name}: {chips} is less than {} of a chip, the smallest amount this hand can hold; give amounts in chips", grain.smallest()));
+    }
+    Ok(grain.units(chips))
+}
+
+/// The grain of a hand with these amounts of chips: hundredths where they hold every one, else the finer count that does
+/// ([`Grain::for_amounts`]). HRC mode counts hundredths, as HRC does.
+pub fn grain_of(amounts: &[(String, f64)], compat: theta_preflop::betting::Compat) -> Grain {
+    if compat.is_hrc() {
+        return Grain::ONE;
+    }
+    Grain::for_amounts(&amounts.iter().map(|a| a.1).filter(|x| x.is_finite()).collect::<Vec<_>>())
+}
+
+/// The amounts of a table by name, as the checks and the warnings call them.
+pub fn table_amounts(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, splash: f64) -> Vec<(String, f64)> {
+    let table = [("big_blind", big_blind), ("small_blind", small_blind), ("ante", ante), ("splash", splash)];
+    table.into_iter().map(|(name, x)| (name.to_string(), x)).chain(stacks.iter().enumerate().map(|(i, &s)| (format!("stacks[{i}]"), s))).collect()
+}
+
+/// The amounts of a table before a hand is set up from them ([`amount`] of each): positive stacks and big blind, a small
+/// blind no larger than the big blind, at most ten players.
+pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, splash: f64, grain: Grain) -> Result<(), String> {
+    use theta_runtime::fault::said;
+    if stacks.len() > 10 {
+        return Err(said::players().text(format!("stacks: {} players are too many (2 to 10)", stacks.len())));
+    }
+    for (i, &s) in stacks.iter().enumerate() {
+        let n = amount(&format!("stacks[{i}]"), s, grain).map_err(|e| if s > 0.0 { e } else { said::seat_stacks().text(e) })?;
+        if n == 0 {
+            return Err(said::seat_stacks().text(format!("stacks[{i}] must be a positive number of chips")));
+        }
+    }
+    let blind = |name: &str, x: f64| amount(name, x, grain).map_err(|e| if x > 0.0 { e } else { said::blinds(name).text(e) });
+    let (bb, sb) = (blind("big_blind", big_blind)?, blind("small_blind", small_blind)?);
+    if bb == 0 {
+        return Err(said::blinds("big_blind").text("big_blind must be a positive number of chips"));
+    }
+    if sb > bb {
+        return Err(format!("small_blind ({small_blind}) is larger than big_blind ({big_blind})"));
+    }
+    blind("ante", ante)?;
+    amount("splash", splash, grain)?;
+    Ok(())
+}
+
+/// A warning for each amount that `grain` cannot hold: the hand is played with the nearest one.
+pub fn rounding_warnings(amounts: &[(String, f64)], grain: Grain) -> Vec<Value> {
+    amounts
+        .iter()
+        .filter_map(|(name, x)| {
+            let kept = grain.rounded(*x)?;
+            let why = if theta_preflop::compat::hrc() {
+                "HRC mode keeps hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
+            } else {
+                "The finest amount is a millionth of a chip, less with very large stacks."
+            };
+            Some(json!({"code": "amount_rounded", "message": format!("{name}: {x} was played as {kept}. {why}")}))
+        })
+        .collect()
+}
+
+fn check_bounty(bounty: &Option<BountyArgs>, other: f64) -> Result<(), String> {
+    let bad = |x: f64| !x.is_finite() || x < 0.0;
+    let wrong = match bounty {
+        None => false,
+        Some(BountyArgs::Knockout { amount }) => bad(*amount),
+        Some(BountyArgs::Progressive { bounties, .. }) => bounties.iter().any(|&b| bad(b)),
+    };
+    if wrong || bad(other) {
+        return Err("bounties must be non-negative numbers".into());
+    }
+    Ok(())
 }
 
 /// The JSON schema of the `equity` argument (`nash`'s, and `postflop_solve`'s through the postflop sessions).
@@ -348,12 +554,12 @@ pub fn schema() -> Value {
                 "properties": {
                     "model": {"const": "fgs"},
                     "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
-                    "depth": {"type": "integer", "default": 1, "minimum": 0, "maximum": 20, "description": "Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."},
+                    "depth": {"type": "integer", "minimum": 0, "maximum": 20, "description": "Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."},
                     "depth_3way": {"type": "integer", "default": 1, "description": "Three-way pots are followed up only while the depth is below this."},
                     "depth_rules": {
                         "type": "string",
-                        "description": "HRC's \"Auto Depth\": take the depth from depth rules and the number of players \
-                                        instead of depth. \"auto\" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, \
+                        "description": "Your own rules for the automatic depth, used instead of depth. \"auto\" (the same as giving \
+                                        neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, \
                                         otherwise 1); or give rules as \"min players,max players,depth;..\", the first \
                                         that matches counts (see the fgs_depth operation)."
                     },
@@ -378,4 +584,19 @@ pub fn schema() -> Value {
             }
         ]
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The two kinds of big blind ante differ only for a big blind who cannot pay both, so few results show a mix-up.
+    #[test]
+    fn each_kind_of_ante_is_its_own() {
+        for (name, kind) in [("regular", AnteType::Regular), ("bb_ante_first", AnteType::BigBlindAnteFirst), ("bb_blind_first", AnteType::BigBlindBlindFirst)] {
+            let parsed: AnteKind = serde_json::from_value(json!(name)).unwrap();
+            assert_eq!(AnteType::from(parsed), kind, "{name}");
+        }
+        assert_eq!(AnteType::from(AnteKind::default()), AnteType::Regular);
+    }
 }

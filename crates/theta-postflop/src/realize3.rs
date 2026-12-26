@@ -6,10 +6,22 @@
 
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::showdown::Kind;
-use crate::multiway::solver::Game;
+use crate::multiway::solver::{Algorithm, Game};
 use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+use crate::multiway::twins;
 use crate::realize::FlopBets;
 use std::sync::Arc;
+
+/// These solves, for the suit reduction (`twins::tested`).
+const ASK: twins::Ask = twins::Ask {
+    players: 3,
+    kind: Kind::Fast,
+    algorithm: Algorithm::Dcfr,
+    packed: Some(true),
+    low_memory: false,
+    payoff: twins::Payoff::Chips,
+    bunching: false,
+};
 
 /// Chip EV of a hand's end: every seat's final stack, in big blinds (the pot and stacks of a request).
 struct Chips;
@@ -61,8 +73,9 @@ fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option
         allin_threshold: 0.0,
         caps: Caps::default(),
         round_to: 1,
+        chip: crate::multiway::tree::UNIT,
         sit_out: vec![false; 3],
-        iso_swaps: [true; 6],
+        iso_swaps: [twins::tested(&ASK).is_ok(); 6],
     }
 }
 

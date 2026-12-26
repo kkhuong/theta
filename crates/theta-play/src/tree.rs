@@ -2,8 +2,8 @@
 //! engine itself (`rules.rs`), so every action in a tree is legal at the table: bet menus,
 //! extra exact actions on the line actually played, and the leaf discount model.
 
-use theta_preflop::play_matrix::{MNode, Term};
 use crate::rules::{Kind, Move, Table};
+use theta_preflop::play_matrix::{MNode, Term};
 
 /// A street's tree: the solver's nodes and, per decision, the moves of its children.
 pub struct StreetTree {
@@ -50,7 +50,10 @@ pub struct Menu {
 }
 
 pub fn raises_on_street(t: &Table) -> usize {
-    t.actions_on(t.street).iter().filter(|a| matches!(a.kind, Kind::Bet | Kind::Raise)).count()
+    t.actions_on(t.street)
+        .iter()
+        .filter(|a| matches!(a.kind, Kind::Bet | Kind::Raise))
+        .count()
 }
 
 /// Turn wanted raise-to totals into legal, distinct moves (a size within 15% of the stack
@@ -96,7 +99,10 @@ pub fn postflop_menu(t: &Table, m: &Menu) -> Vec<Move> {
     } else if t.max_bet() == 0 {
         m.bets.iter().map(|f| (f * pot).round() as i64).collect()
     } else {
-        m.raises.iter().map(|f| t.max_bet() + (f * (pot + facing)).round() as i64).collect()
+        m.raises
+            .iter()
+            .map(|f| t.max_bet() + (f * (pot + facing)).round() as i64)
+            .collect()
     };
     legal_moves(t, &wanted, n < m.cap + 1)
 }
@@ -109,7 +115,9 @@ pub fn preflop_menu(t: &Table) -> Vec<Move> {
     let max = t.max_bet();
     let deep = t.structure.stack > 25 * bb;
     let wanted: Vec<i64> = match n {
-        0 if max <= bb && t.street_bet[t.to_act.unwrap_or(0)] < bb => vec![if deep { bb * 5 / 2 } else { bb * 2 }],
+        0 if max <= bb && t.street_bet[t.to_act.unwrap_or(0)] < bb => {
+            vec![if deep { bb * 5 / 2 } else { bb * 2 }]
+        }
         0 => vec![bb * 7 / 2],
         1 => vec![max * 3],
         2 => vec![(max as f64 * 2.3).round() as i64],
@@ -128,11 +136,16 @@ pub fn build(
     extra: &[(Vec<Step>, Move)],
     discount: &dyn Fn(&Table) -> f32,
 ) -> StreetTree {
-    let mut tree = StreetTree { nodes: vec![], moves: vec![] };
+    let mut tree = StreetTree {
+        nodes: vec![],
+        moves: vec![],
+    };
     let base = root.committed;
     let street = root.street;
     let start_len = line_of(root).len();
-    rec(root, &mut tree, menu, extra, discount, base, street, start_len);
+    rec(
+        root, &mut tree, menu, extra, discount, base, street, start_len,
+    );
     tree
 }
 
@@ -148,19 +161,35 @@ fn rec(
     start_len: usize,
 ) -> usize {
     let id = tree.nodes.len();
-    let inv = [(t.committed[0] - base[0]) as f64, (t.committed[1] - base[1]) as f64];
+    let inv = [
+        (t.committed[0] - base[0]) as f64,
+        (t.committed[1] - base[1]) as f64,
+    ];
     let pot = t.pot() as f64;
-    tree.nodes.push(MNode { player: None, children: vec![], term: None, pot, inv, locked: None });
+    tree.nodes.push(MNode {
+        player: None,
+        children: vec![],
+        term: None,
+        pot,
+        inv,
+        locked: None,
+    });
     tree.moves.push(vec![]);
     if t.finished {
         tree.nodes[id].term = Some(match t.folded {
             Some(f) => Term::Fold { folder: f },
-            None => Term::Showdown { allin: true, discount: 0.0 },
+            None => Term::Showdown {
+                allin: true,
+                discount: 0.0,
+            },
         });
         return id;
     }
     if t.street != street {
-        tree.nodes[id].term = Some(Term::Showdown { allin: false, discount: discount(t) });
+        tree.nodes[id].term = Some(Term::Showdown {
+            allin: false,
+            discount: discount(t),
+        });
         return id;
     }
     let mut moves = menu(t);
@@ -176,7 +205,9 @@ fn rec(
     for &m in &moves {
         let mut next = t.clone();
         next.apply(m).expect("menu moves are legal");
-        children.push(rec(&next, tree, menu, extra, discount, base, street, start_len));
+        children.push(rec(
+            &next, tree, menu, extra, discount, base, street, start_len,
+        ));
     }
     tree.nodes[id].player = Some(seat);
     tree.nodes[id].children = children;

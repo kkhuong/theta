@@ -284,7 +284,8 @@ impl McSolver {
     /// Samples up to `total` deals in chunks, until the convergence
     /// indicator of the tree below `root` is under `target` if there is
     /// one (HRC: "MC-CFR [Target CI < x]"), or `control` says stop.
-    /// `step(solver, deals, chunk)` does the sampling of one chunk.
+    /// `step(solver, deals, chunk)` does the sampling of one chunk; its error
+    /// ends the run (the chunks before it stay).
     ///
     /// With a target a new estimate of the indicator is made every
     /// `interval` deals; with 0, HRC's way: when 15 seconds have passed
@@ -296,9 +297,9 @@ impl McSolver {
         total: u64,
         target: Option<f64>,
         interval: u64,
-        step: &dyn Fn(&mut McSolver, u64, u64),
+        step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
         control: &mut RunControl,
-    ) -> RunReport {
+    ) -> Result<RunReport, String> {
         // HRC takes its first snapshot when the run is set up.
         let mut convergence = target.map(|_| Convergence::new(self, root));
         let reached = |c: &Option<Convergence>| matches!((c, target), (Some(c), Some(t)) if c.reached(t));
@@ -320,7 +321,7 @@ impl McSolver {
                 break;
             }
             let deals = if target.is_some() || control.active() { chunk.min(total - done) } else { total - done };
-            step(self, deals, chunks);
+            step(self, deals, chunks)?;
             done += deals;
             chunks += 1;
             if let (Some(c), Some(t)) = (&mut convergence, target) {
@@ -345,7 +346,7 @@ impl McSolver {
             }
         }
         report(control, &time_left, target, done, total, started, start_ms, true, cancelled);
-        RunReport { deals: done, ci: convergence.map_or(f64::NAN, |c| c.ci), cancelled }
+        Ok(RunReport { deals: done, ci: convergence.map_or(f64::NAN, |c| c.ci), cancelled })
     }
 }
 

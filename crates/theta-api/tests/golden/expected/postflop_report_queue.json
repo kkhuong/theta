@@ -497,10 +497,21 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.0309700282,
+            "worst_gain": {
+              "player": "ip",
+              "gain": 0.00341492724,
+              "gain_pct": 0.0310447931
+            },
+            "weaker_side": {
+              "player": "oop",
+              "gain_pct": 0.0310447931
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
+            "cfr_variant": "dcfr",
             "settled": false,
             "root_movement_pp": 12.87,
             "settle_warning": {
@@ -714,10 +725,21 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.102908272,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.014701444,
+              "gain_pct": 0.133649491
+            },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 0.133649491
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
+            "cfr_variant": "dcfr",
             "settled": false,
             "root_movement_pp": 10.47,
             "settle_warning": {
@@ -912,7 +934,120 @@
           "Kh7d2c",
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        },
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
+        "least_exact": {
+          "flop": "As8s3d",
+          "exploitability_pct": 0.102908272,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.014701444,
+            "gain_pct": 0.133649491
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.133649491
+          }
+        },
+        "game": {
+          "players": 2,
+          "board": "each of the flops",
+          "pot": 11.0,
+          "effective_stack": 10.0,
+          "table": "none",
+          "bets": [
+            {
+              "flop": {
+                "bet_pct": [
+                  50.0
+                ],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              },
+              "turn": {
+                "bet_pct": [],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              },
+              "river": {
+                "bet_pct": [],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              }
+            },
+            {
+              "flop": {
+                "bet_pct": [
+                  50.0
+                ],
+                "raise_pct": [
+                  55.0
+                ],
+                "reraise_pct": [
+                  []
+                ],
+                "donk_pct": null,
+                "allin": true
+              },
+              "turn": {
+                "bet_pct": [],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              },
+              "river": {
+                "bet_pct": [],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              }
+            }
+          ],
+          "runout_rules": [],
+          "bets_and_raises_per_street": 4,
+          "chip_unit": 0.01,
+          "allin_threshold": 0.0,
+          "allin_commit": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "caps": {
+            "max_bet": null,
+            "max_bet_total": null,
+            "max_raises": null,
+            "bet_increment": null,
+            "min_bet": null
+          },
+          "rake": {
+            "fraction": 0.0,
+            "cap": 0.0,
+            "folds": true
+          },
+          "payoffs": {
+            "model": "chip_ev"
+          },
+          "bunching": "none",
+          "mode": "fixed",
+          "algorithm": "dcfr",
+          "pruning": false,
+          "answer": "average"
+        },
+        "solved_with": "<masked>",
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -1415,7 +1550,120 @@
           "Kh7d2c",
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        },
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
+        "least_exact": {
+          "flop": "As8s3d",
+          "exploitability_pct": 0.102908272,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.014701444,
+            "gain_pct": 0.133649491
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.133649491
+          }
+        },
+        "game": {
+          "players": 2,
+          "board": "each of the flops",
+          "pot": 11.0,
+          "effective_stack": 10.0,
+          "table": "none",
+          "bets": [
+            {
+              "flop": {
+                "bet_pct": [
+                  50.0
+                ],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              },
+              "turn": {
+                "bet_pct": [],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              },
+              "river": {
+                "bet_pct": [],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              }
+            },
+            {
+              "flop": {
+                "bet_pct": [
+                  50.0
+                ],
+                "raise_pct": [
+                  55.0
+                ],
+                "reraise_pct": [
+                  []
+                ],
+                "donk_pct": null,
+                "allin": true
+              },
+              "turn": {
+                "bet_pct": [],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              },
+              "river": {
+                "bet_pct": [],
+                "raise_pct": [],
+                "reraise_pct": [],
+                "donk_pct": null,
+                "allin": false
+              }
+            }
+          ],
+          "runout_rules": [],
+          "bets_and_raises_per_street": 4,
+          "chip_unit": 0.01,
+          "allin_threshold": 0.0,
+          "allin_commit": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "caps": {
+            "max_bet": null,
+            "max_bet_total": null,
+            "max_raises": null,
+            "bet_increment": null,
+            "min_bet": null
+          },
+          "rake": {
+            "fraction": 0.0,
+            "cap": 0.0,
+            "folds": true
+          },
+          "payoffs": {
+            "model": "chip_ev"
+          },
+          "bunching": "none",
+          "mode": "fixed",
+          "algorithm": "dcfr",
+          "pruning": false,
+          "answer": "average"
+        },
+        "solved_with": "<masked>",
         "run_device": {
           "requested": "auto",
           "source": "default",

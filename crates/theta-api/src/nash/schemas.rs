@@ -230,9 +230,19 @@ pub(super) fn nash_schema() -> Value {
             "device": {
                 "enum": ["auto", "cpu", "gpu", "gpu_only"], "default": "auto",
                 "description": "Enumerated engine: where each iteration's three-way updates run (class preflop.nash; the GPU \
-                                is Metal, build feature gpu). auto: the CPU for now (the GPU is opt-in: fictitious play can split a near tie differently once the last bits differ; theta tune measures it); \
+                                is Metal, build feature gpu). auto follows the tuning file's measured pick per class (theta tune) and is \
+                                the CPU without one, and always for fictitious play on raise trees (it can split a near tie differently \
+                                once the last bits differ); refused in HRC's mode and, with bunching folded, for hands with a two-way \
+                                showdown after a third player put chips in and folded; \
                                 gpu_only: a refusal or a GPU failure is an error. Default THETA_DEVICE, else auto. The \
-                                monte_carlo engine runs on the CPU."
+                                monte_carlo engine (class preflop.mc): the sampled deals' walks run on the GPU (Metal, build feature gpu, \
+                                or CubeCL, feature gpu-cubecl) and the CPU applies their regret updates; auto follows the tuning file's \
+                                measured pick per class and is the CPU without one; nodelocks and frequency locks run there too (auto keeps a \
+                                nodelocked hand on the CPU until its class, +locked, is measured); HRC's mode, postflop trees, equity \
+                                realization, rng_state and the deals of solve_branch stay on the CPU (an explicit gpu says why; gpu_only is an error). \
+                                Equity model fgs, both engines (class preflop.fgs): the simulated hands of each depth are solved on the GPU \
+                                in batches (CUDA, Vulkan: feature gpu-cubecl; Metal: gpu), the CPU's answers; it pays from depth 2 \
+                                or 3 on; auto follows the tuning file and is the CPU without one; the answer's run.fgs says where they ran."
             },
             "max_active": {
                 "type": "integer", "minimum": 2,
@@ -243,8 +253,8 @@ pub(super) fn nash_schema() -> Value {
                 "description": "Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of \
                                 the players who folded on the way to a showdown leave the deck, drawn from their fold \
                                 ranges in the strategy being solved, as GTO Wizard and the monte_carlo engine deal every \
-                                seat. none: only the live hands leave the deck (HRC's model). Two-way showdowns; \
-                                three-way showdowns keep the plain tables. The result's bunching says which was used."
+                                seat. none: only the live hands leave the deck (HRC's model). The folders change how often each \
+                                action after them is taken, and two-way showdowns; three-way showdowns keep the plain tables. The result's bunching says which was used."
             },
             "check_nodes": {
                 "enum": ["auto", "plain", "check_down", "fold_tree", "fold"], "default": "auto",
@@ -388,7 +398,8 @@ pub(super) fn saved_schema() -> Value {
             "path": {"type": "string", "description": "A .hrcz file (HRC's \"complete save\" of a Monte Carlo hand), a .theta file (the same in theta's format) or a .hrcv file (its \"viewer save\", which can be shown but not sampled)."},
             "iterations": {"type": "integer", "default": 0, "description": "Deals to sample on top of what the file has."},
             "threads": {"type": "integer", "default": 0, "description": "1 gives a repeatable run, 0 uses every core."},
-            "sampling": {"enum": ["plain", "explore", "pruned"], "default": "pruned"},
+            "sampling": {"enum": ["plain", "explore", "pruned"], "description": "Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else pruned."},
+            "runouts": {"type": "integer", "minimum": 1, "description": "As for nash: boards each showdown is valued over. Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else 8."},
             "rng_state": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
             "seed": {"type": "integer", "default": 1},
             "full": {"type": "boolean", "default": false, "description": "As for nash."},

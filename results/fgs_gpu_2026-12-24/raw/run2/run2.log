@@ -1,0 +1,108 @@
+threads 10 min 640
+cpu_ft9_2: ft9 2 mode=default threads=10 median 15.392s min 14.897s max 15.479s (n=3) checksum 1.967572570637e5 ends 129
+cuda_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 4.5693653549999995, wall: 5.272364435, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 4.064071969, wall: 5.286412511, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 4.150798523999999, wall: 5.266266567, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft9_2: ft9 2 mode=default threads=10 median 5.762s min 5.746s max 5.824s (n=3) checksum 1.967572570637e5 ends 129
+vulkan_f64_ft9_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.081943379, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft9_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.079528811, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft9_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.081388451, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft9_2: ft9 2 mode=default threads=10 median 15.042s min 14.968s max 15.049s (n=3) checksum 1.967572570637e5 ends 129
+vulkan_df_ft9_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.087130507, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft9_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.086633621, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft9_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.084216813, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft9_2: ft9 2 mode=default threads=10 median 15.436s min 15.289s max 15.508s (n=3) checksum 1.967572570637e5 ends 129
+cpu_ft6_3: ft6 3 mode=default threads=10 median 8.797s min 8.769s max 9.241s (n=3) checksum 4.445174885859e4 ends 41
+cuda_f64_ft6_3:   device: Stats { hands: 55444, batches: 6, small: 890, seconds: 2.4110264110000004, wall: 2.76170304, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft6_3:   device: Stats { hands: 55444, batches: 6, small: 890, seconds: 1.8866150069999998, wall: 2.3964500390000003, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft6_3:   device: Stats { hands: 55444, batches: 6, small: 890, seconds: 1.922561592, wall: 2.3672357809999998, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft6_3: ft6 3 mode=default threads=10 median 2.603s min 2.571s max 3.024s (n=3) checksum 4.445174885859e4 ends 41
+vulkan_f64_ft6_3:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.060758971, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_3:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.001737725, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_3:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.002481678, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_3: ft6 3 mode=default threads=10 median 8.981s min 8.850s max 9.119s (n=3) checksum 4.445174885859e4 ends 41
+vulkan_df_ft6_3:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.059679403, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_3:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.002107127, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_3:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.002454598, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_3: ft6 3 mode=default threads=10 median 8.994s min 8.949s max 9.304s (n=3) checksum 4.445174885859e4 ends 41
+cpu_ft6_2: ft6 2 mode=default threads=10 median 0.504s min 0.499s max 0.574s (n=5) checksum 4.445171693548e4 ends 41
+cuda_f64_ft6_2:   device: Stats { hands: 2106, batches: 2, small: 811, seconds: 0.80989911, wall: 1.028153116, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft6_2:   device: Stats { hands: 2106, batches: 2, small: 811, seconds: 0.267975144, wall: 0.306288592, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft6_2:   device: Stats { hands: 2106, batches: 2, small: 811, seconds: 0.26213383, wall: 0.297618429, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft6_2:   device: Stats { hands: 2106, batches: 2, small: 811, seconds: 0.24914213000000002, wall: 0.287020855, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft6_2:   device: Stats { hands: 2106, batches: 2, small: 811, seconds: 0.24294225500000002, wall: 0.273280511, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft6_2: ft6 2 mode=default threads=10 median 0.401s min 0.378s max 1.201s (n=5) checksum 4.445171693548e4 ends 41
+vulkan_f64_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.07036313, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.001998953, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.001303871, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.001890199, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.001291751, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_2: ft6 2 mode=default threads=10 median 0.520s min 0.513s max 0.673s (n=5) checksum 4.445171693548e4 ends 41
+vulkan_df_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.06373974, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.002147458, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.002043395, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.002030964, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_2:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.00125256, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_2: ft6 2 mode=default threads=10 median 0.531s min 0.511s max 0.664s (n=5) checksum 4.445171693548e4 ends 41
+cpu_ft9_1: ft9 1 mode=default threads=10 median 0.422s min 0.416s max 0.458s (n=3) checksum 1.967543808026e5 ends 129
+cuda_f64_ft9_1:   device: Stats { hands: 0, batches: 0, small: 417, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft9_1:   device: Stats { hands: 0, batches: 0, small: 417, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft9_1:   device: Stats { hands: 0, batches: 0, small: 417, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft9_1: ft9 1 mode=default threads=10 median 0.416s min 0.414s max 0.497s (n=3) checksum 1.967543808026e5 ends 129
+vulkan_f64_ft9_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.144196339, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft9_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.034742306, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft9_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.027726105, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft9_1: ft9 1 mode=default threads=10 median 0.443s min 0.441s max 0.641s (n=3) checksum 1.967543808026e5 ends 129
+vulkan_df_ft9_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.144981844, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft9_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.035713367, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft9_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.026340891, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft9_1: ft9 1 mode=default threads=10 median 0.447s min 0.438s max 0.637s (n=3) checksum 1.967543808026e5 ends 129
+cpu_ft6_1: ft6 1 mode=default threads=10 median 0.043s min 0.035s max 0.081s (n=3) checksum 4.445141683296e4 ends 41
+cuda_f64_ft6_1:   device: Stats { hands: 0, batches: 0, small: 115, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft6_1:   device: Stats { hands: 0, batches: 0, small: 115, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft6_1:   device: Stats { hands: 0, batches: 0, small: 115, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft6_1: ft6 1 mode=default threads=10 median 0.042s min 0.039s max 0.088s (n=3) checksum 4.445141683296e4 ends 41
+vulkan_f64_ft6_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.06051614, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.002792599, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.003585033, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_f64_ft6_1: ft6 1 mode=default threads=10 median 0.046s min 0.045s max 0.147s (n=3) checksum 4.445141683296e4 ends 41
+vulkan_df_ft6_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.069053919, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.002076236, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_1:   device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.004634707, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+vulkan_df_ft6_1: ft6 1 mode=default threads=10 median 0.045s min 0.042s max 0.183s (n=3) checksum 4.445141683296e4 ends 41
+cuda_mb128_ft9_2:   device: Stats { hands: 24868, batches: 12, small: 417, seconds: 5.331168376000001, wall: 5.696334675, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_mb128_ft9_2:   device: Stats { hands: 24868, batches: 12, small: 417, seconds: 5.346636464000001, wall: 5.601844235, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_mb128_ft9_2: ft9 2 mode=default threads=10 median 6.245s min 6.076s max 6.245s (n=2) checksum 1.967572570637e5 ends 129
+cuda_mb512_ft9_2:   device: Stats { hands: 24868, batches: 5, small: 417, seconds: 4.343463704, wall: 5.769616127, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_mb512_ft9_2:   device: Stats { hands: 24868, batches: 5, small: 417, seconds: 3.8671958, wall: 5.784745764, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_mb512_ft9_2: ft9 2 mode=default threads=10 median 6.327s min 6.259s max 6.327s (n=2) checksum 1.967572570637e5 ends 129
+cuda_mb1024_ft9_2:   device: Stats { hands: 24868, batches: 4, small: 417, seconds: 4.1605968970000005, wall: 5.768713838, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_mb1024_ft9_2:   device: Stats { hands: 24868, batches: 4, small: 417, seconds: 3.6702822879999997, wall: 5.724022568, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_mb1024_ft9_2: ft9 2 mode=default threads=10 median 6.281s min 6.208s max 6.281s (n=2) checksum 1.967572570637e5 ends 129
+cuda_all_ft9_2:   device: Stats { hands: 25285, batches: 10, small: 0, seconds: 5.6166087110000005, wall: 6.4509250499999995, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft9_2:   device: Stats { hands: 25285, batches: 10, small: 0, seconds: 5.348392389, wall: 6.5279956519999995, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft9_2: ft9 2 mode=default threads=10 median 6.601s min 6.594s max 6.601s (n=2) checksum 1.967572570637e5 ends 129
+cuda_df_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 5.201018919999999, wall: 5.540634343, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat)"), failed: None }
+cuda_df_ft9_2:   device: Stats { hands: 24868, batches: 7, small: 417, seconds: 4.217922325, wall: 5.321420198, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat)"), failed: None }
+cuda_df_ft9_2: ft9 2 mode=default threads=10 median 6.095s min 5.819s max 6.095s (n=2) checksum 1.967572570637e5 ends 129
+cuda_all_ft9_2: 0 of 10881 differ, largest gap 0.000e+00
+cuda_df_ft9_2: 5471 of 10881 differ, largest gap 1.137e-13
+cuda_f64_ft6_1: 0 of 1866 differ, largest gap 0.000e+00
+cuda_f64_ft6_2: 0 of 1866 differ, largest gap 0.000e+00
+cuda_f64_ft6_3: 0 of 1866 differ, largest gap 0.000e+00
+cuda_f64_ft9_1: 0 of 10881 differ, largest gap 0.000e+00
+cuda_f64_ft9_2: 0 of 10881 differ, largest gap 0.000e+00
+cuda_mb1024_ft9_2: 0 of 10881 differ, largest gap 0.000e+00
+cuda_mb128_ft9_2: 0 of 10881 differ, largest gap 0.000e+00
+cuda_mb512_ft9_2: 0 of 10881 differ, largest gap 0.000e+00
+vulkan_df_ft6_1: 0 of 1866 differ, largest gap 0.000e+00
+vulkan_df_ft6_2: 0 of 1866 differ, largest gap 0.000e+00
+vulkan_df_ft6_3: 0 of 1866 differ, largest gap 0.000e+00
+vulkan_df_ft9_1: 0 of 10881 differ, largest gap 0.000e+00
+vulkan_df_ft9_2: 0 of 10881 differ, largest gap 0.000e+00
+vulkan_f64_ft6_1: 0 of 1866 differ, largest gap 0.000e+00
+vulkan_f64_ft6_2: 0 of 1866 differ, largest gap 0.000e+00
+vulkan_f64_ft6_3: 0 of 1866 differ, largest gap 0.000e+00
+vulkan_f64_ft9_1: 0 of 10881 differ, largest gap 0.000e+00
+vulkan_f64_ft9_2: 0 of 10881 differ, largest gap 0.000e+00
+RUN-DONE

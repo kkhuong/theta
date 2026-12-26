@@ -9,6 +9,7 @@
 //! - [`iso`]: suit isomorphism of card sets (HRC's canonical forms, preflop and boards; Pio's board combo maps
 //!   are theta-pio's `iso`);
 //! - [`categories`]: made hands and draws on a board;
+//! - [`deal`]: whether every player can be dealt a hand at once;
 //! - [`bunching`]: card removal by the players who folded (exact counting and sampling), and HRC's bunching
 //!   panel.
 
@@ -19,6 +20,7 @@ pub mod bunching;
 pub mod cards;
 pub mod categories;
 pub mod combo_range;
+pub mod deal;
 pub mod eval;
 pub mod hands;
 pub mod iso;

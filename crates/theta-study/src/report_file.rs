@@ -19,7 +19,7 @@ pub fn save_schema() -> Value {
             "request": {"type": "object", "description": "The postflop_report arguments the report was made with (kept, so the report can be run again or extended)."},
             "turn": {"type": "object", "description": "Turn reports by flop: {\"Kh7d2c\": report, ...}, each as its operation returned it."},
             "river": {"type": "object", "description": "River reports by flop and turn: {\"Kh7d2c As\": report, ...}."},
-            "title": {"type": "string", "description": "A name for the report (the file's name when not given)."},
+            "title": {"type": "string", "description": "A name for the report, written into the file: whoever opens it reads it (not given: the file's name, which is not written)."},
             "overwrite": {"type": "boolean", "default": false},
         }
     })
@@ -74,6 +74,47 @@ fn stem(path: &std::path::Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+fn title_of(r: &Report, path: &std::path::Path) -> String {
+    if r.title.trim().is_empty() { stem(path) } else { r.title.clone() }
+}
+
+/// A report without paths and without the settings of the machine it was asked on, on its way into a file and out of an older one.
+fn clean(r: &mut Report) {
+    [&mut r.request, &mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(|v| {
+        crate::inputs::without_paths(v);
+        crate::inputs::without_names(v);
+    });
+    let own = |v: &mut Value| {
+        if let Some(m) = v.as_object_mut() {
+            ["device", "threads", "memory_mb", "gpu_share", "handle", "save", "refresh"].iter().for_each(|k| drop(m.shift_remove(*k)));
+        }
+    };
+    own(&mut r.request);
+    // Where and with how much memory it ran: into the note of the machine, which nothing acts on.
+    if let Some(run) = r.flop.as_object_mut().and_then(|m| m.shift_remove("run_device")) {
+        if let Some(last) = r.flop.get_mut("solved_with").and_then(Value::as_array_mut).and_then(|l| l.last_mut()).filter(|l| l.is_object()) {
+            last["run"] = run;
+        }
+    }
+    // So are the notes on why a flop ran where it did.
+    let mut why = Map::new();
+    for row in r.flop.get_mut("flops").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+        let model = row.get_mut("villain_model").and_then(|v| v.get_mut("solved_again")).and_then(Value::as_object_mut).and_then(|m| m.shift_remove("note"));
+        let notes: Vec<Value> = [row.shift_remove("device_note"), model].into_iter().flatten().filter(Value::is_string).collect();
+        if let (Some(flop), false) = (row.get("flop").and_then(Value::as_str), notes.is_empty()) {
+            why.insert(flop.into(), Value::Array(notes));
+        }
+    }
+    if let Some(last) = r.flop.get_mut("solved_with").and_then(Value::as_array_mut).and_then(|l| l.last_mut()).filter(|l| l.is_object() && !why.is_empty()) {
+        last["flops"] = Value::Object(why);
+    }
+    if let Some(v) = r.request.get_mut("villain_model").filter(|v| v.is_object()) {
+        v["model"] = crate::models::for_a_file(&v["model"]);
+    }
+    [&mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(crate::models::answers_for_a_file);
+    [&mut r.request, &mut r.flop].into_iter().filter_map(|v| v.get_mut("spot")).for_each(own);
+}
+
 fn flop_count(flop: &Value) -> usize {
     flop.get("flops").and_then(Value::as_array).map_or(0, Vec::len)
 }
@@ -91,43 +132,76 @@ pub fn save(args: &Value) -> Result<Output, String> {
     if path.exists() && !a.overwrite {
         return Err(format!("{} exists (overwrite: true replaces it)", a.path));
     }
-    let report = Report {
-        title: a.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| stem(path)),
-        request: a.request.unwrap_or(Value::Null),
+    // The report may be opened on another person's computer: no path, nothing of this machine, the day and not the time.
+    let mut request = a.request.unwrap_or(Value::Null);
+    let mut warnings: Vec<String> = vec![];
+    // What its spot and its model name by a file goes in as what they hold; each by itself, and what cannot be read is said.
+    match crate::inputs::resolve("postflop_report", &request) {
+        Ok(read) => request = read,
+        // The spot as it was solved, with those files read, is in the report.
+        Err(e) if a.flop["spot"].is_object() => {
+            request["spot"] = a.flop["spot"].clone();
+            warnings.push(format!("a file the request names cannot be read now ({e}): the saved request has the spot as it was solved"));
+        }
+        Err(e) => {
+            request = Value::Null;
+            warnings.push(format!("the request is not in the file, the report cannot be run again from it: {e}"));
+        }
+    }
+    match crate::models::inline("postflop_report", &request) {
+        Ok(read) => request = read,
+        Err(e) => warnings.push(format!("the player model is not in the file, choose one to run the report again from it: {e}")),
+    }
+    crate::equity::name_fgs_depth(&mut request);
+    let mut report = Report {
+        // (None given: the file goes by its name, whatever that is on the day. A name of the day it was saved is not written into it.)
+        title: a.title.filter(|t| !t.trim().is_empty()).unwrap_or_default(),
+        request,
         flop: a.flop,
         turn: a.turn.unwrap_or_default(),
         river: a.river.unwrap_or_default(),
     };
-    let bytes = report.write_file(path, now())?;
+    clean(&mut report);
+    let title = title_of(&report, path);
+    let bytes = report.write_file(path, now() / 86_400 * 86_400, &crate::spots::summary::of_settings(&report.flop["spot"]))?;
     let flops = flop_count(&report.flop);
     let json = json!({
-        "path": a.path, "bytes": bytes, "title": report.title, "flops": flops,
+        "path": a.path, "bytes": bytes, "title": title, "flops": flops,
         "turn_reports": report.turn.len(), "river_reports": report.river.len(),
     });
-    let text = format!(
+    let mut json = json;
+    if !warnings.is_empty() {
+        json["warnings"] = json!(warnings);
+    }
+    let mut text = format!(
         "saved {} ({} flops, {} turn and {} river reports)",
         a.path,
         flops,
         report.turn.len(),
         report.river.len()
     );
+    warnings.iter().for_each(|w| text.push_str(&format!("\nwarning: {w}")));
     Ok(Output { json, text })
 }
 
 /// `postflop_report_load`.
 pub fn load(args: &Value) -> Result<Output, String> {
     let a: PathArgs = crate::parse(args)?;
-    let (report, saved_at) = Report::read_file(&a.path)?;
+    let (mut report, saved_at) = Report::read_file(&a.path)?;
+    crate::equity::saved_fgs_depth(&mut report.request);
+    clean(&mut report);
+    let title = title_of(&report, std::path::Path::new(&a.path));
     let flops = flop_count(&report.flop);
     let text = format!(
         "{}: {} flops, {} turn and {} river reports",
-        report.title,
+        title,
         flops,
         report.turn.len(),
         report.river.len()
     );
     let json = json!({
-        "path": a.path, "title": report.title, "time_saved": saved_at, "flops": flops,
+        "path": a.path, "title": title, "time_saved": saved_at, "flops": flops,
+        "file_info": {"contents": "strategy", "solved_with": report.flop["solved_with"]},
         "request": report.request, "flop": report.flop, "turn": report.turn, "river": report.river,
     });
     Ok(Output { json, text })
@@ -168,6 +242,29 @@ pub fn kind(args: &Value) -> Result<Output, String> {
 mod tests {
     use super::*;
     use theta_runtime::tempdir::TempDir;
+
+    /// A player model is its numbers in a file: not whose they are, nor where they were counted.
+    #[test]
+    fn a_report_says_nothing_of_whose_model_it_was() {
+        let dir = TempDir::new("report-model");
+        let path = dir.file("r.theta");
+        let profile = json!({"name": "vault Bob", "kind": "vault", "description": "VAULT, Bob: 9 hands", "created": "2026-12-25T10:00:00Z",
+            "source": {"vault": {"db": "/Users/me/vault.db", "who": "Bob"}}, "postflop": {"flop": {"cbet": {"value": 0.7, "evidence": "measured", "n": 41}}}});
+        let info = json!({"model": "vault Bob", "kind": "vault", "player": "IP", "decisions": 3});
+        let flop = json!({"flops": [{"flop": "Kh7d2c", "villain_model": {"model": info}}], "villain_model": {"model": "vault Bob", "player": "ip"}});
+        save(&json!({"path": path, "flop": flop, "request": {"villain_model": {"model": profile, "player": "ip"}}})).unwrap();
+        let (file, _) = Report::read_file(&path).unwrap();
+        let text = file.document(0).to_string();
+        assert!(!["Bob", "vault", "/Users", "2026-12"].iter().any(|w| text.contains(w)), "{text}");
+        assert_eq!(file.request["villain_model"]["model"]["postflop"], json!({"flop": {"cbet": 0.7}}));
+        assert_eq!(file.flop["flops"][0]["villain_model"]["model"]["decisions"], 3);
+        // The numbers are a model again.
+        crate::models::resolve(&file.request["villain_model"]["model"], None).unwrap();
+        // A model that is not there any more is said, and its name stays out.
+        let said = save(&json!({"path": path, "overwrite": true, "flop": flop, "request": {"villain_model": {"model": "Bob who left", "dir": dir.to_string_lossy()}}})).unwrap();
+        assert!(said.json["warnings"][0].as_str().unwrap().contains("player model is not in the file"));
+        assert!(!Report::read_file(&path).unwrap().0.request.to_string().contains("Bob"));
+    }
 
     #[test]
     fn save_load_kind() {

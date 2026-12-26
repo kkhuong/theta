@@ -1,0 +1,24 @@
+no_required_no_cancel_check rc=101
+test a_cancel_reaches_the_solve_against_the_model_on_the_gpu_worker ... FAILED
+test a_gpu_that_fails_midway_hands_the_flop_back has been running for over 60 seconds
+test a_gpu_that_fails_midway_hands_the_flop_back ... FAILED
+
+--
+thread 'a_cancel_reaches_the_solve_against_the_model_on_the_gpu_worker' (15296) panicked at crates/theta-api/tests/report_model_device.rs:258:5:
+QsQd6h was stopped halfway: ["Kh7d2c", "9s8s4d", "QsQd6h"]
+--
+thread 'a_gpu_that_fails_midway_hands_the_flop_back' (15297) panicked at crates/theta-api/tests/report_model_device.rs:218:9:
+Error after 2 steps (model): {"requested":"both","source":"argument","used":"both","why":null,"workers":{"cpu":{"threads":2,"memory_mb":4210.0},"gpu":{"threads":2,"memory_mb":4246.0}},"memory":{"cpu_tree_mb":48.0,"gpu_tree_mb":84.0,"limit_mb":4294.0,"model_locks_mb":{"cpu":6.0,"gpu":21.0}},"flops_by_device":{"cpu":2,"gpu":1,"both":0}}
+--
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 4 filtered out; finished in 60.59s
+
+no_control rc=101
+test a_cancel_reaches_the_solve_against_the_model_on_the_gpu_worker ... FAILED
+
+--
+thread 'a_cancel_reaches_the_solve_against_the_model_on_the_gpu_worker' (17185) panicked at crates/theta-api/tests/report_model_device.rs:256:48:
+the GPU worker never reported its solve against the model
+--
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 21.50s
+
+done

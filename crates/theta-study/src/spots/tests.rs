@@ -109,6 +109,7 @@ fn compact_levers_follow_the_memory_limit() {
     assert!(est_tight["memory_bytes"].as_f64().unwrap() <= tight * 1e6, "{est_tight}");
     assert_eq!(estimate(on / 1e6 * 1.0001)["compact_levers"], "on");
     // Built: the tree has the chosen levers.
+    use theta_postflop::tree::CompactLevers;
     for (limit, want) in [(1e6, CompactLevers::OFF), (on / 1e6 * 1.0001, CompactLevers::ON)] {
         let mut a: SolveArgs = crate::parse(&req(limit)).unwrap();
         a.build_only = true;
@@ -197,4 +198,278 @@ fn a_nan_ends_the_solve_with_an_error() {
             assert!(e.contains("broke down"), "{storage}, after {before}: {e}");
         }
     }
+}
+
+/// A GPU solves storage 16bit on the reduced tree the CPU builds, as f32: it is built so and counted so, and the kernel does not write it out.
+/// (Until 2026-12-25 it was the full tree.) With exact bunching (f32) it is the full one, counted so from the start.
+#[test]
+fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
+    if !device::gpu_for_tests() {
+        eprintln!("no GPU: skipped");
+        return;
+    }
+    let spot = |board: &str, storage: &str, device: &str| -> (bool, u64, u64) {
+        let mut a: SolveArgs = crate::parse(&json!({"board": board, "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s,JTs", "ip_range": "QQ+,AKs,AKo,T9s",
+            "bets": {"flop": {"bet": "66"}, "turn": {"bet": "66"}, "river": {"bet": "66", "raise": "a"}}, "storage": storage, "device": device, "threads": 2}))
+        .unwrap();
+        a.build_only = true;
+        let (spot, info) = build_and_solve(&a, None).unwrap();
+        assert_eq!(spot.device.gpu, device != "cpu", "{:?}", spot.device.note);
+        let start = |spot: &Spot| spot.engine.game(|g| (g.is_isomorphic(), g.storage_bytes() as u64)).unwrap();
+        let built = start(&spot);
+        if device != "cpu" {
+            drop(spot.engine.gpu_start(None, None).unwrap());
+            assert_eq!(start(&spot), built, "{board} {storage}: the kernel built another tree");
+        }
+        let e = &info["estimate"];
+        assert_eq!(e["isomorphic"], built.0, "{board} {storage} {device}: the estimate's tree is not the one built");
+        // The rows alone: the megabytes beside them, the same for any tree, would hide a small tree's difference.
+        (built.0, built.1, e["memory_parts"]["rows"].as_u64().unwrap())
+    };
+    for board in ["Kh9h5d", "KsKd5h", "Kh9h5d2d"] {
+        let (gpu, cpu, f32) = (spot(board, "16bit", "gpu_only"), spot(board, "16bit", "cpu"), spot(board, "f32", "gpu_only"));
+        eprintln!("{board}: 16bit on the GPU {gpu:?}, on the CPU {cpu:?}; f32 on the GPU {f32:?} (reduced, bytes of rows, estimate)");
+        assert!(gpu.0 && cpu.0 && f32.0, "{board}");
+        for (what, (_, built, counted)) in [("16bit on the GPU", gpu), ("16bit on the CPU", cpu), ("f32 on the GPU", f32)] {
+            assert!(counted.abs_diff(built) * 50 <= built, "{board}, {what}: {built} bytes of rows, {counted} counted");
+        }
+        assert!(gpu.1 == cpu.1 && gpu.1 < f32.1, "{board}: {gpu:?} on the GPU, {cpu:?} on the CPU, {f32:?} in f32");
+    }
+    // The estimate alone, the figure beside it and the limit are of that tree too; so with exact bunching.
+    let ask = |more: Value| {
+        let mut v = json!({"board": "KsKd5h", "pot": 100, "stack": 200, "oop_range": "22+,A2s+,K9s+,QTs+", "ip_range": "22+,A2s+,K9s+,QTs+",
+            "bets": {"flop": {"bet": "66"}, "turn": {"bet": "66"}, "river": {"bet": "66", "raise": "a"}}, "threads": 2, "estimate_only": true});
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let a: SolveArgs = crate::parse(&v).unwrap();
+        build_and_solve(&a, None).unwrap().1["estimate"].clone()
+    };
+    let exact = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+,ATo+"}], "method": "exact"});
+    for more in [json!({"storage": "16bit"}), json!({"storage": "f32", "bunching": exact})] {
+        let on = |device: &str| {
+            let mut m = more.clone();
+            m["device"] = json!(device);
+            ask(m)
+        };
+        let (gpu, cpu) = (on("gpu_only"), on("cpu"));
+        let rows = |e: &Value| e["memory_parts"]["rows"].as_f64().unwrap();
+        if more["storage"] == "16bit" {
+            assert!(gpu["isomorphic"] == true && cpu["isomorphic"] == true && rows(&gpu) == rows(&cpu), "{more}: {} on the GPU, {} on the CPU", rows(&gpu), rows(&cpu));
+            continue;
+        }
+        assert!(gpu["isomorphic"] == false && cpu["isomorphic"] == true, "{more}");
+        assert!(rows(&gpu) > 1.3 * rows(&cpu), "{more}: {} on the GPU, {} on the CPU", rows(&gpu), rows(&cpu));
+        assert!(gpu["memory_bytes"].as_f64() > cpu["memory_bytes"].as_f64());
+        assert_eq!(gpu["memory_bytes"].as_f64() <= gpu["memory_limit"].as_f64().or(Some(f64::INFINITY)), gpu["fits_in_memory"] == true);
+    }
+}
+
+/// A flop report against a player model, and bunching, build a tree's dead-card rivers out one by one after the build: what
+/// they need is counted on that tree, in f32 as in compact (merged the count would be under what the solve takes). A plain
+/// solve is counted merged.
+#[test]
+fn a_solve_that_a_model_builds_out_is_counted_built_out() {
+    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+        return;
+    }
+    let bytes = |after: storage::After, storage: &str, dead: Option<bool>| {
+        let mut a: SolveArgs = crate::parse(&json!({
+            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}},
+            "storage": storage, "device": "cpu", "threads": 1,
+        }))
+        .unwrap();
+        (a.estimate_only, a.dead_rivers) = (true, dead);
+        let (_, v) = storage::with_storage_for(after, || build_and_solve(&a, None)).unwrap();
+        v["estimate"]["memory_bytes"].as_u64().unwrap()
+    };
+    let model = storage::After::Nodelocks(1);
+    assert!(bytes(storage::After::Any, "f32", None) < bytes(storage::After::Any, "f32", Some(false)), "nothing merges here");
+    for s in ["f32", "compact", "compact_avg"] {
+        assert_eq!(bytes(model, s, None), bytes(model, s, Some(false)), "{s}");
+    }
+    // The compact storages never merge, for a plain solve either.
+    for s in ["compact", "compact_avg"] {
+        assert_eq!(bytes(storage::After::Any, s, None), bytes(storage::After::Any, s, Some(false)), "{s}");
+    }
+}
+
+/// Bunching, on by default where the folds are known, builds the tree without dead-card rivers at once (put on a merged tree
+/// it held both trees) and is counted so. Turned off, or with nobody folded, the tree is merged and counted merged.
+#[test]
+fn bunching_builds_the_rivers_out_at_once_and_off_keeps_them_merged() {
+    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+        return;
+    }
+    let solve = |bunching: Value, dead: Option<bool>| {
+        let mut a: SolveArgs = crate::parse(&json!({
+            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}}, "bunching": bunching,
+            "device": "cpu", "threads": 1, "max_iterations": 20, "accuracy": 0.0,
+        }))
+        .unwrap();
+        a.dead_rivers = dead;
+        let mut setup = Engine::new();
+        set_up_tree(&mut setup, &a, true).unwrap();
+        let (_, counted) = build_and_solve(&SolveArgs { estimate_only: true, ..a.clone() }, None).unwrap();
+        let bytes = counted["estimate"]["memory_bytes"].as_u64().unwrap();
+        let mut spot = build_and_solve(&a, None).unwrap().0;
+        let ev = spot_results(&mut spot).unwrap().ev;
+        (setup.builds_dead_rivers(), spot.engine.game(|g| g.has_dead_rivers()).unwrap(), bytes, ev)
+    };
+    let on = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+,ATo+"}], "method": "marginal"});
+    let (built, holds, bytes, ev) = solve(on.clone(), None);
+    assert!(!built && !holds, "the merged tree was built first");
+    // The same tree, and so the same answer, as one merged first and built out by the weights.
+    let (_, held_after, _, merged_first) = solve(on, Some(true));
+    assert!(!held_after);
+    assert_eq!(ev, merged_first);
+    let (_, _, plain, _) = solve(Value::Null, None);
+    assert!(plain < bytes, "nothing merges here");
+    for off in [json!("none"), json!({"method": "none"}), bunching::none_because(bunching::NOBODY)] {
+        let (built, holds, now, _) = solve(off.clone(), None);
+        assert!(built && holds, "{off}");
+        assert_eq!(now, plain, "{off}");
+    }
+}
+
+/// `cfr_variant` "auto" is no variant's name: on a turn it is t^4 with sums, and dcfr+ in the compact storages, asked for or
+/// chosen for a model. A named variant that lets regrets go below 0 keeps them out.
+#[test]
+fn the_automatic_variant_goes_with_every_storage() {
+    let plan = |after: storage::After, storage: &str, variant: &str, mb: f64| {
+        let mut a: SolveArgs = crate::parse(&json!({
+            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s,JTs", "ip_range": "QQ+,AKs,AKo,T9s",
+            "bets": {"turn": {"bet": "33,66", "raise": "a"}, "river": {"bet": "33,66", "raise": "a"}},
+            "storage": storage, "cfr_variant": variant, "device": "cpu", "threads": 1, "memory_mb": mb,
+        }))
+        .unwrap();
+        a.estimate_only = true;
+        storage::with_storage_for(after, || build_and_solve(&a, None)).map(|(_, v)| v["estimate"].clone())
+    };
+    let model = storage::After::Nodelocks(1);
+    for after in [storage::After::Any, model] {
+        for s in ["f32", "compact", "compact_avg"] {
+            assert_eq!(plan(after, s, "auto", 4000.0).unwrap()["storage"], s, "{after:?}");
+        }
+    }
+    // Too small for f32: the average's storage for a model.
+    let f32_mb = plan(model, "f32", "auto", 4000.0).unwrap()["memory_bytes"].as_f64().unwrap() / 1e6;
+    let avg_mb = plan(model, "compact_avg", "auto", 4000.0).unwrap()["memory_bytes"].as_f64().unwrap() / 1e6;
+    assert!(avg_mb < f32_mb);
+    let between = (avg_mb + f32_mb) / 2.0;
+    assert_eq!(plan(model, "auto", "auto", between).unwrap()["storage"], "compact_avg");
+    for v in ["dcfr", "dcfr-g3", "dcfr-g4"] {
+        assert!(plan(model, "auto", v, between).map_or(true, |e| e["storage"] == "f32"), "{v} in a storage that floors regrets");
+    }
+}
+
+/// A GPU run is refused for the model's nodelocks only where they are what does not fit.
+#[test]
+fn gpu_runs_count_a_models_nodelocks() {
+    let locks = theta_postflop::estimate::ModelLockBytes { game: 100_000_000, gpu_list: 50_000_000 };
+    let with = 1000.0 + 100.0 + 50.0 * crate::postflop::GPU_LOCK_LISTS as f64;
+    assert_eq!(device::gpu_locks_refusal(1e9, &locks, with), None);
+    assert!(device::gpu_locks_refusal(1e9, &locks, with - 1.0).unwrap().contains(&format!("about {with:.0} MB")));
+    assert_eq!(device::gpu_locks_refusal(1e9, &locks, 999.0), None, "too big without them: the device choice's reason");
+}
+
+/// Bunching that is off for a reason (`{"method": "none", "reason": ..}`, what a spot whose folds are not known carries) leaves the
+/// dead-card rivers merged, so the tree is counted merged; with a method it is counted built out.
+#[test]
+fn bunching_that_is_off_counts_the_merged_tree() {
+    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+        return;
+    }
+    let bytes = |bunching: Value| {
+        let mut a: SolveArgs = crate::parse(&json!({
+            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}},
+            "storage": "f32", "device": "cpu", "threads": 1, "bunching": bunching,
+        }))
+        .unwrap();
+        a.estimate_only = true;
+        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_u64().unwrap()
+    };
+    let plain = bytes(Value::Null);
+    assert_eq!(bytes(json!("none")), plain);
+    assert_eq!(bytes(bunching::none_because("who folded is not known")), plain);
+    assert!(bytes(json!({"folded": [{"seat": "CO", "range": "22+"}], "method": "marginal"})) > plain);
+}
+
+/// A small river, BB against BTN, a pot and a stack of 100.
+fn bb_against_btn(more: Value) -> Value {
+    let mut a = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100,
+        "oop_range": "KK,65s,AQ,T9s", "ip_range": "QQ,AJs,KJs,A5s",
+        "bets": {"river": {"bet": "50,100"}},
+        "seats": {"oop": "BB", "ip": "BTN", "big_blind": 5},
+        "max_iterations": 12, "accuracy": 0, "threads": 1,
+    });
+    a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    solve(&a).unwrap().json
+}
+
+/// `worst_gain` is the larger of the two gains whose average is the exploitability, `weaker_side` the other player: chips, rake, ICM.
+#[test]
+fn the_weaker_side_is_beside_the_average() {
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 150], "other_stacks": [200]}});
+    for (what, more) in [("chips", json!({})), ("rake", json!({"rake": {"fraction": 0.05, "cap": 3}})), ("ICM", icm)] {
+        let r = bb_against_btn(more);
+        let n = |v: &Value| v.as_f64().unwrap_or_else(|| panic!("{what}: {r}"));
+        let gain = [n(&r["gain"]["oop"]), n(&r["gain"]["ip"])];
+        let (who, other) = if gain[1] > gain[0] { ("ip", "oop") } else { ("oop", "ip") };
+        assert_eq!((&r["worst_gain"]["player"], &r["weaker_side"]["player"]), (&json!(who), &json!(other)), "{what}");
+        assert_eq!(n(&r["worst_gain"]["gain"]), gain[0].max(gain[1]), "{what}");
+        assert!(((gain[0] + gain[1]) / 2.0 - n(&r["exploitability"])).abs() < 1e-5 * n(&r["pot_value"]), "{what}: {r}");
+        assert!((n(&r["weaker_side"]["gain_pct"]) - gain[0].max(gain[1]) / n(&r["pot_value"]) * 100.0).abs() < 1e-9, "{what}");
+        spots().remove(r["handle"].as_str().unwrap());
+    }
+}
+
+/// Who plays terribly is the weaker side, by his seat: BB nodelocked to jam every hand (BTN could gain by calling with the right ones), then BTN nodelocked to fold to every
+/// bet (BB could gain by betting everything).
+#[test]
+fn the_weaker_side_is_who_plays_badly() {
+    for (line, play, weak, strong) in [("", json!({"all": [0.0, 0.0, 1.0]}), "BB", "BTN"), ("bet 100", json!({"all": [1.0, 0.0]}), "BTN", "BB")] {
+        let r = bb_against_btn(json!({"max_iterations": 300}));
+        let h = r["handle"].as_str().unwrap().to_string();
+        let l = lock(&json!({"handle": h, "line": line, "strategy": play, "max_iterations": 1, "accuracy": 0})).unwrap();
+        let after = &l.json["after"];
+        assert_eq!((&after["weaker_side"]["seat"], &after["worst_gain"]["seat"]), (&json!(weak), &json!(strong)), "{after}");
+        assert!(after["weaker_side"]["gain_pct"].as_f64().unwrap() > 3.0, "{after}");
+        assert!(crate::worst_gain::beside(after, 2).starts_with(&format!(" (weaker side: {weak}, ")), "{after}");
+        spots().remove(&h);
+    }
+}
+
+/// With "trust the read" the sides are the hero and the villain, the villain's gain being his read's and his free play's weighed by the trust.
+#[test]
+fn the_weaker_side_under_a_trusted_read() {
+    let r = bb_against_btn(json!({}));
+    let h = r["handle"].as_str().unwrap().to_string();
+    lock(&json!({"handle": h, "line": "", "strategy": {"all": [0.0, 0.0, 1.0]}, "max_iterations": 3, "accuracy": 0})).unwrap();
+    let args = json!({"handle": h, "hero": "ip", "trust": 0.4, "max_iterations": 10, "accuracy": 0});
+    let t = exploit::call("postflop_trust", &args).unwrap().unwrap().json;
+    let p = &t["points"][0];
+    let g = |k: &str| p["gaps"][k].as_f64().unwrap();
+    let villain = 0.4 * g("read") + 0.6 * g("adapting");
+    let weak = if g("hero") > villain { "BB" } else { "BTN" };
+    for v in [p, &t["results"]] {
+        assert_eq!(v["weaker_side"]["seat"], weak, "{v}");
+        assert!((v["worst_gain"]["gain"].as_f64().unwrap() - g("hero").max(villain)).abs() < 1e-3, "{v}");
+    }
+    spots().remove(&h);
+}
+
+/// `calc_results` over `upi` on a spot nodelocked by `postflop_lock`: the exploitability the spot itself shows (until 2026-12-25 a nodelocked hand could leave its row there).
+#[test]
+fn pios_text_agrees_on_a_nodelocked_spot() {
+    let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ,AJs", "bets": {"river": {"bet": "100"}}, "max_iterations": 40, "accuracy": 0, "threads": 1});
+    let h = solve(&spot).unwrap().json["handle"].as_str().unwrap().to_string();
+    let locked = lock(&json!({"handle": h, "line": "", "strategy": {"all": [1.0, 0.0]}, "max_iterations": 40, "accuracy": 0})).unwrap().json;
+    let shown = locked["after"]["exploitability"].as_f64().unwrap();
+    let said = upi(&json!({"handle": h, "commands": "calc_results"})).unwrap().text;
+    let pio: f64 = said.lines().find_map(|l| l.strip_prefix("Exploitable for: ")).unwrap().trim().parse().unwrap();
+    assert!((pio - shown).abs() < 2e-3, "{pio} in {said:?}, shown {shown}");
+    spots().remove(&h);
 }

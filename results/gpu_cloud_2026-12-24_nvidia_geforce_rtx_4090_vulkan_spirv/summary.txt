@@ -1,0 +1,11 @@
+date_utc: 2026-12-24T07:55:20Z
+theta_commit: 61deea219c917b3a80a30d0e16eedcc073154057 + patch, launched from 1a0ab4e3b26a21a4d8228a44d971e70df15058b4 (uncommitted changes)
+gpu: NVIDIA GeForce RTX 4090
+driver: 595.112.13
+cpus: 128
+cpu_model: AMD EPYC 75F3 32-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+tests_router_exit: 127
+vulkan_ab_exit: 0
+tests_vulkan_exit: 127
+tests_3way_exit: 127

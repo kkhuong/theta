@@ -26,6 +26,9 @@ pub(crate) struct Engine {
     /// allocator heaps warmed up again while the old ones wound down: a GTO Wizard turn created 155 threads in 60
     /// iterations (results/arena_storage_2026-12-18).
     pool: std::sync::Mutex<Option<(usize, std::sync::Arc<rayon::ThreadPool>)>>,
+    /// The estimate counts the tree without the dead-card river merge (a feature that unmerges after the build: the
+    /// bunching effect).
+    unmerged_estimate: bool,
 }
 
 /// What `calc_results` reports: the game value of each player (chips of the pot they win on
@@ -35,6 +38,8 @@ pub(crate) struct Results {
     pub ev: [f64; 2],
     pub mes: [f64; 2],
     pub exploitability: f64,
+    /// The two gains whose average `exploitability` is (OOP, IP).
+    pub gain: [f64; 2],
 }
 
 /// `show_node`: what kind of node a path names.
@@ -48,7 +53,12 @@ pub(crate) enum NodeKind {
 
 impl Engine {
     pub fn new() -> Self {
-        Engine { session: Session::new(), broken: None, pool: std::sync::Mutex::new(None) }
+        Engine {
+            session: Session::new(),
+            broken: None,
+            pool: std::sync::Mutex::new(None),
+            unmerged_estimate: false,
+        }
     }
 
     /// Runs one UPI line and returns its reply. A reply line that starts with `ERROR` is an
@@ -121,6 +131,7 @@ impl Engine {
                 _ => {}
             }
         }
+        r.gain = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]];
         Ok(r)
     }
 
@@ -190,6 +201,13 @@ impl Engine {
         self.game(f)
     }
 
+    /// [`Engine::with_game`] on the solve's threads (`threads` as for a solve): for a walk that is parallel inside, which
+    /// would else run on rayon's global pool, all the cores, whatever the spot's threads (a report's two workers).
+    pub fn with_game_on<R: Send>(&self, threads: usize, f: impl FnOnce(&mut Game) -> R + Send) -> Result<R, String> {
+        let pool = self.solve_pool(threads)?;
+        self.game(|g| pool.install(|| f(g)))
+    }
+
     /// `Game::state_fingerprint`: equal numbers, an untouched game.
     pub fn state(&self) -> Result<u64, String> {
         self.game(|g| g.state_fingerprint())
@@ -217,22 +235,60 @@ impl Engine {
             precision: if strategy16 { tp::save::Precision::Strategy16 } else { tp::save::Precision::F32 },
             ..Default::default()
         };
-        let temporary = format!("{path}.tmp");
-        let file = std::fs::File::create(&temporary).map_err(|e| format!("{temporary}: {e}"))?;
-        self.game(|g| tp::save::save(g, settings, std::io::BufWriter::new(file), options))??;
-        std::fs::rename(&temporary, path).map_err(|e| format!("{path}: {e}"))
+        theta_runtime::files::save_with(
+            std::path::Path::new(path),
+            |e| format!("{path}: {e}"),
+            |out| self.game(|g| tp::save::save(g, settings, out, options))?,
+        )
     }
 
     /// Puts a native save's numbers into the built game (built from the file's settings).
     pub fn load_native(&self, path: &str) -> Result<(), String> {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
+    }
+
+    /// [`Self::load_native`] of the strategies alone.
+    pub fn load_strategies(&self, path: &str) -> Result<(), String> {
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
+        self.game(|g| tp::save::install_strategies(g, &mut file).map(|_| ()))?
+    }
+
+    /// Refuses the configured spot when no two hands of its ranges can be dealt on its board, with the `folded` players'
+    /// hands out of the deck (theta-postflop `deals`): by the cards alone, before anything is built.
+    pub fn check_deals(&mut self, folded: &[Vec<u64>]) -> Result<(), String> {
+        let board = self.session.tree_config_mut().board.clone();
+        self.check_deals_on(&board, folded)
+    }
+
+    /// The same on another board.
+    pub fn check_deals_on(&self, board: &[tp::cards::Card], folded: &[Vec<u64>]) -> Result<(), String> {
+        let r = self.session.ranges();
+        tp::deals::check_cards(&["OOP", "IP"], &[&r[0].0, &r[1].0], board, folded)
+    }
+
+    /// The same with the tables the folded players' cards were counted into.
+    pub fn check_deals_weighed(&mut self, bunching: &tp::bunching::Bunching) -> Result<(), String> {
+        let board = self.session.tree_config_mut().board.clone();
+        let r = self.session.ranges();
+        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, Some(bunching))
     }
 
     /// Memory and time of the tree the current settings would build, without building it.
     pub fn estimate(&mut self, threads: usize, target_pct: f64) -> Result<Estimate, String> {
         let cfg = self.session.tree_config_mut().clone();
-        tp::estimate::estimate(&cfg, self.session.ranges(), theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads), target_pct)
+        // The bunching effect unmerges the dead-card rivers after the build: count the unmerged tree then.
+        let dead = self.session.dead_rivers_on() && !self.unmerged_estimate;
+        tp::estimate::estimate_with(
+            &cfg,
+            self.session.ranges(),
+            theta_preflop::resources::resolve_threads_for(
+                theta_preflop::tuning::Workload::Postflop,
+                threads,
+            ),
+            target_pct,
+            dead,
+        )
     }
 
     /// The smallest chip amount bets are rounded to for the next `build_tree` (1: whole chips,
@@ -287,6 +343,12 @@ impl Engine {
         *self.pool.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
+    /// Whether a solve's threads are still kept ([`Engine::release_pool`]).
+    #[cfg(test)]
+    pub fn holds_threads(&self) -> bool {
+        self.pool.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
     /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: theta's thread setting,
     /// [`theta_preflop::resources::threads`]).
     pub fn fast_iterate(&self, n: u64, threads: usize) -> Result<(), String> {
@@ -318,11 +380,14 @@ impl Engine {
                     let mut gaps = [0.0; 2];
                     gaps[t.hero] = t.gap_hero;
                     gaps[1 - t.hero] = t.gap_read;
-                    return (Results { ev, mes: br, exploitability: t.exploitability }, gaps);
+                    // The average is of the hero's gain and the villain's, his read's and his free play's weighed by the trust.
+                    let mut gain = [t.gap_hero; 2];
+                    gain[1 - t.hero] = 2.0 * t.exploitability - t.gap_hero;
+                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps);
                 }
                 let (e, br) = g.exploitability_fast();
                 let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
-                (Results { ev, mes: br, exploitability: e }, gaps)
+                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps)
             })
         })
     }
@@ -341,6 +406,16 @@ impl Engine {
         self.game(|g| g.enable_compact_sums())?
     }
 
+    /// The CFR variant the game runs.
+    pub fn cfr_variant(&self) -> Result<tp::kernel::CfrVariant, String> {
+        self.game(|g| g.kernel_options().variant)
+    }
+
+    /// The exponent of the averaging weight the strategy sums were built with (`Game::averaging`).
+    pub fn averaging(&self) -> Result<u8, String> {
+        self.game(|g| g.averaging())
+    }
+
     /// The fast kernel's CFR variant and pruning (theta-postflop `kernel`) for the built game.
     pub fn set_kernel_options(&self, o: tp::kernel::KernelOptions) -> Result<(), String> {
         self.game(|g| g.set_kernel_options(o))
@@ -349,6 +424,11 @@ impl Engine {
     /// The bunching weights (theta-postflop's `bunching`) on the built game (fast kernel).
     pub fn set_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
         self.game(|g| g.set_bunching(b))?
+    }
+
+    /// The weights a loaded save was solved with (`Game::restore_bunching`: its averages stay).
+    pub fn restore_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
+        self.game(|g| g.restore_bunching(b))?
     }
 
     /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy
@@ -424,6 +504,23 @@ impl Engine {
     /// `build_tree` builds the suit-isomorphic tree (for the fast kernel).
     pub fn set_isomorphic_build(&mut self, on: bool) {
         self.session.set_isomorphic_build(on);
+    }
+
+    /// The next `estimate` counts the tree as the bunching effect leaves it (dead-card rivers unmerged).
+    pub fn set_unmerged_estimate(&mut self, on: bool) {
+        self.unmerged_estimate = on;
+    }
+
+    /// An isomorphic `build_tree` merges dead-card rivers or not (`Session::set_dead_rivers`; `None`: on
+    /// unless `THETA_DEAD_RIVERS=0`).
+    pub fn set_dead_rivers(&mut self, on: Option<bool>) {
+        self.session.set_dead_rivers(on);
+    }
+
+    /// Whether the next isomorphic `build_tree` merges dead-card rivers.
+    #[cfg(test)]
+    pub fn builds_dead_rivers(&self) -> bool {
+        self.session.dead_rivers_on()
     }
 
     /// `build_tree` leaves out the Pio v4 walks' payload (the fast kernel never reads it).
@@ -503,7 +600,13 @@ impl Engine {
     /// `calc_ev <player> <path>`: chip EV per hand and its matchup weight (1326 each).
     pub fn game_ev(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         self.game_at(path, |g| {
-            let (ev, w, reach) = g.node_ev_weight_at(path, player)?;
+            // With bunching the solver's own walk, the one that knows the weights (Pio's knows none).
+            let (ev, w, reach) = if g.bunching().is_some() {
+                let (ev, w) = g.node_chip_evs(path, player)?;
+                (ev, w, g.walk_path(path)?.reach)
+            } else {
+                g.node_ev_weight_at(path, player)?
+            };
             let mut rows = vec![vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]];
             for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
                 let i = tp::cards::combo_index(c1, c2);
@@ -546,12 +649,42 @@ impl Engine {
         })?
     }
 
+    /// Pio's own lock at `path` where it is on part of the range (`combo_lock_node`): its hands, 1326 order. None: a whole decision (`lock_node`), or no lock.
+    pub fn pio_lock_at(&self, path: &str) -> Result<Option<Vec<usize>>, String> {
+        self.game_at(path, |g| {
+            let tp::tree::Node::Action(a) = g.walk_path(path)?.node else {
+                return Err(format!("{path} is not a decision"));
+            };
+            let hands = &g.t.hands[a.player];
+            Ok(a.frozen().filter(|_| !a.locked).map(|f| f.iter().zip(hands).filter(|x| *x.0).map(|(_, &(c, d))| tp::cards::combo_index(c, d)).collect()))
+        })?
+    }
+
+    /// The hands (1326 order) of `player`'s range that the cards on the way to `path` leave.
+    pub fn dealt_hands(&self, path: &str, player: usize) -> Result<Vec<usize>, String> {
+        self.game_at(path, |g| {
+            let v = g.walk_path(path)?;
+            Ok(g.t.hands[player].iter().filter(|h| !v.board.contains(&h.0) && !v.board.contains(&h.1)).map(|&(a, b)| tp::cards::combo_index(a, b)).collect())
+        })?
+    }
+
     /// The per-action incentives at `path` (Pio's `show_incentives`), or none.
     pub fn incentives_at(&self, path: &str) -> Result<Option<Vec<f32>>, String> {
         self.game_at(path, |g| match g.walk_path(path)?.node {
             tp::tree::Node::Action(a) => Ok(a.incentives().filter(|v| v.iter().any(|&x| x != 0.0)).map(<[f32]>::to_vec)),
             _ => Err(format!("{path} is not a decision")),
         })?
+    }
+
+    /// Whether some decision is nodelocked in any way (as [`Engine::locked_paths`] lists them): stops at the first.
+    pub fn has_nodelocks(&self) -> Result<bool, String> {
+        self.game(|g| tp::locks::has_locks(g))
+    }
+
+    /// Bytes of one copy of the GPU's list of the nodelocks (theta-postflop `subtree_plan::lock_entry`: a flag per hand and the
+    /// strategy rows, 4 bytes each).
+    pub fn lock_list_bytes(&self) -> Result<u64, String> {
+        self.game(|g| tp::locks::lock_list_bytes(g))
     }
 
     /// Every decision of the tree as built that is nodelocked in any way: a `lock_strategy` lock (postflop_lock), the
@@ -660,10 +793,19 @@ impl Engine {
         })?
     }
 
-    /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each).
+    /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each); with bunching, by the solve's weights.
     pub fn game_equity(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         let mask = self.session.ranges()[player].0.clone();
         self.game_at(path, |g| {
+            if g.bunching().is_some() {
+                let (eq, w) = g.node_equity(path, player)?;
+                let mut rows = vec![vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]];
+                for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
+                    let i = tp::cards::combo_index(c1, c2);
+                    (rows[0][i], rows[1][i]) = (eq[h], w[h]);
+                }
+                return Ok(rows);
+            }
             let (planes, board) = Self::planes(g, path)?;
             let (eq, w) = theta_pio::eq_node_rows(&planes[player], &planes[1 - player], &board, &mask);
             Ok(vec![eq.iter().map(|&x| x as f64).collect(), w.iter().map(|&x| x as f64).collect()])
@@ -673,7 +815,7 @@ impl Engine {
 
 // ------------------------------------------------------------ the GPU (feature `gpu`, macOS; `gpu-cubecl` elsewhere)
 //
-// Off macOS `GpuRun` is the same subtree walk written in CubeCL (feature `gpu-cubecl`: CUDA, else Vulkan / DX12 through
+// Off macOS `GpuRun` is the same subtree walk written in CubeCL (feature `gpu-cubecl`: CUDA, else Vulkan through
 // wgpu; 2026-12-20), with copies of the rows instead of shared arenas and no breadth-first fallback. (The hand-written
 // WGSL kernel, `gpu-wgpu`, was retired 2026-12-22: CubeCL does all it did.)
 //
@@ -709,7 +851,7 @@ pub(crate) fn gpu_available() -> bool {
 }
 
 /// Why the GPU kernel has no device (`THETA_GPU_KERNEL` naming a kernel this build lacks, no Metal device, no CUDA /
-/// Vulkan / DX12 device for CubeCL, no wgpu adapter).
+/// Vulkan device for CubeCL).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub(crate) fn gpu_unavailable_reason() -> String {
     tp::gpu_kernel::GpuRun::unavailable_reason().unwrap_or_else(|| "no GPU device".into())
@@ -730,18 +872,19 @@ pub(crate) fn gpu_family_error() -> Option<String> {
 }
 
 impl Engine {
-    /// Puts the built game on the GPU; an error says why it cannot run there: separable or marginal bunching, 16-bit
-    /// storage with bunching or locks, compact storage with sums, a CFR variant other than dcfr or dcfr+ for the last
+    /// Puts the built game on the GPU; an error says why it cannot run there: separable bunching, 16-bit
+    /// storage with exact bunching or locks, compact storage with sums, a CFR variant other than dcfr or dcfr+ for the last
     /// iterate, pruning, a hand with almost no compatible opponent range, no device; and what the kernel in use lacks.
+    /// `room`: what the memory limit leaves beside the built game, bytes (None: no limit); `kernel`: the one the run was counted for.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-    pub fn gpu_start(&self) -> Result<Gpu, String> {
+    pub fn gpu_start(&self, room: Option<u64>, kernel: Option<tp::gpu_need::Kernel>) -> Result<Gpu, String> {
         self.game(|g| {
             g.settle();
-            tp::gpu_kernel::GpuRun::start(g)
+            tp::gpu_kernel::GpuRun::start_within(g, room, kernel)
         })?
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-    pub fn gpu_start(&self) -> Result<Gpu, String> {
+    pub fn gpu_start(&self, _room: Option<u64>, _kernel: Option<tp::gpu_need::Kernel>) -> Result<Gpu, String> {
         Err(format!("this theta was built without the GPU ({})", super::device::gpu_build_hint()))
     }
 

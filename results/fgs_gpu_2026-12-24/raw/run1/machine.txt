@@ -1,0 +1,10 @@
+date_utc: 2026-12-24T01:53:20Z
+theta_commit: unknown
+gpu: NVIDIA GeForce RTX 4090
+runpod_pod_id: k3xj861p3ee4ny
+cpus: 128
+cpu_model: AMD EPYC 75F3 32-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds_bench: 219
+tests_cuda_exit: 0
+tests_wgpu_exit: 101

@@ -8,9 +8,9 @@
 //! A step during which HRC's clock ticked cannot be reproduced exactly (see
 //! the harness); it is not compared, and the port continues from HRC's state.
 
+use serde_json::Value;
 use theta_preflop::mc::progress::Sample;
 use theta_preflop::mc::TimeLeft;
-use serde_json::Value;
 
 fn double(v: &Value) -> f64 {
     f64::from_bits(v.as_str().expect("bits").parse::<i64>().expect("a long") as u64)
@@ -28,7 +28,12 @@ fn sample(v: &Value) -> Sample {
 /// HRC's state after a step.
 fn state(step: &Value) -> TimeLeft {
     TimeLeft {
-        samples: step["samples"].as_array().unwrap().iter().map(sample).collect(),
+        samples: step["samples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(sample)
+            .collect(),
         first: (!step["first"].is_null()).then(|| sample(&step["first"])),
         ci: double(&step["ci"]),
         rate: double(&step["rate"]),
@@ -80,7 +85,10 @@ pub fn replay(lines: impl Iterator<Item = String>) -> Replayed {
         }
         let step: Value = serde_json::from_str(&line).expect("JSON");
         let (now, dt) = (step["now"].as_i64().unwrap(), step["dt"].as_i64().unwrap());
-        let (deals, start) = (step["deals"].as_i64().unwrap(), step["start"].as_i64().unwrap());
+        let (deals, start) = (
+            step["deals"].as_i64().unwrap(),
+            step["start"].as_i64().unwrap(),
+        );
         let target = double(&step["target"]);
         if step["seq"].as_i64().unwrap() != sequence {
             sequence = step["seq"].as_i64().unwrap();
@@ -125,7 +133,10 @@ pub fn replay(lines: impl Iterator<Item = String>) -> Replayed {
         if same(&ours, &theirs) && Some(status.as_str()) == step["status"].as_str() {
             out.equal += 1;
         } else {
-            out.differences.push(format!("seq {sequence} step {}: port {ours:?} \"{status}\"; HRC {line}", step["step"]));
+            out.differences.push(format!(
+                "seq {sequence} step {}: port {ours:?} \"{status}\"; HRC {line}",
+                step["step"]
+            ));
             ours = theirs;
             own = false;
         }

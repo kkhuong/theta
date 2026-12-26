@@ -1,0 +1,7 @@
+ 01:16:54 up 14:29,  0 user,  load average: 91.03, 83.87, 66.88
+ 01:21:26 up 14:33,  0 user,  load average: 44.39, 68.49, 65.46
+ 01:23:31 up 14:35,  0 user,  load average: 37.04, 57.33, 61.73
+ 01:31:52 up 14:43,  0 user,  load average: 42.27, 46.36, 54.22
+ 01:56:21 up 15:08,  0 user,  load average: 44.98, 46.18, 47.82
+ 02:11:49 up 15:23,  0 user,  load average: 49.31, 49.44, 48.03
+ 02:20:26 up 15:32,  0 user,  load average: 51.42, 49.19, 47.98

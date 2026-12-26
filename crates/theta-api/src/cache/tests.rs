@@ -139,6 +139,29 @@ fn a_corrupt_entry_is_ignored() {
     assert_eq!((n.get(), out.json["cached"].clone()), (2, json!(true)));
 }
 
+/// Another program between placing a tree and its entry: the reader finds two that do not fit, and takes neither away.
+#[test]
+fn a_reader_leaves_a_store_under_way_alone() {
+    let (td, cache) = temp_cache("under-way");
+    let solve = |args: &Value| {
+        std::fs::write(args["save"].as_str().unwrap(), "a tree").unwrap();
+        Ok(Output { json: json!({"saved": {"file": args["save"]}}), text: String::new() })
+    };
+    let args = json!({"board": "Ks7d2c", "pot": 6, "stack": 40, "oop_range": "AA", "ip_range": "KK", "save": td.join("out.theta")});
+    cache.through("postflop_solve", &args, solve).unwrap();
+    let tree = std::fs::read_dir(&cache.dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == "theta") && !p.ends_with("out.theta")).unwrap();
+    let entry = tree.with_extension("json");
+    std::fs::write(&tree, "the newer tree").unwrap();
+    let staged = tree.with_extension("json.1-1.tmp");
+    std::fs::write(&staged, "its entry").unwrap();
+    let plan = Plan::of("postflop_solve", &args).unwrap();
+    let key = cache.key("postflop_solve", &plan.args);
+    assert!(cache.lookup("postflop_solve", &key, &plan).is_none() && tree.exists() && entry.exists());
+    // No store: a damaged answer goes, as before.
+    std::fs::remove_file(&staged).unwrap();
+    assert!(cache.lookup("postflop_solve", &key, &plan).is_none() && !tree.exists() && !entry.exists());
+}
+
 #[test]
 fn least_recently_used_entries_are_evicted() {
     let (_td, mut cache) = temp_cache("evict");
@@ -148,13 +171,18 @@ fn least_recently_used_entries_are_evicted() {
     let one = cache.stats()["bytes"].as_u64().unwrap();
     // Room for two entries.
     cache.limit_bytes = one * 2 + one / 2;
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    // The order of use is the files' times: set by hand, minutes apart, so no clock's step can make two of them equal.
+    let used = |bb: u32, minutes_ago: u64| {
+        let time = SystemTime::now() - std::time::Duration::from_secs(60 * minutes_ago);
+        let file = std::fs::File::options().append(true).open(cache.entry(&cache.key("nash", &args(bb)))).unwrap();
+        file.set_modified(time).unwrap();
+    };
+    used(100, 30);
     cache.through("nash", &args(110), solve_counted(&n)).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    used(110, 20);
     // A hit renews the first.
     cache.through("nash", &args(100), solve_counted(&n)).unwrap();
     assert_eq!(n.get(), 2);
-    std::thread::sleep(std::time::Duration::from_millis(100));
     cache.through("nash", &args(120), solve_counted(&n)).unwrap();
     assert_eq!(cache.stats()["entries"], 2);
     // 110 was the least recently used: gone; 100 still answers.
@@ -196,4 +224,269 @@ fn ranges_and_ignored_fields_are_normalised() {
     let mut unseeded = mc(1);
     unseeded.as_object_mut().unwrap().remove("seed");
     assert_eq!(cache.key("nash", &mc(1)), cache.key("nash", &unseeded), "the default seed is 1");
+}
+
+/// The FGS depth is keyed by its number, so no answer solved at depth 1 stands for a request without a depth (which meant
+/// 1 until 2026-12-24), and one depth said in different ways is one question.
+#[test]
+fn the_fgs_depth_is_keyed_by_its_number() {
+    let cache = Cache { dir: "/nonexistent".into(), limit_bytes: 0, version: "1".into(), build: "a".into() };
+    let one_question = |op: &str, args: &dyn Fn(Value) -> Value, depth: u64| {
+        let key = |more: Value| {
+            let mut equity = json!({"model": "fgs", "payouts": [50, 30, 20]});
+            equity.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            cache.key(op, &args(equity))
+        };
+        let bare = key(json!({}));
+        for same in [json!({"depth": depth}), json!({"depth": null}), json!({"depth_rules": "auto"}), json!({"depth_rules": "default"}),
+                     json!({"depth_rules": "2,4,3;5,7,2;2,10,1"}), json!({"depth": 1, "depth_rules": "auto"})] {
+            assert_eq!(key(same.clone()), bare, "{op}: {same}");
+        }
+        for other in [json!({"depth": depth + 1}), json!({"depth_rules": "2,10,0"}), json!({"depth_3way": 2})] {
+            assert_ne!(key(other.clone()), bare, "{op}: {other}");
+        }
+    };
+    one_question("nash", &|e| json!({"stacks": [10, 10, 10], "equity": e}), 3);
+    one_question("nash", &|e| json!({"stacks": [10, 10, 10, 10, 10], "equity": e}), 2);
+    one_question("nash", &|e| json!({"stacks": vec![10; 8], "equity": e}), 1);
+    one_question("postflop_solve", &|e| json!({"pot": 5, "equity": e}), 3);
+    one_question("postflop_solve", &|e| json!({"pot": 5, "equity": e, "table": {"other_stacks": [10, 10, 10]}}), 2);
+    one_question("postflop_report", &|e| json!({"spot": {"pot": 5, "equity": e, "table": {"other_stacks": [10, 10, 10]}}}), 2);
+    one_question("postflop_solve", &|e| json!({"pot": 5, "equity": e, "table": {"table_stacks": [10, 10, 10, 10, 10], "seats": [4, 0]}}), 2);
+    one_question("postflop_solve_multiway", &|e| json!({"pot": 5, "equity": e, "table_stacks": vec![10; 8]}), 1);
+    assert_eq!(canonical("nash", &json!({"stacks": [10, 10], "equity": {"model": "icm", "payouts": [1]}}))["equity"], json!({"model": "icm", "payouts": [1]}));
+}
+
+/// The cache's own file cannot be written: the solve is answered all the same, with nothing of the cache in it. (Until 2026-12-25 the
+/// solved tree was lost.) First a cache folder that cannot be, then a file that fails after the solve.
+#[test]
+fn a_cache_that_cannot_be_written_costs_no_solve() {
+    let (td, good) = temp_cache("full");
+    std::fs::write(td.join("file"), "x").unwrap();
+    let bad = Cache { dir: td.join("file"), ..temp_cache("unused").1 };
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-full",
+                      "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
+    let out = bad.through("postflop_solve", &args, |a| {
+        assert!(a.get("save").is_none(), "{a}");
+        crate::call_uncached("postflop_solve", a)
+    });
+    assert_eq!(out.unwrap().json["handle"], "cache-full");
+    let out = good
+        .through("postflop_solve", &args, |a| {
+            let mut out = crate::call_uncached("postflop_solve", a)?;
+            out.json["save_error"] = json!("no room");
+            out.json["warnings"] = json!(["another", "not saved: no room"]);
+            out.text = "answer\nwarning: another\nwarning: not saved: no room".into();
+            Ok(out)
+        })
+        .unwrap();
+    assert!(out.json.get("save_error").is_none());
+    assert_eq!((&out.json["warnings"], out.text.as_str()), (&json!(["another"]), "answer\nwarning: another"));
+    let again = Cell::new(false);
+    good.through("postflop_solve", &args, |a| {
+        again.set(true);
+        crate::call_uncached("postflop_solve", a)
+    })
+    .unwrap();
+    assert!(again.get(), "an answer without its tree was kept");
+}
+
+/// A Monte Carlo hand whose file cannot be written, with another hand's file at that path: that file is not this answer's. (On
+/// 2026-12-25 the cache kept it and gave it out as the hand asked for.) Neither is an answer kept that says it was not saved.
+#[test]
+fn an_old_file_is_never_this_answers() {
+    use theta_runtime::files::full;
+    let (td, cache) = temp_cache("old-file");
+    let hand = |stack: u64, save: &std::path::Path| {
+        json!({"stacks": [stack, stack], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()})
+    };
+    let stack_in = |file: &std::path::Path| crate::call_uncached("load", &json!({"path": file.to_string_lossy()})).unwrap().json["start_equity"][0].clone();
+    let solve = |a: &Value| crate::call_uncached("nash", a);
+    let (file, other) = (td.join("hand.theta"), td.join("copy.theta"));
+    crate::call_uncached("nash", &hand(300, &file)).unwrap();
+    let old = stack_in(&file);
+    full::set(&file, true);
+    let out = cache.through("nash", &hand(1000, &file), solve).unwrap();
+    full::set(&file, false);
+    assert!(theta_runtime::unsaved::why(&out.json).is_some_and(|e| e.contains("No space")), "{}", out.json["warnings"]);
+    assert!(out.text.contains("not saved"), "{}", out.text);
+    assert_eq!(stack_in(&file), old, "the old file is as it was");
+    let again = cache.through("nash", &hand(1000, &other), solve).unwrap();
+    assert!(again.json["cached"].is_null() && theta_runtime::unsaved::why(&again.json).is_none(), "{}", again.json);
+    assert_ne!(stack_in(&other), old, "another hand's file was given out");
+    // Written this time, so kept: the third call is answered with this hand's file.
+    let third = td.join("third.theta");
+    let kept = cache.through("nash", &hand(1000, &third), |_| panic!("solved again")).unwrap();
+    assert_eq!(kept.json["cached"], json!(true));
+    assert_eq!(stack_in(&third), stack_in(&other));
+}
+
+/// A fast pack exists to be kept: an answer that cannot be is a failure of the pack, not a spot solved.
+#[test]
+fn a_pack_whose_answer_cannot_be_kept_says_so() {
+    let (td, good) = temp_cache("pack");
+    std::fs::write(td.join("file"), "x").unwrap();
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-pack",
+                      "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1, "cache_pin": "p"});
+    let bad = Cache { dir: td.join("file"), ..temp_cache("pack-unused").1 };
+    assert!(bad.through("postflop_solve", &args, |_| panic!("solved for nothing")).is_err());
+    let full = good.through("postflop_solve", &args, |a| {
+        let mut out = crate::call_uncached("postflop_solve", a)?;
+        out.json["save_error"] = json!("no room");
+        Ok(out)
+    });
+    assert!(full.unwrap_err().contains("no room"));
+}
+
+/// A cached answer copied over an older file on a full disk: that file stays whole, and the answer comes with the mark, not after another
+/// solve.
+#[test]
+fn a_cached_file_never_cuts_an_older_one() {
+    use theta_runtime::files::full;
+    let (td, cache) = temp_cache("cut");
+    let args = |save: &std::path::Path| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()});
+    cache.through("nash", &args(&td.join("first.theta")), |a| crate::call_uncached("nash", a)).unwrap();
+    let file = td.join("older.theta");
+    std::fs::write(&file, "an older hand").unwrap();
+    let again = |file: &std::path::Path| cache.through("nash", &args(file), |a| crate::call_uncached("nash", a).map(|_| panic!("solved again")));
+    full::set(&file, true);
+    let out = again(&file).unwrap();
+    full::set(&file, false);
+    assert_eq!(std::fs::read(&file).unwrap(), b"an older hand");
+    assert!(theta_runtime::unsaved::why(&out.json).is_some() && out.text.contains("not saved: ") && out.json["saved"].is_null(), "{}", out.json);
+    assert!(theta_runtime::unsaved::why(&again(&file).unwrap().json).is_none());
+    assert_eq!(std::fs::read(&file).unwrap(), std::fs::read(td.join("first.theta")).unwrap());
+    // A folder that is not there is the call's mistake: the operation says so.
+    assert!(cache.through("nash", &args(&td.join("none").join("x.theta")), |a| crate::call_uncached("nash", a)).is_err());
+}
+
+/// The tree is in the cache, its answer is not: nothing to open the tree by. For a pack a failure, and the tree does not stay behind.
+#[test]
+fn a_pack_whose_entry_cannot_be_kept_says_so() {
+    use theta_runtime::files::full;
+    let (_td, cache) = temp_cache("entry");
+    let mut args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-entry",
+                          "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1, "cache_pin": "p"});
+    let key = cache.key("postflop_solve", &Plan::of("postflop_solve", &args).unwrap().args);
+    let solve = |a: &Value| crate::call_uncached("postflop_solve", a);
+    full::set(&cache.entry(&key), true);
+    assert!(cache.through("postflop_solve", &args, solve).unwrap_err().contains("No space"));
+    assert_eq!(cache.files().iter().filter(|(k, _)| *k == key).count(), 0, "the tree of an answer that is not there");
+    // Without a pack the answer is what was asked for.
+    args.as_object_mut().unwrap().remove("cache_pin");
+    assert!(cache.through("postflop_solve", &args, solve).is_ok());
+    full::set(&cache.entry(&key), false);
+    args["cache_pin"] = json!("p");
+    assert!(cache.through("postflop_solve", &args, solve).is_ok());
+    assert!(cache.answer("postflop_solve", &args).is_some());
+}
+
+/// A pack's answer is there, and a later call that solves the spot again cannot be stored: the older answer, its tree and its pin stay
+/// as they were, and so does a file another process is about to put there. (On 2026-12-25 all of it was deleted.)
+#[test]
+fn a_store_that_fails_keeps_the_answer_that_was_there() {
+    use theta_runtime::files::full;
+    let (td, cache) = temp_cache("keeps");
+    let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "handle": "cache-keeps",
+                       "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20});
+    let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    for (op, args, again) in [
+        ("postflop_solve", &river, json!({"refresh": true})),
+        ("nash", &hand, json!({"refresh": true})),
+        // An answer without a file: a call that wants one solves again.
+        ("nash", &sampled, json!({"save": td.join("hand.theta").to_string_lossy()})),
+    ] {
+        let with = |more: &Value| {
+            let mut a = args.clone();
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            a
+        };
+        // (`refresh` is a report's argument; the cache reads it for any operation.)
+        let solve = |a: &Value| {
+            let mut a = a.clone();
+            a.as_object_mut().unwrap().remove("refresh");
+            crate::call_uncached(op, &a)
+        };
+        cache.through(op, &with(&json!({"cache_pin": "p"})), solve).unwrap();
+        let key = cache.key(op, &Plan::of(op, args).unwrap().args);
+        let other = cache.artifact(&key, "999-0.tmp.theta");
+        std::fs::write(&other, "another process's").unwrap();
+        let files = || {
+            let mut f: Vec<_> = cache.files().into_iter().filter(|(k, _)| *k == key).map(|(_, p)| (p.clone(), std::fs::read(p).unwrap())).collect();
+            f.sort();
+            f
+        };
+        let before = files();
+        for (part, pack) in [("json", false), ("json", true), ("pin", true)] {
+            let mut a = with(&again);
+            if pack {
+                a["cache_pin"] = json!("p");
+            }
+            full::set(&cache.artifact(&key, part), true);
+            let out = cache.through(op, &a, solve);
+            full::set(&cache.artifact(&key, part), false);
+            assert_eq!(out.as_ref().err().is_some_and(|e| e.contains("No space")), pack, "{op} {again} {part}: {:?}", out.as_ref().err());
+            assert!(files() == before, "{op} {again}, {part} on a full disk: {:?}", files().iter().map(|f| &f.0).collect::<Vec<_>>());
+            assert_eq!(cache.answer(op, args).unwrap().json["cached"], true);
+        }
+        assert_eq!(cache.pinned()[0]["pack"], "p");
+        cache.clear();
+        std::fs::remove_file(other).unwrap();
+    }
+}
+
+/// A pack's call answered by the cache: a pin that cannot be written is an error, not an empty file that keeps the answer for nobody,
+/// and such a file is written again. A pack does not take another one's answers.
+#[test]
+fn a_pin_is_whole_or_said() {
+    use theta_runtime::files::full;
+    let (_td, cache) = temp_cache("pin");
+    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20});
+    let solve = |a: &Value| crate::call_uncached("nash", a);
+    cache.through("nash", &args, solve).unwrap();
+    let mut pinned = args.clone();
+    pinned["cache_pin"] = json!("p");
+    let pin = cache.artifact(&cache.key("nash", &Plan::of("nash", &args).unwrap().args), "pin");
+    full::set(&pin, true);
+    let e = cache.through("nash", &pinned, |_| panic!("solved again")).unwrap_err();
+    assert!(e.contains("No space") && !pin.exists(), "{e}");
+    assert!(cache.pin("nash", &args, "p").is_err());
+    full::set(&pin, false);
+    std::fs::write(&pin, "").unwrap();
+    cache.through("nash", &pinned, |_| panic!("solved again")).unwrap();
+    assert_eq!(std::fs::read_to_string(&pin).unwrap(), "p");
+    cache.pin("nash", &args, "q").unwrap();
+    assert_eq!(std::fs::read_to_string(&pin).unwrap(), "p");
+    assert!(cache.pin("nash", &json!({"stacks": [900, 900], "big_blind": 100, "small_blind": 50}), "p").is_err());
+}
+
+/// A read-only file is never replaced: by a new solve no more than by a cached answer, and it is said before the solve.
+#[test]
+fn a_read_only_file_is_refused_new_or_cached() {
+    let (td, cache) = temp_cache("read-only");
+    let args = |save: &std::path::Path| json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500, "save": save.to_string_lossy()});
+    let kept = td.join("kept.theta");
+    std::fs::write(&kept, "mine").unwrap();
+    let mut p = std::fs::metadata(&kept).unwrap().permissions();
+    p.set_readonly(true);
+    std::fs::set_permissions(&kept, p).unwrap();
+    let solve = |a: &Value| crate::call_uncached("nash", a);
+    let new = cache.through("nash", &args(&kept), solve).unwrap_err();
+    cache.through("nash", &args(&td.join("first.theta")), solve).unwrap();
+    let cached = cache.through("nash", &args(&kept), solve).unwrap_err();
+    assert!(new.contains("read-only") && new == cached, "{new} / {cached}");
+    assert_eq!(std::fs::read(&kept).unwrap(), b"mine");
+}
+
+/// Stopped, and with the cheap bunching method where exact was refused: a pack is told that it was stopped.
+#[test]
+fn stopped_goes_before_second_best() {
+    let (_td, cache) = temp_cache("stopped");
+    let args = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "iterations": 20, "cache_pin": "p"});
+    let answer = |cancelled: bool| {
+        cache.through("nash", &args, |_| Ok(Output { json: json!({"run": {"cancelled": cancelled, "bunching": {"why_not_exact": "no room"}}}), text: String::new() }))
+    };
+    assert_eq!(answer(true).unwrap().json["run"]["cancelled"], true);
+    assert!(answer(false).unwrap_err().contains("no room"));
 }

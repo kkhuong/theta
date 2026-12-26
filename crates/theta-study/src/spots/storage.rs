@@ -8,15 +8,81 @@
 //!   `tree::build_16bit`): 4 bytes per entry, DCFR's average strategy kept. Not with `low_memory` (no sums to drop).
 //! - `compact`: no sums, the last iterate (DCFR+), the river's regrets in 8 bits (theta-postflop `tree::build_compact`):
 //!   about 1 byte per entry.
+//! - `compact_avg`: `compact` without its memory levers plus strategy sums, so DCFR+'s average is the answer: about 3
+//!   bytes per entry. CPU only. Automatic only for a report against a player model ([`After::Nodelocks`]), which is
+//!   fitted to the solved strategy: the average where it fits, the last strategy only where nothing else does.
 
-use theta_postflop::tree::CompactLevers;
+use theta_postflop::estimate::{self, memory, Estimate, model_lock_bytes, trusted_read_bytes};
+use theta_postflop::tree::{CompactLevers, TreeCount};
+
+/// What the caller does with the solves of this thread afterwards, which the automatic storage must allow
+/// ([`with_storage_for`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// Nothing that depends on the storage.
+    Any,
+    /// Nodelocks a player model on this player, 0 OOP or 1 IP (`Game::lock_player_with` refuses 16-bit): f32, else
+    /// compact_avg, else compact, each with room for the locks ([`with_locks`]).
+    Nodelocks(usize),
+    /// Nodelocks and a partly trusted read of this player (`Game::set_trust` walks f32 rows with sums): f32, with room for
+    /// the locks and the free villain's own rows.
+    TrustedRead(usize),
+}
+
+impl After {
+    /// The player the nodelocks go on.
+    pub fn player(self) -> Option<usize> {
+        match self {
+            After::Any => None,
+            After::Nodelocks(p) | After::TrustedRead(p) => Some(p),
+        }
+    }
+
+    /// Bytes this adds to a solve of the tree `count`: the model's nodelocks, and for a partly trusted read the free
+    /// villain's own rows.
+    pub fn bytes(self, count: &TreeCount, hands: [usize; 2]) -> u64 {
+        match self {
+            After::Any => 0,
+            After::Nodelocks(p) => model_lock_bytes(count, hands, p).game,
+            After::TrustedRead(p) => model_lock_bytes(count, hands, p).game + trusted_read_bytes(count, hands, p),
+        }
+    }
+}
+
+thread_local! {
+    static AFTER: std::cell::Cell<After> = const { std::cell::Cell::new(After::Any) };
+}
+
+/// Runs `f` with its solves' automatic storage one that allows `after` (a report's `villain_model`: else the refusal comes
+/// after the solve). A storage asked for by name is kept.
+pub fn with_storage_for<R>(after: After, f: impl FnOnce() -> R) -> R {
+    struct Restore(After);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            AFTER.with(|a| a.set(self.0));
+        }
+    }
+    let _restore = Restore(AFTER.with(|a| a.replace(after)));
+    f()
+}
+
+/// What this thread's solves must allow afterwards.
+pub(super) fn after() -> After {
+    AFTER.with(|a| a.get())
+}
 
 /// A storage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Storage {
     F32,
     Sixteen,
+    CompactAvg,
     Compact,
+}
+
+/// The memory limit where the call gives none: `THETA_MEMORY_MB`, else the memory available.
+pub(super) fn default_limit_mb(available_mb: Option<f64>) -> f64 {
+    theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
 }
 
 impl Storage {
@@ -24,6 +90,7 @@ impl Storage {
         match self {
             Storage::F32 => "f32",
             Storage::Sixteen => "16bit",
+            Storage::CompactAvg => "compact_avg",
             Storage::Compact => "compact",
         }
     }
@@ -34,8 +101,9 @@ impl Storage {
             None | Some("auto") => Ok(None),
             Some("f32") => Ok(Some(Storage::F32)),
             Some("16bit") => Ok(Some(Storage::Sixteen)),
+            Some("compact_avg") => Ok(Some(Storage::CompactAvg)),
             Some("compact") => Ok(Some(Storage::Compact)),
-            Some(x) => Err(format!("storage {x:?}: auto, f32, 16bit or compact")),
+            Some(x) => Err(theta_runtime::fault::said::storage(x, "auto, f32, 16bit or compact").text(format!("storage {x:?}: auto, f32, 16bit, compact_avg or compact"))),
         }
     }
 }
@@ -43,14 +111,17 @@ impl Storage {
 /// The estimate of each storage (bytes; f32 is regrets only with `low_memory`) and which ones the call can use.
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
-    pub bytes: [u64; 3],
+    /// In `Storage`'s order.
+    pub bytes: [u64; 4],
     /// 16-bit and compact need theta's kernel; 16-bit is not offered with `low_memory`, compact not with a CFR
-    /// variant that lets regrets go below 0 (`cfr_variant` dcfr, dcfr-pf, linear given).
+    /// variant that lets regrets go below 0 (`cfr_variant` dcfr, dcfr-g3, dcfr-g4, dcfr-pf, linear given).
     pub sixteen_ok: bool,
+    /// compact_avg is automatic only where the solve is nodelocked to a model afterwards.
+    pub compact_avg_ok: bool,
     pub compact_ok: bool,
 }
 
-/// The storage of a solve and why: the one asked, or with "auto" the first of f32, 16-bit and compact that fits
+/// The storage of a solve and why: the one asked, or with "auto" the first of f32, 16-bit, compact_avg and compact that is offered and fits
 /// `limit_mb`. When none fits it is f32, whose size the caller's refusal names ("needs about N MB", as before auto:
 /// the app reads it), with the others' in the reason. Returns the storage, its estimated bytes and the reason.
 pub fn choose(asked: Option<Storage>, o: Options, limit_mb: f64) -> (Storage, u64, String) {
@@ -61,10 +132,11 @@ pub fn choose(asked: Option<Storage>, o: Options, limit_mb: f64) -> (Storage, u6
         return (s, o.bytes[s as usize], format!("asked; {:.0} MB of {limit}", mb(s)));
     }
     let mut tried = Vec::new();
-    for s in [Storage::F32, Storage::Sixteen, Storage::Compact] {
+    for s in [Storage::F32, Storage::Sixteen, Storage::CompactAvg, Storage::Compact] {
         let ok = match s {
             Storage::F32 => true,
             Storage::Sixteen => o.sixteen_ok,
+            Storage::CompactAvg => o.compact_avg_ok,
             Storage::Compact => o.compact_ok,
         };
         if !ok {
@@ -110,13 +182,106 @@ pub fn choose_levers(forced: Option<CompactLevers>, bytes: [u64; 4], limit_mb: f
     (on, at(on), format!("on: over {limit} even with them ({:.0} MB without, {:.0} MB with both)", mb(off), mb(on)))
 }
 
-/// Storage `compact_avg`'s estimate (a prototype, results/storage_compare_2026-12-20): compact without the levers
-/// (`compact`) plus the sums, 4 bytes per f32 entry before the river (N) and 2 per river entry (R). From the other
-/// estimates: f32 - low_memory = 4 (N + R) and low_memory - compact = 3 R (rows only, near enough).
-pub fn compact_avg_bytes(f32_bytes: u64, low_memory: u64, compact: u64) -> u64 {
-    let sums = f32_bytes.saturating_sub(low_memory) as f64;
-    let river = low_memory.saturating_sub(compact) as f64 / 3.0;
-    compact + (sums - 2.0 * river).max(0.0) as u64
+/// What a solve asks of its storage.
+#[derive(Clone, Copy, Debug)]
+pub struct Ask<'a> {
+    /// The storage by name; None: automatic.
+    pub asked: Option<Storage>,
+    /// theta's kernel (Pio's algorithms take f32 only).
+    pub fast: bool,
+    pub low_memory: bool,
+    /// Solved on the GPU or refused.
+    pub gpu_required: bool,
+    /// A save being opened whose storage is `asked`: kept where it fits, else another that can hold its numbers. Some(averages).
+    pub opened: Option<bool>,
+    /// The CFR variant by name; None: automatic.
+    pub variant: Option<&'a str>,
+    /// Held beside the tree in every storage (`bunching::Cost`), and the least any storage takes (the most before the tree is built).
+    pub beside: u64,
+    pub least: u64,
+}
+
+/// The storage of a solve, with its estimate and why.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub storage: Storage,
+    pub bytes: u64,
+    pub reason: String,
+    pub levers: CompactLevers,
+    pub levers_reason: String,
+    /// Of `bytes`, what a player model's nodelocks take afterwards ([`After::bytes`]).
+    pub lock_bytes: u64,
+}
+
+/// The storage of the solve estimated in `est` (the suit-isomorphic tree or the full one) under `limit_mb`: the one asked for
+/// or the first that fits ([`choose`]). What a player model nodelocked onto the solve adds afterwards ([`with_storage_for`])
+/// counts in every storage, before anything is solved.
+pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_mb: f64) -> Result<Plan, String> {
+    use theta_postflop::kernel::CfrVariant;
+    // The compact storages do not merge dead-card rivers.
+    let (count, unmerged) = if isomorphic { (&est.count_isomorphic, &est.count_isomorphic_unmerged) } else { (&est.count, &est.count) };
+    let (f32_bytes, low_memory_bytes, sixteen_bytes, mut levers_bytes) = if isomorphic {
+        (est.bytes_isomorphic, est.bytes_isomorphic_low_memory, est.bytes_isomorphic_compressed, est.bytes_isomorphic_compact_levers)
+    } else {
+        (est.bytes_uncompressed, est.bytes_low_memory, est.bytes_compressed, est.bytes_compact_levers)
+    };
+    let after = after();
+    let lock_bytes = after.bytes(count, est.hands);
+    if after != After::Any {
+        levers_bytes = with_locks(levers_bytes, lock_bytes);
+    }
+    // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
+    let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers()?, levers_bytes.map(|b| (b + ask.beside).max(ask.least)), limit_mb);
+    let compact_avg_bytes = memory(unmerged, est.hands, board_len, est.threads, estimate::Storage::CompactSums).total() + lock_bytes;
+    let variant_ok = match ask.variant {
+        Some(v) => CfrVariant::parse(v)?.clips_regrets(),
+        None => true,
+    };
+    let options = Options {
+        bytes: [if ask.low_memory { low_memory_bytes } else { f32_bytes } + lock_bytes, sixteen_bytes, compact_avg_bytes, compact_bytes - ask.beside.min(compact_bytes)]
+            .map(|b| (b + ask.beside).max(ask.least)),
+        sixteen_ok: ask.fast && !ask.low_memory && after == After::Any,
+        // No GPU kernel keeps its sums: not where the GPU is required.
+        compact_avg_ok: ask.fast && variant_ok && !ask.low_memory && !ask.gpu_required && matches!(after, After::Nodelocks(_)),
+        compact_ok: ask.fast && variant_ok && !matches!(after, After::TrustedRead(_)) && ask.opened != Some(true),
+    };
+    let fits = |s: Storage| options.bytes[s as usize] as f64 / 1e6 <= limit_mb;
+    let asked = ask.asked.filter(|&s| ask.opened.is_none() || fits(s));
+    let (storage, bytes, reason) = choose(asked, options, limit_mb);
+    Ok(if storage == Storage::CompactAvg {
+        let reason = if ask.asked.is_some() { format!("compact_avg (prototype): {reason}") } else { reason };
+        Plan { storage, bytes, reason, levers: CompactLevers::OFF, levers_reason: "off: compact_avg is built without them".into(), lock_bytes }
+    } else {
+        Plan { storage, bytes, reason, levers, levers_reason, lock_bytes }
+    })
+}
+
+/// The chosen storage's estimate by part (`estimate.memory_parts`); `locks`: a player model's nodelocks (`After::bytes`).
+#[allow(clippy::too_many_arguments)]
+pub fn parts(count: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize, storage: Storage, levers: CompactLevers, low_memory: bool, locks: u64) -> serde_json::Value {
+    let kind = match storage {
+        Storage::Compact => estimate::Storage::Compact(levers),
+        Storage::CompactAvg => estimate::Storage::CompactSums,
+        Storage::Sixteen => estimate::Storage::Sixteen,
+        Storage::F32 if low_memory => estimate::Storage::F32NoSums,
+        Storage::F32 => estimate::Storage::F32,
+    };
+    let m = memory(count, hands, board_len, threads, kind);
+    let mut parts = serde_json::json!({"rows": m.rows, "metadata": m.metadata, "tables": m.tables, "scratch": m.scratch, "base": m.base});
+    if locks > 0 {
+        parts["model_locks"] = serde_json::json!(locks);
+    }
+    parts
+}
+
+/// The compact estimates (`CompactLevers::ALL`'s order) of a tree a player model is nodelocked onto afterwards: `locks`
+/// bytes more (up to 4.5 per entry of that player, where a river row takes 1), and no gain from sharing the river's
+/// subtrees, which the locks build for good (`Game::unshare_rivers`).
+pub fn with_locks(bytes: [u64; 4], locks: u64) -> [u64; 4] {
+    std::array::from_fn(|i| {
+        let unshared = CompactLevers { share: false, ..CompactLevers::ALL[i] };
+        bytes[CompactLevers::ALL.iter().position(|&x| x == unshared).expect("every set is listed")] + locks
+    })
 }
 
 /// THETA_COMPACT_LEVERS (off, trim, share, on; auto or unset: None, `choose_levers` decides).
@@ -135,7 +300,23 @@ pub const LEVER_ORDER: [CompactLevers; 3] = [CompactLevers { trim: false, share:
 mod tests {
     use super::*;
 
-    const O: Options = Options { bytes: [8_000_000_000, 4_000_000_000, 1_100_000_000], sixteen_ok: true, compact_ok: true };
+    const O: Options = Options { bytes: [8_000_000_000, 4_000_000_000, 3_000_000_000, 1_100_000_000], sixteen_ok: true, compact_avg_ok: false, compact_ok: true };
+
+    /// With a model's locks: more of every set, and sharing is never what makes the tree fit.
+    #[test]
+    fn locks_undo_the_shared_rivers() {
+        let bytes = CompactLevers::ALL.map(|l| match (l.share, l.trim) {
+            (false, false) => 400_000_000u64,
+            (true, false) => 300_000_000,
+            (false, true) => 350_000_000,
+            (true, true) => 250_000_000,
+        });
+        let locked = with_locks(bytes, 100_000_000);
+        for (l, b) in CompactLevers::ALL.iter().zip(locked) {
+            assert_eq!(b, if l.trim { 450_000_000 } else { 500_000_000 }, "{l:?}");
+        }
+        assert_eq!(choose_levers(None, locked, 460.0).0, CompactLevers { trim: true, share: false });
+    }
 
     #[test]
     fn auto_picks_the_first_that_fits() {
@@ -146,6 +327,12 @@ mod tests {
         assert_eq!(why, "auto: f32 needs 8000 MB over the 5000 MB memory limit; 16bit 4000 MB fits");
         assert_eq!(choose(None, O, 2000.0).0, Storage::Compact);
         assert_eq!(choose(None, Options { sixteen_ok: false, ..O }, 5000.0).0, Storage::Compact);
+        // Nodelocked to a model afterwards: compact_avg before compact.
+        let model = Options { sixteen_ok: false, compact_avg_ok: true, ..O };
+        for (limit, want) in [(9000.0, Storage::F32), (5000.0, Storage::CompactAvg), (3000.0, Storage::CompactAvg), (2000.0, Storage::Compact)] {
+            assert_eq!(choose(None, model, limit).0, want, "{limit}");
+        }
+        assert_eq!(choose(None, model, 2000.0).2, "auto: f32 needs 8000 MB, compact_avg needs 3000 MB over the 2000 MB memory limit; compact 1100 MB fits");
         // Nothing fits: f32 (the caller refuses it, naming f32's size), the others' sizes in the reason.
         let (s, b, why) = choose(None, O, 1000.0);
         assert_eq!((s, b), (Storage::F32, 8_000_000_000));

@@ -1,0 +1,4 @@
+batch cap 16384
+| icm3_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 3.08e-4 | 1.69e-4 / 3.23e-4 | 0.071 | 0.067 / 0.083 | yes |
+batch cap 1024
+| icm3_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 1.87e-4 | 2.93e-4 / 6.18e-4 | 0.068 | 0.073 / 0.093 | yes |

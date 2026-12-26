@@ -292,6 +292,7 @@ fn arguments_and_limits() {
     let before = set_limits(Limits { max_sessions: 2, idle: Duration::from_secs(3600), ..super::limits() });
     let second = create(&hand).unwrap();
     wait(&second).unwrap();
+    // windows: a gap between two uses, not a wait (their order is all that counts; the clock is `Instant`, 100 ns there)
     std::thread::sleep(Duration::from_millis(100));
     assert!(status(&id).is_some());
     let third = create(&hand).unwrap();
@@ -302,6 +303,7 @@ fn arguments_and_limits() {
     assert!(all["bytes"].as_u64() > Some(1000));
     // Unused for too long: forgotten.
     set_limits(Limits { max_sessions: 2, idle: Duration::from_millis(40), ..before });
+    // windows: past the idle limit of 40 ms, then polled
     std::thread::sleep(Duration::from_millis(60));
     // Polled (at most 10 s), so a slow machine cannot fail it.
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
@@ -311,4 +313,29 @@ fn arguments_and_limits() {
     assert_eq!(summary()["count"], 0);
     assert!(status(&id).is_none() && status(&third).is_none());
     set_limits(before);
+}
+
+/// Amounts that no count of the chips holds (a seventh of a chip), HRC's mode included: both engines' sessions say so in every result, as `nash` does, and `nash`
+/// also about the next level of FGS.
+#[test]
+fn a_session_says_which_amounts_were_rounded() {
+    let _guard = serial();
+    let codes = |v: &Value| v["warnings"].as_array().map_or(0, |l| l.iter().filter(|w| w["code"] == "amount_rounded").count());
+    let hand = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 1.0 / 7.0, "iterations": 100});
+    let monte_carlo = json!({"engine": "monte_carlo", "threads": 1});
+    for (extra, exact) in [(json!({}), false), (monte_carlo, false), (json!({"ante": 0.12}), true)] {
+        let id = create(&merged(&hand, extra)).unwrap();
+        wait(&id).unwrap();
+        for _ in 0..2 {
+            let answer = result(&id, None).unwrap();
+            assert_eq!(codes(&answer["result"]), usize::from(!exact), "{answer}");
+            assert_eq!(answer["text"].as_str().unwrap().contains("was played as 0.14"), !exact);
+        }
+        close(&id);
+    }
+    let level = json!({"at_depth": 1, "big_blind": 2, "small_blind": 1, "ante": 1.0 / 7.0});
+    let fgs = json!({"ante": 0, "iterations": 1, "cache": false, "equity": {"model": "fgs", "payouts": [60, 40], "depth": 1, "next_level": level}});
+    let answer = call("nash", &merged(&hand, fgs)).unwrap().json;
+    assert_eq!(codes(&answer), 1, "{}", answer["warnings"]);
+    assert!(answer["warnings"][0]["message"].as_str().unwrap().starts_with("next_level.ante"));
 }

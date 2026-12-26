@@ -674,9 +674,25 @@ enum PostflopAction {
         /// satellite, with bounty (knockout, progressive). Values are then in payout units.
         #[arg(long)]
         equity: Option<String>,
-        /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.
+        /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'. fgs with three or more players
+        /// needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1],"big_blind":100,"small_blind":50}' (preflop
+        /// order, the big blind last; the places of OOP and IP, from 0).
         #[arg(long)]
         table: Option<String>,
+        /// The bunching effect (the players who folded before the flop held weaker cards than random): marginal (the
+        /// default where the folded players are known: ranges from one saved GTO Wizard line, --in-pot, or JSON here),
+        /// separable (~5x the time, CPU), exact (turns and rivers), none, or postflop_solve's bunching as JSON.
+        #[arg(long)]
+        bunching: Option<String>,
+        /// The two seats in the pot, e.g. BTN,BB: the others folded as in theta's 8-max charts (with --depth-bb).
+        #[arg(long, requires = "depth_bb")]
+        in_pot: Option<String>,
+        /// With --in-pot: the effective stack before the flop, in big blinds (the nearest chart: 10 to 100).
+        #[arg(long, requires = "in_pot")]
+        depth_bb: Option<f64>,
+        /// With --in-pot: the players dealt in, 2 to 9 (default 8).
+        #[arg(long, requires = "in_pot")]
+        players: Option<u32>,
         /// Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5).
         #[arg(long)]
         accuracy: Option<f64>,
@@ -1008,9 +1024,11 @@ struct NashArgs {
     /// With --mtt-others and --pko: average bounty on the players at the other tables.
     #[arg(long, default_value_t = 0.0)]
     other_bounty: f64,
-    /// With --icm: Future Game Simulation over this many future hands.
-    #[arg(long)]
-    fgs: Option<usize>,
+    /// With --icm: Future Game Simulation. Alone or "auto": the depth follows the number of players (2 to 4: 3 hands
+    /// ahead, 5 to 7: 2, more: 1). Or a depth (--fgs 2), or your own rules (--fgs "2,4,3;5,7,2;2,10,1": min players,
+    /// max players, depth).
+    #[arg(long, value_name = "DEPTH", num_args = 0..=1, default_missing_value = "auto")]
+    fgs: Option<String>,
     /// With --fgs: three-way pots are followed up only while the depth is below this.
     #[arg(long, default_value_t = 1)]
     fgs_3way: usize,
@@ -1040,6 +1058,10 @@ struct NashArgs {
     /// valuation, FGS, DE-ICM); 0 = THETA_THREADS, else all cores; 1 = repeatable Monte Carlo.
     #[arg(long, default_value_t = 0)]
     threads: usize,
+    /// auto (default: the CPU unless `theta tune` measured the GPU faster), cpu, gpu (the CPU, with the reason, where it cannot
+    /// run) or gpu_only (the GPU or an error): the engine's updates and, with --fgs, the simulated hands. docs/USAGE.md, "On the GPU".
+    #[arg(long, value_parser = ["auto", "cpu", "gpu", "gpu_only"])]
+    device: Option<String>,
     /// With --engine mc: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB,
     /// else the memory available).
     #[arg(long)]
@@ -1283,11 +1305,16 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         if !a.mtt_others.is_empty() {
             equity = json!({"model": "mtt_icm", "payouts": a.icm, "other_stacks": a.mtt_others, "other_bounty": a.other_bounty});
         }
-        if let Some(depth) = a.fgs {
+        if let Some(depth) = &a.fgs {
             if !a.mtt_others.is_empty() {
                 return Err("--fgs and --mtt-others cannot be combined".into());
             }
-            equity = json!({"model": "fgs", "payouts": a.icm, "depth": depth, "depth_3way": a.fgs_3way});
+            equity = json!({"model": "fgs", "payouts": a.icm, "depth_3way": a.fgs_3way});
+            match depth.parse::<usize>() {
+                Ok(depth) => equity["depth"] = json!(depth),
+                Err(_) if depth == "auto" || depth.contains(',') => equity["depth_rules"] = json!(depth),
+                Err(_) => return Err(format!("--fgs takes a depth (0 to 20), auto, or depth rules, not \"{depth}\"")),
+            }
             if !a.fgs_next_level.is_empty() {
                 let l = &a.fgs_next_level;
                 if !(3..=4).contains(&l.len()) {
@@ -1375,6 +1402,9 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     }
     if let Some(mode) = &a.mode {
         extra.insert("mode".into(), json!(mode));
+    }
+    if let Some(device) = &a.device {
+        extra.insert("device".into(), json!(device));
     }
     if let Some(max_active) = a.max_active {
         extra.insert("max_active".into(), json!(max_active));
@@ -1884,11 +1914,27 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
     }
 }
 
+/// `postflop_load` for a command that goes on with the spot: what the file has to say goes to stderr, one line each.
+fn open_spot(args: &Value) -> Result<theta_api::Output, String> {
+    let loaded = theta_api::call("postflop_load", args)?;
+    let notes = [&loaded.json["warnings"], &loaded.json["file_info"]["notes"]];
+    let notes = notes.into_iter().filter_map(Value::as_array).flatten().chain([&loaded.json["storage_note"]]);
+    notes.filter_map(Value::as_str).for_each(|n| eprintln!("note: {n}"));
+    Ok(loaded)
+}
+
+/// `postflop_save`, with what is not in the file on stderr.
+fn save_spot(args: &Value) -> Result<(), String> {
+    let saved = theta_api::call("postflop_save", args)?.json;
+    saved["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).for_each(|w| eprintln!("not in the file: {w}"));
+    Ok(())
+}
+
 fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
             board, pot, stack, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
-            equity, table, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
+            equity, table, bunching, in_pot, depth_bb, players, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
                 Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
@@ -1938,6 +1984,25 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                     args[key] = serde_json::from_str::<Value>(t).map_err(|e| format!("--{key} is not JSON: {e}"))?;
                 }
             }
+            let mut folds = match bunching.as_deref().map(str::trim) {
+                None => json!({}),
+                Some("none") => json!("none"),
+                Some(t) if t.starts_with('{') => serde_json::from_str::<Value>(t).map_err(|e| format!("--bunching is not JSON: {e}"))?,
+                Some(m) => json!({"method": m}),
+            };
+            if let (Some(seats), Some(depth), Some(m)) = (&in_pot, depth_bb, folds.as_object_mut()) {
+                // The seats' rule (a 3-bet pot by its size, the players at the table) unless the JSON names the folds itself.
+                if !["folded", "default", "from_gtow", "from_preflop"].iter().any(|k| m.contains_key(*k)) {
+                    let mut who = json!({"in_pot": seats.split([',', ' ']).filter(|s| !s.is_empty()).collect::<Vec<_>>(), "depth_bb": depth});
+                    if let Some(n) = players {
+                        who["players"] = json!(n);
+                    }
+                    args["seats"] = who;
+                }
+            }
+            if folds.as_object().is_none_or(|m| !m.is_empty()) {
+                args["bunching"] = folds;
+            }
             for (k, v) in [("cap", json!(cap)), ("allin_threshold", json!(allin_threshold)), ("cash", json!(cash)),
                            ("memory_mb", json!(memory_mb)), ("save", json!(save)), ("mode", json!(mode)), ("time_limit", json!(time_limit)),
                            ("device", json!(device))] {
@@ -1948,11 +2013,11 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             call_watched(*progress, "postflop_solve", &args)
         }
         PostflopAction::Node { file, line, hands, resolve } => {
-            let loaded = theta_api::call("postflop_load", &json!({"file": file, "resolve": resolve}))?;
+            let loaded = open_spot(&json!({"file": file, "resolve": resolve}))?;
             theta_api::call("postflop_node", &json!({"handle": loaded.json["handle"], "line": line, "hands": hands}))
         }
         PostflopAction::Lock { file, line, strategy, accuracy, max_iterations, resolve, earlier, all_runouts, partial, save } => {
-            let loaded = theta_api::call("postflop_load", &json!({"file": file, "resolve": resolve}))?;
+            let loaded = open_spot(&json!({"file": file, "resolve": resolve}))?;
             let handle = loaded.json["handle"].clone();
             let mut args = json!({"handle": handle, "line": line, "accuracy": accuracy, "max_iterations": max_iterations,
                                   "all_runouts": all_runouts, "partial": partial});
@@ -1964,13 +2029,13 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             }
             let mut out = theta_api::call("postflop_lock", &args)?;
             if let Some(path) = save {
-                theta_api::call("postflop_save", &json!({"handle": handle, "save": path}))?;
+                save_spot(&json!({"handle": handle, "save": path}))?;
                 out.text.push_str(&format!("\nsaved to {path}"));
             }
             Ok(out)
         }
         PostflopAction::Ladder { file, line, leak, steps, accuracy, max_iterations, earlier_free, save_to, save, csv } => {
-            let loaded = theta_api::call("postflop_load", &json!({"file": file}))?;
+            let loaded = open_spot(&json!({"file": file}))?;
             let handle = loaded.json["handle"].clone();
             let mut args = json!({"handle": handle, "line": line, "leak": leak, "steps": steps, "accuracy": accuracy,
                                   "max_iterations": max_iterations, "earlier_at_theory": !earlier_free});
@@ -1983,7 +2048,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                 out.text.push_str(&format!("\nCSV written to {path}"));
             }
             if let Some(path) = save {
-                theta_api::call("postflop_save", &json!({"handle": handle, "save": path}))?;
+                save_spot(&json!({"handle": handle, "save": path}))?;
                 out.text.push_str(&format!("\nsaved to {path}"));
             }
             Ok(out)
@@ -2159,6 +2224,10 @@ fn main() {
             // A reader that stops early (`| head`) is not an error.
             use std::io::Write;
             let _ = writeln!(std::io::stdout().lock(), "{}", if cli.json { out.json.to_string() } else { out.text });
+            // The answer is there, the file asked for is not: a script must see that.
+            if theta_runtime::unsaved::why(&out.json).is_some() {
+                std::process::exit(1);
+            }
         }
         Err(message) => {
             if cli.json {
@@ -2410,6 +2479,23 @@ mod tests {
         nash_arguments(&a)
     }
 
+    /// `--fgs` alone is the automatic depth; a number or rules replace it, and it never swallows the next flag.
+    #[test]
+    fn fgs_depth_is_automatic_unless_given() {
+        let equity = |fgs: &[&str]| {
+            let mut args = vec!["--icm", "50,30,20", "--fgs"];
+            args.extend_from_slice(fgs);
+            nash(&args).map(|a| a["equity"].clone())
+        };
+        for auto in [&[][..], &["auto"], &["--iterations", "50"]] {
+            let e = equity(auto).unwrap();
+            assert!(e["depth_rules"] == "auto" && e.get("depth").is_none(), "{e}");
+        }
+        assert_eq!(equity(&["2"]).unwrap()["depth"], 2);
+        assert_eq!(equity(&["2,4,1;2,10,0"]).unwrap()["depth_rules"], "2,4,1;2,10,0");
+        assert!(equity(&["deep"]).unwrap_err().contains("--fgs takes a depth"));
+    }
+
     /// Flags the chosen equity model ignores were dropped: `--satellite 2,100 --fgs 3` solved a plain satellite and
     /// `--fgs 2` without `--icm` solved chip EV, both with exit 0.
     #[test]
@@ -2425,6 +2511,17 @@ mod tests {
         ] {
             assert!(nash(args).unwrap_err().contains(error), "{args:?}");
         }
+    }
+
+    /// `theta nash` had no way to name the device but THETA_DEVICE.
+    #[test]
+    fn nash_takes_a_device() {
+        let fgs = ["--icm", "50,30,20", "--fgs", "2", "--device"];
+        for device in ["auto", "cpu", "gpu", "gpu_only"] {
+            assert_eq!(nash(&[&fgs[..], &[device]].concat()).unwrap()["device"], device);
+        }
+        assert!(nash(&[&fgs[..], &["fast"]].concat()).is_err());
+        assert!(nash(&[]).unwrap().get("device").is_none());
     }
 
     /// Flags that were silently ignored: --rake-cap without --rake, --pko with --bounty (the pko won), the stacks and

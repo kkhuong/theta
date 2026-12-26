@@ -9,8 +9,8 @@
 // Stacks are in big blinds in the form (mttText); the server gets chips at CHIPS a big blind.
 
 import { run } from './api.js';
-import { CHIPS, parseList } from './spot.js';
-import { h, clear, fmt, field, num, segmented, button, toast, dialog, copyText } from './ui.js';
+import { CHIPS, parseList, postChips } from './spot.js';
+import { h, clear, fmt, field, num, segmented, button, toast, dialog, copyText, problemEl } from './ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => { const e = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -78,7 +78,7 @@ async function generateDialog(form) {
   players = Math.round(Number(pl.value));
   avg = Number(av.value);
   if (!(players > form.players) || !(avg > 0)) { toast('Enter more players than this table has and an average stack.', 'error'); return null; }
-  const args = { stacks: active.map((s) => Math.round(s * CHIPS)), big_blind: CHIPS, players, average: avg * CHIPS, randomize: rnd.checked, seed: Math.round(Number(seed.value)) || 1 };
+  const args = { stacks: active.map(postChips), big_blind: CHIPS, players, average: avg * CHIPS, randomize: rnd.checked, seed: Math.round(Number(seed.value)) || 1 };
   if (!auto.checked) args.shape = Number(shape.value);
   const r = await run('mtt_stacks', args);
   return r.other_stacks.map((x) => Math.round((x / CHIPS) * 100) / 100);
@@ -93,10 +93,10 @@ export function mttSection({ form, onChange, redraw }) {
   async function summarize() {
     const mine = ++seq;
     let others;
-    try { others = parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0); } catch (e) { clear(summaryEl, h('p', { class: 'err' }, e.message)); return; }
+    try { others = parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0); } catch (e) { clear(summaryEl, problemEl(e)); return; }
     if (!others.length) { clear(summaryEl, h('p', { class: 'small faint' }, 'No stacks typed yet.')); return; }
     try {
-      const args = { stacks: form.stacks.map((s) => Math.round(s * CHIPS)), big_blind: CHIPS, other_stacks: others.map((x) => Math.round(x * CHIPS)) };
+      const args = { stacks: form.stacks.map(postChips), big_blind: CHIPS, other_stacks: others.map(postChips) };
       if (form.bountyMode === 'pko') { args.bounties = form.bounties.slice(0, form.players).map((b) => Number(b) || 0); if (Number(form.otherBounty) > 0) args.other_bounty = Number(form.otherBounty); }
       const r = await run('mtt_stacks', args);
       if (mine !== seq) return;
@@ -109,7 +109,7 @@ export function mttSection({ form, onChange, redraw }) {
           h('tbody', null, row('Other tables', s.other), row('This table', s.active), row('Total', s.total))),
         r.warning ? h('p', { class: 'err small', role: 'alert' }, r.warning) : null,
         distributionChart(form.stacks.map(Number), others));
-    } catch (e) { if (mine === seq) clear(summaryEl, h('p', { class: 'err' }, e.message)); }
+    } catch (e) { if (mine === seq) clear(summaryEl, problemEl(e)); }
   }
 
   function draw() {
@@ -130,9 +130,9 @@ export function mttSection({ form, onChange, redraw }) {
     clear(box, mode,
       field('Stacks at the other tables (bb)', ta, 'Players left = this table + these. Paste from a lobby: numbers separated by lines, commas or spaces.'),
       h('div', { class: 'row' },
-        button('Generate…', async () => { try { const list = await generateDialog(form); if (list) setText(list); } catch (e) { toast(e.message, 'error'); } }, { kind: 'sm' }),
+        button('Generate…', async () => { try { const list = await generateDialog(form); if (list) setText(list); } catch (e) { toast(e, 'error'); } }, { kind: 'sm' }),
         button('Copy', () => copyText(form.mttText || '', 'Stacks copied'), { kind: 'ghost sm' }),
-        button('Paste', async () => { try { const t = await navigator.clipboard.readText(); setText(parseList(t, 'Pasted stacks').filter((x) => x > 0)); } catch (e) { toast(e.message || 'The clipboard could not be read: paste into the box.', 'error'); } }, { kind: 'ghost sm' }),
+        button('Paste', async () => { try { const t = await navigator.clipboard.readText(); setText(parseList(t, 'Pasted stacks').filter((x) => x > 0)); } catch (e) { toast(e.message ? e : 'The clipboard could not be read: paste into the box.', 'error'); } }, { kind: 'ghost sm' }),
         button('Clear', () => setText([]), { kind: 'ghost sm' })),
       summaryEl);
     summarize();

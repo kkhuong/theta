@@ -500,6 +500,7 @@ impl Updater {
             status.state = State::Unsupported;
             status.why = Some(why.to_string());
         };
+        // windows: only compared with another path resolved the same way
         let same = |a: &Path, b: &Path| matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b);
         // A copy that merely lies inside some other repository was not cloned either.
         let cloned = self.git(&["rev-parse", "--is-inside-work-tree"]).is_ok_and(|inside| inside == "true")

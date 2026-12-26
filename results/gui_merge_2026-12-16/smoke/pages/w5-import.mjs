@@ -79,6 +79,6 @@ export default async function (t) {
   const ui = await import(pathToFileURL(`${WEB}app/js/ui.js`).href);
   click('Open in Preflop', $('.pane-r'));
   const spot = ui.handoff.spot;
-  check('handoff.spot set', spot?.nash?.stacks?.length >= 2 && spot.name && spot.payouts?.length === 3, JSON.stringify(spot)?.slice(0, 200));
+  check('handoff.spot set', spot?.nash?.stacks?.length >= 2 && spot.name && spot.nash.equity?.payouts?.length === 3, JSON.stringify(spot)?.slice(0, 200));
   check('went to Preflop', /preflop/.test(location.hash));
 }

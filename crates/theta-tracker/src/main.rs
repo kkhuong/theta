@@ -39,7 +39,9 @@ fn usage() -> String {
 
 fn settings_of(text: Option<&String>) -> Result<Settings, String> {
     let value: Value = match text {
-        Some(text) => serde_json::from_str(text).map_err(|e| format!("the settings are not JSON: {e}"))?,
+        Some(text) => {
+            serde_json::from_str(text).map_err(|e| format!("the settings are not JSON: {e}"))?
+        }
         None => json!({}),
     };
     Settings::from_json(&value)
@@ -52,8 +54,15 @@ fn databases(s: &Settings) -> Result<String, String> {
     let failed = |e: postgres::Error| format!("{}: {e}", settings::TEST_FAILED);
     let mut client = Client::connect(&s.connection("postgres"), NoTls).map_err(failed)?;
     let rows = client.query(settings::DATABASES_SQL, &[]).map_err(failed)?;
-    let names: Vec<String> = rows.iter().filter_map(|row| row.get::<_, Option<String>>("datname")).collect();
-    let message = if names.is_empty() { json!(settings::NO_DATABASES) } else { Value::Null };
+    let names: Vec<String> = rows
+        .iter()
+        .filter_map(|row| row.get::<_, Option<String>>("datname"))
+        .collect();
+    let message = if names.is_empty() {
+        json!(settings::NO_DATABASES)
+    } else {
+        Value::Null
+    };
     Ok(json!({"databases": names, "message": message}).to_string())
 }
 
@@ -64,8 +73,11 @@ fn test(s: &Settings) -> Result<String, String> {
     if s.database.is_empty() {
         return Err(settings::NO_DATABASE.into());
     }
-    let mut client = Client::connect(&s.connection(&s.database), NoTls).map_err(|e| format!("{}: {e}", settings::TEST_FAILED))?;
-    client.query(s.tracker.probe(), &[]).map_err(|e| format!("{}: {}: {e}", settings::TEST_FAILED, s.tracker.mismatch()))?;
+    let mut client = Client::connect(&s.connection(&s.database), NoTls)
+        .map_err(|e| format!("{}: {e}", settings::TEST_FAILED))?;
+    client
+        .query(s.tracker.probe(), &[])
+        .map_err(|e| format!("{}: {}: {e}", settings::TEST_FAILED, s.tracker.mismatch()))?;
     Ok(json!({"ok": true, "message": settings::TEST_OK}).to_string())
 }
 
@@ -84,7 +96,9 @@ fn test(s: &Settings) -> Result<String, String> {
 
 fn arguments(tracker: &str, filter: Option<&String>) -> Result<Value, String> {
     let mut args: Value = match filter {
-        Some(text) => serde_json::from_str(text).map_err(|e| format!("the filter is not JSON: {e}"))?,
+        Some(text) => {
+            serde_json::from_str(text).map_err(|e| format!("the filter is not JSON: {e}"))?
+        }
         None => json!({}),
     };
     if !args.is_object() {
@@ -112,16 +126,27 @@ fn typed(tracker: &str, sql: &str) -> String {
 #[cfg(feature = "postgres")]
 fn import(tracker: &str, connection: &str, mut args: Value) -> Result<String, String> {
     use postgres::{Client, NoTls};
-    let sql = theta_api::call("tracker_import", &args)?.json["sql"].as_str().unwrap_or_default().to_string();
-    let mut client = Client::connect(connection, NoTls).map_err(|e| format!("cannot connect: {e}"))?;
+    let sql = theta_api::call("tracker_import", &args)?.json["sql"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let mut client =
+        Client::connect(connection, NoTls).map_err(|e| format!("cannot connect: {e}"))?;
     // HRC's test of the database type.
     let (probe, name) = match tracker {
         "hem2" => ("select * from hand_markings limit 1", "HEM2"),
-        _ => ("Select amt_before, position from tourney_hand_player_statistics limit 1", "PT4"),
+        _ => (
+            "Select amt_before, position from tourney_hand_player_statistics limit 1",
+            "PT4",
+        ),
     };
     debug_assert!(probe == settings::HEM2_PROBE || probe == settings::PT4_PROBE);
-    client.query(probe, &[]).map_err(|e| format!("Database structure does not appear to match type {name}: {e}"))?;
-    let rows = client.query(typed(tracker, &sql).as_str(), &[]).map_err(|e| format!("the query failed: {e}"))?;
+    client
+        .query(probe, &[])
+        .map_err(|e| format!("Database structure does not appear to match type {name}: {e}"))?;
+    let rows = client
+        .query(typed(tracker, &sql).as_str(), &[])
+        .map_err(|e| format!("the query failed: {e}"))?;
     let rows: Vec<Value> = rows
         .iter()
         .map(|row| match tracker {

@@ -1,0 +1,4 @@
+{"spot":"flop","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":21,"hands":[432,333],"game_mb":497,"build_ms":62.5}
+{"spot":"flop","mode":"setup","cold_ms":397.57,"first_iter_ms":490.87,"second_iter_ms":7.579,"plan_ms":157.008,"solver_ms":509.591,"sync_sums_ms":24.837,"finish_ms":50.939}
+{"spot":"flop","mode":"solve","rep":0,"iterations":75,"exploitability_pct":0.28483,"setup_ms":374.23,"iterate_ms":611.34,"sync_ms":174.31,"check_ms":89.05,"finish_ms":134.75,"total_ms":1383.69}
+{"spot":"flop","mode":"solve","rep":1,"iterations":75,"exploitability_pct":0.28483,"setup_ms":347.73,"iterate_ms":599.73,"sync_ms":160.15,"check_ms":90.93,"finish_ms":131.92,"total_ms":1330.46}

@@ -82,7 +82,7 @@ fn the_update_endpoints() {
 
     // "GitHub", the author's copy with version 1 released, and an install of it.
     sh(&root, &["init", "--quiet", "--bare", "--initial-branch=main", &text(&github)]);
-    sh(&root, &["clone", "--quiet", &text(&github), &text(&author)]);
+    sh(&root, &["clone", "--quiet", "-c", "core.autocrlf=false", &text(&github), &text(&author)]);
     for (name, value) in [("user.email", "test@example.com"), ("user.name", "Test"), ("commit.gpgsign", "false")] {
         sh(&author, &["config", name, value]);
     }
@@ -95,7 +95,7 @@ fn the_update_endpoints() {
         *online.lock().unwrap() = Some(seal(&Release { version, at: "2026-11-14T15:00:00Z".into(), title: title.into() }, KEY).unwrap());
     };
     release(1, "First version");
-    sh(&root, &["clone", "--quiet", &text(&github), &text(&install)]);
+    sh(&root, &["clone", "--quiet", "-c", "core.autocrlf=false", &text(&github), &text(&install)]);
 
     // The program "running" was built from version 1; its build is a closure that can be made to fail.
     let build_fails: Arc<Mutex<Option<String>>> = Arc::default();
@@ -114,12 +114,15 @@ fn the_update_endpoints() {
     updater.build = Box::new({
         let fails = Arc::clone(&build_fails);
         move |_, line| {
+            // The test can have seen the build before this one again after its flag was taken (seen on a slow Windows machine).
+            BUILDING_SEEN.store(false, Ordering::SeqCst);
             line("   Compiling theta-preflop v0.1.0 (/somewhere)");
             // Wait until the test has seen the step this line set (at most 30 s).
             let started = Instant::now();
             while !BUILDING_SEEN.swap(false, Ordering::SeqCst) && started.elapsed() < Duration::from_secs(30) {
                 std::thread::sleep(Duration::from_millis(2));
             }
+            // windows: the step lasts a little after the test has seen it; nothing waits for its end
             std::thread::sleep(Duration::from_millis(60));
             fails.lock().unwrap().clone().map_or(Ok(()), Err)
         }

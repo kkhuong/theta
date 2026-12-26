@@ -16,14 +16,14 @@
           20.0
         ],
         "ev": [
-          20.9936199,
-          20.9072559,
-          19.9740326
+          21.0091227,
+          20.9124997,
+          19.9541274
         ],
         "exploitability": [
-          0.0000168288662,
-          0.0000559569887,
-          3.6933617e-6
+          0.000022651336,
+          0.0000281733518,
+          0.0000605861929
         ],
         "iterations": 50,
         "bunching": "folded",
@@ -36,13 +36,13 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.52965208,
-                "range": "K4o-K2o, Q3s:0.838, Q2s, Q8o-Q2o, J4s-J2s, J8o-J2o, T5s-T2s, T7o-T2o, 95s-92s, 97o-92o, 84s-82s, 87o:0.914, 86o-82o, 74s-72s, 72o+, 63s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.528190168,
+                "range": "K4o-K2o, Q3s:0.405, Q2s, Q8o-Q2o, J4s-J2s, J8o-J2o, T5s-T2s, T7o-T2o, 95s-92s, 97o-92o, 84s-82s, 87o:0.897, 86o-82o, 74s-72s, 72o+, 63s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "R20",
-                "frequency": 0.47034792,
-                "range": "22+, A2s+, A2o+, K2s+, K5o+, Q4s+, Q3s:0.162, Q9o+, J5s+, J9o+, T6s+, T8o+, 96s+, 98o, 85s+, 87o:0.086, 75s+, 64s+, 54s"
+                "frequency": 0.471809832,
+                "range": "22+, A2s+, A2o+, K2s+, K5o+, Q4s+, Q3s:0.595, Q9o+, J5s+, J9o+, T6s+, T8o+, 96s+, 98o, 85s+, 87o:0.103, 75s+, 64s+, 54s"
               }
             ],
             "reached": 1.0,
@@ -56,17 +56,17 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.233495907,
-                "range": "J4o:0.167, J3o-J2o, T5o-T2o, 95o-92o, 82s:0.913, 85o:0.176, 84o-82o, 72s, 74o-72o, 62s, 64o-62o, 53o-52o, 42s:0.463, 42o+, 32s, 32o"
+                "frequency": 0.231410736,
+                "range": "J4o:0.143, J3o-J2o, T5o-T2o, 95o-92o, 82s:0.615, 85o:0.150, 84o-82o, 72s, 74o-72o, 62s, 64o-62o, 53o-52o, 42s:0.221, 42o+, 32s, 32o"
               },
               {
                 "action": "R19",
-                "frequency": 0.766504093,
-                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J5o+, J4o:0.833, T2s+, T6o+, 92s+, 96o+, 83s+, 82s:0.087, 86o+, 85o:0.824, 73s+, 75o+, 63s+, 65o, 52s+, 54o, 43s, 42s:0.537"
+                "frequency": 0.768589264,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J5o+, J4o:0.857, T2s+, T6o+, 92s+, 96o+, 83s+, 82s:0.385, 86o+, 85o:0.850, 73s+, 75o+, 63s+, 65o, 52s+, 54o, 43s, 42s:0.779"
               }
             ],
-            "reached": 0.52965208,
-            "reached_text": "53.0%"
+            "reached": 0.528190168,
+            "reached_text": "52.8%"
           },
           {
             "path": "[F, F]",
@@ -80,8 +80,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               }
             ],
-            "reached": 0.123671593,
-            "reached_text": "12.4%"
+            "reached": 0.122228876,
+            "reached_text": "12.2%"
           },
           {
             "path": "[F, R19]",
@@ -91,16 +91,16 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.514923959,
-                "range": "Q5o:0.899, Q4o-Q2o, J5s-J2s, J7o-J2o, T6s-T2s, T8o-T2o, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.512915708,
+                "range": "Q5o:0.677, Q4o-Q2o, J5s-J2s, J7o-J2o, T6s-T2s, T8o-T2o, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "C18",
-                "frequency": 0.485076041,
-                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q6o+, Q5o:0.101, J6s+, J8o+, T7s+, T9o, 98s"
+                "frequency": 0.487084292,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q6o+, Q5o:0.323, J6s+, J8o+, T7s+, T9o, 98s"
               }
             ],
-            "reached": 0.405980487,
+            "reached": 0.405961292,
             "reached_text": "40.6%"
           },
           {
@@ -111,17 +111,17 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.723241734,
-                "range": "22, A2o:0.725, K6s-K2s, K8o-K2o, Q8s-Q2s, QTo:0.026, Q9o-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.722089906,
+                "range": "22, A2o:0.624, K6s-K2s, K8o-K2o, Q8s-Q2s, Q9o-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "C19.5",
-                "frequency": 0.276758266,
-                "range": "33+, A2s+, A3o+, A2o:0.275, K7s+, K9o+, Q9s+, QJo, QTo:0.974, JTs"
+                "frequency": 0.277910094,
+                "range": "33+, A2s+, A3o+, A2o:0.376, K7s+, K9o+, Q9s+, QTo+, JTs"
               }
             ],
-            "reached": 0.47034792,
-            "reached_text": "47.0%"
+            "reached": 0.471809832,
+            "reached_text": "47.2%"
           },
           {
             "path": "[R20, F]",
@@ -131,17 +131,17 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.681668309,
-                "range": "K4s:0.973, K3s-K2s, K7o-K2o, Q7s-Q2s, Q9o-Q2o, J8s-J2s, J9o-J2o, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.681184962,
+                "range": "K4s:0.863, K3s-K2s, K7o-K2o, Q7s-Q2s, Q9o-Q2o, J8s-J2s, J9o-J2o, T9s:0.950, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "C18",
-                "frequency": 0.318331691,
-                "range": "22+, A2s+, A2o+, K5s+, K4s:0.027, K8o+, Q8s+, QTo+, J9s+, JTo"
+                "frequency": 0.318815038,
+                "range": "22+, A2s+, A2o+, K5s+, K4s:0.137, K8o+, Q8s+, QTo+, J9s+, JTo, T9s:0.050"
               }
             ],
-            "reached": 0.340175245,
-            "reached_text": "34.0%"
+            "reached": 0.340689117,
+            "reached_text": "34.1%"
           },
           {
             "path": "[R20, C19.5]",
@@ -151,51 +151,51 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.838903723,
-                "range": "33-22, A4s-A2s, A8o-A2o, K9s:0.097, K8s-K2s, KTo-K2o, Q9s-Q2s, Q2o+, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.838612368,
+                "range": "33-22, A4s-A2s, A8o-A2o, K8s-K2s, KTo-K2o, Q9s-Q2s, Q2o+, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "C18",
-                "frequency": 0.161096277,
-                "range": "44+, A5s+, A9o+, KTs+, K9s:0.903, KJo+, QTs+, JTs"
+                "frequency": 0.161387632,
+                "range": "44+, A5s+, A9o+, K9s+, KJo+, QTs+, JTs"
               }
             ],
-            "reached": 0.130172675,
-            "reached_text": "13.0%"
+            "reached": 0.131120715,
+            "reached_text": "13.1%"
           }
         ]
       },
       "text": [
-        "BU    start    20.0000  ev    20.9936  (+0.9936)  exploitable by 0.000017",
-        "SB    start    20.0000  ev    20.9073  (+0.9073)  exploitable by 0.000056",
-        "BB    start    20.0000  ev    19.9740  (-0.0260)  exploitable by 0.000004",
+        "BU    start    20.0000  ev    21.0091  (+1.0091)  exploitable by 0.000023",
+        "SB    start    20.0000  ev    20.9125  (+0.9125)  exploitable by 0.000028",
+        "BB    start    20.0000  ev    19.9541  (-0.0459)  exploitable by 0.000061",
         "",
         "[] BU to act",
-        "  F         53.0%  K4o-K2o, Q3s:0.838, Q2s, Q8o-Q2o, J4s-J2s, J8o-J2o, T5s-T2s, T7o-T2o, 95s-92s, 97o-92o, 84s-82s, 87o:0.914, 86o-82o, 74s-72s, 72o+, 63s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o",
-        "  R20       47.0%  22+, A2s+, A2o+, K2s+, K5o+, Q4s+, Q3s:0.162, Q9o+, J5s+, J9o+, T6s+, T8o+, 96s+, 98o, 85s+, 87o:0.086, 75s+, 64s+, 54s",
+        "  F         52.8%  K4o-K2o, Q3s:0.405, Q2s, Q8o-Q2o, J4s-J2s, J8o-J2o, T5s-T2s, T7o-T2o, 95s-92s, 97o-92o, 84s-82s, 87o:0.897, 86o-82o, 74s-72s, 72o+, 63s-62s, 62o+, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R20       47.2%  22+, A2s+, A2o+, K2s+, K5o+, Q4s+, Q3s:0.595, Q9o+, J5s+, J9o+, T6s+, T8o+, 96s+, 98o, 85s+, 87o:0.103, 75s+, 64s+, 54s",
         "",
         "[F] SB to act",
-        "  F         23.3%  J4o:0.167, J3o-J2o, T5o-T2o, 95o-92o, 82s:0.913, 85o:0.176, 84o-82o, 72s, 74o-72o, 62s, 64o-62o, 53o-52o, 42s:0.463, 42o+, 32s, 32o",
-        "  R19       76.7%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J5o+, J4o:0.833, T2s+, T6o+, 92s+, 96o+, 83s+, 82s:0.087, 86o+, 85o:0.824, 73s+, 75o+, 63s+, 65o, 52s+, 54o, 43s, 42s:0.537",
+        "  F         23.1%  J4o:0.143, J3o-J2o, T5o-T2o, 95o-92o, 82s:0.615, 85o:0.150, 84o-82o, 72s, 74o-72o, 62s, 64o-62o, 53o-52o, 42s:0.221, 42o+, 32s, 32o",
+        "  R19       76.9%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J5o+, J4o:0.857, T2s+, T6o+, 92s+, 96o+, 83s+, 82s:0.385, 86o+, 85o:0.850, 73s+, 75o+, 63s+, 65o, 52s+, 54o, 43s, 42s:0.779",
         "",
         "[F, F] BB to act",
         "  X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
         "",
         "[F, R19] BB to act",
-        "  F         51.5%  Q5o:0.899, Q4o-Q2o, J5s-J2s, J7o-J2o, T6s-T2s, T8o-T2o, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C18       48.5%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q6o+, Q5o:0.101, J6s+, J8o+, T7s+, T9o, 98s",
+        "  F         51.3%  Q5o:0.677, Q4o-Q2o, J5s-J2s, J7o-J2o, T6s-T2s, T8o-T2o, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C18       48.7%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q6o+, Q5o:0.323, J6s+, J8o+, T7s+, T9o, 98s",
         "",
         "[R20] SB to act",
-        "  F         72.3%  22, A2o:0.725, K6s-K2s, K8o-K2o, Q8s-Q2s, QTo:0.026, Q9o-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C19.5     27.7%  33+, A2s+, A3o+, A2o:0.275, K7s+, K9o+, Q9s+, QJo, QTo:0.974, JTs",
+        "  F         72.2%  22, A2o:0.624, K6s-K2s, K8o-K2o, Q8s-Q2s, Q9o-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C19.5     27.8%  33+, A2s+, A3o+, A2o:0.376, K7s+, K9o+, Q9s+, QTo+, JTs",
         "",
         "[R20, F] BB to act",
-        "  F         68.2%  K4s:0.973, K3s-K2s, K7o-K2o, Q7s-Q2s, Q9o-Q2o, J8s-J2s, J9o-J2o, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C18       31.8%  22+, A2s+, A2o+, K5s+, K4s:0.027, K8o+, Q8s+, QTo+, J9s+, JTo",
+        "  F         68.1%  K4s:0.863, K3s-K2s, K7o-K2o, Q7s-Q2s, Q9o-Q2o, J8s-J2s, J9o-J2o, T9s:0.950, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C18       31.9%  22+, A2s+, A2o+, K5s+, K4s:0.137, K8o+, Q8s+, QTo+, J9s+, JTo, T9s:0.050",
         "",
         "[R20, C19.5] BB to act",
-        "  F         83.9%  33-22, A4s-A2s, A8o-A2o, K9s:0.097, K8s-K2s, KTo-K2o, Q9s-Q2s, Q2o+, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C18       16.1%  44+, A5s+, A9o+, KTs+, K9s:0.903, KJo+, QTs+, JTs"
+        "  F         83.9%  33-22, A4s-A2s, A8o-A2o, K8s-K2s, KTo-K2o, Q9s-Q2s, Q2o+, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C18       16.1%  44+, A5s+, A9o+, K9s+, KJo+, QTs+, JTs"
       ]
     },
     {

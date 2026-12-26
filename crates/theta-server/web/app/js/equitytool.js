@@ -6,7 +6,7 @@
 //   equityTool()  the Tools page tab: { el, run }
 
 import { run } from './api.js';
-import { h, clear, fmt, field, button, toast, store, copyText } from './ui.js';
+import { h, clear, fmt, field, button, toast, store, copyText, showProblem } from './ui.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, comboRangeText } from './range.js';
 import { heatGrid169, heatLegend } from './heat.js';
@@ -129,8 +129,7 @@ export function equityTool() {
     } catch (e) {
       if (mine !== seq) return;
       clear(out);
-      errEl.textContent = e.message;
-      errEl.hidden = false;
+      showProblem(errEl, e);
     } finally { calcBtn.disabled = false; }
   }
 

@@ -193,6 +193,7 @@ fn write(a: Args) -> Result<Output, String> {
         date: a.date.unwrap_or_else(|| header_date(now)),
         bounty,
         rake,
+        grain: solver.setup.grain,
     };
 
     // As HRC: ceil(hands / batch) files, the last one with what is left.

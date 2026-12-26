@@ -28,6 +28,8 @@ pub fn read_back(solver: &mut McSolver) -> Result<(), String> {
     solver.restart_count();
     // Nor are the deals before a restart of the count (a file has none).
     solver.warm_up = 0;
+    // Nor is where they were dealt: the next run decides its device anew, and a look at the hand names none.
+    solver.forget_device();
     Ok(())
 }
 

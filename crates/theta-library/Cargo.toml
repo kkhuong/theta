@@ -5,6 +5,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+theta-runtime = { path = "../theta-runtime" }
 theta-preflop = { path = "../theta-preflop" }
 # The JText helpers of HRC's file formats (jtext).
 theta-history = { path = "../theta-history" }

@@ -56,15 +56,40 @@ pub struct Structure {
 }
 
 fn lv(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> Level {
-    Level { sb, bb, ante, ante_type }
+    Level {
+        sb,
+        bb,
+        ante,
+        ante_type,
+    }
 }
 
 /// A heads-up sit and go's blinds (no antes).
 fn sng_levels() -> Vec<Level> {
-    [(10, 20), (15, 30), (20, 40), (30, 60), (40, 80), (50, 100), (60, 120), (80, 160), (100, 200), (120, 240), (150, 300), (200, 400), (250, 500), (300, 600), (400, 800), (500, 1000), (600, 1200), (800, 1600), (1000, 2000)]
-        .iter()
-        .map(|&(s, b)| lv(s, b, 0, AnteType::None))
-        .collect()
+    [
+        (10, 20),
+        (15, 30),
+        (20, 40),
+        (30, 60),
+        (40, 80),
+        (50, 100),
+        (60, 120),
+        (80, 160),
+        (100, 200),
+        (120, 240),
+        (150, 300),
+        (200, 400),
+        (250, 500),
+        (300, 600),
+        (400, 800),
+        (500, 1000),
+        (600, 1200),
+        (800, 1600),
+        (1000, 2000),
+    ]
+    .iter()
+    .map(|&(s, b)| lv(s, b, 0, AnteType::None))
+    .collect()
 }
 
 /// The presets: turbo (1,500 chips, 5-minute levels), hyper (500 chips, 3-minute levels), live
@@ -90,10 +115,25 @@ pub fn preset(name: &str) -> Option<Structure> {
         "live" => Structure {
             name: "Live HU (BB ante)".into(),
             starting_stack: 20000,
-            levels: [(100, 200), (100, 300), (200, 400), (300, 600), (400, 800), (500, 1000), (600, 1200), (800, 1600), (1000, 2000), (1500, 3000), (2000, 4000), (3000, 6000), (4000, 8000), (5000, 10000)]
-                .iter()
-                .map(|&(s, b)| lv(s, b, b, AnteType::Bb))
-                .collect(),
+            levels: [
+                (100, 200),
+                (100, 300),
+                (200, 400),
+                (300, 600),
+                (400, 800),
+                (500, 1000),
+                (600, 1200),
+                (800, 1600),
+                (1000, 2000),
+                (1500, 3000),
+                (2000, 4000),
+                (3000, 6000),
+                (4000, 8000),
+                (5000, 10000),
+            ]
+            .iter()
+            .map(|&(s, b)| lv(s, b, b, AnteType::Bb))
+            .collect(),
             level_minutes: Some(20.0),
             level_hands: None,
             count_thinking: true,
@@ -111,7 +151,12 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
             continue;
         }
         let f: Vec<&str> = line.split([',', ';', '\t']).map(str::trim).collect();
-        let num = |k: usize| -> Option<i64> { f.get(k).filter(|s| !s.is_empty()).map(|s| s.parse::<f64>().ok().map(|x| x.round() as i64)).unwrap_or(Some(0)) };
+        let num = |k: usize| -> Option<i64> {
+            f.get(k)
+                .filter(|s| !s.is_empty())
+                .map(|s| s.parse::<f64>().ok().map(|x| x.round() as i64))
+                .unwrap_or(Some(0))
+        };
         let (Some(sb), Some(bb)) = (num(0), num(1)) else {
             if out.is_empty() {
                 continue; // a header
@@ -120,14 +165,32 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
         };
         let ante = num(2).ok_or(format!("line {}: the ante is a number", i + 1))?;
         let ante_type = match f.get(3).map(|s| s.to_ascii_lowercase()).as_deref() {
-            None | Some("") => if ante > 0 { AnteType::Regular } else { AnteType::None },
+            None | Some("") => {
+                if ante > 0 {
+                    AnteType::Regular
+                } else {
+                    AnteType::None
+                }
+            }
             Some("none") => AnteType::None,
             Some("regular" | "each" | "all") => AnteType::Regular,
-            Some("bb" | "bb_ante" | "bb-ante" | "bba" | "bb_blind_first" | "bb-blind-first") => AnteType::Bb,
+            Some("bb" | "bb_ante" | "bb-ante" | "bba" | "bb_blind_first" | "bb-blind-first") => {
+                AnteType::Bb
+            }
             Some("bb_ante_first" | "bb-ante-first") => AnteType::BbAnteFirst,
-            Some(x) => return Err(format!("line {}: ante type \"{x}\" (none, regular, bb, bb_ante_first)", i + 1)),
+            Some(x) => {
+                return Err(format!(
+                    "line {}: ante type \"{x}\" (none, regular, bb, bb_ante_first)",
+                    i + 1
+                ))
+            }
         };
-        out.push(Level { sb, bb, ante, ante_type });
+        out.push(Level {
+            sb,
+            bb,
+            ante,
+            ante_type,
+        });
     }
     Ok(out)
 }
@@ -136,7 +199,9 @@ impl Tournament {
     /// The structure to play: the preset (if any) with every given field over it.
     pub fn resolve(&self) -> Result<Structure, String> {
         let mut s = match &self.preset {
-            Some(p) => preset(p).ok_or(format!("unknown tournament preset \"{p}\" (turbo, hyper, live)"))?,
+            Some(p) => preset(p).ok_or(format!(
+                "unknown tournament preset \"{p}\" (turbo, hyper, live)"
+            ))?,
             None => Structure {
                 name: "Custom".into(),
                 starting_stack: 0,
@@ -184,7 +249,10 @@ impl Structure {
         }
         for (i, l) in self.levels.iter().enumerate() {
             if l.sb <= 0 || l.bb < l.sb || l.ante < 0 {
-                return Err(format!("level {}: blinds must be positive with sb <= bb, ante >= 0", i + 1));
+                return Err(format!(
+                    "level {}: blinds must be positive with sb <= bb, ante >= 0",
+                    i + 1
+                ));
             }
         }
         match (self.level_hands, self.level_minutes) {
@@ -221,7 +289,16 @@ pub struct MatchState {
 impl MatchState {
     pub fn new(structure: Structure, now_ms: u64) -> MatchState {
         let s = structure.starting_stack;
-        MatchState { structure, stacks: [s, s], level: 0, level_hands_played: 0, level_ms: 0, last_ms: now_ms, paused: false, winner: None }
+        MatchState {
+            structure,
+            stacks: [s, s],
+            level: 0,
+            level_hands_played: 0,
+            level_ms: 0,
+            last_ms: now_ms,
+            paused: false,
+            winner: None,
+        }
     }
 
     /// Count the time since the last update (not while paused).
@@ -256,7 +333,10 @@ impl MatchState {
         }
         match (self.structure.level_hands, self.structure.level_minutes) {
             (Some(n), _) => (Some(n.saturating_sub(self.level_hands_played)), None),
-            (None, Some(m)) => (None, Some(((m * 60_000.0) as u64).saturating_sub(self.level_ms))),
+            (None, Some(m)) => (
+                None,
+                Some(((m * 60_000.0) as u64).saturating_sub(self.level_ms)),
+            ),
             _ => (None, None),
         }
     }
@@ -285,11 +365,26 @@ mod tests {
         }
         let l = parse_csv("sb,bb,ante,type\n10,20\n15,30,5,bb\n20,40,5\n").unwrap();
         assert_eq!(l.len(), 3);
-        assert_eq!(l[1], Level { sb: 15, bb: 30, ante: 5, ante_type: AnteType::Bb });
+        assert_eq!(
+            l[1],
+            Level {
+                sb: 15,
+                bb: 30,
+                ante: 5,
+                ante_type: AnteType::Bb
+            }
+        );
         assert_eq!(l[2].ante_type, AnteType::Regular);
         let l = parse_csv("10,20,20,bb_ante_first\n10,20,20,bb-blind-first\n").unwrap();
-        assert_eq!((l[0].ante_type, l[1].ante_type), (AnteType::BbAnteFirst, AnteType::Bb));
-        let t = Tournament { preset: Some("turbo".into()), level_hands: Some(10), ..Default::default() };
+        assert_eq!(
+            (l[0].ante_type, l[1].ante_type),
+            (AnteType::BbAnteFirst, AnteType::Bb)
+        );
+        let t = Tournament {
+            preset: Some("turbo".into()),
+            level_hands: Some(10),
+            ..Default::default()
+        };
         let s = t.resolve().unwrap();
         assert_eq!((s.starting_stack, s.level_hands), (1500, Some(10)));
         // Levels by hands.
@@ -298,7 +393,10 @@ mod tests {
         m.advance();
         assert_eq!((m.level, m.level_hands_played), (1, 0));
         // By time, with a pause.
-        let t = Tournament { preset: Some("hyper".into()), ..Default::default() };
+        let t = Tournament {
+            preset: Some("hyper".into()),
+            ..Default::default()
+        };
         let mut m = MatchState::new(t.resolve().unwrap(), 1_000);
         m.tick(1_000 + 170_000);
         m.advance();

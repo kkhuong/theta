@@ -718,6 +718,10 @@
           }
         ],
         "notes": [],
+        "postflop_bunching": {
+          "marginal": 0,
+          "none": {}
+        },
         "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
       },
       "text": [

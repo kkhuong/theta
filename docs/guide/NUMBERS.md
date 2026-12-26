@@ -21,7 +21,7 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 - Multiway CPU-time estimate ±30 %: `crates/theta-multiway/README.md` ("Estimate before solving"; the crate is now theta-postflop's `multiway` module). Heads-up memory: §4.2 below.
 - Memory limit default (the without-swap figure, at least RAM / 8): `results/arena_storage_2026-12-18/README.md` §D.
 - Determinism of stochastic rounding, GPU cuts, fixed-share split: `crates/theta-postflop/src/fp8.rs` header, `results/gpu_subtree_2026-12-18/README.md` (bit-identity test), `results/gpu_xplat_2026-12-19/README.md`, `results/gpu_both_2026-12-19/README.md` (`split_is_bit_identical_across_runs`).
-- Five hosted platforms (Linux x86_64 / arm64, macOS arm64 / x86_64, Windows): `results/mem_xplat_2026-12-19/README.md`; software Vulkan / DX12 adapters: `results/gpu_xplat_2026-12-19/README.md` (CI).
+- Five hosted platforms (Linux x86_64 / arm64, macOS arm64 / x86_64, Windows): `results/mem_xplat_2026-12-19/README.md`; software Vulkan adapters: `results/gpu_xplat_2026-12-19/README.md` (CI; it also measured DirectX 12, dropped 2026-12-25, `results/drop_dx12_2026-12-25`).
 - Crate layout (Figure 1, Table 1): `docs/ARCHITECTURE.md` ("Layers and crates").
 - `.theta` sizes 280.7 / 119.4 / 39.1 MB, 149,929 nodes; round trip exact: `docs/reference/solver.md` ("theta's save format").
 - 818,805 triples, 13 outcomes: `docs/reference/solver.md` ("Data files").
@@ -161,7 +161,7 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 
 ## §8 Reproducibility
 - Commands: `results/kernel_2026-12-14.md`, `results/stochastic_rounding_2026-12-14/README.md`, `docs/PLATFORMS.md` (GPU), `results/multiway_2026-12-14.md`, `results/batch_2026-12-14.md`, exp, `results/octopi20_2026-12-14/README.md`, `results/tune_2026-12-14.md`, `docs/USAGE.md` §15.
-- Defaults: runouts 8, separable bunching with 4M samples (`DEFAULT_SAMPLES`), stochastic rounding off, isomorphic API builds: `docs/reference/solver.md`, `crates/theta-postflop/README.md`, `results/iso_api_2026-12-14.md`; storage auto and levers: `docs/USAGE.md` ("Compact storage").
+- Defaults: runouts 8, marginal bunching with 500k samples (`MARGINAL_SAMPLES`; separable 4M, `DEFAULT_SAMPLES`), stochastic rounding off, isomorphic API builds: `docs/reference/solver.md`, `crates/theta-postflop/README.md`, `results/iso_api_2026-12-14.md`; storage auto and levers: `docs/USAGE.md` ("Compact storage").
 - New commands: `results/compact_river_2026-12-19/` (ab_levers.sh, estimates.sh), `results/mem_xplat_2026-12-19/README.md` (mem_probe), `results/gpu_subtree_2026-12-18/bench.sh`, `results/gpu_both_2026-12-19/bench.sh`, `results/gpu_xplat_2026-12-19/README.md` (wgpu tests), `results/k72_gtow_gap_2026-12-19/README.md`.
 
 ## Unverified bibliographic details

@@ -71,7 +71,8 @@ What theta does wrong or lacks. The rest of this section is differences from HRC
   UTF-8, UTF-16 with a byte-order mark, and otherwise Windows-1252.
 - **The range parser** is a faithful port and so ignores much of what it cannot read instead of
   rejecting it; what it ignored is reported as `range_warnings` (see "Not ported" above the hand
-  histories), not refused.
+  histories), not refused. Outside HRC mode a solve refuses such a range (`range_warn::unread`,
+  2026-12-24): solving without the hand would answer another question without a word.
 - **Structures and saved ranges, JSON reading.** HRC reads these files with Gson in lenient
   mode; the port wants strict JSON. A number given as a string must be plain decimal (`"NaN"`,
   hexadecimal and the like are refused), a name given as a number is rewritten (`1.50` becomes
@@ -220,6 +221,9 @@ Inputs on which HRC crashes, hangs or silently goes wrong and theta returns a re
   `bet_increment` and `min_bet` ("Cash games with bet caps") are not in HRC. A hand's settings
   keep them among the betting setup settings, which HRC reads without them; nothing changes
   where they are not given.
+- **Amounts finer than a hundredth of a chip.** HRC counts whole hundredths. Theta counts a hand whose amounts need more (big
+  blind 1, ante 0.125) in 100 or 10,000 times finer units and keeps every answer in the caller's chips; its saves hold the
+  same hand in larger chips with the theta-only key `handdata.chipScale`. HRC mode rounds to hundredths and says so.
 - **Pio export.** HRC asks before it exports an FGS hand with ICM values or a raked hand with
   unraked ones; the port does it and reports `replaced_model`. Selecting the root is an error
   (HRC selects actions, never the root; its code would fail there). A pot below a tenth of a
@@ -417,6 +421,17 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   hint must be a positive pot fraction, not -60%"), from the basic postflop settings and from a
   script's `sizingGeometricHint` alike, and the tree is not built. Refused rather than clamped:
   a clamp would pick a size nobody asked for.
+- **FGS, two players left with a moving button.** When a hand leaves only its two blinds (three-handed, the button busts), HRC
+  seats them as they were, so the big blind posts the big blind twice in a row. The rules of play move the button so
+  that this does not happen; the port swaps the two (`equity::next_hand_played`; also for continuation values). With a dead
+  button, HRC's default, there is no difference. HRC mode keeps HRC's seats, and with them its numbers.
+- **FGS, players all-in from the blinds or the ante.** In a future hand HRC lets an all-in blind call a push with
+  everything, but searches a threshold for an all-in small blind who is first in and for a player whose whole stack went
+  into the ante, as if he could fold. The search mostly ends at "everything" by itself, not where folding costs nothing
+  (a prize for everyone left). The port has him in with everything (`ThresholdSolver::never_fold_all_in`); equities moved by at
+  most 0.05 of a 100 prize pool in the hands tried (`results/fgs_postflop_seating_2026-12-24/README.md`). HRC mode
+  searches as HRC. In both, at most three players are all-in in a future hand: the all-in blinds keep their places, and a
+  fourth player, put all-in by the ante, is left out and loses it.
 - **Review of imported hands.** HRC reads the value of folding to a push from the wrong seat
   when the pusher is not first to act (it skips as many seats as the caller's seat number, not
   the distance between them; the same for an overcall), so the players in between count as
@@ -436,6 +451,18 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   equities, and agree with the Monte Carlo engine on the same tree (`fixed_enumerated.rs`).
   Hands with four players all-in from the antes still fail, in HRC too ("Unsupported end node
   configuration"; the port: "a hand ending with 4 players left .. is not supported").
+- **Free checks, short all-ins and check nodes `plain`** (enumerated engine; random search of 2026-12-24,
+  `results/preflop_fuzz_2026-12-24`, regression tests `fuzz_findings.rs`). HRC mode keeps the first three.
+  Three players all-in for a big blind or less fill a pot of three, and the big blind, who has nothing to pay, had to
+  fold: now the third short stack folds instead, as with calls that are not all-in. A straddler all-in for less than
+  the big blind was folded out of a pot that is checked down. Behind the button straddle of a short stack a "raise" below
+  the bet was offered. With `check_nodes` `plain`, where the check is the first action, a checked pot was valued against
+  every hand of the checker instead of the hands that check, and hands with equal blinds failed as below. A nodelock
+  on a closing check set before the first iteration counted its hands twice.
+- **Short all-ins** (both preflop engines, since 2026-12-24): by the TDA rules a player who has acted may raise again only when facing at
+  least the last full raise, and the next raise is by at least that much over the largest bet. HRC mode keeps HRC's rule: an all-in is measured against the last
+  full raise, so a player who called a first short all-in may raise over a second one that completes it. Trees HRC saved, with raises only its
+  rule allows, open and go on as they are. `results/tda_raises_2026-12-24` says how to undo it.
 - **Range sampler and percent field.** Commons RNG's guide-table sampler returns index 0
   (`2d2c`) when the generator gives exactly 0.0, whatever its weight; the port's sampler then
   gives the first index with a weight, using no other number, so every other draw is HRC's.
@@ -537,6 +564,8 @@ postflop calculation the port made with it.
   decimals, is that share of all hands, the best first in the order of `sklansky.range` and the
   class at the boundary in part (as the range editor's percent field fills it); above 100% it
   is still nothing. Either way `range_warnings` says what was read as nothing.
+- **`AK-A8` in a range** (`range.rs`, 2026-12-24). HRC reads `AKs-A8s` and `AKo-A8o` but drops `AK-A8` without a word. Now it is both,
+  as Pio reads it (theta's 2-way postflop ranges did already; a nodelock written so left those hands out). `AK@25` is a quarter of both.
 - **Libraries** (`organize.rs`, `gui/library.rs`, `organize_fixed.rs`). HRC: "Import Ranges"
   means to call a nameless folder "Imported" but compares the name with `==` (never true), and
   its message speaks of "Custom/Imported" whatever the folder is called; "Import Structures"

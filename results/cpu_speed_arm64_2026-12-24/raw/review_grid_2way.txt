@@ -1,0 +1,640 @@
+0 148944e331d05cea 2way river rainbow-high-dry behind 0.5 pots f32 chips iso true
+1 eee1f00606b4437f 2way river rainbow-high-dry behind 0.5 pots f32 pure locked iso false
+2 01c0669e6c540ec9 2way turn rainbow-high-dry behind 0.5 pots f32 rake iso true
+3 1d6a3597c5c9d00b 2way turn rainbow-high-dry behind 0.5 pots f32 bunching iso false
+4 a7239ddd1f4233b0 2way flop rainbow-high-dry behind 0.5 pots f32 icm iso true
+5 ba99eecd3a8cb595 2way river rainbow-connected behind 0.5 pots f32 rake iso false
+6 2150ab6aaf1104b0 2way river rainbow-connected behind 0.5 pots f32 bunching iso true
+7 7a3c12d599cc8035 2way turn rainbow-connected behind 0.5 pots f32 icm iso false
+8 598d1aca4716ef66 2way turn rainbow-connected behind 0.5 pots f32 rake+icm iso true
+9 5f1e2e8c23d73c0c 2way flop rainbow-connected behind 0.5 pots f32 lock locked iso false
+10 bdbc36302e4c6aa0 2way river two-tone-high behind 0.5 pots f32 icm iso true
+11 decad079de61b1a3 2way river two-tone-high behind 0.5 pots f32 rake+icm iso false
+12 f9de0638cc2c7696 2way turn two-tone-high behind 0.5 pots f32 lock locked iso true
+13 19940a240dee207c 2way turn two-tone-high behind 0.5 pots f32 chips iso false
+14 a973b496e48ebd15 2way flop two-tone-high behind 0.5 pots f32 pure locked iso true
+15 628804ad27923b4a 2way river two-tone-low behind 0.5 pots f32 lock locked iso false
+16 89622a3955cddd38 2way river two-tone-low behind 0.5 pots f32 chips iso true
+17 0ece260d8f744387 2way turn two-tone-low behind 0.5 pots f32 pure locked iso false
+18 c2e642cd6c918e0b 2way turn two-tone-low behind 0.5 pots f32 rake iso true
+19 4fc804d4afe40f3d 2way flop two-tone-low behind 0.5 pots f32 bunching iso false
+20 2dc73170d063eaf1 2way river monotone behind 0.5 pots f32 pure locked iso true
+21 a6306b3408c2b6b8 2way river monotone behind 0.5 pots f32 rake iso false
+22 9467fea85f71a8ae 2way turn monotone behind 0.5 pots f32 bunching iso true
+23 e5d2c26e4aceed30 2way turn monotone behind 0.5 pots f32 icm iso false
+24 2dc3b35ce8c30d5b 2way flop monotone behind 0.5 pots f32 rake+icm iso true
+25 a6a5f72fd82b3751 2way river paired behind 0.5 pots f32 bunching iso false
+26 f772fb1beb1b1617 2way river paired behind 0.5 pots f32 icm iso true
+27 cc183dee9c40a753 2way turn paired behind 0.5 pots f32 rake+icm iso false
+28 d263e6d8151b2595 2way turn paired behind 0.5 pots f32 lock locked iso true
+29 91996704cf3b624b 2way flop paired behind 0.5 pots f32 chips iso false
+30 2367a303a017e8e3 2way river trips behind 0.5 pots f32 rake+icm iso true
+31 a986f2a4f57ec73e 2way river trips behind 0.5 pots f32 lock locked iso false
+32 78651a0a8ed765f8 2way turn trips behind 0.5 pots f32 chips iso true
+33 dd6ae70e95e30a0a 2way turn trips behind 0.5 pots f32 pure locked iso false
+34 190e6b7cf6e218f1 2way flop trips behind 0.5 pots f32 rake iso true
+35 52d8bd5f4aa6ad03 2way river broadway behind 0.5 pots f32 chips iso false
+36 6f8b038dbac110df 2way river broadway behind 0.5 pots f32 pure locked iso true
+37 ca3ad0e5cc8c28f6 2way turn broadway behind 0.5 pots f32 rake iso false
+38 ae55b28f66b8a83a 2way turn broadway behind 0.5 pots f32 bunching iso true
+39 26c8a1ba1e7b9a16 2way flop broadway behind 0.5 pots f32 icm iso false
+40 fd61984dfa10925c 2way river rainbow-high-dry behind 2 pots f32 icm iso false
+41 1980c3cf34acd450 2way river rainbow-high-dry behind 2 pots f32 rake+icm iso true
+42 00710faaab358ea8 2way turn rainbow-high-dry behind 2 pots f32 lock locked iso false
+43 e7ebc3ef3f372584 2way turn rainbow-high-dry behind 2 pots f32 chips iso true
+44 0a9c5836765877d1 2way flop rainbow-high-dry behind 2 pots f32 pure locked iso false
+45 7d2596624da4225a 2way river rainbow-connected behind 2 pots f32 lock locked iso true
+46 ef0403d942e2db31 2way river rainbow-connected behind 2 pots f32 chips iso false
+47 735218549a81da70 2way turn rainbow-connected behind 2 pots f32 pure locked iso true
+48 a80ad04d47d8730e 2way turn rainbow-connected behind 2 pots f32 rake iso false
+49 feeb666d829e1324 2way flop rainbow-connected behind 2 pots f32 bunching iso true
+50 0409346d9631ddbe 2way river two-tone-high behind 2 pots f32 pure locked iso false
+51 189e13785b107c3b 2way river two-tone-high behind 2 pots f32 rake iso true
+52 a1fe39aa8e15fcb5 2way turn two-tone-high behind 2 pots f32 bunching iso false
+53 02edef1e555106f7 2way turn two-tone-high behind 2 pots f32 icm iso true
+54 f7c3d3bfa915b395 2way flop two-tone-high behind 2 pots f32 rake+icm iso false
+55 371e68d3bbd66c1a 2way river two-tone-low behind 2 pots f32 bunching iso true
+56 bc1930f5e9558e2b 2way river two-tone-low behind 2 pots f32 icm iso false
+57 147279f415f5498b 2way turn two-tone-low behind 2 pots f32 rake+icm iso true
+58 dd39eca43eb23bef 2way turn two-tone-low behind 2 pots f32 lock locked iso false
+59 86cf10d44b49ca50 2way flop two-tone-low behind 2 pots f32 chips iso true
+60 869f0ab45667d316 2way river monotone behind 2 pots f32 rake+icm iso false
+61 9dfccd3eb2c3609b 2way river monotone behind 2 pots f32 lock locked iso true
+62 5e897b2b181120c2 2way turn monotone behind 2 pots f32 chips iso false
+63 b85c4d416538381a 2way turn monotone behind 2 pots f32 pure locked iso true
+64 0643bc36285e9ae3 2way flop monotone behind 2 pots f32 rake iso false
+65 5e5aa57b4766f9e6 2way river paired behind 2 pots f32 chips iso true
+66 d756dcb054193765 2way river paired behind 2 pots f32 pure locked iso false
+67 9f1a5874806ec7e3 2way turn paired behind 2 pots f32 rake iso true
+68 0c99ae9ccec0ad9c 2way turn paired behind 2 pots f32 bunching iso false
+69 23e586a874933a4e 2way flop paired behind 2 pots f32 icm iso true
+70 4ac7e02d04690bb7 2way river trips behind 2 pots f32 rake iso false
+71 a1cab275f5d95e88 2way river trips behind 2 pots f32 bunching iso true
+72 f223b423e31f4461 2way turn trips behind 2 pots f32 icm iso false
+73 13e3c0902aae5748 2way turn trips behind 2 pots f32 rake+icm iso true
+74 9b6541fc010202a2 2way flop trips behind 2 pots f32 lock locked iso false
+75 0e0e97612bcd1e00 2way river broadway behind 2 pots f32 icm iso true
+76 bec788da7bce335b 2way river broadway behind 2 pots f32 rake+icm iso false
+77 88f1ecb36c67f8d0 2way turn broadway behind 2 pots f32 lock locked iso true
+78 23390b5f046aba62 2way turn broadway behind 2 pots f32 chips iso false
+79 286ba5ec4911f41e 2way flop broadway behind 2 pots f32 pure locked iso true
+80 afd028c820ae51a0 2way river rainbow-high-dry behind 4.5 pots f32 pure locked iso true
+81 1bbbf57f81f64e9e 2way river rainbow-high-dry behind 4.5 pots f32 rake iso false
+82 45efa91395a32e6f 2way turn rainbow-high-dry behind 4.5 pots f32 bunching iso true
+83 f1ad8fbdea3a42cc 2way turn rainbow-high-dry behind 4.5 pots f32 icm iso false
+84 f3130e0c9256914f 2way flop rainbow-high-dry behind 4.5 pots f32 rake+icm iso true
+85 b6aa1a148687debe 2way river rainbow-connected behind 4.5 pots f32 bunching iso false
+86 908939004c70fdf7 2way river rainbow-connected behind 4.5 pots f32 icm iso true
+87 3784f2f06d58e9bd 2way turn rainbow-connected behind 4.5 pots f32 rake+icm iso false
+88 aa3a197f25c1b7b4 2way turn rainbow-connected behind 4.5 pots f32 lock locked iso true
+89 f330a56a6ff4d3a3 2way flop rainbow-connected behind 4.5 pots f32 chips iso false
+90 201478bab8673ee9 2way river two-tone-high behind 4.5 pots f32 rake+icm iso true
+91 3824c220c9136cd1 2way river two-tone-high behind 4.5 pots f32 lock locked iso false
+92 f392298b47cb9d62 2way turn two-tone-high behind 4.5 pots f32 chips iso true
+93 5b7977a5ee43988d 2way turn two-tone-high behind 4.5 pots f32 pure locked iso false
+94 c9e096e05766fefe 2way flop two-tone-high behind 4.5 pots f32 rake iso true
+95 4656bb6c89203d81 2way river two-tone-low behind 4.5 pots f32 chips iso false
+96 c7d4915544a7e8de 2way river two-tone-low behind 4.5 pots f32 pure locked iso true
+97 377e9a1a1c20d1c1 2way turn two-tone-low behind 4.5 pots f32 rake iso false
+98 d504cb26f8c85674 2way turn two-tone-low behind 4.5 pots f32 bunching iso true
+99 d14b4fd7ec3f9ed8 2way flop two-tone-low behind 4.5 pots f32 icm iso false
+100 d616c42a37079347 2way river monotone behind 4.5 pots f32 rake iso true
+101 c41097d5bfe2ab19 2way river monotone behind 4.5 pots f32 bunching iso false
+102 c3e52a82ff738894 2way turn monotone behind 4.5 pots f32 icm iso true
+103 860e89c86717c239 2way turn monotone behind 4.5 pots f32 rake+icm iso false
+104 6e37d01c0214e26a 2way flop monotone behind 4.5 pots f32 lock locked iso true
+105 ef4f6eb2cee25a40 2way river paired behind 4.5 pots f32 icm iso false
+106 be0ce781583f3384 2way river paired behind 4.5 pots f32 rake+icm iso true
+107 85224f626e7328c0 2way turn paired behind 4.5 pots f32 lock locked iso false
+108 6c01dc0c0a403365 2way turn paired behind 4.5 pots f32 chips iso true
+109 f76ff424d3f22d19 2way flop paired behind 4.5 pots f32 pure locked iso false
+110 8cf9140f08e828ce 2way river trips behind 4.5 pots f32 lock locked iso true
+111 1300eb9f3b62b86b 2way river trips behind 4.5 pots f32 chips iso false
+112 3cf0c40d9f3aa668 2way turn trips behind 4.5 pots f32 pure locked iso true
+113 d60ec043ccf2c6ee 2way turn trips behind 4.5 pots f32 rake iso false
+114 f6121e28b021a0e8 2way flop trips behind 4.5 pots f32 bunching iso true
+115 1472fde87f0165a2 2way river broadway behind 4.5 pots f32 pure locked iso false
+116 3e8de783159bdb28 2way river broadway behind 4.5 pots f32 rake iso true
+117 a8f0569491711e86 2way turn broadway behind 4.5 pots f32 bunching iso false
+118 c7a91472b292867b 2way turn broadway behind 4.5 pots f32 icm iso true
+119 46466d7b6311789a 2way flop broadway behind 4.5 pots f32 rake+icm iso false
+120 73be2b00a48a69c8 2way river rainbow-high-dry behind 12 pots f32 rake+icm iso false
+121 01d16279c33f6d2d 2way river rainbow-high-dry behind 12 pots f32 lock locked iso true
+122 8a8c076d05a705eb 2way turn rainbow-high-dry behind 12 pots f32 chips iso false
+123 9776af81e8f4d500 2way turn rainbow-high-dry behind 12 pots f32 pure locked iso true
+124 c11bdf4e19696ef1 2way flop rainbow-high-dry behind 12 pots f32 rake iso false
+125 8768001ade26aad1 2way river rainbow-connected behind 12 pots f32 chips iso true
+126 9f19896e107918c1 2way river rainbow-connected behind 12 pots f32 pure locked iso false
+127 a42157a84d8c808d 2way turn rainbow-connected behind 12 pots f32 rake iso true
+128 33ac93b31de39c80 2way turn rainbow-connected behind 12 pots f32 bunching iso false
+129 7116188e9bef1aa7 2way flop rainbow-connected behind 12 pots f32 icm iso true
+130 b4f527c7cbaf2bea 2way river two-tone-high behind 12 pots f32 rake iso false
+131 87bb2c11d0a27c8a 2way river two-tone-high behind 12 pots f32 bunching iso true
+132 d8dae11ecf9f8ccb 2way turn two-tone-high behind 12 pots f32 icm iso false
+133 27d391d1c5cbdcca 2way turn two-tone-high behind 12 pots f32 rake+icm iso true
+134 8c62d2abc10468eb 2way flop two-tone-high behind 12 pots f32 lock locked iso false
+135 1130383c4d7bb4d8 2way river two-tone-low behind 12 pots f32 icm iso true
+136 c956cd5302b68c0e 2way river two-tone-low behind 12 pots f32 rake+icm iso false
+137 e5bd4b028b3e057a 2way turn two-tone-low behind 12 pots f32 lock locked iso true
+138 19d96c9cef1d1c85 2way turn two-tone-low behind 12 pots f32 chips iso false
+139 d24886add8925d55 2way flop two-tone-low behind 12 pots f32 pure locked iso true
+140 9c94ade1eb39249e 2way river monotone behind 12 pots f32 lock locked iso false
+141 c78ad6e4b8c11ebd 2way river monotone behind 12 pots f32 chips iso true
+142 7719a6ad29efde7e 2way turn monotone behind 12 pots f32 pure locked iso false
+143 fc1226637ab3cd0e 2way turn monotone behind 12 pots f32 rake iso true
+144 b4956ea7f888cf5a 2way flop monotone behind 12 pots f32 bunching iso false
+145 207f1e8569a13ac7 2way river paired behind 12 pots f32 pure locked iso true
+146 2a2a9f64d637244e 2way river paired behind 12 pots f32 rake iso false
+147 fc7c39b0a9db7320 2way turn paired behind 12 pots f32 bunching iso true
+148 e8474c83a3e144fa 2way turn paired behind 12 pots f32 icm iso false
+149 28fd97763be20c05 2way flop paired behind 12 pots f32 rake+icm iso true
+150 07141b0de1354bbb 2way river trips behind 12 pots f32 bunching iso false
+151 3ce0d086edd44f59 2way river trips behind 12 pots f32 icm iso true
+152 a4991806c217b412 2way turn trips behind 12 pots f32 rake+icm iso false
+153 c6032d3bc6fa2e14 2way turn trips behind 12 pots f32 lock locked iso true
+154 73c397984133218d 2way flop trips behind 12 pots f32 chips iso false
+155 3f7ae2bec7ebf39f 2way river broadway behind 12 pots f32 rake+icm iso true
+156 cd1883790123f8a5 2way river broadway behind 12 pots f32 lock locked iso false
+157 9d3c1c47c08e3083 2way turn broadway behind 12 pots f32 chips iso true
+158 7e90190c3be152ea 2way turn broadway behind 12 pots f32 pure locked iso false
+159 0e16f5acb071df00 2way flop broadway behind 12 pots f32 rake iso true
+160 e48fa80598cfe0ca 2way river rainbow-high-dry behind 0.5 pots 16bit lock lock refused iso false
+161 e48fa80598cfe0ca 2way river rainbow-high-dry behind 0.5 pots 16bit chips iso true
+162 664fd3e6dbf8bb2d 2way turn rainbow-high-dry behind 0.5 pots 16bit pure lock refused iso false
+163 3c8015419e7c68ca 2way turn rainbow-high-dry behind 0.5 pots 16bit rake iso true
+164 08d383eff3cdd021 2way flop rainbow-high-dry behind 0.5 pots 16bit bunching iso false
+165 32af4f7206b5d44e 2way river rainbow-connected behind 0.5 pots 16bit pure lock refused iso true
+166 0c610653e2b7bfd4 2way river rainbow-connected behind 0.5 pots 16bit rake iso false
+167 34e23ed51b9e0ba0 2way turn rainbow-connected behind 0.5 pots 16bit bunching iso true
+168 bf6916808d29d24c 2way turn rainbow-connected behind 0.5 pots 16bit icm iso false
+169 c4a7c611f62bd4fe 2way flop rainbow-connected behind 0.5 pots 16bit rake+icm iso true
+170 c4f2a2849ed6e827 2way river two-tone-high behind 0.5 pots 16bit bunching iso false
+171 a73b85d05300cd30 2way river two-tone-high behind 0.5 pots 16bit icm iso true
+172 8f2f265aa498da20 2way turn two-tone-high behind 0.5 pots 16bit rake+icm iso false
+173 67030c7a943583a6 2way turn two-tone-high behind 0.5 pots 16bit lock lock refused iso true
+174 391e2600e6f2ddcf 2way flop two-tone-high behind 0.5 pots 16bit chips iso false
+175 b49e5c4e278488a9 2way river two-tone-low behind 0.5 pots 16bit rake+icm iso true
+176 a88bcd334450510f 2way river two-tone-low behind 0.5 pots 16bit lock lock refused iso false
+177 6069617eb9289d5f 2way turn two-tone-low behind 0.5 pots 16bit chips iso true
+178 6069617eb9289d5f 2way turn two-tone-low behind 0.5 pots 16bit pure lock refused iso false
+179 a76865009adf2df7 2way flop two-tone-low behind 0.5 pots 16bit rake iso true
+180 2cea3567e98fb515 2way river monotone behind 0.5 pots 16bit chips iso false
+181 2cea3567e98fb515 2way river monotone behind 0.5 pots 16bit pure lock refused iso true
+182 8db1dde35749350e 2way turn monotone behind 0.5 pots 16bit rake iso false
+183 882d484013e9d550 2way turn monotone behind 0.5 pots 16bit bunching iso true
+184 61493d64faa2e42f 2way flop monotone behind 0.5 pots 16bit icm iso false
+185 a94c3c994a417272 2way river paired behind 0.5 pots 16bit rake iso true
+186 e792b66e3a91b2f1 2way river paired behind 0.5 pots 16bit bunching iso false
+187 0c6f37b51633e49b 2way turn paired behind 0.5 pots 16bit icm iso true
+188 095304d895be81ba 2way turn paired behind 0.5 pots 16bit rake+icm iso false
+189 15b607c76e9262c5 2way flop paired behind 0.5 pots 16bit lock lock refused iso true
+190 184e857341f7caa3 2way river trips behind 0.5 pots 16bit icm iso false
+191 3bda9f1de4263ad9 2way river trips behind 0.5 pots 16bit rake+icm iso true
+192 1a691785999cc444 2way turn trips behind 0.5 pots 16bit lock lock refused iso false
+193 e2060a9c0599e3c6 2way turn trips behind 0.5 pots 16bit chips iso true
+194 5b68ce5cbe7cc9ad 2way flop trips behind 0.5 pots 16bit pure lock refused iso false
+195 25a7386cf9156037 2way river broadway behind 0.5 pots 16bit lock lock refused iso true
+196 25a7386cf9156037 2way river broadway behind 0.5 pots 16bit chips iso false
+197 8fb0c81661ee38a4 2way turn broadway behind 0.5 pots 16bit pure lock refused iso true
+198 e96a37d66a387df8 2way turn broadway behind 0.5 pots 16bit rake iso false
+199 f692bf5671d96034 2way flop broadway behind 0.5 pots 16bit bunching iso true
+200 bd44ab3ebe201a3a 2way river rainbow-high-dry behind 2 pots 16bit bunching iso true
+201 93a5640c3314a4eb 2way river rainbow-high-dry behind 2 pots 16bit icm iso false
+202 39ac9a757b8ce6b8 2way turn rainbow-high-dry behind 2 pots 16bit rake+icm iso true
+203 36d27166913df81e 2way turn rainbow-high-dry behind 2 pots 16bit lock lock refused iso false
+204 4c1daecf214bab88 2way flop rainbow-high-dry behind 2 pots 16bit chips iso true
+205 d906af83aeee3b7b 2way river rainbow-connected behind 2 pots 16bit rake+icm iso false
+206 3f7250cd46c1b875 2way river rainbow-connected behind 2 pots 16bit lock lock refused iso true
+207 c13151fd6d832e67 2way turn rainbow-connected behind 2 pots 16bit chips iso false
+208 c13151fd6d832e67 2way turn rainbow-connected behind 2 pots 16bit pure lock refused iso true
+209 4ff9e5e789421ee0 2way flop rainbow-connected behind 2 pots 16bit rake iso false
+210 d05d5ee3ba3aa1b9 2way river two-tone-high behind 2 pots 16bit chips iso true
+211 d05d5ee3ba3aa1b9 2way river two-tone-high behind 2 pots 16bit pure lock refused iso false
+212 03b8f588e309c447 2way turn two-tone-high behind 2 pots 16bit rake iso true
+213 95ac7719346110f7 2way turn two-tone-high behind 2 pots 16bit bunching iso false
+214 0d1f9b15b67fd048 2way flop two-tone-high behind 2 pots 16bit icm iso true
+215 20c1bdec4a91d86c 2way river two-tone-low behind 2 pots 16bit rake iso false
+216 a3191fe403b63014 2way river two-tone-low behind 2 pots 16bit bunching iso true
+217 26626ba575cb8c46 2way turn two-tone-low behind 2 pots 16bit icm iso false
+218 3b7388bae58a53b0 2way turn two-tone-low behind 2 pots 16bit rake+icm iso true
+219 bf20212f701f0fb4 2way flop two-tone-low behind 2 pots 16bit lock lock refused iso false
+220 a26c44946c84c1ae 2way river monotone behind 2 pots 16bit icm iso true
+221 62e74d4b354d9de9 2way river monotone behind 2 pots 16bit rake+icm iso false
+222 63afcd0e0793204f 2way turn monotone behind 2 pots 16bit lock lock refused iso true
+223 bdd6b5e421a1a711 2way turn monotone behind 2 pots 16bit chips iso false
+224 af6c14a0a5f21a4b 2way flop monotone behind 2 pots 16bit pure lock refused iso true
+225 03140f3a3055e6b9 2way river paired behind 2 pots 16bit lock lock refused iso false
+226 03140f3a3055e6b9 2way river paired behind 2 pots 16bit chips iso true
+227 7f284e8c48438b9e 2way turn paired behind 2 pots 16bit pure lock refused iso false
+228 bdbe3a37735f6a1a 2way turn paired behind 2 pots 16bit rake iso true
+229 10636c9f804a8709 2way flop paired behind 2 pots 16bit bunching iso false
+230 0eaf78370d6983af 2way river trips behind 2 pots 16bit pure lock refused iso true
+231 60e467aee6498c96 2way river trips behind 2 pots 16bit rake iso false
+232 fff89231d690b1d6 2way turn trips behind 2 pots 16bit bunching iso true
+233 29f32f0fb9d4ab19 2way turn trips behind 2 pots 16bit icm iso false
+234 2cde0229a9b510d7 2way flop trips behind 2 pots 16bit rake+icm iso true
+235 afd1f6a625e09126 2way river broadway behind 2 pots 16bit bunching iso false
+236 f3b21b621663dd2d 2way river broadway behind 2 pots 16bit icm iso true
+237 f3ff7ce89592b8bb 2way turn broadway behind 2 pots 16bit rake+icm iso false
+238 16f837ef3d295873 2way turn broadway behind 2 pots 16bit lock lock refused iso true
+239 7cd72947137d675f 2way flop broadway behind 2 pots 16bit chips iso false
+240 195d0ca8b67d285f 2way river rainbow-high-dry behind 4.5 pots 16bit chips iso false
+241 195d0ca8b67d285f 2way river rainbow-high-dry behind 4.5 pots 16bit pure lock refused iso true
+242 e7cc46ec3af4c63c 2way turn rainbow-high-dry behind 4.5 pots 16bit rake iso false
+243 171ab09c0aa12c7a 2way turn rainbow-high-dry behind 4.5 pots 16bit bunching iso true
+244 8e093690064992ee 2way flop rainbow-high-dry behind 4.5 pots 16bit icm iso false
+245 68690b773fa0c7d0 2way river rainbow-connected behind 4.5 pots 16bit rake iso true
+246 e2cfc5fccb0a0fb3 2way river rainbow-connected behind 4.5 pots 16bit bunching iso false
+247 ce1556d94ad2eb9d 2way turn rainbow-connected behind 4.5 pots 16bit icm iso true
+248 712860a36d2e2c78 2way turn rainbow-connected behind 4.5 pots 16bit rake+icm iso false
+249 abd2dfca10f0ea17 2way flop rainbow-connected behind 4.5 pots 16bit lock lock refused iso true
+250 c541711a094dd9a7 2way river two-tone-high behind 4.5 pots 16bit icm iso false
+251 685816de1e1ab47f 2way river two-tone-high behind 4.5 pots 16bit rake+icm iso true
+252 ed1afc4023f1ca30 2way turn two-tone-high behind 4.5 pots 16bit lock lock refused iso false
+253 ed1afc4023f1ca30 2way turn two-tone-high behind 4.5 pots 16bit chips iso true
+254 bd3fe2d6d04ead7e 2way flop two-tone-high behind 4.5 pots 16bit pure lock refused iso false
+255 a6c200003e7fbb2b 2way river two-tone-low behind 4.5 pots 16bit lock lock refused iso true
+256 a6c200003e7fbb2b 2way river two-tone-low behind 4.5 pots 16bit chips iso false
+257 cb9632721b7aee0d 2way turn two-tone-low behind 4.5 pots 16bit pure lock refused iso true
+258 9dd0ebc573c4f0a8 2way turn two-tone-low behind 4.5 pots 16bit rake iso false
+259 0b4bf2cd1a66f2b0 2way flop two-tone-low behind 4.5 pots 16bit bunching iso true
+260 53649d77173a9dec 2way river monotone behind 4.5 pots 16bit pure lock refused iso false
+261 39867cf188868130 2way river monotone behind 4.5 pots 16bit rake iso true
+262 93cbb626f1911247 2way turn monotone behind 4.5 pots 16bit bunching iso false
+263 6f84ebd661a0502f 2way turn monotone behind 4.5 pots 16bit icm iso true
+264 d91703f7757da586 2way flop monotone behind 4.5 pots 16bit rake+icm iso false
+265 8e9587303c93f4b4 2way river paired behind 4.5 pots 16bit bunching iso true
+266 757b970ade8a5bc1 2way river paired behind 4.5 pots 16bit icm iso false
+267 7774bfd62d2ffd89 2way turn paired behind 4.5 pots 16bit rake+icm iso true
+268 6c16c1fcc703eb2d 2way turn paired behind 4.5 pots 16bit lock lock refused iso false
+269 1d53dbcd65f75e38 2way flop paired behind 4.5 pots 16bit chips iso true
+270 7143d2e7c7c192c6 2way river trips behind 4.5 pots 16bit rake+icm iso false
+271 2025908653e8e9dd 2way river trips behind 4.5 pots 16bit lock lock refused iso true
+272 cf5ea1422081b4ea 2way turn trips behind 4.5 pots 16bit chips iso false
+273 a1482959de636240 2way turn trips behind 4.5 pots 16bit pure lock refused iso true
+274 3511cf110b47e74a 2way flop trips behind 4.5 pots 16bit rake iso false
+275 ef2f1a40f801e275 2way river broadway behind 4.5 pots 16bit chips iso true
+276 ef2f1a40f801e275 2way river broadway behind 4.5 pots 16bit pure lock refused iso false
+277 340a7a69873d93ec 2way turn broadway behind 4.5 pots 16bit rake iso true
+278 4b80fcddac94e26b 2way turn broadway behind 4.5 pots 16bit bunching iso false
+279 58b124fae6508eb6 2way flop broadway behind 4.5 pots 16bit icm iso true
+280 d98f259180a68ab7 2way river rainbow-high-dry behind 12 pots 16bit icm iso true
+281 7da0736a41b8e4cc 2way river rainbow-high-dry behind 12 pots 16bit rake+icm iso false
+282 0a4372113dc04835 2way turn rainbow-high-dry behind 12 pots 16bit lock lock refused iso true
+283 0a4372113dc04835 2way turn rainbow-high-dry behind 12 pots 16bit chips iso false
+284 78da62a3a347a012 2way flop rainbow-high-dry behind 12 pots 16bit pure lock refused iso true
+285 fcf89ee7d1ecbed4 2way river rainbow-connected behind 12 pots 16bit lock lock refused iso false
+286 fcf89ee7d1ecbed4 2way river rainbow-connected behind 12 pots 16bit chips iso true
+287 79e8ac402d7d8772 2way turn rainbow-connected behind 12 pots 16bit pure lock refused iso false
+288 7cb7fcb96242141a 2way turn rainbow-connected behind 12 pots 16bit rake iso true
+289 0b2c877d0b6d695e 2way flop rainbow-connected behind 12 pots 16bit bunching iso false
+290 76eef35806741498 2way river two-tone-high behind 12 pots 16bit pure lock refused iso true
+291 387ce6b638326303 2way river two-tone-high behind 12 pots 16bit rake iso false
+292 0c0d01bd742df29b 2way turn two-tone-high behind 12 pots 16bit bunching iso true
+293 d07c64f5fc4e1205 2way turn two-tone-high behind 12 pots 16bit icm iso false
+294 70e7ef88bed9593a 2way flop two-tone-high behind 12 pots 16bit rake+icm iso true
+295 858e80f0b08ea9d1 2way river two-tone-low behind 12 pots 16bit bunching iso false
+296 8548a1d7e3c872d7 2way river two-tone-low behind 12 pots 16bit icm iso true
+297 fcb6d8ca02476824 2way turn two-tone-low behind 12 pots 16bit rake+icm iso false
+298 1e4e775d4d8003ef 2way turn two-tone-low behind 12 pots 16bit lock lock refused iso true
+299 49a9a56ed72c6133 2way flop two-tone-low behind 12 pots 16bit chips iso false
+300 83280e430c1de2d3 2way river monotone behind 12 pots 16bit rake+icm iso true
+301 aa10c3225a91abd0 2way river monotone behind 12 pots 16bit lock lock refused iso false
+302 a26ecd48120d9a4d 2way turn monotone behind 12 pots 16bit chips iso true
+303 be530a9691b3e919 2way turn monotone behind 12 pots 16bit pure lock refused iso false
+304 dc8d63674ae3efe8 2way flop monotone behind 12 pots 16bit rake iso true
+305 033c03a8513b175b 2way river paired behind 12 pots 16bit chips iso false
+306 033c03a8513b175b 2way river paired behind 12 pots 16bit pure lock refused iso true
+307 ecf4f0d59da315c4 2way turn paired behind 12 pots 16bit rake iso false
+308 1136f5af935b4fd3 2way turn paired behind 12 pots 16bit bunching iso true
+309 af6403e8891ac2d9 2way flop paired behind 12 pots 16bit icm iso false
+310 855fa886fad7dc2f 2way river trips behind 12 pots 16bit rake iso true
+311 e30221ce70474969 2way river trips behind 12 pots 16bit bunching iso false
+312 de65151ac6edbd63 2way turn trips behind 12 pots 16bit icm iso true
+313 0cddbb8ad02107a5 2way turn trips behind 12 pots 16bit rake+icm iso false
+314 826be55e63c29f8e 2way flop trips behind 12 pots 16bit lock lock refused iso true
+315 9d157758eaa3a89e 2way river broadway behind 12 pots 16bit icm iso false
+316 754fb42360d25dc7 2way river broadway behind 12 pots 16bit rake+icm iso true
+317 80eb0d9b0929dc35 2way turn broadway behind 12 pots 16bit lock lock refused iso false
+318 80eb0d9b0929dc35 2way turn broadway behind 12 pots 16bit chips iso true
+319 ace61a8c3aadcd37 2way flop broadway behind 12 pots 16bit pure lock refused iso false
+320 43eb533e3107dcb3 2way river rainbow-high-dry behind 0.5 pots compact rake+icm iso true
+321 a7da4012b5945894 2way river rainbow-high-dry behind 0.5 pots compact lock lock refused iso false
+322 ecc2cf57e3ddf533 2way turn rainbow-high-dry behind 0.5 pots compact chips iso true
+323 e80b625dbfc100bd 2way turn rainbow-high-dry behind 0.5 pots compact pure locked iso false
+324 e418437b1a934bfb 2way flop rainbow-high-dry behind 0.5 pots compact rake iso true
+325 6b260f8e27a78f0a 2way river rainbow-connected behind 0.5 pots compact chips iso false
+326 6b260f8e27a78f0a 2way river rainbow-connected behind 0.5 pots compact pure lock refused iso true
+327 807ddd26829a678a 2way turn rainbow-connected behind 0.5 pots compact rake iso false
+328 8adb2488be1bc2ca 2way turn rainbow-connected behind 0.5 pots compact bunching iso true
+329 7ce77f4e0a8fb003 2way flop rainbow-connected behind 0.5 pots compact icm iso false
+330 c44575d068f32792 2way river two-tone-high behind 0.5 pots compact rake iso true
+331 9d98cf2d07398f63 2way river two-tone-high behind 0.5 pots compact bunching iso false
+332 27f73d39b53fd499 2way turn two-tone-high behind 0.5 pots compact icm iso true
+333 c5b89349bfcbd145 2way turn two-tone-high behind 0.5 pots compact rake+icm iso false
+334 1dff1fb5129f507a 2way flop two-tone-high behind 0.5 pots compact lock locked iso true
+335 57831b8751a5a180 2way river two-tone-low behind 0.5 pots compact icm iso false
+336 3c3cee356ba86bee 2way river two-tone-low behind 0.5 pots compact rake+icm iso true
+337 d6ffa1698d1685ee 2way turn two-tone-low behind 0.5 pots compact lock locked iso false
+338 02984680f51bbe4e 2way turn two-tone-low behind 0.5 pots compact chips iso true
+339 4bed09f115d9f14f 2way flop two-tone-low behind 0.5 pots compact pure locked iso false
+340 d3a1fed58838c114 2way river monotone behind 0.5 pots compact lock lock refused iso true
+341 d3a1fed58838c114 2way river monotone behind 0.5 pots compact chips iso false
+342 58263f9c7a7d091e 2way turn monotone behind 0.5 pots compact pure locked iso true
+343 a5ccf1c41fe840c5 2way turn monotone behind 0.5 pots compact rake iso false
+344 2510aa41a7ca5c69 2way flop monotone behind 0.5 pots compact bunching iso true
+345 e29e16f7ef9572cd 2way river paired behind 0.5 pots compact pure lock refused iso false
+346 fea674d2ed5dc6ce 2way river paired behind 0.5 pots compact rake iso true
+347 94403cdec6c2c075 2way turn paired behind 0.5 pots compact bunching iso false
+348 39eb58410261eab3 2way turn paired behind 0.5 pots compact icm iso true
+349 82392aea193d4129 2way flop paired behind 0.5 pots compact rake+icm iso false
+350 485eb8eb5915bd71 2way river trips behind 0.5 pots compact bunching iso true
+351 31c208f630b3d31c 2way river trips behind 0.5 pots compact icm iso false
+352 c71f795a5e0f114f 2way turn trips behind 0.5 pots compact rake+icm iso true
+353 719bd0d6e49fe0a6 2way turn trips behind 0.5 pots compact lock locked iso false
+354 4ae6f9ad1acbac8a 2way flop trips behind 0.5 pots compact chips iso true
+355 e2699e48228630bd 2way river broadway behind 0.5 pots compact rake+icm iso false
+356 3b02a568cacee221 2way river broadway behind 0.5 pots compact lock lock refused iso true
+357 ac8983f4c1f4355b 2way turn broadway behind 0.5 pots compact chips iso false
+358 f762d5b2ab279b2f 2way turn broadway behind 0.5 pots compact pure locked iso true
+359 20cf259e500280d7 2way flop broadway behind 0.5 pots compact rake iso false
+360 30e104e6972a874e 2way river rainbow-high-dry behind 2 pots compact rake iso false
+361 f5b9896393753d70 2way river rainbow-high-dry behind 2 pots compact bunching iso true
+362 56ee5b88be0357da 2way turn rainbow-high-dry behind 2 pots compact icm iso false
+363 cb9020cdc9b6898b 2way turn rainbow-high-dry behind 2 pots compact rake+icm iso true
+364 535081eb6774a2e7 2way flop rainbow-high-dry behind 2 pots compact lock locked iso false
+365 d30cb4829becb65f 2way river rainbow-connected behind 2 pots compact icm iso true
+366 73371a1dfdfece2e 2way river rainbow-connected behind 2 pots compact rake+icm iso false
+367 97edba7fe67440da 2way turn rainbow-connected behind 2 pots compact lock locked iso true
+368 b617a68746c6de2c 2way turn rainbow-connected behind 2 pots compact chips iso false
+369 b78436c170d27bd1 2way flop rainbow-connected behind 2 pots compact pure locked iso true
+370 e3e634694cdcbc2c 2way river two-tone-high behind 2 pots compact lock lock refused iso false
+371 e3e634694cdcbc2c 2way river two-tone-high behind 2 pots compact chips iso true
+372 4775fb78c854dc6d 2way turn two-tone-high behind 2 pots compact pure locked iso false
+373 79c47484ec0ab5c8 2way turn two-tone-high behind 2 pots compact rake iso true
+374 318f468a0b3bfec0 2way flop two-tone-high behind 2 pots compact bunching iso false
+375 e613e33fa16529d9 2way river two-tone-low behind 2 pots compact pure lock refused iso true
+376 1d6d23b2c2ec5c55 2way river two-tone-low behind 2 pots compact rake iso false
+377 618905a767ecd0e8 2way turn two-tone-low behind 2 pots compact bunching iso true
+378 cdc76d8701026331 2way turn two-tone-low behind 2 pots compact icm iso false
+379 04f0a0b035cf4ee6 2way flop two-tone-low behind 2 pots compact rake+icm iso true
+380 5438c5093ea94615 2way river monotone behind 2 pots compact bunching iso false
+381 55425e41ae591ef1 2way river monotone behind 2 pots compact icm iso true
+382 fd5fc9e0b940cce6 2way turn monotone behind 2 pots compact rake+icm iso false
+383 b033f5fbc2183b1d 2way turn monotone behind 2 pots compact lock locked iso true
+384 9c0d018a762adb14 2way flop monotone behind 2 pots compact chips iso false
+385 cacb77de6549167c 2way river paired behind 2 pots compact rake+icm iso true
+386 23b8f3db7e291840 2way river paired behind 2 pots compact lock lock refused iso false
+387 a4a4ea8641229a10 2way turn paired behind 2 pots compact chips iso true
+388 93c1159ad60e64f6 2way turn paired behind 2 pots compact pure locked iso false
+389 8bf5716771332d1a 2way flop paired behind 2 pots compact rake iso true
+390 c3e82e7bbb8739db 2way river trips behind 2 pots compact chips iso false
+391 c3e82e7bbb8739db 2way river trips behind 2 pots compact pure lock refused iso true
+392 05f53bf9153a4ab2 2way turn trips behind 2 pots compact rake iso false
+393 9830e74ea650326b 2way turn trips behind 2 pots compact bunching iso true
+394 3ed01855d5708666 2way flop trips behind 2 pots compact icm iso false
+395 2a14abb6925a8391 2way river broadway behind 2 pots compact rake iso true
+396 be05a1ece7bb3f1c 2way river broadway behind 2 pots compact bunching iso false
+397 87490435b252069c 2way turn broadway behind 2 pots compact icm iso true
+398 54d452b77d1f4adc 2way turn broadway behind 2 pots compact rake+icm iso false
+399 6b70f4b66f1eed2b 2way flop broadway behind 2 pots compact lock locked iso true
+400 6927922747eb5936 2way river rainbow-high-dry behind 4.5 pots compact lock lock refused iso true
+401 6927922747eb5936 2way river rainbow-high-dry behind 4.5 pots compact chips iso false
+402 96d9e7133eb3befe 2way turn rainbow-high-dry behind 4.5 pots compact pure locked iso true
+403 ad9a452f832aa6bb 2way turn rainbow-high-dry behind 4.5 pots compact rake iso false
+404 4431b62aaca460e8 2way flop rainbow-high-dry behind 4.5 pots compact bunching iso true
+405 2331dd0d386622f4 2way river rainbow-connected behind 4.5 pots compact pure lock refused iso false
+406 08e2a4691c6807b8 2way river rainbow-connected behind 4.5 pots compact rake iso true
+407 f2bfec9ee9410b2d 2way turn rainbow-connected behind 4.5 pots compact bunching iso false
+408 888ea8d69e35ff25 2way turn rainbow-connected behind 4.5 pots compact icm iso true
+409 3cd25de6bf4df2c7 2way flop rainbow-connected behind 4.5 pots compact rake+icm iso false
+410 97e0a09440386e7e 2way river two-tone-high behind 4.5 pots compact bunching iso true
+411 ca17cc35f9cac8a4 2way river two-tone-high behind 4.5 pots compact icm iso false
+412 e1b29c4b81027b50 2way turn two-tone-high behind 4.5 pots compact rake+icm iso true
+413 8019ec1580781d49 2way turn two-tone-high behind 4.5 pots compact lock locked iso false
+414 07603125c00dfbeb 2way flop two-tone-high behind 4.5 pots compact chips iso true
+415 dbf47f1fb7a701b4 2way river two-tone-low behind 4.5 pots compact rake+icm iso false
+416 fc711aeef96b1f09 2way river two-tone-low behind 4.5 pots compact lock lock refused iso true
+417 60044a5ce737bbe1 2way turn two-tone-low behind 4.5 pots compact chips iso false
+418 ca3e894da19a0347 2way turn two-tone-low behind 4.5 pots compact pure locked iso true
+419 3d464b8180dcb644 2way flop two-tone-low behind 4.5 pots compact rake iso false
+420 9a3931f56d4130a7 2way river monotone behind 4.5 pots compact chips iso true
+421 9a3931f56d4130a7 2way river monotone behind 4.5 pots compact pure lock refused iso false
+422 b1561eadb79763f6 2way turn monotone behind 4.5 pots compact rake iso true
+423 438f271267f2a599 2way turn monotone behind 4.5 pots compact bunching iso false
+424 bb810dd84ad629fd 2way flop monotone behind 4.5 pots compact icm iso true
+425 0437a870893bbdc8 2way river paired behind 4.5 pots compact rake iso false
+426 5fdfcd6d08e158bd 2way river paired behind 4.5 pots compact bunching iso true
+427 c7b8353b0b5b14c3 2way turn paired behind 4.5 pots compact icm iso false
+428 b8de719f22436590 2way turn paired behind 4.5 pots compact rake+icm iso true
+429 9bd18e0a8e9af279 2way flop paired behind 4.5 pots compact lock locked iso false
+430 c75b99d87203364f 2way river trips behind 4.5 pots compact icm iso true
+431 de89cf965afbae20 2way river trips behind 4.5 pots compact rake+icm iso false
+432 5db266fd73ab9f0b 2way turn trips behind 4.5 pots compact lock locked iso true
+433 f3a58e93edfb9d15 2way turn trips behind 4.5 pots compact chips iso false
+434 15b2313d52448117 2way flop trips behind 4.5 pots compact pure locked iso true
+435 caa4828fd26a1ed0 2way river broadway behind 4.5 pots compact lock lock refused iso false
+436 caa4828fd26a1ed0 2way river broadway behind 4.5 pots compact chips iso true
+437 6777ca3b155f3868 2way turn broadway behind 4.5 pots compact pure locked iso false
+438 a988b8a9affc8b14 2way turn broadway behind 4.5 pots compact rake iso true
+439 6f251835f6983a33 2way flop broadway behind 4.5 pots compact bunching iso false
+440 e3884ab6e00cfbfc 2way river rainbow-high-dry behind 12 pots compact bunching iso false
+441 b6ed696c560518f0 2way river rainbow-high-dry behind 12 pots compact icm iso true
+442 8a9252951e40deda 2way turn rainbow-high-dry behind 12 pots compact rake+icm iso false
+443 e982e497b85d94e3 2way turn rainbow-high-dry behind 12 pots compact lock locked iso true
+444 947d7e2940c34fde 2way flop rainbow-high-dry behind 12 pots compact chips iso false
+445 2e04062a9d26e7a6 2way river rainbow-connected behind 12 pots compact rake+icm iso true
+446 3e9256996b5ae60a 2way river rainbow-connected behind 12 pots compact lock lock refused iso false
+447 a3295b51599658f5 2way turn rainbow-connected behind 12 pots compact chips iso true
+448 ee987d5a22814d73 2way turn rainbow-connected behind 12 pots compact pure locked iso false
+449 0c36fa576d23c91e 2way flop rainbow-connected behind 12 pots compact rake iso true
+450 c60bfa694da8d230 2way river two-tone-high behind 12 pots compact chips iso false
+451 c60bfa694da8d230 2way river two-tone-high behind 12 pots compact pure lock refused iso true
+452 c6c508bbba3f6e96 2way turn two-tone-high behind 12 pots compact rake iso false
+453 486bd2b7a6bb17f8 2way turn two-tone-high behind 12 pots compact bunching iso true
+454 b2ab061440dd3196 2way flop two-tone-high behind 12 pots compact icm iso false
+455 62ad52966cb28721 2way river two-tone-low behind 12 pots compact rake iso true
+456 f10cf349dca247c0 2way river two-tone-low behind 12 pots compact bunching iso false
+457 2cab98706e729f92 2way turn two-tone-low behind 12 pots compact icm iso true
+458 379230bd83fa5566 2way turn two-tone-low behind 12 pots compact rake+icm iso false
+459 f73fdc2f60a41f93 2way flop two-tone-low behind 12 pots compact lock locked iso true
+460 172e1aad0ec5302b 2way river monotone behind 12 pots compact icm iso false
+461 9886544be83c414f 2way river monotone behind 12 pots compact rake+icm iso true
+462 cd46614787b3f1a0 2way turn monotone behind 12 pots compact lock locked iso false
+463 3244f7d9fde1bbb8 2way turn monotone behind 12 pots compact chips iso true
+464 e638f128c69b3d70 2way flop monotone behind 12 pots compact pure locked iso false
+465 3b3c6e5a8b41e166 2way river paired behind 12 pots compact lock lock refused iso true
+466 3b3c6e5a8b41e166 2way river paired behind 12 pots compact chips iso false
+467 7c17c25babb17f11 2way turn paired behind 12 pots compact pure locked iso true
+468 8cd2c6ebbd62f035 2way turn paired behind 12 pots compact rake iso false
+469 bf48db503ff26d2a 2way flop paired behind 12 pots compact bunching iso true
+470 0b297d4bfb563545 2way river trips behind 12 pots compact pure lock refused iso false
+471 f624a8d6c189a426 2way river trips behind 12 pots compact rake iso true
+472 98e9a4f1a2fd3755 2way turn trips behind 12 pots compact bunching iso false
+473 f7a1125b2c82536f 2way turn trips behind 12 pots compact icm iso true
+474 349320d34a50cb3a 2way flop trips behind 12 pots compact rake+icm iso false
+475 3d84e98eb1551599 2way river broadway behind 12 pots compact bunching iso true
+476 6bb72918e6572cfd 2way river broadway behind 12 pots compact icm iso false
+477 dcfd316d99785fbb 2way turn broadway behind 12 pots compact rake+icm iso true
+478 fe8d1bcc63c83af6 2way turn broadway behind 12 pots compact lock locked iso false
+479 e8f4fc20fcb335c4 2way flop broadway behind 12 pots compact chips iso true
+480 12ee14835cf5c9b3 2way river rainbow-high-dry behind 0.5 pots li icm iso false
+481 e1f5b2a9fa3ec58f 2way river rainbow-high-dry behind 0.5 pots li rake+icm iso true
+482 265cf8776ef7fcdc 2way turn rainbow-high-dry behind 0.5 pots li lock locked iso false
+483 9078c77155731a06 2way turn rainbow-high-dry behind 0.5 pots li chips iso true
+484 ae77dd5327eff1a5 2way flop rainbow-high-dry behind 0.5 pots li pure locked iso false
+485 b4f22d9c46797c00 2way river rainbow-connected behind 0.5 pots li lock locked iso true
+486 b378531edad3f7e3 2way river rainbow-connected behind 0.5 pots li chips iso false
+487 4c505908a484b551 2way turn rainbow-connected behind 0.5 pots li pure locked iso true
+488 7bb1a500371fd690 2way turn rainbow-connected behind 0.5 pots li rake iso false
+489 ff804d3868e7c878 2way flop rainbow-connected behind 0.5 pots li bunching iso true
+490 2f2f7f3534e18049 2way river two-tone-high behind 0.5 pots li pure locked iso false
+491 d424195b6bcceeba 2way river two-tone-high behind 0.5 pots li rake iso true
+492 39ef123bb54a8f92 2way turn two-tone-high behind 0.5 pots li bunching iso false
+493 e8fc9ea25b430582 2way turn two-tone-high behind 0.5 pots li icm iso true
+494 f01482a04d887ecc 2way flop two-tone-high behind 0.5 pots li rake+icm iso false
+495 9ed99f895a03922e 2way river two-tone-low behind 0.5 pots li bunching iso true
+496 ef91245805f5d008 2way river two-tone-low behind 0.5 pots li icm iso false
+497 f6f12f55479c3cb4 2way turn two-tone-low behind 0.5 pots li rake+icm iso true
+498 f3103743d30f8d32 2way turn two-tone-low behind 0.5 pots li lock locked iso false
+499 6080c138821a77af 2way flop two-tone-low behind 0.5 pots li chips iso true
+500 3b1fad8a9eb8c727 2way river monotone behind 0.5 pots li rake+icm iso false
+501 af58488f742fba6a 2way river monotone behind 0.5 pots li lock locked iso true
+502 c754339554ff27b5 2way turn monotone behind 0.5 pots li chips iso false
+503 f2a0cea13a588b9b 2way turn monotone behind 0.5 pots li pure locked iso true
+504 655166f588a4256f 2way flop monotone behind 0.5 pots li rake iso false
+505 a652e5a34296cd48 2way river paired behind 0.5 pots li chips iso true
+506 ef72880e922aa630 2way river paired behind 0.5 pots li pure locked iso false
+507 9426ec9821cf5461 2way turn paired behind 0.5 pots li rake iso true
+508 6eb972d3271e37ba 2way turn paired behind 0.5 pots li bunching iso false
+509 c61250bbfd1e1381 2way flop paired behind 0.5 pots li icm iso true
+510 aeba6d8f2bd47b13 2way river trips behind 0.5 pots li rake iso false
+511 68ef553b7315d768 2way river trips behind 0.5 pots li bunching iso true
+512 b710922147e0ba51 2way turn trips behind 0.5 pots li icm iso false
+513 f8a99142d9f7c508 2way turn trips behind 0.5 pots li rake+icm iso true
+514 7d6b55fe5bc80348 2way flop trips behind 0.5 pots li lock locked iso false
+515 01b9869c8d7daee0 2way river broadway behind 0.5 pots li icm iso true
+516 aa54cff9e90bd61c 2way river broadway behind 0.5 pots li rake+icm iso false
+517 fc233a3786152e78 2way turn broadway behind 0.5 pots li lock locked iso true
+518 ef6e73c4dea967a8 2way turn broadway behind 0.5 pots li chips iso false
+519 6b4c422986ef2fca 2way flop broadway behind 0.5 pots li pure locked iso true
+520 0523c2a2a9612341 2way river rainbow-high-dry behind 2 pots li pure locked iso true
+521 b8a7c8639c3d4f49 2way river rainbow-high-dry behind 2 pots li rake iso false
+522 79c42b0913f10c44 2way turn rainbow-high-dry behind 2 pots li bunching iso true
+523 eaeda239034a40d4 2way turn rainbow-high-dry behind 2 pots li icm iso false
+524 dcc21ca8442a71d3 2way flop rainbow-high-dry behind 2 pots li rake+icm iso true
+525 96d89d4bb84fb2d5 2way river rainbow-connected behind 2 pots li bunching iso false
+526 818bd3f15926c817 2way river rainbow-connected behind 2 pots li icm iso true
+527 fdd2b9b95ee0e8d2 2way turn rainbow-connected behind 2 pots li rake+icm iso false
+528 07ee18abb807a921 2way turn rainbow-connected behind 2 pots li lock locked iso true
+529 a5e846c98caffda5 2way flop rainbow-connected behind 2 pots li chips iso false
+530 3b67331110218a0d 2way river two-tone-high behind 2 pots li rake+icm iso true
+531 6aff29302c1d61ca 2way river two-tone-high behind 2 pots li lock locked iso false
+532 66db9fd278a8077b 2way turn two-tone-high behind 2 pots li chips iso true
+533 6b5145b3f68ebb6e 2way turn two-tone-high behind 2 pots li pure locked iso false
+534 f226357cd4191145 2way flop two-tone-high behind 2 pots li rake iso true
+535 cbf5f079c13e0438 2way river two-tone-low behind 2 pots li chips iso false
+536 1653fcf38d6bc6ba 2way river two-tone-low behind 2 pots li pure locked iso true
+537 f4f6b38d8a1d3060 2way turn two-tone-low behind 2 pots li rake iso false
+538 9f074faf2afbf3b6 2way turn two-tone-low behind 2 pots li bunching iso true
+539 fe49f6b010fc3918 2way flop two-tone-low behind 2 pots li icm iso false
+540 e19fd62cb01215ad 2way river monotone behind 2 pots li rake iso true
+541 96a465665af3c6f2 2way river monotone behind 2 pots li bunching iso false
+542 5e1f07a0dc7add73 2way turn monotone behind 2 pots li icm iso true
+543 8b0e83a6c3d76ce3 2way turn monotone behind 2 pots li rake+icm iso false
+544 0ce5464ae3543a30 2way flop monotone behind 2 pots li lock locked iso true
+545 cfb572679582425d 2way river paired behind 2 pots li icm iso false
+546 63b21b8bf6b5debe 2way river paired behind 2 pots li rake+icm iso true
+547 87aaa81f71b2d630 2way turn paired behind 2 pots li lock locked iso false
+548 7ae4953662b3c1e0 2way turn paired behind 2 pots li chips iso true
+549 0010af885c757e11 2way flop paired behind 2 pots li pure locked iso false
+550 acf952f6b650c456 2way river trips behind 2 pots li lock locked iso true
+551 7c9f30776200cffb 2way river trips behind 2 pots li chips iso false
+552 ba1493eb267e6877 2way turn trips behind 2 pots li pure locked iso true
+553 bb8d94d4b71fce5b 2way turn trips behind 2 pots li rake iso false
+554 d246c1410ce46b25 2way flop trips behind 2 pots li bunching iso true
+555 f76275fc0e16c8ea 2way river broadway behind 2 pots li pure locked iso false
+556 fb85a9751a8915be 2way river broadway behind 2 pots li rake iso true
+557 e8151321d712830d 2way turn broadway behind 2 pots li bunching iso false
+558 058a16659f7a397f 2way turn broadway behind 2 pots li icm iso true
+559 cde8b9357a56d8c2 2way flop broadway behind 2 pots li rake+icm iso false
+560 8a0ba4d8ed9d0efa 2way river rainbow-high-dry behind 4.5 pots li rake+icm iso false
+561 e830aa29ff42ffdb 2way river rainbow-high-dry behind 4.5 pots li lock locked iso true
+562 82887134f747062e 2way turn rainbow-high-dry behind 4.5 pots li chips iso false
+563 8a7612dfa24fbde4 2way turn rainbow-high-dry behind 4.5 pots li pure locked iso true
+564 e31a5d0b6f6c7561 2way flop rainbow-high-dry behind 4.5 pots li rake iso false
+565 da902c653571303e 2way river rainbow-connected behind 4.5 pots li chips iso true
+566 7e1f9c58de9efe3b 2way river rainbow-connected behind 4.5 pots li pure locked iso false
+567 2ea3120bcb9a3e2a 2way turn rainbow-connected behind 4.5 pots li rake iso true
+568 59a89ff0856c52e0 2way turn rainbow-connected behind 4.5 pots li bunching iso false
+569 9697fda877ba7c72 2way flop rainbow-connected behind 4.5 pots li icm iso true
+570 e1b8149079e9ab87 2way river two-tone-high behind 4.5 pots li rake iso false
+571 1d029e5f8448cdf9 2way river two-tone-high behind 4.5 pots li bunching iso true
+572 a62acce496b20678 2way turn two-tone-high behind 4.5 pots li icm iso false
+573 2d04d0cc45e7b13a 2way turn two-tone-high behind 4.5 pots li rake+icm iso true
+574 e8eea14baf11a9d7 2way flop two-tone-high behind 4.5 pots li lock locked iso false
+575 6cdb1694e6036929 2way river two-tone-low behind 4.5 pots li icm iso true
+576 abdfb2f0e5b07d97 2way river two-tone-low behind 4.5 pots li rake+icm iso false
+577 e56780713b660e57 2way turn two-tone-low behind 4.5 pots li lock locked iso true
+578 6884aca21805ad0a 2way turn two-tone-low behind 4.5 pots li chips iso false
+579 3e6d889c9dc18e83 2way flop two-tone-low behind 4.5 pots li pure locked iso true
+580 19987c6c79313fc4 2way river monotone behind 4.5 pots li lock locked iso false
+581 89c5bcf9ccfbee22 2way river monotone behind 4.5 pots li chips iso true
+582 d548dcd2e1eee9f8 2way turn monotone behind 4.5 pots li pure locked iso false
+583 291738f69aa44b70 2way turn monotone behind 4.5 pots li rake iso true
+584 e8cedc8013474a7f 2way flop monotone behind 4.5 pots li bunching iso false
+585 1574b566ba514c50 2way river paired behind 4.5 pots li pure locked iso true
+586 e708ca88ce8d5167 2way river paired behind 4.5 pots li rake iso false
+587 e93fe096cfca13ec 2way turn paired behind 4.5 pots li bunching iso true
+588 3cb567c824ce9192 2way turn paired behind 4.5 pots li icm iso false
+589 6a6edfa204760714 2way flop paired behind 4.5 pots li rake+icm iso true
+590 a07a3e9e631b670a 2way river trips behind 4.5 pots li bunching iso false
+591 d6c55dea30990ee1 2way river trips behind 4.5 pots li icm iso true
+592 b88c0a539fbb3709 2way turn trips behind 4.5 pots li rake+icm iso false
+593 cc21ad8691059601 2way turn trips behind 4.5 pots li lock locked iso true
+594 636a8abff40c5d6b 2way flop trips behind 4.5 pots li chips iso false
+595 17d2e35dfaf6defb 2way river broadway behind 4.5 pots li rake+icm iso true
+596 6bb052e0f8ab401a 2way river broadway behind 4.5 pots li lock locked iso false
+597 c99ae7c32c268bc5 2way turn broadway behind 4.5 pots li chips iso true
+598 29dbaa9c3adea8db 2way turn broadway behind 4.5 pots li pure locked iso false
+599 7cdc9c536ccd87d9 2way flop broadway behind 4.5 pots li rake iso true
+600 41697bccc91a14b0 2way river rainbow-high-dry behind 12 pots li rake iso true
+601 be0933702214836d 2way river rainbow-high-dry behind 12 pots li bunching iso false
+602 08da01cc1e61ec7d 2way turn rainbow-high-dry behind 12 pots li icm iso true
+603 04527bed063f3348 2way turn rainbow-high-dry behind 12 pots li rake+icm iso false
+604 294b45c73a770914 2way flop rainbow-high-dry behind 12 pots li lock locked iso true
+605 3f7bfc9055f99f43 2way river rainbow-connected behind 12 pots li icm iso false
+606 ecb3a3d4efcb0326 2way river rainbow-connected behind 12 pots li rake+icm iso true
+607 29ce588fb4d8dd6f 2way turn rainbow-connected behind 12 pots li lock locked iso false
+608 d1a9967f83ca97ee 2way turn rainbow-connected behind 12 pots li chips iso true
+609 d7c375e0df8e99ea 2way flop rainbow-connected behind 12 pots li pure locked iso false
+610 4bb9e9ef4446a875 2way river two-tone-high behind 12 pots li lock locked iso true
+611 c406f6e7b0bf1748 2way river two-tone-high behind 12 pots li chips iso false
+612 68afd79c173db477 2way turn two-tone-high behind 12 pots li pure locked iso true
+613 2ed9340ed449df2f 2way turn two-tone-high behind 12 pots li rake iso false
+614 9c11627af294381d 2way flop two-tone-high behind 12 pots li bunching iso true
+615 5f79c35400e86284 2way river two-tone-low behind 12 pots li pure locked iso false
+616 e76f932326fc7563 2way river two-tone-low behind 12 pots li rake iso true
+617 e55aeb560c0f757d 2way turn two-tone-low behind 12 pots li bunching iso false
+618 5a889de498c036c9 2way turn two-tone-low behind 12 pots li icm iso true
+619 370123190fe35e05 2way flop two-tone-low behind 12 pots li rake+icm iso false
+620 4100aa78648dc90d 2way river monotone behind 12 pots li bunching iso true
+621 1c55a431b56d04ee 2way river monotone behind 12 pots li icm iso false
+622 4822ae1c12031abf 2way turn monotone behind 12 pots li rake+icm iso true
+623 23d9e77b46aa1c3e 2way turn monotone behind 12 pots li lock locked iso false
+624 5e4418efdbc1533c 2way flop monotone behind 12 pots li chips iso true
+625 c0db3ae9d0f33e6d 2way river paired behind 12 pots li rake+icm iso false
+626 474ca9cc666a2700 2way river paired behind 12 pots li lock locked iso true
+627 04687a8a063d7fff 2way turn paired behind 12 pots li chips iso false
+628 c403b5af8c832d80 2way turn paired behind 12 pots li pure locked iso true
+629 605a36211dfa4abe 2way flop paired behind 12 pots li rake iso false
+630 898c020c355f1e9a 2way river trips behind 12 pots li chips iso true
+631 21a64c89a75d3da0 2way river trips behind 12 pots li pure locked iso false
+632 360d3a19aed7b2b3 2way turn trips behind 12 pots li rake iso true
+633 25c53c4594b34153 2way turn trips behind 12 pots li bunching iso false
+634 419aa77d8feb67af 2way flop trips behind 12 pots li icm iso true
+635 e4afa8fe416eb636 2way river broadway behind 12 pots li rake iso false
+636 baa09de5ea39761e 2way river broadway behind 12 pots li bunching iso true
+637 bb56ca71ea5e9bb8 2way turn broadway behind 12 pots li icm iso false
+638 7ffcf144f087beec 2way turn broadway behind 12 pots li rake+icm iso true
+639 175abcc5628519e2 2way flop broadway behind 12 pots li lock locked iso false

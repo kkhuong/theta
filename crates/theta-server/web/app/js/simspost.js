@@ -5,21 +5,27 @@
 // denial, draw and the costs of each bet or raise against the check or call).
 //
 //   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport, riverReport, stop }) -> the sim screen
-//   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card)
+//   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card; bunching() -> postflopform.js
+//   bunchingLabel: what the solve did about the folded players' cards)
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
 import { run } from './api.js';
-import { h, clear, toast, kv } from './ui.js';
-import { createSimScreen, seg, cardChip, handPanel, ev2, pc1 } from './simscreen.js';
-import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf } from './simsmodel.js';
+import { h, clear, toast, kv, problemEl } from './ui.js';
+import { partWords, classWhy, classHeading } from './whymodel.js';
+import { fitTablesIn } from './gridnumber.js';
+import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
+import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
+import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport, stop = () => null }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null }) {
   const ctx = { pos, stack: info.stack, pot0: info.pot };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
+  // Under a payout model EVs are in the prizes' unit, not in big blinds.
+  const ev2 = evText(model === 'icm' ? '' : 'bb');
   const runoutCache = new Map();
   const studyCache = new Map();
   const whyCache = new Map();
@@ -52,10 +58,11 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       sub2: info.name || '',
       tag: unit, tagTip: model === 'icm' ? 'ICM solve' : 'Chip EV solve',
       stop: stop(),
+      bunching: bunching(), used,
     }),
     edit,
     cardTools: (n) => (n?.type === 'decision' ? [
-      { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path) },
+      { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path), off: noLock() },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
       ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport(n) }] : []),
     ] : []),
@@ -63,7 +70,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       : c.street === 'TURN' && !c.first && turnReport ? [{ label: 'Report', title: 'Every turn card after this line', run: () => turnReport(c) }]
         : c.street === 'RIVER' && !c.first && riverReport ? [{ label: 'Report', title: 'Every river card after this line', run: () => riverReport(c) }] : []),
     panels: [
-      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { unit }) },
+      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { ev: ev2 }) },
       { id: 'runouts', title: 'Runout hotness', tab: 'Runouts', column: 'mid', when: (n) => n.type === 'decision' && n.street !== 'river', draw: (c) => runoutPanel(c) },
       { id: 'equity', title: 'Equity', column: 'mid', when: (n) => n.type === 'decision', draw: (c) => equityPanel(c) },
       { id: 'insights', title: 'Insights', column: 'side', when: (n) => n.type === 'decision', draw: (c) => insightsPanel(c) },
@@ -159,7 +166,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
         grid,
         h('div', { class: 'sm-runkey' }, h('span', null, `worse for ${runoutBy === 'other' ? pos[otherKey] : firstPos}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, 'better')),
         detail);
-    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, head, body);
   }
 
@@ -173,7 +180,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     if (!studyCache.has(key)) studyCache.set(key, run('postflop_study', { handle, line: n.path }).catch((e) => { studyCache.delete(key); throw e; }));
     studyCache.get(key).then((r) => {
       clear(body, curves(r, c), valuesTable(n));
-    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+      fitTablesIn(body);
+    }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Equity'), h('div', { class: 'sm-keys' }, h('span', null, h('i', { style: { background: OOP_C } }), pos.oop), h('span', null, h('i', { style: { background: IP_C } }), pos.ip))), body);
   }
   function curves(r, c) {
@@ -227,7 +235,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const rows = [['oop', OOP_C], ['ip', IP_C]].map(([k, col]) => {
       const v = n.values?.[k] || {};
       const eqrOk = v.eqr != null && v.eq > 0;
-      return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: col } }), pos[k]), h('td', null, ev2(v.ev)), h('td', null, pc1(v.eq)), h('td', null, eqrOk ? pc1(v.eqr) : '–'), h('td', null, v.combos != null ? (Math.round(v.combos * 10) / 10).toString() : '–'));
+      return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: col } }), pos[k]), h('td', { 'data-num': v.ev, 'data-unit': ev2(0).replace('0.00', '') }, ev2(v.ev)), h('td', null, pc1(v.eq)), h('td', null, eqrOk ? pc1(v.eqr) : '–'), h('td', null, v.combos != null ? (Math.round(v.combos * 10) / 10).toString() : '–'));
     });
     return h('table', { class: 'sm-tbl sm-eqtbl' }, h('thead', null, h('tr', null, h('th', null, h('span', { class: 'sm-tag sm-tag-s', title: unit === 'ICM' ? 'ICM solve' : 'Chip EV' }, unit)), h('th', null, 'EV'), h('th', null, 'EQ'), h('th', { title: 'EV ÷ (EQ × pot), GTO Wizard\'s way' }, 'EQR'), h('th', null, 'Combos'))), h('tbody', null, rows),
       h('tfoot', null, h('tr', null, h('td', { colspan: 5 }, `Pot ${bb(n.pot)}`))));
@@ -236,11 +244,14 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
   // ---------- Insights ----------
 
   let whyBase = null;
+  let insTab = 'bets';
   function insightsPanel(c) {
     const n = c.node;
+    const canFold = n.toCall > 0 && n.actions.some((a) => a.kind === 'fold') && n.actions.some((a) => a.kind === 'call');
+    if (insTab === 'fold' && canFold) return foldPanel(c, canFold);
     const targets = n.actions.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin');
     const bases = n.actions.filter((a) => a.kind === 'check' || a.kind === 'call' || a.kind === 'fold');
-    const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'));
+    const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'), canFold ? insSeg(c) : null);
     if (!targets.length || !bases.length) return h('div', null, head, h('p', { class: 'sm-note' }, 'No bet or raise to explain here.'));
     const base = bases.find((b) => b.token === whyBase) || bases.find((b) => b.kind !== 'fold') || bases[0];
     head.append(h('label', { class: 'sm-vs' }, 'vs', (() => {
@@ -257,29 +268,107 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     })).then((res) => {
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path) return;
       const of = (r) => {
-        const rows = (r.hands || []).filter((x) => classOf(x.hand) === cls && x.weight > 0);
-        const w = rows.reduce((s, x) => s + x.weight, 0);
-        if (!(w > 0)) return null;
-        const sum = (f) => rows.reduce((s, x) => s + x.weight * f(x), 0) / w;
-        const P = (k) => sum((x) => x.parts?.[k] || 0);
-        return { value: P('value'), bluff: P('bluff'), denial: P('denial'), draw: P('draw'), costs: P('pays') + P('bloat') + P('raised') + P('lost'), gain: sum((x) => x.gain || 0), kind: rows[0].kind, bet: rows[0].bet, rare: r.target?.share < 0.05 || r.base?.share < 0.05 };
+        const v = classWhy((r.hands || []).filter((x) => classOf(x.hand) === cls));
+        return v && { ...v, ...v.parts, rare: r.target?.share < 0.05 || r.base?.share < 0.05 };
       };
       const cols = res.map(({ t, r, err }) => ({ t, v: r ? of(r) : null, err }));
-      const first = cols.find((x) => x.v)?.v;
-      const ROWS = [['value', 'Value', '#1F3A93'], ['bluff', 'Bluff', '#E07B00'], ['denial', 'Denial', '#0E7C86'], ['draw', 'Draw', '#5B6573'], ['costs', 'Costs', '#B8B8B8'], ['gain', 'Gain', null]];
+      const say = (k) => partWords(k, { river: n.street === 'river', base: base.kind });
+      const ROWS = [...[['value', '#1F3A93'], ['bluff', '#E07B00'], ['denial', '#0E7C86'], ['draw', '#5B6573']].map(([k, col]) => [k, say(k).label, col, say(k).tip]),
+        ...(cols.some((x) => Math.abs(x.v?.split || 0) >= 0.005) ? [['split', say('split').label, '#5F8FB8', say('split').tip]] : []), ['costs', 'Costs', '#B8B8B8'], ['gain', 'Gain', null]];
       clear(body,
-        h('div', { class: 'sm-why-t' }, first ? [cls, String(first.kind || '').toLowerCase(), first.bet].filter(Boolean).join(', ') : `${cls}, not in range here`),
+        h('div', { class: 'sm-why-t' }, classHeading(cls, cols.map((x) => ({ name: x.t.short, v: x.v })))),
         h('table', { class: 'sm-tbl sm-why' },
           h('thead', null, h('tr', null, h('th', null, `vs ${base.label.replace(/ \d.*$/, '')}, bb`), cols.map((x) => h('th', { title: x.v?.rare ? 'Taken under 5% of the time: the split is rough' : '' }, `${x.t.short}${x.v?.rare ? '*' : ''}`)))),
-          h('tbody', null, ROWS.map(([k, label, col]) => h('tr', { class: k === 'gain' ? 'sm-why-gain' : '' },
+          h('tbody', null, ROWS.map(([k, label, col, tip]) => h('tr', { title: tip || '', class: k === 'gain' ? 'sm-why-gain' : '' },
             h('td', null, col ? h('i', { class: 'sm-dot', style: { background: col } }) : null, label),
             cols.map((x) => {
               const v = x.v?.[k];
               const cls2 = k === 'gain' && v != null ? (v > 0.05 ? 'sm-good' : v < -0.05 ? 'sm-bad' : '') : '';
-              return h('td', { class: cls2, title: x.err || '' }, v == null ? '–' : signed(v).replace('bb', ''));
+              return h('td', { class: cls2, title: x.err || '', 'data-num': v, 'data-sign': '1' }, v == null ? '–' : signed(v).replace('bb', ''));
             }))))));
+      fitTablesIn(body);
     });
     return h('div', null, head, body);
+  }
+
+  function insSeg(c) {
+    return seg([['bets', 'Bets'], ['fold', 'Fold', 'What the call gains and loses against the fold']], insTab, (v) => { insTab = v; c.screen.refresh(); }, { label: 'Insights view' });
+  }
+
+  // ---------- Fold ----------
+
+  /** The fold side of a call: Call - Fold split into the call's five parts (foldmodel.js). */
+  function foldPanel(c) {
+    const n = c.node;
+    const call = n.actions.find((a) => a.kind === 'call');
+    const fold = n.actions.find((a) => a.kind === 'fold');
+    const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'), insSeg(c));
+    const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Splitting the call…'));
+    const key = `${n.path}|fold|${call.token}`;
+    if (!whyCache.has(key)) whyCache.set(key, run('postflop_why', { handle, line: n.path, base: fold.token, target: call.token }).catch((e) => { whyCache.delete(key); throw e; }));
+    const cls = c.sel;
+    whyCache.get(key).then((r) => {
+      if (c.screen.sel !== cls || c.screen.node?.path !== n.path || insTab !== 'fold') return;
+      clear(body, foldBody(c, n, call, fold, r, cls));
+    }).catch((e) => clear(body, problemEl(e, { small: true })));
+    return h('div', null, head, body);
+  }
+  function foldBody(c, n, call, fold, r, cls) {
+    const m = foldModel(r, classOf);
+    const v = m.classes.get(cls);
+    const rawIdx = (a) => (n.raw?.actions || []).findIndex((x) => x.token === a.token);
+    const cell = n.cells?.[cls];
+    // Pot odds and EQR are chip EV: under ICM the break-even call also pays the risk premium, so they are left blank.
+    const chips = model !== 'icm';
+    const odds = chips ? potOdds(n.pot, n.toCall) : null;
+    const need = eqrNeeded(odds, cell?.equity);
+    const got = chips && v ? eqrOfCall(v.gain, n.pot, n.toCall, cell?.equity) : null;
+    const evOf = (a) => cell?.actionEv?.[rawIdx(a)];
+    const num = (x) => (x == null ? '–' : signed(x).replace('bb', ''));
+    const tone = (x) => (x == null ? '' : x > 0.005 ? 'sm-good' : x < -0.005 ? 'sm-bad' : '');
+    const tile = (k, val, tip, cl = '') => h('div', { class: 'sm-fold-tile', title: tip || null }, h('b', { class: cl }, val), h('span', null, k));
+    const tiles = h('div', { class: 'sm-fold-tiles' },
+      tile('Call − Fold', v ? signed(v.gain) : '–', `${cls}, EV(call) − EV(fold)`, tone(v?.gain)),
+      tile('Pot odds', pc1(odds), 'What the call costs over the pot after the bet'),
+      tile('EQR needed', need != null ? pc1(need) : '–', 'The call\'s EQR where Call − Fold is 0: pot odds over EQ'),
+      tile('Best action', v ? bestOfTwo(v.gain) : '–', ''),
+      tile('Parts check', m.gap.toFixed(3), 'Largest difference between a combo\'s parts and its Call − Fold, in bb'));
+    const facts = v ? h('div', { class: 'sm-fold-facts' },
+      kvRow('Fold, call', `${pct(v.fold)}, ${pct(v.call)}`, `${cls} folds ${pct(v.fold)} of the time and calls ${pct(v.call)} of the time`),
+      kvRow('EQ', pc1(cell?.equity)), kvRow('EQR (call)', pc1(got), 'What the call brings back over EQ times the pot with the call in it'),
+      kvRow('EV Fold', evOf(fold) != null ? signed(evOf(fold)) : '–'), kvRow('EV Call', evOf(call) != null ? signed(evOf(call)) : '–')) : h('p', { class: 'sm-note' }, `${cls} is not in the range here`);
+    // The selected class's parts, a bar each (bars share one scale).
+    const maxPart = Math.max(1e-9, ...(v ? m.parts.map((p) => Math.abs(v.parts[p.key])) : [0]), ...(v ? [Math.abs(v.gain)] : [0]));
+    const partsTbl = v ? h('table', { class: 'sm-tbl sm-fold-parts' }, h('tbody', null,
+      m.parts.map((p) => h('tr', null, h('td', { title: p.tip }, p.label), h('td', { class: 'sm-fold-bar' }, barOf(v.parts[p.key], maxPart)), h('td', { class: tone(v.parts[p.key]) }, num(v.parts[p.key])))),
+      h('tr', { class: 'sm-why-gain' }, h('td', null, 'Call − Fold'), h('td', { class: 'sm-fold-bar' }, barOf(v.gain, maxPart)), h('td', { class: tone(v.gain) }, num(v.gain))))) : null;
+    // By kind of hand: the name on a line of its own over its numbers, one decimal, so they fit the panel at every width (two
+    // decimals and the full words are in the tooltips).
+    const one = (x) => signed(x, 1).replace('bb', '');
+    const part = (label, x) => h('td', { class: tone(x), title: `${label}: ${signed(x)}` }, one(x));
+    const kindTbl = h('table', { class: 'sm-tbl sm-fold-kinds' },
+      h('thead', null, h('tr', null, h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: `${p.label}: ${p.tip}` }, p.head)), h('th', null, 'Call − Fold'))),
+      h('tbody', null, m.kinds.flatMap((k) => { const combos = (Math.round(k.combos * 10) / 10).toString(); return [
+        h('tr', { class: 'sm-fold-kind' }, h('td', { colspan: String(m.parts.length + 2) }, k.kind, ' ', h('small', { title: `${combos} combos` }, combos))),
+        h('tr', null, h('td', { title: `Folds ${pct(k.fold)} of the time, calls ${pct(k.call)} of the time` }, pct(k.call, 0)),
+          m.parts.map((p) => part(p.label, k.parts[p.key])), part('Call − Fold', k.gain))]; })));
+    // The grid, coloured by Call - Fold.
+    const grid = h('div', { class: 'sm-fold-grid', role: 'group', 'aria-label': 'Call minus fold by hand class' }, CLASS_NAMES.map((name) => {
+      const x = m.classes.get(name);
+      const b = h('button', { type: 'button', class: `sm-fold-cell${name === cls ? ' sm-sel' : ''}`, disabled: x ? null : true,
+        style: x ? { background: diverge(x.gain / Math.max(m.maxAbs, 1e-9)) } : null, title: x ? `${name}: Call − Fold ${signed(x.gain)}` : `${name} is not in the range`, 'aria-label': name }, name);
+      if (x) b.addEventListener('click', () => c.setSel(name));
+      return b;
+    }));
+    const key = h('div', { class: 'sm-runkey' }, h('span', null, `${signed(-m.maxAbs)}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, signed(m.maxAbs)));
+    return h('div', null, h('div', { class: 'sm-why-t' }, `${cls}, ${n.actor} facing ${bb(n.toCall)}`),
+      tiles, facts, partsTbl, h('div', { class: 'sm-why-t' }, 'By hand class'), kindTbl, grid, key,
+      m.aside ? h('p', { class: 'sm-note' }, 'Call played half the time in a private copy (it is under 5% of the time here)') : null);
+  }
+  function kvRow(k, v, tip) { return h('div', { class: 'sm-fold-kv', title: tip || null }, h('span', null, k), h('b', null, v)); }
+  function barOf(x, max) {
+    const w = Math.min(100, Math.abs(x) / max * 100);
+    return h('span', { class: 'sm-fold-track' }, h('span', { class: x >= 0 ? 'pos' : 'neg', style: { width: `${w / 2}%`, [x >= 0 ? 'left' : 'right']: '50%' } }));
   }
 
   const screen = createSimScreen(adapter);

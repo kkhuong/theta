@@ -8,20 +8,22 @@
 //! malformed XML is caught, and anything else (a missing attribute, an
 //! unknown player, cards it cannot read) is an uncaught exception.
 
-use super::{actor, 
-    action, all_in_calls_that_raise, all_in_raises_for_less_are_calls, empty_seats, find, from_dealer, index_of, order, put, renumber, street_from_zero, substring, Abort, Item,
-    Parser, Seats, State,
+use super::{
+    action, actor, all_in_calls_that_raise, all_in_raises_for_less_are_calls, empty_seats, find,
+    from_dealer, index_of, order, put, renumber, street_from_zero, substring, Abort, Item, Parser,
+    Seats, State,
 };
-use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, MULTILINE};
 use crate::jtext::{
-    amount, buy_in, cards, cards_suit_first, lines, parse_int, round, split, utf16_len, utf16_prefix, Thrown,
+    amount, buy_in, cards, cards_suit_first, lines, parse_int, round, split, utf16_len,
+    utf16_prefix, Thrown,
 };
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::xml::{self, Attributes, Handler, Stop};
 use crate::Site;
+use theta_preflop::betting::ActionKind;
+use theta_runtime::compat;
 
 // ------------------------------------------------------------------ XML
 
@@ -57,14 +59,26 @@ impl IPokerXml {
         if !text.contains("<tournamentname>") {
             return Ok(None);
         }
-        let general = substring(&text, index_of(&text, "<general>"), index_of(&text, "</general>") + 10)?;
-        let (begin, end) = (index_of(&text, "<game gamecode"), index_of(&text, "</game>"));
+        let general = substring(
+            &text,
+            index_of(&text, "<general>"),
+            index_of(&text, "</general>") + 10,
+        )?;
+        let (begin, end) = (
+            index_of(&text, "<game gamecode"),
+            index_of(&text, "</game>"),
+        );
         if begin < 0 || end < 0 {
             return Ok(None);
         }
         let game = substring(&text, begin, end + 7)?;
 
-        let mut session = Session { parser: self, tournament: None, nickname: None, element: None };
+        let mut session = Session {
+            parser: self,
+            tournament: None,
+            nickname: None,
+            element: None,
+        };
         match xml::parse(general, &mut session) {
             Ok(()) => {}
             Err(Stop::Malformed(_)) => return Ok(None),
@@ -97,7 +111,9 @@ impl IPokerXml {
         if let Some(name) = &g.hero_name {
             hand.hero = hand.seats.iter().rposition(|s| &s.name == name);
         }
-        let Some(hero) = hand.hero else { return Ok(None) };
+        let Some(hero) = hand.hero else {
+            return Ok(None);
+        };
         renumber(&mut hand)?;
         hand.seats[hero].cards = cards(g.hero_cards.as_deref())?;
         hand.tournament = session.tournament;
@@ -115,7 +131,10 @@ fn convert_cards(text: &str) -> Thrown<Option<String>> {
         out.push_str(if utf16_len(rank) == 2 { "T" } else { rank });
         out.extend(suit.to_lowercase());
     }
-    let clean = !out.is_empty() && !out.chars().any(|c| matches!(c, ' ' | '\t' | '\n' | '\x0B' | '\x0C' | '\r'));
+    let clean = !out.is_empty()
+        && !out
+            .chars()
+            .any(|c| matches!(c, ' ' | '\t' | '\n' | '\x0B' | '\x0C' | '\r'));
     Ok(clean.then_some(out))
 }
 
@@ -134,7 +153,9 @@ impl Handler for Session<'_> {
     }
 
     fn text(&mut self, text: &str) -> Result<(), String> {
-        let Some(element) = self.element.as_deref() else { return Ok(()) };
+        let Some(element) = self.element.as_deref() else {
+            return Ok(());
+        };
         if element.eq_ignore_ascii_case("startdate") {
             if let Some(t) = self.tournament.as_mut() {
                 let date = self.parser.date(text)?;
@@ -220,14 +241,23 @@ impl Handler for Game<'_> {
             let index = parse_int(attributes.get("seat"))? as i64 - 1;
             let stack = amount(attributes.get("chips"))?;
             let player = attributes.get("name").ok_or("player without a name")?;
-            put(&mut self.seats, index, Seat::new(player, index as i32, stack))?;
+            put(
+                &mut self.seats,
+                index,
+                Seat::new(player, index as i32, stack),
+            )?;
             if attributes.get("dealer") == Some("1") {
                 self.dealer = index;
             }
             self.names.push((player.to_string(), index as usize));
         } else if is("round") {
             self.round = parse_int(attributes.get("no"))?;
-        } else if is("cards") && self.kind.as_deref().is_some_and(|k| k.eq_ignore_ascii_case("Pocket")) {
+        } else if is("cards")
+            && self
+                .kind
+                .as_deref()
+                .is_some_and(|k| k.eq_ignore_ascii_case("Pocket"))
+        {
             self.cards_player = attributes.get("player").map(str::to_string);
             self.in_cards = true;
         } else if is("cards") {
@@ -259,7 +289,9 @@ impl Handler for Game<'_> {
                         _ => return Ok(()),
                     };
                     let seat = self.seat_of(attributes)?;
-                    self.hand.events.push(action(seat, kind, chips as f64, false)?);
+                    self.hand
+                        .events
+                        .push(action(seat, kind, chips as f64, false)?);
                 }
             }
         }
@@ -274,9 +306,16 @@ impl Handler for Game<'_> {
         if !self.in_cards {
             return Ok(());
         }
-        let kind_is = |k: &str| self.kind.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(k));
+        let kind_is = |k: &str| {
+            self.kind
+                .as_deref()
+                .is_some_and(|x| x.eq_ignore_ascii_case(k))
+        };
         let own = self.round == 1 && {
-            let player = self.cards_player.as_deref().ok_or("cards without a player")?;
+            let player = self
+                .cards_player
+                .as_deref()
+                .ok_or("cards without a player")?;
             Some(player) == self.nickname.as_deref()
         };
         if own && text != "X X" {
@@ -284,9 +323,15 @@ impl Handler for Game<'_> {
                 self.hero_name = self.cards_player.clone();
                 self.hero_cards = Some(converted);
             }
-        } else if (self.round == 2 && kind_is("flop")) || (self.round == 3 && kind_is("turn")) || (self.round == 4 && kind_is("river")) {
+        } else if (self.round == 2 && kind_is("flop"))
+            || (self.round == 3 && kind_is("turn"))
+            || (self.round == 4 && kind_is("river"))
+        {
             if let Some(converted) = convert_cards(text)? {
-                self.hand.events.push(Event::Board { street: self.round - 2, cards: cards(Some(&converted))? });
+                self.hand.events.push(Event::Board {
+                    street: self.round - 2,
+                    cards: cards(Some(&converted))?,
+                });
             }
         }
         Ok(())
@@ -307,7 +352,8 @@ impl Parser for IPokerXml {
 
     fn parse(&self, text: &str, _: &mut State) -> Thrown<Hand> {
         // `C_mS_.m1890_a` on this parser: every exception is a rejected hand.
-        self.hand(text)?.ok_or_else(|| "not a tournament hand with a known hero".to_string())
+        self.hand(text)?
+            .ok_or_else(|| "not a tournament hand with a known hero".to_string())
     }
 
     /// `C_nl.m1889_a` with the iterator `C_no`: every `<game>` gets the
@@ -342,7 +388,9 @@ impl Parser for IPokerXml {
             start = end;
             match self.hand(&format!("{general}{piece}")) {
                 Ok(Some(hand)) => items.push(crate::antes::settled(Ok(hand))),
-                Ok(None) => items.push(Err("not a tournament hand with a known hero, or malformed XML".into())),
+                Ok(None) => items.push(Err(
+                    "not a tournament hand with a known hero, or malformed XML".into(),
+                )),
                 // HRC does not catch this: the whole file fails. Fixed, the hand is skipped
                 // with the reason (the import's log of rejected hands), and the rest is read.
                 Err(e) if compat::hrc() => return Err(Abort(e)),
@@ -409,7 +457,11 @@ impl Parser for IPokerText {
     fn parse(&self, text: &str, _: &mut State) -> Thrown<Hand> {
         let mut hand = Hand::new(Site::IPoker, text);
         let mut d = self.dealer.matcher(text);
-        let button = if d.find() { parse_int(d.group(1))? as i64 } else { -1 };
+        let button = if d.find() {
+            parse_int(d.group(1))? as i64
+        } else {
+            -1
+        };
         let mut m = self.head.matcher(text);
         if !m.find() {
             return Err("Hand Start not recognized.".into());
@@ -423,7 +475,9 @@ impl Parser for IPokerText {
             (true, false) => &self.year_first_24,
             (false, false) => &self.month_first_24,
         };
-        let date = format.parse_plain(stamp).ok_or_else(|| format!("date \"{stamp}\""))?;
+        let date = format
+            .parse_plain(stamp)
+            .ok_or_else(|| format!("date \"{stamp}\""))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(m.group(7), Some(date));
         tournament.buy_in = cost[0];
@@ -435,7 +489,11 @@ impl Parser for IPokerText {
         while m.find() {
             let number = parse_int(m.group(1))?;
             let stack = amount(m.group(3))?;
-            put(&mut seats, number as i64 - 1, Seat::new(m.group(2).unwrap_or(""), number, stack))?;
+            put(
+                &mut seats,
+                number as i64 - 1,
+                Seat::new(m.group(2).unwrap_or(""), number, stack),
+            )?;
         }
 
         let mut m = self.ante.matcher(text);
@@ -465,17 +523,34 @@ impl Parser for IPokerText {
             let mut m = self.action.matcher(line);
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else { continue };
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                    continue;
+                };
                 // "Call Allin 405", "Raise (NF) Allin 2,200": HRC drops the word (no action is all-in).
-                let all_in = !compat::hrc() && line.get(m.end(2)..).is_some_and(|r| r.starts_with(" Allin"));
+                let all_in = !compat::hrc()
+                    && line
+                        .get(m.end(2)..)
+                        .is_some_and(|r| r.starts_with(" Allin"));
                 if verb.starts_with("Check") {
-                    hand.events.push(action(player, ActionKind::Check, 0.0, false)?);
+                    hand.events
+                        .push(action(player, ActionKind::Check, 0.0, false)?);
                 } else if verb.starts_with("Fold") {
-                    hand.events.push(action(player, ActionKind::Fold, 0.0, false)?);
+                    hand.events
+                        .push(action(player, ActionKind::Fold, 0.0, false)?);
                 } else if verb.starts_with("Call") {
-                    hand.events.push(action(player, ActionKind::Call, amount(m.group(3))?, all_in)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Call,
+                        amount(m.group(3))?,
+                        all_in,
+                    )?);
                 } else if verb.starts_with("Raise") || verb.starts_with("Bet") {
-                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(3))?, all_in)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Raise,
+                        amount(m.group(3))?,
+                        all_in,
+                    )?);
                 }
                 continue;
             }
@@ -483,14 +558,18 @@ impl Parser for IPokerText {
             if m.matches() {
                 let street = street_from_zero(m.group(1).unwrap_or(""));
                 let shown = m.group(2).unwrap_or("").replace("10", "T");
-                hand.events.push(Event::Board { street, cards: cards_suit_first(Some(&shown))? });
+                hand.events.push(Event::Board {
+                    street,
+                    cards: cards_suit_first(Some(&shown))?,
+                });
                 continue;
             }
             let mut m = self.dealt.matcher(line);
             if m.matches() {
                 let player = find(&hand.seats, m.group(1).unwrap_or(""))?;
                 hand.hero = Some(player);
-                let both = format!("{}{}", m.group(2).unwrap_or(""), m.group(3).unwrap_or("")).replace("10", "T");
+                let both = format!("{}{}", m.group(2).unwrap_or(""), m.group(3).unwrap_or(""))
+                    .replace("10", "T");
                 hand.seats[player].cards = cards_suit_first(Some(&both))?;
             }
         }

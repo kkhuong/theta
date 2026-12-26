@@ -15,9 +15,9 @@
 
 use crate::jfmt::{fixed, float_to_string, DecimalFormat};
 use crate::units::Unit;
+use theta_history::jtext;
 use theta_preflop::cards::{cards_to_string, CardSet};
 use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
-use theta_history::jtext;
 use theta_preflop::jmath;
 use theta_preflop::mc::{Decision, McSolver};
 use theta_preflop::nash::{NodeKind, Solver};
@@ -90,12 +90,16 @@ impl RangeEv {
 
     fn nash(solver: &Solver, node: usize, action: usize, reached: bool) -> Result<RangeEv, String> {
         let n = solver.nodes.get(node).ok_or("no such node")?;
-        let NodeKind::Decision(d) = &n.kind else { return Err("not a decision node".into()) };
+        let NodeKind::Decision(d) = &n.kind else {
+            return Err("not a decision node".into());
+        };
         if action >= d.children.len() {
             return Err("no such action".into());
         }
         if action == 0 {
-            return Err("the first action of a decision has no EVs to export (HRC fails on it too)".into());
+            return Err(
+                "the first action of a decision has no EVs to export (HRC fails on it too)".into(),
+            );
         }
         let base = solver.hand_evs_at(d.children[0], d.actor)?;
         let evs = solver.hand_evs_at(d.children[action], d.actor)?;
@@ -111,14 +115,17 @@ impl RangeEv {
             for &(parent, child) in steps.iter().rev() {
                 if let NodeKind::Decision(p) = &solver.nodes[parent].kind {
                     if p.actor == d.actor {
-                        for h in 0..NUM_CLASSES {
-                            reach[h] *= p.strategy[child][h];
+                        for (h, r) in reach.iter_mut().enumerate() {
+                            *r *= p.strategy[child][h];
                         }
                     }
                 }
             }
         }
-        let mut out = RangeEv { played: [0.0; NUM_CLASSES], ev: [0.0; NUM_CLASSES] };
+        let mut out = RangeEv {
+            played: [0.0; NUM_CLASSES],
+            ev: [0.0; NUM_CLASSES],
+        };
         for h in 0..NUM_CLASSES {
             out.played[h] = (reach[h] * d.strategy[action][h]) as f32;
             out.ev[h] = (evs[h] - base[h]) as f32;
@@ -144,11 +151,20 @@ impl RangeEv {
     /// The same range as the CSV export has it (`McActionRange.m221_a`):
     /// the frequency also counts how often the player gets to the decision
     /// with the hand, by their own earlier actions (`TreeNode.m1709_f`).
-    pub fn of_mc_reached(tree: &dyn RangeTree, node: usize, action: usize) -> Result<RangeEv, String> {
+    pub fn of_mc_reached(
+        tree: &dyn RangeTree,
+        node: usize,
+        action: usize,
+    ) -> Result<RangeEv, String> {
         Self::mc(tree, node, action, true)
     }
 
-    fn mc(tree: &dyn RangeTree, node: usize, action: usize, reached: bool) -> Result<RangeEv, String> {
+    fn mc(
+        tree: &dyn RangeTree,
+        node: usize,
+        action: usize,
+        reached: bool,
+    ) -> Result<RangeEv, String> {
         let d = tree.stored(node).ok_or("not a decision with strategies")?;
         if action >= d.children.len() {
             return Err("no such action".into());
@@ -157,11 +173,20 @@ impl RangeEv {
             // HRC's export writes the first 169 buckets of such a node under the names of the hand classes.
             return Err("only preflop decisions can be exported: after the flop a node has buckets, not hand classes".into());
         }
-        let reach = if reached { tree.class_reach(node, d.actor)? } else { vec![1.0; NUM_CLASSES] };
-        let mut out = RangeEv { played: [0.0; NUM_CLASSES], ev: [0.0; NUM_CLASSES] };
-        for h in 0..NUM_CLASSES {
-            let values = d.action_values(h).ok_or("this decision keeps no EVs (HRC's export fails on it too)")?;
-            out.played[h] = (d.average(h)[action] * reach[h]) as f32;
+        let reach = if reached {
+            tree.class_reach(node, d.actor)?
+        } else {
+            vec![1.0; NUM_CLASSES]
+        };
+        let mut out = RangeEv {
+            played: [0.0; NUM_CLASSES],
+            ev: [0.0; NUM_CLASSES],
+        };
+        for (h, played) in out.played.iter_mut().enumerate() {
+            let values = d
+                .action_values(h)
+                .ok_or("this decision keeps no EVs (HRC's export fails on it too)")?;
+            *played = (d.average(h)[action] * reach[h]) as f32;
             out.ev[h] = values[action] as f32;
         }
         Ok(out)
@@ -213,7 +238,9 @@ impl ComboRange {
         if d.street == 0 {
             return Err("a decision before the flop has hand classes, not combos".into());
         }
-        let dead = *boards.get(d.street).ok_or_else(|| format!("the board has no cards for street {}", d.street))?;
+        let dead = *boards
+            .get(d.street)
+            .ok_or_else(|| format!("the board has no cards for street {}", d.street))?;
         let reach = tree.combo_reach(node, d.actor, boards, buckets)?;
         let bucket = buckets(d.street, d.actor)?;
         let table = combos();
@@ -226,8 +253,16 @@ impl ComboRange {
             if b >= d.buckets() {
                 return Err("the abstraction has more buckets than the node".into());
             }
-            let ev = d.action_values(b).map(|values| values[action]).filter(|ev| !ev.is_nan());
-            rows.push(ComboRow { combo, reach: reach[combo], strategy: d.average(b)[action], ev });
+            let ev = d
+                .action_values(b)
+                .map(|values| values[action])
+                .filter(|ev| !ev.is_nan());
+            rows.push(ComboRow {
+                combo,
+                reach: reach[combo],
+                strategy: d.average(b)[action],
+                ev,
+            });
         }
         Ok(ComboRange { rows })
     }
@@ -248,7 +283,13 @@ impl ComboRange {
     fn class_evs(&self) -> [f32; NUM_CLASSES] {
         let (weighted, _) = self.sums(|r| r.ev.map_or(0.0, |ev| r.reach * ev));
         let (weight, _) = self.sums(|r| if r.ev.is_some() { r.reach } else { 0.0 });
-        std::array::from_fn(|i| if weight[i] > 0.0 { (weighted[i] / weight[i]) as f32 } else { f32::NAN })
+        std::array::from_fn(|i| {
+            if weight[i] > 0.0 {
+                (weighted[i] / weight[i]) as f32
+            } else {
+                f32::NAN
+            }
+        })
     }
 
     /// The summary the 13x13 table shows: for each hand class, how often it
@@ -258,7 +299,13 @@ impl ComboRange {
         let (played, _) = self.sums(|r| r.reach * r.strategy);
         let (reach, _) = self.sums(|r| r.reach);
         RangeEv {
-            played: std::array::from_fn(|i| if reach[i] > 0.0 { (played[i] / reach[i]) as f32 } else { 0.0 }),
+            played: std::array::from_fn(|i| {
+                if reach[i] > 0.0 {
+                    (played[i] / reach[i]) as f32
+                } else {
+                    0.0
+                }
+            }),
             ev: self.class_evs(),
         }
     }
@@ -269,7 +316,13 @@ impl ComboRange {
     pub fn by_class_reached(&self) -> RangeEv {
         let (played, counts) = self.sums(|r| r.reach * r.strategy);
         RangeEv {
-            played: std::array::from_fn(|i| if counts[i] > 0 { (played[i] / counts[i] as f64) as f32 } else { 0.0 }),
+            played: std::array::from_fn(|i| {
+                if counts[i] > 0 {
+                    (played[i] / counts[i] as f64) as f32
+                } else {
+                    0.0
+                }
+            }),
             ev: self.class_evs(),
         }
     }
@@ -290,7 +343,8 @@ pub fn csv_combos(r: &ComboRange, unit: &Unit) -> String {
             fixed(row.reach, 3, false),
             fixed(row.strategy, 3, false),
             fixed(row.reach * row.strategy, 3, false),
-            row.ev.map_or("n/a".to_string(), |ev| fixed(ev * unit.factor, 3, false)),
+            row.ev
+                .map_or("n/a".to_string(), |ev| fixed(ev * unit.factor, 3, false)),
         );
     }
     s
@@ -382,11 +436,22 @@ pub fn threshold_text(r: &[f32; NUM_CLASSES], percent: bool) -> String {
         }
     }
     for v in (1..13usize).rev() {
-        s = s.replace(&format!("-{}x {}x", rank(v), rank(v - 1)), &format!("-{}x", rank(v - 1)));
-        s = replace_optional_space(&s, &format!("{}x {}x", rank(v), rank(v - 1)), &format!(" {}x-{}x", rank(v), rank(v - 1)));
+        s = s.replace(
+            &format!("-{}x {}x", rank(v), rank(v - 1)),
+            &format!("-{}x", rank(v - 1)),
+        );
+        s = replace_optional_space(
+            &s,
+            &format!("{}x {}x", rank(v), rank(v - 1)),
+            &format!(" {}x-{}x", rank(v), rank(v - 1)),
+        );
     }
     if s == "22+ 3x+ " {
-        return if percent { "100.0%, Any two".into() } else { "Any two".into() };
+        return if percent {
+            "100.0%, Any two".into()
+        } else {
+            "Any two".into()
+        };
     }
     if !percent {
         return s;
@@ -402,7 +467,10 @@ fn replace_optional_space(s: &str, what: &str, with: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while !rest.is_empty() {
-        if let Some(r) = rest.strip_prefix(&spaced).or_else(|| rest.strip_prefix(what)) {
+        if let Some(r) = rest
+            .strip_prefix(&spaced)
+            .or_else(|| rest.strip_prefix(what))
+        {
             out.push_str(with);
             rest = r;
         } else {
@@ -454,7 +522,11 @@ pub fn range_table(r: &RangeEv, unit: &Unit) -> String {
                 step.abs(),
                 percent.format(r.played[i] as f64),
                 class_name(i),
-                if r.ev[i].is_nan() { "n/a".to_string() } else { unit.format(r.ev[i] as f64, false) },
+                if r.ev[i].is_nan() {
+                    "n/a".to_string()
+                } else {
+                    unit.format(r.ev[i] as f64, false)
+                },
             );
         }
         s += "</tr>\n";
@@ -467,32 +539,52 @@ pub fn range_table(r: &RangeEv, unit: &Unit) -> String {
 pub fn section(r: &RangeEv, unit: &Unit, title: &str) -> String {
     // HRC puts the title in as typed (kept in HRC mode); otherwise `<`, `>` and `&` are escaped,
     // so a title like "<20bb & 3-bet" shows as written instead of breaking the page.
-    let title = if theta_preflop::compat::hrc() { title.to_string() } else { escape_html(title) };
-    format!("<h2>{title}</h2>\n\n<p>{}</p>{}", threshold_text(&r.played, true), range_table(r, unit))
+    let title = if theta_preflop::compat::hrc() {
+        title.to_string()
+    } else {
+        escape_html(title)
+    };
+    format!(
+        "<h2>{title}</h2>\n\n<p>{}</p>{}",
+        threshold_text(&r.played, true),
+        range_table(r, unit)
+    )
 }
 
 /// The template as HRC reads it: every line ended by `\n`.
 fn template_lines(template: &str) -> String {
-    jtext::lines(template).iter().map(|l| format!("{l}\n")).collect()
+    jtext::lines(template)
+        .iter()
+        .map(|l| format!("{l}\n"))
+        .collect()
 }
 
 /// Text as HTML: `&`, `<` and `>` escaped.
 fn escape_html(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// The HTML page HRC's range view exports (`pb`): `template` is the content
 /// of `htmlexport.template`, `title` the description the user typed (escaped,
 /// except in HRC mode, where it goes in as typed as in HRC).
 pub fn html(template: &str, r: &RangeEv, unit: &Unit, title: &str) -> String {
-    template_lines(template).replace("<!--overviewtable-->", "").replace("<!--rangetables-->", &section(r, unit, title))
+    template_lines(template)
+        .replace("<!--overviewtable-->", "")
+        .replace("<!--rangetables-->", &section(r, unit, title))
 }
 
 /// Several ranges on one page, each as [`html`] writes its one. HRC has no
 /// such export; this is the same page with the sections one after another.
 pub fn html_many(template: &str, ranges: &[(String, RangeEv)], unit: &Unit) -> String {
-    let body: Vec<String> = ranges.iter().map(|(title, r)| section(r, unit, title)).collect();
-    template_lines(template).replace("<!--overviewtable-->", "").replace("<!--rangetables-->", &body.join("\n\n"))
+    let body: Vec<String> = ranges
+        .iter()
+        .map(|(title, r)| section(r, unit, title))
+        .collect();
+    template_lines(template)
+        .replace("<!--overviewtable-->", "")
+        .replace("<!--rangetables-->", &body.join("\n\n"))
 }
 
 /// The CSV file HRC's range view exports (`iW`): `Hand,Played,EV` and a line
@@ -530,13 +622,23 @@ mod tests {
         let table = combos();
         let of = |name: &str| -> (usize, Vec<usize>) {
             let class = (0..NUM_CLASSES).find(|&c| class_name(c) == name).unwrap();
-            (class, (0..NUM_COMBOS).filter(|&c| table.class[c] as usize == class).collect())
+            (
+                class,
+                (0..NUM_COMBOS)
+                    .filter(|&c| table.class[c] as usize == class)
+                    .collect(),
+            )
         };
         // AA with four combos left: two the player holds, one of them without an EV, and two he never has.
         let (aa, aces) = of("AA");
         let (kk, kings) = of("KK");
         let (qq, _) = of("QQ");
-        let row = |combo, reach, strategy, ev| ComboRow { combo, reach, strategy, ev };
+        let row = |combo, reach, strategy, ev| ComboRow {
+            combo,
+            reach,
+            strategy,
+            ev,
+        };
         let range = ComboRange {
             rows: vec![
                 row(aces[0], 0.5, 1.0, Some(4.0)),
@@ -567,7 +669,11 @@ mod tests {
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "Hand,Class,Reach,Strategy,Played,EV");
         assert_eq!(lines.len(), 8);
-        assert!(lines[1].ends_with(",AA,0.500,1.000,0.500,4.000") && lines[2].ends_with(",AA,1.000,0.250,0.250,n/a"), "{text}");
+        assert!(
+            lines[1].ends_with(",AA,0.500,1.000,0.500,4.000")
+                && lines[2].ends_with(",AA,1.000,0.250,0.250,n/a"),
+            "{text}"
+        );
         assert!(lines[6].ends_with(",KK,0.250,0.500,0.125,-2.000"), "{text}");
     }
 }

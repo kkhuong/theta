@@ -642,12 +642,27 @@ fn kernel_options_solve_the_same_spot() {
         r
     };
     let reference = base(json!({}));
-    for v in ["dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"] {
+    for v in ["dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"] {
         for prune in [false, true] {
             let r = base(json!({"cfr_variant": v, "prune": prune}));
             assert!(f(&r["exploitability_pct"]) <= 0.3, "{v}: {r}");
             let d = (f(&r["game_value"]["oop"]) - f(&reference["game_value"]["oop"])).abs();
             assert!(d < 0.6, "{v} prune {prune}: value differs by {d}");
+        }
+    }
+    // auto is what no choice runs, and the run says which that was; without sums it is dcfr+.
+    let auto = base(json!({"cfr_variant": "auto"}));
+    assert_eq!((&auto["run"]["cfr_variant"], &auto["game_value"]), (&json!("dcfr"), &reference["game_value"]));
+    assert_eq!(base(json!({"cfr_variant": "auto", "low_memory": true}))["run"]["cfr_variant"], "dcfr+");
+    // The other averaging weights: the same value; a save opens with its own weight and storage without sums refuses them.
+    for v in ["dcfr-g3", "dcfr-g4"] {
+        let r = base(json!({"cfr_variant": v}));
+        assert_eq!(r["run"]["cfr_variant"], v);
+        assert!(f(&r["exploitability_pct"]) <= 0.3 && (f(&r["game_value"]["oop"]) - f(&reference["game_value"]["oop"])).abs() < 0.6, "{v}: {r}");
+        for low in [json!({"low_memory": true}), json!({"storage": "compact"})] {
+            let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ", "cfr_variant": v});
+            a.as_object_mut().unwrap().extend(low.as_object().unwrap().clone());
+            assert!(theta_api::call("postflop_solve", &a).is_err(), "{a}");
         }
     }
     let bad = theta_api::call("postflop_solve", &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
@@ -693,6 +708,7 @@ fn e2_variants_and_low_memory_solve_the_same_spot() {
     assert_eq!(l["board"], "KcQd7h4s2c");
     // Non-clipping variants are refused with low memory.
     assert!(theta_api::call("postflop_solve", &args(json!({"low_memory": true, "cfr_variant": "dcfr"}))).is_err());
+    assert!(theta_api::call("postflop_solve", &args(json!({"low_memory": true, "cfr_variant": "dcfr-g4"}))).is_err());
     for h in ["e3-ref", "e3-low", "e3-loaded"] {
         call("postflop_close", json!({"handle": h}));
     }
@@ -731,8 +747,24 @@ fn compact_storage_solves_reads_and_saves() {
     let l = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "cmp-loaded"}));
     assert_eq!(l["board"], "Kh7d2c5s");
     assert!(theta_api::call("postflop_solve", &args(json!({"storage": "compact", "cfr_variant": "dcfr"}))).is_err());
+    assert!(theta_api::call("postflop_solve", &args(json!({"storage": "compact", "cfr_variant": "dcfr-g4"}))).is_err());
     assert!(theta_api::call("postflop_solve", &args(json!({"storage": "f16"}))).is_err());
     for h in ["cmp-ref", "cmp-c", "cmp-loaded"] {
         call("postflop_close", json!({"handle": h}));
+    }
+}
+
+/// Both players can only hold the last two kings, so no hand is ever dealt and every EV is 0 / 0: refused, on the
+/// reduced and on the full tree (theta-pio itself still builds such a tree, as PioSOLVER does).
+#[test]
+fn ranges_without_a_deal_are_refused() {
+    for isomorphic in [true, false] {
+        let mut a = river();
+        a["board"] = json!("Kc Kd 7h 4s 2c");
+        a["oop_range"] = json!("KK");
+        a["ip_range"] = json!("KK");
+        a["isomorphic"] = json!(isomorphic);
+        let e = theta_api::call("postflop_solve", &a).expect_err("an error");
+        assert!(e.to_string().contains("can be dealt"), "{e}");
     }
 }

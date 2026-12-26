@@ -10,7 +10,9 @@ use theta_server::http::HttpServer;
 
 fn send(addr: SocketAddr, method: &str, path: &str, body: &[u8]) -> (u16, Value) {
     let mut stream = TcpStream::connect(addr).unwrap();
-    stream.set_read_timeout(Some(Duration::from_secs(120))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(120)))
+        .unwrap();
     let head = format!(
         "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
         body.len()
@@ -20,8 +22,17 @@ fn send(addr: SocketAddr, method: &str, path: &str, body: &[u8]) -> (u16, Value)
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).unwrap();
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
-    let status = std::str::from_utf8(&raw[..split]).unwrap().split(' ').nth(1).unwrap().parse().unwrap();
-    (status, serde_json::from_slice(&raw[split + 4..]).unwrap_or(Value::Null))
+    let status = std::str::from_utf8(&raw[..split])
+        .unwrap()
+        .split(' ')
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&raw[split + 4..]).unwrap_or(Value::Null),
+    )
 }
 
 fn river() -> Value {
@@ -34,13 +45,31 @@ fn http_solve_as_a_job_then_read_nodes() {
     let server = HttpServer::bind("127.0.0.1:0", false).unwrap();
     let addr = server.addr();
     let (_, ops) = send(addr, "GET", "/api/operations", b"");
-    let names: Vec<&str> = ops["operations"].as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap()).collect();
-    for op in ["postflop_solve", "postflop_node", "postflop_lock", "postflop_save", "postflop_load", "postflop_close", "upi"] {
+    let names: Vec<&str> = ops["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["name"].as_str().unwrap())
+        .collect();
+    for op in [
+        "postflop_solve",
+        "postflop_node",
+        "postflop_lock",
+        "postflop_save",
+        "postflop_load",
+        "postflop_close",
+        "upi",
+    ] {
         assert!(names.contains(&op), "{op} missing from {names:?}");
     }
     let mut args = river();
     args["handle"] = json!("http-river");
-    let (status, started) = send(addr, "POST", "/api/jobs/postflop_solve", args.to_string().as_bytes());
+    let (status, started) = send(
+        addr,
+        "POST",
+        "/api/jobs/postflop_solve",
+        args.to_string().as_bytes(),
+    );
     assert_eq!(status, 202, "{started}");
     let job = started["job"].as_u64().unwrap();
     let begun = std::time::Instant::now();
@@ -58,13 +87,30 @@ fn http_solve_as_a_job_then_read_nodes() {
     assert_eq!(done["progress"]["phase"], "postflop");
     assert_eq!(done["progress"]["iterations"], 200);
 
-    let (status, node) = send(addr, "POST", "/api/postflop_node", json!({"handle": "http-river", "line": "bet"}).to_string().as_bytes());
+    let (status, node) = send(
+        addr,
+        "POST",
+        "/api/postflop_node",
+        json!({"handle": "http-river", "line": "bet"})
+            .to_string()
+            .as_bytes(),
+    );
     assert_eq!(status, 200, "{node}");
     assert_eq!(node["result"]["player"], "IP");
     assert!(node["text"].as_str().unwrap().contains("Call 100"));
-    let (status, err) = send(addr, "POST", "/api/postflop_node", json!({"handle": "nope", "line": ""}).to_string().as_bytes());
+    let (status, err) = send(
+        addr,
+        "POST",
+        "/api/postflop_node",
+        json!({"handle": "nope", "line": ""}).to_string().as_bytes(),
+    );
     assert_eq!(status, 400, "{err}");
-    send(addr, "POST", "/api/postflop_close", json!({"handle": "http-river"}).to_string().as_bytes());
+    send(
+        addr,
+        "POST",
+        "/api/postflop_close",
+        json!({"handle": "http-river"}).to_string().as_bytes(),
+    );
 
     // The first postflop page is now the app's Postflop page.
     let (status, _) = send(addr, "GET", "/postflop/", b"");
@@ -83,7 +129,12 @@ fn mcp_lists_and_runs_postflop_tools() {
     let mut stdin = child.stdin.take().unwrap();
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
     let mut request = |id: i64, method: &str, params: Value| -> Value {
-        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})).unwrap();
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+        )
+        .unwrap();
         stdin.flush().unwrap();
         let mut line = String::new();
         stdout.read_line(&mut line).unwrap();
@@ -91,18 +142,45 @@ fn mcp_lists_and_runs_postflop_tools() {
         assert_eq!(v["id"], id);
         v["result"].clone()
     };
-    let init = request(1, "initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}));
+    let init = request(
+        1,
+        "initialize",
+        json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}),
+    );
     assert_eq!(init["serverInfo"]["title"], "theta poker solver");
     let tools = request(2, "tools/list", json!({}));
-    let names: Vec<&str> = tools["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
     assert!(names.contains(&"postflop_solve") && names.contains(&"upi"));
-    let solved = request(3, "tools/call", json!({"name": "postflop_solve", "arguments": river()}));
+    let solved = request(
+        3,
+        "tools/call",
+        json!({"name": "postflop_solve", "arguments": river()}),
+    );
     assert_eq!(solved["isError"], false, "{solved}");
-    let handle = solved["structuredContent"]["handle"].as_str().unwrap().to_string();
-    let node = request(4, "tools/call", json!({"name": "postflop_node", "arguments": {"handle": handle, "line": "check"}}));
+    let handle = solved["structuredContent"]["handle"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let node = request(
+        4,
+        "tools/call",
+        json!({"name": "postflop_node", "arguments": {"handle": handle, "line": "check"}}),
+    );
     assert_eq!(node["structuredContent"]["player"], "IP");
-    let upi = request(5, "tools/call", json!({"name": "upi", "arguments": {"handle": handle, "commands": "show_children r:0"}}));
-    assert!(upi["structuredContent"]["replies"][0]["reply"].as_str().unwrap().contains("r:0:c"));
+    let upi = request(
+        5,
+        "tools/call",
+        json!({"name": "upi", "arguments": {"handle": handle, "commands": "show_children r:0"}}),
+    );
+    assert!(upi["structuredContent"]["replies"][0]["reply"]
+        .as_str()
+        .unwrap()
+        .contains("r:0:c"));
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }

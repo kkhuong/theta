@@ -113,12 +113,145 @@
             "neutral": "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order"
           },
           "device": {
-            "value": "the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off)",
+            "value": "not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too)",
             "source": "default",
-            "default": "the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off)",
+            "default": "not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too)",
             "what": "every path's device auto, per class path/players/street/size/payoff/bunching/storage (format 3; theta_runtime::device): cpu, gpu, a GPU kernel, both (with the GPU's share), or GPU workers beside the CPU workers of a batch",
             "neutral": "each path's GPU route has agreement tests vs the CPU (each_device); the CPU stays the referee of final readouts"
           }
+        },
+        "device_classes": {
+          "not_measured": [],
+          "never": [
+            {
+              "classes": "solve/4/*/*/*/*/*",
+              "why": "no GPU kernel solves four players"
+            },
+            {
+              "classes": "solve/4/*/*/*/*/*+locked",
+              "why": "no GPU kernel solves four players"
+            },
+            {
+              "classes": "solve/2/*/*/*/*/16bit+locked",
+              "why": "16-bit storage takes no nodelocks on any device"
+            },
+            {
+              "classes": "solve/2/*/*/*/separable/*",
+              "why": "separable bunching has no GPU kernel"
+            },
+            {
+              "classes": "solve/2/*/*/*/separable/f32|lowmem|compact+locked",
+              "why": "separable bunching has no GPU kernel"
+            },
+            {
+              "classes": "solve/2/*/*/*/exact/16bit",
+              "why": "the GPU kernels take exact bunching in the other storages only"
+            },
+            {
+              "classes": "preflop.nash/*/*/*/*/*/f32+alg=fp+tree=raise",
+              "why": "fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU"
+            },
+            {
+              "classes": "solve/2/*/*/*/marginal/*",
+              "why": "marginal bunching is timed on rivers and turns in f32 storage, and on flops of 64 MB and more in chip EV; else the tree without bunching stands in"
+            },
+            {
+              "classes": "solve/2/*/*/*/marginal/f32|lowmem|compact+locked",
+              "why": "nodelocks with marginal bunching are timed on turns in chip EV; else the tree without one of the two stands in"
+            },
+            {
+              "classes": "solve/3/*/*/*/*/*+locked",
+              "why": "3-way nodelocks are timed on turns of 3,000 decisions and more in chip EV; else the tree without them stands in"
+            },
+            {
+              "classes": "preflop.mc/*/*/*/*/none/f32+locked+tree=*",
+              "why": "Monte Carlo is timed without nodelocks: the hand without them stands in"
+            },
+            {
+              "classes": "solve/3/*/*/*/marginal/*",
+              "why": "3-way bunching is timed on turns of 3,000 decisions and more; else the tree without bunching stands in"
+            },
+            {
+              "classes": "solve/3/*/*/*/none/f32|lowmem",
+              "why": "3-way solves are timed in 16-bit storage, the default one"
+            },
+            {
+              "classes": "solve/3/flop/small|medium/*/none/16bit",
+              "why": "a 3-way flop has more decisions than this"
+            },
+            {
+              "classes": "solve/2/flop/small/*/none/f32|lowmem",
+              "why": "a flop tree under 64 MB: a solve too short to matter"
+            },
+            {
+              "classes": "solve/2/flop/small/*/none/f32+locked",
+              "why": "a flop tree under 64 MB: a solve too short to matter"
+            },
+            {
+              "classes": "solve/2/flop/*/icm/none/f32+locked",
+              "why": "a flop takes minutes to time: nodelocked ones are timed in chip EV"
+            },
+            {
+              "classes": "solve/2/flop/*/icm/none/lowmem",
+              "why": "a flop takes minutes to time: low memory is timed in chip EV"
+            },
+            {
+              "classes": "solve/2/flop/*/*/none/16bit|compact",
+              "why": "a flop takes minutes to time: 16-bit and compact storage are timed on rivers and turns"
+            },
+            {
+              "classes": "solve/2/flop/*/*/exact/*",
+              "why": "a flop takes minutes to time: exact bunching is timed on rivers and turns"
+            },
+            {
+              "classes": "solve/2/flop/*/*/exact/*+locked",
+              "why": "a flop takes minutes to time: exact bunching is timed on rivers and turns"
+            },
+            {
+              "classes": "solve/2/flop/*/*/none/lowmem|compact+locked",
+              "why": "a flop takes minutes to time: nodelocks in these storages are timed on rivers and turns, or not at all"
+            },
+            {
+              "classes": "solve/2/river|turn/*/icm/none/lowmem+locked",
+              "why": "nodelocks in low memory are timed in chip EV"
+            },
+            {
+              "classes": "solve/2/river|turn/*/*/none/compact+locked",
+              "why": "compact storage takes nodelocks before the river only"
+            },
+            {
+              "classes": "solve/2/river|turn/*/*/exact/lowmem|compact+locked",
+              "why": "nodelocks with exact bunching are timed in f32 storage"
+            },
+            {
+              "classes": "realize|label/2/flop/small/*/none/f32+target=2",
+              "why": "the timed flops are trees of 64 MB and more"
+            },
+            {
+              "classes": "realize|label/2/flop/*/*/none/f32+target=*",
+              "why": "timed at the rounds' 2 % of the pot only: flops solved further take minutes each"
+            },
+            {
+              "classes": "preflop.mc/*/*/*/*/none/f32+tree=*",
+              "why": "Monte Carlo is timed for 6 players push/fold, 3 on a raise tree and 9 under ICM"
+            },
+            {
+              "classes": "preflop.nash/*/*/*/*/none|folded/f32+alg=cfrplus+tree=*",
+              "why": "the enumerated engine is timed for 3, 6 and 9 players with the default bunching"
+            },
+            {
+              "classes": "preflop.nash/*/*/*/*/none|folded/f32+alg=fp+tree=pushfold",
+              "why": "the enumerated engine is timed for 3, 6 and 9 players with the default bunching"
+            },
+            {
+              "classes": "preflop.fgs/*/*/*/icm/none/f32+depth=1",
+              "why": "depth 1 has batches too small for a GPU"
+            },
+            {
+              "classes": "preflop.fgs/*/*/*/icm/none/f32+depth=*",
+              "why": "FGS is timed at the automatic depths and for 6 players at depth 3"
+            }
+          ]
         },
         "limits": "<masked>",
         "excluded": [
@@ -195,9 +328,10 @@
         "<masked line>",
         "postflop.device    the GPU only with exact bunching (default)",
         "batch.device       CPU workers only (default)",
-        "device             the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off) (default)",
+        "device             not measured: the CPU; nodelocks and marginal bunching, the device of the same tree without them; 3-way on NVIDIA, the GPU from 3,000 decisions and from 600 after a run's first 3-way solve (THETA_TUNE=off: Metal with exact bunching too) (default)",
         "<masked line>",
         "<masked line>",
+        "device classes no profile measures, with the reasons: 32 (--json, docs/DEVICES.md)",
         "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"
       ]
     },

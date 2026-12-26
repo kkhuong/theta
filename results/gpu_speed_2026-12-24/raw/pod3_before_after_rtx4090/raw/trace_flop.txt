@@ -1,0 +1,9 @@
+{"spot":"flop","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":13,"hands":[432,333],"game_mb":497,"build_ms":89.2}
+{"spot":"flop","mode":"trace","on":"gpu","nudge":0,"pct":"3.2257 0.7051 0.2848 0.1536"}
+{"spot":"flop","mode":"trace","on":"gpu","nudge":1,"pct":"3.2272 0.7045 0.2848 0.1536"}
+{"spot":"flop","mode":"trace","on":"gpu","nudge":2,"pct":"3.2279 0.7049 0.2846 0.1535"}
+{"spot":"flop","mode":"trace","on":"gpu","nudge":3,"pct":"3.2218 0.7054 0.2850 0.1537"}
+{"spot":"flop","mode":"trace","on":"cpu","nudge":0,"pct":"3.2264 0.7058 0.2855 0.1540"}
+{"spot":"flop","mode":"trace","on":"cpu","nudge":1,"pct":"3.2290 0.7056 0.2849 0.1536"}
+{"spot":"flop","mode":"trace","on":"cpu","nudge":2,"pct":"3.2296 0.7056 0.2853 0.1538"}
+{"spot":"flop","mode":"trace","on":"cpu","nudge":3,"pct":"3.2277 0.7058 0.2852 0.1538"}

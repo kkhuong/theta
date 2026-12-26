@@ -209,7 +209,8 @@ holds
   (three decimals);
 - `nodes/N.json` for the N-th exported decision: `player`, `street`, `children`, `board` (after
   the flop), `sequence` (every action from the start of the hand: player, type `F`/`X`/`C`/`R`,
-  amount in hundredths of a chip, street), `actions` (type, amount and, if the decision it leads
+  amount in hundredths of a chip (of the hand in larger chips where the settings have
+  `handdata.chipScale`, theta only), street), `actions` (type, amount and, if the decision it leads
   to is exported too, `node`) and `hands`: per hand class before the flop, per combo after it,
   `weight` (how often the player gets here with it, four decimals), `played` (frequency of each
   action) and `evs` (EV of each action relative to the first, five decimals, in big blinds for

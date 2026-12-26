@@ -1,0 +1,6 @@
+test fgs::gpu::tests::cubecl_matches_the_cpu ... FGS kernel on CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)
+F64 2 players: 48 of 80 the same bits, largest gap 1.421e-14
+thread 'fgs::gpu::tests::cubecl_matches_the_cpu' (19083) panicked at crates/theta-preflop/src/fgs/gpu/tests.rs:82:17:
+test fgs::gpu::tests::whole_trees_match_the_cpu ... 4 players depth 2: Stats { hands: 322, batches: 6, seconds: 0.368655633, wall: 0.369640138, failed: None }, largest gap 7.1e-15
+3 players depth 3: Stats { hands: 301, batches: 6, seconds: 0.097232467, wall: 0.098396014, failed: None }, largest gap 7.1e-15
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 147 filtered out; finished in 1.35s

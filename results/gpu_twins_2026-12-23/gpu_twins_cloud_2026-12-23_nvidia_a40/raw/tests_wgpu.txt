@@ -1,0 +1,58 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.28s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+
+running 19 tests
+test gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel ... gpu-vs-cpu dead-rivers Ks 7d 2c 4h on cubecl: exploitability CPU 3.48819 GPU 4.05318, EV gap 0.25594, frequencies 1.779 points (reference null) OUTSIDE THE BAR
+
+thread 'gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel' (14847) panicked at crates/theta-postflop/src/gpu_check.rs:156:5:
+dead-rivers Ks 7d 2c 4h on cubecl: outside the bar: Gap { exploit_cpu: 3.488187485846993, exploit_gpu: 4.053180197010988, ev: 0.2559442934780236, freq: 1.7787576495843642, ref_freq: None }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test gpu_dead_rivers_tests::dead_river_trees_match_the_unmerged_tree_in_the_first_iterations ... cubecl, 1 iterations: merged 869.439037 unmerged 869.439037, EV [1245.380633279857, 744.6193962108139] vs [1245.380633279857, 744.6193962108139]
+cubecl, 2 iterations: merged 800.687700 unmerged 800.687706, EV [741.0047960256687, 1248.9952073446937] vs [741.0047887232168, 1248.9951961101524]
+ok
+test gpu_dead_rivers_tests::dead_river_trees_with_a_nodelock_match_the_unmerged_tree ... dead-rivers locked on cubecl: merged vs unmerged: exploitability 1.16102 vs 1.16102, EV [1494.2780155790024, 2905.7219556725545] vs [1494.2780155790024, 2905.7219556725545]
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_unreached_tests::pruned_lines_keep_their_strategy_sums_on_every_kernel ... gpu-vs-cpu nodelock unreached on cubecl: exploitability CPU 0.06493 GPU 0.06698, EV gap 0.00075, frequencies 0.159 points (reference null)
+cubecl: r:0:b2904:c:2d max distance from uniform 0.5 (CPU 0.5)
+ok
+
+failures:
+
+failures:
+    gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel
+
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 233 filtered out; finished in 32.51s
+
+error: test failed, to rerun pass `-p theta-postflop --lib`

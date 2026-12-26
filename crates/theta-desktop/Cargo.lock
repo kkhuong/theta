@@ -3638,6 +3638,7 @@ dependencies = [
  "theta-history",
  "theta-hrc",
  "theta-preflop",
+ "theta-runtime",
 ]
 
 [[package]]
@@ -3720,6 +3721,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "theta-preflop",
+ "theta-runtime",
  "zstd",
 ]
 

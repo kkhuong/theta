@@ -1,0 +1,253 @@
+{
+ "total": {
+  "hand": 5551,
+  "line": 345,
+  "class": 744,
+  "text": 62
+ },
+ "wrong": {
+  "hand": 1364,
+  "line": 12,
+  "class": 348,
+  "text": 23
+ },
+ "groups": {
+  "hand": {
+   "hands": 879,
+   "numbers": 229,
+   "words": 384
+  },
+  "line": {
+   "hands": 12,
+   "numbers": 0,
+   "words": 0
+  },
+  "class": {
+   "hands": 295,
+   "numbers": 89,
+   "words": 0
+  },
+  "text": {
+   "hands": 0,
+   "numbers": 0,
+   "words": 23
+  }
+ },
+ "reasons": {
+  "hand": {
+   "names a hand that does not belong": 845,
+   "block bet that costs more": 15,
+   "wording": 384,
+   "call to improve while ahead": 18,
+   "hand called a draw, has none": 49,
+   "part amount": 182,
+   "amount of a named hand": 229
+  },
+  "line": {
+   "names a hand that brings under 2 %": 9,
+   "names a hand that does not belong": 5
+  },
+  "class": {
+   "heading true of some combos only": 295,
+   "rows do not add up to the gain": 89
+  },
+  "text": {
+   "text calls a call a bet": 23
+  }
+ },
+ "notes": {
+  "parts of 0.005 bb or more with a hand named": 22749,
+  "hands named": 40913,
+  "flop (not recomputed): \"semi-bluff\"": 129,
+  "flop (not recomputed): \"value bet\"": 334,
+  "flop (not recomputed): \"equity denial\"": 702,
+  "draw / block from hands it cannot catch, price not worked out": 61,
+  "flop (not recomputed): \"bluff\"": 178,
+  "flop (not recomputed): \"block bet\"": 3,
+  "flop: \"semi-bluff\"": 320,
+  "flop: \"value bet\"": 783,
+  "draw / block from hands it cannot catch, at a cheaper price": 18,
+  "draw / block from hands it cannot catch, at no cheaper price": 15,
+  "flop: \"block bet\"": 18,
+  "flop: \"bluff\"": 435,
+  "flop: \"equity denial\"": 433,
+  "flop: \"draw\"": 68,
+  "flop: \"bluff-catcher\"": 558,
+  "flop: \"drawing call\"": 127,
+  "flop: \"value call\"": 262,
+  "flop (not recomputed): \"drawing call\"": 85,
+  "flop (not recomputed): \"value call\"": 231,
+  "flop (not recomputed): \"bluff-catcher\"": 478,
+  "flop (not recomputed): \"float\"": 169,
+  "flop (not recomputed): \"call to improve\"": 18,
+  "flop (not recomputed): \"none\"": 6,
+  "flop (not recomputed): \"draw\"": 48,
+  "flop: \"float\"": 166
+ },
+ "byStreet": {
+  "hand flop": {
+   "total": 5551,
+   "wrong": 1364
+  },
+  "line flop": {
+   "total": 345,
+   "wrong": 12
+  },
+  "class flop": {
+   "total": 744,
+   "wrong": 348
+  },
+  "text flop": {
+   "total": 62,
+   "wrong": 23
+  }
+ },
+ "spots": [
+  {
+   "board": "JhTh9h",
+   "texture": "monotone, connected",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 2019,
+     "wrong": 567
+    },
+    "line": {
+     "total": 167,
+     "wrong": 7
+    },
+    "class": {
+     "total": 285,
+     "wrong": 124
+    },
+    "text": {
+     "total": 24,
+     "wrong": 9
+    }
+   },
+   "nodes": 21,
+   "pairs": 24,
+   "numbers": 14,
+   "exploitability_pct": 0.7403793551772229,
+   "iterations": 50,
+   "seconds": 403
+  },
+  {
+   "board": "JsJd4c",
+   "texture": "paired rainbow",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 1665,
+     "wrong": 296
+    },
+    "line": {
+     "total": 90,
+     "wrong": 3
+    },
+    "class": {
+     "total": 221,
+     "wrong": 72
+    },
+    "text": {
+     "total": 19,
+     "wrong": 7
+    }
+   },
+   "nodes": 17,
+   "pairs": 19,
+   "numbers": 12,
+   "exploitability_pct": 0.958058322348513,
+   "iterations": 77,
+   "seconds": 448
+  },
+  {
+   "board": "8h8d3h",
+   "texture": "paired two-tone",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 1867,
+     "wrong": 501
+    },
+    "line": {
+     "total": 88,
+     "wrong": 2
+    },
+    "class": {
+     "total": 238,
+     "wrong": 152
+    },
+    "text": {
+     "total": 19,
+     "wrong": 7
+    }
+   },
+   "nodes": 17,
+   "pairs": 19,
+   "numbers": 12,
+   "exploitability_pct": 0.9043927883216186,
+   "iterations": 50,
+   "seconds": 377
+  }
+ ],
+ "examples": {
+  "class: heading true of some combos only": [
+   "JhTh9h OOP at r:0, Bet 3 (51%) over Check: 76s is headed \"Gutshot\"; 7h6h is Flush",
+   "JsJd4c OOP at r:0, Bet 3 (51%) over Check: KQo is headed \"draw\"; KdQc is a equity denial",
+   "8h8d3h OOP at r:0, Bet 6.44 (33%) over Check: 76s is headed \"Nothing\"; 7h6h is Flush draw"
+  ],
+  "hand: names a hand that does not belong": [
+   "JhTh9h OOP at r:0:c:c:2c, Bet 4 (68%) over Check: QcJc (Top pair, good kicker): \"Draw / block: better hands call or raise and the bet still beats the check (a bigger pot to draw to, or a cheaper showdown)\" from Straight flush: it has under 2 % equity against them and pays more than after the check",
+   "JsJd4c IP at r:0:c:c:2c:b4, Call 4 over Fold: KcQc (Flush draw): \"Ahead\" from King high (\"Hands you beat now: the call wins against them\"): not beaten now",
+   "8h8d3h OOP at r:0, Bet 6.44 (33%) over Check: 7h6h (Flush draw): \"Bluff\" from Overpair (\"better hands fold\"): never folds"
+  ],
+  "hand: block bet that costs more": [
+   "JhTh9h IP at r:0:c:c:2c:c, Bet 4 (68%) over Check: QhQc: \"block bet\", but against the better hands that call it puts in more chips than the check",
+   "JsJd4c OOP at r:0:c:c:2c, Bet 4 (68%) over Check: Ad4d: \"block bet\", but against the better hands that call it puts in more chips than the check",
+   "8h8d3h OOP at r:0:c:b6.44:c:Kd, Bet 24.29 (75%) over Check: JhJd: \"block bet\", but against the better hands that call it puts in more chips than the check"
+  ],
+  "line: names a hand that brings under 2 %": [
+   "JhTh9h IP at r:0:c:c:2c:c, Bet 4 (68%) over Check: Overpair: \"Mostly bluff from Overpair, Two pair\": Two pair brings 0.4 % of it",
+   "8h8d3h IP at r:0:c:b6.44:c:Kd:c, Bet 24.29 (75%) over Check: Middle pair: \"Mostly bluff from Pocket pair below top pair, Top pair, top kicker\": Top pair, top kicker brings 0.1 % of it"
+  ],
+  "text: text calls a call a bet": [
+   "JhTh9h IP at r:0:c:c:2c:b4, Call 4 over Fold: Straight flush               100.0% bet  value  15.85 bluff   0.00 denial   0.00 draw   0.00 split   0.00  costs  -0.00",
+   "JsJd4c IP at r:0:c:c:2c:b4, Call 4 over Fold: Quads                         99.7% bet  value  17.21 bluff   0.00 denial   0.00 draw   0.00 split   0.00  costs   0.00",
+   "8h8d3h IP at r:0:c:c:2c:b14.63, Call 14.63 over Fold: Quads                         50.0% bet  value  35.39 bluff   0.00 denial   0.00 draw   0.00 split   0.00  costs   0.00"
+  ],
+  "hand: wording": [
+   "JhTh9h OOP at r:0:c:b3, Raise 15 (101%) over Fold: Tc9c: \"Draw / block: better hands call or raise and the bet still beats the check (a bigger pot to draw to, or a cheaper showdown)\": compared with a fold, not a check",
+   "JsJd4c OOP at r:0:c:b3, Raise 15 (101%) over Fold: KcQc: \"Draw / block: better hands call or raise and the bet still beats the check (a bigger pot to draw to, or a cheaper showdown)\": compared with a fold, not a check",
+   "8h8d3h OOP at r:0:c:b6.44, Raise 38.82 (100%) over Fold: 7h6h: \"Draw / block: better hands call or raise and the bet still beats the check (a bigger pot to draw to, or a cheaper showdown)\": compared with a fold, not a check"
+  ],
+  "class: rows do not add up to the gain": [
+   "JhTh9h OOP at r:0:c:b3, Raise 15 (101%) over Fold: T9s: -1.38 against -1.32",
+   "JsJd4c OOP at r:0, Bet 3 (51%) over Check: KQs: 0.23 against 0.26",
+   "8h8d3h OOP at r:0, Bet 6.44 (33%) over Check: T9s: 0.06 against 0.10"
+  ],
+  "hand: call to improve while ahead": [
+   "JhTh9h IP at r:0:b3, Call 3 over Fold: 6d6c: \"call to improve\" with weak pair, ahead now of open-ended (8+ outs)"
+  ],
+  "hand: hand called a draw, has none": [
+   "JsJd4c OOP at r:0, Bet 3 (51%) over Check: KcQc: \"draw\" for king high without a flush or straight draw",
+   "8h8d3h OOP at r:0, Bet 6.44 (33%) over Check: QcJc: \"draw\" for nothing without a flush or straight draw"
+  ],
+  "hand: part amount": [
+   "JsJd4c OOP at r:0:b3:c:3s, Bet 9 (76%) over Check: 7c6c: bluff 1.319, recomputed 0.716"
+  ],
+  "hand: amount of a named hand": [
+   "JsJd4c OOP at r:0:b3:c:3s, Bet 9 (76%) over Check: 7c6c: bluff from Flush draw 0.693, recomputed 0.000"
+  ],
+  "line: names a hand that does not belong": [
+   "JsJd4c OOP at r:0:b3:c:3s, Bet 9 (76%) over Check: Middle pair: \"Equity denial\" from Flush draw: never folds",
+   "8h8d3h IP at r:0:c:b6.44:c:Kd:c, Bet 24.29 (75%) over Check: Middle pair: \"Bluff\" from Top pair, top kicker: never folds"
+  ]
+ }
+}

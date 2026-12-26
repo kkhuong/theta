@@ -1,0 +1,18 @@
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+GPU 0: NVIDIA GeForce RTX 3090 (UUID: GPU-7cf5a285-f2b8-f9b0-ab75-0719b07d70ae)
+gpu probe: ok (context and 1 MiB on device 0)
+THETA-GPU-OK
+THETA-MACHINE:date_utc: 2026-12-24T03:01:06Z
+THETA-MACHINE:pod: 936re4p3zf0cj9
+THETA-MACHINE:commit: 61deea219c917b3a80a30d0e16eedcc073154057
+THETA-MACHINE:patch_sha256: d80d793087907a237b6b2dec0ccaf18cf6dea3a5e23ee4e0365dc1ed1c40c24d
+THETA-MACHINE:launched_from: 919f043aa3f5bd70c042b92a8de3afaad9e64e88
+THETA-MACHINE:cpu_model: 11th Gen Intel(R) Core(TM) i7-11700F @ 2.50GHz
+THETA-MACHINE:cpu_threads: 16
+THETA-MACHINE:cpu_quota: 680000 100000
+THETA-MACHINE:memory_kb: 65514316
+THETA-MACHINE:gpu: NVIDIA GeForce RTX 3090, 580.196.07, 24576 MiB;
+THETA-MACHINE:os: Ubuntu 24.04.1 LTS, kernel 6.8.0-155-generic
+THETA-MACHINE:cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+THETA-NET SLOW 3.3 MB/s for 350176 KB

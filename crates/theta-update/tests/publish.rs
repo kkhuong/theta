@@ -18,14 +18,15 @@ const VAULT_FILE: &[u8] = b"vault-sealed-line-AbC_-123\r\nsecond line without en
 fn look(temp: &Temp, remote: &Path) -> std::path::PathBuf {
     static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let dir = temp.path(&format!("check-{}", COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
-    sh(&temp.0, &["clone", "--quiet", text(remote), text(&dir)]);
+    copy(remote, &dir);
     dir
 }
 
 /// Another program publishes its file the way VAULT does: a new single commit, forced.
 fn other_program_publishes(temp: &Temp, remote: &Path, files: &[(&str, &[u8])]) {
-    let dir = temp.path("other-program");
-    let _ = std::fs::remove_dir_all(&dir);
+    // A folder of its own each time: one that could not be removed (git's files are read-only) would publish its old files too.
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = temp.path(&format!("other-program-{}", COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     std::fs::create_dir_all(&dir).unwrap();
     sh(&dir, &["init", "--quiet", "--initial-branch=main"]);
     who(&dir);
@@ -203,7 +204,7 @@ fn ship_commits_pushes_and_then_publishes_a_version_higher_than_the_last() {
 
     // An install sees it and pulls it.
     let install = shop.temp.path("install");
-    sh(&shop.temp.0, &["clone", "--quiet", text(&shop.github), text(&install)]);
+    copy(&shop.github, &install);
     sh(&install, &["reset", "--quiet", "--hard", "HEAD~1"]);
     let mut updater = Updater::new(&install, "x", public());
     updater.fetch = Box::new({

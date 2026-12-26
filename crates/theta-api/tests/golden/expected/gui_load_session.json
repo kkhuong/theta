@@ -276,6 +276,9 @@
             "maxactive": 2
           }
         },
+        "file_info": {
+          "contents": "full"
+        },
         "unit": {
           "kind": "big_blinds",
           "symbol": "BB",
@@ -677,6 +680,9 @@
             "type": "montecarlo",
             "maxactive": 2
           }
+        },
+        "file_info": {
+          "contents": "full"
         }
       },
       "text": {
@@ -1040,6 +1046,9 @@
             "type": "montecarlo",
             "maxactive": 2
           }
+        },
+        "file_info": {
+          "contents": "full"
         }
       },
       "text": {
@@ -1591,6 +1600,9 @@
             "type": "montecarlo",
             "maxactive": 2
           }
+        },
+        "file_info": {
+          "contents": "full"
         }
       },
       "text": {
@@ -1894,6 +1906,9 @@
             "type": "montecarlo",
             "maxactive": 2
           }
+        },
+        "file_info": {
+          "contents": "full"
         }
       },
       "text": {
@@ -2257,6 +2272,9 @@
             "type": "montecarlo",
             "maxactive": 2
           }
+        },
+        "file_info": {
+          "contents": "full"
         }
       },
       "text": {

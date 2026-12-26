@@ -104,9 +104,9 @@ What to know about the tools:
 | Request | Answer |
 |---|---|
 | `GET /api/operations` | `{"operations": [{name, description, input_schema}, ..]}` |
-| `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}` |
+| `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}`, and beside it, where theta knows them, `code`, `plain`, `fix` and `field` ([server-and-gui.md](reference/server-and-gui.md#what-an-error-says)) |
 | `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
-| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`) |
+| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`, with `code`, `plain`, `fix`, `field`) |
 | `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
 | `DELETE /api/jobs/<n>` | forgets a finished job |
 | `POST /api/live` ... | a hand kept in memory: change it, run more, look at it without solving again. See README, "Server and GUI" |
@@ -208,7 +208,7 @@ after lock edits made with `max_iterations: 0`); `postflop_lock` takes `fit` (`e
 `freeze_line`. Hand histories: `my_hands` (every hero decision graded against theta's solves, mistakes in bb, leaks,
 stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
 `postflop_best_size`; tree sizes: `postflop_auto_sizing` (the best 1-2 bet and raise sizes per street and player from a rich
-menu, with the EV lost; a job). docs/USAGE.md §9 "Exploit tools", §13.
+menu, with the EV lost, and EV / EQ / EQR and the split of actions per menu; a job). docs/USAGE.md §9 "Exploit tools", §13.
 
 **Study patterns (theta's core use for agents).** `postflop_patterns` sweeps one spot family over a flop set and
 answers "how does the play change with the board": `level: "flop"` gives texture classes (`A-high rainbow`, `low
@@ -259,8 +259,10 @@ All of these were run. They are shown as arguments for `theta --json call <opera
            {"path": "[F]", "seat": "SB", "actions": [..]}, ..]}
 ```
 
-Other models: `{"model": "chip_ev"}` (the default; `rake` optional), `{"model": "fgs", "payouts": [..], "depth": 2}`,
+Other models: `{"model": "chip_ev"}` (the default; `rake` optional), `{"model": "fgs", "payouts": [..]}` (depth automatic by players; `"depth": 2` fixes it),
 `{"model": "mtt_icm", "payouts": [..], "other_stacks": [..]}`; each takes `bounty`.
+In a postflop solve with three or more players at the table, `fgs` and `continuation` need the seating: `"table": {"table_stacks": [CO, BU, SB, BB], "seats": [OOP's place, IP's place]}`
+(chips behind, preflop order, places from 0) instead of `other_stacks`.
 `structure` turns a payout list or a built-in structure into the `equity` object.
 
 **Equity of two ranges** (`equity`):
@@ -475,7 +477,7 @@ not depend on the machine.
     `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to run CI on any branch before queueing it
     (any name but `train-*` runs every platform).
   - **Core CI before the merge, the rest after** (decided 2026-12-20): a code train waits only for the core jobs.
-    **Every push to main** then runs what the train did not: Windows (the MSVC suite, WARP, x86-64-v3, satellites),
+    **Every push to main** then runs what the train did not: Windows (the MSVC suite, x86-64-v3, satellites),
     Linux arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 and macOS arm64 suites and
     theta-check ran on the train's exact tree and are not repeated; no other macOS job either: the account gets five
     macOS runners at a time, and trains were queueing 20-30 minutes for them, 2026-12-20). A running main run is never
@@ -705,7 +707,9 @@ Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more th
   in `~/.theta-pre-ci-overrides.log`).
 
 - No `/` assumptions: a `/` in any path or id that reaches output or goldens breaks Windows (use the masks).
-- GPU tests have time limits on WARP / lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
+- `THETA_GPU_TEST_DEVICE="wgpu<spirv> llvmpipe"` (words of the runtime's and the device's name) fails theta-postflop's CubeCL tests on
+  any other device, or on none: set it in a job that must not pass by skipping.
+- GPU tests have time limits on lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run
   `ci-branch.sh --prefix gpu` early.
 - Regenerate generated files after the last change, never hand-merge them: `docs/operations.md`
   (`theta ops --markdown`), `pdf/*.pdf` (`scripts/build-pdfs.sh`), goldens `ops_json` / `help_*`

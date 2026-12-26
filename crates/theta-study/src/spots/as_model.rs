@@ -66,6 +66,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         return Err("play as model needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
     }
     let max_iterations = args.get("max_iterations").and_then(Value::as_u64).unwrap_or_else(|| spot.default_max_iterations());
+    // Before anything changes: a refusal half-way would leave the model's nodelocks on.
+    super::may_solve_on(&spot, max_iterations)?;
     let accuracy = args.get("accuracy").and_then(Value::as_f64).unwrap_or(0.5);
     let check_every = args.get("check_every").and_then(Value::as_u64);
     let user_locks = spot.locked.clone();
@@ -80,6 +82,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         return Ok(Output { text: format!("model off: {removed} decisions unlocked"), json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
     }
     let profile = resolve(args.get("model").ok_or("model: a name or a profile")?, args.get("dir").and_then(Value::as_str))?;
+    crate::models::must_play(&profile, "postflop")?;
     let p = player_index(args.get("player").and_then(Value::as_str).ok_or("player: oop or ip")?)?;
     let aggressor = match args.get("aggressor").and_then(Value::as_str).unwrap_or("none") {
         "none" => None,
@@ -91,14 +94,26 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     let first_street = spot.board.len() / 2;
     let keep = |path: &str| user_locks.iter().any(|l| l == path);
-    let info = spot.engine.with_game(|g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep))??;
+    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep));
+    // No solve follows that would let the threads go: an open spot keeps none between calls.
+    if max_iterations == 0 || !matches!(info, Ok(Ok(_))) {
+        spot.engine.release_pool();
+    }
+    let mut info = info??;
+    if info["decisions"] == 0 {
+        info["warning"] = json!("the model has no number for any decision of its player here: nothing is nodelocked");
+    }
+    let info = info;
     let who = if p == 0 { "OOP" } else { "IP" };
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
     let run = if max_iterations > 0 { solve_against(&mut spot, p, accuracy, max_iterations, check_every, &handle)? } else { Value::Null };
-    let text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
+    let mut text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
+    for w in ["warning", "size_warning"].iter().filter_map(|k| info[*k].as_str()) {
+        text.push_str(&format!("\nwarning: {w}"));
+    }
     Ok(Output { json: json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)}), text })
 }
 
@@ -112,15 +127,17 @@ pub fn run(args: &Value) -> Result<Output, String> {
 /// needed 1.5-3x the iterations and stopped with his EV further from his answer (results/cold_hero_2026-12-22).
 fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, check_every: Option<u64>, handle: &str) -> Result<Value, String> {
     let started = std::time::Instant::now();
-    match spot.engine.with_game(|g| g.install_best_response(1 - p))? {
+    match spot.engine.with_game_on(spot.threads, |g| g.install_best_response(1 - p))? {
         Ok(()) => {
             spot.results = spot_results(spot)?;
+            spot.engine.release_pool();
             let pct = spot.results.exploitability / spot.scale * 100.0;
             Ok(json!({"iterations": 0, "total_iterations": spot.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,
                       "target_exploitability_pct": accuracy, "converged": spot.results.exploitability <= accuracy.max(0.0) / 100.0 * spot.scale,
                       "exploitability_pct": pct, "cancelled": false, "device": "cpu", "exact_best_response": true}))
         }
         Err(why) => {
+            super::may_solve_on(spot, max_iterations)?;
             spot.engine.with_game(|g| g.restart_cold_hero(1 - p))??;
             let mut run = run_solver(spot, accuracy, max_iterations, check_every, Some(handle))?;
             run["cold_restart"] = json!(true);
@@ -160,6 +177,20 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
     }
     let r = run(&a)?.json;
     let mut out = json!({"model": r["model"]});
+    if r["model"]["size_warning"].is_string() {
+        out["size_warning"] = r["model"]["size_warning"].clone();
+    }
+    // The answer to the model: where it ran, how far it got, and why it is a CPU walk or a solve.
+    let run = &r["run"];
+    // Rounded: an exact answer leaves float noise there.
+    let pct = r["results"]["exploitability_pct"].as_f64().map(|x| (x * 1e4).round() / 1e4);
+    out["solved_again"] = json!({"device": run["device"], "iterations": run["iterations"], "exploitability_pct": pct,
+                                 "worst_gain": r["results"]["worst_gain"], "weaker_side": r["results"]["weaker_side"], "exact_best_response": run["exact_best_response"]});
+    out["solved_again"]["note"] = if run["exact_best_response"] == true {
+        json!("the model fixes every decision of its player: the answer is one walk on the CPU, no iterations")
+    } else {
+        run["device_note"].clone()
+    };
     // The settled-root check of the solve again, when the spot has it on (crate::settle; the reports do).
     if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
         out["settled"] = st["settled"].clone();
@@ -178,6 +209,22 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A model put on a spot, solved against (a second solve, or one walk) or not at all: the spot keeps no threads after.
+    #[test]
+    fn a_model_leaves_no_threads_on_the_spot() {
+        let h = "t-model-threads";
+        crate::spots::solve(&json!({"handle": h, "board": "Ks9d5c2h2d", "pot": 20, "stack": 40, "oop_range": "AA-22,AK,KQ,QJ,JT", "ip_range": "AA-22,AK,KQ,QJ,T9",
+            "bets": {"river": {"bet": "50", "raise": "100"}}, "cap": 2, "accuracy": 1, "max_iterations": 50, "threads": 2}))
+        .unwrap();
+        let free = json!({"postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}});
+        let fixed = json!({"postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6, "fold_to_bet": 0.4, "raise_vs_bet": 0.1, "fold_to_raise": 0.5, "reraise": 0.1}}});
+        for (model, max) in [(&free, 0), (&fixed, 0), (&free, 20), (&fixed, 20)] {
+            run(&json!({"handle": h, "model": model, "player": "ip", "max_iterations": max})).unwrap();
+            assert!(!get(h).unwrap().lock().unwrap().engine.holds_threads(), "max_iterations {max}, {model}");
+        }
+        crate::spots::close(&json!({"handle": h})).unwrap();
+    }
 
     /// The play as model of a river spot by a model without raise numbers (decisions facing a raise stay free): the
     /// re-solve restarts the hero cold; stopped short (2 iterations, as a cancel leaves it) the run says the hero's

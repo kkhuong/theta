@@ -1,0 +1,470 @@
+debconf: delaying package configuration, since apt-utils is not installed
+THETA-MACHINE:date_utc: 2026-12-23T23:54:11Z
+THETA-MACHINE:pod: ci9znosn711s12
+THETA-MACHINE:commit: 61deea219c917b3a80a30d0e16eedcc073154057
+THETA-MACHINE:patch_sha256: 00ecb20ac5e1c73094b77d77aa196c73415675bb3aa6f7105d46e8aeb518d7eb
+THETA-MACHINE:launched_from: 7d4a7f3131a7a6cd947b6043c709f237cdee00cd (uncommitted changes)
+THETA-MACHINE:cpu_model: AMD EPYC 9655P 96-Core Processor
+THETA-MACHINE:cpu_threads: 16
+THETA-MACHINE:cpu_quota: max 100000
+THETA-MACHINE:memory_kb: 791694180
+THETA-MACHINE:gpu: none
+THETA-MACHINE:os: Ubuntu 24.04.5 LTS, kernel 6.8.0-147-generic
+THETA-NET OK 25.1 MB/s for 350184 KB
+THETA-POD-READY
+debconf: delaying package configuration, since apt-utils is not installed
+[averaging 23:54:40] build
+[averaging 23:56:32] flop_Kh7d2c_c0: exit 0
+flop:Kh7d2c	dcfr	125	8.8887	240	16.6766	0.000	0	1
+flop:Kh7d2c	dcfr-g3	115	8.7385	230	17.0211	0.000	0	1
+flop:Kh7d2c	dcfr-g4	110	8.4154	230	17.0972	0.000	0	1
+[averaging 23:57:34] flop_Ah8d3c_c0: exit 0
+flop:Ah8d3c	dcfr	120	7.9579	200	12.9251	0.000	0	1
+flop:Ah8d3c	dcfr-g3	105	7.5148	180	12.4288	0.000	0	1
+flop:Ah8d3c	dcfr-g4	100	7.1821	175	12.1238	0.000	0	1
+[averaging 23:58:26] flop_AhKdQc_c0: exit 0
+flop:AhKdQc	dcfr	100	6.4238	175	10.9842	0.000	0	1
+flop:AhKdQc	dcfr-g3	90	6.0656	160	10.5564	0.000	0	1
+flop:AhKdQc	dcfr-g4	85	5.7173	160	10.4561	0.000	0	1
+[averaging 23:59:28] flop_Qh8d3c_c0: exit 0
+flop:Qh8d3c	dcfr	110	7.7245	190	13.0505	0.000	0	1
+flop:Qh8d3c	dcfr-g3	100	7.6053	170	12.7698	0.000	0	1
+flop:Qh8d3c	dcfr-g4	95	7.4755	170	12.9891	0.000	0	1
+[averaging 00:00:14] flop_QhJdTc_c0: exit 0
+flop:QhJdTc	dcfr	90	6.0803	150	9.9253	0.000	0	1
+flop:QhJdTc	dcfr-g3	80	5.7247	135	9.4334	0.000	0	1
+flop:QhJdTc	dcfr-g4	75	5.5176	130	9.2790	0.000	0	1
+[averaging 00:01:16] flop_Jh8d5c_c0: exit 0
+flop:Jh8d5c	dcfr	110	7.7947	190	13.1694	0.000	0	1
+flop:Jh8d5c	dcfr-g3	95	7.2943	170	12.5642	0.000	0	1
+flop:Jh8d5c	dcfr-g4	90	7.0275	170	12.6942	0.000	0	1
+[averaging 00:02:18] flop_Th6d2c_c0: exit 0
+flop:Th6d2c	dcfr	110	7.9290	190	13.2525	0.000	0	1
+flop:Th6d2c	dcfr-g3	100	7.5761	175	12.8521	0.000	0	1
+flop:Th6d2c	dcfr-g4	95	7.2781	175	12.8821	0.000	0	1
+[averaging 00:03:27] flop_9h6d2c_c0: exit 0
+flop:9h6d2c	dcfr	110	8.1036	200	14.4529	0.000	0	1
+flop:9h6d2c	dcfr-g3	105	8.2970	185	14.3648	0.000	0	1
+flop:9h6d2c	dcfr-g4	100	7.9097	185	14.4078	0.000	0	1
+[averaging 00:04:36] flop_9h8d7c_c0: exit 0
+flop:9h8d7c	dcfr	115	8.0809	210	14.6147	0.000	0	1
+flop:9h8d7c	dcfr-g3	105	8.0148	195	14.5277	0.000	0	1
+flop:9h8d7c	dcfr-g4	100	7.5362	195	14.4490	0.000	0	1
+[averaging 00:05:40] flop_7h5d3c_c0: exit 0
+flop:7h5d3c	dcfr	105	7.6326	190	13.6885	0.000	0	1
+flop:7h5d3c	dcfr-g3	95	7.4858	175	13.5340	0.000	0	1
+flop:7h5d3c	dcfr-g4	95	7.4251	170	13.1006	0.000	0	1
+[averaging 00:06:47] flop_5h4d2c_c0: exit 0
+flop:5h4d2c	dcfr	105	7.7409	195	14.1833	0.000	0	1
+flop:5h4d2c	dcfr-g3	95	7.4869	180	13.9362	0.000	0	1
+flop:5h4d2c	dcfr-g4	95	7.6662	180	14.3283	0.000	0	1
+[averaging 00:07:29] flop_Ks7s2h_c0: exit 0
+flop:Ks7s2h	dcfr	115	5.1131	205	8.9409	0.000	0	1
+flop:Ks7s2h	dcfr-g3	100	4.8532	185	8.5660	0.000	0	1
+flop:Ks7s2h	dcfr-g4	95	4.5425	180	8.3683	0.000	0	1
+[averaging 00:08:04] flop_As9s4h_c0: exit 0
+flop:As9s4h	dcfr	110	4.6126	185	7.5435	0.000	0	1
+flop:As9s4h	dcfr-g3	95	4.2951	165	7.1543	0.000	0	1
+flop:As9s4h	dcfr-g4	90	3.9688	165	7.0153	0.000	0	1
+[averaging 00:08:37] flop_QsJs7d_c0: exit 0
+flop:QsJs7d	dcfr	100	4.2809	170	7.0852	0.000	0	1
+flop:QsJs7d	dcfr-g3	90	4.1079	150	6.6331	0.000	0	1
+flop:QsJs7d	dcfr-g4	85	3.9431	145	6.4935	0.000	0	1
+[averaging 00:09:11] flop_Ts9s5d_c0: exit 0
+flop:Ts9s5d	dcfr	100	4.3688	170	7.2635	0.000	0	1
+flop:Ts9s5d	dcfr-g3	90	4.1799	155	7.0035	0.000	0	1
+flop:Ts9s5d	dcfr-g4	85	4.0134	150	6.8678	0.000	0	1
+[averaging 00:09:52] flop_9s5s2d_c0: exit 0
+flop:9s5s2d	dcfr	105	4.9335	190	8.8110	0.000	0	1
+flop:9s5s2d	dcfr-g3	95	4.7692	175	8.5945	0.000	0	1
+flop:9s5s2d	dcfr-g4	90	4.6533	175	8.8884	0.000	0	1
+[averaging 00:10:40] flop_8s7s3d_c0: exit 0
+flop:8s7s3d	dcfr	120	5.6077	220	10.1132	0.000	0	1
+flop:8s7s3d	dcfr-g3	110	5.4396	205	9.9945	0.000	0	1
+flop:8s7s3d	dcfr-g4	105	5.1674	200	9.8100	0.000	0	1
+[averaging 00:11:24] flop_6s5s4d_c0: exit 0
+flop:6s5s4d	dcfr	105	5.5071	185	9.5668	0.000	0	1
+flop:6s5s4d	dcfr-g3	95	5.3027	170	9.3690	0.000	0	1
+flop:6s5s4d	dcfr-g4	90	4.7950	165	8.5528	0.000	0	1
+[averaging 00:11:45] flop_Ks7s2s_c0: exit 0
+flop:Ks7s2s	dcfr	110	2.4397	200	4.4099	0.000	0	1
+flop:Ks7s2s	dcfr-g3	100	2.3743	185	4.3250	0.000	0	1
+flop:Ks7s2s	dcfr-g4	95	2.2797	180	4.2042	0.000	0	1
+[averaging 00:12:05] flop_As8s3s_c0: exit 0
+flop:As8s3s	dcfr	115	2.4371	205	4.2679	0.000	0	1
+flop:As8s3s	dcfr-g3	105	2.4068	185	4.1444	0.000	0	1
+flop:As8s3s	dcfr-g4	100	2.2880	185	4.1245	0.000	0	1
+[averaging 00:12:28] flop_QsJs9s_c0: exit 0
+flop:QsJs9s	dcfr	125	2.9035	215	4.9839	0.000	0	1
+flop:QsJs9s	dcfr-g3	110	2.7750	195	4.8507	0.000	0	1
+flop:QsJs9s	dcfr-g4	105	2.5934	190	4.5856	0.000	0	1
+[averaging 00:12:51] flop_9s7s4s_c0: exit 0
+flop:9s7s4s	dcfr	120	2.7465	215	4.8610	0.000	0	1
+flop:9s7s4s	dcfr-g3	105	2.5869	195	4.6689	0.000	0	1
+flop:9s7s4s	dcfr-g4	100	2.4579	190	4.5467	0.000	0	1
+[averaging 00:13:13] flop_6s5s4s_c0: exit 0
+flop:6s5s4s	dcfr	115	2.7066	205	4.6160	0.000	0	1
+flop:6s5s4s	dcfr-g3	105	2.5740	185	4.4268	0.000	0	1
+flop:6s5s4s	dcfr-g4	100	2.4506	180	4.2405	0.000	0	1
+[averaging 00:13:59] flop_KhKd7c_c0: exit 0
+flop:KhKd7c	dcfr	135	5.8788	230	9.7522	0.000	0	1
+flop:KhKd7c	dcfr-g3	120	5.5308	210	9.4061	0.000	0	1
+flop:KhKd7c	dcfr-g4	115	5.3860	205	9.5096	0.000	0	1
+[averaging 00:14:53] flop_AhAd6c_c0: exit 0
+flop:AhAd6c	dcfr	155	7.0065	265	11.5959	0.000	0	1
+flop:AhAd6c	dcfr-g3	140	6.2145	240	10.3142	0.000	0	1
+flop:AhAd6c	dcfr-g4	135	6.0549	235	10.4816	0.000	0	1
+[averaging 00:15:37] flop_JsJd6s_c0: exit 0
+flop:JsJd6s	dcfr	120	5.2878	210	9.0895	0.000	0	1
+flop:JsJd6s	dcfr-g3	110	5.2407	195	9.2539	0.000	0	1
+flop:JsJd6s	dcfr-g4	105	5.3306	190	9.2823	0.000	0	1
+[averaging 00:16:36] flop_9h9d4c_c0: exit 0
+flop:9h9d4c	dcfr	125	6.2714	250	12.5461	0.000	0	1
+flop:9h9d4c	dcfr-g3	120	6.5218	240	12.7813	0.000	0	1
+flop:9h9d4c	dcfr-g4	115	6.1523	240	12.5565	0.000	0	1
+[averaging 00:17:31] flop_8d8c3h_c0: exit 0
+flop:8d8c3h	dcfr	135	6.7860	245	12.1660	0.000	0	1
+flop:8d8c3h	dcfr-g3	125	6.6389	230	11.6343	0.000	0	1
+flop:8d8c3h	dcfr-g4	125	6.1106	225	10.8684	0.000	0	1
+[averaging 00:18:14] flop_4h4d2c_c0: exit 0
+flop:4h4d2c	dcfr	110	5.1881	190	8.8452	0.000	0	1
+flop:4h4d2c	dcfr-g3	100	5.0291	175	8.6986	0.000	0	1
+flop:4h4d2c	dcfr-g4	95	4.9353	170	9.0667	0.000	0	1
+[averaging 00:19:13] flop_Kh4d4c_c0: exit 0
+flop:Kh4d4c	dcfr	145	7.3858	250	12.3805	0.000	0	1
+flop:Kh4d4c	dcfr-g3	135	7.3532	230	12.1644	0.000	0	1
+flop:Kh4d4c	dcfr-g4	130	7.2013	225	12.1681	0.000	0	1
+[averaging 00:19:35] flop_7h7d7c_c0: exit 0
+flop:7h7d7c	dcfr	110	2.7380	185	4.4827	0.000	0	1
+flop:7h7d7c	dcfr-g3	95	2.4777	165	4.1170	0.000	0	1
+flop:7h7d7c	dcfr-g4	95	2.4419	165	4.1897	0.000	0	1
+[averaging 00:19:37] turn_Kh7d2c5s_c0: exit 0
+turn:Kh7d2c5s	dcfr	120	0.2373	215	0.4167	0.000	0	1
+turn:Kh7d2c5s	dcfr-g3	115	0.2404	200	0.4101	0.000	0	1
+turn:Kh7d2c5s	dcfr-g4	110	0.2316	195	0.4016	0.000	0	1
+[averaging 00:19:40] turn_Kh7d2c5s_c1: exit 0
+turn:Kh7d2c5s	dcfr	120	0.4571	210	0.7991	0.000	0	1
+turn:Kh7d2c5s	dcfr-g3	115	0.4263	195	0.7149	0.000	0	1
+turn:Kh7d2c5s	dcfr-g4	110	0.3908	190	0.6774	0.000	0	1
+[averaging 00:19:42] turn_Kh7d2cKs_c0: exit 0
+turn:Kh7d2cKs	dcfr	110	0.1791	200	0.3160	0.000	0	1
+turn:Kh7d2cKs	dcfr-g3	100	0.1795	185	0.3154	0.000	0	1
+turn:Kh7d2cKs	dcfr-g4	100	0.1733	180	0.2757	0.000	0	1
+[averaging 00:19:45] turn_Kh7d2cKs_c1: exit 0
+turn:Kh7d2cKs	dcfr	110	0.5203	195	0.8840	0.000	0	1
+turn:Kh7d2cKs	dcfr-g3	100	0.4029	180	0.7172	0.000	0	1
+turn:Kh7d2cKs	dcfr-g4	100	0.4038	175	0.7029	0.000	0	1
+[averaging 00:19:47] turn_AhKdQcJs_c0: exit 0
+turn:AhKdQcJs	dcfr	90	0.1685	155	0.2795	0.000	0	1
+turn:AhKdQcJs	dcfr-g3	85	0.1679	145	0.2763	0.000	0	1
+turn:AhKdQcJs	dcfr-g4	85	0.1599	150	0.2626	0.000	0	1
+[averaging 00:19:48] turn_AhKdQcJs_c1: exit 0
+turn:AhKdQcJs	dcfr	85	0.2557	150	0.4456	0.000	0	1
+turn:AhKdQcJs	dcfr-g3	80	0.2437	140	0.4219	0.000	0	1
+turn:AhKdQcJs	dcfr-g4	80	0.2437	145	0.4373	0.000	0	1
+[averaging 00:19:51] turn_9h6d2cTh_c0: exit 0
+turn:9h6d2cTh	dcfr	90	0.2833	170	0.5274	0.000	0	1
+turn:9h6d2cTh	dcfr-g3	85	0.2861	160	0.5308	0.000	0	1
+turn:9h6d2cTh	dcfr-g4	80	0.2704	160	0.5297	0.000	0	1
+[averaging 00:19:54] turn_9h6d2cTh_c1: exit 0
+turn:9h6d2cTh	dcfr	90	0.3953	165	0.7293	0.000	0	1
+turn:9h6d2cTh	dcfr-g3	85	0.3401	155	0.5997	0.000	0	1
+turn:9h6d2cTh	dcfr-g4	80	0.2869	155	0.5619	0.000	0	1
+[averaging 00:19:57] turn_9h8d7c6s_c0: exit 0
+turn:9h8d7c6s	dcfr	150	0.4318	245	0.6918	0.000	0	1
+turn:9h8d7c6s	dcfr-g3	140	0.4314	225	0.6843	0.000	0	1
+turn:9h8d7c6s	dcfr-g4	135	0.4221	215	0.6595	0.000	0	1
+[averaging 00:20:01] turn_9h8d7c6s_c1: exit 0
+turn:9h8d7c6s	dcfr	120	0.4896	215	0.8283	0.000	0	1
+turn:9h8d7c6s	dcfr-g3	115	0.4299	195	0.7281	0.000	0	1
+turn:9h8d7c6s	dcfr-g4	110	0.4112	190	0.7069	0.000	0	1
+[averaging 00:20:02] turn_Ks7s2h4s_c0: exit 0
+turn:Ks7s2h4s	dcfr	85	0.2040	165	0.3907	0.000	0	1
+turn:Ks7s2h4s	dcfr-g3	80	0.2044	150	0.3793	0.000	0	1
+turn:Ks7s2h4s	dcfr-g4	75	0.1919	150	0.3783	0.000	0	1
+[averaging 00:20:04] turn_Ks7s2h4s_c1: exit 0
+turn:Ks7s2h4s	dcfr	85	0.2479	155	0.4554	0.000	0	1
+turn:Ks7s2h4s	dcfr-g3	80	0.2454	145	0.4472	0.000	0	1
+turn:Ks7s2h4s	dcfr-g4	80	0.2504	140	0.4413	0.000	0	1
+[averaging 00:20:06] turn_As9s4h9d_c0: exit 0
+turn:As9s4h9d	dcfr	120	0.2820	215	0.4769	0.000	0	1
+turn:As9s4h9d	dcfr-g3	115	0.2367	200	0.3934	0.000	0	1
+turn:As9s4h9d	dcfr-g4	110	0.2167	200	0.3834	0.000	0	1
+[averaging 00:20:10] turn_As9s4h9d_c1: exit 0
+turn:As9s4h9d	dcfr	130	0.4693	230	0.8294	0.000	0	1
+turn:As9s4h9d	dcfr-g3	120	0.4491	215	0.8012	0.000	0	1
+turn:As9s4h9d	dcfr-g4	120	0.4630	210	0.7966	0.000	0	1
+[averaging 00:20:12] turn_Ks7s2s3d_c0: exit 0
+turn:Ks7s2s3d	dcfr	90	0.1320	295	0.4142	0.000	0	1
+turn:Ks7s2s3d	dcfr-g3	80	0.1232	280	0.4237	0.000	0	1
+turn:Ks7s2s3d	dcfr-g4	80	0.1250	275	0.4219	0.000	0	1
+[averaging 00:20:16] turn_Ks7s2s3d_c1: exit 0
+turn:Ks7s2s3d	dcfr	85	0.2386	270	0.7683	0.000	0	1
+turn:Ks7s2s3d	dcfr-g3	80	0.2336	260	0.7588	0.000	0	1
+turn:Ks7s2s3d	dcfr-g4	80	0.2333	250	0.7327	0.000	0	1
+[averaging 00:20:16] turn_9s7s4s2s_c0: exit 0
+turn:9s7s4s2s	dcfr	115	0.1194	205	0.2026	0.000	0	1
+turn:9s7s4s2s	dcfr-g3	105	0.1129	185	0.1849	0.000	0	1
+turn:9s7s4s2s	dcfr-g4	105	0.1074	180	0.1750	0.000	0	1
+[averaging 00:20:19] turn_9s7s4s2s_c1: exit 0
+turn:9s7s4s2s	dcfr	115	0.2102	285	0.5114	0.000	0	1
+turn:9s7s4s2s	dcfr-g3	105	0.2047	265	0.5018	0.000	0	1
+turn:9s7s4s2s	dcfr-g4	105	0.2028	255	0.4720	0.000	0	1
+[averaging 00:20:20] turn_KhKd7c7s_c0: exit 0
+turn:KhKd7c7s	dcfr	105	0.1129	190	0.1960	0.000	0	1
+turn:KhKd7c7s	dcfr-g3	100	0.1132	180	0.1962	0.000	0	1
+turn:KhKd7c7s	dcfr-g4	95	0.1110	185	0.2050	0.000	0	1
+[averaging 00:20:21] turn_KhKd7c7s_c1: exit 0
+turn:KhKd7c7s	dcfr	120	0.2256	215	0.3963	0.000	0	1
+turn:KhKd7c7s	dcfr-g3	115	0.2243	205	0.3904	0.000	0	1
+turn:KhKd7c7s	dcfr-g4	115	0.2232	205	0.3892	0.000	0	1
+[averaging 00:20:23] turn_4h4d2cAs_c0: exit 0
+turn:4h4d2cAs	dcfr	130	0.1778	215	0.2820	0.000	0	1
+turn:4h4d2cAs	dcfr-g3	120	0.1761	195	0.2716	0.000	0	1
+turn:4h4d2cAs	dcfr-g4	120	0.1766	185	0.2601	0.000	0	1
+[averaging 00:20:25] turn_4h4d2cAs_c1: exit 0
+turn:4h4d2cAs	dcfr	130	0.3236	210	0.5110	0.000	0	1
+turn:4h4d2cAs	dcfr-g3	120	0.3109	190	0.4826	0.000	0	1
+turn:4h4d2cAs	dcfr-g4	115	0.2915	185	0.4593	0.000	0	1
+[averaging 00:20:26] turn_QsJs7d8c_c0: exit 0
+turn:QsJs7d8c	dcfr	90	0.1588	160	0.2753	0.000	0	1
+turn:QsJs7d8c	dcfr-g3	80	0.1509	150	0.2754	0.000	0	1
+turn:QsJs7d8c	dcfr-g4	80	0.1523	150	0.2659	0.000	0	1
+[averaging 00:20:28] turn_QsJs7d8c_c1: exit 0
+turn:QsJs7d8c	dcfr	90	0.2803	160	0.5001	0.000	0	1
+turn:QsJs7d8c	dcfr-g3	80	0.2633	150	0.4962	0.000	0	1
+turn:QsJs7d8c	dcfr-g4	80	0.2642	150	0.4961	0.000	0	1
+[averaging 00:20:28] river_Kh7d2c5s9h_c0: exit 0
+river:Kh7d2c5s9h	dcfr	60	0.0026	105	0.0046	0.000	0	1
+river:Kh7d2c5s9h	dcfr-g3	55	0.0027	95	0.0046	0.000	0	1
+river:Kh7d2c5s9h	dcfr-g4	55	0.0027	95	0.0046	0.000	0	1
+[averaging 00:20:29] river_Kh7d2c5s9h_c1: exit 0
+river:Kh7d2c5s9h	dcfr	65	0.0064	120	0.0118	0.000	0	1
+river:Kh7d2c5s9h	dcfr-g3	60	0.0063	110	0.0115	0.000	0	1
+river:Kh7d2c5s9h	dcfr-g4	60	0.0063	105	0.0110	0.000	0	1
+[averaging 00:20:29] river_AhKdQcJsTh_c0: exit 0
+river:AhKdQcJsTh	dcfr	10	0.0004	15	0.0005	0.000	0	1
+river:AhKdQcJsTh	dcfr-g3	10	0.0004	10	0.0004	0.000	0	1
+river:AhKdQcJsTh	dcfr-g4	5	0.0002	10	0.0004	0.000	0	1
+[averaging 00:20:29] river_AhKdQcJsTh_c1: exit 0
+river:AhKdQcJsTh	dcfr	10	0.0008	15	0.0013	0.000	0	1
+river:AhKdQcJsTh	dcfr-g3	10	0.0009	10	0.0009	0.000	0	1
+river:AhKdQcJsTh	dcfr-g4	5	0.0004	10	0.0009	0.000	0	1
+[averaging 00:20:29] river_9h6d2cThJh_c0: exit 0
+river:9h6d2cThJh	dcfr	65	0.0030	135	0.0062	0.000	0	1
+river:9h6d2cThJh	dcfr-g3	65	0.0034	130	0.0067	0.000	0	1
+river:9h6d2cThJh	dcfr-g4	65	0.0033	135	0.0069	0.000	0	1
+[averaging 00:20:29] river_9h6d2cThJh_c1: exit 0
+river:9h6d2cThJh	dcfr	65	0.0065	135	0.0135	0.000	0	1
+river:9h6d2cThJh	dcfr-g3	65	0.0070	130	0.0139	0.000	0	1
+river:9h6d2cThJh	dcfr-g4	65	0.0070	135	0.0145	0.000	0	1
+[averaging 00:20:29] river_Ks7s2h4sQd_c0: exit 0
+river:Ks7s2h4sQd	dcfr	60	0.0028	105	0.0048	0.000	0	1
+river:Ks7s2h4sQd	dcfr-g3	55	0.0029	95	0.0048	0.000	0	1
+river:Ks7s2h4sQd	dcfr-g4	55	0.0028	95	0.0048	0.000	0	1
+[averaging 00:20:29] river_Ks7s2h4sQd_c1: exit 0
+river:Ks7s2h4sQd	dcfr	60	0.0061	105	0.0107	0.000	0	1
+river:Ks7s2h4sQd	dcfr-g3	55	0.0060	95	0.0102	0.000	0	1
+river:Ks7s2h4sQd	dcfr-g4	55	0.0060	95	0.0103	0.000	0	1
+[averaging 00:20:29] river_As9s4h9d9c_c0: exit 0
+river:As9s4h9d9c	dcfr	60	0.0026	120	0.0052	0.000	0	1
+river:As9s4h9d9c	dcfr-g3	50	0.0024	110	0.0053	0.000	0	1
+river:As9s4h9d9c	dcfr-g4	50	0.0024	115	0.0055	0.000	0	1
+[averaging 00:20:29] river_As9s4h9d9c_c1: exit 0
+river:As9s4h9d9c	dcfr	60	0.0056	120	0.0113	0.000	0	1
+river:As9s4h9d9c	dcfr-g3	50	0.0050	115	0.0115	0.000	0	1
+river:As9s4h9d9c	dcfr-g4	50	0.0050	115	0.0115	0.000	0	1
+[averaging 00:20:29] river_Ks7s2s3d8s_c0: exit 0
+river:Ks7s2s3d8s	dcfr	60	0.0028	130	0.0060	0.000	0	1
+river:Ks7s2s3d8s	dcfr-g3	60	0.0031	125	0.0064	0.000	0	1
+river:Ks7s2s3d8s	dcfr-g4	60	0.0031	125	0.0064	0.000	0	1
+[averaging 00:20:29] river_Ks7s2s3d8s_c1: exit 0
+river:Ks7s2s3d8s	dcfr	60	0.0061	130	0.0133	0.000	0	1
+river:Ks7s2s3d8s	dcfr-g3	60	0.0065	125	0.0135	0.000	0	1
+river:Ks7s2s3d8s	dcfr-g4	60	0.0065	125	0.0135	0.000	0	1
+[averaging 00:20:29] river_KhKd7c7s2d_c0: exit 0
+river:KhKd7c7s2d	dcfr	80	0.0038	150	0.0070	0.000	0	1
+river:KhKd7c7s2d	dcfr-g3	60	0.0031	145	0.0074	0.000	0	1
+river:KhKd7c7s2d	dcfr-g4	60	0.0031	145	0.0074	0.000	0	1
+[averaging 00:20:29] river_KhKd7c7s2d_c1: exit 0
+river:KhKd7c7s2d	dcfr	75	0.0075	160	0.0160	0.000	0	1
+river:KhKd7c7s2d	dcfr-g3	60	0.0064	155	0.0164	0.000	0	1
+river:KhKd7c7s2d	dcfr-g4	60	0.0064	150	0.0160	0.000	0	1
+[averaging 00:20:29] river_4h4d2cAs5d_c0: exit 0
+river:4h4d2cAs5d	dcfr	70	0.0033	135	0.0064	0.000	0	1
+river:4h4d2cAs5d	dcfr-g3	65	0.0035	130	0.0069	0.000	0	1
+river:4h4d2cAs5d	dcfr-g4	65	0.0034	125	0.0066	0.000	0	1
+[averaging 00:20:29] river_4h4d2cAs5d_c1: exit 0
+river:4h4d2cAs5d	dcfr	70	0.0073	135	0.0140	0.000	0	1
+river:4h4d2cAs5d	dcfr-g3	65	0.0072	130	0.0143	0.000	0	1
+river:4h4d2cAs5d	dcfr-g4	65	0.0071	125	0.0137	0.000	0	1
+[averaging 00:20:45] short_Kh7d2c_c0: exit 0
+short:Kh7d2c	dcfr	65	2.1845	105	3.4945	0.000	0	1
+short:Kh7d2c	dcfr-g3	60	2.1101	95	3.3058	0.000	0	1
+short:Kh7d2c	dcfr-g4	55	1.9250	90	3.1239	0.000	0	1
+[averaging 00:21:05] short_Ah8d3c_c0: exit 0
+short:Ah8d3c	dcfr	75	2.4535	130	4.2109	0.000	0	1
+short:Ah8d3c	dcfr-g3	70	2.4707	115	3.9979	0.000	0	1
+short:Ah8d3c	dcfr-g4	70	2.5426	110	3.9739	0.000	0	1
+[averaging 00:21:20] short_AhKdQc_c0: exit 0
+short:AhKdQc	dcfr	55	1.7409	100	3.0704	0.000	0	1
+short:AhKdQc	dcfr-g3	50	1.7182	90	3.0053	0.000	0	1
+short:AhKdQc	dcfr-g4	50	1.7237	85	2.8408	0.000	0	1
+[averaging 00:21:35] short_Qh8d3c_c0: exit 0
+short:Qh8d3c	dcfr	55	1.9668	90	3.1821	0.000	0	1
+short:Qh8d3c	dcfr-g3	50	1.8975	80	3.0019	0.000	0	1
+short:Qh8d3c	dcfr-g4	45	1.7336	80	3.0300	0.000	0	1
+[averaging 00:21:49] short_QhJdTc_c0: exit 0
+short:QhJdTc	dcfr	50	1.7842	85	2.9873	0.000	0	1
+short:QhJdTc	dcfr-g3	45	1.6506	75	2.7480	0.000	0	1
+short:QhJdTc	dcfr-g4	45	1.6840	70	2.5850	0.000	0	1
+[averaging 00:22:01] short_Jh8d5c_c0: exit 0
+short:Jh8d5c	dcfr	45	1.7132	70	2.6332	0.000	0	1
+short:Jh8d5c	dcfr-g3	40	1.6022	65	2.5612	0.000	0	1
+short:Jh8d5c	dcfr-g4	40	1.6010	60	2.3756	0.000	0	1
+[averaging 00:22:16] short_Th6d2c_c0: exit 0
+short:Th6d2c	dcfr	45	2.1612	75	3.4900	0.000	0	1
+short:Th6d2c	dcfr-g3	40	1.8098	65	2.9044	0.000	0	1
+short:Th6d2c	dcfr-g4	40	1.6062	65	2.5826	0.000	0	1
+[averaging 00:22:28] short_9h6d2c_c0: exit 0
+short:9h6d2c	dcfr	40	1.5137	65	2.4172	0.000	0	1
+short:9h6d2c	dcfr-g3	40	1.5779	60	2.3385	0.000	0	1
+short:9h6d2c	dcfr-g4	40	1.6126	55	2.1913	0.000	0	1
+[averaging 00:22:42] short_9h8d7c_c0: exit 0
+short:9h8d7c	dcfr	40	2.1224	60	3.0618	0.000	0	1
+short:9h8d7c	dcfr-g3	35	1.5428	55	2.3904	0.000	0	1
+short:9h8d7c	dcfr-g4	35	1.5194	55	2.2739	0.000	0	1
+[averaging 00:22:53] short_7h5d3c_c0: exit 0
+short:7h5d3c	dcfr	45	1.6923	65	2.4060	0.000	0	1
+short:7h5d3c	dcfr-g3	40	1.5705	60	2.3294	0.000	0	1
+short:7h5d3c	dcfr-g4	40	1.6122	55	2.1950	0.000	0	1
+[averaging 00:23:06] short_5h4d2c_c0: exit 0
+short:5h4d2c	dcfr	45	1.6966	75	2.7774	0.000	0	1
+short:5h4d2c	dcfr-g3	45	1.7645	70	2.6737	0.000	0	1
+short:5h4d2c	dcfr-g4	40	1.5197	65	2.4249	0.000	0	1
+[averaging 00:23:16] short_Ks7s2h_c0: exit 0
+short:Ks7s2h	dcfr	60	1.3286	100	2.1818	0.000	0	1
+short:Ks7s2h	dcfr-g3	55	1.2828	90	2.0734	0.000	0	1
+short:Ks7s2h	dcfr-g4	50	1.1634	90	2.0498	0.000	0	1
+[averaging 00:23:26] short_As9s4h_c0: exit 0
+short:As9s4h	dcfr	60	1.2724	105	2.1775	0.000	0	1
+short:As9s4h	dcfr-g3	55	1.2192	90	1.9702	0.000	0	1
+short:As9s4h	dcfr-g4	50	1.1028	90	1.9613	0.000	0	1
+[averaging 00:23:34] short_QsJs7d_c0: exit 0
+short:QsJs7d	dcfr	50	1.0677	85	1.8103	0.000	0	1
+short:QsJs7d	dcfr-g3	45	1.0168	75	1.6735	0.000	0	1
+short:QsJs7d	dcfr-g4	45	1.0035	70	1.5511	0.000	0	1
+[averaging 00:23:41] short_Ts9s5d_c0: exit 0
+short:Ts9s5d	dcfr	40	0.8723	65	1.4058	0.000	0	1
+short:Ts9s5d	dcfr-g3	35	0.8124	60	1.3826	0.000	0	1
+short:Ts9s5d	dcfr-g4	35	0.8227	55	1.2797	0.000	0	1
+[averaging 00:23:48] short_9s5s2d_c0: exit 0
+short:9s5s2d	dcfr	40	0.8988	60	1.3334	0.000	0	1
+short:9s5s2d	dcfr-g3	35	0.8331	55	1.2972	0.000	0	1
+short:9s5s2d	dcfr-g4	35	0.8319	50	1.1705	0.000	0	1
+[averaging 00:23:54] short_8s7s3d_c0: exit 0
+short:8s7s3d	dcfr	35	0.7852	55	1.2309	0.000	0	1
+short:8s7s3d	dcfr-g3	35	0.8470	50	1.2023	0.000	0	1
+short:8s7s3d	dcfr-g4	35	0.8639	50	1.2270	0.000	0	1
+[averaging 00:24:01] short_6s5s4d_c0: exit 0
+short:6s5s4d	dcfr	40	0.9866	65	1.5899	0.000	0	1
+short:6s5s4d	dcfr-g3	35	0.9169	60	1.5496	0.000	0	1
+short:6s5s4d	dcfr-g4	35	0.9081	55	1.4082	0.000	0	1
+[averaging 00:24:06] short_Ks7s2s_c0: exit 0
+short:Ks7s2s	dcfr	55	0.6324	90	1.0147	0.000	0	1
+short:Ks7s2s	dcfr-g3	50	0.6023	80	0.9502	0.000	0	1
+short:Ks7s2s	dcfr-g4	45	0.5469	80	0.9520	0.000	0	1
+[averaging 00:24:10] short_As8s3s_c0: exit 0
+short:As8s3s	dcfr	55	0.6303	90	1.0167	0.000	0	1
+short:As8s3s	dcfr-g3	45	0.5419	80	0.9456	0.000	0	1
+short:As8s3s	dcfr-g4	45	0.5147	80	0.9028	0.000	0	1
+[averaging 00:24:14] short_QsJs9s_c0: exit 0
+short:QsJs9s	dcfr	50	0.5261	80	0.8254	0.000	0	1
+short:QsJs9s	dcfr-g3	45	0.4916	70	0.7538	0.000	0	1
+short:QsJs9s	dcfr-g4	45	0.4870	70	0.7425	0.000	0	1
+[averaging 00:24:18] short_9s7s4s_c0: exit 0
+short:9s7s4s	dcfr	40	0.4419	65	0.7064	0.000	0	1
+short:9s7s4s	dcfr-g3	40	0.4685	60	0.6896	0.000	0	1
+short:9s7s4s	dcfr-g4	35	0.3989	55	0.6180	0.000	0	1
+[averaging 00:24:22] short_6s5s4s_c0: exit 0
+short:6s5s4s	dcfr	45	0.5563	75	0.9114	0.000	0	1
+short:6s5s4s	dcfr-g3	40	0.5102	65	0.7946	0.000	0	1
+short:6s5s4s	dcfr-g4	40	0.4651	60	0.6878	0.000	0	1
+[averaging 00:24:29] short_KhKd7c_c0: exit 0
+short:KhKd7c	dcfr	50	1.0057	80	1.5762	0.000	0	1
+short:KhKd7c	dcfr-g3	45	0.9626	70	1.4614	0.000	0	1
+short:KhKd7c	dcfr-g4	45	0.9560	70	1.4541	0.000	0	1
+[averaging 00:24:40] short_AhAd6c_c0: exit 0
+short:AhAd6c	dcfr	75	1.4547	125	2.4018	0.000	0	1
+short:AhAd6c	dcfr-g3	65	1.3310	115	2.3197	0.000	0	1
+short:AhAd6c	dcfr-g4	65	1.3392	110	2.2309	0.000	0	1
+[averaging 00:24:48] short_JsJd6s_c0: exit 0
+short:JsJd6s	dcfr	45	0.9589	75	1.5749	0.000	0	1
+short:JsJd6s	dcfr-g3	45	1.0367	65	1.4805	0.000	0	1
+short:JsJd6s	dcfr-g4	40	0.9037	60	1.3361	0.000	0	1
+[averaging 00:24:59] short_9h9d4c_c0: exit 0
+short:9h9d4c	dcfr	55	1.4985	95	2.5423	0.000	0	1
+short:9h9d4c	dcfr-g3	50	1.2695	85	2.1109	0.000	0	1
+short:9h9d4c	dcfr-g4	50	1.1683	80	1.8345	0.000	0	1
+[averaging 00:25:08] short_8d8c3h_c0: exit 0
+short:8d8c3h	dcfr	55	1.3496	90	2.1916	0.000	0	1
+short:8d8c3h	dcfr-g3	50	1.4075	80	2.1283	0.000	0	1
+short:8d8c3h	dcfr-g4	50	1.1647	75	1.7286	0.000	0	1
+[averaging 00:25:17] short_4h4d2c_c0: exit 0
+short:4h4d2c	dcfr	50	1.1190	80	1.7657	0.000	0	1
+short:4h4d2c	dcfr-g3	45	1.0637	70	1.6500	0.000	0	1
+short:4h4d2c	dcfr-g4	45	1.1014	65	1.5617	0.000	0	1
+[averaging 00:25:25] short_Kh4d4c_c0: exit 0
+short:Kh4d4c	dcfr	55	1.1364	90	1.8375	0.000	0	1
+short:Kh4d4c	dcfr-g3	50	1.0812	80	1.7069	0.000	0	1
+short:Kh4d4c	dcfr-g4	50	1.0825	75	1.6001	0.000	0	1
+[averaging 00:25:29] short_7h7d7c_c0: exit 0
+short:7h7d7c	dcfr	55	0.6059	80	0.8664	0.000	0	1
+short:7h7d7c	dcfr-g3	50	0.5693	70	0.7897	0.000	0	1
+short:7h7d7c	dcfr-g4	45	0.5088	70	0.7870	0.000	0	1
+[averaging 00:27:44] flop_Kh7d2c_c1: exit 0
+flop:Kh7d2c	dcfr	130	17.8492	230	31.4993	0.000	0	1
+flop:Kh7d2c	dcfr-g3	115	16.1587	215	30.0682	0.000	0	1
+flop:Kh7d2c	dcfr-g4	115	16.2366	210	29.4880	0.000	0	1
+[averaging 00:29:46] flop_9h6d2c_c1: exit 0
+flop:9h6d2c	dcfr	110	15.3090	200	28.0994	0.000	0	1
+flop:9h6d2c	dcfr-g3	100	14.5507	185	26.9800	0.000	0	1
+flop:9h6d2c	dcfr-g4	100	14.5667	185	26.9772	0.000	0	1
+[averaging 00:30:58] flop_Ks7s2h_c1: exit 0
+flop:Ks7s2h	dcfr	115	9.7768	200	16.8691	0.000	0	1
+flop:Ks7s2h	dcfr-g3	100	8.7661	185	16.2411	0.000	0	1
+flop:Ks7s2h	dcfr-g4	95	8.2444	180	15.4624	0.000	0	1
+[averaging 00:31:37] flop_9s7s4s_c1: exit 0
+flop:9s7s4s	dcfr	120	5.0049	215	8.9526	0.000	0	1
+flop:9s7s4s	dcfr-g3	105	4.5423	195	8.3429	0.000	0	1
+flop:9s7s4s	dcfr-g4	100	4.2457	190	8.0381	0.000	0	1
+[averaging 00:33:01] flop_KhKd7c_c1: exit 0
+flop:KhKd7c	dcfr	135	11.3961	230	19.2546	0.000	0	1
+flop:KhKd7c	dcfr-g3	120	10.3434	210	18.0509	0.000	0	1
+flop:KhKd7c	dcfr-g4	115	10.1118	205	17.9398	0.000	0	1
+[averaging 00:35:00] flop_9h8d7c_c1: exit 0
+flop:9h8d7c	dcfr	115	15.3014	210	28.0329	0.000	0	1
+flop:9h8d7c	dcfr-g3	105	14.7052	190	26.5164	0.000	0	1
+flop:9h8d7c	dcfr-g4	100	13.9354	185	25.6123	0.000	0	1
+=====THETA-RESULTS-BEGIN gpu_cloud_averaging_boards.tgz sha256=678bfd4f7bb81619a12b605dc7a79ba52d95cce0054fab1da0960b7207b09d96=====
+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
+=====THETA-RESULTS-END=====
+[averaging 00:35:00] done

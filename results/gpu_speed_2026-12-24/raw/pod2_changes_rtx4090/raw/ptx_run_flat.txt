@@ -1,0 +1,2 @@
+{"spot":"turn_big","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":21,"hands":[419,325],"game_mb":110,"build_ms":6.4}
+{"spot":"turn_big","mode":"variants","kernel":"flat","ms":2.30242,"min":2.30242,"max":2.30242,"reps":1,"units":948,"walks":[9, 1],"top":39,"largest":73,"terminals":26388,"nodes":40575,"tg":448,"hpt":1,"split":true,"unchecked":false,"iters":4}

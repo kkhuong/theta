@@ -1,5 +1,10 @@
 //! gpu_cubecl's tests: the encoder tests and the shared helpers here; whole solves, plan bounds and readbacks in the
 //! submodules (moved out of gpu_cubecl.rs 2026-12-22, the 3,000-line rule).
+//!
+//! **No WGSL** (the owner 2026-12-24): the `gpu_cubecl_wgpu_*` tests run CubeCL's wgpu runtime, on Vulkan with its SPIR-V
+//! compiler, on the device Theta itself would choose ([`client`]). A Mac build does not have the runtime: wgpu compiled for Metal with fast math and
+//! missed three bars on the turn Ks 7d 2c 5h (results/mac_no_wgsl_2026-12-24). Each test has a
+//! `gpu_cubecl_metal_*` twin, the same suite with the same bars on CubeCL's own Metal runtime, which is what a Mac runs.
 use super::*;
 use crate::cards::parse_board;
 use crate::range::Range;
@@ -12,34 +17,15 @@ mod plan_bounds;
 /// Readbacks (sums only vs everything) and the unchecked launch against the checked one.
 mod readback;
 
-/// The adapter choice (the retired WGSL kernel's rule, 2026-12-22): a name match or an error listing the adapters,
-/// discrete before integrated before software, Vulkan before Metal before DX12 for the same kind, never GL unless
-/// named, software first with THETA_GPU_FALLBACK=1. No GPU needed.
-#[test]
-fn the_adapter_choice_follows_the_rule() {
-    use AdapterKind::*;
-    let a = |n: &str, k, b: &str| (n.to_string(), k, b.to_string());
-    let list = vec![
-        a("llvmpipe (LLVM 19)", Cpu, "Vulkan"),
-        a("Intel UHD 770", Integrated, "Dx12"),
-        a("Intel UHD 770", Integrated, "Vulkan"),
-        a("NVIDIA GeForce RTX 4090", Discrete, "Dx12"),
-        a("NVIDIA GeForce RTX 4090", Discrete, "Vulkan"),
-        a("NVIDIA GeForce RTX 4090/PCIe/SSE2", Discrete, "Gl"),
-    ];
-    assert_eq!(pick_adapter(&list, None, false), Ok(4));
-    assert_eq!(pick_adapter(&list[..4], None, false), Ok(3));
-    assert_eq!(pick_adapter(&list[..3], None, false), Ok(2));
-    assert_eq!(pick_adapter(&list, None, true), Ok(0));
-    assert_eq!(pick_adapter(&list, Some("LLVMPIPE"), false), Ok(0));
-    assert_eq!(pick_adapter(&list, Some("intel"), false), Ok(1));
-    assert_eq!(pick_adapter(&list, Some(""), false), Ok(4));
-    let e = pick_adapter(&list, Some("radeon"), false).unwrap_err();
-    assert!(e.contains("radeon") && e.contains("llvmpipe (LLVM 19) (Vulkan)") && e.contains("(Gl)"), "{e}");
-    let e = pick_adapter(&list[5..], None, false).unwrap_err();
-    assert!(e.contains("no Vulkan, Metal or DX12 adapter"), "{e}");
-    assert!(pick_adapter(&[], None, false).unwrap_err().contains("no adapter"));
-    assert_eq!(pick_adapter(&[a("Apple M3 Pro", Integrated, "Metal")], None, false), Ok(0));
+/// The device the generic tests run on. CubeCL's wgpu runtime: Theta's own choice, as a solve makes it (one device for the
+/// process's tests), not CubeCL's, which would go on to DirectX 12 where Vulkan has nothing. Else the runtime's default device.
+fn client<R: Runtime<Device: Default>>() -> Client {
+    #[cfg(not(target_os = "macos"))]
+    if std::any::TypeId::of::<R>() == std::any::TypeId::of::<cubecl::wgpu::WgpuRuntime>() {
+        static WGPU: std::sync::OnceLock<Result<Client, String>> = std::sync::OnceLock::new();
+        return WGPU.get_or_init(wgpu_client_minimal).clone().unwrap_or_else(|e| panic!("{e}"));
+    }
+    super::client::<R>()
 }
 
 fn game(board: &str, bets: &[f64], cap: u32, wide: bool) -> Game {
@@ -105,10 +91,138 @@ fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
     let ok = std::panic::catch_unwind(|| {
         let c = client::<R>();
         eprintln!("CubeCL runtime {}: {:?}", c.name(), c.properties().hardware.max_units_per_cube);
-    })
-    .is_ok();
-    assert!(ok || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
-    ok
+        c
+    });
+    assert!(ok.is_ok() || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
+    let Ok(c) = ok else { return false };
+    crate::gpu_check::on_the_wanted_device(&c);
+    true
+}
+
+/// What this machine offers (DirectX 12's list too, which Theta names cards from and never runs on) and what Theta takes, printed: a CI job runs it before the suites.
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_the_adapters_and_the_device() {
+    use cubecl::wgpu::wgpu;
+    let backends = wgpu::Backends::VULKAN | wgpu::Backends::DX12;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+    for a in block_on(instance.enumerate_adapters(backends)) {
+        let i = a.get_info();
+        eprintln!("ADAPTER {:?} {:?} {}: driver {} {}", i.backend, i.device_type, i.name, i.driver, i.driver_info);
+    }
+    match device() {
+        Ok((c, info)) => {
+            let hw = &c.properties().hardware;
+            eprintln!(
+                "THETA {} (software {}, f64 {}): {} threads a group, {} bytes of workgroup memory, subgroups {} to {}",
+                info.text(), info.software, info.f64, hw.max_units_per_cube, hw.max_shared_memory_size, hw.plane_size_min, hw.plane_size_max
+            );
+            crate::gpu_check::on_the_wanted_device(&c);
+        }
+        Err(e) => {
+            eprintln!("THETA no device: {e}");
+            assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+        }
+    }
+    gpu_or_skip::<cubecl::wgpu::WgpuRuntime>();
+}
+
+thread_local! {
+    /// Breaks the next plan a solver builds, after the planner and before `bounds::check`.
+    static TAMPER: std::cell::Cell<Option<fn(&mut Plan)>> = const { std::cell::Cell::new(None) };
+}
+
+/// The plan as built, or broken by [`TAMPER`].
+pub(super) fn tampered(mut plan: Plan) -> Plan {
+    if let Some(f) = TAMPER.take() {
+        f(&mut plan);
+    }
+    plan
+}
+
+/// A plan with an index past a buffer is refused before anything is launched, on every runtime: CubeCL's own launch
+/// checks are not what stands between a bad plan and the memory next to a buffer.
+fn broken_plans_are_refused<R: Runtime<Device: Default>>() {
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    let make = || game("Ks 7d 2c 5h", &[50.0], 2, false);
+    type Break = fn(&mut Plan);
+    let cases: [(&str, Break); 3] = [
+        ("a row past the regrets", |p| {
+            let v = p.nodes.iter().position(|n| n.kp & 15 == ACTION).unwrap();
+            p.nodes[v].roff = p.entries as u32;
+        }),
+        ("a value row past its buffer", |p| {
+            let u = p.units[0] as usize;
+            p.nodes[u].vslot = p.slots;
+        }),
+        ("fewer entries than the rows", |p| p.entries /= 2),
+    ];
+    for (what, f) in cases {
+        TAMPER.set(Some(f));
+        let e = CubeclSolver::new(client::<R>(), &mut make()).err().unwrap_or_else(|| panic!("{what}: a broken plan was accepted"));
+        assert!(e.contains("kernel's bounds"), "{what}: refused for another reason: {e}");
+    }
+    assert!(CubeclSolver::new(client::<R>(), &mut make()).is_ok());
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgpu_broken_plans_are_refused() {
+    broken_plans_are_refused::<cubecl::wgpu::WgpuRuntime>();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_metal_broken_plans_are_refused() {
+    broken_plans_are_refused::<cubecl::metal::MetalRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_cuda_broken_plans_are_refused() {
+    broken_plans_are_refused::<cubecl::cuda::CudaRuntime>();
+}
+
+/// Writes `out[i + shift]` (`shift` 0 .. the buffer's length: past its end).
+#[cube(launch, launch_unchecked)]
+fn write_past(out: &mut [f32], shift: u32) {
+    out[ABSOLUTE_POS + shift as usize] = 5.0f32;
+}
+
+/// A whole buffer length written past the end of a buffer of 4096 floats between two others: how many of its neighbours'
+/// 8192 floats changed. 0: something kept the writes in (or the neighbours lie elsewhere: see the unchecked launch's count).
+fn neighbours_changed(client: &Client, checked: bool) -> usize {
+    let n = 4096usize;
+    let full = |x: f32| client.create_from_slice(bytes_f32(&[x; 4096]));
+    let (before, out, after) = (full(7.0), full(2.0), full(9.0));
+    let (count, dim) = (CubeCount::Static(64, 1, 1), CubeDim::new_1d(64));
+    // SAFETY: the buffer holds `n` floats. The kernel writes the next `n` on purpose; the neighbours are this test's own.
+    unsafe {
+        let arg = BufferArg::from_raw_parts(out, n);
+        if checked {
+            write_past::launch(client, count, dim, arg, n as u32);
+        } else {
+            write_past::launch_unchecked(client, count, dim, arg, n as u32);
+        }
+    }
+    let changed = |h: &Handle, x: f32| f32_of(&client.read_one(h.clone()).unwrap())[..n].iter().filter(|&&v| v != x).count();
+    changed(&before, 7.0) + changed(&after, 9.0)
+}
+
+/// What docs/PLATFORMS.md's bounds-check table says of each runtime, measured: run by name on a new machine or a new CubeCL.
+#[test]
+#[ignore = "a measurement, run by name"]
+fn which_checked_launches_check() {
+    for (name, c) in crate::gpu_multiway_cubecl::test_clients() {
+        let [checked, unchecked] = [true, false].map(|k| neighbours_changed(&c, k));
+        eprintln!("BOUNDS CubeCL {name} on {:?}: 4096 floats written past a buffer: checked launch changed {checked} floats of its neighbours, unchecked {unchecked}", c.properties().identity.name);
+    }
 }
 
 // ---------------------------------------------------------------- the compact storage and exact bunching (2026-12-21)
@@ -375,6 +489,29 @@ fn answer(g: &Game) -> (f64, [f64; 2]) {
     (e[0] + e[1], g.ev_fast())
 }
 
+/// `a / b` as the device's compiler divides, in a kernel that does nothing else.
+#[cube(launch)]
+fn quotients(a: &[f32], b: &[f32], out: &mut [f32]) {
+    if ABSOLUTE_POS < out.len() {
+        out[ABSOLUTE_POS] = a[ABSOLUTE_POS] / b[ABSOLUTE_POS];
+    }
+}
+
+/// The quotients of `a` by `b` on the device: how it divides (`bunching_spots::Division`).
+fn divided(client: &Client, a: &[f32], b: &[f32]) -> Vec<f32> {
+    let n = a.len();
+    let [ah, bh] = [a, b].map(|v| client.create_from_slice(&bytes_f32(v)));
+    let oh = client.create_from_slice(&bytes_f32(&vec![0f32; n]));
+    let cubes = (n as u32).div_ceil(256);
+    // (At most 65,535 cubes a side.)
+    let count = CubeCount::Static(cubes.min(1024), cubes.div_ceil(1024), 1);
+    // SAFETY: each buffer's element count is the length of the vector it was made from.
+    unsafe {
+        quotients::launch(client, count, CubeDim::new_1d(256), BufferArg::from_raw_parts(ah, n), BufferArg::from_raw_parts(bh, n), BufferArg::from_raw_parts(oh.clone(), n));
+    }
+    f32_of(&client.read_one(oh).unwrap())
+}
+
 /// One cube per row, lane 0 alone: the row's scales (the largest |entry|, the largest entry), then every entry's
 /// regret and sum code through `code16` with `encode16`'s seeds; (regret, sum) in one word as the kernel stores
 /// them. `desc`: (first entry, entries) per row; `flags` bit 0: regrets stochastic, bit 1: sums stochastic.
@@ -536,13 +673,14 @@ fn game16(board: &str, scale: f32) -> Game {
     g
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu() {
-    encoder16_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
+fn gpu_cubecl_wgpu_16bit_rounding_matches_the_cpu() {
+    encoder16_bits::<cubecl::wgpu::WgpuRuntime>(false);
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_16bit_rounding_matches_the_cpu() {
@@ -556,13 +694,14 @@ fn gpu_cubecl_cuda_16bit_rounding_matches_the_cpu() {
     encoder16_bits::<cubecl::cuda::CudaRuntime>(false);
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_encoder_matches_the_cpu() {
-    encoder_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
+fn gpu_cubecl_wgpu_encoder_matches_the_cpu() {
+    encoder_bits::<cubecl::wgpu::WgpuRuntime>(false);
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_encoder_matches_the_cpu() {

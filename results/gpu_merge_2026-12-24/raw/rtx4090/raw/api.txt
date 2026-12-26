@@ -1,0 +1,197 @@
+ Downloading crates ...
+  Downloaded mimalloc v0.1.52
+  Downloaded zeroize_derive v1.5.0
+  Downloaded proc-macro-crate v3.5.0
+  Downloaded simd-adler32 v0.3.10
+  Downloaded convert_case v0.12.0
+  Downloaded relative-path v2.1.0
+  Downloaded constant_time_eq v0.6.2
+  Downloaded rquickjs v0.14.0
+  Downloaded rquickjs-macro v0.14.0
+  Downloaded zopfli v0.8.4
+  Downloaded toml_edit v0.25.21+spec-1.1.0
+  Downloaded flate2 v1.1.11
+  Downloaded rquickjs-core v0.14.0
+  Downloaded typed-path v0.13.0
+  Downloaded itertools v0.13.0
+  Downloaded zlib-rs v0.6.9
+  Downloaded bindgen v0.72.1
+  Downloaded zip v9.9.0
+  Downloaded libmimalloc-sys v0.1.49
+  Downloaded rquickjs-sys v0.14.0
+   Compiling memchr v2.8.4
+   Compiling indexmap v2.15.0
+   Compiling serde_json v1.0.157
+   Compiling rustversion v1.0.23
+   Compiling libmimalloc-sys v0.1.49
+   Compiling rquickjs-sys v0.14.0
+   Compiling zeroize_derive v1.5.0
+   Compiling simd-adler32 v0.3.10
+   Compiling aho-corasick v1.1.5
+   Compiling combine v4.6.10
+   Compiling object v0.40.0
+   Compiling nom v8.0.0
+   Compiling regex-automata v0.4.19
+   Compiling tynm v0.2.0
+   Compiling naga-types v30.0.2
+   Compiling naga v30.0.2
+   Compiling wgpu-types v30.0.2
+   Compiling constant_time_eq v0.6.2
+   Compiling zlib-rs v0.6.9
+   Compiling regex v1.13.2
+   Compiling pliron v0.19.0
+   Compiling backtrace v0.3.77
+   Compiling cubecl-environment v0.11.4
+   Compiling cubecl-common v0.11.4
+   Compiling sanitize-filename v0.6.0
+   Compiling flate2 v1.1.11
+   Compiling zeroize v1.9.2
+   Compiling zopfli v0.8.4
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-hal v30.0.2
+   Compiling tracel-rspirv v0.16.1+sdk-1.4.357.0
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling wgpu-core v30.0.2
+   Compiling pliron-spirv v0.16.1+sdk-1.4.357.0
+   Compiling pliron-llvm v0.19.0
+   Compiling wgpu v30.0.2
+   Compiling typed-path v0.13.0
+   Compiling zip v9.9.0
+   Compiling mimalloc v0.1.52
+   Compiling rquickjs-core v0.14.0
+   Compiling theta-ledger v0.1.0 (/opt/theta/crates/theta-ledger)
+   Compiling rquickjs v0.14.0
+   Compiling cubecl-ir v0.11.4
+   Compiling cubecl-monitoring v0.11.4
+   Compiling cubecl-runtime v0.11.4
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-server v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling cubecl-spirv v0.11.4
+   Compiling cubecl-cpp v0.11.4
+   Compiling cubecl-llvm v0.11.4
+   Compiling cubecl-wgpu v0.11.4
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+   Compiling theta-save v0.1.0 (/opt/theta/crates/theta-save)
+   Compiling theta-history v0.1.0 (/opt/theta/crates/theta-history)
+   Compiling theta-script v0.1.0 (/opt/theta/crates/theta-script)
+   Compiling theta-hrc v0.1.0 (/opt/theta/crates/theta-hrc)
+   Compiling theta-pio v0.1.0 (/opt/theta/crates/theta-pio)
+   Compiling theta-library v0.1.0 (/opt/theta/crates/theta-library)
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+   Compiling theta-play v0.1.0 (/opt/theta/crates/theta-play)
+   Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
+    Finished `fast-test` profile [optimized] target(s) in 3m 11s
+     Running tests/device.rs (/root/test-target/fast-test/build/theta-api/1c7e6e2129e48323/out/device-1c7e6e2129e48323)
+
+running 8 tests
+test a_gpu_left_unused_is_loud ... SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+theta: GPU not used, solved on the CPU: Pio's algorithms run on the CPU
+ok
+test a_required_device_is_an_error ... SOLVER: started
+SOLVER: stopped (required number of steps done)
+ok
+test both_falls_back_with_the_reason ... ok
+test gpu_only_refuses_instead_of_falling_back ... ok
+test report_gpu_without_a_gpu_says_why ... ok
+test report_on_the_cpu ... ok
+test the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota ... ok
+test unknown_devices_and_shares_are_refused ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.27s
+
+     Running tests/fgs_gpu.rs (/root/test-target/fast-test/build/theta-api/12a0b6ff197e3008/out/fgs_gpu-12a0b6ff197e3008)
+
+running 3 tests
+test gpu_only_is_an_error_where_it_cannot_run ... ok
+test other_models_say_nothing_of_fgs ... ok
+test the_answer_says_where_the_future_hands_ran ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.71s
+
+     Running tests/gpu_multiway_payoffs.rs (/root/test-target/fast-test/build/theta-api/1f65181ba933f3fc/out/gpu_multiway_payoffs-1f65181ba933f3fc)
+
+running 4 tests
+test auto_keeps_a_large_icm_tree_on_the_cpu ... auto, 10410 decisions: chip EV {"device":"gpu","device_note":null,"gpu_kernel":"cubecl-cuda"}, ICM {"device":"cpu","device_note":"auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)"}
+ok
+test every_valuation_steps_as_on_the_cpu ... icm step 0: regrets within 1.03e-7 of the largest (double-float true)
+icm step 1: regrets within 1.42e-7 of the largest (double-float true)
+icm step 10: regrets within 1.15e-7 of the largest (double-float true)
+icm step 100: regrets within 7.99e-8 of the largest (double-float true)
+pko step 0: regrets within 2.60e-7 of the largest (double-float true)
+pko step 1: regrets within 1.34e-7 of the largest (double-float true)
+pko step 10: regrets within 1.17e-7 of the largest (double-float true)
+pko step 100: regrets within 8.48e-8 of the largest (double-float true)
+knockout step 0: regrets within 1.19e-7 of the largest (double-float true)
+knockout step 1: regrets within 1.30e-7 of the largest (double-float true)
+knockout step 10: regrets within 1.46e-7 of the largest (double-float true)
+knockout step 100: regrets within 7.44e-8 of the largest (double-float true)
+satellite step 0: regrets within 1.05e-7 of the largest (double-float true)
+satellite step 1: regrets within 1.36e-7 of the largest (double-float true)
+satellite step 10: regrets within 1.05e-7 of the largest (double-float true)
+satellite step 100: regrets within 6.29e-8 of the largest (double-float true)
+mtt_icm step 0: regrets within 2.37e-7 of the largest (double-float true)
+mtt_icm step 1: regrets within 1.06e-7 of the largest (double-float true)
+mtt_icm step 10: regrets within 9.67e-8 of the largest (double-float true)
+mtt_icm step 100: regrets within 1.01e-7 of the largest (double-float true)
+fgs step 0: regrets within 2.07e-7 of the largest (double-float true)
+fgs step 1: regrets within 7.13e-8 of the largest (double-float true)
+fgs step 10: regrets within 1.29e-7 of the largest (double-float true)
+fgs step 100: regrets within 7.13e-8 of the largest (double-float true)
+fgs_pko step 0: regrets within 2.65e-7 of the largest (double-float true)
+fgs_pko step 1: regrets within 1.33e-7 of the largest (double-float true)
+fgs_pko step 10: regrets within 6.94e-8 of the largest (double-float true)
+fgs_pko step 100: regrets within 7.03e-8 of the largest (double-float true)
+ok
+test the_operation_runs_tournament_payoffs_on_the_gpu ... icm: "cubecl-cuda" EVs as the CPU's
+pko: "cubecl-cuda" EVs as the CPU's
+knockout: "cubecl-cuda" EVs as the CPU's
+satellite: "cubecl-cuda" EVs as the CPU's
+mtt_icm: "cubecl-cuda" EVs as the CPU's
+fgs: "cubecl-cuda" EVs as the CPU's
+fgs_pko: "cubecl-cuda" EVs as the CPU's
+ok
+test tournament_payoffs_with_bunching_stay_on_the_cpu ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.91s
+
+     Running tests/preflop_gpu.rs (/root/test-target/fast-test/build/theta-api/8ca8d1d350448db8/out/preflop_gpu-8ca8d1d350448db8)
+
+running 4 tests
+test cpu_and_auto ... ok
+test gpu_matches_the_cpu ... no preflop GPU kernel here; skipping
+ok
+test gpu_only_fails_loudly_when_refused ... ok
+test monte_carlo_device ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.51s
+
+     Running tests/preflop_mc_gpu.rs (/root/test-target/fast-test/build/theta-api/67e53bde79121b2d/out/preflop_mc_gpu-67e53bde79121b2d)
+
+running 12 tests
+test a_branch_solve_is_the_cpus_and_says_so ... ok
+test a_changed_tree_stays_on_the_device ... ok
+test a_failure_mid_run_is_said_or_an_error ... ok
+test a_loaded_hand_starts_without_a_device ... ok
+test a_river_hand_is_the_cpus ... ok
+test a_step_that_locks_ends_the_gpu_part ... ok
+test chunks_go_to_the_device_too ... ok
+test fgs_at_the_automatic_depth_is_the_same_game_on_the_device ... device [37.58256824407577, 29.038409620920817, 33.37902117096583], CPU [[37.595007974821094, 29.024292611693614, 33.380699413473785], [37.59363692423133, 29.038798454829465, 33.36756462092861], [37.60015591326511, 29.024305436034012, 33.37553865068903], [37.59627943103948, 29.04174112282939, 33.36197944612016]]: 0.0115 apart, the CPU's own seeds 0.0187, depth 0 0.0846
+ok
+test gpu_and_gpu_only_deal_on_the_device ... ok
+test nodelocks_are_never_ignored ... ok
+test realization_rounds_are_never_silent_under_gpu_only ... ok
+test rng_state_is_the_cpus ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.20s
+
+exit 0

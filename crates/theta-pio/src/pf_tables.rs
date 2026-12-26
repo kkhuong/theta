@@ -69,8 +69,15 @@ impl Deck {
             }
         }
         let live = vec![true; NUM_COMBOS];
-        let class: Vec<u16> = (0..NUM_COMBOS).map(|i| pio_class(i, &hole) as u16).collect();
-        Self { cards, live, class, hole }
+        let class: Vec<u16> = (0..NUM_COMBOS)
+            .map(|i| pio_class(i, &hole) as u16)
+            .collect();
+        Self {
+            cards,
+            live,
+            class,
+            hole,
+        }
     }
 }
 

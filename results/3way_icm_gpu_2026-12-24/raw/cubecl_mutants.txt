@@ -1,0 +1,8 @@
+the kernel as it is: passes
+caught: a chunk of card 52 without the ones before it (river_icm: 4.36e-3, bar 3e-5)
+caught: the total without the last chunk (river_icm: 7.30e-3, bar 3e-5)
+caught: h not given back to j's mass above c (river_icm: 8.66e-5, bar 3e-5)
+caught: {y, ho} not given back above h (river_any: 2.20e-3, bar 9e-5)
+caught: ties count as below h (river_icm: 1.04e-4, bar 3e-5)
+caught: k's hand b itself not given back (river_icm: 8.56e-5, bar 3e-5)
+caught: the second pass over k's segments (river_icm: 1.27e-3, bar 3e-5)

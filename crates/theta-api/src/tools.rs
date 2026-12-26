@@ -178,7 +178,10 @@ fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<Value, String> {
     let node = spot::export_node(tree, selected)?;
     let spot = spot::export(tree, node)?;
     let setup = tree.setup();
-    let text = theta_library::spot::to_json(&spot, setup.players(), setup.skip_sb)?;
+    let text = {
+        let chip_ev = matches!(tree.valuation().model, theta_preflop::nash::EquityModel::ChipEv { .. });
+        theta_library::spot::to_json(&spot, setup, chip_ev)?
+    };
     let mut value = json!({
         "node": selected,
         "path": theta_preflop::betting::format_path(tree.path(selected)),

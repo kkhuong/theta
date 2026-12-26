@@ -1,0 +1,9 @@
+date_utc: 2026-12-24T03:21:25Z
+theta_commit: unknown
+gpu: NVIDIA GeForce RTX 4090
+runpod_pod_id: mf4ojq83so1ftu
+cpus: 32
+cpu_model: AMD Ryzen 9 7950X 16-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds_bench: 158
+min hands 832

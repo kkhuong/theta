@@ -1,0 +1,353 @@
+
+running 55 tests
+test df_accept_tests::df_interior_tiny_compatible_mass ... ignored, measurement
+test df_accept_tests::split_required_refuses_f32 ... Cubecl: Cubecl kernel, sums split
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 16-bit rounding: 0 of 323800 codes and scales differ from the CPU
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 8-bit encoder: 0 of 163 rows differ from the CPU (182320 codes)
+ok
+test gpu_cubecl::tests::plan_bounds::a_plan_with_an_index_out_of_range_is_refused ... f32 row past the regrets: the subtree kernel's bounds: nodes node 0: row 4432 + 4 x 125 of 4432 entries (4432 sums)
+buffers shorter than the rows: the subtree kernel's bounds: buffers Lens { regrets: 4431, ssum: 4431, vrow: 1216, fp8: 1, sc8: 1, bmat: 1 } for 8 slots x 152, 4432 entries
+too many actions: the subtree kernel's bounds: nodes node 0: player 0, 8 actions (amax 4)
+terminal coefficients: the subtree kernel's bounds: nodes node 4: layout 0 of 2, coefficients 42 of 42
+showdown layout: the subtree kernel's bounds: nodes node 2: layout 2 of 2, coefficients 0 of 42
+card segments out of order: the subtree kernel's bounds: layout 0 player 0: segments [0, 1, 4, 7, 7, 11, 12, 13, 14, 15, 16, 17, 18, 21, 24, 25, 28, 31, 33, 35, 38, 44, 45, 51, 56, 58, 60, 62, 63, 66, 69, 72, 73, 79, 85, 91, 96, 108, 120, 132, 144, 160, 175, 191, 207, 223, 238, 254, 255, 267, 279, 290, 302, 125] (maxh 152)
+sorted place past the row: the subtree kernel's bounds: layout 0 player 0 hand 0: Oh { ps: 152, c0: 4, c1: 1, pad: 0 } (ns 125)
+card segment place: the subtree kernel's bounds: layout 0 player 0 hand 0: Th { lo: 0, hi: 0, lta: 0, lea: 0, ena: 356, ltb: 0, leb: 0, enb: 1, same: -1, pad: 0 }
+a child outside its subtree: the subtree kernel's bounds: nodes node 0: a child at 1 outside its subtree (end 33, table 33)
+unit value slot: the subtree kernel's bounds: unit 18: value slot 8 of 8, depth 1 (path of 6), size 6
+value rows buffer: the subtree kernel's bounds: buffers Lens { regrets: 4432, ssum: 4432, vrow: 1215, fp8: 1, sc8: 1, bmat: 1 } for 8 slots x 152, 4432 entries
+a top leaf's value slot: the subtree kernel's bounds: top node 2: a node marked as cards over 48 leaves that is not
+cards marked as leaves that are not: the subtree kernel's bounds: top node 2: a node marked as cards over 48 leaves that is not
+an upper walk past its table: the subtree kernel's bounds: the last upper walk is not the tree's root
+a last pass that is not the root's walk alone: the subtree kernel's bounds: 783 upper walks in passes [(0, 388), (388, 584), (584, 728), (728, 778), (778, 781), (781, 782)]
+a chance node without children: the subtree kernel's bounds: nodes node 2: no children
+a depth that hides a level: the subtree kernel's bounds: nodes node 4: depth 4, its child at 5 4
+an upper walk's depth that is not its node's: the subtree kernel's bounds: the upper walk at 0, depth 7: node 9 of 2085
+an upper walk that starts at a leaf: the subtree kernel's bounds: the upper walk at 0 starts at a leaf
+too few levels (a subtree would be worth 0): the subtree kernel's bounds: unit 1548 is 6 levels deep, the kernel walks 5
+too few hands per thread: the subtree kernel's bounds: hands [125, 152], maxh 152 (shape 152), 32 x 1 threads, 277 hands, 277 weights
+unit layout: the subtree kernel's bounds: 7 unit layouts for 7 units, or one >= 2
+8-bit row past the words: the subtree kernel's bounds: nodes node 3: 8-bit row at word 217728: 3 x 322 codes past 108864 words
+8-bit scale: the subtree kernel's bounds: nodes node 3: 8-bit row 768 of 768 scales (shape r8 true)
+8-bit rows on a shape without them: the subtree kernel's bounds: nodes node 3: 8-bit row 0 of 768 scales (shape r8 false)
+kept-hands index past the kept count: the subtree kernel's bounds: nodes node 3: kept-hands table 0: 319 kept of 322, or an index >= 319
+16-bit row past the words: the subtree kernel's bounds: nodes node 0: 16-bit row 0 of 8 at 4860 + 3 x 310 of 4860 words
+16-bit scale: the subtree kernel's bounds: nodes node 0: 16-bit row 8 of 8 at 0 + 3 x 310 of 4860 words
+a decision of a 16-bit tree that is not a 16-bit row: the subtree kernel's bounds: a 16-bit tree with a decision that is not a 16-bit row
+board matrix past the weights: the subtree kernel's bounds: nodes node 2: board matrix 1 (19208 floats), layout 1 strengths (392 words)
+strengths of a layout: the subtree kernel's bounds: nodes node 2: board matrix 0 (19208 floats), layout 1 strengths (391 words)
+lock entry past the locks: the subtree kernel's bounds: nodes node 0: lock entry 500 + 125 x 4 of 500 (shape locks true)
+a lock on a shape without locks: the subtree kernel's bounds: nodes node 0: lock entry 0 + 125 x 4 of 500 (shape locks false)
+an orbit entry past the row: the subtree kernel's bounds: nodes node 0: orbit mask 4 with orb of 15488 entries for maxh 121, or an entry >= maxh
+an orbit table too short for a decision's mask: the subtree kernel's bounds: nodes node 0: orbit mask 4 with orb of 7744 entries for maxh 121, or an entry >= maxh
+a suit permutation entry past the row: the subtree kernel's bounds: nodes node 2: perm of 1452 entries for maxh 121, or an entry >= maxh
+a mirror list past the table: the subtree kernel's bounds: nodes node 2: mirror list 98 of 98
+a mirror list's count past the table: the subtree kernel's bounds: nodes node 2: mirror list 0 (+98) of 98
+a mirror entry's suit pair: the subtree kernel's bounds: nodes node 2: mirror entry 0x30600 (suit pair >= 6 or card >= 52)
+a mirror entry's card: the subtree kernel's bounds: nodes node 2: mirror entry 0x340200 (suit pair >= 6 or card >= 52)
+ok
+test gpu_cubecl::tests::plan_bounds::every_plan_the_solver_builds_passes ... ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07102, other rounding 0.07113, CubeCL 0.07111; EV OOP 46.78995 / 46.78990; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.09013, other rounding 0.08989, CubeCL 0.08971; EV OOP 43.93507 / 43.93504; action frequencies CPU-vs-other 0.005 points, CubeCL-vs-CPU 0.006
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+step bunching Ks 7d 2c 5h 9s li false it 0 player 0: largest regret gap 8.2e-7 of the largest regret 4745, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 0 player 1: largest regret gap 5.1e-7 of the largest regret 9506, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 1 player 0: largest regret gap 5.4e-7 of the largest regret 19850, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 1 player 1: largest regret gap 3.5e-7 of the largest regret 8324, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 2 player 0: largest regret gap 1.7e-7 of the largest regret 17698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 2 player 1: largest regret gap 5.3e-7 of the largest regret 22013, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 4 player 0: largest regret gap 1.8e-7 of the largest regret 16336, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 4 player 1: largest regret gap 3.2e-7 of the largest regret 13602, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 9 player 0: largest regret gap 1.9e-7 of the largest regret 16138, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 9 player 1: largest regret gap 3.4e-7 of the largest regret 9306, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 39 player 0: largest regret gap 4.0e-7 of the largest regret 7309, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 39 player 1: largest regret gap 4.8e-7 of the largest regret 6059, 0 hands play otherwise
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07643 vs 47.07643
+  player 0: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+  player 1: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+step bunching Ks 7d 2c 5h 9s li true it 0 player 0: largest regret gap 8.2e-7 of the largest regret 4745, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 0 player 1: largest regret gap 5.1e-7 of the largest regret 9506, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 1 player 0: largest regret gap 1.3e-6 of the largest regret 8047, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 1 player 1: largest regret gap 2.9e-7 of the largest regret 8540, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 2 player 0: largest regret gap 4.5e-7 of the largest regret 6666, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 2 player 1: largest regret gap 3.1e-7 of the largest regret 8001, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 4 player 0: largest regret gap 5.0e-7 of the largest regret 7746, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 4 player 1: largest regret gap 2.6e-7 of the largest regret 5591, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 9 player 0: largest regret gap 3.2e-7 of the largest regret 9127, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 9 player 1: largest regret gap 3.3e-7 of the largest regret 3887, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 39 player 0: largest regret gap 4.4e-7 of the largest regret 6649, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 39 player 1: largest regret gap 5.4e-7 of the largest regret 3612, 0 hands play otherwise
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+  player 0: largest hand EV gap 8.40e-5 (bar 7.27e-1)
+  player 1: largest hand EV gap 6.92e-5 (bar 7.27e-1)
+step bunching Ks 7d 2c 5h li false it 0 player 0: largest regret gap 6.2e-7 of the largest regret 4698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 0 player 1: largest regret gap 2.4e-7 of the largest regret 9195, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 1 player 0: largest regret gap 2.0e-7 of the largest regret 29283, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 1 player 1: largest regret gap 3.1e-7 of the largest regret 11114, 244 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 2 player 0: largest regret gap 2.1e-7 of the largest regret 27974, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 2 player 1: largest regret gap 2.2e-7 of the largest regret 21888, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 4 player 0: largest regret gap 2.9e-7 of the largest regret 20260, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 4 player 1: largest regret gap 1.9e-7 of the largest regret 20567, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 9 player 0: largest regret gap 2.6e-7 of the largest regret 18639, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 9 player 1: largest regret gap 1.9e-7 of the largest regret 15047, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 39 player 0: largest regret gap 2.0e-7 of the largest regret 22382, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 39 player 1: largest regret gap 4.2e-7 of the largest regret 9287, 0 hands play otherwise
+bunching Ks 7d 2c 5h li false: exploitability 0.12722 vs 0.12483, OOP EV 47.35313 vs 47.35540
+  player 0: largest hand EV gap 1.10e-1 (bar 6.27e-1)
+  player 1: largest hand EV gap 6.67e-2 (bar 6.27e-1)
+step bunching Ks 7d 2c 5h li true it 0 player 0: largest regret gap 6.2e-7 of the largest regret 4698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 0 player 1: largest regret gap 2.4e-7 of the largest regret 9195, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 1 player 0: largest regret gap 7.6e-7 of the largest regret 7697, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 1 player 1: largest regret gap 4.7e-7 of the largest regret 8371, 285 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 2 player 0: largest regret gap 6.0e-7 of the largest regret 5678, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 2 player 1: largest regret gap 6.3e-7 of the largest regret 6184, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 4 player 0: largest regret gap 7.5e-7 of the largest regret 7794, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 4 player 1: largest regret gap 4.6e-7 of the largest regret 6395, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 9 player 0: largest regret gap 4.1e-7 of the largest regret 7152, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 9 player 1: largest regret gap 3.8e-7 of the largest regret 5113, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 39 player 0: largest regret gap 6.3e-7 of the largest regret 6246, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 39 player 1: largest regret gap 6.6e-7 of the largest regret 5908, 0 hands play otherwise
+bunching Ks 7d 2c 5h li true: exploitability 0.05075 vs 0.05091, OOP EV 47.37602 vs 47.37608
+  player 0: largest hand EV gap 3.36e-2 (bar 5.51e-1)
+  player 1: largest hand EV gap 9.58e-2 (bar 5.51e-1)
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h CompactLevers { trim: false, share: false }: compact exploitability CPU 0.14582, other rounding 0.15167, CubeCL 0.15817; EV OOP 43.93928 / 43.93965; action frequencies CPU-vs-other 0.080 points, CubeCL-vs-CPU 0.054
+Ks 7d 2c 5h CompactLevers { trim: false, share: true }: compact exploitability CPU 0.14582, other rounding 0.15167, CubeCL 0.15817; EV OOP 43.93928 / 43.93965; action frequencies CPU-vs-other 0.080 points, CubeCL-vs-CPU 0.054
+Ks 7d 2c 5h CompactLevers { trim: true, share: false }: compact exploitability CPU 0.15002, other rounding 0.15167, CubeCL 0.17142; EV OOP 43.93931 / 43.93864; action frequencies CPU-vs-other 0.041 points, CubeCL-vs-CPU 0.048
+Ks 7d 2c 5h CompactLevers { trim: true, share: true }: compact exploitability CPU 0.15002, other rounding 0.15167, CubeCL 0.17142; EV OOP 43.93931 / 43.93864; action frequencies CPU-vs-other 0.041 points, CubeCL-vs-CPU 0.048
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_cut_and_flat_keep_the_bits ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s f32: 8864 words the same
+Ks 7d 2c 5h 9s low_memory: 4860 words the same
+Ks 7d 2c 5h 9s compact: 2446 words the same
+Ks 7d 2c 5h 9s 16-bit: 9736 words the same
+Ks 7d 2c 5h 9s locked: 5540 words the same
+Ks 7d 2c 5h f32: 1195936 words the same
+Ks 7d 2c 5h low_memory: 440496 words the same
+Ks 7d 2c 5h compact: 215266 words the same
+Ks 7d 2c 5h 16-bit: 882544 words the same
+Ks 7d 2c 5h locked: 491188 words the same
+raked turn: 491188 words the same
+tournament payouts, turn: 491188 words the same
+reduced turn: 309760 words the same
+bunched river: 3920 words the same
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s units 1: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Ks 7d 2c 5h 9s units 4: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Ks 7d 2c 5h 9s units 48: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Qh Jd 4c 4s 9h units 1: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+Qh Jd 4c 4s 9h units 4: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+Qh Jd 4c 4s 9h units 48: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+wide river: exploitability 0.194568 vs 0.194569, OOP EV 45.131907 vs 45.131906, strategy gap largest 2.91e-5 mean 2.37e-7
+turn units 1: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+turn units 6: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+turn units 48: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+low_memory river: exploitability 0.21859 vs 0.21859
+ok
+test gpu_fault_tests::a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve ... CubeCL on CubeCL cuda: NVIDIA GeForce RTX 4090
+river F32: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA GeForce RTX 4090
+river LowMemory: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA GeForce RTX 4090
+river Compact: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA GeForce RTX 4090
+river 16-bit: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA GeForce RTX 4090
+turn Iso: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA GeForce RTX 4090
+turn Compact: 1 kernels
+ok
+test gpu_fault_tests::a_restart_keeps_the_nodelocks ... CubeCL on CubeCL cuda: NVIDIA GeForce RTX 4090
+locked river F32: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA GeForce RTX 4090
+locked river LowMemory: 1 kernels
+ok
+test gpu_fault_tests::a_restart_on_the_cpu_is_a_fresh_solve ... ok
+test gpu_kernel::cubecl_tests::routes_to_the_cubecl_kernel ... theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+ok
+test gpu_kernel::cubecl_tests::the_kernel_family_is_chosen_by_name ... ok
+test gpu_kernel::selection_tests::apple_never_defaults_to_cubecl ... ok
+test gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu ... cubecl, frozen: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+cubecl, lock then compress: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+ok
+test gpu_lock_tests::a_lock_after_a_solve_warm_starts_as_the_cpu ... river, lock after 60 iterations on cubecl: exploitability 0.03890 vs CPU 0.03890, EV [47.74670293395584, 52.25329829994648] vs [47.74670298922219, 52.25329787795608]
+ok
+test gpu_lock_tests::compact_turn_locks_match_the_cpu ... turn compact, lock at the turn root on cubecl: exploitability 0.04763 vs CPU 0.11705, EV [45.9359672491192, 54.06403503937449] vs [45.927968508219294, 54.07203437211021]
+ok
+test gpu_lock_tests::f32_sums_against_the_cpu_f64_sums ... ignored, measurement
+test gpu_lock_tests::frozen_hands_and_locked_nodes_match_the_cpu ... turn, frozen hands and a locked node on cubecl: exploitability 4.50614 vs CPU 4.50614, EV [71.135543118234, 28.86445878899868] vs [71.13554332880881, 28.864459245630627]
+ok
+test gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation ... cubecl, tiny 1e-5, player 0: readout vs f64 evaluation, largest relative gap 1.05e-6
+cubecl, tiny 1e-5, player 1: readout vs f64 evaluation, largest relative gap 1.41e-7
+cubecl, tiny 1.4901161e-8, player 0: readout vs f64 evaluation, largest relative gap 6.27e-7
+cubecl, tiny 1.4901161e-8, player 1: readout vs f64 evaluation, largest relative gap 1.95e-7
+ok
+test gpu_lock_tests::isomorphic_trees_lock_as_the_cpu ... iso turn, symmetric root lock on cubecl: exploitability 0.16287 vs CPU 0.16287, EV [46.587024461623834, 53.4129792921019] vs [46.58702399859363, 53.412979178995286]
+iso turn, lock on one runout on cubecl: exploitability 0.30768 vs CPU 0.30951, EV [50.819240952686826, 49.18075876101206] vs [50.81891213232151, 49.18108566033224]
+ok
+test gpu_lock_tests::low_memory_locks_match_the_cpu ... turn low_memory, lock after a parked solve on cubecl: exploitability 0.04645 vs CPU 0.04604, EV [51.793125933430844, 48.20687554337579] vs [51.793139911145815, 48.206861476607145]
+ok
+test gpu_lock_tests::river_locks_match_the_cpu ... river, per-combo and range locks on cubecl: exploitability 0.00319 vs CPU 0.00319, EV [59.10298088356656, 40.89701911739251] vs [59.10298061454768, 40.897018979286564]
+ok
+test gpu_lock_tests::the_gpu_refuses_tiny_compatible_masses ... cubecl, tiny 1e-5: refused (a OOP hand (AdKd) keeps 1.6e-4 of the opponent's range compatible (under 1e-3): the GPU's f32 sums are not exact enough there, the CPU's f64 sums are)
+cubecl, tiny 1.4901161e-8: refused (a OOP hand (AdKd) keeps 2.3e-7 of the opponent's range compatible (under 1e-3): the GPU's f32 sums are not exact enough there, the CPU's f64 sums are)
+ok
+test gpu_multiway_cubecl::bounds::tests::a_3way_plan_with_an_index_out_of_range_is_refused ... a value row: the 3-way kernel's bounds: node 13005: a reach row of [1116873, 1144011, 1019833] past 1144080, or the value row 1167728 past 1167810
+a shorter value buffer: the 3-way kernel's bounds: node 13005: a reach row of [1116873, 1144011, 1019833] past 1144080, or the value row 1167727 past 1167809
+a reach row: the 3-way kernel's bounds: node 1: a reach row of [231, 1144080, 148] past 1144080, or the value row 274896 past 1167810
+a flag: the 3-way kernel's bounds: node 1: a reach row of [231, 79, 148] past 1144080, or the value row 274896 past 1167810
+a decision's row: the 3-way kernel's bounds: node 12613: player 1, row 933040 + 2 actions past 933177
+a player: the 3-way kernel's bounds: node 0: player 3, row 0 + 3 actions past 933177
+children: the 3-way kernel's bounds: node 12613: children 13004 + 13006 of 13006
+no children: the 3-way kernel's bounds: node 0: children 1 + 0 of 13006
+an edge: the 3-way kernel's bounds: node 1: parent 0, edge 3
+a parent: the 3-way kernel's bounds: node 1: parent 1, edge 0
+a list entry: the 3-way kernel's bounds: the terminal list 46846..48286 of 59368
+a list's end: the 3-way kernel's bounds: the strategy list 48286..59369 of 59368
+a decision among the terminals: the 3-way kernel's bounds: the terminal list 46846..48286 of 59368
+a payoff: the 3-way kernel's bounds: terminal 326: payoff 56 of 56, board 0 of 49
+a board: the 3-way kernel's bounds: terminal 326: payoff 14 of 56, board 49 of 49
+a hand's combo: the 3-way kernel's bounds: 231 hands' combos for 231, or one of 1326 or more
+a combo's hand: the 3-way kernel's bounds: player 0: a combo's hand of 79 or more
+a card: the 3-way kernel's bounds: a combo with a card of 52 or more, or out of order
+a hand's group: the 3-way kernel's bounds: board 0 player 0: a hand of group 27 or more
+a segment's hand: the 3-way kernel's bounds: board 0 player 0: a segment's hand of 79 or more, or past 33957
+a table too small: the 3-way kernel's bounds: board 0 player 2: card segments 444 to 693 (at most 248)
+a suit swap: the 3-way kernel's bounds: player 0: a suit swap's hand of 79 or more, or 1494 entries
+ok
+test gpu_multiway_cubecl::bounds::tests::bounds_cost ... ignored, a timing
+test gpu_multiway_cubecl::tests::gpu3_cubecl_a_broken_plan_is_refused_before_a_launch ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+cuda, debug assertions true: the 3-way kernel's bounds: node 153: a reach row of [43915, 23370, 36123] past 44098, or the value row 66259 past 66259
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_every_schedule_matches_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu cubecl-cuda-Dcfr: Gap3 { ev_pct: 0.013117198192455801, gain_pct: 0.010497239319799215, freq: 0.2823744208686696 }
+gpu-vs-cpu 3way-cubecl-cuda-Dcfr on cubecl: exploitability CPU 0.04983 GPU 0.04922, EV gap 0.00118, frequencies 0.282 points (reference null)
+gpu3-vs-cpu cubecl-cuda-DcfrPf: Gap3 { ev_pct: 0.015910289423433827, gain_pct: 0.020109327927247338, freq: 0.3595593704375927 }
+gpu-vs-cpu 3way-cubecl-cuda-DcfrPf on cubecl: exploitability CPU 0.03541 GPU 0.03722, EV gap 0.00143, frequencies 0.360 points (reference null)
+gpu3-vs-cpu cubecl-cuda-CfrPlus: Gap3 { ev_pct: 0.062441523077744816, gain_pct: 0.0958055984106723, freq: 1.0915797867385586 }
+gpu3 contract cubecl-cuda-CfrPlus: EV to the 1000-iteration reference gpu 0.3821 band 0.3863 % pot; largest gain gpu 0.9913 band 0.9674 % pot; frequencies gpu 1.092 band 1.258 points
+gpu-vs-cpu 3way-cubecl-cuda-CfrPlus on cubecl: exploitability CPU 0.08371 GPU 0.08922, EV gap 0.00562, frequencies 1.092 points (reference null)
+gpu3-vs-cpu cubecl-cuda-Linear: Gap3 { ev_pct: 4.1517217446656536e-5, gain_pct: 0.000467360199099234, freq: 0.0019482669927128882 }
+gpu-vs-cpu 3way-cubecl-cuda-Linear on cubecl: exploitability CPU 0.03867 GPU 0.03866, EV gap 0.00000, frequencies 0.002 points (reference null)
+gpu3-vs-cpu cubecl-cuda-Vanilla: Gap3 { ev_pct: 6.467906309303039e-7, gain_pct: 1.736092060235074e-7, freq: 5.637210365172507e-7 }
+gpu-vs-cpu 3way-cubecl-cuda-Vanilla on cubecl: exploitability CPU 0.39006 GPU 0.39006, EV gap 0.00000, frequencies 0.000 points (reference null)
+gpu3-vs-cpu cubecl-cuda-DcfrPlus: Gap3 { ev_pct: 0.25846209570810075, gain_pct: 0.1265242965111114, freq: 2.7149698607108723 }
+gpu3 contract cubecl-cuda-DcfrPlus: EV to the 1000-iteration reference gpu 0.0927 band 0.2389 % pot; largest gain gpu 0.6018 band 0.6495 % pot; frequencies gpu 2.715 band 2.335 points
+gpu-vs-cpu 3way-cubecl-cuda-DcfrPlus on cubecl: exploitability CPU 0.05846 GPU 0.05416, EV gap 0.02326, frequencies 2.715 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: failed steps are errors
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_fused_terminals_keep_the_bits ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+cuda river df false: 86500 words the same
+cuda turn df false: 1866354 words the same
+cuda river df true: 86500 words the same
+cuda turn df true: 1866354 words the same
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu turn_small_low_memory cubecl-cuda: Gap3 { ev_pct: 0.007387430778194037, gain_pct: 0.08181542785672773, freq: 0.05136765034012836 }
+gpu-vs-cpu 3way-turn_small_low_memory cubecl-cuda on cubecl: exploitability CPU 0.08071 GPU 0.07089, EV gap 0.00089, frequencies 0.051 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+low-memory step 0: regrets within 2.24e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 1: regrets within 1.51e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 5: regrets within 1.78e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 20: regrets within 1.17e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 45: regrets within 1.11e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 59: regrets within 1.16e-7 of the decision's largest, 0 of 44862 change sign
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+river_zero_reach cubecl-cuda: 6 decisions below lines an opponent left at iteration 100
+gpu3-vs-cpu river_zero_reach cubecl-cuda: Gap3 { ev_pct: 4.8718131027136735e-5, gain_pct: 5.32176097234327e-5, freq: 0.00044710532800043556 }
+gpu-vs-cpu 3way-river_zero_reach cubecl-cuda on cubecl: exploitability CPU 0.01407 GPU 0.01407, EV gap 0.00000, frequencies 0.000 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.0011629300991522484, gain_pct: 0.004535652115325028, freq: 0.017046620725186257 }
+gpu-vs-cpu 3way-flop_label_small cubecl-cuda on cubecl: exploitability CPU 1.71196 GPU 1.71150, EV gap 0.00012, frequencies 0.017 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.00453757945276677, gain_pct: 0.008151650005351464, freq: 0.08093544531894148 }
+gpu-vs-cpu 3way-river_wide cubecl-cuda on cubecl: exploitability CPU 0.12273 GPU 0.12270, EV gap 0.00041, frequencies 0.081 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: terminals 267 checked, worst 1.35e-9 of the largest value
+CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_growing cubecl-cuda: Gap3 { ev_pct: 0.0006520033623225174, gain_pct: 0.0071817479886505785, freq: 0.07521190478264606 }
+gpu-vs-cpu 3way-river_growing cubecl-cuda on cubecl: exploitability CPU 0.12973 GPU 0.13038, EV gap 0.00006, frequencies 0.075 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.02234973687577524, gain_pct: 0.011542019309944695, freq: 0.27877792217247954 }
+gpu-vs-cpu 3way-river_stress cubecl-cuda on cubecl: exploitability CPU 0.05217 GPU 0.05127, EV gap 0.00223, frequencies 0.279 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.0013358951096738754, gain_pct: 0.003057996827182663, freq: 0.018963533954527434 }
+gpu-vs-cpu 3way-turn_small cubecl-cuda on cubecl: exploitability CPU 0.13564 GPU 0.13531, EV gap 0.00016, frequencies 0.019 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.0015334243541209602, gain_pct: 0.008690267285951236, freq: 0.08461128484162916 }
+gpu-vs-cpu 3way-turn_iso cubecl-cuda on cubecl: exploitability CPU 0.19079 GPU 0.19040, EV gap 0.00015, frequencies 0.085 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+twins turn_iso cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.237e-6, CPU 1.132e-6
+twins turn_iso cubecl-cuda: reduced vs CPU full tree: EV 0.0040 % gain 0.0310 % of the pot
+twins turn_iso cubecl-cuda: reduced vs backend full tree: EV 0.0023 % gain 0.0295 % of the pot
+twins turn_iso_low_memory cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.028e-6, CPU 1.609e-6
+twins turn_iso_low_memory cubecl-cuda: reduced vs CPU full tree: EV 0.0259 % gain 0.1017 % of the pot
+twins turn_iso_low_memory cubecl-cuda: reduced vs backend full tree: EV 0.2329 % gain 0.7024 % of the pot
+twins turn_iso_low_memory cubecl-cuda: backend vs CPU full tree: EV 0.2070 % gain 0.6376 %; the CPU's band under 1e-6 moves EV 0.1627 % gain 0.5625 % of the pot
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: terminals 267 checked, worst 1.58e-11 of the largest value
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: terminals 177 checked, worst 4.14e-8 of the largest value
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+CubeCL cuda: terminals 22338 checked, worst 7.97e-10 of the largest value
+ok
+test gpu_multiway_plan::tests::gpu3_a_failed_backend_is_an_error_not_a_solved_spot ... ok
+test gpu_multiway_route::tests::auto_needs_a_measured_minimum ... ok
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+router Gpu: cubecl-cuda None ev [3.6870830945907778, 4.719450373411831, 3.5934666139871934]
+router Auto: cpu Some("auto: 5541 decisions, under the 10000 from which cubecl-cuda measured faster") ev [3.687083301083531, 4.719448222703139, 3.5934688186061776]
+router Gpu: cpu Some("algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.628331047125456, 4.474748405013371, 3.896920637603506]
+router Auto: cpu Some("algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.628331047125456, 4.474748405013371, 3.896920637603506]
+ok
+test gpu_unreached_tests::pruned_lines_keep_their_strategy_sums_on_every_kernel ... gpu-vs-cpu nodelock unreached on cubecl: exploitability CPU 0.06493 GPU 0.06685, EV gap 0.00040, frequencies 0.006 points (reference null)
+cubecl: r:0:b2904:c:2d max distance from uniform 0.5 (CPU 0.5)
+ok
+test realize::tests::gpu_flop_solve_matches_the_cpu ... ok
+test reference::gpu_tests::every_3way_gpu_kernel_against_the_reference ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+river 1                    cubecl 3-way (cuda)    reference gains [0.019, 0.210, 0.293] engine [0.019, 0.210, 0.293] (pot 3000)
+river 3                    cubecl 3-way (cuda)    reference gains [0.325, 0.053, 0.002] engine [0.325, 0.053, 0.002] (pot 2000)
+zero-reach river           cubecl 3-way (cuda)    reference gains [0.188, 0.071, 0.115] engine [0.188, 0.071, 0.115] (pot 1000)
+zero-reach river, lock: cubecl 3-way (cuda) refused: node locks run on the CPU (the 3-way GPU kernel has no locks yet)
+ok
+test reference::gpu_tests::every_gpu_kernel_against_the_reference ... CubeCL device: cuda / NVIDIA GeForce RTX 4090 (software: false)
+river 1                              cubecl               ref 0.00580 engine 0.00580 f32 0.00580 (0.0097 % of the pot, 0.9s)
+river 2                              cubecl               ref 0.01149 engine 0.01149 f32 0.01149 (0.0115 % of the pot, 0.7s)
+river 3 (rake)                       cubecl               ref 0.01923 engine 0.01923 f32 0.01923 (0.0137 % of the pot, 0.7s)
+river fold-lock                      cubecl               ref 0.00249 engine 0.00249 f32 0.00249 (0.0025 % of the pot, 1.1s)
+turn 1                               cubecl               ref 0.00484 engine 0.00484 f32 0.00484 (0.0081 % of the pot, 0.4s)
+nodelock repro (zero reach)          cubecl               ref 0.11601 engine 0.11607 f32 0.11605 (0.0026 % of the pot, 0.0s)
+narrow low-SPR turn 8 (zero reach)   cubecl               ref 0.15304 engine 0.15311 f32 0.15317 (0.0035 % of the pot, 0.3s)
+ok
+test subtree_plan::tiers::tests::every_node_is_walked_once_after_its_leaves ... ok
+
+test result: ok. 52 passed; 0 failed; 3 ignored; 0 measured; 240 filtered out; finished in 185.40s
+
+exit 0

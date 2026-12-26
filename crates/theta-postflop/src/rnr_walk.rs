@@ -18,7 +18,7 @@
 use rayon::prelude::*;
 
 use super::super::rnr::Alt;
-use super::{average_into, average_of, chance_sum, fold_terminal, no_reach, regret_match_into, showdown_terminal, Buf, Discount, Pay, Tables};
+use super::{average_into, average_of, chance_sum, fold_terminal, no_reach, regret_match_into, showdown_terminal, Buf, Discount, Own, Pay, Tables};
 use crate::tree::Node;
 
 /// The opponent reach of `trav` at a terminal: the two blocks summed (`k = 2`) or the one.
@@ -119,7 +119,7 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
                     row[h as usize] = 0.0;
                 }
             });
-            let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors);
+            let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors, &Own::NONE);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -245,7 +245,7 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
                     row[h as usize] = 0.0;
                 }
             });
-            let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors);
+            let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors, &Own::NONE);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -330,7 +330,7 @@ pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: u
                     row[h as usize] = 0.0;
                 }
             });
-            let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors);
+            let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors, &Own::NONE);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -398,7 +398,7 @@ pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, vill
                     row[h as usize] = 0.0;
                 }
             });
-            let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors);
+            let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors, &Own::NONE);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }

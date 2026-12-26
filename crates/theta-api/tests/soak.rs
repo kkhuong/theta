@@ -42,6 +42,7 @@ fn held_mb() -> f64 {
 }
 
 fn rss_mb() -> f64 {
+    // windows: scripts/soak.sh runs this test on demand, on macOS and Linux
     let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().parse::<f64>().unwrap_or(0.0) / 1024.0
 }
@@ -78,6 +79,7 @@ fn vault_db(path: &std::path::Path) {
 #[ignore = "on demand: scripts/soak.sh"]
 fn soak_memory_growth() {
     let rounds: usize = std::env::var("SOAK_ROUNDS").ok().and_then(|s| s.parse().ok()).unwrap_or(300);
+    // windows: scripts/soak.sh runs this test on demand and keeps the results
     let out_dir = std::path::PathBuf::from(std::env::var("SOAK_OUT").unwrap_or_else(|_| std::env::temp_dir().join("theta_soak").display().to_string()));
     std::fs::create_dir_all(&out_dir).unwrap();
     let base = TempDir::new("soak");
@@ -161,6 +163,7 @@ fn soak_memory_growth() {
     let reread = (0..rounds).step_by((rounds / 10).max(1)).map(|r| call("postflop_node", json!({"handle": format!("soak-{r}"), "line": ""}))).count();
     let open = call("postflop_close", json!({"handle": ""}));
     call("postflop_close", json!({"handle": "all"}));
+    // windows: a measurement for a person to read, on demand
     std::thread::sleep(std::time::Duration::from_millis(500));
     let closed = rss_mb();
     let closed_held = held_mb();

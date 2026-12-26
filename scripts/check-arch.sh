@@ -21,6 +21,7 @@
 #                 Kani harness listed in safety/kani_harnesses.toml with code that exists: scripts/kani_plan.py check
 #   9 gpu-wait    a Metal command buffer committed or waited for outside theta-runtime's metal_submit.rs, which reads its
 #                 status and error (`waitUntilCompleted` returns for a failed command too)
+#  10 windows     what works on macOS and Linux and fails on Windows (scripts/check-windows.sh --rules)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -33,7 +34,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -183,6 +184,9 @@ printf '%s\n' "$CONCEPTS" | while IFS='@' read -r name homec re fre; do
   # Pio's suit classes of a postflop board (Pio's profile and combo maps, a compatibility convention) are
   # theta-pio's own `iso` module (refactor phase 6): not a second theta suit isomorphism.
   [ "$name" = "suit isomorphism" ] && hits=$(printf '%s\n' "$hits" | grep -v '^crates/theta-pio/src/iso\.rs\(:\|$\)')
+  # The reference solver's ICM is a second copy on purpose: it judges theta-payout's, so it shares no code with it
+  # (results/reference_fuzz_2026-12-23). Built for tests and the `reference` feature only.
+  [ "$name" = "ICM / payoff maths" ] && hits=$(printf '%s\n' "$hits" | grep -v '^crates/theta-postflop/src/reference/fuzz/model\.rs:')
   home=$(printf '%s\n' "$hits" | grep "^crates/$homec/" | sed 's/:[0-9]*$//' | sort -u | tr '\n' ' ')
   # One item per file, with the definition lines found in it.
   others=$(printf '%s\n' "$hits" | grep -v '^$' | grep -v "^crates/$homec/" | sort -t: -k1,1 -k2,2n |
@@ -237,7 +241,8 @@ done
 # file over API_MAX_LINES lines is feature logic to move to a service, engine or compatibility crate, unless it is
 # listed in API_LARGE with its reason (file@reason, one per line).
 API_MAX_LINES=1000
-API_LARGE='crates/theta-api/src/nash/args.rs@the request types of nash (HRC'"'"'s whole hand setup) and their conversion to engine settings'
+API_LARGE='crates/theta-api/src/nash/args.rs@the request types of nash (HRC'"'"'s whole hand setup) and their conversion to engine settings
+crates/theta-api/src/nash/montecarlo.rs@the Monte Carlo operation (its options, nodelocks, sampling steps and report); the device decision and the GPU run are in theta-preflop (mc/gpu.rs), 1021 lines on 2026-12-23 of which the GPU wiring is about 25'
 for f in $(find crates/theta-api/src -name '*.rs' | grep -v -e '_tests\.rs$' -e '/tests\.rs$' | sort); do
   n=$(wc -l < "$f" | tr -d ' ')
   [ "$n" -gt "$API_MAX_LINES" ] || continue
@@ -260,11 +265,14 @@ say "== 4 unsafe: outside the allowed modules (docs/ARCHITECTURE.md, Guardrails)
 #   theta-postflop  gpu_cubecl.rs                                     the CubeCL prototype (feature gpu-cubecl; 2026-12-20)
 #   theta-postflop  sweep.rs                                          the showdown sweep's unchecked reads (measured faster)
 #   theta-preflop   native/mapped.rs                                  the preflop tables' file mapping
+#   theta-preflop   mc_gpu/metal.rs                                   the Monte Carlo kernel's Metal host (feature gpu, macOS; 2026-12-23)
+#   theta-preflop   fgs/gpu/metal.rs                                  FGS's kernel's Metal host (feature gpu, macOS; 2026-12-24)
+#   theta-runtime   cubecl_device.rs                                  CubeBuf::arg, the CubeCL buffer's one unsafe call (moved from theta-postflop 2026-12-23)
 #   theta-runtime   os.rs                                             OS calls: memory, CPU time, stop signals
 #   theta-runtime   scoped.rs                                         a borrowed callback lent to deeper calls
 #   theta-pio       os.rs                                             the UPI session's OS calls (memory, cycles, strerror)
 #   theta-script    snapshot.rs                                       a position that owns its hand setup (self-reference)
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-preflop/src/nash_gpu/metal\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_subtree|gpu_cubecl|gpu_cubecl/tests/mod|sweep)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-preflop/src/nash_gpu/metal\.rs$|^crates/theta-preflop/src/(mc_gpu|fgs/gpu)/metal\.rs$|^crates/theta-runtime/src/(os|scoped|cubecl_device)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')
@@ -343,9 +351,9 @@ say ""
 say "== 8 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
 # the owner 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
 # compared with the merge base of HEAD and origin/main (main where there is no origin).
-PY=$(command -v snake || command -v python3 || true)
+PY=$(for p in snake python3 python; do "$p" -c '' 2> /dev/null && { echo "$p"; break; }; done)
 if [ -z "$PY" ]; then
-  echo "  [ ] scripts/check_unsafe.py not run: neither snake nor python3 found" >> "$REPORT"
+  echo "  [ ] scripts/check_unsafe.py not run: no Python that runs (snake, python3, python)" >> "$REPORT"
   N_GATE=1
 else
   GBASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null || echo main)
@@ -378,8 +386,17 @@ cat "$TMPL" >> "$REPORT"
 say "  count: $N_WAIT"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT)"
+# ---------------------------------------------------------------------------------------------
+say "== 10 windows: what fails only on Windows (scripts/check-windows.sh; results/windows_kinds_2026-12-24) =="
+{ bash scripts/check-windows.sh --self-test | grep -v ': ok$'; bash scripts/check-windows.sh 2> /dev/null
+  [ $? -le 1 ] || echo "scripts/check-windows.sh did not run"; } | sed 's/^/  [ ] /' > "$TMPL"
+N_WIN=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_WIN"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

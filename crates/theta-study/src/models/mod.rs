@@ -99,10 +99,13 @@ fn check_name(name: &str) -> Result<(), String> {
         && name.len() <= 64
         && name.chars().all(|c| c.is_alphanumeric() || " _-.+()".contains(c))
         && !name.starts_with('.');
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("model name \"{name}\": 1 to 64 letters, digits, spaces and _ - . + ( )"))
+    if !ok {
+        return Err(format!("model name \"{name}\": 1 to 64 letters, digits, spaces and _ - . + ( )"));
+    }
+    // The model is a file of that name.
+    match theta_runtime::files::name_problem(name.trim_end_matches(['.', ' '])) {
+        Some(why) => Err(format!("model name \"{name}\": {why}")),
+        None => Ok(()),
     }
 }
 
@@ -124,7 +127,7 @@ pub fn load(name: &str, dir_arg: Option<&str>) -> Result<Value, String> {
     let path = file_of(&d, name);
     let text = std::fs::read_to_string(&path).map_err(|_| {
         let known = list_names(&d).join(", ");
-        format!("no player model \"{name}\" (presets: {}; saved: {})", preset_names().join(", "), if known.is_empty() { "none".into() } else { known })
+        theta_runtime::fault::said::no_model(name).text(format!("no player model \"{name}\" (presets: {}; saved: {})", preset_names().join(", "), if known.is_empty() { "none".into() } else { known }))
     })?;
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     normalize(&v, name)
@@ -435,6 +438,65 @@ pub fn inline(name: &str, args: &Value) -> Result<Value, String> {
     Ok(a)
 }
 
+/// Refuses a profile without a number in `part` ("preflop" or "postflop"): it would nodelock nothing, and the answer would pass for one
+/// against the model.
+pub fn must_play(profile: &Value, part: &str) -> Result<(), String> {
+    fn any(v: &Value) -> bool {
+        v.get("value").is_some_and(Value::is_number) || v.as_object().is_some_and(|m| m.values().any(any))
+    }
+    if any(&profile[part]) {
+        return Ok(());
+    }
+    Err(format!("the player model \"{}\" has no {part} number: nothing to nodelock", profile["name"].as_str().unwrap_or("inline")))
+}
+
+/// What a file calls a player model: its own name may be a person's (VAULT's default holds the player's).
+pub const IN_A_FILE: &str = "player model";
+
+/// A player model for a file that others open: the numbers a postflop solve reads of it and nothing else (a list of what goes in, so that a
+/// new field of a profile stays out). Null for one that is not a profile (a name alone).
+pub fn for_a_file(model: &Value) -> Value {
+    if !model["postflop"].is_object() {
+        return Value::Null;
+    }
+    let mut streets = Map::new();
+    for street in STREETS {
+        // (A plain number too: a file's own model, read again.)
+        let of = |stat: &str| {
+            let x = &model["postflop"][street][stat];
+            Some((stat.to_string(), json!(x.as_f64().or_else(|| x["value"].as_f64())?)))
+        };
+        let stats: Map<String, Value> = STATS.iter().filter_map(|s| of(s.0)).collect();
+        if !stats.is_empty() {
+            streets.insert(street.into(), Value::Object(stats));
+        }
+    }
+    json!({"name": IN_A_FILE, "postflop": streets})
+}
+
+/// The same for what an answer says of a model, wherever `villain_model` stands in it (a report's, each of its flops').
+pub fn answers_for_a_file(v: &mut Value) {
+    const SAID: [&str; 9] = ["player", "player_index", "decisions", "free", "aggressor", "by_kind", "size_warning", "sizes_from_noise", "warning"];
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                if k != "villain_model" {
+                    answers_for_a_file(x);
+                } else if let Some(x) = x.as_object_mut() {
+                    let mut said = Map::new();
+                    if let Some(info) = x["model"].as_object() {
+                        said.extend(SAID.iter().filter_map(|k| Some((k.to_string(), info.get(*k)?.clone()))));
+                        said.insert("model".into(), json!(IN_A_FILE));
+                    }
+                    x.insert("model".into(), if said.is_empty() { json!(IN_A_FILE) } else { Value::Object(said) });
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(answers_for_a_file),
+        _ => {}
+    }
+}
+
 fn dir_arg(args: &Value) -> Option<&str> {
     args.get("dir").and_then(Value::as_str)
 }
@@ -548,7 +610,7 @@ fn now() -> String {
 pub fn save(name: &str, profile: &Value, overwrite: bool, dir_arg: Option<&str>) -> Result<(PathBuf, Value), String> {
     check_name(name)?;
     if preset(name).is_some() {
-        return Err(format!("\"{name}\" is a preset: save under another name (model_copy from {name})"));
+        return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset: save under another name (model_copy from {name})")));
     }
     let d = dir(dir_arg)?;
     let path = file_of(&d, name);
@@ -569,7 +631,7 @@ pub fn save(name: &str, profile: &Value, overwrite: bool, dir_arg: Option<&str>)
     p["updated"] = json!(now());
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
     let text = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
+    theta_runtime::files::write_whole(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((path, p))
 }
 
@@ -602,7 +664,7 @@ pub fn delete_op(args: &Value) -> Result<Output, String> {
     only(args, &["name", "dir"])?;
     let name = str_arg(args, "name")?;
     if preset(name).is_some() {
-        return Err(format!("\"{name}\" is a preset and cannot be deleted"));
+        return Err(theta_runtime::fault::said::preset_model(name).text(format!("\"{name}\" is a preset and cannot be deleted")));
     }
     check_name(name)?;
     let path = file_of(&dir(dir_arg(args))?, name);
@@ -613,6 +675,16 @@ pub fn delete_op(args: &Value) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_that_cannot_be_a_file_says_why() {
+        for name in ["con", "AUX", "Nul.old", "com1"] {
+            let e = check_name(name).unwrap_err();
+            assert!(e.contains("Windows keeps this name for a device"), "{e}");
+        }
+        assert!(check_name("a:b").unwrap_err().contains("letters, digits"));
+        assert!(["console", "Villain 1", "a."].iter().all(|n| check_name(n).is_ok()));
+    }
 
     #[test]
     fn file_versions() {

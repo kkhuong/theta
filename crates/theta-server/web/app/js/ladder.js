@@ -90,7 +90,8 @@ export function ladderPanel(o) {
     saved.length > 1 ? select(saved.map((x) => [String(x.index), x.name]), String(o.savedIndex ?? saved[saved.length - 1].index), (v) => o.onSaved?.(Number(v)), { label: 'Saved ladders' }) : h('span'),
     record ? h('span', { class: 'row', style: { alignItems: 'center', gap: '4px' } },
       button('CSV', () => o.onExport('csv'), { kind: 'ghost sm', ico: 'download', title: 'Export the ladder as CSV' }),
-      button('JSON', () => o.onExport('json'), { kind: 'ghost sm', ico: 'download', title: 'Export the ladder as JSON' })) : null);
+      button('JSON', () => o.onExport('json'), { kind: 'ghost sm', ico: 'download', title: 'Export the ladder as JSON' }),
+      o.onRemove ? button('Remove', () => o.onRemove(), { kind: 'ghost sm', title: 'Forget this ladder; its solved steps stay on the disk' }) : null) : null);
   parts.push(head, setupRow(o));
   if (!record) return h('div', { class: 'ld' }, parts);
   const cols = ladderColumns(record, names);
@@ -114,7 +115,7 @@ export function ladderPanel(o) {
       h('dl', { class: 'kv' },
         ['oop', 'ip'].flatMap((p) => [
           h('dt', null, `${playerName(p, names)} EV`),
-          h('dd', { class: c.key === 'theory' ? '' : (c.change[p] > 0 ? 'up' : c.change[p] < 0 ? 'down' : '') }, c.key === 'theory' ? `${fmt.num(c.ev[p], 2)} ${unit}` : `${fmt.signed(c.change[p], 2)} ${unit}`)])));
+          h('dd', { title: c.exploitability != null ? `Solved to ${fmt.num(c.exploitability, 2)} % of the pot` : '', class: c.key === 'theory' ? '' : (c.change[p] > 0 ? 'up' : c.change[p] < 0 ? 'down' : '') }, c.key === 'theory' ? `${fmt.num(c.ev[p], 2)} ${unit}` : `${fmt.signed(c.change[p], 2)} ${unit}`)])));
     el.addEventListener('click', () => o.onPick?.(c));
     return el;
   }));

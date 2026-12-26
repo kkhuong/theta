@@ -1,0 +1,47 @@
+warning: unused field `version` in `workspace.package`
+ --> Cargo.toml:7:1
+  |
+7 | version = "0.1.0"
+  | ^^^^^^^
+  |
+  = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.version`
+warning: unused field `edition` in `workspace.package`
+ --> Cargo.toml:8:1
+  |
+8 | edition = "2021"
+  | ^^^^^^^
+  |
+help: consider removing the field `workspace.package.edition`
+warning: workspace (manifest) generated 2 warnings
+   Compiling tracel-llvm-bundler v23.1.0-4
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+   Compiling cubecl-llvm v0.11.4
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+    Finished `release` profile [optimized] target(s) in 3m 01s
+     Running unittests src/lib.rs (/root/theta-target/release/build/theta-preflop/c71dc107bb2682b2/out/theta_preflop-c71dc107bb2682b2)
+
+running 2 tests
+test fgs::gpu::tests::cubecl_matches_the_cpu ... FGS kernel on CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)
+F64 2 players: 80 of 80 the same bits, largest gap 0.000e0
+F64 3 players: 120 of 120 the same bits, largest gap 0.000e0
+F64 4 players: 132 of 132 the same bits, largest gap 0.000e0
+F64 6 players: 120 of 120 the same bits, largest gap 0.000e0
+F64 9 players: 45 of 45 the same bits, largest gap 0.000e0
+FGS kernel on CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat)
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 1 of 120 the same bits, largest gap 3.482e-13
+DoubleFloat 4 players: 0 of 132 the same bits, largest gap 4.050e-13
+DoubleFloat 6 players: 2 of 120 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 1 of 45 the same bits, largest gap 1.954e-13
+ok
+test fgs::gpu::tests::whole_trees_match_the_cpu ... 4 players depth 2: Stats { hands: 322, batches: 6, seconds: 0.33795628200000005, wall: 0.338960748, failed: None }, largest gap 0.0e0
+3 players depth 3: Stats { hands: 301, batches: 6, seconds: 0.084850496, wall: 0.08595687199999999, failed: None }, largest gap 0.0e0
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 147 filtered out; finished in 2.92s
+

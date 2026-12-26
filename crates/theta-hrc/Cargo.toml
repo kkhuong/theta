@@ -6,6 +6,7 @@ edition = "2021"
 description = "HRC compatibility (layer 2): HRC's .hrcz / .hrcv saves and settings.json, conversion to and from theta's .theta (theta-save), HRC's data files, the port's side of the HRC comparisons"
 
 [dependencies]
+theta-runtime = { path = "../theta-runtime" }
 theta-preflop = { path = "../theta-preflop" }
 # The save model and theta's own .theta format.
 theta-save = { path = "../theta-save" }
@@ -14,5 +15,3 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # HRC stores the entries uncompressed; deflate is for files somebody re-packed.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
-[dev-dependencies]
-theta-runtime = { path = "../theta-runtime" }

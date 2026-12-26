@@ -11,23 +11,42 @@ use std::process::Command;
 #[test]
 fn the_play_model_and_its_requests() {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let out = match Command::new("node").arg(here.join("tests/play_model.mjs")).arg(here.join("web/app/js")).output() {
+    let out = match Command::new("node")
+        .arg(here.join("tests/play_model.mjs"))
+        .arg(here.join("web/app/js"))
+        .output()
+    {
         Ok(o) => o,
         Err(e) => {
             eprintln!("skipped: node is not installed ({e})");
             return;
         }
     };
-    assert!(out.status.success(), "node failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "node failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let v: Value = serde_json::from_slice(&out.stdout).expect("JSON from play_model.mjs");
     let checks = v["checks"].as_array().unwrap();
     assert!(checks.len() > 60, "the model's checks ran");
     let failed: Vec<String> = checks
         .iter()
         .filter(|c| c["ok"] != true)
-        .map(|c| format!("{}: got {}, want {}", c["name"].as_str().unwrap_or(""), c["got"], c["want"]))
+        .map(|c| {
+            format!(
+                "{}: got {}, want {}",
+                c["name"].as_str().unwrap_or(""),
+                c["got"],
+                c["want"]
+            )
+        })
         .collect();
-    assert!(failed.is_empty(), "model checks failed:\n{}", failed.join("\n"));
+    assert!(
+        failed.is_empty(),
+        "model checks failed:\n{}",
+        failed.join("\n")
+    );
 
     // The form's requests are valid play_new arguments: theta-api deals the first hand from each.
     let dir = theta_runtime::tempdir::TempDir::new("play-model");
@@ -37,9 +56,15 @@ fn the_play_model_and_its_requests() {
         a["stateless"] = json!(true);
         a["iterations"] = json!(1);
         a["seed"] = json!(1);
-        let r = theta_api::call("play_new", &a).unwrap_or_else(|e| panic!("{name}: play_new refused the form's request: {e}"));
+        let r = theta_api::call("play_new", &a)
+            .unwrap_or_else(|e| panic!("{name}: play_new refused the form's request: {e}"));
         assert!(r.json["hand"]["number"] == 1, "{name}: hand 1 dealt");
-        assert!(r.json["hand"]["blinds"].as_str().is_some_and(|b| b.contains('/')), "{name}: the hand's blinds");
+        assert!(
+            r.json["hand"]["blinds"]
+                .as_str()
+                .is_some_and(|b| b.contains('/')),
+            "{name}: the hand's blinds"
+        );
         if let Some(t) = r.json["tournament"].as_object() {
             assert!(t["blinds"].as_str().is_some(), "{name}: the level's blinds");
         }
@@ -50,5 +75,8 @@ fn the_play_model_and_its_requests() {
     assert_eq!(t["tournament"]["level_length_ms"], 20 * 60_000);
     assert_eq!(t["hand"]["big_blind"], 200);
     let same = theta_api::call("play_new", &json!({"stateless": true, "iterations": 1, "seed": 1, "tournament": v["requests"]["match_same"]["tournament"]})).unwrap().json;
-    assert!(same["tournament"]["next_blinds"].is_null(), "one level: no next blinds");
+    assert!(
+        same["tournament"]["next_blinds"].is_null(),
+        "one level: no next blinds"
+    );
 }

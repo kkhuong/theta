@@ -27,7 +27,11 @@ pub fn write_live_hands(why: &str) {
         return;
     }
     for hand in written {
-        eprintln!("{}: {why}: wrote {}", theta_runtime::programs::WEBSITE, hand["path"].as_str().unwrap_or_default());
+        eprintln!(
+            "{}: {why}: wrote {}",
+            theta_runtime::programs::WEBSITE,
+            hand["path"].as_str().unwrap_or_default()
+        );
     }
     for hand in failed {
         eprintln!(

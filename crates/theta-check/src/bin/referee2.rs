@@ -32,7 +32,10 @@ const POT: i32 = 5500;
 const STACK: i32 = 18000;
 
 fn env_f(k: &str, d: f64) -> f64 {
-    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    std::env::var(k)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(d)
 }
 
 fn pf_tree(tree: &str) -> pf::TreeConfig {
@@ -41,12 +44,30 @@ fn pf_tree(tree: &str) -> pf::TreeConfig {
     let (flop, turn, river, td, rd, add, force, merge) = match tree {
         "a" => {
             let s = b("33%,75%,a", "a");
-            ([s.clone(), s.clone()], [s.clone(), s.clone()], [s.clone(), s], None, None, 0.0, 0.0, 0.0)
+            (
+                [s.clone(), s.clone()],
+                [s.clone(), s.clone()],
+                [s.clone(), s],
+                None,
+                None,
+                0.0,
+                0.0,
+                0.0,
+            )
         }
         "b" => {
             let f = b("25%,50%,100%,a", "2.5x,a");
             let t = b("50%,100%,a", "2.5x,a");
-            ([f.clone(), f], [t.clone(), t.clone()], [t.clone(), t], None, None, 0.0, 0.15, 0.1)
+            (
+                [f.clone(), f],
+                [t.clone(), t.clone()],
+                [t.clone(), t],
+                None,
+                None,
+                0.0,
+                0.15,
+                0.1,
+            )
         }
         "c" => (
             [b("", "3x,a"), b("33%,75%", "3x,a")],
@@ -77,7 +98,18 @@ fn pf_tree(tree: &str) -> pf::TreeConfig {
     }
 }
 
-fn solve_pf(oop: &str, ip: &str, board: &str, tree: &str, target: f64, max_iters: u32, compress: bool, dry: bool) -> Option<Value> {
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
+fn solve_pf(
+    oop: &str,
+    ip: &str,
+    board: &str,
+    tree: &str,
+    target: f64,
+    max_iters: u32,
+    compress: bool,
+    dry: bool,
+) -> Option<Value> {
     let card_config = pf::CardConfig {
         range: [oop.parse().unwrap(), ip.parse().unwrap()],
         flop: pf::flop_from_str(board).unwrap(),
@@ -89,7 +121,11 @@ fn solve_pf(oop: &str, ip: &str, board: &str, tree: &str, target: f64, max_iters
     let mut g = pf::PostFlopGame::with_config(card_config, at).unwrap();
     let (raw, comp) = g.memory_usage();
     let mem = if compress { comp } else { raw } as f64 / 1e9;
-    eprintln!("{board} tree {tree}: {:.2} GB raw, {:.2} GB compressed", raw as f64 / 1e9, comp as f64 / 1e9);
+    eprintln!(
+        "{board} tree {tree}: {:.2} GB raw, {:.2} GB compressed",
+        raw as f64 / 1e9,
+        comp as f64 / 1e9
+    );
     if dry {
         return None;
     }
@@ -124,19 +160,50 @@ fn solve_pf(oop: &str, ip: &str, board: &str, tree: &str, target: f64, max_iters
     let n = g.private_cards(0).len();
     let w = g.normalized_weights(0);
     let tw: f64 = w.iter().map(|&x| x as f64).sum();
-    let root: Vec<Value> = acts.iter().enumerate().map(|(k, a)| json!([format!("{a:?}"), (0..n).map(|h| st[k * n + h] as f64 * w[h] as f64).sum::<f64>() / tw])).collect();
-    Some(json!({ "engine": "postflop-solver", "iters": it, "compressed": compress, "mem_gb": mem,
-        "expl_pct_pot": 100.0 * expl as f64 / POT as f64, "secs": t0.elapsed().as_secs_f64(), "bbRoot": root, "bb": players[0], "co": players[1] }))
+    let root: Vec<Value> = acts
+        .iter()
+        .enumerate()
+        .map(|(k, a)| {
+            json!([
+                format!("{a:?}"),
+                (0..n)
+                    .map(|h| st[k * n + h] as f64 * w[h] as f64)
+                    .sum::<f64>()
+                    / tw
+            ])
+        })
+        .collect();
+    Some(
+        json!({ "engine": "postflop-solver", "iters": it, "compressed": compress, "mem_gb": mem,
+        "expl_pct_pot": 100.0 * expl as f64 / POT as f64, "secs": t0.elapsed().as_secs_f64(), "bbRoot": root, "bb": players[0], "co": players[1] }),
+    )
 }
 
 /// theta's engine (fast kernel, isomorphic build, 16-bit storage): tree a only (the referee tree).
-fn solve_theta(oop: &str, ip: &str, board: &str, tree: &str, target: f64, max_iters: u32, compress: bool, dry: bool) -> Option<Value> {
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
+fn solve_theta(
+    oop: &str,
+    ip: &str,
+    board: &str,
+    tree: &str,
+    target: f64,
+    max_iters: u32,
+    compress: bool,
+    dry: bool,
+) -> Option<Value> {
     use theta_postflop::cards::{card_str, parse_board};
     use theta_postflop::range::Range;
     use theta_postflop::tree::{StreetSizes, TreeConfig};
     use theta_postflop::Game;
     assert_eq!(tree, "a", "theta engine: tree a only");
-    let s = StreetSizes { bet: vec![33.0, 75.0], raise: vec![], reraise: vec![], donk: None, allin: true };
+    let s = StreetSizes {
+        bet: vec![33.0, 75.0],
+        raise: vec![],
+        reraise: vec![],
+        donk: None,
+        allin: true,
+    };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot: POT as f64,
@@ -151,7 +218,10 @@ fn solve_theta(oop: &str, ip: &str, board: &str, tree: &str, target: f64, max_it
     };
     let t0 = Instant::now();
     let (ro, ri) = (Range::parse(oop).unwrap(), Range::parse(ip).unwrap());
-    let opts = theta_postflop::solver::BuildOptions { compressed: compress, isomorphic: true };
+    let opts = theta_postflop::solver::BuildOptions {
+        compressed: compress,
+        isomorphic: true,
+    };
     let mut g = Game::with_options(cfg, [&ro, &ri], opts).unwrap();
     let mem = g.storage_bytes() as f64 / 1e9;
     eprintln!("{board} theta tree {tree}: {mem:.2} GB of regrets and strategy sums");
@@ -176,12 +246,17 @@ fn solve_theta(oop: &str, ip: &str, board: &str, tree: &str, target: f64, max_it
     let mut players = vec![];
     for p in 0..2 {
         let evs = g.hand_evs(p);
-        let names: Vec<String> = g.t.hands[p].iter().map(|&(a, b)| card_str(a) + &card_str(b)).collect();
+        let names: Vec<String> = g.t.hands[p]
+            .iter()
+            .map(|&(a, b)| card_str(a) + &card_str(b))
+            .collect();
         players.push(json!({ "hands": names, "ev": evs.iter().map(|x| (x * 10.0).round() / 10.0).collect::<Vec<_>>(),
             "w": g.t.weights[p].iter().map(|&x| x as f64).collect::<Vec<_>>() }));
     }
-    Some(json!({ "engine": "theta", "iters": it, "compressed": compress, "mem_gb": mem,
-        "expl_pct_pot": 100.0 * expl / POT as f64, "secs": t0.elapsed().as_secs_f64(), "bb": players[0], "co": players[1] }))
+    Some(
+        json!({ "engine": "theta", "iters": it, "compressed": compress, "mem_gb": mem,
+        "expl_pct_pot": 100.0 * expl / POT as f64, "secs": t0.elapsed().as_secs_f64(), "bb": players[0], "co": players[1] }),
+    )
 }
 
 fn main() {
@@ -215,8 +290,21 @@ fn main() {
         r["flop"] = json!(board);
         r["flopWeight"] = f[1].clone();
         r["class"] = f[2].clone();
-        let mut out = OpenOptions::new().create(true).append(true).open(&a[5]).unwrap();
+        let mut out = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&a[5])
+            .unwrap();
         writeln!(out, "{r}").unwrap();
-        eprintln!("{} {} {:2} {} {} iters {:.3}% pot {:.0}s", engine, a[3], i, board, r["iters"], r["expl_pct_pot"].as_f64().unwrap(), r["secs"].as_f64().unwrap());
+        eprintln!(
+            "{} {} {:2} {} {} iters {:.3}% pot {:.0}s",
+            engine,
+            a[3],
+            i,
+            board,
+            r["iters"],
+            r["expl_pct_pot"].as_f64().unwrap(),
+            r["secs"].as_f64().unwrap()
+        );
     }
 }

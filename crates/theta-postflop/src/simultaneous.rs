@@ -51,7 +51,7 @@ impl Game {
         regret_rows(&mut self.root, 0, &mut |r| len += r.len());
         let mut start = Vec::with_capacity(len);
         regret_rows(&mut self.root, 0, &mut |r| start.extend_from_slice(r));
-        let d = self.next_discount();
+        let d = self.next_discount(super::averaging::DEFAULT);
         let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
         let kind = match table.as_deref() {
@@ -77,6 +77,7 @@ impl Game {
         }
         // OOP's updated regrets back.
         swap(&mut self.root, &mut start);
+        self.tie_suit_twins();
         Ok(())
     }
 }

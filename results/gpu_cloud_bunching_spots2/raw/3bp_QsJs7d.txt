@@ -1,0 +1,13 @@
+  it 100: 0.499% pot, 1s
+3bp_QsJs7d none: 170 it, 0.181% pot, 1.8s + checks 0.2s, prep 0.0s
+  it 100: 0.496% pot, 1s
+3bp_QsJs7d marginal: 160 it, 0.191% pot, 1.6s + checks 0.3s, prep 0.3s
+  it 100: 0.486% pot, 4s
+3bp_QsJs7d separable: 160 it, 0.191% pot, 6.7s + checks 2.4s, prep 0.3s
+  it 100: 0.484% pot, 5s
+3bp_QsJs7d exact: 160 it, 0.190% pot, 8.4s + checks 2.1s, prep 0.5s
+  none's strategy in the separable game: OOP loses 0.753% pot, IP 0.689% pot
+  marginal's strategy in the separable game: OOP loses 0.030% pot, IP 0.041% pot
+  none's strategy in the exact game: OOP loses 0.720% pot, IP 0.634% pot
+  marginal's strategy in the exact game: OOP loses 0.071% pot, IP 0.080% pot
+  separable's strategy in the exact game: OOP loses 0.034% pot, IP 0.035% pot

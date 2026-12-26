@@ -1,0 +1,115 @@
+{
+  "about": "SRP BTN (2.5bb) vs BB, 100bb, 8-max, no ante",
+  "accuracy_pct_of_pot": 0.2,
+  "ante": "none (chip EV)",
+  "board": "Kh7d2c",
+  "folded": [
+    "U8",
+    "U7",
+    "LJ",
+    "HJ",
+    "CO",
+    "SB"
+  ],
+  "folded_depth_bb": 100.0,
+  "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+  "losses": [
+    {
+      "game": "separable",
+      "loss_bb": [
+        0.04027744241357354,
+        0.07532758421539043
+      ],
+      "loss_pct_pot": [
+        0.7323171347922461,
+        1.369592440279826
+      ],
+      "strategy": "none"
+    },
+    {
+      "game": "separable",
+      "loss_bb": [
+        0.00019804069832147776,
+        0.0005236667932702943
+      ],
+      "loss_pct_pot": [
+        0.0036007399694814135,
+        0.009521214423096261
+      ],
+      "strategy": "marginal"
+    }
+  ],
+  "max_iterations": 1500,
+  "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+  "pot_bb": 5.5,
+  "seats": [
+    "BTN",
+    "BB"
+  ],
+  "solves": {
+    "marginal": {
+      "check_s": 3.301941851,
+      "ev_bb": [
+        1.317570574999681,
+        4.181518444835254
+      ],
+      "exploitability_pct_pot": 0.18934843993168796,
+      "gap_bb": [
+        0.011255885849150715,
+        0.009572442543334603
+      ],
+      "iterate_s": 16.084347635000007,
+      "iterations": 270,
+      "ms_per_iteration": [
+        56.15305025000001,
+        55.093508583333325,
+        52.05664816666666
+      ],
+      "prep_s": 0.306442478
+    },
+    "none": {
+      "check_s": 1.3713962659999999,
+      "ev_bb": [
+        1.3897436493268447,
+        4.110256225226399
+      ],
+      "exploitability_pct_pot": 0.19276845591935332,
+      "gap_bb": [
+        0.011542588134797605,
+        0.009662067463087
+      ],
+      "iterate_s": 14.734892865000006,
+      "iterations": 280,
+      "ms_per_iteration": [
+        49.70111441666666,
+        50.09728116666667,
+        49.9693725
+      ],
+      "prep_s": 8e-8
+    },
+    "separable": {
+      "check_s": 28.168786734,
+      "ev_bb": [
+        1.3176673026649646,
+        4.182390003223829
+      ],
+      "exploitability_pct_pot": 0.1970593152781739,
+      "gap_bb": [
+        0.011719317024174104,
+        0.009957207656425026
+      ],
+      "iterate_s": 62.56741760899998,
+      "iterations": 260,
+      "ms_per_iteration": [
+        231.98900566666666,
+        230.26019,
+        233.53134841666667
+      ],
+      "prep_s": 0.257634542
+    }
+  },
+  "spot": "srp_Kh7d2c",
+  "stack_bb": 97.5,
+  "threads": 32,
+  "tree": "flop bet 33, turn and river bet 75, raises all-in only, both players, cap 4, chip_unit 0.01, suit-isomorphic f32 DCFR"
+}

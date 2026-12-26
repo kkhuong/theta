@@ -1,0 +1,11 @@
+date_utc: 2026-12-23T16:53:36Z
+theta_commit: 459aee498f3667c12657f3c2210e55bbc67ce1b8
+gpu: NVIDIA L4
+runpod_pod_id: a2nwkru87orpd5
+cpus: 64
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds_tests: 288
+gpu_tests_exit_cuda: 0
+gpu_tests_exit_wgpu: 0
+gpu_tests_exit: 0
+cpu_tests_exit: 0

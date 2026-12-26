@@ -1,0 +1,8 @@
+Marginal bunching under ICM with every folded seat of the 8-max table, 40x40 hands, scored against 200,000 drawn deals: the ICM turns of
+results/bunching_ordinary_spots_2026-12-24/table_ranges.rs (theta-clear-errors-review 0ae9847b8). % of the pot, OOP and IP.
+Run on theta-bunching-default ca68c95e3 with theta-postflop-mtt-icm 53636fa46 merged; the fix switched off gives that folder's numbers.
+board      behind    | before: EV off, gain shown, true               | after: EV off, gain shown, true
+Kh7d2c9s   0.5 pots  | -0.054 -0.030, 0.001 0.001, 0.012 0.019        | -0.026 +0.007, 0.001 0.001, 0.011 0.012
+9h8h7h2d   1.5 pots  | -0.421 -0.454, 0.006 0.007, 0.143 0.112        | -0.050 -0.023, 0.008 0.008, 0.055 0.039
+5d4c2hKs   4.0 pots  | -0.215 -0.173, 0.035 0.024, 0.095 0.100        | -0.030 +0.024, 0.034 0.022, 0.078 0.054
+The same folder's 8 chip EV turns: EV off up to 0.059, true gain up to 0.073 (0.014 shown).

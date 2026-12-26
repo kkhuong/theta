@@ -1,0 +1,69 @@
+warning: unused field `version` in `workspace.package`
+ --> Cargo.toml:7:1
+  |
+7 | version = "0.1.0"
+  | ^^^^^^^
+  |
+  = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.version`
+warning: unused field `edition` in `workspace.package`
+ --> Cargo.toml:8:1
+  |
+8 | edition = "2021"
+  | ^^^^^^^
+  |
+help: consider removing the field `workspace.package.edition`
+warning: workspace (manifest) generated 2 warnings
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+    Finished `fast-test` profile [optimized] target(s) in 14.30s
+     Running unittests src/lib.rs (/root/target/fast-test/build/theta-preflop/019f4850bfce289e/out/theta_preflop-019f4850bfce289e)
+
+running 6 tests
+test fgs::gpu::tests::a_failing_device_leaves_the_rest_to_the_cpu ... ok
+test fgs::gpu::tests::cubecl_matches_the_cpu ... FGS kernel on CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)
+F64 2 players: 80 of 80 the same bits, largest gap 0.000e0
+F64 3 players: 600 of 600 the same bits, largest gap 0.000e0
+F64 4 players: 1200 of 1200 the same bits, largest gap 0.000e0
+F64 6 players: 600 of 600 the same bits, largest gap 0.000e0
+F64 9 players: 108 of 108 the same bits, largest gap 0.000e0
+FGS kernel on CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat)
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 11 of 600 the same bits, largest gap 6.182e-13
+DoubleFloat 4 players: 36 of 1200 the same bits, largest gap 5.969e-13
+DoubleFloat 6 players: 19 of 600 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 2 of 108 the same bits, largest gap 2.593e-13
+ok
+test fgs::gpu::tests::small_batches_and_refusals ... ok
+test fgs::gpu::tests::the_metal_source_run_as_cpp_matches_the_cpu ... FGS kernel on fgs.metal as C++
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 11 of 600 the same bits, largest gap 6.182e-13
+DoubleFloat 4 players: 36 of 1200 the same bits, largest gap 5.969e-13
+DoubleFloat 6 players: 19 of 600 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 2 of 108 the same bits, largest gap 2.593e-13
+ok
+test fgs::gpu::tests::whole_trees_match_the_cpu ... 4 players: 322 hands in 6 batches, largest gap 0.0e0
+blinds all-in: 269 hands in 6 batches, largest gap 0.0e0
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 0.0e0
+knockouts, next level: 322 hands in 6 batches, largest gap 0.0e0
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 0.0e0
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 0.0e0
+heads-up: 20 hands in 3 batches, largest gap 0.0e0
+4 players: 322 hands in 6 batches, largest gap 3.0e-13
+blinds all-in: 269 hands in 6 batches, largest gap 4.5e-13
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 4.8e-13
+knockouts, next level: 322 hands in 6 batches, largest gap 3.0e-13
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 3.6e-13
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 6.2e-13
+heads-up: 20 hands in 3 batches, largest gap 3.6e-13
+ok
+test fgs::gpu::tests::whole_trees_on_the_metal_source_as_cpp_match_the_cpu ... 4 players: 322 hands in 6 batches, largest gap 3.0e-13
+blinds all-in: 269 hands in 6 batches, largest gap 4.5e-13
+depth 3, 3-way pots followed: 429 hands in 6 batches, largest gap 4.8e-13
+knockouts, next level: 322 hands in 6 batches, largest gap 3.0e-13
+progressive bounties, dead small blind: 363 hands in 6 batches, largest gap 3.6e-13
+regular ante, moving button, splash: 357 hands in 6 batches, largest gap 6.2e-13
+heads-up: 20 hands in 3 batches, largest gap 3.6e-13
+ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 147 filtered out; finished in 77.94s
+

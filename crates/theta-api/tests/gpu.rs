@@ -75,6 +75,32 @@ fn icm_on_the_gpu_agrees_with_the_cpu() {
     }
 }
 
+/// The default bunching, 2-way, through the operation on whatever GPU this build has (Metal, CubeCL's; none: the CPU): the answer has the
+/// weights in it, in every storage. A GPU's EVs are nearer to the CPU's than a solve without the weights is; the CPU's own say why it was the CPU, and
+/// a kernel that broke is not one that refused.
+#[test]
+fn default_bunching_is_never_solved_without_its_weights() {
+    for storage in ["f32", "16bit", "compact"] {
+        let ask = |device: &str, method: &str| {
+            let mut s = spot("Ks 7d 2c 5h 9s", device, 20);
+            s["storage"] = json!(storage);
+            s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": method});
+            call("postflop_solve", s)
+        };
+        let (cpu, plain, gpu) = (ask("cpu", "marginal"), ask("cpu", "none"), ask("gpu", "marginal"));
+        assert_eq!(gpu["run"]["bunching"]["method"], "marginal", "{storage}: {}", gpu["run"]);
+        assert!(gpu["run"]["gpu_failure"].is_null(), "{storage}: {}", gpu["run"]);
+        let apart = |r: &Value| ["oop", "ip"].iter().map(|p| (f(&r["game_value"][p]) - f(&cpu["game_value"][p])).abs()).fold(0.0, f64::max);
+        let (near, far) = (apart(&gpu), apart(&plain));
+        eprintln!("{storage} on {}: {near:.6} from the CPU, without the weights {far:.4}", gpu["run"]["device"]);
+        if gpu["run"]["device"] == "gpu" {
+            assert!(far > 5.0 * near, "{storage}: {near} from the CPU, without the weights {far}");
+        } else {
+            assert!(near == 0.0 && far > 0.0 && gpu["run"]["device_note"].as_str().is_some_and(|n| !n.is_empty()), "{storage}: {}", gpu["run"]);
+        }
+    }
+}
+
 /// Exact bunching: auto puts it on the GPU (where it measured 4-8x faster), and the GPU and the
 /// CPU agree.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -101,10 +127,18 @@ fn exact_bunching_goes_to_the_gpu_and_agrees() {
 #[test]
 fn unsupported_settings_fall_back_to_the_cpu() {
     let mut s = spot("Ks 7d 2c 5h 9s", "gpu", 20);
-    s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20});
+    s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "separable"});
     let r = call("postflop_solve", s);
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("bunching"), "{}", r["run"]);
+    // The default method runs on the GPU, in every storage.
+    for storage in ["f32", "16bit", "compact"] {
+        let mut s = spot("Ks 7d 2c 5h 9s", "gpu", 20);
+        s["storage"] = json!(storage);
+        s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20});
+        let r = call("postflop_solve", s);
+        assert_eq!((r["run"]["device"].as_str(), r["run"]["bunching"]["method"].as_str()), (Some("gpu"), Some("marginal")), "{storage}: {}", r["run"]);
+    }
     // auto on a small river keeps the CPU.
     let auto = call("postflop_solve", spot("Ks 7d 2c 5h 9s", "auto", 10));
     assert_eq!(auto["run"]["device"], "cpu", "{}", auto["run"]);
@@ -134,12 +168,12 @@ fn a_lock_after_a_gpu_solve_runs_on_the_gpu() {
     }
 }
 
-/// Auto keeps a locked solve on the CPU, with the reason, until locked solves are measured on the GPU; the same spot
-/// unlocked is back on auto's device. Exact bunching: the class auto sends to the GPU without a tuning file
-/// (THETA_TUNE=off, the test suite's setting).
+/// Without a measurement of the locked class auto solves it on the CPU and says so; the same spot unlocked is back on auto's
+/// device. Exact bunching: the class auto sends to the GPU without a tuning file (THETA_TUNE=off, the test suite's setting).
+/// (With one: tests/device_locked.rs.)
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
-fn auto_keeps_a_locked_solve_on_the_cpu() {
+fn auto_keeps_an_unmeasured_locked_solve_on_the_cpu() {
     let mut s = spot("Ks 7d 2c 5h 9s", "auto", 20);
     s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"});
     let solved = call("postflop_solve", s);
@@ -147,7 +181,8 @@ fn auto_keeps_a_locked_solve_on_the_cpu() {
     let h = solved["handle"].as_str().unwrap();
     let locked = call("postflop_lock", json!({"handle": h, "line": "", "frequency": {"action": "Check", "frequency": 0.3}, "max_iterations": 20}));
     assert_eq!(locked["run"]["device"], "cpu", "{}", locked["run"]);
-    assert!(locked["run"]["device_note"].as_str().unwrap().contains("node locks"), "{}", locked["run"]);
+    let note = locked["run"]["device_note"].as_str().unwrap();
+    assert!(note.contains("+locked is not measured on this machine") && note.contains("theta tune"), "{note}");
     let unlocked = call("postflop_lock", json!({"handle": h, "line": "", "unlock": true, "max_iterations": 20}));
     assert_eq!(unlocked["run"]["device"], "gpu", "{}", unlocked["run"]);
     assert_eq!(unlocked["run"]["device_note"], solved["run"]["device_note"]);
@@ -262,19 +297,25 @@ fn multiway_device() {
     let r = call("postflop_solve_multiway", spot("gpu"));
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     let has_gpu = theta_postflop::gpu_multiway::GpuMultiway::available();
+    // CubeCL runs it on CUDA and on a Vulkan card, and refuses it on software Vulkan: there the answer says so.
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
-    let has_gpu = false;
+    let has_gpu = {
+        let var = |k: &str| std::env::var(k).unwrap_or_default();
+        let cuda = var("THETA_GPU_TEST") == "1" && var("THETA_CUBECL_RUNTIME") == "cuda";
+        cfg!(feature = "gpu-cubecl") && (cuda || r["run"]["device"] == "gpu")
+    };
     if has_gpu {
         assert_eq!(r["run"]["device"], "gpu", "{}", r["run"]);
-        assert_eq!(r["run"]["gpu_kernel"], "metal");
+        let kernel = r["run"]["gpu_kernel"].as_str().unwrap_or("");
+        assert!(kernel == "metal" || kernel.starts_with("cubecl-"), "{}", r["run"]);
         for p in 0..3 {
             let (a, b) = (f(&cpu["players"][p]["ev"]), f(&r["players"][p]["ev"]));
             assert!((a - b).abs() < 0.002 * 9.0, "player {p}: EV {a} on the CPU, {b} on the GPU");
         }
-        // `auto`: a tree this small stays on the CPU, with the reason.
+        // `auto` without a tuning file: a tree this small stays on the CPU by the default, and the note says that it was not measured.
         let r = call("postflop_solve_multiway", spot("auto"));
         assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
-        assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.contains("auto:")), "{}", r["run"]);
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.starts_with("auto chose the CPU") && n.contains("not measured on this machine")), "{}", r["run"]);
         let mut two = spot("gpu");
         two["players"].as_array_mut().unwrap().pop();
         let r = call("postflop_solve_multiway", two.clone());
@@ -329,6 +370,7 @@ fn multiway_gpu_failure_is_solved_again_on_the_cpu() {
     let e = theta_api::call("postflop_solve_multiway", &spot("gpu_only")).unwrap_err().to_string();
     inject(None);
     assert!(e.contains("gpu_only refused: the GPU failed during the solve") && e.contains("never written"), "{e}");
+    assert_eq!(theta_runtime::fault::of(&e).map(|f| f.code), Some(theta_runtime::fault::Code::Gpu), "the app has a sentence for it");
 }
 
 /// The device's note and the spike guard's warning are separate fields: a 3-way solve the GPU refuses that also stops
@@ -402,6 +444,7 @@ fn a_gpu_failure_is_solved_again_on_the_cpu_and_said() {
     }
     let e = failing(1, Silent, &args("Ks 7d 2c 5h 9s", "f32", "gpu_only")).unwrap_err();
     assert!(e.contains("device refused: gpu_only: the GPU failed during the solve"), "{e}");
+    assert_eq!(theta_runtime::fault::of(&e).map(|f| f.code), Some(theta_runtime::fault::Code::Gpu), "the app has a sentence for it");
     let e = theta_study::spots::with_required_device(|| failing(1, Error, &args("Ks 7d 2c 5h", "f32", "both"))).unwrap_err();
     assert!(e.contains("device refused: both: the GPU failed during the solve"), "{e}");
 }

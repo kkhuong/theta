@@ -128,7 +128,13 @@ pub fn summary(h: &Hand) -> String {
         .stacks()
         .iter()
         .enumerate()
-        .map(|(i, s)| if Some(i) == h.hero { format!("[{}]", chips(*s)) } else { chips(*s).to_string() })
+        .map(|(i, s)| {
+            if Some(i) == h.hero {
+                format!("[{}]", chips(*s))
+            } else {
+                chips(*s).to_string()
+            }
+        })
         .collect();
     let hero = match h.hero_seat() {
         Some(s) if s.cards != 0 => format!("  hero {}", s.card_names().concat()),
@@ -157,11 +163,16 @@ pub fn source(text: Option<String>, path: Option<&str>) -> Result<String, String
     match (text, path) {
         (Some(text), None) => Ok(text),
         (None, Some(path)) => {
-            let bytes = std::fs::read(path).map_err(|e| format!("path: cannot read {path}: {e}"))?;
+            let bytes =
+                std::fs::read(path).map_err(|e| format!("path: cannot read {path}: {e}"))?;
             // Hand histories of some sites are Latin-1 (player names); every byte is a character there.
-            Ok(String::from_utf8(bytes).unwrap_or_else(|e| e.into_bytes().iter().map(|&b| b as char).collect()))
+            Ok(String::from_utf8(bytes)
+                .unwrap_or_else(|e| e.into_bytes().iter().map(|&b| b as char).collect()))
         }
         (Some(_), Some(_)) => Err("give text or path, not both".to_string()),
-        (None, None) => Err("missing field `text`: give the hand history as text, or a file of it as path".to_string()),
+        (None, None) => Err(
+            "missing field `text`: give the hand history as text, or a file of it as path"
+                .to_string(),
+        ),
     }
 }

@@ -1,0 +1,98 @@
+{"spot":"river_polar","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":8,"hands":[7,3],"game_mb":0,"build_ms":0.1}
+{"spot":"river_polar","mode":"solve","rep":0,"iterations":125,"exploitability_pct":0.23502,"setup_ms":17.31,"iterate_ms":780.29,"sync_ms":0.14,"check_ms":0.04,"finish_ms":0.04,"total_ms":797.83}
+{"spot":"river_polar","mode":"solve","rep":1,"iterations":125,"exploitability_pct":0.23502,"setup_ms":0.34,"iterate_ms":4.05,"sync_ms":0.11,"check_ms":0.01,"finish_ms":0.04,"total_ms":4.55}
+{"spot":"river_polar","mode":"solve","rep":2,"iterations":125,"exploitability_pct":0.23502,"setup_ms":0.33,"iterate_ms":4.03,"sync_ms":0.11,"check_ms":0.01,"finish_ms":0.03,"total_ms":4.51}
+{"spot":"river_polar","mode":"cpusolve","rep":0,"threads":8,"iterations":125,"exploitability_pct":0.23502,"check_ms":0.00,"total_ms":0.15}
+{"spot":"river_polar","mode":"cpusolve","rep":1,"threads":8,"iterations":125,"exploitability_pct":0.23502,"check_ms":0.00,"total_ms":0.12}
+{"spot":"river_polar","mode":"cpusolve","rep":2,"threads":8,"iterations":125,"exploitability_pct":0.23502,"check_ms":0.00,"total_ms":0.12}
+{"spot":"river","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":8,"hands":[391,313],"game_mb":0,"build_ms":0.3}
+{"spot":"river","mode":"solve","rep":0,"iterations":75,"exploitability_pct":0.18023,"setup_ms":15.87,"iterate_ms":558.61,"sync_ms":0.15,"check_ms":0.27,"finish_ms":0.07,"total_ms":574.97}
+{"spot":"river","mode":"solve","rep":1,"iterations":75,"exploitability_pct":0.18023,"setup_ms":0.65,"iterate_ms":5.02,"sync_ms":0.12,"check_ms":0.16,"finish_ms":0.06,"total_ms":6.02}
+{"spot":"river","mode":"solve","rep":2,"iterations":75,"exploitability_pct":0.18023,"setup_ms":0.60,"iterate_ms":4.99,"sync_ms":0.12,"check_ms":0.15,"finish_ms":0.06,"total_ms":5.92}
+{"spot":"river","mode":"cpusolve","rep":0,"threads":8,"iterations":75,"exploitability_pct":0.18003,"check_ms":0.11,"total_ms":2.90}
+{"spot":"river","mode":"cpusolve","rep":1,"threads":8,"iterations":75,"exploitability_pct":0.18003,"check_ms":0.11,"total_ms":2.69}
+{"spot":"river","mode":"cpusolve","rep":2,"threads":8,"iterations":75,"exploitability_pct":0.18003,"check_ms":0.11,"total_ms":2.66}
+{"spot":"river_big","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":8,"hands":[391,313],"game_mb":0,"build_ms":0.4}
+{"spot":"river_big","mode":"solve","rep":0,"iterations":100,"exploitability_pct":0.19914,"setup_ms":17.32,"iterate_ms":628.21,"sync_ms":0.28,"check_ms":0.85,"finish_ms":0.11,"total_ms":646.76}
+{"spot":"river_big","mode":"solve","rep":1,"iterations":100,"exploitability_pct":0.19914,"setup_ms":0.74,"iterate_ms":9.57,"sync_ms":0.24,"check_ms":0.61,"finish_ms":0.11,"total_ms":11.27}
+{"spot":"river_big","mode":"solve","rep":2,"iterations":100,"exploitability_pct":0.19914,"setup_ms":0.67,"iterate_ms":9.59,"sync_ms":1.34,"check_ms":0.61,"finish_ms":0.11,"total_ms":12.32}
+{"spot":"river_big","mode":"cpusolve","rep":0,"threads":8,"iterations":100,"exploitability_pct":0.19914,"check_ms":0.53,"total_ms":14.32}
+{"spot":"river_big","mode":"cpusolve","rep":1,"threads":8,"iterations":100,"exploitability_pct":0.19914,"check_ms":0.54,"total_ms":14.21}
+{"spot":"river_big","mode":"cpusolve","rep":2,"threads":8,"iterations":100,"exploitability_pct":0.19914,"check_ms":0.54,"total_ms":14.21}
+{"spot":"river_wide","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":8,"hands":[1081,1081],"game_mb":0,"build_ms":0.5}
+{"spot":"river_wide","mode":"solve","rep":0,"iterations":75,"exploitability_pct":0.26386,"setup_ms":17.34,"iterate_ms":979.78,"sync_ms":0.25,"check_ms":0.64,"finish_ms":0.12,"total_ms":998.12}
+{"spot":"river_wide","mode":"solve","rep":1,"iterations":75,"exploitability_pct":0.26386,"setup_ms":0.97,"iterate_ms":12.24,"sync_ms":0.19,"check_ms":0.37,"finish_ms":0.11,"total_ms":13.89}
+{"spot":"river_wide","mode":"solve","rep":2,"iterations":75,"exploitability_pct":0.26386,"setup_ms":0.91,"iterate_ms":12.18,"sync_ms":0.21,"check_ms":0.39,"finish_ms":0.11,"total_ms":13.80}
+{"spot":"river_wide","mode":"cpusolve","rep":0,"threads":8,"iterations":75,"exploitability_pct":0.26386,"check_ms":0.31,"total_ms":7.95}
+{"spot":"river_wide","mode":"cpusolve","rep":1,"threads":8,"iterations":75,"exploitability_pct":0.26386,"check_ms":0.31,"total_ms":7.92}
+{"spot":"river_wide","mode":"cpusolve","rep":2,"threads":8,"iterations":75,"exploitability_pct":0.26386,"check_ms":0.31,"total_ms":7.89}
+{"spot":"turn","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":8,"hands":[419,325],"game_mb":18,"build_ms":2.1}
+{"spot":"turn","mode":"solve","rep":0,"iterations":125,"exploitability_pct":0.26787,"setup_ms":41.22,"iterate_ms":447.90,"sync_ms":18.42,"check_ms":6.25,"finish_ms":4.50,"total_ms":518.29}
+{"spot":"turn","mode":"solve","rep":1,"iterations":125,"exploitability_pct":0.26787,"setup_ms":7.52,"iterate_ms":53.40,"sync_ms":8.36,"check_ms":6.13,"finish_ms":6.17,"total_ms":81.58}
+{"spot":"turn","mode":"solve","rep":2,"iterations":125,"exploitability_pct":0.26787,"setup_ms":8.77,"iterate_ms":52.63,"sync_ms":13.57,"check_ms":6.10,"finish_ms":5.45,"total_ms":86.52}
+{"spot":"turn","mode":"cpusolve","rep":0,"threads":8,"iterations":125,"exploitability_pct":0.27521,"check_ms":5.75,"total_ms":183.99}
+{"spot":"turn","mode":"cpusolve","rep":1,"threads":8,"iterations":125,"exploitability_pct":0.27521,"check_ms":5.80,"total_ms":176.05}
+{"spot":"turn","mode":"cpusolve","rep":2,"threads":8,"iterations":125,"exploitability_pct":0.27521,"check_ms":5.78,"total_ms":182.24}
+{"spot":"turn_big","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":8,"hands":[419,325],"game_mb":110,"build_ms":4.6}
+{"spot":"turn_big","mode":"solve","rep":0,"iterations":275,"exploitability_pct":0.28686,"setup_ms":43.58,"iterate_ms":914.51,"sync_ms":111.34,"check_ms":71.74,"finish_ms":28.29,"total_ms":1169.47}
+{"spot":"turn_big","mode":"solve","rep":1,"iterations":275,"exploitability_pct":0.28686,"setup_ms":17.02,"iterate_ms":506.60,"sync_ms":110.24,"check_ms":69.82,"finish_ms":28.03,"total_ms":731.72}
+{"spot":"turn_big","mode":"solve","rep":2,"iterations":275,"exploitability_pct":0.28686,"setup_ms":17.07,"iterate_ms":506.74,"sync_ms":100.94,"check_ms":78.07,"finish_ms":29.45,"total_ms":732.26}
+{"spot":"turn_big","mode":"cpusolve","rep":0,"threads":8,"iterations":225,"exploitability_pct":0.29136,"check_ms":58.04,"total_ms":2014.63}
+{"spot":"turn_big","mode":"cpusolve","rep":1,"threads":8,"iterations":225,"exploitability_pct":0.29136,"check_ms":58.73,"total_ms":1993.49}
+{"spot":"turn_big","mode":"cpusolve","rep":2,"threads":8,"iterations":225,"exploitability_pct":0.29136,"check_ms":57.12,"total_ms":1976.24}
+{"spot":"flop","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":8,"hands":[432,333],"game_mb":497,"build_ms":41.1}
+{"spot":"flop","mode":"solve","rep":0,"iterations":75,"exploitability_pct":0.28483,"setup_ms":330.83,"iterate_ms":1025.96,"sync_ms":183.92,"check_ms":101.47,"finish_ms":128.78,"total_ms":1770.97}
+{"spot":"flop","mode":"solve","rep":1,"iterations":75,"exploitability_pct":0.28483,"setup_ms":270.30,"iterate_ms":609.71,"sync_ms":169.33,"check_ms":102.09,"finish_ms":120.76,"total_ms":1272.19}
+{"spot":"flop","mode":"solve","rep":2,"iterations":75,"exploitability_pct":0.28483,"setup_ms":250.81,"iterate_ms":609.80,"sync_ms":149.45,"check_ms":104.76,"finish_ms":120.90,"total_ms":1235.72}
+{"spot":"flop","mode":"cpusolve","rep":0,"threads":8,"iterations":75,"exploitability_pct":0.28547,"check_ms":101.75,"total_ms":3529.06}
+{"spot":"flop","mode":"cpusolve","rep":1,"threads":8,"iterations":75,"exploitability_pct":0.28547,"check_ms":102.11,"total_ms":3534.23}
+{"spot":"flop","mode":"cpusolve","rep":2,"threads":8,"iterations":75,"exploitability_pct":0.28547,"check_ms":100.85,"total_ms":3543.06}
+{"spot":"river_polar","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":4,"hands":[7,3],"game_mb":0,"build_ms":0.1}
+{"spot":"river_polar","mode":"solve","rep":0,"iterations":125,"exploitability_pct":0.23502,"setup_ms":15.56,"iterate_ms":435.08,"sync_ms":0.22,"check_ms":0.06,"finish_ms":0.04,"total_ms":450.96}
+{"spot":"river_polar","mode":"solve","rep":1,"iterations":125,"exploitability_pct":0.23502,"setup_ms":0.41,"iterate_ms":4.26,"sync_ms":0.13,"check_ms":0.02,"finish_ms":0.04,"total_ms":4.86}
+{"spot":"river_polar","mode":"solve","rep":2,"iterations":125,"exploitability_pct":0.23502,"setup_ms":0.36,"iterate_ms":4.11,"sync_ms":0.12,"check_ms":0.02,"finish_ms":0.03,"total_ms":4.64}
+{"spot":"river_polar","mode":"cpusolve","rep":0,"threads":4,"iterations":125,"exploitability_pct":0.23502,"check_ms":0.01,"total_ms":0.14}
+{"spot":"river_polar","mode":"cpusolve","rep":1,"threads":4,"iterations":125,"exploitability_pct":0.23502,"check_ms":0.00,"total_ms":0.12}
+{"spot":"river_polar","mode":"cpusolve","rep":2,"threads":4,"iterations":125,"exploitability_pct":0.23502,"check_ms":0.00,"total_ms":0.12}
+{"spot":"river","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":4,"hands":[391,313],"game_mb":0,"build_ms":0.2}
+{"spot":"river","mode":"solve","rep":0,"iterations":75,"exploitability_pct":0.18023,"setup_ms":15.42,"iterate_ms":311.97,"sync_ms":0.14,"check_ms":0.18,"finish_ms":0.05,"total_ms":327.77}
+{"spot":"river","mode":"solve","rep":1,"iterations":75,"exploitability_pct":0.18023,"setup_ms":0.61,"iterate_ms":4.89,"sync_ms":0.13,"check_ms":0.13,"finish_ms":0.05,"total_ms":5.81}
+{"spot":"river","mode":"solve","rep":2,"iterations":75,"exploitability_pct":0.18023,"setup_ms":0.55,"iterate_ms":4.88,"sync_ms":0.11,"check_ms":0.14,"finish_ms":0.05,"total_ms":5.72}
+{"spot":"river","mode":"cpusolve","rep":0,"threads":4,"iterations":75,"exploitability_pct":0.18003,"check_ms":0.10,"total_ms":2.62}
+{"spot":"river","mode":"cpusolve","rep":1,"threads":4,"iterations":75,"exploitability_pct":0.18003,"check_ms":0.10,"total_ms":2.59}
+{"spot":"river","mode":"cpusolve","rep":2,"threads":4,"iterations":75,"exploitability_pct":0.18003,"check_ms":0.10,"total_ms":2.60}
+{"spot":"river_big","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":4,"hands":[391,313],"game_mb":0,"build_ms":0.4}
+{"spot":"river_big","mode":"solve","rep":0,"iterations":100,"exploitability_pct":0.19914,"setup_ms":17.06,"iterate_ms":309.22,"sync_ms":0.40,"check_ms":0.84,"finish_ms":0.10,"total_ms":327.62}
+{"spot":"river_big","mode":"solve","rep":1,"iterations":100,"exploitability_pct":0.19914,"setup_ms":0.57,"iterate_ms":9.57,"sync_ms":0.19,"check_ms":0.56,"finish_ms":0.09,"total_ms":10.98}
+{"spot":"river_big","mode":"solve","rep":2,"iterations":100,"exploitability_pct":0.19914,"setup_ms":0.54,"iterate_ms":9.56,"sync_ms":1.19,"check_ms":0.56,"finish_ms":0.09,"total_ms":11.94}
+{"spot":"river_big","mode":"cpusolve","rep":0,"threads":4,"iterations":100,"exploitability_pct":0.19914,"check_ms":0.54,"total_ms":14.61}
+{"spot":"river_big","mode":"cpusolve","rep":1,"threads":4,"iterations":100,"exploitability_pct":0.19914,"check_ms":0.55,"total_ms":14.44}
+{"spot":"river_big","mode":"cpusolve","rep":2,"threads":4,"iterations":100,"exploitability_pct":0.19914,"check_ms":0.55,"total_ms":14.45}
+{"spot":"river_wide","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":4,"hands":[1081,1081],"game_mb":0,"build_ms":0.5}
+{"spot":"river_wide","mode":"solve","rep":0,"iterations":75,"exploitability_pct":0.26386,"setup_ms":17.52,"iterate_ms":507.54,"sync_ms":0.21,"check_ms":0.46,"finish_ms":0.08,"total_ms":525.81}
+{"spot":"river_wide","mode":"solve","rep":1,"iterations":75,"exploitability_pct":0.26386,"setup_ms":0.89,"iterate_ms":12.18,"sync_ms":0.48,"check_ms":0.37,"finish_ms":0.10,"total_ms":14.03}
+{"spot":"river_wide","mode":"solve","rep":2,"iterations":75,"exploitability_pct":0.26386,"setup_ms":0.89,"iterate_ms":12.20,"sync_ms":0.18,"check_ms":0.36,"finish_ms":0.11,"total_ms":13.74}
+{"spot":"river_wide","mode":"cpusolve","rep":0,"threads":4,"iterations":75,"exploitability_pct":0.26386,"check_ms":0.32,"total_ms":7.77}
+{"spot":"river_wide","mode":"cpusolve","rep":1,"threads":4,"iterations":75,"exploitability_pct":0.26386,"check_ms":0.32,"total_ms":7.70}
+{"spot":"river_wide","mode":"cpusolve","rep":2,"threads":4,"iterations":75,"exploitability_pct":0.26386,"check_ms":0.31,"total_ms":7.61}
+{"spot":"turn","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":4,"hands":[419,325],"game_mb":18,"build_ms":1.8}
+{"spot":"turn","mode":"solve","rep":0,"iterations":125,"exploitability_pct":0.26787,"setup_ms":31.13,"iterate_ms":278.48,"sync_ms":18.49,"check_ms":11.52,"finish_ms":5.43,"total_ms":345.05}
+{"spot":"turn","mode":"solve","rep":1,"iterations":125,"exploitability_pct":0.26787,"setup_ms":8.39,"iterate_ms":53.47,"sync_ms":8.72,"check_ms":11.25,"finish_ms":6.30,"total_ms":88.12}
+{"spot":"turn","mode":"solve","rep":2,"iterations":125,"exploitability_pct":0.26787,"setup_ms":8.51,"iterate_ms":53.40,"sync_ms":13.16,"check_ms":10.47,"finish_ms":4.59,"total_ms":90.13}
+{"spot":"turn","mode":"cpusolve","rep":0,"threads":4,"iterations":125,"exploitability_pct":0.27521,"check_ms":10.12,"total_ms":273.47}
+{"spot":"turn","mode":"cpusolve","rep":1,"threads":4,"iterations":125,"exploitability_pct":0.27521,"check_ms":10.12,"total_ms":272.38}
+{"spot":"turn","mode":"cpusolve","rep":2,"threads":4,"iterations":125,"exploitability_pct":0.27521,"check_ms":10.39,"total_ms":278.11}
+{"spot":"turn_big","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":4,"hands":[419,325],"game_mb":110,"build_ms":4.5}
+{"spot":"turn_big","mode":"solve","rep":0,"iterations":275,"exploitability_pct":0.28686,"setup_ms":45.36,"iterate_ms":733.98,"sync_ms":121.32,"check_ms":131.43,"finish_ms":27.11,"total_ms":1059.20}
+{"spot":"turn_big","mode":"solve","rep":1,"iterations":275,"exploitability_pct":0.28686,"setup_ms":17.40,"iterate_ms":506.91,"sync_ms":112.60,"check_ms":129.90,"finish_ms":26.68,"total_ms":793.51}
+{"spot":"turn_big","mode":"solve","rep":2,"iterations":275,"exploitability_pct":0.28686,"setup_ms":16.52,"iterate_ms":506.85,"sync_ms":99.16,"check_ms":129.67,"finish_ms":26.36,"total_ms":778.57}
+{"spot":"turn_big","mode":"cpusolve","rep":0,"threads":4,"iterations":225,"exploitability_pct":0.29136,"check_ms":107.95,"total_ms":3386.08}
+{"spot":"turn_big","mode":"cpusolve","rep":1,"threads":4,"iterations":225,"exploitability_pct":0.29136,"check_ms":109.30,"total_ms":3418.10}
+{"spot":"turn_big","mode":"cpusolve","rep":2,"threads":4,"iterations":225,"exploitability_pct":0.29136,"check_ms":108.84,"total_ms":3405.67}
+{"spot":"flop","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":4,"hands":[432,333],"game_mb":497,"build_ms":39.3}
+{"spot":"flop","mode":"solve","rep":0,"iterations":75,"exploitability_pct":0.28483,"setup_ms":333.31,"iterate_ms":841.13,"sync_ms":181.88,"check_ms":186.98,"finish_ms":120.81,"total_ms":1664.11}
+{"spot":"flop","mode":"solve","rep":1,"iterations":75,"exploitability_pct":0.28483,"setup_ms":257.02,"iterate_ms":609.84,"sync_ms":158.24,"check_ms":187.03,"finish_ms":122.88,"total_ms":1335.01}
+{"spot":"flop","mode":"solve","rep":2,"iterations":75,"exploitability_pct":0.28483,"setup_ms":255.24,"iterate_ms":609.58,"sync_ms":159.43,"check_ms":187.10,"finish_ms":121.83,"total_ms":1333.18}
+{"spot":"flop","mode":"cpusolve","rep":0,"threads":4,"iterations":75,"exploitability_pct":0.28547,"check_ms":187.93,"total_ms":5954.23}
+{"spot":"flop","mode":"cpusolve","rep":1,"threads":4,"iterations":75,"exploitability_pct":0.28547,"check_ms":188.01,"total_ms":5948.99}
+{"spot":"flop","mode":"cpusolve","rep":2,"threads":4,"iterations":75,"exploitability_pct":0.28547,"check_ms":188.23,"total_ms":5959.92}

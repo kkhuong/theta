@@ -28,11 +28,11 @@ pub(super) struct SolveBranchArgs {
 pub(super) struct AddBranchArgs {
     node: Selector,
     /// `F`, `X`, `C`, or `R` with the total raised to in chips.
-    action: String,
+    pub(super) action: String,
     #[serde(default)]
-    tree: Option<TreeArgs>,
+    pub(super) tree: Option<TreeArgs>,
     #[serde(default)]
-    postflop: Option<PostflopArgs>,
+    pub(super) postflop: Option<PostflopArgs>,
     #[serde(default)]
     max_active: Option<usize>,
     #[serde(default)]
@@ -55,6 +55,9 @@ struct AddBranch {
     iterations: u64,
 }
 
+/// Why the deals of a `solve_branch` never run on the GPU.
+pub(super) const BRANCH_ON_CPU: &str = "the deals of a solve_branch run on the CPU only";
+
 /// See the fields of the same names in the operations' arguments.
 pub(super) struct MoreOptions {
     add_branch: Option<AddBranch>,
@@ -74,6 +77,16 @@ impl MoreOptions {
         self.add_branch.is_some() || self.solve_branch.is_some()
     }
 
+    /// Deals of the call's branches.
+    pub(super) fn deals(&self) -> u64 {
+        self.add_branch.as_ref().map_or(0, |b| b.iterations).saturating_add(self.solve_branch.as_ref().map_or(0, |b| b.iterations))
+    }
+
+    /// Whether the call deals below one decision only (the CPU's walk, [`BRANCH_ON_CPU`]).
+    pub(super) fn solves_branch(&self) -> bool {
+        self.solve_branch.as_ref().is_some_and(|b| b.iterations > 0)
+    }
+
     pub(super) fn new(
         add: Option<AddBranchArgs>,
         solve: Option<SolveBranchArgs>,
@@ -91,6 +104,7 @@ impl MoreOptions {
                 let given = super::caps::of_arguments(
                     add.tree.as_ref().unwrap_or(&TreeArgs::PushFold),
                     add.postflop.as_ref().unwrap_or(&PostflopArgs::Off),
+                    Default::default(),
                 )?;
                 if !given.is_off() {
                     return Err("bet caps belong to the hand: give them in the calculation's tree and postflop, not in add_branch".into());
@@ -142,7 +156,7 @@ fn find_decision(solver: &McSolver, selector: &Selector) -> Result<usize, String
                 .iter()
                 .copied()
                 .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))
+                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
         }
     }
 }
@@ -159,8 +173,20 @@ pub(crate) fn decision_named(solver: &McSolver, text: &str) -> Result<usize, Str
     find_decision(solver, &selector)
 }
 
+/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused
+/// (HRC mode rounds it, as HRC does).
+fn on_grain(name: &str, chips: f64, setup: &theta_preflop::betting::HandSetup) -> Result<(), String> {
+    match setup.grain.rounded(chips) {
+        Some(kept) if !setup.compat.is_hrc() => Err(format!(
+            "{name} of {chips}: this hand is counted in steps of {} chips; the nearest is {kept}. Solve the hand with that size in its call to count it finer",
+            setup.grain.smallest()
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// `"F"`, `"X"`, `"C"` or `"R500"` (the total raised to, in chips).
-fn parse_action(text: &str) -> Result<(ActionKind, i64), String> {
+fn parse_action(text: &str, setup: &theta_preflop::betting::HandSetup) -> Result<(ActionKind, i64), String> {
     let text = strip(text).trim();
     let bad = || format!("cannot read the action \"{text}\": F, X, C, or R with the amount raised to, like R500");
     let mut chars = text.chars();
@@ -175,7 +201,8 @@ fn parse_action(text: &str) -> Result<(ActionKind, i64), String> {
             if !chips.is_finite() || chips <= 0.0 {
                 return Err(bad());
             }
-            Ok((ActionKind::Raise, units(chips)))
+            on_grain("the raise", chips, setup)?;
+            Ok((ActionKind::Raise, setup.grain.units(chips)))
         }
         _ => Err(bad()),
     }
@@ -191,7 +218,7 @@ fn check_rules(solver: &McSolver, first: CheckNode) -> CheckRules {
 
 fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String> {
     let node = find_decision(solver, &add.node)?;
-    let (kind, amount) = parse_action(&add.action)?;
+    let (kind, amount) = parse_action(&add.action, &solver.setup)?;
     let bounty = solver.valuation.model.has_bounty();
     let first = match (add.check, add.check_arg) {
         (Some(first), _) => first,
@@ -208,7 +235,7 @@ fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String
 
 /// Samples up to `total` deals below `root` ([`McSolver::sample_until`]),
 /// watched by the caller's [`crate::control::Control`] if there is one.
-/// Returns the convergence indicator and whether the run was stopped.
+/// Returns the convergence indicator and whether the run was stopped; a failed step (a gpu_only run's) ends it.
 fn sample_until(
     solver: &mut McSolver,
     root: usize,
@@ -216,8 +243,8 @@ fn sample_until(
     target: Option<f64>,
     interval: u64,
     phase: &str,
-    step: &dyn Fn(&mut McSolver, u64, u64),
-) -> (f64, bool) {
+    step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
+) -> Result<(f64, bool), String> {
     let control = crate::control::current();
     let mut tell = |p: &theta_preflop::mc::Progress| {
         if let Some(progress) = control.as_ref().and_then(|c| c.progress.as_ref()) {
@@ -231,8 +258,8 @@ fn sample_until(
             run.progress = Some(&mut tell);
         }
     }
-    let report = solver.sample_until(root, total, target, interval, step, &mut run);
-    (report.ci, report.cancelled)
+    let report = solver.sample_until(root, total, target, interval, step, &mut run)?;
+    Ok((report.ci, report.cancelled))
 }
 
 /// Everything after the locks: the sampling of the whole tree, then
@@ -243,34 +270,31 @@ fn sample_until(
 pub(super) fn sample_more(
     a: &McOptions,
     solver: &mut McSolver,
-    sample: &dyn Fn(&mut McSolver, u64),
+    sample: &dyn Fn(&mut McSolver, u64) -> Result<(), String>,
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
-    let threads = |t| theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t);
     // Each chunk of a run on several threads needs random numbers of its own.
     let chunk_seed = |chunk: u64| a.seed.wrapping_add(chunk.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let watched = crate::control::current().is_some();
     let mut ci = None;
     if more.target_ci.is_some() || (watched && a.iterations > 0) {
         let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            match a.threads {
-                1 => solver.run(deals),
-                t => solver.run_parallel(deals, threads(t), chunk_seed(chunk)),
-            }
+            solver.sample_deals(deals, mc_threads(a), chunk_seed(chunk))?;
             crate::control::chunk_done(solver);
+            Ok(())
         };
-        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &step);
+        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &step)?;
         ci = more.target_ci.map(|_| found);
         if cancelled {
             return Ok((ci, true, warnings));
         }
     } else {
-        sample(solver, a.iterations);
+        sample(solver, a.iterations)?;
     }
     if let Some(add) = &more.add_branch {
         apply_add_branch(solver, add)?;
-        sample(solver, add.iterations);
+        sample(solver, add.iterations)?;
     }
     if let Some(branch) = &more.solve_branch {
         let node = find_decision(solver, &branch.node)?;
@@ -278,13 +302,17 @@ pub(super) fn sample_more(
             warnings.push(warning);
         }
         session::reset_below(solver, node, branch.reset);
+        if more.solves_branch() {
+            solver.leave_gpu(BRANCH_ON_CPU.into())?;
+        }
         let prepared = solver.branch(node)?;
         let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            match a.threads {
-                1 => solver.run_branch(&prepared, deals),
-                t => solver.run_branch_parallel(&prepared, deals, threads(t), chunk_seed(chunk)),
+            match mc_threads(a) {
+                None => solver.run_branch(&prepared, deals),
+                Some(t) => solver.run_branch_parallel(&prepared, deals, t, chunk_seed(chunk)),
             }
             crate::control::chunk_done(solver);
+            Ok(())
         };
         if more.target_ci.is_none() {
             // HRC's runner on a branch takes its first snapshot when it is set up, target or
@@ -292,7 +320,7 @@ pub(super) fn sample_more(
             theta_preflop::mc::Convergence::new(solver, node);
         }
         let (found, cancelled) =
-            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &step);
+            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &step)?;
         if more.target_ci.is_some() {
             ci = Some(found);
         }
@@ -519,7 +547,10 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let set = bucket_source(&save.settings)?;
     let (mut setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     // Bet caps given here replace the file's.
-    let caps = super::caps::of_arguments(&a.tree, &a.postflop)?;
+    for (name, chips) in super::caps::amounts(&a.tree, &a.postflop) {
+        on_grain(&name, chips, &setup)?;
+    }
+    let caps = super::caps::of_arguments(&a.tree, &a.postflop, setup.grain)?;
     if !caps.is_off() {
         setup.caps = caps;
     }
@@ -608,6 +639,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let max_active =
         a.max_active.or_else(|| save.settings["engine"]["maxactive"].as_u64().map(|m| m as usize)).unwrap_or(n).clamp(2, n);
     let options = McOptions {
+        device: None,
         iterations: a.iterations.unwrap_or(1_000_000),
         threads: a.threads,
         memory_mb: None,
@@ -655,10 +687,11 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     }
     let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
+    save.check_rows(n)?;
     let seats = seat_names(n, setup.skip_sb);
     let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
     // The unit is made from the equities the file has (`CalculationInput.m247_c`).
-    let detail = a.view.detail_of(&model, setup.big_blind, &start)?;
+    let detail = a.view.detail_of(&model, &setup, &start)?;
     detail.convert(&mut start);
     detail.convert(&mut ev);
     // The decisions as the viewer's range views read them, and for a postflop calculation its
@@ -795,9 +828,10 @@ mod tests {
 
     #[test]
     fn actions() {
-        assert_eq!(parse_action("R 250").unwrap(), (ActionKind::Raise, 25000));
-        assert_eq!(parse_action("x").unwrap(), (ActionKind::Check, 0));
-        assert!(parse_action("R").is_err());
-        assert!(parse_action("C100").is_err());
+        let setup = theta_preflop::betting::HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0);
+        assert_eq!(parse_action("R 250", &setup).unwrap(), (ActionKind::Raise, 25000));
+        assert_eq!(parse_action("x", &setup).unwrap(), (ActionKind::Check, 0));
+        assert!(parse_action("R", &setup).is_err());
+        assert!(parse_action("C100", &setup).is_err());
     }
 }

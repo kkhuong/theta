@@ -1,0 +1,8 @@
+model name	: AMD EPYC 7K62 48-Core Processor
+96
+1020000 100000
+NVIDIA GeForce RTX 4090, 595.112.13
+rustc 1.100.1 (20ddd0171 2026-11-25)
+threads 10 min 640
+	deviceName         = NVIDIA GeForce RTX 4090
+	driverInfo         = 595.112.13

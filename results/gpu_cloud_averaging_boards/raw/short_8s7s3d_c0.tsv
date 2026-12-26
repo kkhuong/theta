@@ -1,0 +1,4 @@
+spot	config	it_0.3	s_0.3	it_0.1	s_0.1	pruned_share	terminals_per_it	reps
+short:8s7s3d	dcfr	35	0.7852	55	1.2309	0.000	0	1
+short:8s7s3d	dcfr-g3	35	0.8470	50	1.2023	0.000	0	1
+short:8s7s3d	dcfr-g4	35	0.8639	50	1.2270	0.000	0	1

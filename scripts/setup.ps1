@@ -1,48 +1,30 @@
 # One-command setup for theta on Windows (macOS, Linux, FreeBSD: scripts/setup.sh): finds the system, the CPU and the
-# GPUs, installs what is missing (Rust, the C++ build tools, Microsoft's DirectX shader compiler for the DX12 path),
-# picks the cargo features, builds, checks that a solve really runs on the GPU, and prints a one-screen summary.
+# GPUs, installs what is missing (Rust, the C++ build tools), looks for Vulkan, picks the cargo features,
+# builds, checks that a solve really runs on the GPU, and prints a one-screen summary.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\setup.ps1             detect, ask before each install, build, verify
 #   ... -DryRun        print what it would do, change nothing (no downloads, no installs, no build)
 #   ... -Yes           no questions: every install is accepted (CI)
-#   ... -Gpu           build the GPU path even without a GPU found (WARP, DX12 on the CPU: CI); -Cpu builds without it
+#   ... -Gpu           build the GPU path even without a GPU found (a software Vulkan driver: CI); -Cpu builds without it
 #   ... -Portable      skip the copy tuned for this processor. By default, after the portable build, scripts\build-native.ps1
 #                      builds one with -C target-cpu=native and setup uses it only if its answers are byte-identical
 #                      (the idea of GTOpen 1.51); release profile only
 #   ... -CargoProfile P   cargo profile (default release; CI uses fast-test)
 #   ... -NoVerify      skip the GPU solve at the end
-#   ... -DepsOnly      the GPU dependencies only (DXC into -DxcDir, default the release folder): no Rust, no build
 #
-# GPU drivers: on Windows, Vulkan and DirectX 12 come with the GPU's own driver (NVIDIA, AMD, Intel), so nothing is
-# installed for them; setup only reports the driver. theta's portable kernel (feature gpu-cubecl) uses Vulkan first,
-# then DX12. DX12 needs Microsoft's DXC (dxcompiler.dll, dxil.dll): without it wgpu falls back to FXC, which rejects the
-# kernel. Setup downloads DXC from Microsoft's official release (github.com/microsoft/DirectXShaderCompiler, v1.8.2502),
-# checks the archive's and the DLLs' SHA-256, and puts the two DLLs (and DXC's licence files) next to theta.exe.
-# DXC is not part of theta's repository: dxcompiler.dll is under the LLVM / MIT licences, dxil.dll under Microsoft's
-# licence, whose "distributable code" clause allows shipping it with an application (NOTICE).
+# GPU drivers: on Windows, Vulkan comes with the GPU's own driver (NVIDIA, AMD, Intel), so nothing is installed for it.
+# theta's GPU kernel (feature gpu-cubecl) needs Vulkan 1.2 or later; setup looks for it and says so where it is missing.
 #
 # Exit status: 0 done (the GPU path works, or there is no GPU and the CPU build is the right one); 1 a step failed;
 # 3 a GPU was found (or -Gpu asked for) but solves cannot use it yet; the summary says why and the fix.
 param(
-    [switch]$Yes, [switch]$DryRun, [switch]$Gpu, [switch]$Cpu, [switch]$Portable, [switch]$Native, [switch]$NoVerify, [switch]$DepsOnly,
-    [string]$CargoProfile = 'release', [string]$DxcDir = ''
+    [switch]$Yes, [switch]$DryRun, [switch]$Gpu, [switch]$Cpu, [switch]$Portable, [switch]$Native, [switch]$NoVerify,
+    [string]$CargoProfile = 'release'
 )
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
-# DXC: Microsoft's release archive and the files setup takes from it (SHA-256 checked, 2026-12-19).
-$DxcVersion = 'v1.8.2502'
-$DxcUrl = 'https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2502/dxc_2025_02_20.zip'
-$DxcZipSha = '70b1913a1bfce4a3e1a5311d16246f4ecdf3a3e613abec8aa529e57668426f85'
-$DxcDllSha = @{
-    'x64/dxcompiler.dll'   = 'f79943b02f73b621421b58a569fd6ee120d0023fb6bfa23844ecad6b00d6a295'
-    'x64/dxil.dll'         = '62736e99aa534a942873f92b881a71b2cb6ad62b8d7481ea7a8ad8e9888a8056'
-    'arm64/dxcompiler.dll' = 'add120337487e273af0d649446aa61ff0b90475dc1a31ffb2774e870d4ec6830'
-    'arm64/dxil.dll'       = '9b2ad850ea6ee3d621044f739231a22823c8bd759b34a2c34dc2f4c0d450a6a8'
-}
-
 $Installed = New-Object System.Collections.Generic.List[string]
-$Skipped = New-Object System.Collections.Generic.List[string]
 $script:Problem = $null; $script:Fix = $null; $script:Fail = $false
 function Say([string]$m) { Write-Host "[setup] $m" }
 function Set-Problem([string]$why, [string]$fix) { if (-not $script:Problem) { $script:Problem = $why; $script:Fix = $fix } }
@@ -89,14 +71,13 @@ Say "gpu: $gpuText"
 $feature = $null
 $whyFeature = if ($Cpu) { '-Cpu' } elseif (-not $wantGpu) { 'no GPU found' } else { '' }
 # CubeCL is the GPU kernel off the Mac (2026-12-20; the WGSL kernel was retired 2026-12-22).
-if ($wantGpu) { $feature = 'gpu-cubecl'; $whyFeature = 'the CubeCL kernel (Vulkan, then DX12)' + $(if (-not $hasGpu) { ', -Gpu without a GPU found' } else { '' }) }
+if ($wantGpu) { $feature = 'gpu-cubecl'; $whyFeature = 'the CubeCL kernel (Vulkan)' + $(if (-not $hasGpu) { ', -Gpu without a GPU found' } else { '' }) }
 $features = if ($feature) { "theta-cli/$feature,theta-server/$feature" } else { '' }
-if (-not $DepsOnly) { Say "build: $(if ($feature) { $feature } else { 'CPU only' }) ($whyFeature)" }
+Say "build: $(if ($feature) { $feature } else { 'CPU only' }) ($whyFeature)"
 
 $pdir = switch ($CargoProfile) { 'release' { 'release' } 'dev' { 'debug' } default { $CargoProfile } }
 $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root 'target' }
 $binDir = Join-Path $targetRoot $pdir
-if ($DxcDir) { $binDir = $DxcDir }
 
 # ---------------------------------------------------------------------------------------------------------------
 # Rust (rustup's official installer, rustup-init.exe) and the MSVC build tools (mimalloc, zstd and QuickJS compile C).
@@ -143,60 +124,40 @@ function Setup-Rust {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-# DXC next to the binaries.
-function Setup-Dxc([string]$dir) {
-    $sub = if ($arch -eq 'arm64') { 'arm64' } else { 'x64' }
-    $need = @('dxcompiler.dll', 'dxil.dll')
-    $have = $true
-    foreach ($n in $need) {
-        $p = Join-Path $dir $n
-        if (-not ((Test-Path $p) -and ((Get-Sha256 $p) -eq $DxcDllSha["$sub/$n"]))) { $have = $false }
-    }
-    if ($have) { Say "DXC $DxcVersion already next to the binaries ($dir)"; return }
-    $src0 = $portableDir
-    if ($dir -ne $src0 -and (Test-Path (Join-Path $src0 'dxcompiler.dll')) -and ((Get-Sha256 (Join-Path $src0 'dxcompiler.dll')) -eq $DxcDllSha["$sub/dxcompiler.dll"]) -and -not $DryRun) {
-        foreach ($f in @('dxcompiler.dll', 'dxil.dll', 'dxc-LICENSE-MS.txt', 'dxc-LICENSE-MIT.txt', 'dxc-LICENSE-LLVM.txt')) { Copy-Item -Force (Join-Path $src0 $f) (Join-Path $dir $f) }
-        Say "DXC $DxcVersion copied next to the tuned binaries ($dir)"; return
-    }
-    if ($DryRun) { Say "would download DXC $DxcVersion ($DxcUrl), check SHA-256 $DxcZipSha, and copy bin\$sub\dxcompiler.dll, dxil.dll to $dir"; return }
-    if (-not (Ask "Download Microsoft's DirectX shader compiler $DxcVersion (dxcompiler.dll, dxil.dll; needed for the DX12 path) into $dir?")) {
-        $Skipped.Add('DXC'); Set-Problem 'DXC is not installed: the DX12 path cannot compile the kernel (Vulkan still works)' 'scripts\setup.ps1 -Yes'; return
-    }
-    $cache = Join-Path $env:LOCALAPPDATA "theta\dxc\$DxcVersion"
-    New-Item -ItemType Directory -Force -Path $cache | Out-Null
-    $zip = Join-Path $cache 'dxc.zip'
-    if (-not ((Test-Path $zip) -and ((Get-Sha256 $zip) -eq $DxcZipSha))) {
-        Say "download $DxcUrl"
-        $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest -UseBasicParsing -Uri $DxcUrl -OutFile $zip
-        $ProgressPreference = $old
-    }
-    if ((Get-Sha256 $zip) -ne $DxcZipSha) { Remove-Item $zip; Set-Problem 'the DXC download does not match its SHA-256' 'rerun scripts\setup.ps1'; return }
-    $ex = Join-Path $cache 'x'
-    if (Test-Path $ex) { Remove-Item -Recurse -Force $ex }
-    Expand-Archive -LiteralPath $zip -DestinationPath $ex
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    foreach ($n in $need) {
-        $src = Join-Path $ex "bin\$sub\$n"
-        if ((Get-Sha256 $src) -ne $DxcDllSha["$sub/$n"]) { Set-Problem "DXC's $n does not match its SHA-256" 'rerun scripts\setup.ps1'; return }
-        Copy-Item -Force $src (Join-Path $dir $n)
-    }
-    foreach ($l in @('LICENSE-MS.txt', 'LICENSE-MIT.txt', 'LICENSE-LLVM.txt')) { Copy-Item -Force (Join-Path $ex $l) (Join-Path $dir "dxc-$l") }
-    Remove-Item -Recurse -Force $ex
-    $Installed.Add("DXC $DxcVersion (dxcompiler.dll, dxil.dll in $dir)")
+# Vulkan: it comes with the graphics driver.
+$VulkanFix = "update the graphics driver from the card's maker, rerun scripts\setup.ps1"
+# Why Vulkan here is not enough (nothing: it is, or only the solve at the end can tell). $loader: the path of vulkan-1.dll, '' without
+# one; $summary: what 'vulkaninfo --summary' says, '' without vulkaninfo.
+function Get-VulkanProblem([string]$loader, [string]$summary) {
+    if (-not $loader) { return "there is no Vulkan on this machine, and theta's GPU kernels need Vulkan 1.2 or later" }
+    $found = @([regex]::Matches($summary, 'apiVersion\s*=\s*(?:\d+\s*\()?(\d+)\.(\d+)') | ForEach-Object { 1000 * [int]$_.Groups[1].Value + [int]$_.Groups[2].Value })
+    if ($found.Count -and -not @($found | Where-Object { $_ -ge 1002 }).Count) { return "Vulkan on this machine is older than 1.2, which theta's GPU kernels need" }
+}
+function Check-Vulkan {
+    $ErrorActionPreference = 'Continue' # (a program that writes to stderr is no error here)
+    $dirs = @((Join-Path $env:SystemRoot 'System32')) + @($env:Path -split ';' | Where-Object { $_ })
+    $at = { param($name) $dirs | ForEach-Object { Join-Path $_ $name } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1 }
+    $loader = "$(& $at 'vulkan-1.dll')"
+    $info = "$(& $at 'vulkaninfo.exe')"
+    $summary = ''
+    if ($info) { try { $summary = (& $info --summary 2>$null | Out-String) } catch { $summary = '' } }
+    $why = Get-VulkanProblem $loader $summary
+    $script:VulkanWhy = $why
+    # (Told as the problem at the end only: a failed build or solve has a reason of its own, and Set-Problem keeps the first.)
+    Say "vulkan: $(if ($why) { $why } else { $loader })"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
 # Run.
-if (-not $DepsOnly) { Setup-Rust }
+Setup-Rust
+if ($wantGpu) { Check-Vulkan }
 
 $buildText = $null
 $nativeText = $null
 $useNative = -not $Portable
 if ($useNative -and $CargoProfile -ne 'release') { $useNative = $false; $nativeText = "skipped (-CargoProfile $CargoProfile; the tuned build is release only)" }
 if (-not $useNative -and -not $nativeText) { $nativeText = 'skipped (-Portable)' }
-$portableDir = $binDir
-if (-not $DepsOnly -and -not $script:Fail) {
+if (-not $script:Fail) {
     $cargoArgs = @('build', '--profile', $CargoProfile, '--locked', '-p', 'theta-cli', '-p', 'theta-server', '-p', 'theta-pio')
     if ($features) { $cargoArgs += @('--features', $features) }
     $cmd = 'cargo ' + ($cargoArgs -join ' ')
@@ -238,14 +199,9 @@ if (-not $DepsOnly -and -not $script:Fail) {
     }
 }
 
-if ($wantGpu -and -not $script:Fail) {
-    Setup-Dxc $portableDir
-    if ($binDir -ne $portableDir) { Setup-Dxc $binDir }
-}
-
 # The check that matters: a tiny river solve asking for the GPU, and where it really ran.
 $gpuLine = $null
-if (-not $DepsOnly -and -not $script:Fail -and -not $DryRun -and -not $NoVerify -and $feature) {
+if (-not $script:Fail -and -not $DryRun -and -not $NoVerify -and $feature) {
     $argsFile = Join-Path ([IO.Path]::GetTempPath()) "theta-setup-$PID.json"
     Set-Content -LiteralPath $argsFile -Encoding ascii -Value '{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"75"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
     $env:THETA_TUNE = 'off'
@@ -262,24 +218,24 @@ if (-not $DepsOnly -and -not $script:Fail -and -not $DryRun -and -not $NoVerify 
     else {
         $note = if ($res) { "$($res.run.device_note)" } else { "no answer from theta.exe: $(($raw | Out-String).Trim())" }
         $gpuLine = "NOT ACTIVE: device gpu ran on the CPU ($note)"
-        Set-Problem "theta's GPU solve fell back to the CPU: $note" 'update the GPU driver (it carries Vulkan and DX12), rerun scripts\setup.ps1; docs\PLATFORMS.md, Setup'
+        Set-Problem "theta's GPU solve fell back to the CPU: $note" "$VulkanFix; docs\PLATFORMS.md, Setup"
     }
 }
 
 # ---------------------------------------------------------------------------------------------------------------
 # Summary.
 if (-not $gpuLine) {
+    if ($script:VulkanWhy) { Set-Problem $script:VulkanWhy $VulkanFix }
     $gpuLine = if (-not $wantGpu) { "none: CPU build ($whyFeature)" } elseif ($script:Problem) { 'NOT ACTIVE' } `
-        elseif ($DryRun) { 'not checked (dry run)' } elseif ($DepsOnly) { 'DXC ready (no build)' } else { 'not checked (-NoVerify)' }
+        elseif ($DryRun) { 'not checked (dry run)' } else { 'not checked (-NoVerify)' }
 }
 Write-Host ''
 Write-Host "theta setup$(if ($DryRun) { ' (dry run: nothing was changed)' })"
 Write-Host "  system     Windows $arch, $($os.Caption.Trim())"
 Write-Host "  cpu        $cpuName ($threads threads)"
 Write-Host "  gpu        $gpuText"
-if (-not $DepsOnly) { Write-Host "  rust       $(if ($script:rustText) { $script:rustText } else { 'not installed' })" }
+Write-Host "  rust       $(if ($script:rustText) { $script:rustText } else { 'not installed' })"
 Write-Host "  installed  $(if ($Installed.Count) { $Installed -join '; ' } else { 'nothing new' })"
-if ($Skipped.Count) { Write-Host "  skipped    $($Skipped -join '; ')" }
 if ($buildText) { Write-Host "  build      $buildText" }
 if ($buildText -and $nativeText) { Write-Host "  tuned      $nativeText" }
 Write-Host "  gpu path   $gpuLine"
@@ -287,7 +243,7 @@ if ($script:Problem) {
     Write-Host "  why        $script:Problem"
     if ($script:Fix) { Write-Host "  fix        $script:Fix" }
 }
-if (-not $DepsOnly -and -not $DryRun -and -not $script:Fail) {
+if (-not $DryRun -and -not $script:Fail) {
     Write-Host "  programs   $binDir\theta.exe, theta-website.exe, theta-upi.exe"
 }
 if ($script:Fail) { exit 1 }

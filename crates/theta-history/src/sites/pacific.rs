@@ -1,12 +1,15 @@
 //! 888poker (Pacific) tournaments (`C_mY_`).
 
-use super::{actor, action_at, empty_seats, find, index_of, order, put, raises_to_totals, substring, Parser, State};
-use theta_preflop::betting::ActionKind;
+use super::{
+    action_at, actor, empty_seats, find, index_of, order, put, raises_to_totals, substring, Parser,
+    State,
+};
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
 use crate::jtext::{amount, cards, lines, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_preflop::betting::ActionKind;
 
 pub(crate) struct Pacific {
     head: Pattern,
@@ -26,12 +29,24 @@ impl Pacific {
                 r"([\*]+) [-\w\s\.\ ]+Hand History for Game (\d+) [\*]+\s+(.*?)\/(.*?) Blinds No Limit Holdem - [\*]+ ?([\d\ \:]{19})?\s+Tournament \#(\d+) (?:(?:Free|(.+?)(?: \+ (.+?))?))(?: - Table \#(\d+))?(?: \d+ Max)? \(Real Money\)\s+Seat (\d+) is the button\s+",
                 MULTILINE,
             ),
-            blind: Pattern::new(r"([^:\t\n\x0B\f\r]+?) posts (small|big) blind \[(.+?)\]\s", 0),
+            blind: Pattern::new(
+                r"([^:\t\n\x0B\f\r]+?) posts (small|big) blind \[(.+?)\]\s",
+                0,
+            ),
             ante: Pattern::new(r"([^:\t\n\x0B\f\r]+?) posts ante \[(.+?)\]\s", 0),
-            seat: Pattern::new(r".*?(Seat (\d{1,2})\: ([^:\t\n\x0B\f\r]+?) \((.+?)\))(.*)", DOTALL | MULTILINE),
+            seat: Pattern::new(
+                r".*?(Seat (\d{1,2})\: ([^:\t\n\x0B\f\r]+?) \((.+?)\))(.*)",
+                DOTALL | MULTILINE,
+            ),
             dealt: Pattern::new(r"Dealt to ([^:\t\n\x0B\f\r]+?) \[ (\w{2}), (\w{2}) \]", 0),
-            action: Pattern::new(r"([^:\t\n\x0B\f\r]+?) (folds|calls|raises|checks|bets)( \[(.+?)\])?", 0),
-            board: Pattern::new(r"\*{2} Dealing (flop|turn|river) \*{2} (\[\ [\w\, ]+\])?", 0),
+            action: Pattern::new(
+                r"([^:\t\n\x0B\f\r]+?) (folds|calls|raises|checks|bets)( \[(.+?)\])?",
+                0,
+            ),
+            board: Pattern::new(
+                r"\*{2} Dealing (flop|turn|river) \*{2} (\[\ [\w\, ]+\])?",
+                0,
+            ),
             date: SimpleDateFormat::new("dd MM yyyy HH:mm:ss"),
         }
     }
@@ -62,7 +77,10 @@ impl Parser for Pacific {
         // Without a date in the header HRC uses the time of the import; here the hand has none.
         if let Some(stamp) = m.group(5) {
             let stamp = stamp.replace(" - ", " ");
-            let date = self.date.parse_plain(&stamp).ok_or_else(|| format!("date \"{stamp}\""))?;
+            let date = self
+                .date
+                .parse_plain(&stamp)
+                .ok_or_else(|| format!("date \"{stamp}\""))?;
             hand.date = Some(date);
             tournament.first_hand = Some(date);
             tournament.last_hand = Some(date);
@@ -74,7 +92,11 @@ impl Parser for Pacific {
         while m.looking_at() {
             let number = parse_int(m.group(2))?;
             let stack = amount(m.group(4))?;
-            put(&mut seats, number as i64 - 1, Seat::new(m.group(3).unwrap_or(""), number, stack))?;
+            put(
+                &mut seats,
+                number as i64 - 1,
+                Seat::new(m.group(3).unwrap_or(""), number, stack),
+            )?;
             m.region(m.end(1), m.end(0));
         }
 
@@ -102,7 +124,11 @@ impl Parser for Pacific {
         let mut posts = Vec::new();
         let mut m = self.blind.matcher(text);
         while m.find() {
-            if let Some(p) = hand.seats.iter().position(|s| Some(s.name.as_str()) == m.group(1)) {
+            if let Some(p) = hand
+                .seats
+                .iter()
+                .position(|s| Some(s.name.as_str()) == m.group(1))
+            {
                 posts.push((p, (amount(m.group(3))? * 100.0).round() as i64));
             }
             m.region(m.end(3), text.len());
@@ -115,17 +141,33 @@ impl Parser for Pacific {
             let mut m = self.action.matcher(line);
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else { continue };
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                    continue;
+                };
                 // (long) (chips * 100.0): truncated, not rounded.
                 let chips = |g: Option<&str>| Ok::<i64, String>((amount(g)? * 100.0) as i64);
                 if verb.starts_with("checks") {
-                    hand.events.push(action_at(street, player, ActionKind::Check, 0, false)?);
+                    hand.events
+                        .push(action_at(street, player, ActionKind::Check, 0, false)?);
                 } else if verb.starts_with("folds") {
-                    hand.events.push(action_at(street, player, ActionKind::Fold, 0, false)?);
+                    hand.events
+                        .push(action_at(street, player, ActionKind::Fold, 0, false)?);
                 } else if verb.starts_with("calls") {
-                    hand.events.push(action_at(street, player, ActionKind::Call, chips(m.group(4))?, false)?);
+                    hand.events.push(action_at(
+                        street,
+                        player,
+                        ActionKind::Call,
+                        chips(m.group(4))?,
+                        false,
+                    )?);
                 } else if verb.starts_with("raises") || verb.starts_with("bets") {
-                    hand.events.push(action_at(street, player, ActionKind::Raise, chips(m.group(4))?, false)?);
+                    hand.events.push(action_at(
+                        street,
+                        player,
+                        ActionKind::Raise,
+                        chips(m.group(4))?,
+                        false,
+                    )?);
                 }
                 continue;
             }
@@ -137,7 +179,10 @@ impl Parser for Pacific {
                     Some('r') => 3,
                     _ => street,
                 };
-                hand.events.push(Event::Board { street: street as i32, cards: cards(m.group(2))? });
+                hand.events.push(Event::Board {
+                    street: street as i32,
+                    cards: cards(m.group(2))?,
+                });
                 continue;
             }
             let mut m = self.dealt.matcher(line);

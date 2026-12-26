@@ -6,25 +6,39 @@
 mod common;
 
 use common::{lines, script_tree, setup};
+use serde_json::Value;
 use theta_preflop::tree::custom;
 use theta_script::Script;
-use serde_json::Value;
 
 fn strings(v: &Value) -> Vec<&str> {
-    v.as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect()
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_str().unwrap())
+        .collect()
 }
 
 fn check_trees(fixture: &str) -> usize {
     let mut total = 0;
     for (i, case) in lines(fixture).iter().enumerate() {
         let (input, hrc) = (&case["input"], &case["hrc"]);
-        let (decisions, ends) = script_tree(input).unwrap().unwrap_or_else(|e| panic!("{fixture} case {i}: {e}"));
+        let (decisions, ends) = script_tree(input)
+            .unwrap()
+            .unwrap_or_else(|e| panic!("{fixture} case {i}: {e}"));
         let wanted = strings(&hrc["decisions"]);
         for (j, (got, want)) in decisions.iter().zip(&wanted).enumerate() {
             assert_eq!(got, want, "{fixture} case {i}, decision {j}");
         }
-        assert_eq!(decisions.len(), wanted.len(), "{fixture} case {i}: number of decisions");
-        assert_eq!(ends as u64, hrc["ends"].as_u64().unwrap(), "{fixture} case {i}: number of ends");
+        assert_eq!(
+            decisions.len(),
+            wanted.len(),
+            "{fixture} case {i}: number of decisions"
+        );
+        assert_eq!(
+            ends as u64,
+            hrc["ends"].as_u64().unwrap(),
+            "{fixture} case {i}: number of ends"
+        );
         total += decisions.len();
     }
     total
@@ -49,7 +63,9 @@ fn context_api_values() {
         let prober = Script::load("").unwrap();
         let function = input["probeEach"].as_str().unwrap();
         let mut probes = Vec::new();
-        let mut visit = |pos: &theta_preflop::betting::Position| probes.push(prober.eval_with_context(pos, function).unwrap());
+        let mut visit = |pos: &theta_preflop::betting::Position| {
+            probes.push(prober.eval_with_context(pos, function).unwrap())
+        };
         let tree = custom::decisions_with(
             &setup,
             common::max_active(input, &setup),
@@ -67,7 +83,11 @@ fn context_api_values() {
             let got: Vec<Value> = serde_json::from_str(&probes[at]).unwrap();
             assert_eq!(got.len(), want.len());
             for (k, (g, w)) in got.iter().zip(&want).enumerate() {
-                assert_eq!(g, w, "case {i}, decision {} ({}), value {k}", at, decisions[at]);
+                assert_eq!(
+                    g, w,
+                    "case {i}, decision {} ({}), value {k}",
+                    at, decisions[at]
+                );
                 compared += 1;
             }
         }
@@ -87,17 +107,27 @@ fn odd_scripts_get_hrcs_verdict() {
         let result = script_tree(input).unwrap();
         match hrc.get("error") {
             Some(message) => {
-                let ours = result.err().unwrap_or_else(|| panic!("{name}: HRC fails with {message}, the port builds a tree"));
+                let ours = result.err().unwrap_or_else(|| {
+                    panic!("{name}: HRC fails with {message}, the port builds a tree")
+                });
                 assert!(!ours.is_empty());
                 refused += 1;
             }
             None => {
-                let (decisions, _) = result.unwrap_or_else(|e| panic!("{name}: HRC builds a tree, the port fails: {e}"));
+                let (decisions, _) = result
+                    .unwrap_or_else(|e| panic!("{name}: HRC builds a tree, the port fails: {e}"));
                 let wanted = strings(&hrc["decisions"]);
-                assert_eq!(&decisions[..wanted.len().min(decisions.len())], &wanted[..], "{name}");
+                assert_eq!(
+                    &decisions[..wanted.len().min(decisions.len())],
+                    &wanted[..],
+                    "{name}"
+                );
                 built += 1;
             }
         }
     }
-    assert!(refused > 40 && built > 30, "{refused} refused, {built} built");
+    assert!(
+        refused > 40 && built > 30,
+        "{refused} refused, {built} built"
+    );
 }

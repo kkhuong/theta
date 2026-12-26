@@ -1,0 +1,548 @@
+   Compiling theta-postflop v0.1.0 (/home/user/monorepo/theta/crates/theta-postflop)
+    Finished `fast-test` profile [optimized] target(s) in 19.02s
+     Running `/home/user/monorepo/theta/target/fast-test/examples/reference_check --family all --from 1 --to 12`
+river 1                            fast::walk (DCFR)                iters   40  ref    0.07665  engine    0.07665  f32    0.07665   0.1278 % pot  ok
+river 1                            f64 reference walk               iters   40  ref    0.07665  engine    0.07665  f32    0.07665   0.1278 % pot  ok
+river 1                            fast::walk, isomorphic build     iters   40  ref    0.07665  engine    0.07665  f32    0.07665   0.1278 % pot  ok
+river 1                            walk_k linear                    iters   60  ref    0.10808  engine    0.10808  f32    0.10808   0.1801 % pot  ok
+river 1                            walk_k dcfr+                     iters   40  ref    0.06093  engine    0.06093  f32    0.06093   0.1015 % pot  ok
+river 1                            walk_k pcfr+                     iters   40  ref    0.09444  engine    0.09444  f32    0.09444   0.1574 % pot  ok
+river 1                            walk_k pdcfr+                    iters   40  ref    0.11415  engine    0.11415  f32    0.11416   0.1903 % pot  ok
+river fold-lock 1                  fast::walk (DCFR)                iters   20  ref    0.00899  engine    0.00899  f32    0.00899   0.0150 % pot  ok
+river fold-lock 1                  fast::walk, isomorphic build     iters   20  ref    0.00899  engine    0.00899  f32    0.00899   0.0150 % pot  ok
+river fold-lock 1                  walk_k linear                    iters   20  ref    0.10603  engine    0.10603  f32    0.10603   0.1767 % pot  ok
+river fold-lock 1                  walk_k dcfr+                     iters   20  ref    0.00011  engine    0.00011  f32    0.00011   0.0002 % pot  ok
+river fold-lock 1                  walk_k pcfr+                     iters   20  ref    0.01328  engine    0.01328  f32    0.01328   0.0221 % pot  ok
+river fold-lock 1                  walk_k pdcfr+                    iters   20  ref    0.00002  engine    0.00002  f32    0.00002   0.0000 % pot  ok
+river big-bet mid 1                fast::walk (DCFR)                iters   20  ref    0.11921  engine    0.11921  f32    0.11921   0.1987 % pot  ok
+river big-bet mid 1                fast::walk, isomorphic build     iters   20  ref    0.11921  engine    0.11921  f32    0.11921   0.1987 % pot  ok
+river big-bet mid 1                walk_k linear                    iters   40  ref    0.05772  engine    0.05772  f32    0.05772   0.0962 % pot  ok
+river big-bet mid 1                walk_k dcfr+                     iters   20  ref    0.06205  engine    0.06205  f32    0.06205   0.1034 % pot  ok
+river big-bet mid 1                walk_k pcfr+                     iters   20  ref    0.06130  engine    0.06130  f32    0.06130   0.1022 % pot  ok
+river big-bet mid 1                walk_k pdcfr+                    iters   20  ref    0.03417  engine    0.03417  f32    0.03417   0.0570 % pot  ok
+turn 1                             fast::walk (DCFR)                iters   60  ref    0.14121  engine    0.14121  f32    0.14121   0.1412 % pot  ok
+turn 1                             f64 reference walk               iters   60  ref    0.14998  engine    0.14998  f32    0.14997   0.1500 % pot  ok
+turn 1                             fast::walk, isomorphic build     iters   60  ref    0.14121  engine    0.14121  f32    0.14121   0.1412 % pot  ok
+turn 1                             walk_k linear                    iters  240  ref    0.19517  engine    0.19517  f32    0.19517   0.1952 % pot  ok
+turn 1                             walk_k dcfr+                     iters   60  ref    0.10302  engine    0.10302  f32    0.10302   0.1030 % pot  ok
+turn 1                             walk_k pcfr+                     iters   80  ref    0.16280  engine    0.16281  f32    0.16281   0.1628 % pot  ok
+turn 1                             walk_k pdcfr+                    iters   60  ref    0.17782  engine    0.17782  f32    0.17783   0.1778 % pot  ok
+turn fold-lock mid 1               fast::walk (DCFR)                iters   60  ref    0.15611  engine    0.15611  f32    0.15610   0.1561 % pot  ok
+turn fold-lock mid 1               fast::walk, isomorphic build     iters   60  ref    0.15611  engine    0.15611  f32    0.15610   0.1561 % pot  ok
+turn fold-lock mid 1               walk_k linear                    iters  140  ref    0.18943  engine    0.18943  f32    0.18943   0.1894 % pot  ok
+turn fold-lock mid 1               walk_k dcfr+                     iters   60  ref    0.13041  engine    0.13041  f32    0.13041   0.1304 % pot  ok
+turn fold-lock mid 1               walk_k pcfr+                     iters   80  ref    0.17422  engine    0.17422  f32    0.17423   0.1742 % pot  ok
+turn fold-lock mid 1               walk_k pdcfr+                    iters   60  ref    0.18357  engine    0.18357  f32    0.18357   0.1836 % pot  ok
+turn big-bet 1                     fast::walk (DCFR)                iters   40  ref    0.16072  engine    0.16073  f32    0.16073   0.1607 % pot  ok
+turn big-bet 1                     fast::walk, isomorphic build     iters   40  ref    0.16072  engine    0.16073  f32    0.16073   0.1607 % pot  ok
+turn big-bet 1                     walk_k linear                    iters   60  ref    0.14352  engine    0.14352  f32    0.14352   0.1435 % pot  ok
+turn big-bet 1                     walk_k dcfr+                     iters   40  ref    0.13012  engine    0.13012  f32    0.13012   0.1301 % pot  ok
+turn big-bet 1                     walk_k pcfr+                     iters   60  ref    0.17356  engine    0.17357  f32    0.17357   0.1736 % pot  ok
+turn big-bet 1                     walk_k pdcfr+                    iters   60  ref    0.11370  engine    0.11370  f32    0.11370   0.1137 % pot  ok
+narrow low-SPR turn 1              fast::walk (DCFR)                iters   60  ref    4.34641  engine    4.34643  f32    4.34639   0.0988 % pot  ok
+narrow low-SPR turn 1              fast::walk, isomorphic build     iters   60  ref    4.34641  engine    4.34643  f32    4.34639   0.0988 % pot  ok
+narrow low-SPR turn 1              walk_k linear                    iters   80  ref    6.46756  engine    6.46769  f32    6.46770   0.1470 % pot  ok
+narrow low-SPR turn 1              walk_k dcfr+                     iters   60  ref    3.77110  engine    3.77117  f32    3.77117   0.0857 % pot  ok
+narrow low-SPR turn 1              walk_k pcfr+                     iters   80  ref    8.36396  engine    8.36404  f32    8.36405   0.1901 % pot  ok
+narrow low-SPR turn 1              walk_k pdcfr+                    iters   80  ref    7.67821  engine    7.67825  f32    7.67830   0.1745 % pot  ok
+river 2                            fast::walk (DCFR)                iters   60  ref    0.13877  engine    0.13877  f32    0.13877   0.1388 % pot  ok
+river 2                            f64 reference walk               iters   60  ref    0.13880  engine    0.13880  f32    0.13880   0.1388 % pot  ok
+river 2                            fast::walk, isomorphic build     iters   60  ref    0.13877  engine    0.13877  f32    0.13877   0.1388 % pot  ok
+river 2                            walk_k linear                    iters  140  ref    0.15906  engine    0.15906  f32    0.15906   0.1591 % pot  ok
+river 2                            walk_k dcfr+                     iters   40  ref    0.17247  engine    0.17247  f32    0.17247   0.1725 % pot  ok
+river 2                            walk_k pcfr+                     iters   80  ref    0.15709  engine    0.15710  f32    0.15709   0.1571 % pot  ok
+river 2                            walk_k pdcfr+                    iters   80  ref    0.14846  engine    0.14846  f32    0.14846   0.1485 % pot  ok
+river fold-lock 2                  fast::walk (DCFR)                iters   60  ref    0.10559  engine    0.10559  f32    0.10559   0.1056 % pot  ok
+river fold-lock 2                  fast::walk, isomorphic build     iters   60  ref    0.10559  engine    0.10559  f32    0.10559   0.1056 % pot  ok
+river fold-lock 2                  walk_k linear                    iters   80  ref    0.13713  engine    0.13713  f32    0.13713   0.1371 % pot  ok
+river fold-lock 2                  walk_k dcfr+                     iters   40  ref    0.13673  engine    0.13673  f32    0.13673   0.1367 % pot  ok
+river fold-lock 2                  walk_k pcfr+                     iters   80  ref    0.19311  engine    0.19311  f32    0.19311   0.1931 % pot  ok
+river fold-lock 2                  walk_k pdcfr+                    iters   80  ref    0.13132  engine    0.13133  f32    0.13133   0.1313 % pot  ok
+river big-bet mid 2                fast::walk (DCFR)                iters   40  ref    0.10980  engine    0.10980  f32    0.10980   0.1098 % pot  ok
+river big-bet mid 2                fast::walk, isomorphic build     iters   40  ref    0.10980  engine    0.10980  f32    0.10980   0.1098 % pot  ok
+river big-bet mid 2                walk_k linear                    iters   60  ref    0.13229  engine    0.13229  f32    0.13229   0.1323 % pot  ok
+river big-bet mid 2                walk_k dcfr+                     iters   40  ref    0.04693  engine    0.04693  f32    0.04693   0.0469 % pot  ok
+river big-bet mid 2                walk_k pcfr+                     iters   40  ref    0.14731  engine    0.14731  f32    0.14731   0.1473 % pot  ok
+river big-bet mid 2                walk_k pdcfr+                    iters   40  ref    0.14073  engine    0.14073  f32    0.14073   0.1407 % pot  ok
+turn 2                             fast::walk (DCFR)                iters   80  ref    0.09258  engine    0.09258  f32    0.09258   0.1543 % pot  ok
+turn 2                             f64 reference walk               iters   80  ref    0.09156  engine    0.09156  f32    0.09156   0.1526 % pot  ok
+turn 2                             fast::walk, isomorphic build     iters   80  ref    0.09258  engine    0.09258  f32    0.09258   0.1543 % pot  ok
+turn 2                             walk_k linear                    iters  200  ref    0.10559  engine    0.10559  f32    0.10559   0.1760 % pot  ok
+turn 2                             walk_k dcfr+                     iters   60  ref    0.09922  engine    0.09922  f32    0.09922   0.1654 % pot  ok
+turn 2                             walk_k pcfr+                     iters  120  ref    0.09378  engine    0.09378  f32    0.09378   0.1563 % pot  ok
+turn 2                             walk_k pdcfr+                    iters  100  ref    0.11886  engine    0.11886  f32    0.11885   0.1981 % pot  ok
+turn fold-lock mid 2               fast::walk (DCFR)                iters   80  ref    0.08668  engine    0.08668  f32    0.08668   0.1445 % pot  ok
+turn fold-lock mid 2               fast::walk, isomorphic build     iters   80  ref    0.08668  engine    0.08668  f32    0.08668   0.1445 % pot  ok
+turn fold-lock mid 2               walk_k linear                    iters  180  ref    0.11047  engine    0.11047  f32    0.11047   0.1841 % pot  ok
+turn fold-lock mid 2               walk_k dcfr+                     iters   60  ref    0.09816  engine    0.09816  f32    0.09816   0.1636 % pot  ok
+turn fold-lock mid 2               walk_k pcfr+                     iters  120  ref    0.09214  engine    0.09214  f32    0.09214   0.1536 % pot  ok
+turn fold-lock mid 2               walk_k pdcfr+                    iters  100  ref    0.11565  engine    0.11565  f32    0.11565   0.1927 % pot  ok
+turn big-bet 2                     fast::walk (DCFR)                iters   60  ref    0.07963  engine    0.07963  f32    0.07963   0.1327 % pot  ok
+turn big-bet 2                     fast::walk, isomorphic build     iters   60  ref    0.07963  engine    0.07963  f32    0.07963   0.1327 % pot  ok
+turn big-bet 2                     walk_k linear                    iters  140  ref    0.10349  engine    0.10349  f32    0.10349   0.1725 % pot  ok
+turn big-bet 2                     walk_k dcfr+                     iters   40  ref    0.11270  engine    0.11270  f32    0.11270   0.1878 % pot  ok
+turn big-bet 2                     walk_k pcfr+                     iters   60  ref    0.09009  engine    0.09009  f32    0.09009   0.1502 % pot  ok
+turn big-bet 2                     walk_k pdcfr+                    iters   60  ref    0.08473  engine    0.08473  f32    0.08473   0.1412 % pot  ok
+narrow low-SPR turn 2              fast::walk (DCFR)                iters   40  ref    6.53802  engine    6.53807  f32    6.53809   0.1486 % pot  ok
+narrow low-SPR turn 2              fast::walk, isomorphic build     iters   40  ref    6.53802  engine    6.53807  f32    6.53809   0.1486 % pot  ok
+narrow low-SPR turn 2              walk_k linear                    iters   60  ref    8.77903  engine    8.77905  f32    8.77907   0.1995 % pot  ok
+narrow low-SPR turn 2              walk_k dcfr+                     iters   60  ref    3.55194  engine    3.55200  f32    3.55196   0.0807 % pot  ok
+narrow low-SPR turn 2              walk_k pcfr+                     iters   80  ref    5.91147  engine    5.91156  f32    5.91154   0.1344 % pot  ok
+narrow low-SPR turn 2              walk_k pdcfr+                    iters   80  ref    5.00605  engine    5.00607  f32    5.00607   0.1138 % pot  ok
+river 3                            fast::walk (DCFR)                iters  100  ref    0.21225  engine    0.21225  f32    0.21225   0.1516 % pot  ok
+river 3                            f64 reference walk               iters  100  ref    0.20172  engine    0.20172  f32    0.20172   0.1441 % pot  ok
+river 3                            fast::walk, isomorphic build     iters  100  ref    0.21225  engine    0.21225  f32    0.21225   0.1516 % pot  ok
+river 3                            walk_k linear                    iters  160  ref    0.25814  engine    0.25814  f32    0.25815   0.1844 % pot  ok
+river 3                            walk_k dcfr+                     iters  100  ref    0.23509  engine    0.23509  f32    0.23509   0.1679 % pot  ok
+river 3                            walk_k pcfr+                     iters  160  ref    0.19691  engine    0.19691  f32    0.19691   0.1407 % pot  ok
+river 3                            walk_k pdcfr+                    iters  140  ref    0.15740  engine    0.15740  f32    0.15740   0.1124 % pot  ok
+river fold-lock 3                  fast::walk (DCFR)                iters   40  ref    0.27940  engine    0.27940  f32    0.27940   0.1996 % pot  ok
+river fold-lock 3                  fast::walk, isomorphic build     iters   40  ref    0.27940  engine    0.27940  f32    0.27940   0.1996 % pot  ok
+river fold-lock 3                  walk_k linear                    iters  220  ref    0.24197  engine    0.24197  f32    0.24196   0.1728 % pot  ok
+river fold-lock 3                  walk_k dcfr+                     iters   40  ref    0.09682  engine    0.09682  f32    0.09682   0.0692 % pot  ok
+river fold-lock 3                  walk_k pcfr+                     iters   60  ref    0.27195  engine    0.27195  f32    0.27195   0.1942 % pot  ok
+river fold-lock 3                  walk_k pdcfr+                    iters   40  ref    0.19157  engine    0.19157  f32    0.19157   0.1368 % pot  ok
+river big-bet mid 3                fast::walk (DCFR)                iters   60  ref    0.22887  engine    0.22887  f32    0.22887   0.1635 % pot  ok
+river big-bet mid 3                fast::walk, isomorphic build     iters   60  ref    0.22887  engine    0.22887  f32    0.22887   0.1635 % pot  ok
+river big-bet mid 3                walk_k linear                    iters   80  ref    0.21906  engine    0.21906  f32    0.21906   0.1565 % pot  ok
+river big-bet mid 3                walk_k dcfr+                     iters   60  ref    0.12314  engine    0.12314  f32    0.12314   0.0880 % pot  ok
+river big-bet mid 3                walk_k pcfr+                     iters   80  ref    0.22125  engine    0.22125  f32    0.22125   0.1580 % pot  ok
+river big-bet mid 3                walk_k pdcfr+                    iters   80  ref    0.21459  engine    0.21459  f32    0.21460   0.1533 % pot  ok
+turn 3                             fast::walk (DCFR)                iters   60  ref    0.16967  engine    0.16967  f32    0.16967   0.1212 % pot  ok
+turn 3                             f64 reference walk               iters   60  ref    0.16990  engine    0.16989  f32    0.16990   0.1214 % pot  ok
+turn 3                             fast::walk, isomorphic build     iters   60  ref    0.16967  engine    0.16967  f32    0.16967   0.1212 % pot  ok
+turn 3                             walk_k linear                    iters  200  ref    0.26398  engine    0.26398  f32    0.26398   0.1886 % pot  ok
+turn 3                             walk_k dcfr+                     iters   60  ref    0.19123  engine    0.19123  f32    0.19123   0.1366 % pot  ok
+turn 3                             walk_k pcfr+                     iters   60  ref    0.27168  engine    0.27168  f32    0.27168   0.1941 % pot  ok
+turn 3                             walk_k pdcfr+                    iters   60  ref    0.17927  engine    0.17928  f32    0.17927   0.1281 % pot  ok
+turn fold-lock mid 3               fast::walk (DCFR)                iters   60  ref    0.15730  engine    0.15730  f32    0.15730   0.1124 % pot  ok
+turn fold-lock mid 3               fast::walk, isomorphic build     iters   60  ref    0.15730  engine    0.15730  f32    0.15730   0.1124 % pot  ok
+turn fold-lock mid 3               walk_k linear                    iters  200  ref    0.27859  engine    0.27859  f32    0.27859   0.1990 % pot  ok
+turn fold-lock mid 3               walk_k dcfr+                     iters   60  ref    0.14115  engine    0.14115  f32    0.14115   0.1008 % pot  ok
+turn fold-lock mid 3               walk_k pcfr+                     iters   80  ref    0.16748  engine    0.16748  f32    0.16748   0.1196 % pot  ok
+turn fold-lock mid 3               walk_k pdcfr+                    iters   60  ref    0.20421  engine    0.20422  f32    0.20422   0.1459 % pot  ok
+turn big-bet 3                     fast::walk (DCFR)                iters   40  ref    0.12157  engine    0.12157  f32    0.12157   0.0868 % pot  ok
+turn big-bet 3                     fast::walk, isomorphic build     iters   40  ref    0.12157  engine    0.12157  f32    0.12157   0.0868 % pot  ok
+turn big-bet 3                     walk_k linear                    iters   80  ref    0.19875  engine    0.19875  f32    0.19875   0.1420 % pot  ok
+turn big-bet 3                     walk_k dcfr+                     iters   40  ref    0.13570  engine    0.13570  f32    0.13570   0.0969 % pot  ok
+turn big-bet 3                     walk_k pcfr+                     iters   40  ref    0.14563  engine    0.14563  f32    0.14563   0.1040 % pot  ok
+turn big-bet 3                     walk_k pdcfr+                    iters   40  ref    0.11600  engine    0.11600  f32    0.11600   0.0829 % pot  ok
+narrow low-SPR turn 3              fast::walk (DCFR)                iters   40  ref    6.18357  engine    6.18363  f32    6.18363   0.1405 % pot  ok
+narrow low-SPR turn 3              fast::walk, isomorphic build     iters   40  ref    6.18357  engine    6.18363  f32    6.18363   0.1405 % pot  ok
+narrow low-SPR turn 3              walk_k linear                    iters   60  ref    7.73811  engine    7.73813  f32    7.73813   0.1759 % pot  ok
+narrow low-SPR turn 3              walk_k dcfr+                     iters   40  ref    5.26179  engine    5.26188  f32    5.26184   0.1196 % pot  ok
+narrow low-SPR turn 3              walk_k pcfr+                     iters   60  ref    7.55397  engine    7.55402  f32    7.55403   0.1717 % pot  ok
+narrow low-SPR turn 3              walk_k pdcfr+                    iters   60  ref    5.96327  engine    5.96331  f32    5.96333   0.1355 % pot  ok
+river 4                            fast::walk (DCFR)                iters   20  ref    0.03920  engine    0.03920  f32    0.03920   0.0653 % pot  ok
+river 4                            f64 reference walk               iters   20  ref    0.03920  engine    0.03920  f32    0.03920   0.0653 % pot  ok
+river 4                            fast::walk, isomorphic build     iters   20  ref    0.03920  engine    0.03920  f32    0.03920   0.0653 % pot  ok
+river 4                            walk_k linear                    iters   40  ref    0.08232  engine    0.08232  f32    0.08232   0.1372 % pot  ok
+river 4                            walk_k dcfr+                     iters   20  ref    0.00053  engine    0.00053  f32    0.00053   0.0009 % pot  ok
+river 4                            walk_k pcfr+                     iters   20  ref    0.03920  engine    0.03920  f32    0.03920   0.0653 % pot  ok
+river 4                            walk_k pdcfr+                    iters   20  ref    0.00006  engine    0.00006  f32    0.00006   0.0001 % pot  ok
+river fold-lock 4                  fast::walk (DCFR)                iters   20  ref    0.01133  engine    0.01133  f32    0.01132   0.0189 % pot  ok
+river fold-lock 4                  fast::walk, isomorphic build     iters   20  ref    0.01133  engine    0.01133  f32    0.01132   0.0189 % pot  ok
+river fold-lock 4                  walk_k linear                    iters   40  ref    0.03964  engine    0.03964  f32    0.03963   0.0661 % pot  ok
+river fold-lock 4                  walk_k dcfr+                     iters   20  ref    0.00005  engine    0.00005  f32    0.00005   0.0001 % pot  ok
+river fold-lock 4                  walk_k pcfr+                     iters   20  ref    0.01132  engine    0.01133  f32    0.01132   0.0189 % pot  ok
+river fold-lock 4                  walk_k pdcfr+                    iters   20  ref    0.00000  engine    0.00000  f32    0.00000   0.0000 % pot  ok
+river big-bet mid 4                fast::walk (DCFR)                iters   20  ref   -0.00000  engine   -0.00000  f32    0.00000  -0.0000 % pot  ok
+river big-bet mid 4                fast::walk, isomorphic build     iters   20  ref   -0.00000  engine   -0.00000  f32    0.00000  -0.0000 % pot  ok
+river big-bet mid 4                walk_k linear                    iters   20  ref   -0.00000  engine    0.00000  f32    0.00000  -0.0000 % pot  ok
+river big-bet mid 4                walk_k dcfr+                     iters   20  ref   -0.00000  engine    0.00000  f32    0.00000  -0.0000 % pot  ok
+river big-bet mid 4                walk_k pcfr+                     iters   20  ref   -0.00000  engine   -0.00000  f32    0.00000  -0.0000 % pot  ok
+river big-bet mid 4                walk_k pdcfr+                    iters   20  ref   -0.00000  engine    0.00000  f32    0.00000  -0.0000 % pot  ok
+turn 4                             fast::walk (DCFR)                iters   80  ref    0.12365  engine    0.12365  f32    0.12366   0.1237 % pot  ok
+turn 4                             f64 reference walk               iters   80  ref    0.12388  engine    0.12388  f32    0.12388   0.1239 % pot  ok
+turn 4                             fast::walk, isomorphic build     iters   80  ref    0.12365  engine    0.12365  f32    0.12366   0.1237 % pot  ok
+turn 4                             walk_k linear                    iters  200  ref    0.17624  engine    0.17624  f32    0.17624   0.1762 % pot  ok
+turn 4                             walk_k dcfr+                     iters   60  ref    0.15330  engine    0.15330  f32    0.15330   0.1533 % pot  ok
+turn 4                             walk_k pcfr+                     iters  120  ref    0.13789  engine    0.13789  f32    0.13789   0.1379 % pot  ok
+turn 4                             walk_k pdcfr+                    iters  120  ref    0.13106  engine    0.13106  f32    0.13106   0.1311 % pot  ok
+turn fold-lock mid 4               fast::walk (DCFR)                iters   80  ref    0.12928  engine    0.12928  f32    0.12928   0.1293 % pot  ok
+turn fold-lock mid 4               fast::walk, isomorphic build     iters   80  ref    0.12928  engine    0.12928  f32    0.12928   0.1293 % pot  ok
+turn fold-lock mid 4               walk_k linear                    iters  200  ref    0.18061  engine    0.18061  f32    0.18061   0.1806 % pot  ok
+turn fold-lock mid 4               walk_k dcfr+                     iters   60  ref    0.15274  engine    0.15274  f32    0.15273   0.1527 % pot  ok
+turn fold-lock mid 4               walk_k pcfr+                     iters  120  ref    0.12563  engine    0.12563  f32    0.12563   0.1256 % pot  ok
+turn fold-lock mid 4               walk_k pdcfr+                    iters  100  ref    0.19285  engine    0.19285  f32    0.19285   0.1929 % pot  ok
+turn big-bet 4                     fast::walk (DCFR)                iters   40  ref    0.10534  engine    0.10534  f32    0.10534   0.1053 % pot  ok
+turn big-bet 4                     fast::walk, isomorphic build     iters   40  ref    0.10534  engine    0.10534  f32    0.10534   0.1053 % pot  ok
+turn big-bet 4                     walk_k linear                    iters   60  ref    0.15539  engine    0.15539  f32    0.15539   0.1554 % pot  ok
+turn big-bet 4                     walk_k dcfr+                     iters   40  ref    0.05507  engine    0.05507  f32    0.05507   0.0551 % pot  ok
+turn big-bet 4                     walk_k pcfr+                     iters   40  ref    0.17760  engine    0.17760  f32    0.17760   0.1776 % pot  ok
+turn big-bet 4                     walk_k pdcfr+                    iters   60  ref    0.08241  engine    0.08241  f32    0.08241   0.0824 % pot  ok
+narrow low-SPR turn 4              fast::walk (DCFR)                iters   40  ref    3.46399  engine    3.46406  f32    3.46407   0.0787 % pot  ok
+narrow low-SPR turn 4              fast::walk, isomorphic build     iters   40  ref    3.46399  engine    3.46406  f32    3.46407   0.0787 % pot  ok
+narrow low-SPR turn 4              walk_k linear                    iters   40  ref    7.33305  engine    7.33309  f32    7.33307   0.1667 % pot  ok
+narrow low-SPR turn 4              walk_k dcfr+                     iters   20  ref    7.49974  engine    7.49978  f32    7.49978   0.1704 % pot  ok
+narrow low-SPR turn 4              walk_k pcfr+                     iters   40  ref    4.74418  engine    4.74422  f32    4.74426   0.1078 % pot  ok
+narrow low-SPR turn 4              walk_k pdcfr+                    iters   40  ref    3.32416  engine    3.32423  f32    3.32426   0.0755 % pot  ok
+river 5                            fast::walk (DCFR)                iters   60  ref    0.21252  engine    0.21253  f32    0.21253   0.1518 % pot  ok
+river 5                            f64 reference walk               iters   60  ref    0.21256  engine    0.21257  f32    0.21257   0.1518 % pot  ok
+river 5                            fast::walk, isomorphic build     iters   60  ref    0.21252  engine    0.21253  f32    0.21253   0.1518 % pot  ok
+river 5                            walk_k linear                    iters  100  ref    0.21107  engine    0.21107  f32    0.21107   0.1508 % pot  ok
+river 5                            walk_k dcfr+                     iters   60  ref    0.20394  engine    0.20395  f32    0.20395   0.1457 % pot  ok
+river 5                            walk_k pcfr+                     iters  100  ref    0.25179  engine    0.25180  f32    0.25180   0.1799 % pot  ok
+river 5                            walk_k pdcfr+                    iters  100  ref    0.26688  engine    0.26688  f32    0.26688   0.1906 % pot  ok
+river fold-lock 5                  fast::walk (DCFR)                iters   40  ref    0.23775  engine    0.23775  f32    0.23775   0.1698 % pot  ok
+river fold-lock 5                  fast::walk, isomorphic build     iters   40  ref    0.23775  engine    0.23775  f32    0.23775   0.1698 % pot  ok
+river fold-lock 5                  walk_k linear                    iters   60  ref    0.26978  engine    0.26979  f32    0.26979   0.1927 % pot  ok
+river fold-lock 5                  walk_k dcfr+                     iters   40  ref    0.19391  engine    0.19391  f32    0.19390   0.1385 % pot  ok
+river fold-lock 5                  walk_k pcfr+                     iters   40  ref    0.23102  engine    0.23102  f32    0.23102   0.1650 % pot  ok
+river fold-lock 5                  walk_k pdcfr+                    iters   40  ref    0.17188  engine    0.17188  f32    0.17188   0.1228 % pot  ok
+river big-bet mid 5                fast::walk (DCFR)                iters   40  ref    0.27792  engine    0.27792  f32    0.27792   0.1985 % pot  ok
+river big-bet mid 5                fast::walk, isomorphic build     iters   40  ref    0.27792  engine    0.27792  f32    0.27792   0.1985 % pot  ok
+river big-bet mid 5                walk_k linear                    iters   60  ref    0.26559  engine    0.26559  f32    0.26559   0.1897 % pot  ok
+river big-bet mid 5                walk_k dcfr+                     iters   40  ref    0.21852  engine    0.21852  f32    0.21853   0.1561 % pot  ok
+river big-bet mid 5                walk_k pcfr+                     iters   60  ref    0.26354  engine    0.26354  f32    0.26354   0.1882 % pot  ok
+river big-bet mid 5                walk_k pdcfr+                    iters   60  ref    0.23979  engine    0.23979  f32    0.23979   0.1713 % pot  ok
+turn 5                             fast::walk (DCFR)                iters  100  ref    0.26499  engine    0.26499  f32    0.26499   0.1893 % pot  ok
+turn 5                             f64 reference walk               iters  120  ref    0.18380  engine    0.18380  f32    0.18380   0.1313 % pot  ok
+turn 5                             fast::walk, isomorphic build     iters  100  ref    0.26499  engine    0.26499  f32    0.26499   0.1893 % pot  ok
+turn 5                             walk_k linear                    iters  280  ref    0.25987  engine    0.25987  f32    0.25987   0.1856 % pot  ok
+turn 5                             walk_k dcfr+                     iters  100  ref    0.19379  engine    0.19379  f32    0.19379   0.1384 % pot  ok
+turn 5                             walk_k pcfr+                     iters  220  ref    0.25736  engine    0.25736  f32    0.25736   0.1838 % pot  ok
+turn 5                             walk_k pdcfr+                    iters  180  ref    0.21244  engine    0.21244  f32    0.21244   0.1517 % pot  ok
+turn fold-lock mid 5               fast::walk (DCFR)                iters  100  ref    0.25731  engine    0.25731  f32    0.25730   0.1838 % pot  ok
+turn fold-lock mid 5               fast::walk, isomorphic build     iters  100  ref    0.25731  engine    0.25731  f32    0.25730   0.1838 % pot  ok
+turn fold-lock mid 5               walk_k linear                    iters  260  ref    0.25917  engine    0.25917  f32    0.25917   0.1851 % pot  ok
+turn fold-lock mid 5               walk_k dcfr+                     iters  100  ref    0.19152  engine    0.19151  f32    0.19152   0.1368 % pot  ok
+turn fold-lock mid 5               walk_k pcfr+                     iters  220  ref    0.25125  engine    0.25125  f32    0.25125   0.1795 % pot  ok
+turn fold-lock mid 5               walk_k pdcfr+                    iters  180  ref    0.20533  engine    0.20532  f32    0.20533   0.1467 % pot  ok
+turn big-bet 5                     fast::walk (DCFR)                iters   40  ref    0.20390  engine    0.20391  f32    0.20391   0.1456 % pot  ok
+turn big-bet 5                     fast::walk, isomorphic build     iters   40  ref    0.20390  engine    0.20391  f32    0.20391   0.1456 % pot  ok
+turn big-bet 5                     walk_k linear                    iters   80  ref    0.27459  engine    0.27460  f32    0.27459   0.1961 % pot  ok
+turn big-bet 5                     walk_k dcfr+                     iters   40  ref    0.22322  engine    0.22323  f32    0.22322   0.1594 % pot  ok
+turn big-bet 5                     walk_k pcfr+                     iters   60  ref    0.26618  engine    0.26618  f32    0.26618   0.1901 % pot  ok
+turn big-bet 5                     walk_k pdcfr+                    iters   60  ref    0.23663  engine    0.23664  f32    0.23664   0.1690 % pot  ok
+narrow low-SPR turn 5              fast::walk (DCFR)                iters   40  ref    5.27287  engine    5.27296  f32    5.27297   0.1198 % pot  ok
+narrow low-SPR turn 5              fast::walk, isomorphic build     iters   40  ref    5.27287  engine    5.27296  f32    5.27297   0.1198 % pot  ok
+narrow low-SPR turn 5              walk_k linear                    iters   60  ref    6.11738  engine    6.11741  f32    6.11746   0.1390 % pot  ok
+narrow low-SPR turn 5              walk_k dcfr+                     iters   40  ref    4.23406  engine    4.23417  f32    4.23415   0.0962 % pot  ok
+narrow low-SPR turn 5              walk_k pcfr+                     iters   60  ref    5.55818  engine    5.55826  f32    5.55824   0.1263 % pot  ok
+narrow low-SPR turn 5              walk_k pdcfr+                    iters   40  ref    8.68313  engine    8.68315  f32    8.68318   0.1973 % pot  ok
+river 6                            fast::walk (DCFR)                iters  120  ref    0.23543  engine    0.23543  f32    0.23543   0.1682 % pot  ok
+river 6                            f64 reference walk               iters  120  ref    0.22018  engine    0.22018  f32    0.22018   0.1573 % pot  ok
+river 6                            fast::walk, isomorphic build     iters  120  ref    0.23543  engine    0.23543  f32    0.23543   0.1682 % pot  ok
+river 6                            walk_k linear                    iters  300  ref    0.17999  engine    0.17999  f32    0.18000   0.1286 % pot  ok
+river 6                            walk_k dcfr+                     iters  120  ref    0.15639  engine    0.15639  f32    0.15639   0.1117 % pot  ok
+river 6                            walk_k pcfr+                     iters  140  ref    0.25091  engine    0.25091  f32    0.25091   0.1792 % pot  ok
+river 6                            walk_k pdcfr+                    iters  120  ref    0.26504  engine    0.26503  f32    0.26504   0.1893 % pot  ok
+river fold-lock 6                  fast::walk (DCFR)                iters   40  ref    0.18803  engine    0.18803  f32    0.18803   0.1343 % pot  ok
+river fold-lock 6                  fast::walk, isomorphic build     iters   40  ref    0.18803  engine    0.18803  f32    0.18803   0.1343 % pot  ok
+river fold-lock 6                  walk_k linear                    iters  120  ref    0.23322  engine    0.23322  f32    0.23322   0.1666 % pot  ok
+river fold-lock 6                  walk_k dcfr+                     iters   40  ref    0.20517  engine    0.20517  f32    0.20517   0.1465 % pot  ok
+river fold-lock 6                  walk_k pcfr+                     iters   80  ref    0.17519  engine    0.17518  f32    0.17518   0.1251 % pot  ok
+river fold-lock 6                  walk_k pdcfr+                    iters   80  ref    0.18021  engine    0.18021  f32    0.18021   0.1287 % pot  ok
+river big-bet mid 6                fast::walk (DCFR)                iters   80  ref    0.22402  engine    0.22402  f32    0.22403   0.1600 % pot  ok
+river big-bet mid 6                fast::walk, isomorphic build     iters   80  ref    0.22402  engine    0.22402  f32    0.22403   0.1600 % pot  ok
+river big-bet mid 6                walk_k linear                    iters  100  ref    0.20193  engine    0.20193  f32    0.20194   0.1442 % pot  ok
+river big-bet mid 6                walk_k dcfr+                     iters   60  ref    0.25106  engine    0.25106  f32    0.25106   0.1793 % pot  ok
+river big-bet mid 6                walk_k pcfr+                     iters   80  ref    0.26133  engine    0.26133  f32    0.26132   0.1867 % pot  ok
+river big-bet mid 6                walk_k pdcfr+                    iters   80  ref    0.19611  engine    0.19611  f32    0.19611   0.1401 % pot  ok
+turn 6                             fast::walk (DCFR)                iters  100  ref    0.17700  engine    0.17700  f32    0.17700   0.1770 % pot  ok
+turn 6                             f64 reference walk               iters   80  ref    0.13425  engine    0.13425  f32    0.13425   0.1342 % pot  ok
+turn 6                             fast::walk, isomorphic build     iters  100  ref    0.17700  engine    0.17700  f32    0.17700   0.1770 % pot  ok
+turn 6                             walk_k linear                    iters  160  ref    0.16838  engine    0.16838  f32    0.16838   0.1684 % pot  ok
+turn 6                             walk_k dcfr+                     iters   60  ref    0.19234  engine    0.19234  f32    0.19234   0.1923 % pot  ok
+turn 6                             walk_k pcfr+                     iters  140  ref    0.16760  engine    0.16760  f32    0.16760   0.1676 % pot  ok
+turn 6                             walk_k pdcfr+                    iters  100  ref    0.18243  engine    0.18243  f32    0.18243   0.1824 % pot  ok
+turn fold-lock mid 6               fast::walk (DCFR)                iters   60  ref    0.19812  engine    0.19812  f32    0.19812   0.1981 % pot  ok
+turn fold-lock mid 6               fast::walk, isomorphic build     iters   60  ref    0.19812  engine    0.19812  f32    0.19812   0.1981 % pot  ok
+turn fold-lock mid 6               walk_k linear                    iters  160  ref    0.18186  engine    0.18186  f32    0.18186   0.1819 % pot  ok
+turn fold-lock mid 6               walk_k dcfr+                     iters  100  ref    0.10011  engine    0.10011  f32    0.10011   0.1001 % pot  ok
+turn fold-lock mid 6               walk_k pcfr+                     iters  120  ref    0.19489  engine    0.19489  f32    0.19489   0.1949 % pot  ok
+turn fold-lock mid 6               walk_k pdcfr+                    iters  100  ref    0.16605  engine    0.16605  f32    0.16605   0.1661 % pot  ok
+turn big-bet 6                     fast::walk (DCFR)                iters   40  ref    0.10958  engine    0.10958  f32    0.10958   0.1096 % pot  ok
+turn big-bet 6                     fast::walk, isomorphic build     iters   40  ref    0.10958  engine    0.10958  f32    0.10958   0.1096 % pot  ok
+turn big-bet 6                     walk_k linear                    iters   40  ref    0.17807  engine    0.17808  f32    0.17807   0.1781 % pot  ok
+turn big-bet 6                     walk_k dcfr+                     iters   20  ref    0.17051  engine    0.17052  f32    0.17052   0.1705 % pot  ok
+turn big-bet 6                     walk_k pcfr+                     iters   20  ref    0.19970  engine    0.19970  f32    0.19970   0.1997 % pot  ok
+turn big-bet 6                     walk_k pdcfr+                    iters   40  ref    0.07591  engine    0.07591  f32    0.07592   0.0759 % pot  ok
+narrow low-SPR turn 6              fast::walk (DCFR)                iters   40  ref    7.64130  engine    7.64137  f32    7.64137   0.1737 % pot  ok
+narrow low-SPR turn 6              fast::walk, isomorphic build     iters   40  ref    7.64130  engine    7.64137  f32    7.64137   0.1737 % pot  ok
+narrow low-SPR turn 6              walk_k linear                    iters   60  ref    7.73461  engine    7.73463  f32    7.73464   0.1758 % pot  ok
+narrow low-SPR turn 6              walk_k dcfr+                     iters   40  ref    6.40916  engine    6.40926  f32    6.40926   0.1457 % pot  ok
+narrow low-SPR turn 6              walk_k pcfr+                     iters   80  ref    6.20046  engine    6.20055  f32    6.20055   0.1409 % pot  ok
+narrow low-SPR turn 6              walk_k pdcfr+                    iters   60  ref    7.92805  engine    7.92811  f32    7.92812   0.1802 % pot  ok
+river 7                            fast::walk (DCFR)                iters   60  ref    0.07156  engine    0.07156  f32    0.07156   0.1193 % pot  ok
+river 7                            f64 reference walk               iters   60  ref    0.07156  engine    0.07156  f32    0.07156   0.1193 % pot  ok
+river 7                            fast::walk, isomorphic build     iters   60  ref    0.07156  engine    0.07156  f32    0.07156   0.1193 % pot  ok
+river 7                            walk_k linear                    iters  200  ref    0.10313  engine    0.10313  f32    0.10313   0.1719 % pot  ok
+river 7                            walk_k dcfr+                     iters   40  ref    0.10061  engine    0.10061  f32    0.10061   0.1677 % pot  ok
+river 7                            walk_k pcfr+                     iters   60  ref    0.10631  engine    0.10631  f32    0.10631   0.1772 % pot  ok
+river 7                            walk_k pdcfr+                    iters   60  ref    0.11568  engine    0.11568  f32    0.11568   0.1928 % pot  ok
+river fold-lock 7                  fast::walk (DCFR)                iters   40  ref    0.04589  engine    0.04589  f32    0.04589   0.0765 % pot  ok
+river fold-lock 7                  fast::walk, isomorphic build     iters   40  ref    0.04589  engine    0.04589  f32    0.04589   0.0765 % pot  ok
+river fold-lock 7                  walk_k linear                    iters   80  ref    0.08333  engine    0.08333  f32    0.08333   0.1389 % pot  ok
+river fold-lock 7                  walk_k dcfr+                     iters   40  ref    0.02504  engine    0.02504  f32    0.02504   0.0417 % pot  ok
+river fold-lock 7                  walk_k pcfr+                     iters   40  ref    0.07480  engine    0.07481  f32    0.07480   0.1247 % pot  ok
+river fold-lock 7                  walk_k pdcfr+                    iters   40  ref    0.03239  engine    0.03240  f32    0.03239   0.0540 % pot  ok
+river big-bet mid 7                fast::walk (DCFR)                iters   40  ref    0.11819  engine    0.11819  f32    0.11819   0.1970 % pot  ok
+river big-bet mid 7                fast::walk, isomorphic build     iters   40  ref    0.11819  engine    0.11819  f32    0.11819   0.1970 % pot  ok
+river big-bet mid 7                walk_k linear                    iters   80  ref    0.10721  engine    0.10721  f32    0.10721   0.1787 % pot  ok
+river big-bet mid 7                walk_k dcfr+                     iters   40  ref    0.07930  engine    0.07930  f32    0.07930   0.1322 % pot  ok
+river big-bet mid 7                walk_k pcfr+                     iters   80  ref    0.10216  engine    0.10216  f32    0.10216   0.1703 % pot  ok
+river big-bet mid 7                walk_k pdcfr+                    iters   60  ref    0.09408  engine    0.09408  f32    0.09408   0.1568 % pot  ok
+turn 7                             fast::walk (DCFR)                iters   60  ref    0.18369  engine    0.18369  f32    0.18369   0.1312 % pot  ok
+turn 7                             f64 reference walk               iters   60  ref    0.19373  engine    0.19374  f32    0.19373   0.1384 % pot  ok
+turn 7                             fast::walk, isomorphic build     iters   60  ref    0.18369  engine    0.18369  f32    0.18369   0.1312 % pot  ok
+turn 7                             walk_k linear                    iters  120  ref    0.23244  engine    0.23244  f32    0.23245   0.1660 % pot  ok
+turn 7                             walk_k dcfr+                     iters   40  ref    0.25278  engine    0.25278  f32    0.25278   0.1806 % pot  ok
+turn 7                             walk_k pcfr+                     iters   60  ref    0.20149  engine    0.20149  f32    0.20150   0.1439 % pot  ok
+turn 7                             walk_k pdcfr+                    iters   40  ref    0.18166  engine    0.18166  f32    0.18167   0.1298 % pot  ok
+turn fold-lock mid 7               fast::walk (DCFR)                iters   40  ref    0.27794  engine    0.27794  f32    0.27794   0.1985 % pot  ok
+turn fold-lock mid 7               fast::walk, isomorphic build     iters   40  ref    0.27794  engine    0.27794  f32    0.27794   0.1985 % pot  ok
+turn fold-lock mid 7               walk_k linear                    iters   60  ref    0.27706  engine    0.27706  f32    0.27706   0.1979 % pot  ok
+turn fold-lock mid 7               walk_k dcfr+                     iters   60  ref    0.10403  engine    0.10403  f32    0.10403   0.0743 % pot  ok
+turn fold-lock mid 7               walk_k pcfr+                     iters   60  ref    0.15690  engine    0.15690  f32    0.15690   0.1121 % pot  ok
+turn fold-lock mid 7               walk_k pdcfr+                    iters   40  ref    0.17995  engine    0.17995  f32    0.17995   0.1285 % pot  ok
+turn big-bet 7                     fast::walk (DCFR)                iters   40  ref    0.07552  engine    0.07552  f32    0.07552   0.0539 % pot  ok
+turn big-bet 7                     fast::walk, isomorphic build     iters   40  ref    0.07552  engine    0.07552  f32    0.07552   0.0539 % pot  ok
+turn big-bet 7                     walk_k linear                    iters   60  ref    0.17287  engine    0.17287  f32    0.17287   0.1235 % pot  ok
+turn big-bet 7                     walk_k dcfr+                     iters   20  ref    0.19761  engine    0.19761  f32    0.19761   0.1412 % pot  ok
+turn big-bet 7                     walk_k pcfr+                     iters   40  ref    0.12396  engine    0.12396  f32    0.12396   0.0885 % pot  ok
+turn big-bet 7                     walk_k pdcfr+                    iters   40  ref    0.08498  engine    0.08497  f32    0.08497   0.0607 % pot  ok
+narrow low-SPR turn 7              fast::walk (DCFR)                iters   40  ref    6.35146  engine    6.35153  f32    6.35154   0.1444 % pot  ok
+narrow low-SPR turn 7              fast::walk, isomorphic build     iters   40  ref    6.35146  engine    6.35153  f32    6.35154   0.1444 % pot  ok
+narrow low-SPR turn 7              walk_k linear                    iters   60  ref    6.92156  engine    6.92159  f32    6.92163   0.1573 % pot  ok
+narrow low-SPR turn 7              walk_k dcfr+                     iters   40  ref    4.82375  engine    4.82386  f32    4.82387   0.1096 % pot  ok
+narrow low-SPR turn 7              walk_k pcfr+                     iters   60  ref    6.97158  engine    6.97165  f32    6.97160   0.1584 % pot  ok
+narrow low-SPR turn 7              walk_k pdcfr+                    iters   60  ref    6.03953  engine    6.03957  f32    6.03957   0.1373 % pot  ok
+river 8                            fast::walk (DCFR)                iters   40  ref    0.16323  engine    0.16322  f32    0.16322   0.1166 % pot  ok
+river 8                            f64 reference walk               iters   60  ref    0.09943  engine    0.09943  f32    0.09943   0.0710 % pot  ok
+river 8                            fast::walk, isomorphic build     iters   40  ref    0.16323  engine    0.16322  f32    0.16322   0.1166 % pot  ok
+river 8                            walk_k linear                    iters   40  ref    0.25929  engine    0.25929  f32    0.25929   0.1852 % pot  ok
+river 8                            walk_k dcfr+                     iters   40  ref    0.04084  engine    0.04084  f32    0.04084   0.0292 % pot  ok
+river 8                            walk_k pcfr+                     iters   60  ref    0.15244  engine    0.15244  f32    0.15244   0.1089 % pot  ok
+river 8                            walk_k pdcfr+                    iters   60  ref    0.07474  engine    0.07474  f32    0.07474   0.0534 % pot  ok
+river fold-lock 8                  fast::walk (DCFR)                iters   20  ref    0.02590  engine    0.02591  f32    0.02591   0.0185 % pot  ok
+river fold-lock 8                  fast::walk, isomorphic build     iters   20  ref    0.02590  engine    0.02591  f32    0.02591   0.0185 % pot  ok
+river fold-lock 8                  walk_k linear                    iters   20  ref    0.23366  engine    0.23367  f32    0.23367   0.1669 % pot  ok
+river fold-lock 8                  walk_k dcfr+                     iters   20  ref    0.00031  engine    0.00031  f32    0.00031   0.0002 % pot  ok
+river fold-lock 8                  walk_k pcfr+                     iters   20  ref    0.02591  engine    0.02591  f32    0.02591   0.0185 % pot  ok
+river fold-lock 8                  walk_k pdcfr+                    iters   20  ref    0.00004  engine    0.00003  f32    0.00003   0.0000 % pot  ok
+river big-bet mid 8                fast::walk (DCFR)                iters   40  ref    0.08610  engine    0.08610  f32    0.08610   0.0615 % pot  ok
+river big-bet mid 8                fast::walk, isomorphic build     iters   40  ref    0.08610  engine    0.08610  f32    0.08610   0.0615 % pot  ok
+river big-bet mid 8                walk_k linear                    iters   60  ref    0.18562  engine    0.18562  f32    0.18562   0.1326 % pot  ok
+river big-bet mid 8                walk_k dcfr+                     iters   40  ref    0.01285  engine    0.01285  f32    0.01285   0.0092 % pot  ok
+river big-bet mid 8                walk_k pcfr+                     iters   40  ref    0.09717  engine    0.09717  f32    0.09717   0.0694 % pot  ok
+river big-bet mid 8                walk_k pdcfr+                    iters   40  ref    0.00475  engine    0.00475  f32    0.00475   0.0034 % pot  ok
+turn 8                             fast::walk (DCFR)                iters   60  ref    0.11353  engine    0.11353  f32    0.11352   0.1892 % pot  ok
+turn 8                             f64 reference walk               iters   60  ref    0.10296  engine    0.10296  f32    0.10296   0.1716 % pot  ok
+turn 8                             fast::walk, isomorphic build     iters   60  ref    0.11353  engine    0.11353  f32    0.11352   0.1892 % pot  ok
+turn 8                             walk_k linear                    iters  100  ref    0.11452  engine    0.11452  f32    0.11452   0.1909 % pot  ok
+turn 8                             walk_k dcfr+                     iters   60  ref    0.07800  engine    0.07800  f32    0.07800   0.1300 % pot  ok
+turn 8                             walk_k pcfr+                     iters  100  ref    0.11844  engine    0.11844  f32    0.11844   0.1974 % pot  ok
+turn 8                             walk_k pdcfr+                    iters   80  ref    0.10338  engine    0.10338  f32    0.10338   0.1723 % pot  ok
+turn fold-lock mid 8               fast::walk (DCFR)                iters   60  ref    0.09532  engine    0.09531  f32    0.09532   0.1589 % pot  ok
+turn fold-lock mid 8               fast::walk, isomorphic build     iters   60  ref    0.09532  engine    0.09531  f32    0.09532   0.1589 % pot  ok
+turn fold-lock mid 8               walk_k linear                    iters  120  ref    0.08751  engine    0.08751  f32    0.08751   0.1459 % pot  ok
+turn fold-lock mid 8               walk_k dcfr+                     iters   60  ref    0.07530  engine    0.07530  f32    0.07530   0.1255 % pot  ok
+turn fold-lock mid 8               walk_k pcfr+                     iters  100  ref    0.11604  engine    0.11604  f32    0.11604   0.1934 % pot  ok
+turn fold-lock mid 8               walk_k pdcfr+                    iters   80  ref    0.11318  engine    0.11318  f32    0.11318   0.1886 % pot  ok
+turn big-bet 8                     fast::walk (DCFR)                iters   20  ref    0.11692  engine    0.11692  f32    0.11693   0.1949 % pot  ok
+turn big-bet 8                     fast::walk, isomorphic build     iters   20  ref    0.11692  engine    0.11692  f32    0.11693   0.1949 % pot  ok
+turn big-bet 8                     walk_k linear                    iters   40  ref    0.11129  engine    0.11129  f32    0.11129   0.1855 % pot  ok
+turn big-bet 8                     walk_k dcfr+                     iters   40  ref    0.04627  engine    0.04627  f32    0.04627   0.0771 % pot  ok
+turn big-bet 8                     walk_k pcfr+                     iters   40  ref    0.06962  engine    0.06962  f32    0.06962   0.1160 % pot  ok
+turn big-bet 8                     walk_k pdcfr+                    iters   20  ref    0.09348  engine    0.09348  f32    0.09348   0.1558 % pot  ok
+narrow low-SPR turn 8              fast::walk (DCFR)                iters   40  ref    4.51358  engine    4.51368  f32    4.51368   0.1026 % pot  ok
+narrow low-SPR turn 8              fast::walk, isomorphic build     iters   40  ref    4.51358  engine    4.51368  f32    4.51368   0.1026 % pot  ok
+narrow low-SPR turn 8              walk_k linear                    iters   60  ref    5.83354  engine    5.83358  f32    5.83363   0.1326 % pot  ok
+narrow low-SPR turn 8              walk_k dcfr+                     iters   40  ref    5.13873  engine    5.13885  f32    5.13883   0.1168 % pot  ok
+narrow low-SPR turn 8              walk_k pcfr+                     iters   40  ref    6.42234  engine    6.42242  f32    6.42243   0.1460 % pot  ok
+narrow low-SPR turn 8              walk_k pdcfr+                    iters   60  ref    4.03170  engine    4.03176  f32    4.03178   0.0916 % pot  ok
+river 9                            fast::walk (DCFR)                iters   40  ref    0.24768  engine    0.24768  f32    0.24768   0.1769 % pot  ok
+river 9                            f64 reference walk               iters   40  ref    0.24768  engine    0.24768  f32    0.24768   0.1769 % pot  ok
+river 9                            fast::walk, isomorphic build     iters   40  ref    0.24768  engine    0.24768  f32    0.24768   0.1769 % pot  ok
+river 9                            walk_k linear                    iters   80  ref    0.21303  engine    0.21304  f32    0.21304   0.1522 % pot  ok
+river 9                            walk_k dcfr+                     iters   40  ref    0.12563  engine    0.12563  f32    0.12563   0.0897 % pot  ok
+river 9                            walk_k pcfr+                     iters   60  ref    0.22682  engine    0.22682  f32    0.22682   0.1620 % pot  ok
+river 9                            walk_k pdcfr+                    iters   60  ref    0.26258  engine    0.26258  f32    0.26258   0.1876 % pot  ok
+river fold-lock 9                  fast::walk (DCFR)                iters   20  ref    0.04650  engine    0.04650  f32    0.04650   0.0332 % pot  ok
+river fold-lock 9                  fast::walk, isomorphic build     iters   20  ref    0.04650  engine    0.04650  f32    0.04650   0.0332 % pot  ok
+river fold-lock 9                  walk_k linear                    iters   20  ref    0.17099  engine    0.17099  f32    0.17099   0.1221 % pot  ok
+river fold-lock 9                  walk_k dcfr+                     iters   20  ref    0.00987  engine    0.00987  f32    0.00987   0.0070 % pot  ok
+river fold-lock 9                  walk_k pcfr+                     iters   20  ref    0.12588  engine    0.12588  f32    0.12588   0.0899 % pot  ok
+river fold-lock 9                  walk_k pdcfr+                    iters   20  ref    0.01157  engine    0.01157  f32    0.01157   0.0083 % pot  ok
+river big-bet mid 9                fast::walk (DCFR)                iters   40  ref    0.17537  engine    0.17537  f32    0.17537   0.1253 % pot  ok
+river big-bet mid 9                fast::walk, isomorphic build     iters   40  ref    0.17537  engine    0.17537  f32    0.17537   0.1253 % pot  ok
+river big-bet mid 9                walk_k linear                    iters   60  ref    0.15335  engine    0.15335  f32    0.15335   0.1095 % pot  ok
+river big-bet mid 9                walk_k dcfr+                     iters   40  ref    0.11945  engine    0.11945  f32    0.11945   0.0853 % pot  ok
+river big-bet mid 9                walk_k pcfr+                     iters   40  ref    0.16269  engine    0.16269  f32    0.16269   0.1162 % pot  ok
+river big-bet mid 9                walk_k pdcfr+                    iters   40  ref    0.13502  engine    0.13502  f32    0.13502   0.0964 % pot  ok
+turn 9                             fast::walk (DCFR)                iters   80  ref    0.16183  engine    0.16183  f32    0.16183   0.1156 % pot  ok
+turn 9                             f64 reference walk               iters   80  ref    0.16020  engine    0.16020  f32    0.16020   0.1144 % pot  ok
+turn 9                             fast::walk, isomorphic build     iters   80  ref    0.16183  engine    0.16183  f32    0.16183   0.1156 % pot  ok
+turn 9                             walk_k linear                    iters  180  ref    0.27732  engine    0.27731  f32    0.27731   0.1981 % pot  ok
+turn 9                             walk_k dcfr+                     iters   60  ref    0.21289  engine    0.21289  f32    0.21289   0.1521 % pot  ok
+turn 9                             walk_k pcfr+                     iters   80  ref    0.27100  engine    0.27100  f32    0.27100   0.1936 % pot  ok
+turn 9                             walk_k pdcfr+                    iters  100  ref    0.17074  engine    0.17074  f32    0.17074   0.1220 % pot  ok
+turn fold-lock mid 9               fast::walk (DCFR)                iters   80  ref    0.15389  engine    0.15389  f32    0.15389   0.1099 % pot  ok
+turn fold-lock mid 9               fast::walk, isomorphic build     iters   80  ref    0.15389  engine    0.15389  f32    0.15389   0.1099 % pot  ok
+turn fold-lock mid 9               walk_k linear                    iters  180  ref    0.27356  engine    0.27357  f32    0.27356   0.1954 % pot  ok
+turn fold-lock mid 9               walk_k dcfr+                     iters   60  ref    0.21365  engine    0.21364  f32    0.21365   0.1526 % pot  ok
+turn fold-lock mid 9               walk_k pcfr+                     iters  100  ref    0.19743  engine    0.19743  f32    0.19743   0.1410 % pot  ok
+turn fold-lock mid 9               walk_k pdcfr+                    iters  100  ref    0.17534  engine    0.17534  f32    0.17534   0.1252 % pot  ok
+turn big-bet 9                     fast::walk (DCFR)                iters   40  ref    0.10706  engine    0.10706  f32    0.10707   0.0765 % pot  ok
+turn big-bet 9                     fast::walk, isomorphic build     iters   40  ref    0.10706  engine    0.10706  f32    0.10707   0.0765 % pot  ok
+turn big-bet 9                     walk_k linear                    iters   60  ref    0.15951  engine    0.15951  f32    0.15951   0.1139 % pot  ok
+turn big-bet 9                     walk_k dcfr+                     iters   40  ref    0.07236  engine    0.07236  f32    0.07236   0.0517 % pot  ok
+turn big-bet 9                     walk_k pcfr+                     iters   40  ref    0.18184  engine    0.18184  f32    0.18184   0.1299 % pot  ok
+turn big-bet 9                     walk_k pdcfr+                    iters   40  ref    0.14901  engine    0.14901  f32    0.14901   0.1064 % pot  ok
+narrow low-SPR turn 9              fast::walk (DCFR)                iters   40  ref    5.95558  engine    5.95566  f32    5.95565   0.1354 % pot  ok
+narrow low-SPR turn 9              fast::walk, isomorphic build     iters   40  ref    5.95558  engine    5.95566  f32    5.95565   0.1354 % pot  ok
+narrow low-SPR turn 9              walk_k linear                    iters   60  ref    6.80006  engine    6.80010  f32    6.80013   0.1545 % pot  ok
+narrow low-SPR turn 9              walk_k dcfr+                     iters   40  ref    5.38116  engine    5.38128  f32    5.38127   0.1223 % pot  ok
+narrow low-SPR turn 9              walk_k pcfr+                     iters   60  ref    6.76821  engine    6.76828  f32    6.76825   0.1538 % pot  ok
+narrow low-SPR turn 9              walk_k pdcfr+                    iters   60  ref    6.03246  engine    6.03251  f32    6.03253   0.1371 % pot  ok
+river 10                           fast::walk (DCFR)                iters   80  ref    0.17866  engine    0.17866  f32    0.17866   0.1787 % pot  ok
+river 10                           f64 reference walk               iters   80  ref    0.19186  engine    0.19186  f32    0.19186   0.1919 % pot  ok
+river 10                           fast::walk, isomorphic build     iters   80  ref    0.17866  engine    0.17866  f32    0.17866   0.1787 % pot  ok
+river 10                           walk_k linear                    iters  120  ref    0.16391  engine    0.16391  f32    0.16391   0.1639 % pot  ok
+river 10                           walk_k dcfr+                     iters   80  ref    0.15908  engine    0.15907  f32    0.15908   0.1591 % pot  ok
+river 10                           walk_k pcfr+                     iters  140  ref    0.17076  engine    0.17077  f32    0.17077   0.1708 % pot  ok
+river 10                           walk_k pdcfr+                    iters  140  ref    0.12685  engine    0.12685  f32    0.12685   0.1268 % pot  ok
+river fold-lock 10                 fast::walk (DCFR)                iters   80  ref    0.18566  engine    0.18566  f32    0.18566   0.1857 % pot  ok
+river fold-lock 10                 fast::walk, isomorphic build     iters   80  ref    0.18566  engine    0.18566  f32    0.18566   0.1857 % pot  ok
+river fold-lock 10                 walk_k linear                    iters  120  ref    0.18101  engine    0.18101  f32    0.18101   0.1810 % pot  ok
+river fold-lock 10                 walk_k dcfr+                     iters   60  ref    0.03851  engine    0.03851  f32    0.03851   0.0385 % pot  ok
+river fold-lock 10                 walk_k pcfr+                     iters  100  ref    0.12065  engine    0.12066  f32    0.12065   0.1207 % pot  ok
+river fold-lock 10                 walk_k pdcfr+                    iters   80  ref    0.04929  engine    0.04929  f32    0.04929   0.0493 % pot  ok
+river big-bet mid 10               fast::walk (DCFR)                iters   60  ref    0.19177  engine    0.19177  f32    0.19177   0.1918 % pot  ok
+river big-bet mid 10               fast::walk, isomorphic build     iters   60  ref    0.19177  engine    0.19177  f32    0.19177   0.1918 % pot  ok
+river big-bet mid 10               walk_k linear                    iters   40  ref    0.18529  engine    0.18530  f32    0.18529   0.1853 % pot  ok
+river big-bet mid 10               walk_k dcfr+                     iters   60  ref    0.17998  engine    0.17998  f32    0.17998   0.1800 % pot  ok
+river big-bet mid 10               walk_k pcfr+                     iters  100  ref    0.17934  engine    0.17934  f32    0.17934   0.1793 % pot  ok
+river big-bet mid 10               walk_k pdcfr+                    iters   80  ref    0.15637  engine    0.15637  f32    0.15637   0.1564 % pot  ok
+turn 10                            fast::walk (DCFR)                iters   60  ref    0.17265  engine    0.17265  f32    0.17265   0.1233 % pot  ok
+turn 10                            f64 reference walk               iters   60  ref    0.18506  engine    0.18506  f32    0.18506   0.1322 % pot  ok
+turn 10                            fast::walk, isomorphic build     iters   60  ref    0.17265  engine    0.17265  f32    0.17265   0.1233 % pot  ok
+turn 10                            walk_k linear                    iters  100  ref    0.26707  engine    0.26707  f32    0.26707   0.1908 % pot  ok
+turn 10                            walk_k dcfr+                     iters   40  ref    0.27391  engine    0.27392  f32    0.27391   0.1957 % pot  ok
+turn 10                            walk_k pcfr+                     iters   60  ref    0.25620  engine    0.25620  f32    0.25620   0.1830 % pot  ok
+turn 10                            walk_k pdcfr+                    iters   60  ref    0.27560  engine    0.27560  f32    0.27560   0.1969 % pot  ok
+turn fold-lock mid 10              fast::walk (DCFR)                iters   60  ref    0.17401  engine    0.17401  f32    0.17401   0.1243 % pot  ok
+turn fold-lock mid 10              fast::walk, isomorphic build     iters   60  ref    0.17401  engine    0.17401  f32    0.17401   0.1243 % pot  ok
+turn fold-lock mid 10              walk_k linear                    iters  100  ref    0.25631  engine    0.25631  f32    0.25631   0.1831 % pot  ok
+turn fold-lock mid 10              walk_k dcfr+                     iters   60  ref    0.15668  engine    0.15668  f32    0.15668   0.1119 % pot  ok
+turn fold-lock mid 10              walk_k pcfr+                     iters   60  ref    0.25977  engine    0.25977  f32    0.25977   0.1855 % pot  ok
+turn fold-lock mid 10              walk_k pdcfr+                    iters   60  ref    0.27594  engine    0.27594  f32    0.27594   0.1971 % pot  ok
+turn big-bet 10                    fast::walk (DCFR)                iters   60  ref    0.09283  engine    0.09283  f32    0.09283   0.0663 % pot  ok
+turn big-bet 10                    fast::walk, isomorphic build     iters   60  ref    0.09283  engine    0.09283  f32    0.09283   0.0663 % pot  ok
+turn big-bet 10                    walk_k linear                    iters   60  ref    0.23892  engine    0.23892  f32    0.23892   0.1707 % pot  ok
+turn big-bet 10                    walk_k dcfr+                     iters   40  ref    0.16376  engine    0.16376  f32    0.16376   0.1170 % pot  ok
+turn big-bet 10                    walk_k pcfr+                     iters   40  ref    0.11541  engine    0.11541  f32    0.11541   0.0824 % pot  ok
+turn big-bet 10                    walk_k pdcfr+                    iters   40  ref    0.18229  engine    0.18229  f32    0.18229   0.1302 % pot  ok
+narrow low-SPR turn 10             fast::walk (DCFR)                iters   60  ref    4.76776  engine    4.76781  f32    4.76781   0.1084 % pot  ok
+narrow low-SPR turn 10             fast::walk, isomorphic build     iters   60  ref    4.76776  engine    4.76781  f32    4.76781   0.1084 % pot  ok
+narrow low-SPR turn 10             walk_k linear                    iters   80  ref    7.91851  engine    7.91867  f32    7.91869   0.1800 % pot  ok
+narrow low-SPR turn 10             walk_k dcfr+                     iters   40  ref    5.57415  engine    5.57427  f32    5.57426   0.1267 % pot  ok
+narrow low-SPR turn 10             walk_k pcfr+                     iters   80  ref    6.07682  engine    6.07693  f32    6.07691   0.1381 % pot  ok
+narrow low-SPR turn 10             walk_k pdcfr+                    iters   60  ref    7.60630  engine    7.60636  f32    7.60634   0.1729 % pot  ok
+river 11                           fast::walk (DCFR)                iters   80  ref    0.18887  engine    0.18888  f32    0.18888   0.1889 % pot  ok
+river 11                           f64 reference walk               iters   80  ref    0.13556  engine    0.13556  f32    0.13556   0.1356 % pot  ok
+river 11                           fast::walk, isomorphic build     iters   80  ref    0.18887  engine    0.18888  f32    0.18888   0.1889 % pot  ok
+river 11                           walk_k linear                    iters  280  ref    0.19681  engine    0.19681  f32    0.19681   0.1968 % pot  ok
+river 11                           walk_k dcfr+                     iters   60  ref    0.19072  engine    0.19072  f32    0.19072   0.1907 % pot  ok
+river 11                           walk_k pcfr+                     iters  120  ref    0.14848  engine    0.14848  f32    0.14848   0.1485 % pot  ok
+river 11                           walk_k pdcfr+                    iters  100  ref    0.18013  engine    0.18012  f32    0.18013   0.1801 % pot  ok
+river fold-lock 11                 fast::walk (DCFR)                iters   20  ref    0.03910  engine    0.03910  f32    0.03910   0.0391 % pot  ok
+river fold-lock 11                 fast::walk, isomorphic build     iters   20  ref    0.03910  engine    0.03910  f32    0.03910   0.0391 % pot  ok
+river fold-lock 11                 walk_k linear                    iters   40  ref    0.07499  engine    0.07499  f32    0.07499   0.0750 % pot  ok
+river fold-lock 11                 walk_k dcfr+                     iters   20  ref    0.00760  engine    0.00760  f32    0.00760   0.0076 % pot  ok
+river fold-lock 11                 walk_k pcfr+                     iters   20  ref    0.10224  engine    0.10224  f32    0.10224   0.1022 % pot  ok
+river fold-lock 11                 walk_k pdcfr+                    iters   20  ref    0.00227  engine    0.00227  f32    0.00227   0.0023 % pot  ok
+river big-bet mid 11               fast::walk (DCFR)                iters   40  ref    0.15992  engine    0.15992  f32    0.15993   0.1599 % pot  ok
+river big-bet mid 11               fast::walk, isomorphic build     iters   40  ref    0.15992  engine    0.15992  f32    0.15993   0.1599 % pot  ok
+river big-bet mid 11               walk_k linear                    iters   60  ref    0.19627  engine    0.19627  f32    0.19627   0.1963 % pot  ok
+river big-bet mid 11               walk_k dcfr+                     iters   40  ref    0.03219  engine    0.03219  f32    0.03219   0.0322 % pot  ok
+river big-bet mid 11               walk_k pcfr+                     iters   40  ref    0.18329  engine    0.18329  f32    0.18329   0.1833 % pot  ok
+river big-bet mid 11               walk_k pdcfr+                    iters   40  ref    0.07241  engine    0.07241  f32    0.07241   0.0724 % pot  ok
+turn 11                            fast::walk (DCFR)                iters  140  ref    0.24360  engine    0.24360  f32    0.24360   0.1740 % pot  ok
+turn 11                            f64 reference walk               iters  140  ref    0.24836  engine    0.24836  f32    0.24836   0.1774 % pot  ok
+turn 11                            fast::walk, isomorphic build     iters  140  ref    0.24360  engine    0.24360  f32    0.24360   0.1740 % pot  ok
+turn 11                            walk_k linear                    iters  520  ref    0.27574  engine    0.27574  f32    0.27574   0.1970 % pot  ok
+turn 11                            walk_k dcfr+                     iters  100  ref    0.27227  engine    0.27227  f32    0.27227   0.1945 % pot  ok
+turn 11                            walk_k pcfr+                     iters  280  ref    0.24196  engine    0.24196  f32    0.24196   0.1728 % pot  ok
+turn 11                            walk_k pdcfr+                    iters  240  ref    0.24261  engine    0.24261  f32    0.24261   0.1733 % pot  ok
+turn fold-lock mid 11              fast::walk (DCFR)                iters  140  ref    0.25986  engine    0.25987  f32    0.25986   0.1856 % pot  ok
+turn fold-lock mid 11              fast::walk, isomorphic build     iters  140  ref    0.25986  engine    0.25987  f32    0.25986   0.1856 % pot  ok
+turn fold-lock mid 11              walk_k linear                    iters  500  ref    0.27227  engine    0.27227  f32    0.27228   0.1945 % pot  ok
+turn fold-lock mid 11              walk_k dcfr+                     iters  100  ref    0.27681  engine    0.27681  f32    0.27681   0.1977 % pot  ok
+turn fold-lock mid 11              walk_k pcfr+                     iters  280  ref    0.24227  engine    0.24227  f32    0.24228   0.1731 % pot  ok
+turn fold-lock mid 11              walk_k pdcfr+                    iters  240  ref    0.24025  engine    0.24025  f32    0.24024   0.1716 % pot  ok
+turn big-bet 11                    fast::walk (DCFR)                iters   80  ref    0.23000  engine    0.23000  f32    0.23000   0.1643 % pot  ok
+turn big-bet 11                    fast::walk, isomorphic build     iters   80  ref    0.23000  engine    0.23000  f32    0.23000   0.1643 % pot  ok
+turn big-bet 11                    walk_k linear                    iters  220  ref    0.26194  engine    0.26194  f32    0.26193   0.1871 % pot  ok
+turn big-bet 11                    walk_k dcfr+                     iters   80  ref    0.23734  engine    0.23734  f32    0.23733   0.1695 % pot  ok
+turn big-bet 11                    walk_k pcfr+                     iters  120  ref    0.27891  engine    0.27891  f32    0.27891   0.1992 % pot  ok
+turn big-bet 11                    walk_k pdcfr+                    iters  100  ref    0.27567  engine    0.27567  f32    0.27567   0.1969 % pot  ok
+narrow low-SPR turn 11             fast::walk (DCFR)                iters   40  ref    3.64909  engine    3.64919  f32    3.64918   0.0829 % pot  ok
+narrow low-SPR turn 11             fast::walk, isomorphic build     iters   40  ref    3.64909  engine    3.64919  f32    3.64918   0.0829 % pot  ok
+narrow low-SPR turn 11             walk_k linear                    iters   40  ref    7.87711  engine    7.87721  f32    7.87713   0.1790 % pot  ok
+narrow low-SPR turn 11             walk_k dcfr+                     iters   40  ref    4.39258  engine    4.39270  f32    4.39268   0.0998 % pot  ok
+narrow low-SPR turn 11             walk_k pcfr+                     iters   40  ref    6.15073  engine    6.15083  f32    6.15084   0.1398 % pot  ok
+narrow low-SPR turn 11             walk_k pdcfr+                    iters   40  ref    6.61822  engine    6.61822  f32    6.61827   0.1504 % pot  ok
+river 12                           fast::walk (DCFR)                iters   40  ref    0.04479  engine    0.04479  f32    0.04479   0.0448 % pot  ok
+river 12                           f64 reference walk               iters   40  ref    0.04479  engine    0.04479  f32    0.04479   0.0448 % pot  ok
+river 12                           fast::walk, isomorphic build     iters   40  ref    0.04479  engine    0.04479  f32    0.04479   0.0448 % pot  ok
+river 12                           walk_k linear                    iters   60  ref    0.19087  engine    0.19087  f32    0.19087   0.1909 % pot  ok
+river 12                           walk_k dcfr+                     iters   20  ref    0.03573  engine    0.03573  f32    0.03573   0.0357 % pot  ok
+river 12                           walk_k pcfr+                     iters   40  ref    0.06013  engine    0.06013  f32    0.06012   0.0601 % pot  ok
+river 12                           walk_k pdcfr+                    iters   20  ref    0.00708  engine    0.00709  f32    0.00709   0.0071 % pot  ok
+river fold-lock 12                 fast::walk (DCFR)                iters   20  ref    0.03843  engine    0.03844  f32    0.03843   0.0384 % pot  ok
+river fold-lock 12                 fast::walk, isomorphic build     iters   20  ref    0.03843  engine    0.03844  f32    0.03843   0.0384 % pot  ok
+river fold-lock 12                 walk_k linear                    iters   40  ref    0.13394  engine    0.13394  f32    0.13393   0.1339 % pot  ok
+river fold-lock 12                 walk_k dcfr+                     iters   20  ref    0.00016  engine    0.00016  f32    0.00016   0.0002 % pot  ok
+river fold-lock 12                 walk_k pcfr+                     iters   20  ref    0.03843  engine    0.03844  f32    0.03843   0.0384 % pot  ok
+river fold-lock 12                 walk_k pdcfr+                    iters   20  ref    0.00001  engine    0.00001  f32    0.00001   0.0000 % pot  ok
+river big-bet mid 12               fast::walk (DCFR)                iters   20  ref    0.00000  engine    0.00001  f32    0.00000   0.0000 % pot  ok
+river big-bet mid 12               fast::walk, isomorphic build     iters   20  ref    0.00000  engine    0.00001  f32    0.00000   0.0000 % pot  ok
+river big-bet mid 12               walk_k linear                    iters   20  ref    0.00000  engine    0.00000  f32    0.00000   0.0000 % pot  ok
+river big-bet mid 12               walk_k dcfr+                     iters   20  ref    0.00000  engine    0.00000  f32    0.00000   0.0000 % pot  ok
+river big-bet mid 12               walk_k pcfr+                     iters   20  ref    0.00000  engine    0.00001  f32    0.00000   0.0000 % pot  ok
+river big-bet mid 12               walk_k pdcfr+                    iters   20  ref    0.00000  engine    0.00000  f32    0.00000   0.0000 % pot  ok
+turn 12                            fast::walk (DCFR)                iters  100  ref    0.17814  engine    0.17814  f32    0.17814   0.1781 % pot  ok
+turn 12                            f64 reference walk               iters  100  ref    0.16730  engine    0.16730  f32    0.16730   0.1673 % pot  ok
+turn 12                            fast::walk, isomorphic build     iters  100  ref    0.17814  engine    0.17814  f32    0.17814   0.1781 % pot  ok
+turn 12                            walk_k linear                    iters  260  ref    0.19645  engine    0.19645  f32    0.19645   0.1964 % pot  ok
+turn 12                            walk_k dcfr+                     iters   80  ref    0.18243  engine    0.18243  f32    0.18243   0.1824 % pot  ok
+turn 12                            walk_k pcfr+                     iters  140  ref    0.19950  engine    0.19950  f32    0.19950   0.1995 % pot  ok
+turn 12                            walk_k pdcfr+                    iters  160  ref    0.16590  engine    0.16590  f32    0.16590   0.1659 % pot  ok
+turn fold-lock mid 12              fast::walk (DCFR)                iters  100  ref    0.18776  engine    0.18776  f32    0.18776   0.1878 % pot  ok
+turn fold-lock mid 12              fast::walk, isomorphic build     iters  100  ref    0.18776  engine    0.18776  f32    0.18776   0.1878 % pot  ok
+turn fold-lock mid 12              walk_k linear                    iters  280  ref    0.18119  engine    0.18119  f32    0.18119   0.1812 % pot  ok
+turn fold-lock mid 12              walk_k dcfr+                     iters  100  ref    0.16748  engine    0.16748  f32    0.16748   0.1675 % pot  ok
+turn fold-lock mid 12              walk_k pcfr+                     iters  160  ref    0.15797  engine    0.15797  f32    0.15797   0.1580 % pot  ok
+turn fold-lock mid 12              walk_k pdcfr+                    iters  140  ref    0.19061  engine    0.19062  f32    0.19061   0.1906 % pot  ok
+turn big-bet 12                    fast::walk (DCFR)                iters   40  ref    0.13825  engine    0.13825  f32    0.13825   0.1382 % pot  ok
+turn big-bet 12                    fast::walk, isomorphic build     iters   40  ref    0.13825  engine    0.13825  f32    0.13825   0.1382 % pot  ok
+turn big-bet 12                    walk_k linear                    iters   80  ref    0.14156  engine    0.14157  f32    0.14157   0.1416 % pot  ok
+turn big-bet 12                    walk_k dcfr+                     iters   40  ref    0.12800  engine    0.12801  f32    0.12801   0.1280 % pot  ok
+turn big-bet 12                    walk_k pcfr+                     iters   60  ref    0.12601  engine    0.12601  f32    0.12601   0.1260 % pot  ok
+turn big-bet 12                    walk_k pdcfr+                    iters   40  ref    0.19155  engine    0.19155  f32    0.19155   0.1915 % pot  ok
+narrow low-SPR turn 12             fast::walk (DCFR)                iters   40  ref    5.04775  engine    5.04781  f32    5.04783   0.1147 % pot  ok
+narrow low-SPR turn 12             fast::walk, isomorphic build     iters   40  ref    5.04775  engine    5.04781  f32    5.04783   0.1147 % pot  ok
+narrow low-SPR turn 12             walk_k linear                    iters   60  ref    5.32554  engine    5.32559  f32    5.32563   0.1210 % pot  ok
+narrow low-SPR turn 12             walk_k dcfr+                     iters   40  ref    3.44491  engine    3.44503  f32    3.44500   0.0783 % pot  ok
+narrow low-SPR turn 12             walk_k pcfr+                     iters   60  ref    4.84270  engine    4.84277  f32    4.84273   0.1101 % pot  ok
+narrow low-SPR turn 12             walk_k pdcfr+                    iters   40  ref    6.84645  engine    6.84646  f32    6.84649   0.1556 % pot  ok
+nodelock repro (tests/nodelock_unreached.rs) fast::walk (DCFR)                iters   20  ref    7.89085  engine    7.89093  f32    7.89095   0.1793 % pot  ok
+nodelock repro (tests/nodelock_unreached.rs) fast::walk, isomorphic build     iters   20  ref    7.89085  engine    7.89093  f32    7.89095   0.1793 % pot  ok
+nodelock repro (tests/nodelock_unreached.rs) walk_k linear                    iters   40  ref    5.74789  engine    5.74793  f32    5.74787   0.1306 % pot  ok
+nodelock repro (tests/nodelock_unreached.rs) walk_k dcfr+                     iters   20  ref    4.46319  engine    4.46320  f32    4.46323   0.1014 % pot  ok
+nodelock repro (tests/nodelock_unreached.rs) walk_k pcfr+                     iters   40  ref    2.99822  engine    2.99830  f32    2.99825   0.0681 % pot  ok
+nodelock repro (tests/nodelock_unreached.rs) walk_k pdcfr+                    iters   20  ref    6.07236  engine    6.07239  f32    6.07242   0.1380 % pot  ok
+values seed 1: ok  values engine 49.5242/7.4758, reference 49.5293/7.4707; exploitability 0.03660 (engine) + 0.02949 (reference), 100 reference iterations
+values seed 2: ok  values engine 69.8250/27.1750, reference 69.8273/27.1727; exploitability 0.07591 (engine) + 0.04298 (reference), 200 reference iterations
+values seed 3: ok  values engine 24.3774/115.6226, reference 24.3167/115.6833; exploitability 0.08978 (engine) + 0.05733 (reference), 300 reference iterations
+values seed 4: ok  values engine 60.0702/-0.0702, reference 60.0231/-0.0231; exploitability 0.03920 (engine) + 0.01337 (reference), 100 reference iterations
+values seed 5: ok  values engine 39.8881/100.1119, reference 39.9337/100.0663; exploitability 0.10993 (engine) + 0.05304 (reference), 300 reference iterations
+values seed 6: ok  values engine 58.5402/70.3803, reference 58.5629/70.4298; exploitability 0.11794 (engine) + 0.05835 (reference), 300 reference iterations
+values seed 7: ok  values engine 32.9595/21.8472, reference 32.9545/21.8539; exploitability 0.03391 (engine) + 0.01546 (reference), 200 reference iterations
+values seed 8: ok  values engine 111.2802/28.7198, reference 111.2586/28.7414; exploitability 0.04726 (engine) + 0.05708 (reference), 100 reference iterations
+values seed 9: ok  values engine 92.2208/47.7792, reference 92.2340/47.7660; exploitability 0.06743 (engine) + 0.02722 (reference), 200 reference iterations
+values seed 10: ok  values engine 4.6099/95.3901, reference 4.6007/95.3993; exploitability 0.05188 (engine) + 0.04016 (reference), 300 reference iterations
+85 spots, 0 failures, 63.1s

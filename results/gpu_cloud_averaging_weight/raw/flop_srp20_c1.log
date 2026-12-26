@@ -1,0 +1,5 @@
+load at start 
+flop_srp20 dcfr: 0.5% at 240 it 147.76s, 0.3% at 595 it 374.87s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop_srp20 dcfr-g3: 0.5% at 220 it 140.50s, 0.3% at 575 it 364.25s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop_srp20 dcfr-g4: 0.5% at 210 it 132.16s, 0.3% at 575 it 369.70s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

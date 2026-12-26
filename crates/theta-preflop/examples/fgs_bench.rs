@@ -7,7 +7,7 @@
 //!        cargo run --release --example fgs_bench -- tables                     (load time of the equity tables)
 //!
 //! Spots: `ft9` (9 handed, 10-25bb, BB ante 1bb from the stack posted first), `ft6` (6 handed,
-//! 12-25bb, BB ante), `ft6ko` (ft6 with knockout bounties), `ft8nl` (8 handed, next blind level
+//! 12-25bb, BB ante), `ft3` / `ft4` / `ft7` (3, 4 and 7 handed, the same way), `ft6ko` (ft6 with knockout bounties), `ft8nl` (8 handed, next blind level
 //! from depth 2). Each run builds a push/fold Nash solver under FGS (valuing every end of the
 //! tree, which is where FGS spends its time) and prints the median wall time and a checksum of
 //! the end equities, so `THETA_FGS=classic` and the default can be compared. With
@@ -28,6 +28,9 @@ fn spot(name: &str, depth: usize) -> (HandSetup, EquityModel) {
     let (stacks, payouts, bounty, next_level) = match name {
         "ft9" => (bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0, 23.0]), ft9.to_vec(), None, None),
         "ft6" => (bbs(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5]), ft9[..6].to_vec(), None, None),
+        "ft3" => (bbs(&[18.0, 12.5, 25.0]), ft9[..3].to_vec(), None, None),
+        "ft4" => (bbs(&[18.0, 12.5, 25.0, 14.0]), ft9[..4].to_vec(), None, None),
+        "ft7" => (bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5]), ft9[..7].to_vec(), None, None),
         "ft6ko" => (bbs(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5]), ft9[..6].to_vec(), Some(Bounty::Knockout(4.0)), None),
         "ft8nl" => (
             bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0]),
@@ -154,7 +157,23 @@ fn main() {
                     let rules = TreeRules::Simple(SimpleRules { sizes, flats: vec![0, 1, 0, 0, 0], ..SimpleRules::default() });
                     Solver::with_rules(setup, model, 3, AlgorithmKind::FictitiousPlay, &rules, CheckRules::default()).unwrap()
                 } else {
-                    Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap()
+                    // THETA_FGS_DEVICE=gpu (a build with a kernel): the batches of at least FGS_BENCH_MIN_HANDS hands on the device.
+                    let min = std::env::var("FGS_BENCH_MIN_HANDS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+                    let mut run = theta_preflop::fgs::gpu::Run::new(min);
+                    if let Some(mb) = std::env::var("FGS_BENCH_BATCH_MB").ok().and_then(|v| v.parse::<usize>().ok()) {
+                        run.batch_bytes = mb << 20;
+                    }
+                    let run = std::sync::Arc::new(run);
+                    let build = || Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap();
+                    if std::env::var("THETA_FGS_DEVICE").as_deref() == Ok("gpu") {
+                        let s = theta_preflop::fgs::gpu::with(&run, build);
+                        println!("  device: {:?}", run.stats());
+                        // A device that failed left the work to the CPU: no timing of the device.
+                        assert_eq!(run.stats().failed, None, "the device failed: this would time the CPU");
+                        s
+                    } else {
+                        build()
+                    }
                 };
                 checksum = 0.0;
                 let mut ends = 0;

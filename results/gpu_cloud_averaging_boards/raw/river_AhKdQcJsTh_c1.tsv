@@ -1,0 +1,4 @@
+spot	config	it_0.3	s_0.3	it_0.1	s_0.1	pruned_share	terminals_per_it	reps
+river:AhKdQcJsTh	dcfr	10	0.0008	15	0.0013	0.000	0	1
+river:AhKdQcJsTh	dcfr-g3	10	0.0009	10	0.0009	0.000	0	1
+river:AhKdQcJsTh	dcfr-g4	5	0.0004	10	0.0009	0.000	0	1

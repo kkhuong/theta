@@ -16,7 +16,7 @@ fn mode(m: Compat) -> MutexGuard<'static, ()> {
 }
 
 fn a(street: u8, player: u8, kind: ActionKind) -> Action {
-    Action { street, player, kind, amount: 0, all_in: false }
+    Action { street, player, kind, amount: 0, all_in: false, grain: Default::default() }
 }
 
 use ActionKind::{Call, Check, Fold, Raise};

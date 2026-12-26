@@ -80,7 +80,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 |---|---|---|
 | 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (HRC's canonical forms: preflop and boards), hand categories (made hands, draws), card removal / bunching |
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
-| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the resource manager (`registry`), system info, HRC mode (`compat`: the `Compat` option engines take, and the process-wide mode only the edges read), Java-exact maths (`jmath`), the cache directory |
+| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), what an error means to a person (`fault`), the resource manager (`registry`), system info, HRC mode (`compat`: the `Compat` option engines take, and the process-wide mode only the edges read), Java-exact maths (`jmath`), the cache directory |
 | 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates, Play's preflop blueprint solver |
 | 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit results, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 1 | `theta-save` | theta's own save of a hand solved with the Monte Carlo engine: the save model (`Save`: settings, state, tree, what every node has learned; `Save::of_solver`) and the `.theta` format (`native`). Beside the preflop engine, as theta-postflop's own save is inside that engine; the model is also the content of HRC's `.hrcz`, but theta-save does not depend on theta-hrc |
@@ -191,10 +191,9 @@ operations only and never re-implements solver rules; every API call it makes is
   `results/refactor_baseline_2026-12-16/`. `scripts/soak.sh`: memory of one long-running API process.
 - Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
   (`.cfr`, `.hrcz`, model and library files). How to run and when to re-record: [agents.md](agents.md),
-  "Golden tests and the refactor safety net". `.theta` is theta's own format and nobody has `.theta` files yet
-  (decided 2026-12-15): until the first public release it may change freely, with no reader for older versions; tests
-  only check that a `.theta` written by the current build round-trips. Pio (`.cfr`) and HRC (`.hrcz`) files stay
-  compatible.
+  "Golden tests and the refactor safety net". Pio (`.cfr`) and HRC (`.hrcz`) files stay compatible.
+- Saves ([reference/saves.md](reference/saves.md)): a file says how it was built, and opening builds that before anything else. Every shape goes
+  through a round trip, and the files of earlier days stay in the tests (since 2026-12-25; until then `.theta` had no reader for older versions).
 - `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and
   **every site behind the unsafe gate** (decided 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
   `safety/unsafe_sites.toml` with its `SAFETY:` invariant, its safe variant (the `checked-kernels` feature of
@@ -207,7 +206,7 @@ operations only and never re-implements solver rules; every API call it makes is
   (target 0). How to add a site: [agents.md](agents.md) §9. OS calls, file mapping, inline assembly and the GPU
   cannot run under Miri and are marked `#[cfg_attr(miri, ignore = "...")]` with the reason. The modules:
   - `theta-postflop`: `arena.rs`, `simd.rs`, `avx_*.rs`, `gpu.rs`, `gpu_subtree.rs`, `gpu_cubecl.rs` (the solver's memory, SIMD kernels, GPU;
-    `simd.rs` has no `unsafe` since the gate's burn-down removed the unused intrinsics)
+    `simd.rs`: four f64 lanes in one AVX register, in builds for processors that have it, since 2026-12-24)
     and `sweep.rs`, the fast kernel's showdown sweep: a sanctioned exception for speed (decided 2026-12-17). Its reads
     are unchecked as in postflop-solver because the bounds-checked version, with the same bits, cost K72r 2.9 % CPU
     (6.7 % wall); each read has a `SAFETY` note and a `debug_assert!` bounds check, which runs in every test run

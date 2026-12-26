@@ -1,0 +1,10 @@
+spot	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	it_0.01
+10000:5h4hQs polar spr 1.5 menu 2	dcfr	45	65	85	130	170	0	0
+10000:5h4hQs polar spr 1.5 menu 2	dcfr-g3	45	60	75	125	150	0	0
+10000:5h4hQs polar spr 1.5 menu 2	dcfr-g4	45	60	70	120	145	0	0
+10001:6d2c5d srp spr 2 menu 0	dcfr	40	50	65	110	160	0	0
+10001:6d2c5d srp spr 2 menu 0	dcfr-g3	35	45	60	100	145	0	0
+10001:6d2c5d srp spr 2 menu 0	dcfr-g4	35	45	55	95	145	0	0
+10002:2h3sKc condensed spr 3 menu 1	dcfr	85	115	140	240	335	0	0
+10002:2h3sKc condensed spr 3 menu 1	dcfr-g3	80	105	135	240	330	0	0
+10002:2h3sKc condensed spr 3 menu 1	dcfr-g4	85	105	135	245	340	0	0

@@ -34,6 +34,8 @@ use crate::tree::{CheckRules, PostflopRules, TreeRules};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod boardlock;
+mod gpu;
+pub use gpu::{GpuPath, GpuRun};
 mod branch;
 /// The "Bunching" tab of HRC's node dialog: theta-cards' panel over this engine's actions and generator.
 pub mod bunching {
@@ -179,6 +181,18 @@ impl Buckets for ClassBuckets {
     }
 }
 
+/// What a count mixed into a seed counts ([`McSolver::run_seed`], [`McSolver::branch_seed`]): equal counts of two kinds give two seeds.
+#[derive(Clone, Copy)]
+#[repr(u64)]
+enum SeedOf {
+    /// The updates of all decisions.
+    Run = u64::MAX,
+    /// The deals before a reset.
+    Reset = u64::MAX - 1,
+    /// The updates of the decision a branch solve starts at.
+    Branch = u64::MAX - 2,
+}
+
 /// xoshiro256**, with the derived methods of Commons RNG 1.6 (`XoShiRo256StarStar`, `LongProvider`).
 #[derive(Debug, Clone)]
 pub struct Rng {
@@ -205,7 +219,7 @@ impl Rng {
         Rng::new([next(), next(), next(), next()])
     }
 
-    fn next_long(&mut self) -> u64 {
+    pub(crate) fn next_long(&mut self) -> u64 {
         let [s0, s1, s2, s3] = &mut self.state;
         let result = s1.wrapping_mul(5).rotate_left(7).wrapping_mul(9);
         let t = *s1 << 17;
@@ -922,6 +936,20 @@ impl Decision {
         self.locks.iter().any(Option::is_some)
     }
 
+    /// The first action is a fold although checking is free (it is never played then, unless it is locked).
+    #[cfg(test)]
+    pub(crate) fn folds_beside_a_check(&self) -> bool {
+        self.fold_despite_check
+    }
+
+    /// Whether the locks fix all that a bucket's hands do here.
+    fn holds(&self, bucket: usize) -> bool {
+        self.is_locked() && {
+            let total: f64 = self.locks.iter().flatten().map(|f| f[bucket]).sum();
+            total >= 1.0 || self.locks.iter().all(Option::is_some)
+        }
+    }
+
     /// Which actions are locked, their frequencies for a bucket, and the sum of those.
     fn locked_at(&self, bucket: usize) -> (Vec<bool>, Vec<f64>, f64) {
         let locked: Vec<bool> = self.locks.iter().map(Option::is_some).collect();
@@ -1420,6 +1448,12 @@ pub struct McSolver {
     runouts: u32,
     /// Street of the last decision before each end, while more than one runout is played.
     end_street: Vec<u8>,
+    /// The deals on the GPU ([`McSolver::use_gpu`]; `None`: the CPU).
+    gpu: Option<Box<gpu::GpuPath>>,
+    /// What the device decision was, for the answer's `run` block (set by the caller that decided).
+    pub run_device: Option<theta_runtime::device::RunDevice>,
+    /// What a file says of the hand beside the game: read by the writers and by what shows a file, never by a run.
+    pub notes: theta_runtime::file_notes::Notes,
 }
 
 /// The stores of a whole hand: [`StoreKind::BucketSums`] preflop,
@@ -1465,10 +1499,10 @@ impl McSolver {
     ) -> Result<(Self, Vec<Option<usize>>), String> {
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err("between 2 and 10 players are supported".into());
+            return Err(theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
         }
         if setup.stacks.iter().any(|&s| s <= 0) || setup.big_blind <= 0 || setup.small_blind < 0 || setup.ante < 0 {
-            return Err("stacks and blinds must be positive".into());
+            return Err(crate::faults::stacks_or_blinds(&setup).text("stacks and blinds must be positive"));
         }
         let valuation = Valuation::new(model, &setup)?;
         crate::interrupt::phase("tree")?;
@@ -1477,10 +1511,10 @@ impl McSolver {
         build_given(&mut nodes, &Position::new(&setup), 0, tree, &mut map, &setup, &valuation, &*abstraction)?;
         nodes.shrink_to_fit();
         if nodes[0].decision().is_none() {
-            return Err("nobody has a decision in this hand".into());
+            return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
+            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() };
         Ok((solver, map))
     }
 
@@ -1593,13 +1627,13 @@ impl McSolver {
     ) -> Result<Self, String> {
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err("between 2 and 10 players are supported".into());
+            return Err(theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
         }
         if max_active < 2 {
             return Err("max_active must be at least 2".into());
         }
         if setup.stacks.iter().any(|&s| s <= 0) || setup.big_blind <= 0 || setup.small_blind < 0 || setup.ante < 0 {
-            return Err("stacks and blinds must be positive".into());
+            return Err(crate::faults::stacks_or_blinds(&setup).text("stacks and blinds must be positive"));
         }
         let valuation = Valuation::new(model, &setup)?;
         crate::interrupt::phase("tree")?;
@@ -1630,9 +1664,25 @@ impl McSolver {
         // No room beyond the nodes: what the tree holds is what `tree_sizes` predicts.
         nodes.shrink_to_fit();
         if nodes[0].decision().is_none() {
-            return Err("nobody has a decision in this hand".into());
+            return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
+        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None, notes: Default::default() })
+    }
+
+    /// The deals of this solver, a warm-up's too.
+    pub fn dealt(&self) -> u64 {
+        self.warm_up + self.iterations
+    }
+
+    /// How the hand is solved, in words, for the files.
+    pub fn method(&self) -> serde_json::Value {
+        serde_json::json!({
+            "algorithm": "Monte Carlo counterfactual regret minimisation, every action of one player on sampled cards",
+            "averaging": "linear: the t-th update of a decision counts t times",
+            "sampling": format!("{:?}", self.sampling).to_lowercase(),
+            "boards_per_showdown": self.runouts(),
+            "flop_values": if self.realization.is_some() { "realization (settings.engine.flopvalues)" } else { "as the tree plays them" },
+        })
     }
 
     /// Runs `iterations` sampled deals on the calling thread. With the same
@@ -1666,18 +1716,32 @@ impl McSolver {
     /// its own generator (`Rng::for_worker(seed, t)`), so one thread deals
     /// exactly the sequence it dealt before the batches.
     /// The seed [`Self::run_parallel`] starts its threads' generators from: `seed` itself on a hand that has dealt nothing,
-    /// else `seed` mixed with the deals so far (those of this run, before a restart of the count, and those a hand read
-    /// from its file shows in its first decision's count), so a later run deals new hands. A test can check it directly:
+    /// else `seed` mixed with what the hand has learnt, so a later run deals new hands: the updates of all its decisions, which
+    /// its file has too, so a hand read back goes on as the one in memory. (Not the deals: a call on one thread, a branch
+    /// solve and a run on several threads must not reach one number at different times. Until 2026-12-24 it was the first
+    /// decision's count and the solver's own added up, the same deals twice.) After a reset the decisions count nothing while
+    /// the solver's own count stays: that one is mixed in apart from the updates, which start again. A test can check it directly:
     /// with several threads the hands a run deals depend on how the threads share the batches, so its sums are no
     /// test of the seed.
     pub fn run_seed(&self, seed: u64) -> u64 {
-        let first = self.nodes.iter().find_map(Node::decision).map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
-        let done = self.warm_up + self.iterations + first;
-        if done == 0 {
-            seed
-        } else {
-            seed ^ Rng::for_worker(done, u64::MAX).next_long()
+        let updates: u64 = self.nodes.iter().filter_map(Node::decision).map(|d| d.store.visits.load(Ordering::Relaxed)).sum();
+        match (updates, self.warm_up + self.iterations) {
+            (0, 0) => seed,
+            (0, deals) => Self::seed_after(seed, deals, SeedOf::Reset),
+            _ => Self::seed_after(seed, updates, SeedOf::Run),
         }
+    }
+
+    /// `seed` for sampling that comes after `count`: another one for every count and every kind of it.
+    fn seed_after(seed: u64, count: u64, of: SeedOf) -> u64 {
+        seed ^ Rng::for_worker(count, of as u64).next_long()
+    }
+
+    /// The generator of a call that samples this hand further on one thread ([`Self::run`], [`Self::run_branch`]) from
+    /// `seed`, for a hand that brings no generator of its own (read from its file, or a live session's between two runs):
+    /// `Rng::for_worker(seed, 0)` on a hand that has learnt nothing, else other hands than its earlier calls dealt.
+    pub fn call_rng(&self, seed: u64) -> Rng {
+        Rng::for_worker(self.run_seed(seed), 0)
     }
 
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
@@ -1686,7 +1750,6 @@ impl McSolver {
         // into the seed. Until 2026-12-22 every call started the threads' generators from the same seed again, so the
         // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run
         // keeps its seed.
-        // The deals of a hand read from a file show only in its nodes' counts: the first decision's is mixed in too.
         let seed = self.run_seed(seed);
         self.prepare_runouts();
         let batch = deal_batch();
@@ -1851,11 +1914,8 @@ impl McSolver {
         // A hand whose every action is locked learns nothing here, so it is not explored: it plays its lock (until
         // 2026-12-22 it took a random action now and then, 0.6 % of deals at 20,000 visits, and the others learnt
         // against that). HRC explores it.
-        if d.is_locked() && !self.setup.compat.is_hrc() {
-            let total: f64 = d.locks.iter().flatten().map(|f| f[bucket]).sum();
-            if total >= 1.0 || d.locks.iter().all(Option::is_some) {
-                return self.sample(worker, at, n, f64::INFINITY);
-            }
+        if !self.setup.compat.is_hrc() && d.holds(bucket) {
+            return self.sample(worker, at, n, f64::INFINITY);
         }
         self.sample(worker, at, n, d.store.data[0].get())
     }
@@ -2305,6 +2365,10 @@ fn build(
 
 /// The end of a hand at `pos`, with the equities of every showdown result.
 fn end_node(pos: &Position, setup: &HandSetup, valuation: &Valuation) -> Result<End, String> {
+    // (Only a tree given from outside, a damaged file's, can have it.)
+    if pos.state.unfolded_players().is_empty() {
+        return Err(format!("nobody is left in the hand after [{}]", format_path(&pos.actions)));
+    }
     let (mut end, states) = end_shape(pos, setup, valuation);
     end.equity.reserve_exact(end.outcomes() * end.seats);
     for result in &states {

@@ -1,0 +1,5 @@
+load at start 
+flop:9s7s4s dcfr: 0.5% at 120 it 2.75s, 0.3% at 215 it 4.86s (last 0.097%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop:9s7s4s dcfr-g3: 0.5% at 105 it 2.59s, 0.3% at 195 it 4.67s (last 0.098%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop:9s7s4s dcfr-g4: 0.5% at 100 it 2.46s, 0.3% at 190 it 4.55s (last 0.100%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

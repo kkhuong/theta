@@ -86,12 +86,14 @@ A call has no reply (the betting ends), so it gets one stand-in reply that every
 
 | part    | words       | hands                                                    |
 |---------|-------------|----------------------------------------------------------|
-| `value` | Ahead       | hands the combo beats now (raw equity over 50 %): the call wins against them |
-| `draw`  | Catches up  | hands ahead now that the call still gains against by the river |
-| `pays`  | Loses       | hands ahead that stay ahead                              |
-| `bloat` | Loses later | hands the combo beats now that win by the river          |
+| `value` | Favourite   | hands the combo has over 50 % raw all-in equity against, whoever is ahead on the board as it lies: the call wins chips from them |
+| `draw`  | Underdog, gains | hands it has at most 50 % against, and the call still gains against them |
+| `pays`  | Underdog, loses | hands it has at most 50 % against, and the call loses to them |
+| `bloat` | Favourite, loses | hands it has over 50 % against, and the call still loses to them |
 | `split` | Chops       | the same hand (splits the pot on most runouts, neither 5 points ahead): kind `the same hand` |
 
 Each hand's kind of call (`bet` of a call's split): before the river, a call that gains more by catching up than by
-being ahead is a drawing call (a draw), a call to improve (a made hand) or a float; else a bluff-catcher when what it
-loses to better hands is at least 30 % of its gains, a value call otherwise (`theta_postflop::exploit::call_kind`).
+being ahead, or by splitting the pot, is a drawing call (a draw), an underdog call (a made hand) or a float; else a
+call that "splits the pot" when it gains more by that than from worse hands, a value call otherwise. Either is a
+bluff-catcher when what it loses to better hands is at least 30 % of its gains and worse hands bring at least that
+share too (or more than the split does) (`theta_postflop::exploit::call_kind`).

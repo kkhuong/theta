@@ -68,7 +68,7 @@ JSON, one file per model (`<name>.json`) in the models folder: the `dir` argumen
 | `stab` | bets when checked to, or first when nobody raised the street before |
 | `fold_to_bet`, `raise_vs_bet` | facing a bet |
 | `fold_to_raise`, `reraise` | facing a raise |
-| `bet_size_pct`, `raise_size_pct` | the usual size, % of the pot (a raise: % of the pot after calling; default the bet size) |
+| `bet_size_pct`, `raise_size_pct` | the usual size, % of the pot (a raise: % of the pot after calling; default the bet size). Without one the solve's sizes are scaled up, noise included: `size_warning` says where that matters (USAGE.md, "Reports against a player model") |
 
 - **Presets** (built in, read-only; copy one to edit it): `station`, `nit`, `maniac`, `reg`. Estimated, typical values;
   the four types follow the shape GTOpen measured on 2009 25-50NL cash data (player_types.md), simplified and adjusted
@@ -231,8 +231,10 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
   model (`model`: player, name, decisions locked, free, by kind, the evidence used); `postflop_trust` treats the
   modelled player as the read (the hero is the other player). `off: true` removes the model's locks.
 - **Reports**: `postflop_report` `villain_model: {model, player, aggressor, trust}` solves every flop with the model on
-  that player (and trust below 1 for the other); each flop's row has `villain_model`. The report cache keys on the
-  model's content.
+  that player (and trust below 1 for the other); each flop's row has `villain_model`, with
+  `solved_again` for the solve against the model (`device`, `iterations`, `exploitability_pct`, `exact_best_response`,
+  `note`). `device` `both` shares the flops between the CPU and the GPU (2026-12-24), except with trust below 1, which
+  the CPU solves. The report cache keys on the model's content.
 
 ## Limits
 

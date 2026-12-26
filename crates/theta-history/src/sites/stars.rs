@@ -1,14 +1,19 @@
 //! PokerStars tournaments (`C_nI_`) and the same format without a blind
 //! level in the header (`C_ng`, the last parser HRC tries).
 
-use super::{actor, action_at, after_big_blind, button_slot, empty_seats, find, index_of, put, rotate, substring, Parser, Seats, State};
-use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
+use super::{
+    action_at, actor, after_big_blind, button_slot, empty_seats, find, index_of, put, rotate,
+    substring, Parser, Seats, State,
+};
 use crate::jdate::StrictFormat;
 use crate::jregex::{Pattern, MULTILINE};
-use crate::jtext::{amount, buy_in, cards, lines, parse_double, parse_int, round, strip, utf16_prefix, Thrown};
+use crate::jtext::{
+    amount, buy_in, cards, lines, parse_double, parse_int, round, strip, utf16_prefix, Thrown,
+};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_preflop::betting::ActionKind;
+use theta_runtime::compat;
 
 pub(crate) struct Stars {
     site: Site,
@@ -37,7 +42,10 @@ impl Stars {
                 0,
             ),
             dealt: Pattern::new(r"^Dealt to ([^\t\n\x0B\f\r]+?) \[([\w\ ]+)\]", 0),
-            board: Pattern::new(r"^\*{3} (FLOP|TURN|RIVER) \*{3} (\[[\w\ ]+\] )?\[([\w\ ]+)\]", 0),
+            board: Pattern::new(
+                r"^\*{3} (FLOP|TURN|RIVER) \*{3} (\[[\w\ ]+\] )?\[([\w\ ]+)\]",
+                0,
+            ),
             blind: Pattern::new(r"^([^\t\n\x0B\f\r]+?): posts (small|big) blind ", MULTILINE),
         }
     }
@@ -79,7 +87,9 @@ impl Stars {
     /// seat is empty (the button busted), the occupied seat before it stands in.
     fn order(seats: &Seats, button: i32) -> Thrown<Vec<Seat>> {
         let players = seats.iter().flatten().count();
-        let mut index = seats.iter().rposition(|s| s.as_ref().is_some_and(|s| s.seat == button));
+        let mut index = seats
+            .iter()
+            .rposition(|s| s.as_ref().is_some_and(|s| s.seat == button));
         if index.is_none() {
             let mut best_seat = -1;
             for (i, seat) in seats.iter().enumerate() {
@@ -102,7 +112,13 @@ impl Stars {
     /// Fixed mode: with a big blind posted and no small blind (a dead small blind, three
     /// players or more), the small blind is skipped and the big blind acts last; otherwise
     /// HRC's order from the button.
-    fn order_fixed(&self, hand: &mut Hand, seats: &Seats, button: i32, text: &str) -> Thrown<Vec<Seat>> {
+    fn order_fixed(
+        &self,
+        hand: &mut Hand,
+        seats: &Seats,
+        button: i32,
+        text: &str,
+    ) -> Thrown<Vec<Seat>> {
         let (mut small, mut big) = (false, None);
         let mut m = self.blind.matcher(text);
         while m.find() {
@@ -114,7 +130,9 @@ impl Stars {
         }
         let players = seats.iter().flatten().count();
         match big {
-            Some(name) if !small && players > 2 && seats.iter().flatten().any(|s| s.name == name) => {
+            Some(name)
+                if !small && players > 2 && seats.iter().flatten().any(|s| s.name == name) =>
+            {
                 hand.skip_sb = true;
                 after_big_blind(seats, Some(&name))
             }
@@ -138,18 +156,40 @@ impl Stars {
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
                 let all_in = m.group(7).is_some();
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else { continue };
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                    continue;
+                };
                 let chips = |g: usize| Ok::<i64, String>(round(amount(m.group(g))? * 100.0));
                 if verb.starts_with("checks") {
-                    hand.events.push(action_at(street, player, ActionKind::Check, 0, false)?);
+                    hand.events
+                        .push(action_at(street, player, ActionKind::Check, 0, false)?);
                 } else if verb.starts_with("folds") {
-                    hand.events.push(action_at(street, player, ActionKind::Fold, 0, false)?);
+                    hand.events
+                        .push(action_at(street, player, ActionKind::Fold, 0, false)?);
                 } else if verb.starts_with("calls") {
-                    hand.events.push(action_at(street, player, ActionKind::Call, chips(3)?, all_in)?);
+                    hand.events.push(action_at(
+                        street,
+                        player,
+                        ActionKind::Call,
+                        chips(3)?,
+                        all_in,
+                    )?);
                 } else if verb.starts_with("bets") {
-                    hand.events.push(action_at(street, player, ActionKind::Raise, chips(6)?, all_in)?);
+                    hand.events.push(action_at(
+                        street,
+                        player,
+                        ActionKind::Raise,
+                        chips(6)?,
+                        all_in,
+                    )?);
                 } else if verb.starts_with("raises") {
-                    hand.events.push(action_at(street, player, ActionKind::Raise, chips(5)?, all_in)?);
+                    hand.events.push(action_at(
+                        street,
+                        player,
+                        ActionKind::Raise,
+                        chips(5)?,
+                        all_in,
+                    )?);
                 }
                 continue;
             }
@@ -161,7 +201,10 @@ impl Stars {
                     Some('R') => 3,
                     _ => street,
                 };
-                hand.events.push(Event::Board { street: street as i32, cards: cards(m.group(3))? });
+                hand.events.push(Event::Board {
+                    street: street as i32,
+                    cards: cards(m.group(3))?,
+                });
                 continue;
             }
             let mut m = self.dealt.matcher(line);
@@ -197,9 +240,13 @@ impl Parser for Stars {
         hand.blind_chips[1] = amount(m.group(5))?;
         let cost = buy_in(m.group(4))?;
         // "2021/03/14 19:05:12 ET": the first 19 characters without letters.
-        let stamp: String =
-            utf16_prefix(m.group(7).unwrap_or(""), 19)?.chars().filter(|c| !c.is_ascii_alphabetic()).collect();
-        let date = StrictFormat::SlashedHour1.parse(strip(&stamp)).ok_or_else(|| format!("date \"{stamp}\""))?;
+        let stamp: String = utf16_prefix(m.group(7).unwrap_or(""), 19)?
+            .chars()
+            .filter(|c| !c.is_ascii_alphabetic())
+            .collect();
+        let date = StrictFormat::SlashedHour1
+            .parse(strip(&stamp))
+            .ok_or_else(|| format!("date \"{stamp}\""))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(m.group(3), Some(date));
         tournament.buy_in = cost[0];

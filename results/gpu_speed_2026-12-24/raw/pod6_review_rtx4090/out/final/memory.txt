@@ -1,0 +1,15 @@
+== 1200 MB left free
+free now 1199 MB of 24082
+{"case":"Kh7d2c/f32/plain/full","on":"gpu","error":"CubeCL: not enough memory on the GPU (out of device memory allocating 1670381568 bytes); this game needs about 3396 MB there"}
+{"case":"Kh7d2c5s9h/f32/plain/full","stack":2500,"on":"gpu","kernel":"flat false hpt 1 walks [1] plan-checked","iters":[20, 100],"pct":[2.6909,0.1474],"reduced":false,"true_pct":0.1474,"twins":0.000000,"twins_mean":0.0000000,"secs":0.9}
+{"case":"Kh7d2c5s/f32/plain/full","stack":2500,"on":"gpu","kernel":"flat true hpt 2 walks [5, 1] plan-checked","iters":[20, 100],"pct":[6.7625,0.4553],"reduced":false,"true_pct":0.4553,"twins":0.000000,"twins_mean":0.0000000,"secs":0.5}
+exit 0
+== 2200 MB left free
+free now 2199 MB of 24082
+{"case":"Kh7d2c/f32/plain/full","on":"gpu","error":"CubeCL: not enough memory on the GPU (out of device memory allocating 1670381568 bytes); this game needs about 3396 MB there"}
+{"case":"Kh7d2c5s9h/f32/plain/full","stack":2500,"on":"gpu","kernel":"flat false hpt 1 walks [1] plan-checked","iters":[20, 100],"pct":[2.6909,0.1474],"reduced":false,"true_pct":0.1474,"twins":0.000000,"twins_mean":0.0000000,"secs":0.5}
+{"case":"Kh7d2c5s/f32/plain/full","stack":2500,"on":"gpu","kernel":"flat true hpt 2 walks [5, 1] plan-checked","iters":[20, 100],"pct":[6.7625,0.4553],"reduced":false,"true_pct":0.4553,"twins":0.000000,"twins_mean":0.0000000,"secs":0.5}
+exit 0
+== the whole card
+{"case":"Kh7d2c5s9h/f32/plain/full","stack":2500,"on":"gpu","kernel":"flat false hpt 1 walks [1] plan-checked","iters":[20, 100],"pct":[2.6909,0.1474],"reduced":false,"true_pct":0.1474,"twins":0.000000,"twins_mean":0.0000000,"secs":0.7}
+{"case":"Kh7d2c5s/f32/plain/full","stack":2500,"on":"gpu","kernel":"flat true hpt 2 walks [5, 1] plan-checked","iters":[20, 100],"pct":[6.7625,0.4553],"reduced":false,"true_pct":0.4553,"twins":0.000000,"twins_mean":0.0000000,"secs":0.5}

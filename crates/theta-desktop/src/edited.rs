@@ -12,10 +12,14 @@ pub fn set(window: &WebviewWindow, edited: bool) {
     use objc2_app_kit::NSApplication;
     // The window is found among the application's windows by its address (compared, never
     // dereferenced), so this takes no unsafe code.
-    let Ok(target) = window.ns_window() else { return };
+    let Ok(target) = window.ns_window() else {
+        return;
+    };
     let target = target as usize;
     let _ = window.run_on_main_thread(move || {
-        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
         let app = NSApplication::sharedApplication(mtm);
         for w in app.windows().iter() {
             if Retained::as_ptr(&w) as usize == target {

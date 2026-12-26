@@ -1,0 +1,6 @@
+  device: Stats { hands: 6281, batches: 3, small: 473, seconds: 0.693175439, wall: 0.819059746, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+  device: Stats { hands: 6281, batches: 3, small: 473, seconds: 0.467057283, wall: 0.482333242, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+  device: Stats { hands: 6281, batches: 3, small: 473, seconds: 0.457271222, wall: 0.473205617, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+  device: Stats { hands: 6281, batches: 3, small: 473, seconds: 0.456080789, wall: 0.472175333, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+  device: Stats { hands: 6281, batches: 3, small: 473, seconds: 0.457814201, wall: 0.473414859, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+ft7 2 mode=default threads=13 median 0.526s min 0.522s max 0.889s (n=5) checksum 7.929120905135e4 ends 63

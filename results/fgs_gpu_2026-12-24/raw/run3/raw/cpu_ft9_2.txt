@@ -1,0 +1,1 @@
+ft9 2 mode=default threads=10 median 16.442s min 16.014s max 16.446s (n=3) checksum 1.967572570637e5 ends 129

@@ -1,0 +1,123 @@
+debconf: delaying package configuration, since apt-utils is not installed
+GPU 0: NVIDIA L4 (UUID: GPU-1b21cbc2-b7d3-bcca-54f4-75c1888ae743)
+gpu probe: ok (context and 1 MiB on device 0)
+THETA-GPU-OK
+THETA-MACHINE:date_utc: 2026-12-24T04:29:59Z
+THETA-MACHINE:pod: ubv9i9sthb7gce
+THETA-MACHINE:commit: none given at launch
+THETA-MACHINE:patch_sha256: none in the environment
+THETA-MACHINE:launched_from: 3c082949dd0633d3b976c0535f1989f61b64ab96 (uncommitted changes)
+THETA-MACHINE:cpu_model: AMD EPYC 9254 24-Core Processor
+THETA-MACHINE:cpu_threads: 48
+THETA-MACHINE:cpu_quota: 510000 100000
+THETA-MACHINE:memory_kb: 527869152
+THETA-MACHINE:gpu: NVIDIA L4, 595.112.13, 23034 MiB;
+THETA-MACHINE:os: Ubuntu 24.04.5 LTS, kernel 6.8.0-149-generic
+THETA-MACHINE:cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+THETA-BUNDLE-WAIT
+THETA-POD-READY
+[bench 04:31:41] theta CubeCL benchmark: hard limit 28 min for the work, then 10 min idle
+[bench 04:31:41] packages
+debconf: delaying package configuration, since apt-utils is not installed
+[bench 04:31:52] GPU: NVIDIA L4 -> /opt/theta/results/gpu_cloud_2026-12-24_preflop_mc_nvidia_l4
+  vulkan: 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+  vulkan: 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[bench 04:31:52] Rust
+rustc 1.100.1 (20ddd0171 2026-11-25)
+[bench 04:33:06] build: tests and mc_gpu_bench (--features gpu-cubecl,gpu-cubecl-cuda, slim)
+   Compiling brotli-decompressor v6.4.2
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling memmap2 v0.9.11
+   Compiling zstd v0.12.4
+    Finished `release` profile [optimized] target(s) in 3m 47s
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+    Finished `release` profile [optimized] target(s) in 2m 47s
+  Executable unittests src/lib.rs (/root/theta-target/release/build/theta-preflop/c71dc107bb2682b2/out/theta_preflop-c71dc107bb2682b2)
+[bench 04:39:41] tests on CubeCL cuda: the kernel against the safe twin and the CPU
+test mc_gpu::cubecl_backend::tests::a_dropped_launch_is_no_result ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+test mc_gpu::cubecl_backend::tests::a_full_log_is_a_fault ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+test mc_gpu::cubecl_backend::tests::a_run_on_the_kernel_is_the_twins_and_the_cpus_spread ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+chip3_push_bba1: device vs cpu EV gap 3.11e-3 (cpu spread 5.02e-3), strategy gap 0.168 (cpu spread 0.179)
+icm3_push_reg0125: device vs cpu EV gap 7.04e-4 (cpu spread 9.76e-4), strategy gap 0.162 (cpu spread 0.164)
+chip3_raise_bba1_top: device vs cpu EV gap 1.27e-3 (cpu spread 2.12e-3), strategy gap 0.292 (cpu spread 0.289)
+chip6_push_bba1: device vs cpu EV gap 2.63e-3 (cpu spread 2.83e-3), strategy gap 0.198 (cpu spread 0.216)
+icm6_push_reg0125: device vs cpu EV gap 1.69e-3 (cpu spread 2.04e-3), strategy gap 0.211 (cpu spread 0.217)
+chip9_push_reg0125: device vs cpu EV gap 2.47e-3 (cpu spread 4.39e-3), strategy gap 0.173 (cpu spread 0.180)
+icm9_push_bba1: device vs cpu EV gap 1.27e-3 (cpu spread 1.85e-3), strategy gap 0.188 (cpu spread 0.210)
+chip3_raise_100bb_bba1: device vs cpu EV gap 1.17e-3 (cpu spread 1.09e-3), strategy gap 0.307 (cpu spread 0.301)
+bounty3_raise_even_blinds_bba1: device vs cpu EV gap 2.33e-3 (cpu spread 1.47e-3), strategy gap 0.328 (cpu spread 0.382)
+test mc_gpu::cubecl_backend::tests::every_sampling_mode_matches_the_twin ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+test mc_gpu::cubecl_backend::tests::the_log_is_the_twins ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+test mc_gpu::path_tests::a_broken_launch_is_never_a_result ... ok
+test mc_gpu::path_tests::a_changed_tree_gets_a_new_plan ... ok
+test mc_gpu::path_tests::a_lock_after_the_choice_ends_the_gpu_part ... ok
+test mc_gpu::path_tests::a_missing_device_is_a_refusal_not_a_failure ... ok
+test mc_gpu::path_tests::an_unchanged_tree_keeps_its_plan ... ok
+test mc_gpu::path_tests::batches_grow_with_the_deals_counted_once ... ok
+test mc_gpu::reference::tests::an_extra_board_that_cannot_be_dealt_raises_the_flag ... ok
+test mc_gpu::tests::a_launch_of_the_twin_is_well_formed ... ok
+test mc_gpu::tests::a_seed_gives_the_same_hand_whatever_the_batches_do ... ok
+test mc_gpu::tests::applying_a_log_counts_every_update ... ok
+test mc_gpu::tests::explore_batch_caps ... ignored
+test mc_gpu::tests::explore_spread_statistics ... ignored
+test mc_gpu::tests::no_deal_repeats_in_a_long_run ... ok
+test mc_gpu::tests::strength7_is_the_cpu_evaluator ... ok
+test mc_gpu::tests::the_even_blinds_spot_has_no_bias ... seat 0: cpu 56.292, twin 56.290, standard error of the difference 0.008
+test mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin ... ok
+test mc_gpu::tests::the_plan_of_every_spot_checks_and_a_damaged_one_does_not ... chip3_push_bba1: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+test mc_gpu::tests::the_spots_cover_the_check_flags_and_the_tie ... 6 folds beside a check, 1 checks that go on, 64 ties of three actions
+test mc_gpu::tests::the_stream_is_uniform_and_distinct_per_deal ... ok
+test mc_gpu::tests::the_twin_is_within_the_cpu_run_to_run_spread ... chip3_push_bba1: EV gap gpu-cpu mean 1.27e-3 (cpu pairs: mean 1.14e-3, max 2.08e-3); strategy gap gpu-cpu mean 0.103 (cpu pairs: mean 0.112, max 0.129)
+icm3_push_reg0125: EV gap gpu-cpu mean 2.61e-4 (cpu pairs: mean 3.06e-4, max 6.19e-4); strategy gap gpu-cpu mean 0.106 (cpu pairs: mean 0.113, max 0.139)
+chip3_raise_bba1_top: EV gap gpu-cpu mean 4.94e-4 (cpu pairs: mean 7.16e-4, max 1.11e-3); strategy gap gpu-cpu mean 0.199 (cpu pairs: mean 0.210, max 0.225)
+chip6_push_bba1: EV gap gpu-cpu mean 1.38e-3 (cpu pairs: mean 1.33e-3, max 2.16e-3); strategy gap gpu-cpu mean 0.106 (cpu pairs: mean 0.109, max 0.126)
+icm6_push_reg0125: EV gap gpu-cpu mean 5.24e-4 (cpu pairs: mean 8.11e-4, max 1.34e-3); strategy gap gpu-cpu mean 0.155 (cpu pairs: mean 0.157, max 0.177)
+chip9_push_reg0125: EV gap gpu-cpu mean 1.15e-3 (cpu pairs: mean 1.08e-3, max 1.49e-3); strategy gap gpu-cpu mean 0.150 (cpu pairs: mean 0.139, max 0.169)
+icm9_push_bba1: EV gap gpu-cpu mean 5.10e-4 (cpu pairs: mean 4.61e-4, max 6.57e-4); strategy gap gpu-cpu mean 0.148 (cpu pairs: mean 0.147, max 0.161)
+test result: ok. 23 passed; 0 failed; 2 ignored; 0 measured; 126 filtered out; finished in 80.92s
+[bench 04:41:02] mc_gpu_bench on CubeCL cuda (spots: all)
+device: CubeCL cuda: NVIDIA L4; CPU threads: 5; runouts 8; spots: all
+### Accuracy: the device's gap to 6 CPU runs against the CPU's run-to-run spread
+EV gap: largest seat difference relative to the largest EV; strategy gap: busiest decisions, class-weighted total variation (max over decisions).
+| spot | ante | deals | EV gap device-CPU (mean of runs) | EV gap CPU pairs (mean / max) | strategy gap device-CPU | strategy gap CPU pairs (mean / max) | within |
+|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 200000 | 9.87e-4 | 1.35e-3 / 2.17e-3 | 0.097 | 0.097 / 0.109 | yes |
+| icm3_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 200000 | 9.20e-5 | 1.33e-4 / 2.90e-4 | 0.104 | 0.110 / 0.126 | yes |
+| chip3_raise_bba1_top | ante 1 bb BB ante posted first, on top of the stacks | 400000 | 5.10e-4 | 8.10e-4 / 1.61e-3 | 0.209 | 0.205 / 0.230 | yes |
+| chip3_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 200000 | 8.27e-4 | 9.14e-4 / 1.49e-3 | 0.108 | 0.100 / 0.116 | yes |
+| icm3_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 1.47e-4 | 2.17e-4 / 3.65e-4 | 0.068 | 0.070 / 0.084 | yes |
+| chip6_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 300000 | 9.53e-4 | 9.51e-4 / 1.47e-3 | 0.104 | 0.112 / 0.129 | yes |
+| icm6_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 300000 | 5.01e-4 | 5.01e-4 / 1.02e-3 | 0.152 | 0.155 / 0.176 | yes |
+| chip6_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 300000 | 8.76e-4 | 1.04e-3 / 1.78e-3 | 0.111 | 0.113 / 0.133 | yes |
+| chip6_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 600000 | 5.62e-4 | 8.15e-4 / 1.34e-3 | 0.234 | 0.240 / 0.266 | yes |
+| icm6_raise_reg0125 | ante 0.125 bb from every seat, from the stacks | 600000 | 3.60e-4 | 4.09e-4 / 8.04e-4 | 0.296 | 0.296 / 0.365 | yes |
+| chip9_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 400000 | 1.19e-3 | 1.06e-3 / 2.09e-3 | 0.140 | 0.142 / 0.170 | yes |
+| icm9_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 4.36e-4 | 5.09e-4 / 9.11e-4 | 0.148 | 0.149 / 0.177 | yes |
+| chip9_push_bba1_top | ante 1 bb BB ante posted first, on top of the stacks | 400000 | 8.23e-4 | 1.11e-3 / 1.58e-3 | 0.139 | 0.132 / 0.144 | yes |
+| icm9_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 400000 | 4.77e-4 | 5.37e-4 / 7.85e-4 | 0.156 | 0.146 / 0.165 | yes |
+### Speed: 2000000 deals per run, medians of 3 (first run of the device compiles the kernel and is not timed)
+| spot | nodes | decisions | CPU 1 thread | CPU 5 threads | device | device vs 1 thread | device vs 5 threads | batches (entries) | seconds: snapshot / device / apply (of it the check and the sort) | first 4,096 deals (compile, upload) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | 13 | 6 | 1.424 Mdeals/s | 2.817 Mdeals/s | 3.476 Mdeals/s | 2.44x | 1.23x | 213 (5694478) | 0.01 / 0.24 / 0.29 (0.17) | 0.00 s |
+| icm3_push_reg0125 | 13 | 6 | 1.519 Mdeals/s | 2.838 Mdeals/s | 3.505 Mdeals/s | 2.31x | 1.24x | 213 (5740035) | 0.01 / 0.24 / 0.29 (0.18) | 0.01 s |
+| chip3_raise_bba1_top | 61 | 24 | 0.980 Mdeals/s | 2.190 Mdeals/s | 2.970 Mdeals/s | 3.03x | 1.36x | 213 (7029148) | 0.01 / 0.33 / 0.33 (0.17) | 0.01 s |
+| chip3_push_reg0125_top | 13 | 6 | 1.560 Mdeals/s | 3.300 Mdeals/s | 3.478 Mdeals/s | 2.23x | 1.05x | 213 (5523394) | 0.01 / 0.25 / 0.43 (0.23) | 0.00 s |
+| icm3_raise_bba1 | 49 | 20 | 1.072 Mdeals/s | 2.616 Mdeals/s | 3.536 Mdeals/s | 3.30x | 1.35x | 213 (6331502) | 0.01 / 0.30 / 0.42 (0.23) | 0.01 s |
+| chip6_push_bba1 | 125 | 62 | 0.576 Mdeals/s | 1.287 Mdeals/s | 1.752 Mdeals/s | 3.04x | 1.36x | 213 (11878203) | 0.01 / 0.44 / 0.43 (0.26) | 0.01 s |
+| icm6_push_reg0125 | 125 | 62 | 0.620 Mdeals/s | 1.360 Mdeals/s | 1.655 Mdeals/s | 2.67x | 1.22x | 213 (11886230) | 0.01 / 0.48 / 0.55 (0.34) | 0.01 s |
+| chip6_push_reg0125_top | 125 | 62 | 0.597 Mdeals/s | 1.322 Mdeals/s | 1.550 Mdeals/s | 2.60x | 1.17x | 213 (11842442) | 0.01 / 0.54 / 0.64 (0.39) | 0.01 s |
+| chip6_raise_bba1 | 483 | 214 | 0.395 Mdeals/s | 0.982 Mdeals/s | 1.038 Mdeals/s | 2.63x | 1.06x | 213 (13409095) | 0.03 / 0.90 / 0.98 (0.42) | 0.01 s |
+| icm6_raise_reg0125 | 471 | 211 | 0.412 Mdeals/s | 1.075 Mdeals/s | 1.047 Mdeals/s | 2.54x | 0.97x | 213 (12839510) | 0.02 / 0.85 / 0.70 (0.35) | 0.02 s |
+| chip9_push_reg0125 | 1021 | 510 | 0.289 Mdeals/s | 0.761 Mdeals/s | 0.896 Mdeals/s | 3.10x | 1.18x | 213 (17931025) | 0.04 / 1.02 / 1.17 (0.53) | 0.02 s |
+| icm9_push_bba1 | 1021 | 510 | 0.333 Mdeals/s | 0.834 Mdeals/s | 0.960 Mdeals/s | 2.88x | 1.15x | 213 (17942360) | 0.05 / 0.92 / 1.20 (0.60) | 0.02 s |
+| chip9_push_bba1_top | 1021 | 510 | 0.303 Mdeals/s | 0.751 Mdeals/s | 0.958 Mdeals/s | 3.16x | 1.28x | 213 (17911136) | 0.04 / 0.82 / 0.80 (0.40) | 0.02 s |
+[bench 04:47:35] what auto may meet on CubeCL cuda: one runout, and the length theta tune times
+[bench 04:49:01] a long run on CubeCL cuda: 100 million deals twice against three CPU runs of as many
+device: CubeCL cuda: NVIDIA L4; CPU threads: 5; runouts 8; spots: small
+### Accuracy: the device's gap to 3 CPU runs against the CPU's run-to-run spread
+EV gap: largest seat difference relative to the largest EV; strategy gap: busiest decisions, class-weighted total variation (max over decisions).
+| spot | ante | deals | EV gap device-CPU (mean of runs) | EV gap CPU pairs (mean / max) | strategy gap device-CPU | strategy gap CPU pairs (mean / max) | within |
+|---|---|---|---|---|---|---|---|
+| | | | (mean over 2 device runs) | | | | |
+| chip6_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 100000000 | 5.91e-5 | 5.62e-5 / 6.23e-5 | 0.010 | 0.009 / 0.010 | NO |
+[bench 04:54:21] the nash operation's device tests on CubeCL cuda

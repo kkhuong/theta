@@ -1,0 +1,26 @@
+device CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand of_it_transfers cores_equal largest_gap
+THR F64 3 128 0.3057 0.1496 0.0031 2.0 7.1e-15
+THR F64 3 512 0.6311 0.0403 0.0012 15.6 7.1e-15
+THR F64 3 2048 0.4494 0.0104 0.0008 43.1 7.1e-15
+THR F64 3 8192 0.5347 0.0040 0.0013 133.7 7.1e-15
+THR F64 6 128 2.3112 1.0182 0.0111 2.3 1.1e-14
+THR F64 6 512 2.5228 0.2988 0.0311 8.4 1.1e-14
+THR F64 6 2048 2.4059 0.0904 0.0221 26.6 1.1e-14
+THR F64 6 8192 2.1282 0.0436 0.0174 48.8 1.1e-14
+THR F64 9 128 6.5677 2.5680 0.0437 2.6 1.1e-14
+THR F64 9 512 6.8647 0.8085 0.1498 8.5 1.1e-14
+THR F64 9 2048 7.1714 0.3142 0.1102 22.8 1.1e-14
+device CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (DoubleFloat)
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand of_it_transfers cores_equal largest_gap
+THR DoubleFloat 3 128 0.4034 0.1547 0.0055 2.6 3.1e-13
+THR DoubleFloat 3 512 0.4693 0.0404 0.0016 11.6 3.1e-13
+THR DoubleFloat 3 2048 0.5834 0.0106 0.0008 55.3 3.1e-13
+THR DoubleFloat 3 8192 0.5506 0.0034 0.0005 161.5 3.1e-13
+THR DoubleFloat 6 128 2.7165 1.3203 0.0135 2.1 2.4e-13
+THR DoubleFloat 6 512 2.5253 0.3166 0.0079 8.0 2.4e-13
+THR DoubleFloat 6 2048 2.5312 0.1032 0.0197 24.5 2.4e-13
+THR DoubleFloat 6 8192 2.2878 0.0467 0.0203 48.9 2.4e-13
+THR DoubleFloat 9 128 6.6822 3.1150 0.0439 2.1 2.2e-13
+THR DoubleFloat 9 512 7.0853 0.9878 0.1127 7.2 2.2e-13
+THR DoubleFloat 9 2048 6.4432 0.3442 0.1317 18.7 2.2e-13

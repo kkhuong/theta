@@ -96,13 +96,15 @@ impl Earlier {
 pub(super) struct Book {
     pub(super) held: Vec<String>,
     /// Decisions given incentives by postflop_incentives.
-    incentives: Vec<String>,
+    pub(super) incentives: Vec<String>,
     edits: Vec<Edit>,
     /// Why the strategies shown are not yet those of the spot as it is nodelocked now: set when nodelocks change and
     /// no iteration follows (`max_iterations` 0; a nodelock writes its rows into the strategy sums and an undo cannot
     /// take them back out), cleared by the next solve that iterates (`run_solver_with`). Reported as `stale` in every
     /// answer that shows strategies or results, so an old answer is never shown as current.
     pub(super) stale: Option<String>,
+    /// A `.cfr` that did not say which hands were nodelocked: what was taken for them (`cfr_locks`), said on opening.
+    pub(super) guessed: Option<String>,
     /// Edits dropped by the caps (MAX_EDITS, MAX_EDIT_BYTES): undo_all then goes back only as far as the oldest kept.
     dropped: usize,
 }
@@ -325,7 +327,7 @@ pub(super) fn action_index(actions: &[Value], key: &str) -> Result<usize, String
     };
     found.ok_or_else(|| {
         let names: Vec<&str> = actions.iter().filter_map(|a| a["label"].as_str()).collect();
-        format!("no action \"{key}\" here; the actions are {}", names.join(", "))
+        theta_runtime::fault::said::lock_action(key, &names.join(", ")).text(format!("no action \"{key}\" here; the actions are {}", names.join(", ")))
     })
 }
 
@@ -431,7 +433,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
     }
     if let Some(fl) = &a.frequency {
         if !(0.0..=1.0).contains(&fl.frequency) {
-            return Err("frequency: between 0 and 1".into());
+            return Err(theta_runtime::fault::said::lock_frequency().text("frequency: between 0 and 1"));
         }
         let k = action_index(&actions, &fl.action)?;
         if a.fit.as_deref() == Some("scale") {
@@ -495,6 +497,8 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let earlier = Earlier::of(&a)?;
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
+    // Before a nodelock is changed, not after it.
+    may_solve_on(&spot, a.max_iterations.unwrap_or_else(|| spot.default_max_iterations()))?;
     if a.unlock_all || a.undo || a.undo_all {
         return book_edit(&mut spot, &a);
     }
@@ -856,7 +860,7 @@ pub fn locks(args: &Value) -> Result<Output, String> {
 }
 
 /// The decisions with incentives: `[{path, incentives}]` (theta's kernel only).
-fn incentive_list(spot: &Spot) -> Value {
+pub(super) fn incentive_list(spot: &Spot) -> Value {
     json!(spot.nodelocks.incentives.iter().filter_map(|p| spot.engine.incentives_at(p).ok().flatten().map(|v| json!({"path": p, "incentives": v}))).collect::<Vec<_>>())
 }
 
@@ -947,8 +951,18 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
         // Set without a solve: the strategies shown are those before the incentives until the spot is solved on.
         spot.nodelocks.stale = Some("incentives changed without a solve: solve again (postflop_resolve)".into());
     }
+    let changed = !edit.nodes.is_empty();
     edit.commit(&mut spot);
+    if changed {
+        // Measured with them, as a file of this spot is when it is opened.
+        spot.results = super::spot_results(&mut spot)?;
+        spot.engine.release_pool();
+    }
     let list = incentive_list(&spot);
     let n = list.as_array().map_or(0, Vec::len);
-    Ok(Output { text: format!("{n} decision(s) with incentives"), json: json!({"handle": a.handle, "incentives": list}) })
+    let mut json = json!({"handle": a.handle, "incentives": list});
+    if let Some(why) = &spot.nodelocks.stale {
+        json["stale"] = json!(why);
+    }
+    Ok(Output { text: format!("{n} decision(s) with incentives"), json })
 }

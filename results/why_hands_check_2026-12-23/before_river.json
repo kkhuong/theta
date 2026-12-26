@@ -1,0 +1,493 @@
+{
+ "total": {
+  "hand": 46544,
+  "line": 1288,
+  "class": 6741,
+  "text": 216
+ },
+ "wrong": {
+  "hand": 23450,
+  "line": 481,
+  "class": 1752,
+  "text": 78
+ },
+ "groups": {
+  "hand": {
+   "hands": 1199,
+   "numbers": 0,
+   "words": 23177
+  },
+  "line": {
+   "hands": 98,
+   "numbers": 0,
+   "words": 388
+  },
+  "class": {
+   "hands": 1178,
+   "numbers": 712,
+   "words": 0
+  },
+  "text": {
+   "hands": 0,
+   "numbers": 0,
+   "words": 78
+  }
+ },
+ "reasons": {
+  "hand": {
+   "wording": 22964,
+   "equity denied on the river": 10365,
+   "hand called a draw, has none": 104,
+   "names a hand that does not belong": 1095
+  },
+  "line": {
+   "wording": 388,
+   "names a hand that brings under 2 %": 97,
+   "names a hand that does not belong": 28
+  },
+  "class": {
+   "heading true of some combos only": 1178,
+   "rows do not add up to the gain": 712
+  },
+  "text": {
+   "text calls a call a bet": 78
+  }
+ },
+ "notes": {
+  "parts of 0.005 bb or more with a hand named": 146853,
+  "hands named": 245098,
+  "river: \"value bet\"": 7667,
+  "river: \"equity denial\"": 10365,
+  "river: \"bluff\"": 12948,
+  "river: \"draw\"": 104,
+  "river: \"block bet\"": 302,
+  "river: \"value call\"": 2886,
+  "river: \"bluff-catcher\"": 12242,
+  "river: \"none\"": 30
+ },
+ "byStreet": {
+  "hand river": {
+   "total": 46544,
+   "wrong": 23450
+  },
+  "line river": {
+   "total": 1288,
+   "wrong": 481
+  },
+  "class river": {
+   "total": 6741,
+   "wrong": 1752
+  },
+  "text river": {
+   "total": 216,
+   "wrong": 78
+  }
+ },
+ "spots": [
+  {
+   "board": "Ks9d5c2h2d",
+   "texture": "rainbow runout, river pairs",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 4716,
+     "wrong": 2242
+    },
+    "line": {
+     "total": 134,
+     "wrong": 21
+    },
+    "class": {
+     "total": 656,
+     "wrong": 54
+    },
+    "text": {
+     "total": 19,
+     "wrong": 7
+    }
+   },
+   "nodes": 9,
+   "pairs": 19,
+   "numbers": 19,
+   "exploitability_pct": 0.17194705339637956,
+   "iterations": 120,
+   "seconds": 10
+  },
+  {
+   "board": "As8d3cJhQh",
+   "texture": "ace-high, no flush",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 4373,
+     "wrong": 1994
+    },
+    "line": {
+     "total": 116,
+     "wrong": 20
+    },
+    "class": {
+     "total": 668,
+     "wrong": 39
+    },
+    "text": {
+     "total": 19,
+     "wrong": 7
+    }
+   },
+   "nodes": 9,
+   "pairs": 19,
+   "numbers": 19,
+   "exploitability_pct": 0.14307857756675513,
+   "iterations": 96,
+   "seconds": 15
+  },
+  {
+   "board": "9h5c2d3s8c",
+   "texture": "nine-high",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 4303,
+     "wrong": 1873
+    },
+    "line": {
+     "total": 118,
+     "wrong": 19
+    },
+    "class": {
+     "total": 576,
+     "wrong": 37
+    },
+    "text": {
+     "total": 16,
+     "wrong": 6
+    }
+   },
+   "nodes": 8,
+   "pairs": 16,
+   "numbers": 16,
+   "exploitability_pct": 0.17502244533695488,
+   "iterations": 120,
+   "seconds": 8
+  },
+  {
+   "board": "8s7d6cKh5s",
+   "texture": "four to a straight",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 6445,
+     "wrong": 3203
+    },
+    "line": {
+     "total": 170,
+     "wrong": 36
+    },
+    "class": {
+     "total": 928,
+     "wrong": 65
+    },
+    "text": {
+     "total": 25,
+     "wrong": 9
+    }
+   },
+   "nodes": 11,
+   "pairs": 25,
+   "numbers": 25,
+   "exploitability_pct": 0.189026240925002,
+   "iterations": 77,
+   "seconds": 10
+  },
+  {
+   "board": "Qs7s2s9d4s",
+   "texture": "four to a flush",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 5751,
+     "wrong": 2332
+    },
+    "line": {
+     "total": 154,
+     "wrong": 30
+    },
+    "class": {
+     "total": 864,
+     "wrong": 607
+    },
+    "text": {
+     "total": 25,
+     "wrong": 9
+    }
+   },
+   "nodes": 11,
+   "pairs": 25,
+   "numbers": 25,
+   "exploitability_pct": 0.1499154726005138,
+   "iterations": 120,
+   "seconds": 13
+  },
+  {
+   "board": "AhKh5cTh2d",
+   "texture": "flush came in",
+   "street": "river",
+   "ranges": "narrow",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 1152,
+     "wrong": 560
+    },
+    "line": {
+     "total": 99,
+     "wrong": 18
+    },
+    "class": {
+     "total": 191,
+     "wrong": 31
+    },
+    "text": {
+     "total": 16,
+     "wrong": 6
+    }
+   },
+   "nodes": 8,
+   "pairs": 16,
+   "numbers": 16,
+   "exploitability_pct": 0.17101235590673286,
+   "iterations": 77,
+   "seconds": 5
+  },
+  {
+   "board": "JsJd4c4hAs",
+   "texture": "two pair on the board",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 6888,
+     "wrong": 3783
+    },
+    "line": {
+     "total": 158,
+     "wrong": 77
+    },
+    "class": {
+     "total": 1056,
+     "wrong": 76
+    },
+    "text": {
+     "total": 28,
+     "wrong": 10
+    }
+   },
+   "nodes": 12,
+   "pairs": 28,
+   "numbers": 28,
+   "exploitability_pct": 0.18239939701584273,
+   "iterations": 77,
+   "seconds": 9
+  },
+  {
+   "board": "7s7h7dKcQd",
+   "texture": "trips on the board",
+   "street": "river",
+   "ranges": "narrow",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 2116,
+     "wrong": 1238
+    },
+    "line": {
+     "total": 78,
+     "wrong": 50
+    },
+    "class": {
+     "total": 370,
+     "wrong": 61
+    },
+    "text": {
+     "total": 31,
+     "wrong": 11
+    }
+   },
+   "nodes": 13,
+   "pairs": 31,
+   "numbers": 31,
+   "exploitability_pct": 0.16603180095282838,
+   "iterations": 120,
+   "seconds": 6
+  },
+  {
+   "board": "9h8d7c6s5h",
+   "texture": "a straight on the board",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 4147,
+     "wrong": 2330
+    },
+    "line": {
+     "total": 108,
+     "wrong": 90
+    },
+    "class": {
+     "total": 538,
+     "wrong": 177
+    },
+    "text": {
+     "total": 14,
+     "wrong": 5
+    }
+   },
+   "nodes": 8,
+   "pairs": 14,
+   "numbers": 14,
+   "exploitability_pct": 0.16011702748631745,
+   "iterations": 120,
+   "seconds": 7
+  },
+  {
+   "board": "KdQd7d3d2d",
+   "texture": "a flush on the board",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 6653,
+     "wrong": 3895
+    },
+    "line": {
+     "total": 153,
+     "wrong": 120
+    },
+    "class": {
+     "total": 894,
+     "wrong": 605
+    },
+    "text": {
+     "total": 23,
+     "wrong": 8
+    }
+   },
+   "nodes": 11,
+   "pairs": 23,
+   "numbers": 23,
+   "exploitability_pct": 0.17609978585190117,
+   "iterations": 150,
+   "seconds": 11
+  }
+ ],
+ "examples": {
+  "hand: wording": [
+   "Ks9d5c2h2d OOP at r:0, Bet 2 (34%) over Check: 2s2c: \"Bloat: worse hands call but the pot grows against the hands that outdraw it\": no card to come on the river",
+   "As8d3cJhQh OOP at r:0, Bet 2 (34%) over Check: 2d2c: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "9h5c2d3s8c OOP at r:0, Bet 2 (34%) over Check: 2h2c: \"Bloat: worse hands call but the pot grows against the hands that outdraw it\": no card to come on the river",
+   "8s7d6cKh5s OOP at r:0, Bet 2 (34%) over Check: 2d2c: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "Qs7s2s9d4s OOP at r:0, Bet 2 (34%) over Check: 3d3c: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "AhKh5cTh2d OOP at r:0, Bet 6.44 (33%) over Check: 7h6h: \"Bloat: worse hands call but the pot grows against the hands that outdraw it\": no card to come on the river",
+   "JsJd4c4hAs OOP at r:0, Bet 2 (34%) over Check: 2d2c: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "7s7h7dKcQd OOP at r:0, Bet 6.44 (33%) over Check: 7c6c: \"Bloat: worse hands call but the pot grows against the hands that outdraw it\": no card to come on the river"
+  ],
+  "hand: equity denied on the river": [
+   "Ks9d5c2h2d OOP at r:0, Bet 2 (34%) over Check: 3d3c: \"equity denial\" with no card to come",
+   "As8d3cJhQh OOP at r:0, Bet 2 (34%) over Check: 6d6c: \"equity denial\" with no card to come",
+   "9h5c2d3s8c OOP at r:0, Bet 2 (34%) over Check: KcTc: \"equity denial\" with no card to come",
+   "8s7d6cKh5s OOP at r:0, Bet 2 (34%) over Check: 2d2c: \"equity denial\" with no card to come",
+   "Qs7s2s9d4s OOP at r:0, Bet 2 (34%) over Check: 5d5c: \"equity denial\" with no card to come",
+   "AhKh5cTh2d OOP at r:0, Bet 6.44 (33%) over Check: QdQc: \"equity denial\" with no card to come",
+   "JsJd4c4hAs OOP at r:0, Bet 2 (34%) over Check: 2d2c: \"equity denial\" with no card to come",
+   "7s7h7dKcQd OOP at r:0, Bet 6.44 (33%) over Check: AcTc: \"equity denial\" with no card to come"
+  ],
+  "hand: hand called a draw, has none": [
+   "Ks9d5c2h2d OOP at r:0, Bet 2 (34%) over Check: Ac3c: \"draw\" for ace high without a flush or straight draw",
+   "9h5c2d3s8c OOP at r:0, Bet 2 (34%) over Check: Ac6c: \"draw\" for ace high without a flush or straight draw",
+   "9h8d7c6s5h OOP at r:0, Bet 2 (34%) over Check: KcJc: \"draw\" for king high without a flush or straight draw",
+   "KdQd7d3d2d OOP at r:0, Bet 6.44 (33%) over Check: 5c4c: \"draw\" for nothing without a flush or straight draw"
+  ],
+  "line: wording": [
+   "Ks9d5c2h2d OOP at r:0, Bet 2 (34%) over Check: Ace high: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "As8d3cJhQh OOP at r:0:c:b2, Raise 12 (101%) over Fold: Set: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "9h5c2d3s8c OOP at r:0, Bet 2 (34%) over Check: Ace high: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "8s7d6cKh5s OOP at r:0, Bet 2 (34%) over Check: Pocket pair below top pair: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "Qs7s2s9d4s OOP at r:0, Bet 2 (34%) over Check: Pocket pair below top pair: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "AhKh5cTh2d OOP at r:0, Bet 6.44 (33%) over Check: Top pair, weak kicker: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "JsJd4c4hAs OOP at r:0, Bet 2 (34%) over Check: Weak pair: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river",
+   "7s7h7dKcQd OOP at r:0:c:b6.44, Raise 38.82 (100%) over Fold: Full house: \"Equity denial: worse hands with equity fold instead of seeing a card\": no card to come on the river"
+  ],
+  "line: names a hand that brings under 2 %": [
+   "Ks9d5c2h2d OOP at r:0, Bet 2 (34%) over Check: Ace high: \"Mostly equity denial from Nothing, the same hand\": the same hand brings 1.8 % of it",
+   "As8d3cJhQh IP at r:0:b2, Raise 12 (101%) over Fold: Top pair, top kicker: \"Mostly bluff from Two pair, Straight\": Straight brings 0.0 % of it",
+   "9h5c2d3s8c OOP at r:0:b2:b12, Raise 42 (100%) over Call 10: Two pair: \"Mostly bluff from Set, Two pair\": Two pair brings 0.4 % of it",
+   "8s7d6cKh5s OOP at r:0:b2:b12, All-in 14.80 over Fold: Straight: \"Mostly value from Straight, Middle pair\": Middle pair brings 0.0 % of it",
+   "Qs7s2s9d4s IP at r:0:c:b2:b12, Raise 42 (100%) over Fold: Set: \"Mostly bluff from Flush, Set\": Set brings 0.2 % of it",
+   "AhKh5cTh2d OOP at r:0, Bet 6.44 (33%) over Check: Top pair, good kicker: \"Mostly value from Middle pair, Weak pair\": Weak pair brings 0.1 % of it",
+   "JsJd4c4hAs IP at r:0:c:b2:b12, All-in 14.80 over Fold: Quads: \"Mostly value from Full house, Quads\": Quads brings 0.2 % of it",
+   "7s7h7dKcQd OOP at r:0, Bet 6.44 (33%) over Check: Ace high: \"Mostly bluff from Full house, Quads\": Quads brings 0.0 % of it"
+  ],
+  "class: heading true of some combos only": [
+   "Ks9d5c2h2d OOP at r:0, Bet 2 (34%) over Check: 77 is headed \"value bet\"; 7s7c is a equity denial",
+   "As8d3cJhQh OOP at r:0, Bet 2 (34%) over Check: ATs is headed \"value bet\"; AhTh is a block bet",
+   "9h5c2d3s8c OOP at r:0, Bet 2 (34%) over Check: A8o is headed \"value bet\"; Ac8h is a block bet",
+   "8s7d6cKh5s OOP at r:0, Bet 2 (34%) over Check: 85s is headed \"block bet\"; 8d5d is a value bet",
+   "Qs7s2s9d4s OOP at r:0, Bet 2 (34%) over Check: 33 is headed \"Weak pair\"; 3s3c is Flush",
+   "AhKh5cTh2d OOP at r:0, Bet 6.44 (33%) over Check: 76s is headed \"Nothing\"; 7h6h is Flush",
+   "JsJd4c4hAs OOP at r:0, Bet 2 (34%) over Check: 55 is headed \"equity denial\"; 5s5d is a bluff",
+   "7s7h7dKcQd IP at r:0:c:b6.44:b38.82, All-in 83.56 over Fold: AJs is headed \"bluff\"; AhJh is a equity denial"
+  ],
+  "class: rows do not add up to the gain": [
+   "Ks9d5c2h2d OOP at r:0, Bet 2 (34%) over Check: A2s: -0.41 against -0.37",
+   "As8d3cJhQh IP at r:0:c, Bet 6 (102%) over Bet 2 (34%): QTs: -0.13 against -0.11",
+   "9h5c2d3s8c OOP at r:0:c:b2, Raise 12 (101%) over Fold: 87s: -0.06 against -0.04",
+   "8s7d6cKh5s OOP at r:0:c:b2, Raise 12 (101%) over Fold: 44: 8.12 against 8.20",
+   "AhKh5cTh2d IP at r:0:b6.44, Raise 38.82 (100%) over Fold: QJs: 37.43 against 37.63",
+   "JsJd4c4hAs IP at r:0:c, Bet 2 (34%) over Check: J8s: 1.42 against 1.51",
+   "7s7h7dKcQd OOP at r:0, Bet 6.44 (33%) over Check: KJs: -0.57 against -0.53",
+   "9h8d7c6s5h OOP at r:0, Bet 2 (34%) over Check: 22: -0.07 against 0.00"
+  ],
+  "text: text calls a call a bet": [
+   "Ks9d5c2h2d OOP at r:0:c:b2, Call 2 over Fold: Quads                          0.0% bet  value   7.90 bluff   0.00 denial   0.00 draw   0.00 split   0.00  costs   0.00",
+   "As8d3cJhQh OOP at r:0:c:b2, Call 2 over Fold: Straight                       0.0% bet  value   7.79 bluff   0.00 denial   0.00 draw   0.00 split   0.04  costs  -0.00",
+   "9h5c2d3s8c OOP at r:0:c:b2, Call 2 over Fold: Straight                       0.0% bet  value   7.75 bluff   0.00 denial   0.00 draw   0.00 split   0.04  costs  -0.01",
+   "8s7d6cKh5s OOP at r:0:c:b2, Call 2 over Fold: Straight                       0.1% bet  value   7.55 bluff   0.00 denial   0.00 draw   0.00 split   0.11  costs  -0.02",
+   "Qs7s2s9d4s OOP at r:0:c:b2, Call 2 over Fold: Flush                         47.4% bet  value   7.01 bluff   0.00 denial   0.00 draw   0.00 split   0.00  costs  -0.22",
+   "AhKh5cTh2d OOP at r:0:c:b19.50, Call 19.50 over Fold: Straight flush                 0.0% bet  value  39.00 bluff   0.00 denial   0.00 draw   0.00 split   0.00  costs   0.00",
+   "JsJd4c4hAs OOP at r:0:c:b2, Call 2 over Fold: Quads                          0.0% bet  value   7.90 bluff   0.00 denial   0.00 draw   0.00 split   0.00  costs  -0.00",
+   "7s7h7dKcQd OOP at r:0:c:b6.44, Call 6.44 over Fold: Quads                          0.0% bet  value  25.94 bluff   0.00 denial   0.00 draw   0.00 split   0.00  costs   0.00"
+  ],
+  "line: names a hand that does not belong": [
+   "As8d3cJhQh OOP at r:0:b2:b12, All-in 14.80 over Call 10: Set: \"Bluff\" from Straight: never folds or raises",
+   "Qs7s2s9d4s OOP at r:0:b2:b12, Raise 42 (100%) over Call 10: Flush: \"Value\" from Top pair, good kicker: never calls or raises",
+   "AhKh5cTh2d OOP at r:0, Bet 19.50 (100%) over Check: Top pair, good kicker: \"Value\" from Weak pair: never calls or raises",
+   "JsJd4c4hAs IP at r:0:c:b2:b12, All-in 14.80 over Call 10: Top pair, top kicker: \"Bluff\" from Quads: never folds or raises",
+   "7s7h7dKcQd OOP at r:0, Bet 19.50 (100%) over Check: Quads: \"Value\" from Nothing: never calls or raises",
+   "KdQd7d3d2d IP at r:0:c:b6.44:b38.82, All-in 83.56 over Call 32.38: Flush: \"Value\" from Nothing: never calls or raises"
+  ],
+  "hand: names a hand that does not belong": [
+   "9h5c2d3s8c IP at r:0:b2, Raise 12 (101%) over Fold: 6d6c (Middle pair): \"Value\" from Nothing (\"worse hands call\"): never calls or raises",
+   "8s7d6cKh5s OOP at r:0, Bet 6 (102%) over Check: KcJc (Top pair, good kicker): \"Raised\" from Top pair, good kicker (\"the bet gets raised\"): never raises",
+   "Qs7s2s9d4s IP at r:0:c:b2:b12, Raise 42 (100%) over Fold: 6s5s (Flush): \"Value\" from Top pair, good kicker (\"worse hands call\"): never calls or raises",
+   "AhKh5cTh2d OOP at r:0, Bet 19.50 (100%) over Check: KcJc (Middle pair): \"Value\" from Weak pair (\"worse hands call\"): never calls or raises",
+   "JsJd4c4hAs OOP at r:0, Bet 6 (102%) over Check: 5d4d (Full house): \"Raised\" from King high (\"the bet gets raised\"): never raises",
+   "7s7h7dKcQd OOP at r:0, Bet 19.50 (100%) over Check: 7c6c (Quads): \"Value\" from Nothing (\"worse hands call\"): never calls or raises",
+   "KdQd7d3d2d IP at r:0:c:b6.44:b38.82, All-in 83.56 over Fold: Jd8d (Flush): \"Value\" from Nothing (\"worse hands call\"): never calls or raises"
+  ]
+ }
+}

@@ -145,3 +145,19 @@ fn low_memory_saves_and_reloads() {
         }
     }
 }
+
+/// Averages weighted by t^4 (`dcfr-g4`): the save keeps the algorithm in its settings, a solve goes on under it only, and the
+/// halves of a stopped solve give the solve that never stopped.
+#[test]
+fn a_save_of_another_averaging_weight_does_not_mix() {
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, "g4.theta");
+    solve(river(json!({"compress": false, "algorithm": "dcfr-g4", "save": path}))).unwrap();
+    let on = |algorithm: &str| solve(river(json!({"compress": false, "algorithm": algorithm, "load": path, "iterations": 100, "target_exploitability": 0})));
+    let whole = solve(river(json!({"compress": false, "algorithm": "dcfr-g4", "iterations": 100, "target_exploitability": 0}))).unwrap();
+    assert_eq!(summary(&on("dcfr-g4").unwrap()), summary(&whole));
+    assert!(on("dcfr").unwrap_err().contains("do not mix"));
+    let default = temp(&dir, "g2.theta");
+    solve(river(json!({"compress": false, "save": default}))).unwrap();
+    assert!(solve(river(json!({"compress": false, "algorithm": "dcfr-g4", "load": default, "iterations": 100}))).unwrap_err().contains("do not mix"));
+}

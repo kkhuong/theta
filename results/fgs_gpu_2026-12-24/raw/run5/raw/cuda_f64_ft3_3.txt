@@ -1,0 +1,10 @@
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+  device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+ft3 3 mode=default threads=13 median 0.006s min 0.006s max 0.026s (n=9) checksum 2.603582159977e3 ends 7

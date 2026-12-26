@@ -1,0 +1,328 @@
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+GPU 0: NVIDIA GeForce RTX 4090 (UUID: GPU-59a7c17c-315b-edcb-df56-20df379ab055)
+gpu probe: ok (context and 1 MiB on device 0)
+THETA-GPU-OK
+THETA-MACHINE:date_utc: 2026-12-24T01:52:04Z
+THETA-MACHINE:pod: k3xj861p3ee4ny
+THETA-MACHINE:commit: none given at launch
+THETA-MACHINE:patch_sha256: none in the environment
+THETA-MACHINE:launched_from: 037af369e0910bdbee722be3d274368ac1d628e0 (uncommitted changes)
+THETA-MACHINE:cpu_model: AMD EPYC 75F3 32-Core Processor
+THETA-MACHINE:cpu_threads: 128
+THETA-MACHINE:cpu_quota: 1537500 100000
+THETA-MACHINE:memory_kb: 528169040
+THETA-MACHINE:gpu: NVIDIA GeForce RTX 4090, 595.112.13, 24564 MiB;
+THETA-MACHINE:os: Ubuntu 24.04.1 LTS, kernel 6.8.0-149-generic
+THETA-MACHINE:cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+THETA-BUNDLE-WAIT
+THETA-POD-READY
+[bench 01:53:04] theta FGS GPU benchmark: hard limit 35 min for the work, then 10 min idle
+[bench 01:53:04] packages
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[bench 01:53:15] GPU: NVIDIA GeForce RTX 4090 -> /opt/theta/results/gpu_cloud_2026-12-24_preflop_fgs_nvidia_geforce_rtx_4090
+[bench 01:53:15] NVIDIA Vulkan (nvidia_vulkan.sh)
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[vulkan diag] NVIDIA_DRIVER_CAPABILITIES=all
+[vulkan diag] NVIDIA_VISIBLE_DEVICES=void
+[vulkan diag] --- /proc/driver/nvidia/version
+[vulkan diag] NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  595.112.13  Release Build  (dvs-builder@U22-I3-B07-03-5)  Sat Nov 14 02:06:24 UTC 2026
+[vulkan diag] GCC version:  gcc version 12.3.0 (Ubuntu 12.3.0-1ubuntu1~22.04.3)
+[vulkan diag] --- /dev
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 254 Dec 18 16:54 /dev/nvidia-modeset
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 509,   0 Dec 18 16:54 /dev/nvidia-uvm
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 509,   1 Dec 18 16:54 /dev/nvidia-uvm-tools
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195,   0 Dec 18 16:54 /dev/nvidia0
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 255 Dec 18 16:54 /dev/nvidiactl
+[vulkan diag]
+[vulkan diag] /dev/dri:
+[vulkan diag] total 0
+[vulkan diag] drwxr-xr-x 2 root   root          80 Dec 24 01:51 by-path
+[vulkan diag] crw-rw---- 1 nobody nogroup 226,   1 Dec 18 16:54 card1
+[vulkan diag] crw-rw---- 1 nobody nogroup 226, 128 Dec 18 16:54 renderD128
+[vulkan diag]
+[vulkan diag] /dev/nvidia-caps:
+[vulkan diag] total 0
+[vulkan diag] --- /usr/lib/x86_64-linux-gnu/*nvidia*
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0 -> libEGL_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1288448 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1 -> libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2 -> libGLESv2_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   129488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0 -> libGLX_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1211968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 -> libnvidia-allocator.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   169064 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.1 -> libnvidia-cfg.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   391288 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1 -> libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    27064 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] lrwxrwxrwx 1 root   root          31 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1 -> libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    89592 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1 -> libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80952 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1 -> libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    85080 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 37889264 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          21 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so -> libnvidia-encode.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1 -> libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   289560 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 39850376 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   603016 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 10362800 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 94079960 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 -> libnvidia-ml.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  2621336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1 -> libnvidia-ngx.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  5427488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          28 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.4 -> libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 78298472 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 24829456 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm70.so.4
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.1 -> libnvidia-opencl.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 87291536 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so -> libnvidia-opticalflow.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          35 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1 -> libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    67720 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    14336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  6777704 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-present.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          38 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1 -> libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 32826968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 42109888 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          36 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1 -> libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    79528 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 97276648 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    18632 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 01:51 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1 -> libnvidia-vksc-core.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 11144408 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.595.112.13
+[vulkan diag] --- ldconfig -p | grep -i nvidia
+[vulkan diag] 	libvdpau_nvidia.so.1 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.1
+[vulkan diag] 	libvdpau_nvidia.so (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so
+[vulkan diag] 	libnvidia-vksc-core.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1
+[vulkan diag] 	libnvidia-tls.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] 	libnvidia-tileiras.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] 	libnvidia-sandboxutils.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1
+[vulkan diag] 	libnvidia-rtcore.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan] host driver 595.112.13
+[vulkan] libGLX_nvidia.so.595.112.13 and libnvidia-glvkspirv.so.595.112.13 are mounted already
+[vulkan] ICD: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.329" }}
+[vulkan] 	apiVersion         = 1.4.329
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+[vulkan] 	deviceName         = NVIDIA GeForce RTX 4090
+[vulkan] 	driverName         = NVIDIA
+[vulkan] 	driverInfo         = 595.112.13
+[vulkan] 	apiVersion         = 1.4.318
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+  vulkan: 	deviceName         = NVIDIA GeForce RTX 4090
+  vulkan: 	driverInfo         = 595.112.13
+  vulkan: 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+  vulkan: 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[bench 01:53:21] Rust
+rustc 1.100.1 (20ddd0171 2026-11-25)
+[bench 01:53:29] the three-way table
+/opt/theta/crates/theta-preflop/data/3wh.tdat: OK
+[bench 01:53:29] build (--features gpu-cubecl,gpu-cubecl-cuda, slim)
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+warning: `theta-preflop` (lib) generated 1 warning
+    Finished `release` profile [optimized] target(s) in 3m 39s
+tables three-way 0.231s total 0.534s bytes 2wh 462147 3wh 85155720 fgs 92167192 mapped 3wh 85155720 fgs 91706160 checksum 2.957626244447e-7
+[bench 01:57:09] microbenchmarks on cuda
+device CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)
+ICM: precision players states cpu_core_us device_us_with_transfers device_us_kernel largest_gap
+ICM F64 6 1000 0.302 428.8986 0.0906 2.1e-14
+ICM F64 6 30000 0.241 0.2253 0.0219 2.8e-14
+ICM F64 6 300000 0.246 0.1536 0.0048 2.8e-14
+ICM F64 9 1000 1.725 17044.0023 0.7416 5.3e-14
+ICM F64 9 30000 2.291 0.2521 0.0686 6.0e-14
+ICM F64 9 300000 1.750 0.3191 0.0595 7.5e-14
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand cores_equal largest_gap
+THR F64 3 128 0.2821 0.0921 3.1 0.0e0
+THR F64 3 512 0.3570 0.0240 14.9 0.0e0
+THR F64 3 2048 0.3017 0.0068 44.1 0.0e0
+THR F64 3 8192 0.3738 0.0035 108.2 0.0e0
+THR F64 6 128 1.7765 0.6221 2.9 0.0e0
+THR F64 6 512 1.7646 0.1852 9.5 0.0e0
+THR F64 6 2048 1.7210 0.0754 22.8 0.0e0
+THR F64 6 8192 1.8221 0.0309 58.9 0.0e0
+THR F64 9 128 5.0140 1.6552 3.0 0.0e0
+THR F64 9 512 5.0854 0.5795 8.8 0.0e0
+THR F64 9 2048 4.9131 0.2231 22.0 0.0e0
+device CubeCL cuda: NVIDIA GeForce RTX 4090 (DoubleFloat)
+ICM: precision players states cpu_core_us device_us_with_transfers device_us_kernel largest_gap
+ICM DoubleFloat 6 1000 0.265 1953.1873 0.1185 4.9e-13
+ICM DoubleFloat 6 30000 0.207 0.0502 0.0034 7.7e-13
+ICM DoubleFloat 6 300000 0.229 0.0878 0.0016 8.4e-13
+ICM DoubleFloat 9 1000 2.151 108367.1990 0.8968 1.1e-12
+ICM DoubleFloat 9 30000 2.302 0.2530 0.0695 1.6e-12
+ICM DoubleFloat 9 300000 1.840 0.1706 0.0689 1.7e-12
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand cores_equal largest_gap
+THR DoubleFloat 3 128 0.2775 0.0699 4.0 3.3e-13
+THR DoubleFloat 3 512 0.2837 0.0179 15.8 3.3e-13
+THR DoubleFloat 3 2048 0.3030 0.0052 58.0 3.3e-13
+THR DoubleFloat 3 8192 0.3182 0.0017 184.3 3.3e-13
+THR DoubleFloat 6 128 1.6305 0.4234 3.9 2.8e-13
+THR DoubleFloat 6 512 1.7029 0.1167 14.6 2.8e-13
+THR DoubleFloat 6 2048 1.7290 0.0510 33.9 2.8e-13
+THR DoubleFloat 6 8192 1.6196 0.0242 66.9 2.8e-13
+THR DoubleFloat 9 128 4.9327 1.0255 4.8 2.6e-13
+THR DoubleFloat 9 512 5.0233 0.3558 14.1 2.6e-13
+THR DoubleFloat 9 2048 5.2938 0.1570 33.7 2.6e-13
+[bench 01:59:34] microbenchmarks on wgpu
+device CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)
+ICM: precision players states cpu_core_us device_us_with_transfers device_us_kernel largest_gap
+ICM F64 6 1000 0.260 70.9155 0.2791 2.1e-14
+ICM F64 6 30000 0.253 0.1597 0.0093 2.8e-14
+ICM F64 6 300000 0.249 0.1201 0.0060 2.8e-14
+ICM F64 9 1000 1.736 179.8139 1.0804 5.3e-14
+ICM F64 9 30000 1.743 0.2017 0.0702 6.0e-14
+ICM F64 9 300000 1.776 0.1934 0.0658 7.5e-14
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand cores_equal largest_gap
+THR F64 3 128 0.2652 0.1469 1.8 7.1e-15
+THR F64 3 512 0.3132 0.0513 6.1 7.1e-15
+THR F64 3 2048 0.5049 0.0109 46.2 7.1e-15
+THR F64 3 8192 0.5311 0.0038 139.8 7.1e-15
+THR F64 6 128 1.7851 0.9487 1.9 1.1e-14
+THR F64 6 512 1.7747 0.2693 6.6 1.1e-14
+THR F64 6 2048 1.8031 0.1126 16.0 1.1e-14
+THR F64 6 8192 1.6135 0.0449 35.9 1.1e-14
+THR F64 9 128 5.2980 2.4727 2.1 1.1e-14
+THR F64 9 512 5.1924 0.7557 6.9 1.1e-14
+THR F64 9 2048 5.1728 0.3291 15.7 1.1e-14
+device CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (DoubleFloat)
+ICM: precision players states cpu_core_us device_us_with_transfers device_us_kernel largest_gap
+ICM DoubleFloat 6 1000 0.225 57.8144 0.2523 4.2e-13
+ICM DoubleFloat 6 30000 0.214 0.1437 0.0091 7.7e-13
+ICM DoubleFloat 6 300000 0.231 0.1076 0.0048 8.4e-13
+ICM DoubleFloat 9 1000 1.740 179.5932 1.3315 1.1e-12
+ICM DoubleFloat 9 30000 1.736 0.3192 0.0690 1.6e-12
+ICM DoubleFloat 9 300000 1.766 0.1895 0.0499 1.7e-12
+thresholds (50 rounds): precision players hands cpu_core_ms_per_hand device_ms_per_hand cores_equal largest_gap
+THR DoubleFloat 3 128 0.2745 0.3446 0.8 3.1e-13
+THR DoubleFloat 3 512 0.3113 0.0910 3.4 3.1e-13
+THR DoubleFloat 3 2048 0.2991 0.0187 16.0 3.1e-13
+THR DoubleFloat 3 8192 0.4395 0.0057 76.7 3.1e-13
+THR DoubleFloat 6 128 1.8615 1.1870 1.6 2.4e-13
+THR DoubleFloat 6 512 1.7173 0.3193 5.4 2.4e-13
+THR DoubleFloat 6 2048 1.8592 0.1044 17.8 2.4e-13
+THR DoubleFloat 6 8192 1.5977 0.0395 40.4 2.4e-13
+THR DoubleFloat 9 128 5.0584 3.0896 1.6 2.2e-13
+THR DoubleFloat 9 512 5.1985 0.9105 5.7 2.2e-13
+THR DoubleFloat 9 2048 5.0127 0.3615 13.9 2.2e-13
+[bench 01:59:58] whole trees
+cpu_ft6_1: ft6 1 mode=default threads=15 median 0.021s min 0.020s max 0.056s (n=3) checksum 4.445141683296e4 ends 41
+cuda_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.825980087, wall: 1.242716757, failed: None }
+cuda_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.43293073699999995, wall: 0.434917826, failed: None }
+cuda_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.42957696700000003, wall: 0.431955653, failed: None }
+cuda_f64_ft6_1: ft6 1 mode=default threads=15 median 0.440s min 0.437s max 1.318s (n=3) checksum 4.445141683296e4 ends 41
+vulkan_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 1.0571174509999999, wall: 1.620586094, failed: None }
+vulkan_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.6757636039999999, wall: 0.678011696, failed: None }
+vulkan_f64_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.6714771589999999, wall: 0.673355377, failed: None }
+vulkan_f64_ft6_1: ft6 1 mode=default threads=15 median 0.682s min 0.678s max 1.656s (n=3) checksum 4.445141683296e4 ends 41
+cuda_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.730957332, wall: 1.077026143, failed: None }
+cuda_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.298206588, wall: 0.299897593, failed: None }
+cuda_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.297222044, wall: 0.301221862, failed: None }
+cuda_df_ft6_1: ft6 1 mode=default threads=15 median 0.307s min 0.306s max 1.127s (n=3) checksum 4.445141683296e4 ends 41
+vulkan_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 1.733042287, wall: 2.778351414, failed: None }
+vulkan_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.834746567, wall: 0.837131932, failed: None }
+vulkan_df_ft6_1:   device: Stats { hands: 115, batches: 3, seconds: 0.817543495, wall: 0.819453652, failed: None }
+vulkan_df_ft6_1: ft6 1 mode=default threads=15 median 0.842s min 0.823s max 2.823s (n=3) checksum 4.445141683296e4 ends 41
+cpu_ft9_1: ft9 1 mode=default threads=15 median 0.214s min 0.212s max 0.270s (n=3) checksum 1.967543808026e5 ends 129
+cuda_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 2.0668910069999997, wall: 2.483685648, failed: None }
+cuda_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.7009040930000001, wall: 1.721883932, failed: None }
+cuda_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.673185567, wall: 1.694666583, failed: None }
+cuda_f64_ft9_1: ft9 1 mode=default threads=15 median 1.732s min 1.704s max 2.534s (n=3) checksum 1.967543808026e5 ends 129
+vulkan_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 2.682398825, wall: 3.202181877, failed: None }
+vulkan_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 2.517739898, wall: 2.538928889, failed: None }
+vulkan_f64_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 2.516883954, wall: 2.537764111, failed: None }
+vulkan_f64_ft9_1: ft9 1 mode=default threads=15 median 2.554s min 2.550s max 3.286s (n=3) checksum 1.967543807527e5 ends 129
+cuda_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.493722101, wall: 1.8602714040000001, failed: None }
+cuda_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.084008677, wall: 1.104449257, failed: None }
+cuda_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 1.089399465, wall: 1.109284368, failed: None }
+cuda_df_ft9_1: ft9 1 mode=default threads=15 median 1.125s min 1.116s max 1.934s (n=3) checksum 1.967543808026e5 ends 129
+vulkan_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 3.5322476839999997, wall: 3.95628008, failed: None }
+vulkan_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 7.688459999, wall: 7.708950239, failed: None }
+vulkan_df_ft9_1:   device: Stats { hands: 417, batches: 3, seconds: 3.0753456349999997, wall: 3.095640242, failed: None }
+vulkan_df_ft9_1: ft9 1 mode=default threads=15 median 4.009s min 3.106s max 7.723s (n=3) checksum 1.967543807527e5 ends 129
+cpu_ft6_2: ft6 2 mode=default threads=15 median 0.266s min 0.265s max 0.333s (n=3) checksum 4.445171693548e4 ends 41
+cuda_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.1129044799999999, wall: 1.28658395, failed: None }
+cuda_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 0.698531227, wall: 0.703726733, failed: None }
+cuda_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 0.7020995, wall: 0.70764665, failed: None }
+cuda_f64_ft6_2: ft6 2 mode=default threads=15 median 0.721s min 0.719s max 1.341s (n=3) checksum 4.445171693548e4 ends 41
+vulkan_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.194792624, wall: 1.50988757, failed: None }
+vulkan_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.03653579, wall: 1.045604672, failed: None }
+vulkan_f64_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.042805743, wall: 1.051731373, failed: None }
+vulkan_f64_ft6_2: ft6 2 mode=default threads=15 median 1.069s min 1.063s max 1.576s (n=3) checksum 4.445171693548e4 ends 41
+cuda_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.02282142, wall: 1.225467674, failed: None }
+cuda_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 0.520630733, wall: 0.530112754, failed: None }
+cuda_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 0.503628045, wall: 0.509905387, failed: None }
+cuda_df_ft6_2: ft6 2 mode=default threads=15 median 0.545s min 0.525s max 1.295s (n=3) checksum 4.445171693548e4 ends 41
+vulkan_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.720860316, wall: 2.0473153010000003, failed: None }
+vulkan_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.221495136, wall: 1.227841828, failed: None }
+vulkan_df_ft6_2:   device: Stats { hands: 2917, batches: 7, seconds: 1.224681941, wall: 1.231034585, failed: None }
+vulkan_df_ft6_2: ft6 2 mode=default threads=15 median 1.241s min 1.239s max 2.098s (n=3) checksum 4.445171693548e4 ends 41
+cpu_ft9_2: ft9 2 mode=default threads=15 median 7.728s min 7.728s max 7.728s (n=1) checksum 1.967572570637e5 ends 129
+cuda_f64_ft9_2:   device: Stats { hands: 25285, batches: 10, seconds: 5.081100214, wall: 5.384021123, failed: None }
+cuda_f64_ft9_2: ft9 2 mode=default threads=15 median 5.490s min 5.490s max 5.490s (n=1) checksum 1.967572570637e5 ends 129
+vulkan_f64_ft9_2:   device: Stats { hands: 25285, batches: 10, seconds: 7.824037026999999, wall: 8.280673954000001, failed: None }
+vulkan_f64_ft9_2: ft9 2 mode=default threads=15 median 8.376s min 8.376s max 8.376s (n=1) checksum 1.967572570636e5 ends 129
+cuda_df_ft9_2:   device: Stats { hands: 25285, batches: 10, seconds: 3.7518550289999997, wall: 3.993512376, failed: None }
+cuda_df_ft9_2: ft9 2 mode=default threads=15 median 4.096s min 4.096s max 4.096s (n=1) checksum 1.967572570637e5 ends 129
+vulkan_df_ft9_2:   device: Stats { hands: 25285, batches: 10, seconds: 8.690526273, wall: 9.177299608, failed: None }
+vulkan_df_ft9_2: ft9 2 mode=default threads=15 median 9.280s min 9.280s max 9.280s (n=1) checksum 1.967572570636e5 ends 129
+cpu_ft6_3: ft6 3 mode=default threads=15 median 4.761s min 4.730s max 4.761s (n=2) checksum 4.445174885859e4 ends 41
+cuda_f64_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 2.090446655, wall: 2.4348607700000002, failed: None }
+cuda_f64_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 1.69597605, wall: 1.8825049600000001, failed: None }
+cuda_f64_ft6_3: ft6 3 mode=default threads=15 median 2.571s min 1.984s max 2.571s (n=2) checksum 4.445174885859e4 ends 41
+vulkan_f64_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 2.9572285509999996, wall: 3.400931555, failed: None }
+vulkan_f64_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 2.8999423479999997, wall: 3.055575064, failed: None }
+vulkan_f64_ft6_3: ft6 3 mode=default threads=15 median 3.525s min 3.152s max 3.525s (n=2) checksum 4.445174885359e4 ends 41
+cuda_df_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 1.820665001, wall: 2.2430789939999998, failed: None }
+cuda_df_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 1.2702479500000001, wall: 1.536751533, failed: None }
+cuda_df_ft6_3: ft6 3 mode=default threads=15 median 2.391s min 1.649s max 2.391s (n=2) checksum 4.445174885859e4 ends 41
+vulkan_df_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 3.5066072279999996, wall: 3.9377566870000003, failed: None }
+vulkan_df_ft6_3:   device: Stats { hands: 56334, batches: 12, seconds: 3.075481207, wall: 3.2485108869999997, failed: None }
+vulkan_df_ft6_3: ft6 3 mode=default threads=15 median 4.060s min 3.331s max 4.060s (n=2) checksum 4.445174885359e4 ends 41
+cpu1_ft6_2: ft6 2 mode=default threads=1 median 3.384s min 3.384s max 3.384s (n=1) checksum 4.445171693548e4 ends 41
+[bench 02:02:14] largest gap of every end equity to the CPU's
+cuda_df_ft6_1: 937 of 1866 differ in print, largest gap 3.126e-13
+cuda_df_ft6_2: 949 of 1866 differ in print, largest gap 3.695e-13
+cuda_df_ft6_3: 938 of 1866 differ in print, largest gap 4.619e-13
+cuda_df_ft9_1: 5745 of 10881 differ in print, largest gap 3.411e-13
+cuda_df_ft9_2: 5771 of 10881 differ in print, largest gap 4.405e-13
+cuda_f64_ft6_1: 0 of 1866 differ in print, largest gap 0.000e+00
+cuda_f64_ft6_2: 0 of 1866 differ in print, largest gap 0.000e+00
+cuda_f64_ft6_3: 0 of 1866 differ in print, largest gap 0.000e+00
+cuda_f64_ft9_1: 0 of 10881 differ in print, largest gap 0.000e+00
+cuda_f64_ft9_2: 0 of 10881 differ in print, largest gap 0.000e+00
+vulkan_df_ft6_1: 926 of 1866 differ in print, largest gap 3.126e-13
+vulkan_df_ft6_2: 935 of 1866 differ in print, largest gap 2.759e-04
+vulkan_df_ft6_3: 946 of 1866 differ in print, largest gap 3.773e-03
+vulkan_df_ft9_1: 5725 of 10881 differ in print, largest gap 4.259e-03
+vulkan_df_ft9_2: 5754 of 10881 differ in print, largest gap 3.427e-03
+vulkan_f64_ft6_1: 345 of 1866 differ in print, largest gap 2.132e-14
+vulkan_f64_ft6_2: 471 of 1866 differ in print, largest gap 2.759e-04
+vulkan_f64_ft6_3: 454 of 1866 differ in print, largest gap 3.773e-03
+vulkan_f64_ft9_1: 2068 of 10881 differ in print, largest gap 4.259e-03
+vulkan_f64_ft9_2: 2538 of 10881 differ in print, largest gap 3.427e-03
+[bench 02:02:14] tests on cuda
+test fgs::gpu::tests::cubecl_matches_the_cpu ... FGS kernel on CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)
+F64 2 players: 80 of 80 the same bits, largest gap 0.000e0
+F64 3 players: 120 of 120 the same bits, largest gap 0.000e0
+F64 4 players: 132 of 132 the same bits, largest gap 0.000e0
+F64 6 players: 120 of 120 the same bits, largest gap 0.000e0
+F64 9 players: 45 of 45 the same bits, largest gap 0.000e0
+DoubleFloat 2 players: 2 of 80 the same bits, largest gap 4.405e-13
+DoubleFloat 3 players: 1 of 120 the same bits, largest gap 3.482e-13
+DoubleFloat 4 players: 0 of 132 the same bits, largest gap 4.050e-13
+DoubleFloat 6 players: 2 of 120 the same bits, largest gap 3.766e-13
+DoubleFloat 9 players: 1 of 45 the same bits, largest gap 1.954e-13
+test fgs::gpu::tests::whole_trees_match_the_cpu ... 4 players depth 2: Stats { hands: 322, batches: 6, seconds: 0.33795628200000005, wall: 0.338960748, failed: None }, largest gap 0.0e0
+3 players depth 3: Stats { hands: 301, batches: 6, seconds: 0.084850496, wall: 0.08595687199999999, failed: None }, largest gap 0.0e0
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 147 filtered out; finished in 2.92s
+[bench 02:05:18] tests on wgpu

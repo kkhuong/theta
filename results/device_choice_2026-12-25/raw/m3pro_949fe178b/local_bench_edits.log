@@ -1,0 +1,83 @@
+diff --git a/theta/crates/theta-postflop/examples/gpu3_bench.rs b/theta/crates/theta-postflop/examples/gpu3_bench.rs
+index cb939835..fdf2965b 100644
+--- a/theta/crates/theta-postflop/examples/gpu3_bench.rs
++++ b/theta/crates/theta-postflop/examples/gpu3_bench.rs
+@@ -31,6 +31,37 @@ fn main() {
+         g.memory_bytes >> 20,
+         if g.packed { "16-bit" } else { "f32" }
+     );
++    if let Some(w) = env("PAIR") {
++        // Local: the same whole solve on each device in turn, ITERS:EVERY; repeat 0 is not counted.
++        let (iters, every) = w.split_once(':').map(|(a, b)| (a.parse::<u32>().unwrap(), b.parse::<u32>().unwrap())).unwrap();
++        let reps: usize = env("REPS").and_then(|v| v.parse().ok()).unwrap_or(2);
++        let payoff = env("PAYS").unwrap_or("chips".into());
++        for rep in 0..=reps {
++            for dev in if rep % 2 == 0 { ["cpu", "gpu"] } else { ["gpu", "cpu"] } {
++                let mut g = game(class);
++                let norm: Vec<Vec<f64>> = (0..3).map(|q| g.norm(q)).collect();
++                let t = Instant::now();
++                let mut gain = vec![];
++                if dev == "cpu" {
++                    for _ in 0..iters / every {
++                        (0..every).for_each(|_| g.iterate());
++                        gain = g.exploitability().1;
++                    }
++                } else {
++                    let (_, mut s) = theta_postflop::gpu_multiway_route::start(&g).unwrap();
++                    for _ in 0..iters / every {
++                        s.iterate(every).unwrap();
++                        gain = s.exploitability(&g, &norm).unwrap().1;
++                    }
++                    s.write_back(&mut g).unwrap();
++                }
++                let ms = 1e3 * t.elapsed().as_secs_f64();
++                let (v, e) = g.exploitability();
++                println!("SOLVE3 {class} {payoff} {dev} rep {rep}: {iters} iterations, {ms:.1} ms, largest gain {:.5} (checked on the CPU {:.5}), values {v:.4?}", gain.iter().cloned().fold(0.0, f64::max), e.iter().cloned().fold(0.0, f64::max));
++            }
++        }
++        return;
++    }
+     if let Some(w) = env("WHOLE") {
+         let (iters, every) = w.split_once(':').map(|(a, b)| (a.parse::<u32>().unwrap(), b.parse::<u32>().unwrap())).unwrap();
+         let mut g = g;
+diff --git a/theta/crates/theta-postflop/examples/gpu_bench.rs b/theta/crates/theta-postflop/examples/gpu_bench.rs
+index 8d201e97..5deaa53d 100644
+--- a/theta/crates/theta-postflop/examples/gpu_bench.rs
++++ b/theta/crates/theta-postflop/examples/gpu_bench.rs
+@@ -115,6 +115,26 @@ fn apply_locks(g: &mut Game) {
+         let rest = (1.0 - first) / (na - 1).max(1) as f32;
+         (n, (0..na * n).map(|e| if e / n == 0 { first } else { rest }).collect())
+     };
++    // Local: one = the root only; street = every decision OOP has on the first street (its first action half the time).
++    if mode == "one" {
++        let (_, st) = row(g, "r:0", 0.3);
++        g.lock_strategy("r:0", &st, None).unwrap();
++        return;
++    }
++    if mode == "street" {
++        fn walk(n: &theta_postflop::tree::Node, path: &str, out: &mut Vec<String>) {
++            if let theta_postflop::tree::Node::Action(a) = n {
++                if a.player == 0 { out.push(path.to_string()); }
++                for c in &a.children { walk(c, &format!("{path}:{}", theta_postflop::tree::child_id(a.invested, c)), out); }
++            }
++        }
++        let mut paths = vec![];
++        walk(&g.root, "r:0", &mut paths);
++        for p in &paths { let (_, st) = row(g, p, 0.5); g.lock_strategy(p, &st, None).unwrap(); }
++        static ONCE: std::sync::Once = std::sync::Once::new();
++        ONCE.call_once(|| println!("LOCKED {} decisions: {}", paths.len(), paths.join(" ")));
++        return;
++    }
+     let (n, st) = row(g, "r:0", 0.3);
+     let mask: Option<Vec<bool>> = (mode == "combo").then(|| (0..n).map(|h| h % 2 == 0).collect());
+     g.lock_strategy("r:0", &st, mask.as_deref()).unwrap();
+@@ -163,7 +183,8 @@ fn whole_solves(name: &str, board: &str, payoff: &str, storage: &str, target: f6
+                 }
+             }
+             let ms = 1e3 * t0.elapsed().as_secs_f64();
+-            println!("SOLVE {name} {board} stack {} {storage} {kernel} rep {rep}: {} iterations, {reached:.4} %, {ms:.1} ms ({} threads)", g.cfg.eff_stack, g.iteration, rayon::current_num_threads());
++            let ev = g.ev_fast();
++            println!("SOLVE {name} {board} stack {} {storage} {kernel} rep {rep}: {} iterations, {reached:.4} %, {ms:.1} ms, EV {:.3} {:.3}, checked {:.4} %", g.cfg.eff_stack, g.iteration, ev[0], ev[1], gain(&g));
+         }
+     }
+ }

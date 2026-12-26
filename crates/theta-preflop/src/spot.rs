@@ -293,7 +293,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     add(&flop);
     // The first player bets, the second calls (`PioexportHandler.a(lC, int[], long)`).
     let bet = |amount: i64| {
-        let action = |player: usize, kind| Action { street: flop.street, player: player as u8, kind, amount, all_in: false };
+        let action = |player: usize, kind| Action { street: flop.street, player: player as u8, kind, amount, all_in: false, grain: setup.grain };
         flop.apply(action(seats[0], ActionKind::Raise)).apply(action(seats[1], ActionKind::Call))
     };
     let effective = state.stacks[seats[0]].min(state.stacks[seats[1]]);

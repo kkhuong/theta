@@ -1,0 +1,5 @@
+load at start 
+short:KhKd7c dcfr: 0.5% at 50 it 1.01s, 0.3% at 80 it 1.58s (last 0.096%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:KhKd7c dcfr-g3: 0.5% at 45 it 0.96s, 0.3% at 70 it 1.46s (last 0.095%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:KhKd7c dcfr-g4: 0.5% at 45 it 0.96s, 0.3% at 70 it 1.45s (last 0.084%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

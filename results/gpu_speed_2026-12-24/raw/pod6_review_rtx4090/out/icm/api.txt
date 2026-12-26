@@ -1,0 +1,196 @@
+ Downloading crates ...
+  Downloaded convert_case v0.12.0
+  Downloaded alloc-no-stdlib v3.0.0
+  Downloaded alloc-stdlib v0.3.0
+  Downloaded proc-macro-crate v3.5.0
+  Downloaded simd-adler32 v0.3.10
+  Downloaded zeroize_derive v1.5.0
+  Downloaded mimalloc v0.1.52
+  Downloaded constant_time_eq v0.6.2
+  Downloaded relative-path v2.1.0
+  Downloaded memmap2 v0.9.11
+  Downloaded rquickjs-macro v0.14.0
+  Downloaded rquickjs v0.14.0
+  Downloaded crc32fast v1.5.6
+  Downloaded zopfli v0.8.4
+  Downloaded toml_edit v0.25.21+spec-1.1.0
+  Downloaded flate2 v1.1.11
+  Downloaded itertools v0.13.0
+  Downloaded typed-path v0.13.0
+  Downloaded bindgen v0.72.1
+  Downloaded rquickjs-core v0.14.0
+  Downloaded zlib-rs v0.6.9
+  Downloaded zip v9.9.0
+  Downloaded brotli-decompressor v6.4.2
+  Downloaded libmimalloc-sys v0.1.49
+  Downloaded rquickjs-sys v0.14.0
+   Compiling memchr v2.8.4
+   Compiling serde_json v1.0.157
+   Compiling indexmap v2.15.0
+   Compiling generic-array v0.14.7
+   Compiling typenum v1.20.1
+   Compiling crc32fast v1.5.6
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling rustversion v1.0.23
+   Compiling cpufeatures v0.2.17
+   Compiling theta-preflop v0.1.0 (/opt/icm/crates/theta-preflop)
+   Compiling memmap2 v0.9.11
+   Compiling rquickjs-sys v0.14.0
+   Compiling libmimalloc-sys v0.1.49
+   Compiling zeroize_derive v1.5.0
+   Compiling zlib-rs v0.6.9
+   Compiling alloc-stdlib v0.3.0
+   Compiling simd-adler32 v0.3.10
+   Compiling brotli-decompressor v6.4.2
+   Compiling typed-path v0.13.0
+   Compiling zopfli v0.8.4
+   Compiling aho-corasick v1.1.5
+   Compiling object v0.40.0
+   Compiling combine v4.6.10
+   Compiling nom v8.0.0
+   Compiling regex-automata v0.4.19
+   Compiling naga-types v30.0.2
+   Compiling theta-runtime v0.1.0 (/opt/icm/crates/theta-runtime)
+   Compiling wgpu-types v30.0.2
+   Compiling tynm v0.2.0
+   Compiling naga v30.0.2
+   Compiling theta-cards v0.1.0 (/opt/icm/crates/theta-cards)
+   Compiling regex v1.13.2
+   Compiling theta-payout v0.1.0 (/opt/icm/crates/theta-payout)
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling pliron v0.19.0
+   Compiling digest v0.10.7
+   Compiling sanitize-filename v0.6.0
+   Compiling sha2 v0.10.9
+   Compiling constant_time_eq v0.6.2
+   Compiling flate2 v1.1.11
+   Compiling zeroize v1.9.2
+   Compiling backtrace v0.3.77
+   Compiling zip v9.9.0
+   Compiling mimalloc v0.1.52
+   Compiling theta-ledger v0.1.0 (/opt/icm/crates/theta-ledger)
+   Compiling cubecl-environment v0.11.4
+   Compiling cubecl-common v0.11.4
+   Compiling theta-save v0.1.0 (/opt/icm/crates/theta-save)
+   Compiling theta-history v0.1.0 (/opt/icm/crates/theta-history)
+   Compiling theta-hrc v0.1.0 (/opt/icm/crates/theta-hrc)
+   Compiling theta-library v0.1.0 (/opt/icm/crates/theta-library)
+   Compiling cubecl-ir v0.11.4
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-hal v30.0.2
+   Compiling pliron-llvm v0.19.0
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling wgpu-core v30.0.2
+   Compiling wgpu v30.0.2
+   Compiling rquickjs-core v0.14.0
+   Compiling rquickjs v0.14.0
+   Compiling theta-script v0.1.0 (/opt/icm/crates/theta-script)
+   Compiling cubecl-monitoring v0.11.4
+   Compiling cubecl-runtime v0.11.4
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-server v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling cubecl-cpp v0.11.4
+   Compiling cubecl-llvm v0.11.4
+   Compiling cubecl-wgpu v0.11.4
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-postflop v0.1.0 (/opt/icm/crates/theta-postflop)
+   Compiling theta-pio v0.1.0 (/opt/icm/crates/theta-pio)
+   Compiling theta-play v0.1.0 (/opt/icm/crates/theta-play)
+   Compiling theta-study v0.1.0 (/opt/icm/crates/theta-study)
+   Compiling theta-api v0.1.0 (/opt/icm/crates/theta-api)
+    Finished `release` profile [optimized] target(s) in 1m 13s
+     Running tests/gpu_multiway_payoffs.rs (/root/icm-target/release/build/theta-api/daa3ac6538822145/out/gpu_multiway_payoffs-daa3ac6538822145)
+
+running 5 tests
+icm step 0: regrets within 4.12e-7 of the largest (double-float true)
+icm step 1: regrets within 5.66e-7 of the largest (double-float true)
+icm step 10: regrets within 9.08e-7 of the largest (double-float true)
+auto, 10410 decisions: chip EV {"device":"gpu","device_note":null,"gpu_kernel":"cubecl-cuda"}, ICM {"device":"cpu","device_note":"auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)"}
+test auto_keeps_a_large_icm_tree_on_the_cpu ... ok
+icm step 100: regrets within 6.57e-7 of the largest (double-float true)
+icm with bunching step 0: regrets within 8.04e-7 of the largest (double-float true)
+icm with bunching step 1: regrets within 5.50e-7 of the largest (double-float true)
+icm with bunching step 10: regrets within 1.48e-6 of the largest (double-float true)
+test other_bunching_methods_are_answered_with_the_marginal_one ... ok
+icm with bunching step 100: regrets within 1.18e-6 of the largest (double-float true)
+pko step 0: regrets within 5.21e-7 of the largest (double-float true)
+pko step 1: regrets within 2.67e-7 of the largest (double-float true)
+pko step 10: regrets within 6.60e-7 of the largest (double-float true)
+pko step 100: regrets within 6.45e-7 of the largest (double-float true)
+pko with bunching step 0: regrets within 5.06e-7 of the largest (double-float true)
+pko with bunching step 1: regrets within 5.28e-7 of the largest (double-float true)
+pko with bunching step 10: regrets within 8.24e-7 of the largest (double-float true)
+pko with bunching step 100: regrets within 7.52e-7 of the largest (double-float true)
+knockout step 0: regrets within 4.76e-7 of the largest (double-float true)
+knockout step 1: regrets within 3.89e-7 of the largest (double-float true)
+knockout step 10: regrets within 1.35e-6 of the largest (double-float true)
+knockout step 100: regrets within 7.24e-7 of the largest (double-float true)
+knockout with bunching step 0: regrets within 4.63e-7 of the largest (double-float true)
+knockout with bunching step 1: regrets within 3.84e-7 of the largest (double-float true)
+knockout with bunching step 10: regrets within 1.57e-6 of the largest (double-float true)
+knockout with bunching step 100: regrets within 1.31e-6 of the largest (double-float true)
+satellite step 0: regrets within 2.10e-7 of the largest (double-float true)
+satellite step 1: regrets within 5.42e-7 of the largest (double-float true)
+satellite step 10: regrets within 4.27e-7 of the largest (double-float true)
+satellite step 100: regrets within 2.56e-7 of the largest (double-float true)
+satellite with bunching step 0: regrets within 4.04e-7 of the largest (double-float true)
+satellite with bunching step 1: regrets within 5.27e-7 of the largest (double-float true)
+satellite with bunching step 10: regrets within 8.64e-7 of the largest (double-float true)
+satellite with bunching step 100: regrets within 1.10e-6 of the largest (double-float true)
+mtt_icm step 0: regrets within 3.17e-7 of the largest (double-float true)
+mtt_icm step 1: regrets within 2.11e-7 of the largest (double-float true)
+icm with bunching: the GPU's EVs within 0.00068, without bunching 0.00873
+icm: "cubecl-cuda" EVs as the CPU's
+mtt_icm step 10: regrets within 3.41e-7 of the largest (double-float true)
+mtt_icm step 100: regrets within 3.64e-7 of the largest (double-float true)
+mtt_icm with bunching step 0: regrets within 3.04e-7 of the largest (double-float true)
+mtt_icm with bunching step 1: regrets within 8.34e-7 of the largest (double-float true)
+mtt_icm with bunching step 10: regrets within 4.78e-7 of the largest (double-float true)
+mtt_icm with bunching step 100: regrets within 7.35e-7 of the largest (double-float true)
+pko with bunching: the GPU's EVs within 0.00075, without bunching 0.01282
+pko: "cubecl-cuda" EVs as the CPU's
+fgs step 0: regrets within 4.14e-7 of the largest (double-float true)
+fgs step 1: regrets within 5.69e-7 of the largest (double-float true)
+fgs step 10: regrets within 9.19e-7 of the largest (double-float true)
+knockout with bunching: the GPU's EVs within 0.00356, without bunching 0.01251
+knockout: "cubecl-cuda" EVs as the CPU's
+fgs step 100: regrets within 1.16e-6 of the largest (double-float true)
+fgs with bunching step 0: regrets within 8.09e-7 of the largest (double-float true)
+satellite: "cubecl-cuda" EVs as the CPU's
+fgs with bunching step 1: regrets within 5.53e-7 of the largest (double-float true)
+satellite with bunching: the GPU's EVs within 0.00078, without bunching 0.01680
+fgs with bunching step 10: regrets within 1.12e-6 of the largest (double-float true)
+fgs with bunching step 100: regrets within 1.87e-6 of the largest (double-float true)
+fgs_pko step 0: regrets within 5.29e-7 of the largest (double-float true)
+mtt_icm: "cubecl-cuda" EVs as the CPU's
+fgs_pko step 1: regrets within 2.66e-7 of the largest (double-float true)
+mtt_icm with bunching: the GPU's EVs within 0.00052, without bunching 0.02405
+fgs_pko step 10: regrets within 4.50e-7 of the largest (double-float true)
+fgs_pko step 100: regrets within 6.06e-7 of the largest (double-float true)
+fgs_pko with bunching step 0: regrets within 1.03e-6 of the largest (double-float true)
+fgs: "cubecl-cuda" EVs as the CPU's
+fgs with bunching: the GPU's EVs within 0.00023, without bunching 0.00866
+fgs_pko with bunching step 1: regrets within 7.88e-7 of the largest (double-float true)
+fgs_pko with bunching step 10: regrets within 8.51e-7 of the largest (double-float true)
+fgs_pko with bunching step 100: regrets within 5.00e-7 of the largest (double-float true)
+test every_valuation_steps_as_on_the_cpu ... ok
+fgs_pko: "cubecl-cuda" EVs as the CPU's
+test the_operation_runs_tournament_payoffs_on_the_gpu ... ok
+fgs_pko with bunching: the GPU's EVs within 0.00137, without bunching 0.01121
+test the_operation_runs_tournament_payoffs_with_bunching_on_the_gpu ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.31s
+
+     Running tests/multiway_bunching.rs (/root/icm-target/release/build/theta-api/0d2efe8f405d4978/out/multiway_bunching-0d2efe8f405d4978)
+
+running 2 tests
+test random_folds_are_the_identity ... ok
+A: bunching effect 0.01093 chips, definition 0.01232 (pot 30)
+test river_checkdown_matches_the_definition ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.05s
+
+exit 0

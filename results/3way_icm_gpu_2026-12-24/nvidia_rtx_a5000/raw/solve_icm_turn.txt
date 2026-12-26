@@ -1,0 +1,6 @@
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+solve gpu: set-up 0.20 s, iterations 6.05 s, write-back 0.05 s
+solve gpu: 300 iterations 6.30 s, with the CPU's exploitability check 6.79 s; EV [17.5339, 17.6124, 17.6496], largest gain 0.0014 chips
+solve cpu (7 threads): 300 iterations 40.60 s, with the CPU's exploitability check 40.93 s; EV [17.5339, 17.6125, 17.6496], largest gain 0.0016 chips
+solve: gpu 6.44x

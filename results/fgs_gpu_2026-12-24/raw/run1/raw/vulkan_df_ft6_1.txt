@@ -1,0 +1,4 @@
+  device: Stats { hands: 115, batches: 3, seconds: 1.733042287, wall: 2.778351414, failed: None }
+  device: Stats { hands: 115, batches: 3, seconds: 0.834746567, wall: 0.837131932, failed: None }
+  device: Stats { hands: 115, batches: 3, seconds: 0.817543495, wall: 0.819453652, failed: None }
+ft6 1 mode=default threads=15 median 0.842s min 0.823s max 2.823s (n=3) checksum 4.445141683296e4 ends 41

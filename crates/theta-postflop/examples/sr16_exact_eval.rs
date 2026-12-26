@@ -107,6 +107,7 @@ fn three(name: &str, mode: &str, most: u32) {
         allin_threshold: 0.0,
         caps: Caps::default(),
         round_to: 1,
+        chip: theta_postflop::multiway::tree::UNIT,
         sit_out: vec![false; 3],
         iso_swaps: [true; 6],
     };

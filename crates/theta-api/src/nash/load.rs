@@ -12,7 +12,11 @@ pub struct LoadArgs {
     #[serde(default)]
     pub(super) threads: usize,
     #[serde(default)]
-    pub(super) sampling: SamplingArg,
+    /// None: as the file's hand was sampled, else HRC's default.
+    pub(super) sampling: Option<SamplingArg>,
+    /// Boards each showdown is valued over (as for `nash`); None: as the file says, else the default.
+    #[serde(default)]
+    pub(super) runouts: Option<u32>,
     #[serde(default)]
     pub(super) rng_state: Option<[u64; 4]>,
     #[serde(default = "default_seed")]
@@ -75,11 +79,12 @@ impl LoadArgs {
     /// Takes what it needs: the sampling, the reset and the runout stay.
     pub(super) fn options(&mut self, pre_hand: Vec<f64>) -> Result<McOptions, String> {
         Ok(McOptions {
+            device: None,
             iterations: self.iterations,
             threads: self.threads,
             memory_mb: None,
-            sampling: self.sampling,
-            runouts: None,
+            sampling: self.sampling.unwrap_or_default(),
+            runouts: self.runouts,
             rng_state: self.rng_state,
             seed: self.seed,
             max_active: None,
@@ -155,17 +160,20 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
         return Ok(Output { json: json!({"settings": save.settings, "state": save.state, "nodes": nodes}), text });
     }
     let mut a = a;
+    a.keep_method(&save.game["method"]);
     let options = a.options(save.equities("eqpre"))?;
     if !save.is_complete() {
         return branch::view(&save, &options);
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
-    let mut solver = save.solver(abstraction, mc_sampling(a.sampling), mc_rng(&options)?)?;
+    let mut solver = save.solver(abstraction, mc_sampling(a.sampling.unwrap_or_default()), mc_rng(&options)?)?;
+    refuse_strategies(&options, a.reset, &solver)?;
     if options.samples() && (a.reset != ResetArg::All || save.settings["engine"]["flopvalues"].is_object()) {
         realize::refuse_without_flop_values(&save.settings, &solver)?;
     }
     // `SampleDealsJob`: the resets come before any sampling.
     session::reset_all(&mut solver, a.reset);
+    solver.set_rng(mc_rng_again(&options, &solver)?);
     let view = match (set, solver.subtree()) {
         (Some(set), Some(subtree)) => Some(SubtreeView::new(set, subtree, a.runout.as_deref())?),
         _ => None,
@@ -173,5 +181,44 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     // Until something is sampled now, what the file's last run found is the best there is.
     let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(save.equities("eqpost")), view.as_ref())?;
     out.json["settings"] = save.settings.clone();
+    out.json["file_info"] = save.notes.told();
+    if let Some(note) = theta_runtime::file_notes::mode_note(&save.game["table"]["mode"], theta_runtime::compat::name()) {
+        out.json["file_info"]["notes"] = json!([note]);
+    }
     Ok(out)
+}
+
+impl LoadArgs {
+    /// A hand is sampled on as it was (`method`: `McSolver::method`, as its file names it), unless the call says how.
+    pub(super) fn keep_method(&mut self, method: &Value) {
+        let (sampling, boards) = method_of(method);
+        self.sampling = self.sampling.or(sampling);
+        self.runouts = self.runouts.or(boards);
+    }
+}
+
+/// The sampling and the boards per showdown a file names.
+pub(super) fn method_of(method: &Value) -> (Option<SamplingArg>, Option<u32>) {
+    let boards = method["boards_per_showdown"].as_u64().filter(|n| (1..=MOST_RUNOUTS).contains(n));
+    (serde_json::from_value(method["sampling"].clone()).ok(), boards.map(|n| n as u32))
+}
+
+/// More boards than anyone asks for: a file's number above it is not taken.
+const MOST_RUNOUTS: u64 = 1000;
+
+/// A hand saved small has no regrets to deal on from; from the start (`reset: all`) it can be solved.
+pub(super) fn refuse_strategies(a: &McOptions, reset: ResetArg, solver: &theta_preflop::mc::McSolver) -> Result<(), String> {
+    match a.samples() && reset != ResetArg::All {
+        true => solver.notes.may_solve_on("reset \"all\" solves the hand again from the start"),
+        false => Ok(()),
+    }
+}
+
+/// The generator of a call on a hand that was sampled before (`load`, a run of a live session), once its resets are done:
+/// `rng_state` as given, else from the seed and what the hand has learnt, so the same seed deals new hands.
+pub(super) fn mc_rng_again(a: &McOptions, solver: &theta_preflop::mc::McSolver) -> Result<theta_preflop::mc::Rng, String> {
+    match a.rng_state {
+        Some(_) => mc_rng(a),
+        None => Ok(solver.call_rng(a.seed)),
+    }
 }

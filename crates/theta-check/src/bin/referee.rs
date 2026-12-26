@@ -23,16 +23,32 @@ const MAX_ITERS: u32 = 1000;
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    if a.len() < 5 { eprintln!("usage: referee <ranges.json> <flops.json> <octopi|gtow> <out.jsonl> [from] [to]"); std::process::exit(2); }
+    if a.len() < 5 {
+        eprintln!(
+            "usage: referee <ranges.json> <flops.json> <octopi|gtow> <out.jsonl> [from] [to]"
+        );
+        std::process::exit(2);
+    }
     let ranges: Value = serde_json::from_str(&std::fs::read_to_string(&a[1]).unwrap()).unwrap();
     let flops: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&a[2]).unwrap()).unwrap();
     let sc = &ranges[&a[3]];
     let (oop, ip) = (sc["bb"].as_str().unwrap(), sc["co"].as_str().unwrap());
     let from: usize = a.get(5).map(|s| s.parse().unwrap()).unwrap_or(0);
-    let to: usize = a.get(6).map(|s| s.parse().unwrap()).unwrap_or(flops.len() - 1);
+    let to: usize = a
+        .get(6)
+        .map(|s| s.parse().unwrap())
+        .unwrap_or(flops.len() - 1);
     let sizes = pf::BetSizeOptions::try_from(("33%,75%,a", "a")).unwrap();
-    let mut out = OpenOptions::new().create(true).append(true).open(&a[4]).unwrap();
-    for (i, f) in flops.iter().enumerate().filter(|(i, _)| *i >= from && *i <= to) {
+    let mut out = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&a[4])
+        .unwrap();
+    for (i, f) in flops
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i >= from && *i <= to)
+    {
         let board = f[0].as_str().unwrap();
         let t0 = Instant::now();
         let card_config = pf::CardConfig {
@@ -62,9 +78,21 @@ fn main() {
         // (THETA_MEM_GB, default 10; scripts/referee_par.sh sets it per job). 9 GB uncompressed per flop pushed an 18 GB
         // Mac 12 GB into swap; compressed is about half the size and only slightly less precise.
         let (raw, comp) = g.memory_usage();
-        let budget = std::env::var("THETA_MEM_GB").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(10.0) * 1e9;
-        let compress = std::env::var("THETA_COMPRESS").map(|v| v == "1").unwrap_or(raw as f64 > budget);
-        if (if compress { comp } else { raw }) as f64 > budget { eprintln!("warning: {board} needs {:.1} GB, over the {:.1} GB budget", (if compress { comp } else { raw }) as f64 / 1e9, budget / 1e9); }
+        let budget = std::env::var("THETA_MEM_GB")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(10.0)
+            * 1e9;
+        let compress = std::env::var("THETA_COMPRESS")
+            .map(|v| v == "1")
+            .unwrap_or(raw as f64 > budget);
+        if (if compress { comp } else { raw }) as f64 > budget {
+            eprintln!(
+                "warning: {board} needs {:.1} GB, over the {:.1} GB budget",
+                (if compress { comp } else { raw }) as f64 / 1e9,
+                budget / 1e9
+            );
+        }
         g.allocate_memory(compress);
         let mut it = 0;
         let mut expl = f32::MAX;
@@ -73,7 +101,9 @@ fn main() {
             it += 1;
             if it % 20 == 0 || it == MAX_ITERS {
                 expl = pf::compute_exploitability(&g);
-                if expl <= TARGET * POT as f32 { break; }
+                if expl <= TARGET * POT as f32 {
+                    break;
+                }
             }
         }
         pf::finalize(&mut g);
@@ -91,6 +121,14 @@ fn main() {
         let line = json!({ "scenario": a[3], "i": i, "flop": board, "flopWeight": f[1], "class": f[2], "iters": it, "compressed": compress, "mem_gb": (if compress { comp } else { raw }) as f64 / 1e9,
             "expl_pct_pot": 100.0 * expl as f64 / POT as f64, "secs": t0.elapsed().as_secs_f64(), "bb": players[0], "co": players[1] });
         writeln!(out, "{}", line).unwrap();
-        eprintln!("{} {:2} {} {} iters {:.2}% pot {:.0}s", a[3], i, board, it, 100.0 * expl / POT as f32, t0.elapsed().as_secs_f64());
+        eprintln!(
+            "{} {:2} {} {} iters {:.2}% pot {:.0}s",
+            a[3],
+            i,
+            board,
+            it,
+            100.0 * expl / POT as f32,
+            t0.elapsed().as_secs_f64()
+        );
     }
 }

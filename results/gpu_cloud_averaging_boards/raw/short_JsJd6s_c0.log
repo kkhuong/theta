@@ -1,0 +1,5 @@
+load at start 
+short:JsJd6s dcfr: 0.5% at 45 it 0.96s, 0.3% at 75 it 1.57s (last 0.092%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:JsJd6s dcfr-g3: 0.5% at 45 it 1.04s, 0.3% at 65 it 1.48s (last 0.095%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:JsJd6s dcfr-g4: 0.5% at 40 it 0.90s, 0.3% at 60 it 1.34s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

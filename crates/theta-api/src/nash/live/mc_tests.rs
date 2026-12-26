@@ -161,11 +161,20 @@ fn rng_seed() -> u64 {
     NEXT.fetch_add(7919, Ordering::Relaxed)
 }
 
+/// The result without what only a file's answer has.
+fn sessions(answer: &Value) -> Value {
+    let mut result = answer["result"].clone();
+    result.as_object_mut().map(|m| m.remove("file_info"));
+    result
+}
+
 fn same(live: &Result<Value, String>, file: &Result<Value, String>, what: &str) {
     match (live, file) {
         (Ok(live), Ok(file)) => {
             assert_eq!(live["text"], file["text"], "{what}: text");
-            assert!(live["result"] == file["result"], "{what}: the results differ at {}", first_difference(&live["result"], &file["result"], ""));
+            // (What a file says of itself, a session has no file for.)
+            let (live, file) = (sessions(live), sessions(file));
+            assert!(live == file, "{what}: the results differ at {}", first_difference(&live, &file, ""));
         }
         (Err(live), Err(file)) => assert_eq!(live, file, "{what}: errors"),
         _ => panic!("{what}: live {live:?}, file {file:?}"),
@@ -337,6 +346,56 @@ fn random_runs_equal_the_working_file_3() {
     random_runs_equal_the_working_file(3);
 }
 
+/// A GPU device asked of the Monte Carlo engine where it cannot run (here HRC's mode, which `cargo test` sets, on every
+/// machine; a build without the kernel and a machine without a device go the same way, theta-api tests/preflop_mc_gpu.rs
+/// and theta-preflop's `mc_gpu::path_tests`): `gpu` and `both` give the CPU's hand to the bit and the answer says why,
+/// `gpu_only` is refused with the same words by a session and by the file way. Preflop and river hands alike. A session
+/// keeps nothing of the device: a look at its hand is the look at the file.
+#[test]
+fn a_gpu_device_falls_back_or_is_refused_by_the_session_and_the_file_alike() {
+    let td = theta_runtime::tempdir::TempDir::new("live-mc");
+    let _guard = serial();
+    let preflop = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+                         "threads": 1, "iterations": 2000, "rng_state": [3, 1, 4, 1]});
+    let river = merged(&preflop, json!({"postflop": {"type": "basic"}, "abstraction": "perfect",
+                                        "subtree": {"board": "As9c7h4d2s", "start": "R250, C, X, X, X, X",
+                                                    "ranges": ["KsAh, QQ, 8s7s:0.5, 65s", "AdQd, 99, 77, Ts8s"]}}));
+    let view = json!({"detail": ["evs"], "full": true});
+    for (name, hand) in [("preflop", preflop), ("river", river)] {
+        let file = |device: &str| {
+            let path = scratch(&td, &format!("{name}-{device}.hrcz")).to_str().unwrap().to_string();
+            let out = job("nash", &merged(&hand, json!({"device": device, "full": true, "save": path})));
+            (path, out)
+        };
+        let (_, cpu) = file("cpu");
+        let mut cpu = cpu.unwrap();
+        assert_eq!(cpu["result"]["run"], json!({"device": "cpu"}));
+        for device in ["gpu", "both"] {
+            let (path, out) = file(device);
+            let mut out = out.unwrap();
+            let run = out["result"]["run"].take();
+            assert_eq!(run["device"], "cpu", "{name} {device}: {run}");
+            assert!(run["device_note"].as_str().is_some_and(|n| n.contains("CPU")), "{name} {device}: {run}");
+            for o in [&mut out, &mut cpu] {
+                o["result"].as_object_mut().unwrap().remove("run");
+                o["result"].as_object_mut().unwrap().remove("save");
+            }
+            same(&Ok(out), &Ok(cpu.clone()), &format!("{name} {device}"));
+            let id = create(&merged(&hand, json!({"device": device}))).unwrap();
+            let state = wait(&id).unwrap();
+            assert_eq!(state["state"], "idle", "{name} {device}: {state}");
+            same(&live_view(&id, &view), &job("load", &merged(&view, json!({"path": path}))), &format!("{name} {device}: view"));
+            close(&id);
+        }
+        let refused = file("gpu_only").1.unwrap_err();
+        assert!(refused.starts_with(theta_runtime::device::DEVICE_REFUSED), "{name}: {refused}");
+        let id = create(&merged(&hand, json!({"device": "gpu_only"}))).unwrap();
+        let state = wait(&id).unwrap();
+        assert_eq!((&state["state"], &state["error"]), (&json!("failed"), &json!(refused)), "{name}: {state}");
+        close(&id);
+    }
+}
+
 #[test]
 fn looks_during_a_run_change_nothing() {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");
@@ -390,19 +449,19 @@ fn working_file_and_limits() {
     let state = wait(&id).unwrap();
     assert_eq!((&state["engine"], &state["dirty"]), (&json!("monte_carlo"), &json!(false)), "{state}");
     // Built from `nash` arguments, the hand is in its working file at once.
-    let written = std::fs::metadata(&work).unwrap().modified().unwrap();
+    let written = std::fs::read(&work).unwrap();
     live_run(&id, &json!({"iterations": 3000, "threads": 1})).unwrap();
     assert_eq!(status(&id).unwrap()["dirty"], true);
     // The autosave runs about a second after the change; poll for it (slow Windows runners took over 1.6 s).
-    std::thread::sleep(Duration::from_millis(1100));
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
     let mut state = status(&id).unwrap();
     while state["dirty"] != false && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(50));
         state = status(&id).unwrap();
     }
     assert_eq!(state["dirty"], false, "{state}");
-    assert!(std::fs::metadata(&work).unwrap().modified().unwrap() > written);
+    // By content, not by the file's time: two writes within one step of the clock have the same one.
+    assert_ne!(std::fs::read(&work).unwrap(), written);
     let view = json!({"detail": ["evs"]});
     same(&live_view(&id, &view), &job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))), "autosaved");
 
@@ -410,6 +469,7 @@ fn working_file_and_limits() {
     live_run(&id, &json!({"iterations": 1000, "threads": 1})).unwrap();
     let before = std::fs::read(&work).unwrap();
     assert!(close(&id));
+    // windows: nothing may happen: a slow machine only makes the check weaker
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(std::fs::read(&work).unwrap(), before);
 
@@ -422,6 +482,7 @@ fn working_file_and_limits() {
     super::super::set_limits(super::super::Limits { idle: Duration::from_millis(30), ..limits });
     // Polled, not a fixed sleep: no check here depends on the machine's speed (at most 10 s).
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    // windows: past the idle limit of 30 ms, then polled
     std::thread::sleep(Duration::from_millis(50));
     while status(&id).is_some() && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
@@ -435,7 +496,7 @@ fn working_file_and_limits() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_ne!(std::fs::read(&work).unwrap(), before);
-    assert_eq!(job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))).unwrap(), shown);
+    assert_eq!(job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))).as_ref().map(sessions), Ok(sessions(&shown)));
 
     // Refusals.
     assert!(create(&json!({"path": work.to_str().unwrap(), "iterations": 5})).unwrap_err().contains("path, work and autosave_seconds"));
@@ -481,4 +542,27 @@ fn a_failed_run_leaves_the_hand_as_it_was() {
     live_run(&id, &json!({"iterations": 1000, "threads": 1})).unwrap();
     assert_eq!(status(&id).unwrap()["dirty"], true);
     assert!(close(&id));
+}
+
+/// A session's hand is the file `nash` writes for it. Where that file cannot be written and another hand lies at the path (the app uses
+/// one working file again and again), the session ends with the reason; it never opens the other hand. Solved in the call or only built.
+#[test]
+fn a_session_never_opens_an_older_hand() {
+    use theta_runtime::files::full;
+    let _serial = serial();
+    let dir = theta_runtime::tempdir::TempDir::new("live-old-hand");
+    let work = scratch(&dir, "work.hrcz");
+    let hand = |stack: u64, iterations: u64| json!({"stacks": [stack, stack], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": iterations});
+    crate::call("nash", &merged(&hand(300, 0), json!({"save": work.to_string_lossy()}))).unwrap();
+    let old = std::fs::read(&work).unwrap();
+    for iterations in [0, 500] {
+        full::set(&work, true);
+        let id = create(&merged(&hand(1000, iterations), json!({"work": work.to_string_lossy(), "autosave_seconds": 0}))).unwrap();
+        let ended = wait(&id).unwrap();
+        full::set(&work, false);
+        assert_eq!(ended["state"], "failed", "{iterations} deals: {ended}");
+        assert!(ended["error"].to_string().contains("No space"), "{ended}");
+        assert!(close(&id));
+        assert_eq!(std::fs::read(&work).unwrap(), old, "the older hand is as it was");
+    }
 }

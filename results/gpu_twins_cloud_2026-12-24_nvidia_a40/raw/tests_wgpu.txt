@@ -1,0 +1,188 @@
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:363:17
+    |
+363 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+382 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:502:17
+    |
+502 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+506 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:594:17
+    |
+594 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+600 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:608:17
+    |
+608 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+614 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:622:17
+    |
+622 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+631 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:623:17
+    |
+623 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+632 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:784:17
+    |
+784 |     let mut x = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+792 |         x = regrets[roff + k * np + h];
+    |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:951:19
+    |
+951 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+963 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:952:19
+    |
+952 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+964 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:953:19
+    |
+953 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+965 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:954:19
+    |
+954 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+966 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: unused variable: `native`
+  --> crates/theta-postflop/src/gpu_cubecl/tests/solves.rs:97:44
+   |
+97 | fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+   |                                            ^^^^^^ help: if this is intentional, prefix it with an underscore: `_native`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `theta-postflop` (lib test) generated 12 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 1 suggestion)
+    Finished `fast-test` profile [optimized] target(s) in 0.29s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+
+running 19 tests
+test gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel ... dead-rivers Ks 7d 2c 4h on cubecl: exploitability and EVs only, no frequency bar: f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
+dead-rivers Ks 7d 2c 4h on cubecl, 400 iterations: exploitability CPU 0.34166 GPU 0.40382, EV gap 0.03119, frequencies 1.658 points
+gpu-vs-cpu dead-rivers Ks 7d 2c 4h on cubecl: exploitability CPU 3.48819 GPU 4.05318, EV gap 0.25594, frequencies 1.779 points (reference null)
+dead-rivers Ks 7d 2c 4h on cubecl: GPU merged 4.05318 vs CPU full 3.48819, EV gap 0.25594 (vs CPU merged 3.48819)
+dead-rivers Ks 7d 2c 4h li on cubecl, 280 iterations: exploitability CPU 11.17679 GPU 10.43259, EV gap 0.39734, frequencies 0.532 points
+dead-rivers Ks 7d 2c 4h li on cubecl, 290 iterations: exploitability CPU 4.56261 GPU 4.01255, EV gap 0.01324, frequencies 0.239 points
+dead-rivers Ks 7d 2c 4h li on cubecl, 300 iterations: exploitability CPU 10.93210 GPU 9.70314, EV gap 0.04161, frequencies 0.465 points
+dead-rivers Ks 7d 2c 4h li on cubecl, 310 iterations: exploitability CPU 2.61786 GPU 9.23094, EV gap 0.17575, frequencies 0.956 points
+dead-rivers Ks 7d 2c 4h li on cubecl, 320 iterations: exploitability CPU 10.74048 GPU 4.11519, EV gap 0.26972, frequencies 1.181 points
+dead-rivers Ks 7d 2c 4h li on cubecl: mean exploitability CPU 8.00597 GPU 7.49888
+dead-rivers Ks 7d 2c on cubecl: exploitability and EVs only, no frequency bar: f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
+dead-rivers Ks 7d 2c on cubecl, 400 iterations: exploitability CPU 0.47830 GPU 0.37109, EV gap 0.15739, frequencies 0.031 points
+gpu-vs-cpu dead-rivers Ks 7d 2c on cubecl: exploitability CPU 8.90657 GPU 7.23217, EV gap 0.02650, frequencies 0.336 points (reference null)
+dead-rivers Ks 7d 2c on cubecl: GPU merged 7.23217 vs CPU full 8.90657, EV gap 0.02650 (vs CPU merged 8.90657)
+dead-rivers Ks 7d 2c li on cubecl, 280 iterations: exploitability CPU 3.63268 GPU 3.56087, EV gap 0.06459, frequencies 0.159 points
+dead-rivers Ks 7d 2c li on cubecl, 290 iterations: exploitability CPU 2.96244 GPU 3.24159, EV gap 0.02685, frequencies 0.064 points
+dead-rivers Ks 7d 2c li on cubecl, 300 iterations: exploitability CPU 3.23847 GPU 3.38547, EV gap 0.01690, frequencies 0.022 points
+dead-rivers Ks 7d 2c li on cubecl, 310 iterations: exploitability CPU 3.16841 GPU 2.84393, EV gap 0.01675, frequencies 0.092 points
+dead-rivers Ks 7d 2c li on cubecl, 320 iterations: exploitability CPU 2.74688 GPU 3.11864, EV gap 0.03803, frequencies 0.111 points
+dead-rivers Ks 7d 2c li on cubecl: mean exploitability CPU 3.14978 GPU 3.23010
+ok
+test gpu_dead_rivers_tests::dead_river_trees_match_the_unmerged_tree_in_the_first_iterations ... cubecl, last iterate false: regrets above the rivers, merged vs unmerged: 1.2e-7
+cubecl, last iterate false: mirror 0 of 18325 (2h) misplaced: 2.1e-3
+cubecl, last iterate false: mirror 9162 of 18325 (8s) misplaced: 4.4e-4
+cubecl, last iterate false: mirror 18324 of 18325 (8s) misplaced: 3.4e-4
+cubecl, last iterate true: regrets above the rivers, merged vs unmerged: 1.2e-7
+cubecl, last iterate true: mirror 0 of 18325 (2h) misplaced: 1.1e-3
+cubecl, last iterate true: mirror 9162 of 18325 (8s) misplaced: 2.2e-4
+cubecl, last iterate true: mirror 18324 of 18325 (8s) misplaced: 3.4e-4
+cubecl, 1 iterations: merged 869.439037 unmerged 869.439037, EV [1245.380633279857, 744.6193962108139] vs [1245.380633279857, 744.6193962108139]
+cubecl, 2 iterations: merged 800.687700 unmerged 800.687706, EV [741.0047960256687, 1248.9952073446937] vs [741.0047887232168, 1248.9951961101524]
+cubecl last iterate, 1 iterations: merged 824.381208 unmerged 824.381220, EV [514.359586209376, 1475.6404123863065] vs [514.3595766600158, 1475.6404334510714]
+cubecl last iterate, 2 iterations: merged 879.584792 unmerged 879.600101, EV [989.6869368686188, 1000.3130914985979] vs [989.6869486648872, 1000.3130816683744]
+ok
+test gpu_dead_rivers_tests::dead_river_trees_with_a_nodelock_match_the_unmerged_tree ... dead-rivers locked on cubecl, 5 iterations: merged vs unmerged: exploitability 0.0e0, EV 0.0e0 of the pot
+dead-rivers locked on cubecl: merged vs unmerged: exploitability 1.16102 vs 1.16102, EV [1494.2780155790024, 2905.7219556725545] vs [1494.2780155790024, 2905.7219556725545]
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_unreached_tests::pruned_lines_keep_their_strategy_sums_on_every_kernel ... gpu-vs-cpu nodelock unreached on cubecl: exploitability CPU 0.06493 GPU 0.06698, EV gap 0.00075, frequencies 0.159 points (reference null)
+cubecl: r:0:b2904:c:2d max distance from uniform 0.5 (CPU 0.5)
+ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 233 filtered out; finished in 90.50s
+

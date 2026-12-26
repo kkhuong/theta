@@ -35,7 +35,9 @@ fn guarded(
                 .map(String::as_str)
                 .or_else(|| panic.downcast_ref::<&str>().copied())
                 .unwrap_or("no message");
-            Err(Failure::Internal(format!("internal error in \"{name}\": {detail}")))
+            Err(Failure::Internal(format!(
+                "internal error in \"{name}\": {detail}"
+            )))
         }
     }
 }
@@ -60,8 +62,14 @@ mod tests {
             "{failure:?}"
         );
         let failure = guarded("boom", || panic!("plain message")).unwrap_err();
-        assert!(matches!(&failure, Failure::Internal(m) if m.ends_with("plain message")), "{failure:?}");
+        assert!(
+            matches!(&failure, Failure::Internal(m) if m.ends_with("plain message")),
+            "{failure:?}"
+        );
         let failure = guarded("refuses", || Err("no".to_string())).unwrap_err();
-        assert!(matches!(&failure, Failure::Rejected(m) if m == "no"), "{failure:?}");
+        assert!(
+            matches!(&failure, Failure::Rejected(m) if m == "no"),
+            "{failure:?}"
+        );
     }
 }

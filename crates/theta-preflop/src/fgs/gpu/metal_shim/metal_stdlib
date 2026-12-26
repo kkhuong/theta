@@ -1,0 +1,22 @@
+// A stand-in for Metal's <metal_stdlib> so that `fgs.metal` compiles as C++ (as mc_gpu/metal_shim): it checks the kernel's
+// logic and arithmetic on any machine with a C++ compiler, not that Apple's compiler accepts the source.
+#pragma once
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+
+#define kernel
+#define device
+#define constant const
+#define thread
+
+typedef unsigned int uint;
+namespace metal {}
+// `using namespace metal` only: std's `end` and `greater` would clash with the kernel's own names.
+using std::floor;
+using std::fma;
+using std::max;
+using std::min;
+using std::memory_order_relaxed;
+typedef std::atomic<unsigned> atomic_uint;
+static inline unsigned atomic_fetch_add_explicit(atomic_uint *a, unsigned v, std::memory_order o) { return a->fetch_add(v, o); }

@@ -35,6 +35,7 @@ pub mod vault;
 pub mod view;
 pub mod writer;
 pub mod xml;
+#[rustfmt::skip] // generated tables, one row per line (re/harness/gen_zones.py)
 mod zones;
 
 pub use model::{Event, Hand, PlayerAction, Seat, Tournament};
@@ -204,7 +205,12 @@ fn parsers() -> &'static [(Site, Box<dyn Parser>)] {
 }
 
 fn parser(site: Site) -> &'static dyn Parser {
-    parsers().iter().find(|p| p.0 == site).expect("every site has a parser").1.as_ref()
+    parsers()
+        .iter()
+        .find(|p| p.0 == site)
+        .expect("every site has a parser")
+        .1
+        .as_ref()
 }
 
 /// `C_mS_.m1891_a`: whether a format's hand header occurs in the first 1000 characters.
@@ -256,13 +262,17 @@ pub fn import(text: &str) -> Result<Import, Abort> {
     let mut out = Import::default();
     let mut current: Option<Site> = None;
     for piece in text.split("\n\n").map(str::trim).filter(|p| !p.is_empty()) {
-        let mut chunk = Chunk { length: utf16_len(piece), site: None, rejected: Vec::new() };
+        let mut chunk = Chunk {
+            length: utf16_len(piece),
+            site: None,
+            rejected: Vec::new(),
+        };
         if chunk.length >= 20 {
             let mut items = None;
             if let Some(site) = current {
                 items = Some(parse_with(site, piece, &mut state)?);
             }
-            if items.as_ref().map_or(true, Vec::is_empty) {
+            if items.as_ref().is_none_or(Vec::is_empty) {
                 if let Some(site) = detect(piece) {
                     items = Some(parse_with(site, piece, &mut state)?);
                     current = Some(site);
@@ -348,7 +358,13 @@ pub fn decode(bytes: &[u8]) -> String {
     let utf16 = |big_endian: bool| {
         let units: Vec<u16> = bytes
             .chunks_exact(2)
-            .map(|b| if big_endian { u16::from_be_bytes([b[0], b[1]]) } else { u16::from_le_bytes([b[0], b[1]]) })
+            .map(|b| {
+                if big_endian {
+                    u16::from_be_bytes([b[0], b[1]])
+                } else {
+                    u16::from_le_bytes([b[0], b[1]])
+                }
+            })
             .collect();
         String::from_utf16_lossy(&units)
     };
@@ -366,10 +382,11 @@ pub fn decode(bytes: &[u8]) -> String {
 
 fn windows_1252(byte: u8) -> char {
     const HIGH: [char; 32] = [
-        '\u{20AC}', '\u{81}', '\u{201A}', '\u{192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}', '\u{2C6}',
-        '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8D}', '\u{17D}', '\u{8F}', '\u{90}', '\u{2018}', '\u{2019}',
-        '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}', '\u{2DC}', '\u{2122}', '\u{161}', '\u{203A}',
-        '\u{153}', '\u{9D}', '\u{17E}', '\u{178}',
+        '\u{20AC}', '\u{81}', '\u{201A}', '\u{192}', '\u{201E}', '\u{2026}', '\u{2020}',
+        '\u{2021}', '\u{2C6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8D}', '\u{17D}',
+        '\u{8F}', '\u{90}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}',
+        '\u{2014}', '\u{2DC}', '\u{2122}', '\u{161}', '\u{203A}', '\u{153}', '\u{9D}', '\u{17E}',
+        '\u{178}',
     ];
     match byte {
         0x80..=0x9F => HIGH[(byte - 0x80) as usize],
@@ -388,7 +405,12 @@ mod tests {
 
     #[test]
     fn garbage_is_not_a_hand() {
-        for text in ["", "\n\n\n", "hello world, this is not a hand history at all", "Seat 1: x (100 in chips)\n\nSeat"] {
+        for text in [
+            "",
+            "\n\n\n",
+            "hello world, this is not a hand history at all",
+            "Seat 1: x (100 in chips)\n\nSeat",
+        ] {
             let result = import(text).unwrap();
             assert!(result.hands.is_empty());
             assert_eq!(detect(text), None);

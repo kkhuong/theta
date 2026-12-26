@@ -17,9 +17,9 @@ use std::fs::File;
 use std::io::Write;
 use std::time::Instant;
 
+use rayon::prelude::*;
 use theta_postflop::cards::{rank, suit, Card, NUM_COMBOS};
 use theta_postflop::eval::eval;
-use rayon::prelude::*;
 
 const N: usize = 169;
 
@@ -50,7 +50,11 @@ fn pio_class(combo: usize, cards: &[(Card, Card)]) -> usize {
     let base = worse * worse + 2 * better;
     let suited = suit(hi) == suit(lo);
     let take_base = SUITED_IS_BASE[worse - 1][better] == 1;
-    if suited == take_base { base } else { base + 1 }
+    if suited == take_base {
+        base
+    } else {
+        base + 1
+    }
 }
 
 struct Deck {
@@ -77,7 +81,12 @@ impl Deck {
         let class: Vec<u16> = (0..NUM_COMBOS)
             .map(|i| pio_class(i, &hole) as u16)
             .collect();
-        Self { cards, live, class, hole }
+        Self {
+            cards,
+            live,
+            class,
+            hole,
+        }
     }
 }
 
@@ -281,7 +290,7 @@ fn enumerate(deck: &Deck) -> Work {
                 }
             }
             let k = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            if k % 500 == 0 || k == total {
+            if k.is_multiple_of(500) || k == total {
                 eprintln!(
                     "{k}/{total} chunks  {:.1}s",
                     started.elapsed().as_secs_f64()
@@ -308,10 +317,7 @@ fn self_check(deck: &Deck) {
         assert_eq!(fast.wins[i], slow.wins[i], "win {i}");
         assert_eq!(fast.ties[i], slow.ties[i], "tie {i}");
     }
-    let leftover = scratch
-        .better_total
-        .iter()
-        .sum::<u32>()
+    let leftover = scratch.better_total.iter().sum::<u32>()
         + scratch.better_card.iter().sum::<u32>()
         + scratch.tie_total.iter().sum::<u32>()
         + scratch.tie_card.iter().sum::<u32>();
@@ -321,7 +327,11 @@ fn self_check(deck: &Deck) {
 
 fn read_planes(path: &str) -> (Vec<f64>, Vec<f64>) {
     let bytes = std::fs::read(path).unwrap_or_else(|err| panic!("read {path}: {err}"));
-    assert_eq!(bytes.len(), 2 * N * N * 8, "{path} is not two 169 by 169 tables");
+    assert_eq!(
+        bytes.len(),
+        2 * N * N * 8,
+        "{path} is not two 169 by 169 tables"
+    );
     let mut plane = Vec::with_capacity(2 * N * N);
     for chunk in bytes.chunks_exact(8) {
         plane.push(f64::from_le_bytes(chunk.try_into().unwrap()));
@@ -453,7 +463,6 @@ fn main() {
             // AsAh vs KsKh. Published enumeration: 1,410,336 wins, 9,308 ties.
             let (wins, losses, ties) = spot((51, 50), (47, 46));
             eprintln!("AsAh vs KsKh wins {wins} losses {losses} ties {ties}");
-            return;
         }
         "check" => {
             if path.is_empty() {
@@ -464,7 +473,10 @@ fn main() {
             self_check(&deck);
             let started = Instant::now();
             let work = enumerate(&deck);
-            eprintln!("short deck enumerated in {:.1}s", started.elapsed().as_secs_f64());
+            eprintln!(
+                "short deck enumerated in {:.1}s",
+                started.elapsed().as_secs_f64()
+            );
             compare(&work, &path);
         }
         "write" => {
@@ -476,7 +488,10 @@ fn main() {
             self_check(&deck);
             let started = Instant::now();
             let work = enumerate(&deck);
-            eprintln!("holdem enumerated in {:.1}s", started.elapsed().as_secs_f64());
+            eprintln!(
+                "holdem enumerated in {:.1}s",
+                started.elapsed().as_secs_f64()
+            );
             write_tables(&work, &path);
         }
         _ => {

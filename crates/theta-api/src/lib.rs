@@ -282,7 +282,9 @@ pub fn operations() -> Vec<Operation> {
                           river), pot, effective stack, both ranges (Pio or HRC notation, with weights) and Pio-like bet \
                           sizes per street and player (% of the pot, raises % of the pot after calling, \"a\" all-in, donk \
                           bets, cap, all-in threshold). Iterates until exploitability is at most accuracy % of the pot or \
-                          max_iterations. Returns the game value of each player (chips of the pot), exploitability, the \
+                          max_iterations. Returns the game value of each player (chips of the pot), exploitability (the average of the two players' gains, which the solve stops on), \
+                          weaker_side (the player whose strategy is the less exact, and how much the other could still win \
+                          against it), worst_gain (that other player), the \
                           root's strategy (actions, frequencies, EVs, a 13x13 grid) and a handle: postflop_node, \
                           postflop_lock, postflop_save and upi take it. The spot stays in memory until postflop_close.",
             input_schema: postflop::solve_schema(),
@@ -420,6 +422,7 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
     // First use on this machine (or a new theta): measure the speed settings first.
     tune::ensure(name, args);
+    let _solving = tune::mark_solving(name, args);
     let threads = args.get("threads").and_then(Value::as_u64).unwrap_or(0) as usize;
     let (result, warnings) =
         theta_preflop::resources::with_threads(threads, || theta_preflop::range_warn::collect(|| call_op(name, args)));
@@ -563,10 +566,10 @@ fn icm_op(a: IcmArgs) -> Result<Output, String> {
         return Err("between 1 and 20 stacks are supported".into());
     }
     if a.stacks.iter().any(|&s| !(s > 0.0 && s < 1e15)) {
-        return Err("stacks must be positive numbers below 1e15".into());
+        return Err(theta_runtime::fault::said::seat_stacks().text("stacks must be positive numbers below 1e15"));
     }
     if a.payouts.is_empty() || a.payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err("payouts must be non-negative numbers".into());
+        return Err(theta_runtime::fault::said::payouts("payouts").text("payouts must be non-negative numbers"));
     }
     let e = equity::icm(&a.stacks, &a.payouts);
     let text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");

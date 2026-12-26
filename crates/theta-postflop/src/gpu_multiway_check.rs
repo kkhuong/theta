@@ -1,6 +1,6 @@
 //! Tests of the 3-player GPU kernels against the CPU engine (`multiway`), backend-agnostic: every check takes the
 //! backend as a closure or a [`TermEval`], so the Metal kernel (`gpu_multiway`) and the CubeCL one run the same
-//! checks. Spots are built here without theta-api (chip EV as a plain [`EndValue`]).
+//! checks. Spots are built here without theta-api (chip EV and the tournament payoffs of `gpu_multiway_pays`).
 //!
 //! - `check_terminals`: every terminal and traverser of a game, random reaches with zeros, against the CPU's
 //!   `Terminal::eval` (f64 sums), within `1e-6` of the terminal's largest |value|.
@@ -11,23 +11,11 @@
 
 use crate::cards::parse_board;
 use crate::gpu_multiway_plan::{self as plan, Plan3};
-use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
+use crate::gpu_multiway_pays::Pays;
+use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{Kind, Terminal};
 use crate::multiway::solver::Game;
 use crate::multiway::tree::{StreetMenu, TreeConfig, UNIT};
-use std::sync::Arc;
-
-/// Chip EV: each seat's final stack in chips.
-struct ChipEv;
-
-impl EndValue for ChipEv {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
-        Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
-    }
-    fn chip_ev(&self) -> bool {
-        true
-    }
-}
 
 /// Small deterministic generator.
 pub(crate) struct Rng(pub u64);
@@ -92,6 +80,7 @@ pub(crate) struct Spot {
     pub cap: u32,
     pub ranges: [Vec<f32>; 3],
     pub rake: bool,
+    pub pays: Pays,
 }
 
 pub(crate) fn menu(bet: &[f64], raise: &[f64], allin: bool) -> StreetMenu {
@@ -111,6 +100,7 @@ impl Spot {
     fn game_with(&self, compress: bool, iso: bool) -> Game {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
         let stacks: Vec<i64> = self.stacks.iter().map(|&s| u(s)).collect();
+        let (value, behind) = self.pays.model(&stacks);
         let cfg = TreeConfig {
             board: parse_board(self.board).unwrap(),
             pot: u(self.pot),
@@ -120,17 +110,12 @@ impl Spot {
             allin_threshold: 0.0,
             caps: Default::default(),
             round_to: UNIT,
+            chip: crate::multiway::tree::UNIT,
             sit_out: vec![false; 3],
             iso_swaps: [iso; 6],
         };
-        let payoff = PayoffModel {
-            value: Arc::new(ChipEv),
-            seat: vec![0, 1, 2],
-            behind: stacks.clone(),
-            pot: u(self.pot),
-            rake: self.rake.then_some(crate::multiway::payoff::RakeRule { fraction: 0.05, cap: u(3.0) }),
-            baseline: self.stacks.to_vec(),
-        };
+        let rake = self.rake.then_some(crate::multiway::payoff::RakeRule { fraction: 0.05, cap: u(3.0) });
+        let payoff = PayoffModel::new(value, vec![0, 1, 2], behind, u(self.pot), rake, crate::multiway::tree::UNIT).unwrap();
         Game::new_with(cfg, &self.ranges, &payoff, Kind::Fast, 8 << 30, Some(compress)).unwrap()
     }
 }
@@ -145,6 +130,7 @@ pub(crate) fn river_wide() -> Spot {
         cap: 2,
         ranges: [range(1, 0.35, false), range(2, 0.25, false), range(3, 0.2, false)],
         rake: true,
+        pays: Pays::Chips,
     }
 }
 
@@ -165,6 +151,7 @@ pub(crate) fn river_stress() -> Spot {
         cap: 2,
         ranges: [range(21, 0.3, false), range_stress(22, 0.3, 4), range_stress(23, 0.3, 3)],
         rake: false,
+        pays: Pays::Chips,
     }
 }
 
@@ -178,6 +165,7 @@ pub(crate) fn turn_small() -> Spot {
         cap: 1,
         ranges: [range(4, 0.08, false), range(5, 0.06, false), range(6, 0.07, false)],
         rake: false,
+        pays: Pays::Chips,
     }
 }
 
@@ -192,6 +180,7 @@ pub(crate) fn flop_label_small() -> Spot {
         cap: 2,
         ranges: [range(7, 0.025, false), range(8, 0.02, false), range(9, 0.02, false)],
         rake: false,
+        pays: Pays::Chips,
     }
 }
 
@@ -205,7 +194,61 @@ pub(crate) fn turn_iso() -> Spot {
         cap: 1,
         ranges: [range(10, 0.07, true), range(11, 0.06, true), range(12, 0.06, true)],
         rake: false,
+        pays: Pays::Chips,
     }
+}
+
+/// `spot`'s game with `k` folded players' cards modelled (`Game::set_bunching`, the marginal weights).
+pub(crate) fn bunched(spot: &Spot, k: usize) -> Game {
+    bunched_in(spot, k, false)
+}
+
+/// The same, in 16-bit storage with `compress`.
+pub(crate) fn bunched_in(spot: &Spot, k: usize, compress: bool) -> Game {
+    let mut g = spot.game(compress);
+    let b = crate::bunching_spots::weights(spot.board, k);
+    g.set_bunching(k, &|dead| b.rho_mask(dead)).unwrap();
+    g
+}
+
+/// The 3-way bunching spots: (name, spot, folded players). Six on the river: two move its EVs by only 0.05 % of the pot.
+pub(crate) fn bunching_spots() -> [(&'static str, Spot, usize); 3] {
+    [("river", river_wide(), 6), ("turn", turn_small(), 5), ("isomorphic turn", turn_iso(), 5)]
+}
+
+/// Bunching on the 3-way kernels: every terminal of a river, a turn and an isomorphic turn within `tol` of the CPU's
+/// `bunching::eval`, then the solves; after two iterations each is at least a hundred times nearer to the CPU's than
+/// the CPU's without bunching is (a kernel that ignored the weights would fail). `solver` puts a game on the GPU.
+pub(crate) fn check_bunching(eval: &mut dyn FnMut(&Game) -> Box<dyn TermEval>, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) {
+    const EARLY: u32 = 2;
+    for (name, spot, k) in bunching_spots() {
+        let g = bunched(&spot, k);
+        let mut be = eval(&g);
+        assert!(!be.plan().mq.is_empty());
+        let (worst, n) = check_terminals(&g, be.as_mut(), 77, 1e-6);
+        eprintln!("{name}: {n} terminals, worst {worst:.1e}");
+        check_solve(name, &|| bunched(&spot, k), 100, false, solve, 0.2);
+        // Did the solve use the weights: after a few iterations the two agree to rounding. After 100 they no longer tell: a
+        // 1e-6 change of the CPU's own starting weights moves its EVs by 0.04 % of the pot, bunching by 0.2 %
+        // (results/bunching_default_2026-12-24, raw/3way_divergence.txt).
+        let (mut on, mut off, mut gpu) = (bunched(&spot, k), spot.game(false), bunched(&spot, k));
+        for _ in 0..EARLY {
+            on.iterate();
+            off.iterate();
+        }
+        solve(&mut gpu, EARLY).unwrap();
+        let pot = on.ctx.cfg.pot as f64 / UNIT as f64;
+        let evs = on.exploitability().0;
+        let apart = |g: &Game| g.exploitability().0.iter().zip(&evs).map(|(x, y)| (x - y).abs() / pot * 100.0).fold(0.0, f64::max);
+        let (near, far) = (apart(&gpu), apart(&off));
+        eprintln!("{name}: after {EARLY} iterations the GPU is {near:.6} % of the pot away, no bunching {far:.3} %");
+        assert!(near < 1e-3 && far > 100.0 * near, "{name}: {near} % of the pot from the CPU, no bunching {far}");
+    }
+}
+
+/// The starting pot in the payoff's unit: chips, or what it is worth in $ (`plan::stakes`).
+pub(crate) fn pot_worth(g: &Game) -> f64 {
+    if plan::any_pairs(g) { plan::stakes(g).0 } else { g.ctx.cfg.pot as f64 / UNIT as f64 }
 }
 
 /// A backend's single-terminal evaluation (`GpuMultiway::eval_terminal`).
@@ -225,11 +268,23 @@ pub(crate) fn check_terminals(game: &Game, be: &mut dyn TermEval, seed: u64, tol
         let p = be.plan();
         p.term.iter().flat_map(|&(lo, hi)| (lo..hi).map(|at| (at, p.tpay[at as usize], p.tctx[at as usize]))).collect()
     };
+    // Every node's board: the root's and the cards dealt above it.
+    let boards: Vec<u64> = {
+        let p = be.plan();
+        let mut b = vec![ctx.board_mask; p.nodes as usize];
+        for v in 1..b.len() {
+            let u = p.par[v] as usize;
+            b[v] = b[u] | if p.kind[u] == plan::CHANCE { 1 << p.edge[v] } else { 0 };
+        }
+        b
+    };
     for (at, pay, cx) in entries {
         for trav in 0..3u32 {
             let reach: Vec<Vec<f32>> = ctx.hands.iter().map(|h| h.iter().map(|_| if rng.next() < 0.3 { 0.0 } else { rng.next() }).collect()).collect();
             let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
             let river = (cx as usize) < ctx.rivers.len();
+            // With bunching the terminal's own board picks the weights (a fold's too).
+            let board = if ctx.bunching.is_some() { boards[be.plan().list[at as usize] as usize] } else if river { ctx.rivers[cx as usize].board } else { ctx.board_mask };
             let t = Terminal {
                 trav: trav as usize,
                 hands: &ctx.hands,
@@ -238,12 +293,12 @@ pub(crate) fn check_terminals(game: &Game, be: &mut dyn TermEval, seed: u64, tol
                 reach: &refs,
                 table: &ctx.payoffs[pay as usize],
                 folded: &ctx.folded[pay as usize],
-                board: if river { ctx.rivers[cx as usize].board } else { ctx.board_mask },
+                board,
                 order: Some(if river { &ctx.rivers[cx as usize].order } else { &ctx.natural }),
             };
             let n = ctx.hands[trav as usize].len();
             let mut cpu = vec![0f32; n];
-            t.eval(Kind::Fast, &mut cpu);
+            crate::multiway::bunching::eval(ctx.bunching.as_deref(), &t, Kind::Fast, &mut cpu);
             let gpu = be.eval(at, trav, [&reach[0], &reach[1], &reach[2]]);
             let scale = cpu.iter().map(|x| x.abs() as f64).fold(1e-30, f64::max);
             // What failed, by hand, with the payoffs: one kernel path covers each pattern of live hands.
@@ -326,7 +381,7 @@ pub(crate) fn check_solve(name: &str, make: &dyn Fn() -> Game, iters: u32, low: 
     prep(&mut again);
     solve(&mut again, iters).unwrap();
     assert!(state_bits(&gpu) == state_bits(&again), "{name}: two GPU runs differ");
-    let pot = cpu.ctx.cfg.pot as f64 / UNIT as f64;
+    let pot = pot_worth(&cpu);
     let (ev_c, gain_c) = cpu.exploitability();
     let (ev_g, gain_g) = gpu.exploitability();
     let pct = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
@@ -408,7 +463,7 @@ pub(crate) fn check_zero_reach(name: &str, solve: &dyn Fn(&mut Game, u32) -> Res
 /// river a whole solve cannot be compared: its last iterate at 60 iterations ends 0.07 to 2.9 % of the pot from the
 /// converged EVs on the CPU alone when the starting weights move by 1e-6 (`gpu3_low_memory_spread`), so it is compared
 /// step by step.
-pub(crate) fn check_low_memory_steps(gpu: &dyn Fn(&mut Game, u32)) {
+pub(crate) fn check_low_memory_steps(bar: f64, gpu: &dyn Fn(&mut Game, u32)) {
     for at in [0u32, 1, 5, 20, 45, 59] {
         let state = |on_gpu: bool| {
             let mut g = river_wide().game(false);
@@ -431,7 +486,7 @@ pub(crate) fn check_low_memory_steps(gpu: &dyn Fn(&mut Game, u32)) {
             worst = c[o..o + len].iter().zip(&m[o..o + len]).fold(worst, |w, (&a, &b)| w.max((a as f64 - b as f64).abs() / scale));
         }
         eprintln!("low-memory step {at}: regrets within {worst:.2e} of the decision's largest, {flips} of {} change sign", c.len());
-        assert!(worst < 1e-6 && flips == 0, "step {at}: {worst:.2e}, {flips} signs");
+        assert!(worst < bar && flips == 0, "step {at}: {worst:.2e}, {flips} signs");
     }
 }
 
@@ -454,6 +509,389 @@ pub(crate) fn twin_swaps(g: &Game) -> Vec<(usize, Vec<Vec<usize>>)> {
             (sw, perm)
         })
         .collect()
+}
+
+/// Where a nodelock of [`check_locks`] goes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LockAt {
+    /// The first decision; the deepest one (rarely reached); every decision before the next card; every one of a player.
+    First,
+    Deepest,
+    Street,
+    Player(usize),
+}
+
+/// Locks the decisions of `at` for the combos `mask` picks. `pure`: 0 % and 100 % (one action always); else each hand's
+/// own mix of all actions. The rows go by the line too, so that a lock on another decision than its own shows. Every lock is made by
+/// `Game::lock`, as a caller's.
+pub(crate) fn lock_game(g: &mut Game, at: LockAt, mask: &dyn Fn(usize) -> bool, pure: bool) {
+    use crate::multiway::tree::Node;
+    let chip = g.ctx.cfg.chip;
+    // (line, player, actions) of every decision.
+    let mut found: Vec<(String, usize, usize)> = vec![];
+    let mut stack = vec![(&g.root, String::new())];
+    while let Some((n, line)) = stack.pop() {
+        let join = |t: String| if line.is_empty() { t } else { format!("{line}-{t}") };
+        match n {
+            Node::Action(a) => {
+                found.push((line.clone(), a.player, a.actions.len()));
+                stack.extend(a.children.iter().zip(a.tokens(chip)).map(|(c, t)| (c, join(t))));
+            }
+            Node::Chance(c) => stack.extend(c.children.iter().zip(c.cards.iter()).map(|(n, &card)| (n, join(format!("/{}", crate::cards::card_str(card)))))),
+            Node::Terminal(_) => {}
+        }
+    }
+    let deepest = found.iter().map(|f| f.0.len()).max().unwrap();
+    let last = found.iter().find(|f| f.0.len() == deepest).unwrap().0.clone();
+    found.retain(|(line, player, _)| match at {
+        LockAt::First => line.is_empty(),
+        LockAt::Deepest => *line == last,
+        LockAt::Street => !line.contains('/'),
+        LockAt::Player(q) => *player == q,
+    });
+    let mask: Vec<bool> = (0..1326).map(mask).collect();
+    for (line, player, na) in found {
+        let k = line.bytes().fold(7usize, |k, b| (k * 31 + b as usize) % 10_007);
+        let of = |a: usize, c: usize| if pure { f32::from(u8::from(a == k % na)) } else { 1.0 + ((a * 7 + c + k) % 5) as f32 };
+        let rows: Vec<Vec<f32>> = (0..na).map(|a| (0..1326).map(|c| of(a, c)).collect()).collect();
+        g.lock(&line, player, &rows, &mask).unwrap();
+    }
+}
+
+/// Every locked hand's average strategy is its lock's row, to the bit, and the locks that say so (hands).
+fn locked_rows_hold(name: &str, g: &Game) -> usize {
+    let mut hands = 0;
+    plan::walk_decisions(&g.root, &mut |a| {
+        let Some(l) = &a.lock else { return };
+        let (nh, s) = (l.mask.len(), a.average_strategy(l.mask.len()));
+        for h in (0..nh).filter(|&h| l.mask[h]) {
+            hands += 1;
+            for i in 0..a.actions.len() {
+                assert_eq!(s[i * nh + h].to_bits(), l.strategy[i * nh + h].to_bits(), "{name}: hand {h}");
+            }
+        }
+    });
+    hands
+}
+
+/// Nodelocks on the 3-way kernels against the CPU: one decision for the whole range and for part of it, the first street, one
+/// player everywhere, 0 % and 100 %, a rarely reached decision, a lock on a reduced tree on both suit twins and on one,
+/// ICM, bounties, bunching, 16-bit storage, the low-memory last iterate, and a lock put on after a solve. After a few
+/// iterations (before two right solves can part, results/bunching_default_2026-12-24) the GPU is within 0.002 % of the pot
+/// of the CPU in every EV and gain (and three times what rounding of that size does to the CPU's own solve of the locked game), and at least a hundred times nearer than the CPU is without the lock.
+pub(crate) fn check_locks(solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) {
+    use crate::gpu_multiway_pays as pays;
+    const EARLY: u32 = 3;
+    let all = |_: usize| true;
+    let half = |c: usize| c.is_multiple_of(2);
+    // Suits of the pair that swaps on `turn_iso`: a hand and its twin have the same ranks, so ranks pick both.
+    let cc = crate::multiway::showdown::combo_cards_table();
+    let ranks = move |c: usize| (cc[c].0 / 4 + cc[c].1 / 4) % 2 == 0;
+    let one_twin = move |c: usize| ranks(c) && cc[c].0 % 4 < cc[c].1 % 4;
+    type Case<'a> = (&'a str, &'a dyn Fn() -> Game, LockAt, &'a dyn Fn(usize) -> bool, bool);
+    let low = || {
+        let mut g = river_growing().game(false);
+        g.set_last_iterate();
+        g
+    };
+    let warm = || {
+        let mut g = river_growing().game(false);
+        (0..20).for_each(|_| g.iterate());
+        g
+    };
+    let cases: [Case; 16] = [
+        ("river, first decision", &|| river_growing().game(false), LockAt::First, &all, false),
+        ("river, first decision, half the hands", &|| river_growing().game(false), LockAt::First, &half, false),
+        ("river, first decision, 0 % and 100 %", &|| river_growing().game(false), LockAt::First, &all, true),
+        ("river, a player everywhere", &|| river_wide().game(false), LockAt::Player(1), &all, false),
+        ("river, the last player everywhere, pure", &|| river_wide().game(false), LockAt::Player(2), &half, true),
+        ("river, the deepest decision", &|| river_growing().game(false), LockAt::Deepest, &all, true),
+        ("turn, the first street", &|| turn_small().game(false), LockAt::Street, &half, false),
+        ("turn, a player everywhere", &|| turn_small().game(false), LockAt::Player(0), &all, false),
+        ("reduced turn, both suit twins", &|| turn_iso().game(false), LockAt::Street, &ranks, false),
+        ("reduced turn, one suit twin", &|| turn_iso().game(false), LockAt::First, &one_twin, true),
+        ("river ICM", &|| pays::river_icm().game(false), LockAt::First, &half, false),
+        ("river, bounties", &|| pays::river_pko().game(false), LockAt::Player(1), &half, true),
+        ("turn, bunching", &|| bunched(&turn_small(), 5), LockAt::First, &half, true),
+        ("river, 16-bit", &|| river_growing().game(true), LockAt::First, &half, false),
+        ("river, low memory", &low, LockAt::First, &half, false),
+        ("river, a lock after 20 iterations", &warm, LockAt::Player(0), &half, false),
+    ];
+    for (name, make, at, mask, pure) in cases {
+        let locked = || {
+            let mut g = make();
+            lock_game(&mut g, at, mask, pure);
+            g
+        };
+        let (mut cpu, mut free, mut gpu) = (locked(), make(), locked());
+        let to = cpu.iterations + EARLY;
+        for _ in 0..EARLY {
+            cpu.iterate();
+            free.iterate();
+        }
+        solve(&mut gpu, to).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(gpu.iterations, to, "{name}");
+        let hands = locked_rows_hold(name, &gpu);
+        assert!(hands > 0, "{name}: nothing locked");
+        let pot = pot_worth(&cpu);
+        let apart = |a: &Game, b: &Game| {
+            let ((e, g), (f, h)) = (a.exploitability(), b.exploitability());
+            e.iter().chain(&g).zip(f.iter().chain(&h)).map(|(x, y)| (x - y).abs() / pot * 100.0).fold(0.0, f64::max)
+        };
+        // What rounding does to this very game: the CPU against itself, every regret moved after each iteration by up to 1e-6 of its
+        // decision's largest (`check_lock_steps`: a device's own rounding). A tie of two actions, exact on the CPU, is then no tie.
+        let noise = [0xa076_1d64_78bd_642fu64, 0xe703_7ed1_a0b4_28db, 0x2545_f491_4f6c_dd1d].map(|seed| {
+            let (mut g, mut rng) = (locked(), Rng(seed));
+            for _ in 0..EARLY {
+                g.iterate();
+                plan::walk_decisions_mut(&mut g.root, &mut |a| {
+                    a.update(|r, _| {
+                        let top = r.iter().fold(0f32, |m, x| m.max(x.abs()));
+                        r.iter_mut().for_each(|x| *x += top * 2e-6 * (rng.next() - 0.5));
+                    })
+                });
+            }
+            apart(&cpu, &g)
+        });
+        let noise = noise.into_iter().fold(0.0, f64::max);
+        let (near, far) = (apart(&cpu, &gpu), apart(&cpu, &free));
+        eprintln!("locks {name}: {hands} locked hands; the GPU {near:.6} % of the pot from the CPU (the CPU nudged: {noise:.6}), no lock {far:.4} %");
+        let bar = 2e-3 + 3.0 * noise;
+        assert!(near < bar && far > 100.0 * near, "{name}: {near} % of the pot from the CPU (bar {bar}), no lock {far}");
+        // It goes on on the CPU as the CPU's own does, locked and then unlocked: the hands learnt behind the lock.
+        for g in [&mut cpu, &mut gpu] {
+            plan::walk_decisions_mut(&mut g.root, &mut |a| a.lock = None);
+            g.iterate();
+        }
+        let (e, _) = gpu.exploitability();
+        let gap = cpu.exploitability().0.iter().zip(&e).map(|(x, y)| (x - y).abs() / pot * 100.0).fold(0.0, f64::max);
+        assert!(gap < bar, "{name}: {gap} % of the pot from the CPU after an unlock (bar {bar})");
+    }
+}
+
+/// One iteration from the CPU's own state of a locked game, at several points of the solve, half the locks lifted before the
+/// last: every regret and strategy sum against the CPU's next one, the locked hands' too (an unlocked hand goes on from
+/// them). `bar`: of the decision's largest number; 16-bit rows are rounded when they are written back.
+pub(crate) fn check_lock_steps(bar: f64, start: &dyn Fn(&Game) -> Box<dyn plan::Solver3>) {
+    let low = || {
+        let mut g = river_wide().game(false);
+        g.set_last_iterate();
+        g
+    };
+    // (name, the game, the CPU's own if it is another one, the points, the bar)
+    type Case<'a> = (&'a str, &'a dyn Fn() -> Game, Option<&'a dyn Fn() -> Game>, &'a [u32], f64);
+    let wide = || river_wide().game(false);
+    let packed = || river_wide().game(true);
+    let cases: [Case; 6] = [
+        ("river", &wide, None, &[0, 1, 7, 20], bar),
+        ("river, low memory", &low, None, &[0, 7, 20], bar),
+        ("river, 16-bit", &packed, None, &[7, 20], bar.max(3e-4)),
+        // Within the first iteration the CPU rounds each player's rows before the next one plays: a hand whose regrets round to
+        // nothing plays uniformly there. The device keeps f32 between them, so it is held to the CPU's f32 game.
+        ("river, 16-bit, the first iteration", &packed, Some(&wide), &[0], bar.max(3e-4)),
+        ("reduced turn", &|| turn_iso().game(false), None, &[1, 8], bar.max(2e-5)),
+        ("turn", &|| turn_small().game(false), None, &[0, 1, 2, 8], bar.max(2e-5)),
+    ];
+    for (name, make, own, points, bar) in cases {
+        let last = *points.last().unwrap();
+        for &at in points {
+            let step = |on_gpu: bool| {
+                let mut g = own.filter(|_| !on_gpu).unwrap_or(make)();
+                // (Ranks only, so that suit twins are locked alike.)
+                let cc = crate::multiway::showdown::combo_cards_table();
+                let two_in_three = |c: usize| (cc[c].0 / 4 + cc[c].1 / 4) % 3 != 0;
+                lock_game(&mut g, LockAt::Player(0), &two_in_three, false);
+                lock_game(&mut g, LockAt::Player(2), &two_in_three, true);
+                (0..at).for_each(|_| g.iterate());
+                let lift = |g: &mut Game| plan::walk_decisions_mut(&mut g.root, &mut |a| a.lock = a.lock.take().filter(|_| a.player != 2));
+                if on_gpu {
+                    let mut s = start(&g);
+                    if at == last {
+                        lift(&mut g);
+                        s.relock(&g).unwrap();
+                    }
+                    s.iterate(1).unwrap();
+                    s.write_back(&mut g).unwrap();
+                } else {
+                    if at == last {
+                        lift(&mut g);
+                    }
+                    g.iterate();
+                }
+                let p = plan::build(&g).unwrap();
+                let mut r = vec![0f32; p.state_len as usize];
+                let mut q = if p.sums { r.clone() } else { vec![] };
+                plan::gather_state(&g, &p, &mut r, &mut q);
+                (r, q, p)
+            };
+            let ((cr, cs, p), (gr, gs, _)) = (step(false), step(true));
+            // A gap goes by its decision's largest number, or by 1e-4 of the tree's where that is more: a decision hardly reached is all
+            // rounding (a turn: 4e-5 off where the decision's largest is 0.17 and the tree's 43,000; without locks up to 1 % that way).
+            let worst = |c: &[f32], m: &[f32]| {
+                let floor = 1e-4 * c.iter().fold(1e-26f64, |a, &x| a.max(x.abs() as f64));
+                p.decisions.iter().fold(0f64, |w, &v| {
+                    let (o, len) = (p.soff[v as usize] as usize, (p.nch[v as usize] * p.n[p.player[v as usize] as usize]) as usize);
+                    let scale = c[o..o + len].iter().fold(floor, |a, &x| a.max(x.abs() as f64));
+                    c[o..o + len].iter().zip(&m[o..o + len]).fold(w, |w, (&a, &b)| w.max((a as f64 - b as f64).abs() / scale))
+                })
+            };
+            let (r, q) = (worst(&cr, &gr), if cs.is_empty() { 0.0 } else { worst(&cs, &gs) });
+            eprintln!("locked step, {name} at {at}: regrets within {r:.2e}, strategy sums {q:.2e} of the decision's largest");
+            assert!(r < bar && q < bar, "{name} at {at}: regrets {r:.2e}, sums {q:.2e} (bar {bar:.0e})");
+        }
+    }
+}
+
+/// A nodelocked solve of a device saved and opened again (docs/reference/saves.md): every number and nodelock of the file is the solve's, and both go on
+/// to the same bits, on the CPU and on the device; the locks come from the file, not from the game it is put into.
+pub(crate) fn check_lock_saves(start: &dyn Fn(&Game) -> Box<dyn plan::Solver3>) {
+    use crate::multiway::save;
+    let low = || {
+        let mut g = river_growing().game(false);
+        g.set_last_iterate();
+        g
+    };
+    let cases: [(&str, &dyn Fn() -> Game); 4] =
+        [("river", &|| river_growing().game(false)), ("river, 16-bit", &|| river_growing().game(true)), ("river, low memory", &low), ("reduced turn", &|| turn_iso().game(false))];
+    let locks = |g: &Game| {
+        let mut all = vec![];
+        plan::walk_decisions(&g.root, &mut |a| all.push(a.lock.as_ref().map(|l| (l.mask.clone(), l.strategy.iter().map(|x| x.to_bits()).collect::<Vec<_>>()))));
+        all
+    };
+    for (name, make) in cases {
+        let solved = || {
+            let mut g = make();
+            // (Ranks only: suit twins are locked alike.)
+            let cc = crate::multiway::showdown::combo_cards_table();
+            lock_game(&mut g, LockAt::Player(1), &|c| (cc[c].0 / 4 + cc[c].1 / 4) % 2 == 0, false);
+            plan::solve_to(start(&g).as_mut(), &mut g, 6).unwrap();
+            g
+        };
+        let mut file = std::io::Cursor::new(vec![]);
+        let closed = solved();
+        save::save(&closed, &serde_json::json!({}), &mut file, Default::default()).unwrap();
+        let open = || {
+            let mut g = make();
+            save::install(&mut g, &mut std::io::Cursor::new(file.get_ref())).unwrap();
+            g
+        };
+        let g = open();
+        assert!(locks(&g).iter().any(Option::is_some), "{name}: nothing locked");
+        assert!(g.iterations == 6 && locks(&g) == locks(&closed) && state_bits(&g) == state_bits(&closed), "{name}: the file is not the solve");
+        for on_device in [false, true] {
+            let on = |mut g: Game| {
+                if on_device {
+                    plan::solve_to(start(&g).as_mut(), &mut g, 9).unwrap();
+                } else {
+                    (0..3).for_each(|_| g.iterate());
+                }
+                assert!(locked_rows_hold(name, &g) > 0, "{name}");
+                state_bits(&g)
+            };
+            assert!(on(open()) == on(solved()), "{name}: solved on (on the device: {on_device}) to other numbers than the solve never closed");
+        }
+    }
+}
+
+/// Timed unlocks through the shared solve loop on a backend (`start`): the same bits as a backend built again at every lift, the
+/// CPU's own loop near it, and a target that waits for a lift still to come (the locked game reaches it on its own) but
+/// not for one past the cap.
+pub(crate) fn check_timed_unlocks(start: &dyn Fn(&Game) -> Box<dyn plan::Solver3>) {
+    use crate::multiway::run::Plan;
+    let half = |c: usize| c.is_multiple_of(2);
+    let locked = || {
+        let mut g = river_growing().game(false);
+        lock_game(&mut g, LockAt::Street, &half, false);
+        g
+    };
+    let mut lines: Vec<String> = vec![];
+    let g = locked();
+    let mut open = vec![(&g.root, String::new())];
+    while let Some((n, line)) = open.pop() {
+        if let crate::multiway::tree::Node::Action(a) = n {
+            lines.push(line.clone());
+            for (c, t) in a.children.iter().zip(a.tokens(g.ctx.cfg.chip)) {
+                open.push((c, if line.is_empty() { t } else { format!("{line}-{t}") }));
+            }
+        }
+    }
+    let pot = pot_worth(&g);
+    let guard = crate::convergence::GuardConfig::for_last_iterate(false);
+    const ITERS: u32 = 12;
+    let unlock_at: Vec<(u32, String)> = lines.iter().step_by(2).enumerate().map(|(i, l)| (4 + 3 * (i as u32 % 2), l.clone())).collect();
+    let p = Plan { iterations: ITERS, every: ITERS, target_pct: 0.0, stop_at_target: false, pot, mccfr_samples: 0, unlock_at, guard };
+    let (mut cpu, mut gpu, mut again) = (locked(), locked(), locked());
+    let a = crate::multiway::run::run(&mut cpu, &p, &mut |_| {}).unwrap();
+    let mut s = start(&gpu);
+    let b = plan::run(s.as_mut(), &mut gpu, &p, true, &mut |_| {}).unwrap();
+    for (from, to) in [(0, 4), (4, 7), (7, ITERS)] {
+        for (_, l) in p.unlock_at.iter().filter(|(u, _)| *u == from) {
+            again.unlock(l).unwrap();
+        }
+        plan::solve_to(start(&again).as_mut(), &mut again, to).unwrap();
+    }
+    assert!(state_bits(&gpu) == state_bits(&again), "lifting locks on a running backend is not a fresh one");
+    let left = |g: &Game| {
+        let mut n = 0;
+        plan::walk_decisions(&g.root, &mut |a| n += a.lock.is_some() as usize);
+        n
+    };
+    assert_eq!((left(&cpu), left(&gpu)), (lines.len() / 2, lines.len() / 2));
+    for (x, y) in a.ev.iter().chain(&a.gain).zip(b.ev.iter().chain(&b.gain)) {
+        assert!((x - y).abs() * 100.0 / pot < 0.05, "after timed unlocks: CPU {:?} {:?}, GPU {:?} {:?}", a.ev, a.gain, b.ev, b.gain);
+    }
+    for (unlock, end) in [(20u32, 25u32), (99, 5)] {
+        let mut g = locked();
+        let p = Plan { iterations: 30, every: 5, target_pct: 1e6, stop_at_target: true, unlock_at: vec![(unlock, lines[0].clone())], ..p.clone() };
+        let mut s = start(&g);
+        plan::run(s.as_mut(), &mut g, &p, false, &mut |_| {}).unwrap();
+        assert_eq!((g.iterations, left(&g)), (end, lines.len() - usize::from(unlock < 30)), "unlock at {unlock}");
+    }
+    // A lock the backend was not built with has no place there.
+    let mut g = river_growing().game(false);
+    let mut s = start(&g);
+    lock_game(&mut g, LockAt::First, &half, false);
+    assert!(s.relock(&g).unwrap_err().contains("started again"));
+}
+
+/// A device that ignores the nodelocks, or holds them for all hands but one, or holds another number, is an error at the next
+/// wait, in an iteration and in the values: `make` starts a backend on a plan with that fault in it.
+pub(crate) fn check_ignored_locks(make: &dyn Fn(&Game, Plan3) -> Box<dyn plan::Solver3>) {
+    let mut g = river_growing().game(false);
+    lock_game(&mut g, LockAt::Player(1), &|c| c.is_multiple_of(2), false);
+    let norm: Vec<Vec<f64>> = (0..3).map(|p| g.norm(p)).collect();
+    type Fault = fn(&mut Plan3);
+    let faults: [(&str, Fault); 7] = [
+        ("best response without them", |p| p.hold_at.iter_mut().flatten().for_each(|r| *r = (0, 0))),
+        ("best response without the last depth's", |p| *p.hold_at[1].iter_mut().rfind(|r| r.1 > r.0).unwrap() = (0, 0)),
+        ("never put on", |p| p.hold_q = [(0, 0); 3]),
+        ("one hand left out", |p| *p.locks.table.iter_mut().find(|f| **f == plan::locks::HELD).unwrap() = plan::locks::FREE),
+        ("one hand more", |p| *p.locks.table.iter_mut().find(|f| **f == plan::locks::FREE).unwrap() = plan::locks::HELD),
+        ("another number", |p| *p.locks.table.iter_mut().rev().find(|f| **f > 0.0).unwrap() *= 0.5),
+        ("empty rows", |p| p.locks.table.fill(0.0)),
+    ];
+    let run = |fault: Option<Fault>| {
+        let start = || {
+            let mut p = plan::build(&g).unwrap();
+            fault.into_iter().for_each(|f| f(&mut p));
+            make(&g, p)
+        };
+        (start().iterate(2).err(), start().exploitability(&g, &norm).err())
+    };
+    assert_eq!(run(None), (None, None));
+    for (what, fault) in faults {
+        let (steps, values) = run(Some(fault));
+        // (Iterations have no best response.)
+        if what.starts_with("best response") {
+            assert_eq!(steps, None, "{what}, iterations");
+        } else {
+            assert!(steps.as_deref().is_some_and(|e| e.contains("nodelocks")), "{what}, iterations: {steps:?}");
+        }
+        // (The values put every player's locks on at once, `hold_all`.)
+        if what != "never put on" {
+            assert!(values.as_deref().is_some_and(|e| e.contains("nodelocks")), "{what}, values: {values:?}");
+        }
+    }
 }
 
 /// The largest difference, in strategy probability, between hands that are suit twins on `g`'s board, over every
@@ -480,10 +918,41 @@ pub(crate) fn twin_asymmetry(g: &Game) -> (f64, usize) {
     (worst, pairs)
 }
 
+/// The device's own strategy sums `ssum` (before `write_back`, which ties the rows it stores): suit twins must have the
+/// same bits at every decision where a swap holds. A pass without its `tie` leaves them a rounding apart, and the gap
+/// grows with the iterations (results/3way_icm_baseline_2026-12-24).
+pub(crate) fn check_device_twins(name: &str, p: &Plan3, ssum: &[f32]) {
+    let (lo, hi) = p.tie_all;
+    assert!(hi > lo, "{name}: no decision with suit twins");
+    let (mut pairs, mut apart, mut worst) = (0usize, 0usize, 0f32);
+    for i in lo as usize..hi as usize {
+        let v = p.list[i] as usize;
+        let n = p.n[p.player[v] as usize] as usize;
+        for h in 0..n {
+            let from = p.perm[p.tpay[i] as usize + h] as usize;
+            if from == h {
+                continue;
+            }
+            for a in 0..p.nch[v] as usize {
+                let row = p.soff[v] as usize + a * n;
+                let (x, y) = (ssum[row + h], ssum[row + from]);
+                pairs += 1;
+                if x.to_bits() != y.to_bits() {
+                    apart += 1;
+                    worst = worst.max((x - y).abs());
+                }
+            }
+        }
+    }
+    eprintln!("device twins {name}: {} decisions, {pairs} pairs of sums, {apart} apart (largest {worst:.1e})", hi - lo);
+    assert!(pairs > 1000 && apart == 0, "{name}: {apart} of {pairs} strategy sums of suit twins differ on the device");
+}
+
 /// The twin check (the 2-player GPU's drift guard, for 3-way): `iters` iterations of `spot`'s reduced tree with
 /// `solve` (the backend); `low`: the low-memory last iterate. Suit twins end with the same strategies (within
 /// `twin_tol` in probability, and no further apart than the CPU's own reduced solve leaves them plus `twin_tol`), and
-/// the reduced solve's EVs and gains agree with the backend's and the CPU's full-tree solves within `bar_pct` of the pot (in low memory: the reduced solve against the CPU's full tree, the backend's full tree against the CPU's within the CPU's own band under last-bit moves).
+/// the reduced solve's EVs and gains agree with the backend's and the CPU's full-tree solves within `bar_pct` of the pot (in low memory:
+/// both of the backend's solves with the CPU's full tree within the CPU's own band under last-bit moves).
 pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>, twin_tol: f64, bar_pct: f64) {
     let run = |mut g: Game, on_backend: bool| {
         if low {
@@ -503,25 +972,21 @@ pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool,
     let full = run(spot().game_full(), true);
     let cpu_full = run(spot().game_full(), false);
     assert!(twin_swaps(&full).is_empty(), "{name}: the full tree kept a swap");
-    let pot = red.ctx.cfg.pot as f64 / UNIT as f64;
+    let pot = pot_worth(&red);
     let (ev_r, gain_r) = red.exploitability();
     let pct = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) * 100.0 / pot;
-    // The low-memory last iterate is not converged at this length: a last-bit change moves it by more than the plain
-    // bar (turn_iso, 40 iterations, the CPU's full tree with its starting weights moved by a relative 1e-6: EV 0.16 %,
-    // gain 0.56 % of the pot; results/multiway_zero_reach_2026-12-23). So in low memory the reduced solve is held to
-    // the plain bar against the CPU's full tree only, and the backend's full tree against the CPU's by principle 8:
-    // no further apart than the CPU's own band under such moves (two seeds) + 25 % + 0.01 % of the pot.
     let (ec, gc) = cpu_full.exploitability();
     let (ev_b, gain_b) = full.exploitability();
-    let (de, dg) = (pct(&ev_r, &ec), pct(&gain_r, &gc));
-    eprintln!("twins {name}: reduced vs CPU full tree: EV {de:.4} % gain {dg:.4} % of the pot");
-    assert!(de <= bar_pct && dg <= bar_pct, "{name}: reduced vs CPU full tree: EV {de:.4} %, gain {dg:.4} % (bar {bar_pct} %)");
-    let (de, dg) = (pct(&ev_r, &ev_b), pct(&gain_r, &gain_b));
-    eprintln!("twins {name}: reduced vs backend full tree: EV {de:.4} % gain {dg:.4} % of the pot");
-    if !low {
-        assert!(de <= bar_pct && dg <= bar_pct, "{name}: reduced vs backend full tree: EV {de:.4} %, gain {dg:.4} % (bar {bar_pct} %)");
-    } else {
-        let mut band = (0.0f64, 0.0f64);
+    // The low-memory last iterate is not converged at this length: a last-bit change moves it by more than the plain
+    // bar (turn_iso, 40 iterations, the CPU's full tree with its starting weights moved by a relative 1e-6: EV 0.16 %,
+    // gain 0.56 % of the pot; results/multiway_zero_reach_2026-12-23). A reduced tree keeps its suit twins equal and a
+    // full one does not (`tree::Twins`, since 2026-12-24), so the two part in the last bits from the start: the CPU's own
+    // are 0.41 % apart in gain there (results/3way_icm_baseline_2026-12-24). So in low memory both of the backend's
+    // solves are held to the CPU's full tree by principle 8: no further apart than the CPU's own band (its reduced tree
+    // and two seeds of such moves) + 25 % + 0.01 % of the pot.
+    let bars = if low {
+        let (e, g) = cpu_red.exploitability();
+        let mut band = (pct(&ec, &e), pct(&gc, &g));
         for seed in [0xa076_1d64_78bd_642fu64, 0xe703_7ed1_a0b4_28db] {
             let mut g = spot().game_full();
             let mut rng = Rng(seed);
@@ -531,13 +996,32 @@ pub(crate) fn check_twins(name: &str, spot: fn() -> Spot, iters: u32, low: bool,
             let (e, gn) = run(g, false).exploitability();
             band = (band.0.max(pct(&ec, &e)), band.1.max(pct(&gc, &gn)));
         }
-        let (de, dg) = (pct(&ec, &ev_b), pct(&gc, &gain_b));
-        eprintln!(
-            "twins {name}: backend vs CPU full tree: EV {de:.4} % gain {dg:.4} %; the CPU's band under 1e-6 moves EV {:.4} % gain {:.4} % of the pot",
-            band.0, band.1
-        );
-        assert!(de <= band.0 * 1.25 + 0.01 && dg <= band.1 * 1.25 + 0.01, "{name}: backend vs CPU full tree: EV {de:.4} %, gain {dg:.4} % (CPU band {:.4} / {:.4} %)", band.0, band.1);
+        (band.0 * 1.25 + 0.01, band.1 * 1.25 + 0.01)
+    } else {
+        (bar_pct, bar_pct)
+    };
+    let hold = |what: &str, (de, dg): (f64, f64)| {
+        eprintln!("twins {name}: {what}: EV {de:.4} % gain {dg:.4} % of the pot (bars {:.4} / {:.4})", bars.0, bars.1);
+        assert!(de <= bars.0 && dg <= bars.1, "{name}: {what}: EV {de:.4} %, gain {dg:.4} % (bars {:.4} / {:.4} %)", bars.0, bars.1);
+    };
+    hold("reduced vs CPU full tree", (pct(&ev_r, &ec), pct(&gain_r, &gc)));
+    if low {
+        hold("backend vs CPU full tree", (pct(&ec, &ev_b), pct(&gc, &gain_b)));
+    } else {
+        hold("reduced vs backend full tree", (pct(&ev_r, &ev_b), pct(&gain_r, &gain_b)));
     }
+}
+
+/// `check_twins` with the CPU as the backend: its bars hold for the reference itself (no GPU needed).
+#[test]
+#[cfg_attr(miri, ignore = "solves turns: too slow under Miri")]
+fn cpu3_suit_twins_keep_one_strategy() {
+    let cpu = |g: &mut Game, it: u32| {
+        (0..it).for_each(|_| g.iterate());
+        Ok(())
+    };
+    check_twins("turn_iso cpu", turn_iso, 40, false, &cpu, 0.0, 0.2);
+    check_twins("turn_iso_low_memory cpu", turn_iso, 40, true, &cpu, 0.0, 0.2);
 }
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -622,11 +1106,77 @@ mod metal {
         }
     }
 
+    /// Bunching (the marginal weights of the players who folded preflop) against the CPU.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_matches_the_cpu_with_bunching() {
+        if gpu() {
+            check_bunching(&mut |g| Box::new(GpuMultiway::new(g).unwrap()), &solve_to);
+        }
+    }
+
+    /// Every kind of nodelock (`check_locks`).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_nodelocks_match_the_cpu() {
+        if gpu() {
+            check_locks(&solve_to);
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_nodelock_steps_match_the_cpu() {
+        if gpu() {
+            check_lock_steps(2e-6, &|g| Box::new(GpuMultiway::new(g).unwrap()));
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_nodelocked_solves_open_as_saved() {
+        if gpu() {
+            check_lock_saves(&|g| Box::new(GpuMultiway::new(g).unwrap()));
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_timed_unlocks_match_the_cpu() {
+        if gpu() {
+            check_timed_unlocks(&|g| Box::new(GpuMultiway::new(g).unwrap()));
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_an_ignored_nodelock_is_an_error() {
+        if gpu() {
+            check_ignored_locks(&|g, p| Box::new(GpuMultiway::from_plan(g, p).unwrap()));
+        }
+    }
+
     #[test]
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_matches_the_cpu_river() {
         if gpu() {
             check_solve("river_wide", &|| river_wide().game(false), 60, false, &solve_to, 0.2);
+        }
+    }
+
+    /// The averages weighted by t^3 and t^4 (`Algorithm::DcfrG3`, `DcfrG4`).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_matches_the_cpu_river_under_other_averaging_weights() {
+        for a in [crate::multiway::solver::Algorithm::DcfrG3, crate::multiway::solver::Algorithm::DcfrG4] {
+            let make = || {
+                let mut g = river_wide().game(false);
+                g.algorithm = a;
+                g
+            };
+            if gpu() {
+                check_solve(&format!("river_wide {a:?}"), &make, 60, false, &solve_to, 0.2);
+            }
         }
     }
 
@@ -734,7 +1284,7 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_low_memory_steps_match_the_cpu() {
         if gpu() {
-            check_low_memory_steps(&|g, it| solve_to(g, it).unwrap());
+            check_low_memory_steps(1e-6, &|g, it| solve_to(g, it).unwrap());
         }
     }
 
@@ -863,7 +1413,7 @@ mod metal {
 
 /// The double-float canary (any backend: `sum` adds the slice in one GPU thread with the shared double-float header
 /// and returns (hi, lo)): 1 + 1000 x 2^-30 needs more than f32's 24 bits; the low word must carry it and the pair
-/// must be exact. Fails under fast math (wgpu on Metal: expected to fail, not run).
+/// must be exact. Fails under fast math.
 pub(crate) fn check_df_canary(sum: impl Fn(&[f32]) -> Result<(f32, f32), String>) {
     let tiny = (-30f32).exp2();
     let mut xs = vec![1.0f32];

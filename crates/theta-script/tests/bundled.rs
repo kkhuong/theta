@@ -20,18 +20,38 @@ fn scripts_and_native_ports_build_the_same_trees() {
         };
         let setup = setup(input);
         let (rules, postflop) = (native::tree_rules(input), native::postflop_rules(input));
-        let native = custom::decisions(&setup, common::max_active(input, &setup), &rules, &postflop, common::limit(input));
+        let native = custom::decisions(
+            &setup,
+            common::max_active(input, &setup),
+            &rules,
+            &postflop,
+            common::limit(input),
+        );
         match (scripted, native) {
             (Ok(a), Ok(b)) => {
                 for (j, (x, y)) in a.0.iter().zip(&b.0).enumerate() {
-                    assert_eq!(x, y, "case {i}, decision {j}: script (left) and native rules (right)\n{input}");
+                    assert_eq!(
+                        x, y,
+                        "case {i}, decision {j}: script (left) and native rules (right)\n{input}"
+                    );
                 }
-                assert_eq!((a.0.len(), a.1), (b.0.len(), b.1), "case {i}: tree sizes\n{input}");
+                assert_eq!(
+                    (a.0.len(), a.1),
+                    (b.0.len(), b.1),
+                    "case {i}: tree sizes\n{input}"
+                );
                 decisions += a.0.len();
             }
-            (a, b) => panic!("case {i}: script {:?}, native {:?}\n{input}", a.err(), b.err()),
+            (a, b) => panic!(
+                "case {i}: script {:?}, native {:?}\n{input}",
+                a.err(),
+                b.err()
+            ),
         }
         compared += 1;
     }
-    assert!(compared > 200 && decisions > 20_000, "{compared} trees, {decisions} decisions");
+    assert!(
+        compared > 200 && decisions > 20_000,
+        "{compared} trees, {decisions} decisions"
+    );
 }

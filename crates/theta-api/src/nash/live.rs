@@ -30,6 +30,7 @@
 //! operations that read a saved hand (`line_stats`, `bunching`, the exports) take
 //! `"path": "live:<id>"` and read the session's hand where it is.
 
+use theta_runtime::fault::Told;
 use super::*;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -66,7 +67,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Unknown => write!(f, "no such live session (it was closed or has expired, or the server was restarted)"),
+            Error::Unknown => write!(f, "{}", theta_runtime::fault::said::hand_gone().text("no such live session (it was closed or has expired, or the server was restarted)")),
             Error::Busy => write!(f, "the session is calculating; wait for it or cancel the run"),
             Error::Failed(message) => write!(f, "the session failed: {message}"),
             Error::Rejected(message) => write!(f, "{message}"),
@@ -140,7 +141,7 @@ struct Status {
     progress: Option<Value>,
     /// How the last steps went.
     last: Option<Value>,
-    error: Option<String>,
+    error: Option<Told>,
     bytes: usize,
     used: Instant,
     /// What only a Monte Carlo session has.
@@ -148,6 +149,11 @@ struct Status {
 }
 
 impl Status {
+    /// Why the session failed, to be returned as an error.
+    fn said(&self) -> String {
+        self.error.as_ref().map(Told::again).unwrap_or_default()
+    }
+
     fn new(mc: Option<mc::McStatus>) -> Status {
         Status { state: State::Building, revision: 0, iterations: 0, progress: None, last: None, error: None, bytes: 0, used: Instant::now(), mc }
     }
@@ -165,11 +171,23 @@ struct Shared {
     cancel: Arc<AtomicBool>,
     /// The session was closed by its owner: a Monte Carlo hand is not written to its working file.
     discard: AtomicBool,
+    /// The amounts of the hand that were rounded ([`super::rounding_warnings`]): every result says so, as `nash` does.
+    rounded: Vec<Value>,
 }
 
 impl Shared {
-    fn new(mc: Option<mc::McStatus>) -> Arc<Shared> {
-        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false) })
+    fn new(mc: Option<mc::McStatus>, rounded: Vec<Value>) -> Arc<Shared> {
+        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded })
+    }
+
+    /// `{"result", "text"}` with the warnings about rounded amounts.
+    fn say_rounding(&self, mut value: Value) -> Value {
+        if !self.rounded.is_empty() {
+            let mut text = value["text"].as_str().unwrap_or_default().to_string();
+            super::say_rounding(&self.rounded, &mut value["result"], &mut text);
+            value["text"] = json!(text);
+        }
+        value
     }
 }
 
@@ -348,8 +366,7 @@ pub fn create(args: &Value) -> Result<String, String> {
         mc::create(args)?
     } else {
         let parsed: NashArgs = crate::parse(args)?;
-        drop(parsed);
-        let shared = Shared::new(None);
+        let shared = Shared::new(None, super::rounding_warnings(&parsed));
         let (args, thread_shared) = (args.clone(), shared.clone());
         register(shared, None, move |_, inbox| Worker::run(args, thread_shared, inbox))?
     };
@@ -382,10 +399,13 @@ fn status_json(id: &str, status: &Status) -> Value {
         "iterations": status.iterations,
         "progress": status.progress,
         "last": status.last,
-        "error": status.error,
+        "error": null,
         "bytes": status.bytes,
         "idle_ms": status.used.elapsed().as_millis() as u64,
     });
+    if let Some(told) = &status.error {
+        told.join(&mut value);
+    }
     if let Some(mc) = &status.mc {
         mc.describe(&mut value);
     }
@@ -434,7 +454,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
         }
         match status.state {
             State::Building | State::Running => return Err(Error::Busy),
-            State::Failed => return Err(Error::Failed(status.error.clone().unwrap_or_default())),
+            State::Failed => return Err(Error::Failed(status.said())),
             State::Idle => {}
         }
         status.state = State::Running;
@@ -453,16 +473,16 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view).and_then(|v| describe_mode(id, v));
+        return mc::view(&shared, &commands, view).map(|v| shared.say_rounding(v)).and_then(|v| describe_mode(id, v));
     }
     let view: Option<ReportArgs> = view.map(crate::parse).transpose().map_err(Error::Rejected)?;
     let failed = || match &*shared.status.lock().unwrap() {
-        Status { state: State::Failed, error, .. } => Error::Failed(error.clone().unwrap_or_default()),
+        status if status.state == State::Failed => Error::Failed(status.said()),
         _ => Error::Unknown,
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|v| describe_mode(id, v))
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).map(|v| shared.say_rounding(v)).and_then(|v| describe_mode(id, v))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it
@@ -550,7 +570,7 @@ impl Worker {
         // The hand is gone with this thread; the session stays to say why.
         let mut status = shared.status.lock().unwrap();
         status.state = State::Failed;
-        status.error = Some(error);
+        status.error = Some(error.into());
         status.bytes = 0;
         shared.settled.notify_all();
     }
@@ -579,6 +599,8 @@ impl Worker {
             status.iterations = worker.solver.iterations;
             status.bytes = worker.solver.memory_bytes();
         }
+        // A calibration in the background stops for the session's work, as it does for `nash`.
+        let solving = theta_runtime::tuning::solving();
         // The first run, then the steps of the call, as `nash` does them.
         let (done, cancelled) = worker.iterate(hand.first, hand.traced, None)?;
         let last = if cancelled {
@@ -587,6 +609,7 @@ impl Worker {
             worker.steps(&hand.steps)?.0
         };
         worker.settle(last, true);
+        drop(solving);
         while !worker.gone {
             let command = match worker.later.pop_front() {
                 Some(command) => command,
@@ -598,6 +621,7 @@ impl Worker {
             match command {
                 Command::Report(view, reply) => worker.report(view, reply),
                 Command::Steps(steps) => {
+                    let _solving = theta_runtime::tuning::solving();
                     let (last, changed) = worker.steps(&steps)?;
                     worker.settle(last, changed);
                 }
@@ -701,7 +725,13 @@ impl Worker {
 
     fn steps_inner(&mut self, steps: &[session::Step]) -> Result<(Value, bool), Broken> {
         let of = steps.len();
-        let outcome = |applied: usize, error: Option<String>| json!({"applied": applied, "of": of, "cancelled": false, "partial": null, "error": error});
+        let outcome = |applied: usize, error: Option<String>| {
+            let mut last = json!({"applied": applied, "of": of, "cancelled": false, "partial": null, "error": null});
+            if let Some(e) = error {
+                Told::from(e).join(&mut last);
+            }
+            last
+        };
         // A step that is refused must leave the hand as it was, so such steps are done to a copy.
         if !steps.iter().any(|step| matches!(step, session::Step::Iterate(_))) {
             let mut copy = self.solver.clone();

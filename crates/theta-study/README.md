@@ -11,7 +11,7 @@ schemas and wrap their `Output`.
 | `report_summary` | A report's "In short" sentences |
 | `flopsets` | The 1,755 strategically different flops and their subsets |
 | `best_size` | `postflop_best_size`: reports of the same spot with each size |
-| `spots::auto_sizing` | `postflop_auto_sizing`: the best bet and raise sizes per street, player and kind from a rich menu (nodelocked EV loss, rounds) |
+| `spots::auto_sizing` | `postflop_auto_sizing`: the best bet and raise sizes per street, player and kind from a rich menu (nodelocked EV loss, rounds), with each menu's EV / EQ / EQR and split of actions |
 | `turn_cards` | `postflop_turn_cards`: the strategy by turn card, grouped by what the card does |
 | `patterns` | `postflop_patterns`: study patterns of a spot family: a flop report by texture class, then the class's flops solved and their turn and river cards grouped (frequencies by size, EV, EQ, EQR, pattern sentences) |
 | `report_queue` | `report_queue`: reports run one after another, kept across runs |

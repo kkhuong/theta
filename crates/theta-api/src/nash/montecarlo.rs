@@ -3,6 +3,8 @@
 use super::*;
 
 pub(super) struct McOptions {
+    /// `device`: auto, cpu, gpu, gpu_only (the deals on the GPU: class `preflop.mc`).
+    pub(super) device: Option<String>,
     pub(super) iterations: u64,
     pub(super) threads: usize,
     /// Refuse a tree above this many MB ([`theta_preflop::resources::check_memory`]).
@@ -48,10 +50,12 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
             *decisions
                 .iter()
                 .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
     let compat = solver.setup.compat;
+    // An edge is a value: under chip EV the caller's chips, which the hand may count finer.
+    let edge_scale = if matches!(solver.valuation.model, EquityModel::ChipEv { .. }) { solver.setup.grain } else { Default::default() };
     let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     let actions = decision.children.len();
     if lock.targets.len() != actions || !(lock.edge.is_empty() || lock.edge.len() == actions) {
@@ -61,7 +65,7 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
         return Err("frequency targets are numbers up to 1, or negative for none".into());
     }
     let wanted: Vec<Option<f64>> = lock.targets.iter().map(|&t| (t >= 0.0).then_some(t)).collect();
-    let edge = if lock.edge.is_empty() { vec![0.0; actions] } else { lock.edge.clone() };
+    let edge = if lock.edge.is_empty() { vec![0.0; actions] } else { lock.edge.iter().map(|&e| edge_scale.inner(e)).collect() };
     decision.set_targets(&wanted, &edge, compat)
 }
 
@@ -76,7 +80,7 @@ pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &Loc
             *decisions
                 .iter()
                 .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
     let children = solver.nodes[node].decision().unwrap().children.clone();
@@ -87,7 +91,7 @@ pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &Loc
             children
                 .iter()
                 .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("the decision has no action \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
         }
     };
     if action >= children.len() {
@@ -134,7 +138,7 @@ pub(crate) fn mc_lock_frequencies(
     };
     let board = subtree_board.as_deref().or(board);
     let by_class = |range: &str| -> Result<Vec<f64>, String> {
-        let range = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).ok_or("a locked range is not a valid range")?;
+        let range = theta_preflop::range::parse_whole(range, theta_preflop::compat::mode()).map_err(|e| format!("a locked range: {e}"))?;
         Ok(range.iter().map(|&x| x as f64).collect())
     };
     let Some(board) = board.map(str::trim).filter(|b| !b.is_empty()) else {
@@ -207,6 +211,7 @@ pub(super) fn mc_sampling(sampling: SamplingArg) -> theta_preflop::mc::Sampling 
     }
 }
 
+/// The generator of a new hand's call.
 pub(super) fn mc_rng(a: &McOptions) -> Result<theta_preflop::mc::Rng, String> {
     use theta_preflop::mc::Rng;
     match a.rng_state {
@@ -239,7 +244,7 @@ pub(super) fn run_monte_carlo(
     let mut settings = json!({
         "handdata": handdata,
         "eqmodel": eqmodel,
-        "treeconfig": caps::with_caps(handconfig::treeconfig(rules, postflop), &setup.caps),
+        "treeconfig": caps::with_caps(handconfig::treeconfig(rules, postflop), &setup.caps, setup.grain),
         "engine": {"type": "montecarlo", "maxactive": max_active},
     });
     if let Some(configuration) = configuration {
@@ -268,10 +273,13 @@ pub(super) fn run_monte_carlo(
         return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &*abstraction, setup.compat)?)));
     }
     check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &*abstraction, setup.compat)?)?;
-    let solver =
-        McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng);
+    let fgs = fgs_device(a, &model, &setup)?;
+    let solver = fgs.build(|| {
+        McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng)
+    });
     // A tree built with an error is some other tree: the error comes first.
     rules_error(script)?;
+    refuse_strict_realization(a)?;
     let Some(r) = &a.realize else { return finish_monte_carlo(a, solver?, settings, None, None) };
     let mut solver = solver?;
     crate::control::building_done();
@@ -390,7 +398,7 @@ pub(super) fn run_subtree_given(
     let mut settings = json!({
         "handdata": handdata,
         "eqmodel": eqmodel,
-        "treeconfig": caps::with_caps(handconfig::treeconfig_subtree(rules, postflop), &setup.caps),
+        "treeconfig": caps::with_caps(handconfig::treeconfig_subtree(rules, postflop), &setup.caps, setup.grain),
         "subtree": settings::subtree_settings(&board, &start, &players),
         "engine": {"type": "montecarlo", "maxactive": max_active, "configuration": {"abstractions": abstractions}},
     });
@@ -411,20 +419,24 @@ pub(super) fn run_subtree_given(
     }
     check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &set, setup.compat)?)?;
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
-    let solver = McSolver::with_subtree(
-        setup,
-        model,
-        max_active,
-        rules,
-        postflop,
-        check,
-        Box::new(set),
-        mc_sampling(a.sampling),
-        mc_rng(a)?,
-        &start,
-        subtree,
-        stores,
-    );
+    let rng = mc_rng(a)?;
+    let fgs = fgs_device(a, &model, &setup)?;
+    let solver = fgs.build(|| {
+        McSolver::with_subtree(
+            setup,
+            model,
+            max_active,
+            rules,
+            postflop,
+            check,
+            Box::new(set),
+            mc_sampling(a.sampling),
+            rng,
+            &start,
+            subtree,
+            stores,
+        )
+    });
     rules_error(script)?;
     let mut out = finish_monte_carlo(a, solver?, settings.clone(), None, Some(&view))?;
     if a.full {
@@ -468,7 +480,7 @@ pub(super) fn subtree_nodes(
         McNode::End(e) => {
             if full && shown {
                 let n = seats.len();
-                let equity: Vec<Vec<f64>> = (0..n).map(|p| (0..e.outcome_count()).map(|o| e.equity(o)[p]).collect()).collect();
+                let equity: Vec<Vec<f64>> = (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
                 nodes.push(json!({"path": path, "type": "end", "players": e.players, "equity": equity}));
             }
             return Ok(());
@@ -743,8 +755,8 @@ fn finish_after_locks(
 }
 
 /// What [`sample_monte_carlo`] found on the way: the convergence indicator, whether it was
-/// stopped, HRC's warnings.
-pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>);
+/// stopped, HRC's warnings, and why a file that was asked for is not written (`theta_runtime::unsaved`).
+pub(crate) type Sampled = (Option<f64>, bool, Vec<Value>, Option<String>);
 
 /// The part of [`finish_monte_carlo`] that changes the hand: locks, sampling, branches, steps,
 /// and the files asked for.
@@ -765,13 +777,64 @@ impl McOptions {
 /// (`results/mc_cache_2026-12-14.md`); HRC mode always plays one.
 pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
 
-/// Deals `deals` hands as the call's sampling does (its threads and seed).
-fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) {
+/// Deals `deals` hands as the call's sampling does (its threads and seed): on the GPU when the call's device decision
+/// chose it ([`choose_device`]), else on the CPU.
+fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) -> Result<(), String> {
+    solver.sample_deals(deals, mc_threads(a), a.seed)
+}
+
+/// The call's CPU threads as the sampling takes them: `None` for `threads: 1` (the hand's own generator, which
+/// `rng_state` sets), else the threads that share the regrets (a machine may resolve them to one).
+pub(super) fn mc_threads(a: &McOptions) -> Option<usize> {
     match a.threads {
-        _ if deals == 0 => {}
-        1 => solver.run(deals),
-        t => solver.run_parallel(deals, theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t), a.seed),
+        1 => None,
+        t => Some(theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t)),
     }
+}
+
+/// What a realization hand under gpu_only means. The deals that value the flop with the realization run on the CPU only.
+/// `THETA_DEVICE=gpu_only` is about the flops (all of them on the GPU, `realize::solve_flop`), so those deals run on the
+/// CPU and the answer says it; the `device` argument is about this engine's deals, and the leaf net solves no flop: both
+/// are refused, before the first round.
+fn refuse_strict_realization(a: &McOptions) -> Result<(), String> {
+    let Some(r) = &a.realize else { return Ok(()) };
+    let strict = theta_runtime::device::requested(a.device.as_deref()) == "gpu_only";
+    if strict && (a.device.as_deref() == Some("gpu_only") || r.settings.leafnet) {
+        return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: the deals of a hand with equity realization at the flop run on the CPU", theta_runtime::device::DEVICE_REFUSED)));
+    }
+    Ok(())
+}
+
+/// The device of the call's future hands (FGS), decided before the tree is built.
+fn fgs_device(a: &McOptions, model: &EquityModel, setup: &HandSetup) -> Result<super::fgsdevice::FgsDevice, String> {
+    super::fgsdevice::FgsDevice::choose(model, setup, a.device.as_deref(), theta_preflop::mc_gpu::refusal(setup.compat))
+}
+
+/// The device of the call's deals, decided before the first one (every sampling checks the hand again,
+/// `McSolver::sample_deals`). A call that deals nothing and names no device decides nothing: a look at a hand works
+/// under `THETA_DEVICE=gpu_only` too.
+fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
+    let nodelocks = !a.locks.is_empty() || !a.frequency_locks.is_empty();
+    let steps = a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
+    let deals = a.iterations > 0 || a.more.deals() > 0 || steps || (nodelocks && a.lock_after > 0);
+    let asked = a.device.as_deref().is_some_and(|d| d != "auto");
+    if !deals && !asked {
+        solver.forget_device();
+        return Ok(());
+    }
+    let mut requested = theta_runtime::device::requested(a.device.as_deref());
+    if a.realize.is_some() && requested == "gpu_only" {
+        // The flops' (`refuse_strict_realization` let it through): the deals are on the CPU, said in the answer.
+        requested = "gpu".into();
+    }
+    let why = if a.rng_state.is_some() {
+        Some("rng_state is a state of the CPU's generator, to repeat a run of the CPU")
+    } else if requested == "gpu_only" && a.more.solves_branch() {
+        Some(branch::BRANCH_ON_CPU)
+    } else {
+        None
+    };
+    solver.choose_device_with_locks(&requested, why.map(String::from), nodelocks)
 }
 
 /// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
@@ -781,7 +844,7 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
     if a.locks.is_empty() && a.frequency_locks.is_empty() {
         return Ok(());
     }
-    mc_sample(a, solver, a.lock_after);
+    mc_sample(a, solver, a.lock_after)?;
     for lock in &a.frequency_locks {
         apply_frequency_lock(solver, lock)?;
     }
@@ -813,7 +876,13 @@ pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::
 
 /// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again.
 fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool) -> Result<Sampled, String> {
+    // A file that cannot be written is said before the sampling, not after it.
+    for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
+        theta_runtime::files::check_writable(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
+    }
+    let (started, dealt) = (std::time::Instant::now(), solver.dealt());
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
+    choose_device(a, solver)?;
     let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
@@ -821,13 +890,54 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
-    if let Some(path) = &a.more.save_viewer {
-        theta_save::Save::of_solver(&*solver, settings.clone())?.viewer().write_file(path)?;
+    if a.samples() {
+        note_stretch(a, solver, solver.dealt() - dealt, started.elapsed().as_secs_f64());
     }
-    if let Some(path) = &a.save {
-        theta_save::Save::of_solver(&*solver, settings.clone())?.write_file(path)?;
+    // Not written after all (a full disk): what was sampled or found by a step (a best response) is answered, marked as not saved. A
+    // call without either was only to write the file: an error. (By what was asked, not by the solver's count of deals: a branch's
+    // deals are not in it.)
+    let solved = a.samples() || !a.view.steps.is_empty();
+    let mut unsaved = None;
+    let write = |path: &String, viewer: bool| {
+        let save = theta_save::Save::of_solver(&*solver, settings.clone())?;
+        if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
+    };
+    for (path, viewer) in [(&a.more.save_viewer, true), (&a.save, false)] {
+        if let Some(Err(e)) = path.as_ref().map(|p| write(p, viewer)) {
+            if !solved {
+                return Err(e);
+            }
+            unsaved.get_or_insert(e);
+        }
     }
-    Ok((ci, cancelled, warnings))
+    Ok((ci, cancelled, warnings, unsaved))
+}
+
+/// Notes this call's deals and the machine for the hand's files (`theta_runtime::file_notes`).
+fn note_stretch(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64, seconds: f64) {
+    let run = solver.run_block().unwrap_or_default();
+    let said = |k: &str| run[k].as_str().map(String::from);
+    let gpu = solver.gpu().filter(|g| g.deals() > 0).map(|g| g.device().to_string());
+    let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only"].contains(d));
+    let refused = match run["gpu_failure"]["error"].as_str() {
+        Some(e) => Some(format!("the GPU failed, the CPU went on: {e}")),
+        None => said("device_note").filter(|_| asked.is_some() && gpu.is_none()),
+    };
+    let before = solver.notes.solved_with.last().and_then(|l| l["iterations_to"].as_u64()).unwrap_or(0);
+    solver.notes.solved(theta_runtime::file_notes::Stretch {
+        device: if gpu.is_some() { "gpu".into() } else { "cpu".into() },
+        gpu_kernel: said("gpu_kernel").filter(|_| gpu.is_some()),
+        not_on_the_gpu: said("device_note").filter(|_| gpu.is_none()),
+        gpu,
+        threads: mc_threads(a).unwrap_or(1),
+        memory_limit: theta_preflop::resources::memory_limit(a.memory_mb),
+        unit: "deals",
+        iterations: (before, before.saturating_add(deals)),
+        seconds,
+    });
+    if let Some(why) = refused {
+        solver.notes.changed(before, "device", "gpu", "cpu", &why);
+    }
 }
 
 /// The part of [`finish_monte_carlo`] that shows the hand. `iterations_before` is the count of
@@ -839,7 +949,7 @@ pub(super) fn report_monte_carlo(
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
     iterations_before: u64,
-    (ci, cancelled, warnings): Sampled,
+    (ci, cancelled, warnings, unsaved): Sampled,
 ) -> Result<Output, String> {
     use theta_preflop::mc::NodeKind as McNode;
     let n = solver.setup.players();
@@ -853,7 +963,7 @@ pub(super) fn report_monte_carlo(
         Some(earlier) if solver.iterations == 0 && earlier.len() == n => earlier,
         _ => solver.ev(),
     };
-    let detail = a.view.detail_of(&solver.valuation.model, solver.setup.big_blind, &start)?;
+    let detail = a.view.detail_of(&solver.valuation.model, &solver.setup, &start)?;
     detail.convert(&mut start);
     detail.convert(&mut ev);
     let mut text = String::new();
@@ -907,7 +1017,7 @@ pub(super) fn report_monte_carlo(
             }
             McNode::End(e) if full => {
                 let equity: Vec<Vec<f64>> =
-                    (0..n).map(|p| (0..e.outcome_count()).map(|o| e.equity(o)[p]).collect()).collect();
+                    (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
                 Some(json!({"path": path, "type": "end", "players": e.players, "equity": equity}))
             }
             McNode::End(_) => None,
@@ -934,6 +1044,10 @@ pub(super) fn report_monte_carlo(
     if cancelled {
         value["cancelled"] = json!(true);
     }
+    if let Some(run) = solver.run_block() {
+        value["run"] = run;
+    }
+    super::fgsdevice::describe(solver.valuation.fgs_device(), &mut value);
     if let Some(view) = view {
         value["board"] = json!(Board { streets: view.boards.clone() }.to_string_by_street());
     }
@@ -941,8 +1055,12 @@ pub(super) fn report_monte_carlo(
     if !warnings.is_empty() {
         value["warnings"] = Value::Array(warnings);
     }
+    if let (Some(e), Some(m)) = (unsaved, value.as_object_mut()) {
+        let warning = theta_runtime::unsaved::mark(m, &e, "", |w| json!({"kind": "not_saved", "message": w}));
+        text.push_str(&format!("warning: {warning}\n"));
+    }
     if a.full {
-        value["ev_sum"] = json!(solver.ev_sum());
+        value["ev_sum"] = json!(detail.in_chips(solver.ev_sum()));
     }
     if let Some(export) = &a.export {
         value["export"] = crate::library::export_mc(&solver, export, &settings)?;

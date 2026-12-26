@@ -1,0 +1,8 @@
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 3.44 s, 3077 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.6137 s per iteration (4 iterations, double-float true)
+set-up: 0.41 s of it the shared host plan
+gpu profile (1 iteration): rm 0.0033 s, down 0.0056 s, term 0.4953 s, pairs 0.2608 s, up 0.0153 s; total 0.7803 s in 443 launches
+gpu: exploitability check 2.397 s (largest gain 1.7007 chips)
+cpu (7 threads): 5.1503 s per iteration; gpu 8.39x

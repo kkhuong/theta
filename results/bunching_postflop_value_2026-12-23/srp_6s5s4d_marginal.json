@@ -1,0 +1,604 @@
+{
+  "bunching": {
+    "br_chips": [
+      25.058491599995286,
+      30.24825389223326
+    ],
+    "check_s": 17.645739153,
+    "ev_bb": [
+      2.4869880808322,
+      3.011592684058399
+    ],
+    "ev_chips": [
+      24.869880808321998,
+      30.11592684058399
+    ],
+    "ev_sum_chips": 54.98580764890599,
+    "exploitability_exact_pct_pot": 0.2917616757477762,
+    "exploitability_pct_pot": 0.2917616757477762,
+    "iterate_s": 89.57881853700002,
+    "iterations": 260,
+    "memory_bytes": 819704000,
+    "per_player_gap_bb": [
+      0.018861079167328754,
+      0.013232705164926983
+    ],
+    "prep_s": 2.133551452,
+    "tables_bytes": 1852208
+  },
+  "common": {
+    "about": "SRP BTN (2.5bb) vs BB, 100bb, 8-max, no ante",
+    "accuracy_pct_of_pot": 0.3,
+    "ante": "none (chip EV; blinds and open only)",
+    "board": "6s5s4d",
+    "bunching": {
+      "counting": "auto",
+      "default": "8max",
+      "depth_bb": 100,
+      "in_pot": [
+        "BTN",
+        "BB"
+      ],
+      "method": "marginal"
+    },
+    "chips_per_bb": 10.0,
+    "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+    "max_iterations": 1000,
+    "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+    "pot_bb": 5.5,
+    "spot": "srp_6s5s4d",
+    "stack_bb": 97.5,
+    "threads": 4,
+    "tree": "flop bet 33, turn and river bet 75, raises all-in only, both players, cap 4, chip_unit 0.01, suit-isomorphic f32 DCFR"
+  },
+  "cross_exploitation": {
+    "both_play_no_bunching_strategy": {
+      "decisions_locked": [
+        51880,
+        51880
+      ],
+      "ev_chips": [
+        24.86587501607091,
+        30.120059941064106
+      ],
+      "ev_diff_vs_bunched_equilibrium_bb": [
+        -0.0004005792251088991,
+        0.00041331004801143935
+      ],
+      "ev_sum_chips": 54.985934957135015,
+      "exploitability_pct_pot": -1.7171118506873675e-7
+    },
+    "each_player_plays_no_bunching_strategy_in_bunched_game": [
+      {
+        "decisions_locked": 51880,
+        "ev_chips": [
+          24.82332541441612,
+          30.162361807693035
+        ],
+        "ev_loss_bb": 0.11358902600224781,
+        "ev_loss_chips": 1.135890260022478,
+        "ev_loss_pct_pot": 2.0652550182226874,
+        "opponent_br_chips": 31.38414415225574,
+        "player": "OOP"
+      },
+      {
+        "decisions_locked": 51880,
+        "ev_chips": [
+          24.921624252744973,
+          30.064435761713888
+        ],
+        "ev_loss_bb": 0.19670683809556203,
+        "ev_loss_chips": 1.9670683809556202,
+        "ev_loss_pct_pot": 3.576487965373855,
+        "opponent_br_chips": 27.025559980950906,
+        "player": "IP"
+      }
+    ],
+    "loss_bb": [
+      0.11358902600224781,
+      0.19670683809556203
+    ],
+    "loss_pct_pot": [
+      2.0652550182226874,
+      3.576487965373855
+    ],
+    "noise_band_bb": [
+      0.013232705164926983,
+      0.018861079167328754
+    ]
+  },
+  "ev_difference": {
+    "bb": [
+      -0.052181412984461065,
+      0.05076224370126283
+    ],
+    "note": "bunching minus no bunching, per player; the two EVs do not sum to the pot with bunching (ev_sum_chips)",
+    "pct_pot": [
+      -0.9487529633538374,
+      0.9229498854775061
+    ]
+  },
+  "folded": [
+    "U8",
+    "U7",
+    "LJ",
+    "HJ",
+    "CO",
+    "SB"
+  ],
+  "folded_depth_bb": 100.0,
+  "no_bunching": {
+    "br_chips": [
+      25.57996950050461,
+      29.737372913696294
+    ],
+    "check_s": 7.9095374,
+    "ev_bb": [
+      2.5391694938166607,
+      2.960830440357136
+    ],
+    "ev_chips": [
+      25.39169493816661,
+      29.608304403571363
+    ],
+    "exploitability_exact_pct_pot": 0.2884931038190075,
+    "exploitability_pct_pot": 0.2884931038190075,
+    "iterate_s": 87.09819048899998,
+    "iterations": 280,
+    "memory_bytes": 819704000,
+    "per_player_gap_bb": [
+      0.018827456233800176,
+      0.012906851012493092
+    ]
+  },
+  "noise_floor": {
+    "ev_chips_drift": [
+      -0.0038000319125011117,
+      0.003801033592274905
+    ],
+    "exploitability_pct_pot_after": 0.13477944691245436,
+    "extra_iterations": 140,
+    "strategy_drift": [
+      {
+        "decision": "OOP at the root",
+        "mean_class_movement_pct": 0.33,
+        "top5_moved_pct": [
+          1.8,
+          1.2,
+          1.1,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "decision": "IP after OOP checks",
+        "mean_class_movement_pct": 0.93,
+        "top5_moved_pct": [
+          4.4,
+          3.7,
+          2.3,
+          2.3,
+          2.1
+        ]
+      },
+      {
+        "decision": "IP facing OOP's b18.15",
+        "mean_class_movement_pct": 0.34,
+        "top5_moved_pct": [
+          3.5,
+          2.3,
+          1.4,
+          1.3,
+          1.1
+        ]
+      },
+      {
+        "decision": "OOP facing IP's b18.15 after a check",
+        "mean_class_movement_pct": 0.22,
+        "top5_moved_pct": [
+          1.9,
+          1.2,
+          1.0,
+          0.7,
+          0.7
+        ]
+      }
+    ]
+  },
+  "strategies": [
+    {
+      "actions": [
+        "c",
+        "b18.15",
+        "b975"
+      ],
+      "bunching_pct": {
+        "b18.15": 78.1,
+        "b975": 0.0,
+        "c": 21.9
+      },
+      "decision": "OOP at the root",
+      "mean_class_movement_pct": 1.06,
+      "no_bunching_pct": {
+        "b18.15": 77.4,
+        "b975": 0.0,
+        "c": 22.6
+      },
+      "path": "r:0",
+      "player": "OOP",
+      "top5": [
+        {
+          "bunching_pct": {
+            "b18.15": 58.2,
+            "b975": 0.0,
+            "c": 41.8
+          },
+          "class": "K9s",
+          "moved_pct": 12.2,
+          "no_bunching_pct": {
+            "b18.15": 46.0,
+            "b975": 0.0,
+            "c": 54.0
+          },
+          "range_share_pct": 0.91
+        },
+        {
+          "bunching_pct": {
+            "b18.15": 61.2,
+            "b975": 0.0,
+            "c": 38.8
+          },
+          "class": "K9o",
+          "moved_pct": 6.5,
+          "no_bunching_pct": {
+            "b18.15": 54.8,
+            "b975": 0.0,
+            "c": 45.2
+          },
+          "range_share_pct": 2.73
+        },
+        {
+          "bunching_pct": {
+            "b18.15": 42.8,
+            "b975": 0.0,
+            "c": 57.2
+          },
+          "class": "QTo",
+          "moved_pct": 2.6,
+          "no_bunching_pct": {
+            "b18.15": 40.3,
+            "b975": 0.0,
+            "c": 59.7
+          },
+          "range_share_pct": 2.73
+        },
+        {
+          "bunching_pct": {
+            "b18.15": 10.4,
+            "b975": 0.0,
+            "c": 89.6
+          },
+          "class": "JTo",
+          "moved_pct": 2.3,
+          "no_bunching_pct": {
+            "b18.15": 8.1,
+            "b975": 0.0,
+            "c": 91.9
+          },
+          "range_share_pct": 2.73
+        },
+        {
+          "bunching_pct": {
+            "b18.15": 88.6,
+            "b975": 0.0,
+            "c": 11.4
+          },
+          "class": "A8s",
+          "moved_pct": 2.3,
+          "no_bunching_pct": {
+            "b18.15": 86.3,
+            "b975": 0.0,
+            "c": 13.7
+          },
+          "range_share_pct": 0.91
+        }
+      ]
+    },
+    {
+      "actions": [
+        "c",
+        "b18.15",
+        "b975"
+      ],
+      "bunching_pct": {
+        "b18.15": 99.1,
+        "b975": 0.0,
+        "c": 0.9
+      },
+      "decision": "IP after OOP checks",
+      "mean_class_movement_pct": 0.42,
+      "no_bunching_pct": {
+        "b18.15": 98.7,
+        "b975": 0.0,
+        "c": 1.3
+      },
+      "path": "r:0:c",
+      "player": "IP",
+      "top5": [
+        {
+          "bunching_pct": {
+            "b18.15": 96.7,
+            "b975": 0.0,
+            "c": 3.3
+          },
+          "class": "AA",
+          "moved_pct": 3.0,
+          "no_bunching_pct": {
+            "b18.15": 93.8,
+            "b975": 0.0,
+            "c": 6.2
+          },
+          "range_share_pct": 1.71
+        },
+        {
+          "bunching_pct": {
+            "b18.15": 96.6,
+            "b975": 0.0,
+            "c": 3.4
+          },
+          "class": "KK",
+          "moved_pct": 1.9,
+          "no_bunching_pct": {
+            "b18.15": 94.7,
+            "b975": 0.0,
+            "c": 5.3
+          },
+          "range_share_pct": 1.71
+        },
+        {
+          "bunching_pct": {
+            "b18.15": 98.6,
+            "b975": 0.0,
+            "c": 1.4
+          },
+          "class": "KTs",
+          "moved_pct": 1.5,
+          "no_bunching_pct": {
+            "b18.15": 97.1,
+            "b975": 0.0,
+            "c": 2.9
+          },
+          "range_share_pct": 1.14
+        },
+        {
+          "bunching_pct": {
+            "b18.15": 97.9,
+            "b975": 0.0,
+            "c": 2.1
+          },
+          "class": "QJs",
+          "moved_pct": 1.2,
+          "no_bunching_pct": {
+            "b18.15": 96.7,
+            "b975": 0.0,
+            "c": 3.3
+          },
+          "range_share_pct": 1.14
+        },
+        {
+          "bunching_pct": {
+            "b18.15": 98.1,
+            "b975": 0.0,
+            "c": 1.9
+          },
+          "class": "A9s",
+          "moved_pct": 1.1,
+          "no_bunching_pct": {
+            "b18.15": 97.0,
+            "b975": 0.0,
+            "c": 3.0
+          },
+          "range_share_pct": 1.14
+        }
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c",
+        "b975"
+      ],
+      "bunching_pct": {
+        "b975": 0.0,
+        "c": 99.8,
+        "f": 0.2
+      },
+      "decision": "IP facing OOP's b18.15",
+      "mean_class_movement_pct": 1.13,
+      "no_bunching_pct": {
+        "b975": 0.0,
+        "c": 98.7,
+        "f": 1.3
+      },
+      "path": "r:0:b18.15",
+      "player": "IP",
+      "top5": [
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 98.2,
+            "f": 1.8
+          },
+          "class": "JTs",
+          "moved_pct": 14.4,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 83.9,
+            "f": 16.1
+          },
+          "range_share_pct": 1.14
+        },
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 98.9,
+            "f": 1.1
+          },
+          "class": "QTs",
+          "moved_pct": 13.7,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 85.2,
+            "f": 14.8
+          },
+          "range_share_pct": 1.14
+        },
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 98.5,
+            "f": 1.5
+          },
+          "class": "JTo",
+          "moved_pct": 12.0,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 86.5,
+            "f": 13.5
+          },
+          "range_share_pct": 3.43
+        },
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 99.0,
+            "f": 1.0
+          },
+          "class": "QTo",
+          "moved_pct": 9.0,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 90.0,
+            "f": 10.0
+          },
+          "range_share_pct": 3.43
+        },
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 99.5,
+            "f": 0.5
+          },
+          "class": "QJs",
+          "moved_pct": 1.3,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 98.1,
+            "f": 1.9
+          },
+          "range_share_pct": 1.14
+        }
+      ]
+    },
+    {
+      "actions": [
+        "f",
+        "c",
+        "b975"
+      ],
+      "bunching_pct": {
+        "b975": 0.1,
+        "c": 87.0,
+        "f": 13.0
+      },
+      "decision": "OOP facing IP's b18.15 after a check",
+      "mean_class_movement_pct": 0.41,
+      "no_bunching_pct": {
+        "b975": 0.0,
+        "c": 86.8,
+        "f": 13.2
+      },
+      "path": "r:0:c:b18.15",
+      "player": "OOP",
+      "top5": [
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 40.8,
+            "f": 59.2
+          },
+          "class": "QTo",
+          "moved_pct": 4.8,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 36.0,
+            "f": 64.0
+          },
+          "range_share_pct": 2.73
+        },
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 55.1,
+            "f": 44.9
+          },
+          "class": "K9o",
+          "moved_pct": 3.8,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 51.3,
+            "f": 48.7
+          },
+          "range_share_pct": 2.73
+        },
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 53.7,
+            "f": 46.3
+          },
+          "class": "K9s",
+          "moved_pct": 3.0,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 50.8,
+            "f": 49.2
+          },
+          "range_share_pct": 0.91
+        },
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 46.9,
+            "f": 53.1
+          },
+          "class": "T9o",
+          "moved_pct": 1.4,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 48.3,
+            "f": 51.7
+          },
+          "range_share_pct": 2.73
+        },
+        {
+          "bunching_pct": {
+            "b975": 0.0,
+            "c": 2.2,
+            "f": 97.8
+          },
+          "class": "JTo",
+          "moved_pct": 1.1,
+          "no_bunching_pct": {
+            "b975": 0.0,
+            "c": 1.0,
+            "f": 99.0
+          },
+          "range_share_pct": 2.73
+        }
+      ]
+    }
+  ],
+  "time_ratio_per_iteration": 1.107594731238229,
+  "time_ratio_per_solve": 1.128587748306888
+}

@@ -1,0 +1,4 @@
+spot	config	it_0.3	s_0.3	it_0.1	s_0.1	pruned_share	terminals_per_it	reps
+turn:Ks7s2s3d	dcfr	90	0.1320	295	0.4142	0.000	0	1
+turn:Ks7s2s3d	dcfr-g3	80	0.1232	280	0.4237	0.000	0	1
+turn:Ks7s2s3d	dcfr-g4	80	0.1250	275	0.4219	0.000	0	1

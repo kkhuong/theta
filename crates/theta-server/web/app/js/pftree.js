@@ -10,7 +10,7 @@
 // Keys (one tab stop): ↑ ↓ move, → opens, ← closes or goes to the parent, Enter goes to the
 // decision below the row, Home / End, Shift+F10 the node menu.
 
-import { h, clear, fmt, segmented, store, button } from './ui.js';
+import { h, clear, fmt, segmented, store, button, problemEl } from './ui.js';
 import { joinPath as childPath } from './hand.js';
 
 const MODES = [['off', 'Off'], ['range', 'Range'], ['evs', 'EVs'], ['best', 'EVs vs best'], ['all', 'All actions'], ['continue', 'Continuation']];
@@ -39,7 +39,7 @@ export function createTree({ load, describe, onGo, onMenu, current }) {
       for (const p of [...open]) if (!view.nodes.has(p) && p !== '[]') open.delete(p);
       draw();
     } catch (e) {
-      clear(body, h('p', { class: 'err small' }, e.message));
+      clear(body, problemEl(e, { small: true }));
     }
   }
 
