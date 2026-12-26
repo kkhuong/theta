@@ -246,22 +246,32 @@ fn first(h: &str, path: &str, hand: &str) -> Vec<(String, f64)> {
     played(&mut get(h).unwrap().lock().unwrap(), path, hand)
 }
 
-/// A lock of Pio's on a spot of Theta's stays where another decision is nodelocked after it, and the solve around both gets accurate. (Until 2026-12-26 the
-/// averages began again without it: 0.5 was shown, and the next command made it so.)
+/// A lock of Pio's on a spot of Theta's stays where the averages begin again for another reason: another averaging weight. (Until 2026-12-26 they began without
+/// it: 0.5 was shown, and the next command made it so.) And `set_strategy` on the locked decision changes what is held, for the solve too.
 #[test]
-fn pios_lock_stays_when_another_decision_is_nodelocked() {
+fn pios_lock_stays_when_the_averages_begin_again() {
     for hands in [None, Some("AQ")] {
         let h = thetas(json!({}));
         say(&h, &pios(&h, "r:0", 0.3, hands));
-        lock(&json!({"handle": h, "line": "check", "partial": true, "strategy": {"QQ": [0.6, 0.4]}, "max_iterations": 3000, "accuracy": 0.05})).unwrap();
-        for when in ["nodelocked", "after another command"] {
+        let mut held = 0.3;
+        for when in ["another weight", "set_strategy"] {
+            if when == "set_strategy" {
+                say(&h, &pios(&h, "r:0", 0.6, hands)[..1]);
+                held = 0.6;
+            }
+            {
+                let spot = get(&h).unwrap();
+                let mut spot = spot.lock().unwrap();
+                if when == "another weight" {
+                    let variant = theta_postflop::kernel::CfrVariant::parse("dcfr-g4").unwrap();
+                    spot.engine.set_kernel_options(theta_postflop::kernel::KernelOptions { variant, ..Default::default() }).unwrap();
+                }
+                run_solver(&mut spot, 0.03, 3000, None, None).unwrap();
+                assert!(spot.results.exploitability < 0.06, "{hands:?}, {when}: {} chips left", spot.results.exploitability);
+            }
             let now = first(&h, "r:0", "AQ");
-            assert!(now.iter().all(|x| (x.1 - 0.3).abs() < 1e-3), "{hands:?}, {when}: {now:?}");
-            assert!(first(&h, "r:0:c", "QQ").iter().all(|x| (x.1 - 0.6).abs() < 1e-3), "{hands:?}, {when}");
-            say(&h, &["calc_results".into()]);
+            assert!(now.iter().all(|x| (x.1 - held).abs() < 1e-3), "{hands:?}, {when}: {now:?}");
         }
-        let left = get(&h).unwrap().lock().unwrap().results.exploitability;
-        assert!(left < 0.06, "{hands:?}: {left} chips left");
         spots().remove(&h);
     }
 }
@@ -272,7 +282,9 @@ fn a_trusted_read_holds_the_heros_locked_hands() {
     let h = thetas(json!({}));
     lock(&json!({"handle": h, "line": "check", "partial": true, "strategy": {"QQ": [0.9, 0.1]}, "max_iterations": 100})).unwrap();
     exploit::trust(&json!({"handle": h, "hero": "oop", "trust": 0.5, "max_iterations": 50})).unwrap();
-    say(&h, &pios(&h, "r:0", 0.3, Some("AQ")));
+    // (Together only in a file of before 2026-12-26: the command itself is refused beside a read now.)
+    pios(&h, "r:0", 0.3, Some("AQ")).iter().for_each(|c| drop(get(&h).unwrap().lock().unwrap().engine.cmd(c).unwrap()));
+    get(&h).unwrap().lock().unwrap().engine.look_for_raw_locks().unwrap();
     run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 1000, None, None).unwrap();
     let spot = get(&h).unwrap();
     let spot = spot.lock().unwrap();
@@ -352,7 +364,7 @@ fn combo_lock_node_is_refused_where_rows_are_rounded() {
 #[test]
 fn predictive_variants_learn_against_pios_lock() {
     let mut bad = vec![];
-    for variant in ["dcfr", "pcfr+", "sapcfr+", "apcfr+"] {
+    for variant in ["dcfr", "pcfr+", "sapcfr+", "apcfr+", "iro-prm+"] {
         for hands in [None, Some("AQ")] {
             let h = thetas(json!({"cfr_variant": variant}));
             say(&h, &pios(&h, "r:0", 0.3, hands));
@@ -379,20 +391,64 @@ fn a_lock_and_go_in_one_call() {
     spots().remove(&h);
 }
 
-/// `postflop_lock` on part of a decision that a command of Pio's holds is refused; `unlock` frees it, then it goes.
+/// Every edit of nodelocks, and of what is attached like them, on a spot with a lock of Pio's commands: refused in the same words, and nothing changed. A new
+/// edit goes on this list; one that forgets to ask is refused by the engine's own functions (`Engine::fast_lock` and the others ask as well). One thing is
+/// allowed: `unlock` of that decision.
 #[test]
-fn part_of_a_decision_pio_locked_is_refused() {
-    let part = |h: &str| lock(&json!({"handle": h, "line": "", "partial": true, "strategy": {"KK": [0.2, 0.8]}, "max_iterations": 300}));
+fn every_edit_is_refused_beside_a_lock_of_pios() {
+    type Op = fn(&Value) -> Result<Output, String>;
+    let ladder: Op = |a| ladder::call("postflop_ladder", a).unwrap();
+    let profile = json!({"name": "m", "version": 1});
+    let edits: Vec<(&str, Op, Value)> = vec![
+        ("nodelock", lock, json!({"line": "check", "strategy": {"QQ": [0.2, 0.8]}})),
+        ("part", lock, json!({"line": "", "partial": true, "strategy": {"KK": [0.2, 0.8]}})),
+        ("frequency", lock, json!({"line": "check", "frequency": {"action": "check", "frequency": 0.5}})),
+        ("least exploitable", lock, json!({"line": "check", "frequency": {"action": "check", "frequency": 0.5}, "fit": "exploit"})),
+        ("earlier play", lock, json!({"line": "check", "strategy": {"all": [0.2, 0.8]}, "earlier": "line"})),
+        ("unlock elsewhere", lock, json!({"line": "check", "unlock": true})),
+        ("unlock_all", lock, json!({"unlock_all": true})),
+        ("undo", lock, json!({"undo": true})),
+        ("undo_all", lock, json!({"undo_all": true})),
+        ("incentives", incentives, json!({"line": "check", "incentives": [0.0, 1.0]})),
+        ("incentives cleared", incentives, json!({"clear": true})),
+        ("a player model", as_model::run, json!({"model": profile, "player": "ip"})),
+        ("a player model off", as_model::run, json!({"off": true, "player": "ip"})),
+        ("a trusted read", exploit::trust, json!({"trust": 0.5, "hero": "oop"})),
+        ("a trusted read off", exploit::trust, json!({})),
+        ("a ladder", ladder, json!({"line": "check", "leak": "overfold", "steps": [5]})),
+    ];
     for hands in [None, Some("AQ")] {
         let h = thetas(json!({}));
         say(&h, &pios(&h, "r:0", 0.3, hands));
-        let e = part(&h).map(|o| o.text).unwrap_err();
-        assert!(e.contains("unlock it first"), "{e}");
-        assert!(first(&h, "r:0", "AQ").iter().all(|x| (x.1 - 0.3).abs() < 1e-3));
-        lock(&json!({"handle": h, "line": "", "unlock": true, "max_iterations": 100})).unwrap();
+        let state = || get(&h).unwrap().lock().unwrap().engine.state().unwrap();
+        let before = state();
+        for (name, op, more) in &edits {
+            let mut a = json!({"handle": h});
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let e = op(&a).map(|o| o.text).expect_err(name);
+            assert!(e.contains("lock set by a PioSolver command"), "{name}: {e}");
+            assert_eq!(state(), before, "{name}: refused, and yet the spot changed");
+        }
+        {
+            let spot = get(&h).unwrap();
+            let spot = spot.lock().unwrap();
+            let rows = vec![vec![0.5; NUM_COMBOS]; 2];
+            let engine = [spot.engine.fast_lock("r:0:c", &rows, None).err(), spot.engine.fast_unlock("r:0").err(), spot.engine.set_incentives("r:0", None).err(), spot.engine.set_trust(None).err(), Engine::new().attach_from(&spot.engine).err()];
+            assert!(engine.iter().all(|e| e.as_ref().is_some_and(|e| e.contains("PioSolver command"))), "{engine:?}");
+        }
+        // Read, and explained, it can be.
+        exploit::call("postflop_why", &json!({"handle": h, "line": "check", "aside": false})).unwrap().unwrap();
+        lock(&json!({"handle": h, "line": "", "unlock": true, "max_iterations": 2000, "accuracy": 0.05})).unwrap();
         assert!(get(&h).unwrap().lock().unwrap().engine.locked_paths().unwrap().is_empty());
-        part(&h).unwrap();
-        assert!(first(&h, "r:0", "KK").iter().all(|x| (x.1 - 0.2).abs() < 1e-3));
+        assert!(get(&h).unwrap().lock().unwrap().results.exploitability < 0.06);
+        // The other way round: no lock of Pio's beside a nodelock.
+        lock(&json!({"handle": h, "line": "", "partial": true, "strategy": {"KK": [0.2, 0.8]}, "max_iterations": 100})).unwrap();
+        let before = state();
+        for command in ["lock_node r:0:c", "lock_line r:0:c", "lock_up_to river", "combo_lock_node r:0:c 1"] {
+            let text = say(&h, &[command.into()]);
+            assert!(text.contains("ERROR") && text.contains("Theta's nodelocks"), "{command}: {text}");
+            assert_eq!(state(), before, "{command}");
+        }
         spots().remove(&h);
     }
 }
@@ -413,4 +469,40 @@ fn an_older_file_with_pios_lock_is_learned_against_as_shown() {
     run_solver(&mut open, 0.01, 3000, None, None).unwrap();
     assert!(open.results.exploitability < 0.03, "{} chips left", open.results.exploitability);
     spots().remove(&h);
+}
+
+/// A small file (the strategies alone) and a file opened to study show every nodelock as it is held, whoever set it.
+#[test]
+fn small_files_and_files_to_study_show_the_nodelocks() {
+    let d = theta_runtime::tempdir::TempDir::new("studied-locks");
+    let (full, small) = (d.join("full.theta").to_string_lossy().into_owned(), d.join("small.theta").to_string_lossy().into_owned());
+    let mut bad = vec![];
+    // (theta: by Pio's commands. The others: by postflop_lock, which gives them.)
+    for algorithm in ALGORITHMS {
+        for hands in [None, Some("AQ")] {
+            let h = solve(&spot_of(algorithm, "Kc Qd 7h 4s 2c")).unwrap().json["handle"].as_str().unwrap().to_string();
+            if algorithm == "theta" {
+                say(&h, &pios(&h, "r:0", 0.3, hands));
+                run_solver(&mut get(&h).unwrap().lock().unwrap(), 0.0, 100, None, None).unwrap();
+            } else {
+                let strategy = json!({hands.unwrap_or("all"): [0.3, 0.7]});
+                lock(&json!({"handle": h, "line": "", "strategy": strategy, "partial": hands.is_some(), "max_iterations": 100, "accuracy": 0})).unwrap();
+            }
+            {
+                let spot = get(&h).unwrap();
+                let mut spot = spot.lock().unwrap();
+                save_spot(&mut spot, &full, false).unwrap();
+                save_spot(&mut spot, &small, true).unwrap();
+            }
+            let own = || json!({"device": "cpu"});
+            for (how, mut open) in [("full", opening::open(&full, false, own(), false, false).unwrap()), ("small", opening::open(&small, false, own(), false, false).unwrap()), ("to study", opening::open(&full, false, own(), false, true).unwrap())] {
+                let off: Vec<_> = played(&mut open, "r:0", "AQ").into_iter().filter(|x| (x.1 - 0.3).abs() > 0.005).collect();
+                if !off.is_empty() || open.engine.locked_paths().unwrap() != ["r:0"] {
+                    bad.push(format!("{algorithm}, {hands:?}, {how}: {off:?}, held {:?}", open.engine.locked_paths().unwrap()));
+                }
+            }
+            spots().remove(&h);
+        }
+    }
+    assert!(bad.is_empty(), "{} wrong:\n{}", bad.len(), bad.join("\n"));
 }

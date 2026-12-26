@@ -1121,6 +1121,12 @@ fn walk_si(
             }
             if let Some(x) = aux.as_deref_mut() {
                 x.pred.copy_from_slice(if si == Si::Iro { &cfv } else { &cfv2 });
+                // (As in `update_k`: no prediction beside a held row.)
+                if let Some(f) = a.frozen().filter(|_| a.strategy_lock().is_none()) {
+                    for row in x.pred.chunks_exact_mut(n) {
+                        row.iter_mut().zip(f).filter(|x| *x.1).for_each(|x| *x.0 = 0.0);
+                    }
+                }
             }
             let sums = !ctx.k.opts.last_iterate && si == Si::Iro;
             let gamma = ctx.step.strat;

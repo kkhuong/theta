@@ -499,6 +499,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let mut spot = spot.lock().unwrap();
     // Before a nodelock is changed, not after it.
     may_solve_on(&spot, a.max_iterations.unwrap_or_else(|| spot.default_max_iterations()))?;
+    if spot.fast && !(a.unlock && a.line.is_some()) {
+        spot.engine.may_edit_locks()?;
+    }
     if a.unlock_all || a.undo || a.undo_all {
         return book_edit(&mut spot, &a);
     }
@@ -513,10 +516,12 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         return Err("fit \"exploit\" nodelocks one decision: drop all_runouts or choose fit \"ev\" or \"scale\"".into());
     }
     let targets = if a.all_runouts { runouts(&mut spot, &path)? } else { vec![path.clone()] };
-    if spot.fast && a.partial && !a.unlock {
+    // Of a lock of Pio's commands only one thing: `unlock` takes away just that lock.
+    let raw = spot.fast && a.unlock && spot.engine.may_edit_locks().is_err();
+    if raw {
         for t in &targets {
-            if spot.engine.has_pios_lock(t)? {
-                return Err(format!("{t} is locked by a command of Pio's (lock_node, combo_lock_node): unlock it first (unlock: true), then nodelock part of the range"));
+            if !spot.engine.has_pios_lock(t)? {
+                spot.engine.may_edit_locks()?;
             }
         }
     }
@@ -532,12 +537,17 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     // changed so far, so no nodelock is left that the edit book (and so undo) does not know of.
     let applied = (|| -> Result<(), String> {
         for t in &targets {
+            if raw {
+                // (No edit for undo: it knows Theta's nodelocks.)
+                spot.engine.unlock_raw(t)?;
+                set_listed(&mut spot.locked, t, false);
+                continue;
+            }
             edit.remember(&spot, t)?;
             if a.unlock {
                 if spot.fast {
                     spot.engine.fast_unlock(t)?;
-                }
-                if !spot.fast || spot.engine.has_pios_lock(t)? {
+                } else {
                     spot.engine.cmd(&format!("unlock_node {t}"))?;
                 }
                 set_listed(&mut spot.locked, t, false);
@@ -638,8 +648,8 @@ fn book_edit(spot: &mut Spot, a: &LockArgs) -> Result<Output, String> {
             }
             changed.push(t);
         }
-        // Nodelocks UPI commands set on the spot (lock_node, lock_line, lock_up_to, combo_lock_node), also before it was saved.
-        if spot.upi_touched || !spot.engine.locked_paths()?.is_empty() {
+        if !spot.fast {
+            // Nodelocks UPI commands set on the spot (lock_node, lock_line, lock_up_to, combo_lock_node).
             spot.engine.cmd("unlock_all")?;
         }
         spot.locked.clear();
@@ -913,6 +923,9 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
     let mut spot = spot.lock().unwrap();
     if !spot.fast {
         return Err("incentives: theta's kernel (algorithm \"theta\") only; use the upi operation's set_incentives_node".into());
+    }
+    if a.line.is_some() || a.incentives.is_some() || a.clear {
+        spot.engine.may_edit_locks()?;
     }
     let mut edit = Edit::new();
     match (&a.line, &a.incentives, a.clear) {

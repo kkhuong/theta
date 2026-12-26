@@ -83,7 +83,11 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
     if spot.fast {
         // (A file of before 2026-12-26 may hold a lock of Pio's beside a last iterate.)
-        spot.engine.with_game(theta_postflop::locks::play_the_average)?;
+        spot.engine.look_for_raw_locks()?;
+        let storage = spot.engine.with_game(|g| g.storage_name())?;
+        if ["16bit", "compact", "compact_avg"].contains(&storage) && spot.engine.holds_hands()? {
+            spot.file_notes.push(format!("some hands are held by a PioSolver command (combo_lock_node), which storage {storage} keeps only roughly while the spot solves on: solve it again in f32 with postflop_lock"));
+        }
     } else {
         // (theta's own kernel reads the held hands from the tree, and its spots keep no state of Pio's.)
         spot.engine.take_frozen_hands();

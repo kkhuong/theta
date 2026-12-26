@@ -17,6 +17,18 @@ pub fn has_locks(game: &Game) -> bool {
     walk(&game.root)
 }
 
+/// Whether some decision has a nodelock of Theta's (`Game::lock_strategy`, a player model's too).
+pub fn has_nodelocks(game: &Game) -> bool {
+    fn walk(n: &Node) -> bool {
+        match n {
+            Node::Action(a) => a.strategy_lock().is_some() || a.children.iter().any(walk),
+            Node::Chance(c) => c.built_children().iter().any(walk),
+            _ => false,
+        }
+    }
+    walk(&game.root)
+}
+
 /// Bytes of one copy of the list of `game`'s locks a GPU run is given (`subtree_plan::lock_entry`: a flag per hand and the strategy rows, 4 bytes
 /// each).
 pub fn lock_list_bytes(game: &Game) -> u64 {
@@ -38,21 +50,24 @@ pub fn lock_list_bytes(game: &Game) -> u64 {
 /// locked hand's stay as they are, so they are set to its average here. Call it after Pio's lock commands; again it changes nothing.
 /// (Until 2026-12-26 the opponent learned against the last iterate: a turn spot solved on stood still at 0.54 % of the pot.)
 /// The predictions of the predictive variants beside those regrets go to 0.
-pub fn play_the_average(game: &mut Game) {
+/// Whether there is such a lock.
+pub fn play_the_average(game: &mut Game) -> bool {
+    let mut found = false;
     // (The predictions' tree has a decision's or a deal's children where a solve has been, else none.)
-    fn walk_all(kids: &mut [Node], aux: Option<&mut Aux>, hands: [usize; 2]) {
+    fn walk_all(kids: &mut [Node], aux: Option<&mut Aux>, hands: [usize; 2], found: &mut bool) {
         let mut aux = aux.filter(|x| x.kids.len() == kids.len());
         for (i, c) in kids.iter_mut().enumerate() {
-            walk(c, aux.as_deref_mut().map(|x| &mut x.kids[i]), hands);
+            walk(c, aux.as_deref_mut().map(|x| &mut x.kids[i]), hands, found);
         }
     }
-    fn walk(n: &mut Node, mut aux: Option<&mut Aux>, hands: [usize; 2]) {
+    fn walk(n: &mut Node, mut aux: Option<&mut Aux>, hands: [usize; 2], found: &mut bool) {
         match n {
             Node::Action(a) => {
                 // The node itself, so its rows borrow as separate fields.
                 let a = &mut **a;
                 let (n, n_act) = (hands[a.player], a.children.len());
                 let held: Vec<usize> = a.plays_its_rows().map(|held| (0..n).filter(|&h| held(h)).collect()).unwrap_or_default();
+                *found |= a.locked || a.frozen().is_some();
                 if !held.is_empty() {
                     let avg = average(&a.sums(), n_act, n);
                     // As large as the row's largest: 16 bits keep it as well as the others.
@@ -81,14 +96,15 @@ pub fn play_the_average(game: &mut Game) {
                         held.iter().for_each(|&h| (0..n_act).for_each(|k| x.pred[k * n + h] = 0.0));
                     }
                 }
-                walk_all(&mut a.children, aux, hands);
+                walk_all(&mut a.children, aux, hands, found);
             }
-            Node::Chance(c) => walk_all(c.built_children_mut(), aux, hands),
+            Node::Chance(c) => walk_all(c.built_children_mut(), aux, hands, found),
             _ => {}
         }
     }
     let hands = [0, 1].map(|p| game.t.hands[p].len());
     let mut aux = game.take_predictions();
-    walk(&mut game.root, aux.as_mut(), hands);
+    walk(&mut game.root, aux.as_mut(), hands, &mut found);
     game.set_predictions(aux);
+    found
 }
