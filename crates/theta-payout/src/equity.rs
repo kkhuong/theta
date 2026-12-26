@@ -25,9 +25,10 @@ pub fn chip_ev(stacks: &[i64]) -> Vec<f64> {
 /// each in increasing order (a subset comes after every subset of it) and the stacks left
 /// outside a subset are summed by a recursion over subsets; every sum is the one of
 /// [`icm_by_place_classic`], term by term in the same order, so the results are identical to
-/// the last bit.
+/// the last bit. For [`TABLES_MOST`] players at the most.
 pub fn icm_by_place(stacks: &[f64], payouts: &[f64]) -> Vec<Vec<f64>> {
     let n = stacks.len();
+    tables_fit(n);
     let places = n.min(payouts.len());
     let mut by_place = vec![vec![0.0f64; n]; places];
     let full = (1usize << n) - 1;
@@ -79,6 +80,7 @@ pub fn classic_icm() -> bool {
 /// outside summed for each subset. Kept as the reference the faster one is tested against.
 pub fn icm_by_place_classic(stacks: &[f64], payouts: &[f64]) -> Vec<Vec<f64>> {
     let n = stacks.len();
+    tables_fit(n);
     let places = n.min(payouts.len());
     let mut by_place = vec![vec![0.0f64; n]; places];
     let mut top = vec![0.0f64; 1usize << n];
@@ -106,8 +108,30 @@ pub fn icm_by_place_classic(stacks: &[f64], payouts: &[f64]) -> Vec<Vec<f64>> {
     by_place
 }
 
-/// ICM equity of each player, in prize units.
+/// Up to this many players [`icm`] takes the subset recursion's tables ([`icm_by_place`]): 2^16 of them are 1 MB. Above it
+/// the same values come from DE-ICM ([`crate::mtt_de::whole_field`]): the tables double with every player (30 at other tables took 51 GB, and
+/// from 64 players on their size does not fit a number). Tested against the tables from 12 to 20 players.
+pub const TABLES_UP_TO: usize = 16;
+
+/// The most players [`icm_by_place`] makes its tables for: 2^20 of them, 16 MB.
+pub const TABLES_MOST: usize = 20;
+
+/// Stops before any memory is taken.
+fn tables_fit(players: usize) {
+    assert!(players <= TABLES_MOST, "ICM by every order of finish is made for up to {TABLES_MOST} players, not {players}: use the equity model mtt_icm for a field");
+}
+
+/// How [`icm`] values this many players, where it is not the exact tables: what an answer says.
+pub fn icm_method(players: usize) -> Option<&'static str> {
+    (players > TABLES_UP_TO).then_some("de_icm")
+}
+
+/// ICM equity of each player, in prize units (over [`TABLES_UP_TO`] players by DE-ICM). Stacks or prizes that are not numbers give NaN.
 pub fn icm(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
+    if stacks.len() > TABLES_UP_TO {
+        // One end of a solve after another, inside the solve's own threads: threads of its own cost ten times the values.
+        return theta_runtime::resources::as_worker(|| crate::mtt_de::whole_field(stacks, payouts));
+    }
     let by_place = if classic_icm() { icm_by_place_classic(stacks, payouts) } else { icm_by_place(stacks, payouts) };
     (0..stacks.len()).map(|i| by_place.iter().map(|row| row[i]).sum()).collect()
 }

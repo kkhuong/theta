@@ -275,6 +275,11 @@ impl Payoffs {
         theta_preflop::named::payoff(&self.setup, &self.valuation.model)
     }
 
+    /// How plain ICM valued more players than its exact tables take (`theta_preflop::named::icm_method`).
+    pub fn icm_method(&self) -> Option<&'static str> {
+        theta_preflop::named::icm_method(&self.setup, &self.valuation.model)
+    }
+
     /// The `tournament` block of a file (`theta_preflop::named`).
     pub fn tournament(&self, automatic_depth: bool, before: &Value) -> Value {
         self.known(theta_preflop::named::tournament(&self.setup, &self.valuation.model, 0.0, automatic_depth, before))
