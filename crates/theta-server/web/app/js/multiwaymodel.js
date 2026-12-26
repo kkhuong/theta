@@ -98,8 +98,6 @@ export function requestOf(form) {
     args.equity = equity;
     args.table_stacks = table.table_stacks;
     if (equity.model === 'fgs') {
-      args.ante = table.ante;
-      if (table.ante_type) args.ante_type = table.ante_type;
       if (table.moving_button) args.moving_button = true;
     }
   }
@@ -118,7 +116,7 @@ export function requestFields(a) {
   const known = names.every(Boolean);
   const free = ['BB', 'CO', 'BTN', 'HJ'];
   const pos = names.map((x, i) => (known ? x : free[i]));
-  const at = n ? { table: { stacks: a.table_stacks, seats: live, deadSb, ante: a.ante, ante_type: a.ante_type, moving_button: a.moving_button } } : null;
+  const at = n ? { table: { stacks: a.table_stacks, seats: live, deadSb, moving_button: a.moving_button } } : null;
   const eq = a.equity && a.equity.model !== 'chip_ev' ? a.equity : null;
   // Without seats the tournament stacks are the players' in action order, then the others: seated as far as that goes.
   let note = null;
@@ -156,7 +154,7 @@ export const livePlayers = ({ args, st, live, seats, range }) => live.map((i) =>
  * [{ seat (its place), pos, stack, put, range }] in chips; `table` every seat's chips after the line; `folded` (lineFolds).
  */
 export function flopSpot({ args, pot, players, table, folded = null }) {
-  const at = { table: { stacks: table, seats: players.slice(0, 2).map((p) => p.seat), deadSb: !!args.skip_sb, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button, straddle: args.straddle } };
+  const at = { table: { stacks: table, seats: players.slice(0, 2).map((p) => p.seat), deadSb: !!args.skip_sb, moving_button: args.moving_button, straddle: args.straddle } };
   const supported = !['continuation'].includes(args.equity?.model) && !args.equity?.milestone;
   const { note = null, oopPos: _, ipPos: __, ...model } = supported ? equityFields(args.equity, at, 1) : { note: 'chip EV: 3-way solves have no such payout model' };
   const pos = (p) => (p.pos === 'BU' ? 'BTN' : p.pos);

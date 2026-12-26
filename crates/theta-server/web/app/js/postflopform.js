@@ -289,11 +289,11 @@ export function handLimits(args) {
   return { ...rakeFields(args.equity?.rake, 1), ...limitFields(limits, 1), ...(total > 0 ? { maxBetTotal: total } : {}) };
 }
 
-/** The hand's blinds, and the step of its bets: the hand's own (a cash game's $1), else the default for its big blind. */
+/** The hand's blinds and ante, and the step of its bets: the hand's own (a cash game's $1), else the default for its big blind. */
 export function handBlinds(args, step = 'chipUnit') {
-  const { bigBlind, sb } = blindFields(args);
+  const { bigBlind, sb, ante, anteType } = blindFields({ ...args, ante: args.ante ?? 0 });
   const own = [].concat(args.postflop?.postflop_bet_increment ?? args.tree?.bet_increment ?? [])[0];
-  return { bigBlind, sb, [step]: own > 0 ? own : stepOf(bigBlind) };
+  return { bigBlind, sb, ante, anteType, [step]: own > 0 ? own : stepOf(bigBlind) };
 }
 
 /**
@@ -303,7 +303,7 @@ export function handBlinds(args, step = 'chipUnit') {
  */
 export function flopSpotFields({ args, pot, behind, others = [], table = null, seats = null, oop, ip, oopSeat, ipSeat, folded = null }) {
   const { note = null, ...model } = equityFields(args.equity, { others, behind, table: table && seats
-    ? { stacks: table, seats, deadSb: !!args.skip_sb, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button, straddle: args.straddle } : null }, 1);
+    ? { stacks: table, seats, deadSb: !!args.skip_sb, moving_button: args.moving_button, straddle: args.straddle } : null }, 1);
   const seat = (p) => (POSITIONS.includes(p) ? p : null);
   return {
     note,

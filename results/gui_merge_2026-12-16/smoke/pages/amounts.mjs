@@ -69,6 +69,27 @@ export default async function (t) {
   const c = sent.at(-1);
   check('the preset goes out in dollars', c?.small_blind === 3 && c?.big_blind === 5 && c?.chip_unit === 5 && c?.rake?.cap === 6 && c?.caps?.min_bet === 10 && c?.caps?.max_bet === 300, JSON.stringify([c?.small_blind, c?.big_blind, c?.chip_unit, c?.rake, c?.caps]));
 
+  // FGS plays the next hands: their ante is asked for, never assumed; ICM does not ask.
+  const choose = (label, v) => { const x = $(`select[aria-label="${label}"]`); x.value = v; x.dispatchEvent(new Event('change', { bubbles: true })); return sleep(200); };
+  pick('');
+  await sleep(200);
+  await choose('Payout model', 'icm');
+  check('ICM does not ask for an ante', !$('select[aria-label="Ante of the next hands"]'));
+  await choose('Payout model', 'fgs');
+  input(field('Payouts, 1st first'), '60, 40');
+  check('FGS: the ante is not chosen', $('select[aria-label="Ante of the next hands"]')?.value === '' && !field('Big blind ante'));
+  n = sent.length;
+  click(/^Solve/, $('.solve-bar'));
+  await sleep(800);
+  check('FGS: asked before the solve', /does not say their ante/.test(text('.solve-bar')) && sent.length === n, text('.solve-bar').slice(0, 300));
+  await choose('Ante of the next hands', 'bb_blind_first');
+  input(field('Big blind ante'), '1');
+  click(/^Solve/, $('.solve-bar'));
+  await until(() => sent.length > n, 20000);
+  await idle();
+  check('FGS: the ante goes out in dollars', sent.at(-1)?.ante === 5 && sent.at(-1)?.ante_type === 'bb_blind_first', JSON.stringify([sent.at(-1)?.ante, sent.at(-1)?.ante_type]));
+  check('FGS: the answer says its blinds and ante', /next hands 3\/5 \(5\)/.test(text('body')), text('.acc-line').slice(0, 300));
+
   await go('#/multiway');
   await until(() => field('Stack of the BB'), 8000);
   unit('Chips');

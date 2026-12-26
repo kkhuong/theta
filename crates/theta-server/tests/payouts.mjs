@@ -52,9 +52,9 @@ const MODELS = {
   'satellite': [{ model: 'satellite', satSeats: 2, satValue: 215, satExtra: '100, 50', ...SEATS }, { equity: { model: 'satellite', seats: 2, seat_value: 215, extra: [100, 50] }, table }],
   'satellite in a field': [{ model: 'satellite', satSeats: 7, satValue: 1, ...SEATS, fieldStacks: '10, 33.5, 60' }, { equity: { model: 'satellite', seats: 7, seat_value: 1, other_stacks: [10, 33.5, 60] }, table }],
   'target stack': [{ model: 'satellite', satSeats: 2, satTarget: 60, ...SEATS }, { equity: { model: 'satellite', seats: 2, seat_value: 1, milestone: { target: 60 } }, table }],
-  'FGS': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 1 }, { equity: { model: 'fgs', ...pays, depth: 1 }, table: { ...table, ...next } }],
-  'FGS, knockout, blinds up': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 2, fgsDepth3: 0, nextAt: 1, nextSb: 1, nextBb: 2, nextAnte: 2, movingButton: true, bountyMode: 'ko', koAmount: 5 }, { equity: { model: 'fgs', ...pays, depth: 2, depth_3way: 0, next_level: { at_depth: 1, big_blind: 2, small_blind: 1, ante: 2 }, bounty: { type: 'knockout', amount: 5 } }, table: { ...table, ...next, moving_button: true } }],
-  'continuation': [{ model: 'continuation', payouts: '50, 30, 20', seated: false, table: '20, 30, 20', contSteps: 12, contPot: 2, contPlayers: 3 }, { equity: { model: 'continuation', ...pays, steps: 12, max_active: 2, players: 3 }, table: { table_stacks: [20, 30, 20], seats: [2, 0], ante: 0 } }],
+  'FGS': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 1 }, { equity: { model: 'fgs', ...pays, depth: 1 }, table, ...next }],
+  'FGS, knockout, blinds up': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 2, fgsDepth3: 0, nextAt: 1, nextSb: 1, nextBb: 2, nextAnte: 2, movingButton: true, bountyMode: 'ko', koAmount: 5 }, { equity: { model: 'fgs', ...pays, depth: 2, depth_3way: 0, next_level: { at_depth: 1, big_blind: 2, small_blind: 1, ante: 2 }, bounty: { type: 'knockout', amount: 5 } }, table: { ...table, moving_button: true }, ...next }],
+  'continuation': [{ model: 'continuation', payouts: '50, 30, 20', seated: false, table: '20, 30, 20', contSteps: 12, contPot: 2, contPlayers: 3, anteType: 'none' }, { equity: { model: 'continuation', ...pays, steps: 12, max_active: 2, players: 3 }, table: { table_stacks: [20, 30, 20], seats: [2, 0] }, ante: 0 }],
 };
 const HANDS = { board: RIVER.board, pot: 6, stack: 20, oop_range: RIVER.oop, ip_range: RIVER.ip, bets: { river: { bet: '75,a', raise: 'a' } }, cap: 2, chip_unit: 0.01, settle: 'early', accuracy: 0.5, max_iterations: 200, mode: 'default', small_blind: 0.5, big_blind: 1 };
 const CHARTS = { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 23 };
@@ -95,10 +95,11 @@ if (mode === '--cases') {
 // ---------- the payout models: sent as by hand, and back into the form ----------
 for (const [name, [f, api]] of Object.entries(MODELS)) {
   const F = form({ ...RIVER, ...f });
-  const sent = P.limitArgs(F);
-  eq(`${name}: sent`, sent, api);
+  const asks = (f) => sayBlinds(f, P.limitArgs(f));
+  const sent = asks(F);
+  eq(`${name}: sent`, sent, { ...api, small_blind: 0.5, big_blind: 1 });
   const again = P.spotForm({}, P.solveSpotFields({ board: F.board, pot: F.pot, stack: F.stack, ...sent }).fields);
-  eq(`${name}: opened and sent again`, P.limitArgs({ ...again, bets: F.bets }), api);
+  eq(`${name}: opened and sent again`, asks({ ...again, bets: F.bets }), { ...api, small_blind: 0.5, big_blind: 1 });
 }
 // The method of a tournament's ICM: "auto" is sent as nothing, however the field changes, and a method by hand stays; opened again, both are as they were.
 for (const mttMethod of ['auto', 'hrc', 'de']) {
@@ -132,8 +133,17 @@ refuses('nobody could bust, a list', () => P.limitArgs(form({ ...icm, seated: fa
 refuses('bounties missing', L({ bountyMode: 'pko', bounties: '1, 2' }), 'equity.bounty.bounties', '6 bounties');
 refuses('no knockout amount', L({ bountyMode: 'ko' }), 'equity.bounty.amount', 'above 0');
 refuses('everyone has a seat', L({ model: 'satellite', satSeats: 6 }), 'equity.seats', 'everyone has one');
-refuses('half a level', L({ model: 'fgs', nextAt: 1 }), 'equity.next_level', 'big blind');
-refuses('depth', L({ model: 'fgs', fgsDepth: 'x' }), 'equity.depth', 'whole number');
+// The models that play the next hands ask for the ante: none is assumed. The others never do.
+for (const model of ['fgs', 'continuation']) {
+  refuses(`${model}: the ante is asked`, L({ model }), 'ante', 'does not say their ante');
+  refuses(`${model}: an ante without a size`, L({ model, anteType: 'bb_blind_first' }), 'ante', 'has no size');
+  eq(`${model}: no ante by choice`, sayBlinds(form({ ...icm, model, anteType: 'none', ante: 3 }), {}).ante, 0);
+}
+eq('ICM and chip EV do not ask', [sayBlinds(form(icm), L({})()).ante, P.limitArgs(form({}))], [undefined, {}]);
+eq('the next hands in words', [U.blindsText({ small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_blind_first' }), U.blindsText({ small_blind: 2500, big_blind: 5000, ante: 625 }), U.blindsText({ ante: 0 })], ['0.5/1 (1)', '2,500/5,000 (625 each)', '0.5/1']);
+eq('FGS in words', U.payoutsText({ model: 'fgs', payouts: [5, 3], depth: 2 }, { table_stacks: [1, 2, 3] }, 1, { small_blind: 0.5, big_blind: 1, ante: 1, ante_type: 'bb_ante_first' }), 'FGS, 3 left, 2 paid, 2 hands ahead, next hands 0.5/1 (1)');
+refuses('half a level', L({ model: 'fgs', anteType: 'none', nextAt: 1 }), 'equity.next_level', 'big blind');
+refuses('depth', L({ model: 'fgs', anteType: 'none', fgsDepth: 'x' }), 'equity.depth', 'whole number');
 refuses('other tables', L({ fieldStacks: '10, 0' }), 'equity.other_stacks', 'above 0');
 
 // ---------- Advanced: nothing changed sends nothing; a changed one is counted, sent, read back ----------

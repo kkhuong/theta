@@ -74,18 +74,28 @@ export function setBlinds(f, { sb, bigBlind }) {
 /** The small blind of a form, chips. */
 export const smallOf = (f) => (blank(f?.sb) ? exact(blindOf(f) / 2) : Number(f.sb));
 
-/** The blinds in a question: said always, so that every answer and file knows what a chip is worth. */
-export const sayBlinds = (f, args) => Object.assign(args, { small_blind: smallOf(f), big_blind: blindOf(f) });
+/** The blinds in a question: said always, so that every answer and file knows what a chip is worth. The ante where the form has one or says that there is
+ *  none; not chosen, it is not known (the models that play the next hands ask for it: payouts.js). */
+export function sayBlinds(f, args) {
+  Object.assign(args, { small_blind: smallOf(f), big_blind: blindOf(f) });
+  if (f.anteType === 'none') args.ante = 0;
+  else if (f.anteType && Number(f.ante) > 0) Object.assign(args, { ante: Number(f.ante) }, f.anteType === 'regular' ? {} : { ante_type: f.anteType });
+  return args;
+}
+/** The ante of a question or a hand (`ante`: chips, null: not said) as form fields. */
+export const anteFields = ({ ante, ante_type }) => (ante == null ? { ante: '', anteType: '' } : Number(ante) > 0 ? { ante, anteType: ante_type || 'regular' } : { ante: '', anteType: 'none' });
 
 /** The blinds of a question (`big`: its big blind) as form fields; `amounts`: how it is shown (left out: a file in its own chips, 0.5 / 1 in bb). */
 export function blindFields(args, big = args.big_blind ?? 1, amounts = big === 1 ? 'bb' : 'chips') {
-  return { bigBlind: big, sb: Number(args.small_blind ?? exact(big / 2)), amounts, chipsTyped: amounts === 'chips' };
+  return { bigBlind: big, sb: Number(args.small_blind ?? exact(big / 2)), amounts, chipsTyped: amounts === 'chips', ...anteFields(args) };
 }
 
 /** A cash game's blinds and step into the form: its dollars are the form's from now on. `step`: the page's "Round bets to". */
 export function takeGame(f, game, step) {
-  if (!game) return;
+  // (Without the preset its word that there is no ante goes too.)
+  if (!game) { if (f.anteType === 'none') f.anteType = ''; return; }
   setBlinds(f, { sb: game.sb, bigBlind: game.bb });
+  Object.assign(f, anteFields({ ante: 0 }));
   if (game.increment > 0) f[step] = game.increment;
 }
 

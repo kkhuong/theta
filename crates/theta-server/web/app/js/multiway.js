@@ -257,7 +257,7 @@ export function multiwayPage() {
     const { result: r, args } = solved;
     const rows = [['Accuracy', `${M.gainsText(r)}${r.iterations ? `, ${fmt.num(r.iterations, 0)} iterations` : ''}`, 'No equilibrium is guaranteed with three players: this is how far each one is from his best answer to the others']];
     for (const w of answerSays(r)) rows.push(['Note', w.text, '', w.serious]);
-    rows.push(['Payouts', payoutsText(args.equity, args.table_stacks ? { table_stacks: args.table_stacks } : {}), '']);
+    rows.push(['Payouts', payoutsText(args.equity, args.table_stacks ? { table_stacks: args.table_stacks } : {}, 1, args), '']);
     const b = bunchingLabel({ run: { bunching: r.bunching } });
     if (b) rows.push(['Bunching', r.bunching?.method === 'none' ? 'Off' : 'On, marginal', b.tip]);
     // An answer that does not say it (a file, one kept from before): nothing is claimed.
@@ -344,7 +344,7 @@ export function multiwayPage() {
       strip: (line, cur) => stripCards(line.map((s) => (s.node.type === 'chance' ? { ...s, pot: s.node.pot } : s)), { cur }),
       spot: () => ({
         title: `${ctx.players.map((p) => p.pos).join(' vs ')}`, sub: [['Pot', bb(ctx.pot)], ['Board', String(args.board)]], sub2: solved.work ? '' : splitPath(solved.file).name,
-        tag: money ? 'ICM' : 'cEV', tagTip: payoutsText(args.equity, { table_stacks: args.table_stacks }), bunching: bunchingLabel({ run: { bunching: r.bunching } }),
+        tag: money ? 'ICM' : 'cEV', tagTip: payoutsText(args.equity, { table_stacks: args.table_stacks }, 1, args), bunching: bunchingLabel({ run: { bunching: r.bunching } }),
         used: () => dialog({ title: 'Solved with', body: usedList(used(), true), width: 460 }),
       }),
       edit: () => showSetup(),

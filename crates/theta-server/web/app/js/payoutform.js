@@ -6,7 +6,7 @@
 import { run } from './api.js';
 import { blindOf, exact, inChips, kept, keptList, shown, shownList, unitText } from './amounts.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
-import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
+import { ANTE_CHOICES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
 
 export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });
@@ -78,8 +78,10 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
 
   // ---------- the next hands ----------
   if (playsOn(f)) {
-    out.push(h('div', { class: 'grid2' }, af(String(f.anteType || 'regular') === 'regular' ? 'Ante per player' : 'Big blind ante', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
-      arg('table.ante_type', field('Ante from', select(ANTES, f.anteType || 'regular', (v) => { f.anteType = v; save(); redraw(); }, { label: 'Ante from' }))),
+    const kind = f.anteType || '';
+    out.push(h('div', { class: 'grid2' },
+      h('div', { 'data-arg': 'ante ante_type' }, field('Ante of the next hands', select(ANTE_CHOICES, kind, (v) => { f.anteType = v; save(); redraw(); }, { label: 'Ante of the next hands' }), kind ? null : 'needed: this model plays the next hands')),
+      kind && kind !== 'none' ? af(kind === 'regular' ? 'Ante per player' : 'Big blind ante', 'ante', 'ante', { min: 0, step: 0.125 }) : h('span')),
     check('Moving button', 'movingButton', 'table.moving_button', 'After a bust-out the button moves to a player still in; off: the dead button rule'));
   }
   if (f.model === 'fgs') {

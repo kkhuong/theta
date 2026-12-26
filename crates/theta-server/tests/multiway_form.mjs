@@ -134,6 +134,7 @@ refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '
 eq('bets and raises: blank', [M.requestOf(form({ cap: '' })).cap, M.requestOf(form({ cap: 3 })).cap], [2, 3]);
 refuses('bets and raises: 0', () => M.requestOf(form({ cap: 0 })), 'cap', 'at least 1');
 refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');
+refuses('FGS: the ante is asked', () => M.requestOf(form({ model: 'fgs', payouts: '50, 30, 20', table: TABLE })), 'ante', 'does not say their ante');
 refuses('seats missing', () => M.requestOf(form({ model: 'icm', payouts: '50, 30', table: '12, 25' })), 'table.seats', 'no CO');
 
 // From a preflop line: chips at 100 a big blind, seats HJ CO BU SB BB, the CO opened, BU and BB called.
@@ -142,7 +143,14 @@ const st = { stacks: [1200, 2280, 2780, 2500, 1980] };
 const spot = M.flopSpot({ args, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) });
 const handed = M.requestOf(M.spotForm(null, { ...spot.fields, board: 'Kh7d2c' }));
 eq('from preflop', [spot.note, handed.pot, handed.players, handed.table_stacks], [null, 810, [['BB', 1980, 320, 4], ['CO', 2280, 220, 1], ['BTN', 2780, 220, 2]].map(([name, stack, invested, seat]) => ({ name, stack, range: 'AA,KK', invested, seat })), [1200, 2280, 2780, 2500, 1980]]);
-eq('from preflop: its blinds and step', [handed.small_blind, handed.big_blind, handed.round_to], [50, 100, 1]);
+eq('from preflop: its blinds, ante and step, under ICM too', [handed.small_blind, handed.big_blind, handed.ante, handed.ante_type, handed.round_to], [50, 100, 100, 'bb_blind_first', 1]);
+for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['regular', 0.125], ['bb_blind_first', 1], ['bb_ante_first', 1], ['regular', 0]]) {
+  const x = (v) => v * bb;
+  const hand = { big_blind: bb, small_blind: sb, ante: x(ante), ante_type: type, moving_button: true, stacks: [12, 25, 30, 25.5, 23].map(x), equity: { model: 'fgs', payouts: [50, 30, 20], depth: 1, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } } };
+  const left = { stacks: [12, 22.8, 27.8, 25, 19.8].map(x) };
+  const q = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: hand, pot: x(8.1), table: left.stacks, folded: null, players: M.livePlayers({ args: hand, st: left, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));
+  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.small_blind, q.big_blind, q.ante, q.ante_type, q.moving_button, q.table_stacks, q.equity, q.players.map((p) => p.seat)], [sb, bb, x(ante), ante && type !== 'regular' ? type : undefined, true, left.stacks, hand.equity, [4, 1, 2]]);
+}
 // A cash game's rake and bet limits go along, as to a 2-way flop: without them the pot is solved free of rake.
 const cashLine = { ...args, ante: 0, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
 const raked = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: cashLine, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args: cashLine, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));

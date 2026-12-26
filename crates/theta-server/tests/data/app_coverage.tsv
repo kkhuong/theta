@@ -592,9 +592,9 @@ postflop_solve.table.stacks	app	payouts.js
 postflop_solve.table.other_stacks	app	payouts.js
 postflop_solve.table.table_stacks	app	payouts.js
 postflop_solve.table.seats	app	payouts.js
-postflop_solve.table.ante_type	app	payouts.js
+postflop_solve.ante_type	app	amounts.js
 postflop_solve.table.moving_button	app	payouts.js
-postflop_solve.table.ante	app	payouts.js
+postflop_solve.ante	app	amounts.js
 postflop_solve.mode	app	postflop.js
 postflop_solve.time_limit	app	postflopsettings.js
 postflop_solve.save_precision	out	Save writes the file, with its precision (postflop_save)
@@ -704,8 +704,8 @@ postflop_solve_multiway.board	app	multiwaymodel.js
 postflop_solve_multiway.pot	app	multiwaymodel.js
 postflop_solve_multiway.small_blind	app	amounts.js
 postflop_solve_multiway.big_blind	app	amounts.js
-postflop_solve_multiway.ante	app	multiwaymodel.js
-postflop_solve_multiway.ante_type	app	multiwaymodel.js
+postflop_solve_multiway.ante	app	amounts.js
+postflop_solve_multiway.ante_type	app	amounts.js
 postflop_solve_multiway.players	app	multiwaymodel.js
 postflop_solve_multiway.bets	app	multiwaymodel.js
 postflop_solve_multiway.cap	app	multiwaymodel.js

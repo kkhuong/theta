@@ -81,22 +81,41 @@ const line = { args, pot: 550, behind: [700, 1300], others: [900, 450], table: [
 const { note, fields } = flopSpotFields(line);
 eq('no note', note, null);
 const form = spotForm({}, fields);
-const sent = limitArgs(form);
-eq('the table sent', sent.table, { table_stacks: [900, 1300, 450, 700], seats: [3, 1], ante: 100, ante_type: 'bb_blind_first', moving_button: true });
+const sent = U.sayBlinds(form, limitArgs(form));
+eq('the table sent', sent.table, { table_stacks: [900, 1300, 450, 700], seats: [3, 1], moving_button: true });
+eq('the ante sent', [sent.ante, sent.ante_type], [100, 'bb_blind_first']);
 eq('the model sent', sent.equity, { model: 'fgs', payouts: [50, 30, 20], depth_3way: 1, next_level: { at_depth: 2, big_blind: 200, small_blind: 100, ante: 200 } });
 eq('its blinds and step', [form.bigBlind, form.sb, form.chipUnit, form.amounts, U.shown(form, form.pot)], [100, 50, 1, 'bb', 5.5]);
+// A flop from a preflop solve has everything of it, in its own chips: blinds, the ante and who pays it, stacks, payouts, depth and the next level.
+for (const [sb, bb] of [[0.5, 1], [2500, 5000]]) for (const [type, ante] of [['regular', 0.125], ['bb_blind_first', 1], ['bb_ante_first', 1], ['regular', 0]]) {
+  const x = (v) => v * bb;
+  const hand = { big_blind: bb, small_blind: sb, ante: x(ante), ante_type: type, equity: { model: 'fgs', payouts: [50, 30, 20], depth: 2, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } } };
+  const f = spotForm({}, flopSpotFields({ ...line, args: hand, pot: x(5.5), behind: [x(7), x(13)], others: [x(9), x(4.5)], table: [9, 13, 4.5, 7].map(x) }).fields);
+  const q = question(f);
+  eq(`from preflop at ${sb}/${bb}, ${type} ${ante}`, [q.pot, q.stack, q.small_blind, q.big_blind, q.ante, q.ante_type, q.table, q.equity], [x(5.5), x(7), sb, bb, x(ante), ante && type !== 'regular' ? type : undefined,
+    { table_stacks: [9, 13, 4.5, 7].map(x), seats: [3, 1] },
+    { model: 'fgs', payouts: [50, 30, 20], depth: 2, next_level: { at_depth: 1, big_blind: x(2), small_blind: x(1), ante: x(2) } }]);
+}
+{ // Under chip EV too, and a cash game has none; typed by hand it is not known.
+  const chip = (ante) => question(spotForm({}, flopSpotFields({ ...line, args: { ...args, ante, equity: { model: 'chip_ev' } } }).fields));
+  eq('chip EV from preflop', [chip(100).ante, chip(100).ante_type, chip(undefined).ante], [100, 'bb_blind_first', 0]);
+  const cash = spotForm({}, { board: 'Kh7d2c' });
+  eq('typed: not known', 'ante' in question(cash), false);
+  U.takeGame(cash, cashGame('wa-1-3'), 'chipUnit');
+  eq('a cash game', question(cash).ante, 0);
+}
 eq('a fixed depth', limitArgs({ ...form, fgsDepth: '2' }).equity.depth, 2);
 eq('depth rules', limitArgs({ ...form, fgsDepth: '2,4,3;5,10,1' }).equity.depth_rules, '2,4,3;5,10,1');
 eq('after a dead small blind', (() => { const f = spotForm({}, flopSpotFields({ ...line, args: { ...args, skip_sb: true }, table: [900, 1300, 700], seats: [2, 1] }).fields); return [f.oopPos, f.ipPos, f.deadSb, limitArgs(f).table.seats]; })(), ['BB', 'BTN', true, [2, 1]]);
 
 // A saved request in chips comes back as it was; and what this form sends opens as the same form.
-const chips = { pot: 550, stack: 700, equity: { model: 'fgs', payouts: [50, 30, 20], depth: 2 }, table: { table_stacks: [900, 1300, 450, 700], seats: [3, 1], ante: 12.5 }, big_blind: 100, small_blind: 50 };
+const chips = { pot: 550, stack: 700, equity: { model: 'fgs', payouts: [50, 30, 20], depth: 2 }, table: { table_stacks: [900, 1300, 450, 700], seats: [3, 1] }, ante: 12.5, big_blind: 100, small_blind: 50 };
 const opened = spotForm({}, solveSpotFields(chips).fields);
 eq('opened: pot, stack, positions', [opened.pot, opened.stack, opened.oopPos, opened.ipPos], [550, 700, 'BB', 'BTN']);
-eq('opened: the table', limitArgs(opened).table, { table_stacks: [900, 1300, 450, 700], seats: [3, 1], ante: 12.5 });
+eq('opened: the table and the ante', [limitArgs(opened).table, opened.ante, opened.anteType], [{ table_stacks: [900, 1300, 450, 700], seats: [3, 1] }, 12.5, 'regular']);
 const again = spotForm({}, solveSpotFields({ pot: form.pot, stack: form.stack, ...sent }).fields);
-eq('sent and opened again', limitArgs(again), sent);
-const two = spotForm({}, solveSpotFields({ pot: 400, stack: 500, equity: { model: 'fgs', payouts: [60, 40] }, table: { stacks: [500, 800], other_stacks: [] }, big_blind: 100 }).fields);
+eq('sent and opened again', U.sayBlinds(again, limitArgs(again)), sent);
+const two = spotForm({}, solveSpotFields({ pot: 400, stack: 500, equity: { model: 'fgs', payouts: [60, 40] }, table: { stacks: [500, 800], other_stacks: [] }, big_blind: 100, ante: 0 }).fields);
 eq('heads-up: the button is the small blind', [two.table, two.oopPos, two.ipPos, limitArgs(two).table.seats], ['800, 500', 'BB', 'SB', [1, 0]]);
 
 // What a request leaves out is what the server took for it, not the form's own sizes: a file of the program solved again asked

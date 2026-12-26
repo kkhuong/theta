@@ -39,6 +39,13 @@ export function seatValueOf(equity, form = null) {
 
 /** The kinds of ante, as nash names them. */
 export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'BB ante, short BB pays the blind first'], ['bb_ante_first', 'BB ante, short BB pays the ante first']];
+/** What the form asks for the next hands: nothing is chosen for the user. */
+export const ANTE_CHOICES = [['', 'Choose'], ['none', 'None'], ...ANTES.slice(1), ANTES[0]];
+/** The next hands need an ante, or the word that there is none (it goes out beside the blinds: amounts.js sayBlinds). */
+function asksAnte(f, name) {
+  if (!f.anteType) fail('ante', `${name} plays the next hands, and the form does not say their ante.`, 'Choose None, a big blind ante or an ante from every player.');
+  if (f.anteType !== 'none' && !(numberIn(f.ante) > 0)) fail('ante', `${name}: the ante of the next hands has no size.`, 'Enter it, or choose None.');
+}
 export const BOUNTIES = [['none', 'No bounties'], ['pko', 'Progressive KO'], ['ko', 'Knockout'], ['mystery', 'Mystery']];
 
 /** The fields of the postflop form that belong to the payout model, with their defaults. */
@@ -52,7 +59,7 @@ export const PAYOUT_DEFAULTS = {
   satSeats: '', satValue: 1, satExtra: '', satTarget: '',
   bountyMode: 'none', koAmount: '', bounties: '', pkoFactor: 50, otherBounty: '', mysteryPool: '', mysteryEnvelopes: '',
   // The next hands (FGS, continuation): blinds, ante, the button after a bust-out.
-  sb: 0.5, ante: '', anteType: 'regular', movingButton: false,
+  sb: 0.5, ante: '', anteType: '', movingButton: false,
   // FGS: hands ahead (blank: automatic, a number, or depth rules), 3-way pots, the next blind level.
   fgsDepth: '', fgsDepth3: '', nextAt: '', nextSb: '', nextBb: '', nextAnte: '',
   contPlayers: '', contSteps: '', contPot: '',
@@ -194,13 +201,9 @@ function tableArgs(f) {
   seats.forEach((s, i) => { if (stacks[s] < eff - 1e-9) fail('table.table_stacks', `${name}: the stack of the ${pos[i]} (${shown(f, stacks[s])}) is smaller than the effective stack (${shown(f, eff)}).`); });
   if (!f.live) coversBoth('table.table_stacks', name, seats.map((s) => stacks[s]), eff);
   if (!playsOn(f)) return { table_stacks: stacks, seats };
-  const ante = numberIn(f.ante) ?? 0;
   if (smallOf(f) < 0 || smallOf(f) > blindOf(f)) fail('small_blind', `${name}: the small blind is 0 to 1 big blind.`);
-  if (ante < 0) fail('table.ante', `${name}: the ante is at least 0.`);
-  return {
-    table_stacks: stacks, seats, ante,
-    ...(f.anteType && f.anteType !== 'regular' ? { ante_type: f.anteType } : {}), ...(f.movingButton ? { moving_button: true } : {}),
-  };
+  asksAnte(f, name);
+  return { table_stacks: stacks, seats, ...(f.movingButton ? { moving_button: true } : {}) };
 }
 
 function fgsArgs(f) {
@@ -295,7 +298,7 @@ function bountyFields(b, other) {
 
 /**
  * A payout model as form fields. `at` = { others, behind } the stacks as a list (every other stack at the table, and the
- * two players' own, out of position first), or { table: { stacks, seats: [oop, ip], ante, ante_type,
+ * two players' own, out of position first), or { table: { stacks, seats: [oop, ip],
  * moving_button, deadSb, straddle } } the seating, stacks in preflop order; chips, at `bigBlind` a big blind. `note` says
  * what the form cannot hold; the fields are then chip EV.
  */
@@ -326,7 +329,7 @@ export function equityFields(equity, at, bigBlind) {
     return { ...out, model: 'satellite', satSeats: equity.seats, satValue: equity.seat_value, satExtra: (equity.extra || []).join(', '), satTarget: equity.milestone ? inBb(equity.milestone.target, bigBlind) : '' };
   }
   out.payouts = equity.payouts.join(', ');
-  if (on) Object.assign(out, { movingButton: !!t.moving_button, ante: inBb(t.ante || 0, bigBlind) || '', anteType: t.ante_type || 'regular' });
+  if (on) Object.assign(out, { movingButton: !!t.moving_button });
   if (equity.model === 'fgs') {
     const rules = equity.depth_rules && equity.depth_rules !== 'auto' ? equity.depth_rules : '';
     const level = equity.next_level;
@@ -342,7 +345,7 @@ export function equityFields(equity, at, bigBlind) {
 /** The stacks of a postflop_solve request as equityFields takes them. */
 export function stacksOf(s) {
   const t = s.table || {};
-  const blinds = { ante: t.ante, ante_type: t.ante_type, moving_button: t.moving_button };
+  const blinds = { moving_button: t.moving_button };
   if (t.table_stacks && t.seats) {
     const n = t.table_stacks.length;
     // The last seat but one in position on the flop: the button, after a dead small blind.
