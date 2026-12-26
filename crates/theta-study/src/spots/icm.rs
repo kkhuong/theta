@@ -361,14 +361,24 @@ impl Payoffs {
         Ok(out)
     }
 
+    /// The players' values when each of them (OOP, IP) takes the pot and no more chips go in.
+    fn pot_won(&self, pot: f64) -> Result<[[f64; 2]; 2], String> {
+        let b = self.start();
+        Ok([self.final_stacks([b[0] + pot, b[1]], false, false)?, self.final_stacks([b[0], b[1] + pot], false, false)?])
+    }
+
+    /// Each player's value of losing the pot and of winning it, with no more chips put in: a file's `pot_worth`.
+    pub fn pot_worth(&self, pot: f64) -> Result<Value, String> {
+        let [oop, ip] = self.pot_won(pot)?;
+        Ok(json!({"losing": [ip[0], oop[1]], "winning": [oop[0], ip[1]]}))
+    }
+
     /// What the pot is worth in the model's units: half of each player's value of winning it over
     /// losing it, with no more chips put in; at least a trillionth of what the players hold (`MIN_POT_WORTH`: below it the
     /// equities have no digits of the pot), so that a pot worth nothing still divides. A share, not an amount: the answer
     /// may not depend on the unit the prizes are given in.
     pub fn pot_value(&self, pot: f64) -> Result<f64, String> {
-        let b = self.start();
-        let oop_wins = self.final_stacks([b[0] + pot, b[1]], false, false)?;
-        let ip_wins = self.final_stacks([b[0], b[1] + pot], false, false)?;
+        let [oop_wins, ip_wins] = self.pot_won(pot)?;
         let held = oop_wins.iter().chain(&ip_wins).fold(0.0f64, |m, v| m.max(v.abs()));
         let least = if held > 0.0 { theta_postflop::realize::MIN_POT_WORTH * held } else { 1.0 };
         Ok((((oop_wins[0] - ip_wins[0]) + (ip_wins[1] - oop_wins[1])) / 2.0).abs().max(least))

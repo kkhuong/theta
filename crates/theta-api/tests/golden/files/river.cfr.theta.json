@@ -35,6 +35,7 @@
   "target": {
     "accuracy_pct": 0.2,
     "max_iterations": 400,
+    "accuracy_of": "mean gain",
     "time_limit_s": null
   },
   "held": [],

@@ -44,6 +44,7 @@ The spot is built from this and nothing else.
 
 | Field | What |
 |---|---|
+| `version` | 1: of this list itself, wherever it lies |
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced) |
 | `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in |
 | `tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `reraise` (a list per later raise, the last repeating; empty: as `raise`), `donk` (null: as `bet`), `allin` (always offered) |
@@ -73,10 +74,11 @@ The spot is built from this and nothing else.
 | `trusted_read` | "none", or `hero` (place by player), `trust` (0 to 1) |
 | `incentives` | per decision `line` and `per_action`: chips added to each action |
 | `settings.results` | `ev`, `mes` (EV of the best response), by player, value; `exploitability`: the mean of `mes` - `ev`. Measured again on opening and compared |
+| `settings.pot_worth` | null (chip EV), or `losing`, `winning`: by player, value of the pot lost and won with no more chips put in. Compared on opening: a difference over a millionth is said |
 | `settings.locked`, `.held` | lines of the decisions nodelocked; of those held as they were |
 | `settings.stale` | false, or why the numbers are not yet solved after a nodelock |
 | `settings.ladders` | exploit ladders with their results, as `postflop_ladder` answers |
-| `settings.target` | `accuracy_pct` (% of the pot), `max_iterations`, `time_limit_s` |
+| `settings.target` | `accuracy_pct` (% of the pot, or of what it is worth), `accuracy_of`: "mean gain" (the solve stops when the mean of the players' gains is within it), `max_iterations`, `time_limit_s` |
 | `solved_with`, `changes` | per stretch the program, kind of machine, iterations, seconds; every change of storage or method and the iteration it came at |
 | `may_be_passed_over` | names of settings an older program may leave out: they change no answer |
 | `needs` | names of what a reader must have to read the file rightly (none yet) |

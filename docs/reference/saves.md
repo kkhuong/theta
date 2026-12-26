@@ -67,7 +67,7 @@ What was typed (`spot`) stays beside it, to fill the app's form: it alone has th
 old values: solve on, or solve the spot again.
 
 **The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
-is not in it: those functions differ in the last bit between machines.
+is not in it: those functions differ in the last bit between machines. `pot_worth` says what each player has with the pot lost and won; where this Theta pays otherwise, the note on opening says so, with both numbers.
 
 ## A line of play
 
@@ -135,7 +135,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 Before the flop the file holds the hand, the payoffs, the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `game.method` (not in an `.hrcz`): a hand is sampled on
 the same way unless the call says another. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand. The file names the leaf nets by their fingerprints (`engine.flopvalues.nets`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
 
-HRC's rules are in the file (`inputs.rules`); of 3+ way files the program's count. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
+HRC's rules are in the file (`inputs.rules`): a two-player spot from a file goes by its own, also while a spot of the program's rules solves beside it. A new solve, a 3+ way file and a hand before the flop go by the program's (`--compat`, one for the whole program; a note says where the file's were others): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
 
 ## What may be refused
 

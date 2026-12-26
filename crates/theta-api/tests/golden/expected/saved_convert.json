@@ -11,7 +11,7 @@
         "precision": "f32",
         "nodes": 17,
         "input_bytes": 28583,
-        "output_bytes": 25515,
+        "output_bytes": 25518,
         "read_ms": "<masked>",
         "write_ms": "<masked>"
       },
@@ -27,7 +27,7 @@
         "format": "hrcz",
         "precision": "f32",
         "nodes": 17,
-        "input_bytes": 25515,
+        "input_bytes": 25518,
         "output_bytes": 28447,
         "read_ms": "<masked>",
         "write_ms": "<masked>"
@@ -411,7 +411,7 @@
         "precision": "strategy16",
         "nodes": 17,
         "input_bytes": 28583,
-        "output_bytes": 8041,
+        "output_bytes": 8047,
         "read_ms": "<masked>",
         "write_ms": "<masked>"
       },

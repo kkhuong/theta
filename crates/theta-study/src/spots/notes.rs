@@ -55,7 +55,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
 pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
     let spot = get(handle).ok()?;
     let spot = spot.lock().unwrap();
-    let mut settings = json!({"spot": spot.spec, "mode": theta_runtime::compat::name()});
+    let mut settings = json!({"spot": spot.spec, "mode": spot.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules())});
     if let Some(p) = &spot.payoffs {
         settings["payoffs"] = p.in_words();
     }

@@ -191,6 +191,26 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     assert_eq!(numbers(&ours), numbers(&theirs));
     assert!(ours["file_info"].get("notes").is_none_or(|n| n.as_array().is_none_or(Vec::is_empty)), "{}", ours["file_info"]);
     call("postflop_save", &json!({"handle": "z", "save": at("again.theta")})).unwrap();
+    // Solved on, too, while the program runs by the other rules, beside a spot of its own: the rules are the spot's.
+    let mut own = spot.clone();
+    (own["handle"], own["save"]) = (json!("own"), Value::Null);
+    let on = |own_too: bool| {
+        read(&file).unwrap();
+        let solve_on = |h: &str| call("postflop_resolve", &json!({"handle": h, "max_iterations": 10, "accuracy": 0})).unwrap();
+        std::thread::scope(|s| {
+            let beside = own_too.then(|| s.spawn(|| call("postflop_solve", &own).unwrap()));
+            solve_on("z");
+            beside.map(|b| numbers(&b.join().unwrap()))
+        })
+    };
+    let node = || call("postflop_node", &json!({"handle": "z", "line": ""})).unwrap();
+    let alone = call("postflop_solve", &own).unwrap();
+    assert_eq!(on(true), Some(numbers(&alone)));
+    let here = node();
+    set(Compat::Hrc);
+    on(false);
+    assert_eq!(node(), here);
+    set(Compat::Fixed);
     with_inputs(&file, &other, |v| v["rules"] = json!("fixed"));
     assert_ne!(numbers(&read(&other).unwrap()), numbers(&theirs), "the rules make no difference here");
     with_meta(&at("again.theta"), &other, |m| assert_eq!((&m["settings"]["inputs"]["rules"], &m["game"]["mode"]), (&json!("hrc"), &json!("hrc"))));
@@ -202,7 +222,19 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     assert!(read(&other).unwrap_err().contains("in another order"));
     with_inputs(&file, &other, |v| v["payoffs"]["model"]["payouts"] = json!([70, 20, 10]));
     let said = read(&other).unwrap()["file_info"]["notes"].to_string();
-    assert!(said.contains("reads other values from the file"), "{said}");
+    assert!(said.contains("pays the ends otherwise") && !said.contains("reads other values"), "{said}");
+    // A place that is lost, too, in a file of strategies, whose results are not measured against the file's.
+    call("postflop_load", &json!({"file": file, "handle": "z", "device": "cpu"})).unwrap();
+    call("postflop_save", &json!({"handle": "z", "save": at("small.theta"), "precision": "strategy16"})).unwrap();
+    assert!(!read(&at("small.theta")).unwrap()["file_info"].to_string().contains("otherwise"));
+    with_inputs(&at("small.theta"), &other, |v| v["payoffs"]["model"]["payouts"] = json!([50, 30]));
+    let said = read(&other).unwrap()["file_info"]["notes"].to_string();
+    assert!(said.contains("pays the ends otherwise"), "{said}");
+    with_meta(&file, &other, |m| drop(m["settings"].as_object_mut().unwrap().remove("pot_worth")));
+    assert!(read(&other).unwrap_err().contains("pot_worth"));
+    with_inputs(&file, &other, |v| (v["version"], v["of_later"]) = (json!(2), json!(1)));
+    let said = read(&other).unwrap_err();
+    assert!(said.contains("update Theta") && !said.contains("of_later"), "{said}");
     with_inputs(&file, &other, |v| v["rake"] = json!({"fraction": 0.1, "cap": null, "on_folds": true}));
     assert!(read(&other).unwrap_err().contains("fingerprint"));
 }

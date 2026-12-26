@@ -14,6 +14,9 @@ use theta_preflop::grain::Grain;
 use theta_preflop::nash::EquityModel;
 use theta_postflop::range::Range;
 
+/// The version of the list of [`Inputs`], apart from the file around it. It changes only when a field's meaning does; a new field is known by its name.
+const VERSION: u32 = 1;
+
 /// An option that has to be there: null, not left out.
 fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
     Option::deserialize(d)
@@ -25,6 +28,8 @@ type Hands = Vec<(f64, String)>;
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Inputs {
+    /// [`VERSION`]: of this list, whatever it lies in.
+    version: u32,
     /// "fixed", or "hrc": HRC's own bugs reproduced (`theta_runtime::compat`).
     rules: String,
     tree: Tree,
@@ -411,6 +416,7 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
     };
     let (cfg, ranges) = e.tree_inputs();
     Ok(Inputs {
+        version: VERSION,
         rules: theta_preflop::compat::name().into(),
         tree: tree_of(&cfg)?,
         hands: [hands_of(&ranges[0]), hands_of(&ranges[1])],
@@ -422,6 +428,11 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
 
 impl Inputs {
     pub fn parse(v: &Value) -> Result<Inputs, String> {
+        // The version first: a newer list may hold fields this one has no name for.
+        if let Some(n) = v["version"].as_u64().filter(|n| *n != u64::from(VERSION)) {
+            let newer = n > u64::from(VERSION);
+            return Err(theta_runtime::fault::said::file_version(Some(newer)).text(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
+        }
         Self::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
     }
 

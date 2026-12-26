@@ -145,6 +145,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     meta["target"] = json!({
         "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(accuracy)),
         "max_iterations": theirs("max_iterations").unwrap_or_else(|| json!(crate::mode::default_max_iterations(cards))),
+        // The solve stops when the players' mean gain is within the target (labels of the nets: when each player's is).
+        "accuracy_of": "mean gain",
         "time_limit_s": theirs("time_limit").or(fast.then(|| json!(crate::mode::FAST_TIME_LIMIT_S))),
     });
     if let Some(p) = &spot.payoffs {
@@ -169,6 +171,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
             return Err("only a spot solved by theta (postflop_solve) can be saved as .theta; save it as .cfr".into());
         }
         meta["summary"] = super::summary::of_spot(spot, &spec);
+        // What the ends pay is not in the fingerprint (the last bit differs between machines): said, and compared on opening.
+        meta["pot_worth"] = spot.payoffs.as_ref().map(|p| p.pot_worth(spot.pot)).transpose()?.unwrap_or_default();
         // What opening builds the spot from (`resolved`); "spot" is what was typed, to fill the form again.
         if let Some(i) = &spot.inputs {
             meta["inputs"] = json!(**i);

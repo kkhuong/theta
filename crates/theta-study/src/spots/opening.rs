@@ -123,7 +123,10 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     saving::ladder_players(&mut ladders, false);
     spot.ladders = ladders.as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
-    if full && !study && built.anywhere == false && was == now && spot.nodelocks.stale.is_none() {
+    let paid_otherwise = paid_otherwise(&meta["pot_worth"], &spot)?;
+    let as_paid = paid_otherwise.is_none();
+    spot.file_notes.extend(paid_otherwise);
+    if as_paid && full && !study && built.anywhere == false && was == now && spot.nodelocks.stale.is_none() {
         spot.file_notes.extend(measured_otherwise(&meta["results"], &spot));
     }
     if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.locked.is_empty()) {
@@ -131,6 +134,26 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     }
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// What each player has when the pot is lost and won, as the file says it and as this program pays it: a prize or a stack that went astray, or a payoff
+/// model computed otherwise since. Said and not refused, as every release opens the files of those before it. A millionth of what the pot is worth is
+/// no rounding between machines; of files of strategies too, whose results are not compared.
+fn paid_otherwise(said: &Value, spot: &Spot) -> Result<Option<String>, String> {
+    let Some(p) = &spot.payoffs else { return Ok(None) };
+    let now = p.pot_worth(spot.pot)?;
+    let of = |v: &Value, k: &str, i: usize| v[k][i].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
+    for (i, who) in ["OOP", "IP"].iter().enumerate() {
+        let (lost, won) = (of(&now, "losing", i)?, of(&now, "winning", i)?);
+        let (their_lost, their_won) = (of(said, "losing", i)?, of(said, "winning", i)?);
+        let least = 1e-6 * (won - lost).abs().max(1e-3 * won.abs());
+        if (lost - their_lost).abs() > least || (won - their_won).abs() > least {
+            return Ok(Some(format!(
+                "this Theta pays the ends otherwise than the one that solved the file: {who} has {their_won:.4} with the pot won and {their_lost:.4} with it lost there, {won:.4} and {lost:.4} here. All EVs and the accuracy shown are measured by this Theta's; the strategies are the ones that fitted the old values: solve on, or solve the spot again"
+            )));
+        }
+    }
+    Ok(None)
 }
 
 /// The file's results against those measured on opening: the same strategies in the same storage give the same numbers, unless this program pays the

@@ -35,3 +35,13 @@ Not in it: a continuation model of three players with its own 60 steps (minutes;
 | a field taken out of a file | filled in by the program | refused by its name (61 kinds of field; each is used by at least one spot) |
 
 With the header (step 7) the 132 cases that open files of 25 and 26 December are refused, as decided; of the 108 spots solved anew 106 are the same to the bit, and the 2 above. The 238 were counted before that step.
+
+## Step 8: players as lists, and what a file says of the ends
+
+| What | Checked by |
+|---|---|
+| every per-player field is a list by player; `needs`, unknown fields and unknown record parts | `no_field_is_named_for_one_of_two_players`, `a_newer_field_is_named_and_a_need_is_refused` |
+| a field an older Theta would pass over in silence | `a_field_that_would_be_passed_over_in_silence_is_decided_on` (fails when a name is taken off its list) |
+| `pot_worth`: a lost prize is said on opening, in files of strategies too | `a_file_says_what_does_not_fit_and_decides_its_rules` |
+| a spot of HRC's rules from a file, solved on beside a normal solve | the same test: each gives what it gives alone |
+| a list of inputs of a later version, also with a field unknown here | the same test: "update Theta" |

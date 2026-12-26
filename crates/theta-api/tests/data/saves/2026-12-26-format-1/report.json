@@ -1,0 +1,726 @@
+{
+ "op": "postflop_report_load",
+ "args": {
+  "path": "report.theta"
+ },
+ "keys": [
+  "title",
+  "flop",
+  "request"
+ ],
+ "answer": {
+  "title": "One flop",
+  "flop": {
+   "why": {
+    "oop": null,
+    "ip_after_check": null
+   },
+   "by_class": {
+    "oop": [
+     {
+      "group": "Overpair / top pair",
+      "share": 0.6,
+      "actions": [
+       0.861,
+       0.1371,
+       0.0019
+      ]
+     },
+     {
+      "group": "Air",
+      "share": 0.4,
+      "actions": [
+       0.8102,
+       0.1871,
+       0.0027
+      ]
+     }
+    ],
+    "ip_after_check": [
+     {
+      "group": "Two pair or better",
+      "share": 0.4286,
+      "actions": [
+       0.5425,
+       0.4273,
+       0.0164,
+       0.0138
+      ]
+     },
+     {
+      "group": "Air",
+      "share": 0.5714,
+      "actions": [
+       0.7785,
+       0.2097,
+       0.0069,
+       0.0049
+      ]
+     }
+    ]
+   },
+   "oop_actions": [
+    {
+     "key": "check",
+     "label": "Check"
+    },
+    {
+     "key": "bet 33",
+     "label": "Bet 33%"
+    },
+    {
+     "key": "bet 75",
+     "label": "Bet 75%"
+    }
+   ],
+   "ip_actions": [
+    {
+     "key": "check",
+     "label": "Check"
+    },
+    {
+     "key": "bet 33",
+     "label": "Bet 33%"
+    },
+    {
+     "key": "bet 75",
+     "label": "Bet 75%"
+    },
+    {
+     "key": "allin",
+     "label": "All-in"
+    }
+   ],
+   "overall": {
+    "flops": 1,
+    "weight": 1,
+    "oop_equity": 0.5139,
+    "ip_equity": 0.4861,
+    "oop": [
+     0.8407,
+     0.1571,
+     0.0022
+    ],
+    "ip_after_check": [
+     0.6773,
+     0.303,
+     0.011,
+     0.0087
+    ]
+   },
+   "groups": [
+    {
+     "by": "high",
+     "value": "K",
+     "summary": {
+      "flops": 1,
+      "weight": 1,
+      "oop_equity": 0.5139,
+      "ip_equity": 0.4861,
+      "oop": [
+       0.8407,
+       0.1571,
+       0.0022
+      ],
+      "ip_after_check": [
+       0.6773,
+       0.303,
+       0.011,
+       0.0087
+      ]
+     }
+    },
+    {
+     "by": "pairing",
+     "value": "unpaired",
+     "summary": {
+      "flops": 1,
+      "weight": 1,
+      "oop_equity": 0.5139,
+      "ip_equity": 0.4861,
+      "oop": [
+       0.8407,
+       0.1571,
+       0.0022
+      ],
+      "ip_after_check": [
+       0.6773,
+       0.303,
+       0.011,
+       0.0087
+      ]
+     }
+    },
+    {
+     "by": "suits",
+     "value": "rainbow",
+     "summary": {
+      "flops": 1,
+      "weight": 1,
+      "oop_equity": 0.5139,
+      "ip_equity": 0.4861,
+      "oop": [
+       0.8407,
+       0.1571,
+       0.0022
+      ],
+      "ip_after_check": [
+       0.6773,
+       0.303,
+       0.011,
+       0.0087
+      ]
+     }
+    },
+    {
+     "by": "connected",
+     "value": "disconnected",
+     "summary": {
+      "flops": 1,
+      "weight": 1,
+      "oop_equity": 0.5139,
+      "ip_equity": 0.4861,
+      "oop": [
+       0.8407,
+       0.1571,
+       0.0022
+      ],
+      "ip_after_check": [
+       0.6773,
+       0.303,
+       0.011,
+       0.0087
+      ]
+     }
+    }
+   ],
+   "flops": [
+    {
+     "flop": "Kh7d2c",
+     "weight": 1,
+     "texture": {
+      "high": "K",
+      "pairing": "unpaired",
+      "suits": "rainbow",
+      "connected": false
+     },
+     "oop": {
+      "equity": 0.5139177501201629,
+      "ev": 16.875382860095776,
+      "eqr": 0.597031612235793,
+      "actions": [
+       {
+        "key": "check",
+        "label": "Check",
+        "frequency": 0.8407,
+        "ev": 17.106
+       },
+       {
+        "key": "bet 33",
+        "label": "Bet 33%",
+        "frequency": 0.1571,
+        "ev": 15.701
+       },
+       {
+        "key": "bet 75",
+        "label": "Bet 75%",
+        "frequency": 0.0022,
+        "ev": 12.607
+       }
+      ],
+      "by_class": [
+       {
+        "group": "Overpair / top pair",
+        "share": 0.6,
+        "actions": [
+         {
+          "key": "check",
+          "frequency": 0.861
+         },
+         {
+          "key": "bet 33",
+          "frequency": 0.1371
+         },
+         {
+          "key": "bet 75",
+          "frequency": 0.0019
+         }
+        ]
+       },
+       {
+        "group": "Air",
+        "share": 0.4,
+        "actions": [
+         {
+          "key": "check",
+          "frequency": 0.8102
+         },
+         {
+          "key": "bet 33",
+          "frequency": 0.1871
+         },
+         {
+          "key": "bet 75",
+          "frequency": 0.0027
+         }
+        ]
+       }
+      ],
+      "why": null
+     },
+     "ip": {
+      "equity": 0.48608226648398806,
+      "ev": 38.12461687968286,
+      "eqr": 1.426044314210142,
+      "actions_after_check": [
+       {
+        "key": "check",
+        "label": "Check",
+        "frequency": 0.6773,
+        "ev": 30.869
+       },
+       {
+        "key": "bet 33",
+        "label": "Bet 33%",
+        "frequency": 0.303,
+        "ev": 52.496
+       },
+       {
+        "key": "bet 75",
+        "label": "Bet 75%",
+        "frequency": 0.011,
+        "ev": 54.504
+       },
+       {
+        "key": "allin",
+        "label": "All-in",
+        "frequency": 0.0087,
+        "ev": 55.287
+       }
+      ],
+      "by_class_after_check": [
+       {
+        "group": "Two pair or better",
+        "share": 0.4286,
+        "actions": [
+         {
+          "key": "check",
+          "frequency": 0.5425
+         },
+         {
+          "key": "bet 33",
+          "frequency": 0.4273
+         },
+         {
+          "key": "bet 75",
+          "frequency": 0.0164
+         },
+         {
+          "key": "allin",
+          "frequency": 0.0138
+         }
+        ]
+       },
+       {
+        "group": "Air",
+        "share": 0.5714,
+        "actions": [
+         {
+          "key": "check",
+          "frequency": 0.7785
+         },
+         {
+          "key": "bet 33",
+          "frequency": 0.2097
+         },
+         {
+          "key": "bet 75",
+          "frequency": 0.0069
+         },
+         {
+          "key": "allin",
+          "frequency": 0.0049
+         }
+        ]
+       }
+      ],
+      "why_after_check": null
+     },
+     "exploitability_pct": 1.1391577906422803,
+     "worst_gain": {
+      "player": "oop",
+      "gain": 0.8439903259277344,
+      "gain_pct": 1.5345278653231533
+     },
+     "weaker_side": {
+      "player": "ip",
+      "gain_pct": 1.5345278653231533
+     },
+     "iterations": 50,
+     "seconds": 4.4,
+     "villain_model": null,
+     "device": "cpu",
+     "storage": "f32",
+     "cfr_variant": "dcfr",
+     "settled": false,
+     "root_movement_pp": 21.29,
+     "settle_warning": {
+      "kind": "unsettled",
+      "movement_pp": 21.28788,
+      "band_pp": 5,
+      "span": 0.5,
+      "iterations": 50,
+      "limit": "iterations"
+     }
+    }
+   ],
+   "spot": {
+    "pot": 55,
+    "stack": 60,
+    "oop_range": "AA,QJs",
+    "ip_range": "KK,T9s",
+    "bunching": "none",
+    "max_iterations": 50,
+    "accuracy": 1.5,
+    "settle": true,
+    "time_limit": 3600,
+    "bets": {
+     "flop": {
+      "bet": "33,75",
+      "raise": ""
+     },
+     "turn": {
+      "bet": "75",
+      "raise": ""
+     },
+     "river": {
+      "bet": "75",
+      "raise": ""
+     },
+     "ip": {
+      "flop": {
+       "bet": "33,75",
+       "raise": "55 | a"
+      }
+     }
+    }
+   },
+   "in_short": {
+    "oop": {
+     "player": "OOP",
+     "decision": "first to act",
+     "flops": 1,
+     "actions": [
+      {
+       "key": "check",
+       "name": "check",
+       "frequency": 0.8407
+      },
+      {
+       "key": "bet 33",
+       "name": "b33",
+       "frequency": 0.1571
+      },
+      {
+       "key": "bet 75",
+       "name": "b75",
+       "frequency": 0.0022
+      }
+     ],
+     "kinds": [],
+     "classes": [
+      {
+       "action": "bet 75",
+       "from": [
+        {
+         "group": "Overpair / top pair",
+         "share": 0.5135135135135136
+        },
+        {
+         "group": "Air",
+         "share": 0.48648648648648657
+        }
+       ]
+      },
+      {
+       "action": "check",
+       "from": [
+        {
+         "group": "Overpair / top pair",
+         "share": 0.6145025455583575
+        },
+        {
+         "group": "Air",
+         "share": 0.3854974544416425
+        }
+       ]
+      }
+     ],
+     "ev_share": null,
+     "furthest": [
+      {
+       "flop": "Kh7d2c",
+       "distance": 0
+      }
+     ],
+     "lines": [
+      "OOP (first to act) bets b33 16% of the time (16% in all); checks 84% of the time.",
+      "OOP's b75 bets come mostly from Overpair / top pair (51%), Air (49%).",
+      "OOP's checks come mostly from Overpair / top pair (61%), Air (39%)."
+     ]
+    },
+    "ip_after_check": {
+     "player": "IP",
+     "decision": "after a check",
+     "flops": 1,
+     "actions": [
+      {
+       "key": "check",
+       "name": "check",
+       "frequency": 0.6773
+      },
+      {
+       "key": "bet 33",
+       "name": "b33",
+       "frequency": 0.303
+      },
+      {
+       "key": "bet 75",
+       "name": "b75",
+       "frequency": 0.011
+      },
+      {
+       "key": "allin",
+       "name": "all-in",
+       "frequency": 0.0087
+      }
+     ],
+     "kinds": [],
+     "classes": [
+      {
+       "action": "allin",
+       "from": [
+        {
+         "group": "Two pair or better",
+         "share": 0.6787139653957638
+        },
+        {
+         "group": "Air",
+         "share": 0.32128603460423616
+        }
+       ]
+      },
+      {
+       "action": "check",
+       "from": [
+        {
+         "group": "Air",
+         "share": 0.6567278915019464
+        },
+        {
+         "group": "Two pair or better",
+         "share": 0.3432721084980536
+        }
+       ]
+      }
+     ],
+     "ev_share": null,
+     "furthest": [
+      {
+       "flop": "Kh7d2c",
+       "distance": 0
+      }
+     ],
+     "lines": [
+      "IP (after a check) bets b33 30% of the time, bets b75 1% of the time, goes all-in 1% of the time (32% in all); checks 68% of the time.",
+      "IP's all-ins come mostly from Two pair or better (68%), Air (32%).",
+      "IP's checks come mostly from Air (66%), Two pair or better (34%)."
+     ]
+    },
+    "min_flops_per_kind": 3
+   },
+   "unsettled_flops": [
+    "Kh7d2c"
+   ],
+   "bunching": {
+    "method": "none",
+    "reason": "off (asked for)"
+   },
+   "flops_asked": 1,
+   "flops_by_storage": {
+    "f32": 1
+   },
+   "least_exact": {
+    "flop": "Kh7d2c",
+    "exploitability_pct": 1.1391577906422803,
+    "worst_gain": {
+     "player": "oop",
+     "gain": 0.8439903259277344,
+     "gain_pct": 1.5345278653231533
+    },
+    "weaker_side": {
+     "player": "ip",
+     "gain_pct": 1.5345278653231533
+    }
+   },
+   "game": {
+    "players": 2,
+    "board": "each of the flops",
+    "pot": 55,
+    "effective_stack": 60,
+    "table": "none",
+    "bets": [
+     {
+      "flop": {
+       "bet_pct": [
+        33,
+        75
+       ],
+       "raise_pct": [],
+       "reraise_pct": [],
+       "donk_pct": null,
+       "allin": false
+      },
+      "turn": {
+       "bet_pct": [
+        75
+       ],
+       "raise_pct": [],
+       "reraise_pct": [],
+       "donk_pct": null,
+       "allin": false
+      },
+      "river": {
+       "bet_pct": [
+        75
+       ],
+       "raise_pct": [],
+       "reraise_pct": [],
+       "donk_pct": null,
+       "allin": false
+      }
+     },
+     {
+      "flop": {
+       "bet_pct": [
+        33,
+        75
+       ],
+       "raise_pct": [
+        55
+       ],
+       "reraise_pct": [
+        []
+       ],
+       "donk_pct": null,
+       "allin": true
+      },
+      "turn": {
+       "bet_pct": [
+        75
+       ],
+       "raise_pct": [],
+       "reraise_pct": [],
+       "donk_pct": null,
+       "allin": false
+      },
+      "river": {
+       "bet_pct": [
+        75
+       ],
+       "raise_pct": [],
+       "reraise_pct": [],
+       "donk_pct": null,
+       "allin": false
+      }
+     }
+    ],
+    "runout_rules": [],
+    "bets_and_raises_per_street": 4,
+    "chip_unit": 1,
+    "allin_threshold": 0,
+    "allin_commit": [
+     0,
+     0,
+     0
+    ],
+    "caps": {
+     "max_bet": null,
+     "max_bet_total": null,
+     "max_raises": null,
+     "bet_increment": null,
+     "min_bet": null
+    },
+    "rake": {
+     "fraction": 0,
+     "cap": 0,
+     "folds": true
+    },
+    "payoffs": {
+     "model": "chip_ev"
+    },
+    "bunching": "none",
+    "mode": "hrc",
+    "algorithm": "dcfr",
+    "pruning": false,
+    "answer": "average"
+   },
+   "solved_with": [
+    {
+     "cores": 4,
+     "performance_cores": null,
+     "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+     "memory_bytes": 14338224128,
+     "os": "linux",
+     "arch": "x86_64",
+     "theta": "0.1.0 release 10",
+     "commit": null,
+     "device": "cpu worker (each flop's device auto)",
+     "gpu_kernel": null,
+     "not_on_the_gpu": "a GPU worker only where theta tune measured it faster (batch.device)",
+     "gpus": null,
+     "threads": 4,
+     "memory_limit_bytes": 6625841152,
+     "unit": "flops",
+     "iterations_from": 0,
+     "iterations_to": 1,
+     "seconds": 4.367,
+     "stretches": 1,
+     "peak_process_bytes": 50601984,
+     "run": {
+      "requested": "auto",
+      "source": "default",
+      "used": "cpu worker (each flop's device auto)",
+      "why": "a GPU worker only where theta tune measured it faster (batch.device)",
+      "workers": {
+       "cpu": {
+        "threads": 4
+       }
+      },
+      "flops_by_device": {
+       "cpu": 1,
+       "gpu": 0,
+       "both": 0
+      }
+     }
+    }
+   ],
+   "seconds": 4.4,
+   "cancelled": false,
+   "cached": false
+  },
+  "request": {
+   "spot": {
+    "pot": 55,
+    "stack": 60,
+    "oop_range": "AA,QJs",
+    "ip_range": "KK,T9s",
+    "bunching": "none",
+    "max_iterations": 50
+   },
+   "flops": [
+    "Kh7d2c"
+   ]
+  }
+ }
+}
