@@ -130,6 +130,9 @@ export function fromFlopReport(r, ctx = {}) {
   const flops = r.flops || [];
   const pot = r.spot?.pot ?? ctx.pot ?? null;
   const behind = r.spot?.stack ?? ctx.stack ?? null;
+  // Under a payout model an EV is prize money, and the pot here is chips: no EQR is worked out of the two (the server's own, from the chip EV,
+  // stands per flop).
+  const prizes = r.spot?.equity ? r.spot.equity.model !== 'chip_ev' : ctx.model === 'icm';
   const first = { actor: 'oop', acts: reportActs(r.oop_actions || keysOf(flops, (x) => x.oop?.actions), { pot, behind }) };
   const reply = { actor: 'ip', acts: reportActs(r.ip_actions || keysOf(flops, (x) => x.ip?.actions_after_check), { pot, behind }) };
   const rows = flops.map((x) => {
@@ -141,12 +144,12 @@ export function fromFlopReport(r, ctx = {}) {
     return {
       id: x.flop, cards, w: x.weight ?? 1, tex: t,
       first: freqsOf(first.acts, x.oop?.actions), reply: freqsOf(reply.acts, x.ip?.actions_after_check),
-      p: { oop: { ev: evO, eq, eqr: x.oop?.eqr ?? eqrOf(evO, eq, pot) }, ip: { ev: evI, eq: x.ip?.equity ?? (eq == null ? null : 1 - eq), eqr: x.ip?.eqr ?? eqrOf(evI, x.ip?.equity, pot) } },
+      p: { oop: { ev: evO, eq, eqr: x.oop?.eqr ?? (prizes ? null : eqrOf(evO, eq, pot)) }, ip: { ev: evI, eq: x.ip?.equity ?? (eq == null ? null : 1 - eq), eqr: x.ip?.eqr ?? (prizes ? null : eqrOf(evI, x.ip?.equity, pot)) } },
       settled: x.settled ?? null, warn: x.settle_warning || null, iterations: x.iterations ?? null,
     };
   });
   return {
-    kind: 'flop', pot, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
+    kind: 'flop', pot, prizes, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
     n: rows.length, accuracy: r.spot?.accuracy ?? null, settleOn: r.spot?.settle !== false,
     unsettled: rows.filter((x) => x.settled === false).map((x) => x.id), skipped: skippedText(r),
     // Flops where the default bunching can be clearly wrong (the server's measure).
@@ -278,7 +281,7 @@ export function sortRows(rows, sort = { key: 'board', dir: 1 }, { side = 'first'
 
 /**
  * Weighted averages of rows: each action's frequency of both decisions, both players' EV and EQ, and EQR from the
- * averages (EV / (EQ x pot)); `unsettled` counts the rows the settled-root check flagged.
+ * averages (EV / (EQ x pot); none under a payout model, whose EVs are prize money); `unsettled` counts the rows the settled-root check flagged.
  */
 export function average(rows, doc) {
   const W = rows.reduce((s, x) => s + x.w, 0);
@@ -286,7 +289,7 @@ export function average(rows, doc) {
   const side = (k) => {
     const ev = rows.some((x) => x.p[k].ev != null) ? avg((x) => x.p[k].ev) : null;
     const eq = rows.some((x) => x.p[k].eq != null) ? avg((x) => x.p[k].eq) : null;
-    const eqr = rows.every((x) => x.p[k].eqr == null) ? null : eqrOf(ev, eq, doc.pot);
+    const eqr = doc.prizes || rows.every((x) => x.p[k].eqr == null) ? null : eqrOf(ev, eq, doc.pot);
     return { ev, eq, eqr };
   };
   return {

@@ -50,7 +50,7 @@ const keyOf = (a) => (a.raw?.allin || a.kind === 'allin' ? 'allin' : a.kind === 
 export function createReports(o) {
   const { screen = null, host = null, pos = { oop: 'OOP', ip: 'IP' }, info = {}, model = 'chip' } = o;
   const handle = () => (typeof o.handle === 'function' ? o.handle() : o.handle);
-  const ctx = { pos, stack: info.stack, pot0: info.pot };
+  const ctx = { pos, stack: info.stack, pot0: info.pot, model };
   let flopRaw = null; // the flop report (postflop_report's answer, or the rows so far)
   let request = null;
   const turns = {}; // { flop: turn doc }

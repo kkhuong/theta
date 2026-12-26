@@ -136,3 +136,20 @@ fn why_adds_up_to_the_ev_it_explains() {
     }
     assert!(kinds > 0);
 }
+
+/// WHY in a report is in shares of the pot: of what the pot is worth in prizes under ICM. (Prize money over a pot in chips until 2026-12-26: 0.4 %
+/// where chips have 13 %.)
+#[test]
+fn why_in_a_report_is_a_share_of_the_pot_under_icm_too() {
+    let largest = |more: Value| -> f64 {
+        let mut s = json!({"pot": 100, "stack": 200, "oop_range": "AA,KQs,98s,55", "ip_range": "KK,AJs,T9s,66", "cap": 1, "bunching": {"method": "none"},
+                           "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "66", "raise": ""}, "river": {"bet": "a", "raise": ""}}, "accuracy": 1, "threads": 2});
+        s.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let r = call("postflop_report", json!({"spot": s, "flops": ["7s7h2d"], "why": true}));
+        ["oop", "ip_after_check"].iter().flat_map(|k| r["why"][k]["lines"].as_array().cloned().unwrap_or_default())
+            .flat_map(|l| l["bet_parts"].as_object().unwrap().values().map(|v| f(v).abs()).collect::<Vec<_>>()).fold(0.0, f64::max)
+    };
+    let (chips, prizes) = (largest(json!({})), largest(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 500], "other_stacks": [400]}})));
+    assert!(chips > 0.05, "{chips}");
+    assert!((0.3..3.0).contains(&(prizes / chips)), "{prizes} of the pot in prizes, {chips} in chips");
+}

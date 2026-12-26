@@ -57,6 +57,11 @@ eq('flop doc: unsettled flops flagged', fd.unsettled, ['Th9h6c']);
 eq('flop doc: settled rows', fd.rows.map((x) => x.settled), [true, true, true, true, false, true]);
 eq('flop doc: textures', fd.rows.map((x) => [x.tex.suits, x.tex.pair, x.tex.conn]), [['rainbow', 'unpaired', 'disconnected'], ['rainbow', 'unpaired', 'disconnected'], ['mono', 'unpaired', 'disconnected'], ['rainbow', 'paired', 'disconnected'], ['twotone', 'unpaired', 'connected'], ['rainbow', 'unpaired', 'connected']]);
 near('flop doc: Ks7d2c BB EQR = EV / (EQ x pot)', k72.p.oop.eqr, k72.p.oop.ev / (k72.p.oop.eq * 610), 1e-3);
+// Under a payout model the EVs are prize money: no EQR from them and a pot in chips, in the average as in a row without the server's own.
+const paid = M.fromFlopReport({ spot: { pot: 100, stack: 200, equity: { model: 'icm' } }, flops: [{ flop: 'Kh9h5d', weight: 1, oop: { ev: 2.5, equity: 0.5, eqr: 0.9 }, ip: { ev: 2, equity: 0.5, eqr: 1.1 } }, { flop: '7s7h2d', weight: 1, oop: { ev: 2, equity: 0.4 }, ip: { ev: 2, equity: 0.6 } }] });
+eq('ICM: each flop its own EQR, none made up', paid.rows.map((x) => x.p.oop.eqr), [0.9, null]);
+eq('ICM: no average EQR', M.average(paid.rows, paid).p.oop.eqr, null);
+near('chip EV: the average EQR', M.average(fd.rows, fd).p.oop.eqr, M.average(fd.rows, fd).p.oop.ev / (M.average(fd.rows, fd).p.oop.eq * fd.pot), 1e-9);
 eq('flop doc: labels in the solve\'s units', fd.reply.acts.map((a) => a.short), ['All-in', 'b75', 'b33', 'b20', 'Check']);
 
 // Averages: weighted; EQR from the averaged EV and EQ.
