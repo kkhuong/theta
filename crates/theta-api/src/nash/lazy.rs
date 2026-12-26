@@ -241,6 +241,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         "settings": theta_save::inputs::without_ours(&save.settings), "file_info": file.viewer.notes().told(),
     });
     detail.describe(&setup, &mut value);
+    super::leafnet::describe(&save.settings, &model, setup.players(), &mut value, &mut text);
     if let Some(export) = &a.export {
         let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.equities("eqpre")))?;
         value["export"] = crate::library::export_ranges(&tree.range_nodes(unit), export, &save.settings)?;

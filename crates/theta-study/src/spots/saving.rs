@@ -35,7 +35,7 @@ pub(super) fn strategy16(name: &str, precision: Option<&str>) -> Result<bool, St
 /// Settings of a spot that belong to the machine it was solved on, not to the spot.
 const MACHINE: [&str; 4] = ["device", "gpu_share", "threads", "memory_mb"];
 
-/// Takes [`MACHINE`]'s settings out: of a file being written, and of an older file being opened.
+/// Takes [`MACHINE`]'s settings out: of a file being written, and of one being opened (it may be another person's).
 pub(super) fn without_machine(spec: &mut Value) {
     if let Some(m) = spec.as_object_mut() {
         MACHINE.iter().for_each(|k| drop(m.shift_remove(*k)));
@@ -158,6 +158,10 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
     meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
     let mut left_out = left_out(spot, path)?;
+    if !left_out.is_empty() && !native_path(path) {
+        // For whoever opens the .cfr: said then too.
+        meta[super::resolve::LEFT_OUT] = json!(left_out);
+    }
     left_out.extend(crate::inputs::names_note(&names));
     let said = |mut saved: Value| {
         if !left_out.is_empty() {
@@ -174,8 +178,11 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         // What the ends pay is not in the fingerprint (the last bit differs between machines): said, and compared on opening.
         meta["pot_worth"] = spot.payoffs.as_ref().map(|p| p.pot_worth(spot.pot)).transpose()?.unwrap_or_default();
         // What opening builds the spot from (`resolved`); "spot" is what was typed, to fill the form again.
-        if let Some(i) = &spot.inputs {
-            meta["inputs"] = json!(**i);
+        if let Some(i) = spot.inputs.clone() {
+            if spot.upi_touched {
+                i.still(&mut spot.engine)?;
+            }
+            meta["inputs"] = json!(*i);
         }
         // Lines as every file writes them (`theta_postflop::line`; the sidecar of a .cfr has Pio's).
         for k in ["locked", "held"] {
@@ -185,7 +192,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         ladder_lines(&mut meta["ladders"], &theta_postflop::line::to_file)?;
         ladder_players(&mut meta["ladders"], true);
         // (In `inputs`.)
-        ["pot", "stack", "board"].iter().for_each(|k| drop(meta.as_object_mut().and_then(|m| m.shift_remove(*k))));
+        ["pot", "stack", "board", "format"].iter().for_each(|k| drop(meta.as_object_mut().and_then(|m| m.shift_remove(*k))));
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));
@@ -198,6 +205,19 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     weight::note(&mut meta, spot)?;
+    if spot.fast {
+        // A lock of Pio's commands opens as Theta's nodelock: on the list, or no unlock_all would find it.
+        let mut listed = spot.locked.clone();
+        for path in spot.engine.locked_paths()? {
+            if spot.engine.has_pios_lock(&path)? && !listed.contains(&path) {
+                listed.push(path);
+            }
+        }
+        meta["locked"] = json!(listed);
+    }
+    if spec.is_object() {
+        meta[super::cfr_tree::KEY] = json!(super::cfr_tree::digest(&spot.engine)?);
+    }
     if let Some(hands) = super::cfr_locks::written(spot)? {
         meta[super::cfr_locks::KEY] = hands;
     }

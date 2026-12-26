@@ -68,6 +68,7 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `file_unreadable` | A file theta cannot read: damaged, or not one of its kinds. |
 | `file_kind` | A file another page or operation opens. |
 | `file_version` | A file another version of theta wrote. |
+| `file_tree` | A solve whose tree is not the one its settings give in this version of theta: solve it again. |
 | `file_outside` | A file outside the folder the server may use. |
 | `stopped` | Stopped before there was anything to show. Not a failure. |
 | `bad_request` | Arguments the operation does not take: a program's mistake, not the user's. |
@@ -216,7 +217,7 @@ elsewhere is answered 403):
 
 | Request | Answer |
 |---|---|
-| `GET /api/fs/info` | `root`, `workspace` and `home` (all the root: `--root DIR`, default `~/theta`), `work` (the server's own directory for hands not saved yet and for uploads: `work` in the root), `separator` |
+| `GET /api/fs/info` | `root`, `workspace` and `home` (all the root: `--root DIR`, default `~/theta`), `work` (the server's own directory for hands not saved yet and for uploads: `work` in the root), `open` (`work/open`: the 3-way solves a page shows and nobody saved; the page deletes its own when no window shows them, the server after 7 days, and nothing else is ever deleted there), `separator` |
 | `GET /api/fs/list?path=DIR[&hidden=1]` | `path`, `parent` (none at the root), `entries` (`name`, `path`, `dir`, `size`, `modified`), directories first |
 | `GET /api/fs/stat?path=P` | `exists`, `dir`, `size`, `modified` |
 | `GET /api/fs/download?path=FILE` | the file as an attachment |

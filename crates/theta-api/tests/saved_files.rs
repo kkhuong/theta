@@ -23,13 +23,21 @@ fn differ(a: &Value, b: &Value, at: &str) -> Option<String> {
     }
 }
 
-/// Folders of files from before the format was settled.
-const BEFORE_THE_RELEASE: [&str; 2] = ["2026-12-25", "2026-12-26-mac"];
+/// A file of each kind as it was before the format of the first release: refused, and why.
+#[test]
+fn files_from_before_the_first_release_are_refused_in_plain_words() {
+    let d = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves/before-the-first-release");
+    for (file, op, key) in [("f32-reduced.theta", "postflop_load", "file"), ("3way-f32.theta", "postflop_load_multiway", "file"), ("preflop.theta", "load", "path")] {
+        let e = call(op, &json!({key: d.join(file)})).unwrap_err();
+        let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
+        assert!(e.contains("before the first release: solve the spot again") && plain.contains("older version"), "{file}: {e} / {plain}");
+    }
+}
 
 #[test]
 fn files_of_earlier_days_open_and_say_the_same() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/saves");
-    let (mut wrong, mut files, mut old) = (vec![], 0, 0);
+    let (mut wrong, mut files) = (vec![], 0);
     for day in std::fs::read_dir(root).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
         for about in std::fs::read_dir(&day).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")) {
             let name = about.display().to_string();
@@ -43,42 +51,19 @@ fn files_of_earlier_days_open_and_say_the_same() {
                     args[k] = json!(f.to_string_lossy());
                 }
             }
-            // A .theta file of the days before the format of the first release is refused in plain words; what other programs read too opens.
-            let theirs = args["file"].as_str().or(args["path"].as_str()).unwrap().ends_with(".theta");
-            if theirs && BEFORE_THE_RELEASE.iter().any(|d| day.ends_with(d)) {
-                old += 1;
-                let e = call(op, &args).unwrap_err();
-                let plain = theta_runtime::fault::of(&e).map(|f| f.plain).unwrap_or_default();
-                if !e.contains("before the first release: solve the spot again") || !plain.contains("older version") {
-                    wrong.push(format!("{name}: {e} / {plain}"));
-                }
-                continue;
-            }
             match call(op, &args) {
                 Ok(now) => wrong.extend(differ(&about["answer"], &now, "").map(|d| format!("{name}{d}"))),
                 Err(e) => wrong.push(format!("{name}: {e}")),
             }
         }
     }
-    assert!(files - old >= 35 && old >= 60, "{files} files, {old} of before");
+    assert!(files >= 36, "{files} files");
     assert!(wrong.is_empty(), "{} of {files}:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 /// A `.theta` file with its directory's meta changed.
 fn with_meta(file: &str, change: impl FnOnce(&mut Value)) {
-    let b = std::fs::read(file).unwrap();
-    let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
-    let dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
-    let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
-    let mut meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
-    change(&mut meta);
-    let meta = serde_json::to_vec(&meta).unwrap();
-    let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
-    let mut out = b[..word(16)].to_vec();
-    out[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
-    out.extend(dir);
-    theta_runtime::stored::header::seal(&mut out);
-    std::fs::write(file, out).unwrap();
+    std::fs::write(file, theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), change)).unwrap();
 }
 
 /// What lists many files (sorts, filters) reads the first bytes of each; a setting of a newer Theta is refused, or passed over with a word where

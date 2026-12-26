@@ -1010,3 +1010,20 @@ fn evaluators_match_brute_force_on_tied_boards() {
         check_evaluators(icm, None);
     }
 }
+
+/// `allin_threshold` beside a largest bet, 3-way: a size it would turn into an all-in that the largest bet does not allow stays that size (a raise to
+/// 282 became one to 416).
+#[test]
+fn a_threshold_makes_no_all_in_of_a_size_under_a_largest_bet() {
+    let sizes = |caps: serde_json::Value| {
+        let r = theta_api::call("postflop_solve_multiway", &serde_json::json!({"board": "Kh9h5d2d3c", "pot": 100, "iterations": 1, "bunching": "none", "device": "cpu", "threads": 1,
+            "players": [{"name": "A", "stack": 500, "range": "AsAd"}, {"name": "B", "stack": 500, "range": "QsQd"}, {"name": "C", "stack": 500, "range": "JsJd"}],
+            "bets": {"bet": [50, 250], "raise": [], "allin": false}, "allin_threshold": 1.0, "caps": caps})).unwrap().json;
+        r["nodes"][0]["actions"].as_array().unwrap().iter().filter_map(|a| a.as_str().and_then(|t| t.strip_prefix('b')).map(String::from)).collect::<Vec<_>>()
+    };
+    // 250 leaves 250 behind a pot of 350: all-in, without a cap and with one that allows it.
+    assert_eq!(sizes(serde_json::json!({})), ["50", "500"]);
+    assert_eq!(sizes(serde_json::json!({"max_bet": 500})), ["50", "500"]);
+    assert_eq!(sizes(serde_json::json!({"max_bet": 300})), ["50", "250"]);
+    assert_eq!(sizes(serde_json::json!({"max_bet": 200})), ["50", "200"]);
+}

@@ -7,11 +7,12 @@
 // Unlock all. Right: theory vs nodelocked frequencies, the sim's nodelocks (× removes one, Undo last, Unlock all),
 // Nodelock and re-solve.
 
+import { amountUnit } from './simsmodel.js';
 import { run } from './api.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
 import { h, clear, fmt, button, icon, ICONS, kv, problemEl } from './ui.js';
 import { about } from './problem.js';
-import { fillByEv } from './postflop.js';
+import { fillByEv } from './frequencies.js';
 
 const SUIT_ORDER = 'shdc';
 
@@ -172,7 +173,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const left = h('section', { class: 'nl-col nl-left', 'aria-label': 'Nodelock settings' });
   const centre = h('section', { class: 'nl-col nl-centre', 'aria-label': 'Range' });
   const right = h('section', { class: 'nl-right', 'aria-label': 'Result' });
-  dlg.append(h('header', null, h('h2', null, `Nodelock ${who}`), h('span', { class: 'small muted' }, kv(['Board', node.board], ['Pot', `${fmt.bb(node.pot)} bb`])),
+  dlg.append(h('header', null, h('h2', null, `Nodelock ${who}`), h('span', { class: 'small muted' }, kv(['Board', node.board], ['Pot', `${fmt.bb(node.pot)} ${amountUnit()}`])),
     h('span', { style: { flex: '1' } }), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close() }, icon(ICONS.close))),
   h('div', { class: 'nl-body' }, left, centre, right));
   document.body.append(dlg);
@@ -333,7 +334,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
         h('td', null, h('button', { type: 'button', class: `nl-pin${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': on ? `Unlock ${comboText(c)}` : `Nodelock ${comboText(c)}`, onclick: toggle }, icon(on ? ICONS.lock : ICONS.unlock, 13))));
     };
     return h('div', null, pick, h('table', { class: 'tbl nl-ctbl' },
-      h('thead', null, h('tr', null, h('th', null, 'Combo'), h('th', null, 'Strategy'), h('th', { class: 'num' }, 'Weight'), h('th', { class: 'num', title: 'Expected value, bb' }, 'EV'), h('th', { class: 'num', title: 'Equity' }, 'EQ'), h('th', { class: 'num', title: 'Equity realization' }, 'EQR'), h('th', null, ''))),
+      h('thead', null, h('tr', null, h('th', null, 'Combo'), h('th', null, 'Strategy'), h('th', { class: 'num' }, 'Weight'), h('th', { class: 'num', title: node.ev_units === 'payout' ? 'Expected value in prize money' : `Expected value, ${amountUnit()}` }, 'EV'), h('th', { class: 'num', title: 'Equity' }, 'EQ'), h('th', { class: 'num', title: 'Equity realization' }, 'EQR'), h('th', null, ''))),
       h('tbody', null, combosOf(name).map(row))));
   }
 

@@ -24,11 +24,11 @@ export function payoutsText(equity, table, bigBlind = 1) {
   return parts.filter(Boolean).join(', ');
 }
 
-/** What an opened file, or the storage the spot is held in, has to say beside its accuracy: `r` the answer (postflop_load's has file_info). */
+/** What an opened file, the storage the spot is held in, or its last solve in a storage without averages, has to say beside its accuracy: `r` the answer (postflop_load's has file_info). */
 export function fileNotes(r) {
   const file = r?.file_info;
   // (The storage's note is among a 3-way file's notes too.)
-  return [...new Set([r?.storage_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean))];
+  return [...new Set([r?.storage_note, r?.last_iterate_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean))];
 }
 /** What an opened file holds, where that is less than a solve ('' it is all there). */
 export const fileHolds = (r) => (r?.file_info?.contents === 'strategy' ? 'strategies only: to study; solving on starts anew' : '');
@@ -60,6 +60,8 @@ export function usedRows(r, args) {
   return rows;
 }
 
+/** Which leaf net valued the flops (`leaf_net` of the answer), where there are payouts. */
+const LEAF_NETS = { tournament: ' for payouts', icm: ' for ICM payouts', chip: ' for chips' };
 /**
  * The same of a preflop hand: `args` its nash arguments, `engine`, `result` its answer as shown, `did` = { deals,
  * iterations, ci, stopped }: what the runs so far did.
@@ -75,7 +77,7 @@ export function usedPreflop({ args = {}, engine, result = {}, did = {} }) {
   rows.push(['Payouts', payoutsText(args.equity, { table_stacks: args.stacks || [] }, bb), '']);
   const b = mc ? 'dealt' : result.bunching || args.bunching;
   if (b) rows.push(['Bunching', b === 'none' ? 'Off' : 'On', { dealt: 'Every seat is dealt a hand', folded: 'The hands of the players who folded leave the deck in 2-way showdowns', none: 'Only the live hands leave the deck' }[b] || '']);
-  if (mc) rows.push(['After the flop', { off: args.tree?.type === 'script' ? 'As the script says' : 'Checked down', basic: 'The betting tree', general: 'The betting tree', realization: 'Exact flop solves', leafnet: 'Leaf net' }[args.postflop?.type || 'off'], '']);
+  if (mc) rows.push(['After the flop', { off: args.tree?.type === 'script' ? 'As the script says' : 'Checked down', basic: 'The betting tree', general: 'The betting tree', realization: 'Exact flop solves', leafnet: `Leaf net${LEAF_NETS[result.leaf_net] && args.equity?.model && args.equity.model !== 'chip_ev' ? LEAF_NETS[result.leaf_net] : ''}` }[args.postflop?.type || 'off'], '']);
   const run = result.run;
   rows.push(['Solved on', { gpu: 'GPU', both: 'CPU and GPU' }[run?.device] || 'CPU', run?.device_warning || run?.device_note || '']);
   const list = preflopSettings({ unit: 'bb', chips: bb });
@@ -101,6 +103,8 @@ const sentence = (t) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? 
 
 /** The same of a 2-way solve: its device and its bunching have badges. */
 export const solveWarnings = (r) => answerWarnings(r, [r?.run?.device_warning, r?.run?.bunching?.warning]);
+/** And under the Solve button, where the notes of `fileNotes` do not stand: why a storage without averages stopped above the accuracy. */
+export const solveSays = (r) => [...solveWarnings(r), ...(r?.last_iterate_note ? [{ text: sentence(r.last_iterate_note), serious: false }] : [])];
 
 /** All a 3-way answer has to say beside its accuracy: its warnings, then what an opened file holds and its notes (`file`). */
 export const answerSays = (r) => [...answerWarnings(r), ...[fileHolds(r), ...fileNotes({ ...r, warnings: null })].filter(Boolean).map((t) => ({ text: sentence(t), serious: false, file: true }))];

@@ -634,7 +634,7 @@ fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, 
         let others: &[&str] = if values.kind == "leafnet" { &["flops", "bets", "target_pct", "max_iterations", "min_frequency", "floor", "damping", "max_spots", "smooth", "tournament"] } else { &["icm"] };
         others.iter().for_each(|k| drop(v.shift_remove(*k)));
         out.insert("postflop".into(), Value::Object(v));
-        if values.nets.as_ref().is_some_and(|n| *n != theta_preflop::realize::leafnet::fingerprints()) {
+        if values.nets.is_some() && !super::leafnet::are_these(values) {
             notes.push("the hand's flops were valued by other leaf nets than this Theta has: solved again they get other values".into());
         }
     } else if after["type"] != "off" && l["card_groups"].is_null() {

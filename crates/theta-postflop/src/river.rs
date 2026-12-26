@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use super::variants::{self, update_k, walk_k_nodes};
 use super::{
-    action_down_into, action_up, br_own, br_reach, fold_call, fold_into, lanes, no_reach,
+    action_down_into, action_up, add_incentives, br_own, br_reach, fold_call, fold_into, lanes, no_reach,
     played_value, showdown_into, sum_rows, walk_nodes, Buf, Discount, Pay, Tables,
 };
 use crate::simd::v;
@@ -554,6 +554,8 @@ fn up(c: &Ctx<'_>, node: &mut Node, s: &mut Scratch, step: &mut usize, out: usiz
                     )
                 }
                 Rule::Step(k) => {
+                    let no = g.hands[1 - trav].len();
+                    add_incentives(g, a, trav, &s.rows[reach_o..reach_o + no], pay.board, cfv);
                     played_value(cfv, st, out);
                     if !a.locked {
                         update_k(a, nt, k, (un, re), cfv, out, None, None);

@@ -532,14 +532,6 @@ pub fn identity() -> String {
     )
 }
 
-/// The nets of [`identity`] by name, for a file: a net trained again has another fingerprint. Null: this process has none.
-pub fn fingerprints() -> serde_json::Value {
-    let of = |net: Result<Option<&LeafNet>, String>| net.ok().flatten().map(LeafNet::fingerprint);
-    serde_json::json!({
-        "chips": of(shipped().map(Some)), "icm": of(shipped_icm().map(Some)), "tournament": of(shipped_tour()), "three_players": of(super::leafnet3::shipped3().map(Some)),
-    })
-}
-
 /// The leaf net theta ships (`data/leafnet.tdat`), or the file named by `THETA_LEAFNET`.
 pub fn shipped() -> Result<&'static LeafNet, String> {
     static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
@@ -599,6 +591,18 @@ pub fn shipped_tour() -> Result<Option<&'static LeafNet>, String> {
 
 /// The tournament net compiled in (results/leafnet_fgs_2026-12-20, "Step 2": v2, 60 epochs).
 const SHIPPED_TOUR: Option<&[u8]> = Some(include_bytes!("../../data/leafnet_tour.tdat"));
+
+/// The fingerprint of the `net` ("chip", "icm", "tournament") compiled in, whatever file is in use: whether a hand was solved with the net whose errors
+/// were measured.
+pub fn compiled_in(net: &str) -> Option<&'static str> {
+    static PRINTS: std::sync::OnceLock<[Option<String>; 3]> = std::sync::OnceLock::new();
+    let print = |bytes: &[u8]| LeafNet::from_bytes(bytes).ok().map(|n| n.fingerprint());
+    let prints = PRINTS.get_or_init(|| {
+        [print(include_bytes!("../../data/leafnet.tdat")), print(include_bytes!("../../data/leafnet_icm.tdat")), SHIPPED_TOUR.and_then(print)]
+    });
+    let at = ["chip", "icm", "tournament"].iter().position(|n| *n == net)?;
+    prints[at].as_deref()
+}
 
 /// The training / held-out split of the leaf net's spots (after GTOpen PR #222, "held-out
 /// positions never reach training"; theta's own rule). A **position** is the pair of ranges

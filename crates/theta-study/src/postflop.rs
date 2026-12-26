@@ -134,15 +134,16 @@ impl Acc {
     fn new(actions: usize) -> Self {
         Acc { w: 0.0, eq: 0.0, eq_w: 0.0, ev: 0.0, ev_w: 0.0, strat: vec![0.0; actions] }
     }
-    fn add(&mut self, w: f64, eq: f64, ev: f64, strat: Option<&[f64]>) {
+    /// `w`: the hand's reach, for shares and frequencies; `dealt`: reach x the opponent's combos it leaves, for the EV and the equity.
+    fn add(&mut self, w: f64, dealt: f64, eq: f64, ev: f64, strat: Option<&[f64]>) {
         self.w += w;
         if eq.is_finite() {
-            self.eq += w * eq;
-            self.eq_w += w;
+            self.eq += dealt * eq;
+            self.eq_w += dealt;
         }
         if ev.is_finite() {
-            self.ev += w * ev;
-            self.ev_w += w;
+            self.ev += dealt * ev;
+            self.ev_w += dealt;
         }
         if let Some(s) = strat {
             for (k, x) in s.iter().enumerate() {
@@ -214,7 +215,7 @@ pub fn hand_categories(args: &Value) -> Result<Output, String> {
     }
     if let Some(r) = &a.range {
         let w = range_weights(r)?;
-        let b = breakdown(&cats, &w, None, None, None, 0);
+        let b = breakdown(&cats, &w, None, None, None, None, 0);
         text.push_str(&format!("{} on {}\n", r, out["board"].as_str().unwrap_or("")));
         for row in b["made"].as_array().into_iter().flatten().chain(b["draws"].as_array().into_iter().flatten()) {
             text.push_str(&format!("  {:<28} {:>7.1} combos {:>6.1}%\n", row["label"].as_str().unwrap_or(""), row["combos"].as_f64().unwrap_or(0.0), row["share"].as_f64().unwrap_or(0.0) * 100.0));
@@ -230,6 +231,7 @@ pub fn hand_categories(args: &Value) -> Result<Output, String> {
 fn breakdown(
     cats: &[Option<Category>],
     w: &[f64],
+    dealt: Option<&[f64]>,
     eq: Option<&[f64]>,
     ev: Option<&[f64]>,
     strat: Option<&[Vec<f64>]>,
@@ -248,11 +250,11 @@ fn breakdown(
         let e = eq.map_or(f64::NAN, |x| x[i]);
         let v = ev.map_or(f64::NAN, |x| x[i]);
         let s: Option<Vec<f64>> = strat.map(|s| s.iter().map(|row| row[i]).collect());
-        made[c.made as usize].add(w[i], e, v, s.as_deref());
-        groups[c.group()].add(w[i], e, v, s.as_deref());
+        made[c.made as usize].add(w[i], dealt.map_or(w[i], |d| d[i]), e, v, s.as_deref());
+        groups[c.group()].add(w[i], dealt.map_or(w[i], |d| d[i]), e, v, s.as_deref());
         for (k, d) in draws.iter_mut().enumerate() {
             if c.draws & (1 << k) != 0 {
-                d.add(w[i], e, v, s.as_deref());
+                d.add(w[i], dealt.map_or(w[i], |d| d[i]), e, v, s.as_deref());
             }
         }
     }
@@ -316,13 +318,15 @@ struct Side {
     range: Vec<f64>,
     eq: Vec<f64>,
     ev: Vec<f64>,
+    dealt: Vec<f64>,
 }
 
 fn side_of(p: &Value) -> Side {
     let range = f64s(&p["range"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![0.0; N]);
     let eq = f64s(&p["hand_equity"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![f64::NAN; N]);
     let ev = f64s(&p["hand_ev"]).filter(|r| r.len() == N).unwrap_or_else(|| vec![f64::NAN; N]);
-    Side { range, eq, ev }
+    let dealt = f64s(&p["hand_ev_weight"]).filter(|r| r.len() == N).unwrap_or_else(|| range.clone());
+    Side { range, eq, ev, dealt }
 }
 
 fn bucket_names(th: &[f64]) -> Vec<(String, f64, f64)> {
@@ -420,10 +424,10 @@ pub fn study(args: &Value) -> Result<Output, String> {
                 continue;
             }
             let st: Option<Vec<f64>> = strat.map(|r| r.iter().map(|row| row[i]).collect());
-            all.add(s.range[i], s.eq[i], s.ev[i], st.as_deref());
+            all.add(s.range[i], s.dealt[i], s.eq[i], s.ev[i], st.as_deref());
             if s.eq[i].is_finite() {
                 let b = buckets.iter().position(|(_, lo, _)| s.eq[i] >= *lo).unwrap_or(buckets.len() - 1);
-                bucket_acc[b].add(s.range[i], s.eq[i], s.ev[i], st.as_deref());
+                bucket_acc[b].add(s.range[i], s.dealt[i], s.eq[i], s.ev[i], st.as_deref());
                 if s.eq[i] >= nut {
                     nut_share[who] += s.range[i];
                 }
@@ -443,6 +447,15 @@ pub fn study(args: &Value) -> Result<Output, String> {
         // none at a card): a summary reads them from here, so a card (chance) node shows its own values, never the
         // decision before it (2026-12-17 audit: the turn card showed the flop decision's EV).
         if let Some(v) = n["players"][if who == 0 { "oop" } else { "ip" }].get("values") {
+            // The range's own EQ and EV are these too: a mean over its combos alone forgets how many of the other range's hands
+            // each one meets, and the two players' equities did not add up to 100 % (2026-12-26).
+            if let Some(eq) = v["eq"].as_f64() {
+                summary_eq[who] = eq;
+                p.insert("equity".into(), round(eq, 4));
+            }
+            if let Some(ev) = v["ev"].as_f64() {
+                p.insert("ev".into(), round(ev, 3));
+            }
             p.insert("values".into(), v.clone());
         }
         p.insert("nut_share".into(), round(nut_share[who], 4));
@@ -460,7 +473,7 @@ pub fn study(args: &Value) -> Result<Output, String> {
                 })
                 .collect::<Vec<_>>()),
         );
-        p.insert("categories".into(), breakdown(&cats, &s.range, Some(&s.eq), Some(&s.ev), strat, nact));
+        p.insert("categories".into(), breakdown(&cats, &s.range, Some(&s.dealt), Some(&s.eq), Some(&s.ev), strat, nact));
         if a.curve {
             points.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
             let mut cum = 0.0;
@@ -738,7 +751,11 @@ pub fn quiz(args: &Value) -> Result<Output, String> {
     if let Some(v) = &a.action {
         let k = action_index(&actions, v)?;
         let strategy: Vec<f64> = d.strategy.iter().map(|r| r[i]).collect();
-        let evs: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
+        let mut evs: Vec<f64> = d.action_ev.iter().map(|r| r[i]).collect();
+        // An action the solve never plays has no EV of its own: a mistake was graded "close", at no loss (until 2026-12-26).
+        if let (true, Some(h), Some(path)) = (evs.iter().any(|x| x.is_nan()), n["handle"].as_str(), n["path"].as_str()) {
+            evs = crate::spots::best_values(h, path, &combo_name(i))?;
+        }
         // "close" is a share of the pot in the unit of the EVs (prize money under a payout model).
         let g = grade(&strategy, &evs, k, n["pot_value"].as_f64().or_else(|| n["pot"].as_f64()).unwrap_or(0.0));
         text = format!(
@@ -1290,8 +1307,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
             }
             match crate::spots::exploit::call("postflop_why", &json!({"handle": handle, "line": line, "hands": false, "aside": false})).expect("an exploit operation") {
                 Ok(o) if o.json["base"]["solved"] == true && o.json["target"]["solved"] == true => {
-                    // Parts as shares of the starting pot, so flops (and reports) add up.
-                    let pot = spot["pot"].as_f64().unwrap_or(1.0).max(1e-9);
+                    // Parts as shares of the starting pot, so flops (and reports) add up; under a payout model of what it is worth in prizes, as the
+                    // parts are.
+                    let pot = root["pot_value"].as_f64().or(spot["pot"].as_f64()).unwrap_or(1.0).max(1e-9);
                     let mut lines = o.json["lines"].clone();
                     for l in lines.as_array_mut().into_iter().flatten() {
                         for key in ["parts", "bet_parts"] {
@@ -1448,6 +1466,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let mut notes = theta_runtime::file_notes::Notes::default();
     let on_gpu = rows.iter().any(|r| r["device"] == "gpu" || r["device"] == "both");
     notes.solved(theta_runtime::file_notes::Stretch {
+        algorithm: None,
         device: run_device["used"].as_str().unwrap_or(if on_gpu { "gpu" } else { "cpu" }).into(),
         gpu_kernel: None,
         not_on_the_gpu: run_device["why"].as_str().filter(|_| !on_gpu).map(String::from),

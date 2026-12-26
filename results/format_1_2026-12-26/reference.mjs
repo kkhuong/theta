@@ -5,7 +5,7 @@
 // the words of the file may change and a number may not. Spots that leave out what the program fills in are the point (the review's section 2).
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -137,7 +137,7 @@ for (const compat of ['fixed', 'hrc']) {
     for (const [n, a] of Object.entries(two)) await go(n, 'two', 'postflop_solve', { ...turn, ...a });
     for (const [n, a] of Object.entries(many)) await go(n, 'many', 'postflop_solve_multiway', a);
     for (const [n, a] of Object.entries(before)) await go(n, 'before', 'nash', a);
-    for (const day of ['2026-12-25', '2026-12-26-mac']) {
+    for (const day of ['2026-12-25', '2026-12-26-mac'].filter((d) => existsSync(join(data, d)))) { // (taken out on 2026-12-26: refused since)
       for (const f of readdirSync(join(data, day)).filter((x) => x.endsWith('.theta'))) {
         await go(`${day}/${f}`, f.startsWith('preflop') ? 'before' : /^\dway/.test(f) ? 'many' : 'two', null, join(data, day, f));
       }

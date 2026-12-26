@@ -45,3 +45,17 @@ With the header (step 7) the 132 cases that open files of 25 and 26 December are
 | `pot_worth`: a lost prize is said on opening, in files of strategies too | `a_file_says_what_does_not_fit_and_decides_its_rules` |
 | a spot of HRC's rules from a file, solved on beside a normal solve | the same test: each gives what it gives alone |
 | a list of inputs of a later version, also with a field unknown here | the same test: "update Theta" |
+
+## Step 9: what two readers found, and the owner's word that no file of today has to open
+
+| Fault | Now | Checked by (`what_a_file_says.rs` where no other) |
+|---|---|---|
+| the fingerprint had no board: on a river another board opened with a note, a small file with none | in it: refused | `another_board_is_another_game` |
+| two bets could have one name (two decimals; a pot of 0.037 gave `b0`) | as many decimals as needed, six at most; whole cents are written as before | `every_bet_has_a_name_of_its_own_whatever_the_amounts`: pots and stacks with eighths, thirds and sevenths, units from 0.0001 to 1 |
+| **the tree**: with fractional chips a bet could end 1e-15 below the stack, and was raised "all-in" again; found by that test. The reference tree always had a margin | the same margin of 1e-7 chips | the same test; the fuzzed reference trees |
+| the build read the typed pot, stack and board beside the list | the list's | `what_was_typed_decides_nothing` |
+| a solve that goes on took the algorithm from the call's settings, or today's automatic one | the file's `method` | `a_solve_goes_on_by_the_method_of_its_file` |
+| sizes of -50%, weights of 1e30, 0 deals were solved | refused | `a_spot_that_cannot_be_is_refused_before_it_is_solved` |
+| rake, ranges or tree changed by a raw command: the saved file never opened | refused at the save | `a_spot_a_raw_command_changed_is_not_saved_as_the_one_before` |
+| stacks elsewhere and a satellite's target were in the engine's units for amounts finer than cents | chips | `amounts_of_the_field_are_chips` |
+| storage, averages, contents and the like were guessed where a file did not say them; a flipped version bit read as "an older file" | refused by name; damage | `damage_and_newer_names_are_told_apart` |

@@ -215,19 +215,24 @@ pub fn keep_solved(spot: &mut Value) {
     }
 }
 
-/// The settings of a saved spot, as it was solved: a save names its method since 2026-12-24; one from before without a
-/// method was solved with the default of then, `separable`.
+/// The settings of a saved spot, as it was solved.
 pub fn of_a_save(spot: &mut Value) {
     crate::inputs::without_paths(spot);
     keep_solved(spot);
-    if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut) {
-        b.entry("method").or_insert(json!("separable"));
-        // Marginal counted 4 M deals then, 500,000 now: a save names its counting since ([`resolve`]).
-        if b["method"] == "marginal" && !b.contains_key("counting") {
-            let folded = b.get("folded").and_then(Value::as_array).map_or(usize::MAX, Vec::len);
-            b.insert("counting".into(), if folded > 3 { json!({"samples": theta_postflop::bunching::DEFAULT_SAMPLES}) } else { json!("auto") });
-        }
-    }
+}
+
+/// What a file made with a line of the saved hand `file` says of it (`file_notes::Notes::from_preflop`): the id of its solve, and the line as every file
+/// writes one. Null for a hand that is not saved as .theta.
+fn the_hand(file: &str, steps: &[theta_preflop::mc::bunching::Step]) -> Option<Value> {
+    use theta_preflop::betting::ActionKind;
+    let Some(s) = std::fs::File::open(file).ok().and_then(|mut f| theta_runtime::stored::read_summary(&mut f).ok()).filter(|s| s["id"].is_string()) else { return None };
+    let line: Vec<String> = steps.iter().map(|s| match s.action.kind {
+        ActionKind::Fold => "f".into(),
+        ActionKind::Check => "x".into(),
+        ActionKind::Call => "c".into(),
+        ActionKind::Raise => format!("b{}", theta_postflop::line::chips(s.action.grain.chips(s.action.amount))),
+    }).collect();
+    Some(json!({"id": s["id"], "line": line.join("-"), "fingerprint": theta_save::native::Index::read(&mut std::fs::File::open(file).ok()?).ok()?.settings[theta_save::inputs::FINGERPRINT]}))
 }
 
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)
@@ -566,7 +571,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             }
             out.push((names.get(player as usize).cloned().unwrap_or(format!("P{player}")), classes_to_range(&reach)?));
         }
-        return Ok((out, json!({"source": "from_preflop", "line": line})));
+        return Ok((out, json!({"source": "from_preflop", "line": line, "hand": the_hand(file, &b.steps)})));
     }
     if let Some(list) = m.get("folded") {
         let list = list.as_array().ok_or("bunching.folded: an array")?;
@@ -667,7 +672,8 @@ pub fn narrow(v: &Value, board: &str, live: &[Vec<f32>]) -> Result<Option<Narrow
     let lists: Vec<&[((u8, u8), f32)]> = hands.iter().map(Vec::as_slice).collect();
     // Every deal of the marginal weights is one that cannot come (AK against KQ on a king with KK folded).
     if live.len() == 2 && never_dealt(&tables, &cards, lists[0], lists[1]) {
-        return Err("bunching: no pair of live hands can be dealt on this board: the folded players always hold a card that one of the two needs".into());
+        let why = "the folded players always hold a card that one of the two needs";
+        return Err(super::said::no_deal_folded(2, why).text(format!("bunching: no pair of live hands can be dealt on this board: {why}")));
     }
     if live.len() == 2 && !is(Some(v), BunchingMethod::Marginal) {
         return Ok(None);
@@ -964,8 +970,8 @@ fn counting(v: &Value) -> Result<Counting, String> {
         None | Some(Value::Null) => filled(),
         Some(Value::String(s)) if s == "auto" => filled(),
         Some(Value::String(s)) if s == "exact" => Counting::Groups(3),
-        Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().ok_or("counting.groups: 1 to 3")? as usize),
-        Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().ok_or("counting.samples: a count")?),
+        Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().filter(|g| (1..=3).contains(g)).ok_or("counting.groups: 1 to 3")? as usize),
+        Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().filter(|n| *n > 0).ok_or("counting.samples: a count above 0")?),
         Some(_) => return Err("bunching.counting: \"auto\", \"exact\", {\"groups\": g} or {\"samples\": n}".into()),
     })
 }

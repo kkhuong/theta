@@ -22,6 +22,10 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
     let said = |k: &str| run[k].as_str().map(String::from);
     let device = said("device").unwrap_or_else(|| "cpu".into());
     let on_gpu = device != "cpu";
+    let algorithm = match spot.fast {
+        true => spot.engine.cfr_variant().ok().map(|v| v.name().to_string()),
+        false => spot.spec["algorithm"].as_str().map(String::from),
+    };
     let stretch = theta_runtime::file_notes::Stretch {
         gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
         gpu_kernel: said("gpu_kernel"),
@@ -29,6 +33,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         threads: device::solve_threads(spot.threads).0,
         memory_limit: theta_preflop::resources::memory_limit(None),
         unit: "iterations",
+        algorithm: algorithm.clone(),
         iterations: (from, spot.iterations),
         seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
         device,
@@ -47,8 +52,30 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         if reduced && !g.is_isomorphic() {
             g.notes.changed(from, "tree", "reduced", "full", "the device solves the tree written out in full");
         }
+        // (Going on by another method is one solve still: its averages are of both.)
+        if let (Some(now), Some(was)) = (algorithm, g.notes.solved_with.last().and_then(|l| l["algorithm"].as_str()).map(String::from)) {
+            if now != was && from > 0 {
+                g.notes.changed(from, "algorithm", &was, &now, "solved on by another method");
+            }
+        }
         g.notes.solved(stretch)
     });
+}
+
+/// Why a solve in a storage without averages stopped above its target, and the way out: one sentence in the answer (`run.last_iterate_note`).
+/// None: it reached the target, had settled (it was asked to stop there) or was given none, or the storage keeps averages.
+pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, String> {
+    let asked = run["target_exploitability_pct"].as_f64().unwrap_or(0.0) > 0.0;
+    if !spot.fast || !asked || run["converged"] == true || run["cancelled"] == true || run["stopped_by"] == "settled" {
+        return Ok(None);
+    }
+    let storage = spot.engine.with_game(|g| g.storage_name())?;
+    if !["low_memory", "compact"].contains(&storage) {
+        return Ok(None);
+    }
+    // (16 bits take no nodelock.)
+    let out = if spot.engine.has_nodelocks()? { "f32" } else { "f32, or 16bit where f32 does not fit," };
+    Ok(Some(crate::spike_guard::last_iterate_text(storage, out)))
 }
 
 /// The game of an open spot in words, as its file would name it, and its tournament: for a report's file.

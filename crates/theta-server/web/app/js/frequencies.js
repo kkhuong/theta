@@ -1,0 +1,85 @@
+// theta app: the frequencies typed for a nodelock ("Set frequencies…", "Set AKs…"), so that what is typed is what is locked.
+// No DOM, no imports but problem.js; tested in node (tests/page_settings.rs).
+import { Problem } from './problem.js';
+
+/**
+ * Every action's share (0..1, adding up to 1). `now`: the shares before; `typed`: per action the % typed, null for one left alone.
+ * What was typed stays as typed; the actions left alone share the rest in the proportions they had (equally if they had
+ * nothing). A Problem when the typed ones cannot be kept.
+ */
+export function sharesOf(now, typed) {
+  const own = typed.map((x) => (x == null || String(x).trim() === '' ? null : Number(x)));
+  if (own.some((x) => x != null && !(x >= 0 && x <= 100))) throw new Problem('A frequency is a number from 0 to 100 %.');
+  const sum = own.reduce((a, x) => a + (x ?? 0), 0);
+  const free = own.map((x, i) => (x == null ? i : -1)).filter((i) => i >= 0);
+  const text = `${Math.round(sum * 100) / 100} %`;
+  if (sum > 100 + 1e-6) throw new Problem(`The frequencies add up to ${text}, more than 100 %.`, { fix: 'Lower one of them.' });
+  if (!free.length && Math.abs(sum - 100) > 0.5) throw new Problem(`The frequencies add up to ${text}, not 100 %.`, { fix: 'Change one of them, or clear one: it takes the rest.' });
+  const had = free.reduce((a, i) => a + (now[i] || 0), 0);
+  const rest = Math.max(0, 1 - sum / 100);
+  return own.map((x, i) => {
+    if (x == null) return had > 1e-9 ? ((now[i] || 0) / had) * rest : rest / free.length;
+    return free.length || !(sum > 0) ? x / 100 : x / sum;
+  });
+}
+
+/**
+ * The one action typed, for a fit that sets one action's share and leaves the others their proportions ("Scale", "Least exploitable"): its
+ * place in `now`. A Problem when what is typed asks for more than one: such a fit would lock other numbers than the ones on screen.
+ */
+export function oneTyped(now, typed) {
+  const shares = sharesOf(now, typed);
+  const own = typed.map((x, i) => (x == null || String(x).trim() === '' ? -1 : i)).filter((i) => i >= 0);
+  const alone = own.find((i) => sharesOf(now, typed.map((x, j) => (j === i ? x : null))).every((x, j) => Math.abs(x - shares[j]) < 0.005));
+  if (own.length && alone == null) throw new Problem('This way sets one action\'s frequency; the others keep their proportions.', { fix: 'Type one frequency only, or choose Least EV loss, which takes them all.' });
+  return alone ?? null;
+}
+
+/**
+ * Per-combo strategies that give each action its share of the range: combos are assigned by EV gain (the action's EV minus the best
+ * other), greedily, the last combo of an action in part. An action nobody takes has no EV (the solve never played it), so nothing
+ * says who would take it first: every hand takes it as often. `hands`: postflop_node's; `shares` in the order of `deco`.
+ * Returns { "AhKh": [freqs], ... } for postflop_lock.
+ */
+export function fillByEv(hands, deco, shares) {
+  const n = deco.length;
+  const live = hands.filter((x) => x.weight > 0);
+  const total = live.reduce((s, x) => s + x.weight, 0);
+  const share = new Array(n).fill(0);
+  deco.forEach((a, i) => { share[a.index] = shares[i]; });
+  const known = share.map((_, a) => live.some((x) => x.action_ev?.[a] != null));
+  const blind = share.map((v, a) => (known[a] ? 0 : v));
+  const strategy = new Map(live.map((x) => [x.hand, blind.slice()]));
+  const rest = Math.max(0, 1 - blind.reduce((s, v) => s + v, 0));
+  const left = new Map(live.map((x) => [x.hand, rest]));
+  const need = share.map((v, a) => (known[a] ? v * total : 0));
+  const pairs = [];
+  for (const x of live) {
+    const ev = x.action_ev || [];
+    for (let a = 0; a < n; a++) {
+      if (ev[a] == null) continue;
+      let best = -Infinity;
+      for (let b = 0; b < n; b++) if (b !== a && ev[b] != null) best = Math.max(best, ev[b]);
+      pairs.push({ hand: x.hand, a, gain: ev[a] - (best === -Infinity ? 0 : best), w: x.weight });
+    }
+  }
+  pairs.sort((p, q) => q.gain - p.gain);
+  for (const p of pairs) {
+    const l = left.get(p.hand);
+    if (l <= 1e-9 || need[p.a] <= 1e-9) continue;
+    const take = Math.min(l, need[p.a] / p.w);
+    strategy.get(p.hand)[p.a] += take;
+    left.set(p.hand, l - take);
+    need[p.a] -= take * p.w;
+  }
+  // What a hand has left (a hand without the EV of an action others have it for): the actions that are still short, then its best one.
+  for (const x of live) {
+    let l = left.get(x.hand);
+    for (let a = 0; a < n && l > 1e-9; a++) {
+      const take = Math.min(l, Math.max(0, need[a]) / x.weight);
+      strategy.get(x.hand)[a] += take; need[a] -= take * x.weight; l -= take;
+    }
+    if (l > 1e-9) { const ev = x.action_ev || []; let bi = 0; for (let a = 1; a < n; a++) if ((ev[a] ?? -Infinity) > (ev[bi] ?? -Infinity)) bi = a; strategy.get(x.hand)[bi] += l; }
+  }
+  return Object.fromEntries(strategy);
+}

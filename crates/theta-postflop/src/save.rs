@@ -83,13 +83,21 @@ fn instances(game: &Game) -> Vec<Node> {
     out
 }
 
+/// An amount of chips in whole millionths, as a fingerprint takes it.
+pub(crate) fn millionths(chips: f64) -> [u8; 8] {
+    ((chips * 1e6).round() as i64).to_le_bytes()
+}
+
 /// The game as it was built, in one number that is the same on every machine and in every version (docs/reference/saves.md): SHA-256 over, in this
-/// order, each player's hands (two cards by name, the weight's four bytes), the rake (fraction, cap, 1 where pots won by a fold are raked), and per decision in file order its path, the
-/// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. What the ends pay is not
+/// order, the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the rake (fraction, cap, 1 where pots won by a fold are raked), and per decision in file order its path, the
+/// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. Amounts of chips are whole millionths (i64): how a
+/// program adds up a third of a blind changes no game. What the ends pay is not
 /// in it: tournament values come from functions whose last bit differs between machines.
 fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) -> String {
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
+    game.cfg.board.iter().for_each(|&c| h.update(crate::cards::card_str(c)));
+    h.update([0]);
     for p in 0..2 {
         for (&(a, b), w) in game.t.hands[p].iter().zip(&game.t.weights[p]) {
             h.update(crate::cards::card_str(a));
@@ -99,13 +107,13 @@ fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) ->
         h.update([0]);
     }
     h.update(game.rake_fraction.to_le_bytes());
-    h.update(game.rake_cap.to_le_bytes());
+    h.update(millionths(game.rake_cap));
     h.update([u8::from(game.rake_folds)]);
     for (path, a) in decisions {
         h.update(path);
         h.update([0, a.player as u8]);
-        h.update(a.pot.to_le_bytes());
-        a.invested.iter().for_each(|x| h.update(x.to_le_bytes()));
+        h.update(millionths(a.pot));
+        a.invested.iter().for_each(|x| h.update(millionths(*x)));
         a.actions.iter().for_each(|x| {
             h.update(x.token());
             h.update([0]);
@@ -122,24 +130,26 @@ fn below(line: &str, name: &str) -> String {
 /// The decisions of a game in file order, each with its line as files write it (`line`: `x-b30-c-/Kd`), from the actions themselves: the engine's own
 /// names (`tree::child_id`) count a bet over all streets. A shared river deal's from `inst` (`instances`).
 fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tree::ActionNode)> {
-    fn walk<'a>(node: &'a Node, path: &str, inst: &'a [Node], next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
+    // `before`: each player's chips from the streets before; None at a street's first decision, which says it.
+    fn walk<'a>(node: &'a Node, path: &str, before: Option<f64>, inst: &'a [Node], next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
         match node {
             Node::Action(a) => {
                 out.push((path.to_string(), a));
+                let before = before.unwrap_or(a.invested[0]);
                 for (action, child) in a.actions.iter().zip(&a.children) {
-                    walk(child, &below(path, &crate::line::name_of(action)), inst, next, out);
+                    walk(child, &below(path, &crate::line::name_of(action, before)), Some(before), inst, next, out);
                 }
             }
             Node::Chance(c) if c.is_shared() => {
                 for &card in c.cards.iter() {
                     let child = &inst[*next];
                     *next += 1;
-                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), inst, next, out);
+                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), None, inst, next, out);
                 }
             }
             Node::Chance(c) => {
                 for (&card, child) in c.cards.iter().zip(c.children().iter()) {
-                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), inst, next, out);
+                    walk(child, &below(path, &format!("/{}", crate::cards::card_str(card))), None, inst, next, out);
                 }
             }
             _ => {}
@@ -147,7 +157,7 @@ fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tr
     }
     let mut out = Vec::new();
     let mut next = 0;
-    walk(&game.root, "", inst, &mut next, &mut out);
+    walk(&game.root, "", None, inst, &mut next, &mut out);
     debug_assert_eq!(next, inst.len());
     out
 }
@@ -407,6 +417,14 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let settings: serde_json::Value = serde_json::from_str(settings).map_err(|e| format!("settings: {e}"))?;
     let inst = instances(game);
     let list = decisions(game, &inst);
+    // (Bets lie a ten-thousandth of a chip apart at least and a name has six decimals; an all-in can come nearer to a bet than that.)
+    let twice = |a: &crate::tree::ActionNode| {
+        let names: Vec<String> = a.actions.iter().map(|x| crate::line::name_of(x, 0.0)).collect();
+        (1..names.len()).any(|i| names[..i].contains(&names[i]))
+    };
+    if let Some((line, _)) = list.iter().find(|(_, a)| twice(a)) {
+        return Err(format!("two bets have one name after the line '{line}': they differ by less than a millionth of a chip. Take one of the sizes out, or round the stacks"));
+    }
     let kept = predictions(game);
     let free = game.trust_rows();
     let mut groups = Vec::new();
@@ -459,9 +477,9 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     // Nor where the averages are of no power of t: Pio's algorithms, the predictive variants (the weight of a .cfr's note, too).
     let averages = game.iteration > 0 && !["low_memory", "compact"].contains(&storage) && pio(&meta["settings"]).is_none() && game.kernel_options().variant.averaging().is_some();
     meta["averaging"] = serde_json::json!(averages.then(|| game.averaging()));
-    // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it (until 2026-12-25).
+    // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it.
     meta["averages_restart"] = game.averages_restart().into();
-    // The bonuses on actions (`Game::set_incentives`), by decision: until 2026-12-25 they were in no file, and a solve went on without them.
+    // The bonuses on actions (`Game::set_incentives`), by decision.
     let bonuses = |(line, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"line": line, "per_action": a.incentives()?}));
     // The trusted read (`Game::set_trust`), `hero` by his place in the order the players act.
     meta["trusted_read"] = game.trust().map_or("none".into(), |(hero, trust)| {
@@ -469,16 +487,17 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     });
     meta["incentives"] = list.iter().filter_map(bonuses).collect();
     meta["game"] = named(game, &meta["settings"]);
+    // How it is solved: what a solve that goes on goes by. (A report has these words in `game`.)
+    meta["method"] = METHOD.iter().map(|k| (k.to_string(), meta["game"].as_object_mut().and_then(|g| g.remove(*k)).unwrap_or_default())).collect::<serde_json::Map<_, _>>().into();
     if let Some(s) = meta["settings"].as_object_mut() {
         // (In the game's words now.)
-        ["payoffs", "mode"].iter().for_each(|k| drop(s.remove(*k)));
+        ["payoffs", "mode", "table"].iter().for_each(|k| drop(s.remove(*k)));
     }
     game.notes.write(&mut meta, options.precision == Precision::Strategy16);
     meta["layout"] = layout(game, options.precision);
     meta["fingerprint"] = fingerprint(game, &list).into();
     if let Some((_, solve)) = game.strategies_of.as_ref().filter(|(at, _)| *at == game.iteration) {
         // Read from a small file and not solved since: the names are those of the solve the strategies came from.
-        meta["strategies_only"] = true.into();
         if options.precision == Precision::F32 {
             meta["written_as"] = "strategies alone, as f32 sums: no regrets of a solve".into();
         }
@@ -486,7 +505,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
             meta[k] = solve[k].clone();
         }
         for k in ["algorithm", "answer", "pruning"] {
-            meta["game"][k] = solve[k].clone();
+            meta["method"][k] = solve[k].clone();
         }
     }
     let more = meta["settings"].as_object_mut().and_then(|s| s.remove("summary")).unwrap_or_default();
@@ -570,14 +589,17 @@ impl Game {
     fn name_of_line(&self, line: &str) -> Result<String, String> {
         let mut node = &self.root;
         let mut name = String::from("r:0");
+        let mut street = None;
         for t in line.split('-').filter(|t| !t.is_empty()) {
             let missing = || format!("no '{t}' in the line '{line}'");
             let (own, child) = match node {
                 Node::Action(a) => {
-                    let i = a.actions.iter().position(|x| crate::line::name_of(x) == t).ok_or_else(missing)?;
+                    let before = *street.get_or_insert(a.invested[0]);
+                    let i = a.actions.iter().position(|x| crate::line::name_of(x, before) == t).ok_or_else(missing)?;
                     (crate::tree::child_id(a.invested, &a.children[i]), &a.children[i])
                 }
                 Node::Chance(c) => {
+                    street = None;
                     let card = t.strip_prefix('/').ok_or_else(missing)?;
                     let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or_else(missing)?;
                     (card.to_string(), c.shape().unwrap_or_else(|| &c.children()[i]))
@@ -596,6 +618,10 @@ impl Game {
         decisions(self, &inst).into_iter().filter(|(_, a)| a.incentives().is_some()).filter_map(|(p, _)| self.name_of_line(&p).ok()).collect()
     }
 }
+
+/// The words of `method`: the variant of CFR or Pio's algorithm by the name a call gives it, regrets left out while they are far below 0, whether the
+/// answer is the average or the last iterate.
+const METHOD: [&str; 3] = ["algorithm", "pruning", "answer"];
 
 /// The game in words, for a reader who does not know theta's defaults. Nothing opens a file by it: the settings do, and [`Built`].
 /// `settings.payoffs` is the payoff model spelled out by the caller (this crate knows its values only).
@@ -632,7 +658,7 @@ pub struct Built {
     /// Suit-isomorphic cards left out, dead-card rivers merged (`Mirror`s of either kind make a tree "isomorphic").
     pub isomorphic: bool,
     pub dead_rivers: bool,
-    /// [`Game::storage_name`]. None: a file from before 2026-12-25 that does not say, or one for viewing (`Strategy16`), which goes into any.
+    /// [`Game::storage_name`]. None: a file for viewing (`Strategy16`), which goes into any.
     pub storage: Option<&'static str>,
     /// Whether the rows are averages with the regrets they came from: the storages without sums cannot hold them.
     pub averages: bool,
@@ -716,11 +742,10 @@ impl Decision {
 }
 
 impl Index {
-    /// The trusted read the game was solved with: the player who trusts it (0 OOP, 1 IP) and how much. None: none, or a file from before
-    /// 2026-12-25, which did not say.
+    /// The trusted read the game was solved with: the player who trusts it (0 OOP, 1 IP) and how much.
     pub fn trusted_read(&self) -> Result<Option<(usize, f64)>, String> {
         let t = &self.meta["trusted_read"];
-        if t.is_null() || t == "none" {
+        if t == "none" {
             return Ok(None);
         }
         match (t["hero"].as_u64(), t["trust"].as_f64()) {
@@ -731,46 +756,30 @@ impl Index {
 
     /// Whether the file holds strategies and no regrets: written small, or such a file saved again in f32.
     pub fn strategies_only(&self) -> bool {
-        self.meta["precision"] == "strategy16" || self.meta["strategies_only"] == true || self.meta["contents"] == "strategy"
+        self.meta["contents"] == "strategy"
     }
 
-    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file from before
-    /// 2026-12-25 does not name the default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
-    pub fn averaging<R: Read + Seek>(&mut self, r: &mut R) -> Result<Option<u8>, String> {
-        if self.meta["iteration"].as_u64().unwrap_or(0) == 0 {
-            return Ok(None);
-        }
-        // (Null: the file says that it holds none, or averages of no power of t.)
-        if let Some(g) = self.meta.get("averaging") {
-            return Ok(g.as_u64().map(|g| g as u8));
-        }
-        // A last iterate says so in every record; one record that does not is enough (a nodelocked one can hold zeros only).
-        for i in 0..self.paths.len().min(64) {
-            if !self.decision(r, i)?.last_iterate() {
-                return Ok(Some(crate::solver::averaging::DEFAULT));
-            }
-        }
-        Ok(None)
+    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`). None: it holds no averages (nothing solved yet, a
+    /// last iterate), or averages of no power of t.
+    pub fn averaging(&self) -> Option<u8> {
+        self.meta["averaging"].as_u64().filter(|_| self.meta["iteration"] != 0).map(|g| g as u8)
     }
 
-    /// How the game was built. A file from before 2026-12-25 does not name its storage: 16 bits it shows (`compressed`), of the others
-    /// only whether they are averages.
-    pub fn built<R: Read + Seek>(&mut self, r: &mut R) -> Result<Built, String> {
+    /// How it was solved: the name of the variant of CFR or of Pio's algorithm, and whether regrets far below 0 are left out.
+    pub fn method(&self) -> (&str, bool) {
+        (self.meta["method"]["algorithm"].as_str().unwrap_or_default(), self.meta["method"]["pruning"] == true)
+    }
+
+    /// How the game was built, as the file says.
+    pub fn built(&self) -> Result<Built, String> {
         let viewing = self.strategies_only();
-        let named = self.meta["storage"].as_str();
-        let storage = match named {
-            Some(name) => Some(*STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
-                theta_runtime::fault::said::file_version(Some(true)).text(format!("the file's storage {name:?} is not one this theta knows: a newer version made it; update theta"))
-            })?),
-            None => (self.meta["compressed"] == true).then_some("16bit"),
-        };
+        let name = self.meta["storage"].as_str().unwrap_or_default();
+        let storage = *STORAGES.iter().find(|s| **s == name).ok_or_else(|| {
+            theta_runtime::fault::said::file_version(Some(true)).text(format!("the file's storage {name:?} is not one this Theta knows: a newer version made it; update Theta"))
+        })?;
         let anywhere = viewing || self.meta["iteration"] == 0;
-        let averages = match storage {
-            _ if anywhere => false,
-            Some(s) => !["low_memory", "compact"].contains(&s),
-            None => self.averaging(r)?.is_some(),
-        };
-        Ok(Built { isomorphic: self.meta["isomorphic"].as_bool().unwrap_or(true), dead_rivers: self.dead_rivers(), storage: storage.filter(|_| !viewing), averages, anywhere })
+        let averages = !anywhere && !["low_memory", "compact"].contains(&storage);
+        Ok(Built { isomorphic: self.meta["isomorphic"] == true, dead_rivers: self.dead_rivers(), storage: (!viewing).then_some(storage), averages, anywhere })
     }
 
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
@@ -788,6 +797,22 @@ impl Index {
         let meta_len = u32::from_le_bytes(take(4)?.try_into().unwrap()) as usize;
         let meta: serde_json::Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
         theta_runtime::file_notes::needs(&meta)?;
+        // What opening goes by: nothing of it is guessed below where a file leaves it out.
+        let there: [(&str, fn(&serde_json::Value) -> bool); 10] = [
+            ("contents", |v| v == "full" || v == "strategy"),
+            ("storage", |v| v.is_string()),
+            ("isomorphic", |v| v.is_boolean()),
+            ("dead_rivers", |v| v.is_boolean()),
+            ("iteration", |v| v.is_u64()),
+            ("averages_restart", |v| v.is_boolean()),
+            ("averaging", |v| v.is_null() || v.as_u64().is_some_and(|g| g <= 16)),
+            ("incentives", |v| v.is_array()),
+            ("trusted_read", |v| !v.is_null()),
+            ("method", |v| v["algorithm"].is_string() && v["pruning"].is_boolean()),
+        ];
+        if let Some((k, _)) = there.iter().find(|(k, is)| meta.get(*k).is_none_or(|v| !is(v))) {
+            return Err(theta_runtime::fault::said::file_unreadable("This file").text(format!("the file does not say its {k}, or says it in a way this Theta cannot read: it is damaged")));
+        }
         let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
         let m = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
         let mut chunks = Vec::with_capacity(m.min(dir.len() / 16));
@@ -812,9 +837,9 @@ impl Index {
         Ok(Index { meta, paths, chunks, places, cache: None, remarks })
     }
 
-    /// Whether the file was saved from a game with dead-card rivers (`Game::has_dead_rivers`; absent: off).
+    /// Whether the file was saved from a game with dead-card rivers (`Game::has_dead_rivers`).
     pub fn dead_rivers(&self) -> bool {
-        self.meta["dead_rivers"].as_bool().unwrap_or(false)
+        self.meta["dead_rivers"] == true
     }
 
     /// The settings the game was saved with (the caller rebuilds the game from them).
@@ -1096,14 +1121,16 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             return Err(theta_runtime::fault::said::file_version(Some(true)).text("the file has its hands in another order than this Theta: update Theta"));
         }
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
-            return Err(format!(
-                "the file's tree ({} decisions) is not this game's ({}): another game, or a flop solve saved before 2026-12-21, when theta \
-                 left out river cards it should not have; solve it again",
+            let i = nodes.iter().zip(&index.paths).take_while(|((p, _), q)| p == *q).count();
+            let (theirs, ours) = (index.paths.get(i).map_or("none", String::as_str), nodes.get(i).map_or("none", |n| n.0.as_str()));
+            return Err(theta_runtime::fault::said::file_tree().text(format!(
+                "the file was solved on another tree ({} decisions) than its settings give today ({}): the first decision that differs is {theirs} in the file and {ours} today. Solve it again \
+                 (postflop_load with resolve: true, from its settings)",
                 index.paths.len(), nodes.len()
-            ));
+            )));
         }
         if index.meta["fingerprint"] != fingerprint(game, &nodes) {
-            return Err("this Theta builds another game from the file's settings than the one it was solved on (its fingerprint differs)".into());
+            return Err(theta_runtime::fault::said::file_tree().text("this Theta builds another game from the file's settings than the one it was solved on (its fingerprint differs)"));
         }
         let mut chunk = 0;
         while chunk < index.chunks.len() {
@@ -1112,7 +1139,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             for (k, d) in batch.iter().enumerate() {
                 let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
                 if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
-                    return Err(format!("the decision at {path} differs from the file's"));
+                    return Err(theta_runtime::fault::said::file_tree().text(format!("the file was solved on another tree than its settings give today: the decision at {path} has {} actions and {} hands in the file, {} and {} today", d.actions, d.hands, a.actions.len(), hands_of(a))));
                 }
                 // Another storage's record goes in converted (`install_one`: a 16-bit record decoded into f32 rows,
                 // an f32 one encoded into 16-bit rows), except into the compact storage's 8-bit river rows without
@@ -1134,9 +1161,8 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         game.set_averaging(Some(index.meta["averaging"].as_u64().map_or(crate::solver::averaging::DEFAULT, |g| g as u8)));
         game.set_averages_restart(index.meta["averages_restart"] == true);
     }
-    // (A small file from before 2026-12-25 does not say how it was solved: null.)
     game.strategies_of = index.strategies_only().then(|| {
-        let (m, g) = (&index.meta, &index.meta["game"]);
+        let (m, g) = (&index.meta, &index.meta["method"]);
         let solve = serde_json::json!({"storage": m["storage"], "averaging": m["averaging"], "algorithm": g["algorithm"], "answer": g["answer"], "pruning": g["pruning"]});
         (game.iteration, solve)
     });
@@ -1183,7 +1209,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     game.set_predictions(aux);
     game.notes = theta_runtime::file_notes::Notes::read(&index.meta);
     game.notes.remarks = index.remarks.clone().unwrap_or_default();
-    // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
+    // (No file of ours holds a nodelock its reduced tree cannot; a changed one is written out in full, not read wrong.)
     game.expand_if_asymmetric();
     match index.trusted_read()? {
         Some((hero, trust)) => game.install_trust(hero, trust, free)?,
@@ -1193,11 +1219,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         None => {}
     }
     let unread = || -> String { theta_runtime::fault::said::file_unreadable("This file").text("the file's incentives cannot be read") };
-    let bonuses = match index.meta.get("incentives") {
-        None => &[][..],
-        Some(list) => list.as_array().ok_or_else(unread)?,
-    };
-    for b in bonuses {
+    for b in index.meta["incentives"].as_array().ok_or_else(unread)? {
         let row: Option<Vec<f32>> = b["per_action"].as_array().and_then(|r| r.iter().map(|x| x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())).collect());
         let (Some(line), Some(row)) = (b["line"].as_str(), row) else { return Err(unread()) };
         let name = game.name_of_line(line)?;
@@ -1387,6 +1409,40 @@ mod tests {
             let d = index.decision(&mut small, i).unwrap();
             let exact = average(&a.strat_sum, a.actions.len(), hands_of(a));
             assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
+        }
+    }
+
+    /// Bonuses on later streets, facing a bet: river bets of 30 and 60 after a turn bet of 30 are 60 and 90 since the start, so the file's name of one is
+    /// the other's in a lookup. They come back where they were.
+    #[test]
+    fn bonuses_on_a_later_street_come_back_where_they_were() {
+        // (A bonus after a heart keeps the reduced tree, one after a club writes it out.)
+        for (iso, card) in [(true, "3h"), (false, "3c")] {
+            let mut cfg = TreeConfig { board: crate::cards::parse_board("Qh Jh 2h 8h").unwrap(), pot: 100.0, eff_stack: 400.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                cfg.sizes[p][1].bet = vec![30.0];
+                cfg.sizes[p][2].bet = vec![18.75, 37.5];
+            }
+            let r = Range::parse("AA,KK,QQ,AK,AQ,KQ,JT,T9s,22").unwrap();
+            let make = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { isomorphic: iso, ..Default::default() }).unwrap();
+            let mut g = make();
+            g.set_incentives(&format!("r:0:b30:c:{card}:b60"), Some(vec![5.0, 0.0])).unwrap();
+            g.set_incentives(&format!("r:0:b30:c:{card}:c:b90"), Some(vec![0.0, 7.0])).unwrap();
+            g.set_incentives(&format!("r:0:b30:c:{card}"), Some(vec![0.0, 0.0, 2.0])).unwrap();
+            assert_eq!(g.is_isomorphic(), iso);
+            let set = g.incentives_set();
+            assert!(set.contains(&format!("r:0:b30:c:{card}:b60")) && set.contains(&format!("r:0:b30:c:{card}:c:b90")), "{set:?}");
+            let mut out = std::io::Cursor::new(vec![]);
+            save(&g, "{}", &mut out, Options::default()).unwrap();
+            let open = |change: &dyn Fn(&mut serde_json::Value)| {
+                let mut back = make();
+                let mut file = std::io::Cursor::new(out.get_ref().clone());
+                let mut index = Index::read(&mut file).unwrap();
+                change(&mut index.meta);
+                install_from(&mut back, &mut file, index, false).map(|_| back)
+            };
+            assert_eq!(open(&|_| ()).unwrap().problem_fingerprint(), g.problem_fingerprint(), "{iso}");
+            assert!(open(&|m| m["incentives"][0]["line"] = "b31-c".into()).is_err());
         }
     }
 }

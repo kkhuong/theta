@@ -232,15 +232,23 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
 }
 
 /// The flop values among what the hand is built from.
-pub(super) fn listed(r: &RealizeOptions, a: &McOptions) -> theta_save::inputs::FlopValues {
-    let nets = (r.settings.leafnet || r.settings.leafnet3).then(theta_preflop::realize::leafnet::fingerprints);
-    theta_save::inputs::FlopValues::of(&r.settings, r.rounds, Some(r.round_iterations.unwrap_or(a.iterations)), r.nodelocked_rounds(a), nets)
+pub(super) fn listed(r: &RealizeOptions, a: &McOptions) -> Result<theta_save::inputs::FlopValues, String> {
+    let nets = super::leafnet::nets(&r.settings)?;
+    Ok(theta_save::inputs::FlopValues::of(&r.settings, r.rounds, Some(r.round_iterations.unwrap_or(a.iterations)), r.nodelocked_rounds(a), nets))
 }
 
 /// What HRC's words of a hand say of the flop values (`engine.flopvalues`).
-pub(super) fn saved_model(r: &RealizeOptions) -> Value {
-    let nets = (r.settings.leafnet || r.settings.leafnet3).then(theta_preflop::realize::leafnet::fingerprints);
-    json!({"type": if r.settings.leafnet { "leafnet" } else { "realization" }, "rounds": r.rounds, "settings": r.settings, "nets": nets})
+pub(super) fn saved_model(r: &RealizeOptions) -> Result<Value, String> {
+    let mut model = json!({"type": if r.settings.leafnet { "leafnet" } else { "realization" }, "rounds": r.rounds, "settings": r.settings});
+    if let Some(nets) = super::leafnet::nets(&r.settings)? {
+        if let Some(two) = nets.of_two {
+            (model["net"], model["net_fingerprint"]) = (two.name.into(), two.fingerprint.into());
+        }
+        if let Some(three) = nets.of_three {
+            model["net_of_three_fingerprint"] = three.into();
+        }
+    }
+    Ok(model)
 }
 
 /// Refuses to sample a saved hand on when its flops were not valued as checked down: the file does not hold the flop

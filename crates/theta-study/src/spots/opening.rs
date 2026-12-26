@@ -17,39 +17,44 @@ use super::*;
 
 /// `device`: where the reader wants a solve that goes on to run (None: as a new solve that names none). What the writer's settings said of a
 /// device is not read: the file may come from another person's computer.
+#[cfg(test)]
 pub(super) fn load_native(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
-    open(path, resolve_again, json!({"device": device}), false, false)
+    open(path, resolve_again, false, json!({"device": device}), false, false)
 }
 
 /// A file's strategies alone, to study: in the smallest memory there is for them, whatever the file holds.
 fn load_for_study(path: &str, device: Option<&str>) -> Result<Spot, String> {
-    open(path, false, json!({"device": device}), false, true)
+    open(path, false, false, json!({"device": device}), false, true)
 }
 
 /// `spot`'s own file, written in this session (set aside, a ladder's copy), as this user's spot: with what they asked of their machine when they
 /// solved or opened it. The file does not say it (docs/reference/saves.md); the open spot does.
 pub(super) fn read_back(spot: &Spot, path: &str) -> Result<Spot, String> {
     let threads = (spot.threads > 0).then_some(spot.threads);
-    let copy = open(path, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true, false)?;
+    let copy = open(path, false, false, json!({"device": spot.spec["device"], "gpu_share": spot.spec["gpu_share"], "threads": threads, "memory_mb": spot.memory_mb}), true, false)?;
     // (An answer of the solve cache goes on from the start by itself, and so does its copy.)
     Ok(Spot { from_cache: spot.from_cache, ..copy })
 }
 
 /// `own`: the reader's settings of [`saving::MACHINE`], null where they gave none. `held`: it was in memory in this session. `study`: the
-/// strategies alone.
-pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, study: bool) -> Result<Spot, String> {
+/// strategies alone. `plain`: solved again without the file's nodelocks, bonuses and trusted read.
+pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, held: bool, study: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
-    let mut index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
-    let meta = saved_meta(index.settings().clone());
+    let index = theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let meta = index.settings().clone();
     let mut spec = meta["spot"].clone();
     bunching::of_a_save(&mut spec);
-    // A solve goes on, or is solved again, with the averaging weight it was started with, whatever is automatic now.
-    weight::keep(&mut spec, index.averaging(&mut file).map_err(|e| format!("{path}: {e}"))?);
+    let inputs = resolved::Inputs::parse(&meta["inputs"]).map_err(|e| format!("{path}: {e}"))?;
+    // The board, the pot and the stack are the list's, in the words of the form where they are the same.
+    let (board, pot, stack) = known(&mut spec.clone(), &index.meta).and_then(|(a, _)| inputs.typed(&a)).map_err(|e| format!("{path}: {e}"))?;
+    (spec["board"], spec["pot"], spec["stack"]) = (json!(board), json!(pot), json!(stack));
+    let inputs = Some(Arc::new(inputs));
+    // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
+    weight::as_solved(&mut spec, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.meta["storage"].as_str().unwrap_or_default())).map_err(|e| format!("{path}: {e}"))?;
     without_machine(&mut spec);
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
     }
-    let inputs = Some(Arc::new(resolved::Inputs::parse(&meta["inputs"]).map_err(|e| format!("{path}: {e}"))?));
     if resolve_again {
         // (A slower machine would stop earlier.)
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
@@ -57,19 +62,43 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
         spec["accuracy"] = json!(0);
         let (a, passed_over) = known(&mut spec, &index.meta)?;
         let settings = spec_of(&a);
-        let a = SolveArgs { saved: true, inputs, ..a };
-        let mut spot = build_and_solve(&a, None)?.0;
+        let trusted = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.filter(|_| !plain);
+        // What the file has put on the game, read in the least memory (a trusted read's walk and Pio's algorithms need the rows as they are).
+        let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
+        let (again, lost) = if plain {
+            (None, None)
+        } else {
+            let from = |study: bool| open(path, false, false, json!({"device": "cpu", "memory_mb": own["memory_mb"]}), false, study);
+            let mut file = from(fast && trusted.is_none());
+            if fast && trusted.is_none() && file.as_ref().is_ok_and(|f| f.engine.may_edit_locks().is_err()) {
+                // (A lock of a raw command has its row in the strategies only, which are rounded there.)
+                file = from(false);
+            }
+            resolve::of_file(file, || {
+                let bonuses: Vec<&str> = index.meta["incentives"].as_array().into_iter().flatten().filter_map(|x| x["line"].as_str()).collect();
+                let bonuses = (index.meta["incentives"].as_array().is_some_and(|l| !l.is_empty())).then(|| format!("the bonuses on actions ({})", bonuses.join(", ")));
+                let trust = trusted.map(|(hero, p)| format!("the trusted read ({}, {} %)", ["OOP", "IP"][hero], (p * 1000.0).round() / 10.0));
+                // (Its lines as the operations name them.)
+                let mut own = meta.clone();
+                own["locked"] = meta["locked"].as_array().into_iter().flatten().filter_map(|l| theta_postflop::save::own_name(l.as_str()?).ok()).collect();
+                resolve::named(&own).into_iter().chain(bonuses).chain(trust).collect()
+            })?
+        };
+        let a = SolveArgs { saved: true, again, inputs, ..a };
+        let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
+        let mut spot = with_storage_for(after, || build_and_solve(&a, None))?.0;
         spot.spec = settings;
         let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
         tournament(&mut spot, said)?;
         spot.file_notes.extend(passed_over);
+        spot.file_notes.extend(lost);
         return Ok(spot);
     }
     let (a, passed_over) = known(&mut spec, &index.meta)?;
     let settings = spec_of(&a);
     let a = SolveArgs { inputs, ..a };
     let full = !index.strategies_only();
-    let mut built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let mut built = index.built().map_err(|e| format!("{path}: {e}"))?;
     let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };
     if study {
         built = studied(built);
@@ -86,7 +115,6 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     spot.spec = settings;
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
     if spot.fast {
-        // (A file of before 2026-12-26 may hold a lock of Pio's beside a last iterate.)
         spot.engine.look_for_raw_locks()?;
         let storage = spot.engine.with_game(|g| g.storage_name())?;
         if ["16bit", "compact", "compact_avg"].contains(&storage) && spot.engine.holds_hands()? {
@@ -109,13 +137,17 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     }
     spot.file_notes.extend(passed_over);
     spot.file_notes.extend(index.remarks.as_ref().err().cloned());
+    spot.file_notes.extend(theta_runtime::file_notes::newer_writer(&index.meta));
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     let own = theta_postflop::save::own_name;
-    let lines = |v: &Value| serde_json::from_value::<Vec<String>>(v.clone()).unwrap_or_default().iter().map(|l| own(l)).collect::<Result<Vec<_>, _>>();
-    spot.locked = lines(&meta["locked"])?;
-    spot.nodelocks.held = lines(&meta["held"])?;
+    let lines = |k: &str| {
+        let unread = |_| said::file_unreadable(path).text(format!("{path}: the list of the decisions {k} cannot be read"));
+        serde_json::from_value::<Vec<String>>(meta[k].clone()).map_err(unread)?.iter().map(|l| own(l)).collect::<Result<Vec<_>, _>>()
+    };
+    spot.locked = lines("locked")?;
+    spot.nodelocks.held = lines("held")?;
     spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
     let mut ladders = meta["ladders"].clone();
@@ -231,8 +263,7 @@ fn tournament(spot: &mut Spot, said: Value) -> Result<(), String> {
     spot.engine.with_game(|g| g.notes.tournament = built)
 }
 
-/// The storage a file with the settings `a` ([`as_built`]) was solved in. (An old file may name compact and low_memory both: the storage is compact. Pio's
-/// algorithms know neither.)
+/// The storage a file with the settings `a` ([`as_built`]) was solved in. (Pio's algorithms know no other than f32.)
 fn solved_in(a: &SolveArgs) -> &'static str {
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     match Storage::parse(a.storage.as_deref()) {
@@ -246,8 +277,7 @@ fn solved_in(a: &SolveArgs) -> &'static str {
 pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> SolveArgs {
     (a.build_only, a.saved, a.opened) = (true, true, Some(built.averages));
     (a.isomorphic, a.dead_rivers) = (Some(built.isomorphic), Some(built.dead_rivers));
-    // A file from before 2026-12-25 names no storage: the settings may, and "auto" chose compact where the rows are a last iterate and
-    // low_memory was not asked for.
+    // (None: strategies alone, for viewing: what the settings ask for, else f32.)
     let asked = a.storage.clone().filter(|s| s != "auto");
     let low = a.low_memory == Some(true);
     let storage = match built.storage {
@@ -259,7 +289,7 @@ pub(super) fn as_built(mut a: SolveArgs, built: theta_postflop::save::Built) -> 
             a.low_memory = Some(false);
             Some(s)
         }
-        None if asked.is_none() && !low => Some(if built.averages || built.anywhere { "f32" } else { "compact" }),
+        None if asked.is_none() && !low => Some("f32"),
         None => None,
     };
     if let Some(s) = storage {
@@ -279,6 +309,8 @@ struct LoadArgs {
     #[serde(default)]
     resolve: bool,
     #[serde(default)]
+    plain: bool,
+    #[serde(default)]
     hands: bool,
     #[serde(default)]
     device: Option<String>,
@@ -289,8 +321,9 @@ struct LoadArgs {
 pub fn load_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
         "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
-        "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
-        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's."},
+        "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ..., on a server with an end of its own for each start)."},
+        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold; a .cfr holds no bonuses and no trusted read, and the answer's file_info.notes says what it had to leave out. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the notes name the nodelocks, bonuses and trusted read that were not taken over."},
+        "plain": {"type": "boolean", "default": false, "description": "With resolve: solve the game alone, without the file's nodelocks, bonuses and trusted read."},
         "hands": {"type": "boolean", "default": false},
         "contents": {"type": "string", "enum": ["strategy"], "description": "Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed."},
         "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "description": "Where a solve that goes on from the file runs (resolve, a nodelock), as postflop_solve's device; default auto. Reading needs no GPU. The file does not choose: it may come from another computer."},
@@ -299,8 +332,11 @@ pub fn load_schema() -> Value {
 
 pub fn load(args: &Value) -> Result<Output, String> {
     let a: LoadArgs = crate::parse(args)?;
+    if a.plain && !a.resolve {
+        return Err("plain goes with resolve: true (an opened file has what it has; postflop_lock unlock_all takes nodelocks off)".into());
+    }
     let spot = match a.contents.as_deref() {
-        None => load_spot(&a.file, a.resolve, a.device.as_deref())?,
+        None => load_spot_as(&a.file, a.resolve, a.plain, a.device.as_deref())?,
         Some("strategy") if a.resolve => return Err("contents \"strategy\" reads the file, resolve solves it again: one of them".into()),
         Some("strategy") if theta_save::native::is_theta_file(&a.file) => load_for_study(&a.file, a.device.as_deref())?,
         Some("strategy") => return Err(format!("{}: contents is for .theta files (a .cfr has strategies only)", a.file)),

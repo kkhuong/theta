@@ -824,7 +824,8 @@ impl Game {
         self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         if !gb.any_deal(&self.cfg.board, &self.t.hands, [&self.t.weights[0], &self.t.weights[1]]) {
-            return Err("bunching: no pair of live hands can be dealt on this board: the folded players or the two ranges themselves always hold a card they need".into());
+            let why = "the folded players or the two ranges themselves always hold a card they need";
+            return Err(theta_runtime::fault::said::no_deal_folded(2, why).text(format!("bunching: no pair of live hands can be dealt on this board: {why}")));
         }
         let before = self.t.bunching.replace(std::sync::Arc::new(gb));
         if let Err(e) = self.verify_twins() {
@@ -1229,6 +1230,31 @@ impl Game {
         find(&self.root).unwrap_or(false)
     }
 
+    /// All the game's tree holds in memory: the rows, the nodes, what is attached to decisions (nodelocks), a predictive variant's predictions and
+    /// the free player of a trusted read. (Not the showdown tables, which are the smaller part and shared between boards.)
+    pub fn held_bytes(&self) -> usize {
+        use std::mem::size_of;
+        fn nodes(n: &Node) -> usize {
+            match n {
+                Node::Action(a) => {
+                    let extra = a.extra.as_deref().map_or(0, |e| {
+                        let lock = e.lock.as_ref().map_or(0, |l| 4 * l.strategy.len() + l.mask.len());
+                        size_of::<crate::tree::NodeExtra>() + lock + e.frozen.as_ref().map_or(0, Vec::len)
+                    });
+                    let body = size_of::<crate::tree::ActionNode>() + a.children.len() * size_of::<Node>() + a.packed.as_ref().map_or(0, |_| size_of::<crate::tree::Packed>());
+                    body + extra + a.children.iter().map(nodes).sum::<usize>()
+                }
+                // (A shared river deal holds one shape for its cards.)
+                Node::Chance(c) => size_of::<crate::tree::ChanceNode>() + c.built_children().len() * size_of::<Node>() + c.built_children().iter().chain(c.shape().filter(|_| c.is_shared())).map(nodes).sum::<usize>(),
+                _ => 0,
+            }
+        }
+        fn predicted(x: &crate::kernel::Aux) -> usize {
+            size_of::<crate::kernel::Aux>() + 4 * (x.pred.len() + x.acc.len()) + x.kids.iter().map(predicted).sum::<usize>()
+        }
+        self.storage_bytes() + nodes(&self.root) + self.predictions().map_or(0, predicted) + self.trust_bytes()
+    }
+
     /// Bytes of regrets and strategy sums actually held: 8 per entry in f32, 4 compressed.
     pub fn storage_bytes(&self) -> usize {
         fn walk(n: &Node) -> usize {
@@ -1247,12 +1273,9 @@ impl Game {
         walk(&self.root)
     }
 
-    /// Lock the decision at `path` (`tree::find` syntax, e.g. `r:0:c`) for the fast DCFR:
-    /// hands with `mask[h]` (all hands when `None`) play `strategy` — action-major, `actions x
-    /// hands` of the acting player, each locked hand's row normalised here — and stop learning;
-    /// their strategy sum is set to the locked row so the average strategy is the lock. Unlocked
-    /// hands keep learning. Solving continues from the current state (`iterate`), no restart.
-    pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), String> {
+    /// Whether `lock_strategy` takes the decision at `path` in this storage (the error says why not), and its player and number of actions.
+    /// For a caller that solves on before it locks.
+    pub fn can_lock(&self, path: &str) -> Result<(usize, usize), String> {
         if self.is_compressed() {
             return Err(theta_runtime::fault::said::storage_lock().text("storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), or with low_memory, which takes as much memory as 16bit"));
         }
@@ -1267,6 +1290,16 @@ impl Game {
                 "{path}: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
             )));
         }
+        Ok((player, n_act))
+    }
+
+    /// Lock the decision at `path` (`tree::find` syntax, e.g. `r:0:c`) for the fast DCFR:
+    /// hands with `mask[h]` (all hands when `None`) play `strategy` — action-major, `actions x
+    /// hands` of the acting player, each locked hand's row normalised here — and stop learning;
+    /// their strategy sum is set to the locked row so the average strategy is the lock. Unlocked
+    /// hands keep learning. Solving continues from the current state (`iterate`), no restart.
+    pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), String> {
+        let (player, n_act) = self.can_lock(path)?;
         let n = self.t.hands[player].len();
         if strategy.len() != n_act * n {
             return Err(format!("strategy has {} values, the node needs {} ({} actions x {} hands)", strategy.len(), n_act * n, n_act, n));
@@ -1779,8 +1812,10 @@ impl Game {
         (mes, w)
     }
 
+    /// The rows' bytes as they are held ([`Self::storage_bytes`]). Until 2026-12-26 8 for every f32 regret: 0 for a tree in 16 bits, next to nothing for a
+    /// compact one, and twice what a tree without strategy sums holds.
     pub fn memory_bytes(&self) -> usize {
-        self.root.count().1 * 8
+        self.storage_bytes()
     }
 }
 

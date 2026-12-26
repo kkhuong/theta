@@ -62,11 +62,8 @@ before.game.tree.preflop.settings.SIZES_OPEN_OTHERS
 before.game.tree.preflop.settings.SIZES_OPEN_SB
 before.settings.engine
 before.settings.engine.flopvalues
-before.settings.engine.flopvalues.nets
-before.settings.engine.flopvalues.nets.chips
-before.settings.engine.flopvalues.nets.icm
-before.settings.engine.flopvalues.nets.three_players
-before.settings.engine.flopvalues.nets.tournament
+before.settings.engine.flopvalues.net
+before.settings.engine.flopvalues.net_fingerprint
 before.settings.engine.flopvalues.rounds
 before.settings.engine.flopvalues.settings
 before.settings.engine.flopvalues.settings.average
@@ -136,6 +133,7 @@ before.settings.treeconfig.preflop.settings.SIZES_OPEN_BB_VS_SB
 before.settings.treeconfig.preflop.settings.SIZES_OPEN_BU
 before.settings.treeconfig.preflop.settings.SIZES_OPEN_OTHERS
 before.settings.treeconfig.preflop.settings.SIZES_OPEN_SB
+before.solved_with.algorithm
 before.solved_with.arch
 before.solved_with.commit
 before.solved_with.cores
@@ -207,6 +205,8 @@ summary.big_blind
 summary.board
 summary.contents
 summary.effective_stack
+summary.from_preflop
+summary.id
 summary.iterations
 summary.kind
 summary.line_before_the_flop
@@ -264,6 +264,7 @@ three.game.rake
 three.game.rake.cap
 three.game.rake.fraction
 three.game.stacks
+three.solved_with.algorithm
 three.solved_with.arch
 three.solved_with.commit
 three.solved_with.cores
@@ -306,10 +307,8 @@ three.tournament.prizes
 three.tournament.small_blind
 three.tournament.stacks
 three.tournament.total_chips
-two.game.algorithm
 two.game.allin_commit
 two.game.allin_threshold
-two.game.answer
 two.game.bets
 two.game.bets.flop
 two.game.bets.flop.allin
@@ -353,7 +352,6 @@ two.game.payoffs.next_level
 two.game.payoffs.payouts
 two.game.players
 two.game.pot
-two.game.pruning
 two.game.rake
 two.game.rake.cap
 two.game.rake.folds
@@ -370,6 +368,7 @@ two.game.table.stacks
 two.settings.results.ev
 two.settings.results.exploitability
 two.settings.results.mes
+two.solved_with.algorithm
 two.solved_with.arch
 two.solved_with.commit
 two.solved_with.cores

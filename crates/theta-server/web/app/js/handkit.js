@@ -6,13 +6,13 @@
 //
 // ctx is the preflop page's (see handtools.js).
 
-import { live, run as call, fs, joinPath, splitPath } from './api.js';
+import { live, run as call, fs, joinPath, splitPath, unique } from './api.js';
 import { handTree } from './hand.js';
 import { actionsOf, fakeHand, lineOf } from './handdata.js';
 import { decorate } from './actions.js';
 import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS, showProblem, clearProblem } from './ui.js';
 import { settings, displayArg } from './settings.js';
-import { fileIn } from './files.js';
+import { fileOut } from './files.js';
 import { problemOf } from './problem.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -47,7 +47,7 @@ export function decisionOf(ctx, path = ctx.path) {
   const node = last.nodes.get(path);
   if (!node) throw new Error('This decision is not on screen.');
   const tree = handTree(fakeHand(spot, last, path));
-  const acts = actionsOf(spot, tree, node);
+  const acts = actionsOf(spot, tree, node, last.nodes);
   const deco = decorate(acts.map((a) => ({
     kind: a.series === 'allin' ? 'allin' : a.series.startsWith('bet') ? 'raise' : a.series,
     size: a.series === 'allin' ? 1e9 : Number(a.series.slice(3)) || 0,
@@ -64,7 +64,7 @@ export function lineText(ctx, path = ctx.path, upTo = null) {
   for (const st of steps) {
     const take = st.taken ?? (st.node.path === path ? upTo : null);
     if (take == null) continue;
-    const acts = actionsOf(spot, handTree(fakeHand(spot, last, st.node.path)), st.node);
+    const acts = actionsOf(spot, handTree(fakeHand(spot, last, st.node.path)), st.node, last.nodes);
     parts.push(`${seats[st.node.player] || `Seat ${st.node.player + 1}`} ${acts[take]?.label || st.node.actions[take]?.action}`);
   }
   return parts.length ? parts.join(' › ') : 'the first decision';
@@ -113,7 +113,7 @@ export async function ensureSession(ctx, onStatus) {
   if (run.session) return run.session;
   if (!run.file) throw new Error('Nothing is open.');
   const info = await fs.info();
-  run.spot.work = run.spot.work || joinPath(info.work, `preflop-${Date.now().toString(36)}.theta`, info.separator);
+  run.spot.work = run.spot.work || joinPath(info.work, `preflop-${unique()}.theta`, info.separator);
   onStatus?.('Reading the whole hand into memory…');
   const id = await live.create({ path: run.file, work: run.spot.work, autosave_seconds: autosave() });
   for (;;) {
@@ -216,7 +216,7 @@ export function downloadServerFile(path) {
 /** A path in a folder of its own in the server's work directory: a result fetched as a download. */
 export async function scratchPath(name) {
   const info = await fs.info();
-  const dir = await fs.mkdir(joinPath(info.work, `out-${Date.now().toString(36)}`, info.separator));
+  const dir = await fs.mkdir(joinPath(info.work, `out-${unique()}`, info.separator));
   return joinPath(dir.path || dir, name.replace(/[\\/:*?"<>|]+/g, ' '), info.separator);
 }
 
@@ -249,7 +249,7 @@ export function outputTarget(defaultName) {
     async resolve(fileName = defaultName) {
       if (where === 'download') return { path: await scratchPath(fileName), download: true, name: fileName };
       const typed = name.value.trim() || fileName;
-      return { path: await fileIn(typed), download: false, name: splitPath(typed).name };
+      return { path: await fileOut(typed), download: false, name: splitPath(typed).name };
     },
     deliver(r) {
       if (r.download) {
@@ -270,7 +270,7 @@ export function textResult(text, { name = 'export.txt', rows = 12, type = 'text/
     const ok = await dialog({ title: 'Save in the theta folder', body: field('File (a bare name is in the theta folder)', input), buttons: [['Cancel', null], ['Save', true, 'primary']] });
     if (!ok) return;
     try {
-      const path = await fileIn(input.value.trim() || name);
+      const path = await fileOut(input.value.trim() || name);
       await fs.write(path, area.value, true);
       toast(`Saved ${path}`);
     } catch (e) { toast(e, 'error'); }
@@ -316,7 +316,7 @@ export function lineActions(ctx, { allow = (n, i) => i > 0, preflopOnly = true }
   for (const node of ctx.last.nodes.values()) {
     if (preflopOnly && (node.street ?? 0) > 0) continue;
     let acts;
-    try { acts = actionsOf(ctx.spot, handTree(fakeHand(ctx.spot, ctx.last, node.path)), node); } catch { continue; }
+    try { acts = actionsOf(ctx.spot, handTree(fakeHand(ctx.spot, ctx.last, node.path)), node, ctx.last.nodes); } catch { continue; }
     acts.forEach((a, i) => { if (allow(node, i)) out.push({ value: `${node.path}|${i}`, label: `${ctx.seats[node.player] || `Seat ${node.player + 1}`} at ${lineText(ctx, node.path)}: ${a.label}`, node, index: i }); });
   }
   return out;

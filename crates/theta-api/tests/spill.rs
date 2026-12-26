@@ -102,4 +102,17 @@ fn idle_spots_spill_and_come_back_the_same() {
     assert_eq!(open["open"], json!(["a", "b"]));
     theta_api::call("postflop_close", &json!({"handle": "all"})).unwrap();
     assert_eq!(registry("postflop.spots").entries, 0);
+    // Every storage counts for what it holds: one spot of 16 bits, compact or low memory is over the limit too, says its size, and comes back the same.
+    solve("a", 100);
+    for more in [json!({"storage": "16bit"}), json!({"storage": "compact"}), json!({"storage": "f32", "low_memory": true})] {
+        let r = wide(more.clone());
+        let (said, needs) = (r["tree"]["memory_mb"].as_f64().unwrap(), r["run"]["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6);
+        assert!(said > 1.0 && said < needs, "{more}: {said} MB of {needs}");
+        let before = node("wide", "");
+        let spilled = registry("postflop.spots").spilled;
+        node("a", "");
+        let s = registry("postflop.spots");
+        assert!(s.resident_bytes < 4 << 20 && s.spilled > 0, "{more}: {s:?}, {spilled} before");
+        assert_eq!(node("wide", ""), before, "{more}");
+    }
 }

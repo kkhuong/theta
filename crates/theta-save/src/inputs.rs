@@ -280,9 +280,29 @@ pub struct FlopValues {
     pub icm: bool,
     pub tournament: bool,
     pub three_way: bool,
-    /// The leaf nets by fingerprint; null: none used.
+    /// The leaf nets; null: none used.
     #[serde(deserialize_with = "named")]
-    pub nets: Option<Value>,
+    pub nets: Option<Nets>,
+}
+
+/// The leaf nets behind the flop values.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Nets {
+    /// Of the flops two players see.
+    #[serde(deserialize_with = "named")]
+    pub of_two: Option<Net>,
+    /// Of the flops three see: its fingerprint.
+    #[serde(deserialize_with = "named")]
+    pub of_three: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Net {
+    /// "chip", "tournament" or "icm".
+    pub name: String,
+    pub fingerprint: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -299,7 +319,7 @@ pub struct FlopBets {
 
 impl FlopValues {
     /// `s` taken apart by name: a setting added to the rounds does not compile until the file has it.
-    pub fn of(s: &theta_preflop::realize::Settings, rounds: usize, round_iterations: Option<u64>, nodelocks_in_rounds: bool, nets: Option<Value>) -> FlopValues {
+    pub fn of(s: &theta_preflop::realize::Settings, rounds: usize, round_iterations: Option<u64>, nodelocks_in_rounds: bool, nets: Option<Nets>) -> FlopValues {
         let theta_preflop::realize::Settings {
             flops, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, smooth, average, leafnet, leafnet_icm, tournament, leafnet3,
         } = s.clone();

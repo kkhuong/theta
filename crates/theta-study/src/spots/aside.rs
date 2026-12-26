@@ -44,7 +44,7 @@ impl Aside {
     /// The storage the file's numbers were in (None: strategies alone, as well in any).
     fn storage(&self) -> Result<Option<&'static str>, String> {
         let mut file = std::fs::File::open(&self.file).map_err(|e| format!("{}: {e}", self.file.display()))?;
-        Ok(theta_postflop::save::Index::read(&mut file)?.built(&mut file)?.storage)
+        Ok(theta_postflop::save::Index::read(&mut file)?.built()?.storage)
     }
 }
 
@@ -60,7 +60,7 @@ impl Spot {
         if self.spilled.is_some() {
             return 0;
         }
-        self.engine.with_game(|g| g.memory_bytes() as u64).unwrap_or(0)
+        self.engine.with_game(|g| g.held_bytes() as u64).unwrap_or(0)
     }
 
     /// Whether the spot can go through a `.theta` file and come back the same.

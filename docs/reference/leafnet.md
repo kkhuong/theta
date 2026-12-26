@@ -160,8 +160,20 @@ The tournament net prices that under any valuation:
   players on the button and in the big blind, blinds 0.5/1, BB ante 1bb posted first from the stack; the line gains
   `tour` with the features and the curve). `leafnet_train` with `LEAFNET_TOUR=1` trains it (chip spots get
   features 0).
-- **In a solve**: `postflop: {"type": "leafnet", "icm": true}` under any tournament model uses the tournament net
-  (refused under chip EV). Each end's curve costs 0.2-0.9 s under FGS at depth 2 and next to nothing under ICM.
+- **In a solve**: `postflop: {"type": "leafnet"}` under any tournament model uses the tournament net (since 2026-12-26; before, only with
+  `"icm": true`, and a call that did not say it got the chip net). `"icm": false` asks for the chip net, which then warns; `"icm": true` is
+  refused under chip EV, where the chip net is always used. The chip net is also taken by itself where prize money is linear in chips: two
+  players without other tables, or one prize (without bounties, FGS, continuation values or a stack to reach). That hand is the chip EV hand,
+  and the tournament net, trained on tables of 3 to 9 players, only adds its own error there. The answer names the net (`leaf_net`: `tournament`, `icm` or `chip`), and so does
+  the file of the hand (`engine.flopvalues.net`, with the net's fingerprint), so an opened hand warns as its solve did.
+- **Warnings**: `leafnet_error` (how far the tournament net is off by the tests below, in % of the pot's prize money: 1.9 with every
+  player left paid, 2.5 on the bubble, 3.1 with one prize, 3.7 under FGS, 6.4 in satellites, its weakest kind), `leafnet_chip_under_payouts` (the
+  chip net: 13.2, 14.8, 3.5, 19.4 and 31.0), `leafnet_linear` (the tournament net asked for where the chip net fits), `leafnet_unchecked` (below) and
+  `leafnet_unraked` (chip EV with rake). A net of your own (`THETA_LEAFNET_TOUR`, `THETA_LEAFNET`) has no figure: the warning says so. A net
+  trained again needs its own figures in `theta-api/src/nash/leafnet.rs`.
+- **The sum**: the EVs of a hand valued by this net need not add up to the prize pool exactly (99.95 of 100 with 50/30/20): each player's values
+  are predicted on their own.
+- **Cost**: Each end's curve costs 0.2-0.9 s under FGS at depth 2 and next to nothing under ICM.
 - **Exact alternative**: realization with `tournament: true` solves each end's flops with the same payoffs
   (docs/USAGE.md §8).
 - **Training**: `LEAFNET_TOUR=1 leafnet_train`. A spot-player whose share of the swing passes
@@ -176,7 +188,7 @@ The tournament net prices that under any valuation:
   the ICM net 5.9 / 6.2. Those sets chose the shipped variant; on fresh data solved after shipping it gives 3.7 /
   6.0 on 22 new FGS ends (ICM net 8.4 / 9.3) and 3.6 / 4.6 on 24 new ICM spots (ICM net 7.7 / 7.0; satellites
   6.4 against 14.7). Details, learning curve and data estimate: results/leafnet_fgs_2026-12-20/README.md.
-- **Not checked yet**: other tables (`mtt_icm`) and bounties. All training and test spots are single tables of 3-9 players
+- **Not checked yet**: other tables (`mtt_icm`), bounties, satellites that end at a stack (`milestone`), continuation values and two players (with bounties or FGS). All training and test spots are single tables of 3-9 players
   without bounties; `nash` then adds the warning `leafnet_unchecked`. Under `mtt_icm` the net's inputs are inside the
   training data for ordinary payouts and often outside it late in a satellite
   (results/leafnet_fgs_2026-12-20/mtt_features.sn).

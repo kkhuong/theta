@@ -22,20 +22,12 @@ pub(super) fn called(a: &mut NashArgs) -> Result<Called, String> {
     let players = setup.players();
     let model = std::mem::take(&mut a.equity).into_model(players, setup.grain)?;
     let monte_carlo = a.engine == EngineArg::MonteCarlo;
-    let realization = a.postflop.realization();
+    let mut realization = a.postflop.realization();
     if realization.is_some() && !monte_carlo {
         return Err("the realization postflop model needs the monte_carlo engine".into());
     }
-    if realization.as_ref().is_some_and(|r| r.settings.leafnet_icm) {
-        // The tournament net serves every tournament model (fed each end's value curve); without
-        // one, the ICM net serves plain ICM only.
-        let tour = theta_preflop::realize::leafnet::shipped_tour()?.is_some();
-        if matches!(model, EquityModel::ChipEv { .. }) {
-            return Err("the tournament leaf net (postflop leafnet icm: true) needs a tournament equity model (icm, mtt_icm, fgs, ...)".into());
-        }
-        if !tour && !matches!(model, EquityModel::Icm { bounty: None, .. }) {
-            return Err("the ICM leaf net (postflop leafnet icm: true) needs ICM payouts without bounties (equity model icm); other tournament models need the tournament net (THETA_LEAFNET_TOUR)".into());
-        }
+    if let (Some(r), PostflopArgs::Leafnet { icm, .. }) = (&mut realization, &a.postflop) {
+        r.settings.leafnet_icm = leafnet::for_payouts(*icm, &model, players)?;
     }
     let (tree, postflop) = (std::mem::take(&mut a.tree), std::mem::take(&mut a.postflop));
     let script = tree.script_rules()?;

@@ -92,19 +92,7 @@ fn with_inputs(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
 }
 
 fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
-    let b = std::fs::read(file).unwrap();
-    let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
-    let dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
-    let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
-    let mut meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
-    change(&mut meta);
-    let meta = serde_json::to_vec(&meta).unwrap();
-    let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
-    let mut to = b[..word(16)].to_vec();
-    to[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
-    to.extend(dir);
-    theta_runtime::stored::header::seal(&mut to);
-    std::fs::write(out, to).unwrap();
+    std::fs::write(out, theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), change)).unwrap();
 }
 
 /// Each field of what a file's spot is built from: taken out, the file is refused by the field's name; changed, it is refused or reads otherwise.

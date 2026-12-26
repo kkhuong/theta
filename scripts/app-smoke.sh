@@ -6,7 +6,8 @@
 #     - a request for another host name is refused (the DNS-rebinding guard);
 #     - the app's start page loads in jsdom against that server (results/gui_merge_2026-12-16/smoke, page "home":
 #       the route table, the nav, every route loads, no runtime error) and the quick tournament form works (page
-#       "tourney": ladders, a GTOW spot file, Solve sends its theta_request) when its node_modules exist;
+#       "tourney": ladders, a GTOW spot file, Solve sends its theta_request) and the first 3-way solve of a new
+#       theta folder is saved (page "3way-first") when its node_modules exist;
 #   then stops the server. The whole page smoke (`node run.mjs`) stays a manual run.
 #
 #   scripts/app-smoke.sh [THETA_SERVER_BINARY]     (default: the fast-test build in $CARGO_TARGET_DIR, built if missing)
@@ -58,11 +59,11 @@ smoke=$THETA/results/gui_merge_2026-12-16/smoke
 if command -v npm >/dev/null && [ ! -d "$smoke/node_modules/jsdom" ]; then
   (cd "$smoke" && npm install --no-audit --no-fund --silent >/dev/null 2>&1) || true   # jsdom, once (needs the network)
 fi
-pages="home tourney"; npages=2
+pages="3way-first home tourney"; npages=3
 if [ "${APP_SMOKE_PAGES:-}" = all ]; then pages=; npages=$(ls "$smoke/pages" | grep -c '\.mjs$'); fi
 if [ -d "$smoke/node_modules/jsdom" ] && command -v node >/dev/null; then
   out=$(cd "$smoke" && SMOKE_SERVER="$url/" node run.mjs $pages 2>&1) || true
-  case "$out" in *"all $npages pages passed"*) check "jsdom: ${pages:-every page} ($(printf %s "$out" | grep -o '[0-9]*/[0-9]* checks' | paste -sd ' ' -))" ok ;; *) check "jsdom: the app's start page and Quick MTT" "$(printf %s "$out" | tail -6)" ;; esac
+  case "$out" in *"all $npages pages passed"*) check "jsdom: ${pages:-every page} ($(printf %s "$out" | grep -o '[0-9]*/[0-9]* checks' | paste -sd ' ' -))" ok ;; *) check "jsdom: the first 3-way solve, the app's start page and Quick MTT" "$(printf %s "$out" | tail -6)" ;; esac
 else
   echo "   skipped: the jsdom page (jsdom is not installed in results/gui_merge_2026-12-16/smoke and npm install failed)"
 fi

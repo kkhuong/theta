@@ -3,14 +3,15 @@
 //
 //   node tests/page_settings.mjs WEB_APP_JS_DIR            the checks
 //   node tests/page_settings.mjs WEB_APP_JS_DIR --cases    JSON for the server: { page: { setting: arguments } }
-import { writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 globalThis.document ??= { addEventListener() {}, documentElement: { dataset: {}, style: {}, classList: { toggle() {} } } };
 globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
-globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const kept = new Map();
+globalThis.localStorage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
 const [jsDir, mode] = process.argv.slice(2);
 const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
 const P = await load('pagesettings.js');
@@ -75,6 +76,123 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
   if (!said.includes('chip EV')) bad.push(`Auto sizes, ${model}: not refused`);
 }
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
+
+// A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
+const { fillByEv, oneTyped, sharesOf } = await load('frequencies.js');
+const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
+eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
+eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
+eq('nothing typed', near(sharesOf([0.123, 0.877], [null, null])), [0.123, 0.877]);
+eq('all typed', near(sharesOf([0.5, 0.5], ['30', '70'])), [0.3, 0.7]);
+eq('all typed, rounded thirds', near(sharesOf([0.4, 0.3, 0.3], ['33.3', '33.3', '33.3'])), [0.3333, 0.3333, 0.3333]);
+refuses('140 %', () => sharesOf([0.2, 0.8], ['80', '60']), '140 %');
+// "Scale" and "Least exploitable" set one action: 30 / 40 / 30 typed there locked 6 / 64 / 30 until 2026-12-26.
+eq('one typed for a fit of one action', [oneTyped([0.1, 0.2, 0.7], [null, '80', null]), oneTyped([0.1, 0.9], ['30', '70']), oneTyped([0.1, 0.9], [null, null])], [1, 0, null]);
+eq('typed as the others come out anyway', oneTyped([0.1, 0.2, 0.7], ['2.5', '80', '17.5']), 0 + 1);
+refuses('two typed for a fit of one action', () => oneTyped([0.1, 0.2, 0.7], ['30', '40', null]), 'one action');
+refuses('all typed, 60 %', () => sharesOf([0.2, 0.8], ['40', '20']), '60 %');
+refuses('no number', () => sharesOf([0.2, 0.8], ['-1', null]), '0 to 100');
+
+// The hands of those frequencies: by EV, and the share asked for also where the action has no EV because nobody takes it (after
+// "always check" a bet of 50 % locked 0 %).
+const deco3 = [{ index: 2 }, { index: 1 }, { index: 0 }]; // all-in, bet, check: the node's order is check, bet, all-in
+const got = (hands, shares) => { const f = fillByEv(hands, deco3, shares); const w = hands.reduce((t, x) => t + x.weight, 0); return near([0, 1, 2].map((a) => hands.reduce((t, x) => t + (f[x.hand]?.[a] || 0) * x.weight, 0) / w)); };
+const hand = (h, weight, ...action_ev) => ({ hand: h, weight, action_ev });
+const three = [hand('AhKh', 1, 1, 3, 2), hand('7h7d', 0.5, 2, 1, 0), hand('5h4h', 1, 0, 0.5, 1)];
+eq('filled by EV', got(three, [0.1, 0.5, 0.4]), [0.4, 0.5, 0.1]);
+eq('the best hand bets first', near(fillByEv(three, deco3, [0, 0.4, 0.6]).AhKh), [0, 1, 0]);
+const never = three.map((x) => ({ ...x, action_ev: [x.action_ev[0], null, null] }));
+eq('bets nobody makes', got(never, [0.1, 0.5, 0.4]), [0.4, 0.5, 0.1]);
+eq('every hand as often', near(fillByEv(never, deco3, [0, 0.5, 0.5])['7h7d']), [0.5, 0.5, 0]);
+eq('one hand without the EV', got([{ ...three[0], action_ev: [1, null, 2] }, three[1], three[2]], [0.1, 0.6, 0.3]), [0.3, 0.6, 0.1]);
+
+// Two windows that solve in the same millisecond get two work files: one name for both held one of the spots, and the answer cache
+// kept that file for the other one too.
+const { unique } = await load('api.js');
+const now = Date.now;
+Date.now = () => 1;
+eq('names made in the same millisecond differ', new Set(Array.from({ length: 50 }, unique)).size, 50);
+Date.now = now;
+for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
+  if (/joinPath\(.*Date\.now\(\)|saveTo:.*Date\.now\(\)/.test(line)) bad.push(`${f}: a file named by the time alone (api.js, unique): ${line.trim().slice(0, 90)}`);
+}
+
+// The server's classes run from 22 up, the grid from AA down: a class's place on it is range.js cellOf / cellClass, never its index divided.
+for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
+  if (/k % 13\) \*|k \/ 13\) \*/.test(line)) bad.push(`${f}: a hand class drawn at its index (range.js, cellOf): ${line.trim().slice(0, 90)}`);
+}
+
+// Windows that share a last solve: a thing goes when no living window shows it, and not before.
+const { make, GRACE = 20000 } = await load('holders.js');
+const shared = new Map();
+const storage = { getItem: (k) => shared.get(k) ?? null, setItem: (k, v) => shared.set(k, v) };
+const held = new Map(); // the browser's Web Locks: name -> { over: it is let go, end: lets it go }
+const locks = {
+  request: async (name, f) => {
+    while (held.has(name)) await held.get(name).over;
+    let end; const over = new Promise((r) => { end = r; });
+    held.set(name, { over, end: () => { held.delete(name); end(); } });
+    try { return await Promise.race([f(), over]); } finally { held.delete(name); end(); }
+  },
+  query: async () => ({ held: [...held.keys()].map((name) => ({ name })) }),
+};
+let clock = 1e12;
+const opened = (id, l = locks) => make({ id, storage, locks: l, now: () => clock });
+/** The window shows it no more; whether it goes then. */
+const lets = async (w, thing) => { await w.release(thing); return (await w.sweep([], thing)).length === 1; };
+const close = (id) => held.get(`theta-window-${id}`).end();
+const [winA, winB] = [opened('a'), opened('b')];
+await winA.hold('file:1'); await winB.hold('file:1');
+eq('another window shows it', await lets(winA, 'file:1'), false);
+eq('the last one lets it go', await lets(winB, 'file:1'), true);
+await winA.hold('file:2'); await winA.hold('spot:x'); await winB.hold('file:3');
+eq('all alive: nothing is left behind', await winB.sweep(), []);
+// A reload: the lock is away for a moment, and another window opens or solves on just then.
+close('a');
+eq('the first sight of a missing lock clears nothing', await winB.sweep(), []);
+eq('and asks for another look', winB.unsure?.(), true);
+await winB.hold('file:2');
+eq('nor does the last one that is sure to live', await lets(winB, 'file:2'), false);
+clock += GRACE - 1;
+eq('nor a look too soon', await winB.sweep(), []);
+const backA = opened('a'); await backA.hold('file:2'); await backA.hold('spot:x');
+clock += GRACE;
+eq('back from the reload it shows its thing again', [await winB.sweep(), await lets(winB, 'file:2')], [[], false]);
+close('a');
+eq('its next reload is not counted from the one before', await winB.sweep(), []);
+clock += GRACE;
+eq('a closed window\'s things, but for what a page shows again', await winB.sweep(['spot:x']), ['file:2']);
+eq('nothing left to wait for', winB.unsure?.(), false);
+eq('and then those', await winB.sweep(), ['spot:x']);
+await winB.hold('file:4'); await opened('c').hold('file:4'); await winB.hold('file:7'); await opened('e').hold('file:7'); await opened('e2').hold('file:8');
+close('e'); close('e2');
+await opened('e').hold('file:9'); await opened('e2').hold('file:9');
+eq('a reloaded window that shows another thing now holds the old one no more', [await winB.sweep(), await lets(winB, 'file:7')], [['file:8'], true]);
+close('c');
+await winB.sweep();
+clock += GRACE;
+eq('beside it only a closed window shows it: goes', await lets(winB, 'file:4'), true);
+await winB.hold('file:6');
+await winB.hold('file:10'); await winB.release('file:10'); await opened('n').hold('file:10');
+eq('a window that opens just then keeps it', await winB.sweep([], 'file:10'), []);
+eq('one that no other window ever showed goes at once', await lets(winB, 'file:6'), true);
+const { ownWorkFile, holders, letGo } = await load('api.js');
+// A 2-way spot is closed at once, and letGo says when: its memory is what the next solve is given (the server looks at what is free).
+const sent = [];
+globalThis.fetch = async (url, init) => { sent.push(`${String(url).split('/api/').pop()} ${init?.body || ''}`); return { ok: true, status: 200, json: async () => ({ result: {} }) }; };
+await holders.hold('spot:h1');
+const began = performance.now();
+await letGo('spot:h1');
+eq('the spot is closed', sent, ['postflop_close {"handle":"h1"}']);
+eq('and without a wait', performance.now() - began < 200, true);
+kept.set('theta.holders', JSON.stringify({ 'spot:h2': ['another'] }));
+await holders.hold('spot:h2'); await letGo('spot:h2');
+eq('not while another window shows it', sent.length, 1);
+eq('only files the page named itself are deleted', ['/w/open/3way-1798272000000-ab12cd.theta', 'C:\\w\\open\\3way-1798272000000-ab12cd.theta', '/w/3way-1798272000000-ab12cd.theta', '/w/open/3way-Kh7d2c5s9h.theta', '/w/open/my spot.theta'].map((f) => ownWorkFile?.(f)), [true, true, false, false, false]);
+const plain = opened('d', null);
+shared.set('theta.holders', JSON.stringify({ 'file:5': ['gone'] }));
+await plain.hold('file:5');
+eq('without locks every window counts as alive', [await lets(plain, 'file:5'), await plain.sweep()], [false, []]);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

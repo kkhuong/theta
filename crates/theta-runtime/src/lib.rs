@@ -47,6 +47,7 @@ pub mod resources;
 pub mod rules;
 pub mod scoped;
 pub mod stored;
+pub mod run_id;
 pub mod sysinfo;
 pub mod tempdir;
 pub mod tuning;

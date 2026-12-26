@@ -305,6 +305,9 @@ impl Action {
     }
 }
 
+/// Chips that are none: the rounding of sums, far below the smallest bet (`chip_unit` 0.0001).
+const NOTHING: f64 = 1e-7;
+
 /// A menu's identity for sharing its action list (`Builder::action_list`): per action its total's bits for a bet or
 /// raise, else a code no bet total has (a NaN pattern).
 fn menu_key(actions: &[Action]) -> Vec<u64> {
@@ -319,12 +322,17 @@ fn menu_key(actions: &[Action]) -> Vec<u64> {
         .collect()
 }
 
+/// Chips as a name has them: whole, with two decimals ("7.50"), or with as many as the amount needs, six at most: antes of an eighth of a blind leave
+/// stacks of 40.125, and an all-in of it is another bet than one to 40.12.
 pub fn fmt_chips(x: f64) -> String {
     if (x - x.round()).abs() < 1e-9 {
-        format!("{}", x.round() as i64)
-    } else {
-        format!("{:.2}", x)
+        return format!("{}", x.round() as i64);
     }
+    let two = format!("{x:.2}");
+    if two.parse::<f64>().is_ok_and(|y| (x - y).abs() < 5e-7) {
+        return two;
+    }
+    format!("{x:.6}").trim_end_matches('0').into()
 }
 
 /// Node and storage counts of a tree (`Builder::count`, `Game::estimate`).
@@ -2072,8 +2080,11 @@ impl<'a> Builder<'a> {
         board.len() - 3
     }
 
+    /// Chips behind. What sums of fractional chips leave of a stack that is in (1e-15 of a chip) is nothing: until 2026-12-26 it was bet again, an
+    /// "all-in" over the all-in, or on the next street. The reference tree (`reference/fuzz/tree2.rs`) has the same margin.
     fn remaining(&self, s: &State, p: usize) -> f64 {
-        self.cfg.eff_stack - s.invested[p]
+        let behind = self.cfg.eff_stack - s.invested[p];
+        if behind <= NOTHING { 0.0 } else { behind }
     }
 
     fn pot_now(&self, s: &State) -> f64 {
@@ -2090,11 +2101,20 @@ impl<'a> Builder<'a> {
             ((total / unit).round() * unit).max(s.street_bet[p] + unit)
         };
         let behind = max_total - t;
-        if t >= max_total || behind < self.cfg.allin_threshold * (after_pot + (t - s.street_bet[p]))
-        {
+        let nearly = behind < self.cfg.allin_threshold * (after_pot + (t - s.street_bet[p]));
+        if behind <= NOTHING || nearly && self.all_in_allowed(s, p) {
             t = max_total;
         }
         t
+    }
+
+    /// Whether the largest bet of a live game (`StreetCaps`) lets player `p` put the whole stack in here. Where it does not there is no all-in for a size to
+    /// become: until 2026-12-26 such a size (`allin_threshold`) became the largest bet, 282 of 416.
+    fn all_in_allowed(&self, s: &State, p: usize) -> bool {
+        let all_in = s.street_bet[p] + self.remaining(s, p);
+        let largest = s.street_bet[0].max(s.street_bet[1]);
+        let within = |most: Option<f64>| most.is_none_or(|m| all_in <= m + 1e-9);
+        within(self.cfg.caps.max_bet.map(|by| largest + by)) && within(self.cfg.caps.max_bet_total)
     }
 
     fn action(&mut self, s: State) -> Node {
@@ -2369,7 +2389,7 @@ impl<'a> Builder<'a> {
         } else {
             actions.push(Action::Fold);
             actions.push(Action::Call);
-            let can_raise = self.remaining(s, p) > facing
+            let can_raise = self.remaining(s, p) > facing + NOTHING
                 && self.remaining(s, o) > 0.0
                 && s.bets_this_street < self.cfg.cap;
             if can_raise {
@@ -2380,7 +2400,7 @@ impl<'a> Builder<'a> {
                 for &pct in menu.raise_sizes(s.bets_this_street) {
                     let want = s.street_bet[o] + pct / 100.0 * after_call;
                     let t = self.clamp_total(s, p, want, pot_now);
-                    if t > s.street_bet[o] {
+                    if t > s.street_bet[o] + NOTHING {
                         actions.push(Action::Bet(t));
                     }
                 }
@@ -2405,14 +2425,13 @@ impl<'a> Builder<'a> {
 
     /// `TreeConfig::allin_commit`: bets and raises that put in at least that share of the actor's
     /// chips behind become all-in (kept once, last). Off (0) on this street: the actions unchanged.
-    /// Where live caps keep the all-in out of the menu, nothing is converted.
+    /// Where live caps keep the all-in out of the menu, nothing is converted (until 2026-12-26 nowhere under a `max_bet`).
     fn apply_commit(&self, s: &State, actions: Vec<Action>) -> Vec<Action> {
         let share = self.cfg.allin_commit[Self::street(&s.board)];
-        let caps = &self.cfg.caps;
-        if share <= 0.0 || caps.max_bet.is_some() || caps.max_bet_total.is_some() {
+        let p = s.to_act;
+        if share <= 0.0 || !self.all_in_allowed(s, p) {
             return actions;
         }
-        let p = s.to_act;
         let behind = self.remaining(s, p);
         let all_in = s.street_bet[p] + behind;
         let mut out: Vec<Action> = Vec::with_capacity(actions.len());
@@ -2969,3 +2988,6 @@ mod stochastic_mode_tests;
 mod row_fill_tests;
 #[cfg(test)]
 mod exact_dither_tests;
+
+#[cfg(test)]
+mod fraction_tests;

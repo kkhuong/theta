@@ -37,7 +37,7 @@ use theta_preflop::mc::{mask_range, Subtree};
 use theta_preflop::nash::{Bounty, EquityModel};
 use theta_preflop::range::parse_combo_range_checked;
 use theta_save::groups::Groups;
-use theta_save::inputs::{Engine, FlopValues, From, Inputs, Parts};
+use theta_save::inputs::{Engine, FlopValues, From, Inputs, Net, Nets, Parts};
 
 /// Theta's own setting of a tournament ICM hand beside HRC's: how it is computed, where the user chose it.
 const MTT_METHOD: &str = "thetamethod";
@@ -207,7 +207,9 @@ pub(crate) fn inputs_of(settings: &Value) -> Result<Inputs, String> {
         None | Some("off") => None,
         Some(_) => {
             let rounds = serde_json::from_value(values["settings"].clone()).map_err(|e| format!("flopvalues: {e}"))?;
-            let nets = Some(&values["nets"]).filter(|v| !v.is_null()).cloned();
+            let said = |k: &str| values[k].as_str().map(String::from);
+            let nets = Nets { of_two: said("net").zip(said("net_fingerprint")).map(|(name, fingerprint)| Net { name, fingerprint }), of_three: said("net_of_three_fingerprint") };
+            let nets = Some(nets).filter(|n| n.of_two.is_some() || n.of_three.is_some());
             Some(FlopValues::of(&rounds, values["rounds"].as_u64().unwrap_or(0) as usize, None, values["nodelocks_in_rounds"] == true, nets))
         }
     };

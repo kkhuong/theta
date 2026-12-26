@@ -313,7 +313,7 @@ impl Payoffs {
         self.known(json!({
             "stacks": self.behind.iter().map(|&s| c(s)).collect::<Vec<_>>(), "seats": self.seats,
             "small_blind": c(self.setup.small_blind), "big_blind": c(self.setup.big_blind), "ante": c(self.setup.ante),
-            "ante_type": format!("{:?}", self.setup.ante_type), "moving_button": self.setup.moving_button,
+            "ante_type": theta_preflop::named::ante_type(self.setup.ante_type), "moving_button": self.setup.moving_button,
         }))
     }
 

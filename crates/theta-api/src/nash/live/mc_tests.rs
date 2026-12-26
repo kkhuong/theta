@@ -171,8 +171,9 @@ fn sessions(answer: &Value) -> Value {
 fn same(live: &Result<Value, String>, file: &Result<Value, String>, what: &str) {
     match (live, file) {
         (Ok(live), Ok(file)) => {
-            assert_eq!(live["text"], file["text"], "{what}: text");
-            // (What a file says of itself, a session has no file for.)
+            // (What a file says of itself, a session has no file for: `file_info`, and the line that names its nodelocks.)
+            let own = |v: &Value| v["text"].as_str().unwrap_or("").lines().filter(|l| !l.starts_with("nodelocked in the file: ")).collect::<Vec<_>>().join("\n");
+            assert_eq!(own(live), own(file), "{what}: text");
             let (live, file) = (sessions(live), sessions(file));
             assert!(live == file, "{what}: the results differ at {}", first_difference(&live, &file, ""));
         }

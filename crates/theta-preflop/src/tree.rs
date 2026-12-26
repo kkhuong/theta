@@ -324,9 +324,14 @@ pub enum TreeRules {
     Custom(custom::Custom),
 }
 
-/// A raise at or above this share of the all-in becomes the all-in (`applyAllinThreshold`).
+/// A raise at or above this share of the all-in becomes the all-in (`applyAllinThreshold`). Where a live game's caps keep the all-in out there is none
+/// for a size to become: it stays (until 2026-12-26 it became the largest raise allowed). HRC knows no caps.
 fn apply_threshold(pos: &Position, sizes: Vec<i64>, threshold: f64) -> Vec<i64> {
     let all_in = pos.max_raise;
+    let caps = &pos.setup.caps;
+    if !caps.is_off() && caps.largest_raise(pos) != Some(all_in) {
+        return sizes;
+    }
     let limit = all_in as f64 * threshold / 100.0;
     sizes.into_iter().map(|s| if s as f64 >= limit { all_in } else { s }).collect()
 }

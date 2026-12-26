@@ -357,7 +357,7 @@
       "gain_pct": 1.5345278653231533
      },
      "iterations": 50,
-     "seconds": 4.4,
+     "seconds": 3.7,
      "villain_model": null,
      "device": "cpu",
      "storage": "f32",
@@ -680,13 +680,14 @@
      "not_on_the_gpu": "a GPU worker only where theta tune measured it faster (batch.device)",
      "gpus": null,
      "threads": 4,
-     "memory_limit_bytes": 6625841152,
+     "algorithm": null,
+     "memory_limit_bytes": 12118970368,
      "unit": "flops",
      "iterations_from": 0,
      "iterations_to": 1,
-     "seconds": 4.367,
+     "seconds": 3.749,
      "stretches": 1,
-     "peak_process_bytes": 50601984,
+     "peak_process_bytes": 47824896,
      "run": {
       "requested": "auto",
       "source": "default",
@@ -705,7 +706,7 @@
      }
     }
    ],
-   "seconds": 4.4,
+   "seconds": 3.7,
    "cancelled": false,
    "cached": false
   },

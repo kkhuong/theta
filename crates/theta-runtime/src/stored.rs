@@ -31,10 +31,10 @@ pub fn unpack(stored: &[u8], size: u64, most: u64) -> Result<Vec<u8>, String> {
         return Err(format!("a part of the file says it is {:.0} GB unpacked: the file is damaged", size as f64 / 1e9));
     }
     let out = if size <= AT_ONCE {
-        zstd::bulk::decompress(stored, size as usize).map_err(|e| format!("zstd: {e}"))?
+        zstd::bulk::decompress(stored, size as usize).map_err(|_| "a part of the file is damaged and cannot be unpacked")?
     } else {
         let mut out = Vec::new();
-        zstd::stream::read::Decoder::new(stored).and_then(|d| d.take(size + 1).read_to_end(&mut out)).map_err(|e| format!("zstd: {e}"))?;
+        zstd::stream::read::Decoder::new(stored).and_then(|d| d.take(size + 1).read_to_end(&mut out)).map_err(|_| "a part of the file is damaged and cannot be unpacked")?;
         out
     };
     if out.len() as u64 == size {
@@ -92,10 +92,9 @@ fn together_in(chunks: &[(u64, u32, u32)], from: usize, most: usize, room: u64) 
 /// The most a summary takes.
 const SUMMARY_MAX: u64 = 1 << 20;
 
-/// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15, which
-/// were 0): read with two small reads, no number unpacked. `meta`: the file's own words; `more`: what only the caller knows (`positions`, `stacks`,
+/// What a list of many files sorts and filters by, one JSON text in plain letters right behind the header (its length: the header's bytes 12-15): read with two small reads, no number unpacked. `meta`: the file's own words; `more`: what only the caller knows (`positions`, `stacks`,
 /// `table_stacks`, `big_blind`, `line_before_the_flop`, `pot_type`, `accuracy`). Every name is there, null where it is not known. Nothing opens or
-/// solves a file by it. A program from before it passes over it: chunks and directory are found by their places.
+/// solves a file by it.
 pub fn summary(meta: &Value, more: &Value) -> Value {
     let (game, table) = (&meta["game"], &meta["game"]["table"]);
     let first = |of: &[&Value]| of.iter().find(|v| !v.is_null()).map_or(Value::Null, |v| (*v).clone());
@@ -119,7 +118,7 @@ pub fn summary(meta: &Value, more: &Value) -> Value {
         "board": first(&[&game["board"], &json!("none")]), "pot": game["pot"],
         "payoffs": {"model": first(&[&pay["model"], &json!("chip_ev")]), "fgs_depth": pay["depth"], "bounties": bounties},
         "contents": meta["contents"], "storage": first(&[&meta["storage"], &meta["precision"]]), "iterations": if report { Value::Null } else { first(&[&meta["iteration"], deals]) },
-        "saved_on": today(), "writer": meta["writer"],
+        "saved_on": today(), "writer": meta["writer"], "id": meta["id"], "from_preflop": meta["from_preflop"]["id"],
     });
     for k in ["table_stacks", "line_before_the_flop", "pot_type", "accuracy"] {
         s[k] = more[k].clone();
@@ -141,7 +140,7 @@ fn today() -> String {
     format!("{:04}-{month:02}-{day:02}", yoe + era * 400 + i64::from(month < 3))
 }
 
-/// The summary of a `.theta` file of any kind; None: one from before 2026-12-26, whose words are in its directory.
+/// The summary of a `.theta` file of any kind.
 pub fn read_summary<R: Read + Seek>(r: &mut R) -> Result<Value, String> {
     let (_, summary) = header::Header::read(r)?;
     serde_json::from_slice(&summary).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file's summary: {e}")))
@@ -159,12 +158,16 @@ pub fn pack(raw: &[u8], level: i32) -> Result<Vec<u8>, String> {
 pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<Vec<u8>, String> {
     let (at, len) = header.directory;
     let stored = read_at(r, at, len).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}")))?;
-    let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or("the directory has no size")?;
+    let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or_else(|| crate::fault::said::file_unreadable("This file").text("the directory is damaged: it has no size"))?;
+    // (Lines of play pack to a thirtieth or so. A made file of 98 KB said 4 GB, and got them where no memory limit is set.)
+    if size > (64 << 20) && size / 2000 > stored.len() as u64 {
+        return Err(crate::fault::said::file_unreadable("This file").text(format!("the directory says it is {:.0} MB unpacked, from {} bytes: the file is damaged", size as f64 / 1e6, stored.len())));
+    }
     if size <= DIRECTORY_MAX {
         // (Its lists take about as much again.)
         fits(size.saturating_mul(2), "")?;
     }
-    unpack(&stored, size, DIRECTORY_MAX).map_err(|e| format!("the directory: {e}"))
+    unpack(&stored, size, DIRECTORY_MAX).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the directory: {e}")))
 }
 
 /// The `len` bytes at `at` of a chunk.
@@ -201,6 +204,22 @@ pub mod mangled {
                 _ => drop(bytes.drain(at..at + dice.below(4) + 1)),
             }
         }
+    }
+
+    /// The `.theta` file `b` with the meta of its directory changed.
+    pub fn meta(b: &[u8], change: impl FnOnce(&mut serde_json::Value)) -> Vec<u8> {
+        let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
+        let dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
+        let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
+        let mut meta: serde_json::Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
+        change(&mut meta);
+        let meta = serde_json::to_vec(&meta).unwrap();
+        let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
+        let mut to = b[..word(16)].to_vec();
+        to[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
+        to.extend(dir);
+        super::header::seal(&mut to);
+        to
     }
 
     /// One to three numbers of a JSON text are others now: too large, below zero, no number.

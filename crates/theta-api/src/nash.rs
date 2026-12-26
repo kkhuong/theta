@@ -26,6 +26,7 @@ mod treeschema;
 mod detail;
 mod selection;
 mod plots;
+mod leafnet;
 mod realize;
 pub use realize::solve_flop as realize_solve_flop;
 pub mod live;

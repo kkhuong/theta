@@ -34,7 +34,7 @@ files and the settings beside a `.cfr` still hold the call: "Not done yet".) The
 1. Read the header (its checksum, its version, its kind), the settings and what the file says of its tree and storage (`Built`).
 2. Build it from `inputs`, with that storage and that averaging weight; no default is read. The one exception: a storage that does not fit the memory limit here
    gives way to another that holds the same numbers (f32 averages into 16 bits, regrets alone into compact).
-   A file of strategies only (`strategy16`, every fast pack's) goes into any storage, whatever its own spot was solved in: f32, or the first that fits. Saved again in f32 it stays such a file (`strategies_only`) and keeps the names of its solve.
+   A file of strategies only (`strategy16`, every fast pack's) goes into any storage, whatever its own spot was solved in: f32, or the first that fits. Saved again in f32 it stays such a file (`contents`: "strategy") and keeps the names of its solve.
 3. Put the numbers in (`save::install`): the names and order of the hands, the fingerprint of the built game, and every decision's line, player, actions and hands must match, or nothing is changed.
    Then the results are measured, and compared with the file's: a difference over a thousandth of the pot is said (`file_info`, `file_notes`).
 4. The settings stay the caller's: a spot that is saved again or solved anew does not inherit "full tree" from the machine that wrote it.
@@ -67,7 +67,7 @@ What was typed (`spot`) stays beside it, to fill the app's form: it alone has th
 **A tournament model computed otherwise, or folded hands counted otherwise, by a later Theta** changes values without changing the game: the note on opening then says that this Theta reads other values than the one that solved the file. The strategies are the ones that fitted the
 old values: solve on, or solve the spot again.
 
-**The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
+**The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
 is not in it: those functions differ in the last bit between machines. `pot_worth` says what each player has with the pot lost and won; where this Theta pays otherwise, the note on opening says so, with both numbers.
 Before the flop (`settings.fingerprint`, `theta-save/src/fingerprint.rs`) it is of the rules, the whole table (stacks in the order of the seats, blinds, ante and who pays it, straddle, splash, how the button moves, bet caps, parts of a chip), the board and weights of a calculation from
 a later street, and every node's line, street, player, card groups and actions. The groups themselves have their own checksum. A hand given other card groups afterwards (`change_abstraction`) or made from an `.hrcz` has none until it is saved again.
@@ -99,6 +99,10 @@ hand or a report is saved again. Damaged ones are said and close nothing. No ope
 - **Never silently:** a switch is said in the answer and written into the file with the iteration it happened at, and the old accuracy does not count until it is measured again.
 - **The averaging weight never changes by itself.** Who asks for another on a loaded solve starts the average anew and keeps the regrets.
 - A `.cfr` without a note of its averaging is solved on with today's default.
+- An opened `.cfr` is the game that was solved: its tree, rake, payoffs, table and folds come from the settings beside it (until 2026-12-26 the rake did not: such a spot was
+  shown, and solved on, without it, and said it was accurate; open it again).
+  Its EVs, accuracy and gains are Theta's own measure, in payout units under ICM and bounties (until 2026-12-26 such a spot showed chips as payouts, an accuracy of
+  several hundred % of the pot and no gain).
 
 ## A spot's own file, read back in the same session
 
@@ -136,7 +140,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | the random numbers of `mccfr` | no: a solve goes on with others (read in the code, not compared) |
 
 Before the flop the file holds what the hand is built from (`settings.inputs`), the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `settings.method` (not in an `.hrcz`): a hand is sampled on
-the same way unless the call says another. The values of a realization or a leaf net are not in it, and sampling on is refused for such a hand. The file names the leaf nets by their fingerprints (`inputs.flop_values.nets`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
+the same way unless the call says another. The values of a realization or a leaf net are not in it, and sampling on is refused for such a hand. The file names the leaf nets, with their fingerprints (`inputs.flop_values.nets`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
 **On opening** this Theta's starting values and values at the ends are compared with the file's (`theta-hrc/src/compare.rs`): a difference over a millionth is said with both numbers (`file_info.notes`), and the file's stay. With chip EV a lost rake shows at the ends only. A file opened decision by decision (`lazy`) is not compared.
 
 HRC's rules are in the file (`inputs.rules`): a two-player spot from a file goes by its own, also while a spot of the program's rules solves beside it. A hand before the flop goes by its file's too. A new solve, an `.hrcz` and a 3+ way file go by the program's (`--compat`, one for the whole program; for 3+ way a note says where the file's were others): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
@@ -255,11 +259,14 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | the same file, `a_nodelocked_file_settles_where_the_cpu_does` | a nodelocked file solved on until it is settled, on a GPU and on the CPU: the same value, within both gains. A device is compared with the CPU there and not after a few iterations, where a last iterate still jumps |
 | `theta-api/tests/changed_defaults.rs` | a program with every default another opens and solves on two-player files without a difference; every field of `inputs` is needed, and used; HRC's rules by the file; hands in another order, other payoffs, another game |
 | `round_trip_tests.rs`, `a_line_names_the_same_decision_on_a_later_street` | bonuses and nodelocks come back to their decision where a bet's size on the street is another's over all streets |
-| `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`): those of before the first release are refused in plain words, the others open for ever; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
+| `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`) open for ever; one of each kind from before the first release is refused in plain words; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
 | `theta-postflop`, `check_lock_saves` | a nodelocked 3-way solve of a GPU kernel (CubeCL: `gpu3_cubecl_nodelocked_solves_open_as_saved`, on software Vulkan with `THETA_GPU3_DF=0`; Metal: `gpu3_nodelocked_solves_open_as_saved`), saved, opened, solved on by the CPU and the device: to the bit |
 | `theta-api/tests/preflop_mc_gpu.rs`, `a_nodelocked_hand_of_the_device_opens_with_its_nodelocks` | a preflop hand nodelocked and dealt on the device (the kernel's safe twin), as `.theta` and `.hrcz`: read and sampled on, the nodelocks held |
 | `spots/pio_lock_tests.rs` | nodelocks (part of a range, one suit, a whole decision) x every algorithm: held while it solves, through a `.theta` and a `.cfr`, solved on; the solve around them gets accurate |
+| `spots/resolve.rs` | `resolve`: nodelocks, bonuses and a trusted read hold when a file is solved again, from both kinds of file and in every algorithm; what a `.cfr` left out is said; `pio_lock_tests.rs`: on the card named where a flop has twin suits, and a lock of a raw PioSolver command comes back as Theta's nodelock, said and listed |
+| `spots/cfr_tests.rs` | every setting of the game through a `.cfr`, one by one: the opened game is the solved one, in words, EVs, accuracy and solved on. A new setting of the game adds its row |
 | `round_trip_tests.rs`, `nodelocks_come_back_from_a_cfr` | nodelocks through a `.cfr`: its settings name the hands (`nodelocked_hands`), opening puts them back; an older file: the whole decision, said |
+| `spots/cfr_tests.rs`, `a_file_of_another_tree_*` | a file solved on another tree than its settings give today (a rule of the tree has changed since): refused with the first line that differs, a `.cfr` also where whole chips look the same (`tree` in its settings, a digest of the sizes, since 2026-12-26; an older one with a largest bet and an all-in rule in parts of a chip is refused too). `resolve` solves its settings and names the nodelocks, bonuses and trusted read it left behind |
 | `theta-api/tests/native_saves.rs` | `.cfr` of every storage or a refusal that keeps the tree; preflop `.theta` and `.hrcz`, there and back |
 | `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |
 | `round_trip_tests.rs`, `a_full_file_opens_to_study_where_its_regrets_do_not_fit`; `theta-api/tests/files_too_large.rs` | a tree larger than the memory, in every storage; two players, three, before the flop |
