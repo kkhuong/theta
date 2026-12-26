@@ -475,7 +475,9 @@ pub fn study(args: &Value) -> Result<Output, String> {
         );
         p.insert("categories".into(), breakdown(&cats, &s.range, Some(&s.dealt), Some(&s.eq), Some(&s.ev), strat, nact));
         if a.curve {
-            points.sort_by(|x, y| y.2.total_cmp(&x.2));
+            // (A hand without an equity last: a NaN is the greatest in total_cmp's order.)
+            let by = |x: f64| if x.is_finite() { x } else { f64::NEG_INFINITY };
+            points.sort_by(|x, y| by(y.2).total_cmp(&by(x.2)));
             let mut cum = 0.0;
             let curve: Vec<Value> = points
                 .iter()
