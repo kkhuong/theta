@@ -180,6 +180,34 @@ fn twins_set_apart_by_hand_are_measured_as_they_play() {
     }
 }
 
+/// All four of a rank: every suit stands for every other, a pair's six hands are one group and each river card left out is read through one of six swaps. On the river of such a board nothing is left out, so parted
+/// hands cost no walk and the numbers are true all the same.
+#[test]
+fn four_of_a_rank_are_measured_as_they_play() {
+    for n in 2..=4 {
+        for (packed, low_memory) in [(false, false), (true, false), (false, true), (true, true)] {
+            let algorithm = if low_memory { Algorithm::DcfrPlus } else { Algorithm::Dcfr };
+            let how = How { packed, low_memory, algorithm, bunching: false };
+            let args = spot(n, "JhJsJcJd", json!({"model": "chip_ev"}));
+            let mut g = build(&args, true, how);
+            (0..10).for_each(|_| g.iterate());
+            is_true("quads, before", &args, &g, how);
+            assert_eq!((g.left_out_walks(), twin_gap(&g).0), (0, 0.0));
+            part(&mut g, n - 1);
+            is_true(&format!("quads, {n} players, {how:?}, the last one parted"), &args, &g, how);
+            assert!(g.left_out_walks() > 0, "{n} players: went unnoticed");
+        }
+        let args = spot(n, "JhJsJcJd2s", icm());
+        let mut p = parse(&args).unwrap();
+        p.cfg.iso_swaps = [true; 6];
+        let mut g = Game::new_with(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 4 << 30, Some(false)).unwrap();
+        assert!(!g.is_reduced(), "a river has nothing to leave out");
+        (0..10).for_each(|_| g.iterate());
+        is_true("a quads river", &args, &g, PLAIN);
+        assert_eq!(g.left_out_walks(), 0);
+    }
+}
+
 /// A flop: twins parted before the turn card and after it.
 #[test]
 fn a_flop_is_measured_through_both_deals() {
