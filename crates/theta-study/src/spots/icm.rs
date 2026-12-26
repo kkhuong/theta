@@ -261,10 +261,11 @@ impl Payoffs {
         for &s in &seating.seats {
             start[s] = units(seating.behind[s] + pot / 2.0);
         }
-        let bb = table.big_blind.unwrap_or(pot / 10.0).max(0.01);
-        let mut setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
+        let filled = crate::defaults::now();
+        let bb = table.big_blind.unwrap_or(pot / filled.big_blinds_in_the_pot).max(0.01);
+        let mut setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb * filled.small_blind_of_the_big)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
         setup.ante_type = table.ante_type.unwrap_or_default().into();
-        setup.moving_button = table.moving_button.unwrap_or(false);
+        setup.moving_button = table.moving_button.unwrap_or(filled.moving_button);
         let valuation = Valuation::new(model, &setup)?;
         let warnings = crate::equity::rounding_warnings(&amounts, grain).iter().filter_map(|w| w["message"].as_str().map(str::to_string)).collect();
         Ok(Payoffs { valuation, setup, behind, seats: seating.seats, blinds_given: table.big_blind.is_some(), warnings, cache: Mutex::default() })

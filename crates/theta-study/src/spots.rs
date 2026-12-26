@@ -552,8 +552,8 @@ fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>,
                 };
                 let chosen = match (chosen, kind) {
                     (Some(v), _) => v,
-                    (None, "bet") => json!("33,75"),
-                    (None, "raise") => json!("60"),
+                    (None, "bet") => json!(crate::defaults::now().bet),
+                    (None, "raise") => json!(crate::defaults::now().raise),
                     (None, _) => continue,
                 };
                 // Raises by level: `raise` is level 1, then raise2, raise3, ... (the last repeats).
@@ -860,9 +860,8 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
         e.cmd(&line)?;
     }
     // A bet and max_raises_per_street raises: Pio's cap counts the bet.
-    if let Some(c) = a.cap.or(a.caps.as_ref().and_then(|c| c.max_raises_per_street).map(|r| r + 1)) {
-        e.cmd(&format!("set_cap {c}"))?;
-    }
+    let cap = a.cap.or(a.caps.as_ref().and_then(|c| c.max_raises_per_street).map(|r| r + 1)).unwrap_or(crate::defaults::now().cap);
+    e.cmd(&format!("set_cap {cap}"))?;
     if let Some(t) = a.allin_threshold {
         e.cmd(&format!("set_allin_threshold {t}"))?;
     }
@@ -1182,7 +1181,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
         // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
         if fast {
-            e.rake_folds(true)?;
+            e.rake_folds(crate::defaults::now().rake_folds)?;
         }
     }
     let general = payoffs.is_some();

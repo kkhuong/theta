@@ -26,7 +26,7 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
     e.set_defer_v4_payload(fast);
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     if !rounding_warnings(a)?.is_empty() {
-        e.set_chip_unit(0.01);
+        e.set_chip_unit(crate::defaults::now().fine_chip_unit);
     }
     apply_caps(e, a);
     runout::apply(e, a)?;

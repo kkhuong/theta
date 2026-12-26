@@ -589,7 +589,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
         let line = Line::of(m, &refs)?;
         let (mut f, mut d) = (vec![], depth);
         for (seat, raiser) in line.known() {
-            let (r, at) = chart_fold(table, depth, raiser, seat)?;
+            let (r, at) = chart_fold(table, depth * crate::defaults::now().chart_depth, raiser, seat)?;
             d = at;
             f.push((seat.to_string(), r));
         }
@@ -962,9 +962,10 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
     let (f, mut info) = folded(v)?;
     let method = method(v)?.ok_or("bunching is off")?;
     let method = if multiway { BunchingMethod::Marginal } else { method };
+    let filled = || crate::defaults::now().deals.map_or(Counting::Auto, Counting::Sampled);
     let counting = match v.get("counting") {
-        None | Some(Value::Null) => Counting::Auto,
-        Some(Value::String(s)) if s == "auto" => Counting::Auto,
+        None | Some(Value::Null) => filled(),
+        Some(Value::String(s)) if s == "auto" => filled(),
         Some(Value::String(s)) if s == "exact" => Counting::Groups(3),
         Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().ok_or("counting.groups: 1 to 3")? as usize),
         Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().ok_or("counting.samples: a count")?),
