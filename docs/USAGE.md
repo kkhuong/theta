@@ -312,7 +312,7 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | Knockout bounty | add `"bounty": {"type": "knockout", "amount": 5}` | flat bounties |
 | Progressive knockout | add `"bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}` (factor defaults to 0.5) | PKOs: half paid, half added to the winner's bounty |
 | Satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [bubble cash...]}`: ICM with flat payouts (`theta_preflop::satellite::payouts`); with `other_stacks` (and `other_bounty`) the whole field as `mtt_icm`; `bounty` as above | satellites |
-| Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
+| Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`), and after the flop two players only (`postflop_solve_multiway` refuses it); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
 
 **ICM or MTT ICM from a tournament's numbers** (the quick tournament form's rule, `app/js/tourney.js`): with
 players left = the players at the table it is a final table, `{"model": "icm", "payouts": first <left> places}`;
@@ -2207,8 +2207,9 @@ theta's mix and WHY for your hand; **Open in Postflop** fills the bet sizing wit
 ones (33 / 75 / 125 % bets, 60 % raises), as many as fit in memory by theta's tree-memory estimate (the flop overbet
 goes first, then the turn's and the river's common sizes).
 
-**Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats and seat value;
-equities, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot"),
+**Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats, seat value and the cash
+behind the seats; equities, seat chances, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot", which
+says what this page cannot hold of it: bounties, a target stack, FGS),
 **Bubble factors** (stacks, blinds, ICM or multi-table ICM, KO / PKO, dead SB, moving button, or a saved hand; the
 grid of bubble factors or risk premiums, copy as CSV / JSON, export to a file), **Equity** (two or three ranges,
 win / tie / lose, three-way finishing orders, the hero's equity by hand, copy report), **Structures** (built-in, and a
