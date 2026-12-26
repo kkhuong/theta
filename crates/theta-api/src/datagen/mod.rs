@@ -16,6 +16,7 @@
 
 pub mod arrays;
 pub mod blocks;
+pub mod call;
 pub mod check;
 pub mod cli;
 pub mod draw;
@@ -24,6 +25,7 @@ pub mod draw_v3;
 pub mod draw_v4;
 pub mod export;
 pub mod facts;
+pub mod form;
 pub mod hub;
 pub mod inputs;
 pub mod labels;
