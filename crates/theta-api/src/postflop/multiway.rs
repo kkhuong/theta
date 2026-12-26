@@ -872,18 +872,13 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
         o["strategy"] = Value::Object(m);
         let (hev, dealt) = (&evs[p].0, &evs[p].2);
         if !hev.is_empty() {
-            let m: Map<String, Value> = (0..nh)
-                .filter(|&h| reach[p][h] > 0.0)
-                .map(|h| (combo_str(combo_cards(g.ctx.hands[p][h] as usize)), if dealt[h] > 0.0 { json!((hev[h] * 1e4).round() / 1e4) } else { Value::Null }))
-                .collect();
-            o["hand_ev"] = Value::Object(m);
+            let by_hand = |of: &dyn Fn(usize) -> Value| -> Value {
+                (0..nh).filter(|&h| reach[p][h] > 0.0).map(|h| (combo_str(combo_cards(g.ctx.hands[p][h] as usize)), of(h))).collect::<Map<_, _>>().into()
+            };
+            o["hand_ev"] = by_hand(&|h| if dealt[h] > 0.0 { json!((hev[h] * 1e4).round() / 1e4) } else { Value::Null });
             // The weights of the EVs' averages, as shares of the deals.
             let all: f64 = dealt.iter().sum();
-            let m: Map<String, Value> = (0..nh)
-                .filter(|&h| reach[p][h] > 0.0)
-                .map(|h| (combo_str(combo_cards(g.ctx.hands[p][h] as usize)), json!(if all > 0.0 { (dealt[h] / all * 1e9).round() / 1e9 } else { 0.0 })))
-                .collect();
-            o["ev_weight"] = Value::Object(m);
+            o["ev_weight"] = by_hand(&|h| json!(if all > 0.0 { (dealt[h] / all * 1e9).round() / 1e9 } else { 0.0 }));
         }
         let mut grid_ev = vec![(0f64, 0f64); 169];
         let mut grid = vec![(0f64, vec![0f64; na]); 169];

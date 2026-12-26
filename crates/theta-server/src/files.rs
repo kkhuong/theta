@@ -644,10 +644,13 @@ mod tests {
         for name in own.iter().chain(&kept) {
             std::fs::write(td.join(name), "x").unwrap();
         }
-        std::thread::sleep(Duration::from_millis(20));
         super::clear_old_work(&td, Duration::from_secs(60));
         assert!(own.iter().all(|n| td.join(n).exists()), "a new one stays");
-        super::clear_old_work(&td, Duration::from_millis(5));
+        for name in own.iter().chain(&kept) {
+            let file = std::fs::File::options().write(true).open(td.join(name)).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(61)).unwrap();
+        }
+        super::clear_old_work(&td, Duration::from_secs(60));
         assert!(!own.iter().any(|n| td.join(n).exists()));
         assert!(kept.iter().all(|n| td.join(n).exists()), "only its own files, none a person named");
     }
