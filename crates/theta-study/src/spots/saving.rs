@@ -141,6 +141,16 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     weight::note(&mut meta, spot)?;
+    if spot.fast {
+        // A lock of Pio's commands opens as Theta's nodelock: on the list, or no unlock_all would find it.
+        let mut listed = spot.locked.clone();
+        for path in spot.engine.locked_paths()? {
+            if spot.engine.has_pios_lock(&path)? && !listed.contains(&path) {
+                listed.push(path);
+            }
+        }
+        meta["locked"] = json!(listed);
+    }
     if let Some(hands) = super::cfr_locks::written(spot)? {
         meta[super::cfr_locks::KEY] = hands;
     }

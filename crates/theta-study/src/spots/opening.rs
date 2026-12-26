@@ -58,7 +58,17 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
         let trusted = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.filter(|_| !plain);
         // What the file has put on the game, read in the least memory (a trusted read's walk and Pio's algorithms need the rows as they are).
         let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-        let again = if plain { None } else { resolve::of(open(path, false, false, json!({"device": "cpu", "memory_mb": own["memory_mb"]}), false, fast && trusted.is_none())?)? };
+        let again = if plain {
+            None
+        } else {
+            let from = |study: bool| open(path, false, false, json!({"device": "cpu", "memory_mb": own["memory_mb"]}), false, study);
+            let mut file = from(fast && trusted.is_none())?;
+            if fast && trusted.is_none() && file.engine.may_edit_locks().is_err() {
+                // (A lock of a raw command has its row in the strategies only, which are rounded there.)
+                file = from(false)?;
+            }
+            resolve::of(file)?
+        };
         let a = SolveArgs { saved: true, again, ..a };
         let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
         let mut spot = with_storage_for(after, || build_and_solve(&a, None))?.0;

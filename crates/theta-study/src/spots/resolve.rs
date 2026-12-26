@@ -15,9 +15,19 @@ pub(super) fn of(from: Spot) -> Result<Option<Arc<Mutex<Option<Spot>>>>, String>
 /// Puts everything `from` has nodelocked, its bonuses and its trusted read on `spot`, the same tree not solved yet.
 pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
     let paths = from.engine.locked_paths()?;
+    // A lock of a raw command of Pio's comes back as Theta's nodelock, as from a `.cfr`: a spot has one kind only (`Engine::may_edit_locks`).
+    let raw = from.fast && from.engine.may_edit_locks().is_err();
     if spot.fast {
         spot.engine.with_game(|g| from.engine.with_game(|f| g.attach_from(f)))???;
+        if raw {
+            // (Copied with the rest, and its hands would go on not learning beside the nodelock.)
+            spot.engine.cmd("unlock_all")?;
+        }
+    } else if paths.iter().any(|p| p.split(':').any(lock::is_card)) {
+        // As `postflop_lock` does: the lock's own command goes to the twin card, the strategy's stays.
+        spot.engine.tell_twin_cards_apart();
     }
+    let mut now_thetas = vec![];
     for path in &paths {
         let theirs = from.engine.lock_at(path)?;
         if spot.fast && theirs.is_some() {
@@ -30,6 +40,7 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
         };
         if spot.fast {
             spot.engine.fast_lock(path, &rows, hands.as_deref())?;
+            now_thetas.push(path.clone());
             continue;
         }
         let numbers: Vec<String> = rows.iter().flatten().map(|x| if x.is_finite() { x.to_string() } else { "0".into() }).collect();
@@ -48,6 +59,11 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
         }
     }
     spot.locked = std::mem::take(&mut from.locked);
+    if !now_thetas.is_empty() {
+        spot.file_notes.push(format!("locked by a PioSolver command in the file, nodelocked by Theta now: {}", now_thetas.join(", ")));
+        let new: Vec<String> = now_thetas.into_iter().filter(|p| !spot.locked.contains(p)).collect();
+        spot.locked.extend(new);
+    }
     spot.nodelocks.held = std::mem::take(&mut from.nodelocks.held);
     spot.nodelocks.guessed = from.nodelocks.guessed.take();
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;

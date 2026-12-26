@@ -228,7 +228,7 @@ fn board_cards(board: &str) -> usize {
 }
 
 /// Whether a path token is a dealt card ("Ah"), not an action ("c", "f", "b33").
-fn is_card(tok: &str) -> bool {
+pub(super) fn is_card(tok: &str) -> bool {
     let b = tok.as_bytes();
     b.len() == 2 && b"23456789TJQKA".contains(&b[0]) && b"shdc".contains(&b[1])
 }
