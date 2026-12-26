@@ -40,26 +40,19 @@ export function make({ id, storage, locks, now = Date.now }) {
   return {
     /** This window shows `thing` ("file:…", "spot:…"). */
     hold: async (thing) => { await ready; await alone(() => { const all = read(); all[thing] = [...new Set([...(all[thing] || []), id])]; write(all); }); },
-    /** This window shows it no more. True: nobody else does, so it may go. False too while another's lock is missing for less than GRACE:
-     *  a later `sweep` tells. */
+    /** This window shows it no more. It stays on the list, for `sweep`: another window may be about to show it. */
     release: async (thing) => {
       await ready;
-      return alone(async () => {
-        const all = read();
-        const alive = await living(all);
-        const others = (all[thing] || []).filter((x) => x !== id && alive(x));
-        if (others.length) all[thing] = others; else delete all[thing];
-        write(all);
-        return !others.length;
-      });
+      await alone(() => { const all = read(); all[thing] = (all[thing] || []).filter((x) => x !== id); write(all); });
     },
-    /** The things nobody living shows, but for `keep` (what the next page to open would show again): off the list, for the caller to clear. */
-    sweep: async (keep = []) => {
+    /** The things nobody living shows, but for `keep` (what the next page to open would show again): off the list, for the caller to clear.
+     *  `only`: look at this thing alone. */
+    sweep: async (keep = [], only = null) => {
       await ready;
       return alone(async () => {
         const all = read();
         const alive = await living(all);
-        const dead = Object.keys(all).filter((t) => !keep.includes(t) && !all[t].some(alive));
+        const dead = Object.keys(all).filter((t) => (only == null || t === only) && !keep.includes(t) && !all[t].some(alive));
         for (const t of dead) delete all[t];
         if (dead.length) write(all);
         return dead;

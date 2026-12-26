@@ -1,9 +1,10 @@
 //! Files for the GUI: the server runs on the machine that holds the hands, so
 //! the GUI's file dialogs browse this machine's disk through it.
 //!
-//! * `GET /api/fs/info`: `{"workspace", "home", "work", "separator"}`. The file dialogs start in
+//! * `GET /api/fs/info`: `{"workspace", "home", "work", "open", "separator"}`. The file dialogs start in
 //!   `workspace` (`theta-website http --workspace DIR`, default the home directory); `work` is a
-//!   directory of the server's own for hands that have not been saved anywhere yet and for uploads.
+//!   directory of the server's own for hands that have not been saved anywhere yet and for uploads,
+//!   `open` the one in it for the 3-way solves a page shows (cleared: `clear_old_work`).
 //! * `GET /api/fs/list?path=DIR[&hidden=1]`: `{"path", "parent", "entries": [{"name", "path",
 //!   "dir", "size", "modified"}]}`, directories first, names in order.
 //! * `GET /api/fs/stat?path=P`: `{"path", "exists", "dir", "size", "modified"}`.
@@ -80,19 +81,26 @@ pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
 /// browser never came back.
 const LEFT_FOR: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
 
-/// Whether `name` is one the 3-way page gave (`3way-MILLISECONDS-XXXXXX.theta`, before 2026-12 without the last part; `js/api.js` ownWorkFile),
-/// not one a person did: Save… proposes `3way-BOARD.theta`, and the work folder can be chosen too.
-fn own_work_file(name: &str) -> bool {
-    let Some(rest) = name.strip_prefix("3way-").and_then(|n| n.strip_suffix(".theta")) else { return false };
-    let (time, tail) = rest.split_once('-').map_or((rest, None), |(time, tail)| (time, Some(tail)));
-    time.len() >= 13
-        && time.bytes().all(|b| b.is_ascii_digit())
-        && tail.is_none_or(|t| t.len() == 6 && t.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()))
+/// The folder in `work` for the solves a page shows and nobody saved: only files the page names itself go here, so only these are cleared.
+fn open_dir(work: &Path) -> PathBuf {
+    work.join("open")
 }
 
-/// Removes the 3-way page's own work files not written for `age`.
+/// Whether `name` is one the 3-way page gives (`3way-MILLISECONDS-XXXXXX.theta`; `js/api.js` newWorkFile, ownWorkFile), not one a person did:
+/// Save… proposes `3way-BOARD.theta`, and any folder can be chosen.
+fn own_work_file(name: &str) -> bool {
+    let rest = name.strip_prefix("3way-").and_then(|n| n.strip_suffix(".theta"));
+    rest.and_then(|r| r.split_once('-')).is_some_and(|(time, tail)| {
+        time.len() >= 13
+            && time.bytes().all(|b| b.is_ascii_digit())
+            && tail.len() == 6
+            && tail.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+    })
+}
+
+/// Removes the 3-way page's own files ([`open_dir`], [`own_work_file`]: both) not written for `age`.
 fn clear_old_work(work: &Path, age: std::time::Duration) {
-    for file in std::fs::read_dir(work).into_iter().flatten().flatten() {
+    for file in std::fs::read_dir(open_dir(work)).into_iter().flatten().flatten() {
         let name = file.file_name().to_string_lossy().into_owned();
         let old = || file.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|t| t > age);
         if own_work_file(&name) && old() {
@@ -402,7 +410,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
     match what {
         "info" if reading => {
             let work = work_dir();
-            let _ = std::fs::create_dir_all(&work);
+            let _ = std::fs::create_dir_all(open_dir(&work)); // and work with it: an operation makes no folder for its save
             Answer::Json(
                 200,
                 json!({
@@ -410,6 +418,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                     "home": root().or_else(home).map(|h| text(&h)),
                     "root": root().map(|r| text(&r)),
                     "work": text(&work),
+                    "open": text(&open_dir(&work)),
                     "separator": std::path::MAIN_SEPARATOR.to_string(),
                 }),
             )
@@ -570,8 +579,17 @@ mod tests {
     fn old_work_files_of_the_3_way_page_go() {
         use std::time::Duration;
         let td = theta_runtime::tempdir::TempDir::new("old-work");
-        let own = ["3way-1798272000000-ab12cd.theta", "3way-1798272000000.theta"];
-        let kept = ["3way-Kh7d2c5s9h.theta", "3way-2-final.theta", "3way-notes.txt", "preflop-1.hrcz"];
+        std::fs::create_dir(td.join("open")).unwrap();
+        let own = ["open/3way-1798272000000-ab12cd.theta"];
+        // The page's kind of name outside its folder, and other names in it.
+        let kept = [
+            "3way-1798272000000-ab12cd.theta",
+            "3way-Kh7d2c5s9h.theta",
+            "open/3way-Kh7d2c5s9h.theta",
+            "open/3way-1798272000000-final2.theta.bak",
+            "open/3way-2-ab12cd.theta",
+            "open/preflop-1.hrcz",
+        ];
         for name in own.iter().chain(&kept) {
             std::fs::write(td.join(name), "x").unwrap();
         }

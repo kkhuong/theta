@@ -165,8 +165,10 @@ export const windowId = (() => {
 })();
 /** Which windows show a work file or an open spot (holders.js). */
 export const holders = make({ id: windowId, storage: globalThis.localStorage, locks: globalThis.navigator?.locks ?? null });
-/** A 3-way work file the page itself named (`3way-${unique()}.theta`), not one a person did (Save… proposes `3way-BOARD`). */
-export const ownWorkFile = (path) => /^3way-\d{13,}(-[a-z0-9]{6})?\.theta$/.test(splitPath(String(path)).name);
+/** A new file for a 3-way solve, in the folder of the page's own (`work`/open, theta-server/src/files.rs). */
+export const newWorkFile = async () => { const at = await fs.info(); return joinPath(at.open, `3way-${unique()}.theta`, at.separator); };
+/** Such a file: by its folder and by its name. Never one a person named (Save… proposes `3way-BOARD`), wherever it is. */
+export const ownWorkFile = (path) => /[\\/]open[\\/]3way-\d{13,}-[a-z0-9]{6}\.theta$/.test(String(path));
 function clearThing(t) {
   const name = t.slice(5);
   if (t.startsWith('spot:')) run('postflop_close', { handle: name }).catch(() => {});
@@ -190,7 +192,10 @@ export async function clearLeftBehind() {
 }
 /** This window shows `thing` ("file:…", "spot:…") no more: it goes, unless another window shows it. */
 export async function letGo(thing) {
-  if (await holders.release(thing)) clearThing(thing);
+  await holders.release(thing);
+  // (A window that opens reads the last solve and then says that it shows it: time for that.)
+  await new Promise((r) => { setTimeout(r, 300); });
+  for (const t of await holders.sweep([], thing)) clearThing(t);
   lookAgain();
 }
 /** A name part that no other page or window uses, also one that asks in the same millisecond: files of the work folder. */

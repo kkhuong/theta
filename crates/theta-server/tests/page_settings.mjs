@@ -132,11 +132,13 @@ const locks = {
 };
 let clock = 1e12;
 const opened = (id, l = locks) => make({ id, storage, locks: l, now: () => clock });
+/** The window shows it no more; whether it goes then. */
+const lets = async (w, thing) => { await w.release(thing); return (await w.sweep([], thing)).length === 1; };
 const close = (id) => held.get(`theta-window-${id}`).end();
 const [winA, winB] = [opened('a'), opened('b')];
 await winA.hold('file:1'); await winB.hold('file:1');
-eq('another window shows it', await winA.release('file:1'), false);
-eq('the last one lets it go', await winB.release('file:1'), true);
+eq('another window shows it', await lets(winA, 'file:1'), false);
+eq('the last one lets it go', await lets(winB, 'file:1'), true);
 await winA.hold('file:2'); await winA.hold('spot:x'); await winB.hold('file:3');
 eq('all alive: nothing is left behind', await winB.sweep(), []);
 // A reload: the lock is away for a moment, and another window opens or solves on just then.
@@ -144,12 +146,12 @@ close('a');
 eq('the first sight of a missing lock clears nothing', await winB.sweep(), []);
 eq('and asks for another look', winB.unsure?.(), true);
 await winB.hold('file:2');
-eq('nor does the last one that is sure to live', await winB.release('file:2'), false);
+eq('nor does the last one that is sure to live', await lets(winB, 'file:2'), false);
 clock += GRACE - 1;
 eq('nor a look too soon', await winB.sweep(), []);
 const backA = opened('a'); await backA.hold('file:2'); await backA.hold('spot:x');
 clock += GRACE;
-eq('back from the reload it shows its thing again', [await winB.sweep(), await winB.release('file:2')], [[], false]);
+eq('back from the reload it shows its thing again', [await winB.sweep(), await lets(winB, 'file:2')], [[], false]);
 close('a');
 eq('its next reload is not counted from the one before', await winB.sweep(), []);
 clock += GRACE;
@@ -159,19 +161,21 @@ eq('and then those', await winB.sweep(), ['spot:x']);
 await winB.hold('file:4'); await opened('c').hold('file:4'); await winB.hold('file:7'); await opened('e').hold('file:7'); await opened('e2').hold('file:8');
 close('e'); close('e2');
 await opened('e').hold('file:9'); await opened('e2').hold('file:9');
-eq('a reloaded window that shows another thing now holds the old one no more', [await winB.sweep(), await winB.release('file:7')], [['file:8'], true]);
+eq('a reloaded window that shows another thing now holds the old one no more', [await winB.sweep(), await lets(winB, 'file:7')], [['file:8'], true]);
 close('c');
 await winB.sweep();
 clock += GRACE;
-eq('beside it only a closed window shows it: goes', await winB.release('file:4'), true);
+eq('beside it only a closed window shows it: goes', await lets(winB, 'file:4'), true);
 await winB.hold('file:6');
-eq('one that no other window ever showed goes at once', await winB.release('file:6'), true);
+await winB.hold('file:10'); await winB.release('file:10'); await opened('n').hold('file:10');
+eq('a window that opens just then keeps it', await winB.sweep([], 'file:10'), []);
+eq('one that no other window ever showed goes at once', await lets(winB, 'file:6'), true);
 const { ownWorkFile } = await load('api.js');
-eq('only files the page named itself are deleted', ['/w/3way-1798272000000-ab12cd.theta', 'C:\\w\\3way-1798272000000.theta', '/w/3way-Kh7d2c5s9h.theta', '/w/3way-2.theta', '/w/my spot.theta'].map((f) => ownWorkFile?.(f)), [true, true, false, false, false]);
+eq('only files the page named itself are deleted', ['/w/open/3way-1798272000000-ab12cd.theta', 'C:\\w\\open\\3way-1798272000000-ab12cd.theta', '/w/3way-1798272000000-ab12cd.theta', '/w/open/3way-Kh7d2c5s9h.theta', '/w/open/my spot.theta'].map((f) => ownWorkFile?.(f)), [true, true, false, false, false]);
 const plain = opened('d', null);
 shared.set('theta.holders', JSON.stringify({ 'file:5': ['gone'] }));
 await plain.hold('file:5');
-eq('without locks every window counts as alive', [await plain.release('file:5'), await plain.sweep()], [false, []]);
+eq('without locks every window counts as alive', [await lets(plain, 'file:5'), await plain.sweep()], [false, []]);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

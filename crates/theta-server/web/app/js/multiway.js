@@ -4,7 +4,7 @@
 //
 // API: postflop_solve_multiway (a job) with `save` into the work folder; every decision on screen is read from that file by
 // its line (postflop_load_multiway): the server keeps no open 3-way spot. Save… writes the file where the user wants it.
-import { run, fs, joinPath, splitPath, unique, holders, letGo } from './api.js';
+import { run, fs, splitPath, newWorkFile, holders, letGo } from './api.js';
 import { h, clear, fmt, field, num, text, select, button, progressBar, toast, dialog, store, handoff, runJob, showProblem, clearProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent } from './files.js';
@@ -195,7 +195,7 @@ export function multiwayPage() {
     busy(true);
     pb.set(null, 'Building the tree…');
     try {
-      const file = joinPath((await fs.info()).work, `3way-${unique()}.theta`);
+      const file = await newWorkFile();
       job = runJob('postflop_solve_multiway', { ...args, detail_depth: 1, hand_evs: true, save: file }, (p) => {
         const gain = p.exploitability_pct ?? p.max_gain_pct_pot;
         const t = `${gain != null ? `${fmt.num(gain, 2)}% of the pot, ` : ''}${p.iterations != null ? `${fmt.num(p.iterations, 0)} it, ` : ''}${sec((Date.now() - started) / 1000)}`;
@@ -270,7 +270,7 @@ export function multiwayPage() {
     busy(true);
     pb.set(null, 'Reading the solution…');
     try {
-      const file = joinPath((await fs.info()).work, `3way-${unique()}.theta`);
+      const file = await newWorkFile();
       job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (p) => pb.set(p.fraction ?? null, p.status || (p.iterations != null ? `${fmt.num(p.iterations, 0)} it` : '')));
       const r = await job.promise;
       forget();
@@ -442,11 +442,18 @@ export function multiwayPage() {
   async function restore() {
     const last = store.get('multiway.last', null);
     if (!last?.file) return;
+    // Said before the file is read: another window may be letting it go just now.
+    const own = last.question ? `file:${last.file}` : null;
+    if (own) await holders.hold(own);
     try {
       await fs.stat(last.file);
       const r = await run('postflop_load_multiway', { file: last.file, detail_depth: 1, hand_evs: true });
       if (!solved && !job) open(r, last.args, last.file, last.question, last.asked ?? last.question);
-    } catch { store.set('multiway.last', null); }
+      else if (own && solved?.file !== last.file) letGo(own).catch(() => {});
+    } catch {
+      if (own) holders.release(own);
+      if (store.get('multiway.last', null)?.file === last.file) store.set('multiway.last', null);
+    }
   }
   return { el, onKey, dispose() { setAmountUnit(); clearTimeout(timer); window.removeEventListener('theta-pending-open', onPending); sims?.dispose?.(); } };
 }
