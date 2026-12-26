@@ -77,7 +77,7 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
 // A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
-const { fillByEv, sharesOf } = await load('frequencies.js');
+const { fillByEv, oneTyped, sharesOf } = await load('frequencies.js');
 const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
 eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
 eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
@@ -85,6 +85,10 @@ eq('nothing typed', near(sharesOf([0.123, 0.877], [null, null])), [0.123, 0.877]
 eq('all typed', near(sharesOf([0.5, 0.5], ['30', '70'])), [0.3, 0.7]);
 eq('all typed, rounded thirds', near(sharesOf([0.4, 0.3, 0.3], ['33.3', '33.3', '33.3'])), [0.3333, 0.3333, 0.3333]);
 refuses('140 %', () => sharesOf([0.2, 0.8], ['80', '60']), '140 %');
+// "Scale" and "Least exploitable" set one action: 30 / 40 / 30 typed there locked 6 / 64 / 30 until 2026-12-26.
+eq('one typed for a fit of one action', [oneTyped([0.1, 0.2, 0.7], [null, '80', null]), oneTyped([0.1, 0.9], ['30', '70']), oneTyped([0.1, 0.9], [null, null])], [1, 0, null]);
+eq('typed as the others come out anyway', oneTyped([0.1, 0.2, 0.7], ['2.5', '80', '17.5']), 0 + 1);
+refuses('two typed for a fit of one action', () => oneTyped([0.1, 0.2, 0.7], ['30', '40', null]), 'one action');
 refuses('all typed, 60 %', () => sharesOf([0.2, 0.8], ['40', '20']), '60 %');
 refuses('no number', () => sharesOf([0.2, 0.8], ['-1', null]), '0 to 100');
 

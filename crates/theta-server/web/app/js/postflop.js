@@ -36,7 +36,7 @@ import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
-import { fillByEv, sharesOf } from './frequencies.js';
+import { fillByEv, oneTyped, sharesOf } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
@@ -1354,12 +1354,12 @@ export function postflopPage() {
   }
 
   /** A field per action for its frequency: what is typed stays, the actions left alone take the rest (frequencies.js). `now`: the
-   *  shares before, in deco order. shares() throws what is wrong with them. */
-  function frequencyFields(deco, now) {
+   *  shares before, in deco order. shares() throws what is wrong with them; `one`: whether only one of them may be typed. */
+  function frequencyFields(deco, now, one = () => false) {
     const typed = deco.map(() => null);
     const inputs = deco.map((a, i) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((now[i] ?? 0) * 100), 'aria-label': `${a.label}, %`, style: { width: '80px' } }));
     const says = h('div', { class: 'small', role: 'status' });
-    const shares = () => sharesOf(now, typed);
+    const shares = () => { if (one()) oneTyped(now, typed); return sharesOf(now, typed); };
     inputs.forEach((x, i) => x.addEventListener('input', () => {
       typed[i] = x.value.trim() === '' ? null : x.value;
       try {
@@ -1368,7 +1368,7 @@ export function postflopPage() {
         clear(says);
       } catch (e) { clear(says, problemEl(e, { small: true })); }
     }));
-    return { shares, says, el: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), says] };
+    return { shares, typed, says, el: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), says] };
   }
   /** Asks with such fields until the frequencies can be kept as typed; null: cancelled. */
   async function askFrequencies(fields, options) {
@@ -1379,8 +1379,9 @@ export function postflopPage() {
   }
 
   async function lockFrequencies(deco) {
-    const fields = frequencyFields(deco, deco.map((a) => a.frequency ?? 0));
     let fit = lockOpts.fit || 'ev';
+    const now = deco.map((a) => a.frequency ?? 0);
+    const fields = frequencyFields(deco, now, () => fit !== 'ev');
     const FITS = { ev: 'The hands that lose least by switching switch, in EV order; the last hand in part (GTO Wizard\'s way). Instant, but a perfect counter can punish it.', scale: 'Every hand\'s frequency of the action changes by the same factor (the other actions in proportion): the solution keeps its shape; a hand that never took the action still does not when it goes down.', exploit: 'The solve finds the way to your number that gives the other player the least (a price per action tuned while solving), then locks it. Takes a solve.' };
     const fitText = h('p', { class: 'small muted' }, FITS[fit]);
     const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; }, { label: 'Which hands change', small: true });
@@ -1391,9 +1392,8 @@ export function postflopPage() {
     });
     if (!shares) return;
     if (fit !== 'ev') {
-      // The server fits one action's share (the others keep their proportions): the one changed most.
-      let j = 0;
-      deco.forEach((a, i) => { if (Math.abs(shares[i] - (a.frequency ?? 0)) > Math.abs(shares[j] - (deco[j].frequency ?? 0))) j = i; });
+      // The server fits one action's share (the others keep their proportions): the one typed; nothing typed, the largest as it is.
+      const j = oneTyped(now, fields.typed) ?? now.indexOf(Math.max(...now));
       await doLock({ frequency: { action: deco[j].token, frequency: shares[j] }, fit });
       return;
     }

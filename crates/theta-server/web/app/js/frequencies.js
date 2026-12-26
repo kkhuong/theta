@@ -24,6 +24,18 @@ export function sharesOf(now, typed) {
 }
 
 /**
+ * The one action typed, for a fit that sets one action's share and leaves the others their proportions ("Scale", "Least exploitable"): its
+ * place in `now`. A Problem when what is typed asks for more than one: such a fit would lock other numbers than the ones on screen.
+ */
+export function oneTyped(now, typed) {
+  const shares = sharesOf(now, typed);
+  const own = typed.map((x, i) => (x == null || String(x).trim() === '' ? -1 : i)).filter((i) => i >= 0);
+  const alone = own.find((i) => sharesOf(now, typed.map((x, j) => (j === i ? x : null))).every((x, j) => Math.abs(x - shares[j]) < 0.005));
+  if (own.length && alone == null) throw new Problem('This way sets one action\'s frequency; the others keep their proportions.', { fix: 'Type one frequency only, or choose Least EV loss, which takes them all.' });
+  return alone ?? null;
+}
+
+/**
  * Per-combo strategies that give each action its share of the range: combos are assigned by EV gain (the action's EV minus the best
  * other), greedily, the last combo of an action in part. An action nobody takes has no EV (the solve never played it), so nothing
  * says who would take it first: every hand takes it as often. `hands`: postflop_node's; `shares` in the order of `deco`.

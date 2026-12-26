@@ -56,6 +56,19 @@ export default async function (t) {
   check('140 % is refused with the reason', /140 %/.test(text(dialog())), text(dialog())?.slice(0, 160));
   click('Cancel', dialog());
 
+  // Scale sets one action: a second one typed is refused, not dropped.
+  click('Set frequencies…');
+  await until(() => dialog(), 4000);
+  [...dialog().querySelectorAll('button')].find((b) => b.textContent === 'Scale').click();
+  fields = [...dialog().querySelectorAll('input[type=number]')];
+  input(fields[0], '30'); input(fields[1], '40');
+  n = toasts.length;
+  click('Nodelock and solve', dialog());
+  await sleep(300);
+  check('two typed under Scale: refused with the reason', !!dialog() && /one action/.test(text(dialog())) && toasts.length === n, text(dialog())?.slice(0, 200));
+  [...dialog().querySelectorAll('button')].find((b) => /Least EV loss/.test(b.textContent)).click();
+  click('Cancel', dialog());
+
   // ---------- a nodelock on some hands stays one on some hands ----------
   const handle = JSON.parse(localStorage.getItem('theta.postflop.handle'));
   const held = async () => (await api('postflop_locks', { handle })).details.map((d) => `${d.path} ${d.kind} ${d.hands_locked} ${(d.locked_mix || []).join('/')}`).join();
