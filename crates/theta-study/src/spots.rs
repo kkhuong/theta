@@ -2861,7 +2861,8 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let (pot, stack, tree_stack) = solved.as_ref().map_or((pot, stack, stack), |a| (a.pot, a.stack, tree_stack(a)));
     // (Until 2026-12-26 a .cfr's spot was read, and solved on, without its rake.)
     if let (Some(a), Some(i)) = (&solved, &inputs) {
-        set_rake(&mut e, i, true)?;
+        // (As it was solved: a spot of Pio's algorithms has the number that Pio's command read.)
+        set_rake(&mut e, i, a.algorithm.as_deref().is_none_or(|x| x == "theta"))?;
         name_tournament(&e, payoffs.as_deref(), a)?;
     }
     if let Some(v) = weight::after_load(meta.as_ref().map(|m| &m["spot"]), &board, pot, stack) {
