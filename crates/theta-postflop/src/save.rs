@@ -94,24 +94,35 @@ fn instances(game: &Game) -> Vec<Node> {
 /// The decisions of a game in file order, with their paths (actions and cards as the solver
 /// names them, e.g. `r:0:c:b30:c:Kd`); a shared river deal's from `inst` (`instances`).
 fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tree::ActionNode)> {
-    fn walk<'a>(node: &'a Node, path: &str, inst: &'a [Node], next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
+    decisions_by(game, inst, |_, action, _| action.token())
+}
+
+/// The same decisions by the paths everything outside a file looks them up with (`tree::child_id`): a bet by its chips since the start, not on its
+/// street. The two differ after a street with a bet, and one's name can be another decision's in the other.
+fn looked_up_as(game: &Game, inst: &[Node]) -> Vec<String> {
+    decisions_by(game, inst, |a, _, child| crate::tree::child_id(a.invested, child)).into_iter().map(|(p, _)| p).collect()
+}
+
+fn decisions_by<'a>(game: &'a Game, inst: &'a [Node], name: fn(&crate::tree::ActionNode, &crate::tree::Action, &Node) -> String) -> Vec<(String, &'a crate::tree::ActionNode)> {
+    type Name = fn(&crate::tree::ActionNode, &crate::tree::Action, &Node) -> String;
+    fn walk<'a>(node: &'a Node, path: &str, inst: &'a [Node], name: Name, next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
         match node {
             Node::Action(a) => {
                 out.push((path.to_string(), a));
                 for (action, child) in a.actions.iter().zip(&a.children) {
-                    walk(child, &format!("{path}:{}", action.token()), inst, next, out);
+                    walk(child, &format!("{path}:{}", name(a, action, child)), inst, name, next, out);
                 }
             }
             Node::Chance(c) if c.is_shared() => {
                 for &card in c.cards.iter() {
                     let child = &inst[*next];
                     *next += 1;
-                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, next, out);
+                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, name, next, out);
                 }
             }
             Node::Chance(c) => {
                 for (&card, child) in c.cards.iter().zip(c.children().iter()) {
-                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, next, out);
+                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, name, next, out);
                 }
             }
             _ => {}
@@ -119,7 +130,7 @@ fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tr
     }
     let mut out = Vec::new();
     let mut next = 0;
-    walk(&game.root, "r:0", inst, &mut next, &mut out);
+    walk(&game.root, "r:0", inst, name, &mut next, &mut out);
     debug_assert_eq!(next, inst.len());
     out
 }
@@ -441,13 +452,16 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     // Without it a nodelock nobody solved yet went on, opened again, on averages of the game before it (until 2026-12-25).
     meta["averages_restart"] = game.averages_restart().into();
     // The bonuses on actions (`Game::set_incentives`), by decision: until 2026-12-25 they were in no file, and a solve went on without them.
-    let bonuses = |(path, a): &(String, &crate::tree::ActionNode)| Some(serde_json::json!({"path": path, "per_action": a.incentives()?}));
+    // `decision`: its place in the file, `path`: as it is looked up (`looked_up_as`). A file without `decision` has the file's own names there: a
+    // bonus facing a bet on a later street did not open, or went to another decision (until 2026-12-26).
+    let set: Vec<(usize, &[f32])> = list.iter().enumerate().filter_map(|(i, (_, a))| Some((i, a.incentives()?))).collect();
+    let paths = if set.is_empty() { vec![] } else { looked_up_as(game, &inst) };
     // The trusted read (`Game::set_trust`): in no file until 2026-12-25 either.
     meta["trusted_read"] = game.trust().map_or("none".into(), |(hero, trust)| {
         let hero = if hero == 0 { "OOP" } else { "IP" };
         serde_json::json!({"hero": hero, "trust": trust})
     });
-    meta["incentives"] = list.iter().filter_map(bonuses).collect();
+    meta["incentives"] = set.iter().map(|&(i, row)| serde_json::json!({"decision": i, "path": paths[i], "per_action": row})).collect();
     meta["game"] = named(game, &meta["settings"]);
     if let Some(s) = meta["settings"].as_object_mut() {
         // (In the game's words now.)
@@ -552,10 +566,15 @@ fn pio(settings: &serde_json::Value) -> Option<&str> {
 }
 
 impl Game {
-    /// The decisions with incentives, by the paths a file names them with.
+    /// The decisions with incentives, by the paths they are looked up with.
     pub fn incentives_set(&self) -> Vec<String> {
         let inst = instances(self);
-        decisions(self, &inst).into_iter().filter(|(_, a)| a.incentives().is_some()).map(|(p, _)| p).collect()
+        let set: Vec<usize> = decisions(self, &inst).iter().enumerate().filter(|(_, (_, a))| a.incentives().is_some()).map(|(i, _)| i).collect();
+        if set.is_empty() {
+            return vec![];
+        }
+        let paths = looked_up_as(self, &inst);
+        set.into_iter().map(|i| paths[i].clone()).collect()
     }
 }
 
@@ -1041,9 +1060,13 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
         return Err("the decisions are not in chunk order".into());
     }
+    let mut paths = vec![];
     {
         // One list of the tree's decisions (paths and nodes) for both checks.
         let inst = instances(game);
+        if index.meta["incentives"].as_array().is_some_and(|l| !l.is_empty()) {
+            paths = looked_up_as(game, &inst);
+        }
         let nodes = decisions(game, &inst);
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
             return Err(format!(
@@ -1145,7 +1168,12 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
     };
     for b in bonuses {
         let row: Option<Vec<f32>> = b["per_action"].as_array().and_then(|r| r.iter().map(|x| x.as_f64().map(|x| x as f32).filter(|x| x.is_finite())).collect());
-        let (Some(path), Some(row)) = (b["path"].as_str(), row) else { return Err(unread()) };
+        // (By the file's own name for it, in one from before 2026-12-26.)
+        let at = match b.get("decision") {
+            Some(i) => i.as_u64().map(|i| i as usize),
+            None => b["path"].as_str().and_then(|p| index.paths.iter().position(|q| q == p)),
+        };
+        let (Some(path), Some(row)) = (at.and_then(|i| paths.get(i)), row) else { return Err(unread()) };
         game.set_incentives(path, Some(row))?;
     }
     Ok(index)
@@ -1319,6 +1347,49 @@ mod tests {
             let d = index.decision(&mut small, i).unwrap();
             let exact = average(&a.strat_sum, a.actions.len(), hands_of(a));
             assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
+        }
+    }
+
+    /// Bonuses on later streets, facing a bet: river bets of 30 and 60 after a turn bet of 30 are 60 and 90 since the start, so the file's name of one is
+    /// the other's in a lookup. They come back where they were, also from a file of before 2026-12-26, which has the file's names only.
+    #[test]
+    fn bonuses_on_a_later_street_come_back_where_they_were() {
+        // (A bonus after a heart keeps the reduced tree, one after a club writes it out.)
+        for (iso, card) in [(true, "3h"), (false, "3c")] {
+            let mut cfg = TreeConfig { board: crate::cards::parse_board("Qh Jh 2h 8h").unwrap(), pot: 100.0, eff_stack: 400.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                cfg.sizes[p][1].bet = vec![30.0];
+                cfg.sizes[p][2].bet = vec![18.75, 37.5];
+            }
+            let r = Range::parse("AA,KK,QQ,AK,AQ,KQ,JT,T9s,22").unwrap();
+            let make = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { isomorphic: iso, ..Default::default() }).unwrap();
+            let mut g = make();
+            g.set_incentives(&format!("r:0:b30:c:{card}:b60"), Some(vec![5.0, 0.0])).unwrap();
+            g.set_incentives(&format!("r:0:b30:c:{card}:c:b90"), Some(vec![0.0, 7.0])).unwrap();
+            g.set_incentives(&format!("r:0:b30:c:{card}"), Some(vec![0.0, 0.0, 2.0])).unwrap();
+            assert_eq!(g.is_isomorphic(), iso);
+            let set = g.incentives_set();
+            assert!(set.contains(&format!("r:0:b30:c:{card}:b60")) && set.contains(&format!("r:0:b30:c:{card}:c:b90")), "{set:?}");
+            let mut out = std::io::Cursor::new(vec![]);
+            save(&g, "{}", &mut out, Options::default()).unwrap();
+            let open = |change: &dyn Fn(&mut serde_json::Value)| {
+                let mut back = make();
+                let mut file = std::io::Cursor::new(out.get_ref().clone());
+                let mut index = Index::read(&mut file).unwrap();
+                change(&mut index.meta);
+                install_from(&mut back, &mut file, index, false).map(|_| back)
+            };
+            assert_eq!(open(&|_| ()).unwrap().problem_fingerprint(), g.problem_fingerprint(), "{iso}");
+            // As it was written before: the file's name, no place.
+            let names = Index::read(&mut std::io::Cursor::new(out.get_ref().clone())).unwrap().paths;
+            let old = open(&|m| {
+                for b in m["incentives"].as_array_mut().unwrap() {
+                    let i = b.as_object_mut().unwrap().remove("decision").unwrap().as_u64().unwrap();
+                    b["path"] = names[i as usize].clone().into();
+                }
+            }).unwrap();
+            assert_eq!(old.problem_fingerprint(), g.problem_fingerprint(), "{iso}");
+            assert!(open(&|m| m["incentives"][0]["decision"] = 1_000_000.into()).is_err());
         }
     }
 }
