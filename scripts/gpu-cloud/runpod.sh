@@ -312,13 +312,13 @@ resolve_code() {
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
   local excl=() x
   for x in ${THETA_CODE_EXCLUDE:-}; do excl+=(":(exclude)$x"); done
-  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' ${excl[@]+"${excl[@]}"} | gzip -9 | base64 | tr -d '\n')
+  PATCH_B64=$(pack_diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' ${excl[@]+"${excl[@]}"})
   if [ ${#PATCH_B64} -gt 90000 ] && [ "$SSH" != 1 ]; then
     # Runpod takes a request of at most 100 KB (HTTP 413, 2026-12-24). A script pod builds without the branch's new
     # results, Markdown and THETA_PATCH_EXCLUDE (paths the job does not build), with one line of context.
     local skip=(':(exclude)results' ':(exclude)*.md' ${excl[@]+"${excl[@]}"})
     for x in ${THETA_PATCH_EXCLUDE:-}; do skip+=(":(exclude)$x"); done
-    PATCH_B64=$(git -C "$THETA" diff -U1 --binary "$c" HEAD --relative=theta -- . "${skip[@]}" | gzip -9 | base64 | tr -d '\n')
+    PATCH_B64=$(pack_diff -U1 --binary "$c" HEAD --relative=theta -- . "${skip[@]}")
     note "code: the patch leaves out results/, Markdown and '${THETA_PATCH_EXCLUDE:-}' (Runpod's request limit)"
     [ ${#PATCH_B64} -le 90000 ] || die "--code: the patch is still ${#PATCH_B64} bytes (over 90 KB): name paths the job does not build in THETA_PATCH_EXCLUDE, or push the branch with ci-branch.sh and pass --commit"
   fi
@@ -328,7 +328,18 @@ resolve_code() {
     PATCH_FILE=$(mktemp); echo "$PATCH_B64" | base64 -d > "$PATCH_FILE"; PATCH_B64=""
     note "code: the patch goes over ssh once the box is ready ($(wc -c < "$PATCH_FILE") bytes gzip)"
   fi
-  note "code: mirror commit ${COMMIT:0:12} (= $(git -C "$THETA" rev-parse --short "$c"):theta) + a ${#PATCH_B64}-byte patch to HEAD"
+  local with="a ${#PATCH_B64}-byte patch to HEAD"
+  [ -n "$PATCH_B64$PATCH_FILE" ] || with="no patch: HEAD has nothing more to send"
+  note "code: mirror commit ${COMMIT:0:12} (= $(git -C "$THETA" rev-parse --short "$c"):theta) + $with"
+}
+
+# `git diff` with these arguments as gzip and base64; nothing at all for an empty diff: the pod's `git apply` refuses an empty patch
+# (2026-12-26: HEAD was the mirrored commit itself).
+pack_diff() {
+  git -C "$THETA" diff "$@" | {
+    IFS= read -r first || exit 0
+    { printf '%s\n' "$first"; cat; } | gzip -9 | base64 | tr -d '\n'
+  }
 }
 
 cmd_launch() {
@@ -699,11 +710,16 @@ cmd_terminate() { # uses POD_ARG
   [ "$DRY" = 1 ] || keep_results "$pod" || return 1
   pod_json=$(api GET "$V2/pods/$pod" 2>/dev/null || true)
   if [ "$DRY" = 1 ]; then api DELETE "$V2/pods/$pod"; echo "dry run: would terminate $pod (v1 DELETE $V1/pods/$pod as the fallback)"; return 0; fi
-  if api DELETE "$V2/pods/$pod" > /dev/null; then
+  local v2 v1=""
+  if v2=$(api DELETE "$V2/pods/$pod" 2>&1 > /dev/null); then
     echo "terminated $pod (v2)"
-  elif api DELETE "$V1/pods/$pod" > /dev/null; then
+  elif v1=$(api DELETE "$V1/pods/$pod" 2>&1 > /dev/null); then
     echo "terminated $pod (v1)"
+  elif [ "${v2#HTTP 404}" != "$v2" ] && [ "${v1#HTTP 404}" != "$v1" ]; then
+    # Both say that there is no such pod: it ended by itself, or somebody terminated it.
+    echo "$pod is already gone (404)"
   else
+    printf '%s\n' "$v2" "$v1" >&2
     die "could not terminate $pod: check https://console.runpod.io/pods NOW"
   fi
   [ "$DRY" = 1 ] && return 0

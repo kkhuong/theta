@@ -1,0 +1,10 @@
+step	seconds	result
+packages	12	ok
+vulkan_driver	7	ok
+fgs_race	218	ok
+store_cuda	83	ok
+postflop_cuda	40	ok
+fgs_cuda	58	ok
+store_wgpu	1	ok
+postflop_wgpu	6	ok
+fgs_wgpu	9	ok

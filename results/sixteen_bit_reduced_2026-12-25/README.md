@@ -172,10 +172,10 @@ Rainbow with narrow ranges (`RANGES=narrow`): Ks7d2c 40.6 to 32.4 MB (on the dev
 
 On trips and monotone flops the full 16-bit tree was bigger than the reduced f32 one; now 16 bits is half of f32 everywhere.
 
-## 3. To measure before it lands
+## 3. Measured
 
-**The bar:** faster and smaller than the full tree on two-tone, paired and monotone flops, no slower on rainbow. A class that gets slower or bigger keeps the full tree (one condition, in
-`prepare_full` and in theta-study's `gpu_solves_reduced`). `measure.sh` compares both trees in one build (`ISO=0`: the full one) and runs the full one twice
+**The bar was:** faster and smaller than the full tree on two-tone, paired and monotone flops, no slower on rainbow. Metal meets it. **An RTX 4090 does not on every tree:** some turns are 6 to 15 % slower per iteration there (below). The reduced tree stays in
+every case, as decided on 2026-12-26: those cases cost 0.15 to 0.21 ms an iteration, take less memory, and nothing in the code changes. `measure.sh` compares both trees in one build (`ISO=0`: the full one) and runs the full one twice
 per round, for the noise.
 
 **Measured on an M3 Pro, native Metal** (d22f1e292, 2026-12-25; raw: branch theta-mac-checks-1224, `results/mac_checks_2026-12-23/raw/mac_ci_r16_d22f1e292`). Full / reduced is the time of an iteration on the full tree over the reduced one:
@@ -195,7 +195,25 @@ per round, for the noise.
 | 7c7d7h (trips) | wide | 3.07 | 2,821 to 898 |
 | Qh7h5h (one suit) | wide | 3.07 | 2,845 to 822 |
 
-Nothing is slower or bigger, so Metal keeps the reduced tree everywhere. NVIDIA is still to be measured.
+Nothing is slower or bigger **on Metal**.
+
+**Measured on an RTX 4090** (2026-12-26, an iteration in ms; raw: `results/gpu_tests_2026-12-26T0041_nvidia_geforce_rtx_4090/raw/c_*.txt`). No ante: postflop spots.
+
+| Board | Ranges | CUDA: full, reduced | Full / reduced | Vulkan: full, reduced | Full / reduced |
+|---|---|---|---|---|---|
+| Ks7d2c5h (rainbow turn) | wide | 2.258, 2.257 | 1.00 | 2.658, 2.659 | 1.00 |
+| Ks7d2c5h | narrow | 0.995, 1.140 | **0.87, slower** | 1.384, 1.590 | **0.87, slower** |
+| Ks7s2c4c (two suits twice) | wide | 2.269, 1.932 | 1.17 | 2.662, 2.830 | **0.94, slower** |
+| Kh9h5d2d (two suits twice) | wide | 2.239, 1.900 | 1.18 | 2.634, 2.806 | **0.94, slower** |
+| Kh9h5h2h (one suit) | wide | 2.234, 1.703 | 1.31 | 2.634, 2.485 | 1.06 |
+| Ks7d2c (rainbow flop) | wide | 84.40, 84.37 | 1.00 | | 1.00 |
+| Ks7d2c | narrow | 21.66, 18.62 | 1.16 | 21.39, 19.04 | 1.12 |
+| Kh9h5d (two-tone flop) | wide | **not measured** | | 74.8, 48.9 | 1.53 |
+| KsKd5h, 7c7dAh, 7c7d7h, Qh7h5h (flops) | wide | **not measured** | | **not measured** | |
+
+- **Slower, four cases:** the narrow rainbow turn on both, and the two turns with two suits twice on Vulkan. They cost 146 to 205 microseconds an iteration, and each takes less memory than the full tree. The cause was not looked for.
+- **Not measured:** both steps ran out of their 15 minutes before the paired, trips and monotone flops, and on CUDA before the two-tone one. Metal has them all.
+- **Memory on the device:** two-tone flop 2,806 to 1,709 MB, turn of one suit 62 to 29 MB.
 
 ### Is the gain worse on the reduced tree?
 
@@ -222,6 +240,17 @@ results/sixteen_bit_reduced_2026-12-25/gain_pairs.sh metal_sub
 
 It also gives the time to 0.3 % of the pot, which is what counts.
 
+**The same eight copies on the RTX 4090, CUDA** (`raw/c_gain_cuda.txt`; exploitability after 100 iterations, % of the pot):
+
+| Turn | Mean, full and reduced | Reduced worse in | Iterations to 0.3 %, full and reduced | Seconds to 0.3 %, full and reduced |
+|---|---|---|---|---|
+| Ks7s2c4c | 1.0372, 1.0629 (+2.7 %) | **7 of 8** | 192.5, 200.0 | 0.76, 0.69 |
+| Kh9h5d2d | 0.8347, 0.8402 | 5 of 8 | 171.2, 180.0 | 0.70, 0.65 |
+| Kh9h5h2h | 1.2090, 1.2136 | 5 of 8 | 267.5, 271.2 | 0.92, 0.77 |
+
+By the rule set above (7 of 8) that is a small loss on Ks7s2c4c. Chance alone gives such a hit on one of three turns about 1 time in 10, and 17 or more of 24 worse about 3 times in 100. So a small loss on the GPU is likely, and its cause is not known. It costs up to 5 % more iterations, and
+the reduced tree still reaches 0.3 % sooner on all three turns. Closed with that (2026-12-26): no more runs, and the Mac's `gain_pairs.sh` was not run.
+
 ### Commands
 
 **Mac** (alone on the machine):
@@ -240,7 +269,7 @@ THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-study --features gpu --
 (`RANGES=narrow`: the rainbow case that changes; on both cards.) `FLOP=flop` takes a small flop where `flop_real` does not fit in full. (The `gpu3_` line: the 3-way lock tests' rows changed.)
 
 **NVIDIA:** the same `measure.sh` with `cc_cuda` and `cc_min` after `cargo build --release -p theta-postflop --features gpu-cubecl,gpu-cubecl-cuda --example cubecl_bench`; the 16-bit tests with those features; then the
-largest two-tone and monotone flops in 16 bits that fit the card (`estimate_only`, then the solve): they went to the CPU before.
+largest two-tone and monotone flops in 16 bits that fit the card (`estimate_only`, then the solve): they went to the CPU before. Run on 2026-12-26 but for the flops named above.
 
 **The river step alone** (f32): `STORAGE=f32 measure.sh` with `BIN` from this branch and from e1a9eb1fc; compare the `reduced` columns.
 
@@ -258,7 +287,9 @@ A tuning file that already says "gpu" for a 16-bit class goes on saying it until
 
 CubeCL on software Vulkan: every kernel-class, storage, bunching, cut, walk, fault, dead-river and feature-pair suite of `gpu.yml` (`THETA_GPU_TEST_SPOTS=medium`), `suit_twins_2way`; theta-study's `spots`;
 the API and CLI goldens; the 3-way lock and reference tests in compensated f32; the macOS type check of theta-postflop; the subtree shader's 64 variants with and without mirrors, 16-bit rows, tiers, split sums and bunching through a
-C++ compiler. **Not run:** Metal, CUDA, a real Vulkan card, double-float sums, Windows, any time that counts, the whole workspace.
+C++ compiler. Not run by then: Metal, CUDA, a real Vulkan card, double-float sums, Windows, any time that counts, the whole workspace.
+
+**Since then:** Metal on an M3 Pro (section 3) and an RTX 4090 on CUDA and Vulkan, two sessions: what each ran, `theta tune`'s choices against timed solves and the memory a solve takes are in `results/gpu_tests_2026-12-26T0041_nvidia_geforce_rtx_4090/README.md`. **Still not run:** Windows.
 
 ## 5. After the eighth merge (saved files)
 

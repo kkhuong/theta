@@ -1,0 +1,5 @@
+board | full ms | full again ms | reduced ms | full / reduced | rows MB full, reduced | on the device MB full, reduced | gain % full, reduced
+Ks7d2c5h | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Ks7d2c5h | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Ks7d2c | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Ks7d2c | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
