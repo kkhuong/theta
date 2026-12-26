@@ -138,10 +138,10 @@ pub fn tournament(setup: &HandSetup, model: &EquityModel, in_the_pot: f64, autom
     out
 }
 
-/// `words` ([`tournament`], a table) of a postflop spot whose blinds nobody gave: the solver took some, and a model that plays no next hands
+/// `words` ([`tournament`], a table) of a postflop spot whose blinds nobody `gave`: the solver took some, and a model that plays no next hands
 /// never uses them. Null then: a file does not state as the table's what is a guess.
-pub fn unknown_blinds(words: &mut Value, model: &EquityModel) {
-    if matches!(model, EquityModel::Fgs { .. } | EquityModel::Continuation { .. }) || !words.is_object() {
+pub fn unknown_blinds(words: &mut Value, model: &EquityModel, gave: bool) {
+    if gave || matches!(model, EquityModel::Fgs { .. } | EquityModel::Continuation { .. }) || !words.is_object() {
         return;
     }
     for k in ["small_blind", "big_blind", "ante", "ante_type", "average_stack_bb"] {

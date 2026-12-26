@@ -31,6 +31,10 @@
         "title": "BTN vs BB 40bb",
         "time_saved": "<masked>",
         "flops": 2,
+        "file_info": {
+          "contents": "strategy",
+          "solved_with": "<masked>"
+        },
         "request": {
           "spot": {
             "pot": 5.5,

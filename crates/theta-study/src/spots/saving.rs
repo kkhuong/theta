@@ -65,6 +65,10 @@ fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
     if spot.fast && !native_path(path) && spot.engine.trust()?.is_some() {
         out.push("the trusted read (postflop_trust): a solve that goes on from a .cfr goes without it. A .theta file keeps it".into());
     }
+    let nodelocks = if native_path(path) { 0 } else { spot.engine.locked_paths()?.len() };
+    if nodelocks > 0 {
+        out.push(format!("the nodelocks ({nodelocks} decision{}): a .cfr shows the play solved with them, a solve that goes on from it goes without. A .theta file keeps them", if nodelocks == 1 { "" } else { "s" }));
+    }
     if spot.spec["algorithm"].as_str().is_some_and(|a| a == "auto" || a.starts_with("v4")) {
         out.push("the inner counters of Pio's v4 algorithms: a solve that goes on from the file does so with fresh ones, and gets there by another way".into());
     }
@@ -78,7 +82,7 @@ fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
 ///
 /// The file may be opened on another person's computer (docs/reference/saves.md): nothing of this machine goes into it.
 pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
-    if spot.study_of.is_some() && spot.study_of == std::fs::canonicalize(path).ok() && spot.engine.with_game(|g| g.notes.strategy_only)? {
+    if spot.study_of.is_some() && spot.study_of == theta_runtime::tempdir::canonical(path.as_ref()).ok() && spot.engine.with_game(|g| g.notes.strategy_only)? {
         return Err(format!("{path} holds the full solve, and this spot was opened from it to study, with the strategies alone: writing it would lose the rest. Save it under another name"));
     }
     let mut spec = spot.spec.clone();

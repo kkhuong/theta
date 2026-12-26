@@ -3942,7 +3942,7 @@
           "format": "theta",
           "kind": "multiway",
           "precision": "f32",
-          "bytes": 26874,
+          "bytes": "<masked>",
           "ms": "<masked>"
         },
         "bunching": {
@@ -5529,7 +5529,7 @@
             "format": "theta",
             "kind": "multiway",
             "precision": "f32",
-            "bytes": 26874,
+            "bytes": "<masked>",
             "ms": "<masked>"
           },
           "bunching": {
@@ -7110,6 +7110,10 @@
           "file": "{TMP}/three.theta",
           "iteration": 40,
           "precision": "f32"
+        },
+        "file_info": {
+          "contents": "full",
+          "solved_with": "<masked>"
         },
         "bunching": {
           "source": "default",
@@ -8733,6 +8737,10 @@
             "file": "{TMP}/three.theta",
             "iteration": 40,
             "precision": "f32"
+          },
+          "file_info": {
+            "contents": "full",
+            "solved_with": "<masked>"
           },
           "bunching": {
             "source": "default",
@@ -10368,6 +10376,10 @@
           "iteration": 40,
           "precision": "f32"
         },
+        "file_info": {
+          "contents": "full",
+          "solved_with": "<masked>"
+        },
         "bunching": {
           "source": "default",
           "table": "8max",
@@ -11998,6 +12010,10 @@
             "file": "{TMP}/three.theta",
             "iteration": 40,
             "precision": "f32"
+          },
+          "file_info": {
+            "contents": "full",
+            "solved_with": "<masked>"
           },
           "bunching": {
             "source": "default",

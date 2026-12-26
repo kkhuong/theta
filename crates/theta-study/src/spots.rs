@@ -2773,14 +2773,17 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     // (Pio's `calc_results` knows no bunching weights: the fast walk's results, below.)
     let results = if weights.is_some() { Results::default() } else { e.results()? };
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
-    let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
+    // A .cfr has no place for nodelocks: the spot is not said to have them (until 2026-12-26 it was, and the first solve dropped them).
+    let gone: Vec<String> = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
+    let file_notes = if gone.is_empty() { vec![] } else {
+        vec![format!("solved with nodelocks at {}: the file shows the play with them but does not hold them, so a solve that goes on goes without (a .theta file keeps them)", gone.join(", "))]
+    };
     let ladders = meta.iter().flat_map(|m| m["ladders"].as_array()).flatten().cloned().map(saving::ladder_of_a_file).collect();
-    let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
-    let mut nodelocks = lock::Book::with_held(held);
+    let mut nodelocks = lock::Book::default();
     nodelocks.stale = meta.as_ref().and_then(|m| m["stale"].as_str()).map(String::from);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked: vec![], ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes, storage_note: None, file_stamp: None, study_of: None, payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }

@@ -915,3 +915,30 @@ fn a_file_written_again_is_read_again() {
         spots().remove(&format!("file:{file}"));
     }
 }
+
+/// A `.cfr` has no place for nodelocks: the save says so, and the spot opened from it is not said to have them.
+#[test]
+fn a_cfr_says_that_it_holds_no_nodelocks() {
+    let d = theta_runtime::tempdir::TempDir::new("cfr-locks");
+    let file = d.join("spot.cfr").to_string_lossy().into_owned();
+    for partial in [false, true] {
+        let handle = register(None, build_and_solve(&request("f32", "reduced", "none", "cpu"), None).unwrap().0);
+        lock(&json!({"handle": handle, "line": "r:0", "partial": partial, "strategy": {"QQ": [1, 0]}, "max_iterations": 20, "accuracy": 0})).unwrap();
+        let saved = save(&json!({"handle": handle, "save": file})).unwrap().json;
+        assert!(saved["warnings"].to_string().contains("the nodelocks (1 decision)"), "{saved}");
+        assert!(save(&json!({"handle": handle, "save": d.join("spot.theta").to_string_lossy()})).unwrap().json.get("warnings").is_none());
+        let open = load(&json!({"file": file, "handle": handle})).unwrap().json;
+        assert!(open["file_info"]["notes"].to_string().contains("nodelocks at r:0"), "{open}");
+        {
+            let spot = get(&handle).unwrap();
+            let spot = spot.lock().unwrap();
+            assert_eq!((spot.locked.len(), spot.engine.locked_paths().unwrap().len()), (0, 0));
+        }
+        close(&json!({"handle": handle})).unwrap();
+    }
+    // Without nodelocks nothing is said.
+    let handle = register(None, build_and_solve(&request("f32", "reduced", "none", "cpu"), None).unwrap().0);
+    assert!(save(&json!({"handle": handle, "save": file})).unwrap().json.get("warnings").is_none());
+    assert!(load(&json!({"file": file, "handle": handle})).unwrap().json["file_info"].get("notes").is_none());
+    close(&json!({"handle": handle})).unwrap();
+}

@@ -255,6 +255,9 @@ pub(crate) fn another_version(version: u16, newest: u16) -> String {
 /// A decision's rows of the free villain: regrets, sums.
 type Free<T> = Option<(T, T)>;
 
+/// A chunk's bytes as stored, its decisions' places in it and its raw length.
+type Chunk = (Vec<u8>, Vec<(u32, u32)>, u32);
+
 fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, free: Free<&[f32]>, precision: Precision, out: &mut Vec<u8>) {
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
@@ -479,7 +482,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let batch = 4 * rayon::current_num_threads().max(1);
     let mut c = 0usize;
     for group in groups.chunks(batch) {
-        let chunks: Vec<Result<(Vec<u8>, Vec<(u32, u32)>, u32), String>> = group.par_iter().map(compress).collect();
+        let chunks: Vec<Result<Chunk, String>> = group.par_iter().map(compress).collect();
         for chunk in chunks {
             let (stored, places, raw_len) = chunk?;
             w.write_all(&stored).map_err(io)?;

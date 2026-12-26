@@ -281,9 +281,7 @@ impl Payoffs {
     }
 
     fn known(&self, mut words: Value) -> Value {
-        if !self.blinds_given {
-            theta_preflop::named::unknown_blinds(&mut words, &self.valuation.model);
-        }
+        theta_preflop::named::unknown_blinds(&mut words, &self.valuation.model, self.blinds_given);
         words
     }
 

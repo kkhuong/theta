@@ -182,7 +182,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(save.equities("eqpost")), view.as_ref())?;
     out.json["settings"] = save.settings.clone();
     out.json["file_info"] = save.notes.told();
-    if let Some(note) = theta_runtime::file_notes::mode_note(&save.game["table"]["mode"]) {
+    if let Some(note) = theta_runtime::file_notes::mode_note(&save.game["table"]["mode"], theta_runtime::compat::name()) {
         out.json["file_info"]["notes"] = json!([note]);
     }
     Ok(out)

@@ -9,7 +9,7 @@ pub(crate) use theta_postflop::bunching::SEATS_9MAX as SEATS;
 pub fn of_settings(spec: &Value) -> Value {
     let (seats, bunching, table) = (&spec["seats"], &spec["bunching"], &spec["table"]);
     let is_seat = |s: &Value| s.as_str().is_some_and(|s| crate::models::preflop::is_seat_name(s) || SEATS.contains(&s));
-    let list = |v: Vec<&Value>| v.iter().all(|s| is_seat(s)).then(|| json!(v)).unwrap_or_default();
+    let list = |v: Vec<&Value>| if v.iter().all(|s| is_seat(s)) { json!(v) } else { Value::Null };
     // (Names typed into a spot of three and more that are no seats may be people's: not here.)
     let positions = match (spec["players"].as_array(), seats["in_pot"].as_array()) {
         (Some(players), _) => list(players.iter().map(|p| &p["name"]).collect()),

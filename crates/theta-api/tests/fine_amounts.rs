@@ -86,7 +86,7 @@ fn differences(small: &Value, large: &Value, places: i32, chips: bool, at: &str,
                             out.push(format!("{here}: {x} and {y}"));
                         }
                     }
-                    _ if ["stacks", "big_blind", "chips", "amount", "pot"].contains(&k.as_str()) => differences(&numbers(x, places), &numbers(y, 0), places, chips, &here, out),
+                    _ if ["stacks", "big_blind", "small_blind", "ante", "other_stacks", "total_chips", "chips", "amount", "pot"].contains(&k.as_str()) => differences(&numbers(x, places), &numbers(y, 0), places, chips, &here, out),
                     _ if chips && VALUES.contains(&k.as_str()) => divided(x, y, over, &here, out),
                     _ => differences(x, y, places, chips, &here, out),
                 }
@@ -355,8 +355,11 @@ fn a_saved_hand_keeps_the_callers_chips() {
             let chips = equity["model"] == "chip_ev";
             let same = |op: &str, extra: Value| {
                 let (mut a, mut b) = (call(op, &with(json!({"path": small}), extra.clone())).unwrap(), call(op, &with(json!({"path": large}), larger(&extra, 2))).unwrap());
-                // (The machine at the moment each was solved.)
-                [&mut a, &mut b].into_iter().filter_map(|v| v["file_info"].as_object_mut()).for_each(|m| drop(m.remove("solved_with")));
+                // (The machine at the moment each was solved; and the average stack, a division with its own last digit: the total is compared.)
+                for m in [&mut a, &mut b].into_iter().filter_map(|v| v["file_info"].as_object_mut()) {
+                    m.remove("solved_with");
+                    m.get_mut("tournament").and_then(Value::as_object_mut).map(|t| t.remove("average_stack_chips"));
+                }
                 let mut out = Vec::new();
                 differences(&a, &b, 2, chips, op, &mut out);
                 assert!(out.is_empty(), "{model}, {op} {extra}\n{}", out.iter().take(8).cloned().collect::<Vec<_>>().join("\n"));

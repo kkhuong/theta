@@ -1,4 +1,4 @@
-# Save files that are shared (2026-12-25), work in progress
+# Save files that are shared (2026-12-25)
 
 On the eighth merge (`a9d358c70`). The rules are in docs/reference/saves.md; this is what was thought through before the code, and what became of it.
 
@@ -18,20 +18,6 @@ On the eighth merge (`a9d358c70`). The rules are in docs/reference/saves.md; thi
 | older programs | a new key breaks them | they read the meta by name and pass over the rest; no record changed, so no new `VERSION` |
 | older files | no `contents` | then `precision` decides, as it did |
 
-## Work in progress: where it stands (paused 2026-12-26, no builds)
-
-Done, with tests: `contents`, `solved_with`, `changes`, `tournament`, the named layout (part 1 and 2); the sizes a file gives checked by one reader (`theta_runtime::stored`) and damaged files through five readers
-(`files_from_strangers`: 9,000 files in 20 s, no panic, also under `ulimit -v 6000000`); settings of a newer Theta; the summary at a file's start; `storage_note` from every answer on the spot.
-
-Run on `b2c43d956`: theta-study 144 passed; theta-api `saved_files`, `files_from_strangers`; theta-runtime, theta-save, theta-hrc 111 passed and 1 failed (a report cut off by a few bytes was read, as only its summary was
-short). That is corrected in the commit after it, not built.
-
-Not run since the merges of today: theta-postflop, theta-preflop, the goldens (to be recorded again; what changes in them is not known yet), the other programs of theta-api, clippy,
-`check-arch.sh`, every GPU build. `docs/operations.md` is not generated again.
-
-Open: the summary timed on a big file against reading the whole; which of its fields stay null, in `docs/reference/saves.md`; free text and imported hands (part 3); a tree larger than the reader's memory (part 5);
-files written on Windows and a Mac as CI artifacts (part 6); a report file and its summary in `files_from_strangers`; `file:` handles, which keep showing a file as it was when it is written again.
-
 ## The second round (from 2026-12-25 22:30 UTC, another session): thought through before the code
 
 | Change | Who else uses it, is it written twice | What could go wrong silently | What notices |
@@ -45,3 +31,14 @@ files written on Windows and a Mac as CI artifacts (part 6); a report file and i
 | **`file:` handles** | `spot_for` is the one place; every operation with `file` | a spot changed by hand under `file:...` (a nodelock) is thrown away when the file is written again | the file as it is now wins, and the answer says that it was read again |
 | **The summary** | written by four writers from one function | a field that is null where the file knows it | a table in `docs/reference/saves.md`, checked by the test of the summary |
 | **Files from Windows and a Mac** | `make.mjs` writes the fixtures; the CI step runs it with the program just built | a system writes other bytes and nobody opens them elsewhere | a job that opens every system's files on every other |
+
+### Found on the way
+
+| | Since | Who meets it |
+|---|---|---|
+| **A nodelocked spot saved as `.cfr` and opened again said `locked` while it had no nodelock: the first solve dropped it without a word** (a decision locked at 50 / 50 played 81 / 19 after it, still "locked"; the gain shown on opening was 8.8 % of the pot for 0.39 %). `docs/USAGE.md` said that a `.cfr` keeps none; `docs/reference/saves.md` said it keeps them. Now the save says so (`warnings`), and the spot opened from it says so (`file_info.notes`) and is not called locked | on main | the app and scripts, with `.cfr` files only |
+| Hands frozen by Pio's `combo_lock_node` go the same way: into a `.theta` (version 2), not into a `.cfr` | on main | `upi` scripts |
+| Tournament payoffs without blinds: the file's words gave a tenth of the pot as the big blind, and an average stack in bb by it. Null now, but for models that play the next hands with those blinds (FGS) | this branch | the summary and the `tournament` block |
+| A report's summary had no positions, writer or big blind, and called its number of flops iterations; 3+ way and preflop files had no effective stack | this branch | the library index |
+| A 3-way file was read whole into memory beside its game | on main | large 3-way files |
+| Study-only opening made it possible to save the strategies over the full solve: refused, another name is asked for | this round | |

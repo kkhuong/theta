@@ -80,7 +80,7 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     spot.spec = settings;
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
     if study && full {
-        spot.study_of = std::fs::canonicalize(path).ok();
+        spot.study_of = theta_runtime::tempdir::canonical(path.as_ref()).ok();
         spot.file_notes.push(format!("opened to study: the strategies alone, held in {}; the file itself has the full solve", spot.engine.with_game(|g| g.storage_name())?));
     }
     // Another storage than the file's: only for want of memory, and never without a word.
@@ -91,7 +91,7 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
     }
     spot.file_notes.extend(passed_over);
-    spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"]));
+    spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"], theta_runtime::compat::name()));
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);

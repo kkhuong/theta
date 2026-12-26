@@ -70,8 +70,8 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 | target, iterations, time limit, spike guard, settling, check spacing (`check_timing`, `check_every`: for the spot solved again from its file; a solve that goes on takes its caller's) | settings, `target` | settings |
 | regrets, averages, iteration; the predictions of the predictive variants | records, `iteration` | averages only: a solve goes on from the strategies |
 | averages that start again at the next iteration | `averages_restart` | they always do |
-| nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | whole decisions and hands, in Pio's bytes |
-| hands that do not learn (from a `.cfr` with some hands locked) | records; the file is version 2 | yes |
+| nodelocks: whole decisions, some hands, a player model's; earlier play kept | records, `locked`, `held` | **no, said** by the save and on opening: it shows the play solved with them |
+| hands that do not learn (`upi`: `combo_lock_node`) | records; the file is version 2 | **no, said** (`dump_tree` writes Pio's bytes, which have none) |
 | incentives | `incentives` | **no, said** |
 | a trusted read: who trusts, how much, the free villain's regrets and averages (of a small file his averages: its accuracy is measured against them) | `trusted_read`, records; the file is version 2 | **no, said** |
 | the inner counters of Pio's v4 algorithms (`auto`, `v4_large`, `v4_small`) | **no, said** | **no, said** |

@@ -377,8 +377,11 @@ fn sums_now(g: &Game) -> Vec<u16> {
     out
 }
 
+/// A board's game after this many iterations.
+type AfterIterations<'a> = &'a dyn Fn(u32) -> Game;
+
 /// The boards whose suit twins are tied, in 16 bits without bunching, on the reduced tree or written out.
-fn twin_boards(flops: bool, full: bool, each: &mut dyn FnMut(&str, &dyn Fn(u32) -> Game)) {
+fn twin_boards(flops: bool, full: bool, each: &mut dyn FnMut(&str, AfterIterations)) {
     let boards: &[&str] = if flops { &[TURN2, FLOP, MONO] } else { &[TURN2] };
     for board in boards {
         let mut s = spots(flops).into_iter().find(|s| s.board == *board).unwrap();

@@ -1953,7 +1953,9 @@ fn live_monte_carlo_hands_take_runs() {
     assert_eq!(saved.status, 200, "{}", saved.text());
     assert_eq!(get(addr, &path).json()["dirty"], false);
     let read = post(addr, "/api/load", &json!({"path": work, "detail": ["evs"]}));
-    assert_eq!(read.json()["result"], shown.json()["result"]);
+    let mut from_file = read.json()["result"].clone();
+    from_file.as_object_mut().unwrap().remove("file_info").unwrap();
+    assert_eq!(from_file, shown.json()["result"]);
     // Steps are for the enumerated engine; runs for this one.
     assert_eq!(
         post(addr, &format!("{path}/steps"), &json!({"steps": []})).status,

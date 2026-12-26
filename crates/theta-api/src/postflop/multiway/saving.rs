@@ -61,6 +61,15 @@ pub(super) fn in_words(mut settings: Value, parsed: &Parsed, gain: Option<(&[f64
     settings
 }
 
+/// The answer's `saved`. `names`: of [`settings_of`].
+pub(super) fn saved(path: &str, precision: &str, bytes: u64, started: std::time::Instant, names: &[String]) -> Value {
+    let mut saved = json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision, "bytes": bytes, "ms": started.elapsed().as_millis() as u64});
+    if let Some(note) = theta_study::inputs::names_note(names) {
+        saved["warnings"] = json!([note]);
+    }
+    saved
+}
+
 /// `e`, where it says that the tree of the file `path` does not fit, in the words of somebody who opens a file: its bets are what they are.
 pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: String) -> String {
     use theta_runtime::fault;
@@ -79,7 +88,7 @@ pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: 
 
 /// What opening the file has to say: words of it that its settings contradict, another mode.
 pub(super) fn read_with(loaded: Option<&Index>, g: &Game) -> Vec<String> {
-    let of = |i: &Index| [theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament), theta_runtime::file_notes::mode_note(&i.meta["game"]["mode"])];
+    let of = |i: &Index| [theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament), theta_runtime::file_notes::mode_note(&i.meta["game"]["mode"], theta_runtime::compat::name())];
     loaded.into_iter().flat_map(of).flatten().collect()
 }
 

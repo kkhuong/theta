@@ -178,9 +178,9 @@ pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, String> {
 }
 
 /// A file solved in the other mode (`compat`): the game goes by the program's, so its numbers are of slightly other rules.
-pub fn mode_note(said: &Value) -> Option<String> {
-    let here = crate::compat::name();
-    let said = said.as_str().filter(|m| ["fixed", "hrc"].contains(m) && *m != here)?;
+/// `here`: this program's.
+pub fn mode_note(said: &Value, here: &str) -> Option<String> {
+    let said = said.as_str().filter(|m| ["fixed", "hrc"].contains(m) && **m != *here)?;
     Some(format!("solved in mode {said}, this program runs in mode {here} (HRC's own bugs reproduced or not): measured by this one's rules"))
 }
 

@@ -406,7 +406,7 @@ pub(super) fn gpu_tree_bytes(est: &theta_postflop::estimate::Estimate, reduced: 
 /// What a 16-bit GPU run holds, in bytes: the tree's rows and the GPU's working rows.
 pub(super) fn sixteen_bytes(est: &theta_postflop::estimate::Estimate, reduced: bool, board_cards: usize) -> u64 {
     let (rows, count) = if reduced { (est.bytes_isomorphic_compressed, &est.count_isomorphic) } else { (est.bytes_compressed, &est.count) };
-    rows as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards)
+    rows + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards)
 }
 
 /// Why storage 16bit cannot run on the GPU here (None: it can, on the subtree kernels: native Metal and CubeCL since
