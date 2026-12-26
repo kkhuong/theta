@@ -58,7 +58,7 @@ Everything else a table marks "not built yet" is open, not decided against.
    machine, on a Mac and on an NVIDIA card. Every run from nothing: a new handle, no head start,
    and the same iterations on both sides. Count the set-up; leave the first run out and say so.
 6. **The bar**: `auto` takes the GPU only for a win of 5 % or twice the noise, whichever is more (speed settings other than the device: 3 %).
-7. **Memory**: a GPU run holds about 1.5x the tree in 32-bit storage; what does not fit is refused before the solve.
+7. **Memory**: `estimate.gpu` says what a GPU run needs: on a Mac counted for its kernel, elsewhere about 1.5x the tree in 32-bit storage; what does not fit is refused before the solve.
 8. **Its row** in `devices.json`, and the measurement under `results/`.
 
 ## Rules of thumb, from the measurements
