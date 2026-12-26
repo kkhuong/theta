@@ -20,7 +20,7 @@
         "est_model": "<masked>",
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         }
       },
       "text": {
@@ -40,7 +40,7 @@
           "est_model": "<masked>",
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
           }
         }
       }
@@ -1233,7 +1233,7 @@
         },
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         }
       },
       "text": {
@@ -2423,7 +2423,7 @@
           },
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
           }
         }
       }
@@ -7468,7 +7468,9 @@
             "method": "marginal",
             "by_default": true,
             "counting": "auto"
-          }
+          },
+          "small_blind": 1.0,
+          "big_blind": 3.0
         }
       },
       "text": {
@@ -9171,7 +9173,9 @@
               "method": "marginal",
               "by_default": true,
               "counting": "auto"
-            }
+            },
+            "small_blind": 1.0,
+            "big_blind": 3.0
           }
         }
       }
@@ -10889,7 +10893,9 @@
             "method": "marginal",
             "by_default": true,
             "counting": "auto"
-          }
+          },
+          "small_blind": 1.0,
+          "big_blind": 3.0
         }
       },
       "text": {
@@ -12604,7 +12610,9 @@
               "method": "marginal",
               "by_default": true,
               "counting": "auto"
-            }
+            },
+            "small_blind": 1.0,
+            "big_blind": 3.0
           }
         }
       }

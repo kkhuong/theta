@@ -117,7 +117,7 @@
           "iterate_ms": "<masked>",
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
           }
         },
         "root": {
@@ -915,7 +915,7 @@
         "  Bet 20 (100%)           6.4%   EV 13.295",
         "OOP 235.0 combos, EV 10.118, equity 0.528   IP 227.0 combos, EV 9.882, equity 0.472",
         "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {
@@ -4983,7 +4983,7 @@
           "cfr_variant": "dcfr-g4",
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
           }
         },
         "root": {
@@ -5269,7 +5269,7 @@
         "  Bet 50 (50%)          100.0%   EV 82.923",
         "OOP 64.0 combos, EV 82.922, equity 0.759   IP 137.0 combos, EV 17.078, equity 0.241",
         "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {

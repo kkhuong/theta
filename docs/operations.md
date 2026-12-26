@@ -1316,7 +1316,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `seats` | object |  |  | Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). Not needed when bunching, or two {"gtow"} ranges at one line, name them. |
 | `device` | "auto" \| "cpu" \| "gpu" \| "gpu_only" \| "both" |  | `"auto"` | gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for chip EV or tournament payoffs, without bunching or with method marginal or exact (separable: the CPU) (the suit-isomorphic tree as the CPU builds it; the full tree with exact bunching or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with exact bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, lowmem / compact / 16bit, nodelocks; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the CPU (nodelocked: the device of the same tree without nodelocks), and run.device_note says so. A solve after postflop_lock or postflop_play_as_model is chosen again, for its nodelocked class. run.device is where the solve ran. |
 | `gpu_share` | number |  |  | device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used. |
-| `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
+| `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills the blinds, rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
 | `accuracy` | number |  |  | Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5). |
 | `max_iterations` | integer |  |  | Stop after this many iterations. Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  | Measure exploitability every this many iterations (default: adaptive, 10 to 50). |
@@ -1341,6 +1341,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `spike_guard` | boolean |  |  | Spike guard (default: on for the last-iterate modes, low_memory and storage compact, off otherwise). Without strategy sums the answer is the last iterate, which can spike for a few checks; when max_iterations or time_limit arrives while the latest check is a spike (robust test on the recent checks), the solve goes on for spike_grace more (checks twice as often) and stops at the first check back near the recent best or at the target. If the grace runs out still spiking, it stops anyway and the answer carries accuracy_warning. A solve that meets no spike at a limit is unchanged. true turns it on for any mode, false off. |
 | `spike_grace` | number |  | `0.25` | With the spike guard: the extra iterations (and time) past a limit, as a share of max_iterations (and of time_limit). 0: detect and flag only. |
 | `settle` | boolean \| string \| object |  | `false` | Settled-root check (default off; postflop_report turns it on). true: the solve stops at its accuracy target only when the first decisions' frequencies have also settled: at the root and at the in-position player's first decision after a check, every action's share of the range stayed within band_pp percentage points over the last half of the solve (span; at least `checks` exploitability checks), after at least min_iterations iterations (the last-iterate modes, low_memory and storage compact, average `smooth` checks first; a check the spike guard calls a spike does not count). Otherwise it keeps going up to max_iterations / time_limit; one that stops there unsettled carries settle_warning. "early" (the app's Sims solves): the solve stops at its accuracy target as without the check, or earlier, at the first check where the street's first decisions (the root, its decision children and those of the in-position player's first decision after a check) are settled with band_pp 2 and exploitability is at most floor_pct (0.5 % of the pot, never above it); run.stopped_by says "settled" or "target". run.settle has the verdict and every check's frequencies. An object sets the thresholds (defaults band_pp 5, checks 3, span 0.5, min_iterations 100, smooth 1, or 3 for the last-iterate modes; with early true band_pp 2 and floor_pct 0.5). |
+| `small_blind` | number |  |  | The small blind, in the spot's chips (default 0.5; half the big blind where only that is given). |
+| `big_blind` | number |  |  | The big blind, in the spot's chips (default 1): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `oop_range`: one of
@@ -1423,8 +1425,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `ip` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The in-position player's seat. |
 | `in_pot` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | In place of oop and ip: every seat that saw the flop (3-way pots). |
 | `players` | integer |  |  | Players dealt in. Left out: the table's (table_stacks, or other_stacks and the pot's) when the spot has one, else 8 (9 with U9 in the pot). |
-| `big_blind` | number |  |  | The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart. |
-| `depth_bb` | number |  |  | In place of big_blind: the effective stack before the flop, in big blinds. |
+| `depth_bb` | number |  |  | The effective stack before the flop, in big blinds: it picks the chart. Left out: by the spot's stack, pot and big_blind. |
 | `pot_type` | "auto" \| "limped" \| "raised" \| "3bet" |  | `"auto"` | auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise. |
 | `raiser` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that raised first (default: the first seat in the pot). |
 | `three_bettor` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that 3-bet. |
@@ -1504,9 +1505,7 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | `other_stacks` | array of number |  |  | Stacks of the players not in the hand; they keep them. Not with table_stacks. |
 | `table_stacks` | array of number |  |  | Every player's chips behind at the start of the spot, in preflop order, the big blind last: [.., BU, SB, BB], after a dead small blind [.., BU, BB], heads-up [SB, BB]. Leave empty seats out. |
 | `seats` | array of integer |  |  | Where OOP and IP sit in table_stacks, from 0: [OOP, IP]. BTN against BB at a 6-handed table: [5, 3]. |
-| `big_blind` | number |  |  | Blinds of the next hands (FGS; default a tenth of the pot). |
-| `small_blind` | number |  |  |  |
-| `ante` | number |  |  |  |
+| `ante` | number |  |  | The ante of the next hands (FGS); their blinds are the spot's small_blind and big_blind. |
 | `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante in the next hands (FGS), as in nash; left out: every player. |
 | `moving_button` | boolean |  |  | How the blinds move after a bust-out (FGS), as in nash; left out: the dead button rule. |
 
@@ -1656,13 +1655,14 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `allin_threshold` | number |  |  |  |
 | `caps` | object |  |  | max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet. |
 | `rake` | object |  |  | {fraction, cap} |
-| `cash` | string |  |  | A cash preset (wa-1-3, wa-3-5-10): fills rake and caps. |
+| `cash` | string |  |  | A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps. |
 | `bunching` | object \| string |  |  | The bunching effect, as postflop_solve's bunching (folded \| default with in_pot and depth_bb \| from_gtow; counting; "none": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU. |
 | `seats` | object |  |  | Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). Not needed when bunching, or two {"gtow"} ranges at one line, name them. |
 | `equity` | object |  |  | As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty. |
 | `others` | array of number |  |  | Stacks of the other seats (ICM). |
 | `table_stacks` | array of number |  |  | Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it. |
-| `blinds` | object |  |  | Of the next hands (fgs): {big_blind, small_blind, ante, ante_type}, as nash's. |
+| `ante` | number |  |  | Of the next hands (fgs); their blinds are small_blind and big_blind. |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante, as in nash; left out: every player. |
 | `moving_button` | boolean |  |  | How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule. |
 | `iterations` | integer |  | `1000` |  |
 | `target_exploitability` | number |  | `0.3` |  |
@@ -1673,6 +1673,8 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | Where the solve iterates (default auto; THETA_DEVICE sets another default). cpu: always the CPU, the same bits on every run. gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda), bunching, nodelocks and timed unlocks included; what it does not run (mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. |
 | `save` | string |  |  | After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it. |
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing. |
+| `small_blind` | number |  |  | The small blind, in the spot's chips (default 0.5; half the big blind where only that is given). |
+| `big_blind` | number |  |  | The big blind, in the spot's chips (default 1): 1/3 and 2500/5000 are given as they are. It says what a chip is worth, in every file too. It changes no answer under chip EV; fgs and continuation play the next hands at these blinds, and seats (which needs it named, or depth_bb) reads the depth of its charts by it. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `seats`: fields
@@ -1683,8 +1685,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `ip` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The in-position player's seat. |
 | `in_pot` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | In place of oop and ip: every seat that saw the flop (3-way pots). |
 | `players` | integer |  |  | Players dealt in. Left out: the table's (table_stacks, or other_stacks and the pot's) when the spot has one, else 8 (9 with U9 in the pot). |
-| `big_blind` | number |  |  | The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart. |
-| `depth_bb` | number |  |  | In place of big_blind: the effective stack before the flop, in big blinds. |
+| `depth_bb` | number |  |  | The effective stack before the flop, in big blinds: it picks the chart. Left out: by the spot's stack, pot and big_blind. |
 | `pot_type` | "auto" \| "limped" \| "raised" \| "3bet" |  | `"auto"` | auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise. |
 | `raiser` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that raised first (default: the first seat in the pot). |
 | `three_bettor` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that 3-bet. |
@@ -2249,7 +2250,6 @@ Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with
 | `rounds` | integer |  | `2` | Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree. |
 | `accuracy` | number |  |  | Every solve's target, % of the pot (default: the spot's, else 0.5). |
 | `max_iterations` | integer |  |  |  |
-| `bb` | number |  | `1` | Chips per big blind, for the bb figures. |
 | `min_use` | number |  | `0.002` | Sizes used less than this share of the slot's decisions are dropped before any measure. |
 | `handle` | string |  |  | The simplified solve's handle (default: a new one). |
 | `choose_raises` | boolean |  | `true` | Also choose the first-raise sizes (false: the focus streets raise r55 or all-in, the bet stage's menu). |

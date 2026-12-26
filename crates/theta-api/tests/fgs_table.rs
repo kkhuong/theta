@@ -9,7 +9,10 @@ use std::collections::HashMap;
 use theta_api::postflop::multiway::parse;
 use theta_postflop::multiway::tree::{EndKey, UNIT};
 use theta_preflop::compat::{self, Compat};
+use theta_study::spots::blinds::Blinds;
 use theta_study::spots::icm::{Payoffs, TableArgs};
+
+const BLINDS: Blinds = Blinds { small: 50.0, big: 100.0, named: true };
 
 const PAYOUTS: [f64; 3] = [50.0, 30.0, 20.0];
 const POT: f64 = 300.0;
@@ -141,8 +144,6 @@ fn postflop_ends_are_worth_the_next_hand_from_the_chairs() {
                         let table = TableArgs {
                             table_stacks: Some(behind.to_vec()),
                             seats: Some([oop, ip]),
-                            big_blind: Some(100.0),
-                            small_blind: Some(50.0),
                             ante: Some(ante),
                             ante_type: Some(serde_json::from_value(json!(kind)).unwrap()),
                             moving_button: Some(moving),
@@ -152,6 +153,7 @@ fn postflop_ends_are_worth_the_next_hand_from_the_chairs() {
                         let payoffs = Payoffs::new(
                             &json!({"model": "fgs", "payouts": PAYOUTS, "depth": 1}),
                             &table,
+                            BLINDS,
                             POT,
                             stack,
                             None,
@@ -218,7 +220,7 @@ fn three_way_ends_are_worth_the_next_hand_from_the_chairs() {
             let players: Vec<Value> = seats.iter().map(|&s| json!({"name": format!("s{s}"), "stack": behind[s], "range": "AA", "seat": s})).collect();
             let blinds =
                 json!({"big_blind": 100, "small_blind": 50, "ante": 12.0, "ante_type": "regular"});
-            let p = parse(&json!({"board": "Kc Qd 7h 4s 2c", "pot": POT, "players": players, "table_stacks": behind, "blinds": blinds, "moving_button": moving,
+            let p = parse(&json!({"board": "Kc Qd 7h 4s 2c", "pot": POT, "players": players, "table_stacks": behind, "big_blind": blinds["big_blind"], "small_blind": blinds["small_blind"], "ante": blinds["ante"], "ante_type": blinds["ante_type"], "moving_button": moving,
                 "bets": {"bet": [50], "raise": [], "allin": true}, "equity": {"model": "fgs", "payouts": PAYOUTS, "depth": 1}}))
             .unwrap();
             for winner in 0..3 {
@@ -290,19 +292,17 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
         for a in 0..n {
             for b in a + 1..n {
                 let [oop, ip] = [turn[a], turn[b]];
-                let blinds = TableArgs {
-                    big_blind: Some(100.0),
-                    small_blind: Some(50.0),
+                let antes = TableArgs {
                     ante: Some(12.0),
                     ..Default::default()
                 };
                 let seated = TableArgs {
                     table_stacks: Some(behind.to_vec()),
                     seats: Some([oop, ip]),
-                    ..blinds.clone()
+                    ..antes.clone()
                 };
                 let stack = behind[oop].min(behind[ip]);
-                let payoffs = Payoffs::new(&equity, &seated, POT, stack, None).unwrap();
+                let payoffs = Payoffs::new(&equity, &seated, BLINDS, POT, stack, None).unwrap();
                 let others: Vec<f64> = (0..n)
                     .filter(|c| *c != oop && *c != ip)
                     .map(|c| behind[c])
@@ -312,8 +312,9 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
                     &TableArgs {
                         stacks: Some([behind[oop], behind[ip]]),
                         other_stacks: others,
-                        ..blinds
+                        ..antes
                     },
+                    BLINDS,
                     POT,
                     stack,
                     None,
@@ -379,12 +380,10 @@ fn the_continuation_model_plays_a_dead_small_blind() {
         let table = TableArgs {
             table_stacks: Some(behind.to_vec()),
             seats: Some([3, ip]),
-            big_blind: Some(100.0),
-            small_blind: Some(50.0),
             ante: Some(12.0),
             ..Default::default()
         };
-        let payoffs = Payoffs::new(&equity, &table, POT, 500.0, None).unwrap();
+        let payoffs = Payoffs::new(&equity, &table, BLINDS, POT, 500.0, None).unwrap();
         let mut chips = behind.to_vec();
         (chips[ip], chips[3]) = (behind[ip] + 500.0 + POT, 0.0);
         let got = payoffs.final_stacks([0.0, chips[ip]], false, true).unwrap();

@@ -35,7 +35,7 @@ const two = (board, more = {}) => ({ board, pot: 1000, stack: 2000, oop_range: B
   accuracy: tiny ? 0 : board.length === 6 ? 0.5 : 0.3, max_iterations: tiny ? 4 : 2000, ...(tiny ? { check_every: 4 } : {}), ...more });
 const [RIVER, TURN, FLOP] = ['Kh7d2c5s9h', 'Kh7d2c5s', 'Kh7d2c'];
 const table = { stacks: [2500, 2500], other_stacks: [3000, 1500] };
-const seated = { table_stacks: [3000, 2500, 1500, 2000, 1500, 2000], seats: [5, 3], big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_ante_first' };
+const seated = { table: { table_stacks: [3000, 2500, 1500, 2000, 1500, 2000], seats: [5, 3], ante: 100, ante_type: 'bb_ante_first' }, big_blind: 100, small_blind: 50 };
 const PAY = [50, 30, 20];
 const field = Array.from({ length: 200 }, (_, i) => 1000 + ((i * 37) % 3000));
 const LONG = Array.from({ length: 40 }, (_, i) => 100 / (i + 1));
@@ -47,8 +47,8 @@ const EQUITY = {
   'bounty, progressive': { equity: { model: 'icm', payouts: PAY, bounty: { type: 'progressive', bounties: [10, 15, 10, 20], factor: 0.5 } }, table },
   'MTT ICM, 200 others': { equity: { model: 'mtt_icm', payouts: LONG, other_stacks: field }, table: { stacks: [2500, 2500] } },
 };
-for (const d of [1, 2, 3]) EQUITY[`FGS depth ${d}`] = { equity: { model: 'fgs', payouts: PAY, depth: d }, table: seated };
-EQUITY['FGS automatic depth, bounty'] = { equity: { model: 'fgs', payouts: PAY, bounty: { type: 'knockout', amount: 10 } }, table: seated };
+for (const d of [1, 2, 3]) EQUITY[`FGS depth ${d}`] = { equity: { model: 'fgs', payouts: PAY, depth: d }, ...seated };
+EQUITY['FGS automatic depth, bounty'] = { equity: { model: 'fgs', payouts: PAY, bounty: { type: 'knockout', amount: 10 } }, ...seated };
 const fold = (method) => ({ bunching: { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 20, method } });
 const model = { name: 'bettor', postflop: { any: { stab: 0.6, cbet: 0.6, lead: 0.6 } } };
 
@@ -57,7 +57,7 @@ const multi = (board, more = {}, n = 3) => ({ board, pot: 12, cap: 2, iterations
   players: R3.slice(0, n).map((range, i) => ({ name: ['BB', 'CO', 'BTN', 'HJ'][i], stack: 60, range })),
   bets: board.length === 10 ? { bet: [50], raise: [100], allin: true } : { flop: { bet: [66], raise: [], allin: false }, turn: { bet: board.length === 6 ? [] : [66], raise: [], allin: false }, river: { bet: [75], raise: [], allin: false } }, ...more });
 const others = { others: [80, 45] };
-const seats3 = (a) => { a.table_stacks = [80, 60, 60, 45, 60]; [4, 1, 2].forEach((s, i) => { a.players[i].seat = s; }); a.blinds = { big_blind: 2, small_blind: 1, ante: 2, ante_type: 'bb_ante_first' }; return a; };
+const seats3 = (a) => { a.table_stacks = [80, 60, 60, 45, 60]; [4, 1, 2].forEach((s, i) => { a.players[i].seat = s; }); Object.assign(a, { big_blind: 2, small_blind: 1, ante: 2, ante_type: 'bb_ante_first' }); return a; };
 
 const pre = (n, stack, more = {}) => ({ stacks: Array.from({ length: n }, (_, i) => stack + ((i * 137) % 5) * 100), big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_ante_first', iterations: tiny ? 2 : 200, ...more });
 const raise = { tree: { type: 'simple', preflop_sizes: ['2.2bb, all-in'] } };

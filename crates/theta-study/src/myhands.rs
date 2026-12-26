@@ -642,6 +642,9 @@ fn postflop_review(
         "bets": {"flop": {"bet": "50", "raise": "a"}, "turn": {"bet": "70", "raise": "a"}, "river": {"bet": "70", "raise": "a"}},
         "cap": 2, "accuracy": a.accuracy.unwrap_or(1.5), "max_iterations": a.max_iterations.unwrap_or(200),
     });
+    if let Some(bb) = h["big_blind"].as_f64().filter(|b| *b > 0.0) {
+        (spot["small_blind"], spot["big_blind"]) = (h["small_blind"].clone(), json!(bb));
+    }
     spot["bunching"] = if a.bunching.as_deref() == Some("none") { json!("none") } else { folded_charts(h, pf, (oop, ip)).unwrap_or_else(none_said) };
     // Under ICM (`postflop_icm`): the payouts and the table as the flop starts: the two players'
     // chips behind, everyone else's stack less what they put in (antes, blinds).

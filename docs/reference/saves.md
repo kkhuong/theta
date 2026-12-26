@@ -55,7 +55,7 @@ Theta does not know is refused by its name.
 | `tree` | board, pot, `stacks` (what each player can still put in, chips; between two the smaller one for both); per player and street the bets, raises, later raises, donk bets (% of the pot; null: as the bets) and whether an all-in is always there; bets and raises per street, all-in rules, chip unit, caps, runout rules |
 | `hands` | OOP, IP: each weight with the hands that have it, by name. What is not there has none |
 | `rake` | null, or fraction, cap (chips, null: none), whether a pot won by a fold is raked |
-| `payoffs` | null (chip EV), or the table as it was valued (every stack, `seats`: which of them are the players', blinds, ante and who posts it, parts of a chip counted) and the model with every number and the method used |
+| `payoffs` | null (chip EV), or the table as it was valued (every stack, `seats`: which of them are the players', the ante and who posts it; the blinds are the spot's, parts of a chip counted) and the model with every number and the method used |
 | `bunching` | null, or each folded player's hands with weights, the method, and how they were counted (exactly in groups, or how many dealt hands) |
 
 What was typed (`spot`) stays beside it, to fill the app's form: it alone has the words of the call (`oop_range`, `ip_range`).

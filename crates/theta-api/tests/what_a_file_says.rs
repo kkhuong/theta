@@ -165,7 +165,7 @@ fn a_spot_a_raw_command_changed_is_not_saved_as_the_one_before() {
 #[test]
 fn amounts_of_the_field_are_chips() {
     let d = Files::new("field-in-chips");
-    let table = json!({"stacks": [200, 900], "other_stacks": [400.125], "big_blind": 1, "small_blind": 0.5, "ante": 0.125});
+    let table = json!({"stacks": [200, 900], "other_stacks": [400.125], "ante": 0.125});
     for (n, equity, place, want) in [
         ("mtt.theta", json!({"model": "mtt_icm", "payouts": [50, 30, 20], "other_stacks": [300.125, 250]}), "/other_stacks", json!([300.125, 250.0])),
         ("milestone.theta", json!({"model": "satellite", "seats": 2, "seat_value": 100, "milestone": {"target": 1000.125}}), "/target", json!(1000.125)),

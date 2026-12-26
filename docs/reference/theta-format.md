@@ -32,7 +32,7 @@ For lists of many files: read without unpacking a number. Nothing opens a file b
 | `kind`, `players` | "postflop", "multiway", "preflop", "report"; how many |
 | `stacks`, `effective_stack` | by player, chips behind (null where only one stack was given); the second largest |
 | `table_stacks` | by seat, chips |
-| `big_blind` | chips |
+| `big_blind` | chips: what a chip is worth. Of every file, also under chip EV |
 | `positions` | by player ("BB", "BTN"); never a name that could be a person's |
 | `board`, `pot` | cards in a row, "none" before the flop; chips |
 | `payoffs` | `model` ("chip_ev", "icm", "fgs", ...), `fgs_depth` (hands), `bounties` (yes or no) |
@@ -50,6 +50,7 @@ The spot is built from this and nothing else.
 |---|---|
 | `version` | 1: of this list itself, wherever it lies |
 | `rules` | "fixed", or "hrc" (HRC's own bugs reproduced) |
+| `small_blind`, `big_blind` | chips, for any number of players and every payoff: what a chip is worth, so that a file opens in its own unit. No answer under chip EV depends on them: they are not in the `fingerprint` (two files of one game may name others). FGS and the continuation model play the next hands at them |
 | `tree.board`, `.pot`, `.stacks` | cards; chips; by player, chips each can still put in |
 | `tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `reraise` (a list per later raise, the last repeating; empty: as `raise`), `donk` (null: as `bet`), `allin` (always offered) |
 | `tree.bets_and_raises_per_street` | the first bet counts as one |
@@ -62,7 +63,7 @@ The spot is built from this and nothing else.
 | `rake` | `fraction` of the pot, `cap` (chips), `on_folds` |
 | `payoffs.behind`, `.stacks` | every player at the table, chips: behind, and with the player's share of the pot |
 | `payoffs.seats` | by player: the place in those lists |
-| `payoffs.big_blind`, `.small_blind`, `.ante`, `.ante_type`, `.moving_button`, `.blinds_given` | chips; who posts the ante; how the button moves; whether the call named the blinds |
+| `payoffs.ante`, `.ante_type`, `.moving_button` | of the next hands (their blinds are the spot's): chips; who posts the ante; how the button moves |
 | `payoffs.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip |
 | `payoffs.model` | `name`, then its own: `payouts` (first place first, the user's unit), `bounty` (`amount`, or `bounties` by seat and `factor`, the share paid out), `other_stacks` (chips), `other_bounty`, `method` ("hrc", "de"); satellite: `seats`, `seat_value`, `extra`, `target`; FGS: `depth`, `depth_3way` (hands), `next_level`; continuation: `players`, `steps`, `max_active` |
 | `bunching` | `folded` (per folded player, as `hands`), `method`, `counted`: `groups_of` players exactly, or `deals` dealt hands |
@@ -76,7 +77,7 @@ The same list and the same rules, built by `theta-api/src/postflop/multiway/inpu
 | `inputs.tree.stacks` | by player, each player's own (not the smaller of two) |
 | `inputs.tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `allin` |
 | `inputs.tree.sits_out` | by player: can only fold at the first decision |
-| `inputs.tree.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip |
+| `inputs.tree.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip; under chip EV also in a whole fraction of those (300 where bets go in steps of 1/3) |
 | `inputs.rake.on_folds` | true: a pot won by a fold is raked too. This Theta knows no other |
 | `inputs.bunching.method` | "marginal", always |
 | not there | `allin_commit`, `runout_rules`, `reraise`, `donk` |
@@ -105,7 +106,7 @@ and opening it says that this Theta does not solve so many, not that it is damag
 
 | Field | What |
 |---|---|
-| `fingerprint` | SHA-256 of the game as built, its board too (saves.md). The rake in it, for any number of players: the fraction (f64), the cap in whole millionths of a chip (i64; no cap, or one of 1e9 chips and more: the largest i64), one byte 1 where pots won by a fold are raked; 17 zeros without a rake |
+| `fingerprint` | SHA-256 of the game as built, its board too (saves.md). The rake in it, for any number of players: the fraction (f64), the cap in whole millionths of a chip (i64; no cap, or one of 1e9 chips and more: the largest i64), one byte 1 where pots won by a fold are raked; 17 zeros without a rake. Not the blinds, which change no answer under chip EV |
 | `storage`, `written_as`, `precision`, `contents` | what the numbers were solved in; what lies on the disk; "f32" or "strategy16"; "full" or "strategy" |
 | `isomorphic`, `dead_rivers`, `compressed` | suit twins left out; rivers no hand can tell apart merged; 16-bit rows |
 | `method` | what a solve that goes on goes by, never what is automatic that day. `algorithm`: a variant of CFR by the name `cfr_variant` takes ("dcfr", "dcfr-g4": averages weighted by t^4; "dcfr+", "pcfr+": regrets kept at 0 or above; ...), or one of Pio's by the name `algorithm` takes ("pio_auto": its own choice). `pruning`: regrets far below 0 are left out for a while. `answer`: "average", or "last iterate" where no averages are kept. "mccfr" (three and more) samples deals by xorshift64 (`a ^= a << 13; a ^= a >> 7; a ^= a << 17`), from 0x2545F4914F6CDD1D for a new solve and, for one that goes on at iteration n, from splitmix64's last steps on 0x2545F4914F6CDD1D xor n x 0x9E3779B97F4A7C15 (`run.rs`, `mccfr_seed`) |

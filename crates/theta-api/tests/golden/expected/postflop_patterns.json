@@ -666,7 +666,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "run_device": {
           "requested": "cpu",
@@ -714,7 +714,7 @@
       },
       "text": [
         "Flop patterns: 3 flops (OOP: first action; IP: after OOP checks; % of the time)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "class                    flops share | OOP    x  b33  b75 | IP     x  b33  b75 | EQR  OOP   IP",
         "all                          3  100% |       25   35   39 |       80    9   11 |      125   46",
         "K-high                       2   75% |       28   35   37 |       84    7    9 |      124   39",
@@ -1093,7 +1093,7 @@
         },
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "cancelled": false,
         "next": "level \"river\" with this flop_class and line, turn_class one of classes[].class (and turn_line)",
@@ -1101,7 +1101,7 @@
       },
       "text": [
         "Turn patterns on K-high flops (2 of 2 in the class) after check, check",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "class                    flops share | OOP    x  b75 | IP     x  b75 | EQR  OOP   IP",
         "all                          2  100% |       57   43 |       78   22 |      106   80",
         "overcard                     2    7% |       61   39 |       82   18 |      108   74",
@@ -1346,7 +1346,7 @@
         "turn_line": "check, check",
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "cancelled": false,
         "next": "another flop_class, turn_class or line",
@@ -1354,7 +1354,7 @@
       },
       "text": [
         "River patterns on K-high flops (1 of 2 in the class) after check, check, overcard turn cards, then check, check",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "class                    flops share | OOP    x | IP     x | EQR  OOP   IP",
         "all                          1  100% |      100 |      100 |      100  100",
         "pairs_top                    1    5% |      100 |      100 |      100  100",

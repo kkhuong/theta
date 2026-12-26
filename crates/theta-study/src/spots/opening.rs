@@ -48,6 +48,8 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
     // The board, the pot and the stack are the list's, in the words of the form where they are the same.
     let (board, pot, stack) = known(&mut spec.clone(), &index.meta).and_then(|(a, _)| inputs.typed(&a)).map_err(|e| format!("{path}: {e}"))?;
     (spec["board"], spec["pot"], spec["stack"]) = (json!(board), json!(pot), json!(stack));
+    // (An option left out of the settings is the list's, whatever the program fills in by now.)
+    (spec["small_blind"], spec["big_blind"]) = (json!(inputs.small_blind), json!(inputs.big_blind));
     let inputs = Some(Arc::new(inputs));
     // A solve goes on, or is solved again, by the method it was started with, whatever is automatic now.
     weight::as_solved(&mut spec, index.method(), ["low_memory", "compact", "compact_avg"].contains(&index.meta["storage"].as_str().unwrap_or_default())).map_err(|e| format!("{path}: {e}"))?;

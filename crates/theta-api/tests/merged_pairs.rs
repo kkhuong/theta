@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use theta_api::postflop::multiway;
 use theta_postflop::multiway::tree::{build, find_mut, Act};
 use theta_preflop::compat::{self, Compat};
+use theta_study::spots::blinds::Blinds;
 use theta_study::spots::icm::{finer_than_hundredths, Payoffs, TableArgs};
 
 fn call(op: &str, args: &Value) -> Value {
@@ -78,7 +79,7 @@ fn a_3way_all_in_half_a_hundredth_short_does_not_reopen() {
         let x = |c: f64| chips(c, scale);
         let player = |stack: f64| json!({"stack": x(stack), "invested": x(2.0), "range": "AA,KK,QQ"});
         let args = json!({"board": "Kc Qd 7h 4s 2c", "pot": x(8.0), "round_to": x(0.005), "players": [player(40.0), player(short), player(40.0)],
-            "blinds": {"big_blind": x(1.0)}, "bets": {"bet": [25], "raise": [60], "allin": true}});
+            "big_blind": x(1.0), "bets": {"bet": [25], "raise": [60], "allin": true}});
         let parsed = multiway::parse(&args).unwrap();
         assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
         let mut tree = build(&parsed.cfg, 1_000_000).unwrap();
@@ -97,12 +98,14 @@ fn a_3way_all_in_half_a_hundredth_short_does_not_reopen() {
 const TABLE: [f64; 4] = [9.0625, 14.125, 11.0, 5.03125];
 
 /// The BB (OOP, the last seat) against the BTN; blinds 0.5 / 1, the ante given.
+fn blinds(scale: f64) -> Blinds {
+    Blinds { small: 0.5 * scale, big: scale, named: true }
+}
+
 fn seated(scale: f64, ante: f64) -> TableArgs {
     TableArgs {
         table_stacks: Some(TABLE.map(|s| chips(s, scale)).to_vec()),
         seats: Some([3, 1]),
-        big_blind: Some(scale),
-        small_blind: Some(0.5 * scale),
         ante: Some(ante * scale),
         ..Default::default()
     }
@@ -123,7 +126,7 @@ fn a_seated_table_in_fine_amounts() {
         let ends = |scale: f64| {
             let (pot, stack) = (chips(3.375, scale), chips(5.03125, scale));
             let table = seated(scale, 0.125);
-            let pay = Payoffs::new(&equity, &table, pot, stack, None).unwrap();
+            let pay = Payoffs::new(&equity, &table, blinds(scale), pot, stack, None).unwrap();
             assert!(pay.warnings.is_empty(), "{:?}", pay.warnings);
             assert_eq!(pay.start(), [stack, chips(14.125, scale)]);
             [[5.03125, 17.5], [8.40625, 14.125], [13.4375, 9.09375], [0.0, 22.53125]].map(|fin| pay.final_stacks(fin.map(|c| chips(c, scale)), false, true).unwrap())
@@ -144,7 +147,7 @@ fn an_effective_stack_finer_than_the_table() {
     let equity = json!({"model": "icm", "payouts": [50, 30, 20]});
     let value = |scale: f64| {
         let table = TableArgs { stacks: Some([9.0 * scale, 14.0 * scale]), other_stacks: vec![11.0 * scale], ..Default::default() };
-        let pay = Payoffs::new(&equity, &table, 2.0 * scale, chips(4.03125, scale), None).unwrap();
+        let pay = Payoffs::new(&equity, &table, blinds(scale), 2.0 * scale, chips(4.03125, scale), None).unwrap();
         pay.final_stacks([chips(4.96875, scale), chips(20.03125, scale)], false, true).unwrap()
     };
     assert_eq!(value(1.0), value(100.0));

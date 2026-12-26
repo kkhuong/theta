@@ -16,6 +16,10 @@ Options:
           
       --stack <STACK>
           Effective stack behind
+      --small-blind <SMALL_BLIND>
+          The small blind in chips (default 0.5, or half of --big-blind)
+      --big-blind <BIG_BLIND>
+          The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3
       --oop <OOP>
           OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'
       --ip <IP>
@@ -35,7 +39,7 @@ Options:
       --rake-cap <RAKE_CAP>
           Rake cap per hand, in chips
       --cash <CASH>
-          A live cash game preset (wa-1-3, wa-3-5-10): rake and betting limits
+          A live cash game preset (wa-1-3, wa-3-5-10): blinds, rake and betting limits
       --max-bet <MAX_BET>
           Largest bet, and largest raise increment, in chips (live caps: larger sizes become the cap)
       --max-raises <MAX_RAISES>

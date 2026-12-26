@@ -13,17 +13,17 @@ fn spot(table: Value) -> Value {
     json!({
         "pot": 400, "stack": 300, "oop_range": "AA,KQs,76s", "ip_range": "KK,AKo,65s",
         "bets": {"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "a"}}, "max_iterations": 30, "accuracy": 0, "threads": 2,
-        "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "table": table,
+        "equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}, "table": table, "big_blind": 100, "small_blind": 50,
     })
 }
 
 /// BB (300 behind) against BTN (500), four-handed: [CO, BTN, SB, BB].
 fn seated() -> Value {
-    json!({"table_stacks": [600, 500, 200, 300], "seats": [3, 1], "big_blind": 100, "small_blind": 50, "ante": 10})
+    json!({"table_stacks": [600, 500, 200, 300], "seats": [3, 1], "ante": 10})
 }
 
 fn loose() -> Value {
-    json!({"stacks": [300, 500], "other_stacks": [600, 200], "big_blind": 100, "small_blind": 50, "ante": 10})
+    json!({"stacks": [300, 500], "other_stacks": [600, 200], "ante": 10})
 }
 
 fn on(board: &str, table: Value) -> Value {
@@ -42,7 +42,7 @@ fn a_solve_keeps_its_seating_in_its_files() {
     args["handle"] = json!("seated");
     let solved = call("postflop_solve", args).unwrap();
     // Another seat for the same player is another game.
-    let elsewhere = json!({"table_stacks": [500, 600, 200, 300], "seats": [3, 0], "big_blind": 100, "small_blind": 50, "ante": 10});
+    let elsewhere = json!({"table_stacks": [500, 600, 200, 300], "seats": [3, 0], "ante": 10});
     assert_ne!(
         value(&call("postflop_solve", on(river, elsewhere)).unwrap()),
         value(&solved)
@@ -86,8 +86,6 @@ fn a_solve_keeps_its_seating_in_its_files() {
 #[test]
 fn heads_up_needs_no_seating() {
     let table = |t: Value| {
-        let mut t = t;
-        (t["big_blind"], t["small_blind"]) = (json!(100), json!(50));
         call("postflop_solve", on("Ks8d4c2h7s", t)).unwrap()["game_value"].clone()
     };
     let plain = table(json!({"stacks": [300, 500]}));

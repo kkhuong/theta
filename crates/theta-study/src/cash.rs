@@ -157,9 +157,12 @@ impl CashPreset {
 
 impl CashPreset {
     /// Fills in the `postflop_solve` arguments what they do not give already: `rake`
-    /// (`{fraction, cap, type}`) and `caps` (`max_bet`, `max_raises_per_street`, `bet_increment`,
-    /// `min_bet`). The blinds and straddles are preflop matters and do not apply.
+    /// (`{fraction, cap, type}`), the blinds and `caps` (`max_bet`, `max_raises_per_street`, `bet_increment`,
+    /// `min_bet`). Straddles are preflop matters and do not apply.
     pub fn apply_postflop(&self, args: &mut Value) {
+        if args.get("big_blind").is_none_or(Value::is_null) && args.get("small_blind").is_none_or(Value::is_null) {
+            (args["small_blind"], args["big_blind"]) = (json!(self.small_blind), json!(self.big_blind));
+        }
         if let Some(rake) = self.rake {
             fill(args, "rake", json!({"fraction": rake.fraction, "cap": rake.cap, "type": rake.kind}));
         }

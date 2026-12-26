@@ -64,7 +64,7 @@ const spots = {
   rake: { rake: { fraction: 0.05, cap: 3 } }, 'pcfr-plus': { cfr_variant: 'pcfr+' }, 'pio-cfr': { board: 'Kh9h5d2d3c', algorithm: 'pio_cfr' },
   icm: { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { stacks: [200, 900], other_stacks: [400] } },
   bounty: { equity: { model: 'icm', payouts: [50, 30, 20], bounty: { type: 'progressive', bounties: [10, 20, 15], factor: 0.5 } }, table: { stacks: [200, 900], other_stacks: [400] } },
-  fgs: { equity: { model: 'fgs', payouts: [50, 30, 20] }, table: { table_stacks: [400, 200, 900], seats: [1, 2], big_blind: 20, small_blind: 10, ante: 2 } },
+  fgs: { equity: { model: 'fgs', payouts: [50, 30, 20] }, table: { table_stacks: [400, 200, 900], seats: [1, 2], ante: 2 }, big_blind: 20, small_blind: 10 },
   flop: { board: 'Kh9h5d', oop_range: 'KK,A5s', ip_range: 'AA,99', bets: { flop: { bet: '50' }, turn: { bet: '66' }, river: { bet: '66' } }, stack: 100, max_iterations: 20 },
 };
 const write = (name, v) => writeFileSync(`${folder}/${name}.json`, JSON.stringify(v, null, 1) + '\n');

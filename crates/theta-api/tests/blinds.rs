@@ -1,0 +1,169 @@
+//! `small_blind` and `big_blind`: fields of every spot, at its top; what a chip is worth, in every file; no part of a chip-EV answer.
+
+use serde_json::{json, Value};
+use theta_api::cache::canonical;
+use theta_runtime::tempdir::TempDir;
+
+fn call(op: &str, args: &Value) -> Result<Value, String> {
+    std::env::set_var("THETA_CACHE", "off");
+    theta_api::call(op, args).map(|o| o.json)
+}
+
+fn with(a: &Value, more: Value) -> Value {
+    let mut a = a.clone();
+    a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    a
+}
+
+fn two() -> Value {
+    json!({"board": "Ks7d2c4h9s", "pot": 20, "stack": 100, "chip_unit": 1, "oop_range": "QQ+,A5s", "ip_range": "QQ+,AKs", "bets": {"river": {"bet": "50", "raise": "60"}}, "max_iterations": 20, "accuracy": 0, "threads": 1})
+}
+
+fn three() -> Value {
+    let players = json!([{"name": "SB", "stack": 100, "range": "KK,QQ"}, {"name": "BB", "stack": 80, "range": "AA,KJ"}, {"name": "CO", "stack": 90, "range": "TT,22"}]);
+    json!({"board": "Kc Qd 7h 4s 2c", "pot": 20, "players": players, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 1, "device": "cpu"})
+}
+
+/// The words of a file, for any number of players, and its summary.
+fn meta(file: &str) -> (Value, Value) {
+    let b = std::fs::read(file).unwrap();
+    let mut words = Value::Null;
+    theta_runtime::stored::mangled::meta(&b, |m| words = m.clone());
+    (words, theta_runtime::stored::read_summary(&mut std::io::Cursor::new(b)).unwrap())
+}
+
+const SOLVES: [(&str, &str); 2] = [("postflop_solve", "postflop_load"), ("postflop_solve_multiway", "postflop_load_multiway")];
+
+/// Under chip EV: the same answer and the same fingerprint, whatever the blinds; the list the game is built from, the summary and the opened spot have them.
+#[test]
+fn every_file_says_what_a_chip_is_worth() {
+    let d = TempDir::new("blinds");
+    for ((solve, load), base) in SOLVES.into_iter().zip([two(), three()]) {
+        let mut first = None;
+        for (k, (named, small, big)) in [
+            (json!({}), 0.5, 1.0),
+            (json!({"small_blind": 1, "big_blind": 3}), 1.0, 3.0),
+            (json!({"small_blind": 2500, "big_blind": 5000}), 2500.0, 5000.0),
+            (json!({"big_blind": 5}), 2.5, 5.0),
+            // (Parts of a chip that the hand is not counted in.)
+            (json!({"small_blind": 1.0 / 3.0, "big_blind": 2.0 / 3.0}), 1.0 / 3.0, 2.0 / 3.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let file = d.join(format!("{solve}-{k}.theta")).to_string_lossy().into_owned();
+            let solved = call(solve, &with(&with(&base, named), json!({"save": file}))).unwrap();
+            assert!(solved.get("warnings").is_none_or(|w| w.as_array().is_none_or(Vec::is_empty)), "{}", solved["warnings"]);
+            let (words, summary) = meta(&file);
+            let inputs = &words["settings"]["inputs"];
+            assert_eq!((&inputs["small_blind"], &inputs["big_blind"], &summary["big_blind"]), (&json!(small), &json!(big), &json!(big)), "{solve}");
+            assert!(inputs["payoffs"].is_null());
+            let opened = call(load, &json!({"file": file, "device": "cpu"})).unwrap();
+            assert_eq!((&opened["spot"]["small_blind"], &opened["spot"]["big_blind"]), (&json!(small), &json!(big)), "{solve}");
+            let answer = json!([words["fingerprint"], solved["game_value"], solved["exploitability"], solved["root"], solved["players"], solved["nodes"]]);
+            assert_eq!(first.get_or_insert(answer.clone()), &answer, "{solve}: blinds of {small}/{big}");
+        }
+    }
+}
+
+/// The list wins over what was typed and over the program's own blinds; a file without them is refused by the field's name.
+#[test]
+fn a_file_opens_in_the_blinds_of_its_list() {
+    let d = TempDir::new("blinds-of-a-file");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    for ((solve, load), base) in SOLVES.into_iter().zip([two(), three()]) {
+        call(solve, &with(&base, json!({"small_blind": 1, "big_blind": 3, "save": at("a.theta")}))).unwrap();
+        let changed = |f: &dyn Fn(&mut Value)| {
+            std::fs::write(at("b.theta"), theta_runtime::stored::mangled::meta(&std::fs::read(at("a.theta")).unwrap(), |m| f(&mut m["settings"]))).unwrap();
+            call(load, &json!({"file": at("b.theta"), "device": "cpu"}))
+        };
+        for f in [&(|s: &mut Value| (s["inputs"]["small_blind"], s["inputs"]["big_blind"]) = (json!(2), json!(5))) as &dyn Fn(&mut Value), &|s| {
+            (s["inputs"]["small_blind"], s["inputs"]["big_blind"]) = (json!(2), json!(5));
+            ["small_blind", "big_blind"].iter().for_each(|k| drop(s["spot"].as_object_mut().unwrap().shift_remove(*k)));
+        }] {
+            let o = changed(f).unwrap();
+            assert_eq!((&o["spot"]["small_blind"], &o["spot"]["big_blind"]), (&json!(2.0), &json!(5.0)), "{solve}");
+        }
+        let e = changed(&|s| drop(s["inputs"].as_object_mut().unwrap().shift_remove("big_blind"))).unwrap_err();
+        assert!(e.contains("big_blind"), "{e}");
+        assert!(changed(&|s| s["inputs"]["big_blind"] = json!(0)).unwrap_err().contains("big blind above 0"));
+    }
+}
+
+/// A cash game fills them; a call's own stay.
+#[test]
+fn a_cash_game_has_its_blinds() {
+    let d = TempDir::new("cash-blinds");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    for ((solve, _), base) in SOLVES.into_iter().zip([two(), three()]) {
+        for (more, blinds) in [(json!({"cash": "wa-1-3"}), [1.0, 3.0]), (json!({"cash": "wa-3-5-10"}), [3.0, 5.0]), (json!({"cash": "wa-1-3", "small_blind": 2, "big_blind": 4}), [2.0, 4.0])] {
+            call(solve, &with(&with(&base, more), json!({"save": file}))).unwrap();
+            let (words, summary) = meta(&file);
+            assert_eq!((json!([words["settings"]["inputs"]["small_blind"], words["settings"]["inputs"]["big_blind"]]), &summary["big_blind"]), (json!(blinds), &json!(blinds[1])), "{solve}");
+        }
+    }
+}
+
+/// The payout models that play the next hands take them, and say so where nobody named them; the same table in larger chips is worth the same.
+#[test]
+fn the_next_hands_are_played_at_them() {
+    let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
+    let two = |x: f64, more: Value| {
+        let bets = json!({"river": {"bet": "50"}});
+        let spot = json!({"board": "Ks7d2c4h9s", "pot": 4.0 * x, "stack": 10.0 * x, "chip_unit": x, "oop_range": "QQ+,A5s", "ip_range": "QQ+,AKs", "bets": bets, "max_iterations": 20, "accuracy": 0, "threads": 1,
+            "equity": fgs, "table": {"table_stacks": [20.0 * x, 10.0 * x, 14.0 * x], "seats": [2, 0]}});
+        call("postflop_solve", &with(&spot, more)).unwrap()
+    };
+    let three = |x: f64, more: Value| {
+        let players = json!([{"stack": 10.0 * x, "range": "KK,QQ", "seat": 1}, {"stack": 14.0 * x, "range": "AA,KJ", "seat": 2}, {"stack": 20.0 * x, "range": "TT,22", "seat": 0}]);
+        let spot = json!({"board": "Kc Qd 7h 4s 2c", "pot": 4.0 * x, "round_to": x, "players": players, "table_stacks": [20.0 * x, 10.0 * x, 14.0 * x], "equity": fgs, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 1, "device": "cpu"});
+        call("postflop_solve_multiway", &with(&spot, more)).unwrap()
+    };
+    let worth = |v: &Value| json!([v["game_value"], v["players"].as_array().map(|p| p.iter().map(|p| p["ev"].clone()).collect::<Vec<_>>())]);
+    let says = |v: &Value| v["warnings"].to_string().contains("small_blind and big_blind are not given: the hands that follow are played at 0.5/1");
+    for solve in [&two as &dyn Fn(f64, Value) -> Value, &three] {
+        let left_out = solve(1.0, json!({}));
+        let named = solve(1.0, json!({"small_blind": 0.5, "big_blind": 1}));
+        assert!(says(&left_out) && !says(&named), "{} {}", left_out["warnings"], named["warnings"]);
+        assert_eq!(worth(&left_out), worth(&named));
+        assert_eq!(worth(&solve(100.0, json!({"small_blind": 50, "big_blind": 100}))), worth(&named));
+        assert_ne!(worth(&solve(1.0, json!({"small_blind": 1, "big_blind": 2}))), worth(&named));
+    }
+}
+
+/// One name each: the places they had until 2026-12-26 are refused, and so are blinds that cannot be.
+#[test]
+fn one_name_each() {
+    for (op, a, says) in [
+        ("postflop_solve", with(&two(), json!({"table": {"big_blind": 1}, "equity": {"model": "icm", "payouts": [1, 0]}})), "big_blind"),
+        ("postflop_solve", with(&two(), json!({"seats": {"oop": "BB", "ip": "BTN", "big_blind": 1}})), "big_blind"),
+        ("postflop_solve_multiway", with(&three(), json!({"blinds": {"big_blind": 1}})), "beside pot"),
+        ("postflop_solve", with(&two(), json!({"small_blind": 1})), "give both"),
+        ("postflop_solve_multiway", with(&three(), json!({"small_blind": 1})), "give both"),
+        ("postflop_solve", with(&two(), json!({"big_blind": 0})), "big blind above 0"),
+        ("postflop_solve_multiway", with(&three(), json!({"small_blind": -1, "big_blind": 2})), "big blind above 0"),
+    ] {
+        let e = call(op, &a).unwrap_err();
+        assert!(e.contains(says), "{op}: {e}");
+    }
+}
+
+/// The cache: the default blinds named or left out are one question, other blinds another (its file says them).
+#[test]
+fn the_default_blinds_are_no_other_question() {
+    let fgs = json!({"equity": {"model": "fgs", "payouts": [50, 30, 20], "depth": 1}});
+    let default = json!({"small_blind": 0.5, "big_blind": 1});
+    for (op, a) in [("postflop_solve", two()), ("postflop_solve_multiway", three())] {
+        let key = |more: Value| canonical(op, &with(&a, more));
+        assert_eq!(key(default.clone()), key(json!({})));
+        assert!(key(json!({})).get("big_blind").is_none(), "the key of every spot solved before is another");
+        assert_ne!(key(json!({"big_blind": 3})), key(json!({})));
+        assert_eq!(key(json!({"big_blind": 3})), key(json!({"small_blind": 1.5, "big_blind": 3})));
+        // (Until 2026-12-26 a tenth of the pot: those answers are not found again.)
+        assert_eq!(key(with(&fgs, default.clone())), key(fgs.clone()));
+        assert_eq!(key(fgs.clone())["big_blind"], 1);
+    }
+    let report = |more: Value| canonical("postflop_report", &json!({"spot": with(&two(), more)}));
+    assert_eq!(report(default), report(json!({})));
+    assert_ne!(report(json!({"big_blind": 3})), report(json!({})));
+}

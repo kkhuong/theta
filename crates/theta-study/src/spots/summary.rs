@@ -5,7 +5,7 @@ use super::Spot;
 use serde_json::{json, Value};
 pub(crate) use theta_postflop::bunching::SEATS_9MAX as SEATS;
 
-/// `spec`: the settings (`seats`, `bunching`, `table`, `players`, `blinds`).
+/// `spec`: the settings (`seats`, `bunching`, `table`, `players`, the blinds).
 pub fn of_settings(spec: &Value) -> Value {
     let (seats, bunching, table) = (&spec["seats"], &spec["bunching"], &spec["table"]);
     let is_seat = |s: &Value| s.as_str().is_some_and(|s| crate::models::preflop::is_seat_name(s) || SEATS.contains(&s));
@@ -35,7 +35,7 @@ pub fn of_settings(spec: &Value) -> Value {
     };
     let stacks = |k: &str| table[k].as_array().cloned();
     let all = stacks("table_stacks").or_else(|| Some([stacks("stacks")?, stacks("other_stacks").unwrap_or_default()].concat()));
-    let bb = [&spec["blinds"]["big_blind"], &table["big_blind"], &seats["big_blind"]].into_iter().find(|v| v.is_number());
+    let bb = super::blinds::Blinds::of(spec).ok().map(|b| b.big);
     json!({"positions": positions, "line_before_the_flop": line, "pot_type": pot_type, "table_stacks": all, "stacks": stacks("stacks"), "big_blind": bb})
 }
 

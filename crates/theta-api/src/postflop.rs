@@ -50,7 +50,7 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
 // ---------------------------------------------------------------- multiway
 
 pub(crate) fn multiway_schema() -> Value {
-    json!({
+    let mut s = json!({
         "type": "object", "required": ["board", "pot", "players"],
         // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with the owner's OK.
         "description": "The 3-player mode's JSON (docs/reference/multiway.md, \"Input\"); the keys below are the main ones.",
@@ -62,13 +62,14 @@ pub(crate) fn multiway_schema() -> Value {
             "cap": {"type": "integer"}, "allin_threshold": {"type": "number"},
             "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
             "rake": {"type": "object", "description": "{fraction, cap}"},
-            "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills rake and caps."},
+            "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps."},
             "bunching": {"type": ["object", "string"], "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting; \"none\": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU."},
             "seats": theta_study::spots::bunching::seats_schema(),
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it."},
-            "blinds": {"type": "object", "description": "Of the next hands (fgs): {big_blind, small_blind, ante, ante_type}, as nash's."},
+            "ante": {"type": "number", "description": "Of the next hands (fgs); their blinds are small_blind and big_blind."},
+            "ante_type": {"type": "string", "enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "Who posts the ante, as in nash; left out: every player."},
             "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule."},
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
             "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},
@@ -79,7 +80,9 @@ pub(crate) fn multiway_schema() -> Value {
             "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
         }
-    })
+    });
+    theta_study::spots::blinds::schema(&mut s["properties"]);
+    s
 }
 
 #[derive(Deserialize)]
@@ -147,6 +150,8 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         spot.as_object_mut().map(|m| m.shift_remove(&name));
     }
     let target = multiway::Target::of_file(&index, &mut spot)?;
+    // (The list's, whatever was typed and whatever is the default by now.)
+    (spot["small_blind"], spot["big_blind"]) = (json!(read.small_blind), json!(read.big_blind));
     let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
     // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.

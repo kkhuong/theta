@@ -781,7 +781,7 @@
         },
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 2,
         "flops_by_storage": {
@@ -916,7 +916,7 @@
         "  IP's b50 bets come mostly from Overpair / top pair (82%), Middle and weak pairs (8%), Air (7%).",
         "  IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overpair / top pair (11%).",
         "2 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  least exact flop by its weaker side: Kh7d2c, 0.12% of the pot (weaker side: out of position, 0.20%)",
         "  all            OOP: Check 2%, Bet 50% 98% | IP after check: Check 55%, Bet 50% 45%",
         "  high A         OOP: Check 0%, Bet 50% 100% | IP after check: Check 41%, Bet 50% 59%",

@@ -631,6 +631,12 @@ enum PostflopAction {
         /// Effective stack behind.
         #[arg(long)]
         stack: f64,
+        /// The small blind in chips (default 0.5, or half of --big-blind).
+        #[arg(long, requires = "big_blind")]
+        small_blind: Option<f64>,
+        /// The big blind in chips (default 1): what a chip is worth, e.g. --small-blind 1 --big-blind 3.
+        #[arg(long)]
+        big_blind: Option<f64>,
         /// OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'.
         #[arg(long)]
         oop: String,
@@ -655,7 +661,7 @@ enum PostflopAction {
         /// Rake cap per hand, in chips.
         #[arg(long, requires = "rake")]
         rake_cap: Option<f64>,
-        /// A live cash game preset (wa-1-3, wa-3-5-10): rake and betting limits.
+        /// A live cash game preset (wa-1-3, wa-3-5-10): blinds, rake and betting limits.
         #[arg(long)]
         cash: Option<String>,
         /// Largest bet, and largest raise increment, in chips (live caps: larger sizes become the cap).
@@ -1926,7 +1932,7 @@ fn save_spot(args: &Value) -> Result<(), String> {
 fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
-            board, pot, stack, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
+            board, pot, stack, small_blind, big_blind, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
             equity, table, bunching, in_pot, depth_bb, players, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
@@ -1959,6 +1965,11 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
             let mut args = json!({"board": board, "pot": pot, "stack": stack, "oop_range": oop, "ip_range": ip, "bets": b,
                                   "accuracy": accuracy, "max_iterations": max_iterations, "threads": threads, "hands": hands,
                                   "estimate_only": estimate_only});
+            for (key, blind) in [("small_blind", small_blind), ("big_blind", big_blind)] {
+                if let Some(b) = blind {
+                    args[key] = json!(b);
+                }
+            }
             if let Some(f) = rake {
                 args["rake"] = json!({"fraction": f, "cap": rake_cap});
             }

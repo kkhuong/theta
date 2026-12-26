@@ -32,6 +32,9 @@ pub(super) struct Inputs {
     version: u32,
     /// "fixed", or "hrc": HRC's own bugs reproduced (`theta_runtime::compat`).
     rules: String,
+    /// Chips (`blinds`): what a chip is worth. No answer under chip EV depends on them, and they are not in the fingerprint.
+    pub small_blind: f64,
+    pub big_blind: f64,
     tree: Tree,
     /// OOP, IP.
     hands: [Hands; 2],
@@ -125,14 +128,10 @@ pub struct Table {
     stacks: Vec<f64>,
     /// The place of each player of the pot, in the order they act.
     seats: Vec<usize>,
-    big_blind: f64,
-    small_blind: f64,
     ante: f64,
     /// "every_player", "big_blind_ante_first" or "big_blind_blind_first".
     ante_type: String,
     moving_button: bool,
-    /// The call named the blinds; else the program filled them in.
-    blinds_given: bool,
     /// Parts of a chip that are counted: 100, 10,000 or 1,000,000.
     parts_of_a_chip: i64,
     model: Model,
@@ -349,11 +348,11 @@ fn prize(b: &Option<BountyForm>) -> Option<Prize> {
 }
 
 fn table_of(p: &icm::Seated) -> Result<Table, String> {
-    table_from(&p.setup, &p.model, &p.behind, &p.seats, p.blinds_given)
+    table_from(&p.setup, &p.model, &p.behind, &p.seats)
 }
 
 /// A hand's table for a file: `setup` with everybody's stacks, what is behind of them, the places of the pot's players.
-pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats: &[usize], blinds_given: bool) -> Result<Table, String> {
+pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats: &[usize]) -> Result<Table, String> {
     let chips = |u: i64| setup.grain.chips(u);
     let model = match model {
         EquityModel::ChipEv { .. } => return Err("chip EV has no table".into()),
@@ -380,36 +379,33 @@ pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats:
         behind: behind.iter().map(|&u| chips(u)).collect(),
         stacks: setup.stacks.iter().map(|&u| chips(u)).collect(),
         seats: seats.to_vec(),
-        big_blind: chips(setup.big_blind),
-        small_blind: chips(setup.small_blind),
         ante: chips(setup.ante),
         ante_type: ANTES.iter().find(|a| a.1 == setup.ante_type).ok_or("an ante without a name")?.0.into(),
         moving_button: setup.moving_button,
-        blinds_given,
         parts_of_a_chip: setup.grain.per_chip(),
         model,
     })
 }
 
-fn seated(t: &Table, rules: theta_preflop::betting::Compat) -> Result<icm::Seated, String> {
-    let Hand { setup, model, behind, seats, blinds_given } = hand_of(t, rules)?;
+fn seated(t: &Table, blinds: [f64; 2], rules: theta_preflop::betting::Compat) -> Result<icm::Seated, String> {
+    let Hand { setup, model, behind, seats } = hand_of(t, blinds, rules)?;
     let seats = <[usize; 2]>::try_from(seats).map_err(|s| format!("seats: {} of them for two players", s.len()))?;
-    Ok(icm::Seated { setup, model, behind, seats, blinds_given })
+    Ok(icm::Seated { setup, model, behind, seats })
 }
 
-/// A [`Table`] as the engines take it.
+/// A [`Table`] and the spot's blinds, small and big, as the engines take them.
 pub struct Hand {
     pub setup: HandSetup,
     pub model: EquityModel,
     pub behind: Vec<i64>,
     pub seats: Vec<usize>,
-    pub blinds_given: bool,
 }
 
-pub fn hand_of(t: &Table, rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
+pub fn hand_of(t: &Table, [small_blind, big_blind]: [f64; 2], rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
+    super::blinds::checked(small_blind, big_blind)?;
     let n = t.stacks.len();
-    let amounts = || t.behind.iter().chain(&t.stacks).chain([&t.big_blind, &t.small_blind, &t.ante]);
+    let amounts = || t.behind.iter().chain(&t.stacks).chain([&big_blind, &small_blind, &t.ante]);
     // (Plain ICM, a satellite with a target stack too, takes everybody left, the other tables too: a call may give them as `table.other_stacks`.)
     let most = if matches!(t.model, Model::Icm { .. } | Model::Milestone { .. }) { 1_000 } else { 10 };
     if n > most {
@@ -444,15 +440,16 @@ pub fn hand_of(t: &Table, rules: theta_preflop::betting::Compat) -> Result<Hand,
             return Err("one bounty per player".into());
         }
     }
-    let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), units(t.big_blind), units(t.small_blind), units(t.ante)).with_compat(rules).with_grain(grain);
+    let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), units(big_blind), units(small_blind), units(t.ante)).with_compat(rules).with_grain(grain);
     setup.ante_type = ANTES.iter().find(|a| a.0 == t.ante_type).ok_or_else(|| format!("no way to post an ante: {}", t.ante_type))?.1;
     setup.moving_button = t.moving_button;
-    Ok(Hand { setup, model, behind: t.behind.iter().map(|&x| units(x)).collect(), seats: t.seats.clone(), blinds_given: t.blinds_given })
+    Ok(Hand { setup, model, behind: t.behind.iter().map(|&x| units(x)).collect(), seats: t.seats.clone() })
 }
 
 /// `t` as a file gives it back: a solve is valued at the very table its file will have.
 pub(super) fn through_a_file(t: &icm::Seated) -> Result<icm::Seated, String> {
-    seated(&table_of(t)?, t.setup.compat)
+    let chips = |u: i64| t.setup.grain.chips(u);
+    seated(&table_of(t)?, [chips(t.setup.small_blind), chips(t.setup.big_blind)], t.setup.compat)
 }
 
 // ---------------------------------------------------------------- all of it
@@ -463,9 +460,12 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
     // nash's chip_ev rake (equity.rake) is the same rake.
     let rake = a.rake.as_ref().or(equity_rake.as_ref()).map(|r| Rake { fraction: r.fraction, cap: r.cap, on_folds: crate::defaults::now().rake_folds });
     let (cfg, ranges) = e.tree_inputs();
+    let blinds = a.blinds()?;
     Ok(Inputs {
         version: VERSION,
         rules: theta_preflop::compat::name().into(),
+        small_blind: blinds.small,
+        big_blind: blinds.big,
         tree: tree_of(&cfg)?,
         hands: [hands_of(&ranges[0]), hands_of(&ranges[1])],
         rake,
@@ -579,11 +579,12 @@ impl Inputs {
 
     /// The tree's settings and the two ranges, for the engine.
     pub fn tree(&self) -> Result<(pt::TreeConfig, [Range; 2]), String> {
+        super::blinds::checked(self.small_blind, self.big_blind)?;
         Ok((config_of(&self.tree)?, [range_of(&self.hands[0])?, range_of(&self.hands[1])?]))
     }
 
     pub fn payoffs(&self) -> Result<Option<icm::Seated>, String> {
-        self.payoffs.as_ref().map(|t| seated(t, self.compat()?)).transpose()
+        self.payoffs.as_ref().map(|t| seated(t, [self.small_blind, self.big_blind], self.compat()?)).transpose()
     }
 
     /// The players who folded as `bunching` takes them, nothing left to fill in.

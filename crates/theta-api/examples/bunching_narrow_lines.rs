@@ -68,7 +68,7 @@ fn main() {
                 let pot = raises.last().map_or(3.5, |r| 2.0 * r + 1.5);
                 // Theta's charts for the seats, 8-handed and, where U8 and U7 are not in the pot, 6-handed.
                 let charts = |players: usize| -> Option<serde_json::Value> {
-                    let spot = json!({"board": "Kh7d2c", "pot": pot, "stack": depth - pot / 2.0, "seats": {"in_pot": [ours[live[0]], ours[live[1]]], "players": players, "big_blind": 1, "depth_bb": depth}});
+                    let spot = json!({"board": "Kh7d2c", "pot": pot, "stack": depth - pot / 2.0, "seats": {"in_pot": [ours[live[0]], ours[live[1]]], "players": players, "depth_bb": depth}, "big_blind": 1});
                     let b = theta_study::inputs::resolve("postflop_solve", &spot).ok()?["bunching"].clone();
                     (b["method"] == "marginal").then_some(b)
                 };
