@@ -596,6 +596,48 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     spots().remove(&handle);
 }
 
+/// Exact bunching needs the full tree on every GPU, so a reduced file is written out in full when it goes on there, the two held for a moment; nodelocked
+/// before that, it is counted so (`device::choose_again`, `Again::beside`) and still goes on on the GPU, for who asks for it and where `auto` measured it.
+#[test]
+fn a_reduced_file_with_exact_bunching_is_nodelocked_and_goes_on_on_the_gpu() {
+    let gpu = device::gpu_for_tests();
+    let dir = theta_runtime::tempdir::TempDir::new("exact-locked");
+    let file = dir.join("spot.theta").to_string_lossy().into_owned();
+    let (mut spot, _) = build_and_solve(&request("f32", "reduced", "exact", "cpu"), None).unwrap();
+    assert!(spot.engine.is_isomorphic().unwrap());
+    save_spot(&mut spot, &file, false).unwrap();
+    // Every hand's mix is the same in every suit: the tree may stay reduced.
+    let how = json!({"line": "", "strategy": {"all": [0.5, 0.5]}, "max_iterations": 0});
+    let solved_on = |device: &str, limit: Option<f64>| {
+        let handle = register(None, opening::open(&file, false, json!({"device": device, "threads": 1, "memory_mb": limit}), false).unwrap());
+        let mut a = how.clone();
+        a["handle"] = json!(handle);
+        lock(&a).unwrap();
+        let open = get(&handle).unwrap();
+        let mut open = open.lock().unwrap();
+        assert!(open.engine.is_isomorphic().unwrap(), "{device}: the nodelock wrote the tree out");
+        let held = format!("{:?}", open.engine.lock_at("r:0").unwrap().unwrap());
+        let beside = open.device.again.beside;
+        run_solver(&mut open, 0.0, 200, None, None).unwrap();
+        let now = (on_the_gpu_now(&open), open.engine.is_isomorphic().unwrap(), format!("{:?}", open.engine.lock_at("r:0").unwrap().unwrap()) == held);
+        let (value, note) = (measured(&open), open.device.solve_note.clone().or(open.device.current().note.clone()).unwrap_or_default());
+        drop(open);
+        spots().remove(&handle);
+        (now, value, beside, note)
+    };
+    let (now, cpu, ..) = solved_on("cpu", None);
+    assert_eq!(now, (false, true, true));
+    // (Of these two classes only: other tests run beside this one.)
+    let class = |more: &str| format!("solve/2/turn/small/chipev/exact/f32{more}");
+    let table = json!({(class("")): "gpu", (class("+locked")): "gpu"});
+    for device in ["gpu", "auto"] {
+        let (now, there, beside, note) = theta_runtime::tuning::with_override("device", table.clone(), || solved_on(device, None));
+        assert_eq!(now, (gpu, !gpu, true), "{device}: on the GPU, reduced, held: {note}");
+        assert!(beside > 0 || !gpu, "{device}: the reduced tree is not counted beside the full one");
+        assert!((0..2).all(|p| (cpu.0[p] - there.0[p]).abs() < cpu.1 + there.1) && there.1 < 0.5, "{device}: {there:?}, the CPU {cpu:?}");
+    }
+}
+
 /// A nodelocked file solved on until it is settled, on a GPU and on the CPU: both come to the locked game's value. (Of two solves each EV is within its own gains of
 /// it. A last iterate jumps: it may take the first of several checks that is good.)
 #[test]

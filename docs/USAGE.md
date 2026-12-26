@@ -1517,7 +1517,7 @@ Exact, re-solve) keep the spot's `settle`.
 -p theta-server --features gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
 this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, storage, nodelocks; `theta tune`, §15
 "Auto-tuning"; `run.device_note` names the class). A class not measured runs on the CPU, and the note says so and what measures it;
-only with `THETA_TUNE=off` does a Mac keep its built-in rule (the GPU for exact bunching). Which is faster where, by device and
+only with `THETA_TUNE=off` does a Mac keep its built-in rule (the GPU for exact bunching without nodelocks). Which is faster where, by device and
 feature: README.md, "CPU or GPU", and [DEVICES.md](DEVICES.md). `"gpu"` forces the GPU
 for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; about 3x its CPU memory). Since
 2026-12-20 every GPU kernel (Metal breadth-first and subtree, CubeCL) solves the suit-isomorphic tree as the CPU builds it
@@ -2304,8 +2304,11 @@ on to see how the other player adapted.
   with its own strategy and weight, so suit and blocker effects show at a glance; the hand panel lists every combo
   with its strategy bar, weight and EV (preflop every combo of a class is the same).
 - **EV in cells** (`E` on the grid, toolbar toggle, on by default): each hand's EV in the bottom-right corner of its
-  cell in the Strategy display, in the node's unit (bb, or $ under ICM and bounties), when cells are at least 46 px
+  cell in the Strategy display, in the node's unit (bb, or $ under ICM and bounties), when cells are at least 30 px
   (never in the small grids).
+- **Large EVs in the grids** (here, Sims, the range editor) are written to fit their cell: 1000.02 as 1000.0 or 1000,
+  then in smaller type, and only when that is still too wide as 12.3k or 1.2M. The exact EV is in the hand panel
+  (hover or tap the hand); Sims and the range editor also show it as the cell's tooltip.
 - **CSV** above the combo table downloads the combos shown (hand, weight, equity, EV, each action).
 
 **Ranges** (`R`), the range editor: the grid, sized to fit the window, and beside it the brush and the tools in
@@ -2524,7 +2527,7 @@ Metal device) is never measured and never chosen.
   is not run and cannot be chosen; each path's estimate and the process's peak after it are in the file.
 - **Classes not measured**: the choice of the nearest *smaller* measured class of the same street and feature (a
   smaller tree is harder for the GPU and both: a win there carries up; on a Mac only preflop and with exact bunching, as its GPU falls behind on big postflop trees), else the CPU or a stated default (above), and the note says so. With no tuning
-  file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching).
+  file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching without nodelocks).
 - **Fingerprint**: also the build's GPU features, the date its GPU kernels last changed speed (`gpu_kernels`), the GPU with its driver (`gpu_adapter`: the Metal device and macOS
   version; off macOS CubeCL's runtime and device), and the CPU's river walk this build runs by default (`cpu_walk`). A Mac's file from a
   build with CubeCL before 2026-12-24, which could hold the WGSL route's times, is measured again. Any change measures again; a solve that found the file stale says so

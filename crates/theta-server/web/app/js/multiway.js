@@ -338,8 +338,8 @@ export function multiwayPage() {
         h('tbody', null, ctx.players.map((p, i) => {
           const v = n.values[`p${i}`];
           const g = r.players?.[i];
-          return h('tr', { class: v.folded ? 'sm-zero' : '' }, h('td', null, h('b', null, p.pos), n.actorKey === `p${i}` ? ' acts' : v.folded ? ' folded' : ''), h('td', null, bb(n.behind[`p${i}`])), h('td', null, v.combos == null ? '–' : fmt.combos(v.combos)), h('td', null, v.ev == null ? '–' : ev(v.ev)),
-            h('td', null, g ? (g.best_response_gain_pct_pot != null ? `${g.best_response_gain_pct_pot.toPrecision(2)} %` : fmt.num(g.best_response_gain, 4)) : '–'));
+          return h('tr', { class: v.folded ? 'sm-zero' : '' }, h('td', null, h('b', null, p.pos), n.actorKey === `p${i}` ? ' acts' : v.folded ? ' folded' : ''), h('td', { 'data-num': n.behind[`p${i}`], 'data-unit': 'bb' }, bb(n.behind[`p${i}`])), h('td', null, v.combos == null ? '–' : fmt.combos(v.combos)), h('td', { 'data-num': v.ev, 'data-unit': ev(0).replace('0.00', '') }, v.ev == null ? '–' : ev(v.ev)),
+            h('td', { 'data-num': g && g.best_response_gain_pct_pot == null ? g.best_response_gain : null }, g ? (g.best_response_gain_pct_pot != null ? `${g.best_response_gain_pct_pot.toPrecision(2)} %` : fmt.num(g.best_response_gain, 4)) : '–'));
         }))));
   }
 
