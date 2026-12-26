@@ -4,7 +4,7 @@
 
 import { actionSeries, describeEntry, handTree, joinPath as childPath, parseRange, STREETS } from './hand.js';
 import { CLASS_NAMES, combosIn as combosOf } from './range.js';
-import { actionEv, combosLeft } from './simspremodel.js';
+import { actionEv, dealtAgainst } from './simspremodel.js';
 import { fmt } from './ui.js';
 
 
@@ -18,18 +18,21 @@ export function fakeHand(spot, viewResult, key) {
   return { args: spot.args, result: { nodes: [...viewResult.nodes.values()], selection: viewResult.result.selection }, version: key, tree: null };
 }
 
-/** Heads-up, how many of the other player's combos each class leaves at `node` (combosLeft); null with more players, or where the view
- *  (`nodes`) has not every decision before it. */
-function leftHeadsUp(spot, tree, node, nodes) {
-  if (spot.args.stacks.length !== 2 || (node.street ?? 0) > 0) return null;
+/** How often each class is dealt at `node` against the ranges of the others, also of those who folded (dealtAgainst); null after the flop, or
+ *  where the view (`nodes`) has not every decision before it. */
+function dealtAt(spot, tree, node, nodes) {
+  if ((node.street ?? 0) > 0) return null;
   const steps = lineOf(nodes, '[]', node.path);
   if (steps.at(-1)?.node.path !== node.path) return null;
-  return combosLeft(rangesAlong(steps, tree, spot, 2).weights[1 - node.player]);
+  return dealtAgainst(rangesAlong(steps, tree, spot, spot.args.stacks.length).weights.filter((_, i) => i !== node.player));
 }
+
+/** What the average EV of an action over the range is, beside the EV of each hand, which is the solver's: a hint for where it is shown. */
+export const averageHint = (players) => (players > 2 ? `EV: the average over the hands that take it, by how often they are dealt; with ${players} players within about ${players > 4 ? '0.01' : '0.003'} bb` : 'EV: the average over the hands that take it, by how often they are dealt');
 
 /** The decision's actions with names, colours, per-class strategies and EVs. `nodes`: the view's, by path. */
 export function actionsOf(spot, tree, node, nodes) {
-  const left = leftHeadsUp(spot, tree, node, nodes);
+  const left = dealtAt(spot, tree, node, nodes);
   const allIns = node.actions.map((_, i) => {
     const entry = tree.entryOf(node.path, i);
     return entry ? describeEntry(entry, spot.args.big_blind) : null;

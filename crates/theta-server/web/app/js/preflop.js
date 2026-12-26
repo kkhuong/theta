@@ -20,7 +20,7 @@ import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
 import { nodelockText } from './simspremodel.js';
-import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
+import { actionsOf, averageHint, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
 import { usedPreflop } from './usedmodel.js';
@@ -542,7 +542,7 @@ export function preflopPage() {
       const goes = last.nodes.has(next) || htree.entryOf(path, a.index)?.next;
       const na = node.actions[a.index];
       const rangeTxt = na.range_text || na.range || '';
-      const b = h('button', { type: 'button', class: `act-btn${na.locked ? ' locked' : ''}`, title: `${a.label}: ${goes ? `go to the next decision (${i + 1})` : 'the hand ends here'}${rangeTxt ? `\nRange: ${rangeTxt}` : ''}${na.locked ? '\nLocked' : ''}${poolText(spot, a.ev) ? `\nEV: ${poolText(spot, a.ev)}` : ''}` },
+      const b = h('button', { type: 'button', class: `act-btn${na.locked ? ' locked' : ''}`, title: `${a.label}: ${goes ? `go to the next decision (${i + 1})` : 'the hand ends here'}${rangeTxt ? `\nRange: ${rangeTxt}` : ''}${na.locked ? '\nLocked' : ''}${a.ev != null ? `\n${averageHint(seats.length)}` : ''}${poolText(spot, a.ev) ? `\nEV: ${poolText(spot, a.ev)}` : ''}` },
         h('span', { class: 'ab-c', style: { background: a.color } }),
         h('span', { class: 'ab-t' }, h('span', { class: 'ab-l' }, a.label, na.locked ? icon(ICONS.lock, 11) : null), h('span', { class: 'ab-f' }, kv(fmt.pct1(a.frequency), a.ev != null ? ['EV', fmt.signed(a.ev, 2)] : null))),
         i < 9 ? h('kbd', null, String(i + 1)) : null);
