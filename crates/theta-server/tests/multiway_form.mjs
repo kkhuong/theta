@@ -135,5 +135,9 @@ for (const method of ['separable', 'exact']) {
 eq('marginal bunching in a file: nothing to say', M.requestFields(MODELS.bunching[1]).note, null);
 const limped = form({ pot: 3, bunching: 'auto', folded: null, players: [{ ...PLAYERS[0], pos: 'SB' }, PLAYERS[1], PLAYERS[2]] });
 eq('an unraised pot without the BB: its cards stay random', P.foldsText(limped).replace(/\d+bb/, 'bb'), 'Folded: U8 U7 LJ HJ. 8-max charts, bb. Random cards: BB');
+// A nodelock goes with its player when he moves to another seat, also in a swap; one of a player who is not there stays as it is.
+const moved = form({ locks: [LOCK, { line: 'x-x', player: 'BTN', strategy: { x: 'AA' } }, { line: '', player: 'HJ', strategy: {} }] });
+M.moving(moved, () => { const [co, btn] = [moved.players.find((p) => p.pos === 'CO'), moved.players.find((p) => p.pos === 'BTN')]; co.pos = 'BTN'; btn.pos = 'CO'; });
+eq('nodelocks go with their players', moved.locks.map((l) => l.player), ['BTN', 'CO', 'HJ']);
 eq('ranges to nodelock', M.strategyRanges(n), { b20: 'AA:0.5', c: 'AA:0.5', f: '' });
 done();

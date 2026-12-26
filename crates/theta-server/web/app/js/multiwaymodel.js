@@ -47,6 +47,13 @@ export function settle(f) {
 }
 export const freshForm = () => settle(structuredClone(DEFAULT_FORM));
 
+/** Runs `edit`, which moves players to other positions: a nodelock goes with its player ("No player 'CO'" otherwise). */
+export function moving(f, edit) {
+  const was = f.players.map((p) => [p, p.pos]);
+  edit();
+  f.locks = (f.locks || []).map((l) => { const p = was.find((x) => x[1] === l.player)?.[0]; return p && f.players.includes(p) ? { ...l, player: p.pos } : l; });
+}
+
 /** The form after a spot came in (as postflopform.js spotForm): the whole form is the spot's; how to solve stays. */
 export function spotForm(form, spot) {
   const f = structuredClone(DEFAULT_FORM);

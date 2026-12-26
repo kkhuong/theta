@@ -78,7 +78,7 @@ export function multiwayPage() {
         field(['Acts first', 'Second', 'Third', 'Fourth'][i], select(POSITIONS.map((x) => [x, x]), p.pos, (v) => { movePlayer(p, v); }, { label: `Position of player ${i + 1}` })),
         tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { change(() => { p.stack = v; }); } })),
         tournament ? field('Put in before (bb)', num(p.put, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: fmt.num(Number(f.pot) / f.players.length, 2), title: 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot', onInput: (v) => { p.put = v ?? ''; save(); } })) : null),
-      rangeInput(p, 'range', p.pos, save, (src) => { takeRange(f, p, src); redraw(); }, `players.${i}.range`)));
+      rangeInput(p, 'range', p.pos, save, (src) => { M.moving(f, () => takeRange(f, p, src)); redraw(); }, `players.${i}.range`)));
     const count = select([[3, '3 players'], [4, '4 players']], f.players.length, (v) => {
       if (Number(v) === 4 && f.players.length === 3) {
         const free = POSITIONS.find((x) => !f.live.includes(x) && seatOf(x, isTournament(f) ? numbersIn(f.table).length : 8, f.deadSb) >= 0);
@@ -94,8 +94,7 @@ export function multiwayPage() {
   /** Another position for a player: two that would share one swap. The table's stacks stay with the seats. */
   function movePlayer(p, pos) {
     const other = f.players.find((x) => x !== p && x.pos === pos);
-    if (other) other.pos = p.pos;
-    p.pos = pos;
+    M.moving(f, () => { if (other) other.pos = p.pos; p.pos = pos; });
     M.settle(f);
     movePositions(f);
     redraw();
