@@ -69,8 +69,25 @@ pub fn table(setup: &HandSetup) -> Value {
     })
 }
 
+/// How plain ICM valued the stacks, where they were too many for its exact tables (`theta_payout::equity::icm`); None: the tables, or a model
+/// that names its own method (mtt_icm) or needs none.
+pub fn icm_method(setup: &HandSetup, model: &EquityModel) -> Option<&'static str> {
+    match model {
+        EquityModel::ChipEv { .. } | EquityModel::MttIcm { .. } => None,
+        _ => crate::equity::icm_method(setup.players()),
+    }
+}
+
 /// The payoff model with every number it was solved with.
 pub fn payoff(setup: &HandSetup, model: &EquityModel) -> Value {
+    let mut words = payoff_words(setup, model);
+    if let Some(method) = icm_method(setup, model) {
+        words["icm_method"] = json!(method);
+    }
+    words
+}
+
+fn payoff_words(setup: &HandSetup, model: &EquityModel) -> Value {
     let c = |u: i64| setup.grain.chips(u);
     match model {
         EquityModel::ChipEv { rake: None } => json!({"model": "chip_ev", "rake": "none"}),

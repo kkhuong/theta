@@ -765,8 +765,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         if !warnings.is_empty() {
             out["warnings"] = json!(warnings);
         }
-        if !saved.is_null() {
-            out["saved"] = saved;
+        for (key, told) in [("icm_method", parsed.payoffs["icm_method"].clone()), ("saved", saved)].into_iter().filter(|(_, v)| !v.is_null()) {
+            out[key] = told;
         }
         if let (Some(e), Some(m)) = (save_error, out.as_object_mut()) {
             theta_runtime::unsaved::mark(m, &e, "", |w| json!(w));

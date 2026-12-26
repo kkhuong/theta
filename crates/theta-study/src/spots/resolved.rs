@@ -380,8 +380,10 @@ fn seated(t: &Table, rules: theta_preflop::betting::Compat) -> Result<icm::Seate
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     let n = t.stacks.len();
     let amounts = || t.behind.iter().chain(&t.stacks).chain([&t.big_blind, &t.small_blind, &t.ante]);
-    if n > 10 {
-        return Err(format!("a table of {n} players: this Theta values tables of up to 10"));
+    // (Plain ICM, a satellite with a target stack too, takes everybody left, the other tables too: a call may give them as `table.other_stacks`.)
+    let most = if matches!(t.model, Model::Icm { .. } | Model::Milestone { .. }) { 1_000 } else { 10 };
+    if n > most {
+        return Err(format!("a table of {n} players: this Theta values up to {most} with this equity model (the players at other tables: mtt_icm, other_stacks)"));
     }
     if t.behind.len() != n || n < 2 || t.seats[0] == t.seats[1] || t.seats.iter().any(|s| *s >= n) || amounts().any(|x| !(x.is_finite() && *x >= 0.0 && *x < 1e13)) {
         return Err("a table that cannot be".into());
