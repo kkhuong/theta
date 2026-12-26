@@ -27,7 +27,7 @@ crates/theta-preflop/src/nash/rnr.rs | trust | 2 | engine | the preflop solver's
 crates/theta-study/src/spots/engine.rs | bunching | 2 | engine | wrappers of the solver's functions
 crates/theta-study/src/spots/engine.rs | payoffs | 1 | engine | wrappers of the solver's functions
 crates/theta-study/src/spots/engine.rs | rake | 1 | engine | wrappers of the solver's functions
-crates/theta-study/src/spots/engine.rs | tree | 11 | engine | wrappers of the solver's functions
+crates/theta-study/src/spots/engine.rs | tree | 12 | engine | wrappers of the solver's functions
 crates/theta-study/src/spots/engine.rs | trust | 2 | engine | wrappers of the solver's functions
 crates/theta-pio/src/session.rs | game | 9 | pio | Pio's commands one by one; the setup builds through them too
 crates/theta-pio/src/session.rs | payoffs | 1 | pio | Pio's commands one by one; the setup builds through them too

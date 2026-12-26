@@ -21,6 +21,7 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
             board
         }
     };
+    e.set_pio_rounding(!fast);
     // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
     let isomorphic = fast && a.isomorphic.unwrap_or(true);
     e.set_isomorphic_build(isomorphic);
@@ -72,12 +73,13 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
     set_range(e, "OOP", &a.oop_range)?;
     set_range(e, "IP", &a.ip_range)?;
     e.cmd(&format!("set_pot 0 0 {}", a.pot))?;
-    e.cmd(&format!("set_eff_stack {}", a.stack))?;
-    // UPI's set_eff_stack reads whole chips (`%lld`: 97.5 is 97). theta's kernel builds the exact stack, so a 97.5bb
+    // UPI's set_eff_stack reads whole chips (`%lld`: 97.5 is 97), 65,535 at most (13 big blinds of 5,000: until 2026-12-26 more was refused). theta's kernel builds the exact stack, so a 97.5bb
     // stack's all-in is 97.5 (before 2026-12-22: 97, silently, a smaller SPR); Pio's walks keep UPI's whole chips
     // (and the solve warns: `tree_stack_of`).
     if fast {
         e.set_eff_stack_exact(a.stack);
+    } else {
+        e.cmd(&format!("set_eff_stack {}", a.stack))?;
     }
     for line in bet_commands(&a.bets, cards)? {
         e.cmd(&line)?;
@@ -88,6 +90,7 @@ pub(super) fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String>
     if let Some(t) = a.allin_threshold {
         e.cmd(&format!("set_allin_threshold {t}"))?;
     }
+    e.set_pio_rounding(a.algorithm.as_deref().is_some_and(|x| x != "theta"));
     allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
     if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
         return Err("chip_unit: a positive number of chips".into());

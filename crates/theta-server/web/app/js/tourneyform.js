@@ -16,7 +16,7 @@
 
 import { run } from './api.js';
 import { h, fmt, field, num, text, select, segmented, button, toast, named } from './ui.js';
-import { defaultQuick, formFromSpotFile, requestOf, resizeTable, seatLabels, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
+import { defaultQuick, exact, generated, formFromSpotFile, requestOf, resizeTable, seatLabels, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 
 const check = (label, checked, onChange, title) => h('label', { class: 'check', title: title || null }, h('input', { type: 'checkbox', checked: !!checked, onchange: (e) => onChange(e.target.checked) }), label);
 const money = (x) => (x == null || !Number.isFinite(x) ? '–' : fmt.num(x, x >= 1000 || Number.isInteger(x) ? 0 : 2));
@@ -159,11 +159,11 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     try {
       const stacks = tableChips(f);
       const avg = Number(f.avg) * (unit === 'bb' ? Number(f.bb) : 1);
-      const g = await generate({ stacks, big_blind: Number(f.bb), players: Math.round(Number(f.left)), average: avg });
-      f.fieldText = g.other_stacks.map((x) => (unit === 'bb' ? Math.round(bbOf(x) * 100) / 100 : Math.round(x))).join('\n');
+      const others = await generated(generate, { stacks, bb: Number(f.bb), left: Math.round(Number(f.left)), average: avg });
+      f.fieldText = others.map((x) => (unit === 'bb' ? Math.round(bbOf(x) * 100) / 100 : x)).join('\n');
       f.fieldMode = 'list';
       onChange(); redraw();
-      toast(`${g.other_stacks.length} stacks generated`);
+      toast(`${others.length} stacks generated`);
     } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', title: 'Fill the list with stacks generated from players left and the average (mtt_stacks), to edit' });
   const fieldRows = modelOf(f) === 'icm' ? [h('p', { class: 'small faint' }, 'Final table: everyone left is at this table, so the field is the table.')] : [
@@ -176,7 +176,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   const unitSeg = segmented([['chips', 'Chips'], ['bb', 'Big blinds']], unit, (v) => {
     if (v === f.unit) return;
     const bb = Number(f.bb) || 1;
-    const conv = (x) => (v === 'bb' ? Math.round((x / bb) * 100) / 100 : Math.round(x * bb));
+    const conv = (x) => exact(v === 'bb' ? x / bb : x * bb);
     f.stacks = f.stacks.map((x) => conv(Number(x)));
     f.avg = conv(Number(f.avg) || 0);
     try { f.fieldText = parseStacks(f.fieldText).map(conv).join('\n'); } catch { /* keep the text */ }
@@ -202,8 +202,8 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     return { pos: l, input, hint };
   });
   const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Every player'], ['none', 'None']], f.anteKind, (v) => { f.anteKind = v; if (v === 'bb' && !(Number(f.ante) > 0)) f.ante = f.bb; onChange(); redraw(); }, { small: true, label: 'Ante' });
-  const anteNote = f.anteKind === 'bb' ? `The big blind posts ${fmt.num(Number(f.ante), 0)} for the table (${fmt.num(bbOf(Number(f.ante)), 2)} bb), ${f.bbOrder === 'ante_first' ? 'ante first' : 'blind first'}; from the stack.`
-    : f.anteKind === 'all' ? `Every player posts ${fmt.num(Number(f.ante), 0)} (online events), ${fmt.num(bbOf(Number(f.ante) * f.players), 2)} bb in the pot; from the stack.` : 'No ante.';
+  const anteNote = f.anteKind === 'bb' ? `The big blind posts ${fmt.amount(f.ante)} for the table (${fmt.num(bbOf(Number(f.ante)), 2)} bb), ${f.bbOrder === 'ante_first' ? 'ante first' : 'blind first'}; from the stack.`
+    : f.anteKind === 'all' ? `Every player posts ${fmt.amount(f.ante)} (online events), ${fmt.num(bbOf(Number(f.ante) * f.players), 2)} bb in the pot; from the stack.` : 'No ante.';
 
   // ---------- model ----------
   const modelEl = h('p', { class: 'small qt-model' });
