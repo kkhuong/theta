@@ -1299,7 +1299,7 @@ export function postflopPage() {
     openNodelock({
       names: (() => { const n = ladderNames(); return { OOP: n.oop, IP: n.ip }; })(),
       handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
-      runLock: async (args) => {
+      runLock: (args) => locks.around(async () => {
         pb.el.hidden = false;
         pb.set(null, 'Nodelocking and solving again…');
         solveBtn.disabled = true;
@@ -1307,7 +1307,7 @@ export function postflopPage() {
         job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
         try { const r = await job.promise; await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
-      },
+      }),
       onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
     });
   }

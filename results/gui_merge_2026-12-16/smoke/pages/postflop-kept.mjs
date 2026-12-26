@@ -7,7 +7,7 @@ const put = (more) => { localStorage.setItem('theta.postflop.form', JSON.stringi
 export function before() { put({}); localStorage.setItem('theta.postflop.simView', 'false'); }
 
 export default async function (t) {
-  const { $, $$, text, go, until, check, click, sleep, input, dialog, toasts, toastAfter, w, SERVER } = t;
+  const { $, $$, button, text, go, until, check, click, sleep, input, dialog, toasts, toastAfter, w, SERVER } = t;
   const api = async (op, args) => { const r = await fetch(`${SERVER}api/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args) }); const j = await r.json(); if (!r.ok) throw new Error(JSON.stringify(j)); return j.result; };
   const info = await fetch(`${SERVER}api/fs/info`).then((r) => r.json());
   const idle = () => until(() => !$('.solve-bar .btn.primary').disabled, 60000);
@@ -55,6 +55,22 @@ export default async function (t) {
   await sleep(200);
   check('140 % is refused with the reason', /140 %/.test(text(dialog())), text(dialog())?.slice(0, 160));
   click('Cancel', dialog());
+
+  // ---------- a nodelock on some hands stays one on some hands ----------
+  const handle = JSON.parse(localStorage.getItem('theta.postflop.handle'));
+  const held = async () => (await api('postflop_locks', { handle })).details.map((d) => `${d.path} ${d.kind} ${d.hands_locked} ${(d.locked_mix || []).join('/')}`).join();
+  await api('postflop_lock', { handle, line: 'r:0', unlock: true, max_iterations: 0 });
+  await api('postflop_lock', { handle, line: 'r:0', strategy: { KTs: [1, 0, 0] }, partial: true, max_iterations: 0 });
+  const some = await held();
+  await go('#/');
+  await go('#/postflop');
+  check('the chip says that it is some hands', await until(() => /3 hands: Check 100%/.test(text('.lk-chip')), 10000), text('.lk-chip'));
+  $('.lk-x').click();
+  await until(() => !$('.lk-x') && !button('Undo', $('.lk-bar')).disabled, 8000);
+  check('removed', (await held()) === '', await held());
+  click('Undo', $('.lk-bar'));
+  await until(() => $('.lk-x'), 8000);
+  check('Undo nodelocks the same hands again, not all', (await held()) === some && /partial 3/.test(some), `${some} | ${await held()}`);
 
   // ---------- a file opened over it ----------
   const r = await api('postflop_solve', { board: 'Qs8d3c4h9c', pot: 22, stack: 61, oop_range: 'QQ,88,33,AQs,KQs,QJs,JTs,T9s,76s', ip_range: 'AA,KK,AQs,AQo,KQs,JJ,TT,T9s,65s', bets: { river: { bet: '75', raise: 'a' } }, cap: 2, accuracy: 0.5, seats: { oop: 'SB', ip: 'HJ', big_blind: 1 } });
