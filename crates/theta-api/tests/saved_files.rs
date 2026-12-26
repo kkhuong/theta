@@ -530,7 +530,7 @@ fn a_field_that_would_be_passed_over_in_silence_is_decided_on() {
     }
     // (A report's own rows are the answer of `postflop_report`; here what the file has around them.)
     let report = theta_save::report::Report::default().document(0);
-    report.as_object().unwrap().keys().for_each(|k| drop(met.insert(format!("report.{k}"))));
+    report.as_object().unwrap().keys().for_each(|k| _ = met.insert(format!("report.{k}")));
     let list = include_str!("data/silent_fields.txt");
     let new: Vec<&String> = met.iter().filter(|n| !list.lines().any(|l| l == n.as_str())).collect();
     assert!(new.is_empty(), "an older Theta would pass over these without a word. Must a reader know them: `needs` (theta_runtime::file_notes). Then add them to tests/data/silent_fields.txt:\n{}", new.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));

@@ -1,0 +1,78 @@
+#!/bin/bash
+# A spot is set up in one place (docs/ARCHITECTURE.md; the owner, 2026-12-26: no second setup beside the shared one).
+#
+#   scripts/check-setup.sh [--self-test]
+#
+# Finds every line outside tests that gives a postflop solver its tree, rake, payoffs, bunching or trust, and compares with
+# scripts/setup_places.txt: a line in a file that is not on it, or more than it says, fails; fewer also (lower the number, so
+# that nothing grows back). Places of their own ("own") may only get fewer against main. What it cannot see: a setting that
+# reaches a solver under a new function's name; add such a name to `kinds` here.
+# Exit 1 with one line per fault. Plain bash 3.2 / grep / awk; no cargo.
+set -u
+cd "$(dirname "$0")/.." || exit 2
+LIST=scripts/setup_places.txt
+
+# The lines of FILE... that set something up, as "file what", without tests and comments.
+kinds() {
+  awk '
+    FNR == 1 { skip = 0; pending = 0 }
+    skip { if ($0 ~ /^}/) skip = 0; next }
+    /^#\[cfg\((all\()?test/ { pending = 1; next }
+    pending && /^#/ { next }
+    pending { pending = 0; if ($0 ~ /\{ *$/) skip = 1; next }
+    /^ *\/\// { next }
+    /(^|[^A-Za-z_])(crate::)?Game::(new|with_options|with_dead_rivers)\(/ { print FILENAME, "game" }
+    /(^|[^A-Za-z_])TreeConfig \{/ && !/(struct|impl|for|->|let) ([a-z_]+::)*TreeConfig \{/ || /\.set_tree_inputs\(/ { print FILENAME, "tree" }
+    /\.(set_terminal_values|set_terminal_values_less|set_icm|set_utility)\(/ { print FILENAME, "payoffs" }
+    /\.(set_bunching|restore_bunching|set_bunching_effect)\(/ { print FILENAME, "bunching" }
+    /\.(set_trust|set_trust_level|clear_trust)\(/ { print FILENAME, "trust" }
+    /\.rake_folds( = |\()/ || /(^|[^_a-z])set_rake[ (]/ { print FILENAME, "rake" }
+  ' "$@"
+}
+
+if [ "${1:-}" = --self-test ]; then
+  T=$(mktemp -d "${TMPDIR:-/tmp}/check_setup.XXXXXX"); trap 'rm -rf "$T"' EXIT
+  cat > "$T/a.rs" <<'X'
+fn f() -> TreeConfig {
+    // g.set_icm(a)
+    g.set_icm(a);
+    let c = TreeConfig { pot };
+}
+#[cfg(test)]
+mod tests {
+    fn t() { g.set_bunching(b); }
+}
+fn after() { g.set_trust(0, p); }
+X
+  got=$(kinds "$T/a.rs" | sed 's/.* //' | tr '\n' ' ')
+  [ "$got" = "payoffs tree trust " ] && echo "setup lines found, tests and comments not: ok" || { echo "self-test: $got"; exit 1; }
+  exit 0
+fi
+
+# (Checks that must not share the code they check: the reference solver, theta-check, the *_check and *_spots modules.)
+FOUND=$(find crates/*/src -name '*.rs' -not -path '*/target*' |
+  grep -v -e '_tests\.rs$' -e '/tests\.rs$' -e '/tests/' -e '/reference/' -e '_check\.rs$' -e '/bunching_spots\.rs$' -e '^crates/theta-check/' | sort |
+  while read -r f; do kinds "$f"; done | sort | uniq -c | awk '{print $2 " " $3 " " $1}')
+places() { grep -v -e '^#' -e '^ *$' | awk -F' *[|] *' '{print $1 " " $2 " " $3 " " $4}'; }
+BASE=$(git merge-base HEAD origin/main 2> /dev/null || git merge-base HEAD main 2> /dev/null)
+OLD=$(git show "$BASE:./$LIST" 2> /dev/null | places)
+{
+  echo "$FOUND" | sed 's/^/found /'
+  places < "$LIST" | sed 's/^/listed /'
+  echo "$OLD" | sed 's/^/old /'
+} | awk '
+  NF < 4 { next }
+  { k = $2 " " $3 }
+  $1 == "found" { found[k] = $4 }
+  $1 == "listed" { if (k in listed) print k ": twice on the list"; listed[k] = $4; if ($5 !~ /^(setup|engine|pio|check|own)$/) print k ": who is " $5 "?"; if ($5 == "own") own += $4 }
+  $1 == "old" { before = 1; if ($5 == "own") then += $4 }
+  END {
+    for (k in found) if (!(k in listed)) print k ": sets a spot up by itself: go through theta-study/src/spots/resolved.rs (scripts/setup_places.txt)"
+      else if (found[k] > listed[k]) print k ": " found[k] " lines, the list allows " listed[k] ": go through the one setup"
+      else if (found[k] < listed[k]) print k ": only " found[k] " lines now: lower the number on scripts/setup_places.txt"
+    for (k in listed) if (!(k in found)) print k ": nothing there any more: take it off scripts/setup_places.txt"
+    if (before && own > then) print "places with a setup of their own: " own " lines, " then " on main: they may only get fewer"
+  }' | sort > "${TMPDIR:-/tmp}/check_setup.$$"
+cat "${TMPDIR:-/tmp}/check_setup.$$"
+N=$(wc -l < "${TMPDIR:-/tmp}/check_setup.$$" | tr -d ' '); rm -f "${TMPDIR:-/tmp}/check_setup.$$"
+[ "$N" = 0 ]
