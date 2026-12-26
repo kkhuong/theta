@@ -660,10 +660,11 @@ fn a_nodelock_before_the_first_iteration_is_learned_against() {
                     l => l.unwrap_or_else(|e| panic!("{what}: {e}")).json,
                 };
                 let left = l["after"]["exploitability_pct"].as_f64().unwrap();
-                // (A last iterate goes up and down there, with a nodelock or without: up to 0.6 % in low memory, 2 % in 8 bits.)
+                // (A last iterate goes up and down there, also without a nodelock: 2.35 % was seen in low memory and 4.32 % in compact on the
+                // river, 1.32 % on the turn. The fault this test is for leaves 6.9 %.)
                 let most = match storage {
-                    "low_memory" => 1.0,
-                    "compact" => 3.0,
+                    "low_memory" => 3.0,
+                    "compact" => 5.0,
                     _ => 0.1,
                 };
                 if left > most {
