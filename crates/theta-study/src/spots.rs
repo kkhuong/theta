@@ -54,7 +54,7 @@ pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, lo
 use lock::{action_index, LockArgs};
 mod preset;
 /// What a spot is built from, everything filled in: what a file holds.
-mod resolved;
+pub mod resolved;
 pub(crate) mod runout;
 use caps::{allin_commit, apply_caps};
 /// The settled-root check's readers on a spot (crate::settle).

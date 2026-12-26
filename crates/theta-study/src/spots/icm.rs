@@ -367,10 +367,9 @@ impl Payoffs {
         Ok([self.final_stacks([b[0] + pot, b[1]], false, false)?, self.final_stacks([b[0], b[1] + pot], false, false)?])
     }
 
-    /// Each player's value of losing the pot and of winning it, with no more chips put in: a file's `pot_worth`.
+    /// What both have when each of them takes the pot with no more chips put in (by winner, then by player): a file's `pot_worth`.
     pub fn pot_worth(&self, pot: f64) -> Result<Value, String> {
-        let [oop, ip] = self.pot_won(pot)?;
-        Ok(json!({"losing": [ip[0], oop[1]], "winning": [oop[0], ip[1]]}))
+        Ok(json!({"won_by": self.pot_won(pot)?}))
     }
 
     /// What the pot is worth in the model's units: half of each player's value of winning it over

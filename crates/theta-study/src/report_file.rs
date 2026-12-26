@@ -82,7 +82,6 @@ fn title_of(r: &Report, path: &std::path::Path) -> String {
 fn clean(r: &mut Report) {
     [&mut r.request, &mut r.flop].into_iter().chain(r.turn.values_mut()).chain(r.river.values_mut()).for_each(|v| {
         crate::inputs::without_paths(v);
-        crate::inputs::without_names(v);
     });
     let own = |v: &mut Value| {
         if let Some(m) = v.as_object_mut() {

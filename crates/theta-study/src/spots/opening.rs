@@ -80,7 +80,7 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
                 let trust = trusted.map(|(hero, p)| format!("the trusted read ({}, {} %)", ["OOP", "IP"][hero], (p * 1000.0).round() / 10.0));
                 // (Its lines as the operations name them.)
                 let mut own = meta.clone();
-                own["locked"] = meta["locked"].as_array().into_iter().flatten().filter_map(|l| theta_postflop::save::own_name(l.as_str()?).ok()).collect();
+                own["locked"] = ["locked", saving::RAW].iter().flat_map(|k| meta[*k].as_array().into_iter().flatten()).filter_map(|l| theta_postflop::save::own_name(l.as_str()?).ok()).collect();
                 resolve::named(&own).into_iter().chain(bonuses).chain(trust).collect()
             })?
         };
@@ -174,10 +174,10 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
 fn paid_otherwise(said: &Value, spot: &Spot) -> Result<Option<String>, String> {
     let Some(p) = &spot.payoffs else { return Ok(None) };
     let now = p.pot_worth(spot.pot)?;
-    let of = |v: &Value, k: &str, i: usize| v[k][i].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
+    let of = |v: &Value, w: usize, i: usize| v["won_by"][w][i].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
     for (i, who) in ["OOP", "IP"].iter().enumerate() {
-        let (lost, won) = (of(&now, "losing", i)?, of(&now, "winning", i)?);
-        let (their_lost, their_won) = (of(said, "losing", i)?, of(said, "winning", i)?);
+        let (lost, won) = (of(&now, 1 - i, i)?, of(&now, i, i)?);
+        let (their_lost, their_won) = (of(said, 1 - i, i)?, of(said, i, i)?);
         let least = 1e-6 * (won - lost).abs().max(1e-3 * won.abs());
         if (lost - their_lost).abs() > least || (won - their_won).abs() > least {
             return Ok(Some(format!(

@@ -357,7 +357,7 @@
       "gain_pct": 1.5345278653231533
      },
      "iterations": 50,
-     "seconds": 3.7,
+     "seconds": 3.9,
      "villain_model": null,
      "device": "cpu",
      "storage": "f32",
@@ -681,13 +681,13 @@
      "gpus": null,
      "threads": 4,
      "algorithm": null,
-     "memory_limit_bytes": 12118970368,
+     "memory_limit_bytes": 12636729344,
      "unit": "flops",
      "iterations_from": 0,
      "iterations_to": 1,
-     "seconds": 3.749,
+     "seconds": 3.951,
      "stretches": 1,
-     "peak_process_bytes": 47824896,
+     "peak_process_bytes": 47099904,
      "run": {
       "requested": "auto",
       "source": "default",
@@ -706,7 +706,7 @@
      }
     }
    ],
-   "seconds": 3.7,
+   "seconds": 4,
    "cancelled": false,
    "cached": false
   },

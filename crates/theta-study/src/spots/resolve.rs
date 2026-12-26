@@ -31,7 +31,10 @@ pub(super) fn of_file(opened: Result<Spot, String>, named: impl FnOnce() -> Vec<
 pub(super) fn named(meta: &Value) -> Vec<String> {
     let mut at: Vec<&str> = meta["locked"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     at.extend(meta[cfr_locks::KEY].as_object().into_iter().flatten().map(|(p, _)| p.as_str()).filter(|p| !meta["locked"].as_array().is_some_and(|l| l.iter().any(|x| x == p))));
-    let locks = (!at.is_empty()).then(|| format!("the nodelocks at {}", at.join(", ")));
+    let locks = (!at.is_empty()).then(|| match at.len() {
+        n @ ..=30 => format!("the nodelock{} at {}", if n == 1 { "" } else { "s" }, at.join(", ")),
+        n => format!("the nodelocks at {} and {} more decisions", at[..30].join(", "), n - 30),
+    });
     let left = meta[LEFT_OUT].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from);
     locks.into_iter().chain(left).collect()
 }

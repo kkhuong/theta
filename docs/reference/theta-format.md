@@ -1,6 +1,6 @@
 # The fields of a `.theta` file
 
-Every field of a two-player file with its meaning and unit, and the summary and header that all four kinds share. How a file is opened, solved on and refused: [saves.md](saves.md). (The settings of 3+ way files, hands before the flop and reports: not listed yet.)
+Every field of a postflop file, of two players and of more, with its meaning and unit, and the summary and header that all four kinds share. How a file is opened, solved on and refused: [saves.md](saves.md). (Hands before the flop and reports: not listed yet.)
 
 **Units.** `chips`: the chips the spot was given in. `% of the pot`: the pot before the bet. `value`: chips, or with tournament payoffs the unit the prizes were given in. Lists "by player" are in the order the players act after the flop (two players: OOP, IP); "by seat" are the table's.
 Null: there is none, or it is not known.
@@ -67,6 +67,29 @@ The spot is built from this and nothing else.
 | `payoffs.model` | `name`, then its own: `payouts` (first place first, the user's unit), `bounty` (`amount`, or `bounties` by seat and `factor`, the share paid out), `other_stacks` (chips), `other_bounty`, `method` ("hrc", "de"); satellite: `seats`, `seat_value`, `extra`, `target`; FGS: `depth`, `depth_3way` (hands), `next_level`; continuation: `players`, `steps`, `max_active` |
 | `bunching` | `folded` (per folded player, as `hands`), `method`, `counted`: `groups_of` players exactly, or `deals` dealt hands |
 
+## Three and more players
+
+The same list and the same rules, built by `theta-api/src/postflop/multiway/inputs.rs`; lists by player for any number of them. What is not as above:
+
+| Field | What |
+|---|---|
+| `inputs.tree.stacks` | by player, each player's own (not the smaller of two) |
+| `inputs.tree.bets` | by player, then flop, turn, river: `bet`, `raise` (% of the pot), `allin` |
+| `inputs.tree.sits_out` | by player: can only fold at the first decision |
+| `inputs.tree.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip |
+| `inputs.rake.on_folds` | true: a pot won by a fold is raked too. This Theta knows no other |
+| `inputs.bunching.method` | "marginal", always |
+| not there | `allin_commit`, `runout_rules`, `reraise`, `donk` |
+| `fingerprint` | the board, hands and weights, rake, and every decision's line, player, pot and actions |
+| `compressed`, `sums` | 16-bit rows; whether averages are kept |
+| `settings.spot` | what was typed; the players' names, the locks and how it runs are read from it, nothing of the game |
+
+Side pots are not in the file: they follow from the stacks and what each player put in, by one rule for any number of players (`PayoffModel::end_state`, checked for 4 to 9 players against a count of
+its own: `theta-postflop/tests/side_pots.rs`).
+
+**How many players.** The format has no limit of its own; a tournament table in it holds 10. This Theta solves and opens pots of 2 to 4 (`inputs::SOLVES`). A file of more is read and summed up,
+and opening it says that this Theta does not solve so many, not that it is damaged.
+
 ## Which solve it is (all kinds)
 
 | Field | What |
@@ -86,8 +109,9 @@ The spot is built from this and nothing else.
 | `trusted_read` | "none", or `hero` (place by player), `trust` (0 to 1) |
 | `incentives` | per decision `line` and `per_action`: chips added to each action |
 | `settings.results` | `ev`, `mes` (EV of the best response), by player, value; `exploitability`: the mean of `mes` - `ev`. Measured again on opening and compared |
-| `settings.pot_worth` | null (chip EV), or `losing`, `winning`: by player, value of the pot lost and won with no more chips put in. Compared on opening: a difference over a millionth is said |
+| `settings.pot_worth` | null (chip EV), or `won_by`: by the player who takes the pot with no more chips put in, then by player, what each has then (value). Two players: before rake; three and more: after it, at a showdown. Compared on opening: a difference over a millionth is said |
 | `settings.locked`, `.held` | lines of the decisions nodelocked; of those held as they were |
+| `settings.locked_by_commands` | lines of the decisions locked by a PioSolver command only (`lock_node`, `lock_line`, `combo_lock_node`); the locks themselves are in the records, as every nodelock |
 | `settings.stale` | false, or why the numbers are not yet solved after a nodelock |
 | `settings.ladders` | exploit ladders with their results, as `postflop_ladder` answers |
 | `settings.target` | `accuracy_pct` (% of the pot, or of what it is worth), `accuracy_of`: "mean gain" (the solve stops when the mean of the players' gains is within it), `max_iterations`, `time_limit_s` |

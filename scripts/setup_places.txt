@@ -1,11 +1,15 @@
 # Where a postflop spot may be set up: its tree, rake, payoffs (bounties among them), bunching, trust. Read by scripts/check-setup.sh (check-arch group 11).
 # file | what | how many lines | who | why
-# who: setup  the one setup (theta-study/src/spots/resolved.rs and what builds from it)
+# who: setup  the one setup (theta-study/src/spots/resolved.rs, for 3+ way theta-api/src/postflop/multiway/inputs.rs, and what builds from them)
 #      engine the solver's own functions, and the thin wrappers the setup calls
 #      pio    Pio's own commands (theta-upi): the user types each setting
 #      check  a check or a benchmark that must not share the code it checks
 #      (one file may have a line of each, their numbers added)
 #      own    sets a spot up by itself: to go, "why" names the part in which. No line is added here, no number raised.
+crates/theta-api/src/postflop/multiway.rs | bunching | 1 | setup | 3+ way: the folded players of the list
+crates/theta-api/src/postflop/multiway.rs | game | 1 | setup | 3+ way: the build of every spot
+crates/theta-api/src/postflop/multiway/filled_in.rs | tree | 1 | setup | 3+ way: what was typed, filled in
+crates/theta-api/src/postflop/multiway/inputs.rs | tree | 1 | setup | 3+ way: the tree from the list
 crates/theta-study/src/spots.rs | bunching | 1 | setup | from the list
 crates/theta-study/src/spots.rs | game | 6 | setup | the build of every spot, its estimate
 crates/theta-study/src/spots.rs | payoffs | 6 | setup | from the list
@@ -46,9 +50,6 @@ crates/theta-postflop/src/gpu_subtree.rs | game | 1 | check | spots of the GPU a
 crates/theta-postflop/src/gpu_subtree.rs | tree | 1 | check | spots of the GPU and bunching checks
 crates/theta-api/src/models.rs | trust | 1 | own | preflop
 crates/theta-api/src/nash.rs | bunching | 1 | own | preflop
-crates/theta-api/src/postflop/multiway.rs | bunching | 1 | own | 3+ way
-crates/theta-api/src/postflop/multiway.rs | game | 1 | own | 3+ way
-crates/theta-api/src/postflop/multiway.rs | tree | 1 | own | 3+ way
 crates/theta-play/src/exact.rs | game | 1 | own | Play: the rest of a hand: with item b
 crates/theta-play/src/exact.rs | tree | 1 | own | Play: the rest of a hand: with item b
 crates/theta-play/src/flop.rs | game | 1 | own | Play: its flops and pots on the matrix solver: with item b

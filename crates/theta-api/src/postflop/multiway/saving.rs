@@ -29,8 +29,7 @@ pub(crate) fn unknown(settings: &Value) -> Vec<String> {
     settings.as_object().into_iter().flat_map(|m| m.keys()).filter(|k| !known(k)).cloned().collect()
 }
 
-/// The FGS depth is kept as the number it was solved with. Second: what the save has to say: arguments that are no setting, names of
-/// people.
+/// The FGS depth is kept as the number it was solved with. Second: what the save has to say: arguments that are no setting.
 pub fn settings_of(args: &Value) -> (Value, Vec<String>) {
     let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
         Some(s) => s.clone(),
@@ -48,20 +47,22 @@ pub fn settings_of(args: &Value) -> (Value, Vec<String>) {
     }
     theta_study::equity::name_fgs_depth(&mut s);
     theta_study::inputs::without_paths(&mut s);
-    notes.extend(theta_study::inputs::names_note(&theta_study::inputs::without_names(&mut s)));
     (s, notes)
 }
 
 /// The settings with what only the caller can spell out, for the file's words: the payoff model as used, HRC's mode, its part of the summary.
 /// `gain`: every player's, and the pot (None: nothing solved).
-pub(super) fn in_words(mut settings: Value, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Value {
+pub(super) fn in_words(settings: Value, parsed: &Parsed, gain: Option<(&[f64], f64)>) -> Result<Value, String> {
     let mut summary = theta_study::spots::summary::of_settings(&settings);
     if let Some((gain, pot)) = gain {
         let largest = gain.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         summary["accuracy"] = json!({"gains": gain, "largest_gain": largest, "largest_gain_pct_of_the_pot": parsed.chip_ev.then(|| 100.0 * largest / pot)});
     }
-    (settings["payoffs"], settings["mode"], settings["summary"]) = (parsed.payoffs.clone(), json!(theta_runtime::compat::name()), summary);
-    settings
+    Ok(json!({
+        // What the spot is built from; and what was typed, to fill the form.
+        "inputs": parsed.inputs, "spot": settings, "pot_worth": super::inputs::pot_worth(parsed)?,
+        "payoffs": parsed.payoffs, "mode": parsed.inputs.rules(), "summary": summary,
+    }))
 }
 
 /// The answer's `saved`. `notes`: of [`settings_of`].
@@ -89,10 +90,15 @@ pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: 
     }
 }
 
-/// What opening the file has to say: words of it that its settings contradict, another mode.
-pub(super) fn read_with(loaded: Option<&Index>, g: &Game) -> Vec<String> {
-    let of = |i: &Index| [theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament), theta_runtime::file_notes::mode_note(&i.meta["game"]["mode"], theta_runtime::compat::name())];
-    loaded.into_iter().flat_map(of).flatten().collect()
+/// What opening the file has to say: ends paid otherwise, words of it that its settings contradict, a newer writer.
+pub(super) fn read_with(loaded: Option<&Index>, g: &Game, parsed: &Parsed) -> Result<Vec<String>, String> {
+    let Some(i) = loaded else { return Ok(vec![]) };
+    let notes = [
+        super::inputs::paid_otherwise(&i.meta["settings"]["pot_worth"], parsed)?,
+        theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament),
+        theta_runtime::file_notes::newer_writer(&i.meta),
+    ];
+    Ok(notes.into_iter().flatten().collect())
 }
 
 /// How a call ran: the device asked for, its threads and memory limit, the iteration it began at.
@@ -147,9 +153,9 @@ mod tests {
     /// Every argument the 3-way solve reads is in a schema: one that is not would change an answer and be left out of the file.
     #[test]
     fn every_argument_the_solve_reads_is_a_setting() {
-        let sources = [include_str!("../multiway.rs"), include_str!("saving.rs"), include_str!("../../postflop.rs")];
+        let sources = [include_str!("../multiway.rs"), include_str!("filled_in.rs"), include_str!("saving.rs"), include_str!("../../postflop.rs")];
         let mut read = std::collections::BTreeSet::new();
-        for (text, how) in sources.iter().flat_map(|t| ["args[\"", "args.get(\"", "num(&args, \"", "num(args, \""].map(|h| (t, h))) {
+        for (text, how) in sources.iter().flat_map(|t| ["args[\"", "args.get(\"", "num(&args, \"", "num(args, \"", "nums(args, \""].map(|h| (t, h))) {
             read.extend(text.split(how).skip(1).filter_map(|rest| rest.split('"').next()).filter(|k| k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
         }
         assert!(read.len() > 25 && read.contains("evaluator") && read.contains("check_every"), "{read:?}");
