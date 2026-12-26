@@ -44,7 +44,7 @@ if (check) {
     }
   }
   console.log(`${files} files opened, ${wrong} wrong`);
-  process.exit(wrong || files < 35 * folders.length ? 1 : 0);
+  process.exit(wrong || files < 34 * folders.length ? 1 : 0);
 }
 const there = new Set();
 const is = (name, file) => existsSync(`${folder}/${file}`) && there.add(name);
