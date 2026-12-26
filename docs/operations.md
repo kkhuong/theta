@@ -1622,7 +1622,8 @@ Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the o
 |---|---|---|---|---|
 | `file` | string | yes |  | A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible). |
 | `handle` | string |  |  | Name to keep it under (default pf1, pf2, ...). |
-| `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. |
+| `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold; a .cfr holds no bonuses and no trusted read, and the answer's file_info.notes says what it had to leave out. |
+| `plain` | boolean |  | `false` | With resolve: solve the game alone, without the file's nodelocks, bonuses and trusted read. |
 | `hands` | boolean |  | `false` |  |
 | `contents` | "strategy" |  |  | Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed. |
 | `device` | "auto" \| "cpu" \| "gpu" \| "gpu_only" \| "both" |  |  | Where a solve that goes on from the file runs (resolve, a nodelock), as postflop_solve's device; default auto. Reading needs no GPU. The file does not choose: it may come from another computer. |
