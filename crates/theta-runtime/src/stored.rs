@@ -170,6 +170,35 @@ pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<V
     unpack(&stored, size, DIRECTORY_MAX).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the directory: {e}")))
 }
 
+/// The words of a directory (their length, a u32, first) and what follows them. As values they are many times larger than as text (a number of two letters
+/// is some seventy bytes, a list in a list more): counted first, and refused where they do not fit the memory.
+pub fn words(directory: &[u8]) -> Result<(serde_json::Value, &[u8]), String> {
+    let damaged = |why: &str| crate::fault::said::file_unreadable("This file").text(format!("the directory is damaged: {why}"));
+    let parts = directory.split_first_chunk::<4>().and_then(|(n, rest)| rest.split_at_checked(u32::from_le_bytes(*n) as usize));
+    let (text, rest) = parts.ok_or_else(|| damaged("it ends early"))?;
+    let bytes = as_values(text);
+    if bytes > (16 << 20) {
+        fits(bytes, "")?;
+    }
+    Ok((serde_json::from_slice(text).map_err(|_| damaged("its words cannot be read"))?, rest))
+}
+
+/// About how much `text`, JSON, takes as values at most, while its lists grow.
+fn as_values(text: &[u8]) -> u64 {
+    let (mut values, mut lists, mut quoted, mut escaped) = (1u64, 0u64, false, false);
+    for b in text {
+        match b {
+            _ if escaped => escaped = false,
+            b'\\' if quoted => escaped = true,
+            b'"' => quoted = !quoted,
+            b',' if !quoted => values += 1,
+            b'[' | b'{' if !quoted => lists += 1,
+            _ => {}
+        }
+    }
+    text.len() as u64 + 160 * values + 320 * lists
+}
+
 /// The `len` bytes at `at` of a chunk.
 pub fn part(raw: &[u8], at: u32, len: u32) -> Option<&[u8]> {
     raw.get(at as usize..(at as usize).checked_add(len as usize)?)

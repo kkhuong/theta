@@ -641,14 +641,8 @@ impl Index {
         header.expect(header::PREFLOP)?;
         let remarks = header.remarks(reader);
         let directory = stored::directory(reader, &header)?;
-        let mut c = &directory[..];
-        let meta_len =
-            u32::from_le_bytes(c.get(..4).ok_or("empty directory")?.try_into().unwrap()) as usize;
-        let mut meta: Value =
-            serde_json::from_slice(c.get(4..4 + meta_len).ok_or("the directory ends early")?)
-                .map_err(|e| format!("meta: {e}"))?;
+        let (mut meta, mut c) = stored::words(&directory)?;
         theta_runtime::file_notes::needs(&meta)?;
-        c = &c[4 + meta_len..];
         let count = meta["nodes"].as_u64().ok_or("meta has no node count")? as usize;
         let chunks = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
         let mut tree = parse_tree(&mut c, count)?;
