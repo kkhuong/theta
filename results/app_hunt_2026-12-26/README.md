@@ -66,6 +66,12 @@ The parts of WHY split a difference of EVs, so they take the EVs' weight; by rea
 it gains. `parts`, `bet_parts`, `from`, their text lines, and the new `ev_weight` per hand. Kinds, shares and frequencies are as before. A full
 house's value 4.776 -> 4.753, its denial 1.049 -> 1.043; bloat -2.224 -> -2.273.
 
+## `crates/theta-cli/tests/golden` (for 12f3fa83, b7a05552 and 0351ecaa), recorded late
+
+The command line's own recorded texts were not in the suites run for those commits. `postflop_solve.txt`: the EVs of the three actions, 8.636 -> 8.679,
+13.198 -> 13.192, 13.388 -> 13.402; with their frequencies they now give the player's 10.130, before 10.10. `ops_json.txt`: the texts of `handle`, and
+`device`, `lead_raise` and `refresh` of `postflop_best_size`.
+
 ## Not changed, known
 
 - The page's average EV of a preflop action with three or more players still goes by reach and combos: heads-up, where it is fixed, that was
