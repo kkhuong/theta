@@ -322,7 +322,8 @@ fn side_pots() {
     assert_eq!(e.stacks[..3], [3000, 1000 + 3000, 1000 + 16000]);
     // Chips are conserved.
     let total: i64 = e.stacks.iter().sum();
-    assert_eq!(total, (40 + 100 + 70 + 40 + 25 + 30) * UNIT);
+    // (Players who are not in the pot have no part in chip EV: the table is the three of it.)
+    assert_eq!(total, (40 + 100 + 70 + 30) * UNIT);
 }
 
 /// (c) Rake: 10% up to 5 on the whole contested pot (main + side pots), an uncontested pot too.

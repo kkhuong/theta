@@ -378,6 +378,11 @@ impl Algorithm {
 
     /// The API's names.
     pub const NAMES: [&'static str; 13] = ["dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "cfr+", "dcfr+", "pcfr+", "sapcfr+", "apcfr+", "apdcfr+", "linear", "vanilla", "mccfr"];
+
+    /// The API's name of this one, which `parse` reads back: what a file says.
+    pub fn name(self) -> &'static str {
+        Self::NAMES.into_iter().find(|n| Self::parse(n) == Ok(self)).expect("every algorithm has a name")
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]

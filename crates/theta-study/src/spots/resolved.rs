@@ -15,15 +15,15 @@ use theta_preflop::nash::EquityModel;
 use theta_postflop::range::Range;
 
 /// The version of the list of [`Inputs`], apart from the file around it. It changes only when a field's meaning does; a new field is known by its name.
-const VERSION: u32 = 1;
+pub const VERSION: u32 = 1;
 
 /// An option that has to be there: null, not left out.
-fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+pub fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
     Option::deserialize(d)
 }
 
 /// Hands by weight: each weight with the hands that have it, by name. Those that are not there have none.
-type Hands = Vec<(f64, String)>;
+pub type Hands = Vec<(f64, String)>;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -45,7 +45,7 @@ pub(super) struct Inputs {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Rake {
+pub struct Rake {
     pub fraction: f64,
     /// Chips; null: none.
     #[serde(deserialize_with = "named")]
@@ -119,12 +119,12 @@ struct RunoutRule {
 /// The table the ends are valued at, chips.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Table {
+pub struct Table {
     /// Behind when the spot begins, and with the player's share of the pot, in the order the model seats them.
     behind: Vec<f64>,
     stacks: Vec<f64>,
-    /// The places of OOP and IP.
-    seats: [usize; 2],
+    /// The place of each player of the pot, in the order they act.
+    seats: Vec<usize>,
     big_blind: f64,
     small_blind: f64,
     ante: f64,
@@ -148,6 +148,17 @@ enum Model {
     Continuation { payouts: Vec<f64>, players: usize, steps: usize, max_active: usize },
 }
 
+impl Model {
+    /// The blinds and ante of FGS's next level.
+    fn next_blinds(&self) -> impl Iterator<Item = f64> {
+        let level = match self {
+            Model::Fgs { next_level: Some(l), .. } => [l.big_blind, l.small_blind, l.ante],
+            _ => [0.0; 3],
+        };
+        level.into_iter()
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum BountyForm {
@@ -167,7 +178,7 @@ struct NextLevel {
 /// The players who folded and how their hands are counted.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-struct Folds {
+pub struct Folds {
     /// Each player's hands (who they were does not matter to the game).
     folded: Vec<Hands>,
     method: String,
@@ -187,7 +198,7 @@ struct Counted {
 
 // ---------------------------------------------------------------- hands
 
-fn hands_of(r: &Range) -> Hands {
+pub fn hands_of(r: &Range) -> Hands {
     let mut out: Vec<(f32, Vec<String>)> = vec![];
     for (i, &w) in r.0.iter().enumerate().filter(|(_, w)| **w != 0.0) {
         let name = combo_str(theta_postflop::cards::combo_cards(i));
@@ -200,7 +211,7 @@ fn hands_of(r: &Range) -> Hands {
     out.into_iter().map(|(w, names)| (format!("{w}").parse().unwrap_or(f64::from(w)), names.join(" "))).collect()
 }
 
-fn range_of(hands: &Hands) -> Result<Range, String> {
+pub fn range_of(hands: &Hands) -> Result<Range, String> {
     let mut r = Range::default();
     let mut met = vec![false; r.0.len()];
     for (w, names) in hands {
@@ -338,7 +349,11 @@ fn prize(b: &Option<BountyForm>) -> Option<Prize> {
 }
 
 fn table_of(p: &icm::Seated) -> Result<Table, String> {
-    let icm::Seated { setup, model, behind, seats, blinds_given } = p;
+    table_from(&p.setup, &p.model, &p.behind, &p.seats, p.blinds_given)
+}
+
+/// A hand's table for a file: `setup` with everybody's stacks, what is behind of them, the places of the pot's players.
+pub fn table_from(setup: &HandSetup, model: &EquityModel, behind: &[i64], seats: &[usize], blinds_given: bool) -> Result<Table, String> {
     let chips = |u: i64| setup.grain.chips(u);
     let model = match model {
         EquityModel::ChipEv { .. } => return Err("chip EV has no table".into()),
@@ -364,19 +379,34 @@ fn table_of(p: &icm::Seated) -> Result<Table, String> {
     Ok(Table {
         behind: behind.iter().map(|&u| chips(u)).collect(),
         stacks: setup.stacks.iter().map(|&u| chips(u)).collect(),
-        seats: *seats,
+        seats: seats.to_vec(),
         big_blind: chips(setup.big_blind),
         small_blind: chips(setup.small_blind),
         ante: chips(setup.ante),
         ante_type: ANTES.iter().find(|a| a.1 == setup.ante_type).ok_or("an ante without a name")?.0.into(),
         moving_button: setup.moving_button,
-        blinds_given: *blinds_given,
+        blinds_given,
         parts_of_a_chip: setup.grain.per_chip(),
         model,
     })
 }
 
 fn seated(t: &Table, rules: theta_preflop::betting::Compat) -> Result<icm::Seated, String> {
+    let Hand { setup, model, behind, seats, blinds_given } = hand_of(t, rules)?;
+    let seats = <[usize; 2]>::try_from(seats).map_err(|s| format!("seats: {} of them for two players", s.len()))?;
+    Ok(icm::Seated { setup, model, behind, seats, blinds_given })
+}
+
+/// A [`Table`] as the engines take it.
+pub struct Hand {
+    pub setup: HandSetup,
+    pub model: EquityModel,
+    pub behind: Vec<i64>,
+    pub seats: Vec<usize>,
+    pub blinds_given: bool,
+}
+
+pub fn hand_of(t: &Table, rules: theta_preflop::betting::Compat) -> Result<Hand, String> {
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
     let n = t.stacks.len();
     let amounts = || t.behind.iter().chain(&t.stacks).chain([&t.big_blind, &t.small_blind, &t.ante]);
@@ -385,9 +415,10 @@ fn seated(t: &Table, rules: theta_preflop::betting::Compat) -> Result<icm::Seate
     if n > most {
         return Err(format!("a table of {n} players: this Theta values up to {most} with this equity model (the players at other tables: mtt_icm, other_stacks)"));
     }
-    if t.behind.len() != n || n < 2 || t.seats[0] == t.seats[1] || t.seats.iter().any(|s| *s >= n) || amounts().any(|x| !(x.is_finite() && *x >= 0.0 && *x < 1e13)) {
+    if t.behind.len() != n || n < 2 || (1..t.seats.len()).any(|i| t.seats[..i].contains(&t.seats[i])) || t.seats.iter().any(|s| *s >= n) || amounts().any(|x| !(x.is_finite() && *x >= 0.0)) {
         return Err("a table that cannot be".into());
     }
+    countable(amounts().copied().chain(t.model.next_blinds()), grain)?;
     let units = |x: f64| grain.units(x);
     let model = match &t.model {
         Model::Icm { payouts, bounty } => EquityModel::Icm { payouts: payouts.clone(), bounty: prize(bounty) },
@@ -416,7 +447,7 @@ fn seated(t: &Table, rules: theta_preflop::betting::Compat) -> Result<icm::Seate
     let mut setup = HandSetup::new(t.stacks.iter().map(|&x| units(x)).collect(), units(t.big_blind), units(t.small_blind), units(t.ante)).with_compat(rules).with_grain(grain);
     setup.ante_type = ANTES.iter().find(|a| a.0 == t.ante_type).ok_or_else(|| format!("no way to post an ante: {}", t.ante_type))?.1;
     setup.moving_button = t.moving_button;
-    Ok(icm::Seated { setup, model, behind: t.behind.iter().map(|&x| units(x)).collect(), seats: t.seats, blinds_given: t.blinds_given })
+    Ok(Hand { setup, model, behind: t.behind.iter().map(|&x| units(x)).collect(), seats: t.seats.clone(), blinds_given: t.blinds_given })
 }
 
 /// `t` as a file gives it back: a solve is valued at the very table its file will have.
@@ -431,18 +462,6 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
     let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(|e| e.get("rake")).and_then(|r| serde_json::from_value(r.clone()).ok());
     // nash's chip_ev rake (equity.rake) is the same rake.
     let rake = a.rake.as_ref().or(equity_rake.as_ref()).map(|r| Rake { fraction: r.fraction, cap: r.cap, on_folds: crate::defaults::now().rake_folds });
-    let folds = |b: &Value| {
-        let (folded, method, counted) = bunching::in_full(b)?;
-        Ok::<_, String>(Folds {
-            folded: folded.iter().map(|(_, r)| hands_of(r)).collect(),
-            method,
-            counted: match counted {
-                theta_postflop::bunching::Counting::Groups(n) => Counted { groups_of: Some(n), deals: None },
-                theta_postflop::bunching::Counting::Sampled(n) => Counted { groups_of: None, deals: Some(n) },
-                theta_postflop::bunching::Counting::Auto => return Err("a count without a number".into()),
-            },
-        })
-    };
     let (cfg, ranges) = e.tree_inputs();
     Ok(Inputs {
         version: VERSION,
@@ -451,18 +470,73 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
         hands: [hands_of(&ranges[0]), hands_of(&ranges[1])],
         rake,
         payoffs: payoffs.map(table_of).transpose()?,
-        bunching: bunching.map(folds).transpose()?,
+        bunching: bunching.map(|b| Folds::of(b, false)).transpose()?,
     })
+}
+
+impl Folds {
+    /// A `bunching` argument with nothing left to fill in. `many`: three players and more, always by the marginal method and with the finer count.
+    pub fn of(b: &Value, many: bool) -> Result<Folds, String> {
+        let (folded, method, counted) = bunching::in_full(b, many)?;
+        Ok(Folds {
+            folded: folded.iter().map(|(_, r)| hands_of(r)).collect(),
+            method,
+            counted: match counted {
+                theta_postflop::bunching::Counting::Groups(n) => Counted { groups_of: Some(n), deals: None },
+                theta_postflop::bunching::Counting::Sampled(n) => Counted { groups_of: None, deals: Some(n) },
+                theta_postflop::bunching::Counting::Auto => return Err("a count without a number".into()),
+            },
+        })
+    }
+
+    pub fn method(&self) -> &str {
+        &self.method
+    }
+
+    /// The players who folded as `bunching` takes them, nothing left to fill in.
+    pub fn argument(&self) -> Result<Value, String> {
+        // (Taken as "nobody folded" without a word, it would be another game than the file's.)
+        if self.folded.is_empty() || self.method == "none" {
+            return Err("bunching: null where nobody folded or it does not count, else the players who folded and a method".into());
+        }
+        let folded: Vec<Value> = self.folded.iter().enumerate().map(|(i, x)| Ok(json!({"seat": format!("folded {}", i + 1), "range": {"combos": range_of(x)?.0}}))).collect::<Result<_, String>>()?;
+        let counting = match (self.counted.groups_of, self.counted.deals) {
+            (Some(n), None) => json!({"groups": n}),
+            (None, Some(n)) if n > 0 => json!({"samples": n}),
+            _ => return Err("counted: groups_of or deals, one of them".into()),
+        };
+        Ok(json!({"folded": folded, "method": self.method, "counting": counting}))
+    }
+}
+
+/// A list of inputs read from a file: its version first, as a newer list may hold fields this one has no name for.
+pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
+    if let Some(n) = v["version"].as_u64().filter(|n| *n != u64::from(VERSION)) {
+        let newer = n > u64::from(VERSION);
+        return Err(theta_runtime::fault::said::file_version(Some(newer)).text(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
+    }
+    T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
+}
+
+/// Refuses amounts of chips that together are more than can be counted exactly in the parts of `grain` (2^53 of them: 9,000 million chips in millionths).
+pub fn countable(amounts: impl Iterator<Item = f64>, grain: Grain) -> Result<(), String> {
+    let all: f64 = amounts.sum();
+    let most = (1u64 << 53) as f64 / grain.per_chip() as f64;
+    if all.is_finite() && all <= most { Ok(()) } else { Err(format!("{all:e} chips in all: at most {most:.0} can be counted in parts of 1/{} of a chip", grain.per_chip())) }
+}
+
+/// The rules a list names.
+pub fn rules_of(rules: &str) -> Result<theta_preflop::betting::Compat, String> {
+    match rules {
+        "fixed" => Ok(theta_preflop::betting::Compat::Fixed),
+        "hrc" => Ok(theta_preflop::betting::Compat::Hrc),
+        other => Err(format!("no rules: {other}")),
+    }
 }
 
 impl Inputs {
     pub fn parse(v: &Value) -> Result<Inputs, String> {
-        // The version first: a newer list may hold fields this one has no name for.
-        if let Some(n) = v["version"].as_u64().filter(|n| *n != u64::from(VERSION)) {
-            let newer = n > u64::from(VERSION);
-            return Err(theta_runtime::fault::said::file_version(Some(newer)).text(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
-        }
-        Self::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
+        read(v)
     }
 
     /// The board, the pot and the stack as `a` typed them, where they are the list's, else the list's: nothing after this goes by another number than the
@@ -500,11 +574,7 @@ impl Inputs {
     }
 
     fn compat(&self) -> Result<theta_preflop::betting::Compat, String> {
-        match self.rules.as_str() {
-            "fixed" => Ok(theta_preflop::betting::Compat::Fixed),
-            "hrc" => Ok(theta_preflop::betting::Compat::Hrc),
-            other => Err(format!("no rules: {other}")),
-        }
+        rules_of(&self.rules)
     }
 
     /// The tree's settings and the two ranges, for the engine.
@@ -518,17 +588,6 @@ impl Inputs {
 
     /// The players who folded as `bunching` takes them, nothing left to fill in.
     pub fn bunching(&self) -> Result<Option<Value>, String> {
-        let Some(f) = &self.bunching else { return Ok(None) };
-        // (Taken as "nobody folded" without a word, it would be another game than the file's.)
-        if f.folded.is_empty() || f.method == "none" {
-            return Err("bunching: null where nobody folded or it does not count, else the players who folded and a method".into());
-        }
-        let folded: Vec<Value> = f.folded.iter().enumerate().map(|(i, x)| Ok(json!({"seat": format!("folded {}", i + 1), "range": {"combos": range_of(x)?.0}}))).collect::<Result<_, String>>()?;
-        let counting = match (f.counted.groups_of, f.counted.deals) {
-            (Some(n), None) => json!({"groups": n}),
-            (None, Some(n)) if n > 0 => json!({"samples": n}),
-            _ => return Err("counted: groups_of or deals, one of them".into()),
-        };
-        Ok(Some(json!({"folded": folded, "method": f.method, "counting": counting})))
+        self.bunching.as_ref().map(Folds::argument).transpose()
     }
 }

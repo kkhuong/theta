@@ -211,13 +211,14 @@ fn a_file_of_another_tree_is_solved_again_from_its_settings() {
     let was = json!({"stack": 500, "bets": bets("300")});
     let fresh = solved(&with(RIVER, is.clone())).results.ev;
     let locked = |h: &str| drop(lock(&json!({"handle": h, "line": "check", "strategy": {"all": [0, 1]}, "max_iterations": 200})).unwrap());
+    let raw = |h: &str| drop(get(h).unwrap().lock().unwrap().engine.cmd("lock_node r:0:c").unwrap());
     let bonus = |h: &str| drop(incentives(&json!({"handle": h, "line": "check", "incentives": {"bet 300": 300}})).unwrap());
     let trusted = |h: &str| {
         locked(h);
         exploit::call("postflop_trust", &json!({"handle": h, "hero": "oop", "trust": 0.7, "max_iterations": 200})).unwrap().unwrap();
     };
-    let cases: [(&dyn Fn(&str), &[&str]); 4] =
-        [(&|_| (), &["no nodelocks"]), (&locked, &["nodelocks at r:0:c"]), (&bonus, &["the bonuses on actions"]), (&trusted, &["nodelocks at r:0:c", "the trusted read"])];
+    let cases: [(&dyn Fn(&str), &[&str]); 5] =
+        [(&|_| (), &["no nodelocks"]), (&locked, &["the nodelock at r:0:c"]), (&raw, &["the nodelock at r:0:c"]), (&bonus, &["the bonuses on actions"]), (&trusted, &["the nodelock at r:0:c", "the trusted read"])];
     for kind in ["cfr", "theta"] {
         let file = d.join(format!("x.{kind}")).to_string_lossy().into_owned();
         for (on_it, says) in cases {

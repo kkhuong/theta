@@ -67,7 +67,7 @@ What was typed (`spot`) stays beside it, to fill the app's form: it alone has th
 old values: solve on, or solve the spot again.
 
 **The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: board, hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
-is not in it: those functions differ in the last bit between machines. `pot_worth` says what each player has with the pot lost and won; where this Theta pays otherwise, the note on opening says so, with both numbers.
+is not in it: those functions differ in the last bit between machines. `pot_worth` says what each player has with the pot lost and won, with no more chips put in and all-in; where this Theta pays otherwise, the note on opening says so, with both numbers.
 
 ## A line of play
 
@@ -139,7 +139,7 @@ it is placed; the round trip compares `problem_fingerprint` of the saved and the
 Before the flop the file holds the hand, the payoffs, the tree, every decision's numbers and its nodelocks. How many boards a showdown is averaged over (`runouts`) and the sampling are in its `game.method` (not in an `.hrcz`): a hand is sampled on
 the same way unless the call says another. The values of a realization or a leaf net are not either, and sampling on is refused for such a hand. The file names the leaf nets by their fingerprints (`engine.flopvalues`: `net`, `net_fingerprint`, `net_of_three_fingerprint`; before the flop only, no other file is made with a net): what it says is read from its own numbers, never asked of the net again.
 
-HRC's rules are in the file (`inputs.rules`): a two-player spot from a file goes by its own, also while a spot of the program's rules solves beside it. A new solve, a 3+ way file and a hand before the flop go by the program's (`--compat`, one for the whole program; a note says where the file's were others): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
+HRC's rules are in the file (`inputs.rules`): a postflop spot from a file goes by its own, also while a spot of the program's rules solves beside it. A new solve and a hand before the flop go by the program's (`--compat`, one for the whole program; a note says where the file's were others): two new solves of different rules need two programs. Set for the whole program and in no file: the switches of the rounding of 16-bit rows (`THETA_STOCHASTIC_ROUNDING` and the like, for tests).
 
 ## What may be refused
 
@@ -214,7 +214,6 @@ in every file; nothing is guessed, and what is not known is null:
 
 | Text | In the file |
 |---|---|
-| the name of a player of a 3+ way spot (`players[].name`), of somebody who folded (`bunching.folded[].seat`) | only seats, one letter, or a word such as "hero" or "P2". Any other is left out (the player goes by the place, P0, P1, ...; nodelocks follow) and the save says so (`warnings`); the answer of the call keeps it (`inputs::without_names`) |
 | a payout structure's name and notes in a hand from HRC | not in a `.theta`; an `.hrcz` written from an `.hrcz` keeps them |
 | a report's `title`, a ladder's `name` | as the user typed it: a label they chose, and the operation's description says that others read it. No title typed: null in the file, shown as the file's name of the day |
 | a player model's name and source | "player model" |
@@ -231,7 +230,7 @@ Said before the numbers are read, with what the tree takes and what the limit is
 
 ## Not done yet
 
-- **3+ way files, and the settings beside a `.cfr`,** hold the call and not what was filled in: a default changed later opens them as another game.
+- **The settings beside a `.cfr`** hold the call and not what was filled in: a default changed later opens them as another game.
 
 - **A spot set aside for want of memory** and read back where only a smaller storage fits goes on in it; its exact file stays until the spot is closed and the answers say so (`storage_note`), but it is not
   read back in full when there is room again.
@@ -267,8 +266,8 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |
 | `round_trip_tests.rs`, `a_full_file_opens_to_study_where_its_regrets_do_not_fit`; `theta-api/tests/files_too_large.rs` | a tree larger than the memory, in every storage; two players, three, before the flop |
 | `round_trip_tests.rs`, `a_file_written_again_is_read_again` | a file read by its name (`file`) and written again: read again, and said |
-| `theta-api/tests/saved_files.rs` | also: the summary of every kind and its nulls; `no_file_names_a_person`; settings of a newer version; a change of storage said and written |
-| `theta-api/tests/files_from_strangers.rs` | damaged files through every reader: two players, three, preflop, HRC's, Pio's, reports |
+| `theta-api/tests/saved_files.rs` | also: the summary of every kind and its nulls; `the_names_of_players_stay`; settings of a newer version; a change of storage said and written |
+| `theta-api/tests/files_from_strangers.rs` | damaged files through every reader: two players, three, preflop, HRC's, Pio's, reports. `damaged_*` (Theta's three kinds of hands and spots): cut, bits flipped, pieces swapped, put in, zeroed, or from another file: refused, or the answer of the whole file. `sizes_made_up_are_refused`: sizes and places made up with checksums that fit; the most memory the program held is bounded. `THETA_TEST_SECONDS`: longer |
 | CI, `saves elsewhere` | the files Windows, a Mac and Linux on ARM write in the same run (`make.mjs`), opened on Linux with their writers' answers; kept 30 days as artifacts `saves-*` |
 | `theta-api/tests/multiway_save.rs`, `mc_load_seed.rs` | 3-way nodelocks and variants; a preflop hand sampled on from a file |
 

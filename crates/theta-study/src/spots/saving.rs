@@ -3,6 +3,9 @@
 use super::{said, sidecar, weight, SolveArgs, Spot};
 use serde_json::{json, Value};
 
+/// The key of the decisions that commands of PioSolver's locked, in a `.theta`'s settings.
+pub(super) const RAW: &str = "locked_by_commands";
+
 /// Whether a save path asks for theta's native format: `.theta` or no extension (Pio's `.cfr` otherwise).
 pub(super) fn native_path(path: &str) -> bool {
     theta_save::native::wants_theta(path)
@@ -128,7 +131,6 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     let mut spec = spot.spec.clone();
     without_machine(&mut spec);
     crate::inputs::without_paths(&mut spec);
-    let names = crate::inputs::without_names(&mut spec);
     let meta = json!({
         "format": "theta postflop 1", "spot": &spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
@@ -158,12 +160,11 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     // Nodelocks changed and nothing solved them yet: what the file shows is the play before them.
     meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
     meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
-    let mut left_out = left_out(spot, path)?;
+    let left_out = left_out(spot, path)?;
     if !left_out.is_empty() && !native_path(path) {
         // For whoever opens the .cfr: said then too.
         meta[super::resolve::LEFT_OUT] = json!(left_out);
     }
-    left_out.extend(crate::inputs::names_note(&names));
     let said = |mut saved: Value| {
         if !left_out.is_empty() {
             saved["warnings"] = json!(left_out);
@@ -186,7 +187,9 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
             meta["inputs"] = json!(*i);
         }
         // Lines as every file writes them (`theta_postflop::line`; the sidecar of a .cfr has Pio's).
-        for k in ["locked", "held"] {
+        // Decisions locked otherwise than by Theta's nodelock (PioSolver's commands): their locks are in the records; the names, for whoever cannot use those.
+        meta[RAW] = json!(spot.engine.locked_paths()?.into_iter().filter(|p| !spot.locked.contains(p)).collect::<Vec<_>>());
+        for k in ["locked", "held", RAW] {
             let list: Vec<String> = serde_json::from_value(meta[k].take()).map_err(|e| format!("{k}: {e}"))?;
             meta[k] = json!(list.iter().map(|p| theta_postflop::line::to_file(p)).collect::<Result<Vec<_>, _>>()?);
         }

@@ -593,6 +593,9 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
     if cfg.menus.len() != n || cfg.sit_out.len() != n {
         return Err("one bet menu per player".into());
     }
+    let most = cfg.stacks.iter().copied().max().unwrap_or(0) as f64;
+    let step = cfg.round_to.max(1).max(cfg.caps.min_bet.unwrap_or(0)) as f64;
+    crate::raises::check(cfg.pot as f64, most, step, cfg.menus.iter().flatten().flat_map(|m| m.raise.iter().copied()), cfg.cap.min(cfg.caps.max_raises.map_or(u32::MAX, |m| m.saturating_add(1))))?;
     let mut b = Builder {
         cfg,
         ends: vec![],

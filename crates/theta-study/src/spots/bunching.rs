@@ -977,10 +977,12 @@ fn counting(v: &Value) -> Result<Counting, String> {
 }
 
 /// Who folded with which hands, the method and the count of a `bunching` argument, nothing left to fill in (`resolved` saves it).
-pub(super) fn in_full(v: &Value) -> Result<(Vec<(String, Range)>, String, Counting), String> {
+pub(super) fn in_full(v: &Value, many: bool) -> Result<(Vec<(String, Range)>, String, Counting), String> {
     let (folded, _) = folded(v)?;
     let method = method(v)?.ok_or("bunching is off")?;
+    let method = if many { BunchingMethod::Marginal } else { method };
     let counting = match counting(v)? {
+        Counting::Auto if many && folded.len() > 3 => Counting::Sampled(theta_postflop::bunching::DEFAULT_SAMPLES),
         Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(theta_postflop::bunching::auto_samples(method)),
         Counting::Auto => Counting::Groups(3),
         c => c,
