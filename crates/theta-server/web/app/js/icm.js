@@ -25,6 +25,9 @@ export function prizesOf(f) {
   return [...Array(Math.round(Number(f.seats) || 0)).fill(Number(f.seatValue) || 1), ...list(f.cash, 'Cash after the seats')];
 }
 
+/** Whether the `left` players still in are all paid the same, whoever goes out first (a place past the prizes pays 0). */
+export const nothingAtStake = (prizes, left) => Array.from({ length: left }, (_, i) => prizes[i] ?? 0).every((x, _, all) => x === all[0]);
+
 /** The Preflop page's tournament form as this page's fields, and what this page cannot hold of it: { fields, lost: [text] }. */
 export function fieldsFromSpot(t) {
   const fields = { stacks: t.stacks.map(Number) };
@@ -45,10 +48,10 @@ export function fieldsFromSpot(t) {
 
 export function icmTool() {
   const f = { ...DEFAULTS, ...store.get('tools.icm', {}) };
-  // What the tournament spot had and this page does not: stands until a field is changed (`shown`: only what is shown changed).
+  // What the tournament spot had and this page does not: stands, whatever is changed after, until it is closed or a spot is taken over again.
   const lostEl = h('p', { class: 'small tl-warn', role: 'status' });
-  const drawLost = () => { lostEl.hidden = !f.lost?.length; lostEl.textContent = f.lost?.length ? `Not taken over from the spot, and not in these numbers: ${f.lost.join(', ')}.` : ''; };
-  const save = (shown = false) => { if (!shown) { f.lost = []; drawLost(); } store.set('tools.icm', f); };
+  const drawLost = () => { lostEl.hidden = !f.lost?.length; clear(lostEl, f.lost?.length ? [`Not taken over from the spot, and not in these numbers: ${f.lost.join(', ')}. `, h('button', { type: 'button', class: 'btn ghost sm', title: 'Close', 'aria-label': 'Close this note', onclick: () => { f.lost = []; save(); drawLost(); } }, '×')] : null); };
+  const save = () => store.set('tools.icm', f);
   const form = h('div', { class: 'tl-form' });
   const out = h('div', { class: 'tl-out', 'aria-live': 'polite' });
   const errEl = h('p', { class: 'err', role: 'alert', hidden: true });
@@ -59,13 +62,14 @@ export function icmTool() {
     let left = f.stacks.length;
     try { left += list(f.others, 'Other players').length; } catch { /* shown on Calculate */ }
     let paid = 0;
-    try { paid = f.mode === 'satellite' ? Number(f.seats) || 0 : list(f.payouts, 'Payouts').length; } catch { paid = 0; }
+    let still = false; // everyone is paid, and the prizes still differ
+    try { const p = prizesOf(f); paid = f.mode === 'satellite' ? Number(f.seats) || 0 : p.length; still = !nothingAtStake(p, left); } catch { paid = 0; }
     const away = left - paid;
     const what = f.mode === 'satellite' ? 'seats' : 'paid';
-    bubbleLine.className = `small ${away === 1 ? 'tl-warn' : away <= 0 ? 'err' : 'muted'}`;
+    bubbleLine.className = `small ${away === 1 ? 'tl-warn' : away <= 0 && !still ? 'err' : 'muted'}`;
     bubbleLine.textContent = away > 1 ? `${left} players, ${paid} ${what}: ${away} from the money.`
       : away === 1 ? `${left} players, ${paid} ${what}: this is the bubble.`
-        : `${left} players and ${paid} ${what}: everyone is already ${f.mode === 'satellite' ? 'in a seat' : 'in the money'}.`;
+        : `${left} players and ${paid} ${what}: ${still ? 'everyone is in the money, and plays for the higher prizes' : 'everyone is paid the same, nothing is at stake'}.`;
   }
 
   function draw() {
@@ -130,7 +134,7 @@ export function icmTool() {
     let taken;
     try { taken = fieldsFromSpot(t); } catch (e) { toast(e, 'error'); return; }
     Object.assign(f, taken.fields, { hero: Math.min(f.hero, t.stacks.length - 1), lost: taken.lost });
-    save(true); drawLost(); draw();
+    save(); drawLost(); draw();
     toast('The tournament spot of the Preflop page');
   }
 
@@ -146,7 +150,7 @@ export function icmTool() {
       if (!prizes.length) throw new Error('Enter the payouts.');
       const paid = f.mode === 'satellite' ? Math.round(Number(f.seats) || 0) : prizes.length;
       const payouts = prizes.slice(0, all.length);
-      if (paid >= all.length) throw new Error(`${all.length} players and ${paid} ${f.mode === 'satellite' ? 'seats' : 'prizes'}: everyone is already paid.`);
+      if (nothingAtStake(payouts, all.length)) throw new Error(`${all.length} players and ${paid} ${f.mode === 'satellite' ? 'seats' : 'prizes'}: everyone is paid the same, nothing is at stake.`);
       if (all.length > 20) throw new Error('The ICM calculator takes at most 20 stacks in all. For a bigger field, enter the table and a few typical stacks for the rest.');
       const equity = others.length ? { model: 'mtt_icm', payouts, other_stacks: others } : { model: 'icm', payouts: payouts.slice(0, table.length) };
       clear(out, h('p', { class: 'small muted' }, 'Calculating…'));
@@ -192,14 +196,14 @@ export function icmTool() {
 
     const gridBox = h('div');
     const paint = () => clear(gridBox, bubbleGrid({ bf: r.bf, rp: r.rp, show: f.show }));
-    const which = segmented([['bf', 'Bubble factors'], ['rp', 'Risk premiums']], f.show, (v) => { f.show = v; save(true); paint(); }, { label: 'The grid shows', small: true });
+    const which = segmented([['bf', 'Bubble factors'], ['rp', 'Risk premiums']], f.show, (v) => { f.show = v; save(); paint(); }, { label: 'The grid shows', small: true });
     paint();
 
     const hero = select(labels.map((l, i) => [i, l]), f.hero, null, { label: 'You are' });
     const box = h('div');
     const drawBusts = () => {
       const me = Number(hero.value);
-      f.hero = me; save(true);
+      f.hero = me; save();
       const now = sat ? r.chance.now[me] : r.icm[me];
       const rows = r.all.map((_, j) => {
         if (j === me || !r.busts[j]) return null;
