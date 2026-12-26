@@ -75,19 +75,19 @@ fn an_opened_cfr_is_the_game_that_was_solved() {
         for (k, v) in was.as_object().unwrap().iter().filter(|(k, v)| is[k.as_str()] != **v) {
             wrong.push(format!("{name}, {k}: {v} solved, {} opened", is[k.as_str()]));
         }
-        // 16 bits of strategy, and Pio's text in thousandths of a chip.
+        // 16 bits of strategy.
         let unit = spot.scale / 100.0;
         let mut same = |what: &str, by: f64, a: [f64; 2], b: [f64; 2]| {
             if !(0..2).all(|p| (a[p] - b[p]).abs() < by) {
                 wrong.push(format!("{name}, {what}: {a:?} solved, {b:?} opened"));
             }
         };
-        same("EVs", 0.02 * unit + 0.002, spot.results.ev, open.results.ev);
+        same("EVs", 0.02 * unit, spot.results.ev, open.results.ev);
         let shown = |s: &mut Spot| {
             let p = node_report(s, "r:0", vec![], false).unwrap()["players"].clone();
             ["oop", "ip"].map(|k| p[k]["values"]["ev"].as_f64().unwrap())
         };
-        same("EVs of the root", 0.02 * unit + 0.002, shown(&mut spot), shown(&mut open));
+        same("EVs of the root", 0.02 * unit, shown(&mut spot), shown(&mut open));
         let pct = |s: &Spot| results_json(s)["exploitability_pct"].as_f64().unwrap_or(f64::NAN);
         same("accuracy in % of the pot", 0.05, [pct(&spot); 2], [pct(&open); 2]);
         if spot.fast && spot.engine.with_game(|g| !g.kernel_options().last_iterate).unwrap() {
@@ -95,7 +95,7 @@ fn an_opened_cfr_is_the_game_that_was_solved() {
             let how = |s: &Spot| s.engine.with_game(|g| format!("{:?}", g.kernel_options())).unwrap();
             assert_eq!(how(&open), how(&spot), "{name}");
         }
-        same("accuracy", 0.02 * unit + 0.002, [spot.results.exploitability; 2], [open.results.exploitability; 2]);
+        same("accuracy", 0.02 * unit, [spot.results.exploitability; 2], [open.results.exploitability; 2]);
         // (One count of 16 bits is 0.025 of a bet of 100.)
         same("gains", 0.05 * unit, spot.gaps, open.gaps);
         let named = |s: &Spot| ["units", "pot_value", "stale"].map(|k| results_json(s)[k].clone());
@@ -125,6 +125,25 @@ fn an_opened_cfr_says_how_far_it_is() {
         }
         assert!(is["gain"]["oop"].as_f64().unwrap() + is["gain"]["ip"].as_f64().unwrap() > 0.1, "{is}");
         assert!((was["exploitability_pct"].as_f64().unwrap() - is["exploitability_pct"].as_f64().unwrap()).abs() < 0.05, "{was} {is}");
+    }
+}
+
+/// A small pot: the accuracy is the players' gains, not three decimals of a chip.
+#[test]
+fn an_opened_cfr_measures_a_small_pot() {
+    let d = theta_runtime::tempdir::TempDir::new("cfr-small");
+    let file = d.join("x.cfr").to_string_lossy().into_owned();
+    for pot in [5.5, 0.5] {
+        let mut spot = solved(&with(RIVER, json!({"pot": pot, "stack": pot * 1.5, "chip_unit": pot / 100.0, "accuracy": 0.008})));
+        save_spot(&mut spot, &file, false).unwrap();
+        let (was, is) = (results_json(&spot), results_json(&load_spot(&file, false, None).unwrap()));
+        let of = |v: &Value, k: &str, p: &str| v[k][p].as_f64().unwrap();
+        let pct = is["exploitability_pct"].as_f64().unwrap();
+        let gains = (of(&is, "gain", "oop") + of(&is, "gain", "ip")) / 2.0 / pot * 100.0;
+        assert!(pct > 0.001 && (pct - gains).abs() < 1e-4, "pot {pot}: {pct} % of the pot, the gains say {gains} (solved to {})", was["exploitability_pct"]);
+        for p in ["oop", "ip"] {
+            assert!((of(&was, "game_value", p) - of(&is, "game_value", p)).abs() < 2e-4 * pot, "pot {pot} {p}: {} solved, {} opened", was["game_value"], is["game_value"]);
+        }
     }
 }
 
