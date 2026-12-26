@@ -159,15 +159,18 @@ pub(super) fn too_large(path: Option<&str>, parsed: &Parsed, max_mem: usize, e: 
     }
 }
 
-/// What opening the file has to say: ends paid otherwise, words of it that its settings contradict, a newer writer.
-pub(super) fn read_with(loaded: Option<&Index>, g: &Game, parsed: &Parsed) -> Result<Vec<String>, String> {
-    let Some(i) = loaded else { return Ok(vec![]) };
+/// What opening the file has to say: ends paid otherwise, words of it that its settings contradict, a newer writer. Second: this Theta pays as the file says,
+/// so that its results can be compared.
+pub(super) fn read_with(loaded: Option<&Index>, g: &Game, parsed: &Parsed) -> Result<(Vec<String>, bool), String> {
+    let Some(i) = loaded else { return Ok((vec![], true)) };
+    let paid_otherwise = super::inputs::paid_otherwise(&i.meta["settings"]["pot_worth"], parsed)?;
+    let as_paid = paid_otherwise.is_none();
     let notes = [
-        super::inputs::paid_otherwise(&i.meta["settings"]["pot_worth"], parsed)?,
+        paid_otherwise,
         theta_preflop::named::differs(&i.meta["tournament"], &g.notes.tournament),
         theta_runtime::file_notes::newer_writer(&i.meta),
     ];
-    Ok(notes.into_iter().flatten().collect())
+    Ok((notes.into_iter().flatten().collect(), as_paid))
 }
 
 /// How a call ran: the device asked for, its threads and memory limit, the iteration it began at.

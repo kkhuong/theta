@@ -142,8 +142,7 @@ fn trust_op(args: &Value) -> Result<Output, String> {
     let mut last_level = None;
     for (i, &p) in levels.iter().enumerate() {
         if i > 0 {
-            prepared.solver.set_trust_level(p)?;
-            prepared.solver.restart();
+            theta_study::models::preflop::trust_again(&mut prepared.solver, p)?;
         }
         let t0 = std::time::Instant::now();
         let chunk = 10usize;

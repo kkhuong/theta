@@ -176,6 +176,9 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         if !spot.spec.is_object() {
             return Err("only a spot solved by theta (postflop_solve) can be saved: one made by upi commands has no settings to open it with".into());
         }
+        let last_iterate = spot.fast && spot.engine.last_iterate();
+        let pace = json!(super::pace::Pace::of(&spec, spot.pace.as_ref(), last_iterate)?);
+        meta["target"].as_object_mut().into_iter().for_each(|t| t.extend(pace.as_object().unwrap().clone()));
         meta["summary"] = super::summary::of_spot(spot, &spec);
         // What the ends pay is not in the fingerprint (the last bit differs between machines): said, and compared on opening.
         meta["pot_worth"] = spot.payoffs.as_ref().map(|p| p.pot_worth(spot.pot)).transpose()?.unwrap_or_default();

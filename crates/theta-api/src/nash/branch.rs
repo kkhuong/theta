@@ -11,6 +11,7 @@ use theta_hrc::HrcSave;
 use super::*;
 use theta_preflop::betting::ActionKind;
 use theta_preflop::mc::McSolver;
+use theta_save::inputs::without_ours;
 use std::rc::Rc;
 
 #[derive(Deserialize, Clone)]
@@ -507,23 +508,7 @@ pub fn subtree_from_schema() -> Value {
 
 /// The abstraction of a saved hand, in the form that tells the bucket of
 /// every combo on a board; `None` for the stand-in (the hand class).
-pub(crate) fn bucket_source(settings: &Value) -> Result<Option<AbstractionSet>, String> {
-    use theta_preflop::abstraction::Registry;
-    if settings.get("subtree").is_some_and(|s| !s.is_null()) {
-        let config = theta_hrc::settings::abstraction_config(settings)?.ok_or("the file does not name its abstractions")?;
-        return Ok(Some(theta_preflop::abstraction::build(&config, Registry::global())?));
-    }
-    let Some(list) = settings["engine"]["configuration"]["abstractions"].as_array() else {
-        return Ok(None);
-    };
-    let registry = Registry::global();
-    let mut chosen = Vec::new();
-    for street in 1..=3 {
-        let id = list.get(street).and_then(|entry| entry["id"].as_str()).ok_or("the file does not name its abstractions")?;
-        chosen.push(registry.require(id)?);
-    }
-    Ok(Some(registry.set(chosen[0], chosen[1], chosen[2])?))
-}
+pub(crate) use theta_hrc::settings::card_groups as bucket_source;
 
 /// The `subtree_from` operation: HRC's "Create Postflop Calculation" on a
 /// decision of a saved hand (`PostflopSetupWizard.a()`): the actions before
@@ -533,7 +518,7 @@ pub(crate) fn bucket_source(settings: &Value) -> Result<Option<AbstractionSet>, 
 pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let _building = crate::control::building();
     use theta_preflop::betting::Position;
-    use theta_preflop::mc::{ClassBuckets, Rng, Sampling};
+    use theta_preflop::mc::{Rng, Sampling};
     // "live:<id>": the hand of a live session, read where it is.
     let held = crate::live::live_hand(&a.path)?;
     let live = held.as_ref().map(|h| h.read()).transpose()?;
@@ -582,10 +567,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     };
     // The decision, its board, the actions that lead to it and each player's range there.
     let (street, board, path, reach): (usize, Board, Vec<theta_preflop::betting::Action>, Vec<Vec<f64>>) = if save.is_complete() {
-        let abstraction: Box<dyn theta_preflop::mc::Buckets> = match &set {
-            Some(set) => Box::new(set.clone()),
-            None => Box::new(ClassBuckets),
-        };
+        let abstraction = theta_save::setup::buckets(set.as_ref());
         let solver = crate::live::Solved::of(live.as_ref(), || save.solver(abstraction, Sampling::Pruned, Rng::new([1, 2, 3, 4])))?;
         let node = find_decision(&solver, &a.node)?;
         let street = solver.nodes[node].decision().unwrap().street;
@@ -624,7 +606,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let ranges: Vec<String> = players.iter().map(|(_, text)| text.clone()).collect();
 
     let script = a.tree.script_rules()?;
-    let (rules, postflop) = match &script {
+    let (before, after) = match &script {
         Some(script) => {
             if !matches!(a.postflop, PostflopArgs::Off) {
                 return Err("a tree script supplies the postflop rules too: leave \"postflop\" out".into());
@@ -633,11 +615,11 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         }
         None => (a.tree.into_rules()?, a.postflop.into_rules()?),
     };
-    if postflop == PostflopRules::Off {
+    if after == PostflopRules::Off {
         return Err("a postflop calculation needs betting after the flop: give \"postflop\" (or a tree script)".into());
     }
     let max_active =
-        a.max_active.or_else(|| save.settings["engine"]["maxactive"].as_u64().map(|m| m as usize)).unwrap_or(n).clamp(2, n);
+        a.max_active.or(theta_hrc::settings::players_in_a_pot(&save.settings)?).unwrap_or(n).clamp(2, n);
     let options = McOptions {
         device: None,
         iterations: a.iterations.unwrap_or(1_000_000),
@@ -664,8 +646,9 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         realize: None,
     };
     let start_text = format_path(&start);
-    let mut out =
-        run_subtree_given(&options, board, start, players, a.runout.as_deref(), setup, model, max_active, &rules, &postflop, script.as_deref())?;
+    let rules = theta_save::inputs::Rules { before, after, players_in_a_pot: max_active, check: options.check };
+    let called = super::called::Called { setup, model, rules, script, engine: theta_save::inputs::Engine::MonteCarlo, realization: None, typed: vec![] };
+    let mut out = run_subtree_given(&options, board, start, players, a.runout.as_deref(), &called)?;
     out.json["start"] = json!(start_text.trim_start_matches('[').trim_end_matches(']'));
     out.json["ranges"] = json!(ranges);
     Ok(out)
@@ -708,7 +691,8 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     for p in 0..n.min(start.len()).min(ev.len()) {
         text.push_str(&format!("{:<5} start {:>10.4}  ev {:>10.4}  ({:+.4})\n", seats[p], start[p], ev[p], ev[p] - start[p]));
     }
-    let subtree = save.settings.get("subtree").is_some_and(|s| !s.is_null());
+    let subtree = theta_hrc::settings::starts_later(&save.settings)?;
+    let configured = theta_hrc::settings::has_card_groups(&save.settings)?;
     let mut nodes = Vec::new();
     // Walk from the root, with the path so far.
     let mut stack = vec![(0usize, Vec::new())];
@@ -742,7 +726,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
                     })
                     .collect::<Result<_, _>>()?;
                 // The buckets are hand classes before the flop, and after it with the stand-in abstraction.
-                let classes = *street == 0 || (!subtree && save.settings["engine"]["configuration"].is_null() && data.buckets == NUM_CLASSES);
+                let classes = *street == 0 || (!subtree && !configured && data.buckets == NUM_CLASSES);
                 for (i, edge) in edges.iter().enumerate() {
                     let strategy: Vec<f64> = per_bucket.iter().map(|row| row[i]).collect();
                     actions.push(describe(edge, &strategy, classes, a.full, &mut text));
@@ -775,7 +759,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     }
     let mut json = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo", "viewer": true,
-        "nodes": nodes, "settings": save.settings,
+        "nodes": nodes, "settings": without_ours(&save.settings),
     });
     detail.describe(&setup, &mut json);
     super::leafnet::describe(&save.settings, &model, setup.players(), &mut json, &mut text);

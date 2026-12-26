@@ -277,7 +277,8 @@ fn a_file_names_what_ran() {
         assert_eq!((&m["method"]["algorithm"], &m["averaging"]), (&json!(name), &Value::Null));
     }
     let target = |m: Value| m["settings"]["target"].clone();
-    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": "mean gain", "time_limit_s": crate::mode::FAST_TIME_LIMIT_S}));
+    assert_eq!(target(meta(json!({"mode": "fast"}))), json!({"accuracy_pct": crate::mode::FAST_ACCURACY_PCT, "max_iterations": 10, "accuracy_of": "mean gain", "time_limit_s": crate::mode::FAST_TIME_LIMIT_S,
+        "check_every": {"part_of_those_done": 0.25, "least": 10, "most": 50}, "check_timing": "predict", "spike_guard": false, "spike_grace": 0.25}));
     assert_eq!(target(meta(json!({})))["time_limit_s"], Value::Null);
     let icm = meta(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}}));
     assert_eq!((&icm["game"]["effective_stack"], &icm["game"]["table"]["stacks"]), (&json!(200.0), &json!([200.0, 900.0, 400.0])));

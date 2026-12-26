@@ -7,6 +7,7 @@
 //! and saving.
 
 use serde_json::{json, Value};
+use theta_save::inputs::{Inputs, KEY};
 use theta_save::{Body, DecisionData, Save};
 
 /// `NodeStrategyStore.c()` of the store that keeps strategy sums for the node only.
@@ -137,6 +138,10 @@ pub(crate) fn add_postflop_data(save: &mut Save) -> Result<usize, String> {
 
 /// The abstraction entries of the settings for flop, turn and river: `(buckets, id)`.
 pub(crate) fn abstractions(save: &Save) -> Option<Vec<(i64, Option<String>)>> {
+    if let Ok(Some(list)) = Inputs::among(&save.settings) {
+        let registry = theta_preflop::abstraction::Registry::global();
+        return list.tables()?.into_iter().map(|id| Some((i64::from(registry.get(&id)?.buckets), Some(id)))).collect();
+    }
     let list = save.settings["engine"]["configuration"]["abstractions"].as_array()?;
     (1..=3)
         .map(|street| {
@@ -159,7 +164,7 @@ pub(crate) fn change_abstraction(
     save: &mut Save,
     new: &[(usize, String); 3],
 ) -> Result<[usize; 4], String> {
-    if save.settings.get("subtree").is_some_and(|s| !s.is_null()) {
+    if crate::settings::starts_later(&save.settings)? {
         return Err(
             "Changing abstractions is not yet possiblle for postflop calculations, coming soon."
                 .into(),
@@ -209,6 +214,12 @@ pub(crate) fn change_abstraction(
             .map(|(i, (buckets, id))| json!({"street": i + 1, "buckets": buckets, "id": id})),
     );
     save.settings["engine"]["configuration"] = json!({"abstractions": Value::Array(list)});
+    if let Some(mut list) = Inputs::among(&save.settings)? {
+        list.set_tables([&new[0].1, &new[1].1, &new[2].1]);
+        save.settings[KEY] = list.to_value()?;
+        // (Another hand; the next save of its solver names it.)
+        save.settings[theta_save::inputs::FINGERPRINT] = serde_json::Value::Null;
+    }
     Ok(reset)
 }
 

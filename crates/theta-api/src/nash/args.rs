@@ -195,13 +195,13 @@ pub(super) enum AbstractionArg {
     Unset,
 }
 
-/// The abstraction to solve with and, for HRC's own, the
-/// `engine.configuration` that names it in a save file.
-pub(super) fn abstraction_for(arg: &AbstractionArg) -> Result<(Box<dyn theta_preflop::mc::Buckets>, Option<Value>), String> {
+/// The card groups to solve a whole hand with (None: the 169 hands) and, for HRC's own, the
+/// `engine.configuration` that names them in HRC's words.
+pub(super) fn abstraction_for(arg: &AbstractionArg) -> Result<Option<(AbstractionSet, Value)>, String> {
     use theta_preflop::abstraction::Registry;
     let registry = Registry::global();
     let sizes = match arg {
-        AbstractionArg::Named(name) if name == "classes" => return Ok((Box::new(theta_preflop::mc::ClassBuckets), None)),
+        AbstractionArg::Named(name) if name == "classes" => return Ok(None),
         AbstractionArg::Named(name) if name == "default" => None,
         AbstractionArg::Named(name) => {
             // "1024" or "1024,256,256", as a text field or command line gives it.
@@ -239,35 +239,16 @@ pub(super) fn abstraction_for(arg: &AbstractionArg) -> Result<(Box<dyn theta_pre
     let set = registry.set(chosen[0], chosen[1], chosen[2])?;
     let mut list = vec![json!({"street": 0, "buckets": 169})];
     list.extend(chosen.iter().map(|d| json!({"street": d.street, "buckets": d.buckets, "id": d.id})));
-    Ok((Box::new(set), Some(json!({"abstractions": list}))))
+    Ok(Some((set, json!({"abstractions": list}))))
 }
 
 /// The abstraction a saved hand was solved with. For a postflop calculation
 /// it is rebuilt from the board and ranges in the settings, and returned a
 /// second time for showing the hands behind the buckets.
 pub(crate) fn abstraction_of(settings: &Value) -> Result<(Box<dyn theta_preflop::mc::Buckets>, Option<AbstractionSet>), String> {
-    use theta_preflop::abstraction::Registry;
-    if settings.get("subtree").is_some_and(|s| !s.is_null()) {
-        let config = theta_hrc::settings::abstraction_config(settings)?.ok_or("the file does not name its abstractions")?;
-        let set = theta_preflop::abstraction::build(&config, Registry::global())?;
-        return Ok((Box::new(set.clone()), Some(set)));
-    }
-    let set = whole_hand_abstraction_of(settings)?;
-    Ok((set, None))
-}
-
-pub(super) fn whole_hand_abstraction_of(settings: &Value) -> Result<Box<dyn theta_preflop::mc::Buckets>, String> {
-    use theta_preflop::abstraction::Registry;
-    let Some(list) = settings["engine"]["configuration"]["abstractions"].as_array() else {
-        return Ok(Box::new(theta_preflop::mc::ClassBuckets));
-    };
-    let registry = Registry::global();
-    let mut chosen = Vec::new();
-    for street in 1..=3 {
-        let id = list.get(street).and_then(|entry| entry["id"].as_str()).ok_or("the file does not name its abstractions")?;
-        chosen.push(registry.require(id)?);
-    }
-    Ok(Box::new(registry.set(chosen[0], chosen[1], chosen[2])?))
+    let set = theta_hrc::settings::card_groups(settings)?;
+    let subtree = theta_hrc::settings::starts_later(settings)?;
+    Ok((theta_save::setup::buckets(set.as_ref()), set.filter(|_| subtree)))
 }
 
 /// What a player who may check or raise preflop is offered besides.

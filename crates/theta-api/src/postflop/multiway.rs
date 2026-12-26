@@ -295,8 +295,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             g.notes.may_solve_on("solve the spot again without load (postflop_solve_multiway with the file's settings)")?;
         }
         let (solving, before) = (std::time::Instant::now(), g.iterations as u64);
-        let mut notes = saving::read_with(loaded.as_ref(), &g, &parsed)?;
-        let as_paid = notes.is_empty();
+        let (mut notes, as_paid) = saving::read_with(loaded.as_ref(), &g, &parsed)?;
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / parsed.cfg.chip as f64;
         let log = std::cell::RefCell::new(vec![]);

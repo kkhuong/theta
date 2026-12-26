@@ -29,6 +29,7 @@ use super::{find_session, register, registry, Command, Error, Shared, State};
 use theta_preflop::abstraction::AbstractionSet;
 use theta_preflop::mc::live::{deals, look, read_back};
 use theta_preflop::mc::{McSolver, Rng, Sampling};
+use theta_save::inputs::{without_ours, METHOD};
 use theta_save::Save;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -52,12 +53,14 @@ pub(crate) struct McHand {
     state: Value,
     /// The abstractions of a postflop calculation, to show the hands behind its buckets.
     set: Option<AbstractionSet>,
+    /// What this Theta values otherwise than the file the hand was read from (`HrcSave::solver_told`).
+    told: Vec<String>,
 }
 
 impl McHand {
     /// `settings.json` as the working file has it.
     pub(crate) fn settings_text(&self) -> String {
-        self.settings_text.clone().unwrap_or_else(|| serde_json::to_string_pretty(&self.settings).unwrap_or_default())
+        self.settings_text.clone().unwrap_or_else(|| serde_json::to_string_pretty(&without_ours(&self.settings)).unwrap_or_default())
     }
 
     /// The settings and state of the hand as a save without nodes, for what reads only those of a file.
@@ -86,7 +89,12 @@ fn settings_text_of(path: &str) -> Option<String> {
     theta_hrc::files::settings_text_of_file(path).ok()
 }
 
-/// Sets how the hand is sampled: as its file says (`McSolver::method`), else the defaults.
+/// How the hand is sampled, as its file would say it.
+fn method_of(solver: &McSolver) -> Value {
+    json!({"sampling": solver.method()["sampling"], "boards_per_showdown": solver.runouts()})
+}
+
+/// Sets how the hand is sampled: as its file says (`theta_save::inputs::Method`), else the defaults.
 fn as_sampled(solver: &mut McSolver, method: &Value) {
     let (sampling, boards) = super::super::load::method_of(method);
     solver.set_sampling(mc_sampling(sampling.unwrap_or_default()));
@@ -101,9 +109,9 @@ fn open(path: &str) -> Result<McHand, String> {
         return Err(format!("{path}: a viewer save has no whole tree to sample; open it for viewing"));
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
-    let mut solver = save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
-    as_sampled(&mut solver, &save.game["method"]);
-    Ok(McHand { solver, settings_text: settings_text_of(path), settings: save.settings, state: save.state, set })
+    let (mut solver, told) = save.solver_told(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
+    as_sampled(&mut solver, &save.settings[METHOD]);
+    Ok(McHand { solver, settings_text: settings_text_of(path), settings: save.settings, state: save.state, set, told })
 }
 
 /// Writes the hand: a complete save with `state` (the hand's own between two runs; `None` for
@@ -125,7 +133,7 @@ fn write(solver: &McSolver, settings: &Value, state: Option<&Value>, path: &str,
                 return Err(format!("{path}: precision strategy16 is for .theta files"));
             }
             let options = theta_save::native::Options { precision: theta_save::native::Precision::Strategy16, ..Default::default() };
-            save.write_theta_file(path, options)?;
+            theta_hrc::files::write_theta(&save, path.as_ref(), options)?;
         } else {
             save.write_file(path)?;
         }
@@ -383,6 +391,13 @@ pub(super) fn view(shared: &Arc<Shared>, commands: &Sender<Command>, view: Optio
     Ok(answer)
 }
 
+/// What the hand's file said otherwise, as `load` has it.
+fn say(told: &[String], answer: &mut Value) {
+    if !told.is_empty() {
+        answer["file_info"] = json!({"notes": told});
+    }
+}
+
 /// What `load` shows of the hand (no sampling). `iterations_before`: see [`report_monte_carlo`].
 #[allow(clippy::too_many_arguments)]
 fn view_of(
@@ -390,6 +405,7 @@ fn view_of(
     settings: &Value,
     state: &Value,
     set: &Option<AbstractionSet>,
+    told: &[String],
     mut a: LoadArgs,
     check: Option<String>,
     iterations_before: u64,
@@ -409,7 +425,8 @@ fn view_of(
         Save::of_solver(solver, settings.clone())?.viewer().write_file(path)?;
     }
     let mut out = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), iterations_before, (None, false, Vec::new(), None))?;
-    out.json["settings"] = settings.clone();
+    out.json["settings"] = without_ours(settings);
+    say(told, &mut out.json);
     Ok(json!({"result": out.json, "text": out.text}))
 }
 
@@ -649,7 +666,7 @@ impl Worker {
                     let guard = self.hand.read().unwrap();
                     let hand = guard.as_ref().expect("a built hand");
                     let iterations = hand.solver.iterations;
-                    let _ = reply.send(view_of(&hand.solver, &hand.settings, &hand.state, &hand.set, *args, check, iterations));
+                    let _ = reply.send(view_of(&hand.solver, &hand.settings, &hand.state, &hand.set, &hand.told, *args, check, iterations));
                 }
                 Command::Mc(McCommand::Save(path, viewer, strategy16, reply)) => {
                     let outcome = self.write_idle(path, viewer, strategy16);
@@ -757,20 +774,20 @@ impl Worker {
         let mut guard = cell.write().unwrap();
         let hand = guard.as_mut().expect("a built hand");
         let earlier = equities(&hand.state, "eqpost");
-        a.keep_method(&hand.solver.method());
+        a.keep_method(&method_of(&hand.solver));
         let options = a.options(equities(&hand.state, "eqpre"))?;
         let view = match (&hand.set, hand.solver.subtree()) {
             (Some(set), Some(subtree)) => Some(SubtreeView::new(set.clone(), subtree, a.runout.as_deref())?),
             _ => None,
         };
         crate::nash::load::refuse_strategies(&options, a.reset, &hand.solver)?;
-        if options.samples() && (a.reset != ResetArg::All || hand.settings["engine"]["flopvalues"].is_object()) {
-            crate::nash::realize::refuse_without_flop_values(&hand.settings, &hand.solver)?;
+        if options.samples() {
+            crate::nash::realize::refuse_without_flop_values(&hand.settings)?;
         }
         // Refused before anything changes, as by `load`; the generator itself is set after the reset.
         mc_rng(&options)?;
         hand.solver.set_sampling(mc_sampling(a.sampling.unwrap_or_default()));
-        let McHand { solver, settings, settings_text, state, set } = hand;
+        let McHand { solver, settings, settings_text, state, set, told } = hand;
         // A run with later parts (locks, a branch, steps) can fail after it changed the hand: the
         // hand as it was is kept, in memory as its save file would hold it, to go back to. So can a run that must
         // stay on the GPU (gpu_only), in any of its deals.
@@ -782,13 +799,13 @@ impl Worker {
         solver.set_rng(mc_rng_again(&options, solver)?);
         let before = solver.iterations;
         let control = crate::control::Control { cancel: self.shared.cancel.clone(), progress: Some(self.progress()) };
-        let (settings, state_now, set_now): (&Value, &Value, &Option<AbstractionSet>) = (settings, state, set);
+        let (settings, state_now, set_now, told): (&Value, &Value, &Option<AbstractionSet>, &[String]) = (settings, state, set, told);
         // Between two chunks of deals: those who want to see the hand, and the safety net.
         let mut serve = |solver: &McSolver| {
             loop {
                 match self.inbox.try_recv() {
                     Ok(Command::Mc(McCommand::View(args, check, reply))) => {
-                        let answer = look(solver, |solver| view_of(solver, settings, state_now, set_now, *args, check, u64::MAX));
+                        let answer = look(solver, |solver| view_of(solver, settings, state_now, set_now, told, *args, check, u64::MAX));
                         let _ = reply.send(answer);
                     }
                     Ok(Command::Mc(McCommand::Save(path, viewer, strategy16, reply))) => {
@@ -840,7 +857,7 @@ impl Worker {
                     // file written during the run is written again from it.
                     let (abstraction, _) = abstraction_of(settings)?;
                     *solver = snapshot.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
-                    as_sampled(solver, &snapshot.game["method"]);
+                    as_sampled(solver, &snapshot.settings[METHOD]);
                     if self.since >= started {
                         if let Some(work) = self.work.clone() {
                             write(solver, settings, Some(state), &work, false, false)?;
@@ -862,9 +879,14 @@ impl Worker {
         };
         // `load` writes the hand (which writes out every node) and then shows it as it is ...
         solver.write_out_all();
-        let new_state = state_of(solver)?;
+        let mut new_state = state_of(solver)?;
+        // (A run that changed nothing leaves the EVs of the last one, as `load` does.)
+        if !options.samples() && options.view.steps.is_empty() && a.reset == ResetArg::None {
+            new_state["eqpost"] = state["eqpost"].clone();
+        }
         let report = report_monte_carlo(&options, solver, settings, Some(earlier), view.as_ref(), before, sampled).map(|mut out| {
-            out.json["settings"] = settings.clone();
+            out.json["settings"] = without_ours(settings);
+            say(told, &mut out.json);
             json!({"result": out.json, "text": out.text})
         });
         // ... and the next call reads it from the file.

@@ -362,6 +362,25 @@ fn the_names_of_players_stay() {
     assert_eq!(differ(&json!([whole["players"], whole["nodes"]]), &json!([on["players"], on["nodes"]]), ""), None);
 }
 
+/// What somebody named in HRC (a payout structure, notes) stays in the hand's file, saved again, as HRC's own and back.
+#[test]
+fn what_was_named_in_hrc_stays() {
+    let d = theta_runtime::tempdir::TempDir::new("hrc-names");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100, "equity": {"model": "icm", "payouts": [3, 1]}, "save": at("hand.theta")});
+    call("nash", &hand).unwrap();
+    let mut save = theta_save::Save::read_theta(std::fs::File::open(at("hand.theta")).unwrap()).unwrap();
+    save.settings["eqmodel"]["structure"]["name"] = json!("Example Open");
+    save.settings["notes"] = json!("ask Bob");
+    save.write_theta_file(at("hand.theta"), Default::default()).unwrap();
+    for (from, to) in [("hand.theta", "again.theta"), ("again.theta", "hrc.hrcz"), ("hrc.hrcz", "last.theta")] {
+        let read = call("load", &json!({"path": at(from), "threads": 1, "save": at(to)})).unwrap();
+        assert_eq!((&read["settings"]["eqmodel"]["structure"]["name"], &read["settings"]["notes"]), (&json!("Example Open"), &json!("ask Bob")), "{from}");
+    }
+    let last = theta_save::Save::read_theta(std::fs::File::open(at("last.theta")).unwrap()).unwrap();
+    assert_eq!(last.settings["eqmodel"]["structure"]["name"], "Example Open");
+}
+
 /// A trusted read a file does not name rightly is refused, not left out.
 #[test]
 fn a_trusted_read_that_cannot_be_read_is_refused() {
@@ -464,7 +483,8 @@ fn a_field_that_would_be_passed_over_in_silence_is_decided_on() {
             "postflop_solve" => ("two", theta_postflop::save::Index::read(r).unwrap().meta),
             "nash" => {
                 let i = theta_save::native::Index::read(r).unwrap();
-                names(&i.settings, "before.settings", &mut met);
+                // (What the hand is built from and how it was dealt are refused by the name of an unknown field: `preflop_files.rs`.)
+                names(&theta_save::inputs::without_ours(&i.settings), "before.settings", &mut met);
                 names(&i.state, "before.state", &mut met);
                 ("before", i.meta)
             }

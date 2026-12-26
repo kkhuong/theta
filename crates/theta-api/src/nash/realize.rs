@@ -231,44 +231,39 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     theta_preflop::realize::key_of(&text)
 }
 
-/// What the settings of a save say of the flop values (`engine.flopvalues`).
+/// The flop values among what the hand is built from.
+pub(super) fn listed(r: &RealizeOptions, a: &McOptions) -> Result<theta_save::inputs::FlopValues, String> {
+    let nets = super::leafnet::nets(&r.settings)?;
+    Ok(theta_save::inputs::FlopValues::of(&r.settings, r.rounds, Some(r.round_iterations.unwrap_or(a.iterations)), r.nodelocked_rounds(a), nets))
+}
+
+/// What HRC's words of a hand say of the flop values (`engine.flopvalues`).
 pub(super) fn saved_model(r: &RealizeOptions) -> Result<Value, String> {
     let mut model = json!({"type": if r.settings.leafnet { "leafnet" } else { "realization" }, "rounds": r.rounds, "settings": r.settings});
-    if let (true, Value::Object(net)) = (r.settings.leafnet, super::leafnet::named(&r.settings)?) {
-        model.as_object_mut().unwrap().extend(net);
-    }
-    // (Only a pot of three on the flop asks for the net: a hand that has none is solved and saved without a net file.)
-    if let (true, Ok(net)) = (r.settings.leafnet3, theta_preflop::realize::leafnet3::shipped3()) {
-        model["net_of_three_fingerprint"] = net.fingerprint().into();
+    if let Some(nets) = super::leafnet::nets(&r.settings)? {
+        if let Some(two) = nets.of_two {
+            (model["net"], model["net_fingerprint"]) = (two.name.into(), two.fingerprint.into());
+        }
+        if let Some(three) = nets.of_three {
+            (model["net_of_three"], model["net_of_three_fingerprint"]) = (three.name.into(), three.fingerprint.into());
+        }
     }
     Ok(model)
 }
 
 /// Refuses to sample a saved hand on when its flops were not valued as checked down: the file does not hold the flop
-/// values, and the sampling would go on without them (until 2026-12-21 it did, without a word). `settings`: the
-/// file's. A new save names its model (`off`, `leafnet` or `realization`). A save from before then does not; its
-/// strategies tell whether there were rounds.
-pub(super) fn refuse_without_flop_values(settings: &Value, solver: &McSolver) -> Result<(), String> {
-    let again = "solve the hand again with more iterations";
-    if let Some(kind) = settings["engine"]["flopvalues"]["type"].as_str() {
-        if kind == "off" {
-            return Ok(());
-        }
-        return Err(format!(
+/// values, and the sampling would go on without them. `settings`: the file's.
+pub(super) fn refuse_without_flop_values(settings: &Value) -> Result<(), String> {
+    let kind = match theta_save::inputs::Inputs::among(settings)? {
+        Some(list) => list.flop_values().map(|v| v.kind.clone()),
+        None => settings["engine"]["flopvalues"]["type"].as_str().filter(|k| *k != "off").map(String::from),
+    };
+    kind.map_or(Ok(()), |kind| {
+        Err(format!(
             "this hand was solved with postflop {kind}, and its flop values are not in the file: sampled on, every flop \
-             would be checked down. To go further, {again}"
-        ));
-    }
-    let checked_down = solver.subtree().is_none() && solver.nodes.iter().filter_map(|n| n.decision()).all(|d| d.street == 0);
-    if checked_down && solver.strategies_restarted() {
-        return Err(format!(
-            "this file does not say how its flops were valued, and its strategies were restarted during the solve: by \
-             postflop leafnet or realization, whose flop values the file would be missing, or by a strategy reset. The two \
-             cannot be told apart, so it is not sampled on. To go further, {again}, or start over from this file with reset \
-             all (flops checked down)"
-        ));
-    }
-    Ok(())
+             would be checked down. To go further, solve the hand again with more iterations"
+        ))
+    })
 }
 
 /// Runs the rounds that set `solver`'s realization; the caller then samples the final round.

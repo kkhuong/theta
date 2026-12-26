@@ -24,6 +24,7 @@ mod engine;
 pub mod exploit;
 pub(crate) mod faults;
 use theta_runtime::fault::said;
+use theta_postflop::check_timing::CheckTiming;
 mod head_start;
 /// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
 pub mod ladder;
@@ -48,6 +49,7 @@ mod cfr_tree;
 mod lock;
 mod notes;
 mod opening;
+mod pace;
 #[cfg(test)]
 use opening::load_native;
 pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
@@ -155,6 +157,8 @@ struct Spot {
     study_of: Option<std::path::PathBuf>,
     /// What it was built from (None: read from a `.cfr`).
     inputs: Option<Arc<resolved::Inputs>>,
+    /// How the solve of the file it was opened from ran (`pace`).
+    pace: Option<pace::Pace>,
 }
 
 /// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
@@ -1116,7 +1120,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs: Some(inputs), payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, inputs: Some(inputs), payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1227,7 +1231,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         nodelocks: Default::default(),
         fast_run: None,
         from_cache: false,
-        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs: Some(inputs),
+        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, pace: None, inputs: Some(inputs),
         payoffs,
     };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
@@ -1400,8 +1404,9 @@ fn saved_meta(mut meta: Value) -> Value {
 /// Iterates until exploitability is at most `accuracy`% of the pot, `max` more iterations are
 /// done, or the operation is cancelled. Reports progress between chunks.
 fn run_solver(spot: &mut Spot, accuracy: f64, max: u64, check_every: Option<u64>, handle: Option<&str>) -> Result<Value, String> {
-    // The spike guard as the spot's solve set it.
+    // Looks and the spike guard as the spot's solve had them.
     let (spike_guard, spike_grace) = crate::spike_guard::args_of(&spot.spec);
+    let check_every = check_every.or(spot.spec.get("check_every").and_then(Value::as_u64));
     let settle = crate::settle::arg_of(&spot.spec);
     let check_timing = spot.spec.get("check_timing").and_then(Value::as_str).map(str::to_string);
     run_solver_with(spot, &RunLimits { accuracy, max, check_every, check_timing, time_limit: None, start_at: 0, spike_guard, spike_grace, settle }, handle, None)
@@ -1578,7 +1583,7 @@ fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, 
 /// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
 fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, gpu_failed: Option<String>) -> Result<Value, Stopped> {
     use theta_postflop::convergence::{Ending, Guard, Limit, State};
-    use theta_postflop::check_timing::{CheckPlan, CheckTiming};
+    use theta_postflop::check_timing::CheckPlan;
     use theta_postflop::settle::Settle;
     let RunLimits { accuracy, max, check_every, ref check_timing, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
     let control = theta_runtime::control::current();
@@ -1595,21 +1600,19 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // The spike guard (crate::spike_guard): on by default when the answer is the last iterate. Its checks are
     // this loop's (`done` counts from `start_at`), so a continued run's checks follow on.
     let last_iterate = spot.fast && spot.engine.last_iterate();
-    let mut guard = Guard::new(crate::spike_guard::config(last_iterate, spike_guard, spike_grace)?, accuracy.max(0.0));
+    let typed = json!({"check_every": check_every, "check_timing": check_timing, "spike_guard": spike_guard, "spike_grace": spike_grace});
+    let pace = pace::Pace::of(&typed, spot.pace.as_ref(), last_iterate)?;
+    let mut guard = Guard::new(crate::spike_guard::config(last_iterate, Some(pace.spike_guard), Some(pace.spike_grace))?, accuracy.max(0.0));
     // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
     let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
     let tracked: Vec<String> = if settle.on() { tracked_decisions(spot, settle.config.early) } else { vec![] };
     // When to check (theta_postflop::check_timing): the plain spacing stays the grid of chunks; the plan leaves out
     // grid points before the predicted target. A call's own `check_every` and the settled-root check (its window
     // needs the checks) keep every grid point; `check_timing: "fixed"` (or THETA_CHECK_TIMING=fixed) forces it.
-    let own_spacing = check_every.filter(|&c| c > 0);
-    let timing = match check_timing.as_deref() {
-        Some(v) => CheckTiming::parse(Some(v)).map_err(|_| format!("check_timing \"{v}\": predict or fixed"))?,
-        None => CheckTiming::from_env()?,
-    };
-    let timing = if own_spacing.is_some() || settle.on() { CheckTiming::Fixed } else { timing };
+    let own_spacing = matches!(pace.check_every, pace::Every::Iterations(_));
+    let timing = if own_spacing || settle.on() { CheckTiming::Fixed } else { CheckTiming::parse(Some(&pace.check_timing))? };
     let mut plan = CheckPlan::new(timing, accuracy.max(0.0));
-    let grid = |done: u64| own_spacing.unwrap_or_else(|| (done / 4).clamp(10, 50));
+    let grid = |done: u64| pace.check_every.after(done);
     // Iterations past the last check (the results are then those of the last check).
     let mut stale = false;
     let mut stopped_early = false;
@@ -2877,7 +2880,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs, payoffs };
+    let mut spot = Spot { engine: e, pace: None, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs, payoffs };
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     // Theta's own measure, as after a .theta: Pio's `calc_results` counts chips, knows no bunching weights and has three decimals of a chip (until
     // 2026-12-26 a pot of 5.5 solved to 0.008 % said 0.000 %).

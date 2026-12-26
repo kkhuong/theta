@@ -188,6 +188,10 @@ fn what_a_file_is_worth_is_compared() {
             assert!(said.contains("otherwise") || said.contains("other values"), "{n}, {more} more iterations: nothing said");
         }
     }
+    // Another note does not take its place.
+    let file = d.solved("x.theta", &with(&river(3), json!({"iterations": 30})));
+    let newer = d.changed(&file, |m| (m["writer"], m["settings"]["results"]["ev"][0]) = (json!("theta multiway 99.1.0"), json!(1)));
+    assert!(["newer Theta", "other values"].iter().all(|w| note(&newer, 0).contains(w)), "{}", note(&newer, 0));
     // Every spot, and each storage, reads what it wrote.
     for (n, spot) in all {
         for more in [json!({}), json!({"compress": false})] {

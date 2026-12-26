@@ -8,7 +8,9 @@ description = "theta's save of a Monte Carlo hand: the save model and theta's ow
 [dependencies]
 theta-runtime = { path = "../theta-runtime" }
 theta-preflop = { path = "../theta-preflop" }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a hand is built from the numbers of its file, to the bit.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # theta's own format (src/native.rs): zstd chunks, compressed and read side by side.
 zstd = "0.12"
 rayon = "1"
