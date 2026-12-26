@@ -205,7 +205,7 @@ impl Engine {
     /// would else run on rayon's global pool, all the cores, whatever the spot's threads (a report's two workers).
     pub fn with_game_on<R: Send>(&self, threads: usize, f: impl FnOnce(&mut Game) -> R + Send) -> Result<R, String> {
         let pool = self.solve_pool(threads)?;
-        self.game(|g| pool.install(|| f(g)))
+        self.game(|g| pool.install(theta_runtime::files::carry(|| f(g))))
     }
 
     /// `Game::state_fingerprint`: equal numbers, an untouched game.

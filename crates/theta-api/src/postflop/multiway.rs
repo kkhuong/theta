@@ -772,16 +772,16 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
     {
         use theta_postflop::gpu_fault::inject;
         let carried = inject(None);
-        let (r, left) = pool.install(|| {
+        let (r, left) = pool.install(theta_runtime::files::carry(|| {
             inject(carried);
             let r = run();
             (r, inject(None))
-        });
+        }));
         inject(left);
         r
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-    pool.install(run)
+    pool.install(theta_runtime::files::carry(run))
 }
 
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range

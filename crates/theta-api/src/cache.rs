@@ -219,8 +219,18 @@ impl Cache {
                 run_args["save_precision"] = json!("strategy16");
             }
         }
+        // The caller's own file: a copy of what this solve writes there, made as it is written. What lies there after the solve may be
+        // another call's (two spots saved to one path at once).
+        let own = plan.save.as_ref().map(|to| {
+            let ext = if plan.save_ext.is_empty() { "theta" } else { &plan.save_ext };
+            let _ = std::fs::create_dir_all(&self.dir);
+            Staged::made(self.artifact(&key, &format!("{ext}.{}.tmp", unique())), to.as_ref())
+        });
         let started = Instant::now();
-        let result = solve(&run_args);
+        let (result, written) = match (&plan.save, &own) {
+            (Some(to), Some(own)) => theta_runtime::files::keeping(to.as_ref(), own.file(), || solve(&run_args)),
+            _ => (solve(&run_args), None),
+        };
         let seconds = started.elapsed().as_secs_f64();
         let mut out = match result {
             Ok(out) => out,
@@ -273,12 +283,18 @@ impl Cache {
             }
         }
         let artifact = match (&injected, &plan.save) {
-            (Some(path), _) => Some((path.clone(), "theta".to_string(), true)),
-            (None, Some(path)) => Some((PathBuf::from(path), plan.save_ext.clone(), false)),
+            (Some(path), _) => Some((path.clone(), "theta".to_string())),
+            (None, Some(_)) => own.as_ref().map(|own| (own.file().to_path_buf(), plan.save_ext.clone())),
             _ => None,
         };
+        // Its file could not be copied, or nobody saw it written: an answer that names a file is not kept without it.
+        let copied = match written {
+            Some(Err(e)) => Err(format!("could not keep the solved tree: {e}")),
+            None if own.is_some() => Err("the solve did not say that it wrote its file".to_string()),
+            _ => Ok(()),
+        };
         // A cache that cannot be written is no reason to fail the call, but for a fast pack, which is solved to be kept.
-        if let Err(e) = self.store(name, &key, &plan, &stored, &out.text, seconds, artifact) {
+        if let Err(e) = copied.and_then(|()| self.store(name, &key, &plan, &stored, &out.text, seconds, artifact)) {
             if plan.pin.is_some() {
                 return Err(unkept(&out, &e));
             }
@@ -457,20 +473,16 @@ impl Cache {
         json: &Value,
         text: &str,
         seconds: f64,
-        artifact: Option<(PathBuf, String, bool)>,
+        artifact: Option<(PathBuf, String)>,
     ) -> Result<(), String> {
         // Everything is written beside its place first, and only then put there: a full disk leaves an older answer to this
         // question as it was, with its tree and its pin, and nothing of this one.
         let mut tree = None;
-        if let Some((from, ext, moved)) = artifact {
+        if let Some((made, ext)) = artifact {
             let ext = if ext.is_empty() { "theta".to_string() } else { ext };
             let to = self.artifact(key, &ext);
-            let made = if moved { from.clone() } else { self.artifact(key, &format!("{ext}.{}.tmp", unique())) };
             let staged = Staged::made(made, &to);
             std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-            if !moved {
-                std::fs::copy(&from, staged.file()).map_err(|e| format!("could not keep the solved tree: {e}"))?;
-            }
             let sum = std::fs::read(staged.file()).map(|b| sha256_hex(&b)).map_err(|e| format!("could not keep the solved tree: {e}"))?;
             tree = Some((staged, to, ext, sum));
         }

@@ -144,7 +144,7 @@ fn a_corrupt_entry_is_ignored() {
 fn a_reader_leaves_a_store_under_way_alone() {
     let (td, cache) = temp_cache("under-way");
     let solve = |args: &Value| {
-        std::fs::write(args["save"].as_str().unwrap(), "a tree").unwrap();
+        theta_runtime::files::write_whole(args["save"].as_str().unwrap().as_ref(), "a tree").unwrap();
         Ok(Output { json: json!({"saved": {"file": args["save"]}}), text: String::new() })
     };
     let args = json!({"board": "Ks7d2c", "pot": 6, "stack": 40, "oop_range": "AA", "ip_range": "KK", "save": td.join("out.theta")});
@@ -489,4 +489,36 @@ fn stopped_goes_before_second_best() {
     };
     assert_eq!(answer(true).unwrap().json["run"]["cancelled"], true);
     assert!(answer(false).unwrap_err().contains("no room"));
+}
+
+/// The file kept with an answer is the one its own solve wrote. (Until 2026-12-26 the cache copied what lay at `save` after the solve: with two
+/// spots saved to one path at once that was the other spot's file in four of ten tries, under a sum that fitted it.) Here the other
+/// spot's file takes the place at the worst moment, for every operation that saves; and an answer that saved is still kept.
+#[test]
+fn the_file_kept_is_the_one_this_solve_wrote() {
+    let (td, cache) = temp_cache("own-file");
+    let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
+    let players = json!([{"name": "BB", "stack": 20, "range": "QQ,99"}, {"name": "CO", "stack": 20, "range": "JJ,AK"}, {"name": "BTN", "stack": 20, "range": "TT,KQ"}]);
+    let three = json!({"board": "Kh7d2c5s9h", "pot": 9, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}}, "cap": 1, "iterations": 20, "threads": 1});
+    let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    for (op, args, ext) in [("postflop_solve", &river, "theta"), ("postflop_solve_multiway", &three, "theta"), ("nash", &sampled, "theta"), ("nash", &sampled, "hrcz")] {
+        cache.clear();
+        let to = |name: &str| {
+            let mut a = args.clone();
+            a["save"] = json!(td.join(format!("{name}.{ext}")).to_string_lossy());
+            a
+        };
+        let own = std::cell::RefCell::new(Vec::new());
+        let first = cache.through(op, &to("shared"), |a| {
+            let out = crate::call_uncached(op, a)?;
+            let path = a["save"].as_str().unwrap();
+            *own.borrow_mut() = std::fs::read(path).unwrap();
+            std::fs::write(path, "another spot's file").unwrap();
+            Ok(out)
+        });
+        first.unwrap();
+        let again = cache.through(op, &to("later"), |_| panic!("{op} .{ext}: an answer that saved its file was not kept")).unwrap();
+        assert_eq!(again.json["cached"], true);
+        assert!(std::fs::read(td.join(format!("later.{ext}"))).unwrap() == *own.borrow(), "{op} .{ext}: the file of another spot");
+    }
 }
