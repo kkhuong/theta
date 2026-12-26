@@ -16,7 +16,7 @@
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
 import { about, Problem } from './problem.js';
-import { seatLabels } from './spot.js';
+import { gameKind, seatLabels } from './spot.js';
 import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
 import * as desktop from './desktop.js';
 
@@ -124,6 +124,15 @@ export async function fileIn(name) {
   return /^(\/|[A-Za-z]:)/.test(name) ? name : joinPath(info.workspace, name, info.separator);
 }
 
+/** The same for a file that will be written: its folder is made where it is missing. A new theta folder has none of its own, and the
+ *  suggested names have one ("postflop/Kh7d2c", "hands/Final table"). A folder that cannot be made is said by the save. */
+export async function fileOut(name) {
+  const path = await fileIn(name);
+  const { dir } = splitPath(path);
+  if (dir) await fs.mkdir(dir).catch(() => {});
+  return path;
+}
+
 const extOf = (path) => splitPath(path).ext.toLowerCase();
 
 /**
@@ -180,6 +189,11 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
     const typed = input.value.trim();
     let path = /^(\/|[A-Za-z]:)/.test(typed) ? typed : joinPath(fb.dir || info.workspace, typed, info.separator);
     if (!extOf(path)) path += `.${format}`;
+    // The pages' own solves are cleared from here (the server refuses it too, for the desktop's own Save panel and other programs).
+    if (info.open && `${path}${info.separator}`.startsWith(`${info.open}${info.separator}`)) {
+      await dialog({ title: 'Choose another folder', body: h('p', null, `${info.open} is Theta's own folder for solves nobody saved, and it is cleared.`), buttons: [['OK', true, 'primary']] });
+      continue;
+    }
     let exists = false;
     try { exists = !!(await fs.stat(path)).exists; } catch { /* outside the folder: the server says so when saving */ }
     if (exists) {
@@ -190,6 +204,7 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
     const precise = extOf(path) === 'theta' && WITH_PRECISION.includes(kind);
     if (precise) store.set('app.savePrecision', precision);
     store.set('app.saveDownload', dl.checked);
+    if (!exists) await fileOut(path);
     if (dl.checked) downloadWhenWritten(path, Date.now() / 1000 - 1);
     return { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked };
   }
@@ -293,7 +308,7 @@ export function spotFromArgs(args, name, path) {
   const flat = payouts.length > 1 && payouts.every((p) => p === payouts[0]);
   const bounties = args.equity?.bounty?.bounties || [];
   return {
-    kind: model === 'chip_ev' ? 'cash' : 'tournament', name, args, file: path,
+    kind: gameKind(args), name, args, file: path,
     engine: args.engine === 'monte_carlo' ? 'monte_carlo' : 'enumerated',
     iterations: args.engine === 'monte_carlo' ? 10_000_000 : 300,
     seats: seatLabels(args.stacks.length), bb: args.big_blind,

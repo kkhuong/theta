@@ -219,8 +219,18 @@ impl Cache {
                 run_args["save_precision"] = json!("strategy16");
             }
         }
+        // The caller's own file: a copy of what this solve writes there, made as it is written. What lies there after the solve may be
+        // another call's (two spots saved to one path at once).
+        let own = plan.save.as_ref().map(|to| {
+            let ext = if plan.save_ext.is_empty() { "theta" } else { &plan.save_ext };
+            let _ = std::fs::create_dir_all(&self.dir);
+            Staged::made(self.artifact(&key, &format!("{ext}.{}.tmp", unique())), to.as_ref())
+        });
         let started = Instant::now();
-        let result = solve(&run_args);
+        let (result, written) = match (&plan.save, &own) {
+            (Some(to), Some(own)) => theta_runtime::files::keeping(to.as_ref(), own.file(), self.limit_bytes, || solve(&run_args)),
+            _ => (solve(&run_args), None),
+        };
         let seconds = started.elapsed().as_secs_f64();
         let mut out = match result {
             Ok(out) => out,
@@ -273,12 +283,18 @@ impl Cache {
             }
         }
         let artifact = match (&injected, &plan.save) {
-            (Some(path), _) => Some((path.clone(), "theta".to_string(), true)),
-            (None, Some(path)) => Some((PathBuf::from(path), plan.save_ext.clone(), false)),
+            (Some(path), _) => Some((path.clone(), "theta".to_string())),
+            (None, Some(_)) => own.as_ref().map(|own| (own.file().to_path_buf(), plan.save_ext.clone())),
             _ => None,
         };
+        // Its file could not be copied, or nobody saw it written: an answer that names a file is not kept without it.
+        let copied = match written {
+            Some(Err(e)) => Err(format!("could not keep the solved tree: {e}")),
+            None if own.is_some() => Err("the solve did not say that it wrote its file".to_string()),
+            _ => Ok(()),
+        };
         // A cache that cannot be written is no reason to fail the call, but for a fast pack, which is solved to be kept.
-        if let Err(e) = self.store(name, &key, &plan, &stored, &out.text, seconds, artifact) {
+        if let Err(e) = copied.and_then(|()| self.store(name, &key, &plan, &stored, &out.text, seconds, artifact)) {
             if plan.pin.is_some() {
                 return Err(unkept(&out, &e));
             }
@@ -367,7 +383,7 @@ impl Cache {
         }
         let artifact = entry["artifact"].as_str().map(|ext| self.artifact(key, ext));
         if let Some(a) = &artifact {
-            let whole = std::fs::read(a).ok().is_some_and(|b| entry["artifact_sum"].as_str() == Some(sha256_hex(&b).as_str()));
+            let whole = sha256_of_file(a).ok().is_some_and(|sum| entry["artifact_sum"].as_str() == Some(sum.as_str()));
             if !whole {
                 // Another program may be between placing the tree and its entry: both are good in a moment.
                 if !self.being_stored(key) && std::fs::read(&path).is_ok_and(|now| now == bytes) {
@@ -375,6 +391,10 @@ impl Cache {
                 }
                 return None;
             }
+        }
+        // A file with the strategies alone cannot be solved on, and the call that asks for a whole one was given it without a word: it solves.
+        if plan.save.is_some() && !plan.small && entry["small"] == true {
+            return None;
         }
         // The tree is needed to reopen the spot, or to give a copy to a call that saves.
         if (plan.keeps_tree || plan.save.is_some()) && artifact.as_ref().is_none_or(|a| !ext_matches(a, &plan.save_ext)) {
@@ -457,21 +477,17 @@ impl Cache {
         json: &Value,
         text: &str,
         seconds: f64,
-        artifact: Option<(PathBuf, String, bool)>,
+        artifact: Option<(PathBuf, String)>,
     ) -> Result<(), String> {
         // Everything is written beside its place first, and only then put there: a full disk leaves an older answer to this
         // question as it was, with its tree and its pin, and nothing of this one.
         let mut tree = None;
-        if let Some((from, ext, moved)) = artifact {
+        if let Some((made, ext)) = artifact {
             let ext = if ext.is_empty() { "theta".to_string() } else { ext };
             let to = self.artifact(key, &ext);
-            let made = if moved { from.clone() } else { self.artifact(key, &format!("{ext}.{}.tmp", unique())) };
             let staged = Staged::made(made, &to);
             std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-            if !moved {
-                std::fs::copy(&from, staged.file()).map_err(|e| format!("could not keep the solved tree: {e}"))?;
-            }
-            let sum = std::fs::read(staged.file()).map(|b| sha256_hex(&b)).map_err(|e| format!("could not keep the solved tree: {e}"))?;
+            let sum = sha256_of_file(staged.file()).map_err(|e| format!("could not keep the solved tree: {e}"))?;
             tree = Some((staged, to, ext, sum));
         }
         std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
@@ -480,7 +496,7 @@ impl Cache {
         let entry = json!({
             "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_preflop::compat::name(),
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
-            "artifact": tree.as_ref().map(|t| &t.2), "artifact_sum": tree.as_ref().map(|t| &t.3), "sum": sha256_hex(body.as_bytes()), "body": body,
+            "artifact": tree.as_ref().map(|t| &t.2), "small": tree.is_some() && plan.small, "artifact_sum": tree.as_ref().map(|t| &t.3), "sum": sha256_hex(body.as_bytes()), "body": body,
         });
         let path = self.entry(key);
         let entry = Staged::new(&path, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -702,6 +718,8 @@ struct Plan {
     save: Option<String>,
     /// Extension of `save` ("" for none).
     save_ext: String,
+    /// The call asks for a file with the strategies alone (`save_precision`), or its fast pack keeps one.
+    small: bool,
     provenance: Value,
     /// `cache_pin`: the fast pack that keeps this entry.
     pin: Option<String>,
@@ -733,12 +751,14 @@ impl Plan {
         } else {
             Value::Null
         };
+        let small = args.get("save_precision").and_then(Value::as_str) == Some("strategy16") || save.is_none() && pin_of(args).is_some();
         Some(Plan {
             args: strip_cache_flag(args),
             refresh: truthy(obj.get("refresh")),
             keeps_tree,
             handle: obj.get("handle").and_then(Value::as_str).filter(|h| !h.trim().is_empty()).map(str::to_string),
             save,
+            small,
             save_ext: if keeps_tree && save_ext.is_empty() { "theta".into() } else { save_ext },
             provenance,
             pin: pin_of(args).map(str::to_string),
@@ -971,26 +991,6 @@ fn normalise(v: &Value, key: &str) -> Value {
 #[cfg(test)]
 mod tests;
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// A name part no other writer of the cache folder uses at the same time (this process, this call): two processes or
-/// threads solving the same key wrote the same `KEY.tmp.theta` / `KEY.json.tmp`, and the second rename found its file
-/// gone (repeat_runs side_by_side: "saving ...tmp.theta: No such file or directory").
-fn unique() -> String {
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    format!("{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
-}
-
-/// The process-wide 16-bit rounding settings that change answers but are not call arguments (`THETA_STOCHASTIC_ROUNDING`,
-/// `THETA_MULTIWAY_STOCHASTIC`, `THETA_EXACT_DITHER`), part of every key: a run with one of them changed must not be
-/// answered from a run without it (the 3-player rows round stochastically by default since 2026-12-22).
-pub fn rounding_identity() -> String {
-    format!(
-        "rounding {} {} exact {}",
-        theta_postflop::tree::rounding_name(),
-        theta_postflop::multiway::tree::rounding_name(),
-        theta_postflop::tree::exact_dither() as u8
-    )
-}
+mod sums;
+pub use sums::rounding_identity;
+use sums::{sha256_hex, sha256_of_file, unique};

@@ -341,13 +341,13 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.0118,
-                  "ev": 8.575
+                  "ev": 8.53
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.9882,
-                  "ev": 9.455
+                  "ev": 9.295
                 }
               ],
               "by_class": [
@@ -405,19 +405,19 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.7124,
-                  "ev": 1.827
+                  "ev": 1.5
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.2158,
-                  "ev": 6.02
+                  "ev": 5.856
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
                   "frequency": 0.0718,
-                  "ev": 4.924
+                  "ev": 4.943
                 }
               ],
               "by_class_after_check": [
@@ -541,13 +541,13 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.0251,
-                  "ev": 5.111
+                  "ev": 5.04
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.9749,
-                  "ev": 7.604
+                  "ev": 7.358
                 }
               ],
               "by_class": [
@@ -633,19 +633,19 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.3892,
-                  "ev": 2.31
+                  "ev": 2.324
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.2915,
-                  "ev": 10.014
+                  "ev": 9.27
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
                   "frequency": 0.3193,
-                  "ev": 9.881
+                  "ev": 9.009
                 }
               ],
               "by_class_after_check": [

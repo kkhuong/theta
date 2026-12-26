@@ -1331,7 +1331,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `algorithm` | "theta" \| "auto" \| "original_pio" \| "pio_cfr" \| "v4_large" \| "v4_small" |  | `"theta"` | theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes. |
 | `isomorphic` | boolean |  | `true` | With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Also rivers that differ only in a card neither range can hold are built once (dead-card rivers, less memory on narrow ranges, rainbow boards too). The result's isomorphic: whether the tree is reduced by either rule. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start. |
 | `save` | string |  |  | Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json). |
-| `handle` | string |  |  | Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced. |
+| `handle` | string |  |  | Name to keep the solved spot under (default pf1, pf2, ..., on a server with an end of its own for each start); an open spot with that name is replaced. |
 | `hands` | boolean |  | `false` | Include every hand's strategy and EV at the root. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by the preflop engine's equity models and the postflop engine solves the general-sum game (algorithm theta); values are then in payout units. |
 | `table` | object |  |  | The table, for equity models other than chip_ev: either stacks and other_stacks (a progressive bounty's bounties are then in the order OOP, IP, others), or table_stacks and seats (bounties in the order of table_stacks). fgs and continuation play the next hands from the seating, so with three or more players at the table they need table_stacks and seats; with two, IP is the button and small blind and OOP the big blind. Each of OOP and IP starts the hand with its chips behind plus half the pot. |
@@ -1621,7 +1621,7 @@ Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the o
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `file` | string | yes |  | A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible). |
-| `handle` | string |  |  | Name to keep it under (default pf1, pf2, ...). |
+| `handle` | string |  |  | Name to keep it under (default pf1, pf2, ..., on a server with an end of its own for each start). |
 | `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold; a .cfr holds no bonuses and no trusted read, and the answer's file_info.notes says what it had to leave out. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the notes name the nodelocks, bonuses and trusted read that were not taken over. |
 | `plain` | boolean |  | `false` | With resolve: solve the game alone, without the file's nodelocks, bonuses and trusted read. |
 | `hands` | boolean |  | `false` |  |
@@ -2222,6 +2222,9 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 | `player` | "oop" \| "ip" |  | `"oop"` | Whose flop bet: OOP's first bet, or IP's bet after a check. |
 | `refine` | boolean |  | `false` | Per flop, also solve halfway between the best size and each neighbour. |
 | `threads` | integer |  |  |  |
+| `device` | "auto" \| "cpu" \| "gpu" \| "both" |  | `"auto"` | Where the flops are solved, as postflop_report's device. |
+| `lead_raise` | string |  |  | IP's raise against a lead where the tree has all-in only, as postflop_report's lead_raise. |
+| `refresh` | boolean |  | `false` | Solve every flop again, also where the same report was made before. |
 | `size_menu` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone. |
 
 

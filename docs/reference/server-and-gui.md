@@ -217,7 +217,7 @@ elsewhere is answered 403):
 
 | Request | Answer |
 |---|---|
-| `GET /api/fs/info` | `root`, `workspace` and `home` (all the root: `--root DIR`, default `~/theta`), `work` (the server's own directory for hands not saved yet and for uploads: `work` in the root), `separator` |
+| `GET /api/fs/info` | `root`, `workspace` and `home` (all the root: `--root DIR`, default `~/theta`), `work` (the server's own directory for hands not saved yet and for uploads: `work` in the root), `open` (`work/open`: the 3-way solves a page shows and nobody saved; the page deletes its own when no window shows them, the server after 7 days, and nothing else is ever deleted there), `separator` |
 | `GET /api/fs/list?path=DIR[&hidden=1]` | `path`, `parent` (none at the root), `entries` (`name`, `path`, `dir`, `size`, `modified`), directories first |
 | `GET /api/fs/stat?path=P` | `exists`, `dir`, `size`, `modified` |
 | `GET /api/fs/download?path=FILE` | the file as an attachment |

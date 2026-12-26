@@ -6,9 +6,9 @@ EV OOP 10.130  IP 9.870 chips  exploitable for 0.0337 chips (0.168% of the pot; 
 
 r:0
 OOP to act on Ks9d5c2h2d, pot 20, to call 0
-  Check                  67.7%   EV 8.636
-  Bet 10 (50%)           28.7%   EV 13.198
-  Bet 20 (100%)           3.5%   EV 13.388
+  Check                  67.7%   EV 8.679
+  Bet 10 (50%)           28.7%   EV 13.192
+  Bet 20 (100%)           3.5%   EV 13.402
 OOP 235.0 combos, EV 10.130, equity 0.528   IP 227.0 combos, EV 9.870, equity 0.472
 EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.5% (P 20)
 bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching

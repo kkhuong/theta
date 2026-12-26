@@ -106,6 +106,8 @@ eq('an old form', [M.settle(structuredClone(old)).device, M.spotForm(old, { boar
 eq('an old form with a device', M.requestOf({ ...old, device: 'cpu' }).device, 'cpu');
 refuses('one seat twice', () => M.requestOf(form({ players: [PLAYERS[0], PLAYERS[1], { ...PLAYERS[2], pos: 'CO' }] })), 'players', 'Two players are in the CO');
 refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '50 | a'] } })), 'bets', 'without "|"');
+eq('bets and raises: blank', [M.requestOf(form({ cap: '' })).cap, M.requestOf(form({ cap: 3 })).cap], [2, 3]);
+refuses('bets and raises: 0', () => M.requestOf(form({ cap: 0 })), 'cap', 'at least 1');
 refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');
 refuses('seats missing', () => M.requestOf(form({ model: 'icm', payouts: '50, 30', table: '12, 25' })), 'table.seats', 'no CO');
 
@@ -115,6 +117,10 @@ const st = { stacks: [1200, 2280, 2780, 2500, 1980] };
 const spot = M.flopSpot({ args, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) });
 const handed = M.requestOf(M.spotForm(null, { ...spot.fields, board: 'Kh7d2c' }));
 eq('from preflop', [spot.note, handed.pot, handed.players, handed.table_stacks], [null, 8.1, [['BB', 19.8, 3.2, 4], ['CO', 22.8, 2.2, 1], ['BTN', 27.8, 2.2, 2]].map(([name, stack, invested, seat]) => ({ name, stack, range: 'AA,KK', invested, seat })), [12, 22.8, 27.8, 25, 19.8]]);
+// A cash game's rake and bet limits go along, as to a 2-way flop: without them the pot is solved free of rake.
+const cashLine = { ...args, ante: 0, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
+const raked = M.requestOf(M.spotForm(null, { ...M.flopSpot({ args: cashLine, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args: cashLine, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) }).fields, board: 'Kh7d2c' }));
+eq('from preflop: rake and bet limits', [raked.rake, raked.caps], [{ fraction: 0.05, cap: 3 }, { max_bet: 50, max_bet_total: 80, max_raises_per_street: 3, bet_increment: 0.5, min_bet: 1 }]);
 
 // A decision as the Sims screen's node.
 const ctx = { board: 'Kh7d2c5s9h', pot: 9, players: [{ pos: 'BB', stack: 20 }, { pos: 'CO', stack: 25 }, { pos: 'BTN', stack: 30 }] };
@@ -135,5 +141,9 @@ for (const method of ['separable', 'exact']) {
 eq('marginal bunching in a file: nothing to say', M.requestFields(MODELS.bunching[1]).note, null);
 const limped = form({ pot: 3, bunching: 'auto', folded: null, players: [{ ...PLAYERS[0], pos: 'SB' }, PLAYERS[1], PLAYERS[2]] });
 eq('an unraised pot without the BB: its cards stay random', P.foldsText(limped).replace(/\d+bb/, 'bb'), 'Folded: U8 U7 LJ HJ. 8-max charts, bb. Random cards: BB');
+// A nodelock goes with its player when he moves to another seat, also in a swap; one of a player who is not there stays as it is.
+const moved = form({ locks: [LOCK, { line: 'x-x', player: 'BTN', strategy: { x: 'AA' } }, { line: '', player: 'HJ', strategy: {} }] });
+M.moving(moved, () => { const [co, btn] = [moved.players.find((p) => p.pos === 'CO'), moved.players.find((p) => p.pos === 'BTN')]; co.pos = 'BTN'; btn.pos = 'CO'; });
+eq('nodelocks go with their players', moved.locks.map((l) => l.player), ['BTN', 'CO', 'HJ']);
 eq('ranges to nodelock', M.strategyRanges(n), { b20: 'AA:0.5', c: 'AA:0.5', f: '' });
 done();
