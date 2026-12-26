@@ -196,7 +196,7 @@ export function openReport({ spot, onPick, pos = {} }) {
   async function bestSize() {
     if (job) return;
     let best;
-    try { const a = args(); best = addBestSize({ spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, pref.more); } catch (e) { toast(e, 'error'); return; }
+    try { const a = args(); best = addBestSize({ spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, pref.more, pref.sizes); } catch (e) { toast(e, 'error'); return; }
     runBtn.disabled = true; estBtn.disabled = true; sizeBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(0, 'Best size: starting…');
     job = runJob('postflop_best_size', best, (p) => pb.set(p.fraction ?? null, p.status || ''));

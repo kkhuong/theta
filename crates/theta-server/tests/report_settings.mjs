@@ -34,7 +34,7 @@ if (mode === '--cases') {
   const at = { flopClass: 'K-high' };
   writeFileSync(1, JSON.stringify({
     plain: base(), deep: deep(), report,
-    best: [R.addBestSize(base(), {}), R.addBestSize(base(), { sizePlayer: 'ip', sizeList: '40, 80', sizeRefine: 'on' })],
+    best: [R.addBestSize(base(), {}), R.addBestSize(base(), { sizePlayer: 'ip', sizeList: '40, 80', sizeRefine: 'on', device: 'cpu', leadRaise: '33', saved: 'again' })],
     patterns: [P.patternArgs(base(), {}, { minFlops: 1 }), P.patternArgs(base(), at, { minFlops: 1, maxFlops: 1, line: 'check, check' }), P.patternArgs(base(), { ...at, turnClass: 'blank' }, { minFlops: 1, maxFlops: 1, line: 'check, check', turnLine: 'check, check', maxTurnCards: 2 })],
   }));
   process.exit(0);
@@ -54,6 +54,8 @@ eq('best size', R.addBestSize({}, { sizePlayer: 'ip', sizeList: '80 40', sizeRef
 // Under a payout model an EV is prize money, not big blinds; and a player model Best size does not take is said.
 eq('best size: what a size loses', [{}, { equity: { model: 'icm' } }, { equity: { model: 'chip_ev' } }].map((spot) => R.lossText('0.012', spot)), ['0.012 bb a hand', '0.012 in prize money a hand', '0.012 bb a hand']);
 eq('best size: the player model', [R.notInBestSize({}), /not take the player model \(Nit\)/.test(R.notInBestSize({ villain: 'Nit' }))], ['', true]);
+eq('best size: how it is solved', R.addBestSize({}, { device: 'cpu', leadRaise: '33', saved: 'again' }), { device: 'cpu', lead_raise: '33', refresh: true, cache: false });
+eq('best size: the menu has its own raises', R.addBestSize({}, { leadRaise: '33' }, 'gtow'), {});
 refuses('one size', () => R.addBestSize({}, { sizeList: '33, 33' }), 'sizes', 'two or more');
 const list = R.reportSettings({ models: [{ name: 'nit', kind: 'preset' }], pos: { oop: 'BB', ip: 'BTN' } });
 eq('models and positions in the choices', [list[0].options[1][1], list[1].options[0][1]], ['nit (preset)', 'IP (BTN)']);
