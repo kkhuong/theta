@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do case $1 in -o) out=$2; shift ;; -X) method=$2; shift ;; -
 code=200; body='{}'
 case "$method $url" in
   *"/logs?"*) sed 's/.*/data: {"line":"&"}/' "$STATE/log" 2>/dev/null; exit 0 ;;
-  "DELETE "*) touch "$STATE/gone" ;;
+  "DELETE "*) if [ -f "$STATE/refuse" ]; then code=500; elif [ -f "$STATE/gone" ]; then code=404; else touch "$STATE/gone"; fi ;;
   *"/catalog/gpus"*) body='{"gpus":[{"id":"NVIDIA L4","secure":true,"price":{"secure":0.5}}]}' ;;
   "POST "*graphql*) body='{"data":{"myself":{"clientBalance":29}}}' ;;
   "POST "*) code=500 ;;
@@ -82,7 +82,7 @@ mv "$T/rustc" "$T/bin/rustc"; "$R" fetch p1 >> "$T/out" 2>&1; rm "$T/bin/rustc"
 grep -q '^cpu_model: ' "$T/first" && grep -q '^cpu_threads: ' "$P" && grep -q '^gpu: ' "$P" && grep -q '^commit: ' "$P" && grep -q '^rustc' "$P" && [ ! -e "$P.1.old" ]; ok $? "the machine record comes with every copy, survives a cleared folder and gains the compiler"
 
 mkdir -p "$HOME/.ssh"; echo "ssh-ed25519 AAAA" > "$HOME/.ssh/id_ed25519.pub"
-THETA_GPU_DEPOSITED=30 "$R" launch --ssh --commit abc --results "$T/other" --dry-run --yes > "$T/out" 2>&1
+THETA_GPU_DEPOSITED=30 "$R" launch --ssh --commit "$(printf "a%.0s" $(seq 40))" --results "$T/other" --dry-run --yes > "$T/out" 2>&1
 # The pod's own command, taken from the request: it parses, and its machine step runs (its /root paths moved here).
 sed -n '/"cmd": \[/{n;p;}' "$T/out" | jq -r . > "$T/cmd"
 grep -o 'echo [A-Za-z0-9+/=]* | base64 -d > /root/machine_info.sh; bash /root/machine_info.sh .* | sed s/^/THETA-MACHINE:/;' "$T/cmd" | sed "s#/root/machine_info.sh#$T/mi.sh#g; s#/THETA-MACHINE:/#'/THETA-MACHINE:/'#" > "$T/step"
@@ -93,5 +93,19 @@ fresh script; echo "just a log" > "$STATE/log"
 mkdir -p "$T/b/gpu_cloud_x"; echo s > "$T/b/gpu_cloud_x/summary.txt"; tar -C "$T/b" -czf "$T/b/gpu_cloud_x.tgz" gpu_cloud_x
 { echo "=====THETA-RESULTS-BEGIN gpu_cloud_x.tgz sha256=$(sha256sum "$T/b/gpu_cloud_x.tgz" | cut -d' ' -f1)====="; base64 < "$T/b/gpu_cloud_x.tgz"; echo "=====THETA-RESULTS-END====="; } > "$STATE/log"
 "$R" terminate p1 > "$T/out" 2>&1; gone && [ -f "$T/theta/results/gpu_cloud_x/summary.txt" ]; ok $? "a script pod with a verified results block is terminated"
+
+fresh script; touch "$STATE/gone"
+"$R" terminate p1 > "$T/out" 2>&1; rc=$?; [ $rc = 0 ] && grep -q "already gone" "$T/out" && ! grep -q "could not terminate" "$T/out" && [ ! -e "$G/.pod-p1" ]; ok $? "a pod that is already gone is no failure, and its cost is booked"
+fresh script; touch "$STATE/refuse"
+"$R" terminate p1 --discard-results > "$T/out" 2>&1; rc=$?; [ $rc != 0 ] && grep -q "could not terminate p1" "$T/out" && grep -q "HTTP 500" "$T/out" && [ -f "$G/.pod-p1" ]; ok $? "a pod that Runpod does not terminate is a loud failure"
+
+# --code from a commit the mirror has: no patch when HEAD is that commit, one that applies when HEAD has more.
+printf '#!/bin/bash\nexit 0\n' > "$T/theta/scripts/secret-scan.sh"; chmod +x "$T/theta/scripts/secret-scan.sh"
+g() { git -C "$T" -c user.name=t -c user.email=t@example.invalid "$@"; }
+g init -q; echo one > "$T/theta/file"; g add theta/file; g commit -qm one; C=$(g rev-parse HEAD); M=$(printf 'a%.0s' $(seq 40))
+code() { THETA_CODE_MIRROR_PAIR=$C:$M THETA_GPU_DEPOSITED=30 "$R" launch --code --script scripts/gpu-cloud/setup_check.sh --gpu "NVIDIA L4" --cloud secure --minutes 10 --dry-run --yes > "$T/out" 2>&1; }
+code; grep -q "$M" "$T/out" && grep -q "no patch" "$T/out" && ! grep -q '"THETA_PATCH_B64"' "$T/out"; ok $? "--code sends no patch when HEAD is the mirrored commit"
+printf 'one\ntwo' > "$T/theta/file"; g commit -qam two; code
+g checkout -q "$C"; sed -n 's/.*"THETA_PATCH_B64": "\([^"]*\)".*/\1/p' "$T/out" | base64 -d | gunzip | (cd "$T/theta" && git apply --directory=theta 2>> "$T/out"); [ "$(cat "$T/theta/file")" = "$(printf 'one\ntwo')" ]; ok $? "--code sends a patch that applies when HEAD has more"
 
 echo; [ "$FAILS" = 0 ] && echo "all passed" || { echo "$FAILS failed"; exit 1; }
