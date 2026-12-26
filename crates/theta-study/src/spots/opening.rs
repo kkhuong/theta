@@ -59,16 +59,21 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
         let trusted = index.trusted_read().map_err(|e| format!("{path}: {e}"))?.filter(|_| !plain);
         // What the file has put on the game, read in the least memory (a trusted read's walk and Pio's algorithms need the rows as they are).
         let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-        let again = if plain {
-            None
+        let (again, lost) = if plain {
+            (None, None)
         } else {
             let from = |study: bool| open(path, false, false, json!({"device": "cpu", "memory_mb": own["memory_mb"]}), false, study);
-            let mut file = from(fast && trusted.is_none())?;
-            if fast && trusted.is_none() && file.engine.may_edit_locks().is_err() {
+            let mut file = from(fast && trusted.is_none());
+            if fast && trusted.is_none() && file.as_ref().is_ok_and(|f| f.engine.may_edit_locks().is_err()) {
                 // (A lock of a raw command has its row in the strategies only, which are rounded there.)
-                file = from(false)?;
+                file = from(false);
             }
-            resolve::of(file)?
+            resolve::of_file(file, || {
+                let bonuses: Vec<&str> = index.meta["incentives"].as_array().into_iter().flatten().filter_map(|x| x["path"].as_str().or(x.as_str())).collect();
+                let bonuses = (index.meta["incentives"].as_array().is_some_and(|l| !l.is_empty())).then(|| format!("the bonuses on actions ({})", bonuses.join(", ")));
+                let trust = trusted.map(|(hero, p)| format!("the trusted read ({}, {} %)", ["OOP", "IP"][hero], (p * 1000.0).round() / 10.0));
+                resolve::named(&meta).into_iter().chain(bonuses).chain(trust).collect()
+            })?
         };
         let a = SolveArgs { saved: true, again, ..a };
         let after = trusted.map_or(After::Any, |(hero, _)| After::TrustedRead(1 - hero));
@@ -76,6 +81,7 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
         let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
         tournament(&mut spot, said)?;
         spot.file_notes.extend(passed_over);
+        spot.file_notes.extend(lost);
         return Ok(spot);
     }
     let (a, passed_over) = known(&mut spec, &index.meta)?;
@@ -261,7 +267,7 @@ pub fn load_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
         "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
         "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
-        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold; a .cfr holds no bonuses and no trusted read, and the answer's file_info.notes says what it had to leave out."},
+        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. The spot is solved as the file has it: its nodelocks (a player model's too), bonuses (postflop_incentives) and trusted read hold; a .cfr holds no bonuses and no trusted read, and the answer's file_info.notes says what it had to leave out. A file whose tree is not the one its settings give today (it is refused on opening) is solved from the settings alone, and the notes name the nodelocks, bonuses and trusted read that were not taken over."},
         "plain": {"type": "boolean", "default": false, "description": "With resolve: solve the game alone, without the file's nodelocks, bonuses and trusted read."},
         "hands": {"type": "boolean", "default": false},
         "contents": {"type": "string", "enum": ["strategy"], "description": "Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed."},

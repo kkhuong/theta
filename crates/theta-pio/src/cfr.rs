@@ -917,6 +917,58 @@ fn same(saved: &SavedNode, node: &Node, board: &[Card]) -> bool {
     }
 }
 
+/// How the error of a file whose tree is not the session's begins, in both of its forms ([`other_tree`], and theta-study's for what whole chips cannot show).
+pub const OTHER_TREE: &str = "The file was solved on another tree than its settings give today";
+
+/// What to say of a file [`same_tree`] refuses because the bets differ: the first line that does. None: another board, a partial save, a damaged file.
+pub fn other_tree(saved: &SavedNode, root: &Node) -> Option<String> {
+    let (theirs, ours) = differ(saved.children.first()?, root, "r:0")?;
+    Some(format!("{OTHER_TREE}: the first line that differs is {theirs} in the file and {ours} today (a .cfr counts whole chips)"))
+}
+
+fn differ(saved: &SavedNode, node: &Node, line: &str) -> Option<(String, String)> {
+    match node {
+        Node::Action(a) => {
+            let (p, o) = (a.player, 1 - a.player);
+            if saved.kind != p as u8 || saved.board != a.board || saved.invested != chips_of(a.invested) {
+                return None;
+            }
+            // As the paths name them: a bet by all the bettor has put in.
+            let theirs = |n: &SavedNode| match n.invested[p] {
+                x if x > saved.invested[0].max(saved.invested[1]) => format!("{line}:b{x}"),
+                x if x == saved.invested[p] && x < saved.invested[o] => format!("{line}:f"),
+                _ => format!("{line}:c"),
+            };
+            for i in 0..saved.children.len().max(a.children.len()) {
+                let (s, n) = (saved.children.get(i), a.children.get(i));
+                let ours = a.actions.get(i).zip(n).map(|(_, n)| format!("{line}:{}", theta_postflop::tree::child_id(a.invested, n)));
+                let same = match (s, n) {
+                    (Some(s), Some(n)) if s.kind < 2 || s.kind == 3 => match n {
+                        Node::Action(b) => s.kind < 2 && s.invested == chips_of(b.invested),
+                        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => s.kind == 3 && s.invested == chips_of(*invested),
+                        Node::Chance(_) => false,
+                    },
+                    (Some(_), Some(n)) => matches!(n, Node::Chance(_)),
+                    _ => false,
+                };
+                if !same {
+                    let none = || format!("no more than {i} actions at {line}");
+                    return Some((s.map_or_else(none, theirs), ours.unwrap_or_else(none)));
+                }
+                if let Some(d) = differ(s?, n?, ours.as_deref()?) {
+                    return Some(d);
+                }
+            }
+            None
+        }
+        Node::Chance(c) if saved.kind == 2 && saved.board == c.board && saved.children.len() == c.children().len() => saved.children.iter().zip(c.children().iter()).find_map(|(s, n)| {
+            let card = s.board.last().map_or(String::new(), |&x| theta_postflop::cards::card_str(x));
+            differ(s, n, &format!("{line}:{card}"))
+        }),
+        _ => None,
+    }
+}
+
 fn chips_of(invested: [f64; 2]) -> [u16; 2] {
     [invested[0].round() as u16, invested[1].round() as u16]
 }

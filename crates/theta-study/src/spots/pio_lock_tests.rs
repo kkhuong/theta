@@ -605,6 +605,26 @@ fn a_file_solved_again_has_one_kind_of_lock() {
     }
 }
 
+/// A lock of Pio's in a file whose storage takes no nodelock: `resolve` keeps the file's storage, so it names `plain`, which works.
+#[test]
+fn a_file_solved_again_names_plain_where_its_storage_takes_no_nodelock() {
+    let d = theta_runtime::tempdir::TempDir::new("raw-again-packed");
+    let file = d.join("river.theta").to_string_lossy().into_owned();
+    for storage in ["16bit", "compact", "compact_avg"] {
+        let h = thetas(json!({"storage": storage}));
+        assert!(!say(&h, &pios(&h, "r:0", 0.3, None)[1..]).contains("ERROR"), "{storage}");
+        save_spot(&mut get(&h).unwrap().lock().unwrap(), &file, false).unwrap();
+        let e = opening::load(&json!({"file": file, "resolve": true})).err().unwrap_or_else(|| panic!("{storage}: solved again"));
+        assert!(e.contains("r:0 is locked by a PioSolver command") && e.contains("plain: true") && !e.contains("f32"), "{storage}: {e}");
+        assert_eq!(theta_runtime::fault::of(&e).unwrap().code, theta_runtime::fault::Code::StorageLock, "{e}");
+        let plain = opening::load(&json!({"file": file, "resolve": true, "plain": true})).unwrap().json["handle"].as_str().unwrap().to_string();
+        assert!(get(&plain).unwrap().lock().unwrap().engine.locked_paths().unwrap().is_empty(), "{storage}");
+        for h in [h, plain] {
+            spots().remove(&h);
+        }
+    }
+}
+
 /// A nodelock on a tree not solved yet is shown and held after a first `upi` command, which makes the rows of Pio's walks. (Until 2026-12-26 those were
 /// written over what the nodelock shows: equal shares, also after the solve, which played the nodelock.)
 #[test]

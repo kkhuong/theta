@@ -480,6 +480,30 @@ mod tests {
         assert!(worst > 0.0 && worst < 2.0, "{worst}");
     }
 
+    /// A bonus on an action is refused, with the reason, by the plan of the subtree kernels in every storage, low memory and compact among them, and
+    /// by what the breadth-first kernel asks (`decision_refusal`): a GPU chosen by name does not run it without a word. Needs no GPU.
+    #[test]
+    fn a_bonus_is_refused_in_every_storage() {
+        for rows in ROWS {
+            for reduced in [false, true] {
+                let mut g = game(&cfg("Kh 7d 2c 5s", 200.0, &[75.0], &[], 1), SOME, rows, reduced);
+                let plan = |g: &mut Game| {
+                    let li = sp::prepare_full(g, true, true, true, true)?;
+                    let o = PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(8), tier: None, row: 0 };
+                    Plan::build(g, &sp::preorder(g), o).map(|_| ())
+                };
+                assert_eq!(plan(&mut g), Ok(()), "{rows:?} {reduced}");
+                g.set_incentives("r:0:c", Some(vec![0.0, 1.0])).unwrap();
+                let why = plan(&mut g).unwrap_err();
+                assert!(why.contains("incentives") && why.contains("CPU"), "{rows:?} {reduced}: {why}");
+                let asked = sp::preorder(&g).iter().filter_map(|x| if let crate::tree::Node::Action(a) = x.0 { sp::decision_refusal(a) } else { None }).count();
+                assert_eq!(asked, 1, "{rows:?} {reduced}");
+                g.set_incentives("r:0:c", None).unwrap();
+                assert_eq!(plan(&mut g), Ok(()), "{rows:?} {reduced}, without it again");
+            }
+        }
+    }
+
     /// The kernel and its need go together: the faster one while its rows fit, the small one after that, and where the limit is under both the
     /// smaller need is what the refusal names. A flop of gigabytes is not refused for rows that only the other kernel has.
     #[test]

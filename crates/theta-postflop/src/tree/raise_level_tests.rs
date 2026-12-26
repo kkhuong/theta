@@ -103,6 +103,39 @@ fn allin_commit_turns_big_bets_into_all_in() {
     assert_eq!(shape_of(&crate::Game::new(cfg, [&r, &r]).unwrap()), old);
 }
 
+/// The all-in rules beside a largest bet: they hold where it allows the all-in, and make nothing of a size where it does not.
+#[test]
+fn all_in_rules_under_a_largest_bet() {
+    let bets = |stack: f64, most: Option<f64>, total: Option<f64>, threshold: f64, commit: f64| {
+        let mut cfg = river_commit(commit).cfg.clone();
+        (cfg.eff_stack, cfg.allin_threshold, cfg.caps.max_bet, cfg.caps.max_bet_total) = (stack, threshold, most, total);
+        for p in 0..2 {
+            cfg.sizes[p][2] = StreetSizes { bet: vec![50.0, 150.0], raise: vec![50.0], ..Default::default() };
+        }
+        let r = Range::parse("AA,KK,QQ,77,22,AK,KQ").unwrap();
+        let g = crate::Game::new(cfg, [&r, &r]).unwrap();
+        let of = |n: &Node| {
+            let Node::Action(a) = n else { panic!() };
+            a.actions.iter().filter_map(|x| if let Action::Bet(t) = x { Some(*t) } else { None }).collect::<Vec<_>>()
+        };
+        let Node::Action(root) = &g.root else { panic!() };
+        (of(&g.root), of(&root.children[1]))
+    };
+    // The all-in of 300 within the largest bet (or the largest total): as without one.
+    let free = bets(300.0, None, None, 0.0, 0.4);
+    assert_eq!(free, (vec![50.0, 300.0], vec![300.0]));
+    assert_eq!(bets(300.0, Some(300.0), None, 0.0, 0.4), free);
+    assert_eq!(bets(300.0, None, Some(300.0), 0.0, 0.4), free);
+    // Not within it: the sizes stay. (Facing 50 the most is a raise of 200, to 250.)
+    assert_eq!(bets(300.0, Some(200.0), None, 0.0, 0.4), (vec![50.0, 150.0], vec![150.0]));
+    // The threshold: 150 leaves 50 behind a pot of 250, 50 of 200 leaves 150 of 150.
+    let free = bets(200.0, None, None, 0.5, 0.0);
+    assert_eq!(free, (vec![50.0, 200.0], vec![200.0]));
+    assert_eq!(bets(200.0, Some(200.0), None, 0.5, 0.0), free);
+    assert_eq!(bets(200.0, Some(160.0), None, 0.5, 0.0), (vec![50.0, 150.0], vec![200.0]));
+    assert_eq!(bets(200.0, Some(120.0), None, 0.5, 0.0), (vec![50.0, 120.0], vec![150.0]));
+}
+
 #[test]
 fn raise_sizes_by_level() {
     let mut s = StreetSizes { raise: vec![60.0], ..Default::default() };

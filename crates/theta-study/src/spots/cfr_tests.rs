@@ -127,3 +127,82 @@ fn an_opened_cfr_says_how_far_it_is() {
         assert!((was["exploitability_pct"].as_f64().unwrap() - is["exploitability_pct"].as_f64().unwrap()).abs() < 0.05, "{was} {is}");
     }
 }
+
+/// `file` as a version with other tree rules would have written it: solved with the settings `was`, naming the settings `is`.
+fn from_another_tree(file: &str, was: Value, is: &Value, digest: bool, on_it: &dyn Fn(&str)) {
+    let h = register(None, solved(&with(RIVER, was)));
+    on_it(&h);
+    let spot = get(&h).unwrap();
+    let mut spot = spot.lock().unwrap();
+    spot.spec.as_object_mut().unwrap().extend(is.as_object().unwrap().clone());
+    save_spot(&mut spot, file, false).unwrap();
+    drop(spot);
+    spots().remove(&h);
+    if file.ends_with(".cfr") && !digest {
+        let mut meta: Value = serde_json::from_str(&std::fs::read_to_string(sidecar(file)).unwrap()).unwrap();
+        meta.as_object_mut().unwrap().remove("tree");
+        std::fs::write(sidecar(file), meta.to_string()).unwrap();
+    }
+}
+
+fn bets(bet: &str) -> Value {
+    json!({"river": {"bet": bet, "raise": []}})
+}
+
+/// A file solved on another tree than its settings give today is refused, and says so: also where the two look the same in the whole chips of a `.cfr` (a bet
+/// to 3 that is 2.5 today, 2026-12-26). The files it says nothing against open.
+#[test]
+fn a_file_of_another_tree_is_refused_in_words() {
+    let d = theta_runtime::tempdir::TempDir::new("cfr-tree");
+    let small = json!({"pot": 1, "stack": 5, "chip_unit": 0.01, "bets": bets("250"), "allin_threshold": 1, "caps": {"max_bet": 3}});
+    let small_was = json!({"pot": 1, "stack": 5, "chip_unit": 0.01, "bets": bets("300")});
+    let big = json!({"stack": 500, "bets": bets("250"), "allin_threshold": 1, "caps": {"max_bet": 300}});
+    let big_was = json!({"stack": 500, "bets": bets("300")});
+    for kind in ["cfr", "theta"] {
+        let file = d.join(format!("x.{kind}")).to_string_lossy().into_owned();
+        for digest in [false, true] {
+            for (was, is, says) in [(&small_was, &small, ""), (&big_was, &big, "r:0:c:b300 in the file and r:0:c:b250 today")] {
+                from_another_tree(&file, was.clone(), is, digest, &|_| ());
+                let e = load_spot(&file, false, None).err().unwrap_or_else(|| panic!("{kind}, digest {digest}: opened {is}"));
+                assert!(e.contains("another tree") && e.contains("resolve: true") && !e.contains("damaged") && e.contains(says), "{kind}: {e}");
+                assert_eq!(theta_runtime::fault::of(&e).unwrap().code, theta_runtime::fault::Code::FileTree, "{e}");
+                // The same settings on their own tree.
+                from_another_tree(&file, is.clone(), &json!({}), true, &|_| ());
+                load_spot(&file, false, None).unwrap();
+            }
+        }
+        // From before the digest: whole chips show the tree, and without a largest bet nothing had changed.
+        for more in [big.clone(), small_was.clone()] {
+            from_another_tree(&file, more, &json!({}), false, &|_| ());
+            load_spot(&file, false, None).unwrap();
+        }
+    }
+}
+
+/// `resolve` of such a file solves its settings, and names what sat on the other tree.
+#[test]
+fn a_file_of_another_tree_is_solved_again_from_its_settings() {
+    let d = theta_runtime::tempdir::TempDir::new("cfr-tree-again");
+    let is = json!({"stack": 500, "bets": bets("250"), "allin_threshold": 1, "caps": {"max_bet": 300}});
+    let was = json!({"stack": 500, "bets": bets("300")});
+    let fresh = solved(&with(RIVER, is.clone())).results.ev;
+    let locked = |h: &str| drop(lock(&json!({"handle": h, "line": "check", "strategy": {"all": [0, 1]}, "max_iterations": 200})).unwrap());
+    let bonus = |h: &str| drop(incentives(&json!({"handle": h, "line": "check", "incentives": {"bet 300": 300}})).unwrap());
+    let trusted = |h: &str| {
+        locked(h);
+        exploit::call("postflop_trust", &json!({"handle": h, "hero": "oop", "trust": 0.7, "max_iterations": 200})).unwrap().unwrap();
+    };
+    let cases: [(&dyn Fn(&str), &[&str]); 4] =
+        [(&|_| (), &["no nodelocks"]), (&locked, &["nodelocks at r:0:c"]), (&bonus, &["the bonuses on actions"]), (&trusted, &["nodelocks at r:0:c", "the trusted read"])];
+    for kind in ["cfr", "theta"] {
+        let file = d.join(format!("x.{kind}")).to_string_lossy().into_owned();
+        for (on_it, says) in cases {
+            from_another_tree(&file, was.clone(), &is, false, on_it);
+            let again = load_spot(&file, true, None).unwrap();
+            let notes = again.file_notes.join(" ");
+            assert!(notes.contains("settings alone") && says.iter().all(|s| notes.contains(s)), "{kind}: {notes}");
+            assert!(again.locked.is_empty() && (0..2).all(|p| (again.results.ev[p] - fresh[p]).abs() < 1.0), "{kind}: {:?}, {fresh:?} solved", again.results.ev);
+            assert!(load_spot_as(&file, true, true, None).unwrap().file_notes.is_empty(), "{kind}");
+        }
+    }
+}

@@ -6,6 +6,7 @@
   "cfr.write.bytes": "b15c29a6b5e04120b91fa94d",
   "cfr.write.sidecar": "91ffd037b188181f2f56e076",
   "cfr.write.sidecar.averaging": "2",
+  "cfr.write.sidecar.tree": "\"01b5affae8bac84d\"",
   "hrcv.read.hrc": "b1b11c9068c13ad08438906a",
   "hrcz.read.hrc.mc_hu_simple_tree.hrcz": "ab56bb84ff0a121cb5a0549a",
   "hrcz.read.hrc.selfplay_3way_pko.hrcz": "22988a7d1d0c01349b08c5d2",

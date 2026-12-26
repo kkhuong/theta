@@ -43,6 +43,7 @@ mod aside;
 use aside::{make_room, Aside};
 mod caps;
 mod cfr_locks;
+mod cfr_tree;
 mod lock;
 mod notes;
 mod opening;
@@ -2766,9 +2767,11 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
-        let again = if plain { None } else { resolve::of(load_spot(path, false, None)?)? };
+        let (again, lost) = if plain { (None, None) } else { resolve::of_file(load_spot(path, false, None), || resolve::named(&meta))? };
         let a = SolveArgs { saved: true, again, ..crate::parse(&spec)? };
-        return Ok(build_and_solve(&a, None)?.0);
+        let mut spot = build_and_solve(&a, None)?.0;
+        spot.file_notes.extend(lost);
+        return Ok(spot);
     }
     let mut e = Engine::new();
     let hands = e.hand_order()?;
@@ -2802,8 +2805,14 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
         let hint = if meta.is_some() { String::new() } else { format!(" (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path)) };
+        if meta.is_some() && m.contains(theta_pio::OTHER_TREE) {
+            return said::file_tree().text(format!("loading {path}: {m}. {}", cfr_tree::again(path)));
+        }
         said::file_unreadable(path).text(format!("loading {path}: {m}{hint}"))
     })?;
+    if let Some(m) = meta.as_ref().filter(|_| solved.is_some()) {
+        cfr_tree::check(&e, m, path)?;
+    }
     let (pot, stack, board) = read_params(&mut e)?;
     // The pot and the stack the tree was built with: Pio's text has whole chips only (a pot of 7.5 read as 0), and its `show_effective_stack` is the
     // most anyone can put in (100 of 250 with one bet of 100).

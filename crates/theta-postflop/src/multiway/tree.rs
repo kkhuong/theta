@@ -795,12 +795,15 @@ impl<'a> Builder<'a> {
                 let top = all_in.min(opp_top);
                 let min_inc = s.last_inc.max(cfg.chip);
                 let min_to = (max_bet + min_inc).min(all_in);
+                // (As `crate::tree`: a largest bet that keeps the all-in out leaves no all-in for a size to become.)
+                let within = |most: Option<i64>| most.is_none_or(|m| top <= m);
+                let all_in_allowed = within(cfg.caps.max_bet.map(|by| max_bet + by)) && within(cfg.caps.max_bet_total);
                 let mut totals: Vec<i64> = Vec::new();
                 for w in wanted {
                     let mut t = self.round(w).max(min_to).min(top);
                     let left = all_in - t;
                     let after_pot = pot_now + (t - s.street_bet[p]);
-                    if t >= top || (left as f64) < cfg.allin_threshold * after_pot as f64 {
+                    if t >= top || all_in_allowed && (left as f64) < cfg.allin_threshold * after_pot as f64 {
                         t = top;
                     }
                     totals.push(t);
