@@ -1,7 +1,7 @@
 // theta app: a number that fits its cell. A grid's cells are narrow, and what runs over is cut off or painted over: until
 // 2026-12-26 an EV of 1000.02 showed as "000.02". A number gives up decimals first, then type size, then turns into
 // thousands ("12.3k"); where nothing fits the cell stays empty. A digit is never cut off, and the whole number is in the
-// cell's tooltip and the hand's detail. tests/grid_numbers.mjs runs the rule in node; only fitNumbersIn touches the page.
+// cell's tooltip and the hand's detail. tests/grid_numbers.mjs runs the rule in node; only fitNumbersIn and fitTablesIn touch the page.
 
 const UNITS = [[1e3, 'k'], [1e6, 'M'], [1e9, 'B'], [1e12, 'T']];
 
@@ -22,13 +22,15 @@ export function plain(x, d, sign = false) {
 
 /** `x` in thousands, millions .., the longer form first: 12345.6 → ["12.3k", "12k"]; none below 1000. */
 export function short(x, sign = false) {
-  const out = [];
-  for (const d of [1, 0]) {
-    // By the rounded number: 999,960 is 1M, not 1000k.
-    const unit = UNITS.filter(([u]) => Number((Math.abs(x) / u).toFixed(d)) >= 1 && Math.abs(x) >= 999.5).pop();
-    if (unit) out.push(plain(x / unit[0], d, sign).replace(/\.0$/, '') + unit[1]);
-  }
-  return out;
+  const a = Math.abs(x);
+  if (!(a >= 999.5)) return [];
+  // The unit is the number's own: 611,619 is 612k, never 1M. Only what rounds to 1000 of it moves up: 999,950 is 1M.
+  const own = Math.max(0, UNITS.findLastIndex(([u]) => a >= u));
+  return [1, 0].map((d) => {
+    const up = own + 1 < UNITS.length && Number((a / UNITS[own][0]).toFixed(d)) >= 1000;
+    const [u, name] = UNITS[up ? own + 1 : own];
+    return plain(x / u, d, sign).replace(/\.0$/, '') + name;
+  });
 }
 
 /**
@@ -57,10 +59,47 @@ export function canvasNumber(ctx, x, room, { px, font, d = 2, sign = false }) {
   return text;
 }
 
+/** `t` and its unit: "1000bb", and "12.3k bb". */
+const withUnit = (t, unit) => `${t}${unit && /[kMBT]$/.test(t) ? ' ' : ''}${unit}`;
+
+/** The forms a table's number goes through, one step for the whole table: as it is, fewer decimals, then thousands. */
+export function tableForms(x, full, unit = '', sign = false) {
+  if (Math.abs(x) < 10) return Array(5).fill(full);
+  const s = short(x, sign);
+  const forms = [full];
+  for (const t of [plain(x, 1, sign), plain(x, 0, sign), s[0], s[1]]) {
+    const last = forms[forms.length - 1];
+    forms.push(t && withUnit(t, unit).length < last.length ? withUnit(t, unit) : last);
+  }
+  return forms;
+}
+
+/** Fits every table under `root` with cells marked data-num="847000.5" (data-unit, data-sign as they show it) to its card. */
+export function fitTablesIn(root) {
+  for (const table of root.querySelectorAll('table')) {
+    const cells = [...table.querySelectorAll('[data-num]')];
+    if (!cells.length) continue;
+    const box = getComputedStyle(table.parentElement);
+    const room = table.parentElement.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+    if (!(room > 0)) continue; // not on screen: fitted when it is
+    table.style.fontSize = '';
+    const px = parseFloat(getComputedStyle(table).fontSize);
+    for (const el of cells) el.dataset.tip ??= el.title;
+    const forms = cells.map((el) => tableForms(Number(el.dataset.num), el.dataset.full ??= el.textContent, el.dataset.unit, !!el.dataset.sign));
+    // Fewer decimals, then smaller type, then thousands, as in a cell.
+    for (const [form, scale] of [[0, 1], [1, 1], [2, 1], [2, SMALLEST], [3, 1], [3, SMALLEST], [4, SMALLEST]]) {
+      table.style.fontSize = scale < 1 ? `${px * scale}px` : '';
+      cells.forEach((el, i) => { el.textContent = forms[i][form]; el.title = forms[i][form] !== forms[i][0] ? forms[i][0] : el.dataset.tip; });
+      if (table.getBoundingClientRect().width <= room + 0.5) break;
+    }
+  }
+}
+
 let ruler = null;
 
 /** Fits every number under `root` marked data-fit="1000.02" (data-unit="bb": what follows it) to the element it is in. */
 export function fitNumbersIn(root) {
+  fitTablesIn(root);
   const els = [...root.querySelectorAll('[data-fit]')];
   if (!els.length) return;
   ruler ??= document.createElement('canvas').getContext('2d');
@@ -76,8 +115,8 @@ export function fitNumbersIn(root) {
     if (!(room > 0)) continue; // not on screen: fitted when it is
     ruler.font = font;
     const unit = el.dataset.unit || '';
-    const { text, scale } = fitNumber(Number(el.dataset.fit), room, (t) => ruler.measureText(even(t + unit)).width, { min: least(px) });
-    el.textContent = text && text + unit;
+    const { text, scale } = fitNumber(Number(el.dataset.fit), room, (t) => ruler.measureText(even(withUnit(t, unit))).width, { min: least(px) });
+    el.textContent = text && withUnit(text, unit);
     if (scale < 1) el.style.fontSize = `${px * scale}px`;
   }
 }

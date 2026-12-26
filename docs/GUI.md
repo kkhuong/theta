@@ -442,8 +442,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Combos display: each cell divided into its 4/6/12 combos, each with its own split. In the hand panel each combo
   card's colour blocks have a tip laid out like the app's other tips (the action's swatch and name, the combo, then
   frequency, weight, the action's EV, the hand's EV and EQ in a small table; after GTOpen 1.48.5). EV in cells: the hand's EV in
-  the bottom-right corner on a translucent chip of the page colour (readable on any action fill), only in big grids
-  (cells ≥ 46 px) and the Strategy display; it is skipped where it would touch the isolate-action % at the bottom
+  the bottom-right corner on a translucent chip of the page colour (readable on any action fill), only in grids with room
+  (cells ≥ 30 px) and the Strategy display; it is skipped where it would touch the isolate-action % at the bottom
   left. Study charts use two player colours (OOP blue `#2459c9`, IP orange `#c26a12`; checked for colour-blind separation and contrast), never the action colours; text stays in text
   colours; the graph has a legend, direct labels, a crosshair and a tooltip.
 - **Exploit tools** (2026-12-14 night, `app/js/exploit.js`; ideas from GTOpen's Browse, reimplemented): a *Grid view*

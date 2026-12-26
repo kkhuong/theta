@@ -543,7 +543,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
             ctx.fillStyle = mixHex(heatLo, tt >= 0 ? heatPos : heatNeg, strength);
             ctx.fillRect(x, y, cell, cell);
             if (strength > 0.6) ink = '#ffffff';
-            if (cell > 34) {
+            if (cell >= 30) {
               ctx.fillStyle = ink;
               ctx.textBaseline = 'bottom';
               ctx.fillText(canvasNumber(ctx, v, cell - 5, { px: fontPx * 0.8, font, d: Math.abs(v) >= 10 ? 1 : 2, sign: true }), x + 3, y + cell - 2);

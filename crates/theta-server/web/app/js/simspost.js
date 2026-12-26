@@ -13,6 +13,7 @@
 import { run } from './api.js';
 import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
+import { fitTablesIn } from './gridnumber.js';
 import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
 import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
@@ -233,7 +234,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const rows = [['oop', OOP_C], ['ip', IP_C]].map(([k, col]) => {
       const v = n.values?.[k] || {};
       const eqrOk = v.eqr != null && v.eq > 0;
-      return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: col } }), pos[k]), h('td', null, ev2(v.ev)), h('td', null, pc1(v.eq)), h('td', null, eqrOk ? pc1(v.eqr) : '–'), h('td', null, v.combos != null ? (Math.round(v.combos * 10) / 10).toString() : '–'));
+      return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: col } }), pos[k]), h('td', { 'data-num': v.ev, 'data-unit': ev2(0).replace('0.00', '') }, ev2(v.ev)), h('td', null, pc1(v.eq)), h('td', null, eqrOk ? pc1(v.eqr) : '–'), h('td', null, v.combos != null ? (Math.round(v.combos * 10) / 10).toString() : '–'));
     });
     return h('table', { class: 'sm-tbl sm-eqtbl' }, h('thead', null, h('tr', null, h('th', null, h('span', { class: 'sm-tag sm-tag-s', title: unit === 'ICM' ? 'ICM solve' : 'Chip EV' }, unit)), h('th', null, 'EV'), h('th', null, 'EQ'), h('th', { title: 'EV ÷ (EQ × pot), GTO Wizard\'s way' }, 'EQR'), h('th', null, 'Combos'))), h('tbody', null, rows),
       h('tfoot', null, h('tr', null, h('td', { colspan: 5 }, `Pot ${bb(n.pot)}`))));
@@ -282,8 +283,9 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
             cols.map((x) => {
               const v = x.v?.[k];
               const cls2 = k === 'gain' && v != null ? (v > 0.05 ? 'sm-good' : v < -0.05 ? 'sm-bad' : '') : '';
-              return h('td', { class: cls2, title: x.err || '' }, v == null ? '–' : signed(v).replace('bb', ''));
+              return h('td', { class: cls2, title: x.err || '', 'data-num': v, 'data-sign': '1' }, v == null ? '–' : signed(v).replace('bb', ''));
             }))))));
+      fitTablesIn(body);
     });
     return h('div', null, head, body);
   }

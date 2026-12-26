@@ -476,7 +476,7 @@ export function handPanel(c, { evLabel = 'EV', ev = ev2, equity = true, actionEv
       h('tbody', null, acts.map((a) => {
         const f = cell.strategy[a.index] || 0;
         const e = cell.actionEv[a.index];
-        return h('tr', { class: f > 0 ? '' : 'sm-zero' }, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(f)), actionEv ? h('td', { class: f > 0 && e === best ? 'sm-best' : '' }, ev(e)) : null);
+        return h('tr', { class: f > 0 ? '' : 'sm-zero' }, h('td', null, h('i', { class: 'sm-dot', style: { background: a.color } }), a.label), h('td', null, pct(f)), actionEv ? h('td', { class: f > 0 && e === best ? 'sm-best' : '', 'data-num': e, 'data-unit': ev(0).replace('0.00', '') }, ev(e)) : null);
       }))),
     h('div', { class: 'sm-tiles' },
       h('div', null, h('span', null, evLabel), h('b', null, ev(cell.ev))),

@@ -36,7 +36,7 @@
 //
 // Keyboard (grid focused): arrows move, Enter selects, Esc clears, 1-9 isolate an action, 0 shows all,
 // h toggles height by weight, e toggles each hand's EV in the bottom-right corner of its cell (Strategy display,
-// cells of 46 px or more, never in compact grids), c copies the range.
+// cells of 30 px or more, never in compact grids), c copies the range.
 
 import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
@@ -73,7 +73,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   let maxWeight = 1;
   let display = 'strategy'; // strategy | ev | eq | eqr
   let evInCells = store.get('rv.evcells', true);
-  const EV_CELL_MIN = 46; // px: below this the corner number would crowd the label
+  const EV_CELL_MIN = 30; // px: below this an EV in its smallest type has no room under the hand's name
   let cursor = null; // keyboard/mouse hover class index
   let selected = null;
   let size = 0;
@@ -412,7 +412,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
         }
         ctx.fillStyle = topInk;
         ctx.fillText(CLASS_NAMES[k], x + 3, y + 3);
-        if (!compact && w > 0 && cell > 34) {
+        if (!compact && w > 0 && cell >= EV_CELL_MIN) {
           let v = null;
           let ev = null; // an amount, written to fit the cell (gridnumber.js)
           if (display === 'ev' && c.ev != null) ev = c.ev;
@@ -440,7 +440,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
             else { ctx.fillText(v, x + 3, y + cell - 2); leftW = ctx.measureText(v).width + 3; }
             ctx.textBaseline = 'top';
           }
-          // The hand's EV in the bottom-right corner (Strategy display, big cells only), on a
+          // The hand's EV in the bottom-right corner (Strategy display, cells of EV_CELL_MIN and more), on a
           // translucent chip of the page colour so it reads on any action fill.
           if (display === 'strategy' && evInCells && !data.plain && cell >= EV_CELL_MIN && c.ev != null && Number.isFinite(c.ev)) {
             const t = canvasNumber(ctx, c.ev, cell - 10 - leftW, { px: smallPx, font: cssVar(el, '--font') || 'system-ui', d: Math.abs(c.ev) < 10 ? 2 : 1 });
