@@ -1069,11 +1069,14 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         }
         let nodes = decisions(game, &inst);
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
-            return Err(format!(
-                "the file's tree ({} decisions) is not this game's ({}): another game, a flop solve saved before 2026-12-21, when theta \
-                 left out river cards it should not have, or a spot with a largest bet (caps) and an all-in threshold saved before 2026-12-26, whose sizes were others; solve it again",
+            let i = nodes.iter().zip(&index.paths).take_while(|((p, _), q)| p == *q).count();
+            let (theirs, ours) = (index.paths.get(i).map_or("none", String::as_str), nodes.get(i).map_or("none", |n| n.0.as_str()));
+            return Err(theta_runtime::fault::said::file_tree().text(format!(
+                "the file was solved on another tree ({} decisions) than its settings give today ({}): the first decision that differs is {theirs} in the file and {ours} today. A flop solve saved \
+                 before 2026-12-21, when theta left out river cards it should not have, or a spot with a largest bet (caps) and an all-in threshold saved before 2026-12-26, whose sizes were others: \
+                 solve it again (postflop_load with resolve: true, from its settings)",
                 index.paths.len(), nodes.len()
-            ));
+            )));
         }
         let mut chunk = 0;
         while chunk < index.chunks.len() {
@@ -1082,7 +1085,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             for (k, d) in batch.iter().enumerate() {
                 let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
                 if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
-                    return Err(format!("the decision at {path} differs from the file's"));
+                    return Err(theta_runtime::fault::said::file_tree().text(format!("the file was solved on another tree than its settings give today: the decision at {path} has {} actions and {} hands in the file, {} and {} today", d.actions, d.hands, a.actions.len(), hands_of(a))));
                 }
                 // Another storage's record goes in converted (`install_one`: a 16-bit record decoded into f32 rows,
                 // an f32 one encoded into 16-bit rows), except into the compact storage's 8-bit river rows without

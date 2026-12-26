@@ -68,6 +68,7 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `file_unreadable` | A file theta cannot read: damaged, or not one of its kinds. |
 | `file_kind` | A file another page or operation opens. |
 | `file_version` | A file another version of theta wrote. |
+| `file_tree` | A solve whose tree is not the one its settings give in this version of theta: solve it again. |
 | `file_outside` | A file outside the folder the server may use. |
 | `stopped` | Stopped before there was anything to show. Not a failure. |
 | `bad_request` | Arguments the operation does not take: a program's mistake, not the user's. |
