@@ -201,6 +201,20 @@ const openedSeat = (equity) => seatOf(spotFromArgs({ stacks: [800, 1500, 1000], 
 eq('seat chance, opened', [{}, { bounty: { type: 'knockout', amount: 20 } }, { bounty: { type: 'progressive', bounties: [10, 20, 10], factor: 0.5 } }].map((b) => openedSeat({ model: 'icm', payouts: [100, 100], ...b })), [100, null, null]);
 eq('seat chance, opened, with cash or a field', [openedSeat({ model: 'icm', payouts: [100, 60] }), openedSeat({ model: 'mtt_icm', payouts: [100, 100, 100], other_stacks: [900, 900] }), openedSeat({ model: 'mtt_icm', payouts: [100, 100], other_stacks: [900], other_bounty: 5 })], [null, 100, null]);
 
+// ---------- the ICM page takes the tournament spot over: the cash behind the seats goes along, what it cannot hold is said ----------
+const I = await load('icm.js');
+const taken = (x) => { const { fields, lost } = I.fieldsFromSpot({ ...T.defaultForm(), ...SEAT, ...x }); return [I.prizesOf(fields), lost, fields.others]; };
+for (const [name, x, want] of [
+  ['seats', {}, [[100], [], '']], ['seats and cash', { satSeats: 2, satExtra: '60, 20' }, [[100, 100, 60, 20], [], '']],
+  ['payouts', { model: 'icm', payouts: '50, 30, 20' }, [[50, 30, 20], [], '']],
+  ['a field by its average', { left: 5, avgStack: 25 }, [[100], [], '25, 25']], ['a field typed in', { left: 9, mttMode: 'typed', mttText: '12, 30' }, [[100], [], '12, 30']],
+  ['a knockout bounty', { satExtra: '60', bountyMode: 'ko', koAmount: 20 }, [[100, 60], ['the bounties'], '']], ['a bounty of 0', { bountyMode: 'ko', koAmount: 0 }, [[100], [], '']],
+  ['progressive bounties', { bountyMode: 'pko', bounties: [10, 20, 10] }, [[100], ['the bounties'], '']], ['a mystery bounty', { bountyMode: 'mystery', mysteryPool: 100 }, [[100], ['the bounties'], '']],
+  ['chip EV', { model: 'chip', payouts: '50, 30' }, [[50, 30], ['chip EV (the payouts are those left in its form)'], '']],
+  ['a target stack', { satTarget: 20, bountyMode: 'ko', koAmount: 20 }, [[100], ['the target stack that wins a seat'], '']],
+  ['FGS with bounties', { satFgs: true, bountyMode: 'ko', koAmount: 20 }, [[100], ['the bounties', 'the next hands (FGS)'], '']],
+]) eq(`the ICM page, ${name}`, taken(x), want);
+
 // ---------- the rest ----------
 eq('a hand with flop values cannot be sampled on', [!!S.notSampledOn({ postflop: { type: 'leafnet' } }), !!S.notSampledOn({ postflop: { type: 'realization' } }), S.notSampledOn({ postflop: { type: 'basic' } }), S.notSampledOn({})], [true, true, '', '']);
 eq('chip EV twin', S.chipTwin({ equity: { model: 'icm' }, postflop: { type: 'leafnet', icm: true, rounds: 3 } }), { equity: { model: 'chip_ev' }, postflop: { type: 'leafnet', rounds: 3 } });

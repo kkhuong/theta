@@ -2197,8 +2197,9 @@ theta's mix and WHY for your hand; **Open in Postflop** fills the bet sizing wit
 ones (33 / 75 / 125 % bets, 60 % raises), as many as fit in memory by theta's tree-memory estimate (the flop overbet
 goes first, then the turn's and the river's common sizes).
 
-**Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats and seat value;
-equities, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot"),
+**Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats, seat value and the cash
+behind the seats; equities, seat chances, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot", which
+says what this page cannot hold of it: bounties, a target stack, FGS),
 **Bubble factors** (stacks, blinds, ICM or multi-table ICM, KO / PKO, dead SB, moving button, or a saved hand; the
 grid of bubble factors or risk premiums, copy as CSV / JSON, export to a file), **Equity** (two or three ranges,
 win / tie / lose, three-way finishing orders, the hero's equity by hand, copy report), **Structures** (built-in, and a
