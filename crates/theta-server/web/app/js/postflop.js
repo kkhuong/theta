@@ -1154,6 +1154,7 @@ export function postflopPage() {
           h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} bb`),
           h('dt', null, 'Exploitable'), h('dd', null, `${fmt.num(r.exploitability_pct, 3)}% of the pot`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
+          fileSays(r).map((t) => [h('dt', null, 'Note'), h('dd', { class: 'warn-text' }, t)]),
           solveInfo.file_info?.contents === 'strategy' ? [h('dt', null, 'File'), h('dd', null, 'strategies only: to study; solving on starts anew')] : null,
           solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
@@ -1362,6 +1363,11 @@ export function postflopPage() {
     const path = await openDialog({ kind: 'postflop' });
     if (!path) return;
     try { await routeOpen(path, 'postflop', openTree); } catch (e) { toast(e, 'error'); }
+  }
+  /** What the opened file, or the storage the spot is held in, has to say beside its accuracy (`r`: the answer shown). */
+  function fileSays(r) {
+    const file = solveInfo?.file_info;
+    return [r?.storage_note ?? solveInfo?.storage_note, ...(file ? [...(solveInfo.warnings || []), ...(file.notes || [])] : [])].filter(Boolean);
   }
   async function openTree(path, kind) {
     if (kind === 'report') { await openSavedReport(path); return; }
