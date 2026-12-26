@@ -810,7 +810,9 @@ at the node, before and after):
 - `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
   hands with the highest EV of that action over their best alternative take it first).
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
-  not named keep their solved strategy.
+  not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
+  2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
+  too, and the v4 algorithms forgot a partial one in a `.theta` file).
 - `freeze_line: true` also locks every decision on the way to this one (both players) at its current strategy, so
   both ranges arrive as solved (`frozen` in the result lists them); `fit` chooses how a `frequency` lock reaches its
   number: `"ev"` (default: least EV loss), `"scale"` (every hand's frequency of the action scaled by one factor,
@@ -1286,7 +1288,7 @@ refuse: Pio's walks know no weights. Use `postflop_node` and `postflop_solve`, o
     theta upi < tools/upi-harness/scripts/river_polar.upi        # as theta-upi does
     theta-upi < tools/upi-harness/scripts/river_polar.upi
 
-`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high); so do `calc_mes` and the accuracy at which `go` stops. Pio's text always counts chips: under a tournament model or a trusted read the solve stops on another number, the one in Theta's own answers. A lock set by Pio's own commands (`lock_node`, `combo_lock_node`) is shown as Pio shows it.
+`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high); so do `calc_mes` and the accuracy at which `go` stops. Pio's text always counts chips: under a tournament model or a trusted read the solve stops on another number, the one in Theta's own answers. In that text a lock set by Pio's own commands (`lock_node`, `combo_lock_node`) counts as Pio counts it: the hands of a partial one as if they could leave it. Theta's own answers count for no locked hand (since 2026-12-26), so there a solve around such a lock reaches its accuracy. On a spot in storage 16bit, compact or compact_avg `combo_lock_node` is refused (rounded rows cannot hold some hands beside others; `lock_node` holds the whole decision). A spot solved with theta's algorithm has nodelocks of `postflop_lock` (a player model's, a trusted read) or locks of these commands, never both: beside a lock of Pio's every edit of nodelocks is refused until it is gone (`unlock_node`, `unlock_all`, or `postflop_lock` with `unlock: true` on that decision), and beside a nodelock the commands that lock, write strategies (`set_strategy`, `set_equal_strats`, `set_mes`) or solve (`go`, `solve_partial`: Pio's walks do not know Theta's nodelocks) are refused.
 
 A UPI script sets the board, pot, stacks, ranges and bet sizes, builds the tree, solves and queries it (`set_board`,
 `set_pot`, `set_eff_stack`, `set_range`, `set_bet_sizes`, `build_tree`, `go`, `wait_for_solver`, `show_strategy`,
@@ -1631,12 +1633,13 @@ and are never left on the CPU silently when a GPU is there):
   one ends, with what it has saved. Nor for other programs: it measures and marks what it measured, and `theta tune --show` names those classes.) A running website takes
   the new file up by itself.
 - **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or
-  more) and alone in its process records its cost (seconds per iteration per GB of the full tree) under its class and
+  more) and alone in its process records its cost (seconds per iteration per GB of the tree) under its class and
   device in `observed.json` beside the tuning file (the last 20 per class and device, this machine and build only). A
   `threads: 2` solve, or one beside another solve (several at once in theta-website), is several times slower than
   the calibration's machine and is not recorded (review 2026-12-20, `representative` in theta-study `spots/device.rs`). When at least 5 real solves of auto's choice cost more than another path
   (its own 5+ real solves, else its calibrated cost) by `max(5 %, twice their noise)`, auto switches and says so in
-  `run.device_note` ("learned").
+  `run.device_note` ("learned"). Costs from before 2026-12-26 were per GB of the process's memory: they are not compared with new ones (`"per": "tree"` marks
+  the new ones), so a class raced before then keeps its race's choice until `theta tune` measures it again.
 - **A warm race (a few iterations on each device, then continuing on the winner) was not built**: the GPU accumulates in
   f32 and the CPU in f64, so handing the state from one to the other is not exact (the answer would depend on the
   race), and racing from one start needs a copy of the whole tree's state.
@@ -2541,7 +2544,7 @@ Metal device) is never measured and never chosen.
 - **Memory**: a path whose estimate (the CPU's tree; the GPU's full tree at 1.5x, on a Mac `estimate.gpu`; both on one solve: 1.5x the full tree) is over what the calibration may use
   is not run and cannot be chosen; each path's estimate and the process's peak after it are in the file.
 - **Classes not measured**: the choice of the nearest *smaller* measured class of the same street and feature (a
-  smaller tree is harder for the GPU and both: a win there carries up), else the CPU or a stated default (above), and the note says so. With no tuning
+  smaller tree is harder for the GPU and both: a win there carries up; on a Mac only preflop and with exact bunching, as its GPU falls behind on big postflop trees), else the CPU or a stated default (above), and the note says so. With no tuning
   file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching without nodelocks).
 - **Fingerprint**: also the build's GPU features, the date its GPU kernels last changed speed (`gpu_kernels`), the GPU with its driver (`gpu_adapter`: the Metal device and macOS
   version; off macOS CubeCL's runtime and device), and the CPU's river walk this build runs by default (`cpu_walk`). A Mac's file from a
@@ -2563,7 +2566,7 @@ Metal device) is never measured and never chosen.
   against a player model, and the rarer combinations). `theta tune --show` lists the classes this machine's file has no measurement for, and
   the ones no profile measures with the reason. Every file made before 2026-12-25 is measured again
   (`races` below). A file whose profiles measured fewer classes than this theta's (`device_plan`) stays valid: the first solve that meets a new class has
-  the profile run again in the background. The text table shows each class's choice, its margin over the CPU, and every
+  the profile run again in the background. On Linux the medium 2-way turns of a quick or default file from before 2026-12-26 count as new: small ones were raced under that name. The text table shows each class's choice, its margin over the CPU, and every
   path's median and noise.
 
 **How it measures.** Small representative workloads through the real operations: Monte Carlo push/fold (6 players,

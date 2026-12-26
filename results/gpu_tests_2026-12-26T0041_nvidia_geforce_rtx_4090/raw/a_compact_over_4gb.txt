@@ -1,0 +1,2 @@
+exit 1: {"error":"device refused: gpu: the tree is too big for the GPU's 32-bit indices (packed rows: 4489789248 entries, at most 4294967296)"}
+PASS  refused by the kernel's index limit

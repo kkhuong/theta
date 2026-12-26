@@ -1323,6 +1323,14 @@ impl Game {
                     // more; one without sums none, and `store_strat` then stores nothing).
                     let nh = if a.actions.is_empty() { 0 } else { a.strat_sum.len().max(a.packed.as_ref().map_or(0, |p| p.entries())) / a.actions.len() };
                     let mut fresh = vec![0.0f32; a.actions.len() * nh];
+                    // The hands of Pio's locks too: their row is in the sums only (until 2026-12-26 it was cleared, and they
+                    // were shown at an equal share of every action).
+                    if let Some(held) = a.plays_its_rows().filter(|_| nh > 0) {
+                        let avg = average(&a.sums(), a.actions.len(), nh);
+                        for (i, x) in fresh.iter_mut().enumerate().filter(|(i, _)| held(i % nh)) {
+                            *x = avg[i];
+                        }
+                    }
                     if let Some(l) = crate::tree::lock_of(&a.extra) {
                         for (i, row) in fresh.chunks_exact_mut(nh.max(1)).enumerate() {
                             for (h, x) in row.iter_mut().enumerate() {

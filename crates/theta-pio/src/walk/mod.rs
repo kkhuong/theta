@@ -41,8 +41,8 @@ use rayon::prelude::*;
 use crate::avx_approx::{bitlog, rcp_newton, rcp_raw, rsqrt_newton, rsqrt_raw};
 use crate::pio_mem::hand_width;
 
-use crate::iso::{suit_iso, SuitIso};
-use crate::river_order::{river_published_order, river_removal_on, river_strength_pos};
+use crate::iso::{board_swaps, image_card, suit_iso, SuitIso};
+use crate::river_order::{river_lock_scatter, river_published_order, river_removal_on, river_strength_pos};
 use theta_postflop::cards::{combo_cards, combo_index, Card, NUM_CARDS, NUM_COMBOS};
 use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
@@ -63,13 +63,36 @@ pub use v4_small::*;
 
 /// The Pio walks on a `PioGame` (they were `Game` methods in theta-postflop before refactor phase 3).
 impl PioGame {
+    /// Whether the walks average the suit classes.
+    pub(crate) fn averages_suits(&self) -> bool {
+        self.suit_iso && !self.suits_differ
+    }
+
+    /// Before a solve goes on: the suit average is right only where the suits play alike, so a lock that breaks them
+    /// (one suit of a hand, one of two twin cards) turns it off, as a range that breaks them does in `build_tree`.
+    /// (Until 2026-12-26 it stayed on: with the spades of a hand held on a flop IP's gain stood still at 0.06 % of
+    /// the pot.) Where such a lock is on the root's street, a twin card's subtree is no longer read through its twin.
+    /// A game without a lock is not looked at further.
+    pub fn look_at_suits(&mut self) {
+        self.suits_differ = false;
+        if !self.suit_iso || !theta_postflop::locks::has_locks(&self.game) {
+            return;
+        }
+        let mut broken = [false; 2];
+        locks_by_suit(&self.game.root, self.game.cfg.board.len(), &self.game.t.hands, &mut broken);
+        self.suits_differ = broken[0] || broken[1];
+        if broken[0] {
+            self.suit_iso = false;
+        }
+    }
+
     /// One `v4_small` iteration. OOP is updated, then IP, at the same `t`.
     ///
     /// `t` is the iteration count as f32, matching `float(edx + 1)` in
     /// `0x14018c8b0`. A node with two through sixteen actions is updated.
     /// Seventeen or more keep the even row. A locked node is played and not updated.
     pub fn iterate_v4_small(&mut self) {
-        let suit_iso = self.suit_iso;
+        let suit_iso = self.averages_suits();
         self.game.expand_isomorphic();
         let dead = self.dead_actions();
         let (game, pio) = self.parts();
@@ -113,7 +136,7 @@ impl PioGame {
         start: u32,
         count: u32,
     ) {
-        let suit_iso = self.suit_iso;
+        let suit_iso = self.averages_suits();
         self.game.expand_isomorphic();
         let dead = self.dead_actions();
         let (game, pio) = self.parts();
@@ -160,7 +183,7 @@ impl PioGame {
         start: u32,
         count: u32,
     ) {
-        let suit_iso = self.suit_iso;
+        let suit_iso = self.averages_suits();
         self.game.expand_isomorphic();
         let dead = self.dead_actions();
         let (game, pio) = self.parts();
@@ -319,7 +342,7 @@ impl PioGame {
     /// zero. theta's own `Game::iterate` is not involved. `go` calls this when the built
     /// id is 3.
     pub fn iterate_v4_large(&mut self) {
-        let suit_iso = self.suit_iso;
+        let suit_iso = self.averages_suits();
         self.game.expand_isomorphic();
         let dead = self.dead_actions();
         let (game, pio) = self.parts();
@@ -364,7 +387,7 @@ impl PioGame {
     /// The regret step is unchanged. The stored strategy then round-trips
     /// through the u16 pack, and the next hand plays that expansion.
     pub fn iterate_pio_cfr_mode(&mut self, small: bool) {
-        let suit_iso = self.suit_iso;
+        let suit_iso = self.averages_suits();
         self.game.expand_isomorphic();
         let dead = self.dead_actions();
         let (game, pio) = self.parts();
@@ -420,7 +443,7 @@ impl PioGame {
     /// A fresh uniform row is packed before the walk, and each acting store
     /// packs the first `n - 1` actions through the biased float16 map.
     pub fn iterate_original_pio_mode(&mut self, small: bool) {
-        let suit_iso = self.suit_iso;
+        let suit_iso = self.averages_suits();
         self.game.expand_isomorphic();
         let dead = self.dead_actions();
         let (game, pio) = self.parts();
@@ -494,6 +517,68 @@ pub fn clear_combo_lock(a: &mut ActionNode, a_pio: &mut PioSlot) {
     a.set_frozen(None);
     if let Some(p) = a_pio.as_mut() {
         p.combo_lock = None;
+    }
+}
+
+/// The combo-lock bytes of every decision whose hands are held without them: a `.theta` file keeps the held hands
+/// (`ActionNode::frozen`), while the v4 walks and the UPI commands read the bytes. And the rows of every held hand,
+/// a locked decision's too, as the v4 walks play them (`v4_play_held_rows`).
+pub fn combo_locks_of_frozen(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2]) {
+    match node {
+        Node::Action(a) => {
+            let a = &mut **a;
+            if let Some(held) = a.frozen() {
+                let mut bytes = [0u8; NUM_COMBOS];
+                for (&(c1, c2), &f) in hands[a.player].iter().zip(held) {
+                    bytes[combo_index(c1, c2)] = u8::from(f);
+                }
+                if a.board.len() == 5 {
+                    bytes = river_lock_scatter(&a.board, &bytes);
+                }
+                pio.slot(a.id)
+                    .get_or_insert_with(Default::default)
+                    .combo_lock = Some(bytes.to_vec());
+            }
+            v4_play_held_rows(a, &mut pio.slot(a.id), &hands[a.player]);
+            for c in &mut a.children {
+                combo_locks_of_frozen(c, pio, hands);
+            }
+        }
+        Node::Chance(c) => {
+            for ch in c.children_mut().iter_mut() {
+                combo_locks_of_frozen(ch, pio, hands);
+            }
+        }
+        Node::Fold { .. } | Node::Showdown { .. } => {}
+    }
+}
+
+/// The v4 walks play their own rows (`PioNode::v4`, `v4_large`), which start at `1/n`. Where they are new, a held hand's
+/// are set to the strategy it was locked at (`strat_sum`, what is shown). (Until 2026-12-26 the opponent learned against
+/// `1/n`: v4_large locked before its first iteration, and every v4 algorithm after a `.theta` file.) A row of zeros,
+/// a lock before any strategy, stays `1/n`.
+pub(crate) fn v4_play_held_rows(a: &mut ActionNode, a_pio: &mut PioSlot, hands: &[(Card, Card)]) {
+    if !a.locked && a.frozen().is_none() {
+        return;
+    }
+    let (n, n_act) = (hands.len(), a.actions.len());
+    if a.strat_sum.len() != n_act * n {
+        return;
+    }
+    for h in 0..n {
+        if !a.locked && !a.frozen().is_some_and(|f| f[h]) {
+            continue;
+        }
+        let mut row: Vec<f32> = (0..n_act).map(|k| a.strat_sum[k * n + h]).collect();
+        // (A spot Theta's kernel solved holds sums over its iterations there.)
+        let sum: f32 = row.iter().sum();
+        if (sum - 1.0).abs() > 1e-3 && sum > 0.0 {
+            row.iter_mut().for_each(|x| *x /= sum);
+        }
+        if row.iter().any(|&x| x > 0.0) {
+            v4_set_strategy_pack(a, a_pio, hands, h, &row);
+            v4l_set_strategy_pack(a, a_pio, hands, h, &row);
+        }
     }
 }
 
@@ -791,6 +876,91 @@ pub(crate) fn dead_mask(dead: &DeadActions, id: u32, n_act: usize) -> Option<&[b
         .filter(|m| m.len() == n_act && m.iter().any(|d| !d))
 }
 
+/// Every board of three or four cards below `node`: whether the locks under it are the same after each swap of suits
+/// that leaves it. `broken`: by a lock on the street of the root (`root` cards), by one below a dealt card.
+fn locks_by_suit(node: &Node, root: usize, hands: &[Vec<(Card, Card)>; 2], broken: &mut [bool; 2]) {
+    fn entries(n: &Node, f: &mut dyn FnMut(&Node, &[Card])) {
+        match n {
+            Node::Action(a) => a.children.iter().for_each(|c| entries(c, f)),
+            Node::Chance(c) if c.board.len() == 3 => {
+                for (ch, &card) in c.built_children().iter().zip(&c.cards) {
+                    let board: Vec<Card> = c.board.iter().copied().chain([card]).collect();
+                    f(ch, &board);
+                }
+                c.built_children().iter().for_each(|ch| entries(ch, f));
+            }
+            _ => {}
+        }
+    }
+    let mut look = |n: &Node, board: &[Card]| {
+        for swap in board_swaps(board) {
+            let twin = [0, 1].map(|p: usize| {
+                let mut at = vec![usize::MAX; NUM_COMBOS];
+                for (h, &(a, b)) in hands[p].iter().enumerate() {
+                    at[combo_index(a, b)] = h;
+                }
+                let image = |&(a, b): &(Card, Card)| at[combo_index(image_card(swap, a), image_card(swap, b))];
+                hands[p].iter().map(image).collect::<Vec<_>>()
+            });
+            twins_locked_alike(n, n, swap, &twin, root, broken);
+        }
+    };
+    match node {
+        Node::Action(a) => look(node, &a.board),
+        Node::Chance(c) => look(node, &c.board),
+        _ => return,
+    }
+    entries(node, &mut look);
+}
+
+/// `a` against `b`, its place after the swap (`twin`: each player's hands after it).
+fn twins_locked_alike(a: &Node, b: &Node, swap: i32, twin: &[Vec<usize>; 2], root: usize, broken: &mut [bool; 2]) {
+    match (a, b) {
+        (Node::Action(x), Node::Action(y)) => {
+            let held = |n: &ActionNode, h: usize| n.locked || n.frozen().is_some_and(|f| f[h]);
+            let (n, n_act) = (twin[x.player].len(), x.children.len());
+            if (x.locked || x.frozen().is_some() || y.locked || y.frozen().is_some())
+                && x.strat_sum.len() == n_act * n
+                && y.strat_sum.len() == n_act * n
+            {
+                let differs = (0..n).any(|h| {
+                    let t = twin[x.player][h];
+                    // (A hand whose twin is not in the range: such a range has no average. A row of no hand is 0.)
+                    t != usize::MAX
+                        && (held(x, h) != held(y, t)
+                            || held(x, h) && (0..n_act).any(|k| (x.strat_sum[k * n + h] - y.strat_sum[k * n + t]).abs() > 1e-4))
+                });
+                broken[usize::from(x.board.len() > root)] |= differs;
+            }
+            for (c, d) in x.children.iter().zip(&y.children) {
+                twins_locked_alike(c, d, swap, twin, root, broken);
+            }
+        }
+        (Node::Chance(x), Node::Chance(y)) => {
+            for (c, &card) in x.built_children().iter().zip(&x.cards) {
+                let to = image_card(swap, card);
+                if let Some(j) = y.cards.iter().position(|&k| k == to) {
+                    twins_locked_alike(c, &y.built_children()[j], swap, twin, root, broken);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `mask_dead_rows` on a decision's own rows: held hands keep theirs, as a locked decision does.
+pub(crate) fn mask_dead_strategy(a: &mut ActionNode, dead: &[bool], n: usize) {
+    let kept = a.frozen().map(|f| (f.to_vec(), a.strat_sum.to_vec()));
+    mask_dead_rows(&mut a.strat_sum, dead, n);
+    if let Some((held, old)) = kept.filter(|k| k.1.len() == dead.len() * n) {
+        for h in (0..n).filter(|&h| held[h]) {
+            for k in 0..dead.len() {
+                a.strat_sum[k * n + h] = old[k * n + h];
+            }
+        }
+    }
+}
+
 /// Strategy rows (`n_act` rows of `n` hands): a dead action plays 0 and each hand's live actions are
 /// renormalised (equal over the live actions when they sum to 0).
 pub(crate) fn mask_dead_rows(rows: &mut [f32], dead: &[bool], n: usize) {
@@ -939,7 +1109,7 @@ pub(crate) fn v4_show_anchor(
                 drop(slot);
                 if shown {
                     if let Some(m) = dead_mask(dead, a.id, n_act) {
-                        mask_dead_rows(&mut a.strat_sum, m, n);
+                        mask_dead_strategy(a, m, n);
                     }
                 }
             }
