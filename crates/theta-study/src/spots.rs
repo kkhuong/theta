@@ -1172,19 +1172,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
     let (nodes, memory_mb) = (after("nodes").unwrap_or(0.0), after("memory").unwrap_or(0.0));
-    // nash's chip_ev rake (equity.rake) is the same rake.
-    let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(|e| e.get("rake")).and_then(|r| serde_json::from_value(r.clone()).ok());
-    if let Some(r) = a.rake.as_ref().or(equity_rake.as_ref()) {
-        if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
-            let _ = e.cmd("free_tree");
-            return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
-        }
-        e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
-        // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
-        if fast {
-            e.rake_folds(true)?;
-        }
-    }
+    set_rake(&mut e, a)?;
     let general = payoffs.is_some();
     if let Some(p) = &payoffs {
         set_payoffs(&mut e, p)?;
@@ -1203,7 +1191,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The stack the tree was built with: exact on theta's kernel (`configure`); Pio's walks read `set_eff_stack` as a
     // whole number (`%lld`: 37.71 is 37). Not `show_effective_stack`, which is the most anyone puts in along the tree
     // (5 in a 10bb pot with only a half-pot bet and no all-in).
-    let tree_stack = if fast { a.stack } else { tree_stack_of(a.stack) };
+    let tree_stack = tree_stack(a);
     let mut spot = Spot {
         engine: e,
         pot: a.pot,
@@ -1237,11 +1225,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         file_notes: vec![], storage_note: None, file_stamp: None, study_of: None,
         payoffs,
     };
-    if let Some(p) = &spot.payoffs {
-        let given = |k: &str| a.equity.as_ref().and_then(|e| e.get(k)).is_some_and(|v| !v.is_null());
-        let words = p.tournament(!given("depth") || given("depth_rules"), &Value::Null);
-        spot.engine.with_game(|g| g.notes.tournament = words)?;
-    }
+    name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
     }
@@ -1269,6 +1253,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         ));
     }
     Ok((spot, json!({"tree": tree, "run": run, "warnings": warnings})))
+}
+
+/// The stack the tree of `a` is built with.
+fn tree_stack(a: &SolveArgs) -> f64 {
+    if a.algorithm.as_deref().is_none_or(|x| x == "theta") { a.stack } else { tree_stack_of(a.stack) }
 }
 
 /// The stack UPI's `set_eff_stack` builds (whole chips; a stack below one chip as it is).
@@ -1320,7 +1309,31 @@ pub fn with_presets(args: &Value) -> Result<Value, String> {
     Ok(args)
 }
 
-/// The settings of a solve, without where it is kept.
+/// The rake of `a` on the built tree: `rake` (a cash preset's too), else nash's own place for it, `equity.rake`. One function for a solve and for a
+/// `.cfr` that is opened, which holds none itself: until 2026-12-26 such a spot was shown and solved on without its rake.
+fn set_rake(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
+    let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(|e| e.get("rake")).and_then(|r| serde_json::from_value(r.clone()).ok());
+    let Some(r) = a.rake.as_ref().or(equity_rake.as_ref()) else { return Ok(()) };
+    if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
+        let _ = e.cmd("free_tree");
+        return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
+    }
+    e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
+    // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
+    if a.algorithm.as_deref().is_none_or(|x| x == "theta") {
+        e.rake_folds(true)?;
+    }
+    Ok(())
+}
+
+/// Names the tournament of `a` (its payout model `p`) in the game, for the files of the spot.
+fn name_tournament(e: &Engine, p: Option<&icm::Payoffs>, a: &SolveArgs) -> Result<(), String> {
+    let Some(p) = p else { return Ok(()) };
+    let given = |k: &str| a.equity.as_ref().and_then(|e| e.get(k)).is_some_and(|v| !v.is_null());
+    let words = p.tournament(!given("depth") || given("depth_rules"), &Value::Null);
+    e.with_game(|g| g.notes.tournament = words)
+}
+
 /// Makes the tree's terminals pay the tournament model's values (general-sum).
 fn set_payoffs(e: &mut Engine, p: &icm::Payoffs) -> Result<(), String> {
     let mut failed: Option<String> = None;
@@ -1337,6 +1350,7 @@ fn set_payoffs(e: &mut Engine, p: &icm::Payoffs) -> Result<(), String> {
     }
 }
 
+/// The settings of a solve, without where it is kept.
 fn spec_of(a: &SolveArgs) -> Value {
     let mut v = json!({"board": a.board, "pot": a.pot, "stack": a.stack, "oop_range": a.oop_range, "ip_range": a.ip_range});
     let m = v.as_object_mut().unwrap();
@@ -2732,6 +2746,7 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     // The payout model of the saved spot (its equity and table), for the ICM EV units of postflop_node.
     let mut payoffs = None;
     let mut weights = None;
+    let mut solved: Option<SolveArgs> = None;
     if let Some(mut spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
         bunching::of_a_save(&mut spec);
         let a: SolveArgs = crate::parse(&spec)?;
@@ -2752,12 +2767,19 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
         if let Some(b) = a.bunching.as_ref().filter(|b| !matches!(bunching::method(b), Ok(None))) {
             weights = Some(bunching::build(b, &a.board, false)?.0);
         }
+        solved = Some(a);
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
         let hint = if meta.is_some() { String::new() } else { format!(" (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path)) };
         said::file_unreadable(path).text(format!("loading {path}: {m}{hint}"))
     })?;
     let (pot, stack, board) = read_params(&mut e)?;
+    // The stack the tree was built with, not `show_effective_stack`, the most anyone can put in (100 of 250 with one bet of 100).
+    let stack = solved.as_ref().map_or(stack, tree_stack);
+    if let Some(a) = &solved {
+        set_rake(&mut e, a)?;
+        name_tournament(&e, payoffs.as_deref(), a)?;
+    }
     if let Some(v) = weight::after_load(meta.as_ref().map(|m| &m["spot"]), &board, pot, stack) {
         e.set_kernel_options(theta_postflop::kernel::KernelOptions { variant: v, ..Default::default() })?;
     }
@@ -2973,6 +2995,8 @@ pub fn upi(args: &Value) -> Result<Output, String> {
     Ok(Output { json: json!({"replies": replies, "handle": handle, "errors": errors}), text })
 }
 
+#[cfg(test)]
+mod cfr_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

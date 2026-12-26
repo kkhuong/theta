@@ -48,6 +48,8 @@ pot, effective stack and the table's stacks, bet menus as resolved, rake, payoff
 - **Never silently:** a switch is said in the answer and written into the file with the iteration it happened at, and the old accuracy does not count until it is measured again.
 - **The averaging weight never changes by itself.** Who asks for another on a loaded solve starts the average anew and keeps the regrets.
 - A `.cfr` without a note of its averaging is solved on with today's default.
+- An opened `.cfr` is the game that was solved: its tree, rake, payoffs, table and folds come from the settings beside it (until 2026-12-26 the rake did not: such a spot was
+  shown, and solved on, without it, and said it was accurate; open it again).
 
 ## A spot's own file, read back in the same session
 
@@ -203,6 +205,7 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`), for ever; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
 | `theta-postflop`, `check_lock_saves` | a nodelocked 3-way solve of a GPU kernel (CubeCL: `gpu3_cubecl_nodelocked_solves_open_as_saved`, on software Vulkan with `THETA_GPU3_DF=0`; Metal: `gpu3_nodelocked_solves_open_as_saved`), saved, opened, solved on by the CPU and the device: to the bit |
 | `theta-api/tests/preflop_mc_gpu.rs`, `a_nodelocked_hand_of_the_device_opens_with_its_nodelocks` | a preflop hand nodelocked and dealt on the device (the kernel's safe twin), as `.theta` and `.hrcz`: read and sampled on, the nodelocks held |
+| `spots/cfr_tests.rs` | every setting of the game through a `.cfr`, one by one: the opened game is the solved one, in words, EVs, accuracy and solved on. A new setting of the game adds its row |
 | `round_trip_tests.rs`, `nodelocks_come_back_from_a_cfr` | nodelocks through a `.cfr`: its settings name the hands (`nodelocked_hands`), opening puts them back; an older file: the whole decision, said |
 | `theta-api/tests/native_saves.rs` | `.cfr` of every storage or a refusal that keeps the tree; preflop `.theta` and `.hrcz`, there and back |
 | `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |
