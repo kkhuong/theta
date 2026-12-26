@@ -659,7 +659,7 @@ fn a_reduced_file_with_exact_bunching_is_nodelocked_and_goes_on_on_the_gpu() {
     // Every hand's mix is the same in every suit: the tree may stay reduced.
     let how = json!({"line": "", "strategy": {"all": [0.5, 0.5]}, "max_iterations": 0});
     let solved_on = |device: &str, limit: Option<f64>| {
-        let handle = register(None, opening::open(&file, false, json!({"device": device, "threads": 1, "memory_mb": limit}), false).unwrap());
+        let handle = register(None, opening::open(&file, false, json!({"device": device, "threads": 1, "memory_mb": limit}), false, false).unwrap());
         let mut a = how.clone();
         a["handle"] = json!(handle);
         lock(&a).unwrap();
