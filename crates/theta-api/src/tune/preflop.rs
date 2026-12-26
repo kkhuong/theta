@@ -245,11 +245,13 @@ fn classes(s: &mut Session, table: &mut Map<String, Value>, costs: &mut Map<Stri
             continue;
         }
         if s.device_time_up() {
-            note(
-                s,
-                "preflop.nash classes: not all measured, the calibration's time was used up",
-            );
-            break;
+            if s.cut(&class) {
+                note(
+                    s,
+                    "preflop.nash classes: not all measured, the calibration's time was used up",
+                );
+            }
+            continue;
         }
         // What the kernel does not take is the CPU's under every device, so it is no failure and nothing to time.
         if let Some(why) = base.gpu_refusal() {

@@ -154,11 +154,13 @@ pub(super) fn fgs_classes(
             continue;
         }
         if s.device_time_up() {
-            note(
-                s,
-                "preflop.fgs classes: not all measured, the calibration's time was used up",
-            );
-            break;
+            if s.cut(&class) {
+                note(
+                    s,
+                    "preflop.fgs classes: not all measured, the calibration's time was used up",
+                );
+            }
+            continue;
         }
         let mut cpu_only = |why: String| {
             detail.insert(class.clone(), json!({"choice": "cpu", "note": why}));

@@ -748,7 +748,7 @@ postflop_load_multiway.target_exploitability	app	multiwaymodel.js
 postflop_load_multiway.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_load_multiway.threads	out	reading a decision is quick
 postflop_load_multiway.memory_limit_mb	out	the file was solved on this computer or is refused by the server
-postflop_load_multiway.device	out	a solve that goes on from an opened spot runs where a new one would (auto)
+postflop_load_multiway.device	app	multiwaymodel.js
 gtow_range	app	rangeviewer.js#gtow_range
 gtow_range.range	app	rangeviewer.js
 gtow_range.range.text	app	rangeviewer.js

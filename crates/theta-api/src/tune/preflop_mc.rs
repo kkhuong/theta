@@ -87,11 +87,13 @@ pub(super) fn mc_classes(
             continue;
         }
         if s.device_time_up() {
-            note(
-                s,
-                "preflop.mc classes: not all measured, the calibration's time was used up",
-            );
-            break;
+            if s.cut(&class) {
+                note(
+                    s,
+                    "preflop.mc classes: not all measured, the calibration's time was used up",
+                );
+            }
+            continue;
         }
         let run = |gpu: bool, seed: u64| -> Result<(f64, theta_preflop::mc::McSolver), String> {
             let mut m = spot.solver(seed, 8);

@@ -431,6 +431,8 @@ struct Session<'a> {
     /// A calibration nobody asked for stops for solves ([`pause`]); how long it stood still.
     pause: Option<Pause>,
     paused: std::cell::Cell<Duration>,
+    /// Knobs and classes the time limit left out.
+    cut: std::cell::RefCell<Vec<String>>,
     /// What an interrupted calibration of this profile measured before ([`pause`]): taken over, not measured again.
     kept: Option<Value>,
     /// When the device measurements began, and what [`Self::paused`] was then.
@@ -441,7 +443,7 @@ struct Session<'a> {
 
 impl<'a> Session<'a> {
     fn new(profile: Profile, machine: Machine, deadline: Duration, cancel: Option<&'a AtomicBool>) -> Session<'a> {
-        Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, others: std::cell::RefCell::new(theta_runtime::sysinfo::OthersLoad::start(tuning::left_load())), made_up_load: None, pause: None, paused: Default::default(), kept: None, devices_since: Default::default(), holdout: None }
+        Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new(), low_confidence: false, others: std::cell::RefCell::new(theta_runtime::sysinfo::OthersLoad::start(tuning::left_load())), made_up_load: None, pause: None, paused: Default::default(), cut: Default::default(), kept: None, devices_since: Default::default(), holdout: None }
     }
 
     /// Whether other programs keep at least half the cores busy: not the calibration itself.
@@ -471,13 +473,6 @@ impl<'a> Session<'a> {
     /// What a race that runs no operation asks whether to stop.
     fn stop_flag(&self) -> std::sync::Arc<AtomicBool> {
         self.pause.as_ref().map(|p| p.stop.clone()).unwrap_or_default()
-    }
-
-    /// Whether the device measurements' time ([`device::device_budget`]) is used up (it starts at the first call).
-    fn device_time_up(&self) -> bool {
-        let (since, paused) = self.devices_since.get().unwrap_or_else(|| (Instant::now(), self.paused.get()));
-        self.devices_since.set(Some((since, paused)));
-        since.elapsed().saturating_sub(self.paused.get() - paused) > device::device_budget(self.profile)
     }
 
     fn repeats(&self) -> usize {
@@ -522,6 +517,7 @@ impl<'a> Session<'a> {
             return Ok(None);
         }
         if self.over_budget() {
+            self.cut(knob);
             self.skip(knob, "not measured: the profile's time was used up");
             return Ok(None);
         }
@@ -911,6 +907,7 @@ fn document(s: &Session, whole: bool) -> Result<Value, String> {
         "margin": MARGIN,
         "confidence": if low { "low" } else { "normal" },
         "device_holdout": s.holdout,
+        "not_reached": Some(s.cut.borrow().clone()).filter(|c| !c.is_empty()),
         "knobs": knobs,
         "speeds": s.speeds,
         "machine": {

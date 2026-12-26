@@ -101,6 +101,24 @@ impl Session<'_> {
 }
 
 impl Session<'_> {
+    /// Notes that the time was up before `name`, a knob or a class. Whether it is the first of its path.
+    pub(super) fn cut(&self, name: &str) -> bool {
+        let path = |n: &str| n.split('/').next().map(String::from);
+        let mut all = self.cut.borrow_mut();
+        let first = all.iter().all(|n| path(n) != path(name));
+        all.push(name.into());
+        first
+    }
+
+    /// Whether the device measurements' time ([`super::device::device_budget`]) is used up (it starts at the first call).
+    pub(super) fn device_time_up(&self) -> bool {
+        let (since, paused) = self.devices_since.get().unwrap_or_else(|| (Instant::now(), self.paused.get()));
+        self.devices_since.set(Some((since, paused)));
+        since.elapsed().saturating_sub(self.paused.get() - paused) > super::device::device_budget(self.profile)
+    }
+}
+
+impl Session<'_> {
     /// Whether the interrupted calibration this one goes on from measured `name`, a knob or a class.
     fn had(&self, name: &str) -> Option<&Value> {
         self.kept.as_ref().filter(|k| k["interrupted"]["profiles"][self.profile.name()]["measured"].as_array().is_some_and(|m| m.iter().any(|x| x == name)))
@@ -186,6 +204,45 @@ pub(super) fn over(old: &Value, new: Value) -> Value {
     out
 }
 
+/// `new`, a whole calibration, with what `old` has of the knobs and classes its time did not reach.
+fn not_reached(old: &Value, mut new: Value) -> Value {
+    let mut low = false;
+    let mut left = vec![];
+    for name in new["not_reached"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>() {
+        if name.contains('/') {
+            let (had, has) = (&old["knobs"]["device"], &mut new["knobs"]["device"]);
+            if had["value"][&name].is_null() || !has["value"][&name].is_null() {
+                left.extend(has["value"][&name].is_null().then_some(name));
+                continue;
+            }
+            for part in ["value", "costs", "classes"] {
+                if !had[part][&name].is_null() {
+                    has[part][&name] = had[part][&name].clone();
+                }
+            }
+            low |= had["classes"][&name]["low_confidence"] == true;
+            continue;
+        }
+        let (had, has) = (&old["knobs"][&name], &mut new["knobs"][&name]);
+        if had["value"].is_null() {
+            left.push(name);
+        } else if has["value"].is_null() {
+            *has = had.clone();
+            low |= old["confidence"] == "low";
+        } else if let (Some(all), Some(before)) = (has["value"].as_object_mut(), had["value"].as_object()) {
+            // (`batch.device`: one of its races.)
+            before.iter().for_each(|(k, v)| { all.entry(k).or_insert_with(|| v.clone()); });
+        }
+    }
+    if low {
+        new["confidence"] = json!("low");
+    }
+    if new["not_reached"].is_array() {
+        new["not_reached"] = json!(Some(left).filter(|l| !l.is_empty()));
+    }
+    new
+}
+
 /// The file to keep after any calibration: `new`, beside what the valid file `old` has that `new` cannot stand for. After one that gave up
 /// that is [`over`]; after a whole one, what a longer profile had measured when it gave up.
 pub(super) fn joined(old: Option<&Value>, new: Value) -> Value {
@@ -193,6 +250,7 @@ pub(super) fn joined(old: Option<&Value>, new: Value) -> Value {
     if !new["interrupted"].is_null() {
         return over(old, new);
     }
+    let new = not_reached(old, new);
     let rank = |name: &str| Level::parse(name).map_or(0, |l| 1 + l as usize);
     let mine = rank(new["profile"].as_str().unwrap_or(""));
     let map = |v: &Value| v.as_object().cloned().unwrap_or_default();
@@ -201,7 +259,12 @@ pub(super) fn joined(old: Option<&Value>, new: Value) -> Value {
         return new;
     }
     let mut out = new;
+    let low = |doc: &Value, class: &str| doc["knobs"]["device"]["classes"][class]["low_confidence"].as_bool();
     for name in longer.values().filter_map(|p| p["measured"].as_array()).flatten().filter_map(Value::as_str) {
+        // One from a busy machine never goes before a fresh one that is not.
+        if low(old, name) == Some(true) && low(&out, name) == Some(false) {
+            continue;
+        }
         if old["knobs"].get(name).is_some() {
             out["knobs"][name] = old["knobs"][name].clone();
             continue;
@@ -352,6 +415,34 @@ mod tests {
         let [mut a, mut b, mut c] = [Map::new(), Map::new(), Map::new()];
         assert!(s.take_class("d1", &mut a, &mut b, &mut c) && !s.take_class("q2", &mut a, &mut b, &mut c));
         assert_eq!(joined(Some(&whole), doc("default", true, 0, json!({"q1": "cpu"})))["knobs"]["device"]["value"], json!({"q1": "cpu"}));
+    }
+
+    /// A whole run whose time was up keeps what the file before it has of the rest, and nothing of what it raced itself; and what a longer
+    /// profile measured on a busy machine never goes before a fresh race that was not.
+    #[test]
+    fn what_the_time_left_out_stays_and_a_busy_race_gives_way() {
+        let class = |low: bool, note: &str| json!({"low_confidence": low, "note": note});
+        let doc = |profile: &str, table: Value, classes: Value| json!({"profile": profile, "device_plan": 3, "tuned_at": 1, "confidence": "normal", "speeds": {},
+            "knobs": {"device": {"value": table, "costs": {}, "classes": classes}}});
+        let mut old = doc("default", json!({"a/1": "gpu", "b/1": "gpu", "d/1": "gpu"}), json!({"a/1": class(false, "old"), "b/1": class(true, "old"), "d/1": class(false, "old")}));
+        old["knobs"]["pf.split"] = json!({"value": 4});
+        old["knobs"]["batch.device"] = json!({"value": {"flop": "both", "flop+locked": "both"}});
+        let mut new = doc("default", json!({"a/1": "cpu"}), json!({"a/1": class(false, "new"), "b/1": {"note": "time"}, "c/1": {"note": "time"}}));
+        new["knobs"]["pf.split"] = json!({"value": null});
+        new["knobs"]["batch.device"] = json!({"value": {"flop": "cpu"}});
+        new["not_reached"] = json!(["pf.split", "b/1", "c/1", "batch.device"]);
+        let kept = joined(Some(&old), new);
+        let device = &kept["knobs"]["device"];
+        // `d/1` was refused, not cut: the old race does not stand.
+        assert_eq!(device["value"], json!({"a/1": "cpu", "b/1": "gpu"}));
+        assert_eq!((&device["classes"]["a/1"]["note"], &device["classes"]["b/1"]["note"], &device["classes"]["c/1"]["note"]), (&json!("new"), &json!("old"), &json!("time")));
+        assert_eq!((&kept["knobs"]["pf.split"]["value"], &kept["knobs"]["batch.device"]["value"]), (&json!(4), &json!({"flop": "cpu", "flop+locked": "both"})));
+        assert_eq!((&kept["not_reached"], &kept["confidence"]), (&json!(["c/1"]), &json!("low")));
+        // The longer profile's, given up: `x` from a busy machine, `y` not.
+        let mut old = doc("quick", json!({"x/1": "gpu", "y/1": "gpu"}), json!({"x/1": class(true, "old"), "y/1": class(false, "old")}));
+        old["interrupted"] = json!({"why": WHY, "profiles": {"default": {"times": 1, "measured": ["x/1", "y/1"]}}});
+        let fresh = doc("quick", json!({"x/1": "cpu", "y/1": "cpu"}), json!({"x/1": class(false, "new"), "y/1": class(false, "new")}));
+        assert_eq!(joined(Some(&old), fresh)["knobs"]["device"]["value"], json!({"x/1": "cpu", "y/1": "gpu"}));
     }
 
     /// `theta tune` by hand: the one in the background ends at once, also while it stands still for a solve.

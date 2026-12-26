@@ -259,7 +259,7 @@ export function multiwayPage() {
     if (!ok) return;
     const old = solved;
     let ask;
-    try { ask = M.furtherArgs(old.file, its.value, target.value); } catch (e) { toast(e, 'error'); return; }
+    try { ask = M.furtherArgs(old.file, its.value, target.value, old.args?.device); } catch (e) { toast(e, 'error'); return; }
     busy(true);
     pb.set(null, 'Reading the solution…');
     try {

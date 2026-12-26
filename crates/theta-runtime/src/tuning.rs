@@ -952,6 +952,14 @@ pub fn file_profile() -> Option<(String, u64)> {
     l.valid.then(|| (l.profile.clone(), l.plan))
 }
 
+/// The profile to run for a class the file lacks and `level` measures. A file of that profile that lacks it was cut by the time limit, which would
+/// cut it again: the thorough one, which has the time.
+pub fn to_run(level: crate::tuning_plan::Level) -> crate::tuning_plan::Level {
+    use crate::tuning_plan::{Level, VERSION};
+    let ran = file_profile().is_some_and(|(p, plan)| plan >= VERSION && Level::parse(&p).is_some_and(|has| has >= level));
+    if ran { Level::Thorough } else { level }
+}
+
 /// Reads the file again (after a calibration wrote it, or a reset).
 pub fn reload() {
     *stamp().lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -1229,7 +1237,7 @@ fn device_classes(have: bool) -> Value {
     let l = loaded();
     let measured = |k: &str| l.device.contains_key(k) || k.starts_with("report/") && batch_device("flop", k.ends_with("+locked")).is_some();
     let missing: Vec<Value> = MEASURED.iter().filter(|_| have).flat_map(|(level, keys)| keys.iter().map(move |k| (level, k)))
-        .filter(|(_, k)| !measured(k)).map(|(level, k)| json!({"class": k, "measured_by": level.command()})).collect();
+        .filter(|(_, k)| !measured(k)).map(|(level, k)| json!({"class": k, "measured_by": to_run(*level).command()})).collect();
     json!({"not_measured": missing, "never": REFUSED.iter().chain(UNTIMED).map(|(p, why)| json!({"classes": p, "why": why})).collect::<Vec<_>>()})
 }
 

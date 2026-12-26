@@ -2520,7 +2520,7 @@ Metal device) is never measured and never chosen.
 - **Order**: the devices have 10 minutes (quick 2, thorough 45); a class not started by then is listed as not measured. All that quick measures comes first, then the other
   exact turns, turns past 64 MB, preflop, the short rivers and turns, big tables' FGS, the 2-way flop, the report's GPU worker, the realization and label flops, and the
   holdout. An M3 Pro does not get through all of it: the default profile may end before the last of these, and on a slower machine before the flop.
-  `theta tune --thorough` has the time.
+  `theta tune --thorough` has the time, and the notes name it where the default profile ran and left a class out. What the file had of such classes stays.
 - **Profiles**: quick (first use, about a minute: the river's chip EV, payoffs and exact bunching, the turn with exact
   bunching, a nodelocked river and turn, both with `marginal` bunching), default (some minutes: river and turn in every feature and storage, turns past 64 MB, nodelocks
   under chip EV and ICM, 3-way rivers and turns, a nodelocked 3-way turn; as far as its time goes, one 2-way flop, the batch device and the holdout), thorough (the full mode: also

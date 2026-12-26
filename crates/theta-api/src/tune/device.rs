@@ -468,6 +468,7 @@ pub(super) fn device_classes(s: &mut Session, planned: &Planned, turns: std::ops
             continue;
         }
         if s.device_time_up() {
+            written_under(&key).iter().for_each(|c| { s.cut(c); });
             detail.insert(key, json!({"note": "not measured: the calibration's time was used up"}));
             continue;
         }
@@ -572,7 +573,7 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
     let mut entry = json!({"value": {}, "default": "CPU workers only"});
     for locked in if s.profile == Profile::Thorough { &[false, true][..] } else { &[false] } {
         let name = if *locked { "flop+locked" } else { "flop" };
-        let race = if s.device_time_up() { Err("not measured: the calibration's time was used up".to_string()) } else { batch_race(s, *locked)? };
+        let race = if s.device_time_up() { s.cut(KNOB); Err("not measured: the calibration's time was used up".to_string()) } else { batch_race(s, *locked)? };
         match race {
             Ok((both, detail)) => {
                 entry["value"][name] = json!(if both { "both" } else { "cpu" });

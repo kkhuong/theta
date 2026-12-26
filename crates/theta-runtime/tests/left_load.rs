@@ -2,7 +2,7 @@
 //! file of its own).
 
 use serde_json::json;
-use theta_runtime::tuning;
+use theta_runtime::{tuning, tuning_plan};
 
 /// The load of a calibration that ended fades as the 1-minute average does, and is nobody's after ten minutes; the file's device table is
 /// shown as it is in force, not as the default.
@@ -37,7 +37,10 @@ fn a_calibrations_own_load_is_known_and_its_choices_are_shown() {
 
     // `auto` uses the choice and says so, and asks for no measurement by itself.
     use theta_runtime::device::{decide, Choice, Class, Context, Refusals};
-    tuning::set_background_starter(|c| panic!("{c} is measured"));
+    tuning::set_background_starter(|c| {
+        assert!(c.contains("/flop/"), "{c} is measured");
+        false
+    });
     let auto = || {
         let d = decide("auto", &Class::parse(class).unwrap(), &Refusals::default(), &Context { gpu_built: true, ..Context::default() }).unwrap();
         assert_eq!(d.choice, Choice::Gpu);
@@ -50,4 +53,16 @@ fn a_calibrations_own_load_is_known_and_its_choices_are_shown() {
     again["knobs"]["device"]["classes"][class] = json!({"low_confidence": false});
     tuning::store(&again).unwrap();
     assert!(!auto().contains("low confidence"));
+
+    // A class the file lacks: the profile that measures it; where that one ran and had no time for it, the one that has.
+    let flop = Class::parse("solve/2/flop/medium/chipev/none/f32").unwrap();
+    for (profile, plan, command) in [("quick", tuning_plan::VERSION, "`theta tune`"), ("default", 1, "`theta tune`"), ("default", tuning_plan::VERSION, "`theta tune --thorough`")] {
+        let mut file = doc.clone();
+        (file["profile"], file["device_plan"]) = (json!(profile), json!(plan));
+        tuning::store(&file).unwrap();
+        let note = decide("auto", &flop, &Refusals::default(), &Context { gpu_built: true, ..Context::default() }).unwrap().note.unwrap();
+        assert!(note.contains(&format!("{command} measures it")), "{profile}: {note}");
+        let missing = tuning::show()["device_classes"]["not_measured"].as_array().unwrap().iter().find(|c| c["class"] == flop.key()).unwrap()["measured_by"].clone();
+        assert_eq!(format!("`{}`", missing.as_str().unwrap()), command, "{profile}");
+    }
 }

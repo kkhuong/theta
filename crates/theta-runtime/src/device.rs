@@ -591,7 +591,7 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
                         let race = crate::tuning_plan::measured_at(class).filter(|_| source == Source::Tuned && measured != key);
                         let bigger = match race {
                             Some(_) if crate::tuning::request_background(&key) => "; this size is being measured in the background".to_string(),
-                            Some(l) => format!("; `{}` measures this size", l.command()),
+                            Some(l) => format!("; `{}` measures this size", crate::tuning::to_run(l).command()),
                             None => String::new(),
                         };
                         cpu(with(match crate::tuning::measured_margin(&key) {

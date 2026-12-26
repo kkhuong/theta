@@ -196,8 +196,10 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
             continue;
         }
         if s.device_time_up() {
-            note(s, "flop classes: not all measured, the calibration's time was used up");
-            break;
+            if s.cut(&class) {
+                note(s, "flop classes: not all measured, the calibration's time was used up");
+            }
+            continue;
         }
         // The GPU alone is not raced: both users of these classes run a GPU choice as a GPU worker beside the CPU ones
         // (the rounds' worker queue; leafnet_data's process worker 0), so `workers` is what a GPU choice would run
