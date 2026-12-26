@@ -2,7 +2,8 @@
 
 **In short.** On CubeCL (CUDA, Vulkan) a solve's GPU memory stayed taken after the solve, once for every thread that ever solved. Now it goes back when
 the solve's buffers are gone. A class whose GPU race failed was said to be "measured fastest" on the CPU; now the answer gives the GPU's error, and an
-interrupted calibration that goes on races the class again. Shown on software Vulkan; **not yet on an NVIDIA card**.
+interrupted calibration that goes on races the class again. Shown on software Vulkan and on an RTX 4090, CUDA and Vulkan
+(2026-12-26, commit da5b7b16d; results/gpu_tests_2026-12-26T0551_nvidia_geforce_rtx_4090 on theta-nvidia-run-1225).
 
 ## How it was found
 
@@ -25,7 +26,8 @@ CubeCL's own report of what it took from the device, software Vulkan (Mesa llvmp
 
 (MB: millions of bytes.) `memory_cleanup` then took FGS from 388 to 96 MB in 88 ms, and the 18 postflop solves from 363 to 63 MB in 5 ms.
 
-CUDA goes through the same per-thread stores and the same call (read in its source), so this is the likely cause on the 4090. It has not been shown there.
+CUDA goes through the same per-thread stores and the same call (read in its source), so this is the likely cause on the 4090. With the memory given back, both races ran
+through on a 4090 (below); the old code was not run again on that card.
 
 ## What changed (`theta_runtime::cubecl_memory`)
 
@@ -60,6 +62,8 @@ CUDA goes through the same per-thread stores and the same call (read in its sour
 
 ## Open
 
-- NVIDIA: `scripts/gpu-cloud/nvidia_memory_session.sh` runs these memory tests on CUDA and Vulkan and the two FGS races, nothing else.
+- NVIDIA, done: `scripts/gpu-cloud/nvidia_memory_session.sh` passed all its steps on an RTX 4090 beside an EPYC 75F3; `theta tune`'s two FGS races have GPU times
+  now and choose the GPU (6 players, depth 3: 2.09 s against 5.50 s on the CPU; 9 players, depth 2: 4.07 s against 9.47 s; BB ante of 1 bb, posted first, from the
+  stack), with 277 MB taken from the card after them, 92 MB of it in use.
 - Known small losses of `auto` on the 4090, left as they are: a 2-way flop in 16-bit storage (the CPU is taken where the GPU is 1.3 to 1.4 times faster, on solves of 0.6 to 2.2 s) and a
   small nodelocked 3-way river (1.16 times, on 67 ms).
