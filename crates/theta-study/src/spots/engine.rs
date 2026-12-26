@@ -245,6 +245,11 @@ impl Engine {
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
     }
 
+    /// The hands a loaded file holds, for Pio's algorithms (`theta_pio`'s `Session::take_frozen_hands`).
+    pub fn take_frozen_hands(&mut self) {
+        self.session.take_frozen_hands();
+    }
+
     /// Refuses the configured spot when no two hands of its ranges can be dealt on its board, with the `folded` players'
     /// hands out of the deck (theta-postflop `deals`): by the cards alone, before anything is built.
     pub fn check_deals(&mut self, folded: &[Vec<u64>]) -> Result<(), String> {

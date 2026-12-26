@@ -796,7 +796,9 @@ at the node, before and after):
 - `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
   hands with the highest EV of that action over their best alternative take it first).
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
-  not named keep their solved strategy.
+  not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
+  2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
+  too, and the v4 algorithms forgot a partial one in a `.theta` file).
 - `freeze_line: true` also locks every decision on the way to this one (both players) at its current strategy, so
   both ranges arrive as solved (`frozen` in the result lists them); `fit` chooses how a `frequency` lock reaches its
   number: `"ev"` (default: least EV loss), `"scale"` (every hand's frequency of the action scaled by one factor,

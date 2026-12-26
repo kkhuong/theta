@@ -42,7 +42,7 @@ use crate::avx_approx::{bitlog, rcp_newton, rcp_raw, rsqrt_newton, rsqrt_raw};
 use crate::pio_mem::hand_width;
 
 use crate::iso::{suit_iso, SuitIso};
-use crate::river_order::{river_published_order, river_removal_on, river_strength_pos};
+use crate::river_order::{river_lock_scatter, river_published_order, river_removal_on, river_strength_pos};
 use theta_postflop::cards::{combo_cards, combo_index, Card, NUM_CARDS, NUM_COMBOS};
 use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
@@ -494,6 +494,36 @@ pub fn clear_combo_lock(a: &mut ActionNode, a_pio: &mut PioSlot) {
     a.set_frozen(None);
     if let Some(p) = a_pio.as_mut() {
         p.combo_lock = None;
+    }
+}
+
+/// The combo-lock bytes of every decision whose hands are held without them: a `.theta` file keeps the held hands
+/// (`ActionNode::frozen`), while the v4 walks and the UPI commands read the bytes.
+pub fn combo_locks_of_frozen(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2]) {
+    match node {
+        Node::Action(a) => {
+            if let Some(held) = a.frozen() {
+                let mut bytes = [0u8; NUM_COMBOS];
+                for (&(c1, c2), &f) in hands[a.player].iter().zip(held) {
+                    bytes[combo_index(c1, c2)] = u8::from(f);
+                }
+                if a.board.len() == 5 {
+                    bytes = river_lock_scatter(&a.board, &bytes);
+                }
+                pio.slot(a.id)
+                    .get_or_insert_with(Default::default)
+                    .combo_lock = Some(bytes.to_vec());
+            }
+            for c in &mut a.children {
+                combo_locks_of_frozen(c, pio, hands);
+            }
+        }
+        Node::Chance(c) => {
+            for ch in c.children_mut().iter_mut() {
+                combo_locks_of_frozen(ch, pio, hands);
+            }
+        }
+        Node::Fold { .. } | Node::Showdown { .. } => {}
     }
 }
 

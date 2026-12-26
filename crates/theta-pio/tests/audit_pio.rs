@@ -464,6 +464,43 @@ fn locked_bet_all_makes_oop_call() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
+/// A mixed row stays too (a pure one stood still by itself in `original_pio`), for the whole decision (`lock_node`) and
+/// for one hand of it (`combo_lock_node`): IP bets the air 30 % of the time after the solve, in every walk. The hand beside
+/// it learns: the nuts bet more (any bet from 60 % on is as good as a check: OOP folds). Its combo index is past 1080, and
+/// until 2026-12-26 such hands of a river were locked with any hand beside them.
+#[test]
+fn a_mixed_lock_holds_for_a_decision_and_for_a_hand() {
+    let mut bad = vec![];
+    for alg in ["auto", "v4_small", "v4_large", "pio_cfr", "original_pio"] {
+        for whole in [true, false] {
+            let mut s = polar(alg);
+            let names = hand_order(&mut s);
+            let at = |n: &str| names.iter().position(|x| x == n).unwrap();
+            let mut line = String::from("set_strategy r:0:c");
+            for p in ["0.7", "0.3"] {
+                line.push_str(&format!(" {p}").repeat(1326));
+            }
+            assert!(run(&mut s, &line).starts_with("set_strategy ok"), "{alg}");
+            let lock = if whole {
+                "lock_node r:0:c".to_string()
+            } else {
+                let mut mask = vec!["0"; 1326];
+                mask[at("6c5d")] = "1";
+                format!("combo_lock_node r:0:c {}", mask.join(" "))
+            };
+            assert!(run(&mut s, &lock).contains("ok!"), "{alg}");
+            run(&mut s, "go 500 steps");
+            run(&mut s, "wait_for_solver");
+            let ip = nums(&run(&mut s, "show_strategy r:0:c"));
+            let (nuts, air) = (ip[1][at("KsKh")], ip[1][at("6c5d")]);
+            if (air - 0.3).abs() > 1e-3 || (whole && (nuts - 0.3).abs() > 1e-3) || (!whole && nuts < 0.5) {
+                bad.push(format!("{alg}, whole {whole}: the nuts bet {nuts}, the air {air}"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
 /// The golden river spot (tests/golden/river.upi: two sizes and a raise, 6-7 hand classes a side) after 5000
 /// iterations. Before the v4 walks showed their average (bug 3): auto / v4_small 0.90 % of the pot, v4_large 1.70 %;
 /// after: 0.013 each; pio_cfr 0.000.

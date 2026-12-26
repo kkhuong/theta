@@ -2926,3 +2926,5 @@ pub fn upi(args: &Value) -> Result<Output, String> {
 mod tests;
 #[cfg(test)]
 mod round_trip_tests;
+#[cfg(test)]
+mod pio_lock_tests;
