@@ -779,8 +779,8 @@ impl Worker {
             _ => None,
         };
         crate::nash::load::refuse_strategies(&options, a.reset, &hand.solver)?;
-        if options.samples() && (a.reset != ResetArg::All || crate::nash::realize::names_flop_values(&hand.settings)) {
-            crate::nash::realize::refuse_without_flop_values(&hand.settings, &hand.solver)?;
+        if options.samples() {
+            crate::nash::realize::refuse_without_flop_values(&hand.settings)?;
         }
         // Refused before anything changes, as by `load`; the generator itself is set after the reset.
         mc_rng(&options)?;

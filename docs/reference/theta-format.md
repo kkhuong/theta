@@ -3,6 +3,7 @@
 Every field of a two-player file and of a hand before the flop with its meaning and unit, and the summary and header that all four kinds share. How a file is opened, solved on and refused: [saves.md](saves.md). (The settings of 3+ way files and reports: not listed yet.)
 
 **Units.** `chips`: the chips the spot was given in. `% of the pot`: the pot before the bet. `value`: chips, or with tournament payoffs the unit the prizes were given in. Lists "by player" are in the order the players act after the flop (two players: OOP, IP); "by seat" are the table's.
+An amount that was typed (stacks, blinds, ante) is the full number, as the shortest text that reads back to it: an ante of a seventh of a blind is 0.14285714285714285, and nothing rounds or refuses it.
 Null: there is none, or it is not known.
 
 ## The header (64 bytes, little-endian)
@@ -102,7 +103,7 @@ Filled in by: **C** the call, as it is; **D** a default of Theta's where the cal
 | `table.ante_type` | "every_player"; the big blind for all: "big_blind_ante_first", "big_blind_blind_first" (which of the two is paid first by a short stack) | D |
 | `table.straddle` | "none", "single" (first seat, two big blinds), "double" (first seat two, second four), "button" | D |
 | `table.dead_small_blind`, `.moving_button` | nobody posts the small blind; how the button moves (the next hands of FGS) | D |
-| `table.parts_of_a_chip` | amounts are counted in 1/100, 1/10,000 or 1/1,000,000 of a chip | T |
+| `table.parts_of_a_chip` | the hand is played in 1/100, 1/10,000 or 1/1,000,000 of a chip, the coarsest that holds the amounts; what no millionth holds (a third of a blind) is played at the nearest | T |
 | `table.bet_caps` | before, after the flop: `max_bet` (one bet or raise), `max_bet_total` (a player's bets on a street), `bet_increment`, `min_bet`: chips; `max_raises`: a street, after the opening bet. Null: none | C |
 | `payoffs` | `name`, then its own. "chip_ev": `rake` (null, or `fraction` of the pot, `cap` in chips, `taken`: "every_pot", "at_a_showdown", "at_a_showdown_or_after_a_3bet"). "icm": `payouts` (first place first, the user's unit), `bounty` (null; "knockout": `amount`; "progressive": `bounties` by seat, `factor`, the share paid out). "mtt_icm": also `other_stacks` (chips), `other_bounty` (of each of them), `method` ("hrc", "de": as used, never "auto"). "milestone": `seats`, `seat_value`, `extra`, `target` (chips). "fgs": also `depth`, `depth_3way` (hands), `next_level` (null, or `at_depth`, `big_blind`, `small_blind`, `ante`). "continuation": `players`, `steps`, `max_active` | C; D: `taken`, `factor`, `method`, both depths, the three of "continuation" |
 | `tree.before_the_flop` | how the tree was grown. `type` "push_fold", "simple", "general" with every setting of `nash`'s `tree` by its name there: sizes in the call's notation, `preflop_allin_threshold` (% of the effective stack from which a raise is all-in), `preflop_add_allin_spr` (stack to pot), `allowed_flats_per_raise` (against limps, opens, 3-bets, ...), `caller_extra` (share), `seat_sizes`. "script": a tree script, whose text is the user's and not in the file; "hrc": a file of HRC's | C, D |
@@ -122,9 +123,10 @@ a hand the board blocks. A file made with others is refused in words. The tables
 
 | Beside `inputs` | What |
 |---|---|
+| `settings.fingerprint` | SHA-256 of the hand as built ([saves.md](saves.md)). Null: a file made from an `.hrcz` |
 | `settings.method` | `sampling` ("plain", "explore", "pruned"), `boards_per_showdown`: how it is dealt on unless the call says otherwise. Null: a file of HRC's |
 | `settings.hrc` | the hand in HRC's words (`settings.json` of an `.hrcz`), to write one from this file and for the app's form. **Nothing opens or solves by it** |
-| `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing sampled). Chip EV: chips times `parts_of_a_chip` / 100; else the prizes' unit. The values at the ends are in the same unit. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
+| `state.eqpre`, `.eqpost` | by seat, value before the hand and as the last run sampled it (null: nothing sampled since the strategies were last reset or changed). Chip EV: chips times `parts_of_a_chip` / 100; else the prizes' unit. The values at the ends are in the same unit. `eqpre` and the ends are compared on opening: a difference over a millionth is said with both numbers, and the file's stay |
 
 ## What cannot be changed later
 
@@ -136,7 +138,7 @@ A new field, model, storage or kind can always be added. A new program gives a f
 | `inputs` (also before the flop, with `settings.method`) | refuses the file by the field's name: another game |
 | the call's settings (`settings.spot`; 3+ way: `settings`) | refuses it by its name, but for those on `may_be_passed_over`, which it names |
 | anything named in `needs` | refuses the file by that name |
-| a part of a decision's numbers, bytes of the header | refuses the file |
+| a part of a decision's numbers, bytes left over in a record, bytes of the header | refuses the file |
 | the summary; inside `game`, `tournament`, `solved_with`, `settings.results`; `settings.hrc` and `state` of a hand before the flop; the parts of a report | says nothing: what has to be known there goes on `needs`(`a_field_that_would_be_passed_over_in_silence_is_decided_on` fails until a new name there is decided on; a report's rows are not looked at) |
 
 These cannot be added to or changed without a new version, or without old files needing their old reader:

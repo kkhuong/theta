@@ -206,6 +206,11 @@ fn solver(
     if let Some(subtree) = subtree {
         solver.set_subtree(subtree)?;
     }
+    if let Some(built) = save.settings.get(theta_save::inputs::FINGERPRINT).and_then(|f| f.as_str()) {
+        if theta_save::fingerprint(&solver) != built {
+            return Err("this Theta builds another hand from the file's settings than the one it was solved on (its fingerprint differs)".into());
+        }
+    }
     solver.notes = save.notes.clone();
     let mut told = Vec::new();
     if save.settings.get(theta_save::inputs::KEY).is_some() {

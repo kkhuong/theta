@@ -27,10 +27,34 @@ Time: the first use of a card table in a process now checks its SHA-256: 0.85 s 
 ## Lost settings
 
 `theta-api/tests/preflop_files.rs` changes one setting of a file and opens it: rake (none, another share, cap or kind), a stack, the ante, who posts it, straddle, splash, a prize, FGS depth, the ICM method, a bounty, a stack at another table, the
-steps of the continuation model, a milestone's target. Each is refused or said with both numbers. Not noticed, as no value depends on it: how the button moves, without FGS.
+steps of the continuation model, a milestone's target, how the button moves, a weight in a starting range. Each is refused (the tree cannot be played, or the fingerprint of the built hand is another) or said with both numbers.
+
+## Amounts that are no round number of chips
+
+The list keeps what was typed in full; the hand is played in up to a millionth of a chip. `preflop_files.rs` solves hands of 2 to 9 players with stacks like 19.875 and 7.3125 and an ante of 1/8, 1/7 and 1/3 of a blind (every player's, or the big blind's), typed in blinds (blind 1) and in chips
+(blind 100, 700, 300; ante 100 in the last two), saves, opens, saves again and solves again from the file: the same bits each time.
+
+The two typings against each other (3,000 deals, one thread, one seed):
+
+| Ante | Strategies | EVs |
+|---|---|---|
+| 1/8 | the same bits (3 to 8 players) | the same bits |
+| 1/7 | up to 7e-7 apart | up to 2.4e-7 blinds |
+| 1/3 | four hands up to 2.7e-5 apart; two (2 and 4 players, general tree) up to 0.98 | up to 7e-7 blinds; the two: 0.055 and 0.19 |
+
+Those two are not another game: the trees are the same, their amounts at most 3.3e-7 blinds apart, and the answers agree to 1e-6 up to 100 (2 players) and 1,000 deals (4 players). Then one sampled action falls on the other side, and from there every later deal differs. Moving the ante of the **same** typing by 0.00001 chips
+does the same, and the distance is that of another seed:
+
+| Players, deals | The two typings, EV | Ante moved by a hair | Another seed |
+|---|---|---|---|
+| 2, 3,000 | 0.055 | 0.028 | 0.079 |
+| 2, 2,000,000 | 0.005 | 0.003 | 0.002 |
+| 4, 3,000 | 0.19 | 0.059 | 0.19 |
+| 4, 2,000,000 | 0.0045 | 0.0094 | 0.021 |
+
+A third of a blind of 1 is not a whole number of millionths of a chip and 100 chips are, so the same bits cannot be promised there; the test asks for the same tree and for 1e-6 after 100 deals.
 
 ## Not covered
 
 - GPUs: no solve of a GPU was compared. The list does not touch the kernels; the hand they get is the same.
 - The checksum of groups made by rule on another system: `saves elsewhere` in CI opens `preflop-turn-by-rule.theta`; not run yet.
-- `postflop: realization` with exact solves is in no file of the tests (minutes); its settings are in the list as the leaf net's are.

@@ -385,7 +385,6 @@ simple postflop bet rules.
   A whole-hand save names how its flops were valued (`engine.flopvalues`: `off`, `leafnet` or `realization`). A hand
   solved with flops checked down can be sampled more, also after a strategy reset. A leafnet or realization hand
   cannot: the file does not hold the flop values, so more sampling would check every flop down. Solve it again instead.
-  A file from before 2026-12-21 does not name the model; if its strategies were restarted it is not sampled on.
 
 **Exact postflop values instead of buckets** (`postflop: {"type": "realization"}`, CLI `--postflop realization`):
 **Experimental:** on the 8-max 20bb ChipEV benchmark it is still further from Octopi than the bucket model (mean

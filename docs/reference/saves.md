@@ -69,6 +69,8 @@ old values: solve on, or solve the spot again.
 
 **The fingerprint** (`fingerprint`, SHA-256, `theta-postflop/src/save.rs`) is of the game as it was built: hands and weights, rake, and every decision's line, player, pot, chips in it and actions. A file from which this Theta would build another game is refused. What the ends pay
 is not in it: those functions differ in the last bit between machines. `pot_worth` says what each player has with the pot lost and won; where this Theta pays otherwise, the note on opening says so, with both numbers.
+Before the flop (`settings.fingerprint`, `theta-save/src/fingerprint.rs`) it is of the rules, the whole table (stacks in the order of the seats, blinds, ante and who pays it, straddle, splash, how the button moves, bet caps, parts of a chip), the board and weights of a calculation from
+a later street, and every node's line, street, player, card groups and actions. The groups themselves have their own checksum. A hand given other card groups afterwards (`change_abstraction`) or made from an `.hrcz` has none until it is saved again.
 
 ## A line of play
 
@@ -149,7 +151,7 @@ Opening:
 - exact bunching weights over their own limit;
 - a file from before the first release;
 - a two-player file from which this Theta builds another game (its fingerprint), or with its hands in another order;
-- a hand before the flop whose card groups are not this Theta's (their checksum), or whose tree cannot be played with its stacks, blinds and ante.
+- a hand before the flop from which this Theta builds another (its fingerprint), whose card groups are not this Theta's (their checksum), or whose tree cannot be played with its stacks, blinds and ante; with a word in `inputs`, at any depth, that this Theta does not know; or with more bytes in a record than its numbers take.
 
 Solving on:
 - a small file (strategies alone), or a full one opened to study: there are no regrets to go on from. `postflop_resolve` with `from_start` solves it again, its nodelocks kept. What the solve cache opened goes on from the start by itself;
@@ -263,7 +265,7 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `round_trip_tests.rs`, `a_full_file_opens_to_study_where_its_regrets_do_not_fit`; `theta-api/tests/files_too_large.rs` | a tree larger than the memory, in every storage; two players, three, before the flop |
 | `round_trip_tests.rs`, `a_file_written_again_is_read_again` | a file read by its name (`file`) and written again: read again, and said |
 | `theta-api/tests/saved_files.rs` | also: the summary of every kind and its nulls; `no_file_names_a_person`; settings of a newer version; a change of storage said and written |
-| `theta-api/tests/preflop_files.rs` | before the flop: a program with every default another and the other rules opens a file and deals on without a difference; solved again from its own list it gives the same bits, no default asked; lost settings are noticed; other card groups, files from before the list and later fields refused |
+| `theta-api/tests/preflop_files.rs` | before the flop: a program with every default another and the other rules opens a file and deals on without a difference; solved again from its own list it gives the same bits, no default asked; amounts of an eighth, a seventh and a third of a blind come back whole, typed in blinds or in chips; lost settings are noticed; other card groups, files from before the list and later fields refused |
 | `theta-api/tests/preflop_bits.rs` (by hand) | every kind of preflop solve at full precision, to compare two builds |
 | `theta-api/tests/files_from_strangers.rs` | damaged files through every reader: two players, three, preflop, HRC's, Pio's, reports |
 | CI, `saves elsewhere` | the files Windows, a Mac and Linux on ARM write in the same run (`make.mjs`), opened on Linux with their writers' answers; kept 30 days as artifacts `saves-*` |

@@ -363,6 +363,9 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
             });
         }
     }
+    if !w.bytes.is_empty() {
+        return Err(format!("the record has {} bytes more than its numbers", w.bytes.len()));
+    }
     Ok(())
 }
 
@@ -792,6 +795,22 @@ mod tests {
                 panic!("no decision data")
             };
             assert_eq!(d, &data, "{precision:?}");
+        }
+    }
+
+    #[test]
+    fn a_record_with_more_than_its_numbers_is_refused() {
+        let node = |data| SavedNode { parent: None, actions: vec![], body: Body::Decision { street: 0, player: 0, children: vec![None; 2], data } };
+        let whole = node(Some(DecisionData { kind: 23, buckets: 1, locked: vec![], values: vec![1.0, 0.0, 0.0, 1.0, 0.25, 0.75] }));
+        let end = SavedNode { parent: None, actions: vec![], body: Body::End { data: Some(EndData { rows: 1, values: vec![1.0, 2.0] }) } };
+        for (from, mut to) in [(&whole, node(None)), (&end, SavedNode { body: Body::End { data: None }, ..end.clone() })] {
+            for precision in [Precision::F32, Precision::Strategy16] {
+                let mut bytes = vec![];
+                node_record(from, precision, &mut bytes);
+                read_record(&mut to, &bytes).unwrap();
+                bytes.extend([0; 4]);
+                assert!(read_record(&mut to, &bytes).unwrap_err().contains("4 bytes more"));
+            }
         }
     }
 

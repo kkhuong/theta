@@ -30,6 +30,8 @@ const VERSION: u32 = 1;
 
 /// The key of the list among a hand's settings.
 pub const KEY: &str = "inputs";
+/// The key of [`crate::fingerprint`] of the hand as it was built.
+pub const FINGERPRINT: &str = "fingerprint";
 /// The key of how the hand was dealt ([`theta_preflop::mc::McSolver::method`]).
 pub const METHOD: &str = "method";
 
@@ -399,11 +401,8 @@ fn table_of(setup: &HandSetup) -> Result<Table, String> {
 
 fn setup_of(t: &Table, rules: Compat) -> Result<HandSetup, String> {
     let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
-    // (Whole parts of a chip, as they were written: a number between two is another hand's.)
-    let any = |what: &str, x: f64| {
-        let u = grain.units(x);
-        if x.is_finite() && x >= 0.0 && grain.chips(u) == x { Ok(u) } else { Err(format!("{what}: {x} chips cannot be")) }
-    };
+    // (The user's own numbers, a third of a chip too: played as the nearest whole part of a chip.)
+    let any = |what: &str, x: f64| if x.is_finite() && x >= 0.0 { Ok(grain.units(x)) } else { Err(format!("{what}: {x} chips cannot be")) };
     let units = |what: &str, x: f64| any(what, x).and_then(|u| if x < theta_preflop::grain::MOST_CHIPS { Ok(u) } else { Err(format!("{what}: {x} chips are too many")) });
     let stacks = t.stacks.iter().map(|&x| units("stacks", x)).collect::<Result<Vec<_>, _>>()?;
     let mut setup = HandSetup::new(stacks, units("big_blind", t.big_blind)?, units("small_blind", t.small_blind)?, units("ante", t.ante)?).with_compat(rules).with_grain(grain);
@@ -666,6 +665,37 @@ pub struct Parts<'a> {
     pub start: Option<From<'a>>,
     pub groups: Option<groups::Groups>,
     pub flop_values: Option<FlopValues>,
+    /// The user's own numbers of chips by the call's names for them ("ante", "stacks[0]", "next_level.ante"): written down in full where the engine counts a
+    /// number between two parts of a chip as the nearest.
+    pub typed: &'a [(String, f64)],
+}
+
+/// Puts the user's own numbers in the place of the counted ones they became.
+fn in_full(made: &mut Inputs, typed: &[(String, f64)], g: Grain) {
+    let full = |name: &str, x: &mut f64| {
+        if let Some((_, t)) = typed.iter().find(|(n, t)| n == name && g.units(*t) == g.units(*x)) {
+            *x = *t;
+        }
+    };
+    let t = &mut made.table;
+    t.stacks.iter_mut().enumerate().for_each(|(i, x)| full(&format!("stacks[{i}]"), x));
+    for (name, x) in [("big_blind", &mut t.big_blind), ("small_blind", &mut t.small_blind), ("ante", &mut t.ante), ("splash", &mut t.splash)] {
+        full(name, x);
+    }
+    for (prefix, c) in ["", "postflop_"].into_iter().zip(&mut t.bet_caps) {
+        for (name, x) in [("max_bet", &mut c.max_bet), ("max_bet_total", &mut c.max_bet_total), ("bet_increment", &mut c.bet_increment), ("min_bet", &mut c.min_bet)] {
+            x.iter_mut().for_each(|x| full(&format!("{prefix}{name}"), x));
+        }
+    }
+    match &mut made.payoffs {
+        Payoffs::ChipEv { rake: Some(r) } => full("rake.cap", &mut r.cap),
+        Payoffs::Fgs { next_level: Some(l), .. } => {
+            for (name, x) in [("next_level.big_blind", &mut l.big_blind), ("next_level.small_blind", &mut l.small_blind), ("next_level.ante", &mut l.ante)] {
+                full(name, x);
+            }
+        }
+        _ => {}
+    }
 }
 
 impl Inputs {
@@ -697,7 +727,7 @@ impl Inputs {
                 hands: f.ranges.iter().map(|r| r.as_ref().map(|r| hands_of(r))).collect(),
             })
         });
-        let made = Inputs {
+        let mut made = Inputs {
             version: VERSION,
             rules: name_of(&RULES, &p.setup.compat, "rules")?,
             algorithm: algorithm.into(),
@@ -709,8 +739,10 @@ impl Inputs {
             folded_cards: folded.into(),
             flop_values: p.flop_values,
         };
+        let counted = made.payoffs.clone();
+        in_full(&mut made, p.typed, p.setup.grain);
         let (setup, model) = made.hand()?;
-        if setup != *p.setup || payoffs_of(&model, &setup)? != made.payoffs {
+        if setup != *p.setup || payoffs_of(&model, &setup)? != counted {
             return Err("the hand cannot be written down as it is".into());
         }
         Ok(made)
@@ -858,11 +890,6 @@ impl Inputs {
         self.start.is_some()
     }
 
-    /// A hand of HRC's file: what its words did not say is not known.
-    pub fn of_hrc(&self) -> bool {
-        self.tree.folds_beside_a_check.is_none()
-    }
-
     pub fn flop_values(&self) -> Option<&FlopValues> {
         self.flop_values.as_ref()
     }
@@ -885,7 +912,7 @@ const HRC: &str = "hrc";
 pub(crate) fn to_file(settings: &Value, clean: impl Fn(&Value) -> Value) -> Result<Value, String> {
     let list = Inputs::among(settings)?.ok_or("the hand's settings are HRC's alone: a .theta file needs what the hand is built from (theta_hrc::files::for_theta)")?;
     let method = Some(&settings[METHOD]).filter(|m| !m.is_null()).map(|m| Method::deserialize(m).map_err(|e| format!("method: {e}"))).transpose()?;
-    Ok(serde_json::json!({KEY: list.to_value()?, METHOD: method, HRC: clean(&without_ours(settings))}))
+    Ok(serde_json::json!({KEY: list.to_value()?, FINGERPRINT: settings[FINGERPRINT], METHOD: method, HRC: clean(&without_ours(settings))}))
 }
 
 /// The settings of a file's meta, for the memory. Refused: a file from before the list, and what this Theta does not know.
@@ -894,15 +921,20 @@ pub(crate) fn from_file(meta: &mut Value) -> Result<Value, String> {
     let Some(m) = said.as_object_mut().filter(|m| m.contains_key(KEY)) else {
         return Err(said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again"));
     };
-    for name in m.keys().filter(|k| ![KEY, METHOD, HRC].contains(&k.as_str())) {
+    for name in m.keys().filter(|k| ![KEY, FINGERPRINT, METHOD, HRC].contains(&k.as_str())) {
         theta_runtime::file_notes::unknown_setting(meta, name)?;
     }
     let damaged = |e: String| said::file_unreadable("This file").text(e);
     let list = Inputs::parse(&m[KEY])?.to_value()?;
     let method = m.get(METHOD).ok_or_else(|| damaged("the settings name no method".into()))?;
     let method = Option::<Method>::deserialize(method).map_err(|e| damaged(format!("method: {e}")))?;
+    let built = match m.get(FINGERPRINT) {
+        Some(f) if f.is_null() || f.is_string() => f.clone(),
+        _ => return Err(damaged("the settings name no fingerprint".into())),
+    };
     let mut settings = m.get_mut(HRC).map(Value::take).filter(Value::is_object).ok_or_else(|| damaged("the settings have no words of HRC's".into()))?;
     settings[KEY] = list;
+    settings[FINGERPRINT] = built;
     if let Some(method) = method {
         settings[METHOD] = serde_json::to_value(method).map_err(|e| e.to_string())?;
     }
@@ -914,6 +946,7 @@ pub fn without_ours(settings: &Value) -> Value {
     let mut s = settings.clone();
     if let Some(m) = s.as_object_mut() {
         m.shift_remove(KEY);
+        m.shift_remove(FINGERPRINT);
         m.shift_remove(METHOD);
     }
     s
@@ -929,7 +962,7 @@ pub(crate) mod tests {
     }
 
     fn list(setup: &HandSetup, model: &EquityModel, rules: &Rules) -> Inputs {
-        Inputs::of(Parts { setup, model, rules: Some(rules), players_in_a_pot: 2, engine: Engine::MonteCarlo, start: None, groups: None, flop_values: None }).unwrap()
+        Inputs::of(Parts { setup, model, rules: Some(rules), players_in_a_pot: 2, engine: Engine::MonteCarlo, start: None, groups: None, flop_values: None, typed: &[] }).unwrap()
     }
 
     /// `more` with a hand of two players, as a hand's settings are in memory.
@@ -1019,7 +1052,7 @@ pub(crate) mod tests {
         let mut newer = whole.clone();
         newer["version"] = json!(2);
         assert!(Inputs::parse(&newer).unwrap_err().contains("update Theta"));
-        for (place, bad) in [("/table/ante_type", json!("nobody")), ("/table/big_blind", json!(100.001)), ("/table/stacks", json!([100.0])), ("/algorithm", json!("fictitious_play")), ("/rules", json!("x"))] {
+        for (place, bad) in [("/table/ante_type", json!("nobody")), ("/table/big_blind", json!(-100)), ("/table/stacks", json!([100.0])), ("/algorithm", json!("fictitious_play")), ("/rules", json!("x"))] {
             let mut v = whole.clone();
             *v.pointer_mut(place).unwrap() = bad;
             assert!(Inputs::parse(&v).is_err(), "{place}");

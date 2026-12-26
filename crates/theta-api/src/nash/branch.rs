@@ -647,7 +647,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     };
     let start_text = format_path(&start);
     let rules = theta_save::inputs::Rules { before, after, players_in_a_pot: max_active, check: options.check };
-    let called = super::called::Called { setup, model, rules, script, engine: theta_save::inputs::Engine::MonteCarlo, realization: None };
+    let called = super::called::Called { setup, model, rules, script, engine: theta_save::inputs::Engine::MonteCarlo, realization: None, typed: vec![] };
     let mut out = run_subtree_given(&options, board, start, players, a.runout.as_deref(), &called)?;
     out.json["start"] = json!(start_text.trim_start_matches('[').trim_end_matches(']'));
     out.json["ranges"] = json!(ranges);

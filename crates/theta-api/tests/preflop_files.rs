@@ -37,7 +37,8 @@ fn hands() -> Vec<(&'static str, Value)> {
         ("a table of card groups", hand(json!({"stacks": [1500, 1500], "tree": {"type": "general"}, "postflop": {"type": "basic"}, "abstraction": "64", "sampling": "explore", "runouts": 2}))),
         ("a flop by rule", hand(json!({"stacks": [1500, 900], "postflop": {"type": "basic"}, "abstraction": "strict,balanced,relaxed", "subtree": table}))),
         ("flops by the leaf net", hand(json!({"tree": {"type": "general"}, "postflop": {"type": "leafnet", "rounds": 1, "round_iterations": 4000, "cache_dir": ""}}))),
-        ("flops solved", hand(json!({"stacks": [1500, 1500], "tree": {"type": "general"}, "postflop": {"type": "realization", "flops": 1, "rounds": 1, "round_iterations": 4000, "max_spots": 1, "target_pct": 40, "max_iterations": 10, "cache_dir": ""}}))),
+        ("flops solved", hand(json!({"stacks": [1500, 1500], "tree": {"type": "general"}, "postflop": {"type": "realization", "flops": 1, "rounds": 1, "round_iterations": 4000, "max_spots": 1, "target_pct": 40, "max_iterations": 2,
+            "bets": {"flop": [], "turn": [], "river": [], "raise": [], "allin": true, "cap": 1}, "cache_dir": ""}}))),
     ]
 }
 
@@ -185,6 +186,9 @@ fn a_lost_setting_is_noticed() {
         (method, "/payoffs/bounty", Value::Null),
         (method, "/payoffs/other_stacks/7", json!(5000)),
         ("the steps of the continuation model", "/payoffs/steps", json!(12)),
+        ("a flop by rule", "/start/hands/0/1/0", json!(0.6)),
+        ("a flop by rule", "/table/moving_button", json!(true)),
+        ("a table of card groups", "/table/splash", json!(1)),
         ("a milestone in fine chips", "/payoffs/target", json!(3010)),
         ("a milestone in fine chips", "/table/parts_of_a_chip", json!(100)),
     ];
@@ -197,8 +201,7 @@ fn a_lost_setting_is_noticed() {
             Ok(_) => missed.push(format!("{what}: {place} {new}")),
         }
     }
-    // The next hand's button and a single straddle's seat may leave every value as it is: then the hand is the same.
-    assert!(missed.iter().all(|m| m.contains("moving_button")), "not a word of:\n{}", missed.join("\n"));
+    assert!(missed.is_empty(), "not a word of:\n{}", missed.join("\n"));
     // Nothing opens, deals on or is solved again by HRC's words or by the game's: without them every hand is as it was.
     for (what, _) in &all {
         let file = file(what);
@@ -257,8 +260,91 @@ fn files_of_others_are_refused_in_words() {
     assert!(read().unwrap_err().contains("before the first release: solve the spot again"));
     with_meta(&plain, &other, |m| m["settings"]["inputs"]["version"] = json!(2));
     assert!(read().unwrap_err().contains("update Theta"));
-    for place in ["/settings", "/settings/inputs", "/settings/inputs/table", "/settings/inputs/tree", "/settings/method"] {
+    for place in ["/settings", "/settings/inputs", "/settings/inputs/table", "/settings/inputs/tree", "/settings/inputs/tree/before_the_flop", "/settings/inputs/table/bet_caps/1", "/settings/inputs/payoffs", "/settings/method"] {
         with_meta(&plain, &other, |m| m.pointer_mut(place).unwrap()["of_later"] = json!(1));
         assert!(read().unwrap_err().contains("of_later"), "{place}");
+    }
+    with_meta(&table, &other, |m| m["settings"]["inputs"]["card_groups"]["by_street"][2]["of_later"] = json!(1));
+    assert!(read().unwrap_err().contains("of_later"));
+}
+
+/// Antes of an eighth, a seventh and a third of a blind, stacks between the hundredths: the user's numbers are in the file in full, and the hand comes back to
+/// the bit, typed in blinds or in chips. Both ways are the same hand: to the bit where a millionth of a chip holds the amounts (an eighth). A seventh or a
+/// third of a blind is not the same number of them in both, so the trees are the same up to a millionth of a blind and so are the strategies until the first
+/// deal whose sampled action falls on the other side: from there the two are as far apart as two seeds, and meet again as the hand is solved
+/// (results/format_preflop_2026-12-26).
+#[test]
+fn a_hand_of_odd_amounts_comes_back_whole() {
+    let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    std::env::set_var("THETA_CACHE", "off");
+    compat::set(Compat::Fixed);
+    use_others(false);
+    let d = theta_runtime::tempdir::TempDir::new("preflop-odd");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    let stacks = [19.875, 7.3125, 31.0, 12.5, 40.0, 9.875, 25.0, 15.0625, 22.0];
+    // The part of a blind the ante is, the blind in chips that makes it a whole number of them.
+    let mut n = 2;
+    for (part, blind) in [(1.0 / 8.0, 100.0), (1.0 / 7.0, 700.0), (1.0 / 3.0, 300.0)] {
+        for (kind, straddle) in [("regular", "off"), ("bb_blind_first", "off"), ("bb_ante_first", "single")] {
+            for tree in ["push_fold", "general"] {
+                n = if n == 9 { 2 } else { n + 1 };
+                let straddle = if n < 4 { "off" } else { straddle };
+                let what = format!("{n} players, ante {part} {kind}, straddle {straddle}, {tree}");
+                let call_of = |bb: f64, deals: u64| {
+                    let typed: Vec<f64> = stacks[..n].iter().map(|s| s * bb).collect();
+                    let ante = if bb == 1.0 { part } else { (part * bb * 1e6).round() / 1e6 };
+                    let a = json!({"stacks": typed.clone(), "big_blind": bb, "small_blind": bb / 2.0, "ante": ante, "ante_type": kind, "straddle": straddle, "tree": {"type": tree}, "max_active": 2,
+                        "engine": "monte_carlo", "iterations": deals, "seed": 3, "threads": 1, "device": "cpu", "full": true});
+                    (a, typed, ante)
+                };
+                let solve = |bb: f64| {
+                    let (a, typed, ante) = call_of(bb, 3000);
+                    let a = with(a, &json!({"save": file}));
+                    let solved = call("nash", &a).unwrap_or_else(|e| panic!("{what}: {e}"));
+                    let list = theta_hrc::files::settings_of_file(&file).unwrap()["inputs"]["table"].clone();
+                    assert_eq!((&list["stacks"], &list["ante"], &list["big_blind"]), (&json!(typed), &json!(ante), &json!(bb)), "{what}");
+                    let read = |more: Value| call("load", &with(json!({"path": file, "full": true}), &more)).unwrap_or_else(|e| panic!("{what}, blind {bb}: {e}"));
+                    let opened = read(json!({}));
+                    assert_eq!((&opened["start_equity"], notes(&opened)), (&solved["start_equity"], String::new()), "{what}");
+                    let paths = |v: &Value| v["nodes"].as_array().unwrap().iter().map(|n| n["path"].clone()).collect::<Vec<_>>();
+                    assert_eq!(paths(&opened), paths(&solved), "{what}");
+                    // Saved again it is the same file's hand, and solved again from its list the same solve.
+                    let again = call("hand_config", &json!({"path": file})).unwrap()["nash"].clone();
+                    assert_eq!((&again["stacks"], &again["ante"]), (&json!(typed), &json!(ante)), "{what}");
+                    read(json!({"save": file}));
+                    assert_eq!(numbers(&read(json!({}))), numbers(&opened), "{what}");
+                    let resolved = call("nash", &with(again, &json!({"iterations": 3000, "seed": 3, "threads": 1, "device": "cpu", "full": true}))).unwrap();
+                    assert_eq!(numbers(&resolved), numbers(&solved), "{what}");
+                    solved
+                };
+                let (blinds, chips) = (solve(1.0), solve(blind));
+                let played = |v: &Value| -> Vec<f64> {
+                    let nodes = v["nodes"].as_array().unwrap();
+                    nodes.iter().flat_map(|n| n["actions"].as_array().into_iter().flatten()).flat_map(|a| a["strategy"].as_array().unwrap()).map(|x| x.as_f64().unwrap()).collect()
+                };
+                let ev = |v: &Value, bb: f64| v["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap() / bb).collect::<Vec<_>>();
+                let far = |a: &[f64], b: &[f64]| {
+                    assert_eq!(a.len(), b.len(), "{what}: another tree");
+                    a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max)
+                };
+                // The lines of the tree: the words between the amounts, and the amounts in blinds.
+                let lines = |v: &Value, bb: f64| {
+                    let all = v["nodes"].as_array().unwrap().iter().map(|n| n["path"].as_str().unwrap()).collect::<Vec<_>>().join(" ");
+                    let number = |c: char| c.is_ascii_digit() || c == '.';
+                    let words = all.split(number).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("#");
+                    (words, all.split(|c| !number(c)).filter_map(|n| n.parse::<f64>().ok()).map(|n| n / bb).collect::<Vec<_>>())
+                };
+                let ((words, amounts), (other_words, other_amounts)) = (lines(&blinds, 1.0), lines(&chips, blind));
+                assert!(words == other_words && far(&amounts, &other_amounts) < 1e-6, "{what}: another tree");
+                if part == 0.125 {
+                    assert_eq!((far(&played(&blinds), &played(&chips)), far(&ev(&blinds, 1.0), &ev(&chips, blind)) < 1e-9), (0.0, true), "{what}");
+                } else {
+                    let short = |bb: f64| call("nash", &call_of(bb, 100).0).unwrap();
+                    let (blinds, chips) = (short(1.0), short(blind));
+                    let (played, ev) = (far(&played(&blinds), &played(&chips)), far(&ev(&blinds, 1.0), &ev(&chips, blind)));
+                    assert!(played < 1e-6 && ev < 1e-6, "{what}: {played} {ev}");
+                }
+            }
+        }
     }
 }

@@ -237,11 +237,6 @@ pub(super) fn listed(r: &RealizeOptions, a: &McOptions) -> theta_save::inputs::F
     theta_save::inputs::FlopValues::of(&r.settings, r.rounds, Some(r.round_iterations.unwrap_or(a.iterations)), r.nodelocked_rounds(a), nets)
 }
 
-/// Whether a hand's settings say how its flops were valued.
-pub(super) fn names_flop_values(settings: &Value) -> bool {
-    settings[theta_save::inputs::KEY]["flop_values"].is_object() || settings["engine"]["flopvalues"].is_object()
-}
-
 /// What HRC's words of a hand say of the flop values (`engine.flopvalues`).
 pub(super) fn saved_model(r: &RealizeOptions) -> Value {
     let nets = (r.settings.leafnet || r.settings.leafnet3).then(theta_preflop::realize::leafnet::fingerprints);
@@ -249,42 +244,18 @@ pub(super) fn saved_model(r: &RealizeOptions) -> Value {
 }
 
 /// Refuses to sample a saved hand on when its flops were not valued as checked down: the file does not hold the flop
-/// values, and the sampling would go on without them (until 2026-12-21 it did, without a word). `settings`: the
-/// file's. A new save names its model (`off`, `leafnet` or `realization`). A save from before then does not; its
-/// strategies tell whether there were rounds.
-pub(super) fn refuse_without_flop_values(settings: &Value, solver: &McSolver) -> Result<(), String> {
-    let again = "solve the hand again with more iterations";
-    let refused = |kind: &str| {
+/// values, and the sampling would go on without them. `settings`: the file's.
+pub(super) fn refuse_without_flop_values(settings: &Value) -> Result<(), String> {
+    let kind = match theta_save::inputs::Inputs::among(settings)? {
+        Some(list) => list.flop_values().map(|v| v.kind.clone()),
+        None => settings["engine"]["flopvalues"]["type"].as_str().filter(|k| *k != "off").map(String::from),
+    };
+    kind.map_or(Ok(()), |kind| {
         Err(format!(
             "this hand was solved with postflop {kind}, and its flop values are not in the file: sampled on, every flop \
-             would be checked down. To go further, {again}"
+             would be checked down. To go further, solve the hand again with more iterations"
         ))
-    };
-    if let Some(list) = theta_save::inputs::Inputs::among(settings)? {
-        if let Some(values) = list.flop_values() {
-            return refused(&values.kind);
-        }
-        // (What HRC's form of a hand did not say is not known: its strategies are asked.)
-        if !list.of_hrc() {
-            return Ok(());
-        }
-    }
-    if let Some(kind) = settings["engine"]["flopvalues"]["type"].as_str() {
-        if kind == "off" {
-            return Ok(());
-        }
-        return refused(kind);
-    }
-    let checked_down = solver.subtree().is_none() && solver.nodes.iter().filter_map(|n| n.decision()).all(|d| d.street == 0);
-    if checked_down && solver.strategies_restarted() {
-        return Err(format!(
-            "this file does not say how its flops were valued, and its strategies were restarted during the solve: by \
-             postflop leafnet or realization, whose flop values the file would be missing, or by a strategy reset. The two \
-             cannot be told apart, so it is not sampled on. To go further, {again}, or start over from this file with reset \
-             all (flops checked down)"
-        ));
-    }
-    Ok(())
+    })
 }
 
 /// Runs the rounds that set `solver`'s realization; the caller then samples the final round.

@@ -168,8 +168,8 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     let (abstraction, set) = abstraction_of(&save.settings)?;
     let (mut solver, told) = save.solver_told(abstraction, mc_sampling(a.sampling.unwrap_or_default()), mc_rng(&options)?)?;
     refuse_strategies(&options, a.reset, &solver)?;
-    if options.samples() && (a.reset != ResetArg::All || realize::names_flop_values(&save.settings)) {
-        realize::refuse_without_flop_values(&save.settings, &solver)?;
+    if options.samples() {
+        realize::refuse_without_flop_values(&save.settings)?;
     }
     // `SampleDealsJob`: the resets come before any sampling.
     session::reset_all(&mut solver, a.reset);
@@ -179,7 +179,8 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
         _ => None,
     };
     // Until something is sampled now, what the file's last run found is the best there is.
-    let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(save.equities("eqpost")), view.as_ref())?;
+    let earlier = super::montecarlo::EarlierEv { ev: save.equities("eqpost"), of_these_strategies: a.reset == ResetArg::None };
+    let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(earlier), view.as_ref())?;
     out.json["settings"] = theta_save::inputs::without_ours(&save.settings);
     out.json["file_info"] = save.notes.told();
     if !told.is_empty() {

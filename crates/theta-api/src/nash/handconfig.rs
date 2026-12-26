@@ -580,6 +580,18 @@ fn from_the_list(list: &Inputs, settings: &Value, out: &mut Map<String, Value>, 
     }
     let checks = [("none", "plain"), ("fold_then_checked_down", "check_down"), ("fold_once", "fold_tree"), ("fold", "fold")];
     out.extend(word(&checks, &l["tree"]["folds_beside_a_check"][0]).map(|c| ("check_nodes".to_string(), c)));
+    // The user's own numbers, not what they are counted as.
+    for (argument, field) in [("stacks", "stacks"), ("big_blind", "big_blind"), ("small_blind", "small_blind"), ("ante", "ante"), ("splash", "splash")] {
+        if out.contains_key(argument) {
+            out.insert(argument.into(), l["table"][field].clone());
+        }
+    }
+    if let Some(level) = l["payoffs"]["next_level"].as_object() {
+        out["equity"]["next_level"] = Value::Object(level.clone());
+    }
+    if l["payoffs"]["rake"].is_object() {
+        out["equity"]["rake"]["cap"] = l["payoffs"]["rake"]["cap"].clone();
+    }
     if let Some(hands) = l["start"]["hands"].as_array() {
         let group = |g: &Value| {
             let weight = g[0].as_f64().filter(|w| *w != 1.0).map_or(String::new(), |w| format!(":{w}"));

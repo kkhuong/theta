@@ -217,6 +217,8 @@ pub(crate) fn change_abstraction(
     if let Some(mut list) = Inputs::among(&save.settings)? {
         list.set_tables([&new[0].1, &new[1].1, &new[2].1]);
         save.settings[KEY] = list.to_value()?;
+        // (Another hand; the next save of its solver names it.)
+        save.settings[theta_save::inputs::FINGERPRINT] = serde_json::Value::Null;
     }
     Ok(reset)
 }

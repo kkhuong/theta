@@ -221,6 +221,7 @@ pub(crate) fn inputs_of(settings: &Value) -> Result<Inputs, String> {
         start: subtree.as_ref().zip(board.as_ref()).map(|(s, board)| From { board, line: &line, ranges: &s.ranges }),
         groups,
         flop_values,
+        typed: &[],
     })
 }
 

@@ -11,11 +11,14 @@ pub(super) struct Called {
     pub script: Option<std::rc::Rc<theta_script::ScriptRules>>,
     pub engine: Engine,
     pub realization: Option<realize::RealizeOptions>,
+    /// The call's own numbers of chips, by name.
+    pub typed: Vec<(String, f64)>,
 }
 
 /// Reads the hand out of `a` (its equity, tree and postflop are taken).
 pub(super) fn called(a: &mut NashArgs) -> Result<Called, String> {
     let setup = handconfig::hand_of_arguments(a)?;
+    let typed = amounts::of_call(a);
     let players = setup.players();
     let model = std::mem::take(&mut a.equity).into_model(players, setup.grain)?;
     let monte_carlo = a.engine == EngineArg::MonteCarlo;
@@ -60,7 +63,7 @@ pub(super) fn called(a: &mut NashArgs) -> Result<Called, String> {
         };
         Engine::Enumerated(kind, a.bunching.map_or_else(|| theta_preflop::bunching::Bunching::default_for(setup.compat), BunchingArg::engine))
     };
-    Ok(Called { setup, model, rules, script, engine, realization })
+    Ok(Called { setup, model, rules, script, engine, realization, typed })
 }
 
 impl Called {
@@ -80,6 +83,7 @@ impl Called {
             start,
             groups,
             flop_values,
+            typed: &self.typed,
         })
     }
 }

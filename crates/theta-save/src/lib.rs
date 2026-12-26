@@ -9,12 +9,15 @@
 //! that reads or writes HRC's files or HRC's settings is the compatibility crate theta-hrc (refactor
 //! phase 3), which builds on this one; this crate does not depend on it.
 
+mod fingerprint;
 pub mod groups;
 pub mod inputs;
 pub mod line;
 pub mod native;
 pub mod report;
 pub mod setup;
+
+pub use fingerprint::fingerprint;
 
 use serde_json::{json, Value};
 use theta_preflop::betting::{Action, ActionKind, HandSetup};
@@ -217,6 +220,7 @@ impl Save {
         let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null };
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();
+        save.settings[inputs::FINGERPRINT] = json!(fingerprint(solver));
         save.settings[inputs::METHOD] = json!({"sampling": save.game["method"]["sampling"], "boards_per_showdown": solver.runouts()});
         Ok(save)
     }

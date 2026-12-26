@@ -394,7 +394,7 @@ pub(super) fn run_subtree_given(
     let first = rules.check.0[0];
     let policy = |at: usize| if streets[at].buckets.is_some_and(|b| b < 0) { first } else { CheckNode::Plain };
     let rules = theta_save::inputs::Rules { check: CheckRules([first, policy(1), policy(2), policy(3)]), ..rules.clone() };
-    let called = &Called { rules: rules.clone(), realization: None, setup: setup.clone(), model: model.clone(), script: called.script.clone(), engine: called.engine };
+    let called = &Called { rules: rules.clone(), realization: None, setup: setup.clone(), model: model.clone(), script: called.script.clone(), engine: called.engine, typed: called.typed.clone() };
     let config = settings::abstraction_config(&settings)?.ok_or("no abstractions")?;
     let set = theta_preflop::abstraction::build(&config, theta_preflop::abstraction::Registry::global())?;
     settings::write_bucket_counts(&mut settings, &set, n);
@@ -702,12 +702,19 @@ pub(super) fn size_output(size: &theta_preflop::mc::TreeSize, own: &theta_preflo
     Output { json: json!({"engine": "monte_carlo", "estimate_only": true, "memory": memory_json(size, own, false, tables)}), text }
 }
 
+/// What the last run of a file's hand found, for an answer that deals nothing itself.
+pub(super) struct EarlierEv {
+    pub(super) ev: Vec<f64>,
+    /// The strategies are still those of that run (no reset): a file written now holds these EVs too.
+    pub(super) of_these_strategies: bool,
+}
+
 /// Samples, saves if asked to, and reports.
 pub(super) fn finish_monte_carlo(
     a: &McOptions,
     solver: theta_preflop::mc::McSolver,
     settings: Value,
-    earlier_ev: Option<Vec<f64>>,
+    earlier_ev: Option<EarlierEv>,
     view: Option<&SubtreeView>,
 ) -> Result<Output, String> {
     finish_after_locks(a, solver, settings, earlier_ev, view, false)
@@ -718,14 +725,15 @@ fn finish_after_locks(
     a: &McOptions,
     mut solver: theta_preflop::mc::McSolver,
     settings: Value,
-    earlier_ev: Option<Vec<f64>>,
+    earlier_ev: Option<EarlierEv>,
     view: Option<&SubtreeView>,
     nodelocks_on: bool,
 ) -> Result<Output, String> {
     crate::control::building_done();
     let iterations_before = solver.iterations;
-    let sampled = sample_after_locks(a, &mut solver, &settings, nodelocks_on)?;
-    report_monte_carlo(a, &solver, &settings, earlier_ev, view, iterations_before, sampled)
+    let kept = earlier_ev.as_ref().filter(|e| e.of_these_strategies).map(|e| &e.ev[..]);
+    let sampled = sample_after_locks(a, &mut solver, &settings, nodelocks_on, kept)?;
+    report_monte_carlo(a, &solver, &settings, earlier_ev.map(|e| e.ev), view, iterations_before, sampled)
 }
 
 /// What [`sample_monte_carlo`] found on the way: the convergence indicator, whether it was
@@ -845,11 +853,12 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
 }
 
 pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
-    sample_after_locks(a, solver, settings, false)
+    sample_after_locks(a, solver, settings, false, None)
 }
 
-/// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again.
-fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool) -> Result<Sampled, String> {
+/// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again. `earlier_ev`: the EVs a
+/// file keeps when this call changes nothing.
+fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool, earlier_ev: Option<&[f64]>) -> Result<Sampled, String> {
     // A file that cannot be written is said before the sampling, not after it.
     for path in [&a.more.save_viewer, &a.save].into_iter().flatten() {
         theta_runtime::files::check_writable(path.as_ref()).map_err(|e| format!("{path}: {e}"))?;
@@ -873,7 +882,10 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     let solved = a.samples() || !a.view.steps.is_empty();
     let mut unsaved = None;
     let write = |path: &String, viewer: bool| {
-        let save = theta_save::Save::of_solver(&*solver, settings.clone())?;
+        let mut save = theta_save::Save::of_solver(&*solver, settings.clone())?;
+        if let Some(ev) = earlier_ev.filter(|_| !solved) {
+            save.state["eqpost"] = json!(ev);
+        }
         if viewer { save.viewer().write_file(path) } else { save.write_file(path) }
     };
     for (path, viewer) in [(&a.more.save_viewer, true), (&a.save, false)] {
