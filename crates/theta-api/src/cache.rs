@@ -392,6 +392,10 @@ impl Cache {
                 return None;
             }
         }
+        // A file with the strategies alone cannot be solved on, and the call that asks for a whole one was given it without a word: it solves.
+        if plan.save.is_some() && !plan.small && entry["small"] == true {
+            return None;
+        }
         // The tree is needed to reopen the spot, or to give a copy to a call that saves.
         if (plan.keeps_tree || plan.save.is_some()) && artifact.as_ref().is_none_or(|a| !ext_matches(a, &plan.save_ext)) {
             return None;
@@ -492,7 +496,7 @@ impl Cache {
         let entry = json!({
             "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_preflop::compat::name(),
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
-            "artifact": tree.as_ref().map(|t| &t.2), "artifact_sum": tree.as_ref().map(|t| &t.3), "sum": sha256_hex(body.as_bytes()), "body": body,
+            "artifact": tree.as_ref().map(|t| &t.2), "small": tree.is_some() && plan.small, "artifact_sum": tree.as_ref().map(|t| &t.3), "sum": sha256_hex(body.as_bytes()), "body": body,
         });
         let path = self.entry(key);
         let entry = Staged::new(&path, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -714,6 +718,8 @@ struct Plan {
     save: Option<String>,
     /// Extension of `save` ("" for none).
     save_ext: String,
+    /// The call asks for a file with the strategies alone (`save_precision`), or its fast pack keeps one.
+    small: bool,
     provenance: Value,
     /// `cache_pin`: the fast pack that keeps this entry.
     pin: Option<String>,
@@ -745,12 +751,14 @@ impl Plan {
         } else {
             Value::Null
         };
+        let small = args.get("save_precision").and_then(Value::as_str) == Some("strategy16") || save.is_none() && pin_of(args).is_some();
         Some(Plan {
             args: strip_cache_flag(args),
             refresh: truthy(obj.get("refresh")),
             keeps_tree,
             handle: obj.get("handle").and_then(Value::as_str).filter(|h| !h.trim().is_empty()).map(str::to_string),
             save,
+            small,
             save_ext: if keeps_tree && save_ext.is_empty() { "theta".into() } else { save_ext },
             provenance,
             pin: pin_of(args).map(str::to_string),

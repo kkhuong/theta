@@ -522,3 +522,32 @@ fn the_file_kept_is_the_one_this_solve_wrote() {
         assert!(std::fs::read(td.join(format!("later.{ext}"))).unwrap() == *own.borrow(), "{op} .{ext}: the file of another spot");
     }
 }
+
+/// A file with the strategies alone does not answer a call that asks for the whole one (its precision is no part of the key); the whole one
+/// answers both, and takes the small one's place.
+#[test]
+fn a_small_file_is_not_given_for_a_whole_one() {
+    let (td, cache) = temp_cache("precision");
+    let args = |name: &str, precision: Option<&str>| {
+        let mut a = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}},
+                           "max_iterations": 20, "threads": 1, "save": td.join(name).to_string_lossy()});
+        if let Some(p) = precision {
+            a["save_precision"] = json!(p);
+        }
+        a
+    };
+    let solved = Cell::new(0);
+    let run = |a: &Value| {
+        cache.through("postflop_solve", a, |a| {
+            solved.set(solved.get() + 1);
+            crate::call_uncached("postflop_solve", a)
+        })
+        .unwrap();
+        let file = a["save"].as_str().unwrap();
+        crate::call_uncached("postflop_load", &json!({"file": file})).unwrap().json["file_info"]["contents"].clone()
+    };
+    assert_eq!(run(&args("small.theta", Some("strategy16"))), "strategy");
+    assert_eq!((run(&args("small2.theta", Some("strategy16"))), solved.get()), (json!("strategy"), 1));
+    assert_eq!((run(&args("whole.theta", None)), solved.get()), (json!("full"), 2), "the small file for a whole one");
+    assert_eq!((run(&args("whole2.theta", None)), solved.get()), (json!("full"), 2));
+}
