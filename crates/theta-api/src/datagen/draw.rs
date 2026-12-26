@@ -182,15 +182,15 @@ impl Spot {
 }
 
 /// The class weights of one player's range, with what was drawn (shared by int-v1 and int-v2).
-struct ClassRange {
-    weights: Vec<u16>,
-    width_bp: u64,
-    cap_bp: u64,
-    noise: u64,
+pub(super) struct ClassRange {
+    pub weights: Vec<u16>,
+    pub width_bp: u64,
+    pub cap_bp: u64,
+    pub noise: u64,
 }
 
 #[allow(clippy::too_many_arguments)]
-fn class_range(rng: &mut IntRng, class_order: &[usize], width_bp: [u64; 2], capped_permille: u64, cap_bp: [u64; 2], mixed_from_bp: u64, noise_permille: u64) -> ClassRange {
+pub(super) fn class_range(rng: &mut IntRng, class_order: &[usize], width_bp: [u64; 2], capped_permille: u64, cap_bp: [u64; 2], mixed_from_bp: u64, noise_permille: u64) -> ClassRange {
     let table = theta_preflop::hands::combos();
     // Widths compared as 2 * midpoint * 10,000 against bp * 2 * 1,326 (all integers).
     let wbp = rng.between(width_bp[0], width_bp[1]);
@@ -369,8 +369,42 @@ pub fn canonical_flops() -> &'static [([u8; 3], u64)] {
     })
 }
 
-fn cards_text(cards: &[u8]) -> String {
+pub(super) fn cards_text(cards: &[u8]) -> String {
     cards.iter().map(|&c| theta_postflop::cards::card_name(c)).collect()
+}
+
+/// A range per combo from its class weights; with `noise` (permille: suit offset, jitter) each suit gets an offset of up to
+/// the first and each combo one of up to the second on top (then the offsets and how many combos changed).
+pub(super) fn per_combo(rng: &mut IntRng, class: &[u16], noise: Option<[u64; 2]>) -> (Vec<u16>, Option<([i64; 4], u64)>) {
+    let table = theta_preflop::hands::combos();
+    let mut w: Vec<u16> = (0..1326).map(|i| class[table.class[i] as usize]).collect();
+    let Some([a, e]) = noise.map(|x| x.map(|v| v as i64)) else { return (w, None) };
+    let offs = [0; 4].map(|_| rng.between(0, 2 * a as u64) as i64 - a);
+    let mut changed = 0;
+    for (i, x) in w.iter_mut().enumerate() {
+        if *x == 0 {
+            continue;
+        }
+        let (h, l) = (table.high[i], table.low[i]);
+        let f = 1000 + offs[(h % 4) as usize] + offs[(l % 4) as usize] + rng.between(0, 2 * e as u64) as i64 - e;
+        let v = (*x as i64 * f.max(0) / 1000).clamp(0, 10_000) as u16;
+        changed += u64::from(v != *x);
+        *x = v;
+    }
+    (w, Some((offs, changed)))
+}
+
+/// One of the 1,755 canonical flops by its count: its index, and the list's total.
+pub(super) fn pick_flop(rng: &mut IntRng) -> (usize, u64) {
+    let flops = canonical_flops();
+    let total: u64 = flops.iter().map(|f| f.1).sum();
+    let mut x = rng.below(total);
+    let at = flops.iter().position(|f| {
+        let here = x < f.1;
+        x = x.saturating_sub(f.1);
+        here
+    });
+    (at.expect("below the total"), total)
 }
 
 impl DrawV2 {
@@ -412,40 +446,16 @@ impl DrawV2 {
         }
         let spr_centi = log_uniform(&mut rng, self.spr_centi[0], self.spr_centi[1]);
         let flops = canonical_flops();
-        let total: u64 = flops.iter().map(|f| f.1).sum();
-        let mut x = rng.below(total);
-        let mut flop_index = 0;
-        for (i, f) in flops.iter().enumerate() {
-            if x < f.1 {
-                flop_index = i;
-                break;
-            }
-            x -= f.1;
-        }
+        let (flop_index, total) = pick_flop(&mut rng);
         let perm = suit_perms()[rng.below(24) as usize];
         let canonical = flops[flop_index].0;
         let dealt = canonical.map(|c| (c / 4) * 4 + perm[(c % 4) as usize]);
         // Per combo: its class's weight, then (in some spots) the suit-dependent noise.
-        let table = theta_preflop::hands::combos();
         prov.combo_noise = rng.below(1000) < self.combo_noise_permille;
         let mut ranges = Vec::new();
         for class in &classes {
-            let mut w: Vec<u16> = (0..1326).map(|i| class[table.class[i] as usize]).collect();
-            if prov.combo_noise {
-                let a = self.suit_offset_permille as i64;
-                let offs = [0; 4].map(|_| rng.between(0, 2 * a as u64) as i64 - a);
-                let e = self.combo_jitter_permille as i64;
-                let mut changed = 0;
-                for (i, x) in w.iter_mut().enumerate() {
-                    if *x == 0 {
-                        continue;
-                    }
-                    let (h, l) = (table.high[i], table.low[i]);
-                    let f = 1000 + offs[(h % 4) as usize] + offs[(l % 4) as usize] + rng.between(0, 2 * e as u64) as i64 - e;
-                    let v = (*x as i64 * f.max(0) / 1000).clamp(0, 10_000) as u16;
-                    changed += u64::from(v != *x);
-                    *x = v;
-                }
+            let (w, noise) = per_combo(&mut rng, class, prov.combo_noise.then_some([self.suit_offset_permille, self.combo_jitter_permille]));
+            if let Some((offs, changed)) = noise {
                 prov.suit_offsets_permille.push(offs);
                 prov.combo_noise_count.push(changed);
             }
@@ -507,11 +517,11 @@ pub(super) fn exp_milli(m: i64) -> u128 {
     }
 }
 
-fn tournament(rng: &mut IntRng, t: &TournamentV1, eff_centi: u64) -> TourV1 {
-    let left = rng.between(t.players[0], t.players[1]) as usize;
+/// The kind of a tournament of `left` players and its prize weights.
+pub(super) fn prizes(rng: &mut IntRng, t: &TournamentV1, left: usize) -> (&'static str, Vec<u64>) {
     let x = rng.below(1000);
     let top = &t.top_weights;
-    let (kind, payout_weights) = if x < t.kind_permille[0] {
+    if x < t.kind_permille[0] {
         ("final_table", top[..left.min(top.len())].to_vec())
     } else if x < t.kind_permille[1] {
         ("bubble", top[..(left - 1).min(top.len())].to_vec())
@@ -520,7 +530,19 @@ fn tournament(rng: &mut IntRng, t: &TournamentV1, eff_centi: u64) -> TourV1 {
         ("satellite", vec![1; seats])
     } else {
         ("winner_take_all", vec![1])
-    };
+    }
+}
+
+/// A stack around `average` (hundredths of a big blind), log-normal by three uniforms, at least 1 bb.
+pub(super) fn other_stack(rng: &mut IntRng, average: u64, spread_permille: u64) -> u64 {
+    let u = rng.below(1001) + rng.below(1001) + rng.below(1001);
+    let g = (u as i64 - 1500) * spread_permille as i64 / 1000;
+    ((average as u128 * exp_milli(g)) >> 40).max(100) as u64
+}
+
+fn tournament(rng: &mut IntRng, t: &TournamentV1, eff_centi: u64) -> TourV1 {
+    let left = rng.between(t.players[0], t.players[1]) as usize;
+    let (kind, payout_weights) = prizes(rng, t, left);
     // Who covers whom: 1 + 2 * u1 * u2 (in 1/10,000).
     let (a, b) = (rng.below(10_001), rng.below(10_001));
     let cover = 10_000 + 2 * a * b / 10_000;
@@ -528,11 +550,7 @@ fn tournament(rng: &mut IntRng, t: &TournamentV1, eff_centi: u64) -> TourV1 {
     let behind_centi = if rng.below(2) == 0 { [eff_centi, big] } else { [big, eff_centi] };
     let average = rng.between(t.average_centi[0], t.average_centi[1]);
     let others_centi = (0..left - 2)
-        .map(|_| {
-            let u = rng.below(1001) + rng.below(1001) + rng.below(1001);
-            let g = (u as i64 - 1500) * t.spread_permille as i64 / 1000;
-            ((average as u128 * exp_milli(g)) >> 40).max(100) as u64
-        })
+        .map(|_| other_stack(rng, average, t.spread_permille))
         .collect();
     TourV1 { kind: kind.into(), behind_centi, others_centi, payout_weights }
 }

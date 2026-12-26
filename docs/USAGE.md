@@ -3109,22 +3109,33 @@ Commands:
     theta datagen draw --mix 1 16777216 --count 3         # the spots of numbers (canonical JSON)
     theta datagen validate FILE.jsonl[.zst] ... [--mix M] [--block B] [--slot K --of S] [--net flop-leaf/2p/chip]
     theta datagen worker --mix 1 --block 1 --slot 0 --of 4 --work DIR --machine runpod-l4 (--hub | --dry-run DIR)
+    theta datagen export --out LINES.jsonl FILE ... [--net flop-leaf/2p/chip] [--all]   # what the trainers read
+    theta datagen built                                   # this program's solver id, commit, target, label version
     theta datagen check-secret [--write]                  # PASS / FAIL lines for HF_TOKEN and HF_DATASET
 
-`validate` checks a shard's header against its folder, then the schema, the tags, the mix (recipe and solve-settings hashes, accuracy target), reserved numbers, the
-block and slot, the redrawn spot and inputs, the range format, finite labels (a JSON null is a NaN) and the accuracy reached, plus duplicates;
-it exits 1 with counts per refusal when any line is refused.
+`validate` checks a shard against its header and checksum, then each record: form, checksum, tags, recipe, solver and label
+version, settings, number, block and slot, the spot drawn again, and the values worked out again from its own combos
+(datagen/README.md, "What the validator refuses"). It exits 1 with counts per refusal when any line is refused. Solves above
+their target are counted by kind and kept (`--converged` refuses them); kinds this build does not know are passed over and
+counted.
+
+`export` turns the records of any number of shards, one worker's or several's, into the lines `leafnet_train` and `leafnet3_train`
+read, ordered by number, without solving. It leaves out solves above their target (`--all` keeps them) and refuses a
+number met twice.
+
+THETA_DATAGEN_MIXES=FILE adds recipes from a file of the form of `datagen/mixes.json` (trials, private lists).
 
 `worker` lists what the dataset has for its block, refuses a different `--of` than the block already uses, uploads
 waiting shards first, resumes a partial shard, then makes its numbers in order: one exact flop solve each under the
-mix's settings (`--device cpu`, or `gpu`), a second try with `retry_max_iterations` when it stops above the target,
-and a `skipped` record (with the reason) when it cannot be labelled. Shards (`data/NET/Pp/PAYOFF/mix-M/block-B/
+mix's settings (`--device cpu`), up to the larger of `max_iterations` and `retry_max_iterations`; a solve that fails is kept
+with its `error`, one above its target with `converged: false`. Shards (`data/NET/Pp/PAYOFF/mix-M/block-B/
 slot-K/ofS-FIRST-LAST-COUNT.jsonl.zst`, a header first) close at `--shard-mb` (400) or `--shard-minutes` (60) and are validated again
 before upload. It writes `status/M-B-K.json` locally every two minutes and uploads it with each shard and at least
 every `--status-upload-minutes` (30). A file `control/STOP` (every worker) or `control/STOP-B-K` (one worker),
 in the work folder or the dataset (checked every `--control-minutes`, 5), stops it after a final upload.
-`--max-spots` and `--stop-at` (unix seconds) bound a run; `--git-sha` (or THETA_GIT_SHA; `auto`: this checkout's
-HEAD) names the code in every record; `--machine` is a class such as `runpod-l4`, never a host name.
+`--max-spots` and `--stop-at` (unix seconds) bound a run. The program reads its commit from the checkout it was built in and
+makes no records when it is not that commit's or its solver is not in `datagen/label_versions.json` (a trial of a proposed mix
+into a folder may: `--allow-proposed --dry-run DIR`); `--git-sha SHA` refuses to start on another commit; `--machine` is a class such as `runpod-l4`, never a host name.
 
 `--hub` uploads to HF_DATASET (`owner/name`) through the Hugging Face HTTP API with the token from **HF_TOKEN
 only** (never on a command line, in a URL, a file or a log; requests go through `curl` with their configuration on

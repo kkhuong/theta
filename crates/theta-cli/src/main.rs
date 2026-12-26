@@ -2244,6 +2244,8 @@ fn main() {
 enum DatagenAction {
     /// The built-in mixes (theta/datagen/mixes.json), blocks and reserved ranges.
     Mixes,
+    /// What this program is built from, as records name it: the solver id (a hash of everything that can change a label), the commit, target, features and compiler, and the label version it is listed under.
+    Built,
     /// The spots numbers N.. of a mix draw (one canonical JSON line each; the same on every machine).
     Draw {
         #[arg(long)]
@@ -2269,6 +2271,9 @@ enum DatagenAction {
         /// net, pot size or payoff are refused (wrong_net).
         #[arg(long)]
         net: Option<String>,
+        /// Labels to train on: refuse failed solves and solves that stopped above their target.
+        #[arg(long)]
+        converged: bool,
     },
     /// Check the Hugging Face token (HF_TOKEN) and dataset (HF_DATASET): PASS / FAIL lines with the account and
     /// the token's scope, a read of the file list and, with --write, a write probe that commits nothing. Never
@@ -2346,6 +2351,23 @@ enum DatagenAction {
         last: u64,
         #[arg(long)]
         count: u64,
+        /// SHA-256 of the shard's lines (uncompressed, each with its newline).
+        #[arg(long)]
+        records_sha256: String,
+    },
+    /// The records of these shards (several workers' together) as the lines the trainers read, in the order of their
+    /// numbers: class values, weights and the nets' inputs, worked out without solving. Only solves within their target
+    /// (--all: every solve with labels); a number met twice is refused.
+    Export {
+        #[arg(required = true)]
+        files: Vec<std::path::PathBuf>,
+        #[arg(long)]
+        out: std::path::PathBuf,
+        /// As validate's: only records for this net.
+        #[arg(long)]
+        net: Option<String>,
+        #[arg(long)]
+        all: bool,
     },
     /// Exit 1 unless the flop solver can use a GPU here (GPU pods run it at start and stop when it fails).
     GpuCheck,
@@ -2393,7 +2415,7 @@ enum DatagenAction {
         machine: String,
         #[arg(long, default_value = "cpu")]
         device: String,
-        /// The build's git commit (or `auto`; default THETA_GIT_SHA).
+        /// Refuse to start unless this program's checkout is at this commit (the program reads it itself).
         #[arg(long)]
         git_sha: Option<String>,
         /// Run a mix that is only proposed (trials).
@@ -2422,36 +2444,40 @@ fn datagen(action: &DatagenAction) -> Result<theta_api::Output, String> {
     use theta_api::datagen::cli;
     match action {
         DatagenAction::Mixes => cli::mixes_cmd(),
+        DatagenAction::Built => cli::built_cmd(),
         DatagenAction::ResolveCheck { hub: _, dry_run, previous, out, percent, max_shards, tolerance, git_sha, device } => {
             let target = match dry_run {
                 Some(d) => cli::Target::DryRun(d.clone()),
                 None => cli::Target::Hub,
             };
-            cli::resolve_check_cmd(target, previous.clone(), out.clone(), *percent, *max_shards, *tolerance, cli::git_sha(git_sha.as_deref())?, device)
+            cli::resolve_check_cmd(target, previous.clone(), out.clone(), *percent, *max_shards, *tolerance, cli::built_from(git_sha.as_deref())?.git, device)
         }
         DatagenAction::Ci { run, mix, work, hub: _, dry_run, git_sha, tolerance } => {
             let target = match dry_run {
                 Some(d) => cli::Target::DryRun(d.clone()),
                 None => cli::Target::Hub,
             };
-            cli::ci_cmd(*run, *mix, target, work.clone(), cli::git_sha(git_sha.as_deref())?, *tolerance)
+            cli::ci_cmd(*run, *mix, target, work.clone(), cli::built_from(git_sha.as_deref())?, *tolerance)
         }
         DatagenAction::ComboOrder => cli::combo_order_cmd(),
         DatagenAction::Preflight => cli::preflight_cmd(),
-        DatagenAction::ShardHeader { mix, block, slot, of, first, last, count } => cli::shard_header_cmd(*mix, *block, *slot, *of, *first, *last, *count),
+        DatagenAction::ShardHeader { mix, block, slot, of, first, last, count, records_sha256 } => cli::shard_header_cmd(*mix, *block, *slot, *of, *first, *last, *count, records_sha256),
         DatagenAction::GpuCheck => cli::gpu_check_cmd(),
         DatagenAction::PilotTargets { mix, count, targets, reference, max_iterations, device, out } => cli::pilot_targets_cmd(*mix, *count, targets.clone(), *reference, *max_iterations, device, out.clone()),
         DatagenAction::CheckSecret { write, scratch } => cli::check_secret_cmd(scratch.clone().unwrap_or_else(|| std::env::temp_dir().join(format!("theta-datagen-check-{}", std::process::id()))), *write),
         DatagenAction::Draw { mix, n, count } => cli::draw_cmd(*mix, *n, *count),
-        DatagenAction::Validate { files, mix, block, slot, of, net } => {
+        DatagenAction::Export { files, out, net, all } => {
             let net = net.as_deref().map(theta_api::datagen::mixes::NetSpec::parse).transpose()?;
-            let expect = theta_api::datagen::record::Expect { mix: *mix, block: *block, slot: slot.zip(*of), net };
+            cli::export_cmd(files, &theta_api::datagen::record::Expect { net, converged: !all, ..Default::default() }, out)
+        }
+        DatagenAction::Validate { files, mix, block, slot, of, net, converged } => {
+            let net = net.as_deref().map(theta_api::datagen::mixes::NetSpec::parse).transpose()?;
+            let expect = theta_api::datagen::record::Expect { mix: *mix, block: *block, slot: slot.zip(*of), net, converged: *converged };
             cli::validate_cmd(files, &expect)
         }
         DatagenAction::Worker { mix, block, slot, of, work, hub: _, dry_run, machine, device, git_sha, allow_proposed, max_spots, stop_at, shard_mb, shard_minutes, status_upload_minutes, control_minutes } => {
-            let mut o = theta_api::datagen::worker::Options::new(*mix, *block, *slot, *of, work.clone());
+            let mut o = theta_api::datagen::worker::Options::new(*mix, *block, *slot, *of, work.clone(), cli::built_from(git_sha.as_deref())?);
             o.machine = machine.clone();
-            o.git = cli::git_sha(git_sha.as_deref())?;
             o.allow_proposed = *allow_proposed;
             o.max_spots = *max_spots;
             o.stop_at = *stop_at;

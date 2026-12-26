@@ -1,7 +1,10 @@
-//! The leaf-net data fleet (src/datagen): mixes frozen, the cross-chip draw against its fixture, record v1 and
+//! The leaf-net data fleet (src/datagen): mixes frozen, the cross-chip draw against its fixture, the record and
 //! every refusal of the validator, the worker's stride / skip / resume / shards / STOP, the uploader against a
 //! local mock of the Hugging Face API (nothing is sent anywhere), the re-solve check, the pre-flight gate.
 
+mod datagen_common;
+
+use datagen_common::*;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use theta_api::datagen::arrays;
@@ -10,20 +13,14 @@ use theta_api::datagen::draw::{strength_order, Spot};
 use theta_api::datagen::hub::{DryRunStore, HfToken, HubStore, Store};
 use theta_api::datagen::inputs::{Inputs, CLASS169, COMBO1326};
 use theta_api::datagen::mixes::{self, Mix};
-use theta_api::datagen::record::{self, validate_line, Code, Expect, Record, Refusal};
+use theta_api::datagen::record::{self, Expect, Record};
 use theta_api::datagen::shard::{self, ShardName};
-use theta_api::datagen::solve::{Outputs, PlayerOut, Solved};
+use theta_api::datagen::solve::Solved;
 use theta_api::datagen::worker::{self, Options};
 use theta_runtime::tempdir::TempDir;
 
 fn mixes() -> &'static [Mix] {
     mixes::builtin()
-}
-fn blocks() -> &'static Blocks {
-    Blocks::builtin()
-}
-fn mix(id: u32) -> &'static Mix {
-    mixes::find(mixes(), id).unwrap()
 }
 fn draw(m: u32, n: u64) -> Spot {
     mix(m).draw.as_ref().unwrap().draw(n)
@@ -104,6 +101,7 @@ fn the_draw_is_byte_identical_to_the_fixture() {
 
 #[test]
 fn drawn_spots_have_the_intended_shapes() {
+    fixed_rules();
     let (mut kinds, mut width) = (std::collections::BTreeMap::new(), 0.0);
     let combos = theta_preflop::hands::combos();
     for n in 0..400 {
@@ -176,84 +174,6 @@ fn int_v2_draws_every_canonical_flop_dealt_under_a_suit_permutation_with_per_com
 // ---------------------------------------------------------------------------------------------------------------
 // Records and the validator
 
-/// Outputs that keep every invariant: ev = check-down = br = snap = half the pot (chips) or `value` (ICM, chips
-/// of a swing), plus `value` on the EVs.
-fn fake_outputs(i: &Inputs, value: f64, converged: bool) -> Outputs {
-    let n = arrays::unblocked_combos(&arrays::board_cards(&i.board).unwrap()).len();
-    let icm = i.payoff.kind != "chip";
-    let base = if icm { 0.0 } else { i.pot_bb / 2.0 };
-    let ev = arrays::f32s_of(&vec![base + value; n]);
-    let cd = arrays::f32s_of(&vec![base; n]);
-    let p = PlayerOut {
-        ev: ev.clone(),
-        checkdown: cd,
-        br: Some(ev.clone()),
-        snap: Some(ev.clone()),
-        chip_ev: icm.then(|| ev.clone()),
-        ev_total: i.pot_bb / 2.0,
-        checkdown_total: i.pot_bb / 2.0,
-        exploitability: 0.0,
-    };
-    Outputs {
-        level: "combo".into(),
-        combo_order: "theta-cards-v1".into(),
-        n,
-        players: vec![p.clone(), p],
-        root: None,
-        exploitability_pct: if converged { i.solver.target_pct / 2.0 } else { i.solver.target_pct * 3.0 },
-        curve: vec![(20, 1.0)],
-        iterations: 40,
-        converged,
-        stalled: false,
-        retried: false,
-        snap_iteration: 20,
-        seconds: 1.0,
-        peak_rss_bytes: None,
-        tree_bytes: None,
-        extras: Default::default(),
-    }
-}
-
-/// A valid record of mix `m` for number `n` (block from the number, slot 0 of 1).
-fn good_record(m: u32, n: u64) -> Record {
-    let mx = mix(m);
-    let inputs = Inputs::new(mx, &draw(m, n)).unwrap();
-    let outputs = fake_outputs(&inputs, 0.0, true);
-    Record {
-        schema: record::SCHEMA,
-        mix: m,
-        mix_sha256: mx.entry.sha256.clone(),
-        n,
-        block: blocks().block_of(n),
-        slot: 0,
-        of: 1,
-        tags: mx.tags.clone(),
-        inputs,
-        outputs: Some(outputs),
-        error: None,
-        code: Code { version: "0.1.0".into(), git: "abc1234".into() },
-        device: "cpu".into(),
-        precision: "cpu: 16-bit strategy storage, f32 arithmetic".into(),
-        storage: "16-bit".into(),
-        gpu_refused: None,
-        gpu_sums: None,
-        gpu_kernel: None,
-        machine: "test".into(),
-        started: 1.0,
-        finished: 2.0,
-        source: None,
-        extras: Default::default(),
-    }
-}
-
-fn check(r: &Record, expect: &Expect) -> Result<record::Valid, Refusal> {
-    validate_line(&serde_json::to_string(r).unwrap(), mixes(), blocks(), expect)
-}
-
-fn refusal(r: &Record, expect: &Expect) -> &'static str {
-    check(r, expect).map(|_| ()).unwrap_err().code()
-}
-
 /// Rewrites one per-player f32 array of a record.
 fn edit_array(r: &mut Record, p: usize, f: impl FnOnce(&mut Vec<f32>)) {
     let o = r.outputs.as_mut().unwrap();
@@ -266,7 +186,7 @@ fn edit_array(r: &mut Record, p: usize, f: impl FnOnce(&mut Vec<f32>)) {
 fn a_good_record_passes() {
     for m in [1, 2, 3, 4] {
         let r = good_record(m, 16_777_216 + 5);
-        let v = check(&r, &Expect { mix: Some(m), block: Some(1), slot: Some((0, 1)), net: None }).unwrap();
+        let v = check(&r, &Expect { mix: Some(m), block: Some(1), slot: Some((0, 1)), ..Default::default() }).unwrap();
         assert!(!v.failed && !v.unconverged && !v.legacy && v.n == 16_777_221, "mix {m}");
     }
 }
@@ -300,22 +220,23 @@ fn refuses_the_wrong_block_or_slot() {
 
 #[test]
 fn refuses_inputs_that_do_not_redraw() {
+    fixed_rules();
     for m in [2, 3] {
         let mut r = good_record(m, 33);
         r.inputs.pot_bb += 1.0;
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
         let mut r = good_record(m, 33);
-        r.inputs = Inputs::new(mix(m), &draw(m, 34)).unwrap();
+        r.inputs = Inputs::new(mix(m), 34).unwrap();
         r.outputs = Some(fake_outputs(&r.inputs, 0.0, true));
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
         let mut r = good_record(m, 33);
-        let mut w = arrays::to_u16s(&r.inputs.ranges[0]).unwrap();
+        let mut w = arrays::to_u16s(&r.inputs.players[0].range).unwrap();
         let k = w.iter().position(|&x| x > 0).unwrap();
         w[k] -= 1;
-        r.inputs.ranges[0] = arrays::u16s(&w);
+        r.inputs.players[0].range = arrays::u16s(&w);
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
         let mut r = good_record(m, 33);
-        r.inputs.draw.as_mut().unwrap().provenance.width_bp[0] += 1;
+        r.inputs.draw.as_mut().unwrap().provenance["width_bp"][0] = json!(1);
         assert_eq!(refusal(&r, &Expect::default()), "redraw_mismatch");
     }
 }
@@ -362,7 +283,7 @@ fn refuses_non_finite_values_and_broken_invariants() {
 #[test]
 fn refuses_an_icm_checkdown_above_the_pot_and_a_nan_root_action_ev() {
     let mut r = good_record(2, 3);
-    let (pot, lose, swing) = (r.inputs.pot_bb, r.inputs.payoff.lose[0], r.inputs.payoff.swing[0]);
+    let (pot, lose, swing) = (r.inputs.pot_bb, r.inputs.players[0].lose, r.inputs.players[0].swing);
     let room = 1.0 - lose - swing;
     assert!(room > 1e-3, "this spot's winner of the pot is short of first prize ({lose} + {swing})");
     // Half-way between winning the pot and the whole prize pool: in the pool, above the pot.
@@ -374,17 +295,8 @@ fn refuses_an_icm_checkdown_above_the_pot_and_a_nan_root_action_ev() {
 
     let mut r = good_record(1, 3);
     let o = r.outputs.as_mut().unwrap();
-    let n = o.n;
-    let root = |ev0: f32| theta_api::datagen::solve::RootOut {
-        actions: vec!["c".into(), "b2".into()],
-        strategy: arrays::u16s(&[vec![65_535u16; n], vec![0u16; n]].concat()),
-        action_ev: arrays::f32s(&[vec![ev0; n], vec![1.0f32; n]].concat()),
-        replies: vec![],
-    };
-    o.root = Some(root(1.0));
-    assert!(check(&r, &Expect::default()).is_ok());
-    r.outputs.as_mut().unwrap().root = Some(root(f32::NAN));
-    assert_eq!(refusal(&r, &Expect::default()), "nan_label");
+    o.decisions[0].action_ev = arrays::f32s(&vec![f32::NAN; o.n]);
+    assert_eq!(refusal(&r, &Expect::default()), "invariant");
 }
 
 #[test]
@@ -408,7 +320,7 @@ fn refuses_the_wrong_mix() {
     assert_eq!(refusal(&r, &Expect { mix: Some(2), ..Default::default() }), "wrong_mix");
     let mut r = good_record(1, 3);
     r.mix = 99;
-    assert_eq!(refusal(&r, &Expect::default()), "wrong_mix");
+    assert_eq!(refusal(&r, &Expect::default()), "unknown");
     let mut r = good_record(1, 3);
     r.mix_sha256 = mix(2).entry.sha256.clone();
     assert_eq!(refusal(&r, &Expect::default()), "wrong_mix");
@@ -424,15 +336,10 @@ fn refuses_the_wrong_mix() {
 #[test]
 fn refuses_malformed_records() {
     let r = good_record(1, 3);
-    let mut v = serde_json::to_value(&r).unwrap();
-    v["surprise"] = json!(1);
-    assert_eq!(validate_line(&v.to_string(), mixes(), blocks(), &Expect::default()).unwrap_err().code(), "schema");
-    let mut v = serde_json::to_value(&r).unwrap();
-    v.as_object_mut().unwrap().remove("inputs");
-    assert_eq!(validate_line(&v.to_string(), mixes(), blocks(), &Expect::default()).unwrap_err().code(), "schema");
-    let mut v = serde_json::to_value(&r).unwrap();
-    v["schema"] = json!(2);
-    assert_eq!(validate_line(&v.to_string(), mixes(), blocks(), &Expect::default()).unwrap_err().code(), "schema");
+    let of = |f: &dyn Fn(&mut Value)| check_line(&edited(&r, f), &Expect::default());
+    assert!(of(&|_| ()).is_ok());
+    assert_eq!(of(&|v| drop(v.as_object_mut().unwrap().remove("inputs"))).unwrap_err().code(), "schema");
+    assert_eq!(of(&|v| v["schema"] = json!(2)).unwrap_err().code(), "schema");
     let mut s = good_record(1, 3);
     s.error = Some("x".into());
     assert_eq!(refusal(&s, &Expect::default()), "schema");
@@ -440,10 +347,7 @@ fn refuses_malformed_records() {
     s.outputs = None;
     assert_eq!(refusal(&s, &Expect::default()), "schema");
     let mut s = good_record(1, 3);
-    s.storage = "8-bit".into();
-    assert_eq!(refusal(&s, &Expect::default()), "schema");
-    let mut s = good_record(1, 3);
-    s.inputs.order.push("btn".into());
+    s.inputs.players.push(s.inputs.players[0].clone());
     assert_eq!(refusal(&s, &Expect::default()), "schema");
 }
 
@@ -456,53 +360,54 @@ fn legacy_line(n: u64, delta0: Value) -> String {
 
 #[test]
 fn legacy_lines_read_as_mix_0_and_keep_the_nan_and_reserved_refusals() {
-    let ok = validate_line(&legacy_line(12, json!(0.02)), mixes(), blocks(), &Expect::default()).unwrap();
+    let ok = check_line(&legacy_line(12, json!(0.02)), &Expect::default()).unwrap();
     assert!(ok.legacy && ok.mix == 0 && ok.n == 12);
-    assert_eq!(validate_line(&legacy_line(12, Value::Null), mixes(), blocks(), &Expect::default()).unwrap_err().code(), "nan_label");
-    assert_eq!(validate_line(&legacy_line(9_000_001, json!(0.02)), mixes(), blocks(), &Expect::default()).unwrap_err().code(), "reserved");
-    assert_eq!(validate_line(&legacy_line(12, json!(0.02)), mixes(), blocks(), &Expect { mix: Some(1), ..Default::default() }).unwrap_err().code(), "wrong_mix");
+    assert_eq!(check_line(&legacy_line(12, Value::Null), &Expect::default()).unwrap_err().code(), "nan_label");
+    assert_eq!(check_line(&legacy_line(9_000_001, json!(0.02)), &Expect::default()).unwrap_err().code(), "reserved");
+    assert_eq!(check_line(&legacy_line(12, json!(0.02)), &Expect { mix: Some(1), ..Default::default() }).unwrap_err().code(), "wrong_mix");
 }
 
 #[test]
 fn the_validate_command_counts_refusals_and_duplicates() {
     let dir = TempDir::new("datagen-validate");
     let p = dir.path().join("x.jsonl");
-    let lines = [serde_json::to_string(&good_record(1, 3)).unwrap(), serde_json::to_string(&good_record(1, 3)).unwrap(), serde_json::to_string(&good_record(1, 9_000_000)).unwrap(), legacy_line(5, json!(0.0))];
+    let lines = [line(&good_record(1, 3)), line(&good_record(1, 3)), line(&good_record(1, 9_000_000)), legacy_line(5, json!(0.0))];
     std::fs::write(&p, lines.join("\n") + "\n").unwrap();
     let e = theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&p), &Expect::default()).unwrap_err();
     assert!(e.contains("2 accepted") && e.contains("duplicate: 1") && e.contains("reserved: 1"), "{e}");
     std::fs::write(&p, lines[0].clone() + "\n").unwrap();
     let z = dir.path().join("x.jsonl.zst");
     let name = ShardName { kind: mix(1).tags.path(), mix: 1, block: 0, slot: 0, of: 1, first: 3, last: 3, count: 1 };
-    shard::compress(&p, &z, &record::shard_header(mix(1), &name)).unwrap();
+    shard::compress(&p, &z, &header(1, &name, &p)).unwrap();
     assert!(theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&z), &Expect::default()).unwrap().text.starts_with("1 accepted"));
     shard::compress(&p, &z, &json!(null)).unwrap();
     assert!(theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&z), &Expect::default()).is_err());
-    let mut h = record::shard_header(mix(1), &name);
+    let mut h = header(1, &name, &p);
     h["tags"]["payoff"] = json!("icm");
     shard::compress(&p, &z, &h).unwrap();
     let e = theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&z), &Expect::default()).unwrap_err();
     assert!(e.contains("wrong_tags"), "{e}");
     // Every header explains its arrays; an import's header carries the source's licence attribution.
-    let h = record::shard_header(mix(1), &name);
+    let h = header(1, &name, &p);
     assert!(h["label_schema"]["combo_order"].as_str().unwrap().contains("theta-cards-v1"));
     let mut h2 = h.clone();
     h2.as_object_mut().unwrap().remove("label_schema");
     assert_eq!(record::check_shard(Some(&h2), Some(&name), mixes(), &Expect::default()).unwrap_err().code(), "schema");
     let iname = ShardName { kind: mix(5).tags.path(), mix: 5, block: 4, slot: 0, of: 1, first: 4 << 24, last: 4 << 24, count: 1 };
-    let ih = record::shard_header(mix(5), &iname);
-    assert!(ih["source"]["attribution"].as_str().unwrap().contains("CC BY 4.0"));
+    let ih = record::shard_header(mix(5), &iname, "");
+    assert!(ih["imported"]["attribution"].as_str().unwrap().contains("CC BY 4.0"));
     record::check_shard(Some(&ih), Some(&iname), mixes(), &Expect::default()).unwrap();
     let mut ih2 = ih.clone();
-    ih2.as_object_mut().unwrap().remove("source");
+    ih2.as_object_mut().unwrap().remove("imported");
     assert_eq!(record::check_shard(Some(&ih2), Some(&iname), mixes(), &Expect::default()).unwrap_err().code(), "wrong_mix");
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // The worker (a fake solver: the real one is theta-postflop's flop solve)
 
-fn fake_solved(i: &Inputs, value: f64, converged: bool) -> Solved {
-    Solved { outputs: fake_outputs(i, value, converged), device: "cpu", gpu_refused: None, gpu_sums: None }
+/// The header of the shard whose lines are in `lines`.
+fn header(m: u32, name: &ShardName, lines: &Path) -> Value {
+    record::shard_header(mix(m), name, &mixes::sha256_hex(&std::fs::read(lines).unwrap()))
 }
 
 fn spr_centi(i: &Inputs) -> u64 {
@@ -514,8 +419,7 @@ fn fake_solve(i: &Inputs) -> Result<Solved, String> {
 }
 
 fn opts(work: &Path, mix: u32, block: u64, slot: u64, of: u64) -> Options {
-    let mut o = Options::new(mix, block, slot, of, work.to_path_buf());
-    o.git = "abc1234".into();
+    let mut o = Options::new(mix, block, slot, of, work.to_path_buf(), built());
     o.machine = "test-box".into();
     o.allow_proposed = true;
     o.status_upload_seconds = 1e9;
@@ -558,7 +462,7 @@ fn the_worker_strides_shards_uploads_and_resumes_without_repeats() {
     let ns: Vec<u64> = stored(hub.path()).iter().map(|x| x.0).collect();
     assert_eq!(ns, (0..8).map(|i| base + 2 + 4 * i).collect::<Vec<_>>());
     for (_, v) in stored(hub.path()) {
-        record::validate_value(&v, mixes(), blocks(), &Expect { mix: Some(1), block: Some(1), slot: Some((2, 4)), net: None }).unwrap();
+        check_line(&v.to_string(), &Expect { mix: Some(1), block: Some(1), slot: Some((2, 4)), ..Default::default() }).unwrap();
         assert_eq!(v["machine"], "test-box");
     }
     let plan = std::fs::read_to_string(hub.path().join(".plan/commits.jsonl")).unwrap();
@@ -614,14 +518,14 @@ fn the_worker_skips_reserved_numbers_and_keeps_failed_and_unconverged_solves() {
     assert_eq!((s.made, s.skipped), (4, 3));
     let recs = stored(hub.path());
     assert_eq!(recs.iter().map(|x| x.0).collect::<Vec<_>>(), vec![base, base + 3, base + 4, base + 5]);
-    assert!(recs[0].1["error"].as_str().unwrap().starts_with("invariant: nan_label"), "{}", recs[0].1["error"]);
+    assert!(recs[0].1["error"].as_str().unwrap().starts_with("nan_label: player 0"), "{}", recs[0].1["error"]);
     assert_eq!(recs[1].1["outputs"]["converged"], false);
     assert!(recs[2].1["error"].as_str().unwrap().contains("tree too large"));
-    assert!(recs[3].1["outputs"].is_object() && recs[0].1.get("outputs").is_none());
+    assert!(recs[3].1["outputs"].is_object() && recs[0].1["outputs"].is_null());
     let st: worker::Status = serde_json::from_slice(&std::fs::read(hub.path().join("status/1-1-0.json")).unwrap()).unwrap();
     assert_eq!(st.skipped_by_reason.get("unconverged"), Some(&1));
     assert_eq!(st.skipped_by_reason.get("solve failed"), Some(&1));
-    assert_eq!(st.skipped_by_reason.get("invariant"), Some(&1));
+    assert_eq!(st.skipped_by_reason.get("nan_label"), Some(&1));
 }
 
 #[test]
@@ -638,7 +542,7 @@ fn the_worker_refuses_legacy_imports_proposed_unlisted_blocks_and_the_gpu() {
     let o = opts(work.path(), 1, 9, 0, 1);
     assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().contains("not listed"));
     let mut o = opts(work.path(), 1, 1, 0, 1);
-    o.git = String::new();
+    o.built.git = String::new();
     assert!(worker::run(&o, mixes(), blocks(), &store, &fake_solve, "cpu").unwrap_err().contains("git"));
     let mut o = opts(work.path(), 1, 1, 0, 1);
     o.machine = "Someones-MacBook.local".into();
@@ -848,7 +752,18 @@ fn the_uploader_speaks_the_hub_api_and_sends_the_token_only_to_the_hub() {
         let store = mock.store(&scratch.path().join("s"));
         assert_eq!(store.list("data/mix-1/block-1").unwrap(), vec![]);
         let shard = scratch.path().join("s.jsonl.zst");
-        std::fs::write(&shard, b"0123456789abcdefghij-a-shard").unwrap();
+        let lines = scratch.path().join("s.jsonl");
+        std::fs::write(&lines, b"0123456789abcdefghij-a-shard\n").unwrap();
+        // (A header so short that the shard goes up in few 7-byte parts.)
+        shard::compress(&lines, &shard, &json!({"tags": {"visibility": "public"}})).unwrap();
+        // What does not say public stays here, whatever it is.
+        let private = scratch.path().join("p.jsonl.zst");
+        for h in [json!({"tags": {"visibility": "private"}}), json!({"tags": {}}), json!(null)] {
+            shard::compress(&lines, &private, &h).unwrap();
+            let e = store.commit(&[("data/mix-1/x.jsonl.zst".to_string(), private.clone())], "test").unwrap_err();
+            assert!(e.contains("does not leave this machine"), "{e}");
+        }
+        assert!(mock.seen.lock().unwrap().iter().all(|r| r.method == "GET"), "nothing was sent of them");
         let status = scratch.path().join("st.json");
         std::fs::write(&status, b"{\"state\":\"running\"}").unwrap();
         let files = vec![("data/mix-1/block-1/slot-0/of1-0016777216-0016777216-1.jsonl.zst".to_string(), shard.clone()), ("status/1-1-0.json".to_string(), status.clone())];
@@ -963,14 +878,14 @@ fn the_resolve_check_validates_resolves_flags_and_skips_checked_shards() {
     let mut r = good_record(1, 16_777_216 + 100);
     r.inputs.pot_bb += 1.0;
     let p = scratch.path().join("t.jsonl");
-    std::fs::write(&p, serde_json::to_string(&r).unwrap() + "\n").unwrap();
+    std::fs::write(&p, line(&r) + "\n").unwrap();
     std::fs::create_dir_all(hub.path().join(ShardName::dir(&mix(1).tags.path(), 1, 1, 0))).unwrap();
-    shard::compress(&p, &hub.path().join(tampered.path()), &record::shard_header(mix(1), &tampered)).unwrap();
+    shard::compress(&p, &hub.path().join(tampered.path()), &header(1, &tampered, &p)).unwrap();
     // The re-solve agrees for even spr values and is far off (beyond the error bar) for odd ones; from the inputs alone.
     let solve = |i: &Inputs, made_on: &str| -> Result<Solved, String> {
         assert_eq!(made_on, "cpu");
         let s = spr_centi(i);
-        Ok(if s.is_multiple_of(2) { fake_solved(i, s as f64 / 1e4, true) } else { fake_solved(i, 0.3 * i.pot_bb, true) })
+        Ok(if s.is_multiple_of(2) { fake_solved(i, s as f64 / 1e4, true) } else { fake_solved(i, 0.1 * i.pot_bb, true) })
     };
     let co = CheckOptions { per_10000: 10_000, max_shards: 4, tolerance: 0.02, git: "abc".into() };
     let first = check::run(&store, mixes(), blocks(), None, &co, &solve, &scratch.path().join("s")).unwrap();
@@ -996,17 +911,23 @@ fn a_resolve_agrees_within_the_error_bar_and_the_bar_depends_on_the_device() {
     use theta_api::datagen::check::{compare, tolerance_for};
     let r = good_record(1, 3);
     let i = &r.inputs;
-    let a = fake_outputs(i, 0.0, true);
+    // Solves without an error of their own: every best response is the EV.
+    let exact = |value: f64| {
+        let mut o = fake_outputs(i, value, true);
+        o.players.iter_mut().for_each(|p| p.br = Some(p.ev.clone()));
+        o
+    };
+    let a = exact(0.0);
     let pot = i.pot_bb;
     // 0.05 % of the pot apart: disagrees with no slack, agrees with 0.1 % slack.
-    let b = fake_outputs(i, 0.0005 * pot, true);
+    let b = exact(0.0005 * pot);
     let c = compare(i, &a, &b, 0.0).unwrap();
     assert!(!c.agree && (c.diff_pct - 0.05).abs() < 1e-3, "{c:?}");
     assert!(compare(i, &a, &b, 0.1).unwrap().agree);
     // The solves' own error bars (br - ev) widen it.
     let mut wide = b.clone();
     for p in &mut wide.players {
-        p.br = Some(arrays::f32s_of(&vec![pot / 2.0 + 0.002 * pot; a.n]));
+        p.br = Some(arrays::f32s(&arrays::to_f32s(&p.ev).unwrap().iter().map(|x| x + 0.002 * pot as f32).collect::<Vec<_>>()));
     }
     assert!(compare(i, &a, &wide, 0.0).unwrap().agree);
     let mut g = r.clone();
@@ -1030,7 +951,7 @@ fn every_mix_says_what_kind_of_data_it_is() {
     let t2 = &mix(2).tags;
     assert_eq!((t2.payoff.as_str(), t2.game.as_str(), t2.players_left), ("icm", "mtt", Some([3, 9])));
     assert!(t2.others_stacks.is_some() && t2.payoff_detail.is_some());
-    assert_eq!(t2.label(), "flop-leaf · 2 players to the flop · icm · mtt");
+    assert_eq!(t2.label(), "flop-leaf, 2 players to the flop, icm, mtt");
     let bad = |edit: &dyn Fn(&mut Value)| -> String {
         let mut v: Value = serde_json::from_str(mixes::MIXES_JSON).unwrap();
         edit(&mut v);
@@ -1075,12 +996,12 @@ fn refuses_data_of_another_net() {
         v["icm"] = json!({"features": [], "payouts": [0.5, 0.3, 0.2]});
         v.to_string()
     };
-    assert_eq!(validate_line(&icm_line, mixes(), blocks(), &net("flop-leaf/2p/chip")).unwrap_err().code(), "wrong_net");
-    assert!(validate_line(&icm_line, mixes(), blocks(), &net("flop-leaf/2p/icm")).is_ok());
-    assert!(validate_line(&legacy_line(12, json!(0.02)), mixes(), blocks(), &net("flop-leaf/2p/chip")).is_ok());
+    assert_eq!(check_line(&icm_line, &net("flop-leaf/2p/chip")).unwrap_err().code(), "wrong_net");
+    assert!(check_line(&icm_line, &net("flop-leaf/2p/icm")).is_ok());
+    assert!(check_line(&legacy_line(12, json!(0.02)), &net("flop-leaf/2p/chip")).is_ok());
     assert!(NetSpec::parse("flop-leaf/two/chip").is_err());
     let name = ShardName { kind: mix(2).tags.path(), mix: 2, block: 0, slot: 0, of: 1, first: 3, last: 3, count: 1 };
-    let h = record::shard_header(mix(2), &name);
+    let h = record::shard_header(mix(2), &name, "");
     assert_eq!(record::check_shard(Some(&h), Some(&name), mixes(), &net("flop-leaf/2p/chip")).unwrap_err().code(), "wrong_net");
     assert!(record::check_shard(Some(&h), Some(&name), mixes(), &net("flop-leaf/2p/icm")).is_ok());
     let misfiled = ShardName { kind: "flop-leaf/2p/chip".into(), ..name.clone() };
@@ -1122,35 +1043,36 @@ fn shards_are_filed_by_kind_with_a_header_and_statuses_carry_the_tags() {
 
 #[test]
 fn records_carry_their_complete_spot() {
+    fixed_rules();
     for m in [1, 2, 3, 4] {
         let mx = mix(m);
         let spot = draw(m, 16_777_216 + 7);
-        let i = Inputs::new(mx, &spot).unwrap();
+        let i = Inputs::new(mx, 16_777_216 + 7).unwrap();
         // Ranges lossless as u16, per player in action order; the solver's floored weights beside them.
-        assert_eq!(i.order, ["oop", "ip"]);
+        assert_eq!(i.players.iter().map(|p| p.seat.as_str()).collect::<Vec<_>>(), ["oop", "ip"]);
         for p in 0..2 {
-            assert_eq!(arrays::to_u16s(&i.ranges[p]).unwrap(), spot.ranges[p]);
+            assert_eq!(arrays::to_u16s(&i.players[p].range).unwrap(), spot.ranges[p]);
         }
         let w = i.solver_weights().unwrap();
         let floor = mx.solve.as_ref().unwrap().floor as f32;
         assert!(w.iter().flatten().all(|&x| (floor..=1.0).contains(&x)));
-        assert_eq!((i.board.as_str(), i.canonical_board.as_str(), i.suit_perm.as_str()), (spot.board.as_str(), spot.canonical.as_str(), spot.suit_perm.as_str()));
+        assert_eq!((i.board.as_str(), i.canonical_board.as_deref().unwrap(), i.suit_perm.as_deref().unwrap()), (spot.board.as_str(), spot.canonical.as_str(), spot.suit_perm.as_str()));
         assert_eq!(i.pot_bb, spot.pot_bb as f64);
         assert_eq!(i.tree.flop, mx.solve.as_ref().unwrap().bets.flop);
         assert_eq!(i.floor, mx.solve.as_ref().unwrap().floor);
-        assert_eq!(i.draw.as_ref().unwrap().provenance, spot.provenance);
-        assert!(i.blinds.is_none(), "these mixes draw the flop pot directly");
+        assert_eq!(i.draw.as_ref().unwrap().provenance, serde_json::to_value(&spot.provenance).unwrap());
+        assert!(i.table.blinds.is_none(), "these mixes draw the flop pot directly");
         if mx.kind == mixes::Kind::HuIcm {
             let t = spot.tour.as_ref().unwrap();
             let p = &i.payoff;
             assert_eq!(p.kind, "icm");
             assert_eq!(p.stacks_bb.as_ref().unwrap().len(), 2 + t.others_centi.len());
             assert_eq!(p.players_left, Some(2 + t.others_centi.len() as u32));
-            assert_eq!(i.flop_icm().unwrap().unwrap(), spot.flop_icm().unwrap());
-            assert!(p.lose.iter().zip(&p.swing).all(|(l, s)| *l >= 0.0 && *s > 0.0 && l + s <= 1.0 + 1e-9));
+            assert_eq!(theta_api::datagen::pays::flop_icm(&i).unwrap().unwrap(), spot.flop_icm().unwrap());
+            assert!(i.players.iter().all(|x| x.lose >= 0.0 && x.swing > 0.0 && x.lose + x.swing <= 1.0 + 1e-9));
         } else {
             assert!(i.payoff.kind == "chip" && i.payoff.ladder.is_none() && i.rake.is_none());
-            assert_eq!(i.payoff.swing, vec![i.pot_bb; 2]);
+            assert!(i.players.iter().all(|x| (x.lose, x.swing) == (0.0, i.pot_bb)));
         }
     }
 }
@@ -1159,20 +1081,21 @@ fn records_carry_their_complete_spot() {
 /// as payoff.stacks_bb and the solver's ICM; the effective stack is the drawn SPR x pot to the bit.
 #[test]
 fn records_carry_each_players_own_stack() {
+    fixed_rules();
     let mut covered = 0;
     for m in [1, 2, 3, 4] {
         for n in 16_777_216..16_777_216 + 40 {
             let spot = draw(m, n);
-            let i = Inputs::new(mix(m), &spot).unwrap();
+            let i = Inputs::new(mix(m), n).unwrap();
             assert!(i.solvable().is_ok());
-            assert_eq!(i.behind_bb.iter().cloned().fold(f64::INFINITY, f64::min), (spot.spr_centi * spot.pot_bb) as f64 / 100.0, "mix {m} spot {n}");
+            assert_eq!(i.eff_stack_bb(), (spot.spr_centi * spot.pot_bb) as f64 / 100.0, "mix {m} spot {n}");
             if let Some(t) = &spot.tour {
                 let own: Vec<f64> = t.behind_centi.iter().map(|&c| c as f64 / 100.0).collect();
-                assert_eq!(i.behind_bb, own, "mix {m} spot {n}");
+                assert_eq!(i.behind(), own, "mix {m} spot {n}");
                 assert_eq!(i.payoff.stacks_bb.as_ref().unwrap()[..2], own[..]);
                 covered += usize::from(own[0] != own[1]);
             } else {
-                assert_eq!(i.behind_bb[0], i.behind_bb[1]);
+                assert_eq!(i.players[0].behind_bb, i.players[1].behind_bb);
             }
         }
     }
@@ -1183,6 +1106,7 @@ fn records_carry_each_players_own_stack() {
 /// mix, no draw, no seed) gives the same outputs.
 #[test]
 fn a_record_is_solved_again_from_its_own_fields_and_matches() {
+    fixed_rules();
     use theta_postflop::realize::FlopDevice;
     let (work, hub) = (TempDir::new("datagen-sa"), TempDir::new("datagen-sb"));
     let store = DryRunStore { root: hub.path().to_path_buf() };
@@ -1198,7 +1122,7 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
         let r: Record = serde_json::from_value(v.clone()).unwrap();
         let old = r.outputs.as_ref().unwrap_or_else(|| panic!("mix {}: {:?}", r.mix, r.error));
         assert_eq!(old.n, 1176);
-        assert!(old.root.as_ref().is_some_and(|x| !x.actions.is_empty() && !x.replies.is_empty()));
+        assert!(old.decisions.len() > 2 && old.decisions[0].line.is_empty());
         assert_eq!(old.players.iter().all(|p| p.chip_ev.is_some()), r.inputs.payoff.kind == "icm");
         let again = theta_api::datagen::solve::solve_inputs(&r.inputs, FlopDevice::Cpu).unwrap().outputs;
         for p in 0..2 {
@@ -1207,7 +1131,7 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
             assert_eq!(again.players[p].checkdown, old.players[p].checkdown);
         }
         assert_eq!((again.iterations, again.converged), (old.iterations, old.converged));
-        assert_eq!(again.root, old.root);
+        assert_eq!(again.decisions, old.decisions);
     }
 }
 
@@ -1216,9 +1140,10 @@ fn a_record_is_solved_again_from_its_own_fields_and_matches() {
 /// the test stays short; it is part of the inputs, so the rule still holds.
 #[test]
 fn a_noisy_icm_record_is_solved_again_from_its_own_fields_and_matches() {
+    fixed_rules();
     use theta_postflop::realize::FlopDevice;
     let n = (16_777_216..16_777_216 + 200).find(|&n| draw(4, n).provenance.combo_noise).expect("a noisy spot");
-    let mut i = Inputs::new(mix(4), &draw(4, n)).unwrap();
+    let mut i = Inputs::new(mix(4), n).unwrap();
     assert_eq!((i.payoff.kind.as_str(), i.range_format.as_str()), ("icm", COMBO1326));
     (i.solver.max_iterations, i.solver.retry_max_iterations) = (40, 0);
     let first = theta_api::datagen::solve::solve_inputs(&i, FlopDevice::Cpu).unwrap().outputs;
@@ -1232,15 +1157,16 @@ fn a_noisy_icm_record_is_solved_again_from_its_own_fields_and_matches() {
 
 #[test]
 fn range_formats_class169_for_class_draws_combo1326_otherwise() {
-    let i = Inputs::new(mix(1), &draw(1, 16_777_216 + 11)).unwrap();
+    fixed_rules();
+    let i = Inputs::new(mix(1), 16_777_216 + 11).unwrap();
     assert_eq!(i.range_format, CLASS169);
-    let j = Inputs::new(mix(3), &draw(3, 16_777_216 + 11)).unwrap();
+    let j = Inputs::new(mix(3), 16_777_216 + 11).unwrap();
     assert_eq!(j.range_format, COMBO1326);
     assert!(record::check_range_format(&i, true).is_ok());
     assert_eq!(record::check_range_format(&i, false).unwrap_err().code(), "range_format");
     assert!(record::check_range_format(&j, false).is_ok() && record::check_range_format(&j, true).is_ok());
     // class169 expands to every combo of its class at its weight.
-    let w = arrays::to_u16s(&i.ranges[0]).unwrap();
+    let w = arrays::to_u16s(&i.players[0].range).unwrap();
     let f = theta_api::datagen::inputs::floored(CLASS169, &w, 0.0).unwrap();
     let combos = theta_preflop::hands::combos();
     for k in 0..1326 {
@@ -1290,11 +1216,12 @@ fn the_preflight_gate_needs_every_item() {
 
 #[test]
 fn datagen_ci_solves_one_spot_in_its_block_and_resolves_another_blocks_record() {
+    fixed_rules();
     use theta_api::datagen::cli::{ci_cmd, Target};
     let (work, hub) = (TempDir::new("datagen-ciw"), TempDir::new("datagen-cih"));
     // Nothing open: nothing solved, nothing to re-solve, no failure.
     if theta_api::datagen::cli::ci_mix(None).is_none() {
-        let out = ci_cmd(7, None, Target::DryRun(hub.path().to_path_buf()), work.path().join("a"), "abc1234".into(), 0.1).unwrap();
+        let out = ci_cmd(7, None, Target::DryRun(hub.path().to_path_buf()), work.path().join("a"), built(), 0.1).unwrap();
         assert!(out.text.contains("no open mix"), "{}", out.text);
     }
     // A record of block 1 to re-solve, made by the real solver.
@@ -1303,7 +1230,7 @@ fn datagen_ci_solves_one_spot_in_its_block_and_resolves_another_blocks_record() 
     let mut o = opts(&work.path().join("w"), 1, 1, 0, 1);
     o.max_spots = Some(1);
     worker::run(&o, mixes(), blocks(), &store, &real, "cpu").unwrap();
-    let out = ci_cmd(42, Some(1), Target::DryRun(hub.path().to_path_buf()), work.path().join("b"), "abc1234".into(), 0.1).unwrap();
+    let out = ci_cmd(42, Some(1), Target::DryRun(hub.path().to_path_buf()), work.path().join("b"), built(), 0.1).unwrap();
     assert!(out.text.contains("agrees"), "{}", out.text);
     assert_eq!(out.json["resolve"]["agree"], true);
     let ci_block = blocks().blocks.iter().find(|b| b.kind == "ci").unwrap().block;
@@ -1325,6 +1252,7 @@ fn a_flat_last_quarter_is_a_stall() {
 #[test]
 #[ignore = "a measurement, not a check"]
 fn record_size_breakdown() {
+    fixed_rules();
     use theta_postflop::realize::FlopDevice;
     let z = |b: &[u8]| zstd::encode_all(b, 9).unwrap().len() as f64;
     for m in [3u32, 4] {
@@ -1414,7 +1342,7 @@ fn record_size_breakdown() {
         println!("  snap + br, byte planes: as is {:.1} KB, XOR ev {:.1} KB per record", z(&as_is) / k / 1e3, z(&xored) / k / 1e3);
         let solver_derived = lines.iter().all(|l| {
             let i: Inputs = serde_json::from_value(l["inputs"].clone()).unwrap();
-            (0..2).all(|p| arrays::f32s(&theta_api::datagen::inputs::floored(&i.range_format, &arrays::to_u16s(&i.ranges[p]).unwrap(), i.floor).unwrap()) == i.solver_ranges[p])
+            (0..2).all(|p| arrays::f32s(&theta_api::datagen::inputs::floored(&i.range_format, &arrays::to_u16s(&i.players[p].range).unwrap(), i.floor).unwrap()) == i.players[p].solver_range)
         });
         println!("  solver_ranges == floored(ranges, floor) in every record: {solver_derived}");
     }

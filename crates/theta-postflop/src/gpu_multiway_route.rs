@@ -113,10 +113,10 @@ pub struct Routed {
     pub gpu_failure: Option<String>,
 }
 
-/// The 3-way backend `gpu_kernel::family` picks ("" without one), by the name [`start`] returns: CubeCL by its runtime,
+/// The backend `gpu_kernel::family` picks ("" without one), by the name [`start`] returns: CubeCL by its runtime,
 /// as the default without a measurement goes by it ([`unmeasured`]).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-fn backend() -> &'static str {
+pub fn backend() -> &'static str {
     use crate::gpu_kernel::{family, Family};
     match family() {
         Ok(Family::Metal) => "metal",
@@ -132,7 +132,7 @@ fn backend() -> &'static str {
 }
 
 #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-fn backend() -> &'static str {
+pub fn backend() -> &'static str {
     ""
 }
 

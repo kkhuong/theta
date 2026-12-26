@@ -17,19 +17,26 @@ configs:
     data_files: "data/flop-leaf/2p/icm/mix-4/**/*.jsonl.zst"
   - config_name: mix-5
     data_files: "data/flop-leaf/2p/chip/mix-5/**/*.jsonl.zst"
+  - config_name: mix-6
+    data_files: "data/flop-leaf/2p/icm/mix-6/**/*.jsonl.zst"
+  - config_name: mix-7
+    data_files: "data/flop-leaf/2p/chip/mix-7/**/*.jsonl.zst"
+  - config_name: mix-8
+    data_files: "data/flop-leaf/2p/icm/mix-8/**/*.jsonl.zst"
 ---
 
 # Theta leaf-net flop values
 
 Training data for the leaf nets of [Theta](https://github.com/kkhuong/theta), an open-source poker solver: exact
-flop solves with 2 players to the flop of randomly drawn spots, each labelled with every hand class's postflop value relative to
-checking down. Licence: to be decided (planned: CC BY 4.0 once the first mix is validated).
+solves of drawn spots, each with every hand's value, best response and check-down value, and
+every decision before the next card. Licence: to be decided (planned: CC BY 4.0 once the first mix is validated).
 
 ## What kind of data
 
 Every mix says what kind of data it is, and every record, shard header and folder repeats it: `net` (flop-leaf),
-`pot_players` (players who see the flop, whatever the table size), `table_size` (seats dealt preflop, or any),
-`payoff` (chip, icm, fgs, value-curve), for ICM `players_left` and how the other stacks are drawn, `game` (mtt,
+`start` (the street the spot starts on), `source` (invented, tournament, live, import), `visibility`, `pot_players` (players who
+see the flop, whatever the table size), `table_size` (seats dealt preflop, or any),
+`payoff` (chip, icm, fgs, bounty, ...), for ICM `players_left` and how the other stacks are drawn, `game` (mtt,
 cash, any; hu only for heads-up matches), the ante structure, SPR range, tree, solver, device policy, accuracy
 target and label schema. Train a net only on its own kind: `theta datagen validate --net flop-leaf/2p/chip` refuses
 the rest.
@@ -43,30 +50,40 @@ the rest.
 | 3 | p2-chips-v2 | `data/flop-leaf/2p/chip/mix-3/` | flop-leaf | 2 | any | chip | - | any | 0.6-15.0 | proposed | 0 | 200,000 |
 | 4 | p2-icm-v2 | `data/flop-leaf/2p/icm/mix-4/` | flop-leaf | 2 | any | icm | 3-9 | mtt | 0.6-15.0 | proposed | 0 | 200,000 |
 | 5 | gtopen-hu-import | `data/flop-leaf/2p/chip/mix-5/` | flop-leaf | 2 | 2 | chip | - | cash | 0.0-1000.0 | proposed | 0 | 0 |
+| 6 | p2-icm-v3 | `data/flop-leaf/2p/icm/mix-6/` | flop-leaf | 2 | any | icm | 2-2000 | mtt | 0.6-15.0 | proposed | 0 | 775,000 |
+| 7 | p2-chips-v3 | `data/flop-leaf/2p/chip/mix-7/` | flop-leaf | 2 | any | chip | - | any | 0.6-15.0 | proposed | 0 | 125,000 |
+| 8 | p2-invented-v3 | `data/flop-leaf/2p/icm/mix-8/` | flop-leaf | 2 | any | icm | 3-9 | mtt | 0.6-15.0 | proposed | 0 | 100,000 |
 <!-- mixes:end -->
 
 ## Records
 
-One JSON object per line (zstd-compressed JSON lines). Fields: `schema` (1), `mix`, `mix_sha256`, `n` (the spot
-number), `block`, `slot`, `of`, `tags` (above), `spot` (the drawn spot, for the redraw check), `inputs` (the
-complete spot: everything the solve read), `labels` (`delta`, `weight`, `checkdown`: two rows of 169 values, out of
-position first; `delta` = postflop value minus check-down value and `checkdown` in shares of the pot, `weight` the
-class's combo weight on the board), `accuracy` (`target_pct`, `reached_pct` = exploitability in % of the pot,
-`iterations`, `retried`), `solve_sha256`, `code` (`version`, `git`), `device`, `precision`, `gpu_refused`,
-`machine` (a machine class), `started`, `finished`. A record with `skipped` (the reason) and no `labels` is a spot
-that could not be labelled: skip it.
+One JSON object per line (zstd-compressed JSON lines), schema 3. A record has:
 
-`inputs` (format theta-flop-spot-v1) is enough to solve the spot again without Theta's generator, its seed or
-mixes.json: `board`, `pot_bb`, `behind_bb` (both players' chips behind), `ante`, `range_format` and `ranges` (out of
-position, in position), `tree` (bet sizes per street, all-in, raise cap, solve target and iteration limit),
-`accuracy_target_pct`, `retry_max_iterations`, `payoff` (`kind` chip or icm; for icm the prize `ladder` per place,
-`players_left` and `stacks_bb` of every player, the two in the pot first; `bounties`), `rake` (cash only). Ranges in
-`class169` form are `CLASS:WEIGHT,...` over the 169 hand classes (every combo of a class not blocked by the board
-has its class's weight); `combo1326` (`COMBO:WEIGHT,...`) is reserved for mixes that draw per combo.
+- `requires`: what a reader must know to read it right, e.g. `["start:flop", "players:2", "payoff:icm"]`. Pass a record over
+  when a word is new to you. Fields you do not know may be left alone.
+- `mix`, `mix_sha256`, `n`, `block`, `slot`, `of`, `tags`: which recipe drew it and its number.
+- `inputs`: the complete spot, enough to solve it again without Theta's generator, its seed or mixes.json: board, players in
+  the order they act (seat, chips behind, range), pot, table and ante, folded players, bet tree, run settings (algorithm, averaging
+  weight, storage, target, stop rule), prizes and every stack left, rake, and where the spot comes from. The folded players'
+  cards are random unless `bunching` names a method.
+- `outputs`: per player and combo `ev`, `checkdown`, `br` (best response), `snap` (EV halfway) and, under prizes, `chip_ev`;
+  `decisions` (every decision before the next card: frequencies and the EV of every action); totals, gains,
+  `exploitability_pct`, the curve of checks, `converged`, and `solved_with`: the settings the solved game had.
+- `error` in place of outputs when the solve failed. A solve that stopped above its target has `converged: false`. Leave both
+  out of training; they are kept so that the data is not biased towards easy spots.
+- `code`: version, commit, the solver's id (a hash of its sources), target, processor features, compiler; `label_version`:
+  labels of one version come from solvers that give the same answers.
+- `sha256`: of the line without this field.
 
-Every shard starts with a header in a zstd skippable frame (its kind, tags, mix and numbers); ordinary zstd readers
-skip it. `theta datagen validate` checks a shard (header, schema, tags, mix, reserved numbers, block, redraw,
-inputs, finite labels, accuracy); `theta datagen draw --mix M N` redraws spot N.
+Arrays are base64, little-endian: f32 values (NaN outside the range), u16 frequencies in 1/65,535, u16 range weights in
+1/10,000. Combos: card = rank * 4 + suit (2c = 0, 2d, 2h, 2s, ..., As = 51); combo (hi > lo) = hi * (hi - 1) / 2 + lo; outputs
+list only the combos the board leaves (1,176 on a flop). Values are chips (big blinds); under prizes chips of a pot-sized
+swing: prize = v * swing / pot + lose, with the player's `swing` and `lose` from `inputs`. A value is what the player ends
+with less what was behind at the start of the spot, so the pot belongs to nobody until it is won.
+
+Every shard starts with a header in a zstd skippable frame (kind, tags, mix, numbers, count, SHA-256 of its lines, and what every
+field means); ordinary zstd readers skip it. `theta datagen validate` checks a shard and works its totals out again;
+`theta datagen export` turns records into the class values and features Theta's nets train on.
 
 The pot is 10 big blinds of dead money postflop (no blinds or antes on the flop). Recipes are frozen: datagen/mixes.json
 in the Theta repository, each with the SHA-256 of its recipe.

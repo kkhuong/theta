@@ -86,6 +86,15 @@ impl Game {
     }
 }
 
+/// What the pot is worth to each player in the payoffs' units: won outright with no more chips put in, over the baseline
+/// (nothing of it won).
+pub fn pot_worth(m: &PayoffModel) -> Result<Vec<f64>, String> {
+    let n = m.seat.len();
+    let key = EndKey { invested: vec![0; n], folded: vec![false; n] };
+    let table = m.table(&key, &mut Default::default())?;
+    Ok((0..n).map(|p| (0..super::payoff::codes(n)).map(|c| table[c * n + p] as f64).fold(0.0, f64::max)).collect())
+}
+
 pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
     let (n, chip) = (a.ranges.len(), a.cfg.chip as f64);
     let pot = a.payoff.pot as f64 / chip;
@@ -107,14 +116,7 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
     if twins::tested(&ask).is_err() {
         cfg.iso_swaps = [false; 6];
     }
-    // What the pot is worth to each player: won outright, nothing more put in, over the baseline (nothing of it won).
-    let swing: Vec<f64> = if chips {
-        vec![pot; n]
-    } else {
-        let key = EndKey { invested: vec![0; n], folded: vec![false; n] };
-        let table = a.payoff.table(&key, &mut Default::default())?;
-        (0..n).map(|p| (0..super::payoff::codes(n)).map(|c| table[c * n + p] as f64).fold(0.0, f64::max)).collect()
-    };
+    let swing = if chips { vec![pot; n] } else { pot_worth(a.payoff)? };
     let lose = if chips { vec![0.0; n] } else { a.payoff.baseline.clone() };
     if let Some(p) = (0..n).find(|&p| !(swing[p] > crate::realize::MIN_POT_WORTH * lose[p].abs().max(f64::MIN_POSITIVE) && swing[p].is_finite())) {
         return Err(format!("winning this pot is worth practically nothing in prize money to player {p}: there is no strategy to solve"));

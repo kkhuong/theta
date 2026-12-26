@@ -47,7 +47,7 @@ pub fn compare(inputs: &Inputs, old: &Outputs, new: &Outputs, tolerance_pct: f64
         };
         let (e0, e1, b0, b1) = (get(old, false)?, get(new, false)?, get(old, true)?, get(new, true)?);
         let (mut num, mut gap, mut den) = (0.0, 0.0, 0.0);
-        for (k, &c) in order.iter().enumerate() {
+        for (k, &c) in order.iter().enumerate().filter(|(_, &c)| weights[c] > 0.0) {
             let wk = weights[c] as f64;
             num += wk * (e0[k] as f64 - e1[k] as f64).abs();
             gap += wk * ((b0[k] - e0[k]).max(0.0) as f64 + (b1[k] - e1[k]).max(0.0) as f64);
@@ -137,9 +137,9 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&
         let lines = shard::read_lines(&local);
         std::fs::remove_file(&local).ok();
         let entry = per_mix.entry(s.mix.to_string()).or_insert_with(|| json!({"validated": 0, "refused": {}, "resolved": 0, "disagreements": 0, "failed": 0, "worst": []}));
-        let expect = Expect { mix: Some(s.mix), block: Some(s.block), slot: Some((s.slot, s.of)), net: None };
+        let expect = Expect { mix: Some(s.mix), block: Some(s.block), slot: Some((s.slot, s.of)), ..Default::default() };
         // A shard whose header (kind, tags, numbers) does not match its folder and mix: none of its records count.
-        if let Err(r) = header.map_err(record::Refusal::Schema).and_then(|h| record::check_shard(h.as_ref(), Some(s), mixes, &expect)) {
+        if let Err(r) = header.map_err(record::Refusal::Schema).and_then(|h| record::check_shard(h.as_ref(), Some(s), mixes, &expect).and_then(|_| lines.as_ref().map_or(Ok(()), |l| record::check_lines(h.as_ref(), l)))) {
             bump(&mut entry["refused"], &format!("shard_{}", r.code()));
             eprintln!("{}: {r}", s.path());
             checked.push(s.path());
@@ -156,6 +156,11 @@ pub fn run(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, previous: Option<&
         };
         for line in lines {
             let v = match record::validate_line(&line, mixes, blocks, &expect) {
+                // A kind this build does not know: passed over, no fault of the record.
+                Err(r) if r.passed_over() => {
+                    bump(entry, "passed_over");
+                    continue;
+                }
                 Err(r) => {
                     bump(&mut entry["refused"], r.code());
                     continue;

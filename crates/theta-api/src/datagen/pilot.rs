@@ -34,12 +34,11 @@ fn quantile(v: &mut [f64], q: f64) -> f64 {
 /// Runs the sweep; `progress` gets one line per spot.
 pub fn run(o: &PilotOptions, progress: &mut dyn FnMut(&str)) -> Result<Value, String> {
     let mix = mixes::find(mixes::builtin(), o.mix).ok_or(format!("mix {} is not in mixes.json", o.mix))?;
-    let draw = mix.draw.as_ref().ok_or("the mix has no draw")?;
     let mut rows: Vec<Vec<(f64, f64, f64, bool)>> = vec![Vec::new(); o.targets.len()];
     let mut ref_seconds = Vec::new();
     for k in 0..o.count {
         let n = PILOT_FIRST + k;
-        let mut inputs: Inputs = Inputs::new(mix, &draw.draw(n))?;
+        let mut inputs: Inputs = Inputs::new(mix, n)?;
         inputs.solver.max_iterations = o.max_iterations;
         inputs.solver.retry_max_iterations = 0;
         let reference = solve::solve_inputs_at(&inputs, o.device, o.reference)?;

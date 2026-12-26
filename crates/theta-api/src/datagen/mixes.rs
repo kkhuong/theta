@@ -3,8 +3,12 @@
 //! canonical recipe is checked on every load, so an edit is refused until it becomes a new mix. `status` and
 //! `target_records` sit outside the recipe and may change (proposed -> open -> closed).
 
-use super::draw::{DrawV1, DrawV2, Spot};
+use super::draw::{DrawV1, DrawV2};
+use super::draw_list::ListDraw;
 use super::draw_v3::DrawV3;
+use super::draw_v4::DrawV4;
+use super::inputs::{Bunching, Drawn};
+use super::labels::Labels;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -38,17 +42,22 @@ struct MixesFile {
 /// What kind of data a mix is: required, frozen in the recipe, copied into every record and shard header, and part
 /// of every dataset path (`data/<net>/<players>p/<payoff>/mix-<m>/...`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Tags {
     /// The net the data trains: flop-leaf (others later).
     pub net: String,
-    /// Players who see the flop (2 or 3), whatever the table size.
+    /// Players in the pot when the spot starts (2 to 10), whatever the table size.
     pub pot_players: u32,
     /// Seats dealt in preflop ("2" to "10"), or "any" when the ranges are drawn generically.
     pub table_size: String,
-    /// chip, icm, fgs, value-curve; `per-line` only for the legacy mix.
+    /// The street the spots start on: flop, turn or river.
+    pub start: String,
+    /// Where the spots come from ([`SOURCES`]), and whether their records may leave the machine that made them: public, or
+    /// private (the uploader refuses them).
+    pub source: String,
+    pub visibility: String,
+    /// chip, icm, fgs, bounty; `per-line` only for the legacy mix.
     pub payoff: String,
-    /// icm / fgs: the ladder kinds and their shares; null for chip.
+    /// Under prizes: the ladder kinds and their shares, the bounties; null for chip.
     pub payoff_detail: Option<Value>,
     /// icm / fgs: players left in the tournament (inclusive range); null for chip.
     pub players_left: Option<[u32; 2]>,
@@ -74,6 +83,24 @@ pub struct Tags {
     pub label_schema: u32,
 }
 
+/// Where spots come from: shapes we made up, stacks, prizes or antes drawn from real tournaments, real situations from a
+/// list, another project's data.
+pub const SOURCES: [&str; 4] = ["invented", "tournament", "live", "import"];
+
+/// The solver settings a recipe asks for, beyond `solve`: a record's solve must have run with exactly these.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Engine {
+    pub algorithm: String,
+    /// The exponent of the averages' weights (`t^averaging`).
+    pub averaging: u32,
+    pub storage: String,
+    pub rounding: String,
+    pub merge_rivers: bool,
+    pub check_every: u32,
+    pub bunching: Bunching,
+}
+
 impl Mix {
     /// Whether the mix's ranges are by hand class (every combo of a class the same weight): int-v1 draws and
     /// class-level imports. int-v2 and int-v3 draw per combo, so their records need combo1326 ranges.
@@ -88,9 +115,9 @@ impl Tags {
         format!("{}/{}p/{}", self.net, self.pot_players, self.payoff)
     }
 
-    /// One line for people: "flop-leaf · 2 players to the flop · icm · mtt".
+    /// One line for people: "flop-leaf, 2 players to the flop, icm, mtt".
     pub fn label(&self) -> String {
-        format!("{} · {} players to the flop · {} · {}", self.net, self.pot_players, self.payoff, self.game)
+        format!("{}, {} players to the {}, {}, {}", self.net, self.pot_players, self.start, self.payoff, self.game)
     }
 
     fn check(&self, id: u32) -> Result<(), String> {
@@ -98,8 +125,11 @@ impl Tags {
         if !word(&self.net) || !word(&self.payoff) {
             return Err(format!("mix {id}: tags net / payoff must be lowercase words (they are folder names)"));
         }
-        if !(2..=3).contains(&self.pot_players) {
-            return Err(format!("mix {id}: tags.pot_players must be 2 or 3"));
+        if !(2..=10).contains(&self.pot_players) {
+            return Err(format!("mix {id}: tags.pot_players must be 2 to 10"));
+        }
+        if !["flop", "turn", "river"].contains(&self.start.as_str()) || !SOURCES.contains(&self.source.as_str()) || !["public", "private"].contains(&self.visibility.as_str()) {
+            return Err(format!("mix {id}: tags start {:?} (flop, turn, river), source {:?} ({}), visibility {:?} (public, private)", self.start, self.source, SOURCES.join(", "), self.visibility));
         }
         let table_ok = self.table_size == "any" || self.table_size.parse::<u32>().is_ok_and(|t| (2..=10).contains(&t) && t >= self.pot_players);
         if !table_ok {
@@ -108,26 +138,23 @@ impl Tags {
         if self.game == "hu" && self.table_size != "2" {
             return Err(format!("mix {id}: game hu is for heads-up matches only (table_size 2)"));
         }
-        let tournament = matches!(self.payoff.as_str(), "icm" | "fgs");
+        let tournament = self.payoff != "chip" && super::inputs::PAYOFFS.contains(&self.payoff.as_str());
         if tournament != (self.players_left.is_some() && self.others_stacks.is_some()) && self.payoff != "per-line" {
-            return Err(format!("mix {id}: players_left and others_stacks are required for icm / fgs and null otherwise"));
+            return Err(format!("mix {id}: players_left and others_stacks are required under prizes and null for chips"));
         }
         if let Some([lo, hi]) = self.players_left {
             if lo < self.pot_players || lo > hi {
                 return Err(format!("mix {id}: tags.players_left {lo}-{hi}"));
             }
         }
-        if !["chip", "icm", "fgs", "value-curve", "per-line"].contains(&self.payoff.as_str()) {
-            return Err(format!("mix {id}: tags.payoff {:?} (chip, icm, fgs, value-curve)", self.payoff));
+        if self.payoff != "per-line" && !super::inputs::PAYOFFS.contains(&self.payoff.as_str()) {
+            return Err(format!("mix {id}: tags.payoff {:?} (chip, icm, fgs, bounty)", self.payoff));
         }
         if !["mtt", "cash", "hu", "any"].contains(&self.game.as_str()) {
             return Err(format!("mix {id}: tags.game {:?} (mtt, cash, hu, any)", self.game));
         }
         if (self.payoff == "chip") != self.payoff_detail.is_none() && self.payoff != "per-line" {
-            return Err(format!("mix {id}: tags.payoff_detail is required for icm / fgs / value-curve and null for chip"));
-        }
-        if self.pot_players == 3 && self.solver.contains("16-bit") {
-            return Err(format!("mix {id}: 3 players to the flop solve with f32 strategy storage, never 16-bit"));
+            return Err(format!("mix {id}: tags.payoff_detail is required under prizes and null for chips"));
         }
         if self.ante.is_empty() || self.blinds.is_empty() || self.tree.is_empty() || self.solver.is_empty() || self.device_policy.is_empty() {
             return Err(format!("mix {id}: tags ante, blinds, tree, solver and device_policy are required"));
@@ -136,12 +163,16 @@ impl Tags {
     }
 }
 
-/// A mix's draw: int-v1 (FLOPS44, class ranges) or int-v2 (all canonical flops, per-combo ranges).
+/// A mix's draw: int-v1 (FLOPS44, class ranges), int-v2 (all canonical flops, per-combo ranges), int-v3 (the tournament
+/// around the spot), int-v4 (any number of players, street, payoff, ante, rake and folded players: one recipe for the kinds
+/// to come), list-v1 (real situations from a file).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Draw {
     V1(DrawV1),
     V2(DrawV2),
     V3(Box<DrawV3>),
+    V4(Box<DrawV4>),
+    List(ListDraw),
 }
 
 impl Draw {
@@ -150,21 +181,38 @@ impl Draw {
             Some("int-v1") => Draw::V1(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?),
             Some("int-v2") => Draw::V2(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?),
             Some("int-v3") => Draw::V3(Box::new(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?)),
-            other => return Err(format!("draw version {other:?}: this build knows int-v1, int-v2 and int-v3")),
+            Some("int-v4") => Draw::V4(Box::new(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?)),
+            Some("list-v1") => Draw::List(serde_json::from_value(v.clone()).map_err(|e| e.to_string())?),
+            other => return Err(format!("draw version {other:?}: this build knows int-v1, int-v2, int-v3, int-v4 and list-v1")),
         };
         match &d {
             Draw::V1(x) => x.check()?,
             Draw::V2(x) => x.check()?,
             Draw::V3(x) => x.check()?,
+            Draw::V4(x) => x.check()?,
+            Draw::List(x) => x.check()?,
         }
         Ok(d)
     }
 
-    pub fn draw(&self, n: u64) -> Spot {
+    /// Spot `n` of the two-player draws as they draw it (int-v1 to int-v3).
+    pub fn draw(&self, n: u64) -> super::draw::Spot {
         match self {
             Draw::V1(d) => d.draw(n),
             Draw::V2(d) => d.draw(n),
             Draw::V3(d) => d.draw(n),
+            _ => panic!("{}: `drawn` gives its spots", self.version()),
+        }
+    }
+
+    /// Spot `n`, before the mix's solve settings go in.
+    pub fn drawn(&self, n: u64) -> Result<Drawn, String> {
+        match self {
+            Draw::V1(d) => Ok(Drawn::of_spot(&d.version, &d.draw(n))),
+            Draw::V2(d) => Ok(Drawn::of_spot(&d.version, &d.draw(n))),
+            Draw::V3(d) => Ok(Drawn::of_spot(&d.version, &d.draw(n))),
+            Draw::V4(d) => d.drawn(n),
+            Draw::List(d) => d.drawn(n),
         }
     }
 
@@ -173,30 +221,53 @@ impl Draw {
             Draw::V1(d) => &d.version,
             Draw::V2(d) => &d.version,
             Draw::V3(d) => &d.version,
+            Draw::V4(d) => &d.version,
+            Draw::List(d) => &d.version,
         }
     }
 
+    /// Hand classes from strongest to weakest, as frozen in the recipe (a list has none).
     pub fn class_order(&self) -> &[usize] {
         match self {
             Draw::V1(d) => &d.class_order,
             Draw::V2(d) => &d.class_order,
             Draw::V3(d) => &d.class_order,
+            Draw::V4(d) => &d.class_order,
+            Draw::List(_) => &[],
         }
     }
 
-    pub fn spr_centi(&self) -> [u64; 2] {
+    /// The stack-to-pot ratios it draws, hundredths (None: whatever the list has).
+    pub fn spr_centi(&self) -> Option<[u64; 2]> {
         match self {
-            Draw::V1(d) => d.spr_centi,
-            Draw::V2(d) => d.spr_centi,
-            Draw::V3(d) => d.spr_centi,
+            Draw::V1(d) => Some(d.spr_centi),
+            Draw::V2(d) => Some(d.spr_centi),
+            Draw::V3(d) => Some(d.spr_centi),
+            Draw::V4(d) => Some(d.spr_centi),
+            Draw::List(_) => None,
         }
     }
 
-    pub fn has_tournament(&self) -> bool {
+    /// Whether this machine can draw it (a list needs its file).
+    pub fn here(&self) -> bool {
+        !matches!(self, Draw::List(d) if d.spots().is_err())
+    }
+
+    /// Whether spot `n` exists (a list ends; the other draws do not).
+    pub fn has(&self, n: u64) -> bool {
         match self {
-            Draw::V1(d) => d.tournament.is_some(),
-            Draw::V2(d) => d.tournament.is_some(),
-            Draw::V3(d) => d.recipe != "chip",
+            Draw::List(d) => d.index(n) < d.count,
+            _ => true,
+        }
+    }
+
+    fn pays_prizes(&self) -> Option<bool> {
+        match self {
+            Draw::V1(d) => Some(d.tournament.is_some()),
+            Draw::V2(d) => Some(d.tournament.is_some()),
+            Draw::V3(d) => Some(d.recipe != "chip"),
+            Draw::V4(d) => Some(d.payoff.kind != "chip"),
+            Draw::List(_) => None,
         }
     }
 }
@@ -233,6 +304,8 @@ pub enum Kind {
     HuChips,
     /// Flop values with 2 players to the flop under the spot's tournament (ICM).
     HuIcm,
+    /// Any spot theta solves: its draw (int-v4 or a list) says which, its tags agree.
+    Solve,
     /// Records converted from another project's published data (`source`: dataset, revision, licence,
     /// attribution); never drawn or solved here.
     Import,
@@ -248,11 +321,12 @@ pub struct Mix {
     pub draw: Option<Draw>,
     /// The flop solve settings (theta-preflop realization's `Settings`, frozen in full).
     pub solve: Option<theta_preflop::realize::Settings>,
-    /// The record schema its records are written in: 1, or 2 for int-v3 (adds `inputs.context`).
-    pub record_schema: u32,
+    /// The other solver settings it asks for, and the label version its solver must be listed under (`labels`; 0: imports).
+    pub engine: Option<Engine>,
+    pub label_version: u32,
     /// The accuracy a record must reach (exploitability, % of the pot).
     pub accuracy_target_pct: f64,
-    /// A solve that stopped above the target is solved again with this many iterations (0: no second try).
+    /// A solve still above the target at the settings' cap goes on to this many iterations (0: it stops there).
     pub retry_max_iterations: u32,
     /// Import mixes: where the data comes from (dataset, revision, license, attribution, url).
     pub source: Option<Value>,
@@ -317,13 +391,14 @@ fn build(e: MixEntry) -> Result<Mix, String> {
         Some("legacy") => Kind::Legacy,
         Some("hu_chips") => Kind::HuChips,
         Some("hu_icm") => Kind::HuIcm,
+        Some("solve") => Kind::Solve,
         Some("import") => Kind::Import,
         k => return Err(format!("mix {}: kind {k:?} unknown to this build", e.id)),
     };
     let tags: Tags = serde_json::from_value(field("tags")?.clone()).map_err(|x| format!("mix {}: tags: {x}", e.id))?;
     tags.check(e.id)?;
     if kind == Kind::Legacy {
-        return Ok(Mix { entry: e, kind, tags, draw: None, solve: None, record_schema: 1, accuracy_target_pct: f64::INFINITY, retry_max_iterations: 0, source: None });
+        return Ok(Mix { entry: e, kind, tags, draw: None, solve: None, engine: None, label_version: 0, accuracy_target_pct: f64::INFINITY, retry_max_iterations: 0, source: None });
     }
     if kind == Kind::Import {
         let source = field("source")?.clone();
@@ -336,20 +411,31 @@ fn build(e: MixEntry) -> Result<Mix, String> {
             return Err(format!("mix {}: record_schema and tags.label_schema must be {}", e.id, super::record::SCHEMA));
         }
         let accuracy_target_pct = tags.accuracy_target_pct;
-        return Ok(Mix { entry: e, kind, tags, draw: None, solve: None, record_schema: 1, accuracy_target_pct, retry_max_iterations: 0, source: Some(source) });
+        return Ok(Mix { entry: e, kind, tags, draw: None, solve: None, engine: None, label_version: 0, accuracy_target_pct, retry_max_iterations: 0, source: Some(source) });
     }
-    let want = if kind == Kind::HuIcm { "icm" } else { "chip" };
-    if tags.pot_players != 2 || tags.payoff != want {
-        return Err(format!("mix {}: a {:?} mix is tagged {}p {} (want 2p {want})", e.id, kind, tags.pot_players, tags.payoff));
+    let draw = Draw::parse(field("draw")?).map_err(|x| format!("mix {}: draw: {x}", e.id))?;
+    if kind != Kind::Solve {
+        let want = if kind == Kind::HuIcm { "icm" } else { "chip" };
+        if tags.pot_players != 2 || tags.payoff != want || tags.start != "flop" || !matches!(draw, Draw::V1(_) | Draw::V2(_) | Draw::V3(_)) {
+            return Err(format!("mix {}: a {:?} mix is tagged {}p {} from the {} (want 2p {want} from the flop, drawn by int-v1 to int-v3)", e.id, kind, tags.pot_players, tags.payoff, tags.start));
+        }
     }
     if let (Some(t), Some(pl)) = (draw_players(field("draw")?), tags.players_left) {
         if t != pl {
             return Err(format!("mix {}: tags.players_left {pl:?} but the draw has {t:?}", e.id));
         }
     }
-    let draw = Draw::parse(field("draw")?).map_err(|x| format!("mix {}: draw: {x}", e.id))?;
-    if (kind == Kind::HuIcm) != draw.has_tournament() {
-        return Err(format!("mix {}: an hu_icm mix draws a tournament, an hu_chips mix none", e.id));
+    if draw.pays_prizes().is_some_and(|x| x == (tags.payoff == "chip")) {
+        return Err(format!("mix {}: tagged {}, but its draw {} prizes", e.id, tags.payoff, if tags.payoff == "chip" { "pays" } else { "has no" }));
+    }
+    match &draw {
+        Draw::V4(d) => d.agrees(&tags).map_err(|x| format!("mix {}: {x}", e.id))?,
+        Draw::List(d) => {
+            if tags.source != "live" || tags.visibility != d.visibility {
+                return Err(format!("mix {}: a list of real situations is tagged live and {}", e.id, d.visibility));
+            }
+        }
+        _ => {}
     }
     let solve_v = field("solve")?.clone();
     let solve: theta_preflop::realize::Settings = serde_json::from_value(solve_v.clone()).map_err(|x| format!("mix {}: solve: {x}", e.id))?;
@@ -363,20 +449,21 @@ fn build(e: MixEntry) -> Result<Mix, String> {
     }
     let accuracy_target_pct = field("accuracy_target_pct")?.as_f64().filter(|x| x.is_finite() && *x > 0.0).ok_or(format!("mix {}: accuracy_target_pct", e.id))?;
     let retry_max_iterations = field("retry_max_iterations")?.as_u64().ok_or(format!("mix {}: retry_max_iterations", e.id))? as u32;
-    // int-v3 mixes write record v2 (inputs.context); every older draw writes v1.
-    let record_schema = if matches!(draw, Draw::V3(_)) { super::record::SCHEMA_V2 } else { super::record::SCHEMA };
-    if field("record_schema")?.as_u64() != Some(record_schema as u64) {
-        return Err(format!("mix {}: record_schema must be {record_schema}", e.id));
+    let engine: Engine = serde_json::from_value(field("engine")?.clone()).map_err(|x| format!("mix {}: engine: {x}", e.id))?;
+    if engine.check_every == 0 || (tags.pot_players > 2) != (engine.storage == "f32") || (engine.storage == "f32") != (engine.rounding == "none") {
+        return Err(format!("mix {}: engine: checks at least every iteration; two players in 16-bit storage with its rounding named, more in f32 with rounding none", e.id));
     }
-    if tags.accuracy_target_pct != accuracy_target_pct || tags.label_schema != record_schema {
+    let label_version = field("label_version")?.as_u64().and_then(|v| u32::try_from(v).ok()).filter(|v| Labels::builtin().has(*v)).ok_or(format!("mix {}: label_version must be one of label_versions.json", e.id))?;
+    if field("record_schema")?.as_u64() != Some(super::record::SCHEMA as u64) {
+        return Err(format!("mix {}: record_schema must be {}", e.id, super::record::SCHEMA));
+    }
+    if tags.accuracy_target_pct != accuracy_target_pct || tags.label_schema != super::record::SCHEMA {
         return Err(format!("mix {}: tags.accuracy_target_pct / label_schema disagree with the recipe", e.id));
     }
-    let lo = draw.spr_centi()[0] as f64 / 100.0;
-    let hi = draw.spr_centi()[1] as f64 / 100.0;
-    if tags.spr != [lo, hi] {
-        return Err(format!("mix {}: tags.spr {:?} but the draw is {lo}-{hi}", e.id, tags.spr));
+    if let Some(spr) = draw.spr_centi().map(|s| s.map(|c| c as f64 / 100.0)).filter(|s| *s != tags.spr) {
+        return Err(format!("mix {}: tags.spr {:?} but the draw is {spr:?}", e.id, tags.spr));
     }
-    Ok(Mix { entry: e, kind, tags, draw: Some(draw), solve: Some(solve), record_schema, accuracy_target_pct, retry_max_iterations, source: None })
+    Ok(Mix { entry: e, kind, tags, draw: Some(draw), solve: Some(solve), engine: Some(engine), label_version, accuracy_target_pct, retry_max_iterations, source: None })
 }
 
 fn draw_players(draw: &Value) -> Option<[u32; 2]> {
@@ -384,10 +471,21 @@ fn draw_players(draw: &Value) -> Option<[u32; 2]> {
     Some([p.first()?.as_u64()? as u32, p.get(1)?.as_u64()? as u32])
 }
 
-/// The mixes built in ([`MIXES_JSON`]).
+/// The mixes of this program: those built in ([`MIXES_JSON`]) and, where THETA_DATAGEN_MIXES names a file of the same form,
+/// that file's too (trials, private lists; ids of their own). A new kind of spot is a recipe there and no new program.
 pub fn builtin() -> &'static [Mix] {
     static M: std::sync::OnceLock<Vec<Mix>> = std::sync::OnceLock::new();
-    M.get_or_init(|| parse(MIXES_JSON).unwrap_or_else(|e| panic!("built-in {e}")))
+    M.get_or_init(|| {
+        let mut all = parse(MIXES_JSON).unwrap_or_else(|e| panic!("built-in {e}"));
+        if let Some(path) = std::env::var_os("THETA_DATAGEN_MIXES").filter(|p| !p.is_empty()) {
+            let more = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| parse(&t)).unwrap_or_else(|e| panic!("THETA_DATAGEN_MIXES {}: {e}", std::path::Path::new(&path).display()));
+            if let Some(m) = more.iter().find(|m| all.iter().any(|a| a.id() == m.id())) {
+                panic!("THETA_DATAGEN_MIXES: mix {} is a built-in one's id", m.id());
+            }
+            all.extend(more);
+        }
+        all
+    })
 }
 
 pub fn find(mixes: &[Mix], id: u32) -> Option<&Mix> {

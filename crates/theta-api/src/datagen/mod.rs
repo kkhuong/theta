@@ -4,10 +4,13 @@
 //! - [`mixes`]: frozen recipes (`theta/datagen/mixes.json`); [`blocks`]: who makes which numbers
 //!   (`theta/datagen/blocks.json`) and the reserved test ranges.
 //! - [`draw`]: spot number -> spot, integers only (the same spot on every chip); [`draw_v3`]: int-v3, the tournament
-//!   around the spot (stage, field, live/online, table, ladder, stacks; datagen/README.md).
-//! - [`inputs`]: the complete spot of a record; [`record`]: record v1 and the validator; [`shard`]: shard files,
-//!   names and headers; [`arrays`]: base64 arrays and the combo order.
-//! - [`solve`]: the solve and its raw per-combo outputs; [`worker`]: block/slot stride, skip and resume, shards,
+//!   around the spot (stage, field, live/online, table, ladder, stacks; datagen/README.md); [`draw_v4`]: int-v4, any number
+//!   of players, street, payoff, ante, rake and folded players; [`draw_list`]: real situations from a file.
+//! - [`inputs`]: the complete spot of a record; [`record`]: the record and the validator, [`facts`] the rules its outputs
+//!   keep, [`labels`] which solvers made the labels of a mix; [`shard`]: shard files, names and headers;
+//!   [`arrays`]: base64 arrays and the combo order.
+//! - [`solve`]: the solve and its raw per-combo outputs, [`pays`] its payoffs; [`export`]: what the nets train on, worked out
+//!   from a record without solving; [`worker`]: block/slot stride, skip and resume, shards,
 //!   upload, status, STOP; [`check`]: the re-solve check; [`pilot`]: the target sweep.
 //! - [`hub`]: the Hugging Face dataset (token from HF_TOKEN only) or a dry-run folder.
 
@@ -16,13 +19,20 @@ pub mod blocks;
 pub mod check;
 pub mod cli;
 pub mod draw;
+pub mod draw_list;
 pub mod draw_v3;
+pub mod draw_v4;
+pub mod export;
+pub mod facts;
 pub mod hub;
 pub mod inputs;
+pub mod labels;
 pub mod mixes;
+pub mod pays;
 pub mod pilot;
 pub mod preflight;
 pub mod record;
 pub mod shard;
 pub mod solve;
+pub mod source_id;
 pub mod worker;

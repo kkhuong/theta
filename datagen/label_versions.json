@@ -1,0 +1,8 @@
+{
+  "about": "Which solver made the labels of a mix. A mix's recipe names one version (label_version); records carry it with the id of the solver that made them: a hash of everything in the repository that can change a label (crates/theta-api/src/datagen/source_id.rs says what; `theta datagen built` prints this program's). A solver goes under a version when its answers are the same answers, found by a check that is named beside it; one that moves them beyond the solves' own error starts the next version, and mixes that ask for it are new mixes. Never move a solver from one version to another.",
+  "versions": [
+    {"version": 1, "why": "the first solver that makes fleet records: suit twins kept alike and measured, lines the other player left still learned, prizes counted from losing the pot", "solvers": [
+      {"solver": "0000000000000000000000000000000000000000", "commit": "0000000000000000000000000000000000000000", "build": "none yet: this id is no program's, so no program makes records before the first one is listed", "check": "first"}
+    ]}
+  ]
+}

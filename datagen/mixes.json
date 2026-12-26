@@ -1,5 +1,5 @@
 {
-  "about": "Leaf-net data mixes: frozen recipes. A record is (mix, number). Never edit a recipe once a mix is open: its sha256 (over the canonical recipe, keys sorted) is checked on every load, so a changed recipe must become a new mix. status (proposed, open, closed) and target_records may change. README.md beside this file.",
+  "about": "Leaf-net data mixes: frozen recipes. A record is (mix, number). Never edit a recipe once a mix is open: its sha256 (over the canonical recipe, keys sorted) is checked on every load, so a changed recipe must become a new mix. `engine` and `label_version` are part of it: other solver settings, or a solver whose answers moved, are a new mix too. status (proposed, open, closed) and target_records may change. README.md beside this file.",
   "mixes": [
     {
       "id": 0,
@@ -26,11 +26,14 @@
           "solver": "leafnet_data (examples/leafnet_data.rs) before the fleet",
           "device_policy": "cpu, or gpu with a `device` field",
           "accuracy_target_pct": 2.0,
-          "label_schema": 0
+          "label_schema": 0,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public"
         },
         "note": "leafnet_data's JSON lines from before the fleet (examples/leafnet_data.rs, f64 draw, n = its spot number, LEAFNET_OFFSET runs): read as mix 0, never generated again. No redraw check (their draw settings were not recorded)."
       },
-      "sha256": "e959a6b1cd408213dcd145fe00e003a47fccf89006dfa035ac79e24db2cf21f4"
+      "sha256": "c47c2e509d28ee46cb196970cf51653c762a00fdf48574c338de2d933f912928"
     },
     {
       "id": 1,
@@ -55,9 +58,12 @@
           "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 2.0,
-          "label_schema": 1
+          "label_schema": 3,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public"
         },
-        "record_schema": 1,
+        "record_schema": 3,
         "draw": {
           "version": "int-v1",
           "seed": 1,
@@ -92,9 +98,22 @@
         },
         "accuracy_target_pct": 2.0,
         "retry_max_iterations": 300,
-        "note": "Heads-up flop values in chips: leafnet_data's spot shapes drawn with integers only; one flop class by weight; realization's default tree (flop 33 %, turn 75 %, river check / all-in, all-in always, cap 2); 2 % of the pot or 60 iterations, then once more with 300."
+        "note": "Heads-up flop values in chips: leafnet_data's spot shapes drawn with integers only; one flop class by weight; realization's default tree (flop 33 %, turn 75 %, river check / all-in, all-in always, cap 2); 2 % of the pot or 60 iterations, then on to 300.",
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "merge_rivers": true,
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "label_version": 1
       },
-      "sha256": "efebbc76869a5ea74d44ccc55cb6c3bd5403b47a2c1998c08ec83fcea8805f98"
+      "sha256": "af59047f9c9e9bad58f40a4f7ccfe091ce682badd5d3e45baf25ce9c98a940d2"
     },
     {
       "id": 2,
@@ -109,12 +128,7 @@
           "table_size": "any",
           "payoff": "icm",
           "payoff_detail": {
-            "ladders": [
-              "final_table (top-heavy, everyone paid)",
-              "bubble (one fewer paid)",
-              "satellite (equal seats)",
-              "winner_take_all"
-            ],
+            "ladders": ["final_table (top-heavy, everyone paid)", "bubble (one fewer paid)", "satellite (equal seats)", "winner_take_all"],
             "kind_shares_permille": [400, 350, 170, 80]
           },
           "players_left": [3, 9],
@@ -127,9 +141,12 @@
           "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 2.0,
-          "label_schema": 1
+          "label_schema": 3,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public"
         },
-        "record_schema": 1,
+        "record_schema": 3,
         "draw": {
           "version": "int-v1",
           "seed": 2,
@@ -171,9 +188,22 @@
         },
         "accuracy_target_pct": 2.0,
         "retry_max_iterations": 300,
-        "note": "Heads-up flop values under ICM: mix 1's spots plus a tournament around the pot (3-9 players; final table 40 %, its bubble 35 %, a satellite 17 %, winner-take-all 8 %; the others' stacks log-normal around an 8-60 bb average). No antes or blinds postflop: the pot is 10 bb of dead money."
+        "note": "Heads-up flop values under ICM: mix 1's spots plus a tournament around the pot (3-9 players; final table 40 %, its bubble 35 %, a satellite 17 %, winner-take-all 8 %; the others' stacks log-normal around an 8-60 bb average). No antes or blinds postflop: the pot is 10 bb of dead money.",
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "merge_rivers": true,
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "label_version": 1
       },
-      "sha256": "b64a2afb0fc78b98837c67e80bbb23f5ba6ccc8e9e2eac07a16b8a1991ce77e0"
+      "sha256": "a697fba19efb4ff47a0745aa734a9522970d45907c83db3c6cf9bf1bceba814f"
     },
     {
       "id": 3,
@@ -198,9 +228,12 @@
           "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
-          "label_schema": 1
+          "label_schema": 3,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public"
         },
-        "record_schema": 1,
+        "record_schema": 3,
         "draw": {
           "version": "int-v2",
           "seed": 2,
@@ -238,9 +271,22 @@
         },
         "accuracy_target_pct": 0.5,
         "retry_max_iterations": 1500,
-        "note": "Record v1 draw: all 1,755 canonical flops by frequency, dealt under a random suit permutation; per-combo ranges (class weights, then in half the spots a suit-dependent per-combo noise: each suit +-15 %, each combo +-10 %). Target 0.5 % of the pot, 400 then 1,500 iterations: PROVISIONAL, the pilot's target sweep sets it before the mix opens (a proposed recipe may still change; its sha256 freezes when it opens)."
+        "note": "Record v1 draw: all 1,755 canonical flops by frequency, dealt under a random suit permutation; per-combo ranges (class weights, then in half the spots a suit-dependent per-combo noise: each suit +-15 %, each combo +-10 %). Target 0.5 % of the pot, 400 then on to 1,500 iterations: PROVISIONAL, the pilot's target sweep sets it before the mix opens (a proposed recipe may still change; its sha256 freezes when it opens).",
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "merge_rivers": true,
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "label_version": 1
       },
-      "sha256": "b14fa2767d7fb98c378db097b39cea545e092b888490991f6040ef012ffc13e8"
+      "sha256": "9b636fbed0435b9fdca809141e390b5a06a22fef402476ab994ed0e538d8a9a1"
     },
     {
       "id": 4,
@@ -255,12 +301,7 @@
           "table_size": "any",
           "payoff": "icm",
           "payoff_detail": {
-            "ladders": [
-              "final_table (top-heavy, everyone paid)",
-              "bubble (one fewer paid)",
-              "satellite (equal seats)",
-              "winner_take_all"
-            ],
+            "ladders": ["final_table (top-heavy, everyone paid)", "bubble (one fewer paid)", "satellite (equal seats)", "winner_take_all"],
             "kind_shares_permille": [400, 350, 170, 80]
           },
           "players_left": [3, 9],
@@ -273,9 +314,12 @@
           "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
-          "label_schema": 1
+          "label_schema": 3,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public"
         },
-        "record_schema": 1,
+        "record_schema": 3,
         "draw": {
           "version": "int-v2",
           "seed": 3,
@@ -320,9 +364,22 @@
         },
         "accuracy_target_pct": 0.5,
         "retry_max_iterations": 1500,
-        "note": "hu-icm-v1's tournaments with the record v1 draw of hu-chips-v2 (all canonical flops, suit permutation, per-combo noise). Target PROVISIONAL (0.5 %), set by the pilot before the mix opens."
+        "note": "hu-icm-v1's tournaments with the record v1 draw of hu-chips-v2 (all canonical flops, suit permutation, per-combo noise). Target PROVISIONAL (0.5 %), set by the pilot before the mix opens.",
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "merge_rivers": true,
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "label_version": 1
       },
-      "sha256": "4a43dee471c03d7222f0ca210cce82abc3f05f2d37912abe2cb8159ffe667d48"
+      "sha256": "8540e76884c5ecc1ae40ceb02367778b09bfd6b13296d3fa8b831f0d225aee00"
     },
     {
       "id": 5,
@@ -347,9 +404,12 @@
           "solver": "GTOpen solve-cli datagen (GPU DCFR), class-level values; imported, not solved by theta",
           "device_policy": "as GTOpen's contributors ran it (header engine)",
           "accuracy_target_pct": 0.5,
-          "label_schema": 1
+          "label_schema": 3,
+          "start": "flop",
+          "source": "import",
+          "visibility": "public"
         },
-        "record_schema": 1,
+        "record_schema": 3,
         "source": {
           "dataset": "MatthewPDingle/gtopen-leaf-values",
           "revision": "cb2aaad3f",
@@ -359,7 +419,7 @@
         },
         "note": "GTOpen's heads-up flop values (data/), converted by scripts/datagen/import_gtopen.sn: class169 ranges, class-level outputs (level class: 169 per player, ev and checkdown only), the source's job and index in each record. Kept apart from theta's own mixes; a trainer opts in."
       },
-      "sha256": "5684820c48c7208db17d10dcdbe05bfc3446135f2d67adccab3ddadaf9416249"
+      "sha256": "61f18f73fb715322f28c751f5a3e7c60bb1f2eedd8ecf9afcc2b5d4400dd0db8"
     },
     {
       "id": 6,
@@ -391,9 +451,12 @@
           "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
-          "label_schema": 2
+          "label_schema": 3,
+          "start": "flop",
+          "source": "tournament",
+          "visibility": "public"
         },
-        "record_schema": 2,
+        "record_schema": 3,
         "draw": {
           "version": "int-v3",
           "seed": 6,
@@ -460,9 +523,22 @@
         },
         "accuracy_target_pct": 0.5,
         "retry_max_iterations": 1500,
-        "note": "int-v3 ICM recipe: the owner's stage shares over a 1,000 / 2,000-entry field, live and online, table formats and empty seats, placeholder ladders and antes, stack shapes from the owner's hands. Every spot is valued with the stacks of the whole field left (tournament ICM). A spot whose pot is worth practically nothing in prize money to one of the two players is kept as a failed solve with the reason. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it."
+        "note": "int-v3 ICM recipe: the owner's stage shares over a 1,000 / 2,000-entry field, live and online, table formats and empty seats, placeholder ladders and antes, stack shapes from the owner's hands. Every spot is valued with the stacks of the whole field left (tournament ICM). A spot whose pot is worth practically nothing in prize money to one of the two players is kept as a failed solve with the reason. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it.",
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "merge_rivers": true,
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "label_version": 1
       },
-      "sha256": "b0d2e97cc8645dddbd4ef77cceaf7830aa4c8abc6abc06786670a9fbdc053190"
+      "sha256": "734107cee68837e15097a06fbeb4d4348bd421c05b13c80094a0fb839149f8f9"
     },
     {
       "id": 7,
@@ -487,9 +563,12 @@
           "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
-          "label_schema": 2
+          "label_schema": 3,
+          "start": "flop",
+          "source": "tournament",
+          "visibility": "public"
         },
-        "record_schema": 2,
+        "record_schema": 3,
         "draw": {
           "version": "int-v3",
           "seed": 7,
@@ -556,9 +635,22 @@
         },
         "accuracy_target_pct": 0.5,
         "retry_max_iterations": 1500,
-        "note": "int-v3 chip EV recipe: the same stage / venue / table draw as p2-icm-v3, valued in chips (no ladder); about 12.5 % of the data. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it."
+        "note": "int-v3 chip EV recipe: the same stage / venue / table draw as p2-icm-v3, valued in chips (no ladder); about 12.5 % of the data. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it.",
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "merge_rivers": true,
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "label_version": 1
       },
-      "sha256": "a0ac4efce085d44d43891b8c435a99b139d5dd8b782284c9cd08587a6b996479"
+      "sha256": "8965da8505b68519ea416ffd71a6f5e193cca4f99ace177abc4d57916c4284c9"
     },
     {
       "id": 8,
@@ -590,9 +682,12 @@
           "solver": "theta-postflop flop solve (realize::solve_flop_full): per-combo EV, check-down, best response, half-way snapshot and root strategies, exploitability checked every 20 iterations",
           "device_policy": "cpu only (pre-flight gate: GPU data solves wait for theta-gpu-df split sums and the per-region CPU vs GPU agreement check); every record names its device",
           "accuracy_target_pct": 0.5,
-          "label_schema": 2
+          "label_schema": 3,
+          "start": "flop",
+          "source": "invented",
+          "visibility": "public"
         },
-        "record_schema": 2,
+        "record_schema": 3,
         "draw": {
           "version": "int-v3",
           "seed": 8,
@@ -667,9 +762,22 @@
         },
         "accuracy_target_pct": 0.5,
         "retry_max_iterations": 1500,
-        "note": "int-v3 invented spots: deliberately off-shape (chip leaders, micro stacks, everyone short or deep, flat / top-heavy / satellite-like / small-bubble ladders, unusual antes, 3- to 9-handed), Malmuth-Harville valued; about 10 % of the data. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it."
+        "note": "int-v3 invented spots: deliberately off-shape (chip leaders, micro stacks, everyone short or deep, flat / top-heavy / satellite-like / small-bubble ladders, unusual antes, 3- to 9-handed), Malmuth-Harville valued; about 10 % of the data. Target 0.5 % PROVISIONAL (the pilot sets it); every share is a DRAFT the pilot retunes. Status proposed: the owner approves before any worker runs it.",
+        "engine": {
+          "algorithm": "dcfr",
+          "averaging": 2,
+          "storage": "16-bit",
+          "rounding": "stochastic_sums",
+          "merge_rivers": true,
+          "check_every": 20,
+          "bunching": {
+            "method": "none",
+            "samples": 0
+          }
+        },
+        "label_version": 1
       },
-      "sha256": "b6499415702fff1d2dce002c6f110064be525e840054751afd6f7366e9bd04f1"
+      "sha256": "da7cb650ed580e5bced36edcc75141687ee78f5d1aff93fa11dc7d20daedf18b"
     }
   ]
 }

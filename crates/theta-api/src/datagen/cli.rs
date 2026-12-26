@@ -27,8 +27,16 @@ pub fn mixes_cmd() -> Result<Output, String> {
 pub fn draw_cmd(mix: u32, n: u64, count: u64) -> Result<Output, String> {
     let m = mixes::find(mixes::builtin(), mix).ok_or(format!("mix {mix} is not in mixes.json"))?;
     let d = m.draw.as_ref().ok_or("the legacy mix has no draw here")?;
-    let spots: Vec<String> = (n..n + count.max(1)).map(|k| format!("{{\"n\":{k},\"spot\":{}}}", d.draw(k).canonical_json())).collect();
-    Ok(Output { json: Value::Array(spots.iter().map(|s| serde_json::from_str(s).unwrap()).collect()), text: spots.join("\n") + "\n" })
+    let spots: Vec<Value> = (n..n + count.max(1))
+        .map(|k| match d {
+            mixes::Draw::V1(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
+            mixes::Draw::V2(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
+            mixes::Draw::V3(d) => Ok(json!({"n": k, "spot": d.draw(k)})),
+            _ => super::inputs::Inputs::new(m, k).map(|i| json!({"n": k, "spot": i})),
+        })
+        .collect::<Result<_, String>>()?;
+    let text = spots.iter().map(|s| format!("{s}\n")).collect();
+    Ok(Output { json: Value::Array(spots), text })
 }
 
 /// `theta datagen validate FILE...`: every record (.jsonl or .jsonl.zst; legacy lines as mix 0); counts per
@@ -39,18 +47,28 @@ pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String
     let (mut ok, mut failed, mut unconverged, mut legacy) = (0u64, 0u64, 0u64, 0u64);
     let mut refused: BTreeMap<&'static str, u64> = BTreeMap::new();
     let mut examples: Vec<String> = Vec::new();
+    // Records of kinds this build does not know, by reason; records with fields it does not know; spots it could not draw again.
+    // Solves that did not reach their target, or failed, by the kind of data.
+    let mut short: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+    let (mut passed_over, mut extra_fields, mut not_redrawn) = (BTreeMap::<String, u64>::new(), BTreeMap::<String, u64>::new(), 0u64);
     for f in files {
+        let lines = shard::read_lines(f)?;
         // A shard's header: its kind, mix and numbers against its folder (when the path has the dataset layout).
         if f.extension().is_some_and(|e| e == "zst") {
             let comps: Vec<String> = f.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
             let name = (comps.len() >= 8).then(|| ShardName::parse(&comps[comps.len() - 8..].join("/"))).flatten();
-            if let Err(e) = record::check_shard(shard::read_header(f)?.as_ref(), name.as_ref(), ms, expect) {
+            let header = shard::read_header(f)?;
+            if let Err(e) = record::check_shard(header.as_ref(), name.as_ref(), ms, expect).and_then(|_| record::check_lines(header.as_ref(), &lines)) {
+                if e.passed_over() {
+                    *passed_over.entry(e.to_string()).or_default() += lines.len() as u64;
+                    continue;
+                }
                 *refused.entry(e.code()).or_default() += 1;
                 examples.push(format!("{}: shard header: {e}", f.display()));
                 continue;
             }
         }
-        for (i, line) in shard::read_lines(f)?.iter().enumerate() {
+        for (i, line) in lines.iter().enumerate() {
             if line.trim().is_empty() {
                 continue;
             }
@@ -61,7 +79,13 @@ pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String
                     failed += u64::from(v.failed);
                     unconverged += u64::from(v.unconverged && !v.failed);
                     legacy += u64::from(v.legacy);
+                    let kind = mixes::find(ms, v.mix).map_or_else(String::new, |m| format!("mix {} ({})", v.mix, m.tags.path()));
+                    let k = short.entry(kind).or_default();
+                    *k = (k.0 + u64::from(v.failed || v.unconverged), k.1 + 1);
+                    not_redrawn += u64::from(!v.legacy && !v.redrawn);
+                    v.unknown_fields.into_iter().for_each(|k| *extra_fields.entry(k).or_default() += 1);
                 }
+                Err(e) if e.passed_over() => *passed_over.entry(e.to_string()).or_default() += 1,
                 Err(e) => {
                     *refused.entry(e.code()).or_default() += 1;
                     if examples.len() < 20 {
@@ -72,10 +96,23 @@ pub fn validate_cmd(files: &[PathBuf], expect: &Expect) -> Result<Output, String
         }
     }
     let total_refused: u64 = refused.values().sum();
-    let json = json!({"accepted": ok, "failed_solves": failed, "unconverged": unconverged, "legacy": legacy, "refused": refused, "examples": examples});
+    let json = json!({"accepted": ok, "failed_solves": failed, "unconverged": unconverged, "legacy": legacy, "refused": refused, "examples": examples,
+                      "passed_over": passed_over, "unknown_fields": extra_fields, "above_target_by_kind": short.iter().map(|(k, v)| (k.clone(), json!({"above_target_or_failed": v.0, "of": v.1}))).collect::<serde_json::Map<_, _>>(), "not_redrawn": not_redrawn});
     let mut text = format!("{ok} accepted ({failed} failed solves, {unconverged} unconverged, {legacy} legacy lines as mix 0); {total_refused} refused\n");
     for (k, v) in &refused {
         text += &format!("  {k}: {v}\n");
+    }
+    for (k, v) in short.iter().filter(|x| x.1 .0 > 0) {
+        text += &format!("  {k}: {} of {} above their target or failed (kept, never trained on)\n", v.0, v.1);
+    }
+    for (k, v) in &passed_over {
+        text += &format!("  passed over {v}: {k}\n");
+    }
+    for (k, v) in &extra_fields {
+        text += &format!("  {v} with a field this build does not know (left alone): {k}\n");
+    }
+    if not_redrawn > 0 {
+        text += &format!("  {not_redrawn} not drawn again here (imported, or from a list this machine has not)\n");
     }
     for e in &examples {
         text += &format!("  {e}\n");
@@ -94,24 +131,70 @@ pub enum Target {
     DryRun(PathBuf),
 }
 
-/// The build's git commit: `--git-sha`, else THETA_GIT_SHA (environment, then at build time); `auto`: `git
-/// rev-parse HEAD` here, with `-dirty` when the tree has changes.
-pub fn git_sha(arg: Option<&str>) -> Result<String, String> {
-    let s = arg.map(String::from).or_else(|| std::env::var("THETA_GIT_SHA").ok()).or_else(|| option_env!("THETA_GIT_SHA").map(String::from));
-    match s.as_deref() {
-        Some("auto") => {
-            let head = std::process::Command::new("git").args(["rev-parse", "HEAD"]).output().map_err(|e| format!("git: {e}"))?;
-            let sha = String::from_utf8_lossy(&head.stdout).trim().to_string();
-            if !head.status.success() || sha.len() < 7 {
-                return Err("--git-sha auto: not in a git checkout".into());
-            }
-            let dirty = std::process::Command::new("git").args(["status", "--porcelain", "--untracked-files=no"]).output().map(|o| !o.stdout.is_empty()).unwrap_or(true);
-            Ok(if dirty { format!("{sha}-dirty") } else { sha })
-        }
-        Some(x) if !x.trim().is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') => Ok(x.to_string()),
-        Some(_) => Err("--git-sha / THETA_GIT_SHA: hex digits (and -dirty)".into()),
-        None => Err("the build's git commit is unknown: pass --git-sha SHA (or auto) or set THETA_GIT_SHA".into()),
+/// What this program is built from ([`super::labels::built`]); `given` (--git-sha), when there is one, must be its commit.
+pub fn built_from(given: Option<&str>) -> Result<super::labels::Built, String> {
+    let b = super::labels::built()?;
+    match given {
+        Some(x) if x != "auto" && x != b.git => Err(format!("--git-sha {x}: this program's checkout is at {}", b.git)),
+        _ => Ok(b),
     }
+}
+
+/// `theta datagen built`: what a record would say of this program, and the label versions its solver is listed under.
+pub fn built_cmd() -> Result<Output, String> {
+    let b = super::labels::built()?;
+    let listed: Vec<u32> = super::labels::Labels::builtin().versions.iter().filter(|v| v.solvers.iter().any(|s| s.solver == b.solver)).map(|v| v.version).collect();
+    let text = format!(
+        "solver {}\ncommit {}{}\nlabel version {}\ntarget {} ({})\nfeatures {}\n{}\n",
+        b.solver,
+        b.git,
+        if b.clean { "" } else { " with changes since (trials only)" },
+        listed.first().map_or("none: this program makes no records (datagen/label_versions.json)".into(), |v| v.to_string()),
+        b.target,
+        b.cpu,
+        if b.features.is_empty() { "none" } else { &b.features },
+        b.compiler
+    );
+    Ok(Output { json: json!({"built": b, "label_versions": listed}), text })
+}
+
+/// `theta datagen export`: the records of all `files` that pass, as the trainers' lines ([`super::export`]) in the order of
+/// their numbers: how the shards of several workers become one training file. A number met twice is refused; kinds this build
+/// does not know are passed over and counted.
+pub fn export_cmd(files: &[PathBuf], expect: &Expect, out: &std::path::Path) -> Result<Output, String> {
+    let (ms, b) = (mixes::builtin(), Blocks::builtin());
+    let mut lines: BTreeMap<(u32, u64), String> = BTreeMap::new();
+    let (mut passed_over, mut left_out) = (0u64, 0u64);
+    for f in files {
+        for (i, line) in shard::read_lines(f)?.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+            let at = format!("{}:{}", f.display(), i + 1);
+            let r = match record::read_line(line).and_then(|r| record::validate_line(line, ms, b, expect).map(|_| r)) {
+                Ok(record::Read::Record(r, _)) => r,
+                Ok(record::Read::Legacy(_)) => return Err(format!("{at}: a line from before the fleet is a trainer's line already")),
+                Err(e) if e.passed_over() => {
+                    passed_over += 1;
+                    continue;
+                }
+                // Failed and unconverged solves are kept in the data and left out of training.
+                Err(record::Refusal::AboveTarget(_)) if expect.converged => {
+                    left_out += 1;
+                    continue;
+                }
+                Err(e) => return Err(format!("{at}: {e}")),
+            };
+            if r.outputs.is_none() {
+                left_out += 1;
+                continue;
+            }
+            let text = super::export::trainer_line(&r).map_err(|e| format!("{at}: {e}"))?.to_string();
+            if lines.insert((r.mix, r.n), text).is_some() {
+                return Err(format!("{at}: mix {} number {} again", r.mix, r.n));
+            }
+        }
+    }
+    std::fs::write(out, lines.values().map(|l| format!("{l}\n")).collect::<String>()).map_err(|e| format!("{}: {e}", out.display()))?;
+    let text = format!("{} lines written to {}; {left_out} solves without labels left out, {passed_over} records of unknown kinds passed over\n", lines.len(), out.display());
+    Ok(Output { json: json!({"lines": lines.len(), "left_out": left_out, "passed_over": passed_over, "out": out}), text })
 }
 
 /// `theta datagen worker`.
@@ -238,10 +321,10 @@ pub fn gpu_check_cmd() -> Result<Output, String> {
 }
 
 /// `theta datagen shard-header --mix M ...`: the header a shard of these numbers carries (importers use it).
-pub fn shard_header_cmd(mix: u32, block: u64, slot: u64, of: u64, first: u64, last: u64, count: u64) -> Result<Output, String> {
+pub fn shard_header_cmd(mix: u32, block: u64, slot: u64, of: u64, first: u64, last: u64, count: u64, records_sha256: &str) -> Result<Output, String> {
     let m = mixes::find(mixes::builtin(), mix).ok_or(format!("mix {mix} is not in mixes.json"))?;
     let name = ShardName { kind: m.tags.path(), mix, block, slot, of, first, last, count };
-    let h = record::shard_header(m, &name);
+    let h = record::shard_header(m, &name, records_sha256);
     Ok(Output { text: serde_json::to_string(&h).unwrap() + "\n", json: h })
 }
 
@@ -269,7 +352,7 @@ pub fn ci_mix(mix: Option<u32>) -> Option<u32> {
 /// meets again goes on after the numbers it already uploaded), uploaded through the worker (validator, shard, status); then one
 /// record of another block re-solved on this machine and compared within the error bars. Err only when the
 /// re-solve disagrees or something fails.
-pub fn ci_cmd(run_number: u64, mix: Option<u32>, target: Target, work: PathBuf, git: String, tolerance_pct: f64) -> Result<Output, String> {
+pub fn ci_cmd(run_number: u64, mix: Option<u32>, target: Target, work: PathBuf, built: super::labels::Built, tolerance_pct: f64) -> Result<Output, String> {
     let blocks = Blocks::builtin();
     let block = blocks.blocks.iter().find(|b| b.kind == "ci").map(|b| b.block).ok_or("blocks.json has no ci block")?;
     let store: Box<dyn Store> = match target {
@@ -285,9 +368,8 @@ pub fn ci_cmd(run_number: u64, mix: Option<u32>, target: Target, work: PathBuf, 
         }
         Some(m) => {
             const OF: u64 = 4096;
-            let mut o = Options::new(m, block, run_number % OF, OF, work.clone());
+            let mut o = Options::new(m, block, run_number % OF, OF, work.clone(), built);
             o.machine = "github-actions".into();
-            o.git = git;
             o.allow_proposed = mix.is_some();
             o.max_spots = Some(1);
             o.status_upload_seconds = 0.0;

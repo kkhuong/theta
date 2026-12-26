@@ -28,6 +28,21 @@ pub trait Store {
     fn fetch(&self, path: &str, dest: &Path) -> Result<(), String>;
     /// What it is, for logs.
     fn describe(&self) -> String;
+    /// Whether records marked private may go there: a folder of this machine, never a dataset others can read.
+    fn keeps_private(&self) -> bool {
+        false
+    }
+}
+
+/// Refuses shards whose header does not say that anyone may read them (the last gate before a file leaves the machine).
+fn only_public(files: &[(String, PathBuf)]) -> Result<(), String> {
+    for (path, local) in files.iter().filter(|f| f.0.starts_with("data/")) {
+        let h = super::shard::read_header(local)?.ok_or_else(|| format!("{path}: a shard without a header does not leave this machine"))?;
+        if h["tags"]["visibility"].as_str() != Some("public") {
+            return Err(format!("{path}: its header does not say public (visibility {}): it does not leave this machine", h["tags"]["visibility"]));
+        }
+    }
+    Ok(())
 }
 
 /// A path the stores accept: letters, digits, `-`, `_`, `.`, `/`, no `..`, no leading slash.
@@ -111,6 +126,10 @@ impl Store for DryRunStore {
 
     fn describe(&self) -> String {
         format!("dry run into {}", self.root.display())
+    }
+
+    fn keeps_private(&self) -> bool {
+        true
     }
 }
 
@@ -458,6 +477,7 @@ impl Store for HubStore {
     }
 
     fn commit(&self, files: &[(String, PathBuf)], message: &str) -> Result<(), String> {
+        only_public(files)?;
         let mut meta = Vec::new();
         for (path, local) in files {
             safe_path(path)?;

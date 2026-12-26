@@ -12,7 +12,7 @@ use super::blocks::{Blocks, Slot};
 use super::inputs::Inputs;
 use super::hub::Store;
 use super::mixes::{Kind, Mix};
-use super::record::{self, Code, Expect, Record};
+use super::record::{self, Expect, Record};
 use super::shard::{self, ShardName};
 use super::solve::Solved;
 use serde::{Deserialize, Serialize};
@@ -26,8 +26,8 @@ pub struct Options {
     pub work: PathBuf,
     /// A machine class (runpod-rtx4090, mac-m3pro, ...); never a host name.
     pub machine: String,
-    /// The git commit of this build.
-    pub git: String,
+    /// What this program is built from (`labels::built`).
+    pub built: super::labels::Built,
     /// Run a proposed mix (tests, trial runs).
     pub allow_proposed: bool,
     /// Stop after this many spots in this run.
@@ -45,7 +45,7 @@ pub struct Options {
 }
 
 impl Options {
-    pub fn new(mix: u32, block: u64, slot: u64, of: u64, work: PathBuf) -> Options {
+    pub fn new(mix: u32, block: u64, slot: u64, of: u64, work: PathBuf, built: super::labels::Built) -> Options {
         Options {
             mix,
             block,
@@ -53,7 +53,7 @@ impl Options {
             of,
             work,
             machine: "unknown".into(),
-            git: String::new(),
+            built,
             allow_proposed: false,
             max_spots: None,
             stop_at: None,
@@ -87,7 +87,7 @@ pub struct Status {
     pub done_before: u64,
     pub done_run: u64,
     pub skipped_run: u64,
-    /// Records of this run without converged outputs, by reason: "solve failed" (kept with `error`), "invariant"
+    /// Records of this run without converged outputs, by reason: "solve failed" (kept with `error`), the rule its values break ("invariant", "nan_label")
     /// (outputs refused by the validator, kept with `error`), "unconverged" (kept with converged false).
     #[serde(default)]
     pub skipped_by_reason: std::collections::BTreeMap<String, u64>,
@@ -185,7 +185,7 @@ impl Run<'_> {
         self.o.work.join("status").join(self.status_name())
     }
     fn expect(&self) -> Expect {
-        Expect { mix: Some(self.o.mix), block: Some(self.o.block), slot: Some((self.o.slot, self.o.of)), net: None }
+        Expect { mix: Some(self.o.mix), block: Some(self.o.block), slot: Some((self.o.slot, self.o.of)), ..Default::default() }
     }
 
     fn write_status(&mut self) -> Result<(), String> {
@@ -212,7 +212,8 @@ impl Run<'_> {
         let ns: Vec<u64> = lines.iter().map(|l| serde_json::from_str::<serde_json::Value>(l).ok().and_then(|v| v["n"].as_u64()).ok_or("partial.jsonl: a line without n")).collect::<Result<_, _>>()?;
         let name = ShardName { kind: self.mix.tags.path(), mix: self.o.mix, block: self.o.block, slot: self.o.slot, of: self.o.of, first: ns[0], last: *ns.last().unwrap(), count: ns.len() as u64 };
         std::fs::create_dir_all(self.ready()).map_err(|e| e.to_string())?;
-        shard::compress(&p, &self.ready().join(name.file()), &record::shard_header(self.mix, &name))?;
+        let (sum, _) = super::hub::file_sha256(&p)?;
+        shard::compress(&p, &self.ready().join(name.file()), &record::shard_header(self.mix, &name, &sum))?;
         std::fs::remove_file(&p).map_err(|e| e.to_string())
     }
 
@@ -222,13 +223,14 @@ impl Run<'_> {
             let local = self.ready().join(name.file());
             // Validate the header and every record once more before it leaves the machine.
             let expect = self.expect();
-            record::check_shard(shard::read_header(&local)?.as_ref(), Some(&name), self.mixes, &expect).map_err(|r| format!("{}: refused before upload: {r}", name.file()))?;
-            for line in shard::read_lines(&local)? {
+            let (header, lines) = (shard::read_header(&local)?, shard::read_lines(&local)?);
+            record::check_shard(header.as_ref(), Some(&name), self.mixes, &expect).and_then(|_| record::check_lines(header.as_ref(), &lines)).map_err(|r| format!("{}: refused before upload: {r}", name.file()))?;
+            for line in lines {
                 record::validate_line(&line, self.mixes, self.blocks, &expect).map_err(|r| format!("{}: refused before upload: {r}", name.file()))?;
             }
             self.write_status()?;
             let files = vec![(name.path(), local.clone()), (format!("status/{}", self.status_name()), self.status_local())];
-            self.store.commit(&files, &format!("datagen: {} · mix {} block {} slot {} of {}: {} records ({}-{})", self.mix.tags.label(), name.mix, name.block, name.slot, name.of, name.count, name.first, name.last))?;
+            self.store.commit(&files, &format!("datagen: {}, mix {} block {} slot {} of {}: {} records ({}-{})", self.mix.tags.label(), name.mix, name.block, name.slot, name.of, name.count, name.first, name.last))?;
             std::fs::remove_file(&local).map_err(|e| e.to_string())?;
             self.status.uploaded_shards_run += 1;
             self.uploaded.push(name.path());
@@ -290,8 +292,16 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
     if !(policy == device || policy == "mixed") {
         return Err(format!("--device {device}: mix {} fixes its device policy to {policy:?}", o.mix));
     }
-    if o.git.trim().is_empty() {
-        return Err("the build's git commit is unknown (records must say which code made them)".into());
+    if !super::labels::whole_commit(&o.built.git) {
+        return Err(format!("built from {:?}: records name the whole commit of their program's checkout (40 hex digits)", o.built.git));
+    }
+    if o.built.clean {
+        super::labels::Labels::builtin().allows(mix.label_version, &o.built.solver)?;
+    } else if !o.allow_proposed || mix.entry.status != "proposed" || !store.keeps_private() {
+        return Err("this program is not its checkout's commit (uncommitted changes, or built before the last one): commit and build again; a trial of a proposed mix may run into a folder (--allow-proposed --dry-run DIR)".into());
+    }
+    if mix.tags.visibility == "private" && !store.keeps_private() {
+        return Err(format!("mix {} is private: its records stay on this machine (--dry-run DIR), never in {}", o.mix, store.describe()));
     }
     if o.machine.is_empty() || o.machine.len() > 64 || !o.machine.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err("--machine: a class like runpod-rtx4090 (letters, digits, - and _)".into());
@@ -327,7 +337,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
             of: o.of,
             machine: o.machine.clone(),
             device: device.into(),
-            git: o.git.clone(),
+            git: o.built.git.clone(),
             state: "running".into(),
             started: now(),
             heartbeat: now(),
@@ -402,7 +412,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
         if o.stop_at.is_some_and(|s| t >= s) || o.max_spots.is_some_and(|m| made >= m) {
             break "limit";
         }
-        let Some(n) = slot.nth(i) else { break "finished" };
+        let Some(n) = slot.nth(i).filter(|&n| mix.draw.as_ref().is_some_and(|d| d.has(n))) else { break "finished" };
         run.status.next_number = Some(n);
         i += 1;
         if blocks.reserved(o.mix, n).is_some() {
@@ -423,7 +433,7 @@ pub fn run(o: &Options, mixes: &[Mix], blocks: &Blocks, store: &dyn Store, solve
             *run.status.skipped_by_reason.entry(reason).or_default() += 1;
         }
         *run.status.device_by_region.entry(region(&rec)).or_default().entry(rec.device.clone()).or_default() += 1;
-        let line = serde_json::to_string(&rec).map_err(|e| e.to_string())?;
+        let line = record::to_line(&rec)?;
         shard::append_line(&partial, &line).map_err(|e| format!("{}: {e}", partial.display()))?;
         made += 1;
         run.status.done_run += 1;
@@ -474,19 +484,19 @@ pub fn region(rec: &Record) -> String {
     let b = [0.0, 1.0, 2.0, 4.0, 8.0, f64::INFINITY];
     let k = b.windows(2).position(|w| spr >= w[0] && spr < w[1]).unwrap_or(4);
     let width = i.solver_weights().ok().map(|w| w.iter().map(|r| r.iter().map(|&x| x as f64).sum::<f64>()).fold(0.0, f64::max) / 1326.0 * 100.0).unwrap_or(f64::NAN);
-    format!("spr{}-{}/{}p/w{}/{}", b[k], if b[k + 1].is_finite() { b[k + 1].to_string() } else { "inf".into() }, i.players(), ((width / 10.0).floor() as i64 * 10).clamp(0, 90), i.payoff.kind)
+    format!("spr{}-{}/{}p/w{}/{}", b[k], if b[k + 1].is_finite() { b[k + 1].to_string() } else { "inf".into() }, i.players.len(), ((width / 10.0).floor() as i64 * 10).clamp(0, 90), i.payoff.kind)
 }
 
 /// Solves spot `n` and makes its record. A failed solve, or outputs that break an invariant, is kept as a record
 /// with `error` (its number counts as done; never biased towards easy spots).
 fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
     let mix = run.mix;
-    let spot = mix.draw.as_ref().ok_or("a mix without a draw")?.draw(n);
-    let inputs = Inputs::new(mix, &spot).map_err(|e| format!("spot {n}: {e}"))?;
+    let inputs = Inputs::new(mix, n).map_err(|e| format!("spot {n}: {e}"))?;
     let started = now();
     let outcome = solve(&inputs);
     let mut rec = Record {
-        schema: mix.record_schema,
+        schema: record::SCHEMA,
+        requires: inputs.requires(),
         mix: mix.id(),
         mix_sha256: mix.entry.sha256.clone(),
         n,
@@ -497,31 +507,28 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
         inputs,
         outputs: None,
         error: None,
-        code: Code { version: env!("CARGO_PKG_VERSION").into(), git: run.o.git.clone() },
+        code: run.o.built.clone(),
+        label_version: mix.label_version,
         device: run.device.clone(),
-        precision: super::solve::precision(&run.device).into(),
-        storage: if run.device == "gpu" { "f32".into() } else { "16-bit".into() },
         gpu_refused: None,
         gpu_sums: None,
         gpu_kernel: None,
         machine: run.o.machine.clone(),
         started,
         finished: 0.0,
-        source: None,
-        extras: Default::default(),
+        imported: None,
+        sha256: String::new(),
     };
     match outcome {
         Err(e) => rec.error = Some(format!("solve failed: {e}")),
         Ok(out) => {
             rec.device = out.device.into();
-            rec.precision = super::solve::precision(out.device).into();
-            rec.storage = if out.device == "gpu" { "f32".into() } else { "16-bit".into() };
             rec.gpu_refused = out.gpu_refused.clone();
             if out.device == "gpu" {
                 rec.gpu_sums = out.gpu_sums.map(String::from);
-                rec.gpu_kernel = Some("theta-postflop realize flop".into());
+                rec.gpu_kernel = Some(theta_postflop::gpu_multiway_route::backend().into());
             }
-            if out.device == "gpu" && rec.inputs.players() == 3 {
+            if out.device == "gpu" && rec.inputs.players.len() > 2 {
                 // The 3-player kernels do not report their sums mode yet (THETA_GPU3_DF): no 3-player GPU labels.
                 rec.error = Some("gpu sums: 3-player GPU kernels do not report their sums mode yet".into());
             } else if out.device == "gpu" && out.gpu_sums != Some("split") {
@@ -529,9 +536,9 @@ fn make_record(run: &Run, n: u64, solve: SolveFn) -> Result<Record, String> {
                 // back to f32 for wide ranges): kept as a failed record, never as labels.
                 rec.error = Some(format!("gpu sums: the solver used {:?}, GPU labels need split", out.gpu_sums));
             } else {
-                match record::check_outputs(&rec.inputs, &out.outputs, false) {
+                match super::facts::check_outputs(&rec.inputs, &out.outputs, false) {
                     Ok(()) => rec.outputs = Some(out.outputs),
-                    Err(r) => rec.error = Some(format!("invariant: {r}")),
+                    Err(r) => rec.error = Some(r.to_string()),
                 }
             }
         }

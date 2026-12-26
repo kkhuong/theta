@@ -23,7 +23,7 @@
 pub mod bunching;
 mod lanes;
 mod full;
-pub use full::{solve_full, ManyAsk};
+pub use full::{pot_worth, solve_full, ManyAsk};
 pub mod payoff;
 mod river;
 pub mod run;
