@@ -9,7 +9,7 @@ use rayon::prelude::*;
 
 use super::super::averaging::DEFAULT;
 use super::super::{Discount, Game, Rake, Tables};
-use super::{chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Own, Pay, PayKind};
+use super::{add_incentives, chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Own, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
 use crate::tree::Node;
 
@@ -580,6 +580,7 @@ pub(super) fn walk_k_nodes(
                 }
                 return;
             }
+            add_incentives(g, a, trav, reach_o, pay.board, &mut cfv);
             // Pruning ignores hands of ours that do not reach the node: such a hand would play a skipped action here, so
             // its value is not known this iteration. It goes up as a NaN and stops at the decision where the hand turns
             // away (it plays that action with probability 0): the regret that would learn from it stays as it is, like
@@ -1080,6 +1081,10 @@ fn walk_si(
                 }
                 return;
             }
+            add_incentives(g, a, trav, reach_o, pay.board, &mut cfv);
+            if let Some(t) = &tl {
+                add_incentives(g, a, trav, t.reach, pay.board, &mut cfv2);
+            }
             // IREG: the prediction is the actions' values under normalise(q) for both players.
             if si == Si::Ireg {
                 si_strategy(unpacked.as_deref().unwrap_or(&a.regrets[..]), &cfv2, n, &mut z, &mut shift);
@@ -1256,6 +1261,52 @@ mod tests {
         let mut v = vec![];
         go(&g.root, &mut v);
         v
+    }
+
+    /// A bonus on an action moves every variant and storage as it moves DCFR: at the root, on a river below a card, with a trusted read. (Until 2026-12-26 only DCFR's own loop knew of it; the others took it and solved on as if there were none.)
+    #[test]
+    fn a_bonus_moves_every_variant() {
+        const RIVER: &str = "r:0:c:c:9h:c";
+        let often = |g: &Game, path: &str| {
+            let (p, s) = g.strategy_at(path).unwrap();
+            let (w, n) = (g.walk_path(path).unwrap().reach[p].clone(), g.t.hands[p].len());
+            (0..n).map(|h| (s[h] * w[h]) as f64).sum::<f64>() / w.iter().map(|&x| x as f64).sum::<f64>()
+        };
+        let small = |compressed: bool| {
+            let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 100.0, cap: 1, ..Default::default() };
+            (0..2).for_each(|p| (1..3).for_each(|st| cfg.sizes[p][st].bet = vec![50.0]));
+            let (oop, ip) = (Range::parse("AA,KQs,77,A5s,QJs,T9s,86s").unwrap(), Range::parse("KK,AKs,KJs,99,65s,JTs").unwrap());
+            Game::with_options(cfg, [&oop, &ip], crate::solver::BuildOptions { compressed, ..Default::default() }).unwrap()
+        };
+        // How often OOP checks the turn and IP that river, with and without a bonus for it.
+        let solve = |opts: KernelOptions, compressed: bool, trust: bool, bonus: f32| {
+            let mut g = small(compressed);
+            if trust {
+                g.set_trust(0, 0.5).unwrap();
+            }
+            for path in ["r:0", RIVER] {
+                g.set_incentives(path, Some(vec![bonus, 0.0])).unwrap();
+            }
+            let mut k = Kernel::new(opts);
+            for _ in 0..300 {
+                if trust { g.iterate() } else { g.iterate_with(&mut k) }
+            }
+            ["r:0", RIVER].map(|p| often(&g, p))
+        };
+        let plain = KernelOptions::default();
+        let (free, moved) = (solve(plain, false, false, 0.0), solve(plain, false, false, -12.0));
+        assert!((0..2).all(|i| free[i] - moved[i] > 0.15), "{free:?} {moved:?}");
+        let mut runs: Vec<(String, [f64; 2])> = vec![("a trusted read".into(), solve(plain, false, true, -12.0))];
+        for v in CfrVariant::ALL {
+            for (what, last_iterate, prune, compressed) in [("", false, None, false), ("last iterate", true, None, false), ("pruned", false, Some(Pruning::default()), false), ("16 bits", false, None, true)] {
+                if last_iterate && !v.clips_regrets() || v.last_iterate_only() && !last_iterate {
+                    continue;
+                }
+                runs.push((format!("{} {what}", v.name()), solve(KernelOptions { variant: v, prune, last_iterate }, compressed, false, -12.0)));
+            }
+        }
+        let wrong: Vec<String> = runs.iter().filter(|(_, is)| (0..2).any(|i| (is[i] - moved[i]).abs() > 0.5 * (free[i] - moved[i]))).map(|(n, is)| format!("{n}: {is:?}")).collect();
+        assert!(wrong.is_empty(), "without {free:?}, DCFR with the bonus {moved:?}\n{}", wrong.join("\n"));
     }
 
     /// The generic walk with DCFR's step (forced through `walk_k` by a pruning that never

@@ -32,6 +32,7 @@ pub(super) fn written(spot: &Spot) -> Result<Option<Value>, String> {
 
 /// Puts them back on an opened `.cfr`, their rows the file's strategies, all as Theta's nodelocks: the opened spot runs on Theta's kernel, whose measure knows no other. A file from before names the decisions only: the whole decision then, and that is said.
 pub(super) fn put_back(spot: &mut Spot, settings: &Value) -> Result<Option<String>, String> {
+    spot.file_notes.extend(settings[super::resolve::LEFT_OUT].as_array().into_iter().flatten().filter_map(Value::as_str).map(|w| format!("not in this .cfr: {w}")));
     let named = settings[KEY].as_object();
     let older: Vec<(String, Value)> = spot.locked.iter().filter(|p| named.is_none_or(|n| !n.contains_key(*p))).map(|p| (p.clone(), json!("all"))).collect();
     for (path, hands) in named.into_iter().flatten().map(|(p, h)| (p.clone(), h.clone())).chain(older.iter().cloned()) {

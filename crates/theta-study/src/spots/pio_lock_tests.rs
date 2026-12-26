@@ -505,7 +505,7 @@ fn small_files_and_files_to_study_show_the_nodelocks() {
                 save_spot(&mut spot, &small, true).unwrap();
             }
             let own = || json!({"device": "cpu"});
-            for (how, mut open) in [("full", opening::open(&full, false, own(), false, false).unwrap()), ("small", opening::open(&small, false, own(), false, false).unwrap()), ("to study", opening::open(&full, false, own(), false, true).unwrap())] {
+            for (how, mut open) in [("full", opening::open(&full, false, false, own(), false, false).unwrap()), ("small", opening::open(&small, false, false, own(), false, false).unwrap()), ("to study", opening::open(&full, false, false, own(), false, true).unwrap())] {
                 let off: Vec<_> = played(&mut open, "r:0", "AQ").into_iter().filter(|x| (x.1 - 0.3).abs() > 0.005).collect();
                 if !off.is_empty() || open.engine.locked_paths().unwrap() != ["r:0"] {
                     bad.push(format!("{algorithm}, {hands:?}, {how}: {off:?}, held {:?}", open.engine.locked_paths().unwrap()));

@@ -112,6 +112,10 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
     meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
     let mut left_out = left_out(spot, path)?;
+    if !left_out.is_empty() && !native_path(path) {
+        // For whoever opens the .cfr: said then too.
+        meta[super::resolve::LEFT_OUT] = json!(left_out);
+    }
     left_out.extend(crate::inputs::names_note(&names));
     let said = |mut saved: Value| {
         if !left_out.is_empty() {

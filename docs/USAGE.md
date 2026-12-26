@@ -802,7 +802,8 @@ at the node, before and after):
 - `strategy`: action frequencies (in `postflop_node`'s action order) per `all`, hand class (`AKs`, `AK`, `QQ`) or hand
   (`AhKh`), the more specific winning; or `combos`: all 1326 x actions numbers.
 - `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
-  hands with the highest EV of that action over their best alternative take it first).
+  hands with the highest EV of that action over their best alternative take it first; a hand that never took an
+  action is compared by its best play after each, as `postflop_exploit` values them).
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
@@ -814,7 +815,10 @@ at the node, before and after):
   or `"exploit"` (least exploitable: the solve finds the way to the number that gives the other player the least: a
   price per action, added as an incentive (value + price x matchup, Pio's `set_incentives_node` semantics, never in the
   reported EVs), tuned between chunks of 10 iterations until the range takes the action as asked; then the node is
-  locked at its average strategy and solved on; theta's kernel only).
+  locked at its average strategy and solved on; theta's kernel only, in every storage and `cfr_variant` that takes a
+  nodelock). The answer's `fit` has `asked`, `reached` and `met` (within half a point); where the iterations ran out
+  before it came there `run.converged` is false and `warnings` says so (an average over many iterations moves slowly:
+  more `max_iterations`, or another `fit`).
 - `max_iterations` (default the street's, as `postflop_solve`: 2000 on a flop, 1200 on a turn or a river; decided
   2026-12-20); `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
@@ -1298,8 +1302,9 @@ Accuracy: solves stop at a target exploitability: % of the pot under chip EV (ze
 equity under a tournament model (general-sum; each player's `gain` too). Known limits: Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`); saved `.cfr` files
 store 16-bit strategies and load only with the settings they were built with (theta's `.theta.json`, or the same UPI
 settings before `load_tree`); a `.cfr` holds neither tournament payoffs nor nodelocks: theta's `.theta.json` beside it does, and opening puts both back (nodelocks
-since 2026-12-25; a file from before does not say which hands were nodelocked, so the whole decision is, with a warning). `resolve: true` rebuilds from the settings, payoffs included, not
-nodelocks. A `.theta` save records everything.
+since 2026-12-25; a file from before does not say which hands were nodelocked, so the whole decision is, with a warning). `resolve: true` solves the spot again from the start as the file
+has it, nodelocks, bonuses and a trusted read too (until 2026-12-26 the plain game, without a word); with `plain: true` the game alone. A `.cfr` holds no bonuses and no trusted read: `file_info.notes`
+says so on opening. A `.theta` save records everything.
 
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
 threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); the
