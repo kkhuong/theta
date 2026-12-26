@@ -8,6 +8,7 @@
 //
 // Every amount in the form is in big blinds. Sources in chips or dollars are converted here (inBb) and nowhere else.
 
+import { AMOUNTS } from './amounts.js';
 import { cashGame, capField } from './cashgames.js';
 import { ANTES, POSITIONS, livePositions, isTournament, bySeat, tableSize, PAYOUT_DEFAULTS, inBb, seatOf, positionOf, equityArgs, equityFields, stacksOf } from './payouts.js';
 import { AVERAGING, bunchingOff, POSTFLOP_SETTINGS, sizeText } from './postflopsettings.js';
@@ -34,6 +35,8 @@ export const DEFAULT_FORM = {
   bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false,
   // The payout model, the seats and stacks (payouts.js).
   ...PAYOUT_DEFAULTS,
+  // The unit its fields show and take (amounts.js); the form itself counts in big blinds.
+  ...AMOUNTS,
   // The Advanced settings (postflopsettings.js).
   ...defaultsOf(POSTFLOP_SETTINGS),
 };
@@ -45,7 +48,7 @@ export const freshForm = () => structuredClone(DEFAULT_FORM);
 /** The averaging a solve used (`run.cfr_variant`), as in AVERAGING; null: not one of them, or the run does not name it. */
 export const averagingLabel = (run) => AVERAGING.find(([v]) => v && v === run?.cfr_variant)?.[1] ?? null;
 
-const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'threads', ...POSTFLOP_SETTINGS.filter((s) => s.how).map((s) => s.key)];
+const KEPT = ['amounts', 'blindChips', 'accuracy', 'accuracyV', 'maxIterations', 'threads', ...POSTFLOP_SETTINGS.filter((s) => s.how).map((s) => s.key)];
 const FIELDS = Object.keys(DEFAULT_FORM);
 
 const round = (x) => Math.round(x * 1e4) / 1e4;

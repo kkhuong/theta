@@ -43,6 +43,8 @@ import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
 import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, capOf, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
+import { blindOf, inUnit, unitText } from './amounts.js';
+import { amountField, amountInput, amountSwitch } from './amountswitch.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { isTournament } from './payouts.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
@@ -139,9 +141,9 @@ export function postflopPage() {
     }
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), f.treePreset ? h('p', { class: 'small muted' }, 'GTO Wizard\'s library tree has its own sizes (Advanced, Whole tree).') : presets, h('div', { class: 'sizes' }, rows),
       h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, disabled: !!f.treePreset, onInput: (v) => { f.cap = v; save(); } })),
-        field('Max bet (bb)', num(f.maxBet, { min: 0, step: 1, onInput: (v) => { f.maxBet = v ?? ''; save(); } }), 'live cap; blank: none'),
-        field('Bet step (bb)', num(f.increment, { min: 0, step: 0.5, onInput: (v) => { f.increment = v ?? ''; save(); } }), 'blank: any size'),
-        field('Min bet (bb)', num(f.minBet, { min: 0, step: 1, onInput: (v) => { f.minBet = v ?? ''; save(); } }), 'blank: none'),
+        amountField(f, 'Max bet', f.maxBet, (v) => { f.maxBet = v ?? ''; save(); }, { min: 0, hint: 'live cap; blank: none', step: 1 }),
+        amountField(f, 'Bet step', f.increment, (v) => { f.increment = v ?? ''; save(); }, { min: 0, hint: 'blank: any size', step: 0.5 }),
+        amountField(f, 'Min bet', f.minBet, (v) => { f.minBet = v ?? ''; save(); }, { min: 0, hint: 'blank: none', step: 1 }),
         field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
@@ -191,15 +193,15 @@ export function postflopPage() {
         h('div', { class: 'grid2' },
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
-      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
-        h('div', { class: 'grid2' }, field('Pot', named('pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => putStacks({ pot: v }) }))), field('Effective stack', named('stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => putStacks({ stack: v }) })))),
+      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Pot and stacks (${unitText(f)})`), amountSwitch({ f, save, redraw: drawForm }),
+        h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { min: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { min: 0, step: 0.5, label: 'Effective stack' })))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop'), 'oop_range'), rangeInput(f, 'ip', 'IP', save, take('ip'), 'ip_range')),
       drawBunching(),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
-        h('div', { class: 'grid2' }, field('Rake (%)', named('rake', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } }))), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
+        h('div', { class: 'grid2' }, field('Rake (%)', named('rake', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } }))), amountField(f, 'Rake cap', f.rakeCap, (v) => { f.rakeCap = v ?? ''; save(); }, { min: 0 })),
         payoutSection({ f, save, redraw: drawForm })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
@@ -211,11 +213,11 @@ export function postflopPage() {
     advanced.refresh();
   }
 
-  function argsOf({ noBoard = false } = {}) {
+  function argsOf({ noBoard = false, inBlinds = false } = {}) {
     const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
     if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
-    if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot in big blinds.', field: 'pot' });
-    if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left, in big blinds.', field: 'stack' });
+    if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot.', field: 'pot' });
+    if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left.', field: 'stack' });
     for (const [k, who] of [['oop', f.oopPos], ['ip', f.ipPos]]) if (!String(f[k] || '').trim()) throw new Problem(`The range of the ${who} is empty.`, { fix: 'Add hands to it, or paste a range.', field: `${k}_range` });
     const n = board.length / 2;
     const bets = {};
@@ -230,7 +232,9 @@ export function postflopPage() {
     // GTO Wizard's whole tree: its own sizes and cap (a call's win).
     if (f.treePreset) { delete args.bets; delete args.cap; }
     // Rake, bet limits and ICM or FGS, all in big blinds (a cash game's dollars converted; postflopform.js).
-    return sendSettings(POSTFLOP_SETTINGS, f, Object.assign(args, limitArgs(f)));
+    // In the form's unit (amounts.js); a report counts in big blinds.
+    const asked = sendSettings(POSTFLOP_SETTINGS, f, Object.assign(args, limitArgs(f)));
+    return inBlinds ? asked : inUnit(f, asked);
   }
 
   // ---------- memory: shown live, asked before a big tree ----------
@@ -342,8 +346,8 @@ export function postflopPage() {
       store.set('postflop.handle', handle);
       holders.hold(`spot:${handle}`);
       store.set('postflop.solvedArgs', args);
-      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: isTournament(f) ? 'icm' : 'chip', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
-      setAmountUnit();
+      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, chips: blindOf(f), model: isTournament(f) ? 'icm' : 'chip', pot: args.pot, stack: args.stack, board: f.board });
+      setAmountUnit(blindOf(f) ? 'chips' : 'bb');
       stale.solved(args, formNow());
       locks.refresh();
       treeFile = null;
@@ -1502,6 +1506,8 @@ export function postflopPage() {
         delete r.spot.isomorphic;
         const { fields, note } = solveSpotFields(r.spot, spot.chips || 1);
         f = spotForm(f, fields);
+        // Shown as the file has it.
+        Object.assign(f, spot.chips ? { amounts: 'chips', blindChips: spot.chips, chipsTyped: true } : { amounts: 'bb' });
         store.set('postflop.form', f);
         drawForm();
         // The players' seats where the file says them; and the form as the file fills it is the solved spot, to say when it is edited.
@@ -1533,7 +1539,7 @@ export function postflopPage() {
   /** The spot of the form without its board: what a flop report solves on every flop. */
   function reportSpot() {
     let args;
-    try { args = argsOf(); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true }); }
+    try { args = argsOf({ inBlinds: true }); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true, inBlinds: true }); }
     const { board, ...spot } = args;
     void board;
     return spot;

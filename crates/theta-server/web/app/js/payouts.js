@@ -4,6 +4,7 @@
 //
 // Amounts of chips are in big blinds in the form; prizes and bounties are in the prizes' own unit. A mistake is a Problem
 // with `field`, the API's name of the setting ("equity.payouts"): the form marks the field that has it as data-arg.
+import { shown } from './amounts.js';
 import { Problem } from './problem.js';
 
 /** Our position names, counted back from the BB. */
@@ -71,8 +72,8 @@ export function numbersIn(text) {
   return (thousands ? t.replace(/(\d),(?=\d{3}(?!\d))/g, '$1') : t).split(/[,;\s]+/).filter(Boolean).map(Number);
 }
 const round = (x) => Math.round(x * 1e4) / 1e4;
-/** Chips (or dollars) as big blinds; null for none. */
-export const inBb = (chips, bigBlind) => (chips == null || !(bigBlind > 0) ? null : round(chips / bigBlind));
+/** Chips (or dollars) as big blinds; null for none. To twelve digits, so that the chips come back (amounts.js). */
+export const inBb = (chips, bigBlind) => (chips == null || !(bigBlind > 0) ? null : Number((chips / bigBlind).toPrecision(12)));
 
 /** The place of a position in a table of `n` in preflop order (the big blind last), -1 for none. `deadSb`: no small blind. */
 export function seatOf(position, n, deadSb = false) {
@@ -110,7 +111,7 @@ export function bountySeats(f) {
 /** The table resized to `n` seats: the seats keep their stacks counted back from the big blind; new ones get `fill`. */
 export function resizeTable(text, n, fill) {
   const xs = numbersIn(text);
-  return (xs.length >= n ? xs.slice(xs.length - n) : [...Array(n - xs.length).fill(round(fill)), ...xs]).join(', ');
+  return (xs.length >= n ? xs.slice(xs.length - n) : [...Array(n - xs.length).fill(Number(Number(fill).toPrecision(12))), ...xs]).join(', ');
 }
 
 /** Payouts: the ladder of the form, first place first. */
@@ -180,7 +181,7 @@ function tableArgs(f) {
     if (behind.length && Math.min(...behind) < eff - 1e-9) fail('table.stacks', `${name}: a player's stack is smaller than the effective stack.`, 'The effective stack is the shorter of the two: lower it, or raise that player\'s stack.');
     if (behind.length) coversBoth('table.stacks', name, behind, eff);
     const others = numbersIn(f.others);
-    if (others.some((x) => !(x >= 0))) fail('table.other_stacks', `${name}: a stack of the other players is not a number of 0 or more.`, 'Enter them in big blinds with commas between them.');
+    if (others.some((x) => !(x >= 0))) fail('table.other_stacks', `${name}: a stack of the other players is not a number of 0 or more.`, 'Enter them with commas between them.');
     return { ...(behind.length ? { stacks: behind } : {}), other_stacks: others };
   }
   const stacks = numbersIn(f.table);
@@ -190,7 +191,7 @@ function tableArgs(f) {
   const seats = pos.map((p) => seatOf(p, n, f.deadSb));
   seats.forEach((s, i) => { if (s < 0) fail('table.seats', `${name}: there is no ${pos[i]} at a table of ${n}${f.deadSb ? ' with a dead small blind' : ''}.`); });
   if (new Set(seats).size < seats.length) fail('table.seats', `${name}: ${pos.length === 2 ? 'the two players are' : 'two players are'} in the same seat.`);
-  seats.forEach((s, i) => { if (stacks[s] < eff - 1e-9) fail('table.table_stacks', `${name}: the stack of the ${pos[i]} (${stacks[s]}) is smaller than the effective stack (${eff}).`); });
+  seats.forEach((s, i) => { if (stacks[s] < eff - 1e-9) fail('table.table_stacks', `${name}: the stack of the ${pos[i]} (${shown(f, stacks[s])}) is smaller than the effective stack (${shown(f, eff)}).`); });
   if (!f.live) coversBoth('table.table_stacks', name, seats.map((s) => stacks[s]), eff);
   if (!playsOn(f)) return { table_stacks: stacks, seats };
   const [sb, ante] = [numberIn(f.sb) ?? 0.5, numberIn(f.ante) ?? 0];

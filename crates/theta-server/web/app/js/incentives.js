@@ -5,11 +5,12 @@
 //   bonusText(list)                           "2 decisions have a bonus", '' for none
 //   openBonus({ handle, path, actions, solve }) the dialog; solve() solves again; resolves when something changed
 import { run } from './api.js';
+import { amountUnit } from './simsmodel.js';
 import { h, clear, button, dialog, field, num, toast } from './ui.js';
 
 export function bonusArgs(handle, line, values, all = false) {
   const xs = values.map((v) => (String(v ?? '').trim() === '' ? 0 : Number(v)));
-  if (xs.some((x) => !Number.isFinite(x))) throw new Error('A bonus is a number in bb, like 0.5 or -0.2.');
+  if (xs.some((x) => !Number.isFinite(x))) throw new Error(`A bonus is a number in ${amountUnit()}, like 0.5 or -0.2.`);
   if (!xs.some((x) => x !== 0)) throw new Error('Enter a bonus for at least one action.');
   return { handle, line, incentives: xs, ...(all ? { all_runouts: true } : {}) };
 }
@@ -31,7 +32,7 @@ export async function openBonus({ handle, path, actions, laterStreet = false, so
   const ok = await dialog({
     title: 'Bonus on an action', width: 460,
     body: [h('p', { class: 'small muted' }, 'Counted while solving only: the range takes an action more with a bonus above 0, less below 0. The EVs shown never include it.'),
-      h('div', { class: 'grid2' }, actions.map((a, i) => field(`${a.label} (bb)`, inputs[i]))),
+      h('div', { class: 'grid2' }, actions.map((a, i) => field(`${a.label} (${amountUnit()})`, inputs[i]))),
       laterStreet ? h('label', { class: 'chk small' }, all, ' The same on every turn and river card') : null, others],
     buttons: [['Cancel', null], ...(own.some((x) => x) ? [['Take it away', 'clear']] : []), ['Set and solve again', 'set', 'primary']],
   });

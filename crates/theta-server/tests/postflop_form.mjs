@@ -13,6 +13,31 @@ const bad = [];
 const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
 const refuses = (name, form, says) => { try { limitArgs(form); bad.push(`${name}: not refused`); } catch (e) { if (!e.message.includes(says)) bad.push(`${name}: ${e.message}`); } };
 
+// Amounts in chips (amounts.js): what is typed comes back, is sent, and stays when the big blind is another.
+const U = await import(pathToFileURL(path.join(jsDir, 'amounts.js')).href);
+{
+  const f = spotForm({ amounts: 'chips', blindChips: 5000 }, { board: 'Kh7d2c', pot: 6.5, stack: 16.25 });
+  eq('the unit stays with a new spot', [U.blindOf(f), U.unitText(f), U.shown(f, f.pot), U.shown(f, f.stack)], [5000, 'chips', 32500, 81250]);
+  for (const blind of [3, 7, 60, 100, 2500, 5000]) for (const chips of [1, 33, 625, 12345, 200625, 0.5]) {
+    const g = { amounts: 'chips', blindChips: blind };
+    eq(`${chips} chips at ${blind}`, U.shown(g, U.kept(g, chips)), chips);
+    eq(`${chips} chips at ${blind}, sent`, U.inUnit(g, { pot: U.kept(g, chips) }).pot, chips);
+    eq(`${chips} chips at ${blind}, opened`, U.shown(g, solveSpotFields({ board: 'Kh7d2c5s9h', pot: chips, stack: 10 * chips }, blind).fields.pot), chips);
+  }
+  eq('in big blinds as typed', [U.kept({}, 4.33), U.shown({}, 4.33), U.shown({}, ''), U.kept(f, null)], [4.33, 4.33, '', null]);
+  Object.assign(f, { model: 'fgs', payouts: '50, 30, 20', table: U.keptList(f, '62500, 200625, 100000, 81250'), seated: true, oopPos: 'BB', ipPos: 'BTN', ante: U.kept(f, 625), minBet: U.kept(f, 5000), rake: 5, rakeCap: U.kept(f, 15000) });
+  const asked = U.inUnit(f, { pot: f.pot, stack: f.stack, chip_unit: 0.01, seats: { oop: 'BB', ip: 'BTN', big_blind: 1 }, ...limitArgs(f) });
+  eq('the question in chips', [asked.pot, asked.stack, asked.chip_unit, asked.seats.big_blind, asked.caps, asked.rake.cap], [32500, 81250, 50, 5000, { min_bet: 5000 }, 15000]);
+  eq('its table', [asked.table.table_stacks, asked.table.big_blind, asked.table.small_blind, asked.table.ante], [[62500, 200625, 100000, 81250], 5000, 2500, 625]);
+  eq('the stacks as typed', U.shownList(f, f.table), '62500, 200625, 100000, 81250');
+  U.setBlind(f, 10000);
+  eq('another big blind: the chips stay', [U.shown(f, f.pot), f.pot, U.shownList(f, f.table), U.shown(f, f.ante), U.shown(f, f.sb)], [32500, 3.25, '62500, 200625, 100000, 81250', 625, 5000]);
+  const g = { amounts: 'chips', blindChips: 100, pot: 6.5 };
+  U.setBlind(g, 5000);
+  eq('a spot typed in big blinds stays that', [g.pot, U.shown(g, g.pot)], [6.5, 32500]);
+  eq('bb again', [U.shown({ ...f, amounts: 'bb' }, f.pot), U.inUnit({ ...f, amounts: 'bb' }, { pot: f.pot }).pot], [3.25, 3.25]);
+}
+
 eq('seats of six', ['LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB', 'U7'].map((p) => seatOf(p, 6)), [0, 1, 2, 3, 4, 5, -1]);
 eq('dead small blind', ['HJ', 'CO', 'BTN', 'SB', 'BB'].map((p) => seatOf(p, 4, true)), [0, 1, 2, -1, 3]);
 eq('heads-up', ['SB', 'BTN', 'BB', 'CO'].map((p) => seatOf(p, 2)), [0, 0, 1, -1]);

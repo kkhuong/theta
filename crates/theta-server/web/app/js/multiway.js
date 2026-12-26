@@ -19,6 +19,8 @@ import { usedList, saidLines, sayInPassing } from './usedsettings.js';
 import { answerSays, fileHolds, payoutsText } from './usedmodel.js';
 import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
+import { blindOf, locksKept, locksSent } from './amounts.js';
+import { amountField, amountSwitch } from './amountswitch.js';
 import { bb, chipsABlind, isCard, setAmountUnit, stripCards } from './simsmodel.js';
 import { openRangeEditor } from './editor.js';
 import { parseRangeFull } from './rangeviewer.js';
@@ -76,8 +78,8 @@ export function multiwayPage() {
     const rows = f.players.map((p, i) => h('div', { class: 'mw-player', 'data-arg': `players players.${i}` },
       h('div', { class: 'row' },
         field(['Acts first', 'Second', 'Third', 'Fourth'][i], select(POSITIONS.map((x) => [x, x]), p.pos, (v) => { movePlayer(p, v); }, { label: `Position of player ${i + 1}` })),
-        tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { change(() => { p.stack = v; }); } })),
-        tournament ? field('Put in before (bb)', num(p.put, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: fmt.num(Number(f.pot) / f.players.length, 2), title: 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot', onInput: (v) => { p.put = v ?? ''; save(); } })) : null),
+        tournament ? null : amountField(f, 'Stack behind', p.stack, (v) => { change(() => { p.stack = v; }); }, { min: 0, step: 0.5, label: `Stack of the ${p.pos}` }),
+        tournament ? amountField(f, 'Put in before', p.put, (v) => { p.put = v ?? ''; save(); }, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: Number(f.pot) / f.players.length, title: 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot' }) : null),
       rangeInput(p, 'range', p.pos, save, (src) => { M.moving(f, () => takeRange(f, p, src)); redraw(); }, `players.${i}.range`)));
     const count = select([[3, '3 players'], [4, '4 players']], f.players.length, (v) => {
       if (Number(v) === 4 && f.players.length === 3) {
@@ -113,7 +115,7 @@ export function multiwayPage() {
 
   function locksSection() {
     if (!f.locks.length) return null;
-    return h('div', { class: 'sec', 'data-arg': 'locks' }, h('div', { class: 'sec-t' }, 'Nodelocks'), f.locks.map((l, i) => h('div', { class: 'row', style: { alignItems: 'center' } },
+    return h('div', { class: 'sec', 'data-arg': 'locks' }, h('div', { class: 'sec-t' }, 'Nodelocks'), locksSent(f.locks, blindOf(f)).map((l, i) => h('div', { class: 'row', style: { alignItems: 'center' } },
       h('span', { class: 'small mono', style: { flex: 1 } }, `${l.player} ${l.line ? `after ${l.line}` : 'first decision'}`), button('Remove', () => { f.locks.splice(i, 1); redraw(); }, { kind: 'ghost sm' }))));
   }
 
@@ -133,12 +135,12 @@ export function multiwayPage() {
   }
 
   function drawForm() {
-    clear(formBody, h('div', { 'data-arg': 'board' }, boardPicker(f, save)), playersSection(),
-      h('div', { class: 'sec', 'data-arg': 'pot' }, field('Pot (bb)', num(f.pot, { min: 0, step: 0.5, label: 'Pot', onInput: (v) => { change(() => { f.pot = v; }); } }))),
+    clear(formBody, h('div', { 'data-arg': 'board' }, boardPicker(f, save)), amountSwitch({ f, save, redraw }), playersSection(),
+      h('div', { class: 'sec', 'data-arg': 'pot' }, amountField(f, 'Pot', f.pot, (v) => { change(() => { f.pot = v; }); }, { min: 0, step: 0.5, label: 'Pot' })),
       drawBunching(), sizesSection(), locksSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
-        h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
+        h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), amountField(f, 'Rake cap', f.rakeCap, (v) => { f.rakeCap = v ?? ''; save(); }, { min: 0 })),
         payoutSection({ f, save: () => change(() => M.settle(f)), redraw, models: M.MODELS, target: false })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'How much any one player could still gain by changing alone' }, 'Accuracy'),
         h('div', { class: 'grid3' }, field('% of pot', num(f.accuracy, { min: 0.001, step: 0.1, placeholder: isTournament(f) ? 'not used' : '0.3', disabled: isTournament(f), label: 'Accuracy', onInput: (v) => { f.accuracy = v ?? ''; save(); } }), isTournament(f) ? 'tournament payouts: all iterations are run' : null),
@@ -352,10 +354,14 @@ export function multiwayPage() {
 
   /** Nodelock a decision: a range per action, as solved to begin with; then the whole spot is solved again. */
   async function nodelock(n) {
-    const was = f.locks.find((l) => l.line === n.path);
+    const blind = chipsABlind(solved.args) ?? 1;
+    // (The form keeps its nodelocks in big blinds, the solved spot names its lines in its own unit.)
+    const here = locksKept([{ line: n.path, strategy: {} }], blind)[0].line;
+    const was = f.locks.find((l) => l.line === here);
+    const played = was && locksSent([was], blind)[0].strategy;
     const start = M.strategyRanges(n);
     const inputs = n.actions.map((a) => {
-      const input = text(was?.strategy?.[a.token] ?? start[a.token], { mono: true, label: `${a.label}: hands` });
+      const input = text(played?.[a.token] ?? start[a.token], { mono: true, label: `${a.label}: hands` });
       const edit = button('Edit', async () => {
         const p = await parseRangeFull(input.value || 'AA:0');
         const w = await openRangeEditor({ title: `${n.actor}: ${a.label}`, initial: p.combos || expandClasses(p.classes) });
@@ -364,7 +370,7 @@ export function multiwayPage() {
       return { a, input, el: h('div', { class: 'row', style: { alignItems: 'end' } }, field(a.label, input), edit) };
     });
     const go = await dialog({
-      title: `Nodelock ${n.actor}`, width: 620, dirty: () => inputs.some((x) => x.input.value !== (was?.strategy?.[x.a.token] ?? start[x.a.token])),
+      title: `Nodelock ${n.actor}`, width: 620, dirty: () => inputs.some((x) => x.input.value !== (played?.[x.a.token] ?? start[x.a.token])),
       body: [h('p', { class: 'small muted' }, 'The hands that take each action, with weights ("AK:0.5"). A hand in several is split in proportion; a hand in none is solved as before. The whole spot is solved again.'),
         solved.asked !== now() ? h('p', { class: 'small warn-text' }, 'The form was changed since this solve. A nodelock belongs to the spot that was solved: the form goes back to it, without your changes.') : null, inputs.map((x) => x.el)],
       buttons: [['Cancel', null], ...(was ? [['Remove the nodelock', 'off']] : []), ['Nodelock and solve', 'on', 'primary']],
@@ -372,8 +378,8 @@ export function multiwayPage() {
     if (!go) return;
     // The form is the solved spot's: a nodelock belongs to its tree.
     if (solved.asked !== now()) f = M.spotForm(f, M.requestFields(solved.args).fields);
-    f.locks = f.locks.filter((l) => l.line !== n.path);
-    if (go === 'on') f.locks.push({ line: n.path, player: n.actor, strategy: Object.fromEntries(inputs.map((x) => [x.a.token, x.input.value.trim()]).filter((x) => x[1])) });
+    f.locks = f.locks.filter((l) => l.line !== here);
+    if (go === 'on') f.locks.push(...locksKept([{ line: n.path, player: n.actor, strategy: Object.fromEntries(inputs.map((x) => [x.a.token, x.input.value.trim()]).filter((x) => x[1])) }], blind));
     redraw();
     showSetup();
     await solve();
@@ -411,6 +417,8 @@ export function multiwayPage() {
       const r = await run('postflop_load_multiway', { file: path, detail_depth: 1, hand_evs: true });
       const { fields, note } = M.requestFields(r.spot);
       f = M.spotForm(f, fields);
+      const chips = chipsABlind(r.spot);
+      Object.assign(f, chips ? { amounts: 'chips', blindChips: chips, chipsTyped: true } : { amounts: 'bb' });
       store.set('multiway.form', f);
       drawForm();
       forget();

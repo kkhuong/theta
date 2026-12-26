@@ -3,6 +3,7 @@
 //
 // The server keeps no open 3-way spot: a solve writes its file, and every decision is read from that file by its line
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
+import { AMOUNTS, blindOf, inUnit, locksKept } from './amounts.js';
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
 import { bunchingFields, capOf, foldArgs, handLimits, inBb, limitArgs } from './postflopform.js';
@@ -24,10 +25,10 @@ export const DEFAULT_FORM = {
   bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['66', 'a'] }, cap: 2, cash: '', rake: '', rakeCap: '',
   iterations: '', accuracy: '', threads: 0, locks: [],
   bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false,
-  ...PAYOUT_DEFAULTS, seated: true,
+  ...PAYOUT_DEFAULTS, seated: true, ...AMOUNTS,
   ...defaultsOf(MULTIWAY_SETTINGS),
 };
-const KEPT = ['iterations', 'accuracy', 'threads', ...MULTIWAY_SETTINGS.filter((s) => s.how).map((s) => s.key)];
+const KEPT = ['amounts', 'blindChips', 'iterations', 'accuracy', 'threads', ...MULTIWAY_SETTINGS.filter((s) => s.how).map((s) => s.key)];
 
 /** After the flop the small blind acts first, then the big blind, then the others in order, the button last. */
 const order = (pos) => (pos === 'SB' ? -2 : pos === 'BB' ? -1 : -POSITIONS.indexOf(pos) + 20);
@@ -76,7 +77,7 @@ export function requestOf(form) {
     if (!(Number(p.stack) > 0)) fail('players', `${p.pos}: enter a stack above 0.`);
     if (!String(p.range || '').trim()) fail('players', `${p.pos}: enter a range.`);
     // What a player put in before the flop: his stack at the start of the hand (bounties, FGS). Not said: equal shares.
-    const put = String(p.put ?? '').trim() === '' ? round(Number(f.pot) / f.players.length) : Number(p.put);
+    const put = String(p.put ?? '').trim() === '' ? (blindOf(f) ? Number(f.pot) / f.players.length : round(Number(f.pot) / f.players.length)) : Number(p.put);
     if (!(put >= 0)) fail('players', `${p.pos}: chips put in before the flop, at least 0.`);
     return { name: p.pos, stack: Number(p.stack), range: p.range, ...(equity ? { invested: put, seat: table.seats[i] } : {}) };
   });
@@ -102,11 +103,11 @@ export function requestOf(form) {
   }
   Object.assign(args, foldArgs(f));
   if (f.locks?.length) args.locks = f.locks;
-  return sendSettings(MULTIWAY_SETTINGS, f, args);
+  return inUnit(f, sendSettings(MULTIWAY_SETTINGS, f, args));
 }
 
 /** A request (a saved file's) as form fields; `note` says what the form cannot hold. */
-export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
+export function requestFields(a, bigBlind = a.blinds?.big_blind || a.seats?.big_blind || 1) {
   const n = a.table_stacks?.length;
   const live = a.players.map((p) => p.seat);
   // The last to act after the flop sits right before the big blind only after a dead small blind.
@@ -137,7 +138,7 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
       bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap ? inBb(rake.cap, bigBlind) : '',
       ...folds, posGuess: !known,
-      locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
+      locks: locksKept(a.locks || [], bigBlind), iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
       // Without a unit of its own the solver bets whole chips.
       ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }, bigBlind), ...model, seated: true,
     },

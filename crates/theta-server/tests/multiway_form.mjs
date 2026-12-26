@@ -26,6 +26,19 @@ const RIVER = { river: { bet: [75], raise: [100], allin: true } };
 const api = (x, seats = null) => ({
   board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { invested: 3, seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', ...x,
 });
+// Amounts in chips at 5,000 a big blind: the same question, each amount in chips, nodelocks by the names their bets have there; read back it is the form.
+{
+  const lock = { line: 'x-b6.75', player: 'BTN', strategy: { f: '77', c: 'AQs', 'b20.25': 'T9s,KJs' } };
+  const U = await load('amounts.js');
+  const f = form({ amounts: 'chips', blindChips: 5000, locks: [lock] });
+  const [bb, chips] = [M.requestOf({ ...f, amounts: 'bb' }), M.requestOf(f)];
+  eq('3-way in chips', [chips.pot, chips.players.map((p) => p.stack), chips.round_to, chips.seats?.big_blind ?? 5000], [45000, [100000, 125000, 150000], 50, 5000]);
+  eq('its nodelock', chips.locks, [{ line: 'x-b33750', player: 'BTN', strategy: { f: '77', c: 'AQs', b101250: 'T9s,KJs' } }]);
+  eq('in big blinds as before', [bb.pot, bb.locks, bb.round_to], [9, [lock], 0.01]);
+  const back = M.requestFields({ ...chips, seats: { big_blind: 5000 } }).fields;
+  eq('read back', [back.pot, back.players.map((p) => p.stack), back.locks], [9, [20, 25, 30], [lock]]);
+  eq('a bet of a chip at three a blind', U.locksSent(U.locksKept([{ line: 'b1000-c' }], 3000), 3000), [{ line: 'b1000-c' }]);
+}
 const table = { table_stacks: [12, 25, 30, 25.5, 20] };
 const pays = { payouts: [50, 30, 20] };
 const MODELS = {

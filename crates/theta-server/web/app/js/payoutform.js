@@ -4,6 +4,7 @@
 //
 //   payoutSection({ f, save, redraw })   the section's nodes; f is edited in place
 import { run } from './api.js';
+import { blindOf, kept, keptList, shown, shownList, unitText } from './amounts.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
 import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
 
@@ -13,6 +14,10 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   const set = (k) => (v) => { f[k] = v ?? ''; save(); note(); };
   const arg = (name, el, wide = false) => { el.dataset.arg = name; if (wide) el.classList.add('wide'); return el; };
   const nf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, num(f[k], { label, ...o, onInput: set(k) }), hint));
+  // Amounts in the form's unit: a number, a list of stacks.
+  const unit = unitText(f);
+  const af = (label, k, name, { hint, ...o } = {}) => arg(name, field(`${label} (${unit})`, num(shown(f, f[k]), { label, ...o, ...(blindOf(f) ? { step: 'any', max: null } : {}), onInput: (v) => set(k)(kept(f, v)) }), hint));
+  const lf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(shownList(f, f[k]), { mono: true, label, ...o, onInput: (v) => set(k)(keptList(f, v)) }), hint));
   const tf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(f[k], { mono: true, label, ...o, onInput: set(k) }), hint));
   const check = (label, k, name, title) => arg(name, h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); redraw(); } }), label));
 
@@ -35,14 +40,14 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
 
   if (f.model === 'satellite') {
     out.push(h('div', { class: 'grid3' }, nf('Seats', 'satSeats', 'equity.seats', { min: 1, step: 1 }), nf('A seat is worth', 'satValue', 'equity.seat_value', { min: 0, hint: 'EVs are in this' }),
-      target ? arg('equity.milestone.target', field('Target stack (bb)', num(f.satTarget, { min: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(v); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat')) : h('span')),
+      target ? arg('equity.milestone.target', field(`Target stack (${unit})`, num(shown(f, f.satTarget), { min: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(kept(f, v)); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat')) : h('span')),
     tf('Prizes after the seats', 'satExtra', 'equity.extra', { placeholder: 'none', hint: 'bubble cash, best first' }));
   } else out.push(tf('Payouts, 1st first', 'payouts', 'equity.payouts', { placeholder: '50, 30, 20', hint: 'all of them, or the ones still open' }));
 
   // ---------- the stacks ----------
   const seated = bySeat(f);
-  if (f.live) out.push(h('span', { class: 'fld-l' }, 'Everyone\'s stacks behind (bb)'));
-  else out.push(h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Stacks behind (bb)'),
+  if (f.live) out.push(h('span', { class: 'fld-l' }, `Everyone's stacks behind (${unit})`));
+  else out.push(h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, `Stacks behind (${unit})`),
     segmented([['list', 'As a list'], ['seat', 'By seat']], seated ? 'seat' : 'list', (v) => {
       if (playsOn(f) && v === 'list') { toast('The next hands are played from the seats.'); redraw(); return; }
       // The stacks (and bounties) go along: each stays with its player.
@@ -52,7 +57,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
       save(); redraw();
     }, { label: 'Stacks', small: true })));
   if (seated) out.push(seatTable({ f, save, redraw, note, arg }));
-  else out.push(h('div', { class: 'grid2' }, tf('Both players', 'behind', 'table.stacks', { placeholder: 'the effective stack each', hint: `${f.oopPos}, ${f.ipPos}: out of position first` }), tf('Others at the table', 'others', 'table.other_stacks', { placeholder: 'players not in the hand' })));
+  else out.push(h('div', { class: 'grid2' }, lf('Both players', 'behind', 'table.stacks', { placeholder: 'the effective stack each', hint: `${f.oopPos}, ${f.ipPos}: out of position first` }), lf('Others at the table', 'others', 'table.other_stacks', { placeholder: 'players not in the hand' })));
 
   // ---------- the other tables ----------
   if (!playsOn(f) && !milestone) out.push(fieldPart({ f, save, redraw, note, arg, nf }));
@@ -73,15 +78,15 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
 
   // ---------- the next hands ----------
   if (playsOn(f)) {
-    out.push(h('div', { class: 'grid2' }, nf('Small blind (bb)', 'sb', 'table.small_blind', { min: 0, max: 1, step: 0.1 }), nf(String(f.anteType || 'regular') === 'regular' ? 'Ante per player (bb)' : 'Big blind ante (bb)', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
+    out.push(h('div', { class: 'grid2' }, af('Small blind', 'sb', 'table.small_blind', { min: 0, max: 1, step: 0.1 }), af(String(f.anteType || 'regular') === 'regular' ? 'Ante per player' : 'Big blind ante', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
       arg('table.ante_type', field('Ante from', select(ANTES, f.anteType || 'regular', (v) => { f.anteType = v; save(); redraw(); }, { label: 'Ante from' }))),
     check('Moving button', 'movingButton', 'table.moving_button', 'After a bust-out the button moves to a player still in; off: the dead button rule'));
   }
   if (f.model === 'fgs') {
     out.push(h('div', { class: 'grid2' }, tf('Future hands counted', 'fgsDepth', 'equity.depth', { placeholder: 'automatic', hint: 'each one takes several times longer' }), nf('In 3-way pots', 'fgsDepth3', 'equity.depth_3way', { min: 0, step: 1, placeholder: '1' })),
       h('details', { class: 'sec-more', open: String(f.nextAt ?? '') !== '' || null, 'data-arg': 'equity.next_level' }, h('summary', null, 'Blinds go up'),
-        h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('Blinds go up in (hands)', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), nf('SB (bb)', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), nf('BB (bb)', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), nf('Ante (bb)', 'nextAnte', 'equity.next_level.ante', { min: 0 })),
-          h('small', { class: 'fld-h' }, 'in today\'s big blinds'))));
+        h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('Blinds go up in (hands)', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), af('SB', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), af('BB', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), af('Ante', 'nextAnte', 'equity.next_level.ante', { min: 0 })),
+          blindOf(f) ? null : h('small', { class: 'fld-h' }, 'in today\'s big blinds'))));
   }
   if (f.model === 'continuation') {
     out.push(h('div', { class: 'grid3' }, nf('Solve exactly from (players left)', 'contPlayers', 'equity.players', { min: 2, max: 4, step: 1, placeholder: '3', hint: 'more left: ICM; 4 takes far longer' }), nf('Stack grid (steps)', 'contSteps', 'equity.steps', { min: 6, step: 1, placeholder: '60', hint: 'finer: longer' }), nf('Players in a pot', 'contPot', 'equity.max_active', { min: 2, max: 3, step: 1, placeholder: '2', hint: '3: about 10 times longer' })));
@@ -123,7 +128,7 @@ function seatTable({ f, save, redraw, note, arg }) {
     const pos = positionOf(i, n, f.deadSb) || `Seat ${i + 1}`;
     const role = f.live ? (f.live.includes(pos) ? 'in' : '') : pos === f.oopPos || (n === 2 && i === 1) ? 'OOP' : pos === f.ipPos || (n === 2 && i === 0) ? 'IP' : '';
     return h('tr', { class: role ? 'in' : null }, h('th', { scope: 'row' }, pos), h('td', { class: 'small muted' }, role),
-      h('td', null, num(stacks[i], { min: 0, label: `Stack of the ${pos}`, onInput: put(stacks, 'table', i) })),
+      h('td', null, num(shown(f, stacks[i]), { min: 0, label: `Stack of the ${pos}`, onInput: (v) => put(stacks, 'table', i)(kept(f, v)) })),
       pko ? h('td', null, num(bounties[i] ?? '', { min: 0, label: `Bounty of the ${pos}`, onInput: put(bounties, 'bounties', i) })) : null);
   });
   const size = select(Array.from({ length: 8 }, (_, i) => [i + 2, String(i + 2)]), n, (v) => {
@@ -134,20 +139,20 @@ function seatTable({ f, save, redraw, note, arg }) {
   return arg('table.table_stacks table.seats equity.bounty.bounties', h('div', { class: 'po-seats' },
     h('div', { class: 'row', style: { alignItems: 'center' } }, field('Players', size),
       h('label', { class: 'check', title: 'Nobody posted the small blind this hand' }, h('input', { type: 'checkbox', checked: !!f.deadSb, onchange: (e) => { f.deadSb = e.target.checked; save(); redraw(); } }), 'Dead small blind')),
-    h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th'), h('th', null, 'Behind (bb)'), pko ? h('th', null, 'Bounty') : null)), h('tbody', null, rows))));
+    h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th'), h('th', null, `Behind (${unitText(f)})`), pko ? h('th', null, 'Bounty') : null)), h('tbody', null, rows))));
 }
 
 /** The other tables: none, or their stacks: typed, pasted or generated from players left and the average. */
 function fieldPart({ f, save, redraw, note, arg, nf }) {
   const xs = numbersIn(f.fieldStacks);
-  const sum = xs.length ? `${fmt.num(xs.length, 0)} players, average ${fmt.num(xs.reduce((a, b) => a + b, 0) / xs.length, 1)}bb` : 'none: everyone left is at this table';
-  const area = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': 'Stacks at the other tables (bb)', value: f.fieldStacks || '', placeholder: '28.4, 12, 51' });
-  area.addEventListener('input', () => { f.fieldStacks = area.value; save(); note(); });
+  const sum = xs.length ? `${fmt.num(xs.length, 0)} players, average ${fmt.num(shown(f, xs.reduce((a, b) => a + b, 0) / xs.length), 1)}${blindOf(f) ? ' chips' : 'bb'}` : 'none: everyone left is at this table';
+  const area = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', 'aria-label': `Stacks at the other tables (${unitText(f)})`, value: shownList(f, f.fieldStacks || ''), placeholder: '28.4, 12, 51' });
+  area.addEventListener('input', () => { f.fieldStacks = keptList(f, area.value); save(); note(); });
   area.addEventListener('change', () => redraw());
   const make = button('Generate', async () => {
     const left = Math.round(Number(f.fieldLeft)); const at = tableSize(f);
     if (!(left > at)) { toast(`Players left: more than the ${at} at this table.`, 'error'); return; }
-    if (!(Number(f.fieldAvg) > 0)) { toast('Enter the average stack in big blinds.', 'error'); return; }
+    if (!(Number(f.fieldAvg) > 0)) { toast('Enter the average stack.', 'error'); return; }
     const here = bySeat(f) ? numbersIn(f.table) : [...(numbersIn(f.behind).length === 2 ? numbersIn(f.behind) : [Number(f.stack), Number(f.stack)]), ...numbersIn(f.others)];
     make.disabled = true;
     try {
@@ -158,8 +163,8 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
     } catch (e) { toast(e, 'error'); make.disabled = false; }
   }, { kind: 'sm', title: 'Stacks for the other tables: log-normal around the average, as HRC makes them' });
   return h('details', { class: 'sec-more', open: xs.length ? true : null, 'data-arg': 'equity.other_stacks' }, h('summary', null, 'Other tables ', h('span', { class: 'small muted' }, sum)),
-    h('div', { class: 'sec-more-b' }, h('div', { class: 'row' }, nf('Players left', 'fieldLeft', 'equity.other_stacks', { min: 3, step: 1 }), nf('Average (bb)', 'fieldAvg', 'equity.other_stacks', { min: 0 }), make),
-      field('Their stacks (bb)', area, 'the pot of this hand counts for the two players'),
+    h('div', { class: 'sec-more-b' }, h('div', { class: 'row' }, nf('Players left', 'fieldLeft', 'equity.other_stacks', { min: 3, step: 1 }), arg('equity.other_stacks', field(`Average (${unitText(f)})`, num(shown(f, f.fieldAvg), { min: 0, label: 'Average', onInput: (v) => { f.fieldAvg = kept(f, v) ?? ''; save(); note(); } }))), make),
+      field(`Their stacks (${unitText(f)})`, area, 'the pot of this hand counts for the two players'),
       f.model === 'icm' && xs.length ? arg('equity.method', field('ICM method', select([['auto', 'Automatic'], ['de', 'Exact (DE-ICM)'], ['hrc', 'As HRC']], f.mttMethod || 'auto', (v) => { f.mttMethod = v; save(); }, { label: 'Tournament ICM computed' }), 'as HRC: an approximation from 100 players elsewhere')) : null,
       xs.length ? button('No other tables', () => { f.fieldStacks = ''; save(); redraw(); }, { kind: 'ghost sm' }) : null));
 }
