@@ -944,7 +944,7 @@
         "warnings": [
           {
             "code": "leafnet_error",
-            "message": "The flops were valued by the leaf net for payouts: typically 3.6 % of the pot's prize money off against exact solves."
+            "message": "The flops were valued by the leaf net for payouts: typically 1.9 % of the pot's prize money off with every player left paid against exact solves."
           }
         ],
         "realization": {
@@ -1206,7 +1206,7 @@
       },
       "text": {
         "$text_lines": 149,
-        "$sha": "b7698171524b94c0",
+        "$sha": "c8f90ebe1c966cce",
         "$head": [
           "<masked line>",
           "BU    start    30.5357  ev    30.9603  (+0.4246)",
