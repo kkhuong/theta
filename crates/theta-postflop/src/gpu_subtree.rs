@@ -737,7 +737,7 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
                 float y = x[k] * (x[k] > 0.0f ? c.p->pos : c.p->neg) + (buf[k][q] - vv);
                 // Metal fuses the decay into the addition; the CPU rounds the product first. Both are right, a unit in the last place apart, but the row's rounding is
                 // seeded by its sums (`seed16`), so the codes part from the CPU's (up to a quarter of a tree's, each by one). As CubeCL's `flat::close`, whose compiler
-                // decides. Change it in both or not at all: `bunching_spots::Sum` holds the codes to one of the three ways.
+                // decides. Change it in both or not at all: `bunching_spots::Way` holds the codes to one way.
                 sb[k][q] = float(c.s16[vn.roff + e]) * kk.sd * c.p->gamma + s[k] * rt.x[q];
                 buf[k][q] = y;
 #else
@@ -2419,7 +2419,7 @@ mod tests {
         }
         // (An explicit unit target: one top walk, no tiers.)
         for units in [None, Some(48)] {
-            crate::bunching_spots::sixteen_bit_codes_are_the_cpus(true, &mut |g| {
+            crate::bunching_spots::sixteen_bit_codes_are_the_cpus(true, &mut crate::bunching_spots::exact_division, &mut |g| {
                 let mut s = SubtreeSolver::with_options(g, false, units)?;
                 s.iterate(1)?;
                 s.finish(g);
@@ -2437,7 +2437,7 @@ mod tests {
             return;
         }
         let said = std::panic::catch_unwind(|| {
-            crate::bunching_spots::sixteen_bit_codes_are_the_cpus(false, &mut |g| {
+            crate::bunching_spots::sixteen_bit_codes_are_the_cpus(false, &mut crate::bunching_spots::exact_division, &mut |g| {
                 TAMPER.with(|t| *t.borrow_mut() = Some(Box::new(crate::bunching_spots::round_at_the_second_twin)));
                 let mut s = SubtreeSolver::new(g)?;
                 s.iterate(1)?;

@@ -16,6 +16,8 @@
 //!   gain; locks; MCCFR for comparison.
 //! - `bunching`: the folded players' card removal (weights from `crate::bunching`).
 //! - `save`: theta's own `.theta` save of a multiway game.
+//! - `twins`: what every measuring walk checks of suit twins (`crate::twins`, one check for any number of players), and which
+//!   solves may use the suit reduction.
 //! - `run`: the solve loop (iterations, exploitability checks, timed unlocks, MCCFR samples).
 
 pub mod bunching;
@@ -29,5 +31,6 @@ mod scratch;
 pub mod showdown;
 pub mod solver;
 pub mod tree;
+pub mod twins;
 
 pub use solver::Game;

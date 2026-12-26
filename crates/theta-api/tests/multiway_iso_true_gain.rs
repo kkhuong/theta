@@ -11,7 +11,7 @@ use theta_api::postflop::multiway::{parse, report, solve};
 use theta_postflop::multiway::payoff::code_of;
 use theta_postflop::multiway::save::{install_file, save_file, Options, Precision};
 use theta_postflop::multiway::solver::Game;
-use theta_postflop::multiway::tree::EndKey;
+use theta_postflop::multiway::tree::{EndKey, Node};
 
 /// `iters` iterations of the reduced tree: suit twins play exactly alike, so the gain it reports is the true one, and
 /// that is small (at most `bar` % of the pot's worth).
@@ -76,6 +76,62 @@ fn turn_paired_mtt_icm_unequal() {
 #[test]
 fn turn_trips_icm_middle() {
     holds("7s7h7d2c", MIDDLE, icm(), 60, 1.2);
+}
+
+/// All four of a rank: every suit stands for every other (24 orders of the suits), one river card a rank.
+#[test]
+fn turn_quads_icm_middle() {
+    holds(QUADS, MIDDLE, icm(), 100, 1.2);
+}
+#[test]
+fn turn_quads_chip_ev_deep() {
+    holds(QUADS, DEEP, json!({"model": "chip_ev"}), 100, 1.2);
+}
+const QUADS: &str = "JhJsJcJd";
+
+/// The same with one range that tells hearts apart (three suits are left), with one hand nodelocked (no swap is left), and on a river, where nothing is reduced: the gain is the true one and
+/// the EVs are those of every suit solved, within both gains.
+#[test]
+fn quads_whose_suits_differ_and_a_quads_river() {
+    for (board, first, lock) in [(QUADS, "AA,KQ,QJ,99,AhTh:0.5", false), (QUADS, "AA,KQ,QJ,99", true), ("JhJsJcJd2s", "AA,KQ,QJ,99", false), ("JhJsJcJd2s", "AA,KQ,QJ,99,AhTh:0.5", false), ("JhJsJcJd2s", "AA,KQ,QJ,99", true)] {
+        for model in [icm(), json!({"model": "chip_ev"})] {
+            let mut args = small_spot(board, MIDDLE, model);
+            args["players"][0]["range"] = json!(first);
+            if lock {
+                args["locks"] = json!([{"line": "", "player": "SB", "strategy": {"x": "AhAc"}}]);
+            }
+            let w = worth(&args);
+            for packed in [false, true] {
+                let solved = |reduced: bool| {
+                    let mut g = game(&args, reduced, packed, false);
+                    if lock {
+                        let all = |hand: &str| theta_postflop::range::Range::parse(hand).unwrap();
+                        let (hand, Node::Action(root)) = (all("AhAc"), &g.root) else { panic!() };
+                        let na = root.actions.len();
+                        let mask: Vec<bool> = hand.0.iter().map(|&x| x > 0.0).collect();
+                        let play: Vec<Vec<f32>> = (0..na).map(|a| vec![f32::from(u8::from(a == 0)); 1326]).collect();
+                        g.lock("", 0, &play, &mask).unwrap();
+                    }
+                    (0..100).for_each(|_| g.iterate());
+                    g
+                };
+                let (g, full) = (solved(true), solved(false));
+                assert_eq!(g.is_reduced(), board == QUADS && !lock, "{board}, {first}, nodelock {lock}");
+                let what = format!("{board}, {first}, nodelock {lock}, {} 16-bit {packed}", args["equity"]["model"]);
+                let ((ev, gain), (ev2, gain2)) = (g.exploitability(), full.exploitability());
+                let said = 100.0 * worst(&g) / w;
+                eprintln!("{what}: reported {said:.4} %, every suit solved {:.4} %", 100.0 * worst(&full) / w);
+                if !lock {
+                    // (Written out the strategy, not the nodelock, which holds a hand's best response back.)
+                    let truly = 100.0 * truth(&args, &g).0 / w;
+                    assert!((said - truly).abs() < 2e-3, "{what}: reported {said:.4} %, true {truly:.4} %");
+                }
+                assert!(said < 1.2 && g.left_out_walks() == 0, "{what}: {said:.4} %");
+                let within: f64 = gain.iter().chain(&gain2).sum();
+                assert!(ev.iter().zip(&ev2).all(|(a, b)| (a - b).abs() <= within + 1e-6), "{what}: {ev:?} against {ev2:?}, gains {gain:?} and {gain2:?}");
+            }
+        }
+    }
 }
 
 // Flops: two-tone, monotone, paired, trips (an unpaired rainbow flop has nothing to reduce).
