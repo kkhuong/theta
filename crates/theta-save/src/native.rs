@@ -499,7 +499,7 @@ impl Save {
             "format": "theta-save", "kind": "preflop", "precision": options.precision.name(),
             "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
             "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
-            "settings": crate::inputs::to_file(&self.settings, without_free_text)?, "state": self.state,
+            "settings": crate::inputs::to_file(&self.settings)?, "state": self.state,
         });
         meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
         meta["game"] = self.game.clone();
@@ -571,24 +571,6 @@ impl Save {
         }
         Ok(Save { notes: Notes { remarks: index.remarks.unwrap_or_default(), ..Notes::read(&index.meta) }, game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes })
     }
-}
-
-/// A hand's settings without what somebody may have typed into HRC (the name of a payout structure): a file is shared, and nothing reads it.
-fn without_free_text(settings: &Value) -> Value {
-    fn clean(v: &mut Value) {
-        match v {
-            Value::Object(m) => {
-                ["name", "title", "description", "comment", "note", "notes"].iter().for_each(|k| drop(m.shift_remove(*k)));
-                m.values_mut().for_each(clean);
-            }
-            Value::Array(a) => a.iter_mut().filter(|v| v.is_object()).for_each(clean),
-            _ => {}
-        }
-    }
-    let mut s = settings.clone();
-    s.as_object_mut().into_iter().flatten().filter(|(k, _)| *k != "engine").for_each(|(_, v)| clean(v));
-    ["name", "title", "description", "comment", "note", "notes"].iter().for_each(|k| drop(s.as_object_mut().map(|m| m.shift_remove(*k))));
-    s
 }
 
 /// How the records lie in the file, in the file's own words: another program can read it by them.

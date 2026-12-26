@@ -908,11 +908,11 @@ pub struct Method {
 /// The key of HRC's own words of the hand in a file: for an `.hrcz` made from it and for the app's form. Nothing opens or solves by them.
 const HRC: &str = "hrc";
 
-/// A hand's settings as a file holds them: the list, how it was dealt, HRC's words. In memory HRC's words have [`KEY`] and [`METHOD`] among them.
-pub(crate) fn to_file(settings: &Value, clean: impl Fn(&Value) -> Value) -> Result<Value, String> {
+/// A hand's settings as a file holds them: the list, how it was dealt, HRC's words with the names somebody typed there (a payout structure's). In memory HRC's words have [`KEY`] and [`METHOD`] among them.
+pub(crate) fn to_file(settings: &Value) -> Result<Value, String> {
     let list = Inputs::among(settings)?.ok_or("the hand's settings are HRC's alone: a .theta file needs what the hand is built from (theta_hrc::files::for_theta)")?;
     let method = Some(&settings[METHOD]).filter(|m| !m.is_null()).map(|m| Method::deserialize(m).map_err(|e| format!("method: {e}"))).transpose()?;
-    Ok(serde_json::json!({KEY: list.to_value()?, FINGERPRINT: settings[FINGERPRINT], METHOD: method, HRC: clean(&without_ours(settings))}))
+    Ok(serde_json::json!({KEY: list.to_value()?, FINGERPRINT: settings[FINGERPRINT], METHOD: method, HRC: without_ours(settings)}))
 }
 
 /// The settings of a file's meta, for the memory. Refused: a file from before the list, and what this Theta does not know.

@@ -360,7 +360,8 @@ fn words(file: &str) -> String {
     String::from_utf8_lossy(&[&b[..], &unpacked].concat()).into_owned()
 }
 
-/// The names of people a script types into a spot stay in its answers and go into no file; nodelocks named by them stay on their players.
+/// The names of people a script types into a spot stay in its answers and go into no file; nodelocks named by them stay on their players. What somebody named
+/// in HRC (a payout structure) stays in the hand's file.
 #[test]
 fn no_file_names_a_person() {
     let d = theta_runtime::tempdir::TempDir::new("no-names");
@@ -398,23 +399,29 @@ fn no_file_names_a_person() {
     let mut whole = spot.clone();
     (whole["iterations"], whole["save"]) = (json!(40), Value::Null);
     assert_eq!(differ(&unnamed(&call("postflop_solve_multiway", &whole).unwrap()), &unnamed(&on), ""), None);
-    // Two players, a report, and a hand whose payouts somebody named in HRC.
+    // Two players and a report.
     let two = json!({"board": "Ks7d2c4h9s", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs", "ip_range": "QQ+,AKs", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1,
         "bunching": {"folded": [{"seat": PEOPLE[3], "range": "22+,A2s+"}], "method": "marginal"}, "save": at("two.theta")});
     call("postflop_solve", &two).unwrap();
     call("postflop_report_save", &json!({"path": at("report.theta"), "flop": {"flops": [{"flop": "Kh7d2c", "bunching": {"folded": [{"seat": PEOPLE[3], "combos": 3}]}}], "spot": two}, "request": {"spot": two}})).unwrap();
+    for file in ["three.theta", "two.theta", "report.theta"] {
+        let text = words(&at(file));
+        assert!(text.contains("\"kind\""), "{file}");
+        assert_eq!(PEOPLE.iter().filter(|n| text.contains(**n)).collect::<Vec<_>>(), [&""; 0], "{file}");
+    }
+    // Saved again, as HRC's own file and back.
     let hand = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 100, "equity": {"model": "icm", "payouts": [3, 1]}, "save": at("hand.theta")});
     call("nash", &hand).unwrap();
     let mut save = theta_save::Save::read_theta(std::fs::File::open(at("hand.theta")).unwrap()).unwrap();
     save.settings["eqmodel"]["structure"]["name"] = json!(PEOPLE[1]);
     save.settings["notes"] = json!(PEOPLE[2]);
     save.write_theta_file(at("hand.theta"), Default::default()).unwrap();
-    call("load", &json!({"path": at("hand.theta"), "threads": 1})).unwrap();
-    for file in ["three.theta", "two.theta", "report.theta", "hand.theta"] {
-        let text = words(&at(file));
-        assert!(text.contains("\"kind\""), "{file}");
-        assert_eq!(PEOPLE.iter().filter(|n| text.contains(**n)).collect::<Vec<_>>(), [&""; 0], "{file}");
+    for (from, to) in [("hand.theta", "again.theta"), ("again.theta", "hrc.hrcz"), ("hrc.hrcz", "last.theta")] {
+        let read = call("load", &json!({"path": at(from), "threads": 1, "save": at(to)})).unwrap();
+        assert_eq!((&read["settings"]["eqmodel"]["structure"]["name"], &read["settings"]["notes"]), (&json!(PEOPLE[1]), &json!(PEOPLE[2])), "{from}");
     }
+    let last = theta_save::Save::read_theta(std::fs::File::open(at("last.theta")).unwrap()).unwrap();
+    assert_eq!(last.settings["eqmodel"]["structure"]["name"], PEOPLE[1]);
 }
 
 /// A trusted read a file does not name rightly is refused, not left out.

@@ -216,7 +216,7 @@ in every file; nothing is guessed, and what is not known is null:
 | Text | In the file |
 |---|---|
 | the name of a player of a 3+ way spot (`players[].name`), of somebody who folded (`bunching.folded[].seat`) | only seats, one letter, or a word such as "hero" or "P2". Any other is left out (the player goes by the place, P0, P1, ...; nodelocks follow) and the save says so (`warnings`); the answer of the call keeps it (`inputs::without_names`) |
-| a payout structure's name and notes in a hand from HRC | not in a `.theta`; an `.hrcz` written from an `.hrcz` keeps them |
+| a payout structure's name and notes in a hand from HRC | as they were typed (`settings.hrc`), in a `.theta` and an `.hrcz` |
 | a report's `title`, a ladder's `name` | as the user typed it: a label they chose, and the operation's description says that others read it. No title typed: null in the file, shown as the file's name of the day |
 | a player model's name and source | "player model" |
 | hand histories (My Hands) | never: they make a spot's ranges and stacks, not its text |

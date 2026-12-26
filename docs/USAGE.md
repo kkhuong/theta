@@ -1264,7 +1264,7 @@ Monte Carlo session whose working file cannot be written when it starts: its han
 `postflop_node` takes `file` instead of `handle`, and reads it again when it was written again.
 
 **A file is made to be shared:** nothing of your computer goes into it but a note of the machine for finding faults, no folder paths, and no names of
-players: who is no seat ("BTN", "BB") goes by the place, P0, P1, ... What you type as a report's title or a ladder's name stays: whoever opens the file reads it.
+players: who is no seat ("BTN", "BB") goes by the place, P0, P1, ... What you type as a report's title, a ladder's name or a payout structure's name stays: whoever opens the file reads it.
 `file_info` in the answer says what a file holds (`contents`: `full`, or `strategy` to study only), where it was solved and what changed on the way.
 
 **A tree larger than your memory** opens in a smaller storage where one holds its numbers (`storage_note`), else the refusal says what it takes. Where its
