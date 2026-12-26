@@ -42,6 +42,14 @@ eq('sent and opened again', limitArgs(again), sent);
 const two = spotForm({}, solveSpotFields({ pot: 400, stack: 500, equity: { model: 'fgs', payouts: [60, 40] }, table: { stacks: [500, 800], other_stacks: [], big_blind: 100 } }).fields);
 eq('heads-up: the button is the small blind', [two.table, two.oopPos, two.ipPos, limitArgs(two).table.seats], ['8, 5', 'BB', 'SB', [1, 0]]);
 
+// What a request leaves out is what the server took for it, not the form's own sizes: a file of the program solved again asked
+// another tree without a word.
+const left = (x) => { const f = spotForm({}, solveSpotFields({ board: 'Qs8d3c4h9c', pot: 22, stack: 61, oop_range: 'QQ', ip_range: 'AA', ...x }).fields); return [f.bets.river, f.cap]; };
+eq('no sizes: the server\'s', left({}), [['33,75', '60'], 4]);
+eq('bets alone: its raises', left({ bets: { river: { bet: '50' } }, cap: 2 }), [['50', '60'], 2]);
+eq('sizes alone are bets', [left({ bets: { river: '50' } })[0], left({ bets: { river: [50, 'a'] } })[0]], [['50', '60'], ['50,a', '60']]);
+eq('no bets stay none', left({ bets: { river: { bet: '', raise: '' } }, cap: 1 }), [['', ''], 1]);
+
 refuses('no such seat', { ...form, ipPos: 'HJ' }, 'no HJ');
 refuses('one seat', { ...form, ipPos: 'BB' }, 'same seat');
 refuses('no table', { ...form, table: '' }, 'every player');

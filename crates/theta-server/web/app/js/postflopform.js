@@ -312,6 +312,15 @@ function potSeats(b, table) {
   return !fits(false) && fits(true) ? { oopPos, ipPos, deadSb: true } : {};
 }
 
+/** What postflop_solve takes for a street's bets and raises, and for the bets and raises of a street, where a request leaves them out. */
+export const SERVER_SIZES = { bet: '33,75', raise: '60', cap: 4 };
+/** The sizes of a request's street for both players: [bets, raises], what is left out as the server fills it. */
+function streetSizes(bets, street) {
+  const x = bets?.[street];
+  const of = x != null && (typeof x !== 'object' || Array.isArray(x)) ? { bet: x } : x || {}; // sizes alone: its bets
+  return ['bet', 'raise'].map((k) => (of[k] == null ? SERVER_SIZES[k] : sizeText(of[k])));
+}
+
 /** A postflop_solve request (a saved tree's, a pack's, a review's; its chips at `bigBlind` a big blind) as form fields. */
 export function solveSpotFields(s, bigBlind = 1) {
   // The next hands' blinds make the big blind, and the form's is 1: such a request is in its own big blinds (default a
@@ -325,10 +334,10 @@ export function solveSpotFields(s, bigBlind = 1) {
     note: elsewhere.length ? `${note || 'big blinds'}, without the range of ${elsewhere.join(' and ')}: the spot takes it from a file` : note,
     fields: {
       board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: inBb(s.pot, bigBlind), stack: inBb(s.stack, bigBlind), oop: text(s.oop_range), ip: text(s.ip_range),
-      bets: s.bets ? Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [sizeText(s.bets[st]?.bet), sizeText(s.bets[st]?.raise)]])) : null,
+      bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st)])),
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s, bigBlind),
-      ...bunchingFields(s.bunching, s.seats), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
 }
