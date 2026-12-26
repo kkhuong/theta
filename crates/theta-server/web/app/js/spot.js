@@ -152,6 +152,18 @@ export function typedOthers(form) {
 const blank = (x) => String(x ?? '').trim() === '';
 /** Who posts the ante of this hand, in nash's words; '' for no ante (None, or a size of 0; without a size it is asked for). */
 export const anteKind = (form) => (form.anteMode === 'none' || (!blank(form.ante) && Number(form.ante) === 0) ? '' : form.anteMode === 'bb' ? (form.bbAnteOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular');
+/** Another way to post this hand's ante, chosen in the form: a size for the table is none per player, so it stays between the two big blind antes only. */
+export const changeAnteMode = (form, mode) => changeAnte(form, () => {
+  if (form.anteMode !== mode) form.ante = '';
+  form.anteMode = mode;
+});
+/** A form kept by this browser or in a saved spot. Until 2026-12-26 a raised ante of 0 was what nobody had typed. */
+export function keptForm(form) {
+  const nl = form.nextLevel;
+  return nl && nl.from === undefined ? { ...form, nextLevel: { ...nl, ante: Number(nl.ante) > 0 ? nl.ante : '', from: '' } } : form;
+}
+/** The models that play the next hands, with this hand's blinds. */
+export const playsOn = (form) => form.model === 'fgs' || form.model === 'continuation' || (form.model === 'satellite' && !!form.satFgs && !isMilestone(form));
 /** Another payer of the ante in the form (`edit`), the hand's or the raised level's (`nextLevel.from`, used where this hand has none). The raised one's size
  *  stays between the two big blind antes only: one for the table is none per player (payouts.js chooseAnte, the same on the postflop pages). */
 export function changeAnte(form, edit) {
@@ -199,7 +211,7 @@ export async function argsOf(form) {
   if (form.stacks.length !== n) throw new Problem('Every seat needs a stack.', { fix: 'Enter one for each seat, or remove the seat.', field: 'stacks' });
   form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${labels[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
   const stacks = form.stacks.map(postChips);
-  if (blank(form.sb) && !form.skipSb) throw new Problem('The small blind is not given.', { fix: 'Enter it; 0 for none.', field: 'small_blind' });
+  if (blank(form.sb) && (!form.skipSb || playsOn(form))) throw new Problem(form.skipSb ? 'The small blind is dead in this hand only: the next hands need its size.' : 'The small blind is not given.', { fix: 'Enter it; 0 for none.', field: 'small_blind' });
   if (form.anteMode !== 'none' && blank(form.ante)) throw new Problem('The ante has no size.', { fix: 'Enter it, or choose None.', field: 'ante' });
   const args = { stacks, big_blind: CHIPS, small_blind: postChips(form.sb) };
   if (anteKind(form)) Object.assign(args, { ante: postChips(form.ante), ante_type: anteKind(form) });

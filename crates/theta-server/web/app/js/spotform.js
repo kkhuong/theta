@@ -18,7 +18,7 @@
 // Import page or a review) fills the form when it is created.
 
 import { run } from './api.js';
-import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, changeAnte, changeModel, seatLabels, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
+import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, changeAnte, changeAnteMode, changeModel, keptForm, playsOn, seatLabels, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
@@ -124,7 +124,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   // 'ante_first' whether or not it was picked, so it is reset once to blind first.
   const storedT = store.get('preflop.tForm', {});
   if (!store.get('preflop.bbBlindFirst', false)) { delete storedT.bbAnteOrder; store.set('preflop.bbBlindFirst', true); }
-  let tForm = { ...defaultForm(), ...storedT };
+  let tForm = { ...defaultForm(), ...keptForm(storedT) };
   let cForm = { ...defaultCashForm(), ...store.get('preflop.cForm', {}) };
   // The quick tournament form (tourneyform.js): payouts, field and table in one section.
   let qForm = { ...defaultQuick(), ...store.get('preflop.qForm', {}) };
@@ -418,8 +418,9 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       return b;
     }));
     const players = playersSelect(f, 20, 'Players at the table');
-    const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Everyone'], ['none', 'None']], f.anteMode, (v) => { changeAnte(f, () => { f.anteMode = v; }); saveForms(); drawForm(); }, { small: true, label: 'Ante' });
+    const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Everyone'], ['none', 'None']], f.anteMode, (v) => { changeAnteMode(f, v); saveForms(); drawForm(); }, { small: true, label: 'Ante' });
     const anteSize = num(f.ante, { min: 0, step: 0.05, label: 'Ante', onInput: (v) => { changeAnte(f, () => { f.ante = v; }); saveForms(); } });
+    const posted = String(f.ante ?? '') === '' ? 'the ante' : `${Number(Number(f.ante).toFixed(4))} bb`;
     // (An ante of 0 is none: who posts the raised level's is then a field of its own.)
     const hadAnte = !!anteKind(f);
     anteSize.addEventListener('change', () => { if (!!anteKind(f) !== hadAnte) drawForm(); });
@@ -481,12 +482,12 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       sec('Preset', presets, field('Name of this spot', text(f.name, { label: 'Name of this spot', placeholder: PRESETS[f.preset]?.title || 'Tournament spot', onInput: (v) => { f.name = v; saveForms(); } }))),
       sec(['Table', h('span', { class: 'row', style: { gap: '4px' } }, button('From a hand history…', () => pasteHistory(f), { kind: 'ghost sm', title: 'Fill stacks, blinds, antes and bounties from a pasted hand history' }), players)],
         seatsTable(f, { bounties: f.bountyMode === 'pko' && f.model !== 'chip' && !noBounty }), ...tableTools(f, 20),
-        h('div', { class: 'grid2' }, field('Small blind (bb)', Object.assign(named('small_blind', num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })), sbFieldState(f))),
+        h('div', { class: 'grid2' }, field('Small blind (bb)', Object.assign(named('small_blind', num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })), sbFieldState(f, playsOn(f)))),
           field('Ante (bb)', named('ante', anteSize))),
         check('Dead small blind', f.skipSb, (v) => { f.skipSb = v; saveForms(); drawForm(); }, 'No small blind this hand (skip_sb)'),
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
         f.anteMode === 'bb' ? between(h('span', { class: 'fld-l' }, 'The big blind posts'), segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbAnteOrder || 'blind_first', (v) => { f.bbAnteOrder = v; saveForms(); drawForm(); }, { small: true, label: 'Big blind ante order' })) : null,
-        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${Number(Number(f.ante || 0).toFixed(4))} bb for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${Number(Number(f.ante || 0).toFixed(4))} bb, from their stack.` : 'No ante.'),
+        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${posted} for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${posted}, from their stack.` : 'No ante.'),
         more('More table settings', moreNote(f), false,
           h('div', { class: 'grid2' },
             field('Straddle', select([['off', 'None'], ['single', 'Single (2 bb)'], ['double', 'Double (2 and 4 bb)'], ['button', 'Button (2 bb)']], f.straddle || 'off', (v) => { f.straddle = v; saveForms(); refreshMoreNote(f); }, { label: 'Straddle' })),
@@ -615,7 +616,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     if (f?.nash && k !== 'quick') form = await formFromArgs(k, f.nash, f.name || '');
     if (k === 'quick') qForm = { ...defaultQuick(), ...(f?.nash ? { ...formFromSpotFile(f.nash), name: f.name || '' } : form) };
     else if (k === 'cash') cForm = { ...defaultCashForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
-    else tForm = { ...defaultForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
+    else tForm = { ...defaultForm(), ...keptForm(form), bet: { ...defaultBet(), ...(form.bet || {}) } };
     saveForms();
     kindSeg.setValue(k);
     drawForm();

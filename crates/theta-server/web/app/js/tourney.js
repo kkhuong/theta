@@ -26,8 +26,8 @@
 import { applySettings, moreFrom } from './preflopsettings.js';
 import { Problem } from './problem.js';
 
-/** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked. */
-export const sbFieldState = (form) => ({ disabled: !!form.skipSb, title: form.skipSb ? 'Dead small blind: no small blind is posted' : '' });
+/** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked, but not where the model plays the next hands (`playsOn`), which have one. */
+export const sbFieldState = (form, playsOn = false) => ({ disabled: !!form.skipSb && !playsOn, title: !form.skipSb ? '' : playsOn ? 'Dead small blind: none is posted in this hand; the next hands have this one' : 'Dead small blind: no small blind is posted' });
 
 /** Seat names counted back from the BB: n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB
  * (heads-up: SB, BB). Ten or more players add U10, U11 ... before U9. */
@@ -162,12 +162,14 @@ export async function requestOf(form, generate) {
   const bb = num(form.bb);
   const sb = num(form.sb);
   if (!(bb > 0)) throw new Problem('The big blind has to be above 0.', { fix: 'Enter it in chips.', field: 'big_blind' });
-  if (!(sb >= 0)) throw new Problem('The small blind has to be 0 or more.', { fix: 'Enter it in chips.', field: 'small_blind' });
+  const blank = (x) => String(x ?? '').trim() === '';
+  if (blank(form.sb) || !(sb >= 0)) throw new Problem('The small blind has to be 0 or more.', { fix: 'Enter it in chips.', field: 'small_blind' });
   const stacks = tableChips(form);
   if (stacks.length !== n) throw new Problem('Every seat needs a stack.', { fix: 'Enter one for each seat, or remove the seat.', field: 'stacks' });
   stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${labels[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
   const args = { stacks, big_blind: bb, small_blind: sb };
   const ante = num(form.ante);
+  if (form.anteKind !== 'none' && blank(form.ante)) throw new Problem('The ante has no size.', { fix: 'Enter it, or choose None.', field: 'ante' });
   if (form.anteKind !== 'none' && ante > 0) {
     args.ante = ante;
     args.ante_type = form.anteKind === 'bb' ? (form.bbOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular';

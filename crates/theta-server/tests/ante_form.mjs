@@ -1,28 +1,12 @@
 // Run by tests/ante_form.rs: the ante, the raised level and the payout model drawn in every state of the ante, on both
-// postflop pages (payoutform.js, amountswitch.js), and the ante's fields used as a hand uses them. A node has no page: a
-// small one stands in. Exits 1 and prints the failures.
+// postflop pages (payoutform.js, amountswitch.js), and the ante's fields used as a hand uses them. small_page.mjs stands in
+// for the page. Exits 1 and prints the failures.
 //
 //   node tests/ante_form.mjs WEB_APP_JS_DIR
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-
-class Node {
-  constructor(tag) { Object.assign(this, { tag, dataset: {}, style: { setProperty() {} }, attrs: {}, kids: [], on: {}, className: '' }); }
-  classList = { add() {}, remove() {}, toggle() {} };
-  append(...xs) { this.kids.push(...xs); }
-  replaceChildren(...xs) { this.kids = xs; }
-  setAttribute(k, v) { this.attrs[k] = String(v); }
-  addEventListener(k, f) { (this.on[k] ??= []).push(f); }
-  querySelectorAll() { return []; }
-  set textContent(v) { this.kids = [String(v)]; }
-  get textContent() { return this.kids.map((k) => (k instanceof Node ? k.textContent : k)).join(''); }
-  all() { return [this, ...this.kids.flatMap((k) => (k instanceof Node ? k.all() : []))]; }
-}
-globalThis.Node = Node;
-globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
-globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-globalThis.document = { createElement: (t) => new Node(t), createElementNS: (_, t) => new Node(t), addEventListener() {}, querySelectorAll: () => [], body: new Node('body'), documentElement: new Node('html') };
+import { Node } from './small_page.mjs';
 
 const [jsDir] = process.argv.slice(2);
 const mod = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
