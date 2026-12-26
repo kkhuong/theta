@@ -183,3 +183,18 @@ fn progress_has_the_checks() {
         assert_eq!(c.last().unwrap()["iteration"], p["iterations"]);
     }
 }
+
+/// 3-way, too: low memory above its target says why and what gets nearer, among the answer's warnings; f32 and a target that was reached say nothing.
+#[test]
+fn a_three_way_last_iterate_above_its_target_says_so() {
+    let said = |low_memory: bool, target: f64| {
+        let players: Vec<Value> = ["AA,87s", "KK,65s", "QQ,AK"].iter().enumerate().map(|(i, r)| json!({"name": format!("P{i}"), "range": r, "stack": 20})).collect();
+        let out = theta_api::call(
+            "postflop_solve_multiway",
+            &json!({"board": "Kh7d2c5s9h", "pot": 10, "players": players, "bets": {"river": {"bet": [50]}}, "iterations": 20, "target_exploitability": target, "low_memory": low_memory, "spike_guard": false, "threads": 1}),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        out.json["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).any(|w| w.contains("low_memory keeps no average strategy") && w.contains("16bit"))
+    };
+    assert_eq!([said(true, 1e-9), said(true, 1000.0), said(false, 1e-9)], [true, false, false]);
+}

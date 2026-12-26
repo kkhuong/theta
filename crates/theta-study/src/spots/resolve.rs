@@ -12,6 +12,39 @@ pub(super) fn of(from: Spot) -> Result<Option<Arc<Mutex<Option<Spot>>>>, String>
     Ok((!bare).then(|| Arc::new(Mutex::new(Some(from)))))
 }
 
+/// What [`of`] takes from an opened file, and a note where its tree is not the one its settings give today: what sits on a decision of another tree
+/// has no place, so the settings alone are solved, and that is said. `named`: what the file says of itself was on it. Any other error stays one.
+pub(super) fn of_file(opened: Result<Spot, String>, named: impl FnOnce() -> Vec<String>) -> Result<(Option<Arc<Mutex<Option<Spot>>>>, Option<String>), String> {
+    let e = match opened {
+        Ok(spot) => return Ok((of(spot)?, None)),
+        Err(e) => e,
+    };
+    if theta_runtime::fault::of(&e).is_none_or(|f| f.code != theta_runtime::fault::Code::FileTree) {
+        return Err(e);
+    }
+    let had = named();
+    let had = if had.is_empty() { "It names no nodelocks, bonuses or trusted read".into() } else { format!("Not taken over: {}", had.join("; ")) };
+    Ok((None, Some(format!("solved again from its settings alone: the file was solved on another tree than they give today. {had}"))))
+}
+
+/// The nodelocked decisions a file's settings `meta` name, and what they say a `.cfr` left out.
+pub(super) fn named(meta: &Value) -> Vec<String> {
+    let mut at: Vec<&str> = meta["locked"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    at.extend(meta[cfr_locks::KEY].as_object().into_iter().flatten().map(|(p, _)| p.as_str()).filter(|p| !meta["locked"].as_array().is_some_and(|l| l.iter().any(|x| x == p))));
+    let locks = (!at.is_empty()).then(|| format!("the nodelocks at {}", at.join(", ")));
+    let left = meta[LEFT_OUT].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from);
+    locks.into_iter().chain(left).collect()
+}
+
+/// The error `e` of the file's lock at `path`: where the storage takes no nodelock, with what the caller can do (the storage is the file's).
+fn no_room(path: &str, e: String) -> String {
+    if theta_runtime::fault::of(&e).is_none_or(|f| f.code != theta_runtime::fault::Code::StorageLock) {
+        return e;
+    }
+    theta_runtime::fault::said::storage_lock()
+        .text(format!("{path} is locked by a PioSolver command in the file, and a spot solved again in the file's storage cannot hold that lock: with plain: true it is solved without the file's locks"))
+}
+
 /// Puts everything `from` has nodelocked, its bonuses and its trusted read on `spot`, the same tree not solved yet.
 pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
     let paths = from.engine.locked_paths()?;
@@ -39,7 +72,7 @@ pub(super) fn put_back(spot: &mut Spot, mut from: Spot) -> Result<(), String> {
             None => (from.strategy(path)?, from.engine.pio_lock_at(path)?.map(|held| (0..NUM_COMBOS).map(|i| held.contains(&i)).collect())),
         };
         if spot.fast {
-            spot.engine.fast_lock(path, &rows, hands.as_deref())?;
+            spot.engine.fast_lock(path, &rows, hands.as_deref()).map_err(|e| no_room(path, e))?;
             now_thetas.push(path.clone());
             continue;
         }

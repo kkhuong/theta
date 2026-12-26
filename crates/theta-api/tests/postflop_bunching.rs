@@ -275,8 +275,7 @@ fn none_is_off() {
     }
 }
 
-/// A save keeps the method it was solved with: written by name now, and `separable` in a file of before 2026-12-24 that
-/// names none (its default then). A .cfr reads its EVs with the weights again.
+/// A save keeps the method it was solved with, by name. A .cfr reads its EVs with the weights again.
 #[test]
 fn saves_keep_their_method() {
     let dir = theta_runtime::tempdir::TempDir::new("bunching-saves");
@@ -297,16 +296,6 @@ fn saves_keep_their_method() {
         let gap = (f(&solved["game_value"]["oop"]) - f(&back["game_value"]["oop"])).abs();
         assert!(gap < 0.02, "{save}: the EV loads back {gap} chips away");
     }
-    // The settings of an old .cfr: no method.
-    let a = args(Some("separable"), "old.cfr");
-    let solved = call("postflop_solve", a.clone());
-    let side = format!("{}.theta.json", a["save"].as_str().unwrap());
-    let mut meta: Value = serde_json::from_str(&std::fs::read_to_string(&side).unwrap()).unwrap();
-    meta["spot"]["bunching"].as_object_mut().unwrap().remove("method");
-    std::fs::write(&side, meta.to_string()).unwrap();
-    let back = call("postflop_load", json!({"file": a["save"]}));
-    assert_eq!(back["spot"]["bunching"]["method"], "separable");
-    assert!((f(&solved["game_value"]["oop"]) - f(&back["game_value"]["oop"])).abs() < 0.02);
 }
 
 /// Resolved arguments resolved again are the same arguments, and the same solve (the solve cache, a report and a save resolve them

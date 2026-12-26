@@ -278,6 +278,14 @@ function limitFields(limits, bigBlind) {
   return { maxBet: inBb(one('max_bet'), bigBlind), maxRaises: one('max_raises_per_street'), increment: inBb(one('bet_increment'), bigBlind), minBet: inBb(one('min_bet'), bigBlind) };
 }
 
+/** A preflop solve's rake and bet limits as form fields of the flop it leads to, 2-way and 3-way: the limits of the solve's own
+ *  postflop tree, else the preflop tree's. */
+export function handLimits(args) {
+  const limits = Object.fromEntries(['max_bet', 'max_bet_total', 'max_raises_per_street', 'bet_increment', 'min_bet'].map((k) => [k, args.postflop?.[`postflop_${k}`] ?? args.tree?.[k]]));
+  const total = [].concat(limits.max_bet_total ?? [])[0];
+  return { ...rakeFields(args.equity?.rake, args.big_blind), ...limitFields(limits, args.big_blind), ...(total > 0 ? { maxBetTotal: inBb(total, args.big_blind) } : {}) };
+}
+
 /**
  * The flop spot after a preflop line, as form fields. `args`: the nash request solved (chips); pot, behind ([oop, ip])
  * and others in chips after the line; the ranges as text; the two seats' names; `folded` the line's folds (lineFolds).
@@ -288,14 +296,12 @@ export function flopSpotFields({ args, pot, behind, others = [], table = null, s
   const { note = null, ...model } = equityFields(args.equity, { others, behind, table: table && seats
     ? { stacks: table, seats, deadSb: !!args.skip_sb, small_blind: args.small_blind, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button, straddle: args.straddle } : null }, bb);
   const seat = (p) => (POSITIONS.includes(p) ? p : null);
-  // The limits after the flop: the solve's own postflop tree's, else the preflop tree's.
-  const limits = Object.fromEntries(['max_bet', 'max_raises_per_street', 'bet_increment', 'min_bet'].map((k) => [k, args.postflop?.[`postflop_${k}`] ?? args.tree?.[k]]));
   return {
     note,
     fields: {
       pot: inBb(pot, bb), stack: inBb(Math.min(...behind), bb), oop, ip, oopPos: seat(oopSeat), ipPos: seat(ipSeat),
       folded, lineFolded: folded,
-      ...rakeFields(args.equity?.rake, bb), ...limitFields(limits, bb), ...model,
+      ...handLimits(args), ...model,
     },
   };
 }
@@ -312,6 +318,18 @@ function potSeats(b, table) {
   return !fits(false) && fits(true) ? { oopPos, ipPos, deadSb: true } : {};
 }
 
+/** What postflop_solve takes for a street's bets and raises, and for the bets and raises of a street, where a request leaves them out. */
+export const SERVER_SIZES = { bet: '33,75', raise: '60', cap: 4 };
+/** The sizes of a request's street for both players: [bets, raises], what is left out as the server fills it. */
+function streetSizes(bets, street) {
+  const x = bets?.[street];
+  const of = x != null && (typeof x !== 'object' || Array.isArray(x)) ? { bet: x } : x || {}; // sizes alone: its bets
+  return ['bet', 'raise'].map((k) => (of[k] == null ? SERVER_SIZES[k] : sizeText(of[k])));
+}
+
+/** Bets and raises a street where a request gives only the raises: a bet and that many, as the server takes it. */
+const capOfRaises = (caps) => { const r = [].concat(caps?.max_raises_per_street ?? [])[0]; return r >= 0 ? Number(r) + 1 : null; };
+
 /** A postflop_solve request (a saved tree's, a pack's, a review's; its chips at `bigBlind` a big blind) as form fields. */
 export function solveSpotFields(s, bigBlind = 1) {
   // The next hands' blinds make the big blind, and the form's is 1: such a request is in its own big blinds (default a
@@ -325,16 +343,24 @@ export function solveSpotFields(s, bigBlind = 1) {
     note: elsewhere.length ? `${note || 'big blinds'}, without the range of ${elsewhere.join(' and ')}: the spot takes it from a file` : note,
     fields: {
       board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: inBb(s.pot, bigBlind), stack: inBb(s.stack, bigBlind), oop: text(s.oop_range), ip: text(s.ip_range),
-      bets: s.bets ? Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [sizeText(s.bets[st]?.bet), sizeText(s.bets[st]?.raise)]])) : null,
+      bets: s.tree_preset ? null : Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, streetSizes(s.bets, st)])),
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s, bigBlind),
-      ...bunchingFields(s.bunching, s.seats), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap ?? (s.tree_preset ? null : capOfRaises(s.caps) ?? SERVER_SIZES.cap), ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
 }
 
 /** The number in a form field, null when blank. */
 const numberIn = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Number(x));
+
+/** Bets and raises a street as typed: blank is the page's `usual` number, below 1 is refused (it was solved with the usual one, unsaid). */
+export function capOf(typed, usual) {
+  if (numberIn(typed) == null) return usual;
+  const n = Math.round(Number(typed));
+  if (n < 1) throw new Problem('Bets + raises a street is at least 1.', { field: 'cap', fix: 'For a street without bets, leave its sizes blank.' });
+  return n;
+}
 
 /** Rake, bet limits and the payout model of a form as postflop_solve takes them. A cash game's dollars become big blinds here. */
 export function limitArgs(f) {

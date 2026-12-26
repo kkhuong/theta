@@ -11,7 +11,7 @@
 
 import { h, fmt, button, select, segmented } from './ui.js';
 import { decorate } from './actions.js';
-import { CLASS_NAMES } from './range.js';
+import { CLASS_NAMES, cellOf } from './range.js';
 import { LEAKS, leaksFor, ladderColumns, changedLines, playerName, leakFrequency } from './laddermodel.js';
 
 function actKind(short) {
@@ -46,8 +46,8 @@ function miniGrid(deco, grid, px) {
   ctx.fillStyle = gap;
   ctx.fillRect(0, 0, px * 2, px * 2);
   for (let k = 0; k < 169; k++) {
-    const x = (k % 13) * cell;
-    const y = Math.floor(k / 13) * cell;
+    const { i, j } = cellOf(k);
+    const [x, y] = [j * cell, i * cell];
     const g = grid[CLASS_NAMES[k]];
     if (!g) { ctx.fillStyle = empty; ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2); continue; }
     let left = x + 1;

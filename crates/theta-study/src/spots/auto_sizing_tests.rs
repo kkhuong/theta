@@ -436,3 +436,18 @@ fn sizes_under_caps_are_the_trees() {
     }
     assert!(seen > 20, "{seen}");
 }
+
+/// A largest bet with an all-in threshold: 20 of a pot of 100 leaves 70 of 90 behind, which the threshold would make the all-in, but the largest bet
+/// of 30 allows none, so 20 stays and the 30 is the b50 cut down (it was named b20 until 2026-12-26).
+#[test]
+fn a_threshold_names_no_size_as_the_largest_bet() {
+    let spot = json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 90, "threads": 1, "max_iterations": 1, "storage": "f32", "allin_threshold": 0.67, "caps": {"max_bet": 30},
+                      "oop_range": "AA,KK", "ip_range": "QQ,JJ", "bets": {"river": {"bet": "20,50,a", "raise": "a"}}});
+    let a: SolveArgs = crate::parse(&spot).unwrap();
+    let (sp, _) = build_and_solve(&a, None).unwrap();
+    let slot = Slot { street: 2, player: 0, kind: Kind::Bet };
+    let menus = BTreeMap::from([(slot, vec![Size::Pct(20.0), Size::Pct(50.0), Size::AllIn])]);
+    let seen = sp.engine.with_game(|g| collect(g, &menus)).unwrap();
+    assert_eq!(seen[0].actions[1..], [Action::Bet(20.0), Action::Bet(30.0)]);
+    assert_eq!(seen[0].sizes, vec![None, Some(Size::Pct(20.0)), Some(Size::Pct(50.0))]);
+}

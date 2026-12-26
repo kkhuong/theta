@@ -49,5 +49,23 @@ export default async function (t) {
   await t.until(() => store('theta.multiway.last')?.args?.locks?.length, 60000);
   const l = store('theta.multiway.last').args.locks[0];
   t.check('the nodelock is part of the solve', l.player === 'BB' && l.line === '' && Object.keys(l.strategy).length > 0, JSON.stringify(l).slice(0, 200));
+
+  // A file another window shows too stays when this one solves on; one that nobody else shows goes.
+  const there = async (file) => (await fetch(`${t.SERVER}api/fs/stat?path=${encodeURIComponent(file)}`).then((r) => r.json())).exists;
+  const again = async (other) => {
+    const last = store('theta.multiway.last');
+    const all = store('theta.holders') || {};
+    if (other) localStorage.setItem('theta.holders', JSON.stringify({ ...all, [`file:${last.file}`]: [...(all[`file:${last.file}`] || []), other] }));
+    location.hash = '#/tools';
+    await t.sleep(300);
+    location.hash = '#/multiway';
+    await t.until(() => /Solved:/.test($('.acc-line')?.textContent || ''), 10000);
+    document.querySelector('.solve-bar .btn.primary').click();
+    await t.until(() => store('theta.multiway.last')?.file !== last.file, 60000);
+    await t.sleep(300);
+    return there(last.file);
+  };
+  t.check('another window\'s file stays', await again('another'));
+  t.check('one\'s own work file goes with the next solve', !(await again()));
 }
 const store = (k) => JSON.parse(localStorage.getItem(k) || 'null');

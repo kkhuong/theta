@@ -21,14 +21,14 @@ export function reportSettings({ models = [], pos = {} } = {}) {
       help: 'Tells the model\'s c-bets from its stabs' },
     { key: 'villainTrust', arg: 'villain_model.trust', group: 'model', label: 'Trust the read', kind: 'num', def: '', unit: '%', min: 0, max: 100, scale: 0.01, off: noModel, defText: () => 'all',
       help: 'Below 100 the answer also holds up when the read is wrong' },
-    { key: 'leadRaise', arg: 'lead_raise', group: 'how', label: 'Raise against a lead', kind: 'select', def: '55', off: (f) => (f.sizes === 'gtow' ? 'GTO Wizard\'s sizes have their own raises' : ''),
+    { key: 'leadRaise', sweeps: true, arg: 'lead_raise', group: 'how', label: 'Raise against a lead', kind: 'select', def: '55', off: (f) => (f.sizes === 'gtow' ? 'GTO Wizard\'s sizes have their own raises' : ''),
       options: [['55', '55% of the pot'], ['33', '33% of the pot'], ['33,55', '33% and 55%'], ['none', 'Only what the tree has']],
       help: 'IP\'s raise when OOP leads, where the tree has all-in only',
       send: (v, a) => { a.lead_raise = v === 'none' ? '' : v; }, read: (a) => (a.lead_raise == null ? null : a.lead_raise === '' ? 'none' : a.lead_raise) },
-    { key: 'device', arg: 'device', group: 'how', label: 'Device', kind: 'select', def: 'auto',
+    { key: 'device', sweeps: true, arg: 'device', group: 'how', label: 'Device', kind: 'select', def: 'auto',
       options: [['auto', 'Automatic', 'What was measured fastest here'], ['cpu', 'CPU'], ['gpu', 'GPU'], ['both', 'CPU and GPU', 'The GPU takes whole flops beside the CPU', (f) => (f.villain && f.villainTrust !== '' && f.villainTrust != null && Number(f.villainTrust) < 100 ? 'a read trusted below 100% is solved on the CPU' : '')]],
       help: 'Where the flops are solved' },
-    { key: 'saved', arg: 'refresh', group: 'how', label: 'Saved answers', kind: 'select', def: 'use', options: [['use', 'Use them'], ['again', 'Solve again', 'Solves every flop again, also when the same report was made before']],
+    { key: 'saved', sweeps: true, arg: 'refresh', group: 'how', label: 'Saved answers', kind: 'select', def: 'use', options: [['use', 'Use them'], ['again', 'Solve again', 'Solves every flop again, also when the same report was made before']],
       help: 'The same report again comes at once', send: (v, a) => { a.refresh = true; a.cache = false; }, read: (a) => (a.refresh || a.cache === false ? 'again' : null) },
     { key: 'sizePlayer', arg: 'player', group: 'size', label: 'Whose bet', kind: 'select', def: 'oop', best: true, options: [['oop', `${who('oop')}, first to act`], ['ip', `${who('ip')}, after a check`]], help: 'Best size compares this player\'s flop bet' },
     { key: 'sizeList', arg: 'sizes', group: 'size', label: 'Sizes to compare', kind: 'text', def: '', unit: '% of the pot', best: true, defText: () => '25, 33, 50, 75, 125', help: 'Two or more. Every flop is solved once a size',
@@ -53,4 +53,12 @@ const lists = (more) => ({ models: more.villain ? [{ name: more.villain }] : [] 
 /** Puts the report's own settings into postflop_report's arguments. `sizes`: the report's bet menu. */
 export const addReport = (args, more = {}, sizes = 'gtow') => sendSettings(reportSettings(lists(more)).filter((s) => !s.best), { ...more, sizes }, args);
 /** Puts Best size's settings into postflop_best_size's arguments. */
-export const addBestSize = (args, more = {}) => sendSettings(reportSettings(lists(more)).filter((s) => s.best), more, args);
+export const addBestSize = (args, more = {}, sizes = 'spot') => {
+  const a = sendSettings(reportSettings(lists(more)).filter((s) => s.best || s.sweeps), { ...more, sizes }, args);
+  delete a.cache; // Its flops are reports with an answer of their own each: `refresh` is for them, and this operation has no other cache.
+  return a;
+};
+/** What Best size says a size loses a hand: big blinds, or under a payout model prize money. */
+export const lossText = (loss, spot) => `${loss} ${(spot?.equity?.model ?? 'chip_ev') === 'chip_ev' ? 'bb' : 'in prize money'} a hand`;
+/** Best size solves both players at equilibrium: said where the report's settings have a player model. */
+export const notInBestSize = (more = {}) => (more.villain ? ` Both players play the equilibrium here: Best size does not take the player model (${more.villain}).` : '');

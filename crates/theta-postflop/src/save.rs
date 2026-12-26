@@ -83,9 +83,15 @@ fn instances(game: &Game) -> Vec<Node> {
     out
 }
 
+/// An amount of chips in whole millionths, as a fingerprint takes it.
+pub(crate) fn millionths(chips: f64) -> [u8; 8] {
+    ((chips * 1e6).round() as i64).to_le_bytes()
+}
+
 /// The game as it was built, in one number that is the same on every machine and in every version (docs/reference/saves.md): SHA-256 over, in this
 /// order, the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the rake (fraction, cap, 1 where pots won by a fold are raked), and per decision in file order its path, the
-/// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. What the ends pay is not
+/// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. Amounts of chips are whole millionths (i64): how a
+/// program adds up a third of a blind changes no game. What the ends pay is not
 /// in it: tournament values come from functions whose last bit differs between machines.
 fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) -> String {
     use sha2::Digest;
@@ -101,13 +107,13 @@ fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) ->
         h.update([0]);
     }
     h.update(game.rake_fraction.to_le_bytes());
-    h.update(game.rake_cap.to_le_bytes());
+    h.update(millionths(game.rake_cap));
     h.update([u8::from(game.rake_folds)]);
     for (path, a) in decisions {
         h.update(path);
         h.update([0, a.player as u8]);
-        h.update(a.pot.to_le_bytes());
-        a.invested.iter().for_each(|x| h.update(x.to_le_bytes()));
+        h.update(millionths(a.pot));
+        a.invested.iter().for_each(|x| h.update(millionths(*x)));
         a.actions.iter().for_each(|x| {
             h.update(x.token());
             h.update([0]);
@@ -792,18 +798,19 @@ impl Index {
         let meta: serde_json::Value = serde_json::from_slice(take(meta_len)?).map_err(|e| format!("meta: {e}"))?;
         theta_runtime::file_notes::needs(&meta)?;
         // What opening goes by: nothing of it is guessed below where a file leaves it out.
-        let there: [(&str, fn(&serde_json::Value) -> bool); 9] = [
+        let there: [(&str, fn(&serde_json::Value) -> bool); 10] = [
             ("contents", |v| v == "full" || v == "strategy"),
             ("storage", |v| v.is_string()),
             ("isomorphic", |v| v.is_boolean()),
             ("dead_rivers", |v| v.is_boolean()),
             ("iteration", |v| v.is_u64()),
             ("averages_restart", |v| v.is_boolean()),
+            ("averaging", |v| v.is_null() || v.as_u64().is_some_and(|g| g <= 16)),
             ("incentives", |v| v.is_array()),
             ("trusted_read", |v| !v.is_null()),
             ("method", |v| v["algorithm"].is_string() && v["pruning"].is_boolean()),
         ];
-        if let Some((k, _)) = there.iter().find(|(k, is)| !is(&meta[*k])).or((meta.get("averaging").is_none()).then_some(&("averaging", |_| true))) {
+        if let Some((k, _)) = there.iter().find(|(k, is)| meta.get(*k).is_none_or(|v| !is(v))) {
             return Err(theta_runtime::fault::said::file_unreadable("This file").text(format!("the file does not say its {k}, or says it in a way this Theta cannot read: it is damaged")));
         }
         let n = meta["decisions"].as_u64().ok_or("meta has no decision count")? as usize;
@@ -1114,13 +1121,16 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             return Err(theta_runtime::fault::said::file_version(Some(true)).text("the file has its hands in another order than this Theta: update Theta"));
         }
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
-            return Err(format!(
-                "the file's tree ({} decisions) is not this game's ({}): another game",
+            let i = nodes.iter().zip(&index.paths).take_while(|((p, _), q)| p == *q).count();
+            let (theirs, ours) = (index.paths.get(i).map_or("none", String::as_str), nodes.get(i).map_or("none", |n| n.0.as_str()));
+            return Err(theta_runtime::fault::said::file_tree().text(format!(
+                "the file was solved on another tree ({} decisions) than its settings give today ({}): the first decision that differs is {theirs} in the file and {ours} today. Solve it again \
+                 (postflop_load with resolve: true, from its settings)",
                 index.paths.len(), nodes.len()
-            ));
+            )));
         }
         if index.meta["fingerprint"] != fingerprint(game, &nodes) {
-            return Err("this Theta builds another game from the file's settings than the one it was solved on (its fingerprint differs)".into());
+            return Err(theta_runtime::fault::said::file_tree().text("this Theta builds another game from the file's settings than the one it was solved on (its fingerprint differs)"));
         }
         let mut chunk = 0;
         while chunk < index.chunks.len() {
@@ -1129,7 +1139,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             for (k, d) in batch.iter().enumerate() {
                 let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
                 if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
-                    return Err(format!("the decision at {path} differs from the file's"));
+                    return Err(theta_runtime::fault::said::file_tree().text(format!("the file was solved on another tree than its settings give today: the decision at {path} has {} actions and {} hands in the file, {} and {} today", d.actions, d.hands, a.actions.len(), hands_of(a))));
                 }
                 // Another storage's record goes in converted (`install_one`: a 16-bit record decoded into f32 rows,
                 // an f32 one encoded into 16-bit rows), except into the compact storage's 8-bit river rows without

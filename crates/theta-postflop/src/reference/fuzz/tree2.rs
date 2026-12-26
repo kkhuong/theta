@@ -69,11 +69,16 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
         let after_call = pot + (theirs - mine);
         wanted.extend(sizes.iter().map(|x| theirs + x / 100.0 * after_call));
     }
+    // The all-in rules turn a size into the all-in only where the largest bet leaves the all-in legal.
+    let caps = &cfg.caps;
+    let shove_legal = caps.max_bet.is_none_or(|m| stack - theirs.max(mine) <= m + EPS)
+        && caps.max_bet_total.is_none_or(|m| stack <= m + EPS);
     let mut out: Vec<f64> = vec![];
     for w in wanted {
         let t = ((units(w / unit) / 1e6 + 0.5).floor() * unit).max(mine + unit);
         let left = stack - t;
-        let t = if left <= EPS || units(left) < units(cfg.allin_threshold * (pot + t - mine)) {
+        let short = shove_legal && units(left) < units(cfg.allin_threshold * (pot + t - mine));
+        let t = if left <= EPS || short {
             stack
         } else {
             t
@@ -85,7 +90,6 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     if menu.allin {
         out.push(stack);
     }
-    let caps = &cfg.caps;
     if !caps.is_off() && !out.is_empty() {
         // Raises allowed after the opening bet.
         if caps.max_raises.is_some_and(|m| s.bets > m) {
@@ -120,7 +124,7 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
             .collect();
     }
     let share = cfg.allin_commit[s.cards - 3];
-    if share > 0.0 && caps.max_bet.is_none() && caps.max_bet_total.is_none() {
+    if share > 0.0 && shove_legal {
         for t in out.iter_mut() {
             if units(*t - mine) >= units(share * (stack - mine)) {
                 *t = stack;

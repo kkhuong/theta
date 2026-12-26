@@ -37,6 +37,13 @@ struct Args {
     /// The report's bet menu under the candidate size (postflop_report's `sizes`).
     #[serde(default)]
     size_menu: Option<String>,
+    /// As postflop_report's.
+    #[serde(default)]
+    device: Option<String>,
+    #[serde(default)]
+    lead_raise: Option<String>,
+    #[serde(default)]
+    refresh: bool,
 }
 
 pub fn schema() -> Value {
@@ -50,6 +57,9 @@ pub fn schema() -> Value {
             "player": {"type": "string", "enum": ["oop", "ip"], "default": "oop", "description": "Whose flop bet: OOP's first bet, or IP's bet after a check."},
             "refine": {"type": "boolean", "default": false, "description": "Per flop, also solve halfway between the best size and each neighbour."},
             "threads": {"type": "integer"},
+            "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "both"], "default": "auto", "description": "Where the flops are solved, as postflop_report's device."},
+            "lead_raise": {"type": "string", "description": "IP's raise against a lead where the tree has all-in only, as postflop_report's lead_raise."},
+            "refresh": {"type": "boolean", "default": false, "description": "Solve every flop again, also where the same report was made before."},
             "size_menu": {"type": "string", "enum": ["spot", "standard", "gtow"], "default": "spot", "description": "The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone."},
         }
     })
@@ -89,6 +99,14 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Valu
     if let Some(t) = a.threads {
         args["threads"] = json!(t);
     }
+    for (k, v) in [("device", &a.device), ("lead_raise", &a.lead_raise)] {
+        if let Some(v) = v {
+            args[k] = json!(v);
+        }
+    }
+    if a.refresh {
+        args["refresh"] = json!(true);
+    }
     let outer = control::current();
     let inner = outer.clone().map(|c| Control {
         cancel: c.cancel.clone(),
@@ -113,6 +131,7 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Valu
             narrow.push(flop.clone());
         }
     }
+    let prizes = a.spot["equity"]["model"].as_str().is_some_and(|m| m != "chip_ev");
     let side = if player == "oop" { "oop" } else { "ip" };
     Ok(r.json["flops"]
         .as_array()
@@ -123,10 +142,18 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Valu
                 row["flop"].as_str().unwrap_or("").to_string(),
                 row["weight"].as_f64().unwrap_or(1.0),
                 row[side]["ev"].as_f64().unwrap_or(f64::NAN),
-                row["exploitability_pct"].as_f64().unwrap_or(0.0) / 100.0 * pot,
+                row["exploitability_pct"].as_f64().unwrap_or(0.0) / 100.0 * pot_in_ev_units(row).filter(|_| prizes).unwrap_or(pot),
             )
         })
         .collect())
+}
+
+/// What the pot is worth in the unit of the row's EVs: chips, or under a payout model prize money (the row names the weaker side's gain in
+/// both ways). With the pot in chips a solve looked exact beside EVs in prizes, and noise between two sizes was called a difference.
+fn pot_in_ev_units(row: &Value) -> Option<f64> {
+    let g = &row["worst_gain"];
+    let (gain, pct) = (g["gain"].as_f64()?, g["gain_pct"].as_f64()?);
+    (gain > 0.0 && pct > 0.0).then(|| gain / pct * 100.0)
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {

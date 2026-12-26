@@ -24,11 +24,11 @@ export function payoutsText(equity, table, bigBlind = 1) {
   return parts.filter(Boolean).join(', ');
 }
 
-/** What an opened file, or the storage the spot is held in, has to say beside its accuracy: `r` the answer (postflop_load's has file_info). */
+/** What an opened file, the storage the spot is held in, or its last solve in a storage without averages, has to say beside its accuracy: `r` the answer (postflop_load's has file_info). */
 export function fileNotes(r) {
   const file = r?.file_info;
   // (The storage's note is among a 3-way file's notes too.)
-  return [...new Set([r?.storage_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean))];
+  return [...new Set([r?.storage_note, r?.last_iterate_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean))];
 }
 /** What an opened file holds, where that is less than a solve ('' it is all there). */
 export const fileHolds = (r) => (r?.file_info?.contents === 'strategy' ? 'strategies only: to study; solving on starts anew' : '');
@@ -103,6 +103,8 @@ const sentence = (t) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? 
 
 /** The same of a 2-way solve: its device and its bunching have badges. */
 export const solveWarnings = (r) => answerWarnings(r, [r?.run?.device_warning, r?.run?.bunching?.warning]);
+/** And under the Solve button, where the notes of `fileNotes` do not stand: why a storage without averages stopped above the accuracy. */
+export const solveSays = (r) => [...solveWarnings(r), ...(r?.last_iterate_note ? [{ text: sentence(r.last_iterate_note), serious: false }] : [])];
 
 /** All a 3-way answer has to say beside its accuracy: its warnings, then what an opened file holds and its notes (`file`). */
 export const answerSays = (r) => [...answerWarnings(r), ...[fileHolds(r), ...fileNotes({ ...r, warnings: null })].filter(Boolean).map((t) => ({ text: sentence(t), serious: false, file: true }))];

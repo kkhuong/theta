@@ -42,6 +42,14 @@ eq('sent and opened again', limitArgs(again), sent);
 const two = spotForm({}, solveSpotFields({ pot: 400, stack: 500, equity: { model: 'fgs', payouts: [60, 40] }, table: { stacks: [500, 800], other_stacks: [], big_blind: 100 } }).fields);
 eq('heads-up: the button is the small blind', [two.table, two.oopPos, two.ipPos, limitArgs(two).table.seats], ['8, 5', 'BB', 'SB', [1, 0]]);
 
+// What a request leaves out is what the server took for it, not the form's own sizes: a file of the program solved again asked
+// another tree without a word.
+const left = (x) => { const f = spotForm({}, solveSpotFields({ board: 'Qs8d3c4h9c', pot: 22, stack: 61, oop_range: 'QQ', ip_range: 'AA', ...x }).fields); return [f.bets.river, f.cap]; };
+eq('no sizes: the server\'s', left({}), [['33,75', '60'], 4]);
+eq('bets alone: its raises', left({ bets: { river: { bet: '50' } }, cap: 2 }), [['50', '60'], 2]);
+eq('sizes alone are bets', [left({ bets: { river: '50' } })[0], left({ bets: { river: [50, 'a'] } })[0]], [['50', '60'], ['50,a', '60']]);
+eq('no bets stay none', left({ bets: { river: { bet: '', raise: '' } }, cap: 1 }), [['', ''], 1]);
+
 refuses('no such seat', { ...form, ipPos: 'HJ' }, 'no HJ');
 refuses('one seat', { ...form, ipPos: 'BB' }, 'same seat');
 refuses('no table', { ...form, table: '' }, 'every player');
@@ -51,6 +59,11 @@ refuses('short', { ...form, stack: 8 }, 'smaller than the effective stack');
 const icm = flopSpotFields({ ...line, args: { ...args, equity: { model: 'icm', payouts: [50, 30, 20] } } }).fields;
 eq('ICM', limitArgs(spotForm({}, icm)), { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { table_stacks: [9, 13, 4.5, 7], seats: [3, 1] } });
 eq('chip EV', limitArgs(spotForm({}, {})), {});
+eq('raises alone: a bet and that many', [spotForm({}, solveSpotFields({ ...chips, caps: { max_raises_per_street: 1 } }).fields).cap, spotForm({}, solveSpotFields({ ...chips, cap: 3, caps: { max_raises_per_street: 1 } }).fields).cap, spotForm({}, solveSpotFields(chips).fields).cap], [2, 3, 4]);
+// A cash game's rake and every bet limit of the solve go along to the flop.
+const cash = { ...args, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 300 } }, tree: { max_bet: 9000 }, postflop: { postflop_max_bet: 5000, postflop_max_bet_total: 8000, postflop_max_raises_per_street: 3, postflop_bet_increment: 50, postflop_min_bet: 100 } };
+const cashForm = spotForm({}, flopSpotFields({ ...line, args: cash }).fields);
+eq('rake and bet limits', [limitArgs(cashForm).rake, limitArgs(cashForm).caps, cashForm.maxBetTotal], [{ fraction: 0.05, cap: 3 }, { max_bet: 50, max_raises_per_street: 3, bet_increment: 0.5, min_bet: 1 }, 80]);
 const pko = flopSpotFields({ ...line, args: { ...args, equity: { ...equity, bounty: { type: 'knockout', amount: 5 } } } });
 for (const [straddle, model] of [['off', 'fgs'], ['single', undefined], ['button', undefined]]) {
   const s = flopSpotFields({ ...line, args: { ...args, straddle } });

@@ -176,7 +176,10 @@ pub fn v4_install_build_payload(node: &mut Node, pio: &PioNodes, hands: &[Vec<(C
                 && a.strat_sum.len() == n_act * n
             {
                 a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
-                v4_equal_action(a, a_pio, &hands[a.player]);
+                // (What Theta's nodelock shows is in the strategy row already: until 2026-12-26 a first command wrote over it.)
+                if a.strategy_lock().is_none() {
+                    v4_equal_action(a, a_pio, &hands[a.player]);
+                }
             }
             for child in &mut a.children {
                 v4_install_build_payload(child, pio, hands);

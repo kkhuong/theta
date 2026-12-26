@@ -2103,7 +2103,18 @@ impl<'a> Builder<'a> {
         let max_total = s.street_bet[p] + self.remaining(s, p);
         let nearest = if self.cfg.pio_rounding { unit.nearest_of_doubles(total) } else { unit.nearest_share(total) };
         let t = nearest.max(s.street_bet[p] + unit.one());
-        if near_all_in(self.cfg, max_total - t, after_pot + t - s.street_bet[p]) { max_total } else { t }
+        let behind = max_total - t;
+        let nearly = near_all_in(self.cfg, behind, after_pot + t - s.street_bet[p]);
+        if behind <= Amount::ZERO || nearly && self.all_in_allowed(s, p) { max_total } else { t }
+    }
+
+    /// Whether the largest bet of a live game (`StreetCaps`) lets player `p` put the whole stack in here. Where it does not there is no all-in for a size to
+    /// become: until 2026-12-26 such a size (`allin_threshold`) became the largest bet, 282 of 416.
+    fn all_in_allowed(&self, s: &State, p: usize) -> bool {
+        let all_in = s.street_bet[p] + self.remaining(s, p);
+        let largest = s.street_bet[0].max(s.street_bet[1]);
+        let within = |most: Option<Amount>| most.is_none_or(|m| all_in <= m);
+        within(self.money.max_bet.map(|by| largest + by)) && within(self.money.max_bet_total)
     }
 
     fn action(&mut self, s: State) -> Node {
@@ -2412,14 +2423,13 @@ impl<'a> Builder<'a> {
 
     /// `TreeConfig::allin_commit`: bets and raises that put in at least that share of the actor's
     /// chips behind become all-in (kept once, last). Off (0) on this street: the actions unchanged.
-    /// Where live caps keep the all-in out of the menu, nothing is converted.
+    /// Where live caps keep the all-in out of the menu, nothing is converted (until 2026-12-26 nowhere under a `max_bet`).
     fn apply_commit(&self, s: &State, actions: Vec<Play>) -> Vec<Play> {
         let share = self.cfg.allin_commit[Self::street(&s.board)];
-        let caps = &self.cfg.caps;
-        if share <= 0.0 || caps.max_bet.is_some() || caps.max_bet_total.is_some() {
+        let p = s.to_act;
+        if share <= 0.0 || !self.all_in_allowed(s, p) {
             return actions;
         }
-        let p = s.to_act;
         let behind = self.remaining(s, p);
         let all_in = s.street_bet[p] + behind;
         let least = behind.times(share);

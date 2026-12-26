@@ -272,7 +272,7 @@
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.9706,
-                  "ev": 8.534
+                  "ev": 8.392
                 }
               ],
               "by_class": [
@@ -330,13 +330,13 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.6892,
-                  "ev": 0.532
+                  "ev": 0.394
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.3108,
-                  "ev": -1.968
+                  "ev": -2.224
                 }
               ],
               "by_class_after_check": [
@@ -434,13 +434,13 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.0006,
-                  "ev": 1.916
+                  "ev": 1.933
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.9994,
-                  "ev": 7.092
+                  "ev": 6.912
                 }
               ],
               "by_class": [
@@ -526,13 +526,13 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.4065,
-                  "ev": 5.432
+                  "ev": 5.658
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.5935,
-                  "ev": 9.983
+                  "ev": 9.814
                 }
               ],
               "by_class_after_check": [

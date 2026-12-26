@@ -4,7 +4,7 @@
 //! a chip).
 
 use super::super::multi::{RNode3, RefGame3};
-use crate::multiway::tree::{Act, TreeConfig, UNIT};
+use crate::multiway::tree::{Act, TreeConfig};
 
 #[derive(Clone)]
 struct S {
@@ -56,7 +56,9 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
     let menu = &cfg.menus[p][s.cards - 3];
     let all_in = s.street[p] + behind;
     let top = all_in.min(match_to);
-    let min_to = (high + s.step.max(UNIT)).min(all_in);
+    // The smallest bet and raise: a step, the last raise, `min_bet`.
+    let least = s.step.max(cfg.round_to.max(1)).max(cfg.caps.min_bet.unwrap_or(0));
+    let min_to = (high + least).min(all_in);
     let share = |pct: f64, of: i64| pct / 100.0 * of as f64;
     let wanted: Vec<f64> = if facing == 0 {
         menu.bet
@@ -70,6 +72,10 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
             .collect()
     };
     let grid = cfg.round_to.max(1);
+    // The threshold turns a size into the all-in only where the largest bet leaves the all-in legal.
+    let caps = &cfg.caps;
+    let shove_legal =
+        caps.max_bet.is_none_or(|m| top - high <= m) && caps.max_bet_total.is_none_or(|m| top <= m);
     let mut out: Vec<i64> = wanted
         .into_iter()
         .map(|w| {
@@ -79,7 +85,7 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
                 .min(top);
             let rest = all_in - t;
             let pot_after = (pot + t - s.street[p]) as f64;
-            if rest < (cfg.allin_threshold * pot_after).round() as i64 {
+            if shove_legal && rest < (cfg.allin_threshold * pot_after).round() as i64 {
                 top
             } else {
                 t
@@ -89,7 +95,6 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
     if menu.allin {
         out.push(top);
     }
-    let caps = &cfg.caps;
     if !caps.is_off() && !out.is_empty() {
         if caps.max_raises.is_some_and(|m| s.bets > m) {
             return vec![];

@@ -1212,7 +1212,8 @@ every level.
   all-in threshold (its trees' `allin_threshold` 65): on the six library turns of `fixtures/gtow/` every size GTOW kept
   puts in at most 63.6 % of the stack behind and every one it dropped at least 65.5 %; its river menus keep a 90 %
   re-raise, so the comparison leaves the river at 0. Off (0) builds the tree of before; it is applied after the caps,
-  and not where `max_bet` / `max_bet_total` keep the all-in out of the menu.
+  and not where `max_bet` / `max_bet_total` keep the all-in out of the menu (until 2026-12-26 nowhere under such a cap). `allin_threshold`, 2-way and 3-way, likewise: a size that leaves little behind
+  stays that size where the cap allows no all-in (it became the cap). Before the flop the all-in threshold of the simple and general trees does the same.
 - GTO Wizard builds its trees with no-limit's min-raise (a raise is at least the bet or raise it faces); theta's plain
   trees, like Pio's, do not enforce it. `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level
   and `allin_commit` 0.65 on the turn, rebuilds GTO Wizard's library turn trees exactly (`results/raise_levels_2026-12-17/`).

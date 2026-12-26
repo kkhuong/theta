@@ -19,6 +19,7 @@ import { flopSpotFields, lineFolds } from './postflopform.js';
 import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
+import { nodelockText } from './simspremodel.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import * as solver from './solve.js';
 import { notSampledOn } from './preflopsettings.js';
@@ -438,7 +439,7 @@ export function preflopPage() {
     const node = view?.nodes.get(p);
     if (!spot || !node) return null;
     const tree = handTree(fakeHand(spot, view, `${p}|${solver.current.revision}|${view === last ? 'l' : 't'}`));
-    const acts = actionsOf(spot, tree, node);
+    const acts = actionsOf(spot, tree, node, view.nodes);
     // A fold that nobody takes when the check is free says nothing: left out of the buttons and the grid.
     const freeCheck = acts.some((a) => a.series === 'check');
     const deco = decorate(acts.map((a) => ({
@@ -501,7 +502,7 @@ export function preflopPage() {
     for (const st of steps) {
       lineEl.append(h('span', { class: 'ln-sep' }, '›'));
       const who = seats[st.node.player];
-      const lockedHere = st.node.actions.some((a) => a.locked);
+      const lockedHere = !!nodelockText(st.node);
       if (st.taken == null) {
         const cur = h('span', { class: 'ln-step current', 'aria-current': 'step' }, h('b', null, who), h('span', { class: 'faint' }, 'to act'), lockedHere ? icon(ICONS.lock, 12) : null);
         cur.addEventListener('contextmenu', (e) => { e.preventDefault(); openNodeMenu(st.node.path, defaultAction(d), e); });
@@ -530,7 +531,7 @@ export function preflopPage() {
       h('span', null, h('b', null, seats[node.player]), ' to act'),
       state ? h('span', null, 'Pot ', h('b', null, fmtAmt(state.pot))) : null,
       state ? h('span', null, 'Behind ', h('b', null, fmtAmt(state.stacks[node.player]))) : null,
-      node.actions.some((a) => a.locked) ? h('span', { class: 'pill lock' }, 'locked') : null,
+      nodelockText(node) ? h('span', { class: 'pill lock', title: `Nodelocked: ${nodelockText(node, node.actions.map((_, i) => deco.find((x) => x.index === i)?.label))}` }, 'nodelocked') : null,
       node.reached_text ? h('span', { title: 'How often the hand gets here (every player\'s share of hands that take the actions on the way)' }, 'Reached ', h('b', null, node.reached_text)) : null,
       node.visits != null ? h('span', { class: 'faint', title: 'Samples that reached this decision' }, `${fmt.num(node.visits, 0)} samples here`) : null,
       eqSummary(node),
@@ -755,11 +756,12 @@ export function preflopPage() {
         lockBefore ? h('td', { class: 'num' }, fmt.signed((res.ev?.[i] ?? 0) - (lockBefore[i] ?? 0), 2)) : null);
     });
     const locks = solver.current.locks || [];
-    const lockedHere = node.actions.some((a) => a.locked);
+    const lockedHere = !!nodelockText(node);
     clear(sideBody,
       h('div', { class: 'sec' }, rv.detailEl),
       preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv) }),
-      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', lockedHere ? h('span', { class: 'pill lock' }, 'locked') : null),
+      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', lockedHere ? h('span', { class: 'pill lock' }, 'nodelocked') : null),
+        lockedHere ? h('p', { class: 'small' }, `${nodelockText(node, node.actions.map((_, i) => d.acts.find((x) => x.index === i)?.label))}.`) : null,
         h('p', { class: 'small muted' }, mc() ? 'Fix a strategy here; the other players adapt as the tree samples on.' : 'Fix a strategy here and solve again: the other players adapt.'),
         h('div', { class: 'rin-btns' },
           button(mc() ? 'Frequency lock…' : 'Set a frequency…', () => (mc() ? COMMANDS.frequencyLock(page, path) : lockFrequency(path)).catch((e) => toast(e, 'error')), { kind: 'sm', title: mc() ? 'Target frequencies per action, kept by the sampling' : 'e.g. open 40%: hands are chosen by EV' }),
@@ -863,7 +865,7 @@ export function preflopPage() {
       const node = v.nodes.get(path);
       const d = decisionData();
       if (!node || !d) { clear(compareSec, head, h('p', { class: 'small muted' }, 'This decision is not in the chip EV tree.')); return; }
-      const cacts = actionsOf(d.spot, handTree(fakeHand(d.spot, v, `${path}|cmp`)), node);
+      const cacts = actionsOf(d.spot, handTree(fakeHand(d.spot, v, `${path}|cmp`)), node, v.nodes);
       const mine = createRangeViewer({ title: 'This model', compact: true, showDetail: false });
       const theirs = createRangeViewer({ title: 'Chip EV', compact: true, showDetail: false });
       const cellsOf = (n, acts) => Array.from({ length: 169 }, (_, k) => { const w = Array.isArray(n.reach) ? n.reach[k] : 1; return w > 0 ? { w, s: acts.map((a) => a.strategy?.[k] ?? 0) } : null; });
@@ -886,11 +888,11 @@ export function preflopPage() {
     const spot = solver.current.spot;
     const seats = (last.result.seats ? seatLabels(last.result.seats.length) : spot.seats);
     const out = [];
-    const parentActs = actionsOf(spot, handTree(fakeHand(spot, last, p)), node);
+    const parentActs = actionsOf(spot, handTree(fakeHand(spot, last, p)), node, last.nodes);
     for (const [ai, a] of node.actions.entries()) {
       const child = last.nodes.get(childPath(p, a.action));
       if (!child) continue;
-      const acts = actionsOf(spot, handTree(fakeHand(spot, last, child.path)), child);
+      const acts = actionsOf(spot, handTree(fakeHand(spot, last, child.path)), child, last.nodes);
       out.push({ path: child.path, who: seats[child.player], label: parentActs[ai]?.label || a.action, actions: acts.map((x) => ({ label: x.label, frequency: x.frequency })) });
     }
     return out;
@@ -1026,7 +1028,7 @@ export function preflopPage() {
       const node = last.nodes.get(n) || (await solver.view(n, 'main', { fresh: true }).catch(() => null))?.nodes.get(n);
       node?.actions.forEach((a, i) => { if (a.locked) steps.push({ unlock: { node: n.slice(1, -1), action: i } }); });
       // A frequency lock is taken away by targets of -1 (Auto) everywhere.
-      if (mc() && (run.locks || []).some((l) => l.node === n && l.action == null)) steps.push({ frequency_lock: { node: n.slice(1, -1), targets: node ? node.actions.map(() => -1) : [], edge: [] } });
+      if (mc() && (node?.frequency_lock || (run.locks || []).some((l) => l.node === n && l.action == null))) steps.push({ frequency_lock: { node: n.slice(1, -1), targets: node ? node.actions.map(() => -1) : [], edge: [] } });
     }
     run.locks = [];
     if (!steps.length) { toast('Nothing is locked.'); draw(); return; }
@@ -1103,8 +1105,8 @@ export function preflopPage() {
       const input = h('input', { type: 'text', class: 'mono', value: `${stem}.json` });
       const ok = await dialog({ title: 'Save the spot', body: [field('File (a bare name is in the theta folder)', input), h('p', { class: 'small muted' }, 'A push/fold or enumerated solve is saved as its setup (HRC\'s hand config, .json): opening it solves the spot again in seconds. Full trees (Monte Carlo) save as .theta or .hrcz.')], buttons: [['Cancel', null], ['Save', true, 'primary']] });
       if (!ok) return;
-      const { fileIn } = await import('./files.js');
-      const p = await fileIn(input.value.trim());
+      const { fileOut } = await import('./files.js');
+      const p = await fileOut(input.value.trim());
       try { await call('hand_config', { nash: spot.args, save: p }); recent.add({ path: p, kind: 'preflop', name: spot.name, format: 'json' }); toast(`Saved ${p}`); } catch (e) { toast(e, 'error'); }
       return;
     }

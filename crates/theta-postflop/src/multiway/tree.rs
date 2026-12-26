@@ -66,12 +66,12 @@ pub struct TreeConfig {
     pub cap: u32,
     pub allin_threshold: f64,
     pub caps: Caps,
-    /// Bet totals are rounded to a multiple of this (units; default one chip, as the HU engine).
+    /// Bet totals are rounded to a multiple of this, and it is the smallest bet and raise (units; default one chip, as the HU engine).
     pub round_to: i64,
     /// Players whose only action at their first decision is to fold (tests, "sit out").
     pub sit_out: Vec<bool>,
     /// Units of one of the caller's chips: [`UNIT`], or more for a hand whose amounts hundredths of a chip cannot hold.
-    /// The smallest bet and raise is one chip, and tokens name amounts in chips.
+    /// Tokens name amounts in chips.
     pub chip: i64,
     /// Suit swaps (see `SWAPS`) under which every range is invariant: with `isomorphism`, a dealt card whose
     /// mirror under such a swap (that also fixes the board) was already dealt is not solved separately.
@@ -794,15 +794,19 @@ impl<'a> Builder<'a> {
             }
             if can_raise {
                 let top = all_in.min(opp_top);
-                let min_inc = s.last_inc.max(cfg.chip);
+                // A step, as 2-way: one of the caller's chips is a whole blind where he counts in blinds, and a five-thousandth of one in chips.
+                let min_inc = s.last_inc.max(cfg.round_to.max(1)).max(cfg.caps.min_bet.unwrap_or(0));
                 let min_to = (max_bet + min_inc).min(all_in);
+                // (As `crate::tree`: a largest bet that keeps the all-in out leaves no all-in for a size to become.)
+                let within = |most: Option<i64>| most.is_none_or(|m| top <= m);
+                let all_in_allowed = within(cfg.caps.max_bet.map(|by| max_bet + by)) && within(cfg.caps.max_bet_total);
                 let mut totals: Vec<i64> = Vec::new();
                 for w in wanted {
                     let mut t = self.round(w).max(min_to).min(top);
                     let left = all_in - t;
                     let after_pot = pot_now + (t - s.street_bet[p]);
                     // (The product to the nearest unit, as 2-way: blinds and chips decide alike.)
-                    if t >= top || left < (cfg.allin_threshold * after_pot as f64).round() as i64 {
+                    if t >= top || all_in_allowed && left < (cfg.allin_threshold * after_pot as f64).round() as i64 {
                         t = top;
                     }
                     totals.push(t);
@@ -990,6 +994,52 @@ mod packed_rounding_tests {
         assert_eq!(may(&format!("{first}-b300")), (2, true));
         assert_eq!(may("b100-b125-c-f"), (0, false), "one short all-in");
         assert_eq!(may("b100-b125"), (2, true), "who has not acted may raise");
+    }
+
+    /// Bets below a blind, and a smallest bet of a blind beside a threshold: the same tree typed in blinds (0.5 / 1) and in chips (2,500 / 5,000). Until
+    /// 2026-12-26 the smallest bet was one of the caller's chips.
+    #[test]
+    fn small_bets_are_the_same_in_blinds_and_in_chips() {
+        use super::{build, Act, Caps, Node, StreetMenu, TreeConfig};
+        fn walk(n: &Node, one: i64, out: &mut Vec<Vec<i64>>) {
+            match n {
+                Node::Action(a) => {
+                    out.push(a.actions.iter().map(|x| if let Act::Bet(t) = x { *t * 1000 / one } else { -1 }).collect());
+                    a.children.iter().for_each(|c| walk(c, one, out));
+                }
+                Node::Chance(c) => c.children.iter().take(1).for_each(|c| walk(c, one, out)),
+                Node::Terminal(_) => {}
+            }
+        }
+        // `blind`: units of a big blind; `chip`: of one of the caller's chips.
+        let tree = |blind: i64, chip: i64, pct: f64, threshold: f64, min_bet: bool| {
+            let menu = StreetMenu { bet: vec![pct], raise: vec![pct, 40.0], allin: true };
+            let cfg = TreeConfig {
+                board: vec![0, 5, 10, 15, 20],
+                pot: blind * 19 / 2,
+                stacks: vec![blind * 12, blind * 5, blind * 21 / 2],
+                menus: vec![[menu.clone(), menu.clone(), menu]; 3],
+                cap: 3,
+                allin_threshold: threshold,
+                caps: Caps { min_bet: min_bet.then_some(blind), ..Caps::default() },
+                round_to: blind / 20,
+                chip,
+                sit_out: vec![false; 3],
+                iso_swaps: [false; 6],
+            };
+            let mut out = vec![];
+            walk(&build(&cfg, 1_000_000).unwrap().root, blind, &mut out);
+            out
+        };
+        for pct in [1.0, 7.0] {
+            for threshold in [0.0, 0.3] {
+                for min_bet in [false, true] {
+                    let (blinds, chips) = (tree(10_000, 10_000, pct, threshold, min_bet), tree(500_000, 100, pct, threshold, min_bet));
+                    assert_eq!(blinds[0][1], if min_bet { 1000 } else if pct == 1.0 { 100 } else { 650 }, "{pct} %, a smallest bet {min_bet}");
+                    assert!(blinds == chips, "{pct} %, {threshold}, {min_bet}: {:?}", blinds.iter().zip(&chips).find(|(a, b)| a != b));
+                }
+            }
+        }
     }
 
     /// BUGS.md row 8: a 3-player 16-bit row rounds its sums to nearest, so a hand whose sum is 0.3 of a step below

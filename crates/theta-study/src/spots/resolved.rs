@@ -484,7 +484,8 @@ impl Inputs {
             "tree settings"
         } else if [hands_of(&ranges[0]), hands_of(&ranges[1])] != self.hands {
             "ranges"
-        } else if rake.0 != ours.0 || rake.0 > 0.0 && (rake.1 != ours.1.unwrap_or(1e9) || self.rake.as_ref().is_some_and(|r| r.on_folds != rake.2)) {
+        // (The command that sets a rake reads 32-bit numbers.)
+        } else if rake.0 as f32 != ours.0 as f32 || rake.0 > 0.0 && (rake.1 as f32 != ours.1.unwrap_or(1e9) as f32 || self.rake.as_ref().is_some_and(|r| r.on_folds != rake.2)) {
             "rake"
         } else {
             return Ok(());

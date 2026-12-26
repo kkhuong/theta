@@ -158,7 +158,7 @@ pub fn pack(raw: &[u8], level: i32) -> Result<Vec<u8>, String> {
 pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<Vec<u8>, String> {
     let (at, len) = header.directory;
     let stored = read_at(r, at, len).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the file ends early: {e}")))?;
-    let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or("the directory has no size")?;
+    let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or_else(|| crate::fault::said::file_unreadable("This file").text("the directory is damaged: it has no size"))?;
     // (Lines of play pack to a thirtieth or so. A made file of 98 KB said 4 GB, and got them where no memory limit is set.)
     if size > (64 << 20) && size / 2000 > stored.len() as u64 {
         return Err(crate::fault::said::file_unreadable("This file").text(format!("the directory says it is {:.0} MB unpacked, from {} bytes: the file is damaged", size as f64 / 1e6, stored.len())));
@@ -167,7 +167,7 @@ pub fn directory<R: Read + Seek>(r: &mut R, header: &header::Header) -> Result<V
         // (Its lists take about as much again.)
         fits(size.saturating_mul(2), "")?;
     }
-    unpack(&stored, size, DIRECTORY_MAX).map_err(|e| format!("the directory: {e}"))
+    unpack(&stored, size, DIRECTORY_MAX).map_err(|e| crate::fault::said::file_unreadable("This file").text(format!("the directory: {e}")))
 }
 
 /// The `len` bytes at `at` of a chunk.

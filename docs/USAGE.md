@@ -782,8 +782,16 @@ The fields (all added 2026-12-16; nothing else changed): each player's `values` 
 model `chip_ev`) at every node; at a decision each `grid` cell's `eqr` (and `chip_ev`); with `hands: true` each hand's
 `eqr` (and `chip_ev`), each player's `hand_eqr` (1326, Pio's order, `null` where not defined; `hand_chip_ev` under a
 payout model) and `class_values` (per hand class of both players: `combos`, `ev`, `eq`, `eqr`). At a decision
-`eqr_pot` (`oop`, `ip`: each player's $P$, added 2026-12-17). The text reply adds an EQR line with each $P$. The older `ev` / `equity` beside them are unchanged: the range-level ones are weighted by reach² x matchups
-at nodes after the root (`values` uses reach x matchups) and the grid cells' by reach alone. `postflop_report` rows add
+`eqr_pot` (`oop`, `ip`: each player's $P$, added 2026-12-17). The text reply adds an EQR line with each $P$. The older `ev` / `equity` beside them are the same numbers.
+
+**What an average weighs** (since 2026-12-26, the same in every answer and on the page): a hand counts in an EV or an
+equity as often as it is dealt there, its reach x the opponent's combos it leaves; for an action's EV also x how often the
+hand takes it. With three or more players it is the weight of the deals in which all the others have a hand. So the
+actions' EVs, each as often as it is taken in those deals, add up to the range's EV, and the players' equities to 100 %. The
+shown frequencies are by reach alone, so with those the sum fits only nearly. A hand that leaves
+the opponent no combo has no EV and is left out. With `hands: true` each hand has its `ev_weight` beside `weight` (its
+reach), and each player `hand_ev_weight` (1326); a 3-way decision has `ev_weight` per hand, as shares of the deals.
+`postflop_report` rows add
 `oop.eqr` / `ip.eqr` (at the root).
 
 **Node locking** (`postflop_lock`) locks a decision, solves again (the rest of the tree adapts; as a job with
@@ -1303,7 +1311,8 @@ equity under a tournament model (general-sum; each player's `gain` too). Known l
 store 16-bit strategies and load only with the settings they were built with (theta's `.theta.json`, or the same UPI
 settings before `load_tree`); a `.cfr` holds neither tournament payoffs nor nodelocks: theta's `.theta.json` beside it does, and opening puts both back (nodelocks
 since 2026-12-25; a file from before does not say which hands were nodelocked, so the whole decision is, with a warning). `resolve: true` solves the spot again from the start as the file
-has it, nodelocks, bonuses and a trusted read too (until 2026-12-26 the plain game, without a word); with `plain: true` the game alone. A `.cfr` holds no bonuses and no trusted read: `file_info.notes`
+has it, nodelocks, bonuses and a trusted read too (until 2026-12-26 the plain game, without a word); with `plain: true` the game alone. A file solved on another tree than its settings give in this version is refused with the first line that differs; `resolve: true` then solves
+the settings alone and names in `file_info.notes` the nodelocks, bonuses and trusted read it did not take over. A `.cfr` holds no bonuses and no trusted read: `file_info.notes`
 says so on opening. A `.theta` save records everything.
 
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
@@ -1364,6 +1373,8 @@ converge (exploitability is measured on the answer, so a solve says so). A `.the
 save of a low-memory solve is a normal save (the last iterate as the strategy sums). It runs on the GPU too (`device`,
 below; `dcfr+` without `prune`). theta-postflop: `KernelOptions::last_iterate`, `tree::build_without_sums`,
 `Game::park_last_iterate`.
+A solve in `low_memory` or `compact` that stops above its accuracy says so (`run.last_iterate_note`, `last_iterate_note` with the results, a line of the text, and a note beside the accuracy in the app; 3-way among the `warnings`): these keep no average
+strategy, and `f32`, or `16bit` where f32 does not fit, gets nearer.
 
 **Compact storage** (`"storage": "compact"`, speed pass 2026-12-17, `results/speed_pass_2026-12-17/README.md`): for
 trees that do not fit even in low memory. It is `low_memory` (DCFR+, no strategy sums, the last iterate is the answer)

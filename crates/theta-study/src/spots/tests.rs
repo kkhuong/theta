@@ -473,3 +473,61 @@ fn pios_text_agrees_on_a_nodelocked_spot() {
     assert!((pio - shown).abs() < 2e-3, "{pio} in {said:?}, shown {shown}");
     spots().remove(&h);
 }
+
+/// A solve in a storage without averages that stops above its target says why and what to do, in the answer and its text; one that gets there, one asked for
+/// no target and one with averages say nothing.
+#[test]
+fn a_last_iterate_above_its_target_says_so() {
+    let run = |more: Value| {
+        let mut a = json!({"board": "As 7d 2c 9h 4s", "pot": 100, "stack": 100, "oop_range": "AcAd,KcQc,JcTc", "ip_range": "AhKs,QsQd,8h8d", "cap": 1,
+            "bets": {"river": {"bet": "100", "raise": []}}, "max_iterations": 20, "accuracy": 0.001, "threads": 1, "spike_guard": false, "settle": false});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let out = solve(&a).unwrap();
+        let handle = out.json["handle"].as_str().unwrap().to_string();
+        let note = out.json["run"]["last_iterate_note"].as_str().map(String::from);
+        assert_eq!(out.text.contains("keeps no average strategy"), note.is_some(), "{more}: {}", out.text);
+        (handle, note)
+    };
+    for (storage, more) in [("low_memory", json!({"low_memory": true})), ("compact", json!({"storage": "compact"}))] {
+        let (h, note) = run(more.clone());
+        let note = note.unwrap_or_else(|| panic!("{storage}: nothing said"));
+        // With the results a page shows, after every solve: Re-solve that gets there takes it away, one that does not brings it back.
+        let shown = || results_json(&get(&h).unwrap().lock().unwrap())["last_iterate_note"].as_str().map(String::from);
+        assert_eq!(shown().as_ref(), Some(&note));
+        for (accuracy, stays) in [(60.0, false), (0.0001, true)] {
+            exploit::call("postflop_resolve", &json!({"handle": h, "accuracy": accuracy, "max_iterations": 10})).unwrap().unwrap();
+            assert_eq!(shown().is_some(), stays, "{storage}, solved on to {accuracy} %");
+        }
+        if storage == "low_memory" {
+            lock(&json!({"handle": h, "line": "check", "strategy": {"QsQd": [0.9, 0.1]}, "partial": true, "max_iterations": 10, "accuracy": 0.0001})).unwrap();
+            assert!(shown().is_some_and(|n| n.contains("storage f32 gets nearer")), "a nodelock: {:?}, {} left", shown(), get(&h).unwrap().lock().unwrap().results.exploitability);
+        }
+        assert!(note.contains(&format!("storage {storage} keeps no average")) && note.contains("16bit"), "{note}");
+        spots().remove(&h);
+        for quiet in [json!({"accuracy": 60}), json!({"accuracy": 0})] {
+            let mut a = more.clone();
+            a.as_object_mut().unwrap().extend(quiet.as_object().unwrap().clone());
+            let (h, note) = run(a);
+            assert_eq!(note, None, "{storage}, {quiet}");
+            spots().remove(&h);
+        }
+    }
+    // A model that fixes every decision of its player: the exact answer to it says nothing of the solve before.
+    let (h, note) = run(json!({"low_memory": true}));
+    assert!(note.is_some());
+    let model = json!({"postflop": {"any": {"stab": 0.9, "cbet": 0.9, "lead": 0.9, "fold_to_bet": 0.2, "raise_vs_bet": 0.0, "bet_size_pct": 100}}});
+    let out = as_model::run(&json!({"handle": h, "model": model, "player": "ip", "accuracy": 0.0001})).unwrap().json;
+    assert_eq!(out["run"]["exact_best_response"], true, "{}", out["run"]);
+    assert_eq!(out["results"].get("last_iterate_note"), None);
+    spots().remove(&h);
+    // Stopped because it had settled, as asked.
+    let (h, note) = run(json!({"low_memory": true, "settle": "early", "accuracy": 0.000001, "max_iterations": 20000}));
+    let settled = get(&h).unwrap().lock().unwrap().iterations;
+    assert!(note.is_none() && settled < 20000, "{note:?} after {settled}");
+    spots().remove(&h);
+    for more in [json!({"storage": "f32"}), json!({"storage": "16bit"}), json!({"storage": "compact_avg"})] {
+        let (h, note) = run(more.clone());
+        assert_eq!(note, None, "{more}");
+        spots().remove(&h);
+    }
+}

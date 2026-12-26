@@ -135,4 +135,24 @@ eq('flop order: heads-up the BB first', flopOrder(2, false), [1, 0]);
 eq('flop order: dead small blind, BB, HJ, CO, BTN', flopOrder(4, true), [3, 0, 1, 2]);
 eq('flop order: no skip_sb given', flopOrder(3, undefined), [1, 2, 0]);
 
+// A nodelocked decision says so: a frequency lock is on the decision, a nodelocked range on an action.
+const acts = [{ action: 'F' }, { action: 'C100' }, { action: 'R250' }];
+eq('no nodelock', M.nodelockText({ actions: acts }, ['Fold', 'Call', 'Raise']), '');
+eq('no frequency asked', M.nodelockText({ actions: acts, frequency_lock: { targets: [null, null, null] } }), '');
+eq('a frequency lock', M.nodelockText({ actions: acts, frequency_lock: { targets: [null, null, 0.4] } }, ['Fold', 'Call', 'Raise']), 'Raise 40%, the others free');
+eq('a nodelocked range', M.nodelockText({ actions: [{ action: 'F', locked: true }, acts[1]] }), 'F by hand');
+const cardOf = (locked) => M.preflopStrip([{ node: { type: 'decision', actor: 'SB', behind: { SB: 20 }, path: '[]', actions: [], locked }, token: null }])[0].locked;
+eq('the strip marks it', [cardOf(true), cardOf(false)], [true, undefined]);
+
+// The average EV of an action heads-up: a class counts as often as it is dealt against the other range.
+const only = (...ks) => Array.from({ length: 169 }, (_, k) => (ks.includes(k) ? 1 : 0));
+const at = (name) => M.SERVER_CLASSES.indexOf(name);
+const left = M.combosLeft(only(at('AKo')));
+eq('combos left of AKo by AA, AKs, AKo, KK, 22', ['AA', 'AKs', 'AKo', 'KK', '22'].map((n) => left[at(n)]), [6, 6, 7, 6, 12]);
+eq('every hand leaves 1225', M.combosLeft(new Array(169).fill(1)).every((x) => x === 1225), true);
+const evs = new Array(169).fill(null); evs[at('AA')] = 9; evs[at('22')] = 0;
+eq('AA is dealt half as often as 22', M.actionEv({ ev: evs, strategy: only(at('AA'), at('22')), left }), 3);
+eq('without the other range: by combos', M.actionEv({ ev: evs, strategy: only(at('AA'), at('22')) }), 4.5);
+eq('nobody takes it', M.actionEv({ ev: evs, strategy: only(at('KK')) }), null);
+
 process.stdout.write(JSON.stringify({ checks }));

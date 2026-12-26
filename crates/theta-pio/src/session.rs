@@ -5598,10 +5598,9 @@ impl Session {
             }
         };
         if !crate::cfr::same_tree(&saved, &game.root) {
-            return Err(format!(
-                "couldn't open {path}. {}",
-                crate::cfr::load_error(0x12)
-            ));
+            let why = crate::cfr::other_tree(&saved, &game.root)
+                .unwrap_or_else(|| crate::cfr::load_error(0x12).into());
+            return Err(format!("couldn't open {path}. {why}"));
         }
         let mut game = game;
         crate::cfr::install_strategy(&saved, &mut game);
@@ -15906,7 +15905,7 @@ mod tests {
         assert_eq!(text(s.execute("show_children r:0")), kids);
         assert!(text(s.execute("set_bet_sizes oop,river,bet,50")).starts_with("set_bet_sizes ok!"));
         let mismatch = text(s.execute(&format!("load_tree \"{}\"", path.display())));
-        assert!(mismatch.contains("doesn't read correctly"), "{mismatch}");
+        assert!(mismatch.contains(crate::cfr::OTHER_TREE), "{mismatch}");
         assert_eq!(text(s.execute("node_count")), before);
 
         assert!(text(s.execute("set_board KcQd7h")).starts_with("set_board ok!"));

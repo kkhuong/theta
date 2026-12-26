@@ -215,6 +215,9 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         }
         meta["locked"] = json!(listed);
     }
+    if spec.is_object() {
+        meta[super::cfr_tree::KEY] = json!(super::cfr_tree::digest(&spot.engine)?);
+    }
     if let Some(hands) = super::cfr_locks::written(spot)? {
         meta[super::cfr_locks::KEY] = hands;
     }
