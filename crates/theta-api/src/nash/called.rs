@@ -20,7 +20,8 @@ pub(super) fn called(a: &mut NashArgs) -> Result<Called, String> {
     let setup = handconfig::hand_of_arguments(a)?;
     let typed = amounts::of_call(a);
     let players = setup.players();
-    let model = std::mem::take(&mut a.equity).into_model(players, setup.grain)?;
+    // (What is automatic in it is decided here, for the solve, the file and HRC's words alike.)
+    let model = std::mem::take(&mut a.equity).into_model(players, setup.grain)?.with_method(&setup);
     let monte_carlo = a.engine == EngineArg::MonteCarlo;
     let mut realization = a.postflop.realization();
     if realization.is_some() && !monte_carlo {

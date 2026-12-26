@@ -75,9 +75,9 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_auto_sizing`](#postflop_auto_sizing) | Automatic bet and raise sizes (GTO Wizard's dynamic sizing): solve the spot with a rich menu (default bets b20 b25 b33 b50 b70 b75 b80 b100 b125 b150 b200 and all-in; first raises r33 r55 r83 r120 and all-in, rNN = the call plus NN% of the pot after calling; or a GTO Wizard library preset), keep the best max_bets / max_raises sizes per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the reduced strategy, the opponent best-responding), re-solve and repeat until stable. |
 | [`postflop_patterns`](#postflop_patterns) | Study patterns of one spot family for agents: how c-bet (and lead) frequency and size, EV, EQ and EQR change by flop texture, then by turn card and river card. level flop (default): a postflop_report over a flop set (flops44, quick, subsetN, flops1755 or a list; cached) grouped into texture classes (A-high .. low, paired, rainbow / two-tone / monotone, connected, and pairs of them such as "A-high rainbow" or "low connected"): per class OOP's first action and IP's after OOP checks (share of each bNN size, check, all-in, and bet total) and both players' EV, EQ, EQR; pattern rows ("IP (after OOP checks) bets b33 62% of the time on A-high rainbow flops (41% on all flops)"). level turn with flop_class (and line, default check / IP's most used bet / call): the class's flops solved (solve cache) and every turn card grouped (overcard, pairs_top, pairs_lower, flush, straight, blank); level river with turn_class (and turn_line): every river card after those turn cards. |
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
-| [`postflop_report_save`](#postflop_report_save) | Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again. |
-| [`postflop_report_load`](#postflop_report_load) | Open a report file written by postflop_report_save: the flop report as postflop_report returned it, the turn and river reports, the arguments it was run with, its title and when it was saved. |
-| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), report (.theta of postflop_report_save), setup (a hand config .json), or null for a file theta does not open. |
+| [`postflop_report_save`](#postflop_report_save) | Parked: refused with code file_parked. |
+| [`postflop_report_load`](#postflop_report_load) | Parked, as postflop_report_save: refused with code file_parked. |
+| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. |
 | [`fast_pack`](#fast_pack) | Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, "Fast packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. |
 | [`spot_fingerprint`](#spot_fingerprint) | The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments normalised as the solve cache does (defaults filled in, range texts without spaces) without those that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). |
 | [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
@@ -248,7 +248,7 @@ ICM for one table of a larger tournament.
 | `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
-| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as "auto". |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. "auto" is decided anew for every solve; "hrc" and "de" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method. |
 
 **`{"model": "continuation"}`**
 
@@ -1207,7 +1207,7 @@ ICM for one table of a larger tournament.
 | `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
-| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as "auto". |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. "auto" is decided anew for every solve; "hrc" and "de" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method. |
 
 **`{"model": "continuation"}`**
 
@@ -1463,7 +1463,7 @@ ICM for one table of a larger tournament.
 | `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
-| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as "auto". |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. "auto" is decided anew for every solve; "hrc" and "de" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method. |
 
 **`{"model": "continuation"}`**
 
@@ -1881,7 +1881,7 @@ ICM for one table of a larger tournament.
 | `other_stacks` | array of number | yes |  | Stacks of the players at the other tables, in chips. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` | With a progressive bounty: average bounty on the players at the other tables. |
-| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as "auto". |
+| `method` | "auto" \| "hrc" \| "de" |  | `"auto"` | "auto": DE-ICM with more than 20 players left in all (this table and the others), HRC's exact integral with 20 or fewer; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). "hrc": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. "de": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. "auto" is decided anew for every solve; "hrc" and "de" stay, whatever the field. A saved hand names the method it was solved with and whether it was automatic (HRC passes over both); going on with it keeps the method. |
 
 **`{"model": "continuation"}`**
 
@@ -2301,7 +2301,7 @@ Flop reports one at a time (GTOpen's report queue): add queues a postflop_report
 
 ## postflop_report_save
 
-Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again.
+Parked: refused with code file_parked. Theta does not save reports to a file for now. Export the numbers as CSV.
 
 `theta --json call postflop_report_save '{..}'` · `POST /api/postflop_report_save` · MCP tool `postflop_report_save`
 
@@ -2318,7 +2318,7 @@ Save a whole postflop report in one file (.theta, kind report): the flop report 
 
 ## postflop_report_load
 
-Open a report file written by postflop_report_save: the flop report as postflop_report returned it, the turn and river reports, the arguments it was run with, its title and when it was saved.
+Parked, as postflop_report_save: refused with code file_parked.
 
 `theta --json call postflop_report_load '{..}'` · `POST /api/postflop_report_load` · MCP tool `postflop_report_load`
 
@@ -2329,7 +2329,7 @@ Open a report file written by postflop_report_save: the flop report as postflop_
 
 ## file_kind
 
-What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), report (.theta of postflop_report_save), setup (a hand config .json), or null for a file theta does not open. Reads only the file's first bytes.
+What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. Reads only the file's first bytes.
 
 `theta --json call file_kind '{..}'` · `POST /api/file_kind` · MCP tool `file_kind`
 

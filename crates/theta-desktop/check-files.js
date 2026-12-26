@@ -1,12 +1,12 @@
 // A check of the desktop app's saving and opening (the bridge, src/bridge.rs; the page's side,
-// web/app/js/desktop.js): drives Save, Open, a report file, the autosave into the Sims folder and the
+// web/app/js/desktop.js): drives Save, Open, the autosave into the Sims folder and the
 // recent files as a user would, with the system's panels answered from a list, and writes what it saw
 // to desktop-files-report.json in the workspace after every step. Run by scripts/desktop-files-check.sh:
 //
 //   THETA_DESKTOP_WORKSPACE=ROOT THETA_SIMS_DIR=SIMS THETA_DESKTOP_PANEL_ANSWERS=answers.json \
 //   THETA_DESKTOP_SCRIPT=check-files.js theta-desktop OPENED.theta
 //
-// answers.json: [Save As target, Open target, Save Report target, null (a cancelled Save)]; the
+// answers.json: [Save As target, Open target, null (a cancelled Save)]; the
 // targets are outside ROOT, so the server reaches them only through the bridge's grants. OPENED.theta
 // (a postflop tree, named on the command line as Explorer and Linux pass a double-clicked file) must
 // open on the Postflop page by itself.
@@ -88,24 +88,10 @@
       return { first: recent[0]?.path, actions: document.querySelectorAll('.act-btn').length };
     });
 
-    let reportPath;
-    await step('Save Report and open it again: one file', async () => {
-      // A real (tiny) flop report: one flop, small ranges, a few iterations.
-      const request = { spot: { pot: 100, stack: 200, oop_range: 'AA,KK,AK', ip_range: 'QQ,JJ,AQ', max_iterations: 20 }, flops: ['Kh7d2c'], cache: false };
-      const flop = await api.run('postflop_report', request);
-      const path = await desktop.autosavePath({ kind: 'report', format: 'theta', name: 'Flop report 1 flops' });
-      const saved = await api.run('postflop_report_save', { path, flop, request });
-      reportPath = saved.path;
-      must((await api.run('file_kind', { path: reportPath })).kind === 'report', 'not a report file');
-      await files.routeOpen(reportPath, 'postflop', null);
-      const dlg = await until(() => [...document.querySelectorAll('dialog')].find((d) => d.open && /Flop report/.test(d.textContent) && /Kh7d2c/.test(d.textContent)), 30000);
-      // Save Report… (menu): the panel's answer is outside the root.
-      window.dispatchEvent(new CustomEvent('theta-desktop', { detail: { type: 'menu', id: 'save-report' } }));
-      const again = await until(async () => (await desktop.recentFiles()).find((e) => /report-saved\.theta$/.test(e.path)), 30000);
-      const back = await api.run('postflop_report_load', { path: again.path });
-      must(back.flop.flops[0].flop === 'Kh7d2c', 'the report did not round-trip');
-      dlg.querySelector('header button')?.click();
-      return { autosaved: reportPath, saved: again.path, flops: back.flops };
+    await step('a report is not saved to a file, and the words say so', async () => {
+      const said = await api.run('postflop_report_save', { path: `${sims}/report.theta`, flop: { flops: [] } }).then(() => '', (e) => String(e?.message || e));
+      must(/does not save reports to a file for now/.test(said), said || 'it was saved');
+      return { said };
     });
 
     await step('autosave into the Sims folder, listed as recent', async () => {

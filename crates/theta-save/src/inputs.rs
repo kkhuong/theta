@@ -104,7 +104,7 @@ struct Caps {
 enum Payoffs {
     ChipEv { #[serde(deserialize_with = "named")] rake: Option<Rake> },
     Icm { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm> },
-    MttIcm { payouts: Vec<f64>, other_stacks: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, other_bounty: f64, method: String },
+    MttIcm { payouts: Vec<f64>, other_stacks: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, other_bounty: f64, method: String, method_chosen: String },
     Milestone { seats: usize, seat_value: f64, extra: Vec<f64>, target: f64 },
     Fgs { payouts: Vec<f64>, #[serde(deserialize_with = "named")] bounty: Option<BountyForm>, depth: usize, depth_3way: usize, #[serde(deserialize_with = "named")] next_level: Option<NextLevel> },
     Continuation { payouts: Vec<f64>, players: usize, steps: usize, max_active: usize },
@@ -455,7 +455,8 @@ fn prize(b: &Option<BountyForm>, players: usize) -> Result<Option<Prize>, String
 
 fn payoffs_of(model: &EquityModel, setup: &HandSetup) -> Result<Payoffs, String> {
     let g = setup.grain;
-    Ok(match model {
+    // (As it is used: "auto" alone says nothing to another program.)
+    Ok(match &model.clone().with_method(setup) {
         EquityModel::ChipEv { rake } => Payoffs::ChipEv {
             rake: rake.as_ref().map(|r| Ok::<_, String>(Rake { fraction: r.fraction, cap: g.chips(r.cap), taken: name_of(&RAKES, &r.kind, "a rake")? })).transpose()?,
         },
@@ -465,8 +466,8 @@ fn payoffs_of(model: &EquityModel, setup: &HandSetup) -> Result<Payoffs, String>
             other_stacks: other_stacks.iter().map(|&x| g.outer(x)).collect(),
             bounty: bounty_of(bounty),
             other_bounty: *other_bounty,
-            // As it is used: "auto" says nothing to another program.
-            method: if method.resolve(other_stacks.len(), setup.compat) == MttMethod::De { "de" } else { "hrc" }.into(),
+            method: method.names().0.into(),
+            method_chosen: method.names().1.into(),
         },
         EquityModel::Milestone { seats, seat_value, extra, target } => Payoffs::Milestone { seats: *seats, seat_value: *seat_value, extra: extra.clone(), target: g.outer(*target) },
         EquityModel::Fgs { payouts, bounty, depth, depth_3way, next_level } => Payoffs::Fgs {
@@ -490,12 +491,12 @@ fn model_of(p: &Payoffs, setup: &HandSetup) -> Result<EquityModel, String> {
             rake: rake.as_ref().map(|r| Ok::<_, String>(Raked { fraction: r.fraction, cap: g.units(r.cap), kind: by_name(&RAKES, &r.taken, "taken")? })).transpose()?,
         },
         Payoffs::Icm { payouts, bounty } => EquityModel::Icm { payouts: payouts.clone(), bounty: prize(bounty, n)? },
-        Payoffs::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => EquityModel::MttIcm {
+        Payoffs::MttIcm { payouts, other_stacks, bounty, other_bounty, method, method_chosen } => EquityModel::MttIcm {
             payouts: payouts.clone(),
             other_stacks: other_stacks.iter().map(|&x| g.inner(x)).collect(),
             bounty: prize(bounty, n)?,
             other_bounty: *other_bounty,
-            method: by_name(&[("de", MttMethod::De), ("hrc", MttMethod::Hrc)], method, "method")?,
+            method: MttMethod::named(method, method_chosen)?,
         },
         Payoffs::Milestone { seats, seat_value, extra, target } => EquityModel::Milestone { seats: *seats, seat_value: *seat_value, extra: extra.clone(), target: g.inner(*target) },
         Payoffs::Fgs { payouts, bounty, depth, depth_3way, next_level } => EquityModel::Fgs {
@@ -1048,8 +1049,10 @@ pub(crate) mod tests {
         }
         // As it is used, not "auto".
         let auto = EquityModel::MttIcm { payouts: vec![1.0], other_stacks: vec![10.0; 120], bounty: None, other_bounty: 0.0, method: MttMethod::Auto };
-        assert_eq!(list(&setup, &auto, &rules()).to_value().unwrap()["payoffs"]["method"], "de");
-        assert_eq!(list(&setup.clone().with_compat(Compat::Hrc), &auto, &rules()).to_value().unwrap()["payoffs"]["method"], "hrc");
+        for (compat, method) in [(Compat::Fixed, "de"), (Compat::Hrc, "hrc")] {
+            let v = list(&setup.clone().with_compat(compat), &auto, &rules()).to_value().unwrap();
+            assert_eq!((&v["payoffs"]["method"], &v["payoffs"]["method_chosen"]), (&json!(method), &json!("auto")));
+        }
     }
 
     #[test]

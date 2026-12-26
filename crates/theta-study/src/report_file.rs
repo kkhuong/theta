@@ -1,3 +1,6 @@
+//! **Reports are not saved to files for now** (owner, 2026-12-26; docs/reference/reports-parked.md): the two operations answer with `said::reports_parked`'s
+//! words, and so does every operation that is given such a file ([`given`]). The code below stays; its tests call it by [`inside`], which no operation does.
+//!
 //! Report files and file kinds: `postflop_report_save` writes a whole postflop report (the flop
 //! report, then the turn and river reports made from it) into one `.theta` file,
 //! `postflop_report_load` opens it again, and `file_kind` names what a file is (preflop hand,
@@ -118,8 +121,39 @@ fn flop_count(flop: &Value) -> usize {
     flop.get("flops").and_then(Value::as_array).map_or(0, Vec::len)
 }
 
-/// `postflop_report_save`.
+fn path_in(args: &Value) -> &str {
+    args["path"].as_str().unwrap_or("a report")
+}
+
+/// `postflop_report_save`: parked.
 pub fn save(args: &Value) -> Result<Output, String> {
+    Err(theta_runtime::fault::said::report_refused(path_in(args)))
+}
+
+/// `postflop_report_load`: parked.
+pub fn load(args: &Value) -> Result<Output, String> {
+    save(args)
+}
+
+/// Refuses a call that names a report file to be read, whichever operation it is.
+pub fn given(args: &Value) -> Result<(), String> {
+    // (With its checksum: one flipped bit makes a pot of three a report, and that file is damaged, as its own reader says.)
+    let whole = |p: &str| std::fs::File::open(p).is_ok_and(|mut f| theta_runtime::stored::header::Header::read(&mut f).is_ok());
+    let report = |p: &&str| theta_save::report::file_kind(p) == Some("report") && whole(p);
+    match ["file", "path", "input"].iter().filter_map(|k| args[*k].as_str()).find(report) {
+        Some(path) => Err(theta_runtime::fault::said::report_refused(path)),
+        None => Ok(()),
+    }
+}
+
+/// Saving and opening a report as they were, from inside.
+#[doc(hidden)]
+pub mod inside {
+    pub use super::{load_report as load, save_report as save};
+}
+
+#[doc(hidden)]
+pub fn save_report(args: &Value) -> Result<Output, String> {
     let a: SaveArgs = crate::parse(args)?;
     let path = std::path::Path::new(&a.path);
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("theta")) {
@@ -185,8 +219,8 @@ pub fn save(args: &Value) -> Result<Output, String> {
     Ok(Output { json, text })
 }
 
-/// `postflop_report_load`.
-pub fn load(args: &Value) -> Result<Output, String> {
+#[doc(hidden)]
+pub fn load_report(args: &Value) -> Result<Output, String> {
     let a: PathArgs = crate::parse(args)?;
     let (mut report, saved_at) = Report::read_file(&a.path)?;
     crate::equity::saved_fgs_depth(&mut report.request);
@@ -212,7 +246,7 @@ pub fn load(args: &Value) -> Result<Output, String> {
 pub fn kind_of(path: &std::path::Path) -> (String, Option<&'static str>) {
     let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     let kind = match ext.as_str() {
-        "theta" => theta_save::report::file_kind(path),
+        "theta" => theta_save::report::file_kind(path).filter(|kind| *kind != "report"),
         "hrcz" | "hrcv" => Some("preflop"),
         "json" => Some("setup"),
         _ => None,
@@ -233,6 +267,7 @@ pub fn kind(args: &Value) -> Result<Output, String> {
     let text = match (&meta, kind) {
         (None, _) => format!("{}: no such file", a.path),
         (Some(_), Some(kind)) => format!("{}: {kind} ({format})", a.path),
+        (Some(_), None) if theta_save::report::file_kind(path) == Some("report") => theta_runtime::fault::said::report_refused(&a.path),
         (Some(_), None) if json["format"] == "cfr" => theta_runtime::fault::said::cfr_refused(&a.path),
         (Some(_), None) => format!("{}: not a file theta opens", a.path),
     };
@@ -241,6 +276,7 @@ pub fn kind(args: &Value) -> Result<Output, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::inside::{load, save};
     use super::*;
     use theta_runtime::tempdir::TempDir;
 
@@ -281,7 +317,15 @@ mod tests {
         assert_eq!(back.json["flop"], flop);
         assert_eq!(back.json["title"], "Again");
         assert_eq!(back.json["turn"], json!({}));
-        assert_eq!(kind(&json!({"path": path})).unwrap().json["kind"], "report");
+        // No operation saves, opens or names one, and all say so in the same words.
+        let parked = "Theta does not save reports to a file for now. Export the numbers as CSV";
+        let what = kind(&json!({"path": path})).unwrap();
+        assert!(what.json["kind"].is_null() && what.text.contains(parked), "{}", what.text);
+        for e in [super::save(&json!({"path": dir.file("new.theta"), "flop": flop})).unwrap_err(), super::load(&json!({"path": path})).unwrap_err(), given(&json!({"file": path})).unwrap_err()] {
+            assert!(e.contains(parked), "{e}");
+            assert_eq!(theta_runtime::fault::of(&e).unwrap().json()["code"], "file_parked");
+        }
+        assert!(!std::path::Path::new(&dir.file("new.theta")).exists() && given(&json!({"save": path, "file": dir.file("none.theta")})).is_ok());
         assert!(save(&json!({"path": dir.file("x.cfr"), "flop": flop})).unwrap_err().contains(".theta"));
         let missing = kind(&json!({"path": dir.file("none.theta")})).unwrap().json;
         assert_eq!((missing["exists"].clone(), missing["kind"].clone()), (json!(false), Value::Null));

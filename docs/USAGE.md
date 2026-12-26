@@ -1070,22 +1070,11 @@ one call:
     theta --json call report_queue '{"action":"add","args":{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","standard_sizes":true}}'
     theta --json call report_queue '{"action":"list"}'
 
-- `postflop_report_save` / `postflop_report_load`: a whole report in one file, so an expensive report is opened, never
-  solved again. Save takes `path` (a `.theta` file; an existing one only with `overwrite: true`), `flop` (the flop
-  report as `postflop_report` or `report_queue`'s `result` returned it), and optionally `request` (the arguments it
-  was run with), `turn` (`{flop: turn report}`) and `river` (`{"flop turn": river report}`), `title`. The file is a
-  `.theta` of kind report (header flag 3; theta-save's `report` module: the JSON, zstd-compressed). Load (`path`)
-  returns `flop`, `turn`, `river`, `request`, `title`, `time_saved` and the number of `flops`. The Postflop page's
-  flop report has Save…, and opening the file (Open, Open Recent, Finder) shows the report again. The app's turn and
-  river reports (the Sims reports, docs/GUI.md) are kept as its report documents (`js/simsreportmodel.js`: `kind`,
-  `line`, `steps`, `pot`, `behind`, `first` / `reply` actions, one row per card with both decisions' frequencies and
-  both players' EV, EQ, EQR); the server stores them as given.
+- Reports are not saved to files for now, by no operation, command or page ([reference/reports-parked.md](reference/reports-parked.md)):
+  `postflop_report_save` and `postflop_report_load` refuse. Export the numbers as CSV.
 - `file_kind`: what a file is before opening it (`path` -> `exists`, `bytes`, `format` (the extension) and `kind`:
-  preflop, postflop, multiway, report, setup, or null). Reads only the file's first bytes; the app routes a file to
+  preflop, postflop, multiway, setup, or null). Reads only the file's first bytes; the app routes a file to
   its page with it.
-
-    theta --json call postflop_report_save '{"path":"btn-bb.theta","flop":{..postflop_report answer..},"request":{..}}'
-    theta --json call postflop_report_load '{"path":"btn-bb.theta"}'
 
 - `postflop_turn_cards`: a turn decision read by what the turn card did to the flop. `handle`, `line` (the flop
   actions up to the turn card: `"check, check"` or a Pio path `"r:0:c:c"`) and `after` (turn actions after the card,
@@ -2036,8 +2025,7 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
 
 - **File menu** (macOS: the menu bar; Windows and Linux: in the window, Ctrl for ⌘): New Sim ⌘N (the Sims home),
   Open… ⌘O, Open Recent (Clear Menu), Close Window ⌘W, Save ⌘S (into the sim's file: its autosave or the file it was
-  saved as), Save As… ⇧⌘S, Save Setup Only… (preflop: the hand config, .json), Save Report… (the flop report on
-  screen), Export (HRC .hrcz for a preflop hand), Show Sims Folder ⌥⌘R. Items
+  saved as), Save As… ⇧⌘S, Save Setup Only… (preflop: the hand config, .json), Export (HRC .hrcz for a preflop hand), Show Sims Folder ⌥⌘R. Items
   that do not apply to the page are greyed out.
 - **The system's Open and Save panels.** Save As first asks theta's two choices, Format (preflop: theta .theta, or HRC
   .hrcz) and Precision for .theta (Exact: the same numbers, can keep solving;
@@ -2055,7 +2043,7 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
 The page reaches the shell only through a few commands of its own (`crates/theta-desktop/src/bridge.rs` says which
 and why that is safe: no Tauri core or plugin commands, files only as the user picked them). The web GUI in a
 browser keeps the in-page Save and Open dialogs. `crates/theta-desktop/check-files.sh THETA_BIN` checks Save, Open,
-report files, the autosave and the recent files in the real window.
+the autosave and the recent files in the real window.
 
 **Practice** (`practice_round`, `practice_grade`, `practice_score`; the GUI's Practice page, `X`; after GTOpen 1.60.0,
 reimplemented): your own decisions from a My hands review, dealt again one at a time. Nothing is solved: the review
@@ -2435,8 +2423,8 @@ in memory, never an answer.
 - **FGS and ICM, batched.** FGS values the next hands breadth first: all the different hands at each depth are
   collected, then valued from the last depth up, each depth as one batch on every thread, with the threshold solver
   remembering values while the thresholds they depend on stay the same; the end states valued by ICM are valued 8 at
-  a time side by side (`theta_payout::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with 100+ players at other
-  tables) the ends of a tree are too. The numbers are the same to the last bit as the classic order of work, which
+  a time side by side (`theta_payout::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with more than 20 players
+  left) the ends of a tree are too. The numbers are the same to the last bit as the classic order of work, which
   stays selectable for comparisons: `THETA_FGS=classic` (FGS recursion as HRC does it), `THETA_ICM=classic` (ICM and
   DE-ICM's field one at a time), `THETA_ENDS=classic` (tree ends one at a time). Measured on final tables (push/fold): FGS
   depth 1 3-3.7x faster, depth 2 1.8-2.5x, depth 3 1.75x; MTT ICM with 1000 players at other tables 2x (most of it

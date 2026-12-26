@@ -123,22 +123,18 @@ pub(crate) fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_report_save",
-            description: "Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's \
-                          answer), then the turn and river reports made from it, with the arguments it was run with, so an \
-                          expensive report is opened later and never solved again.",
+            description: "Parked: refused with code file_parked. Theta does not save reports to a file for now. Export the numbers as CSV.",
             input_schema: theta_study::report_file::save_schema(),
         },
         Operation {
             name: "postflop_report_load",
-            description: "Open a report file written by postflop_report_save: the flop report as postflop_report returned it, \
-                          the turn and river reports, the arguments it was run with, its title and when it was saved.",
+            description: "Parked, as postflop_report_save: refused with code file_parked.",
             input_schema: theta_study::report_file::load_schema(),
         },
         Operation {
             name: "file_kind",
             description: "What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, \
-                          .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), report (.theta of \
-                          postflop_report_save), setup (a hand config .json), or null for a file theta does not open. Reads \
+                          .hrcv), postflop (a heads-up tree: .theta), multiway (.theta), setup (a hand config .json), or null for a file theta does not open. Reads \
                           only the file's first bytes.",
             input_schema: theta_study::report_file::kind_schema(),
         },

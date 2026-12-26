@@ -415,9 +415,18 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     cache::through(name, args, |args| call_uncached(name, args))
 }
 
+/// Whether the file at `path` is a report, which is not opened for now: the lists of files leave it out.
+pub fn is_report(path: &std::path::Path) -> bool {
+    theta_study::report_file::given(&json!({"path": path.to_string_lossy()})).is_err()
+}
+
 /// [`call`] without the solve cache.
 pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
+    // (Reports are not opened from files for now: docs/reference/reports-parked.md.)
+    if name != "file_kind" {
+        theta_study::report_file::given(args)?;
+    }
     // First use on this machine (or a new theta): measure the speed settings first.
     tune::ensure(name, args);
     let _solving = tune::mark_solving(name, args);

@@ -95,7 +95,7 @@ fn payoff_words(setup: &HandSetup, model: &EquityModel) -> Value {
         EquityModel::Icm { payouts, bounty: b } => json!({"model": "icm", "payouts": payouts, "bounty": bounty(b)}),
         EquityModel::MttIcm { payouts, other_stacks, bounty: b, other_bounty, method } => json!({
             "model": "mtt_icm", "payouts": payouts, "other_stacks": other_stacks.iter().map(|&s| setup.grain.outer(s)).collect::<Vec<_>>(),
-            "bounty": bounty(b), "bounty_of_each_other_player": other_bounty, "method": format!("{method:?}").to_lowercase(),
+            "bounty": bounty(b), "bounty_of_each_other_player": other_bounty, "method": method.names().0, "method_chosen": method.names().1,
         }),
         EquityModel::Milestone { seats, seat_value, extra, target } => json!({
             "model": "milestone_satellite", "seats": seats, "seat_value": seat_value, "extra_prizes": extra, "target_stack": setup.grain.outer(*target),

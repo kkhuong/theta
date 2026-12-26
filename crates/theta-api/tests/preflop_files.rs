@@ -118,6 +118,13 @@ fn a_file_is_solved_again_from_its_own_list() {
             if what.starts_with("flops") {
                 call_again["postflop"]["cache_dir"] = json!("");
             }
+            // (A method that was automatic is so again for a hand taken from a file, which may be changed: left out there. The file says which it was.)
+            if again["equity"]["model"] == "mtt_icm" {
+                assert!(again["equity"].get("method").is_none(), "{what}");
+                let list = theta_hrc::files::settings_of_file(&file).unwrap()["inputs"].clone();
+                assert_eq!(list["payoffs"]["method_chosen"], "auto", "{list}");
+                call_again["equity"]["method"] = list["payoffs"]["method"].clone();
+            }
             use_others(true);
             match call("nash", &call_again) {
                 Ok(v) if numbers(&v) == numbers(&first) => {}
