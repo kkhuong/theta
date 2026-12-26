@@ -392,9 +392,10 @@ export function postflopPage() {
   }
 
   /** The open spot was solved again (nodelocks, a bonus, trust the read, a player model): what the page says of the solve is the new
-   *  one's. `r`: that answer; an edit without a solve changes nothing here (the node says "Not re-solved"). */
+   *  one's. `r`: that answer, also of a solve with nothing left to solve (a model that fixes every decision: 0 iterations). Not for an edit
+   *  without a solve: that changes nothing here (the node says "Not re-solved"). */
   async function solvedAgain(r) {
-    if (!handle || !solveInfo || (r?.run && !(r.run.iterations > 0))) return;
+    if (!handle || !solveInfo) return;
     // (A sweep of trust levels says nothing of its last solve: how that one stopped is not known, only what it reached.)
     const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
     if (!n?.results) return;
@@ -1284,7 +1285,7 @@ export function postflopPage() {
     try {
       const r = await job.promise;
       const after = await responses(lockedPath).catch(() => []);
-      await solvedAgain(r);
+      if (solveNow) await solvedAgain(r);
       lockCompare = { ...r, path: lockedPath, replies: before.map((b) => ({ ...b, after: after.find((x) => x.token === b.token)?.actions || [] })) };
       solveTick++;
       for (const fp of r.frozen || []) await locks.record(fp, null, solveNow);
@@ -1310,7 +1311,7 @@ export function postflopPage() {
         const started = Date.now();
         job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
-        try { const r = await job.promise; await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
+        try { const r = await job.promise; if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
       }),
       onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
     });
