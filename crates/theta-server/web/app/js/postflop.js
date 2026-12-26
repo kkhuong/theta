@@ -36,6 +36,7 @@ import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
+import { sharesOf } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
@@ -1309,23 +1310,43 @@ export function postflopPage() {
     await doLock({ strategy });
   }
 
+  /** A field per action for its frequency: what is typed stays, the actions left alone take the rest (frequencies.js). `now`: the
+   *  shares before, in deco order. shares() throws what is wrong with them. */
+  function frequencyFields(deco, now) {
+    const typed = deco.map(() => null);
+    const inputs = deco.map((a, i) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((now[i] ?? 0) * 100), 'aria-label': `${a.label}, %`, style: { width: '80px' } }));
+    const says = h('div', { class: 'small', role: 'status' });
+    const shares = () => sharesOf(now, typed);
+    inputs.forEach((x, i) => x.addEventListener('input', () => {
+      typed[i] = x.value.trim() === '' ? null : x.value;
+      try {
+        const all = shares();
+        inputs.forEach((y, j) => { if (typed[j] == null && j !== i) y.value = Math.round(all[j] * 1000) / 10; });
+        clear(says);
+      } catch (e) { clear(says, problemEl(e, { small: true })); }
+    }));
+    return { shares, says, el: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), says] };
+  }
+  /** Asks with such fields until the frequencies can be kept as typed; null: cancelled. */
+  async function askFrequencies(fields, options) {
+    for (;;) {
+      if (!await dialog({ ...options, buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']] })) return null;
+      try { return fields.shares(); } catch (e) { clear(fields.says, problemEl(e, { small: true })); }
+    }
+  }
+
   async function lockFrequencies(deco) {
-    const inputs = deco.map((a) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((a.frequency ?? 0) * 100), style: { width: '80px' } }));
+    const fields = frequencyFields(deco, deco.map((a) => a.frequency ?? 0));
     let fit = lockOpts.fit || 'ev';
     const FITS = { ev: 'The hands that lose least by switching switch, in EV order; the last hand in part (GTO Wizard\'s way). Instant, but a perfect counter can punish it.', scale: 'Every hand\'s frequency of the action changes by the same factor (the other actions in proportion): the solution keeps its shape; a hand that never took the action still does not when it goes down.', exploit: 'The solve finds the way to your number that gives the other player the least (a price per action tuned while solving), then locks it. Takes a solve.' };
     const fitText = h('p', { class: 'small muted' }, FITS[fit]);
     const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; }, { label: 'Which hands change', small: true });
-    const ok = await dialog({
+    const shares = await askFrequencies(fields, {
       title: 'Nodelock overall frequencies',
-      body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])),
+      body: [fields.el,
         h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
-      buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']],
     });
-    if (!ok) return;
-    const target = inputs.map((x) => Math.max(0, Number(x.value) || 0));
-    const sum = target.reduce((a, b) => a + b, 0);
-    if (!(sum > 0)) return;
-    const shares = target.map((x) => x / sum);
+    if (!shares) return;
     if (fit !== 'ev') {
       // The server fits one action's share (the others keep their proportions): the one changed most.
       let j = 0;
@@ -1339,11 +1360,11 @@ export function postflopPage() {
 
   async function lockHand(deco, name) {
     const cell = node.grid?.[name];
-    const inputs = deco.map((a) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((cell?.strategy?.[a.index] ?? 0) * 100), style: { width: '80px' } }));
-    const ok = await dialog({ title: `Nodelock ${name}`, body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), h('p', { class: 'small muted' }, 'Every combo of the hand plays this mix; the other hands keep their solved strategy. The decision is nodelocked and solved again.')], buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']] });
-    if (!ok) return;
+    const fields = frequencyFields(deco, deco.map((a) => cell?.strategy?.[a.index] ?? 0));
+    const shares = await askFrequencies(fields, { title: `Nodelock ${name}`, body: [fields.el, h('p', { class: 'small muted' }, 'Every combo of the hand plays this mix; the other hands keep their solved strategy. The decision is nodelocked and solved again.')] });
+    if (!shares) return;
     const row = new Array(node.actions.length).fill(0);
-    deco.forEach((a, i) => { row[a.index] = Math.max(0, Number(inputs[i].value) || 0); });
+    deco.forEach((a, i) => { row[a.index] = shares[i]; });
     await doLock({ strategy: { [name]: row } });
   }
 

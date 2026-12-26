@@ -76,5 +76,17 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
 }
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
+// A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
+const { sharesOf } = await load('frequencies.js');
+const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
+eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
+eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
+eq('nothing typed', near(sharesOf([0.123, 0.877], [null, null])), [0.123, 0.877]);
+eq('all typed', near(sharesOf([0.5, 0.5], ['30', '70'])), [0.3, 0.7]);
+eq('all typed, rounded thirds', near(sharesOf([0.4, 0.3, 0.3], ['33.3', '33.3', '33.3'])), [0.3333, 0.3333, 0.3333]);
+refuses('140 %', () => sharesOf([0.2, 0.8], ['80', '60']), '140 %');
+refuses('all typed, 60 %', () => sharesOf([0.2, 0.8], ['40', '20']), '60 %');
+refuses('no number', () => sharesOf([0.2, 0.8], ['-1', null]), '0 to 100');
+
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');
