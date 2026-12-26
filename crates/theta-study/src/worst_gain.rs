@@ -33,6 +33,20 @@ pub fn put(out: &mut Value, gain: [f64; 2], scale: f64, seats: &Seats) {
     }
 }
 
+/// Whether a solve's numbers can be of one strategy: a best response is never worth less than what the player has (`gain` = `best` - `ev`, each for OOP
+/// and IP). Rounding can put a gain a little below 0; more than that means that the EVs and the best responses were read from different rows
+/// (2026-12-26: an exploitability of -6.4 % was shown, and taken for solved). `depth`: the largest pot over the first. An error then, not an answer.
+pub fn one_strategy(ev: [f64; 2], best: [f64; 2], gain: [f64; 2], depth: f64) -> Result<(), String> {
+    // Sums of 32-bit numbers as large as the largest pot, some hundred steps of the last bit.
+    let largest = ev.iter().chain(&best).fold(0.0f64, |m, x| m.max(x.abs())) * depth;
+    let rounding = largest / 65536.0;
+    let Some(p) = (0..2).find(|&p| gain[p] < -rounding) else { return Ok(()) };
+    Err(theta_runtime::fault::said::broke_down().text(format!(
+        "{}'s best response is worth less than what he has ({} against {}): the EVs and the best responses are not of one strategy, so none is shown",
+        ["OOP", "IP"][p], best[p], ev[p]
+    )))
+}
+
 /// The same two of `from` into `out`.
 pub fn copy(out: &mut Value, from: &Value) {
     for k in ["worst_gain", "weaker_side"] {
@@ -87,6 +101,18 @@ pub fn least_exact(rows: &[Value]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A gain below 0 is rounding or an error; a number that is none is another check's.
+    #[test]
+    fn a_best_response_under_the_ev_is_an_error() {
+        let of = |ev: [f64; 2], best: [f64; 2]| one_strategy(ev, best, [best[0] - ev[0], best[1] - ev[1]], 7.0);
+        assert_eq!(of([60.0, 40.0], [60.2, 40.3]), Ok(()));
+        assert_eq!(of([60.0, 40.0], [59.9999, 39.9995]), Ok(()), "rounding");
+        let e = of([63.65, 36.35], [50.7, 36.5]).unwrap_err();
+        assert!(e.contains("OOP's best response") && e.contains("not of one strategy"), "{e}");
+        assert!(of([60.0, 40.0], [60.0, 39.9]).unwrap_err().contains("IP's"));
+        assert_eq!(of([f64::NAN, 40.0], [60.0, 40.0]), Ok(()));
+    }
 
     fn answer(gain: [f64; 2], scale: f64, seats: Seats) -> Value {
         let mut v = json!({"exploitability_pct": (gain[0] + gain[1]) / 2.0 / scale * 100.0});
