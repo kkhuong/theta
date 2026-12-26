@@ -449,7 +449,7 @@ fn every_edit_is_refused_beside_a_lock_of_pios() {
         let before = state();
         let shown = first(&h, "r:0", "KK");
         let strategy = pios(&h, "r:0", 0.9, None).remove(0);
-        for command in ["lock_node r:0:c", "lock_line r:0:c", "lock_up_to river", "combo_lock_node r:0:c 1", &strategy, "set_equal_strats", "set_mes OOP", "go 300 steps", "go_cfr 300", "solve_partial r:0"] {
+        for command in ["lock_node r:0:c", "lock_line r:0:c", "lock_up_to river", "combo_lock_node r:0:c 1", &strategy, "set_equal_strats", "set_mes OOP", "go 300 steps", "go_cfr 300", "solve_partial r:0", "load_script lines.txt", "load_script_silent lines.txt"] {
             let (name, text) = (&command[..command.len().min(30)], say(&h, &[command.into()]));
             assert!(text.contains("ERROR") && text.contains("Theta's nodelocks"), "{name}: {text}");
             assert_eq!((state(), first(&h, "r:0", "KK")), (before, shown.clone()), "{name}");
