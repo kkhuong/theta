@@ -1148,15 +1148,15 @@
                 "frequency": 0.7113,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.1991,
-                  "denial": 0.0259,
+                  "value": 0.1974,
+                  "denial": 0.0258,
                   "bluff": 0.0,
                   "draw": 0.0,
                   "lost": 0.0,
                   "pays": -0.026,
                   "bloat": -0.0014,
                   "raised": 0.0,
-                  "split": 0.0008
+                  "split": 0.0009
                 }
               },
               {
@@ -1199,12 +1199,12 @@
                 "frequency": 0.3219,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.239,
-                  "denial": 0.0389,
+                  "value": 0.2389,
+                  "denial": 0.0388,
                   "bluff": 0.0,
                   "draw": 0.0,
                   "lost": 0.0,
-                  "pays": -0.0809,
+                  "pays": -0.0807,
                   "bloat": 0.0,
                   "raised": 0.0,
                   "split": 0.0
@@ -1217,11 +1217,11 @@
                 "flops": 1,
                 "bet_parts": {
                   "value": 0.0,
-                  "denial": 0.0839,
-                  "bluff": 0.2132,
+                  "denial": 0.0847,
+                  "bluff": 0.2124,
                   "draw": 0.0,
                   "lost": 0.0,
-                  "pays": -0.3477,
+                  "pays": -0.3465,
                   "bloat": 0.0,
                   "raised": 0.0,
                   "split": 0.0
@@ -2254,32 +2254,32 @@
                     "combos": 12.0,
                     "frequency": 0.71132,
                     "parts": {
-                      "value": 0.18882,
-                      "denial": 0.02584,
+                      "value": 0.18684,
+                      "denial": 0.02578,
                       "bluff": 0.0,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.0258,
-                      "bloat": -0.0013,
+                      "pays": -0.02574,
+                      "bloat": -0.00127,
                       "raised": 0.0,
-                      "split": 0.00104
+                      "split": 0.00108
                     },
                     "bet_parts": {
-                      "value": 0.19907,
-                      "denial": 0.02589,
+                      "value": 0.19741,
+                      "denial": 0.02582,
                       "bluff": 0.0,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.02603,
-                      "bloat": -0.00143,
+                      "pays": -0.02598,
+                      "bloat": -0.0014,
                       "raised": 0.0,
-                      "split": 0.00082
+                      "split": 0.00086
                     },
                     "from": {
                       "value": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 1.9907
+                          "amount": 1.97406
                         },
                         {
                           "kind": "King high",
@@ -2297,11 +2297,11 @@
                       "denial": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 0.12882
+                          "amount": 0.12826
                         },
                         {
                           "kind": "King high",
-                          "amount": 0.12782
+                          "amount": 0.12771
                         },
                         {
                           "kind": "Middle pair",
@@ -2323,20 +2323,20 @@
                       "pays": [
                         {
                           "kind": "Set",
-                          "amount": -0.26033
+                          "amount": -0.25981
                         }
                       ],
                       "bloat": [
                         {
                           "kind": "the same hand",
-                          "amount": -0.01428
+                          "amount": -0.01401
                         }
                       ],
                       "raised": [],
                       "split": [
                         {
                           "kind": "the same hand",
-                          "amount": 0.00823
+                          "amount": 0.00859
                         }
                       ]
                     }
@@ -2347,23 +2347,23 @@
                     "combos": 3.0,
                     "frequency": 0.3219,
                     "parts": {
-                      "value": 0.23941,
-                      "denial": 0.03913,
+                      "value": 0.23924,
+                      "denial": 0.03903,
                       "bluff": 0.0,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.08134,
+                      "pays": -0.08114,
                       "bloat": 0.0,
                       "raised": 0.0,
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 0.23904,
-                      "denial": 0.03891,
+                      "value": 0.23887,
+                      "denial": 0.03881,
                       "bluff": 0.0,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.08091,
+                      "pays": -0.0807,
                       "bloat": 0.0,
                       "raised": 0.0,
                       "split": 0.0
@@ -2372,7 +2372,7 @@
                       "value": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 2.39043
+                          "amount": 2.38866
                         },
                         {
                           "kind": "King high",
@@ -2390,11 +2390,11 @@
                       "denial": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 0.30308
+                          "amount": 0.30265
                         },
                         {
                           "kind": "King high",
-                          "amount": 0.08447
+                          "amount": 0.08387
                         },
                         {
                           "kind": "Middle pair",
@@ -2420,11 +2420,11 @@
                       "pays": [
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": -0.62548
+                          "amount": -0.62349
                         },
                         {
                           "kind": "Set",
-                          "amount": -0.18364
+                          "amount": -0.18355
                         }
                       ],
                       "bloat": [],
@@ -2439,22 +2439,22 @@
                     "frequency": 0.06402,
                     "parts": {
                       "value": 0.0,
-                      "denial": 0.06035,
-                      "bluff": 0.23332,
+                      "denial": 0.06343,
+                      "bluff": 0.23013,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.38121,
+                      "pays": -0.37581,
                       "bloat": 0.0,
                       "raised": 0.0,
                       "split": 0.0
                     },
                     "bet_parts": {
                       "value": 0.0,
-                      "denial": 0.08387,
-                      "bluff": 0.21315,
+                      "denial": 0.08468,
+                      "bluff": 0.21241,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.34774,
+                      "pays": -0.34651,
                       "bloat": 0.0,
                       "raised": 0.0,
                       "split": 0.0
@@ -2477,11 +2477,11 @@
                       "denial": [
                         {
                           "kind": "King high",
-                          "amount": 0.83739
+                          "amount": 0.84548
                         },
                         {
                           "kind": "Middle pair",
-                          "amount": 0.00133
+                          "amount": 0.00132
                         },
                         {
                           "kind": "Flush draw",
@@ -2491,7 +2491,7 @@
                       "bluff": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 2.13145
+                          "amount": 2.12407
                         },
                         {
                           "kind": "Top pair, top kicker",
@@ -2511,15 +2511,15 @@
                       "pays": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": -2.17359
+                          "amount": -2.16602
                         },
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": -0.85364
+                          "amount": -0.85054
                         },
                         {
                           "kind": "Set",
-                          "amount": -0.45014
+                          "amount": -0.44853
                         },
                         {
                           "kind": "Flush draw",
@@ -2651,7 +2651,7 @@
                         },
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 2.1409
+                          "amount": 2.14089
                         },
                         {
                           "kind": "Middle pair",
