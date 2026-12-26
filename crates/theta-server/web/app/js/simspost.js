@@ -180,6 +180,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     if (!studyCache.has(key)) studyCache.set(key, run('postflop_study', { handle, line: n.path }).catch((e) => { studyCache.delete(key); throw e; }));
     studyCache.get(key).then((r) => {
       clear(body, curves(r, c), valuesTable(n));
+      fitTablesIn(body);
     }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Equity'), h('div', { class: 'sm-keys' }, h('span', null, h('i', { style: { background: OOP_C } }), pos.oop), h('span', null, h('i', { style: { background: IP_C } }), pos.ip))), body);
   }

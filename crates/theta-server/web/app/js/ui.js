@@ -181,7 +181,8 @@ export function toast(message, kind = 'info') {
   const open = [...document.querySelectorAll('dialog[open]')].pop();
   const host = error && open ? open.querySelector('.toasts') || open.appendChild(h('div', { class: 'toasts', role: 'status' })) : toastHost;
   host.append(t);
-  leave(error ? 10000 : 2600);
+  // A sentence or two takes longer to read than "Saved".
+  leave(error ? 10000 : t.textContent.length > 80 ? 6000 : 2600);
 }
 
 // ---------- problems ----------

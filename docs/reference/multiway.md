@@ -97,6 +97,8 @@ cards on their own where they do not. The answer's `warnings` (`{code, message}`
 - `suits_untested`: the same, but the larger tree does not fit in memory and the smaller one does, so alike suits are solved once all the same.
 - `suits_apart`: matching hands were played differently. The numbers are right; solve again with `isomorphism: false`.
 
+The app's 3-way page shows every warning, and what an opened file has to say (`storage_note`, `file_info.notes`), under the accuracy and in "Solved with"; one that asks to solve again stands out.
+
 A file solved in full opens in full: where that does not fit, the refusal says how much memory it needs.
 
 ## Node locking
