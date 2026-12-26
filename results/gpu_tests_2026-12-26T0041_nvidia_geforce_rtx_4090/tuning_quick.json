@@ -1,0 +1,1095 @@
+{
+  "format": 3,
+  "fingerprint": {
+    "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+    "cores": 13,
+    "performance_cores": null,
+    "memory_gb": 57,
+    "os": "linux",
+    "arch": "x86_64",
+    "theta_version": "0.1.0 release 10",
+    "knobs": "7644a7a9cd76c368",
+    "races": 2,
+    "gpu_kernels": "2026-12-25",
+    "features": [
+      "gpu-cubecl",
+      "gpu-cubecl-cuda"
+    ],
+    "cpu_walk": "phases",
+    "gpu_adapter": "CubeCL cuda: NVIDIA GeForce RTX 4090",
+    "gpu": "CubeCL cuda: NVIDIA GeForce RTX 4090",
+    "build": "287923232 bytes, modified 1798246029",
+    "gpu_path": true
+  },
+  "tuned_at": 1798247955,
+  "profile": "quick",
+  "interrupted": null,
+  "device_plan": 3,
+  "seconds": 24.5,
+  "margin": 0.03,
+  "confidence": "normal",
+  "device_holdout": null,
+  "knobs": {
+    "threads.mc": {
+      "value": 13,
+      "default": 13,
+      "workload": "nash monte_carlo, 6 players 10 bb push/fold",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "13": {
+          "median_ms": 117.8,
+          "runs_ms": [
+            117.5,
+            117.8,
+            118.1
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "6": {
+          "median_ms": 219.9,
+          "runs_ms": [
+            217.8,
+            219.9,
+            222.5
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 1.1
+    },
+    "mc.deal_batch": {
+      "value": null,
+      "measured": null,
+      "note": "not measured by the quick profile (theta tune measures it)"
+    },
+    "threads.nash": {
+      "value": 13,
+      "default": 13,
+      "workload": "nash enumerated, ICM, 6-player final table push/fold",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "13": {
+          "median_ms": 879.7,
+          "runs_ms": [
+            873.7,
+            879.7,
+            880.0
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "6": {
+          "median_ms": 1144.9,
+          "runs_ms": [
+            1141.1,
+            1144.9,
+            1160.0
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 7.1
+    },
+    "icm.lanes": {
+      "value": null,
+      "measured": null,
+      "note": "not measured by the quick profile"
+    },
+    "threads.fgs": {
+      "value": 13,
+      "default": 13,
+      "workload": "nash FGS depth 1, 6-player final table",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "13": {
+          "median_ms": 288.6,
+          "runs_ms": [
+            287.9,
+            288.6,
+            293.1
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "6": {
+          "median_ms": 304.2,
+          "runs_ms": [
+            301.0,
+            304.2,
+            304.4
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 2.2
+    },
+    "fgs.chunk": {
+      "value": null,
+      "measured": null,
+      "note": "not measured by the quick profile"
+    },
+    "threads.icm": {
+      "value": 13,
+      "default": 13,
+      "workload": "nash MTT ICM (DE-ICM), 6 at the table, 300 at other tables",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "13": {
+          "median_ms": 294.5,
+          "runs_ms": [
+            291.7,
+            294.5,
+            297.7
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "6": {
+          "median_ms": 293.8,
+          "runs_ms": [
+            288.6,
+            293.8,
+            294.1
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 2.1
+    },
+    "deicm.lanes": {
+      "value": null,
+      "measured": null,
+      "note": "not measured by the quick profile"
+    },
+    "threads.postflop": {
+      "value": 13,
+      "default": 13,
+      "workload": "postflop_solve turn_srp (Kh7d2c5s) on the CPU",
+      "repeats": 3,
+      "speedup": 1.0,
+      "candidates": {
+        "13": {
+          "median_ms": 50.2,
+          "runs_ms": [
+            50.0,
+            50.2,
+            50.4
+          ],
+          "agrees": true,
+          "disagreement": null
+        },
+        "6": {
+          "median_ms": 75.1,
+          "runs_ms": [
+            74.9,
+            75.1,
+            75.3
+          ],
+          "agrees": true,
+          "disagreement": null
+        }
+      },
+      "seconds": 0.4
+    },
+    "postflop.split": {
+      "value": null,
+      "measured": null,
+      "note": "not measured by the quick profile"
+    },
+    "threads.pio": {
+      "value": null,
+      "measured": null,
+      "note": "not measured by the quick profile"
+    },
+    "threads.multiway": {
+      "value": null,
+      "measured": null,
+      "note": "not measured by the quick profile"
+    },
+    "threads.realize": {
+      "value": null,
+      "measured": null,
+      "note": "not measured: each realization round solves whole flops (minutes); its flops are independent, so every core (the default) is right"
+    },
+    "device": {
+      "value": {
+        "preflop.mc/*": "cpu",
+        "preflop.fgs/*": "cpu",
+        "preflop.nash/*": "cpu",
+        "solve/2/river/small/chipev/none/f32": "cpu",
+        "solve/2/river/small/icm/none/f32": "cpu",
+        "solve/2/river/small/chipev/exact/f32": "gpu",
+        "solve/2/river/small/icm/exact/f32": "gpu",
+        "solve/2/river/small/chipev/none/f32+locked": "cpu",
+        "solve/2/river/small/chipev/marginal/f32": "cpu",
+        "solve/2/turn/medium/chipev/none/f32+locked": "cpu",
+        "solve/2/turn/medium/chipev/marginal/f32": "cpu",
+        "solve/2/turn/medium/chipev/exact/f32": "gpu",
+        "solve/2/turn/medium/icm/exact/f32": "gpu"
+      },
+      "notes": [
+        "preflop.mc classes: not measured by the quick profile (theta tune measures it): the CPU",
+        "preflop.fgs classes: not measured by the quick profile (theta tune measures it): the CPU",
+        "preflop.nash classes: not measured by the quick profile (theta tune measures it): the CPU",
+        "flop classes (realize/, label/): not measured by the quick profile (theta tune measures them): the CPU"
+      ],
+      "costs": {
+        "solve/2/river/small/chipev/none/f32": {
+          "cpu": 0.001619,
+          "gpu": 0.002699
+        },
+        "solve/2/river/small/icm/none/f32": {
+          "cpu": 0.002159,
+          "gpu": 0.003238
+        },
+        "solve/2/river/small/chipev/exact/f32": {
+          "cpu": 0.104702,
+          "gpu": 0.043716
+        },
+        "solve/2/river/small/icm/exact/f32": {
+          "cpu": 0.104702,
+          "gpu": 0.043716
+        },
+        "solve/2/river/small/chipev/none/f32+locked": {
+          "cpu": 0.001349,
+          "gpu": 0.004048
+        },
+        "solve/2/river/small/chipev/marginal/f32": {
+          "cpu": 0.002699,
+          "gpu": 0.003778
+        },
+        "solve/2/turn/medium/chipev/none/f32+locked": {
+          "cpu": 0.003065,
+          "gpu": 0.006895
+        },
+        "solve/2/turn/medium/chipev/marginal/f32": {
+          "cpu": 0.004597,
+          "gpu": 0.005108
+        },
+        "solve/2/turn/medium/chipev/exact/f32": {
+          "cpu": 0.125139,
+          "gpu": 0.069209
+        },
+        "solve/2/turn/medium/icm/exact/f32": {
+          "cpu": 0.125139,
+          "gpu": 0.069209
+        }
+      },
+      "classes": {
+        "preflop.mc/*": {
+          "choice": "cpu",
+          "note": "preflop.mc: not measured by the quick profile (theta tune measures it)"
+        },
+        "preflop.fgs/*": {
+          "choice": "cpu",
+          "note": "preflop.fgs: not measured by the quick profile (theta tune measures it)"
+        },
+        "preflop.nash/*": {
+          "choice": "cpu",
+          "note": "preflop.nash: not measured by the quick profile (theta tune measures it)"
+        },
+        "solve/2/river/small/chipev/none/f32": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 7.2,
+              "runs_ms": [
+                7.1,
+                7.4,
+                7.2
+              ],
+              "noise": 0.0156,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.004
+              },
+              "memory_est_mb": 37.0,
+              "peak_rss_mb_after": 505
+            },
+            "gpu": {
+              "median_ms": 9.3,
+              "runs_ms": [
+                9.3,
+                9.3,
+                9.3
+              ],
+              "noise": 0.0045,
+              "win_vs_cpu": -0.2897,
+              "margin_needed": 0.05,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "cubecl",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.578
+              },
+              "memory_est_mb": 56.0,
+              "peak_rss_mb_after": 505
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: the CPU+GPU split runs on the Metal kernel only (macOS, --features gpu); auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --quick` measures it (solve/2/river/small/chipev/none/f32 is not measured on this machine)",
+            "both:0.5": "ran on the cpu: device both refused: the CPU+GPU split runs on the Metal kernel only (macOS, --features gpu); auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --quick` measures it (solve/2/river/small/chipev/none/f32 is not measured on this machine)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 37057378,
+          "seconds": 0.7,
+          "busy": false,
+          "throttled": null,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.001619,
+            "gpu": 0.002699
+          },
+          "cpu_ms": 7.2,
+          "gpu_ms": 9.3,
+          "gpu_speedup": 0.776,
+          "agrees": true
+        },
+        "solve/2/river/small/icm/none/f32": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 8.1,
+              "runs_ms": [
+                8.3,
+                8.0,
+                8.1
+              ],
+              "noise": 0.0149,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.004
+              },
+              "memory_est_mb": 37.0,
+              "peak_rss_mb_after": 505
+            },
+            "gpu": {
+              "median_ms": 10.1,
+              "runs_ms": [
+                10.1,
+                9.9,
+                10.8
+              ],
+              "noise": 0.0426,
+              "win_vs_cpu": -0.2458,
+              "margin_needed": 0.0852,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "cubecl",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.006
+              },
+              "memory_est_mb": 56.0,
+              "peak_rss_mb_after": 505
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: the CPU+GPU split runs on the Metal kernel only (macOS, --features gpu); auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --quick` measures it (solve/2/river/small/icm/none/f32 is not measured on this machine)",
+            "both:0.5": "ran on the cpu: device both refused: the CPU+GPU split runs on the Metal kernel only (macOS, --features gpu); auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --quick` measures it (solve/2/river/small/icm/none/f32 is not measured on this machine)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 37057378,
+          "seconds": 0.1,
+          "busy": false,
+          "throttled": null,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.002159,
+            "gpu": 0.003238
+          },
+          "cpu_ms": 8.1,
+          "gpu_ms": 10.1,
+          "gpu_speedup": 0.8,
+          "agrees": true
+        },
+        "solve/2/river/small/chipev/exact/f32": {
+          "choice": "gpu",
+          "margin": 0.5358,
+          "paths": {
+            "cpu": {
+              "median_ms": 210.3,
+              "runs_ms": [
+                210.3,
+                210.1,
+                210.7
+              ],
+              "noise": 0.0015,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.197
+              },
+              "memory_est_mb": 370.0,
+              "peak_rss_mb_after": 809
+            },
+            "gpu": {
+              "median_ms": 97.6,
+              "runs_ms": [
+                98.4,
+                97.6,
+                96.1
+              ],
+              "noise": 0.0118,
+              "win_vs_cpu": 0.5358,
+              "margin_needed": 0.05,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "cubecl",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.29
+              },
+              "memory_est_mb": 56.0,
+              "peak_rss_mb_after": 809
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --quick` measures it (solve/2/river/small/chipev/exact/f32 is not measured on this machine)",
+            "both:0.5": "ran on the cpu: device both refused: exact bunching is not on the split engine (device gpu runs it); auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --quick` measures it (solve/2/river/small/chipev/exact/f32 is not measured on this machine)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 37057378,
+          "seconds": 2.5,
+          "busy": false,
+          "throttled": null,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.104702,
+            "gpu": 0.043716
+          },
+          "cpu_ms": 210.3,
+          "gpu_ms": 97.6,
+          "gpu_speedup": 2.155,
+          "agrees": true
+        },
+        "solve/2/river/small/chipev/none/f32+locked": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 6.3,
+              "runs_ms": [
+                6.4,
+                6.3,
+                6.3
+              ],
+              "noise": 0.0082,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                20,
+                20,
+                20
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.001
+              },
+              "memory_est_mb": 37.0,
+              "peak_rss_mb_after": 809
+            },
+            "gpu": {
+              "median_ms": 7.6,
+              "runs_ms": [
+                7.6,
+                7.6,
+                7.5
+              ],
+              "noise": 0.0084,
+              "win_vs_cpu": -0.1955,
+              "margin_needed": 0.05,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                20,
+                20,
+                20
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "cubecl",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.546
+              },
+              "memory_est_mb": 56.0,
+              "peak_rss_mb_after": 809
+            }
+          },
+          "skipped": {
+            "both": "the CPU+GPU split takes no nodelocks"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 37057378,
+          "seconds": 0.7,
+          "busy": false,
+          "throttled": null,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.001349,
+            "gpu": 0.004048
+          },
+          "cpu_ms": 6.3,
+          "gpu_ms": 7.6,
+          "gpu_speedup": 0.832,
+          "agrees": true
+        },
+        "solve/2/river/small/chipev/marginal/f32": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 12.0,
+              "runs_ms": [
+                12.0,
+                12.1,
+                11.8
+              ],
+              "noise": 0.0152,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.005
+              },
+              "memory_est_mb": 59.0,
+              "peak_rss_mb_after": 809
+            },
+            "gpu": {
+              "median_ms": 13.7,
+              "runs_ms": [
+                14.2,
+                13.7,
+                13.3
+              ],
+              "noise": 0.0334,
+              "win_vs_cpu": -0.1408,
+              "margin_needed": 0.0667,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                50,
+                50,
+                50
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "cubecl",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.555
+              },
+              "memory_est_mb": 56.0,
+              "peak_rss_mb_after": 809
+            }
+          },
+          "skipped": {
+            "both:0.3": "ran on the cpu: device both refused: the CPU+GPU split runs on the Metal kernel only (macOS, --features gpu); auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --quick` measures it (solve/2/river/small/chipev/marginal/f32 is not measured on this machine)",
+            "both:0.5": "ran on the cpu: device both refused: the CPU+GPU split runs on the Metal kernel only (macOS, --features gpu); auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --quick` measures it (solve/2/river/small/chipev/marginal/f32 is not measured on this machine)"
+          },
+          "target_pct": 0.5,
+          "board": "Kh7d2c5s9h",
+          "tree_bytes": 37057378,
+          "seconds": 0.7,
+          "busy": false,
+          "throttled": null,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.002699,
+            "gpu": 0.003778
+          },
+          "cpu_ms": 12.0,
+          "gpu_ms": 13.7,
+          "gpu_speedup": 0.875,
+          "agrees": true
+        },
+        "solve/2/turn/medium/chipev/none/f32+locked": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 20.8,
+              "runs_ms": [
+                20.8,
+                20.3,
+                22.3
+              ],
+              "noise": 0.0468,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                20,
+                20,
+                20
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.008
+              },
+              "memory_est_mb": 131.0,
+              "peak_rss_mb_after": 809
+            },
+            "gpu": {
+              "median_ms": 30.4,
+              "runs_ms": [
+                29.9,
+                30.4,
+                32.8
+              ],
+              "noise": 0.0486,
+              "win_vs_cpu": -0.4622,
+              "margin_needed": 0.0972,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                20,
+                20,
+                20
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "cubecl",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.403
+              },
+              "memory_est_mb": 196.0,
+              "peak_rss_mb_after": 809
+            }
+          },
+          "skipped": {
+            "both": "the CPU+GPU split takes no nodelocks"
+          },
+          "target_pct": 1.0,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 130521950,
+          "seconds": 1.2,
+          "busy": false,
+          "throttled": null,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.003065,
+            "gpu": 0.006895
+          },
+          "cpu_ms": 20.8,
+          "gpu_ms": 30.4,
+          "gpu_speedup": 0.683,
+          "agrees": true
+        },
+        "solve/2/turn/medium/chipev/marginal/f32": {
+          "choice": "cpu",
+          "margin": 0.0,
+          "paths": {
+            "cpu": {
+              "median_ms": 28.7,
+              "runs_ms": [
+                28.7,
+                28.7,
+                30.0
+              ],
+              "noise": 0.0221,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                30,
+                30,
+                30
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.016
+              },
+              "memory_est_mb": 133.0,
+              "peak_rss_mb_after": 809
+            },
+            "gpu": {
+              "median_ms": 30.3,
+              "runs_ms": [
+                30.1,
+                30.3,
+                31.4
+              ],
+              "noise": 0.0212,
+              "win_vs_cpu": -0.0552,
+              "margin_needed": 0.05,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                30,
+                30,
+                30
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "cubecl",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.405
+              },
+              "memory_est_mb": 196.0,
+              "peak_rss_mb_after": 809
+            }
+          },
+          "skipped": {
+            "both": "the CPU+GPU split is raced on turns by the thorough profile only: its times vary by a third and more from run to run"
+          },
+          "target_pct": 1.0,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 130521950,
+          "seconds": 0.6,
+          "busy": false,
+          "throttled": null,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.004597,
+            "gpu": 0.005108
+          },
+          "cpu_ms": 28.7,
+          "gpu_ms": 30.3,
+          "gpu_speedup": 0.947,
+          "agrees": true
+        },
+        "solve/2/turn/medium/chipev/exact/f32": {
+          "choice": "gpu",
+          "margin": 0.3803,
+          "paths": {
+            "cpu": {
+              "median_ms": 554.9,
+              "runs_ms": [
+                554.9,
+                553.7,
+                570.6
+              ],
+              "noise": 0.0152,
+              "win_vs_cpu": 0.0,
+              "margin_needed": null,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                30,
+                30,
+                30
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "cpu",
+                "kernel": null,
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.488
+              },
+              "memory_est_mb": 480.0,
+              "peak_rss_mb_after": 1167
+            },
+            "gpu": {
+              "median_ms": 343.9,
+              "runs_ms": [
+                348.8,
+                337.3,
+                343.9
+              ],
+              "noise": 0.0168,
+              "win_vs_cpu": 0.3803,
+              "margin_needed": 0.05,
+              "stopped": null,
+              "converged": true,
+              "iterations": [
+                30,
+                30,
+                30
+              ],
+              "agrees": true,
+              "disagreement": null,
+              "error": null,
+              "ran": {
+                "device": "gpu",
+                "kernel": "cubecl",
+                "gpu_share": null,
+                "note": null,
+                "loop_s": 0.513
+              },
+              "memory_est_mb": 196.0,
+              "peak_rss_mb_after": 1167
+            }
+          },
+          "skipped": {
+            "both": "the CPU+GPU split is raced on turns by the thorough profile only: its times vary by a third and more from run to run"
+          },
+          "target_pct": 1.0,
+          "board": "Kh7d2c5s",
+          "tree_bytes": 130521950,
+          "seconds": 4.4,
+          "busy": false,
+          "throttled": null,
+          "low_confidence": false,
+          "measured": [
+            "cpu",
+            "gpu"
+          ],
+          "costs": {
+            "cpu": 0.125139,
+            "gpu": 0.069209
+          },
+          "cpu_ms": 554.9,
+          "gpu_ms": 343.9,
+          "gpu_speedup": 1.614,
+          "agrees": true
+        }
+      },
+      "default": "the GPU only with exact bunching (no tuning file); an unmeasured class: the CPU",
+      "workload": "postflop_solve to an exploitability target (river and turn: theta-check's river_srp / turn_srp trees; flop_small), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory, compact, 16-bit (chip EV and ICM; 16-bit with bunching runs on the CPU); +locked: the solve after OOP's first decision is nodelocked; solve/3: postflop_solve_multiway, 50 iterations (a flop 20)",
+      "candidates": "cpu, gpu (the engine's kernel), both at the GPU's share 0.3 and 0.5 (not nodelocked nor 3-way; on turns by the thorough profile); never a software GPU",
+      "rule": "medians of at least 3 runs after a warm-up; a path other than the CPU needs to agree, reach the target, and beat the CPU by max(5 %, twice the noise)",
+      "gpu": {
+        "name": "CubeCL cuda: NVIDIA GeForce RTX 4090",
+        "software": false
+      },
+      "low_confidence": false
+    },
+    "batch.device": {
+      "value": null,
+      "measured": null,
+      "note": "not measured by the quick profile (theta tune measures it): the CPU worker alone"
+    }
+  },
+  "speeds": {
+    "mc_seconds_200k_deals_1_thread": 0.276349808,
+    "mc_estimate_scale": 0.891450993548387,
+    "postflop_turn_seconds_per_iteration_1_thread": 0.00995,
+    "postflop_estimate_scale": 0.4061224489795918
+  },
+  "machine": {
+    "cores": 13,
+    "load_1m": 1.63,
+    "load_1m_end": 3.88,
+    "busy": false,
+    "available_memory_mb": 52607,
+    "memory_limit_mb": 52607,
+    "calibration_memory_mb": 26303,
+    "time_limit_s": 22.5
+  },
+  "excluded": [
+    {
+      "setting": "cfr_variant",
+      "why": "another CFR variant converges along another path (different strategies at the same iteration)"
+    },
+    {
+      "setting": "prune",
+      "why": "regret pruning changes the iterates (and convergence at deep targets)"
+    },
+    {
+      "setting": "runouts",
+      "why": "Monte Carlo runouts change the sampling (variance) of the answer"
+    },
+    {
+      "setting": "iterations / accuracy / seed",
+      "why": "how far a solve goes and which sample it draws"
+    },
+    {
+      "setting": "bunching method",
+      "why": "exact, separable and marginal bunching are different models"
+    },
+    {
+      "setting": "16-bit storage, save precision",
+      "why": "16-bit regrets and strategies change the numbers (kernel_2026-12-14: exploitability 0.344 vs 0.282 % pot)"
+    },
+    {
+      "setting": "abstraction (buckets)",
+      "why": "a coarser card abstraction is a different game"
+    },
+    {
+      "setting": "THETA_COMPAT",
+      "why": "HRC's quirks or the fixed behaviour"
+    },
+    {
+      "setting": "isomorphic",
+      "why": "the same results, but a memory setting (and the GPU needs the full tree): kept as the user's choice, on by default"
+    },
+    {
+      "setting": "memory_mb",
+      "why": "a resource limit, not a speed: it decides what may run"
+    },
+    {
+      "setting": "solve cache",
+      "why": "on unless THETA_CACHE=off; a cache hit is not a speed option to measure"
+    },
+    {
+      "setting": "THETA_FGS / THETA_ICM / THETA_ENDS = classic",
+      "why": "comparison switches (the same bits); batched measured 1.75-3.7x faster everywhere (results/batch_2026-12-14.md)"
+    },
+    {
+      "setting": "allocator",
+      "why": "mimalloc is compiled into the programs; it has no run-time setting"
+    }
+  ]
+}

@@ -42,6 +42,46 @@ pub(super) fn without_machine(spec: &mut Value) {
     }
 }
 
+/// Every line a ladder names, by `f`: its own, the decisions nodelocked on the way, the replies measured.
+pub(super) fn ladder_lines(l: &mut Value, f: &dyn Fn(&str) -> Result<String, String>) -> Result<(), String> {
+    match l {
+        Value::Object(m) => {
+            for (k, v) in m.iter_mut() {
+                match v {
+                    Value::String(s) if k == "path" => *s = f(s)?,
+                    Value::Array(a) if k == "earlier_locked" => a.iter_mut().filter_map(|x| match x { Value::String(s) => Some(s), _ => None }).try_for_each(|s| f(s).map(|n| *s = n))?,
+                    _ => ladder_lines(v, f)?,
+                }
+            }
+            Ok(())
+        }
+        Value::Array(a) => a.iter_mut().try_for_each(|x| ladder_lines(x, f)),
+        _ => Ok(()),
+    }
+}
+
+/// The two players' values of a ladder: a list by player in a file, as every value there; by "oop" and "ip" in the operations' answers.
+pub(super) fn ladder_players(l: &mut Value, in_a_file: bool) {
+    const TWO: [&str; 2] = ["oop", "ip"];
+    match l {
+        Value::Object(m) => {
+            for (k, v) in m.iter_mut() {
+                // (An action's own "change" is one number.)
+                let of_players = ["game_value", "change", "node_ev", "node_ev_change"].contains(&k.as_str());
+                if of_players && in_a_file && v.is_object() {
+                    *v = TWO.iter().map(|p| v[*p].clone()).collect();
+                } else if of_players && !in_a_file && v.is_array() {
+                    *v = json!({TWO[0]: v[0], TWO[1]: v[1]});
+                } else {
+                    ladder_players(v, in_a_file);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| ladder_players(x, in_a_file)),
+        _ => (),
+    }
+}
+
 /// A ladder as a file keeps it: without the folder and the files of its steps' trees, and with the day it was made.
 pub(super) fn ladder_of_a_file(mut l: Value) -> Value {
     if let Some(m) = l.as_object_mut() {
@@ -67,6 +107,9 @@ fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
     }
     if spot.spec["algorithm"].as_str().is_some_and(|a| a == "auto" || a.starts_with("v4")) {
         out.push("the inner counters of Pio's v4 algorithms: a solve that goes on from the file does so with fresh ones, and gets there by another way".into());
+    }
+    if spot.fast {
+        out.extend(spot.engine.with_game(|g| g.notes.not_carried_over())?);
     }
     if spot.upi_touched {
         out.push("what upi commands set on this spot beside nodelocks, bonuses and trust".into());
@@ -94,7 +137,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     if let Some(p) = &spot.payoffs {
         meta["payoffs"] = p.in_words();
     }
-    meta["mode"] = json!(theta_runtime::compat::name());
+    // (A file opened from a program with the other rules keeps its own.)
+    meta["mode"] = json!(spot.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules()));
     let theirs = |k: &str| spec.get(k).filter(|v| !v.is_null()).cloned();
     let (cards, fast) = (crate::mode::board_cards(&spot.board), spec["mode"].as_str().and_then(|m| crate::mode::Mode::parse(m).ok()) == Some(crate::mode::Mode::Fast));
     let accuracy = if fast { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::default_accuracy_pct(cards) };
@@ -125,6 +169,19 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
             return Err("only a spot solved by theta (postflop_solve) can be saved as .theta; save it as .cfr".into());
         }
         meta["summary"] = super::summary::of_spot(spot, &spec);
+        // What opening builds the spot from (`resolved`); "spot" is what was typed, to fill the form again.
+        if let Some(i) = &spot.inputs {
+            meta["inputs"] = json!(**i);
+        }
+        // Lines as every file writes them (`theta_postflop::line`; the sidecar of a .cfr has Pio's).
+        for k in ["locked", "held"] {
+            let list: Vec<String> = serde_json::from_value(meta[k].take()).map_err(|e| format!("{k}: {e}"))?;
+            meta[k] = json!(list.iter().map(|p| theta_postflop::line::to_file(p)).collect::<Result<Vec<_>, _>>()?);
+        }
+        ladder_lines(&mut meta["ladders"], &theta_postflop::line::to_file)?;
+        ladder_players(&mut meta["ladders"], true);
+        // (In `inputs`.)
+        ["pot", "stack", "board"].iter().for_each(|k| drop(meta.as_object_mut().and_then(|m| m.shift_remove(*k))));
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));

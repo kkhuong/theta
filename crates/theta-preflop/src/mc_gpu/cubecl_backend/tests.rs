@@ -57,3 +57,26 @@ fn a_dropped_launch_is_no_result() {
         device_dropped_launch_is_no_result(&mut cube);
     }
 }
+
+/// The free pages go back at the end of a sampling, while its thread lives on, whether it went well or not (the device itself stays with the thread).
+#[test]
+fn a_sampling_gives_its_memory_back_before_its_thread_ends() {
+    use theta_runtime::cubecl_memory::{held_by_this_thread, keeps};
+    let Some(b) = backend() else { return };
+    let limit = keeps(&b.client);
+    // More than may lie free, in pieces that any device takes.
+    let some = (limit / (32 << 20)) as usize + 2;
+    for fails in [false, true] {
+        let done = crate::mc_gpu::with_backend(|_| {
+            let bufs: Vec<CubeBuf> = (0..some).map(|_| CubeBuf::from_words(&b.client, 8 << 20, |i| i as u32)).collect();
+            assert_eq!(bufs[some - 1].read_u32(&b.client, 2)?, [0, 1]);
+            drop(bufs);
+            // (Over the limit now, unless another test's solve just gave everything back.)
+            eprintln!("{:?}, {limit} may lie free", held_by_this_thread(&b.client));
+            if fails { Err("lost".to_string()) } else { Ok(()) }
+        });
+        assert_eq!(done.is_err(), fails);
+        let now = held_by_this_thread(&b.client);
+        assert!(now.free() <= limit, "{now:?}");
+    }
+}

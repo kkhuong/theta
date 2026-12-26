@@ -1,0 +1,128 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.20s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/85699126817ff647/out/theta_postflop-85699126817ff647)
+
+running 5 tests
+test gpu_cubecl::tests::gpu_cubecl_wgpu_16bit_rounding_matches_the_cpu ... CubeCL runtime wgpu<spirv>: 1024
+CubeCL 16-bit rounding: 150 of 323800 codes and scales differ from the CPU
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught ... Kh 9h 5d 2d, reduced, iteration 2: 224 of 2930 codes, at most 1 apart, in 5 of 8 rows; 0 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 4: 793 of 2930 codes, at most 1 apart, in 8 of 8 rows; 1 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 7: 780 of 2930 codes, at most 1 apart, in 8 of 8 rows; 3 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: true, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 15: 729 of 2930 codes, at most 1 apart, in 8 of 8 rows; 2 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 4: 395 of 2930 codes, at most 1 apart, in 4 of 8 rows; 0 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 7: 461 of 2930 codes, at most 1 apart, in 5 of 8 rows; 3 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: true, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 15: 734 of 2930 codes, at most 1 apart, in 7 of 8 rows; 4 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+
+thread 'gpu_cubecl::tests::solves::gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught' (22811) panicked at crates/theta-postflop/src/bunching_spots.rs:559:5:
+codes that are not the CPU's, however the sum is added up:
+Kh 9h 5d 2d, reduced, iteration 2: 224 of 2930 codes, at most 1 apart, in 5 of 8 rows; 0 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 4: 793 of 2930 codes, at most 1 apart, in 8 of 8 rows; 1 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 7: 780 of 2930 codes, at most 1 apart, in 8 of 8 rows; 3 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: true, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 15: 729 of 2930 codes, at most 1 apart, in 8 of 8 rows; 2 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 4: 395 of 2930 codes, at most 1 apart, in 4 of 8 rows; 0 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 7: 461 of 2930 codes, at most 1 apart, in 5 of 8 rows; 3 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: true, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 15: 734 of 2930 codes, at most 1 apart, in 7 of 8 rows; 4 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_16bit_twins_that_come_back_apart_are_an_error ... theta gpu: Cubecl kernel, f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
+theta gpu: Cubecl kernel, f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_wgpu_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime wgpu<spirv>: 1024
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07102, other rounding 0.07113, CubeCL 0.07110; EV OOP 46.78995 / 46.78995; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.001
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.09013, other rounding 0.08989, CubeCL 0.08998; EV OOP 43.93507 / 43.93505; action frequencies CPU-vs-other 0.005 points, CubeCL-vs-CPU 0.011
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_wgpu_16bit_suit_twins_stay_alike ... CubeCL runtime wgpu<spirv>: 1024
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching true: iteration 1, exploitability 65.7906, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching true: iteration 10, exploitability 9.2144, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching true: iteration 17, exploitability 2.7873, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching false: iteration 1, exploitability 65.7934, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching false: iteration 10, exploitability 9.6805, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching false: iteration 17, exploitability 3.7444, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching true: iteration 1, exploitability 79.6240, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching true: iteration 10, exploitability 15.1486, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching true: iteration 17, exploitability 6.1107, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching false: iteration 1, exploitability 79.4857, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching false: iteration 10, exploitability 15.3397, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching false: iteration 17, exploitability 6.3478, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching true: iteration 1, exploitability 73.9926, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching true: iteration 10, exploitability 14.0399, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching true: iteration 17, exploitability 5.6976, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching false: iteration 1, exploitability 73.9849, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching false: iteration 10, exploitability 14.1261, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching false: iteration 17, exploitability 5.5996, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching true: iteration 1, exploitability 65.3533, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching true: iteration 10, exploitability 9.3020, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching true: iteration 17, exploitability 3.4967, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching false: iteration 1, exploitability 65.3566, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching false: iteration 10, exploitability 9.2775, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching false: iteration 17, exploitability 3.5625, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching true: iteration 1, exploitability 5.1732, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching true: iteration 10, exploitability 1.5207, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching true: iteration 17, exploitability 0.6583, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching false: iteration 1, exploitability 5.1665, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching false: iteration 10, exploitability 1.5711, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching false: iteration 17, exploitability 0.7157, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching true: iteration 1, exploitability 62.0758, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching true: iteration 10, exploitability 22.6825, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching true: iteration 17, exploitability 7.9434, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching false: iteration 1, exploitability 61.8904, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching false: iteration 10, exploitability 23.2179, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching false: iteration 17, exploitability 8.0408, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching true: iteration 1, exploitability 56.1276, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching true: iteration 10, exploitability 21.3557, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching true: iteration 17, exploitability 7.0168, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching false: iteration 1, exploitability 56.3426, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching false: iteration 10, exploitability 21.6465, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching false: iteration 17, exploitability 6.9251, 0 left-out cards walked on their own
+Kh 9h 5d 2d, reduced, iteration 4: 547 of 2930 codes, at most 1 apart, in 4 of 8 rows; 1 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 7: 670 of 2930 codes, at most 1 apart, in 7 of 8 rows; 3 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: true, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 15: 519 of 2930 codes, at most 1 apart, in 6 of 8 rows; 2 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Ks Kd 5h, reduced, iteration 4: 4472 of 40432 codes, at most 1 apart, in 54 of 152 rows; 12 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Ks Kd 5h, reduced, iteration 7: 5162 of 40432 codes, at most 1 apart, in 69 of 152 rows; 29 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: true, fused_code: true, reciprocal: false, factor: Exact }
+Ks Kd 5h, reduced, iteration 15: 7268 of 40432 codes, at most 1 apart, in 97 of 152 rows; 25 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: true, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, reduced, iteration 4: 959 of 28704 codes, at most 1 apart, in 15 of 96 rows; 4 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, reduced, iteration 7: 5865 of 28704 codes, at most 1 apart, in 64 of 96 rows; 35 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, reduced, iteration 15: 6701 of 28704 codes, at most 1 apart, in 78 of 96 rows; 52 rows of another scale; the nearest way Way { sum: FusedPlay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 4: 395 of 2930 codes, at most 1 apart, in 4 of 8 rows; 0 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 7: 461 of 2930 codes, at most 1 apart, in 5 of 8 rows; 3 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: true, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 15: 734 of 2930 codes, at most 1 apart, in 7 of 8 rows; 4 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Ks Kd 5h, written out, iteration 4: 5596 of 53200 codes, at most 1 apart, in 71 of 200 rows; 16 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Ks Kd 5h, written out, iteration 7: 7010 of 53200 codes, at most 1 apart, in 96 of 200 rows; 36 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: true, fused_code: true, reciprocal: false, factor: Exact }
+Ks Kd 5h, written out, iteration 15: 9649 of 53200 codes, at most 1 apart, in 135 of 200 rows; 30 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: true, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, written out, iteration 4: 2143 of 59800 codes, at most 1 apart, in 33 of 200 rows; 10 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, written out, iteration 7: 11616 of 59800 codes, at most 1 apart, in 114 of 200 rows; 27 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, written out, iteration 15: 13332 of 59800 codes, at most 1 apart, in 158 of 200 rows; 114 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Exact }
+
+thread 'gpu_cubecl::tests::solves::gpu_cubecl_wgpu_16bit_suit_twins_stay_alike' (22882) panicked at crates/theta-postflop/src/bunching_spots.rs:559:5:
+codes that are not the CPU's, however the sum is added up:
+Kh 9h 5d 2d, reduced, iteration 4: 547 of 2930 codes, at most 1 apart, in 4 of 8 rows; 1 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 7: 670 of 2930 codes, at most 1 apart, in 7 of 8 rows; 3 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: true, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, reduced, iteration 15: 519 of 2930 codes, at most 1 apart, in 6 of 8 rows; 2 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Ks Kd 5h, reduced, iteration 4: 4472 of 40432 codes, at most 1 apart, in 54 of 152 rows; 12 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Ks Kd 5h, reduced, iteration 7: 5162 of 40432 codes, at most 1 apart, in 69 of 152 rows; 29 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: true, fused_code: true, reciprocal: false, factor: Exact }
+Ks Kd 5h, reduced, iteration 15: 7268 of 40432 codes, at most 1 apart, in 97 of 152 rows; 25 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: true, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, reduced, iteration 4: 959 of 28704 codes, at most 1 apart, in 15 of 96 rows; 4 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, reduced, iteration 7: 5865 of 28704 codes, at most 1 apart, in 64 of 96 rows; 35 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, reduced, iteration 15: 6701 of 28704 codes, at most 1 apart, in 78 of 96 rows; 52 rows of another scale; the nearest way Way { sum: FusedPlay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 4: 395 of 2930 codes, at most 1 apart, in 4 of 8 rows; 0 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 7: 461 of 2930 codes, at most 1 apart, in 5 of 8 rows; 3 rows of another scale; the nearest way Way { sum: Rounded, fused_denominator: true, fused_code: true, reciprocal: false, factor: Exact }
+Kh 9h 5d 2d, written out, iteration 15: 734 of 2930 codes, at most 1 apart, in 7 of 8 rows; 4 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: false, reciprocal: false, factor: Exact }
+Ks Kd 5h, written out, iteration 4: 5596 of 53200 codes, at most 1 apart, in 71 of 200 rows; 16 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Ks Kd 5h, written out, iteration 7: 7010 of 53200 codes, at most 1 apart, in 96 of 200 rows; 36 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: true, fused_code: true, reciprocal: false, factor: Exact }
+Ks Kd 5h, written out, iteration 15: 9649 of 53200 codes, at most 1 apart, in 135 of 200 rows; 30 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: true, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, written out, iteration 4: 2143 of 59800 codes, at most 1 apart, in 33 of 200 rows; 10 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, written out, iteration 7: 11616 of 59800 codes, at most 1 apart, in 114 of 200 rows; 27 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Device }
+Qh 7h 5h, written out, iteration 15: 13332 of 59800 codes, at most 1 apart, in 158 of 200 rows; 114 rows of another scale; the nearest way Way { sum: FusedDecay, fused_denominator: false, fused_code: true, reciprocal: false, factor: Exact }
+FAILED
+
+failures:
+
+failures:
+    gpu_cubecl::tests::solves::gpu_cubecl_wgpu_16bit_suit_twins_stay_alike
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 431 filtered out; finished in 35.33s
+
+error: test failed, to rerun pass `-p theta-postflop --lib`
+error: 1 target failed:
+    `-p theta-postflop --lib`
+GROUP exit 101, 4 passed, 36 s: gpu_cubecl_wgpu_16bit gpu_cubecl_16bit_rounding_at_the_second_twin gpu_cubecl_16bit_twins_that_come_back_apart

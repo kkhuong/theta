@@ -1,0 +1,27 @@
+   Compiling serde_json v1.0.157
+   Compiling cubecl-environment v0.11.4
+   Compiling cubecl-common v0.11.4
+   Compiling cubecl-ir v0.11.4
+   Compiling cubecl-monitoring v0.11.4
+   Compiling cubecl-runtime v0.11.4
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-server v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling cubecl-spirv v0.11.4
+   Compiling cubecl-cpp v0.11.4
+   Compiling cubecl-llvm v0.11.4
+   Compiling cubecl-wgpu v0.11.4
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+    Finished `fast-test` profile [optimized] target(s) in 53.46s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-preflop/d80c39a2a3b19bb5/out/theta_preflop-d80c39a2a3b19bb5)
+
+running 1 test
+test fgs::gpu::tests::solves_after_solves_take_no_more_memory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 223 filtered out; finished in 3.52s
+

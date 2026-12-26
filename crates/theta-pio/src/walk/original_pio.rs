@@ -907,6 +907,9 @@ pub(crate) fn original_pio_hand(
     strat[front] = (1.0 - stored).max(0.0);
 }
 
+/// `original_pio` walk. A locked node and a hand under a combo lock (`ActionNode::frozen`) are played and
+/// not updated, as in `pio_cfr_walk`. (Until 2026-12-26 this walk updated both: a nodelock drifted to the
+/// unlocked answer.)
 // The arguments are separate inputs of one routine; a struct would only rename them.
 #[allow(clippy::too_many_arguments)]
 // Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
@@ -1047,6 +1050,9 @@ pub(crate) fn original_pio_walk(
                         v[h] += f64::from(strat[i * n + h]) * va[h];
                     }
                 }
+                if a.locked {
+                    return v;
+                }
                 if let Some(m) = dmask {
                     penalise_dead(&mut vals, m);
                 }
@@ -1056,7 +1062,11 @@ pub(crate) fn original_pio_walk(
                 let mut old = vec![0.0f32; n_act];
                 let mut av = vec![0.0f32; n_act];
                 let mut ss = vec![0.0f32; n_act];
+                let held = a.frozen().map(<[bool]>::to_vec);
                 for h in 0..n {
+                    if held.as_ref().is_some_and(|f| f[h]) {
+                        continue;
+                    }
                     for i in 0..n_act {
                         old[i] = a.strat_sum[i * n + h];
                         av[i] = vals[i][h] as f32;
@@ -1079,7 +1089,7 @@ pub(crate) fn original_pio_walk(
                     }
                 }
                 if let Some(m) = dmask {
-                    mask_dead_rows(&mut a.strat_sum, m, n);
+                    mask_dead_strategy(a, m, n);
                 }
                 v
             } else {

@@ -1,0 +1,2 @@
+board | copy | gain % after 100: full, reduced | iterations to 0.3 %: full, reduced | seconds to it: full, reduced
+Ks7s2c4c | 0 | no answer (full: none; reduced: none)

@@ -159,8 +159,8 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
                     }
                 }
                 if !a.locked {
-                    let mask = a.strategy_lock().map(|l| l.mask.clone());
-                    learn(&mut a.regrets, &mut a.strat_sum, mask.as_deref(), &cfv, out, &reach, n, d);
+                    // (Pio's held hands too: until 2026-12-26 the hero's learned.)
+                    learn(&mut a.regrets, &mut a.strat_sum, crate::tree::learn_mask(&a.extra), &cfv, out, &reach, n, d);
                 }
             } else {
                 // The villain: the read plays the game's strategy (locks included), the free
@@ -481,6 +481,13 @@ fn combine_own(a: &crate::tree::ActionNode, cfv: &[f32], n: usize, nt: usize, br
     for row in cfv[nt..].chunks_exact(nt) {
         for (o, &c) in out.iter_mut().zip(row) {
             *o = theta_runtime::gains::max32(*o, c);
+        }
+    }
+    if let Some(held) = a.plays_its_rows() {
+        let mut st = Buf::new(a.actions.len() * n);
+        average_of(a, n, &mut st);
+        for h in (0..n).filter(|&h| held(h)) {
+            out[h] = (0..a.children.len()).map(|i| cfv[i * nt + h] * st[i * n + h]).sum();
         }
     }
     if let Some(l) = a.strategy_lock() {

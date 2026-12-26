@@ -123,6 +123,9 @@ pub struct PioGame {
     /// sets it from `set_isomorphism`; off for a game made with `PioGame::new` until the caller turns it
     /// on (was `Game::suit_iso`).
     pub suit_iso: bool,
+    /// The average stays out although `suit_iso` is on: a lock treats two suits of a board differently
+    /// (`look_at_suits`).
+    pub(crate) suits_differ: bool,
     stamp: u64,
     /// One slot per decision of the stamped tree (`parts`, `nodes`).
     pub(crate) nodes: PioNodes,
@@ -180,6 +183,7 @@ impl PioGame {
             stamp,
             game,
             suit_iso: false,
+            suits_differ: false,
             nodes: PioNodes::default(),
             flags: HashMap::new(),
         }

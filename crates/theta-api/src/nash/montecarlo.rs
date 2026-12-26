@@ -887,7 +887,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
-    let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
+    let (ci, cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
     if a.samples() {
@@ -909,6 +909,9 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
             }
             unsaved.get_or_insert(e);
         }
+    }
+    if a.save.is_some() && unsaved.is_none() {
+        warnings.extend(solver.notes.not_carried_over().map(|said| json!({"code": "not_in_the_file", "message": said})));
     }
     Ok((ci, cancelled, warnings, unsaved))
 }

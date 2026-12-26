@@ -1,0 +1,83 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.37s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/85699126817ff647/out/theta_postflop-85699126817ff647)
+
+running 5 tests
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 16-bit rounding: 0 of 323800 codes and scales differ from the CPU
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught ... Kh 9h 5d 2d: iteration 2: of 2930 codes, not the CPU's: [(Rounded, 242), (FusedDecay, 242), (FusedPlay, 242)]
+
+thread 'gpu_cubecl::tests::solves::gpu_cubecl_16bit_rounding_at_the_second_twin_is_caught' (18538) panicked at crates/theta-postflop/src/bunching_spots.rs:412:13:
+Kh 9h 5d 2d, iteration 2: codes that are not the CPU's, however the sum is added up: [(Rounded, 242), (FusedDecay, 242), (FusedPlay, 242)] of 2930
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_16bit_twins_that_come_back_apart_are_an_error ... ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07102, other rounding 0.07113, CubeCL 0.07111; EV OOP 46.78995 / 46.78990; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.09013, other rounding 0.08989, CubeCL 0.08971; EV OOP 43.93507 / 43.93504; action frequencies CPU-vs-other 0.005 points, CubeCL-vs-CPU 0.006
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_16bit_suit_twins_stay_alike ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching true: iteration 1, exploitability 65.7906, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching true: iteration 10, exploitability 9.2143, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching true: iteration 17, exploitability 2.7873, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching false: iteration 1, exploitability 65.7934, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching false: iteration 10, exploitability 9.6900, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide false, ICM false, bunching false: iteration 17, exploitability 3.7409, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching true: iteration 1, exploitability 79.6240, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching true: iteration 10, exploitability 15.1486, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching true: iteration 17, exploitability 6.1108, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching false: iteration 1, exploitability 79.4857, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching false: iteration 10, exploitability 15.3395, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM false, bunching false: iteration 17, exploitability 6.3468, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching true: iteration 1, exploitability 73.9926, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching true: iteration 10, exploitability 14.0400, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching true: iteration 17, exploitability 5.6977, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching false: iteration 1, exploitability 73.9849, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching false: iteration 10, exploitability 14.1260, 0 left-out cards walked on their own
+Kh 9h 5d 2d, wide false, ICM false, bunching false: iteration 17, exploitability 5.5987, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching true: iteration 1, exploitability 65.3533, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching true: iteration 10, exploitability 9.3021, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching true: iteration 17, exploitability 3.4967, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching false: iteration 1, exploitability 65.3566, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching false: iteration 10, exploitability 9.2775, 0 left-out cards walked on their own
+Ks 7d 2c 5h 9s, wide true, ICM false, bunching false: iteration 17, exploitability 3.5625, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching true: iteration 1, exploitability 5.1732, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching true: iteration 10, exploitability 1.5207, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching true: iteration 17, exploitability 0.6587, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching false: iteration 1, exploitability 5.1665, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching false: iteration 10, exploitability 1.5711, 0 left-out cards walked on their own
+Ks 7d 2c 5h, wide false, ICM true, bunching false: iteration 17, exploitability 0.7157, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching true: iteration 1, exploitability 62.0758, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching true: iteration 10, exploitability 22.6819, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching true: iteration 17, exploitability 7.9444, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching false: iteration 1, exploitability 61.8904, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching false: iteration 10, exploitability 23.2180, 0 left-out cards walked on their own
+Ks Kd 5h, wide false, ICM false, bunching false: iteration 17, exploitability 8.0407, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching true: iteration 1, exploitability 56.1276, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching true: iteration 10, exploitability 21.3556, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching true: iteration 17, exploitability 7.0180, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching false: iteration 1, exploitability 56.3426, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching false: iteration 10, exploitability 21.6465, 0 left-out cards walked on their own
+Qh 7h 5h, wide false, ICM false, bunching false: iteration 17, exploitability 6.9249, 0 left-out cards walked on their own
+Kh 9h 5d 2d: iteration 2: of 2930 codes, not the CPU's: [(Rounded, 0), (FusedDecay, 0), (FusedPlay, 0)]
+Kh 9h 5d 2d: iteration 4: of 2930 codes, not the CPU's: [(Rounded, 337), (FusedDecay, 0), (FusedPlay, 337)]
+Kh 9h 5d 2d: iteration 7: of 2930 codes, not the CPU's: [(FusedDecay, 0)]
+Kh 9h 5d 2d: iteration 15: of 2930 codes, not the CPU's: [(FusedDecay, 0)]
+Ks Kd 5h: iteration 2: of 40432 codes, not the CPU's: [(FusedDecay, 0)]
+Ks Kd 5h: iteration 4: of 40432 codes, not the CPU's: [(FusedDecay, 60)]
+
+thread 'gpu_cubecl::tests::solves::gpu_cubecl_cuda_16bit_suit_twins_stay_alike' (18551) panicked at crates/theta-postflop/src/bunching_spots.rs:412:13:
+Ks Kd 5h, iteration 4: codes that are not the CPU's, however the sum is added up: [(FusedDecay, 60)] of 40432
+FAILED
+
+failures:
+
+failures:
+    gpu_cubecl::tests::solves::gpu_cubecl_cuda_16bit_suit_twins_stay_alike
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 430 filtered out; finished in 46.08s
+
+error: test failed, to rerun pass `-p theta-postflop --lib`
+error: 1 target failed:
+    `-p theta-postflop --lib`
+GROUP exit 101, 4 passed, 47 s: gpu_cubecl_cuda_16bit gpu_cubecl_16bit_rounding_at_the_second_twin gpu_cubecl_16bit_twins_that_come_back_apart

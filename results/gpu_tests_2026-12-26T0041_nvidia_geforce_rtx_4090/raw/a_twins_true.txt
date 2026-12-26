@@ -1,0 +1,50 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.24s
+     Running tests/suit_twins_2way.rs (/root/theta-target/fast-test/build/theta-postflop/671334c799a73bd9/out/suit_twins_2way-671334c799a73bd9)
+
+running 1 test
+test gpu_turns_report_what_their_answer_gives_up ... CASE	Ks7s2c4c	f32	chips	Gpu	1	60	0.149679	0.149679
+CASE	Ks7s2c4c	16bit	rake	Gpu	4	60	1.176728	1.176727
+CASE	Ks7s2c4c	low_memory	icm	Gpu	2	60	0.025133	0.025133
+CASE	Ks7s2c4c	compact	nodelock	Gpu	9	60	6.924259	6.924258
+CASE	Ks7s2c4c	compact trim	rake	Gpu	0.5	60	0.000096	0.000096
+CASE	Ks7s2s4d	f32	rake	Gpu	2	60	0.472964	0.472965
+CASE	Ks7s2s4d	16bit	icm	Gpu	2	60	0.044430	0.044429
+CASE	Ks7s2s4d	low_memory	chips	Gpu	4	60	10.984292	10.984293
+CASE	Ks7s2s4d	compact	chips	Gpu	1	60	1.476230	1.476230
+CASE	Ks7s2s4d	compact trim	icm	Gpu	0.5	60	0.021616	0.021616
+CASE	Ks7s2s4s	f32	icm	Gpu	0.5	60	0.012492	0.012491
+CASE	Ks7s2s4s	16bit	chips	Gpu	4	60	1.481463	1.481466
+CASE	Ks7s2s4s	low_memory	nodelock	Gpu	0.5	60	0.075453	0.075453
+CASE	Ks7s2s4s	compact	rake	Gpu	9	60	2.156603	2.156602
+CASE	Ks7s2s4s	compact trim	chips	Gpu	1	60	0.692451	0.692452
+CASE	KsKd2c4h	f32	chips	Gpu	1	60	0.307855	0.307857
+CASE	KsKd2c4h	16bit	chips	Gpu	2	60	0.351950	0.351952
+CASE	KsKd2c4h	low_memory	chips	Gpu	2	60	1.351147	1.351148
+CASE	KsKd2c4h	compact	icm	Gpu	0.5	60	0.014149	0.014148
+CASE	KsKd2c4h	compact trim	nodelock	Gpu	2	60	0.761731	0.761731
+CASE	7s7d2c2h	f32	nodelock	Gpu	4	60	0.845929	0.845929
+CASE	7s7d2c2h	16bit	rake	Gpu	9	60	2.678126	2.678125
+CASE	7s7d2c2h	low_memory	rake	Gpu	2	60	3.736928	3.736927
+CASE	7s7d2c2h	compact	chips	Gpu	9	60	26.708841	26.708843
+CASE	7s7d2c2h	compact trim	chips	Gpu	2	60	1.110667	1.110668
+CASE	Ts9s8d4d	f32	chips	Gpu	4	60	1.162128	1.162130
+CASE	Ts9s8d4d	16bit	icm	Gpu	2	60	0.016011	0.016011
+CASE	Ts9s8d4d	low_memory	icm	Gpu	1	60	0.090379	0.090379
+CASE	Ts9s8d4d	compact	nodelock	Gpu	4	60	0.637145	0.637146
+CASE	Ts9s8d4d	compact trim	rake	Gpu	4	60	2.880459	2.880459
+CASE	Ah9h4c4s	f32	rake	Gpu	9	60	2.002728	2.002725
+CASE	Ah9h4c4s	16bit	chips	Gpu	0.5	60	0.079935	0.079935
+CASE	Ah9h4c4s	low_memory	chips	Gpu	2	60	1.441523	1.441523
+CASE	Ah9h4c4s	compact	chips	Gpu	2	60	1.265029	1.265029
+CASE	Ah9h4c4s	compact trim	icm	Gpu	1	60	0.333069	0.333069
+CASE	6s5s2d2c	f32	icm	Gpu	0.5	60	0.015065	0.015065
+CASE	6s5s2d2c	16bit	chips	Gpu	1	60	0.213429	0.213431
+CASE	6s5s2d2c	low_memory	nodelock	Gpu	0.5	60	0.105638	0.105638
+CASE	6s5s2d2c	compact	rake	Gpu	0.5	60	0.046416	0.046416
+CASE	6s5s2d2c	compact trim	chips	Gpu	4	60	2.707217	2.707217
+worst gap 2.30e-6 % of the pot: Ah9h4c4s	f32	rake	Gpu	9	60	2.002728	2.002725
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 28.86s
+
+GROUP exit 0, 1 passed, 29 s: gpu_

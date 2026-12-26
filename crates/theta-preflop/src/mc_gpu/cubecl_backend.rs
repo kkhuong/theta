@@ -18,6 +18,7 @@
 use super::*;
 use cubecl::prelude::*;
 use theta_runtime::cubecl_device::{CubeBuf, DeviceInfo, device};
+use theta_runtime::cubecl_memory::{self, once_more};
 
 // The per-deal scratch (`me`), in words: the twin's `Walk` fields.
 const HANDS: usize = 0; // MAX_SEATS combos
@@ -759,12 +760,21 @@ impl Backend for CubeclBackend {
         self.info.text()
     }
 
+    fn give_back(&mut self, failed: bool) {
+        if failed {
+            self.tables = None;
+        }
+        cubecl_memory::give_back(&self.client, cubecl_memory::keeps(&self.client));
+    }
+
     fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
-        let proven = bounds::Proven::of(plan)?;
         let c = &self.client;
         // An upload can panic too (out of memory, a lost device); the tables of the plan before are dropped first.
         self.tables = None;
-        self.tables = Some(no_panic(|| {
+        // A solve starts here, and its batches are not known yet: whatever lies free.
+        cubecl_memory::make_room(c, u64::MAX);
+        self.tables = Some(once_more(c, || no_panic(|| {
+            let proven = bounds::Proven::of(plan)?;
             Ok(Tables {
                 nodes: words(c, &plan.nodes),
                 kids: words(c, &plan.kids),
@@ -775,7 +785,7 @@ impl Backend for CubeclBackend {
                 hashoff: words(c, &plan.hashoff),
                 proven,
             })
-        })?);
+        }))?);
         Ok(())
     }
 
@@ -784,11 +794,11 @@ impl Backend for CubeclBackend {
             self.prepare(plan)?;
         }
         let t = self.tables.as_ref().expect("prepared");
-        let admitted = t.proven.admit(plan, snap, launch)?;
-        let need = admitted.need;
         let c = &self.client;
         let fault = gpu_fault::next();
-        no_panic(|| {
+        once_more(c, || no_panic(|| {
+            let admitted = t.proven.admit(plan, snap, launch)?;
+            let need = admitted.need;
             let regrets = CubeBuf::from_words(c, snap.regrets.len(), |i| snap.regrets[i].to_bits());
             let pexp = CubeBuf::from_words(c, snap.pexp.len(), |i| snap.pexp[i].to_bits());
             // The mark shows a deal that never ran (`check_out`).
@@ -876,7 +886,7 @@ impl Backend for CubeclBackend {
                 entries,
                 fault,
             })
-        })
+        }))
     }
 }
 

@@ -1518,6 +1518,7 @@ pub fn up(
 use crate::gpu_cubecl::CubeBuf as Buf;
 use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
+use theta_runtime::cubecl_memory::{self, GivesBack};
 
 /// Every index of the kernels in range, before the first launch.
 mod bounds;
@@ -1706,6 +1707,8 @@ pub struct GpuMultiwayCubecl {
     /// Terminals with at most two hands live go to their own kernel (`term2`).
     split: bool,
     profile: Option<Profile>,
+    /// Last, so that the buffers above are gone when it asks for their pages.
+    _back: GivesBack,
 }
 
 impl GpuMultiwayCubecl {
@@ -1733,7 +1736,7 @@ impl GpuMultiwayCubecl {
     }
 
     fn build(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
-        Self::on(client, game, df, plan::build(game)?)
+        cubecl_memory::once_more(&client, || Self::on(client.clone(), game, df, plan::build(game)?))
     }
 
     /// The solver of `game` on its plan `p`.
@@ -1744,6 +1747,8 @@ impl GpuMultiwayCubecl {
 
     /// `build` from a host plan already made (tests plant faults in it).
     pub(crate) fn from_plan(client: Client, game: &Game, p: Plan3) -> Result<GpuMultiwayCubecl, String> {
+        // First, so that a set-up that fails gives back what it made.
+        let back = GivesBack::new(&client);
         let table_floats = (p.tabg + 53) as usize * 3 * p.words();
         let per_slot = table_floats * 4;
         let (rank, rank_base, gstr) = rank_table(&p)?;
@@ -1780,6 +1785,7 @@ impl GpuMultiwayCubecl {
         let hw = &client.properties().hardware;
         let wide = if maxn > 256 && hw.max_units_per_cube >= 512 { hw.num_streaming_multiprocessors.unwrap_or(0) } else { 0 };
         let c = &client;
+        cubecl_memory::make_room(c, p.bytes(slots as usize));
         let b = Bufs {
             kind: up_u32(c, &p.kind),
             player: up_u32(c, &p.player),
@@ -1822,8 +1828,13 @@ impl GpuMultiwayCubecl {
             marks: up_f32(c, &vec![crate::gpu_fault::UNWRITTEN; maxn]),
         };
         // As the 2-way solver: a buffer without room is an error of the set-up, with what the game needs.
-        sync(&client).map_err(|e| format!("{e}; this game needs about {} MB there", p.bytes(slots as usize) >> 20))?;
-        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, pair_slots, tg: [256, 128, 64], wide, split: true, profile: None })
+        let why = |e: String| format!("{e}; this game needs about {} MB there", p.bytes(slots as usize) >> 20);
+        sync(&client).map_err(why)?;
+        // CUDA tells of a buffer it had no room for only to who reads it: a word of each big one.
+        for big in [&b.tab, &b.val, &b.regrets, &b.ssum, &b.strat] {
+            big.read_u32(c, 1).map_err(why)?;
+        }
+        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, pair_slots, tg: [256, 128, 64], wide, split: true, profile: None, _back: back })
     }
 
     /// The host plan (tables and lists).

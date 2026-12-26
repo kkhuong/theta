@@ -134,10 +134,11 @@ fn a_file_carries_nothing_of_its_writers_machine() {
         let open = load_spot(&file, false, None).unwrap();
         assert!(!open.device.strict && open.spec.get("device").is_none(), "{ext}");
     }
-    // As a file of before held it.
+    // What a program that writes them would put there.
     let file = d.join("older.theta").to_string_lossy().into_owned();
-    let meta = json!({"spot": {"device": "gpu_only", "gpu_share": 0.5, "board": spot.board, "pot": 100, "stack": 200, "oop_range": a.oop_range, "ip_range": a.ip_range,
-                               "bets": a.bets, "bunching": "none"}, "iterations": 20});
+    let good = d.join("spot.theta");
+    let mut meta = theta_postflop::save::Index::read(&mut std::fs::File::open(good).unwrap()).unwrap().settings().clone();
+    (meta["spot"]["device"], meta["spot"]["gpu_share"]) = (json!("gpu_only"), json!(0.5));
     spot.engine.save_native(&file, &meta.to_string(), false).unwrap();
     let open = load_spot(&file, false, None).unwrap();
     assert!(!open.device.strict && open.spec.get("device").is_none() && open.spec.get("gpu_share").is_none());
@@ -759,10 +760,10 @@ fn a_trusted_read_is_in_the_file() {
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
         assert_eq!(all(&mut open), all(&mut spot), "{what}, solved on");
         run_solver(&mut spot, 0.0, 300, None, None).unwrap();
-        // Written small: the same read, and the same accuracy to the file's rounding. An older program would pass over the free villain: not for it.
+        // Written small: the same read, and the same accuracy to the file's rounding.
         save_spot(&mut spot, &file, true).unwrap();
         let mut small = load_native(&file, false, None).unwrap();
-        assert_eq!((std::fs::read(&file).unwrap()[8], small.engine.trust().unwrap()), (2, spot.engine.trust().unwrap()), "{what}");
+        assert_eq!(small.engine.trust().unwrap(), spot.engine.trust().unwrap(), "{what}");
         let pct = |s: &mut Spot| 100.0 * spot_results(s).unwrap().exploitability / s.scale;
         let same = |a: f64, b: f64| assert!((a - b).abs() < 0.01, "{what}: {a} % small, {b} % open");
         same(pct(&mut small), pct(&mut spot));
@@ -797,6 +798,8 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
         let theta_postflop::tree::Node::Action(a) = &mut g.root else { panic!() };
         let hands = g.t.hands[0].len();
         a.set_frozen(Some((0..hands).map(|h| h % 3 == 0).collect()));
+        // (As the command does.)
+        theta_postflop::locks::play_the_average(g);
     })
     .unwrap();
     save_spot(&mut spot, &at("frozen.theta"), false).unwrap();
@@ -823,6 +826,36 @@ fn what_a_cfr_and_pios_algorithms_hold_goes_through_a_file() {
             run_solver(s, 0.0, 10, None, None).unwrap();
         }
         assert_eq!(shown(&open), shown(&spot), "{algorithm}, solved on");
+    }
+}
+
+/// Everything a file names by its line comes back to the same decision on a later street that faces a bet, too: the engine's operations count a bet over
+/// all streets (river: b62, b92), the actions count it on the street (32, 62), and b62 is in both. Until 2026-12-26 a bonus on the first was a file that did
+/// not open, and one on the second came back on the first.
+#[test]
+fn a_line_names_the_same_decision_on_a_later_street() {
+    let d = theta_runtime::tempdir::TempDir::new("later-street");
+    let file = d.join("spot.theta").to_string_lossy().into_owned();
+    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 600, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "30"}, "river": {"bet": "20,38.75"}},
+        "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu"})).unwrap();
+    for size in ["b62", "b92"] {
+        let handle = register(None, build_and_solve(&a, None).unwrap().0);
+        let line = format!("r:0:b30:c:3c:{size}");
+        incentives(&json!({"handle": handle, "line": line, "incentives": [5, 0, 0]})).unwrap();
+        lock(&json!({"handle": handle, "line": format!("{line}:c"), "strategy": {}, "max_iterations": 0})).unwrap_err(); // (A call ends it: no decision.)
+        lock(&json!({"handle": handle, "line": "r:0:b30:c:3c", "ranges": {"check": "QQ+"}, "partial": true, "max_iterations": 0})).unwrap();
+        let spot = get(&handle).unwrap();
+        let mut spot = spot.lock().unwrap();
+        save_spot(&mut spot, &file, false).unwrap();
+        let open = load_native(&file, false, None).unwrap();
+        assert_eq!((&open.nodelocks.incentives, &open.locked), (&spot.nodelocks.incentives, &spot.locked));
+        assert_eq!((open.nodelocks.incentives.as_slice(), open.engine.incentives_at(&line).unwrap()), (&[line][..], Some(vec![5.0, 0.0, 0.0])));
+        assert_eq!(open.engine.game(|g| g.problem_fingerprint()).unwrap(), spot.engine.game(|g| g.problem_fingerprint()).unwrap());
+        let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap();
+        let on_the_street = if size == "b62" { "b32" } else { "b62" };
+        assert_eq!((&meta.meta["incentives"][0]["line"], &meta.settings()["locked"]), (&json!(format!("b30-c-/3c-{on_the_street}")), &json!(["b30-c-/3c"])));
+        drop(spot);
+        spots().remove(&handle);
     }
 }
 
@@ -1045,7 +1078,10 @@ fn nodelocks_come_back_from_a_cfr() {
     let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
     spot.engine.cmd("lock_node r:0").unwrap();
     save_spot(&mut spot, &file, false).unwrap();
-    assert_eq!(load_spot(&file, false, None).unwrap().engine.locked_paths().unwrap(), ["r:0"]);
+    let open = load_spot(&file, false, None).unwrap();
+    assert_eq!(open.engine.locked_paths().unwrap(), ["r:0"]);
+    let (gain, all) = (open.gaps, open.results.exploitability);
+    assert!(gain[1] > 0.0 && ((gain[0] + gain[1]) / 2.0 - all).abs() < 1e-3, "the players' gains of a .cfr: {gain:?} for {all}");
 }
 
 /// `upi` on an ICM spot leaves Theta's own numbers in payout units (Pio's text beside them counts chips).
@@ -1062,9 +1098,10 @@ fn a_upi_command_keeps_the_spots_own_units() {
     spots().remove(&h);
 }
 
-/// After Pio's `lock_node` a chip spot shows Pio's number, which honours that lock; Theta's own measure does not know it. Under ICM Theta's own number stays.
+/// After Pio's `lock_node` a spot shows Theta's own number, which honours that lock as Pio's text does (until 2026-12-26 it did not: 24.0 for 0.81), also solved
+/// on. Under ICM it counts payouts.
 #[test]
-fn a_upi_command_after_pios_lock_shows_pios_number() {
+fn thetas_measure_honours_pios_lock() {
     for icm in [false, true] {
         let mut a = request("f32", "full", "none", "cpu");
         if icm {
@@ -1077,13 +1114,15 @@ fn a_upi_command_after_pios_lock_shows_pios_number() {
         let spot = get(&h).unwrap();
         let mut spot = spot.lock().unwrap();
         let shown = results_json(&spot);
-        let own = spot_results(&mut spot).unwrap().exploitability;
-        assert!((pio - own).abs() > 0.05, "ICM {icm}: the two agree here ({pio}, {own}): the test shows nothing");
-        assert_eq!(shown["exploitability"], json!(if icm { own } else { pio }), "ICM {icm}");
+        assert_eq!(shown["exploitability"], json!(spot_results(&mut spot).unwrap().exploitability), "ICM {icm}");
         if !icm {
+            assert!((shown["exploitability"].as_f64().unwrap() - pio).abs() < 2e-3, "{pio} in Pio's text, {shown}");
             let gain = |p: &str| shown["gain"][p].as_f64().unwrap();
             assert!(((gain("oop") + gain("ip")) / 2.0 - pio).abs() < 2e-3, "{shown}");
         }
+        run_solver(&mut spot, 0.01, 2000, None, None).unwrap();
+        let left = spot.results.exploitability / spot.scale * 100.0;
+        assert!(left < 0.02, "ICM {icm}: a solve that goes on stays at {left} %");
         drop(spot);
         spots().remove(&h);
     }

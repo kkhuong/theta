@@ -398,6 +398,7 @@ fn ladder(args: &Value) -> Result<Output, String> {
     if !spot.fast {
         return Err("a ladder needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
     }
+    spot.engine.may_edit_locks()?;
     let max = a.max_iterations.unwrap_or_else(|| spot.default_max_iterations());
     let (path, _) = resolve(&mut spot, &a.line)?;
     let NodeKind::Decision { player, .. } = spot.node(&path)? else {

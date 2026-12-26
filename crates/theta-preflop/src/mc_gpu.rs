@@ -419,6 +419,8 @@ pub trait Backend {
     fn prepare(&mut self, plan: &Plan) -> Result<(), String>;
     /// One batch against a snapshot.
     fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String>;
+    /// After a sampling: device memory that no buffer is in goes back, but for the little that may stay (`failed`: the device is dropped next).
+    fn give_back(&mut self, _failed: bool) {}
 }
 
 /// The log's entries in the order the host applies them: by `(node, deal)`, which is a total order (a node is updated at
@@ -596,14 +598,17 @@ thread_local! {
     static BACKEND: std::cell::RefCell<Option<Box<dyn Backend>>> = const { std::cell::RefCell::new(None) };
 }
 
-/// `f` on the calling thread's device ([`backend`], made on first use).
+/// `f` on the calling thread's device ([`backend`], made on first use). The memory goes back here and not when the device is dropped: that is at
+/// the thread's end, where waiting for CubeCL's own thread can hang (Windows) or find it gone, and a thread may live long after its last deal.
 pub fn with_backend<R>(f: impl FnOnce(&mut dyn Backend) -> Result<R, String>) -> Result<R, String> {
     BACKEND.with(|cell| {
         let mut slot = cell.borrow_mut();
         if slot.is_none() {
             *slot = Some(backend()?);
         }
-        let r = f(slot.as_mut().expect("made above").as_mut());
+        let device = slot.as_mut().expect("made above");
+        let r = f(device.as_mut());
+        device.give_back(r.is_err());
         if r.is_err() {
             *slot = None;
         }

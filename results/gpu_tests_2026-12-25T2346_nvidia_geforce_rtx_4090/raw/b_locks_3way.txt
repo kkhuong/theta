@@ -1,0 +1,14 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.38s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/85699126817ff647/out/theta_postflop-85699126817ff647)
+
+running 3 tests
+test gpu_multiway_cubecl::tests::gpu3_cubecl_nodelock_steps_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_nodelocked_solves_open_as_saved ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_nodelocks_match_the_cpu ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks double-float sums (1 + 0e0)
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 432 filtered out; finished in 1.14s
+
+GROUP exit 0, 3 passed, 2 s: gpu3_cubecl_nodelock

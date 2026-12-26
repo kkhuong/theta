@@ -737,6 +737,7 @@ pub(crate) fn v4_walk(
             let n = g.hands[p].len();
             if a_pio.as_ref().is_none_or(|p| p.v4.is_none()) && (2..=16).contains(&n_act) {
                 a_pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
+                v4_play_held_rows(a, a_pio, &g.hands[p]);
             }
             let dmask = dead_mask(dead, a.id, n_act);
             let mut strat = v4_strategy(a_pio, n_act, n);
@@ -795,7 +796,7 @@ pub(crate) fn v4_walk(
                     v4_update_wide(a, a_pio, &vals, g, &mass, t, n_act);
                 }
                 if let Some(m) = dmask {
-                    mask_dead_rows(&mut a.strat_sum, m, n);
+                    mask_dead_strategy(a, m, n);
                 }
                 v
             } else {

@@ -1,0 +1,104 @@
+== quick
+| Cell | CPU ms | GPU ms | auto | |
+|---|---|---|---|---|
+| 2-way river | 12.3 | 14.7 | cpu | right: CPU: measured 1.7x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/none/f32) |
+| 3-way river | 60.0 | 55.1 | cpu | even: auto chose the CPU: it is the default for small 3-way solves; it is being measured in the background (solve/3/river/small/chipev/none/16bit is not measured on t |
+| 2-way river, ICM | 12.8 | 16.4 | cpu | right: CPU: measured 1.5x faster than the gpu on this machine (theta tune; solve/2/river/small/icm/none/f32) |
+| 2-way river, FGS depth 2 | 64.9 | 65.8 | cpu | even: auto chose the CPU: it was faster on the same tree without bunching; `theta tune` does not measure it (solve/2/river/small/icm/marginal/f32 is not measured on t |
+| 2-way river, bunching marginal | 16.6 | 17.6 | cpu | even: CPU: measured 1.4x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/marginal/f32) |
+| 2-way river, bunching exact | 258.2 | 114.3 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/river/small/chipev/exact/f32) |
+| 2-way river, exact bunching with ICM | 346.4 | 170.2 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/river/small/icm/exact/f32) |
+| 2-way river, low memory | 12.4 | 14.6 | cpu | right: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/river/small/chipev/none/lowmem is |
+| 2-way river, 16-bit | 14.9 | 15.4 | cpu | even: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/river/small/chipev/none/16bit is  |
+| 2-way river, compact | 12.6 | 14.4 | cpu | right: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/river/small/chipev/none/compact i |
+| 2-way river, one nodelock | 10.7 | 11.6 | cpu | even: CPU: measured 3.0x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/none/f32+locked) |
+| 2-way river, player model | 6.0 | 7.4 | cpu | right: CPU: measured 3.0x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/none/f32+locked) |
+| 3-way river, ICM | 79.0 | 110.4 | cpu | right: auto chose the CPU: it is the default for small 3-way solves; it is being measured in the background (solve/3/river/small/icm/none/16bit is not measured on this |
+| 3-way river, FGS depth 2 | 203.1 | 238.7 | cpu | right: auto chose the CPU: it is the default for small 3-way solves; `theta tune` does not measure it (solve/3/river/small/icm/marginal/16bit is not measured on this m |
+| 3-way river, bunching marginal | 54.1 | 52.4 | cpu | even: auto chose the CPU: it is the default for small 3-way solves; `theta tune` does not measure it (solve/3/river/small/chipev/marginal/16bit is not measured on thi |
+| 3-way river, nodelock | 67.3 | 58.1 | cpu | **wrong, 1.16x**: auto chose the CPU: it is the default for small 3-way solves; `theta tune` does not measure it (solve/3/river/small/chipev/none/16bit+locked is not measured on  |
+| 2-way turn | 158.7 | 114.1 | cpu | **wrong, 1.39x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/turn/medium/chipev/none/f32 is no |
+| 2-way turn, big menu | 1028.1 | 466.4 | cpu | **wrong, 2.20x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/turn/medium/chipev/none/f32 is no |
+| 3-way turn | 584.9 | 258.0 | gpu | right: auto chose the GPU: it is the default for big 3-way solves; it is being measured in the background (solve/3/turn/large/chipev/none/16bit is not measured on this |
+| 2-way turn, ICM | 202.4 | 142.4 | cpu | **wrong, 1.42x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/turn/medium/icm/none/f32 is not m |
+| 2-way turn, FGS depth 2 | 304.2 | 224.9 | cpu | **wrong, 1.35x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/turn/medium/icm/marginal/f32 is n |
+| 2-way turn, bunching marginal | 287.0 | 142.6 | cpu | uneven work: CPU: measured 1.1x faster than the gpu on this machine (theta tune; solve/2/turn/medium/chipev/marginal/f32) |
+| 2-way turn, bunching exact | 7493.5 | 2276.7 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/exact/f32) |
+| 2-way turn, exact bunching with ICM | 10190.6 | 3863.2 | gpu | uneven work: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/icm/exact/f32) |
+| 2-way turn, low memory | 182.0 | 143.2 | cpu | uneven work: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/turn/medium/chipev/none/lowmem is |
+| 2-way turn, 16-bit | 267.9 | 141.9 | cpu | **wrong, 1.89x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/turn/medium/chipev/none/16bit is  |
+| 2-way turn, compact | 245.6 | 129.2 | cpu | uneven work: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/turn/medium/chipev/none/compact i |
+| 2-way turn, one nodelock | 73.3 | 73.9 | cpu | even: CPU: measured 2.2x faster than the gpu on this machine (theta tune; solve/2/turn/medium/chipev/none/f32+locked) |
+| 2-way turn, player model | 57.7 | 53.6 | cpu | even: CPU: measured 2.2x faster than the gpu on this machine (theta tune; solve/2/turn/medium/chipev/none/f32+locked) |
+| 3-way turn, ICM | 787.4 | 366.5 | gpu | right: auto chose the GPU: it is the default for big 3-way solves; it is being measured in the background (solve/3/turn/large/icm/none/16bit is not measured on this ma |
+| 3-way turn, FGS depth 2 | 1278.4 | 500.8 | gpu | right: auto chose the GPU: it is the default for big 3-way solves; `theta tune --thorough` measures it (solve/3/turn/large/icm/marginal/16bit is not measured on this m |
+| 3-way turn, bunching marginal | 934.0 | 287.4 | gpu | right: auto chose the GPU: it is the default for big 3-way solves; it is being measured in the background (solve/3/turn/large/chipev/marginal/16bit is not measured on  |
+| 3-way turn, nodelock | 584.7 | 274.0 | gpu | right: auto chose the GPU: it is the default for big 3-way solves; it is being measured in the background (solve/3/turn/large/chipev/none/16bit+locked is not measured  |
+| preflop enumerated, 6 players push/fold | 1756.1 | – | cpu | not timed on both |
+| preflop enumerated, 9 players push/fold | 3824.0 | – | cpu | not timed on both |
+| preflop Monte Carlo, 3 players push/fold | 203.7 | 277.2 | cpu | right: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune` does not measure it (preflop.mc/3/preflop/small/chipev/none/f32+tree |
+| preflop Monte Carlo, 6 players push/fold | 409.4 | 514.4 | cpu | right: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (preflop.mc/6/preflop/small/chipev/none/f3 |
+| preflop Monte Carlo, 9 players push/fold | 703.0 | 1012.0 | cpu | right: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune` does not measure it (preflop.mc/9/preflop/small/chipev/none/f32+tree |
+| preflop enumerated, 6 players push/fold, FGS depth 2 | 1855.7 | 1894.0 | cpu | even: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (preflop.fgs/6/preflop/small/icm/none/f32+ |
+| preflop enumerated, 6 players push/fold, FGS depth 3 | 4543.8 | 3011.7 | cpu | **wrong, 1.51x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (preflop.fgs/6/preflop/small/icm/none/f32+ |
+| preflop enumerated, 9 players push/fold, FGS depth 2 | 9157.7 | 6424.1 | cpu | **wrong, 1.43x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (preflop.fgs/9/preflop/small/icm/none/f32+ |
+| 2-way flop | 1720.8 | 1173.7 | cpu | **wrong, 1.47x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/flop/medium/chipev/none/f32 is no |
+| 3-way flop | 6512.6 | 3802.7 | gpu | right: auto chose the GPU: it is the default for big 3-way solves; `theta tune --thorough` measures it (solve/3/flop/large/chipev/none/16bit is not measured on this ma |
+| 2-way flop, bunching marginal | 1965.4 | 1177.3 | cpu | **wrong, 1.67x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune --thorough` measures it (solve/2/flop/medium/chipev/marginal/f32 is n |
+| 2-way flop, 16-bit | 2209.8 | 1694.1 | cpu | **wrong, 1.30x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune` does not measure it (solve/2/flop/medium/chipev/none/16bit is not me |
+| 2-way flop monotone, suit symmetry | 636.9 | 487.7 | cpu | **wrong, 1.31x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; it is being measured in the background (solve/2/flop/medium/chipev/none/f32 is no |
+| 2-way flop monotone, suit symmetry, 16-bit | 826.1 | 596.6 | cpu | **wrong, 1.38x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune` does not measure it (solve/2/flop/medium/chipev/none/16bit is not me |
+
+tuned: 19 right, 9 even, 13 wrong; time lost to wrong choices 26.7 % of the best
+== default
+| Cell | CPU ms | GPU ms | auto | |
+|---|---|---|---|---|
+| 2-way river | 12.3 | 14.7 | cpu | right: CPU: measured 1.5x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/none/f32) |
+| 3-way river | 60.0 | 55.1 | cpu | even: CPU: measured the better choice on this machine (theta tune; solve/3/river/small/chipev/none/16bit) |
+| 2-way river, ICM | 12.8 | 16.4 | cpu | right: CPU: measured 1.5x faster than the gpu on this machine (theta tune; solve/2/river/small/icm/none/f32) |
+| 2-way river, FGS depth 2 | 64.9 | 65.8 | cpu | even: auto chose the CPU: it was faster on the same tree without bunching; `theta tune` does not measure it (solve/2/river/small/icm/marginal/f32 is not measured on t |
+| 2-way river, bunching marginal | 16.6 | 17.6 | cpu | even: CPU: measured 1.3x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/marginal/f32) |
+| 2-way river, bunching exact | 258.2 | 114.3 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/river/small/chipev/exact/f32) |
+| 2-way river, exact bunching with ICM | 346.4 | 170.2 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/river/small/icm/exact/f32) |
+| 2-way river, low memory | 12.4 | 14.6 | cpu | right: CPU: measured 1.3x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/none/lowmem) |
+| 2-way river, 16-bit | 14.9 | 15.4 | cpu | even: CPU: measured the better choice on this machine (theta tune; solve/2/river/small/chipev/none/16bit) |
+| 2-way river, compact | 12.6 | 14.4 | cpu | right: CPU: measured 1.4x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/none/compact) |
+| 2-way river, one nodelock | 10.7 | 11.6 | cpu | even: CPU: measured 2.0x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/none/f32+locked) |
+| 2-way river, player model | 6.0 | 7.4 | cpu | right: CPU: measured 2.0x faster than the gpu on this machine (theta tune; solve/2/river/small/chipev/none/f32+locked) |
+| 3-way river, ICM | 79.0 | 110.4 | cpu | right: CPU: measured 1.6x faster than the gpu on this machine (theta tune; solve/3/river/small/icm/none/16bit) |
+| 3-way river, FGS depth 2 | 203.1 | 238.7 | cpu | right: auto chose the CPU: it was faster on the same tree without bunching; `theta tune` does not measure it (solve/3/river/small/icm/marginal/16bit is not measured on |
+| 3-way river, bunching marginal | 54.1 | 52.4 | cpu | even: auto chose the CPU: it was faster on the same tree without bunching; `theta tune` does not measure it (solve/3/river/small/chipev/marginal/16bit is not measured |
+| 3-way river, nodelock | 67.3 | 58.1 | cpu | **wrong, 1.16x**: auto chose the CPU: it was faster on the same tree without nodelocks; `theta tune` does not measure it (solve/3/river/small/chipev/none/16bit+locked is not meas |
+| 2-way turn | 158.7 | 114.1 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/none/f32) |
+| 2-way turn, big menu | 1028.1 | 466.4 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/none/f32) |
+| 3-way turn | 584.9 | 258.0 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/3/turn/large/chipev/none/16bit); after few iterations its answer can differ a little from the  |
+| 2-way turn, ICM | 202.4 | 142.4 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/icm/none/f32) |
+| 2-way turn, FGS depth 2 | 304.2 | 224.9 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/icm/marginal/f32) |
+| 2-way turn, bunching marginal | 287.0 | 142.6 | gpu | uneven work: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/marginal/f32) |
+| 2-way turn, bunching exact | 7493.5 | 2276.7 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/exact/f32) |
+| 2-way turn, exact bunching with ICM | 10190.6 | 3863.2 | gpu | uneven work: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/icm/exact/f32) |
+| 2-way turn, low memory | 182.0 | 143.2 | gpu | uneven work: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/none/lowmem) |
+| 2-way turn, 16-bit | 267.9 | 141.9 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/none/16bit) |
+| 2-way turn, compact | 245.6 | 129.2 | gpu | uneven work: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/none/compact) |
+| 2-way turn, one nodelock | 73.3 | 73.9 | gpu | even: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/none/f32+locked) |
+| 2-way turn, player model | 57.7 | 53.6 | gpu | even: auto chose the GPU as measured on this machine (theta tune; solve/2/turn/medium/chipev/none/f32+locked) |
+| 3-way turn, ICM | 787.4 | 366.5 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/3/turn/large/icm/none/16bit); after few iterations its answer can differ a little from the CPU |
+| 3-way turn, FGS depth 2 | 1278.4 | 500.8 | gpu | right: auto chose the GPU: it was faster on the same tree without bunching; `theta tune --thorough` measures it (solve/3/turn/large/icm/marginal/16bit is not measured  |
+| 3-way turn, bunching marginal | 934.0 | 287.4 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/3/turn/large/chipev/marginal/16bit); after few iterations its answer can differ a little from  |
+| 3-way turn, nodelock | 584.7 | 274.0 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/3/turn/large/chipev/none/16bit+locked); after few iterations its answer can differ a little fr |
+| preflop enumerated, 6 players push/fold | 1756.1 | – | cpu | not timed on both |
+| preflop enumerated, 9 players push/fold | 3824.0 | – | cpu | not timed on both |
+| preflop Monte Carlo, 3 players push/fold | 203.7 | 277.2 | cpu | right: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune` does not measure it (preflop.mc/3/preflop/small/chipev/none/f32+tree |
+| preflop Monte Carlo, 6 players push/fold | 409.4 | 514.4 | cpu | right: CPU: measured 2.3x faster than the gpu on this machine (theta tune; preflop.mc/6/preflop/small/chipev/none/f32+tree=pushfold) |
+| preflop Monte Carlo, 9 players push/fold | 703.0 | 1012.0 | cpu | right: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune` does not measure it (preflop.mc/9/preflop/small/chipev/none/f32+tree |
+| preflop enumerated, 6 players push/fold, FGS depth 2 | 1855.7 | 1894.0 | cpu | even: CPU: measured 1.1x faster than the gpu on this machine (theta tune; preflop.fgs/6/preflop/small/icm/none/f32+depth=2) |
+| preflop enumerated, 6 players push/fold, FGS depth 3 | 4543.8 | 3011.7 | cpu | **wrong, 1.51x**: CPU: measured fastest on this machine (theta tune; preflop.fgs/6/preflop/small/icm/none/f32+depth=3) |
+| preflop enumerated, 9 players push/fold, FGS depth 2 | 9157.7 | 6424.1 | cpu | **wrong, 1.43x**: CPU: measured fastest on this machine (theta tune; preflop.fgs/9/preflop/small/icm/none/f32+depth=2) |
+| 2-way flop | 1720.8 | 1173.7 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/flop/medium/chipev/none/f32) |
+| 3-way flop | 6512.6 | 3802.7 | gpu | right: auto chose the GPU: it is the default for big 3-way solves; `theta tune --thorough` measures it (solve/3/flop/large/chipev/none/16bit is not measured on this ma |
+| 2-way flop, bunching marginal | 1965.4 | 1177.3 | gpu | right: auto chose the GPU: it was faster on the same tree without bunching; `theta tune --thorough` measures it (solve/2/flop/medium/chipev/marginal/f32 is not measure |
+| 2-way flop, 16-bit | 2209.8 | 1694.1 | cpu | **wrong, 1.30x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune` does not measure it (solve/2/flop/medium/chipev/none/16bit is not me |
+| 2-way flop monotone, suit symmetry | 636.9 | 487.7 | gpu | right: auto chose the GPU as measured on this machine (theta tune; solve/2/flop/medium/chipev/none/f32) |
+| 2-way flop monotone, suit symmetry, 16-bit | 826.1 | 596.6 | cpu | **wrong, 1.38x**: auto chose the CPU: there is no measurement of the GPU for this kind of solve; `theta tune` does not measure it (solve/2/flop/medium/chipev/none/16bit is not me |
+
+tuned: 27 right, 9 even, 5 wrong; time lost to wrong choices 18.2 % of the best

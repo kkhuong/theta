@@ -1,0 +1,53 @@
+   Compiling cubecl-llvm v0.11.4
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+    Finished `fast-test` profile [optimized] target(s) in 43.09s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/85699126817ff647/out/theta_postflop-85699126817ff647)
+
+running 5 tests
+test gpu_multiway_cubecl::tests::gpu3_cubecl_an_ignored_nodelock_is_an_error ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_nodelock_steps_match_the_cpu ... locked step, river at 0: regrets within 1.46e-7, strategy sums 0.00e0 of the decision's largest
+locked step, river at 1: regrets within 1.69e-7, strategy sums 0.00e0 of the decision's largest
+locked step, river at 7: regrets within 1.22e-7, strategy sums 1.04e-7 of the decision's largest
+locked step, river at 20: regrets within 1.56e-7, strategy sums 7.97e-8 of the decision's largest
+locked step, river, low memory at 0: regrets within 1.46e-7, strategy sums 0.00e0 of the decision's largest
+locked step, river, low memory at 7: regrets within 1.22e-7, strategy sums 0.00e0 of the decision's largest
+locked step, river, low memory at 20: regrets within 1.56e-7, strategy sums 0.00e0 of the decision's largest
+locked step, river, 16-bit at 7: regrets within 1.39e-4, strategy sums 1.54e-5 of the decision's largest
+locked step, river, 16-bit at 20: regrets within 2.26e-4, strategy sums 1.53e-5 of the decision's largest
+locked step, river, 16-bit, the first iteration at 0: regrets within 1.54e-5, strategy sums 1.52e-5 of the decision's largest
+locked step, reduced turn at 1: regrets within 2.98e-7, strategy sums 0.00e0 of the decision's largest
+locked step, reduced turn at 8: regrets within 4.18e-7, strategy sums 1.19e-7 of the decision's largest
+locked step, turn at 0: regrets within 2.26e-6, strategy sums 0.00e0 of the decision's largest
+locked step, turn at 1: regrets within 9.16e-6, strategy sums 0.00e0 of the decision's largest
+locked step, turn at 2: regrets within 1.28e-5, strategy sums 1.18e-7 of the decision's largest
+locked step, turn at 8: regrets within 1.42e-6, strategy sums 1.16e-7 of the decision's largest
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_nodelocked_solves_open_as_saved ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_nodelocks_match_the_cpu ... CubeCL cuda
+locks river, first decision: 183 locked hands; the GPU 0.000001 % of the pot from the CPU (the CPU nudged: 0.000012), no lock 103.2195 %
+locks river, first decision, half the hands: 86 locked hands; the GPU 0.000001 % of the pot from the CPU (the CPU nudged: 0.000018), no lock 52.6877 %
+locks river, first decision, 0 % and 100 %: 183 locked hands; the GPU 0.000000 % of the pot from the CPU (the CPU nudged: 0.000012), no lock 74.2343 %
+locks river, a player everywhere: 5922 locked hands; the GPU 0.000001 % of the pot from the CPU (the CPU nudged: 0.000040), no lock 131.0146 %
+locks river, the last player everywhere, pure: 2596 locked hands; the GPU 0.000001 % of the pot from the CPU (the CPU nudged: 0.000016), no lock 87.7852 %
+locks river, the deepest decision: 183 locked hands; the GPU 0.000001 % of the pot from the CPU (the CPU nudged: 0.000017), no lock 2.0253 %
+locks turn, the first street: 826 locked hands; the GPU 0.000002 % of the pot from the CPU (the CPU nudged: 0.002388), no lock 55.2879 %
+locks turn, a player everywhere: 148441 locked hands; the GPU 0.000000 % of the pot from the CPU (the CPU nudged: 0.007726), no lock 84.3255 %
+locks reduced turn, both suit twins: 826 locked hands; the GPU 0.000001 % of the pot from the CPU (the CPU nudged: 0.157491), no lock 61.3842 %
+locks reduced turn, one suit twin: 17 locked hands; the GPU 0.000002 % of the pot from the CPU (the CPU nudged: 0.218312), no lock 10.1918 %
+locks river ICM: 175 locked hands; the GPU 0.000002 % of the pot from the CPU (the CPU nudged: 0.000055), no lock 59.0021 %
+locks river, bounties: 3297 locked hands; the GPU 0.000001 % of the pot from the CPU (the CPU nudged: 0.088653), no lock 202.9153 %
+locks turn, bunching: 43 locked hands; the GPU 0.000002 % of the pot from the CPU (the CPU nudged: 0.010523), no lock 23.3995 %
+locks river, 16-bit: 86 locked hands; the GPU 0.000731 % of the pot from the CPU (the CPU nudged: 0.000406), no lock 52.6788 %
+locks river, low memory: 86 locked hands; the GPU 0.000001 % of the pot from the CPU (the CPU nudged: 0.000052), no lock 49.8388 %
+locks river, a lock after 20 iterations: 1892 locked hands; the GPU 0.000000 % of the pot from the CPU (the CPU nudged: 0.000002), no lock 50.6335 %
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_timed_unlocks_match_the_cpu ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 430 filtered out; finished in 28.04s
+
+GROUP exit 0, 5 passed, 72 s: gpu3_cubecl_nodelock gpu3_cubecl_timed_unlocks gpu3_cubecl_an_ignored_nodelock

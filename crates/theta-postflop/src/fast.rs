@@ -731,7 +731,16 @@ fn br_own(a: &crate::tree::ActionNode, avg: bool, cfv: &[f32], out: &mut [f32]) 
             *o = theta_runtime::gains::max32(*o, c);
         }
     }
-    // A best response cannot deviate where the strategy is locked.
+    // A best response cannot deviate where the strategy is locked: Pio's locks (`lock_node`, `combo_lock_node`), whose
+    // hands play the average, then a strategy lock. (Until 2026-12-26 the first took the best action here: 24.0 chips
+    // to be won where 0.81 were.)
+    if let Some(held) = a.plays_its_rows() {
+        let mut st = Buf::new(a.actions.len() * n);
+        average_of(a, n, &mut st);
+        for h in (0..n).filter(|&h| held(h)) {
+            out[h] = (0..a.children.len()).map(|i| cfv[i * n + h] * st[i * n + h]).sum();
+        }
+    }
     if let Some(l) = a.strategy_lock() {
         for h in 0..n {
             if l.mask[h] {

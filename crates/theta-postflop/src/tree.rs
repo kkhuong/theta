@@ -556,6 +556,14 @@ impl ActionNode {
         self.extra.as_deref().and_then(|e| e.lock.as_ref())
     }
 
+    /// The hands a best response cannot deviate with beside a strategy lock's: every hand of a locked decision, else the
+    /// frozen hands. They play the decision's average rows. None where every hand is free (one look at two fields).
+    #[inline]
+    pub(crate) fn plays_its_rows(&self) -> Option<impl Fn(usize) -> bool + '_> {
+        let frozen = self.frozen();
+        (self.locked || frozen.is_some()).then_some(move |h: usize| self.locked || frozen.is_some_and(|f| f[h]))
+    }
+
     /// The hands that do not learn (`NodeExtra::frozen`).
     #[inline]
     pub fn frozen(&self) -> Option<&[bool]> {

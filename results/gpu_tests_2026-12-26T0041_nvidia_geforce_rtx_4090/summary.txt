@@ -1,0 +1,28 @@
+date_utc: 2026-12-26T00:41:35Z
+mirror_commit: 25388c2db1ebccc30ad154debed5c734239f2a99
+launched_from: 158a4a91f66a7be72c66160f809a3160f3040926 (uncommitted changes)
+gpu: NVIDIA GeForce RTX 4090, 595.112.13, 450.00 W, 3135 MHz, 24564 MiB
+cpus: 32, quota 
+cpu_model: AMD Ryzen 9 7950X 16-Core Processor
+rustc 1.101.0 (4fe83d837 2026-12-22)
+
+step	seconds	limit	result
+packages	11	420	ok
+vulkan_driver	3	420	ok
+build_tests	104	1200	ok
+a_codes_16bit	66	480	ok
+b_codes_16bit	36	420	FAILED (101)
+a_twins_true	29	300	ok
+b_twins_true	16	300	ok
+release_build	80	1800	ok
+a_compact_over_4gb	23	300	ok
+c_reduced_cuda	900	900	out of time
+c_narrow_cuda	73	240	ok
+c_reduced_vulkan	900	900	out of time
+d_tune_quick	25	240	ok
+d_tune_default	568	900	ok
+e_device_times	285	1656	ok
+e_choices	44	240	ok
+f_memory	32	480	ok
+c_narrow_vulkan	73	240	ok
+c_gain_cuda	99	600	ok

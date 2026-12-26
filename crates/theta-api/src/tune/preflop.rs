@@ -271,7 +271,7 @@ fn classes(s: &mut Session, table: &mut Map<String, Value>, costs: &mut Map<Stri
             }
             detail.insert(
                 class.clone(),
-                json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
+                json!({"choice": "cpu", "note": theta_runtime::tuning::gpu_failed_note(&e)}),
             );
             table.insert(class, json!("cpu"));
             continue;
@@ -287,7 +287,7 @@ fn classes(s: &mut Session, table: &mut Map<String, Value>, costs: &mut Map<Stri
                 );
                 detail.insert(
                     class.clone(),
-                    json!({"choice": "cpu", "note": format!("the GPU failed: {e}")}),
+                    json!({"choice": "cpu", "note": theta_runtime::tuning::gpu_failed_note(&e)}),
                 );
                 table.insert(class, json!("cpu"));
                 continue;

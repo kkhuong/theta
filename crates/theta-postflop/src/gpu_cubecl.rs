@@ -1949,6 +1949,8 @@ pub struct CubeclSolver {
     unchecked: bool,
     /// Bytes of one readback chunk of the f32 rows (`CHUNK`; `Variant::chunk` in tests).
     chunk: usize,
+    /// Last, so that the buffers above are gone when it asks for their pages.
+    _back: GivesBack,
 }
 
 /// Floats from which the device writes the marks and the zeros itself (`put_tiles`); fewer are copied from the host, which
@@ -2011,6 +2013,7 @@ fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2]
 pub(crate) use theta_runtime::cubecl_device::device_error;
 #[cfg(not(target_os = "macos"))] // no wgpu in a Mac build
 pub use theta_runtime::cubecl_device::wgpu_client_minimal;
+use theta_runtime::cubecl_memory::{self, GivesBack};
 pub use theta_runtime::cubecl_device::{client, device, runtimes, CubeBuf, DeviceInfo};
 
 /// `f`, a panic of the CubeCL runtime (some report a lost device or a failed allocation so) returned as an error. The
@@ -2064,7 +2067,7 @@ impl CubeclSolver {
     /// Everything else is refused with the reason (`subtree_plan::prepare_full`).
     pub fn new(client: Client, game: &mut Game) -> Result<Self, String> {
         // A runtime may panic on a buffer it cannot make: an error here, so that the CPU solves.
-        no_panic(|| Self::with_options(client, game, None))
+        cubecl_memory::once_more(&client, || no_panic(|| Self::with_options(client.clone(), game, None)))
     }
 
     /// `new` with an explicit unit target.
@@ -2074,6 +2077,8 @@ impl CubeclSolver {
 
     /// `with_options` with the kernel's variant chosen (tests, A/Bs); `Variant::default()` reads the environment.
     pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, String> {
+        // First, so that a set-up that fails gives back what it made.
+        let back = GivesBack::new(&client);
         // The compact storage's 8-bit rows, exact bunching and the 16-bit storage too (2026-12-21); locks run elsewhere.
         // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
         // bunching (its terminals' matrices are the full tree's). theta-study's `gpu_solves_reduced` counts that as the full tree.
@@ -2183,13 +2188,15 @@ impl CubeclSolver {
         let entries = plan.entries.max(1);
         let ssum_len = if li { 4 } else { entries };
         let vrow_len = (plan.slots as usize * maxh).max(4);
+        let need = 4 * (tab.len() + 2 * entries + vrow_len + fp8.len() + sc8.len() + mats.len());
+        cubecl_memory::make_room(&client, need as u64);
         let marks = client.create_from_slice(bytes_f32(&vec![crate::gpu_fault::UNWRITTEN; maxh.max(1)]));
         let tab_h = client.create_from_slice(&bytes_u32(&tab));
         // The f32 rows chunk by chunk (`CHUNK`); the last-iterate mode's sums are a 4-float stub.
         let regrets = client.empty(4 * entries);
         let ssum = if li { client.create_from_slice(&bytes_f32(&[0.0; 4])) } else { client.empty(4 * entries) };
         // A buffer the device has no room for shows at the first wait after it: here, or at the end of the set-up.
-        let need = (4 * (tab.len() + 2 * entries + vrow_len + fp8.len() + sc8.len() + mats.len())) >> 20;
+        let need = need >> 20;
         let why = |e: String| if e.contains("not enough memory") { format!("{e}; this game needs about {need} MB there") } else { e };
         upload_rows(&client, &plan, game, [&regrets, &ssum], entries, variant.chunk.unwrap_or(CHUNK)).map_err(why)?;
         let vrow = client.create_from_slice(&bytes_f32(&vec![0f32; vrow_len]));
@@ -2203,7 +2210,7 @@ impl CubeclSolver {
         for (h, len) in [(&regrets, entries), (&ssum, ssum_len), (&vrow, vrow_len)] {
             client.read_one(span(h, len - 1, 1, len)).map_err(|e| why(device_error(&e)))?;
         }
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, averaging: game.averaging(), sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, averaging: game.averaging(), sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK), _back: back })
     }
 
     pub fn cut(&self) -> &Cut {

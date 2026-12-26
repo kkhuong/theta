@@ -654,7 +654,8 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
-                let (settings, notes) = settings_of(&args);
+                let (settings, mut notes) = settings_of(&args);
+                notes.extend(g.notes.not_carried_over());
                 let settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)));
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();

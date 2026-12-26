@@ -1,0 +1,46 @@
+{
+  "format": "theta postflop 1",
+  "spot": {
+    "board": "Ks7d2c5h9s",
+    "pot": 100.0,
+    "stack": 200.0,
+    "oop_range": "QQ+,AKs,A5s",
+    "ip_range": "QQ+,AKs",
+    "bets": {
+      "turn": {
+        "bet": "66"
+      },
+      "river": {
+        "bet": "66"
+      }
+    },
+    "accuracy": 0.0,
+    "max_iterations": 40
+  },
+  "pot": 100.0,
+  "stack": 200.0,
+  "board": "Ks7d2c5h9s",
+  "iterations": 40,
+  "results": {
+    "ev": [
+      42.778229174523986,
+      57.22177043410967
+    ],
+    "mes": [
+      43.09274899464733,
+      57.469642034566625
+    ],
+    "exploitability": 0.2811955146069778
+  },
+  "locked": [],
+  "mode": "hrc",
+  "target": {
+    "accuracy_pct": 0.0,
+    "max_iterations": 40,
+    "time_limit_s": null
+  },
+  "held": [],
+  "stale": false,
+  "ladders": [],
+  "averaging": 2
+}

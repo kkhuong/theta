@@ -49,14 +49,17 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     for (k, v) in own.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null()) {
         spec[k] = v.clone();
     }
+    let inputs = Some(Arc::new(resolved::Inputs::parse(&meta["inputs"]).map_err(|e| format!("{path}: {e}"))?));
     if resolve_again {
         // (A slower machine would stop earlier.)
         spec.as_object_mut().map(|m| m.shift_remove("time_limit"));
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
         let (a, passed_over) = known(&mut spec, &index.meta)?;
-        let a = SolveArgs { saved: true, ..a };
+        let settings = spec_of(&a);
+        let a = SolveArgs { saved: true, inputs, ..a };
         let mut spot = build_and_solve(&a, None)?.0;
+        spot.spec = settings;
         let said = theta_runtime::file_notes::Notes::read(&index.meta).tournament;
         tournament(&mut spot, said)?;
         spot.file_notes.extend(passed_over);
@@ -64,6 +67,7 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     }
     let (a, passed_over) = known(&mut spec, &index.meta)?;
     let settings = spec_of(&a);
+    let a = SolveArgs { inputs, ..a };
     let full = !index.strategies_only();
     let mut built = index.built(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let studied = |b: theta_postflop::save::Built| theta_postflop::save::Built { storage: None, averages: false, anywhere: true, ..b };
@@ -81,6 +85,17 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     if study { spot.engine.load_strategies(path) } else { spot.engine.load_native(path) }.map_err(|e| format!("loading {path}: {e}"))?;
+    if spot.fast {
+        // (A file of before 2026-12-26 may hold a lock of Pio's beside a last iterate.)
+        spot.engine.look_for_raw_locks()?;
+        let storage = spot.engine.with_game(|g| g.storage_name())?;
+        if ["16bit", "compact", "compact_avg"].contains(&storage) && spot.engine.holds_hands()? {
+            spot.file_notes.push(format!("some hands are held by a PioSolver command (combo_lock_node), which storage {storage} keeps only roughly while the spot solves on: solve it again in f32 with postflop_lock"));
+        }
+    } else {
+        // (theta's own kernel reads the held hands from the tree, and its spots keep no state of Pio's.)
+        spot.engine.take_frozen_hands();
+    }
     if study && full {
         spot.study_of = theta_runtime::tempdir::canonical(path.as_ref()).ok();
         spot.file_notes.push(format!("opened to study: the strategies alone, held in {}; the file itself has the full solve", spot.engine.with_game(|g| g.storage_name())?));
@@ -93,21 +108,41 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool, stud
         spot.storage_note = Some(format!("solved in storage {was} and opened in {now}, as {was} does not fit the memory limit: the numbers are rounded, the file keeps the exact ones"));
     }
     spot.file_notes.extend(passed_over);
-    spot.file_notes.extend(theta_runtime::file_notes::mode_note(&index.meta["game"]["mode"], theta_runtime::compat::name()));
+    spot.file_notes.extend(index.remarks.as_ref().err().cloned());
     let said = spot.engine.with_game(|g| std::mem::take(&mut g.notes.tournament))?;
     tournament(&mut spot, said)?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
-    spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
-    spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();
+    let own = theta_postflop::save::own_name;
+    let lines = |v: &Value| serde_json::from_value::<Vec<String>>(v.clone()).unwrap_or_default().iter().map(|l| own(l)).collect::<Result<Vec<_>, _>>();
+    spot.locked = lines(&meta["locked"])?;
+    spot.nodelocks.held = lines(&meta["held"])?;
     spot.nodelocks.stale = meta["stale"].as_str().map(String::from);
     spot.nodelocks.incentives = spot.engine.with_game(|g| g.incentives_set())?;
-    spot.ladders = meta["ladders"].as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
+    let mut ladders = meta["ladders"].clone();
+    saving::ladder_lines(&mut ladders, &own)?;
+    saving::ladder_players(&mut ladders, false);
+    spot.ladders = ladders.as_array().into_iter().flatten().cloned().map(saving::ladder_of_a_file).collect();
     spot.results = spot_results(&mut spot)?;
+    if full && !study && built.anywhere == false && was == now && spot.nodelocks.stale.is_none() {
+        spot.file_notes.extend(measured_otherwise(&meta["results"], &spot));
+    }
     if let Some(note) = spot.storage_note.as_mut().filter(|_| now == "16bit" && !spot.locked.is_empty()) {
         note.push_str(". Its nodelocks hold, and the CPU solves on with them; a new nodelock, and a GPU, need f32 (raise memory_mb)");
     }
     spot.engine.release_pool();
     Ok(spot)
+}
+
+/// The file's results against those measured on opening: the same strategies in the same storage give the same numbers, unless this program pays the
+/// ends or counts the folded hands otherwise than the one that solved it. A thousandth of the pot is no rounding.
+fn measured_otherwise(said: &Value, spot: &Spot) -> Option<String> {
+    let now = json!({"ev": spot.results.ev, "exploitability": spot.results.exploitability});
+    let pairs = [(&said["ev"][0], &now["ev"][0]), (&said["ev"][1], &now["ev"][1]), (&said["exploitability"], &now["exploitability"])];
+    let off = pairs.iter().filter_map(|(a, b)| Some((a.as_f64()? - b.as_f64()?).abs())).fold(0.0, f64::max);
+    (off > 1e-3 * spot.scale).then(|| format!(
+        "this Theta reads other values from the file than the one that solved it (up to {:.2} % of the pot): its payoffs or its count of the folded hands are others now. The strategies are the ones that fitted the old values: solve on, or solve the spot again",
+        off / spot.scale * 100.0
+    ))
 }
 
 /// `e`, where it says that the tree of `path` does not fit, in the words of somebody who opens a file: its bets are what they are. What each

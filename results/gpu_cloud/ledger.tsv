@@ -99,3 +99,6 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-24T05:48:12Z	x410s9wn00h3w2	CPU cpu5g x16	secure	0.736	177	1.4539871904999018	runpod billing	-	
 2026-12-24T08:43:23Z	35gh7n7cp9qo2q	CPU cpu5g x16	secure	0.736	175	1.4345099609345198	runpod billing	-	
 2026-12-24T06:35:03Z	uouyqvda47jwet	CPU cpu3g x16	secure	0.64	112	1.195	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	averaging weights, fresh flop check (the billing API showed 0.55 at the end, it lags)
+2026-12-26T00:12:47Z	3h92gnnm6ktxjp	NVIDIA GeForce RTX 4090	secure	0.89	27	0.401	estimate (rate x minutes)	25388c2db1ebccc30ad154debed5c734239f2a99	run
+2026-12-26T01:39:21Z	l894wnkkv7zi12	NVIDIA GeForce RTX 4090	secure	0.89	59	0.875	estimate (rate x minutes)	25388c2db1ebccc30ad154debed5c734239f2a99	run
+2026-12-26T05:58:41Z	ib4zaey5l8umys	NVIDIA GeForce RTX 4090	secure	0.89	8	0.119	estimate (rate x minutes)	e7b864c352e62aedd62557e067f5c724aac2cfd8	run

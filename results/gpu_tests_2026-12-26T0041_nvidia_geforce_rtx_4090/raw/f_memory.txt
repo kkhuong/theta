@@ -1,0 +1,11 @@
+name, memory.total [MiB], driver_version
+NVIDIA GeForce RTX 4090, 24564 MiB, 595.112.13
+turn | f32 | card MiB before 1, peak 442 | host peak KiB 476636 | {"k":"cubecl","tree":160615670,"full":160615670} 
+flop1 | f32 | card MiB before 1, peak 3852 | host peak KiB 3168988 | {"k":"cubecl","tree":2577824308,"full":2577824308} 
+twotone | f32 | card MiB before 1, peak 2488 | host peak KiB 2140308 | {"k":"cubecl","tree":1609726900,"full":2556260228} 
+turn | 16bit | card MiB before 1, peak 426 | host peak KiB 570528 | {"k":"cubecl","tree":144071606,"full":160615670} 
+flop1 | 16bit | card MiB before 1, peak 2834 | host peak KiB 7097332 | {"k":"cubecl","tree":1415526508,"full":2577824308} 
+twotone | 16bit | card MiB before 1, peak 1192 | host peak KiB 4618600 | {"k":"cubecl","tree":909442884,"full":2556260228} 
+turn | compact | card MiB before 1, peak 414 | host peak KiB 486144 | {"k":"cubecl","tree":131538806,"full":160615670} 
+flop1 | compact | card MiB before 1, peak 1212 | host peak KiB 2747120 | {"k":"cubecl","tree":535657132,"full":2577824308} 
+twotone | compact | card MiB before 1, peak 730 | host peak KiB 1936852 | {"k":"cubecl","tree":379774776,"full":2556260228} 

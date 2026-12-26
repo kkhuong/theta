@@ -1,0 +1,10 @@
+measuring the speed settings (quick profile)...
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+{"preflop.mc/*":"cpu","preflop.fgs/*":"cpu","preflop.nash/*":"cpu","solve/2/river/small/chipev/none/f32":"cpu","solve/2/river/small/icm/none/f32":"cpu","solve/2/river/small/chipev/exact/f32":"gpu","solve/2/river/small/icm/exact/f32":"gpu","solve/2/river/small/chipev/none/f32+locked":"cpu","solve/2/river/small/chipev/marginal/f32":"cpu","solve/2/turn/medium/chipev/none/f32+locked":"cpu","solve/2/turn/medium/chipev/marginal/f32":"cpu","solve/2/turn/medium/chipev/exact/f32":"gpu","solve/2/turn/medium/icm/exact/f32":"gpu"}

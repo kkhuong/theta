@@ -659,7 +659,7 @@ pub(super) fn solve_threads(requested: usize) -> (usize, usize) {
     (theta_preflop::resources::resolve_threads_for(Workload::Postflop, requested), theta_preflop::tuning::threads(Workload::Postflop))
 }
 
-/// A real solve's cost (seconds per iteration per GB of the full tree) under its class and device, for auto to learn
+/// A real solve's cost (seconds per iteration per GB of the tree) under its class and device, for auto to learn
 /// from (theta_runtime::tuning::observe; nothing with THETA_TUNE=off or no valid tuning file, nor under 10 iterations,
 /// nor when the solve was not [`representative`]).
 pub(super) fn observe_solve(d: &Device, on_gpu: bool, both_share: Option<f32>, seconds: f64, iterations: u64, representative: bool) {

@@ -1,0 +1,120 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.40s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-study/d459f4ef9f1a7fa0/out/theta_study-d459f4ef9f1a7fa0)
+
+running 20 tests
+test spots::round_trip_tests::a_copy_made_in_the_session_keeps_what_its_user_asked_of_the_machine ... ok
+test spots::round_trip_tests::a_file_carries_nothing_of_its_writers_machine ... ok
+test spots::round_trip_tests::a_file_names_every_setting ... ok
+test spots::round_trip_tests::a_file_names_what_ran ... SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+ok
+test spots::round_trip_tests::a_file_that_names_no_storage_is_read_by_its_rows ... ok
+test spots::round_trip_tests::a_file_too_large_for_the_memory_opens_smaller_or_says_so ... ok
+test spots::round_trip_tests::a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit ... ok
+test spots::round_trip_tests::a_nodelocked_file_settles_where_the_cpu_does ... settled f32, reduced: the CPU ([41.827834905796934, 58.1721643573789], 0.021235664199792836, 0), for the GPU ([41.827815030198224, 58.17218569729905], 0.021696048727250172, 0)
+settled f32, full: the CPU ([42.74054736671354, 57.2594529130931], 0.015548892592455843, 0), for the GPU ([42.74051151415538, 57.2594886537286], 0.01635986551971058, 0)
+settled f32, dead rivers: the CPU ([43.36603562001907, 56.63396404799231], 0.018440113363674016, 0), for the GPU ([43.36605576189553, 56.63394442471591], 0.02347094150974982, 0)
+settled low_memory, reduced: the CPU ([41.82621276407778, 58.17378604208053], 0.4475891747509664, 0), for the GPU ([41.82135867839337, 58.1786423662181], 0.8554760342996701, 0)
+settled low_memory, full: the CPU ([42.74061868010057, 57.259382177973144], 0.2695523101135109, 0), for the GPU ([42.738792680586464, 57.261206405378495], 0.3504149756396657, 0)
+settled low_memory, dead rivers: the CPU ([43.36416114883254, 56.63584125121258], 0.4406630797290987, 0), for the GPU ([43.35685730139062, 56.643141042366786], 0.8810085193016661, 0)
+settled compact, reduced: the CPU ([41.82072654854697, 58.17927293847418], 0.8432377113398246, 0), for the GPU ([41.82181811157823, 58.17818437870091], 0.7603484529154798, 0)
+settled compact, full: the CPU ([42.73793794589987, 57.262060449875364], 0.5783940620702168, 0), for the GPU ([42.7260525990232, 57.27394671078708], 1.0865083055566132, 0)
+settled compact, dead rivers: the CPU ([43.35911649293752, 56.640883959582006], 0.9477145042757726, 0), for the GPU ([43.35267803568534, 56.64732134157168], 1.457277654279892, 0)
+ok
+test spots::round_trip_tests::a_reduced_16_bit_file_goes_on_to_the_bit_on_the_cpu_and_on_a_gpu ... 24 cells in 16 bits, GPU true
+ok
+test spots::round_trip_tests::a_spot_set_aside_is_never_read_back_as_another ... ok
+test spots::round_trip_tests::a_tree_grown_since_comes_back_under_its_calls_memory_limit ... ok
+test spots::round_trip_tests::a_trusted_read_is_in_the_file ... ok
+test spots::round_trip_tests::every_spot_opens_as_it_was_saved_on_every_device ... theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+600 cells, GPU true
+ok
+test spots::round_trip_tests::incentives_are_in_the_file ... ok
+test spots::round_trip_tests::nodelocked_spots_open_as_they_were_saved_on_every_device ... 480 nodelocked cells, GPU true
+ok
+test spots::round_trip_tests::strategies_open_where_only_compact_fits ... ok
+test spots::round_trip_tests::strategies_solved_on_after_a_nodelock_are_no_longer_strategies_only ... ok
+test spots::round_trip_tests::strategies_solved_on_are_no_strategies_file ... ok
+test spots::round_trip_tests::what_a_cfr_and_pios_algorithms_hold_goes_through_a_file ... SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+ok
+test spots::tests::a_16_bit_gpu_solve_is_built_and_counted_reduced ... Kh9h5d: 16bit on the GPU (true, 8213760, 8213760), on the CPU (true, 8213760, 8213760); f32 on the GPU (true, 16427520, 16427520) (reduced, bytes of rows, estimate)
+KsKd5h: 16bit on the GPU (true, 7031192, 7031192), on the CPU (true, 7031192, 7031192); f32 on the GPU (true, 14062384, 14062384) (reduced, bytes of rows, estimate)
+Kh9h5d2d: 16bit on the GPU (true, 163072, 163072), on the CPU (true, 163072, 163072); f32 on the GPU (true, 326144, 326144) (reduced, bytes of rows, estimate)
+ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 123 filtered out; finished in 201.44s
+
+GROUP exit 0, 20 passed, 202 s: round_trip_tests gpu_solve_is_built

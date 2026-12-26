@@ -15,7 +15,7 @@ fn five_solves_overrule_the_race() {
     let class = Class::postflop("solve", 2, 4, 1 << 20, "chipev", "none", "f32");
     let key = class.key();
     let doc = json!({"format": 3, "fingerprint": tuning::fingerprint(), "profile": "default", "device_plan": theta_runtime::tuning_plan::VERSION,
-        "knobs": {"device": {"value": {key.clone(): "gpu"}, "costs": {key.clone(): {"cpu": 1.0, "gpu": 0.8}}}}});
+        "knobs": {"device": {"value": {key.clone(): "gpu"}, "costs": {key.clone(): {"cpu": 1.0, "gpu": 0.8, "per": "tree"}}}}});
     tuning::check(&doc).unwrap();
     tuning::store(&doc).unwrap();
     let gpu_default = Context { unmeasured: Some((Choice::Gpu, "it is a default".into())), ..Context::default() };
@@ -35,4 +35,21 @@ fn five_solves_overrule_the_race() {
         assert!(d.note.as_deref().unwrap().contains("by its solves"), "{d:?}");
         assert_eq!(decide("auto", &locked, &Refusals::default(), cx).unwrap().choice, Choice::Cpu);
     }
+    // The same solves over a file from before 2026-12-26, whose costs were per GB of the process's memory (2.4 times the tree's: a small river on Linux), so
+    // that its GPU looks slower than its CPU by every solve: the race stands. So does the observed file of then.
+    let mut older = doc.clone();
+    older["device_plan"] = json!(3);
+    older["knobs"]["device"]["costs"][&key] = json!({"cpu": 0.42, "gpu": 0.21});
+    std::fs::remove_file(dir.join("observed.json")).unwrap();
+    tuning::store(&older).unwrap();
+    tuning::reload();
+    for _ in 0..5 {
+        tuning::observe(&key, "gpu", 0.5);
+    }
+    let tuned = || assert_eq!(decide("auto", &class, &Refusals::default(), &Context::default()).map(|d| (d.choice, d.source)), Ok((Choice::Gpu, Source::Tuned)));
+    tuned();
+    tuning::store(&doc).unwrap();
+    std::fs::write(dir.join("observed.json"), json!({"fingerprint": tuning::fingerprint(), "samples": {format!("{key}|gpu"): [1.5, 1.5, 1.5, 1.5, 1.5]}}).to_string()).unwrap();
+    tuning::reload();
+    tuned();
 }

@@ -1,0 +1,52 @@
+measuring the speed settings (default profile)...
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+SOLVER: started
+SOLVER: stopped (required number of steps done)
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+theta gpu: Cubecl kernel, f32 terminal sums: exact bunching's terminals have no split sums
+{"preflop.mc/*":"cpu","preflop.mc/6/preflop/small/chipev/none/f32+tree=pushfold":"cpu","preflop.mc/6/preflop/small/icm/none/f32+tree=pushfold":"cpu","preflop.fgs/*":"cpu","preflop.fgs/4/preflop/small/icm/none/f32+depth=3":"cpu","preflop.fgs/6/preflop/small/icm/none/f32+depth=2":"cpu","preflop.nash/*":"cpu","solve/2/river/small/chipev/none/f32":"cpu","solve/2/river/small/icm/none/f32":"cpu","solve/2/river/small/chipev/exact/f32":"gpu","solve/2/river/small/icm/exact/f32":"gpu","solve/2/river/small/chipev/none/f32+locked":"cpu","solve/2/river/small/chipev/marginal/f32":"cpu","solve/2/turn/medium/chipev/none/f32":"gpu","solve/2/turn/medium/icm/none/f32":"gpu","solve/2/turn/medium/chipev/marginal/f32":"gpu","solve/2/turn/medium/icm/marginal/f32":"gpu","solve/2/turn/medium/chipev/marginal/f32+locked":"gpu","solve/2/river/small/icm/none/f32+locked":"cpu","solve/2/turn/medium/chipev/none/f32+locked":"gpu","solve/2/turn/medium/icm/none/f32+locked":"cpu","solve/3/river/small/chipev/none/16bit":"cpu","solve/3/river/small/icm/none/16bit":"cpu","solve/3/turn/medium/chipev/none/16bit":"gpu","solve/3/turn/medium/icm/none/16bit":"gpu","solve/3/turn/large/chipev/none/16bit":"gpu","solve/3/turn/large/icm/none/16bit":"gpu","solve/3/turn/large/chipev/marginal/16bit":"gpu","solve/3/turn/large/chipev/none/16bit+locked":"gpu","solve/2/river/small/chipev/none/lowmem":"cpu","solve/2/river/small/chipev/exact/lowmem":"gpu","solve/2/river/small/icm/exact/lowmem":"gpu","solve/2/turn/medium/chipev/none/lowmem":"gpu","solve/2/river/small/chipev/none/compact":"cpu","solve/2/river/small/chipev/exact/compact":"gpu","solve/2/river/small/icm/exact/compact":"gpu","solve/2/turn/medium/chipev/none/compact":"gpu","solve/2/river/small/chipev/none/16bit":"cpu","solve/2/river/small/icm/none/16bit":"cpu","solve/2/turn/medium/chipev/none/16bit":"gpu","solve/2/turn/medium/icm/none/16bit":"gpu","realize/2/flop/medium/chipev/none/f32+target=2":{"workers":{"gpu":1,"cpu_threads":0}},"label/2/flop/medium/icm/none/f32+target=2":"cpu","preflop.fgs/6/preflop/small/icm/none/f32+depth=3":"cpu","preflop.fgs/9/preflop/small/icm/none/f32+depth=2":"cpu","solve/2/turn/medium/chipev/exact/f32":"gpu","solve/2/turn/medium/icm/exact/f32":"gpu","solve/2/turn/medium/chipev/exact/lowmem":"gpu","solve/2/turn/medium/icm/exact/lowmem":"gpu","solve/2/turn/medium/chipev/exact/compact":"gpu","solve/2/turn/medium/icm/exact/compact":"gpu","solve/2/flop/medium/chipev/none/f32":"gpu"}

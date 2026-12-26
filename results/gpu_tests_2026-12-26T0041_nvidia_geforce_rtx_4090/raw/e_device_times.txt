@@ -1,0 +1,48 @@
+{"cpu":"AMD Ryzen 9 7950X 16-Core Processor","threads":13,"gpu":"CubeCL cuda: NVIDIA GeForce RTX 4090","load":9.61,"theta":"0.1.0 release 10","compat":"fixed","tiny":false,"at":"2026-12-26T01:28:46.273Z"}
+2-way river: cpu 12.3 ms, 62 it | gpu 14.7 ms, 62 it
+3-way river: cpu 60.0 ms, 100 it | gpu 55.1 ms, 100 it
+2-way river, ICM: cpu 12.8 ms, 77 it | gpu 16.4 ms, 77 it
+2-way river, FGS depth 2: cpu 64.9 ms, 77 it | gpu 65.8 ms, 77 it
+2-way river, bunching marginal: cpu 16.6 ms, 62 it | gpu 17.6 ms, 62 it
+2-way river, bunching exact: cpu 258.2 ms, 62 it | gpu 114.3 ms, 62 it
+2-way river, exact bunching with ICM: cpu 346.4 ms, 77 it | gpu 170.2 ms, 77 it
+2-way river, low memory: cpu 12.4 ms, 77 it | gpu 14.6 ms, 77 it
+2-way river, 16-bit: cpu 14.9 ms, 77 it | gpu 15.4 ms, 77 it
+2-way river, compact: cpu 12.6 ms, 62 it | gpu 14.4 ms, 62 it
+2-way river, one nodelock: cpu 10.7 ms, 30 it | gpu 11.6 ms, 30 it
+2-way river, player model: cpu 6.0 ms, 30 it | gpu 7.4 ms, 30 it
+3-way river, ICM: cpu 79.0 ms, 100 it | gpu 110.4 ms, 100 it
+3-way river, FGS depth 2: cpu 203.1 ms, 100 it | gpu 238.7 ms, 100 it
+3-way river, bunching marginal: cpu 54.1 ms, 100 it | gpu 52.4 ms, 100 it
+3-way river, nodelock: cpu 67.3 ms, 100 it | gpu 58.1 ms, 100 it
+2-way turn: cpu 158.7 ms, 120 it | gpu 114.1 ms, 120 it
+2-way turn, big menu: cpu 1028.1 ms, 233 it | gpu 466.4 ms, 233 it
+3-way turn: cpu 584.9 ms, 100 it | gpu 258.0 ms, 100 it
+2-way turn, ICM: cpu 202.4 ms, 150 it | gpu 142.4 ms, 150 it
+2-way turn, FGS depth 2: cpu 304.2 ms, 120 it | gpu 224.9 ms, 120 it
+2-way turn, bunching marginal: cpu 287.0 ms, 187 it | gpu 142.6 ms, 150 it | UNEVEN: 150 to 187 iterations: the times are of different work, no ratio
+2-way turn, bunching exact: cpu 7493.5 ms, 120 it | gpu 2276.7 ms, 120 it
+2-way turn, exact bunching with ICM: cpu 10190.6 ms, 150 it | gpu 3863.2 ms, 187 it | UNEVEN: 150 to 187 iterations: the times are of different work, no ratio
+2-way turn, low memory: cpu 182.0 ms, 187 it | gpu 143.2 ms, 233 it | UNEVEN: 187 to 233 iterations: the times are of different work, no ratio
+2-way turn, 16-bit: cpu 267.9 ms, 120 it | gpu 141.9 ms, 120 it
+2-way turn, compact: cpu 245.6 ms, 187 it | gpu 129.2 ms, 150 it | UNEVEN: 150 to 187 iterations: the times are of different work, no ratio
+2-way turn, one nodelock: cpu 73.3 ms, 40 it | gpu 73.9 ms, 40 it
+2-way turn, player model: cpu 57.7 ms, 40 it | gpu 53.6 ms, 40 it
+3-way turn, ICM: cpu 787.4 ms, 100 it | gpu 366.5 ms, 100 it
+3-way turn, FGS depth 2: cpu 1278.4 ms, 100 it | gpu 500.8 ms, 100 it
+3-way turn, bunching marginal: cpu 934.0 ms, 100 it | gpu 287.4 ms, 100 it
+3-way turn, nodelock: cpu 584.7 ms, 100 it | gpu 274.0 ms, 100 it
+preflop enumerated, 6 players push/fold: gpu solved on the CPU: this build has no preflop GPU kernel (Metal: feature gpu, macOS) | cpu 1756.1 ms, 200 it
+preflop enumerated, 9 players push/fold: gpu solved on the CPU: this build has no preflop GPU kernel (Metal: feature gpu, macOS) | cpu 3824.0 ms, 200 it
+preflop Monte Carlo, 3 players push/fold: cpu 203.7 ms, 2000000 it | gpu 277.2 ms, 2000000 it
+preflop Monte Carlo, 6 players push/fold: cpu 409.4 ms, 2000000 it | gpu 514.4 ms, 2000000 it
+preflop Monte Carlo, 9 players push/fold: cpu 703.0 ms, 2000000 it | gpu 1012.0 ms, 2000000 it
+preflop enumerated, 6 players push/fold, FGS depth 2: cpu 1855.7 ms, 200 it | gpu 1894.0 ms, 200 it
+preflop enumerated, 6 players push/fold, FGS depth 3: cpu 4543.8 ms, 200 it | gpu 3011.7 ms, 200 it
+preflop enumerated, 9 players push/fold, FGS depth 2: cpu 9157.7 ms, 200 it | gpu 6424.1 ms, 200 it
+2-way flop: cpu 1720.8 ms, 50 it | gpu 1173.7 ms, 50 it
+3-way flop: cpu 6512.6 ms, 20 it | gpu 3802.7 ms, 20 it
+2-way flop, bunching marginal: cpu 1965.4 ms, 50 it | gpu 1177.3 ms, 50 it
+2-way flop, 16-bit: cpu 2209.8 ms, 50 it | gpu 1694.1 ms, 50 it
+2-way flop monotone, suit symmetry: cpu 636.9 ms, 50 it | gpu 487.7 ms, 50 it
+2-way flop monotone, suit symmetry, 16-bit: cpu 826.1 ms, 50 it | gpu 596.6 ms, 50 it

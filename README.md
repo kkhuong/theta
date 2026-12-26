@@ -131,7 +131,7 @@ wins turns and flops, 2-way and 3-way. "3-way" is exactly three players. Nothing
 | Read trusted below 100 %, incentives, `least exploitable` fit | flop, turn, river | **not built yet** | – | – | – | not measured | CPU only |
 | Suit symmetry, rainbow board | flop | yes | yes, not measured | **not built yet** | – | nothing to save on a flop of three ranks | no |
 | Suit symmetry, two-tone board | flop | yes | yes, not measured | **not built yet** | – | CPU time 0.66x, GPU 0.69x (M3 Pro); memory 0.63x | no (M3 Pro) |
-| Suit symmetry, monotone board | flop | yes | yes, not measured | **not built yet** | – | CPU time 0.38x, GPU 0.37x (M3 Pro); memory 0.31x | 32-bit: no. 16-bit: the GPU's iteration is 3.07x faster than on the full tree it solved until 2026-12-25 (M3 Pro); against the CPU to be timed again |
+| Suit symmetry, monotone board | flop | yes | yes, not measured | **not built yet** | – | CPU time 0.38x, GPU 0.37x (M3 Pro); memory 0.31x | 32-bit: no. 16-bit: the GPU's iteration is 3.07x faster than on the full tree it solved until 2026-12-25 (M3 Pro); against the CPU, a whole solve, GPU 1.4x (RTX 4090 beside a Ryzen 9 7950X) |
 | Suit symmetry, paired board | flop | yes | yes, not measured | **not built yet** | – | CPU time 0.68x, GPU 0.72x (M3 Pro); memory 0.63x; trips 0.32x | no (M3 Pro) |
 | Suit symmetry | turn | yes | yes | **not built yet** | – | nothing on the two-tone turns timed (Kh7h2c5s, Qh9h5d2s) | no (M3 Pro) |
 | Suit symmetry | river | – | – | – | – | – | – |

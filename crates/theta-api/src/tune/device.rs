@@ -105,12 +105,15 @@ fn sized(spot: &ClassSpot) -> Result<Sized, String> {
     }
     let e = &crate::call_uncached("postflop_solve", &a)?.json["estimate"];
     let full = e["memory_bytes_full_tree"].as_f64().unwrap_or(0.0);
-    let class = spot_class(cards, full as u64, &spot.feature);
+    // As a solve names it (`theta_study::spots`): the tree's size, whatever the threads and the system.
+    let hands = [0, 1].map(|p| e["hands"][p].as_u64().unwrap_or(0) as usize);
+    let size = theta_postflop::estimate::size_bytes(full as u64, hands, cards, e["threads"].as_u64().unwrap_or(1) as usize);
+    let class = spot_class(cards, size, &spot.feature);
     let class = if spot.work == Work::Locked { class.with_extra("locked") } else { class };
     // (Counted for its kernel on native Metal only.)
     let metal = e["gpu"]["kernel"].as_str().is_some_and(|k| k.starts_with("metal"));
     let gpu_need = e["gpu"]["memory_bytes"].as_f64().filter(|_| metal).unwrap_or(full * 1.5);
-    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need, both_need: full * 1.5, tree_bytes: full })
+    Ok(Sized { class, cpu_need: e["memory_bytes"].as_f64().unwrap_or(full), gpu_need, both_need: full * 1.5, tree_bytes: size as f64 })
 }
 
 /// (busy, throttled): other programs' part of the 1-minute load over half the cores; macOS's thermal or performance warning (`pmset -g therm`
@@ -165,7 +168,7 @@ fn run_once(s: &Session, work: Work, args: &Value) -> Result<(f64, Answer, bool,
     if work == Work::Multiway {
         let (t, j) = s.with_chosen(|| timed("postflop_solve_multiway", args))?;
         let players = |key: &str| j["players"].as_array().into_iter().flatten().map(|p| f(&p[key])).collect::<Vec<f64>>();
-        let ran = json!({"device": j["run"]["device"], "kernel": j["run"].get("gpu_kernel").cloned().unwrap_or(Value::Null), "note": j["run"]["device_note"], "loop_s": t});
+        let ran = json!({"device": j["run"]["device"], "kernel": j["run"].get("gpu_kernel").cloned().unwrap_or(Value::Null), "note": j["run"]["device_note"], "failure": j["run"]["gpu_failure"]["error"], "loop_s": t});
         return Ok((t, Answer::Players { ev: players("ev"), gain: players("best_response_gain"), pot: multiway_pot(args) }, true, j["iterations"].as_u64().unwrap_or(0), ran));
     }
     let (t, j) = match work {
@@ -173,7 +176,7 @@ fn run_once(s: &Session, work: Work, args: &Value) -> Result<(f64, Answer, bool,
         Work::Locked => {
             let (_, base) = s.with_chosen(|| timed("postflop_solve", args))?;
             if base["run"]["device"] != args["device"] {
-                return Ok((f64::NAN, Answer::Exact(String::new()), false, 0, json!({"device": base["run"]["device"], "note": base["run"]["device_note"]})));
+                return Ok((f64::NAN, Answer::Exact(String::new()), false, 0, json!({"device": base["run"]["device"], "note": base["run"]["device_note"], "failure": base["run"]["gpu_failure"]["error"]})));
             }
             let actions = base["root"]["actions"].as_array().map_or(0, Vec::len).max(1);
             let lock = json!({"handle": args["handle"], "line": "", "strategy": {"all": vec![1.0 / actions as f64; actions]}, "accuracy": args["accuracy"], "max_iterations": args["max_iterations"]});
@@ -186,10 +189,17 @@ fn run_once(s: &Session, work: Work, args: &Value) -> Result<(f64, Answer, bool,
         _ => s.with_chosen(|| timed("postflop_solve", args))?,
     };
     let run = &j["run"];
-    let ran = json!({"device": run["device"], "kernel": run.get("gpu_kernel").cloned().unwrap_or(Value::Null), "gpu_share": run.get("gpu_share").cloned().unwrap_or(Value::Null), "note": run["device_note"],
+    let ran = json!({"device": run["device"], "kernel": run.get("gpu_kernel").cloned().unwrap_or(Value::Null), "gpu_share": run.get("gpu_share").cloned().unwrap_or(Value::Null), "note": run["device_note"], "failure": run["gpu_failure"]["error"],
                      "loop_s": run["elapsed_ms"].as_f64().map(|m| m / 1e3)});
     Ok((t, Answer::Postflop([f(&j["game_value"]["oop"]), f(&j["game_value"]["ip"]), f(&j["exploitability"])], f(&j["pot_value"])),
         run["converged"] == true, run["iterations"].as_u64().unwrap_or(0), ran))
+}
+
+/// The GPU's error, where a run that asked for it ended on the CPU for one: it broke, or had no memory. (A tree the kernel does not take is a
+/// refusal: the CPU's for good.)
+fn gpu_failure(ran: &Value) -> Option<String> {
+    let note = ran["note"].as_str().filter(|n| theta_runtime::gpu_fault::is_no_memory(n));
+    ran["failure"].as_str().or(note).map(String::from)
 }
 
 /// What the pot of a 3-way spot is worth in the units of its EVs: chips, or its share of the prizes by its share of the chips.
@@ -283,6 +293,8 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     let (busy, throttled) = machine_state(s);
     let mut names = vec!["cpu".to_string()];
     let mut skipped = Map::new();
+    // The GPU failed: no refusal and no time, so the class is the CPU's without a race.
+    let mut failed: Option<String> = None;
     if software_gpu {
         skipped.insert("gpu".into(), json!("a software GPU: never measured, never chosen"));
     } else if crate::postflop::gpu_ready() {
@@ -329,6 +341,9 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
             Ok((t, _, _, _, ran)) => {
                 let want = p.name.split(':').next().unwrap_or("").to_string();
                 if ran["device"] != want.as_str() {
+                    if p.name == "gpu" {
+                        failed = gpu_failure(&ran);
+                    }
                     skipped.insert(p.name.clone(), json!(format!("ran on the {}: {}", ran["device"].as_str().unwrap_or("?"), ran["note"].as_str().unwrap_or(""))));
                     continue;
                 }
@@ -339,6 +354,9 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
             Err(e) if super::ends(&e) => return Err(e),
             Err(e) if p.name == "cpu" => return Ok(Err(format!("{class} not measured: the CPU failed: {e}"))),
             Err(e) => {
+                if p.name == "gpu" {
+                    failed = Some(e.clone());
+                }
                 skipped.insert(p.name.clone(), json!(e));
             }
         }
@@ -352,9 +370,15 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
         for (p, same) in paths.iter().zip(&mut same_answer) {
             *same = match s.clean(|| run_once(s, spot.work, &multiway_check(&p.args))) {
                 Err(e) if super::ends(&e) => return Err(e),
-                Err(e) => Err(format!("the comparing solve failed: {e}")),
+                Err(e) => {
+                    failed = (p.name == "gpu").then(|| e.clone()).or(failed);
+                    Err(format!("the comparing solve failed: {e}"))
+                }
                 // A fallback would compare the CPU with itself.
-                Ok((.., ran)) if ran["device"] != p.name.as_str() => Err(format!("the comparing solve ran on the {}: {}", ran["device"].as_str().unwrap_or("?"), ran["note"].as_str().unwrap_or(""))),
+                Ok((.., ran)) if ran["device"] != p.name.as_str() => Err({
+                    failed = gpu_failure(&ran).or(failed);
+                    format!("the comparing solve ran on the {}: {}", ran["device"].as_str().unwrap_or("?"), ran["note"].as_str().unwrap_or(""))
+                }),
                 Ok((_, a, ..)) => cpu.as_ref().map_or(Ok(()), |c| agrees(c, &a, 0.0)).map(|()| {
                     cpu.get_or_insert(a);
                 }),
@@ -379,6 +403,10 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
             }
             match s.clean(|| run_once(s, spot.work, &paths[i].args)) {
                 Err(e) if super::ends(&e) => return Err(e),
+                // The time of another device is not this path's.
+                Ok((.., ran)) if ran["device"] != paths[i].name.split(':').next().unwrap_or("") => {
+                    paths[i].note = Some(gpu_failure(&ran).unwrap_or_else(|| format!("ran on the {}: {}", ran["device"].as_str().unwrap_or("?"), ran["note"].as_str().unwrap_or(""))));
+                }
                 Ok((t, ans, conv, it, ran)) => {
                     let p = &mut paths[i];
                     if let Some(l) = ran["loop_s"].as_f64().filter(|_| it > 0) {
@@ -398,6 +426,7 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     if let Some((p, _)) = paths.iter().zip(&stopped).find(|(p, stopped)| p.name == "cpu" && (p.note.is_some() || p.times.len() < if **stopped { 1 } else { reps })) {
         return Ok(Err(format!("{class} not measured: a run on the CPU failed ({})", p.note.as_deref().unwrap_or("no time"))));
     }
+    failed = failed.or_else(|| paths.iter().find(|p| p.name == "gpu").and_then(|p| p.note.clone()));
     // The decision.
     let cpu = paths.iter().position(|p| p.name == "cpu").expect("the CPU path");
     let c = paths[cpu].median();
@@ -424,15 +453,17 @@ fn decide(s: &mut Session, spot: &ClassSpot, software_gpu: bool) -> Result<Resul
     let margin = 1.0 - paths[best].median() / c;
     let low = busy || throttled == Some(true);
     let detail = json!({
+        "note": failed.filter(|_| best == cpu).map(|e| tuning::gpu_failed_note(&e)),
         "choice": choice.to_json(), "margin": (margin * 1e4).round() / 1e4, "paths": entries, "skipped": skipped,
         "target_pct": spot.args["accuracy"], "board": spot.args["board"], "tree_bytes": full as u64,
         "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0, "busy": busy, "throttled": throttled, "low_confidence": low,
         "measured": paths.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
-        // Each path's cost in the unit real solves record (seconds per iteration per GB of the full tree), so auto can
+        // Each path's cost in the unit real solves record (seconds per iteration per GB of the tree, which `PER` says), so auto can
         // compare them with solves later (theta_runtime::tuning::learned_device).
         // (3-way solves are not learned from: seconds per iteration.)
         "costs": paths.iter().filter(|p| !p.per_iteration.is_empty())
-            .map(|p| (p.name.clone(), json!((median(&mut p.per_iteration.clone()) / if full > 0.0 { full / 1e9 } else { 1.0 } * 1e6).round() / 1e6))).collect::<Map<String, Value>>(),
+            .map(|p| (p.name.clone(), json!((median(&mut p.per_iteration.clone()) / if full > 0.0 { full / 1e9 } else { 1.0 } * 1e6).round() / 1e6)))
+            .chain((full > 0.0).then(|| (tuning::PER.0.to_string(), json!(tuning::PER.1)))).collect::<Map<String, Value>>(),
         // The old keys (text tables, results scripts).
         "cpu_ms": entries.get("cpu").map(|e| e["median_ms"].clone()), "gpu_ms": entries.get("gpu").map(|e| e["median_ms"].clone()),
         "gpu_speedup": entries.get("gpu").map(|e| json!(((c / (e["median_ms"].as_f64().unwrap_or(f64::NAN) / 1e3)) * 1000.0).round() / 1000.0)),
@@ -771,6 +802,38 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
+    /// A race's costs say that they are per GB of the tree, as a real solve's are: auto learns from no others.
+    #[test]
+    fn a_races_costs_are_per_gb_of_the_tree() {
+        let mut s = Session::new(Profile::Quick, super::super::Machine::now(), std::time::Duration::from_secs(3600), None);
+        let spot = open("chipev", to_target("Kh7d2c5s9h", 0.5, 3000, 2000));
+        let d = decide(&mut s, &spot, true).unwrap().unwrap();
+        let (costs, detail) = (&d.detail["costs"], &d.detail);
+        assert_eq!(costs[tuning::PER.0], tuning::PER.1, "{costs}");
+        // The size it is divided by names the class too.
+        assert!(costs["cpu"].as_f64().unwrap() > 0.0 && d.class == spot_class(5, detail["tree_bytes"].as_u64().unwrap(), "chipev").key(), "{detail}");
+    }
+
+    /// The threads a solve is given change its memory, not its class: the turn of the quick profile is a small one on 1 thread and on 128, in the
+    /// tuner's count and in the solve's own note.
+    #[test]
+    fn a_class_does_not_follow_the_threads() {
+        for threads in [1, 128] {
+            let mut spot = open("chipev", one_size_turn(1.0));
+            spot.args["threads"] = json!(threads);
+            let key = sized(&spot).unwrap().class.key();
+            assert_eq!(key, "solve/2/turn/small/chipev/none/f32", "{threads} threads");
+            if crate::postflop::gpu_ready() {
+                spot.args["max_iterations"] = json!(1);
+                spot.args["device"] = json!("auto");
+                tuning::with_override("device", json!({"solve/2/turn/medium/chipev/none/f32": "gpu"}), || {
+                    let j = crate::call_uncached("postflop_solve", &spot.args).unwrap().json;
+                    assert!(j["run"]["device_note"].as_str().unwrap().contains(&key), "{threads} threads: {}", j["run"]["device_note"]);
+                });
+            }
+        }
+    }
+
     /// Calibration spots get format-3 classes; an exact-bunching choice is also written for tournament payoffs.
     #[test]
     fn spots_get_their_classes() {
@@ -806,6 +869,27 @@ mod tests {
             assert!(d.detail["paths"]["gpu"].is_object() || refused.is_string(), "{}: {}", d.class, d.detail);
             eprintln!("{}: {:?}, skipped {}", d.class, d.choice, d.detail["skipped"]);
         }
+    }
+
+    /// A GPU that fails in the race: the class is the CPU's with the GPU's error as its note, so that no answer says the CPU was measured faster.
+    #[test]
+    fn a_gpu_that_fails_is_no_slower_gpu() {
+        use theta_runtime::gpu_fault::{inject, Fault, NO_MEMORY};
+        let ran = |v: Value| gpu_failure(&v);
+        assert_eq!(ran(json!({"device": "cpu", "note": "why", "failure": "lost"})).as_deref(), Some("lost"));
+        assert!(ran(json!({"device": "cpu", "note": format!("solved on the CPU: CubeCL: {NO_MEMORY} (24 bytes)"), "failure": null})).is_some());
+        assert_eq!(ran(json!({"device": "cpu", "note": "storage 16bit is not on this kernel", "failure": null})), None, "a refusal");
+        if !std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") || !crate::postflop::gpu_ready() {
+            return;
+        }
+        let mut s = Session::new(Profile::Default, super::super::Machine::now(), std::time::Duration::from_secs(3600), None);
+        let spot = locked("chipev", to_target("Kh7d2c5s9h", 0.5, 3000, 2000));
+        inject(Some((0, Fault::Error)));
+        let d = decide(&mut s, &spot, false).unwrap().unwrap();
+        assert_eq!(inject(None), None, "the GPU was asked");
+        assert_eq!(d.choice, tuning::TunedDevice::Cpu);
+        assert!(tuning::gpu_failure(&d.detail).is_some_and(|e| e.contains(theta_runtime::gpu_fault::INJECTED)), "{}", d.detail);
+        assert!(d.detail["paths"]["gpu"].is_null() && d.detail["skipped"]["gpu"].is_string(), "{}", d.detail);
     }
 
     /// Over twice the fastest one's time, twice: no more runs. The CPU too, where the GPU is that much faster.

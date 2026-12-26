@@ -1,0 +1,9 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.25s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-runtime/7943820fd58d1961/out/theta_runtime-7943820fd58d1961)
+
+running 2 tests
+test cubecl_memory::tests::a_small_card_keeps_less ... ok
+test cubecl_memory::tests::free_pages_go_back_and_held_ones_stay ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 103 filtered out; finished in 1.01s
+

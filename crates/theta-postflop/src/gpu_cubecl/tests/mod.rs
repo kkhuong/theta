@@ -14,6 +14,8 @@ use crate::tree::{Node, TreeConfig};
 mod solves;
 /// `bounds::check` on real plans and on plans broken one index at a time (host only, no GPU).
 mod plan_bounds;
+/// The device's memory from solve to solve, 2-way and 3-way.
+mod memory;
 /// Readbacks (sums only vs everything) and the unchecked launch against the checked one.
 mod readback;
 

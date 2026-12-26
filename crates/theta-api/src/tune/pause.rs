@@ -136,6 +136,9 @@ impl Session<'_> {
     /// Takes a class of the device table over from it.
     pub(super) fn take_class(&self, class: &str, table: &mut Map<String, Value>, costs: &mut Map<String, Value>, detail: &mut Map<String, Value>) -> bool {
         let Some(d) = self.had(class).map(|k| &k["knobs"]["device"]).filter(|d| !d["value"][class].is_null()) else { return false };
+        if theta_runtime::tuning::another_size(class, &d["costs"][class]) {
+            return false;
+        }
         for (part, out) in [("value", table), ("costs", costs), ("classes", detail)] {
             if !d[part][class].is_null() {
                 out.insert(class.into(), d[part][class].clone());
@@ -157,7 +160,9 @@ const ENDED: &str = "a calibration in the background, ended for one asked for by
 /// What the file of a calibration that gave up says of itself, by profile: how often it was, and every knob and class measured.
 pub(super) fn interrupted(s: &Session) -> Value {
     let knobs = s.knobs.iter().filter(|(k, v)| k.as_str() != "device" && !v["value"].is_null()).map(|(k, _)| k.clone());
-    let classes = s.knobs.get("device").and_then(|d| d["costs"].as_object()).into_iter().flatten().map(|(k, _)| k.clone());
+    // (A class whose GPU failed is raced again.)
+    let raced = |d: &Value, k: &str| theta_runtime::tuning::gpu_failure(&d["classes"][k]).is_none();
+    let classes = s.knobs.get("device").into_iter().flat_map(|d| d["costs"].as_object().into_iter().flatten().filter(|(k, _)| raced(d, k)).map(|(k, _)| k.clone()));
     // Ended by `theta tune` by hand: no try that failed.
     let asked = s.pause.as_ref().is_some_and(|p| (p.end)());
     let times = s.kept.as_ref().map_or(0, |k| times(k, s.profile)) + u64::from(!asked);
@@ -191,11 +196,12 @@ pub(super) fn over(old: &Value, new: Value) -> Value {
     }
     out["tuned_at"] = new["tuned_at"].clone();
     // Measured before and not reached this time: still measured. Another profile's part stays as it is.
+    let failed = |class: &Value| class.as_str().is_some_and(|c| theta_runtime::tuning::gpu_failure(&new["knobs"]["device"]["classes"][c]).is_some());
     let mut profiles = map(&old["interrupted"]["profiles"]);
     for (name, mut part) in map(&new["interrupted"]["profiles"]) {
         let before = profiles.get(&name).and_then(|p| p["measured"].as_array()).cloned().unwrap_or_default();
         if let Some(now) = part["measured"].as_array_mut() {
-            let more: Vec<Value> = before.into_iter().filter(|b| !now.contains(b)).collect();
+            let more: Vec<Value> = before.into_iter().filter(|b| !now.contains(b) && !failed(b)).collect();
             now.extend(more);
         }
         profiles.insert(name, part);
@@ -392,6 +398,35 @@ mod tests {
         // Interrupted again before it came to `a`: `a` is still measured.
         let second = over(&first, new(&s));
         assert_eq!(second["interrupted"]["profiles"], json!({"default": {"times": 2, "measured": ["threads.nash", "a"]}}));
+    }
+
+    /// An interrupted file from before a tree's size was its own: its medium turns are raced again on Linux, where they may have been small ones.
+    #[test]
+    fn an_older_files_medium_turns_are_not_taken_over_on_linux() {
+        let (old, new) = ("solve/2/turn/medium/chipev/none/f32", "solve/2/turn/medium/icm/none/f32");
+        let mut s = session(30, Duration::from_secs(60), || false);
+        s.kept = Some(json!({"knobs": {"device": {"value": {old: "gpu", new: "gpu"}, "costs": {old: {"cpu": 1.0}, new: {"cpu": 1.0, "per": "tree"}}, "classes": {}}},
+            "interrupted": {"profiles": {"default": {"times": 1, "measured": [old, new]}}}}));
+        let [mut table, mut costs, mut detail] = [Map::new(), Map::new(), Map::new()];
+        assert_eq!(s.take_class(old, &mut table, &mut costs, &mut detail), !cfg!(target_os = "linux"));
+        assert!(s.take_class(new, &mut table, &mut costs, &mut detail) && costs[new]["per"] == "tree");
+    }
+
+    /// A class whose GPU failed is not measured: the next calibration races it again, also where an earlier one had it.
+    #[test]
+    fn a_class_whose_gpu_failed_is_raced_again() {
+        let mut s = session(30, Duration::from_secs(60), || false);
+        let device = |note: &str| json!({"value": {"a": "cpu", "b": "cpu"}, "costs": {"a": {"cpu": 1.0}, "b": {"cpu": 1.0, "gpu": 2.0}}, "classes": {"a": {"choice": "cpu", "note": note}, "b": {"choice": "cpu"}}});
+        let new = |s: &Session| json!({"profile": "default", "tuned_at": 2, "knobs": s.knobs, "speeds": {}, "interrupted": interrupted(s)});
+        s.knobs.insert("device".into(), device("measured pick"));
+        let good = new(&s);
+        assert_eq!(good["interrupted"]["profiles"]["default"]["measured"], json!(["a", "b"]));
+        s.knobs.insert("device".into(), device(&theta_runtime::tuning::gpu_failed_note("not enough memory on the GPU")));
+        let failed = over(&good, new(&s));
+        assert_eq!(failed["interrupted"]["profiles"]["default"]["measured"], json!(["b"]));
+        s.kept = Some(failed);
+        let [mut table, mut costs, mut detail] = [Map::new(), Map::new(), Map::new()];
+        assert!(!s.take_class("a", &mut table, &mut costs, &mut detail) && s.take_class("b", &mut table, &mut costs, &mut detail));
     }
 
     /// The quick profile gave up, then the default one over its file, then the quick one is whole: what the default one measured is still

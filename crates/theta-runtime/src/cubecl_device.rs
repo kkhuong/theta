@@ -289,6 +289,8 @@ impl DeviceInfo {
 
 /// A device buffer of four-byte elements with its length, for the CubeCL kernels. The fields are private and the only
 /// constructor uploads exactly `len` elements, so the length [`CubeBuf::arg`] states is always the buffer's own.
+/// A clone is the same buffer.
+#[derive(Clone)]
 pub struct CubeBuf {
     h: cubecl::server::Handle,
     len: usize,
@@ -386,7 +388,7 @@ impl CubeBuf {
         }
         let mut read = client
             .read(handles)
-            .map_err(|e| format!("CubeCL: {e:?}"))?
+            .map_err(|e| device_error(&e))?
             .into_iter();
         let mut words = |wanted: usize| -> Result<Vec<u32>, String> {
             let bytes = read.next().ok_or("CubeCL: a buffer was not read back")?;
@@ -447,6 +449,12 @@ impl CubeBuf {
             .collect())
     }
 
+    /// `f` with this buffer's stream as the thread's own: what `f` makes and launches goes there, whichever thread it is on, and
+    /// reuses that stream's free pages (`crate::cubecl_memory`).
+    pub fn on_its_stream<T>(&self, f: impl FnOnce() -> T) -> T {
+        self.h.stream.executes(f)
+    }
+
     /// The buffer as a launch argument.
     pub fn arg(&self) -> BufferArg {
         // SAFETY: every constructor made the handle from `len` four-byte elements (and `guard` more behind them), nothing
@@ -469,7 +477,7 @@ pub fn device_error(e: &dyn std::fmt::Debug) -> String {
     let lines: Vec<&str> = all.lines().map(str::trim).collect();
     let cut = |l: &str| l.chars().take(300).collect::<String>();
     if let Some(l) = lines.iter().find(|l| l.contains("out of device memory") || l.contains("can't allocate buffer")) {
-        return format!("CubeCL: not enough memory on the GPU ({})", cut(l));
+        return format!("CubeCL: {} ({})", crate::gpu_fault::NO_MEMORY, cut(l));
     }
     let cause = lines.iter().rposition(|l| *l == "Caused by:").and_then(|i| lines.get(i + 1));
     format!("CubeCL: {}", cut(cause.or(lines.first()).unwrap_or(&"")))

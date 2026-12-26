@@ -90,7 +90,7 @@ pub(super) fn flop_small(accuracy: f64, cap: u64) -> Value {
 pub(super) const MULTIWAY_ITERATIONS: u64 = 50;
 
 /// The 3-way trees, by their decisions ([`theta_runtime::device::MULTIWAY_SIZES`]), each near the lower end of its size class: a
-/// win there carries to bigger trees, never to smaller ones.
+/// win there carries to bigger trees (not on a Mac), never to smaller ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Tree3 {
     RiverSmall,

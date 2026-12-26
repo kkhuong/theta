@@ -1,0 +1,2 @@
+exit 127: timeout: failed to run command '/root/theta-target/release/theta': No such file or directory
+FAIL  no refusal with a reason

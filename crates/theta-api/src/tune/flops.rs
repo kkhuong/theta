@@ -17,7 +17,7 @@
 //! GPU solves the same tree in f32, the CPU in 16-bit), and the check-down EVs equal. Agreement is judged on a batch
 //! with every flop on the GPU (the flops a GPU worker takes depend on timing; the choice must hold for any of them). Ties go
 //! to the CPU. The class's size is the GPU's f32 tree (`flop_device::class`): small trees here, which the nearest
-//! smaller size rule carries to bigger ones.
+//! smaller size rule carries to bigger ones (a GPU worker's win not on a Mac).
 
 use super::{median, Profile, Session};
 use serde_json::{json, Map, Value};
@@ -207,12 +207,14 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
         let names = ["cpu", "workers"];
         // Warm-up (Metal pipelines, tables); a path that fails is not measured.
         let mut skipped = Map::new();
+        let mut failed = None;
         let mut kept = Vec::new();
         for n in names {
             match run!(batch(&spot, n, ROUNDS, &stop)) {
                 Ok(_) => kept.push(n),
                 Err(e) if n == "cpu" => return Err(e),
                 Err(e) => {
+                    failed = Some(theta_runtime::tuning::gpu_failed_note(&e));
                     skipped.insert(n.into(), json!(e));
                 }
             }
@@ -276,7 +278,7 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
         table.insert(class.clone(), choice.clone());
         // Seconds per flop, per path (the class's own unit).
         costs.insert(class.clone(), Value::Object(kept.iter().zip(&times).map(|(n, t)| (n.to_string(), json!((median(&mut t.clone()) / FLOPS.len() as f64 * 1e6).round() / 1e6))).collect()));
-        detail.insert(class, json!({"choice": choice, "paths": entries, "skipped": skipped, "flops": FLOPS, "target_pct": TARGET_PCT, "max_iterations": MAX_IT,
+        detail.insert(class, json!({"choice": choice, "note": failed, "paths": entries, "skipped": skipped, "flops": FLOPS, "target_pct": TARGET_PCT, "max_iterations": MAX_IT,
             "pot": POT, "stack": EFF, "payoff": if spot.icm.is_some() { "icm 50/30/20" } else { "chip EV" }, "ante": "none: the pot is dead money"}));
     }
     s.measured += table.len();

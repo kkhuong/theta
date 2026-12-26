@@ -25,6 +25,8 @@ pub mod cache;
 pub mod compat;
 #[cfg(feature = "cubecl")]
 pub mod cubecl_device;
+#[cfg(feature = "cubecl")]
+pub mod cubecl_memory;
 pub mod control;
 pub mod file_notes;
 pub mod files;

@@ -1,0 +1,21 @@
+board | full ms | full again ms | reduced ms | full / reduced | rows MB full, reduced | on the device MB full, reduced | gain % full, reduced
+Ks7d2c5h | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Ks7d2c5h | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Kh9h5d2d | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Kh9h5d2d | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Ks7s2c4c | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Ks7s2c4c | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Kh9h5h2h | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Kh9h5h2h | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Ks7d2c | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Ks7d2c | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Kh9h5d | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Kh9h5d | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+KsKd5h | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+KsKd5h | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+7c7dAh | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+7c7dAh | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+7c7d7h | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+7c7d7h | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Qh7h5h | full tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory
+Qh7h5h | reduced tree: no answer: results/sixteen_bit_reduced_2026-12-25/measure.sh: line 19: /root/theta-target/release/examples/cubecl_bench: No such file or directory

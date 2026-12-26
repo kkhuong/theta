@@ -15,18 +15,17 @@ fn main() {
         }
     }
     let started = std::time::Instant::now();
-    let (mut old, mut bad) = (0, 0);
+    let mut bad = 0;
     for p in &files {
         let read = std::fs::File::open(p).map_err(|e| e.to_string()).and_then(|mut f| theta_runtime::stored::read_summary(&mut f));
         match read {
-            Ok(Some(s)) if !quiet => println!("{}\n{s:#}", p.display()),
-            Ok(Some(_)) => {}
-            Ok(None) => old += 1,
+            Ok(s) if !quiet => println!("{}\n{s:#}", p.display()),
+            Ok(_) => {}
             Err(e) => {
                 bad += 1;
                 println!("{}: {e}", p.display());
             }
         }
     }
-    println!("{} files in {:.2} ms ({old} without a summary, {bad} not read)", files.len(), started.elapsed().as_secs_f64() * 1e3);
+    println!("{} files in {:.2} ms ({bad} not read)", files.len(), started.elapsed().as_secs_f64() * 1e3);
 }

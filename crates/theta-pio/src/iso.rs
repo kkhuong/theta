@@ -47,6 +47,16 @@ pub fn suit_iso(board: &[Card]) -> Option<SuitIso> {
     Some(build(key))
 }
 
+/// The selectors of `image_card` (one swap of two suits each) that leave `board` as it is: the pairs of suits
+/// `suit_iso` puts in one class.
+pub fn board_swaps(board: &[Card]) -> Vec<i32> {
+    let key = class_ids(iso_profile(board));
+    (1..=6)
+        .filter(|&s| edge_pair(s).is_some_and(|(a, b)| key[a as usize] == key[b as usize]))
+        .map(|s| s as i32)
+        .collect()
+}
+
 /// One row of the 52-wide card table. Selector `0` is the identity. Selectors
 /// `1..=6` swap one pair of edge suits (`shdc`, ace at id 0).
 pub fn card_swap_row(selector: usize) -> [u8; 52] {
