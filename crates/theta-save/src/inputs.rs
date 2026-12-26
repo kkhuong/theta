@@ -727,6 +727,9 @@ impl Inputs {
                 hands: f.ranges.iter().map(|r| r.as_ref().map(|r| hands_of(r))).collect(),
             })
         });
+        let mut tree = tree;
+        // (More than sit at the table is all of them: the same tree.)
+        tree.players_in_a_pot = tree.players_in_a_pot.min(p.setup.players());
         let mut made = Inputs {
             version: VERSION,
             rules: name_of(&RULES, &p.setup.compat, "rules")?,
@@ -771,6 +774,9 @@ impl Inputs {
         let n = setup.players();
         if !(2..=10).contains(&n) {
             return Err(format!("stacks: {n} players; this Theta plays 2 to 10"));
+        }
+        if !(2..=n).contains(&self.tree.players_in_a_pot) {
+            return Err(format!("tree.players_in_a_pot: {}; it must be 2 to {n}, the players of the hand", self.tree.players_in_a_pot));
         }
         if let Some(c) = &self.tree.folds_beside_a_check {
             c.iter().try_for_each(|c| by_name(&CHECKS, c, "folds_beside_a_check").map(drop))?;

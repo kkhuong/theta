@@ -266,6 +266,23 @@ fn files_of_others_are_refused_in_words() {
     }
     with_meta(&table, &other, |m| m["settings"]["inputs"]["card_groups"]["by_street"][2]["of_later"] = json!(1));
     assert!(read().unwrap_err().contains("of_later"));
+    // Numbers no hand has.
+    let fgs = solve("the depth of FGS");
+    for (file, place, new) in [
+        (&plain, "/tree/players_in_a_pot", 0), (&plain, "/tree/players_in_a_pot", 1), (&plain, "/tree/players_in_a_pot", 4), (&plain, "/tree/players_in_a_pot", 1u64 << 60),
+        (&fgs, "/payoffs/depth", 21), (&fgs, "/payoffs/depth_3way", 21), (&fgs, "/payoffs/depth_3way", 1u64 << 60),
+    ] {
+        with_meta(file, &other, |m| *m["settings"]["inputs"].pointer_mut(place).unwrap() = json!(new));
+        let e = read().unwrap_err();
+        assert!(e.contains("must be") && e.contains(if place.starts_with("/tree") { "players_in_a_pot" } else { "depth" }), "{place} {new}: {e}");
+    }
+    // A call may allow more players than there are: the file says all of them, and it is the same hand.
+    let of = |most: u64| {
+        let v = call("nash", &with(hands().into_iter().find(|h| h.0 == "the general tree").unwrap().1, &json!({"max_active": most, "save": other, "iterations": 200, "full": true}))).unwrap();
+        (numbers(&v), theta_hrc::files::settings_of_file(&other).unwrap()["inputs"]["tree"]["players_in_a_pot"].clone())
+    };
+    assert_eq!(of(9), of(3));
+    assert_eq!(of(9).1, 3);
 }
 
 /// Antes of an eighth, a seventh and a third of a blind, stacks between the hundredths: the user's numbers are in the file in full, and the hand comes back to
