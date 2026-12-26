@@ -240,7 +240,7 @@ fn spots() -> &'static Spots {
 fn new_handle() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     loop {
-        let h = format!("pf{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        let h = format!("pf{}{}", NEXT.fetch_add(1, Ordering::Relaxed), theta_runtime::run_id::end());
         if !spots().contains(h.as_str()) {
             return h;
         }
@@ -820,7 +820,7 @@ pub fn solve_schema() -> Value {
             "isomorphic": {"type": "boolean", "default": true,
                            "description": "With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Also rivers that differ only in a card neither range can hold are built once (dead-card rivers, less memory on narrow ranges, rainbow boards too). The result's isomorphic: whether the tree is reduced by either rule. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start."},
             "save": {"type": "string", "description": "Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json)."},
-            "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced."},
+            "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ..., on a server with an end of its own for each start); an open spot with that name is replaced."},
             "hands": {"type": "boolean", "default": false, "description": "Include every hand's strategy and EV at the root."},
             "equity": icm::schema(),
             "table": icm::table_schema(),

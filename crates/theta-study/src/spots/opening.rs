@@ -231,7 +231,7 @@ struct LoadArgs {
 pub fn load_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
         "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
-        "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
+        "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ..., on a server with an end of its own for each start)."},
         "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's."},
         "hands": {"type": "boolean", "default": false},
         "contents": {"type": "string", "enum": ["strategy"], "description": "Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed."},
