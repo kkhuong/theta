@@ -251,14 +251,24 @@ pub struct Need {
 /// Metal's driver: what a process has mapped before a tree is solved (54 to 62 MB, an M3 Pro, 2026-12-25), and the kernel it compiles (a river of 15 MB held 83).
 const METAL_DRIVER: u64 = 70_000_000;
 
-/// The native subtree kernel (`game`: the bytes of the game's rows and tree). It works on the game's own rows where their allocation can be lent; that shows only once
-/// the tree is built, so copies of them are counted.
-pub fn subtree(run: &Run, game: u64) -> Need {
-    let l = Lens::bound(run);
-    Need { kernel: Kernel::Subtree, machine: game + METAL_DRIVER + l.metal_beside(false, false) }
+/// Whether a run is counted with the game's rows lent to the kernel, which works on them in place: 32 bits with sums, whose allocation the kernels take as it is, and a
+/// tenth on top (a Mac's whole memory: 3.05 to 3.09 GB for 3.17, 2026-12-25). It shows only once the tree is built, so the start looks again: rows that must be copied are
+/// held to the limit as copies ([`left`]). The other storages are counted with copies at once.
+fn lent(run: &Run) -> bool {
+    run.rows == Rows::F32 && run.weights != Weights::Exact
 }
 
-/// The native breadth-first kernel, with copies of the rows too; exact bunching's matrices as a list on the host and as its buffer, beside the game's own.
+fn with_margin(run: &Run, bytes: u64) -> u64 {
+    if lent(run) { bytes + bytes / 10 } else { bytes }
+}
+
+/// The native subtree kernel (`game`: the bytes of the game's rows and tree).
+pub fn subtree(run: &Run, game: u64) -> Need {
+    let l = Lens::bound(run);
+    Need { kernel: Kernel::Subtree, machine: with_margin(run, game + METAL_DRIVER + l.metal_beside(lent(run), false)) }
+}
+
+/// The native breadth-first kernel; exact bunching's matrices as a list on the host and as its buffer, beside the game's own.
 pub fn breadth_first(run: &Run, game: u64) -> Need {
     let l = Lens::bound(run);
     let weights = match run.weights {
@@ -268,7 +278,7 @@ pub fn breadth_first(run: &Run, game: u64) -> Need {
         Weights::Exact => 4 * l.weights,
     };
     let working = crate::estimate::gpu_working_bytes(run.count, run.hands, run.board_cards);
-    Need { kernel: Kernel::BreadthFirst, machine: game + METAL_DRIVER + l.building() + working + l.rows_bytes() + weights }
+    Need { kernel: Kernel::BreadthFirst, machine: with_margin(run, game + METAL_DRIVER + l.building() + working + if lent(run) { 0 } else { l.rows_bytes() } + weights) }
 }
 
 /// Marginal bunching's weights: two rows of hands a board.
@@ -324,7 +334,7 @@ pub fn breadth_first_faster(hands: usize, board_cards: usize, sixteen: bool, riv
 }
 
 /// The kernel native Metal runs `run` on, as `gpu_kernel::GpuRun::start_within` chooses it once the tree is built: the faster one, where that is
-/// the breadth-first kernel only with its rows inside half of the memory `available` beside the game and inside `limit`; and what it needs.
+/// the breadth-first kernel only with its rows inside half of the memory `available` beside the game, and all it needs inside `limit`; and what it needs.
 /// Where neither fits, the smaller need. `forced`: the kernel `THETA_GPU_KERNEL` names, or the only one that takes the run. This is the one choice: the run
 /// starts on this kernel or steps down to the smaller one (`gpu_kernel::GpuRun::start_within`).
 pub fn metal(run: &Run, game: u64, limit: Option<u64>, available: Option<u64>, forced: Option<Kernel>) -> Need {
@@ -338,7 +348,8 @@ pub fn metal(run: &Run, game: u64, limit: Option<u64>, available: Option<u64>, f
     let rows = breadth_first_rows(c.nodes(), c.entries, c.showdown, run.hands, run.board_cards, run.weights == Weights::Marginal);
     let room = [limit.map(|l| l.saturating_sub(game)), available.map(|a| a.saturating_sub(game) / 2)].into_iter().flatten().min();
     let faster = breadth_first_faster(run.hands[0].max(run.hands[1]), run.board_cards, run.rows == Rows::Sixteen, || c.nodes()).is_some();
-    if faster && room.is_none_or(|r| rows <= r) || run.rows != Rows::Sixteen && limit.is_some_and(|l| small.machine > l && fast.machine < small.machine) { fast } else { small }
+    let over = |n: &Need| limit.is_some_and(|l| n.machine > l);
+    if faster && room.is_none_or(|r| rows <= r) && !over(&fast) || run.rows != Rows::Sixteen && over(&small) && fast.machine < small.machine { fast } else { small }
 }
 
 /// Err: a run whose buffers and tables take `bytes` beside a built game is over the `room` the memory limit leaves it.
@@ -494,7 +505,7 @@ mod tests {
     /// What a Mac's process held at its peak (M3 Pro, the footprint, taken as MiB, the larger reading; results/device_choice_2026-12-25/raw/device_times/m3pro_big.jsonl and
     /// results/gpu_memory_count_2026-12-25), solving on the subtree kernel: never over the count. (A footprint leaves out
     /// most of the rows the GPU alone writes in place, so those in 32 bits say nothing of how high the count must be. The 16-bit runs until then held two more
-    /// lists of all their rows and are not here.)
+    /// lists of all their rows and are not here.) And none is counted higher than until then: what ran inside a memory limit still does.
     #[test]
     fn the_count_covers_what_a_mac_held() {
         const OOP: &str = "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o";
@@ -516,12 +527,16 @@ mod tests {
             c.sizes.iter_mut().flatten().for_each(|s| s.allin = false);
             let est = crate::estimate::estimate(&c, [&Range::parse(OOP).unwrap(), &Range::parse(IP).unwrap()], 11, 0.5).unwrap();
             let storages = [(Rows::F32, est.bytes_isomorphic as u64), (Rows::Sixteen, est.bytes_isomorphic_compressed), (Rows::NoSums, est.bytes_isomorphic_low_memory), (Rows::Compact { trim: false }, est.bytes_isomorphic_compact)];
-            for ((rows, game), peak) in storages.into_iter().zip(peaks).filter(|x| x.1 > 0) {
-                let need = subtree(&run_of(&est, &c, rows, true, Weights::None), game).machine;
+            for ((rows, game), peak) in storages.into_iter().zip(peaks) {
+                let run = run_of(&est, &c, rows, true, Weights::None);
+                let need = subtree(&run, game).machine;
                 let what = format!("{board} {stack} {bet:?} cap {cap} {rows:?}: the tree {} MB, counted {} MB, held {peak}", game / 1_000_000, need / 1_000_000);
                 println!("{what}");
-                if need < peak << 20 {
-                    wrong.push(what);
+                let before = if rows == Rows::F32 { game + game / 2 } else { game + crate::estimate::gpu_working_bytes(run.count, run.hands, run.board_cards) };
+                // (As `gpu_kernel::need` asks, with that much for a limit and in the machine.)
+                let within = metal(&run, game, Some(before), Some(before), None).machine;
+                if need < peak << 20 || need > before || within > before {
+                    wrong.push(format!("{what}; until 2026-12-25 {before}, inside that {within}"));
                 }
             }
         }
@@ -563,7 +578,7 @@ mod tests {
                     }
                     match crate::gpu::GpuSolver::new(&mut game(&c, range, rows, reduced)) {
                         Ok(s) => {
-                            let (held, counted) = (s.bytes() as u64, breadth_first(&run, 0).machine - METAL_DRIVER - bound.building() - if s.is_shared() { bound.rows_bytes() } else { 0 });
+                            let (held, counted) = (s.bytes() as u64, crate::estimate::gpu_working_bytes(run.count, run.hands, run.board_cards) + if s.is_shared() { 0 } else { bound.rows_bytes() });
                             compared[1] += 1;
                             if held > counted {
                                 wrong.push(format!("breadth-first {what}: holds {held}, counted {counted}, the game's rows lent: {}", s.is_shared()));

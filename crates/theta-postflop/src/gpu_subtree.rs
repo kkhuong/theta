@@ -1046,7 +1046,9 @@ impl SubtreeSolver {
                 row: 0,
             },
         )?;
-        crate::gpu_need::left(plan.lens(None).metal_beside(shared.is_some() || shared_li.is_some(), shared_fp8.is_some()), room)?;
+        let lent = shared.is_some() || shared_li.is_some();
+        crate::gpu_need::left(plan.lens(None).metal_beside(lent, shared_fp8.is_some()), room)
+            .map_err(|e| if lent || plan.entries == 0 { e } else { format!("{e} (the tree's rows cannot be lent to the GPU here and would be copied)") })?;
         // Tests break one table entry here, to see the bounds check refuse the plan before any launch.
         #[cfg(test)]
         let plan = tests::tamper(plan);

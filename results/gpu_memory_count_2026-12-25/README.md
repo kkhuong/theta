@@ -60,15 +60,17 @@ them). (The first set is from a tool that may write MiB as MB; its CPU runs are 
 | 100bb Kh7d2c, 1 size, cap 3 | no sums | 2,073 | | 4,973 | 2,684 |
 | 40bb KhTh4c, 2 sizes, cap 2 | no sums | 2,597 | | 6,089 | 3,314 |
 | 40bb Kh7d2c, 2 sizes, cap 2 | no sums | 4,275 | | 9,962 | 5,129 |
-| 100bb Kh7d2c, 1 size, cap 2 | 32 bits | 2,486 | 3,729 | 5,533 | 1,924 |
-| 100bb Kh7d2c, 1 size, cap 3 | 32 bits | 3,968 | 5,952 | 8,764 | 2,845 |
-| 40bb KhTh4c, 2 sizes, cap 2 | 32 bits | 4,988 | 7,482 | 10,871 | 3,160 |
+| 100bb Kh7d2c, 1 size, cap 2 | 32 bits | 2,486 | 3,729 | 3,494 | 1,924 |
+| 100bb Kh7d2c, 1 size, cap 3 | 32 bits | 3,968 | 5,952 | 5,471 | 2,845 |
+| 40bb KhTh4c, 2 sizes, cap 2 | 32 bits | 4,988 | 7,482 | 6,698 | 3,160 |
 
-- **Safe, not sharp**: the rows are counted twice, in the tree and as a copy. For `compact` that is still a fourth of the old number.
-- **In 32 bits it is more than before**, so some big 32-bit flops the GPU took until now go to the CPU, which was the faster one there (2.1 to 2.2x,
-  results/device_choice_2026-12-25). **Their footprints are too low**: rows lent to Metal that only the GPU writes are hardly in it (a test of 1 GB: 0.06 GB more
-  footprint, 1.1 GB more memory in use). By the whole machine's memory the 100bb flop with 1 size and cap 2 took 3.05 to 3.09 GB in 32 bits, 1.22 to 1.26
-  `compact`. The rows' copy in the count covers that; it must not go because of a footprint.
+- **`compact`, no sums and 16 bits: safe, not sharp.** The rows are counted twice, in the tree and as a copy. For `compact` that is still a fourth of the old number.
+- **32 bits: the rows lent, and a tenth on top.** The kernel works on the game's own rows. Where they cannot be lent, which shows once the tree is built, the start holds the
+  run to the limit as copied, and the CPU solves, with the reason, where that is too much.
+- **Footprints are too low in 32 bits**: rows lent to Metal that only the GPU writes are hardly in them (a test of 1 GB: 0.06 GB more footprint, 1.1 GB more memory in
+  use). By the whole machine's memory the 100bb flop with 1 size and cap 2 took 3.05 to 3.09 GB in 32 bits, 1.22 to 1.26 `compact`. The count must not go down because
+  of a footprint.
+- **None of these trees is counted higher than before**, so what ran on the GPU inside a memory limit still does (the same test).
 - **16 bits**: these peaks (4.1 to 4.5 GB of the machine's memory for the first) are from before this branch's last change. The kernel gathered all rows in two lists on
   the host, copied them into its buffers and dropped them, and the allocator kept the memory. They are now gathered straight into the buffers.
   CubeCL's kernel does the same through such lists (16 bits here, the 8-bit rows of `compact` in their own way): noted for its own commit.
@@ -76,7 +78,7 @@ them). (The first set is from a tool that may write MiB as MB; its CPU runs are 
 
 ## What changes for `theta tune`
 
-- A 2-way race is held to `estimate.gpu` where it was held to 1.5x the full tree: on a Mac more of the big compact flops are raced, fewer of the big 32-bit ones. The CPU and the GPU on one solve keep 1.5x; 3-way races are as they were.
+- A 2-way race is held to `estimate.gpu` where it was held to 1.5x the full tree: on a Mac more of the big flops are raced, the compact ones above all. The CPU and the GPU on one solve keep 1.5x; 3-way races are as they were.
 - The class keys do not change, so a file stays valid. A class that was skipped for memory is measured by the next `theta tune` that has it.
 - `auto` now reaches the GPU on compact trees where a race said so; until now the check refused them first.
 
