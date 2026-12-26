@@ -1,0 +1,247 @@
+//! What a `.theta` file says of itself beside the game and its numbers, the same words in every kind of file (docs/reference/saves.md):
+//!
+//! - `contents`: `"full"` (regrets and sums: can be solved further) or `"strategy"` (the strategies alone, to study);
+//! - `solved_with`: the machines it was solved on, for finding faults. **The machine is a note, never an instruction:** nothing that opens,
+//!   solves, keys, tunes or estimates reads it; only the writers and what shows a file's details do. No path, serial number, user or
+//!   computer name, no time of day;
+//! - `changes`: every change of the method on the way (storage, device), with the iteration it happened at;
+//! - `tournament`: the table and the prizes behind tournament payoffs, by name.
+//!
+//! A game carries its [`Notes`] from file to file.
+
+use serde_json::{json, Map, Value};
+
+/// Entries kept of each list: the newest.
+const MOST: usize = 20;
+/// The words of one `solved_with` entry; what a file has besides is not taken over.
+const MACHINE: [&str; 20] = [
+    "device", "gpu_kernel", "not_on_the_gpu", "threads", "cores", "performance_cores", "cpu", "gpus", "memory_bytes", "peak_process_bytes", "memory_limit_bytes", "os", "arch", "theta",
+    "commit", "unit", "iterations_from", "iterations_to", "seconds", "stretches",
+];
+const CHANGE: [&str; 5] = ["at_iteration", "what", "from", "to", "why"];
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Notes {
+    /// The numbers are strategies alone (a file written small): no regrets to go on from.
+    pub strategy_only: bool,
+    pub solved_with: Vec<Value>,
+    pub changes: Vec<Value>,
+    /// Null: no tournament payoffs.
+    pub tournament: Value,
+}
+
+/// One stretch of solving on this machine.
+#[derive(Clone, Debug, Default)]
+pub struct Stretch {
+    /// "cpu", "gpu" or "both".
+    pub device: String,
+    pub gpu_kernel: Option<String>,
+    /// Why a GPU that was asked for, or could have been, did not solve.
+    pub not_on_the_gpu: Option<String>,
+    pub gpu: Option<String>,
+    pub threads: usize,
+    pub memory_limit: Option<u64>,
+    /// Of iterations or, before the flop, deals.
+    pub unit: &'static str,
+    pub iterations: (u64, u64),
+    pub seconds: f64,
+}
+
+/// The facts of this machine and program that do not change while it runs.
+fn here() -> &'static Map<String, Value> {
+    static HERE: std::sync::OnceLock<Map<String, Value>> = std::sync::OnceLock::new();
+    HERE.get_or_init(|| {
+        let v = json!({
+            "cores": crate::sysinfo::cores(), "performance_cores": crate::sysinfo::performance_cores(), "cpu": crate::sysinfo::cpu_model(),
+            "memory_bytes": crate::sysinfo::total_memory(), "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
+            "theta": crate::tuning::theta_version(), "commit": option_env!("THETA_COMMIT"),
+        });
+        v.as_object().cloned().unwrap_or_default()
+    })
+}
+
+/// A reason as a file keeps it: its first line, short. (A failed driver may say pages.)
+fn reason(text: &str) -> String {
+    text.trim().lines().next().unwrap_or("").chars().filter(|c| !c.is_control()).take(300).collect()
+}
+
+/// `entry` with `keys` alone, its texts cut to a line: what is taken over from a file.
+fn only(entry: &Value, keys: &[&str]) -> Option<Value> {
+    let short = |v: &Value| match v {
+        Value::String(s) => json!(reason(s)),
+        Value::Array(a) => json!(a.iter().filter_map(Value::as_str).take(8).map(reason).collect::<Vec<_>>()),
+        Value::Object(_) => Value::Null,
+        v => v.clone(),
+    };
+    let e = entry.as_object()?;
+    Some(Value::Object(keys.iter().filter_map(|k| Some((k.to_string(), short(e.get(*k)?)))).collect()))
+}
+
+fn newest(mut list: Vec<Value>) -> Vec<Value> {
+    list.drain(..list.len().saturating_sub(MOST));
+    list
+}
+
+impl Notes {
+    /// Into a file's meta. `small`: this file takes the strategies alone.
+    pub fn write(&self, meta: &mut Value, small: bool) {
+        meta["contents"] = json!(if small || self.strategy_only { "strategy" } else { "full" });
+        meta["solved_with"] = json!(self.solved_with);
+        meta["changes"] = json!(self.changes);
+        meta["tournament"] = self.tournament.clone();
+        meta["may_be_passed_over"] = json!([]);
+    }
+
+    /// From a file's meta. A file from before 2026-12-25 says only its precision.
+    pub fn read(meta: &Value) -> Notes {
+        let list = |k: &str, keys: &[&str]| newest(meta[k].as_array().into_iter().flatten().filter_map(|e| only(e, keys)).collect());
+        Notes {
+            // (`strategies_only`: a small file saved again in full numbers on 2026-12-25, which has no `contents`.)
+            strategy_only: meta["strategies_only"] == true
+                || match meta["contents"].as_str() {
+                    Some(c) => c == "strategy",
+                    None => meta["precision"] == "strategy16",
+                },
+            solved_with: list("solved_with", &MACHINE),
+            changes: list("changes", &CHANGE),
+            tournament: Some(&meta["tournament"]).filter(|t| t.is_object()).cloned().unwrap_or_default(),
+        }
+    }
+
+    /// Notes a stretch of solving: one entry per machine and way of solving, the next stretch on the same one adds to it.
+    pub fn solved(&mut self, s: Stretch) {
+        if s.iterations.1 <= s.iterations.0 && s.seconds <= 0.0 {
+            return;
+        }
+        let mut e = here().clone();
+        let mut put = |k: &str, v: Value| drop(e.insert(k.into(), v));
+        put("device", json!(s.device));
+        put("gpu_kernel", json!(s.gpu_kernel.as_deref().map(reason)));
+        put("not_on_the_gpu", json!(s.not_on_the_gpu.as_deref().map(reason)));
+        put("gpus", json!(s.gpu.map(|g| vec![reason(&g)])));
+        put("threads", json!(s.threads));
+        put("memory_limit_bytes", json!(s.memory_limit));
+        put("unit", json!(s.unit));
+        let counts = ["iterations_from", "iterations_to", "seconds", "stretches", "peak_process_bytes"];
+        let peak = crate::os::peak_rss_bytes();
+        if let Some(last) = self.solved_with.last_mut().filter(|l| e.iter().all(|(k, v)| l[k] == *v)) {
+            last["iterations_to"] = json!(s.iterations.1);
+            last["seconds"] = json!(round(last["seconds"].as_f64().unwrap_or(0.0) + s.seconds));
+            last["stretches"] = json!(last["stretches"].as_u64().unwrap_or(1).saturating_add(1));
+            last["peak_process_bytes"] = json!(peak.max(last["peak_process_bytes"].as_u64()));
+            return;
+        }
+        for (k, v) in counts.iter().zip([json!(s.iterations.0), json!(s.iterations.1), json!(round(s.seconds)), json!(1), json!(peak)]) {
+            e.insert(k.to_string(), v);
+        }
+        self.solved_with.push(Value::Object(e));
+        self.solved_with = newest(std::mem::take(&mut self.solved_with));
+    }
+
+    /// Notes a change of the method or a device that refused, once in a row.
+    pub fn changed(&mut self, at_iteration: u64, what: &str, from: &str, to: &str, why: &str) {
+        let why = &reason(why);
+        let same = |l: &Value| l["what"] == what && l["from"] == from && l["to"] == to && l["why"] == why.as_str();
+        if !self.changes.last().is_some_and(same) {
+            self.changes.push(json!({"at_iteration": at_iteration, "what": what, "from": from, "to": to, "why": why}));
+            self.changes = newest(std::mem::take(&mut self.changes));
+        }
+    }
+
+    /// Everything solved is forgotten: a solve from the start.
+    pub fn from_the_start(&mut self) {
+        *self = Notes { tournament: std::mem::take(&mut self.tournament), ..Notes::default() };
+    }
+
+    /// Refuses to solve on where there is nothing to go on from. `again`: how to solve it from the start.
+    pub fn may_solve_on(&self, again: &str) -> Result<(), String> {
+        if !self.strategy_only {
+            return Ok(());
+        }
+        Err(crate::fault::said::strategy_only().text(format!("this file holds the strategies only (contents \"strategy\"), without the regrets a solve goes on from: {again}")))
+    }
+
+    /// For the answer of whatever opens a file and shows its details (`file_info`): what there is.
+    pub fn told(&self) -> Value {
+        let mut told = json!({"contents": if self.strategy_only { "strategy" } else { "full" }});
+        for (k, list) in [("solved_with", &self.solved_with), ("changes", &self.changes)] {
+            if !list.is_empty() {
+                told[k] = json!(list);
+            }
+        }
+        if !self.tournament.is_null() {
+            told["tournament"] = self.tournament.clone();
+        }
+        told
+    }
+}
+
+/// A setting `name` in a file that this Theta does not know. The file may list it under `may_be_passed_over` (its writer knows that it changes no
+/// answer; nothing is on the list today): what to say of it then. Anything else could change the answer: refused.
+pub fn unknown_setting(meta: &Value, name: &str) -> Result<String, String> {
+    if meta["may_be_passed_over"].as_array().is_some_and(|l| l.iter().any(|x| x == name)) {
+        return Ok(format!("the file has a setting this Theta does not know, {name}, which changes no answer: passed over"));
+    }
+    Err(crate::fault::said::file_version(Some(true)).text(format!("the file has a setting this Theta does not know ({name}): a newer version made it, update Theta")))
+}
+
+/// A file solved in the other mode (`compat`): the game goes by the program's, so its numbers are of slightly other rules.
+/// `here`: this program's.
+pub fn mode_note(said: &Value, here: &str) -> Option<String> {
+    let said = said.as_str().filter(|m| ["fixed", "hrc"].contains(m) && **m != *here)?;
+    Some(format!("solved in mode {said}, this program runs in mode {here} (HRC's own bugs reproduced or not): measured by this one's rules"))
+}
+
+fn round(seconds: f64) -> f64 {
+    (seconds * 1000.0).round() / 1000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stretch_on_the_same_machine_adds_to_its_entry() {
+        let mut n = Notes::default();
+        let s = |device: &str, a, b| Stretch { device: device.into(), threads: 4, iterations: (a, b), seconds: 1.5, ..Default::default() };
+        n.solved(s("cpu", 0, 100));
+        n.solved(s("cpu", 100, 150));
+        n.solved(s("gpu", 150, 200));
+        assert_eq!(n.solved_with.len(), 2);
+        let first = &n.solved_with[0];
+        assert_eq!((&first["iterations_from"], &first["iterations_to"], &first["seconds"], &first["stretches"]), (&json!(0), &json!(150), &json!(3.0), &json!(2)));
+        // Every word is there, unknown ones as null; and it comes back from a file as it was, without what is not ours.
+        assert!(first.get("gpu_kernel").is_some_and(Value::is_null) && first.get("commit").is_some());
+        let mut meta = json!({});
+        n.write(&mut meta, false);
+        assert_eq!(Notes::read(&meta), n);
+        meta["solved_with"][0]["owner"] = json!("someone");
+        assert_eq!(Notes::read(&meta), n);
+        for i in 0..50 {
+            n.solved(s(if i % 2 == 0 { "cpu" } else { "gpu" }, i, i + 1));
+        }
+        assert_eq!(n.solved_with.len(), MOST);
+        // A small file.
+        n.write(&mut meta, true);
+        assert!(Notes::read(&meta).may_solve_on("solve it again").unwrap_err().contains("solve it again"));
+        assert!(Notes::read(&json!({"precision": "strategy16"})).strategy_only && !Notes::read(&json!({})).strategy_only);
+    }
+
+    #[test]
+    fn a_reason_goes_into_a_file_as_its_first_line() {
+        let why = format!("the GPU failed: {}\nsecond line", "x".repeat(1000));
+        let mut n = Notes::default();
+        n.solved(Stretch { device: "cpu".into(), not_on_the_gpu: Some(why.clone()), iterations: (0, 1), ..Default::default() });
+        n.changed(1, "device", "gpu", "cpu", &why);
+        n.changed(1, "device", "gpu", "cpu", &why);
+        let said = n.changes[0]["why"].as_str().unwrap();
+        assert!(n.changes.len() == 1 && said.starts_with("the GPU failed: x") && said.len() == 300 && n.solved_with[0]["not_on_the_gpu"] == said);
+    }
+
+    #[test]
+    fn a_small_file_saved_again_in_full_numbers_is_still_strategies() {
+        let read = |meta: Value| Notes::read(&meta).strategy_only;
+        assert!(read(json!({"precision": "f32", "strategies_only": true})) && read(json!({"precision": "f32", "contents": "strategy"})) && read(json!({"precision": "strategy16"})));
+        assert!(!read(json!({"precision": "f32"})) && !read(json!({"precision": "f32", "contents": "full"})));
+    }
+}

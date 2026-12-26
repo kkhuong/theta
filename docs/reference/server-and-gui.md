@@ -59,6 +59,7 @@ report in `report_queue`'s `done` have them too. Read `code`, not the texts: tho
 | `bunching` | The folded players' ranges (bunching). |
 | `memory` | The solve needs more memory than there is, or than was allowed. |
 | `gpu` | A GPU was asked for and cannot be used. |
+| `strategy_only` | The file holds the strategies only (`contents: "strategy"`): a solve cannot go on from it. |
 | `storage_lock` | The solve's storage cannot take a nodelock or a player model. |
 | `nodelock` | A nodelock that cannot be made as asked. |
 | `model` | A player model that does not exist or cannot be used or changed. |
@@ -262,6 +263,7 @@ Its modules (plain ES modules, no build step, nothing from the network):
 |---|---|
 | `main.js` | shell (top bar, ⋯ menu, update line, restart note), router, global keys, leave and desktop-close guards |
 | `ui.js`, `menu.js`, `settings.js`, `api.js` | DOM helpers, formats, dialog (and, for every modal dialog, close on a click outside, with "Discard changes?" first where work would be lost), jobs; popup menus; the settings (this browser); the HTTP API (operations, jobs, live sessions, files, update) |
+| `gridnumber.js` | a number that fits its grid cell: fewer decimals, then smaller type, then "12.3k" |
 | `range.js`, `actions.js`, `rangeviewer.js`, `fit.js`, `sidebyside.js`, `trainer.js` | hand classes and combos; the fixed action colours; the grid component (modes, EV heat, combos, copy); every grid's size fitted to the window's height; side by side; the quiz |
 | `preflop.js`, `spotform.js`, `spot.js`, `cash.js`, `treeform.js`, `mttstacks.js`, `structpick.js` | the Preflop page; its spot form; the nash arguments of a tournament / cash spot; the betting tree; MTT stacks; structures in the form |
 | `solve.js`, `hand.js`, `handdata.js`, `nodecmds.js`, `pftree.js`, `boardview.js` | preflop solving on live sessions (run options, continue, locks, compare with chip EV); the hand model; actions and ranges of a view; node commands and the node menu; the decision tree view; postflop decisions of a full tree on a board |

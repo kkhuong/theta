@@ -2,8 +2,8 @@
 //! indexed so that a large hand opens by reading only the nodes that are looked at.
 //!
 //! ```text
-//! header (32 bytes): magic "THETASAV" | version u16 | flags u16 | 0 u32 | directory offset u64 | directory length u64
-//! chunks: zstd frames, one after the other from byte 32
+//! header (32 bytes): magic "THETASAV" | version u16 | flags u16 | length of the summary u32 | directory offset u64 | directory length u64
+//! chunks: zstd frames, one after the other behind the summary (\`theta_runtime::stored::summary\`)
 //! directory: one zstd frame:
 //!     meta length u32 | meta (JSON) | tree | chunk table | node index
 //! ```
@@ -39,6 +39,8 @@
 use crate::{Body, DecisionData, EndData, Save, SavedNode};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
+use theta_runtime::file_notes::Notes;
+use theta_runtime::stored;
 
 pub const MAGIC: &[u8; 8] = b"THETASAV";
 pub const VERSION: u16 = 1;
@@ -322,7 +324,7 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
                     .map(|_| Ok((w.u32()? as usize, w.f32s(buckets)?)))
                     .collect::<Result<Vec<_>, String>>()?;
                 let has_node = w.u32()? == 1;
-                let total = (buckets + usize::from(has_node)) * actions;
+                let total = (buckets + usize::from(has_node)).checked_mul(actions).filter(|n| actions > 0 && n / 2 <= w.bytes.len()).ok_or("a node's record ends early")?;
                 let mut q = Vec::with_capacity(total + 1);
                 while q.len() < total {
                     let word = w.u32()?;
@@ -407,12 +409,14 @@ fn tree_bytes(nodes: &[SavedNode], out: &mut Vec<u8>) -> Result<(), String> {
 }
 
 fn parse_tree(c: &mut &[u8], count: usize) -> Result<Vec<SavedNode>, String> {
+    // (A node has 10 bytes and more.)
+    let room = c.len() / 10;
     let mut take = |n: usize| -> Result<&[u8], String> {
         let (head, tail) = c.split_at_checked(n).ok_or("the tree ends early")?;
         *c = tail;
         Ok(head)
     };
-    let mut nodes = Vec::with_capacity(count);
+    let mut nodes = Vec::with_capacity(count.min(room));
     for _ in 0..count {
         let parent = i32::from_le_bytes(take(4)?.try_into().unwrap());
         let h = take(6)?;
@@ -490,9 +494,22 @@ impl Save {
                 Ok((stored, places, raw.len() as u32))
             })
             .collect();
+        let small = options.precision == Precision::Strategy16;
+        let mut meta = json!({
+            "format": "theta-save", "version": VERSION, "kind": "preflop", "precision": options.precision.name(),
+            "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
+            "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
+            "settings": without_free_text(&self.settings), "state": self.state,
+        });
+        meta["written_as"] = json!(if small { "average strategies in 16 bits" } else { "f32 regrets and sums" });
+        meta["game"] = self.game.clone();
+        self.notes.write(&mut meta, small);
+        meta["layout"] = layout();
+        let summary = serde_json::to_vec(&stored::summary(&meta, &Value::Null)).map_err(|e| e.to_string())?;
         let failed = |e: std::io::Error| e.to_string();
         writer.write_all(&[0u8; HEADER as usize]).map_err(failed)?;
-        let mut offset = HEADER;
+        writer.write_all(&summary).map_err(failed)?;
+        let mut offset = HEADER + summary.len() as u64;
         let mut chunk_table = Vec::with_capacity(16 * groups.len());
         let mut index = Vec::with_capacity(12 * self.nodes.len());
         for (chunk, result) in encoded.into_iter().enumerate() {
@@ -509,12 +526,6 @@ impl Save {
                 index.extend(len.to_le_bytes());
             }
         }
-        let meta = json!({
-            "format": "theta-save", "version": VERSION, "precision": options.precision.name(),
-            "nodes": self.nodes.len(), "chunks": groups.len(), "planes": true,
-            "writer": concat!("theta ", env!("CARGO_PKG_VERSION")),
-            "settings": self.settings, "state": self.state,
-        });
         let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
         let mut directory = Vec::with_capacity(
             meta.len() + chunk_table.len() + index.len() + 64 * self.nodes.len(),
@@ -530,7 +541,7 @@ impl Save {
         header.extend(MAGIC);
         header.extend(VERSION.to_le_bytes());
         header.extend(0u16.to_le_bytes());
-        header.extend(0u32.to_le_bytes());
+        header.extend((summary.len() as u32).to_le_bytes());
         header.extend(offset.to_le_bytes());
         header.extend((directory.len() as u64).to_le_bytes());
         writer.seek(SeekFrom::Start(0)).map_err(failed)?;
@@ -542,16 +553,16 @@ impl Save {
     pub fn read_theta<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
         use rayon::prelude::*;
         let mut index = Index::read(&mut reader)?;
+        // Unpacked, and as numbers beside that: said before any of it is.
+        let raw: u64 = index.chunks.iter().map(|c| u64::from(c.2)).sum();
+        stored::fits(raw.saturating_mul(2), ": load with lazy and nodes shows it decision by decision without loading it")?;
         let mut nodes = std::mem::take(&mut index.tree);
         // All chunks, read in order and decoded side by side.
         let failed = |e: std::io::Error| format!("the file ends early: {e}");
         let mut stored = Vec::with_capacity(index.chunks.len());
         for &(offset, len, _) in &index.chunks {
             theta_preflop::interrupt::check()?;
-            let mut bytes = vec![0u8; len as usize];
-            reader.seek(SeekFrom::Start(offset)).map_err(failed)?;
-            reader.read_exact(&mut bytes).map_err(failed)?;
-            stored.push(bytes);
+            stored.push(stored::read_at(&mut reader, offset, len.into()).map_err(failed)?);
         }
         let raws: Vec<Result<Vec<u8>, String>> = stored
             .into_par_iter()
@@ -566,25 +577,56 @@ impl Save {
             let raw = raws
                 .get(chunk as usize)
                 .ok_or_else(|| format!("node {id} points to a missing chunk"))?;
-            let record = raw
-                .get(at as usize..(at + len) as usize)
+            let record = stored::part(raw, at, len)
                 .ok_or_else(|| format!("node {id} points outside its chunk"))?;
             read_record(node, record).map_err(|e| format!("node {id}: {e}"))?;
         }
-        Ok(Save {
-            settings: index.settings,
-            state: index.state,
-            nodes,
-        })
+        Ok(Save { notes: Notes::read(&index.meta), game: index.meta["game"].take(), settings: index.settings, state: index.state, nodes })
     }
 }
 
-fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
-    let raw = zstd::bulk::decompress(stored, raw_len as usize).map_err(|e| format!("zstd: {e}"))?;
-    if raw.len() != raw_len as usize {
-        return Err("a chunk has the wrong length".into());
+/// A hand's settings without what somebody may have typed into HRC (the name of a payout structure): a file is shared, and nothing reads it.
+fn without_free_text(settings: &Value) -> Value {
+    fn clean(v: &mut Value) {
+        match v {
+            Value::Object(m) => {
+                ["name", "title", "description", "comment", "note", "notes"].iter().for_each(|k| drop(m.shift_remove(*k)));
+                m.values_mut().for_each(clean);
+            }
+            Value::Array(a) => a.iter_mut().filter(|v| v.is_object()).for_each(clean),
+            _ => {}
+        }
     }
-    Ok(unplanes(&raw))
+    let mut s = settings.clone();
+    s.as_object_mut().into_iter().flatten().filter(|(k, _)| *k != "engine").for_each(|(_, v)| clean(v));
+    ["name", "title", "description", "comment", "note", "notes"].iter().for_each(|k| drop(s.as_object_mut().map(|m| m.shift_remove(*k))));
+    s
+}
+
+/// How the records lie in the file, in the file's own words: another program can read it by them.
+fn layout() -> Value {
+    json!({
+        "chunks": "zstd frames behind the summary; each a run of records as byte planes: every first byte of the 32-bit little-endian words, then every second, third and fourth",
+        "directory": "zstd frame at the header's offset: length of the meta (u32), the meta, the tree, per chunk offset (u64), stored and raw length (u32), per node chunk (all ones: no record), offset, length (u32)",
+        "tree": ["parent: i32, -1 none", "type: u8, 1 decision, 2 end", "actions on the way here: u8", "children: u16", "street: u8", "player: u8", "the actions: u64 each", "the children: i32 each"],
+        "action": "bits 0-7 0 fold, 1 check, 2 call, 3 raise; 8-11 seat; 12 all-in; 13-15 street; 16-63 amount in game.table.smallest_amount",
+        "decision": ["kind (below)", "buckets", "locked actions", "values", "per locked action its index and a frequency per bucket (f32)", "the values (f32)"],
+        "kinds": {
+            "23": "updates, then per bucket the regrets, their weight, the sums", "25": "updates, the node's sums, then per bucket the regrets",
+            "27": "updates, the node's sums, then per bucket the regrets, the sums", "31": "updates, the node's sums, then per bucket the regrets, their weight, the sums",
+            "63": "target frequencies, lowest and highest value, edges, the kind before, then as 31 with sums of values for the regrets",
+            "strategies": "0x53543136: buckets, locked actions, actions, the kind before, the locks, 1 where the node's row follows, then the rows: u16 fractions of 65535, two a word",
+        },
+        "end": ["rows", "values", "per row (the first player still in, then each next one behind 0, level 1 or ahead 2 of the best so far: base 3) a value per seat (f32)"],
+        "answer": "the average strategy: a bucket's sums divided by their total; kind 25 its regrets above 0",
+        "order": "by bucket, then by action, the actions as the node's children",
+        "buckets": "before the flop the 169 hands below, after it the groups of settings.engine.configuration",
+        "hands": (0..169).map(theta_preflop::hands::class_name).collect::<Vec<_>>().join(" "),
+    })
+}
+
+fn decode_chunk(stored: &[u8], raw_len: u32) -> Result<Vec<u8>, String> {
+    Ok(unplanes(&stored::unpack(stored, raw_len.into(), stored::CHUNK_MAX)?))
 }
 
 /// A `.theta` file's directory: everything but the node data, which [`Index::node`] reads a
@@ -625,17 +667,7 @@ impl Index {
                 ".theta version {version}; this program reads version {VERSION}{}", if version > VERSION { ": update Theta" } else { "" }
             )));
         }
-        let at = u64::from_le_bytes(header[16..24].try_into().unwrap());
-        let len = u64::from_le_bytes(header[24..32].try_into().unwrap());
-        let mut stored = vec![0u8; usize::try_from(len).map_err(|_| "directory too large")?];
-        reader.seek(SeekFrom::Start(at)).map_err(failed)?;
-        reader.read_exact(&mut stored).map_err(failed)?;
-        let size = zstd::zstd_safe::get_frame_content_size(&stored)
-            .ok()
-            .flatten()
-            .ok_or("the directory has no size")?;
-        let directory = zstd::bulk::decompress(&stored, size as usize)
-            .map_err(|e| format!("the directory: {e}"))?;
+        let directory = stored::directory(reader, &header)?;
         let mut c = &directory[..];
         let meta_len =
             u32::from_le_bytes(c.get(..4).ok_or("empty directory")?.try_into().unwrap()) as usize;
@@ -646,11 +678,11 @@ impl Index {
         let count = meta["nodes"].as_u64().ok_or("meta has no node count")? as usize;
         let chunks = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
         let mut tree = parse_tree(&mut c, count)?;
-        if c.len() != 16 * chunks + 12 * count {
+        if chunks.checked_mul(16).and_then(|n| n.checked_add(12 * count)) != Some(c.len()) {
             return Err("the directory's tables do not match its counts".into());
         }
         let word = |b: &[u8], i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
-        let chunk_table = (0..chunks)
+        let chunk_table: Vec<(u64, u32, u32)> = (0..chunks)
             .map(|i| {
                 let e = &c[16 * i..16 * i + 16];
                 (
@@ -661,7 +693,8 @@ impl Index {
             })
             .collect();
         let rest = &c[16 * chunks..];
-        let places = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
+        let places: Vec<(u32, u32, u32)> = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
+        stored::in_order(&chunk_table, &places, Some(NO_CHUNK))?;
         let settings = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
         crate::set_grain(&mut tree, crate::grain_of(&settings)?);
         let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
@@ -702,18 +735,11 @@ impl Index {
                 .chunks
                 .get(chunk as usize)
                 .ok_or("a node points to a missing chunk")?;
-            let mut stored = vec![0u8; stored_len as usize];
-            reader
-                .seek(SeekFrom::Start(offset))
-                .map_err(|e| e.to_string())?;
-            reader
-                .read_exact(&mut stored)
-                .map_err(|e| format!("the file ends early: {e}"))?;
+            let stored = stored::read_at(reader, offset, stored_len.into()).map_err(|e| format!("the file ends early: {e}"))?;
             self.cache = Some((chunk, decode_chunk(&stored, raw_len)?));
         }
         let raw = &self.cache.as_ref().unwrap().1;
-        let record = raw
-            .get(at as usize..(at + len) as usize)
+        let record = stored::part(raw, at, len)
             .ok_or_else(|| format!("node {id} points outside its chunk"))?;
         read_record(&mut node, record).map_err(|e| format!("node {id}: {e}"))?;
         Ok(node)
@@ -783,6 +809,8 @@ mod tests {
                     data: Some(data.clone()),
                 },
             }],
+            notes: Notes::default(),
+            game: Value::Null,
         };
         for precision in [Precision::F32, Precision::Strategy16] {
             let back = round_trip(&save, precision);
@@ -806,6 +834,8 @@ mod tests {
                 actions: vec![],
                 body: Body::End { data: None },
             }],
+            notes: Notes::default(),
+            game: Value::Null,
         };
         let (a, b) = (save(1), save(2));
         std::thread::scope(|scope| {

@@ -243,6 +243,8 @@ mod tests {
                 decision(1, 25, 2, vec![7.0, 3.0, 4.0, 1.0, 3.0, -2.0, -5.0]),
                 decision(2, 25, 2, vec![0.0; 7]),
             ],
+            notes: Default::default(),
+            game: Value::Null,
         }
     }
 

@@ -62,7 +62,7 @@ impl McHand {
 
     /// The settings and state of the hand as a save without nodes, for what reads only those of a file.
     pub(crate) fn header(&self) -> Save {
-        Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new() }
+        Save { settings: self.settings.clone(), state: self.state.clone(), nodes: Vec::new(), notes: self.solver.notes.clone(), game: Value::Null }
     }
 }
 
@@ -84,6 +84,13 @@ fn settings_text_of(path: &str) -> Option<String> {
     theta_hrc::files::settings_text_of_file(path).ok()
 }
 
+/// Sets how the hand is sampled: as its file says (`McSolver::method`), else the defaults.
+fn as_sampled(solver: &mut McSolver, method: &Value) {
+    let (sampling, boards) = super::super::load::method_of(method);
+    solver.set_sampling(mc_sampling(sampling.unwrap_or_default()));
+    solver.set_runouts(boards.unwrap_or(super::super::montecarlo::DEFAULT_RUNOUTS));
+}
+
 /// Reads a complete save into a hand.
 fn open(path: &str) -> Result<McHand, String> {
     let _building = crate::control::building();
@@ -92,7 +99,8 @@ fn open(path: &str) -> Result<McHand, String> {
         return Err(format!("{path}: a viewer save has no whole tree to sample; open it for viewing"));
     }
     let (abstraction, set) = abstraction_of(&save.settings)?;
-    let solver = save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
+    let mut solver = save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
+    as_sampled(&mut solver, &save.game["method"]);
     Ok(McHand { solver, settings_text: settings_text_of(path), settings: save.settings, state: save.state, set })
 }
 
@@ -743,17 +751,19 @@ impl Worker {
         let mut guard = cell.write().unwrap();
         let hand = guard.as_mut().expect("a built hand");
         let earlier = equities(&hand.state, "eqpost");
+        a.keep_method(&hand.solver.method());
         let options = a.options(equities(&hand.state, "eqpre"))?;
         let view = match (&hand.set, hand.solver.subtree()) {
             (Some(set), Some(subtree)) => Some(SubtreeView::new(set.clone(), subtree, a.runout.as_deref())?),
             _ => None,
         };
+        crate::nash::load::refuse_strategies(&options, a.reset, &hand.solver)?;
         if options.samples() && (a.reset != ResetArg::All || hand.settings["engine"]["flopvalues"].is_object()) {
             crate::nash::realize::refuse_without_flop_values(&hand.settings, &hand.solver)?;
         }
         // Refused before anything changes, as by `load`; the generator itself is set after the reset.
         mc_rng(&options)?;
-        hand.solver.set_sampling(mc_sampling(a.sampling));
+        hand.solver.set_sampling(mc_sampling(a.sampling.unwrap_or_default()));
         let McHand { solver, settings, settings_text, state, set } = hand;
         // A run with later parts (locks, a branch, steps) can fail after it changed the hand: the
         // hand as it was is kept, in memory as its save file would hold it, to go back to. So can a run that must
@@ -824,6 +834,7 @@ impl Worker {
                     // file written during the run is written again from it.
                     let (abstraction, _) = abstraction_of(settings)?;
                     *solver = snapshot.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
+                    as_sampled(solver, &snapshot.game["method"]);
                     if self.since >= started {
                         if let Some(work) = self.work.clone() {
                             write(solver, settings, Some(state), &work, false, false)?;

@@ -31,6 +31,7 @@
     "exploitability": 0.03383148452864759
   },
   "locked": [],
+  "mode": "fixed",
   "target": {
     "accuracy_pct": 0.2,
     "max_iterations": 400,

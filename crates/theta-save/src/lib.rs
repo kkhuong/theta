@@ -13,8 +13,11 @@ pub mod native;
 pub mod report;
 
 use serde_json::{json, Value};
-use theta_preflop::betting::{Action, ActionKind};
+use theta_preflop::betting::{Action, ActionKind, HandSetup};
 use theta_preflop::grain::Grain;
+use theta_preflop::named;
+use theta_preflop::nash::EquityModel;
+use theta_runtime::file_notes::Notes;
 use theta_preflop::mc::{McSolver, NodeKind, TreeNode};
 
 /// Write `path` whole (`theta_runtime::files::save_with`): a reader sees the old file or the whole new one, never a mix.
@@ -74,6 +77,10 @@ pub struct Save {
     pub settings: Value,
     pub state: Value,
     pub nodes: Vec<SavedNode>,
+    /// What a `.theta` file says beside the game (an `.hrcz` has no place for it).
+    pub notes: Notes,
+    /// The game in words ([`theta_preflop::named`]), Null where nobody spelled it out.
+    pub game: Value,
 }
 
 /// `pX`: kind in the low byte, then street (3 bits), all-in (1 bit) and
@@ -200,11 +207,53 @@ impl Save {
             vec![Value::Null; solver.setup.players()]
         };
         let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
-        Ok(Save {
-            settings,
-            state,
-            nodes,
-        })
+        let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null };
+        save.spell_out(&solver.setup, &solver.valuation.model);
+        save.game["method"] = solver.method();
+        Ok(save)
+    }
+
+    /// The game in words, from the hand its settings mean.
+    pub fn spell_out(&mut self, setup: &HandSetup, model: &EquityModel) {
+        let tree = |k: &str| self.settings.get(k).cloned().unwrap_or(Value::Null);
+        self.game = json!({
+            "kind": "a hand before the flop, solved by sampling", "table": named::table(setup), "payoff": named::payoff(setup, model),
+            "tree": tree("treeconfig"), "bunching": "none", "method": self.game["method"].take(),
+        });
+        self.notes.tournament = named::tournament(setup, model, 0.0, false, &self.notes.tournament);
+    }
+
+    /// Refuses a file that no walk is safe on, or whose rows are not what its tree says. Every node is reached once from the root (a tree that leads back
+    /// into itself would be walked until the memory is full), a decision is of one of the hand's `players` and streets; a decision's numbers fit its buckets and actions, before the flop its buckets are the 169
+    /// hands, a nodelock is of one of its actions. Whoever shows a file without building its solver (which checks this too) asks first.
+    pub fn check_rows(&self, players: usize) -> Result<(), String> {
+        let damaged = |why: String| theta_runtime::fault::said::file_unreadable("This file").text(why);
+        let mut met = vec![false; self.nodes.len()];
+        let mut stack = vec![0usize];
+        while let Some(id) = stack.pop() {
+            match met.get_mut(id) {
+                None => return Err(damaged(format!("the file has no node {id}"))),
+                Some(met) if *met => return Err(damaged(format!("node {id} of the tree is reached twice"))),
+                Some(met) => *met = true,
+            }
+            let Body::Decision { street, player, children, .. } = &self.nodes[id].body else { continue };
+            if usize::from(*player) >= players || *street > 3 {
+                return Err(damaged(format!("node {id} is a decision of player {player} on street {street}, which this hand does not have")));
+            }
+            stack.extend(children.iter().flatten());
+        }
+        for (id, node) in self.nodes.iter().enumerate() {
+            let Body::Decision { street, children, data: Some(d), .. } = &node.body else { continue };
+            let n = children.len();
+            let fits = n > 0
+                && theta_preflop::mc::buckets_of(d.kind, n, d.values.len()) == Some(d.buckets)
+                && (*street > 0 || d.buckets == theta_preflop::hands::NUM_CLASSES)
+                && d.locked.iter().all(|(action, f)| *action < n && f.len() == d.buckets);
+            if !fits {
+                return Err(damaged(format!("node {id} of the file does not hold a number for every hand and action: it is damaged")));
+            }
+        }
+        Ok(())
     }
 
     /// The tree alone, in the form [`McSolver::from_tree`] takes.

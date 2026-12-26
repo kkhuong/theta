@@ -134,9 +134,12 @@ fn signal(server: &mut Server, name: &str) -> String {
 }
 
 fn load(work: &str) -> Value {
-    theta_api::call("load", &json!({"path": work, "detail": ["evs"]}))
+    let mut json = theta_api::call("load", &json!({"path": work, "detail": ["evs"]}))
         .expect("the working file loads")
-        .json
+        .json;
+    // (What a file says of itself, a session has no file for.)
+    json.as_object_mut().unwrap().remove("file_info").unwrap();
+    json
 }
 
 /// A hand with a finished run that is not written yet: the signal writes it.

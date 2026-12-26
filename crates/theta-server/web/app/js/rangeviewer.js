@@ -36,13 +36,14 @@
 //
 // Keyboard (grid focused): arrows move, Enter selects, Esc clears, 1-9 isolate an action, 0 shows all,
 // h toggles height by weight, e toggles each hand's EV in the bottom-right corner of its cell (Strategy display,
-// cells of 46 px or more, never in compact grids), c copies the range.
+// cells of 30 px or more, never in compact grids), c copies the range.
 
 import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
 import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, kv } from './ui.js';
 import { run } from './api.js';
 import { fitGrid } from './fit.js';
+import { canvasNumber } from './gridnumber.js';
 
 const RANGE_ACTION = decorate([{ kind: 'call', label: 'In range' }])[0];
 
@@ -72,7 +73,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   let maxWeight = 1;
   let display = 'strategy'; // strategy | ev | eq | eqr
   let evInCells = store.get('rv.evcells', true);
-  const EV_CELL_MIN = 46; // px: below this the corner number would crowd the label
+  const EV_CELL_MIN = 30; // px: below this an EV in its smallest type has no room under the hand's name
   let cursor = null; // keyboard/mouse hover class index
   let selected = null;
   let size = 0;
@@ -261,6 +262,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
       legendEl.append(row);
     });
     if (!compact) {
+      // The EV column as wide as its longest number.
+      legendEl.style.setProperty('--rv-ev', `${Math.max(...[...legendEl.querySelectorAll('.rv-act-e')].map((x) => x.textContent.length))}ch`);
       legendEl.prepend(h('div', { class: 'rv-act rv-act-head', 'aria-hidden': 'true' }, h('span'), h('span', { class: 'rv-act-l' }, 'Action'), h('span', { class: 'num' }, 'Freq'), h('span', { class: 'num' }, 'Combos'), h('span', { class: 'num' }, `EV${data.unit ? ` (${data.unit})` : ''}`)));
     }
   }
@@ -409,12 +412,13 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
         }
         ctx.fillStyle = topInk;
         ctx.fillText(CLASS_NAMES[k], x + 3, y + 3);
-        if (!compact && w > 0 && cell > 34) {
+        if (!compact && w > 0 && cell >= EV_CELL_MIN) {
           let v = null;
-          if (display === 'ev' && c.ev != null) v = fmt.num(c.ev, Math.abs(c.ev) < 10 ? 2 : 1);
+          let ev = null; // an amount, written to fit the cell (gridnumber.js)
+          if (display === 'ev' && c.ev != null) ev = c.ev;
           else if (display === 'eq' && c.eq != null) v = fmt.pct(c.eq);
           else if (display === 'eqr' && c.eqr != null) v = fmt.pct(c.eqr);
-          else if (evMode() && heatOf(c) != null) { const x = heatOf(c); v = fmt.num(x, Math.abs(x) < 10 ? 2 : 1); }
+          else if (evMode() && heatOf(c) != null) ev = heatOf(c);
           else if (display === 'continue') {
             let f = 0;
             for (const a of data.actions) if (a.kind !== 'fold') f += c.s?.[a.index] ?? 0;
@@ -426,24 +430,24 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
             v = fmt.pct(f);
           }
           let leftW = 0;
-          if (v) {
-            ctx.font = `500 ${smallPx}px ${cssVar(el, '--font') || 'system-ui'}`;
+          if (v || ev != null) {
+            const font = cssVar(el, '--font') || 'system-ui';
+            ctx.font = `500 ${smallPx}px ${font}`;
             ctx.fillStyle = heightByWeight && w < 0.45 ? text : '#16181b';
             if (display === 'strategy') ctx.fillStyle = text;
             ctx.textBaseline = 'bottom';
-            ctx.fillText(v, x + 3, y + cell - 2);
+            if (ev != null) ctx.fillText(canvasNumber(ctx, ev, cell - 5, { px: smallPx, font, d: Math.abs(ev) < 10 ? 2 : 1 }), x + 3, y + cell - 2);
+            else { ctx.fillText(v, x + 3, y + cell - 2); leftW = ctx.measureText(v).width + 3; }
             ctx.textBaseline = 'top';
-            leftW = ctx.measureText(v).width + 3;
           }
-          // The hand's EV in the bottom-right corner (Strategy display, big cells only), on a
+          // The hand's EV in the bottom-right corner (Strategy display, cells of EV_CELL_MIN and more), on a
           // translucent chip of the page colour so it reads on any action fill.
           if (display === 'strategy' && evInCells && !data.plain && cell >= EV_CELL_MIN && c.ev != null && Number.isFinite(c.ev)) {
-            const t = fmt.num(c.ev, Math.abs(c.ev) < 10 ? 2 : 1);
-            ctx.font = `500 ${smallPx}px ${cssVar(el, '--font') || 'system-ui'}`;
+            const t = canvasNumber(ctx, c.ev, cell - 10 - leftW, { px: smallPx, font: cssVar(el, '--font') || 'system-ui', d: Math.abs(c.ev) < 10 ? 2 : 1 });
             ctx.textAlign = 'right';
             ctx.textBaseline = 'bottom';
             const tw = ctx.measureText(t).width;
-            if (3 + leftW + 4 + tw + 3 <= cell) {
+            if (t) {
               const ch = smallPx + 2;
               ctx.globalAlpha = 0.78;
               ctx.fillStyle = cssVar(el, '--surface') || '#fff';
@@ -655,7 +659,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     hideBlockTip();
     clear(detailEl, head, eqLine, extra, table,
       h('div', { class: 'hd-sec' }, 'Combos', h('span', { class: 'muted' }, perCombo ? ' (weight and EV of each)' : ' (preflop: every combo of a class plays alike)')),
-      h('div', { class: `cbs cbs-${n}` }, combos));
+      // An EV of 1,000 and more needs a wide card: two beside each other only where the panel has the room.
+      h('div', { class: `cbs cbs-${n}${Math.abs(c?.ev ?? 0) >= 1000 || perCombo?.some((x) => Math.abs(x.ev ?? 0) >= 1000) ? ' cbs-wide' : ''}` }, combos));
   }
 
   /**

@@ -410,6 +410,9 @@ pub(crate) fn reset_all(solver: &mut McSolver, reset: ResetArg) {
             decision.reset(reset == ResetArg::All, compat);
         }
     }
+    if reset == ResetArg::All {
+        solver.notes.from_the_start();
+    }
 }
 
 /// The same from one decision down, as for a run on a selected subtree.

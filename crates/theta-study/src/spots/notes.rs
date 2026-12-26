@@ -1,0 +1,73 @@
+//! What a spot's files say beside its game (`theta_runtime::file_notes`): the machines it ran on, what changed on the way, whether there is
+//! anything to go on from; and the game in words for a report's file.
+
+use super::*;
+
+/// The strategies of a file saved small are no solve to go on from: refused, with the way out. What the solve cache opened (a fast pack's
+/// answer) is nobody's file: true, it is solved again from the start.
+pub(super) fn may_solve_on(spot: &Spot, max: u64) -> Result<bool, String> {
+    let notes = match spot.fast && max > 0 {
+        true => spot.engine.with_game(|g| g.notes.clone())?,
+        false => return Ok(false),
+    };
+    match notes.may_solve_on("postflop_resolve with from_start solves the spot again from the start, its nodelocks kept (or postflop_load with resolve)") {
+        Err(why) if !spot.from_cache => Err(why),
+        refused => Ok(refused.is_err()),
+    }
+}
+
+/// Notes the run for the spot's files (`theta_runtime::file_notes`): the machine, and what changed on the way.
+/// `from`: the iteration it began at; `reduced`: whether the tree was reduced then.
+pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
+    let said = |k: &str| run[k].as_str().map(String::from);
+    let device = said("device").unwrap_or_else(|| "cpu".into());
+    let on_gpu = device != "cpu";
+    let stretch = theta_runtime::file_notes::Stretch {
+        gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
+        gpu_kernel: said("gpu_kernel"),
+        not_on_the_gpu: said("device_note").filter(|_| !on_gpu),
+        threads: device::solve_threads(spot.threads).0,
+        memory_limit: theta_preflop::resources::memory_limit(None),
+        unit: "iterations",
+        iterations: (from, spot.iterations),
+        seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
+        device,
+    };
+    // A GPU that was asked for, or was there, and did not solve; one that failed on the way.
+    let asked = spot.spec["device"].as_str().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let refused = match run["gpu_failure"]["error"].as_str() {
+        Some(e) => Some((run["gpu_failure"]["device"].as_str().unwrap_or("gpu").to_string(), format!("the GPU failed, solved again from the start: {e}"))),
+        None if !on_gpu && (asked.is_some() || run["device_warning"].is_string()) => said("device_note").map(|why| (asked.unwrap_or("gpu").to_string(), why)),
+        None => None,
+    };
+    let _ = spot.engine.with_game(|g| {
+        if let Some((was, why)) = refused {
+            g.notes.changed(from, "device", &was, "cpu", &why);
+        }
+        if reduced && !g.is_isomorphic() {
+            g.notes.changed(from, "tree", "reduced", "full", "the device solves the tree written out in full");
+        }
+        g.notes.solved(stretch)
+    });
+}
+
+/// The game of an open spot in words, as its file would name it, and its tournament: for a report's file.
+pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
+    let spot = get(handle).ok()?;
+    let spot = spot.lock().unwrap();
+    let mut settings = json!({"spot": spot.spec, "mode": theta_runtime::compat::name()});
+    if let Some(p) = &spot.payoffs {
+        settings["payoffs"] = p.in_words();
+    }
+    spot.engine.with_game(|g| (theta_postflop::save::named(g, &settings), g.notes.tournament.clone())).ok()
+}
+
+/// What the spot's file says of itself: full or strategies only, the machines it was solved on, changes of method, the tournament.
+/// A `.cfr` says none of it (its 16-bit strategies are gone on from as they always were).
+pub(super) fn file_info(spot: &Spot) -> Result<Value, String> {
+    let mut info = spot.engine.with_game(|g| g.notes.told())?;
+    if !spot.file_notes.is_empty() {
+        info["notes"] = json!(spot.file_notes);
+    }
+    Ok(info)
+}

@@ -31,6 +31,8 @@ pub mod nash_gpu;
 pub mod bunching;
 pub mod mc;
 pub mod mc_gpu;
+/// A hand, its table and its prizes in words, for the files.
+pub mod named;
 pub mod abstraction;
 pub mod rangetools;
 pub mod spot;

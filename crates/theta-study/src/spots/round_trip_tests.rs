@@ -120,7 +120,10 @@ fn a_file_carries_nothing_of_its_writers_machine() {
         let file = d.join(format!("spot.{ext}")).to_string_lossy().into_owned();
         save_spot(&mut spot, &file, false).unwrap();
         let settings = if ext == "theta" {
-            theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta
+            // (The note of the machine, `solved_with`, is no setting: nothing reads it.)
+            let mut meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
+            meta.as_object_mut().unwrap().remove("solved_with").unwrap();
+            meta
         } else {
             serde_json::from_slice(&std::fs::read(sidecar(&file)).unwrap()).unwrap()
         };
@@ -197,13 +200,80 @@ fn a_file_names_every_setting() {
     save_spot(&mut spot, &file, false).unwrap();
     let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
     let said = |v: &Value, keys: &[&str]| keys.iter().filter(|k| v[**k].is_null()).map(|k| k.to_string()).collect::<Vec<_>>();
-    assert_eq!(said(&meta, &["kind", "storage", "written_as", "precision", "isomorphic", "dead_rivers", "averaging", "iteration", "writer"]), [""; 0], "{meta}");
+    assert_eq!(said(&meta, &["kind", "contents", "layout", "solved_with", "changes", "storage", "written_as", "precision", "isomorphic", "dead_rivers", "averaging", "iteration", "writer"]), [""; 0], "{meta}");
     let game = ["players", "board", "pot", "effective_stack", "table", "bets", "runout_rules", "bets_and_raises_per_street", "chip_unit", "allin_threshold", "allin_commit", "caps", "rake", "payoffs",
                 "bunching", "algorithm", "pruning", "answer"];
     assert_eq!(said(&meta["game"], &game), [""; 0], "{meta}");
     assert_eq!((&meta["game"]["bunching"], &meta["game"]["payoffs"]["model"]), (&json!("none"), &json!("chip_ev")));
     assert_eq!(said(&meta["settings"]["target"], &["accuracy_pct", "max_iterations"]), [""; 0]);
     assert!(meta["settings"]["results"]["exploitability"].is_number());
+}
+
+/// A file saved small is for study: it says so on opening, and what needs regrets is refused with the way out, which works.
+#[test]
+fn a_strategy_file_is_read_and_solved_from_the_start() {
+    let d = theta_runtime::tempdir::TempDir::new("strategies");
+    let (mut spot, _) = build_and_solve(&request("f32", "reduced", "none", "cpu"), None).unwrap();
+    let (small, full) = (d.join("small.theta").to_string_lossy().into_owned(), d.join("full.theta").to_string_lossy().into_owned());
+    save_spot(&mut spot, &small, true).unwrap();
+    save_spot(&mut spot, &full, false).unwrap();
+    let open = |file: &str| load(&json!({"file": file, "handle": "contents"})).unwrap().json;
+    let info = open(&full)["file_info"].clone();
+    assert_eq!((&info["contents"], &info["solved_with"][0]["device"], &info["solved_with"][0]["iterations_to"]), (&json!("full"), &json!("cpu"), &json!(20)), "{info}");
+    assert_eq!(open(&small)["file_info"]["contents"], "strategy");
+    let on = |extra: Value| {
+        let mut a = json!({"handle": "contents", "max_iterations": 20, "accuracy": 0});
+        a.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        exploit::call("postflop_resolve", &a).unwrap()
+    };
+    let e = on(json!({})).unwrap_err();
+    assert!(e.contains("strategies only") && e.contains("from_start"), "{e}");
+    let e = lock(&json!({"handle": "contents", "line": "r:0", "strategy": {"0": "QQ+"}, "partial": true})).unwrap_err();
+    assert!(e.contains("strategies only"), "{e}");
+    assert!(get("contents").unwrap().lock().unwrap().locked.is_empty(), "refused before anything changed");
+    // Saved again in full numbers it is still the strategies.
+    let again = d.join("again.theta").to_string_lossy().into_owned();
+    save(&json!({"handle": "contents", "save": again})).unwrap();
+    assert_eq!(theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap().meta["contents"], "strategy");
+    // From the start: the solve of the spot, and a file of it is full again.
+    let r = on(json!({"from_start": true})).unwrap();
+    assert_eq!(r.json["results"]["exploitability"], json!(spot.results.exploitability));
+    save(&json!({"handle": "contents", "save": again})).unwrap();
+    assert_eq!(open(&again)["file_info"]["contents"], "full");
+    // The solve cache's own small file (a fast pack) is an answer, no file of a person: it goes on from the start by itself.
+    load_cached(&json!({"file": small, "handle": "contents"})).unwrap();
+    assert!(on(json!({})).unwrap().json["run"]["solved_from_the_start"].is_string());
+    // So does a ladder, which solves on a private copy of it; on a person's small file it is refused.
+    let climb = |file: &str, cached: bool| {
+        let open = json!({"file": file, "handle": "contents"});
+        if cached { load_cached(&open) } else { load(&open) }.unwrap();
+        ladder::call("postflop_ladder", &json!({"handle": "contents", "line": "check, bet 66", "leak": "overfold", "steps": [0.1], "accuracy": 0, "max_iterations": 20})).unwrap()
+    };
+    let answer = climb(&small, true).unwrap().json;
+    assert_eq!(answer["rows"].as_array().map(Vec::len), Some(1), "{answer}");
+    assert!(climb(&small, false).unwrap_err().contains("strategies only"));
+    close(&json!({"handle": "contents"})).unwrap();
+}
+
+/// Tournament payoffs: the table and the prizes by name, the depth as used, and a file whose words were changed says so.
+#[test]
+fn a_file_names_its_tournament() {
+    let a: SolveArgs = crate::parse(&json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+", "ip_range": "QQ+", "max_iterations": 10,
+        "equity": {"model": "fgs", "payouts": [50, 30, 20]},
+        "table": {"table_stacks": [200, 200, 500], "seats": [1, 0], "big_blind": 10, "small_blind": 5, "ante": 1}})).unwrap();
+    let (mut spot, _) = build_and_solve(&a, None).unwrap();
+    let d = theta_runtime::tempdir::TempDir::new("tournament");
+    let file = d.join("x.theta").to_string_lossy().into_owned();
+    save_spot(&mut spot, &file, false).unwrap();
+    let meta = theta_postflop::save::Index::read(&mut std::fs::File::open(&file).unwrap()).unwrap().meta;
+    let t = &meta["tournament"];
+    assert_eq!((&t["players_left"], &t["prize_pool"], &t["places_paid"], &t["big_blind"]), (&json!(3), &json!(100.0), &json!(3), &json!(10.0)), "{t}");
+    assert_eq!(t["fgs"]["depth_from"], "the automatic rule (players left)");
+    assert_eq!(meta["game"]["payoffs"]["depth"], t["fgs"]["depth"]);
+    assert!(t["entries"].is_null() && t.get("entries").is_some());
+    let open = load_spot(&file, false, None).unwrap();
+    assert_eq!((&open.engine.with_game(|g| g.notes.tournament.clone()).unwrap(), &open.file_notes), (t, &vec![]));
+    assert_eq!(measured(&open), measured(&spot));
 }
 
 /// What a file names is what ran: files are never written again.
@@ -228,29 +298,6 @@ fn a_file_names_what_ran() {
     assert_eq!(target(meta(json!({})))["time_limit_s"], Value::Null);
     let icm = meta(json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [200, 900], "other_stacks": [400]}}));
     assert_eq!((&icm["game"]["effective_stack"], &icm["game"]["table"]["stacks"]), (&json!(200.0), &json!([200.0, 900.0, 400.0])));
-}
-
-/// Strategies that were nodelocked and solved on are a solve again, also where the count of iterations comes back to the file's.
-#[test]
-fn strategies_solved_on_are_no_strategies_file() {
-    let d = theta_runtime::tempdir::TempDir::new("strategies-solved-on");
-    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
-    for (storage, nodelock) in [("f32", true), ("f32", false), ("compact", true), ("compact", false)] {
-        let mut a = request(storage, "reduced", "none", "cpu");
-        a.max_iterations = Some(if nodelock { 40 } else { 10 });
-        let (mut spot, _) = build_and_solve(&a, None).unwrap();
-        save_spot(&mut spot, &at("small.theta"), true).unwrap();
-        load(&json!({"file": at("small.theta"), "handle": "solved-on"})).unwrap();
-        if nodelock {
-            lock(&json!({"handle": "solved-on", "line": "r:0:c", "strategy": {"all": [1, 1]}, "accuracy": 0, "max_iterations": 30})).unwrap();
-        } else {
-            exploit::call("postflop_resolve", &json!({"handle": "solved-on", "accuracy": 0, "max_iterations": 30})).unwrap().unwrap();
-        }
-        save(&json!({"handle": "solved-on", "save": at("on.theta")})).unwrap();
-        close(&json!({"handle": "solved-on"})).unwrap();
-        let i = theta_postflop::save::Index::read(&mut std::fs::File::open(at("on.theta")).unwrap()).unwrap();
-        assert_eq!((i.meta["iteration"].as_u64(), i.strategies_only()), (Some(40), false), "{storage}");
-    }
 }
 
 /// A file of strategies goes into every storage, also the only one that fits, whatever storage they were solved in (fast packs are such files).
@@ -557,12 +604,16 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     run_solver(&mut spot, 0.0, 100, None, None).unwrap();
     let never_closed = measured(&spot);
     for device in ["cpu", "gpu", "gpu_only"] {
-        let mut open = opening::open(&file, false, json!({"device": device, "memory_mb": between, "threads": 1}), false).unwrap_or_else(|e| panic!("{device}: {e}"));
+        let mut open = opening::open(&file, false, json!({"device": device, "memory_mb": between, "threads": 1}), false, false).unwrap_or_else(|e| panic!("{device}: {e}"));
         assert_eq!(open.engine.game(|g| g.storage_name()).unwrap(), "16bit", "{device}");
-        let mut out = json!({});
-        let line = opening::say_storage(&file, false, &open, &mut out).unwrap();
+        let out = results_json(&open);
         let note = out["storage_note"].as_str().unwrap();
-        assert!(line.contains(note) && note.contains("solved in storage f32 and opened in 16bit") && note.contains("nodelocks hold"), "{device}: {note}");
+        // Saved again it names the change, with the iteration.
+        let again = dir.join("again.theta").to_string_lossy().into_owned();
+        save_spot(&mut open, &again, false).unwrap();
+        let change = theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap().meta["changes"][0].clone();
+        assert_eq!((&change["what"], &change["from"], &change["to"], &change["at_iteration"]), (&json!("storage"), &json!("f32"), &json!("16bit"), &json!(open.iterations)), "{change}");
+        assert!(results_text(&open, "x").contains(note) && note.contains("solved in storage f32 and opened in 16bit") && note.contains("nodelocks hold"), "{device}: {note}");
         let is_held = |s: &Spot| assert_eq!((&s.locked, format!("{:?}", s.engine.lock_at("r:0").unwrap().unwrap())), (&spot.locked, held.clone()), "{device}");
         is_held(&open);
         let now = measured(&open);
@@ -583,15 +634,14 @@ fn a_nodelocked_f32_file_opens_in_16_bits_where_only_they_fit() {
     }
     // With the memory for it the kernel itself refuses the nodelock, and the CPU solves on.
     if gpu {
-        let mut open = opening::open(&file, false, json!({"device": "cpu", "memory_mb": between, "threads": 1}), false).unwrap();
+        let mut open = opening::open(&file, false, json!({"device": "cpu", "memory_mb": between, "threads": 1}), false, false).unwrap();
         open.device = Device { gpu: true, ..Device::default() };
         run_solver(&mut open, 0.0, 10, None, None).unwrap();
         assert!(open.device.solve_note.as_deref().is_some_and(|n| n.contains("node locks need f32")), "{:?}", open.device.solve_note);
     }
     // Where f32 fits nothing is said.
     let open = load_native(&file, false, Some("cpu")).unwrap();
-    let mut out = json!({});
-    assert_eq!((opening::say_storage(&file, false, &open, &mut out).unwrap(), out), (String::new(), json!({})));
+    assert!(results_json(&open).get("storage_note").is_none());
     drop(spot);
     spots().remove(&handle);
 }
@@ -609,7 +659,7 @@ fn a_reduced_file_with_exact_bunching_is_nodelocked_and_goes_on_on_the_gpu() {
     // Every hand's mix is the same in every suit: the tree may stay reduced.
     let how = json!({"line": "", "strategy": {"all": [0.5, 0.5]}, "max_iterations": 0});
     let solved_on = |device: &str, limit: Option<f64>| {
-        let handle = register(None, opening::open(&file, false, json!({"device": device, "threads": 1, "memory_mb": limit}), false).unwrap());
+        let handle = register(None, opening::open(&file, false, json!({"device": device, "threads": 1, "memory_mb": limit}), false, false).unwrap());
         let mut a = how.clone();
         a["handle"] = json!(handle);
         lock(&a).unwrap();
@@ -838,10 +888,93 @@ fn strategies_solved_on_after_a_nodelock_are_no_longer_strategies_only() {
         theta_postflop::save::Index::read(&mut std::fs::File::open(&again).unwrap()).unwrap()
     };
     assert!(index(&mut open).strategies_only(), "nothing solved yet");
-    run_solver(&mut open, 0.0, 10, None, None).unwrap();
+    assert!(run_solver(&mut open, 0.0, 20, None, None).unwrap_err().contains("strategies only"));
+    // The solve cache's answer goes on from the start by itself, to the file's own count of iterations.
+    open.from_cache = true;
+    run_solver(&mut open, 0.0, 20, None, None).unwrap();
     let i = index(&mut open);
     assert_eq!((i.meta["iteration"].as_u64(), i.strategies_only()), (Some(20), false), "{}", i.meta);
 }
+
+/// A full file whose regrets do not fit: refused with what it takes and what fits, and opened to study it is a file of strategies in every
+/// storage, as if it had been saved small. The file stays the full solve.
+#[test]
+fn a_full_file_opens_to_study_where_its_regrets_do_not_fit() {
+    let d = theta_runtime::tempdir::TempDir::new("to-study");
+    let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+    let bytes = |storage: &str| {
+        let mut a = request(storage, "reduced", "none", "cpu");
+        a.estimate_only = true;
+        build_and_solve(&a, None).unwrap().1["estimate"]["memory_bytes"].as_f64().unwrap() / 1e6
+    };
+    let little = (bytes("compact") + bytes("16bit").min(bytes("low_memory"))) / 2.0;
+    for storage in STORAGES {
+        let (mut spot, _) = build_and_solve(&request(storage, "reduced", "marginal", "cpu"), None).unwrap();
+        let (full, small) = (at("full.theta"), at("small.theta"));
+        save_spot(&mut spot, &full, false).unwrap();
+        save_spot(&mut spot, &small, true).unwrap();
+        let own = |mb: f64| json!({"memory_mb": mb, "threads": 1});
+        if ["f32", "16bit", "compact_avg"].contains(&storage) {
+            let e = opening::open(&full, false, own(little), false, false).err().unwrap();
+            assert!(e.contains(" MB in 16bit, more than the memory limit") && e.contains("contents \"strategy\"") && !e.contains("fewer bet sizes"), "{storage}: {e}");
+            let f = theta_runtime::fault::of(&e).unwrap();
+            assert_eq!((f.code, f.field.as_deref()), (theta_runtime::fault::Code::Memory, Some("contents")));
+            // Not offered where they do not fit either.
+            assert!(!opening::open(&full, false, own(0.5), false, false).err().unwrap().contains("contents"), "{storage}");
+        }
+        let before = std::fs::read(&full).unwrap();
+        for memory in [little, 1e6] {
+            let what = format!("{storage} with {memory} MB");
+            let mut study = opening::open(&full, false, own(memory), false, true).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let mut as_small = opening::open(&small, false, own(memory), false, false).unwrap();
+            let name = |s: &Spot| s.engine.game(|g| g.storage_name()).unwrap();
+            assert_eq!(name(&study), name(&as_small), "{what}");
+            // (The 8 bits of compact round the strategies of either once more.)
+            let (x, y) = (measured(&study), measured(&as_small));
+            assert!((0..2).all(|p| (x.0[p] - y.0[p]).abs() < 0.02) && (x.1 - y.1).abs() < 0.1, "{what}: {x:?}, saved small {y:?}");
+            assert_eq!(notes::file_info(&study).unwrap()["contents"], "strategy");
+            assert!(notes::file_info(&study).unwrap()["notes"].to_string().contains("opened to study"), "{what}");
+            assert!(may_solve_on(&study, 20).unwrap_err().contains("strategies only"), "{what}");
+            assert!(read(&mut study).len() > 1000 && read(&mut as_small).len() > 1000);
+            assert!(save_spot(&mut study, &full, false).unwrap_err().contains("another name"), "{what}");
+            save_spot(&mut study, &at("again.theta"), false).unwrap();
+            assert!(theta_postflop::save::Index::read(&mut std::fs::File::open(at("again.theta")).unwrap()).unwrap().strategies_only(), "{what}");
+        }
+        assert!(before == std::fs::read(&full).unwrap(), "{storage}: the file was changed");
+    }
+}
+
+/// A file kept open by its name is read again when it was written again; the answer says so once.
+#[test]
+fn a_file_written_again_is_read_again() {
+    let d = theta_runtime::tempdir::TempDir::new("written-again");
+    for name in ["spot.theta", "spot.cfr"] {
+        let file = d.join(name).to_string_lossy().into_owned();
+        let look = || {
+            let n = node(&json!({"file": file, "line": ""})).unwrap().json;
+            (n["results"]["exploitability"].as_f64().unwrap(), n["file_notes"].to_string().contains("read again"))
+        };
+        let mut a = request("f32", "reduced", "none", "cpu");
+        let mut write = |iterations: u64| {
+            a.max_iterations = Some(iterations);
+            let mut spot = build_and_solve(&a, None).unwrap().0;
+            save_spot(&mut spot, &file, false).unwrap();
+            spot.results.exploitability
+        };
+        let first = write(20);
+        assert!((look().0 - first).abs() < 0.01 && !look().1, "{name}");
+        let second = write(60);
+        assert!((first - second).abs() > 0.05, "{first} {second}");
+        let (now, said) = look();
+        assert!((now - second).abs() < 0.01 && said, "{name}: {now}, the file has {second}, before {first}");
+        assert_eq!(look().0, now);
+        // Gone: as it was opened.
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(look().0, now, "{name}");
+        spots().remove(&format!("file:{file}"));
+    }
+}
+
 /// Nodelocks through a `.cfr`: a whole decision, part of a range, a frequency, below a card. They bind again, the numbers are the spot's to the file's 16 bits, and a solve
 /// that goes on keeps them. An older file does not name the hands: the whole decision, said. Pio's own locks come back too.
 #[test]
@@ -962,4 +1095,31 @@ fn thetas_measure_honours_pios_lock() {
         drop(spot);
         spots().remove(&h);
     }
+}
+
+/// A player model on a spot of strategies alone is refused before its nodelocks are on, and so is taking one off.
+#[test]
+fn a_model_on_a_small_file_changes_nothing_when_it_is_refused() {
+    let d = theta_runtime::tempdir::TempDir::new("model-small");
+    let small = d.join("small.theta").to_string_lossy().into_owned();
+    let (mut spot, _) = build_and_solve(&request("f32", "reduced", "none", "cpu"), None).unwrap();
+    save_spot(&mut spot, &small, true).unwrap();
+    let handle = register(None, load_native(&small, false, None).unwrap());
+    let state = || get(&handle).unwrap().lock().unwrap().engine.state().unwrap();
+    let before = state();
+    let model = json!({"name": "m", "postflop": {"any": {"fold_to_bet": 0.9}}});
+    let ask = |more: Value| {
+        let mut a = json!({"handle": handle, "player": "ip", "model": model, "accuracy": 0});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        as_model::run(&a)
+    };
+    assert!(ask(json!({"max_iterations": 20})).unwrap_err().contains("strategies only"));
+    assert_eq!(state(), before);
+    // Nodelocks alone, without a solve, may be put on; to take them off and solve is refused, and they stay.
+    ask(json!({"max_iterations": 0})).unwrap();
+    let with = state();
+    assert!(with != before);
+    assert!(ask(json!({"off": true, "max_iterations": 20})).unwrap_err().contains("strategies only"));
+    assert_eq!(state(), with);
+    close(&json!({"handle": handle})).unwrap();
 }

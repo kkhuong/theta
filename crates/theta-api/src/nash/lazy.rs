@@ -89,11 +89,19 @@ impl Lazy {
         Ok(())
     }
 
+    /// The nodes below a decision, their places read. Each names the decision it was reached from: in a file made by hand it may be another one, and
+    /// a walk down would go in circles.
     fn children(&mut self, id: usize) -> Result<Option<Vec<usize>>, String> {
-        Ok(match &self.bare(id)?.body {
-            Body::Decision { children, .. } => Some(children.iter().flatten().copied().collect()),
-            Body::End { .. } => None,
-        })
+        let children: Vec<usize> = match &self.bare(id)?.body {
+            Body::Decision { children, .. } => children.iter().flatten().copied().collect(),
+            Body::End { .. } => return Ok(None),
+        };
+        for (i, &child) in children.iter().enumerate() {
+            if self.bare(child)?.parent != Some(id) || children[..i].contains(&child) {
+                return Err(theta_runtime::fault::said::file_unreadable("This file").text(format!("node {child} of the tree is reached from another node than its own parent, or twice")));
+            }
+        }
+        Ok(Some(children))
     }
 
     fn label(&self, id: usize) -> String {
@@ -171,11 +179,8 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     }
     // Every decision shown or on the way, with its numbers and the actions below it.
     for &id in &on_way {
-        if let Some(children) = file.children(id)? {
+        if file.children(id)?.is_some() {
             file.full(id)?;
-            for child in children {
-                file.bare(child)?;
-            }
         }
     }
     let (save, new_id) = small_save(&file);
@@ -233,7 +238,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
         "iterations": 0, "nodes": nodes, "lazy": true, "deals": deals,
         "selection": {"root": file.label(0), "decisions": null, "missing": missing},
-        "settings": save.settings,
+        "settings": save.settings, "file_info": file.viewer.notes().told(),
     });
     detail.describe(&setup, &mut value);
     if let Some(export) = &a.export {
@@ -264,5 +269,5 @@ fn small_save(file: &Lazy) -> (Save, BTreeMap<usize, usize>) {
             SavedNode { parent: node.parent.and_then(|p| new_id.get(&p).copied()), actions: node.actions.clone(), body }
         })
         .collect();
-    (Save { settings: file.viewer.settings.clone(), state: file.viewer.state.clone(), nodes }, new_id)
+    (Save { settings: file.viewer.settings.clone(), state: file.viewer.state.clone(), nodes, notes: Default::default(), game: Value::Null }, new_id)
 }

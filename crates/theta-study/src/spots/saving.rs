@@ -78,15 +78,23 @@ fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
 ///
 /// The file may be opened on another person's computer (docs/reference/saves.md): nothing of this machine goes into it.
 pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
+    if spot.study_of.is_some() && spot.study_of == theta_runtime::tempdir::canonical(path.as_ref()).ok() && spot.engine.with_game(|g| g.notes.strategy_only)? {
+        return Err(format!("{path} holds the full solve, and this spot was opened from it to study, with the strategies alone: writing it would lose the rest. Save it under another name"));
+    }
     let mut spec = spot.spec.clone();
     without_machine(&mut spec);
     crate::inputs::without_paths(&mut spec);
+    let names = crate::inputs::without_names(&mut spec);
     let meta = json!({
         "format": "theta postflop 1", "spot": &spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
         "locked": spot.locked,
     });
     let mut meta = meta;
+    if let Some(p) = &spot.payoffs {
+        meta["payoffs"] = p.in_words();
+    }
+    meta["mode"] = json!(theta_runtime::compat::name());
     let theirs = |k: &str| spec.get(k).filter(|v| !v.is_null()).cloned();
     let (cards, fast) = (crate::mode::board_cards(&spot.board), spec["mode"].as_str().and_then(|m| crate::mode::Mode::parse(m).ok()) == Some(crate::mode::Mode::Fast));
     let accuracy = if fast { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::default_accuracy_pct(cards) };
@@ -103,7 +111,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     // Nodelocks changed and nothing solved them yet: what the file shows is the play before them.
     meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
     meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
-    let left_out = left_out(spot, path)?;
+    let mut left_out = left_out(spot, path)?;
+    left_out.extend(crate::inputs::names_note(&names));
     let said = |mut saved: Value| {
         if !left_out.is_empty() {
             saved["warnings"] = json!(left_out);
@@ -115,6 +124,7 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
         if !spot.spec.is_object() {
             return Err("only a spot solved by theta (postflop_solve) can be saved as .theta; save it as .cfr".into());
         }
+        meta["summary"] = super::summary::of_spot(spot, &spec);
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));

@@ -95,6 +95,8 @@ pub(crate) fn viewer(save: &Save) -> Save {
         settings: save.settings.clone(),
         state: save.state.clone(),
         nodes,
+        notes: theta_runtime::file_notes::Notes { strategy_only: true, ..save.notes.clone() },
+        game: save.game.clone(),
     }
 }
 
@@ -126,6 +128,11 @@ impl Viewer<std::fs::File> {
 }
 
 impl<R: Read + Seek> Viewer<R> {
+    /// What the file says of itself (an `.hrcz` nothing).
+    pub fn notes(&self) -> theta_runtime::file_notes::Notes {
+        self.native.as_ref().map(|i| theta_runtime::file_notes::Notes::read(&i.meta)).unwrap_or_default()
+    }
+
     /// Reads the settings, the state and where the three binary entries are; for a `.theta`
     /// file its directory.
     pub fn new(mut reader: R) -> Result<Self, String> {

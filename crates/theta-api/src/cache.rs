@@ -391,8 +391,12 @@ impl Cache {
             if plan.args["device"].is_string() {
                 load["device"] = plan.args["device"].clone();
             }
-            let opened = crate::postflop::load(&load).ok()?;
+            let opened = theta_study::spots::load_cached(&load).ok()?;
             json["handle"] = opened.json["handle"].clone();
+            // The answer is of the solve, what is open may be held rounded.
+            if let Some(note) = opened.json.get("storage_note") {
+                json["storage_note"] = note.clone();
+            }
         }
         let mut unsaved = None;
         if let (Some(to), Some(from)) = (&plan.save, &artifact) {

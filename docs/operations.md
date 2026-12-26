@@ -663,8 +663,8 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `path` | string | yes |  | A .hrcz file (HRC's "complete save" of a Monte Carlo hand), a .theta file (the same in theta's format) or a .hrcv file (its "viewer save", which can be shown but not sampled). |
 | `iterations` | integer |  | `0` | Deals to sample on top of what the file has. |
 | `threads` | integer |  | `0` | 1 gives a repeatable run, 0 uses every core. |
-| `sampling` | "plain" \| "explore" \| "pruned" |  | `"pruned"` |  |
-| `runouts` | integer |  |  | As for nash: boards each showdown is valued over. The file does not keep it, so a hand solved with another number is sampled on with the default 8 unless it is given again. |
+| `sampling` | "plain" \| "explore" \| "pruned" |  |  | Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else pruned. |
+| `runouts` | integer |  |  | As for nash: boards each showdown is valued over. Left out: as the hand was sampled, where its file says so (a .theta since 2026-12-25), else 8. |
 | `rng_state` | array of integer |  |  |  |
 | `seed` | integer |  | `1` |  |
 | `full` | boolean |  | `false` | As for nash. |
@@ -1532,7 +1532,7 @@ Any node of a solved postflop spot, by action line ("check, bet 33, call, Ah, be
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string |  |  | A spot solved by postflop_solve (or loaded). |
-| `file` | string |  |  | Instead of handle: a saved .cfr file (kept open under "file:<path>"). |
+| `file` | string |  |  | Instead of handle: a saved .theta or .cfr file, kept open under "file:<path>" and read again when it was written again. |
 | `line` | string | yes |  | The actions from the root, comma separated: "check, bet 33, call, Ah, bet 75" ("bet 33" is the size nearest 33% of the pot, "b120" bets to 120 chips invested, "allin", "x"/"check", "c"/"call", "f"/"fold", a card for a chance node), or a Pio path "r:0:c:b33:c:Ah". "" is the root. |
 | `hands` | boolean |  | `false` | Also every hand: weight, strategy, EV, equity, EV of each action, and both players' 1326 rows. |
 
@@ -1624,6 +1624,7 @@ Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the o
 | `handle` | string |  |  | Name to keep it under (default pf1, pf2, ...). |
 | `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant); a .cfr that does not say it (saved before 2026-12-25) with the default's. |
 | `hands` | boolean |  | `false` |  |
+| `contents` | "strategy" |  |  | Of a .theta file: open the strategies alone, to study, though it holds the full solve. For a tree that does not fit the memory: strategies take the least (about a quarter of f32). Nothing can be solved on from it but from the start; the file is not changed. |
 | `device` | "auto" \| "cpu" \| "gpu" \| "gpu_only" \| "both" |  |  | Where a solve that goes on from the file runs (resolve, a nodelock), as postflop_solve's device; default auto. Reading needs no GPU. The file does not choose: it may come from another computer. |
 
 
@@ -1707,7 +1708,7 @@ Open a multiway game saved by postflop_solve_multiway (save: a .theta file of ki
 | `detail_depth` | integer |  |  |  |
 | `threads` | integer |  |  |  |
 | `memory_limit_mb` | number |  |  |  |
-| `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | Where the new iterations run, as postflop_solve_multiway's (the file does not say what solved it). |
+| `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  | `"auto"` | Where the new iterations run, as postflop_solve_multiway's. The file does not choose: it may come from another computer. |
 | `save` | string |  |  | Write the game again (after the new iterations) to this .theta file. |
 | `save_precision` | "f32" \| "strategy16" |  |  |  |
 
@@ -2307,7 +2308,7 @@ Save a whole postflop report in one file (.theta, kind report): the flop report 
 | `request` | object |  |  | The postflop_report arguments the report was made with (kept, so the report can be run again or extended). |
 | `turn` | object |  |  | Turn reports by flop: {"Kh7d2c": report, ...}, each as its operation returned it. |
 | `river` | object |  |  | River reports by flop and turn: {"Kh7d2c As": report, ...}. |
-| `title` | string |  |  | A name for the report (the file's name when not given). |
+| `title` | string |  |  | A name for the report, written into the file: whoever opens it reads it (not given: the file's name, which is not written). |
 | `overwrite` | boolean |  | `false` |  |
 
 
@@ -2442,6 +2443,7 @@ Solve an open postflop spot further as it stands (its locks and trust level): af
 | `accuracy` | number |  | `0.5` | Until exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  | `1000` |  |
 | `check_every` | integer |  |  |  |
+| `from_start` | boolean |  | `false` | Solve again from iteration 0, the nodelocks kept: for a spot whose file holds the strategies only (file_info.contents "strategy"), which cannot be gone on from. |
 
 
 ## postflop_why
@@ -2479,7 +2481,7 @@ Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if thi
 | `save_to` | string |  |  | Folder for the steps' trees (step-5.theta, ...; one that is there already stays, and the new one is step-5-2.theta). Default: theta's cache folder, ladders/<handle>-<time>. |
 | `keep_trees` | boolean |  | `true` | Save each step's solved tree (postflop_load opens it). |
 | `precision` | "f32" \| "strategy16" |  | `"strategy16"` | The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further). |
-| `name` | string |  |  | A name for the ladder. |
+| `name` | string |  |  | A name for the ladder. It goes into a file saved from the spot: whoever opens it reads it. |
 | `lines` | integer |  | `5` | How many of the lines that change most to list per step. |
 
 

@@ -57,6 +57,7 @@ impl Game {
             // What the walks found, not the problem.
             apart: _,
             // What its files say of it.
+            notes: _,
             strategies_of: _,
             #[cfg(test)]
             untied: _,
