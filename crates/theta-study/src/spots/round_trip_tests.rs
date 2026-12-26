@@ -912,7 +912,10 @@ fn nodelocks_come_back_from_a_cfr() {
     let (mut spot, _) = build_and_solve(&request("f32", "full", "none", "cpu"), None).unwrap();
     spot.engine.cmd("lock_node r:0").unwrap();
     save_spot(&mut spot, &file, false).unwrap();
-    assert_eq!(load_spot(&file, false, None).unwrap().engine.locked_paths().unwrap(), ["r:0"]);
+    let open = load_spot(&file, false, None).unwrap();
+    assert_eq!(open.engine.locked_paths().unwrap(), ["r:0"]);
+    let (gain, all) = (open.gaps, open.results.exploitability);
+    assert!(gain[1] > 0.0 && ((gain[0] + gain[1]) / 2.0 - all).abs() < 1e-3, "the players' gains of a .cfr: {gain:?} for {all}");
 }
 
 /// `upi` on an ICM spot leaves Theta's own numbers in payout units (Pio's text beside them counts chips).
@@ -929,9 +932,10 @@ fn a_upi_command_keeps_the_spots_own_units() {
     spots().remove(&h);
 }
 
-/// After Pio's `lock_node` a chip spot shows Pio's number, which honours that lock; Theta's own measure does not know it. Under ICM Theta's own number stays.
+/// After Pio's `lock_node` a spot shows Theta's own number, which honours that lock as Pio's text does (until 2026-12-26 it did not: 24.0 for 0.81), also solved
+/// on. Under ICM it counts payouts.
 #[test]
-fn a_upi_command_after_pios_lock_shows_pios_number() {
+fn thetas_measure_honours_pios_lock() {
     for icm in [false, true] {
         let mut a = request("f32", "full", "none", "cpu");
         if icm {
@@ -944,13 +948,15 @@ fn a_upi_command_after_pios_lock_shows_pios_number() {
         let spot = get(&h).unwrap();
         let mut spot = spot.lock().unwrap();
         let shown = results_json(&spot);
-        let own = spot_results(&mut spot).unwrap().exploitability;
-        assert!((pio - own).abs() > 0.05, "ICM {icm}: the two agree here ({pio}, {own}): the test shows nothing");
-        assert_eq!(shown["exploitability"], json!(if icm { own } else { pio }), "ICM {icm}");
+        assert_eq!(shown["exploitability"], json!(spot_results(&mut spot).unwrap().exploitability), "ICM {icm}");
         if !icm {
+            assert!((shown["exploitability"].as_f64().unwrap() - pio).abs() < 2e-3, "{pio} in Pio's text, {shown}");
             let gain = |p: &str| shown["gain"][p].as_f64().unwrap();
             assert!(((gain("oop") + gain("ip")) / 2.0 - pio).abs() < 2e-3, "{shown}");
         }
+        run_solver(&mut spot, 0.01, 2000, None, None).unwrap();
+        let left = spot.results.exploitability / spot.scale * 100.0;
+        assert!(left < 0.02, "ICM {icm}: a solve that goes on stays at {left} %");
         drop(spot);
         spots().remove(&h);
     }

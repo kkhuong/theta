@@ -248,6 +248,11 @@ impl Engine {
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
     }
 
+    /// The hands a loaded file holds, for Pio's algorithms (`theta_pio`'s `Session::take_frozen_hands`).
+    pub fn take_frozen_hands(&mut self) {
+        self.session.take_frozen_hands();
+    }
+
     /// Refuses the configured spot when no two hands of its ranges can be dealt on its board, with the `folded` players'
     /// hands out of the deck (theta-postflop `deals`): by the cards alone, before anything is built.
     pub fn check_deals(&mut self, folded: &[Vec<u64>]) -> Result<(), String> {
@@ -641,6 +646,20 @@ impl Engine {
             }
             Ok(Some((rows, mask)))
         })?
+    }
+
+    /// Whether some decision has a lock of Pio's on part of the range (`combo_lock_node`).
+    pub fn holds_hands(&self) -> Result<bool, String> {
+        use tp::tree::Node;
+        fn held(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.frozen().is_some() || a.children.iter().any(held),
+                // (Shared river subtrees hold no locks.)
+                Node::Chance(c) => c.built_children().iter().any(held),
+                _ => false,
+            }
+        }
+        self.game(|g| held(&g.root))
     }
 
     /// Pio's own lock at `path` where it is on part of the range (`combo_lock_node`): its hands, 1326 order. None: a whole decision (`lock_node`), or no lock.

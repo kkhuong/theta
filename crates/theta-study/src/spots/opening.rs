@@ -57,6 +57,10 @@ pub(super) fn open(path: &str, resolve_again: bool, own: Value, held: bool) -> R
     // The settings are the caller's still: what this file was built as is no wish for the next solve.
     spot.spec = settings;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
+    if !spot.fast {
+        // (theta's own kernel reads the held hands from the tree, and its spots keep no state of Pio's.)
+        spot.engine.take_frozen_hands();
+    }
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
     spot.nodelocks.held = serde_json::from_value(meta["held"].clone()).unwrap_or_default();

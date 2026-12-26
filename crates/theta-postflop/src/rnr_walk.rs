@@ -483,6 +483,13 @@ fn combine_own(a: &crate::tree::ActionNode, cfv: &[f32], n: usize, nt: usize, br
             *o = theta_runtime::gains::max32(*o, c);
         }
     }
+    if let Some(held) = a.plays_its_rows() {
+        let mut st = Buf::new(a.actions.len() * n);
+        average_of(a, n, &mut st);
+        for h in (0..n).filter(|&h| held(h)) {
+            out[h] = (0..a.children.len()).map(|i| cfv[i * nt + h] * st[i * n + h]).sum();
+        }
+    }
     if let Some(l) = a.strategy_lock() {
         for h in 0..n {
             if l.mask[h] {

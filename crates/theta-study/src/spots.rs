@@ -1780,9 +1780,10 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
 }
 
 /// Game values and exploitability now: the fast walk for a fast spot (it knows terminal
-/// payoffs and strategy locks), Pio's `calc_results` otherwise.
+/// payoffs and nodelocks), Pio's `calc_results` otherwise. That text counts what the hands of a nodelock on part of a range
+/// could win too, which no solve can take away: the fast walk on such a spot of Pio's algorithms as well.
 fn spot_results(spot: &mut Spot) -> Result<Results, String> {
-    if spot.fast {
+    if spot.fast || spot.engine.holds_hands()? {
         let (r, gaps) = spot.engine.fast_results(spot.threads)?;
         spot.gaps = gaps;
         Ok(r)
@@ -2708,8 +2709,7 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
         e.restore_bunching(w)?;
     }
     let classes = hands.iter().map(|h| class_of(h)).collect();
-    // (Pio's `calc_results` knows no bunching weights: the fast walk's results, below.)
-    let results = if weights.is_some() { Results::default() } else { e.results()? };
+    let results = Results::default();
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
     let ladders = meta.iter().flat_map(|m| m["ladders"].as_array()).flatten().cloned().map(saving::ladder_of_a_file).collect();
@@ -2720,10 +2720,10 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
     let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
-    if weights.is_some() {
-        spot.results = spot_results(&mut spot)?;
-    }
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
+    // Theta's own measure, as after a .theta (until 2026-12-26 Pio's text, whose reading left each player's gain at 0).
+    spot.results = spot_results(&mut spot)?;
+    spot.engine.release_pool();
     Ok(spot)
 }
 
@@ -2871,17 +2871,6 @@ fn guarded(line: &str) -> Result<String, String> {
     Ok(line.to_string())
 }
 
-/// A decision locked by Pio's `lock_node` / `lock_line` / `lock_up_to` somewhere below.
-fn holds_pios_lock(n: &theta_postflop::tree::Node) -> bool {
-    use theta_postflop::tree::Node;
-    match n {
-        Node::Action(a) => a.locked || a.children.iter().any(holds_pios_lock),
-        // (Shared river subtrees hold no locks.)
-        Node::Chance(c) => c.built_children().iter().any(holds_pios_lock),
-        _ => false,
-    }
-}
-
 pub fn upi(args: &Value) -> Result<Output, String> {
     let a: UpiArgs = crate::parse(args)?;
     let lines: Vec<String> = match &a.commands {
@@ -2916,15 +2905,12 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                     (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
                 }
             }
+            if spot.fast {
+                // (A lock of Pio's holds what is shown, the average.)
+                let _ = spot.engine.with_game(theta_postflop::locks::play_the_average);
+            }
             // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
-            // But a decision locked by Pio's `lock_node`, which Theta's measure does not know: Pio's number then, where both count chips.
-            let chips = !spot.general && spot.engine.trust().is_ok_and(|t| t.is_none());
-            let now = if chips && spot.engine.with_game(|g| holds_pios_lock(&g.root)).unwrap_or(false) {
-                spot.engine.results().inspect(|r| spot.gaps = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]])
-            } else {
-                spot_results(&mut spot)
-            };
-            if let Ok(r) = now {
+            if let Ok(r) = spot_results(&mut spot) {
                 spot.results = r;
             }
             spot.engine.release_pool();
@@ -2958,3 +2944,5 @@ pub fn upi(args: &Value) -> Result<Output, String> {
 mod tests;
 #[cfg(test)]
 mod round_trip_tests;
+#[cfg(test)]
+mod pio_lock_tests;
