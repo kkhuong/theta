@@ -37,5 +37,48 @@ const chipEv = { equity: { model: 'chip_ev' }, big_blind: 100, small_blind: 50 }
 eq('a tournament in chip EV', [gameKind({ ...chipEv, ante: 100 }), gameKind(chipEv), gameKind({ ...chipEv, big_blind: 2, ante: 0.25 })], ['tournament', 'tournament', 'tournament']);
 eq('prizes are a tournament', gameKind({ equity: { model: 'icm', payouts: [5, 3] }, big_blind: 1 }), 'tournament');
 eq('a cash game', [gameKind({ equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 5 } }, big_blind: 100 }), gameKind({ equity: { model: 'chip_ev' }, big_blind: 3 }), gameKind({ big_blind: 5 })], ['cash', 'cash', 'cash']);
+// FGS with raised blinds: nothing about an ante is assumed. The new one's size is asked, and with no ante now who posts it.
+const T = await import(pathToFileURL(path.join(jsDir, 'spot.js')).href);
+// (The betting part of the form reads nash's schema: here one without bet settings.)
+const kindsOf = (...types) => ({ oneOf: types.map((t) => ({ properties: { type: { const: t } } })) });
+const operations = [{ name: 'nash', input_schema: { properties: { tree: kindsOf('simple', 'general', 'script'), postflop: kindsOf('off', 'basic', 'general') } } }];
+globalThis.fetch = async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ operations }), text: async () => JSON.stringify({ operations }) });
+const { formFromArgs } = await import(pathToFileURL(path.join(jsDir, 'spotform.js')).href);
+const fgs = (x, level = {}) => ({ ...T.defaultForm(), players: 3, stacks: [8, 14, 11], left: 3, payouts: '50, 30, 20', model: 'fgs', ...x, nextLevel: { on: true, at: 1, sb: 1, bb: 2, ante: 2, from: '', ...level } });
+const sent = async (f) => { try { const a = await T.argsOf(f); return [a.ante, a.ante_type, a.equity.next_level.ante]; } catch (e) { return e.arg; } };
+const none = { anteMode: 'none' };
+for (const [name, f, want] of [
+  ['the big blind\'s now', fgs({}), [100, 'bb_blind_first', 200]],
+  ['no size', fgs({}, { ante: '' }), 'equity.next_level.ante'], ['no size, null', fgs({}, { ante: null }), 'equity.next_level.ante'],
+  ['0 is none', fgs({}, { ante: 0 }), [100, 'bb_blind_first', 0]],
+  ['none now, nobody pays the new one', fgs(none), 'equity.next_level.ante'],
+  ['an ante of 0 now is none', fgs({ ante: 0 }), 'equity.next_level.ante'],
+  ['none now, the big blind pays', fgs(none, { from: 'bb_ante_first' }), [0, 'bb_ante_first', 200]],
+  ['none now, every player pays', fgs(none, { from: 'regular', ante: 0.25 }), [0, 'regular', 25]],
+  ['none at all', fgs(none, { ante: 0 }), [undefined, undefined, 0]],
+  ['no new small blind', fgs({}, { sb: null }), 'equity.next_level.small_blind'], ['no new big blind', fgs({}, { bb: null }), 'equity.next_level.big_blind'],
+  ['this hand\'s ante without a size', fgs({ ante: null }), 'ante'], ['this hand without a small blind', fgs({ sb: null }), 'small_blind'],
+]) eq(`the raised ante: ${name}`, await sent(f), want);
+// And back from a question into the form.
+for (const f of [fgs({}), fgs({}, { ante: 0 }), fgs(none, { from: 'bb_ante_first' }), fgs(none, { from: 'regular', ante: 0.25 })]) {
+  eq('the raised ante, opened again', await sent(await formFromArgs('tournament', await T.argsOf(f), 'x')), await sent(f));
+}
+const old = await T.argsOf(fgs({}));
+delete old.equity.next_level.ante;
+eq('a level that does not say its ante, opened', await sent(await formFromArgs('tournament', old, 'x')), 'equity.next_level.ante');
+// Another payer: a size for the table is none per player.
+const p = fgs({});
+T.changeAnte(p, () => { p.anteMode = 'none'; });
+eq('None now: who posted it posts the new one', [p.nextLevel.from, p.nextLevel.ante], ['bb_blind_first', 2]);
+T.changeAnte(p, () => { p.nextLevel.from = 'bb_ante_first'; });
+eq('the other order keeps the size', p.nextLevel.ante, 2);
+T.changeAnte(p, () => { p.nextLevel.from = 'regular'; });
+eq('per player it is asked again', p.nextLevel.ante, '');
+p.nextLevel.ante = 0.25;
+T.changeAnte(p, () => { p.nextLevel.from = ''; });
+eq('nobody chosen', [p.nextLevel.from, p.nextLevel.ante], ['', '']);
+T.changeAnte(p, () => { p.anteMode = 'all'; });
+T.changeAnte(p, () => { p.anteMode = 'none'; });
+eq('None after every player', p.nextLevel.from, 'regular');
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

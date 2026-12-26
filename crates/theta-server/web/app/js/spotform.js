@@ -18,7 +18,7 @@
 // Import page or a review) fills the form when it is created.
 
 import { run } from './api.js';
-import { PRESETS, defaultForm, applyPreset, spotOf, changeModel, seatLabels, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
+import { PRESETS, defaultForm, applyPreset, spotOf, anteKind, changeAnte, changeModel, seatLabels, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff, kv, named } from './ui.js';
@@ -105,7 +105,7 @@ export async function formFromArgs(kind, a, name = '') {
     f.model = 'fgs'; f.payouts = payouts.join(', ');
     if (eq.depth != null && !eq.depth_rules) { f.fgsAuto = false; f.fgsDepth = eq.depth; }
     if (eq.depth_3way != null) f.fgsDepth3 = eq.depth_3way;
-    if (eq.next_level) f.nextLevel = { on: true, at: eq.next_level.at_depth, sb: eq.next_level.small_blind / bb, bb: eq.next_level.big_blind / bb, ante: (eq.next_level.ante || 0) / bb };
+    if (eq.next_level) f.nextLevel = { on: true, at: eq.next_level.at_depth, sb: eq.next_level.small_blind / bb, bb: eq.next_level.big_blind / bb, ante: eq.next_level.ante == null ? '' : eq.next_level.ante / bb, from: !(a.ante > 0) && eq.next_level.ante > 0 ? a.ante_type || 'regular' : '' };
   } else { f.model = 'icm'; f.payouts = payouts.join(', '); }
   if (eq.other_stacks?.length) { f.mttMode = 'typed'; f.mttText = eq.other_stacks.map((s) => toBb(s, bb)).join('\n'); f.left = n + eq.other_stacks.length; }
   const b = eq.bounty;
@@ -286,9 +286,11 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     } else {
       form.stacks = a.stacks.map((s) => toBb(s, bb));
       form.sb = toBb(a.small_blind, bb);
-      form.ante = toBb(a.ante, bb);
-      form.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';
-      if (a.ante_type === 'bb_blind_first' || a.ante_type === 'bb_ante_first') form.bbAnteOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
+      changeAnte(form, () => {
+        form.ante = toBb(a.ante, bb);
+        form.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';
+        if (a.ante_type === 'bb_blind_first' || a.ante_type === 'bb_ante_first') form.bbAnteOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
+      });
       form.straddle = a.straddle || 'off';
       form.skipSb = !!a.skip_sb;
       form.movingButton = !!a.moving_button;
@@ -318,7 +320,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   }
 
   function fgsFields(f) {
-    const nl = f.nextLevel || (f.nextLevel = { on: false, at: 2, sb: 1, bb: 2, ante: 0 });
+    const nl = f.nextLevel || (f.nextLevel = { on: false, at: 2, sb: 1, bb: 2, ante: '', from: '' });
     return [
       h('p', { class: 'small faint' }, `FGS plays the next hands at this table: the whole field is here, so players left is ${f.players}.`),
       h('div', { class: 'grid3' },
@@ -329,10 +331,12 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       more('Blinds go up during the simulation', nl.on ? `from depth ${nl.at}` : '', nl.on,
         check('Increase the blinds', nl.on, (v) => { nl.on = v; saveForms(); }),
         h('div', { class: 'grid4' },
-          field('At depth', num(nl.at, { min: 1, step: 1, label: 'At depth', onInput: (v) => { nl.at = v; saveForms(); } })),
-          field('New SB (bb)', num(nl.sb, { min: 0, step: 0.1, label: 'New small blind', onInput: (v) => { nl.sb = v; saveForms(); } })),
-          field('New BB (bb)', num(nl.bb, { min: 0, step: 0.1, label: 'New big blind', onInput: (v) => { nl.bb = v; saveForms(); } })),
-          field('New ante (bb)', num(nl.ante, { min: 0, step: 0.05, label: 'New ante', onInput: (v) => { nl.ante = v ?? 0; saveForms(); } }))),
+          field('At depth', named('equity.next_level.at_depth', num(nl.at, { min: 1, step: 1, label: 'At depth', onInput: (v) => { nl.at = v; saveForms(); } }))),
+          field('New SB (bb)', named('equity.next_level.small_blind', num(nl.sb, { min: 0, step: 0.1, label: 'New small blind', onInput: (v) => { nl.sb = v; saveForms(); } }))),
+          field('New BB (bb)', named('equity.next_level.big_blind', num(nl.bb, { min: 0, step: 0.1, label: 'New big blind', onInput: (v) => { nl.bb = v; saveForms(); } }))),
+          field('New ante (bb)', named('equity.next_level.ante', num(nl.ante, { min: 0, step: 0.05, label: 'New ante', placeholder: '0 for none', onInput: (v) => { nl.ante = v ?? ''; saveForms(); } })))),
+        // (With an ante now, the same players post the new one.)
+        anteKind(f) ? null : field('Who posts the new ante', select([['', 'Choose'], ['bb_blind_first', 'BB, blind first'], ['bb_ante_first', 'BB, ante first'], ['regular', 'Every player']], nl.from || '', (v) => { changeAnte(f, () => { nl.from = v; }); saveForms(); drawForm(); }, { label: 'Who posts the new ante' })),
         h('p', { class: 'small faint' }, 'In big blinds of this hand.')),
     ];
   }
@@ -414,7 +418,11 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       return b;
     }));
     const players = playersSelect(f, 20, 'Players at the table');
-    const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Everyone'], ['none', 'None']], f.anteMode, (v) => { f.anteMode = v; saveForms(); drawForm(); }, { small: true, label: 'Ante' });
+    const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Everyone'], ['none', 'None']], f.anteMode, (v) => { changeAnte(f, () => { f.anteMode = v; }); saveForms(); drawForm(); }, { small: true, label: 'Ante' });
+    const anteSize = num(f.ante, { min: 0, step: 0.05, label: 'Ante', onInput: (v) => { changeAnte(f, () => { f.ante = v; }); saveForms(); } });
+    // (An ante of 0 is none: who posts the raised level's is then a field of its own.)
+    const hadAnte = !!anteKind(f);
+    anteSize.addEventListener('change', () => { if (!!anteKind(f) !== hadAnte) drawForm(); });
     const model = segmented(MODELS, f.model, (v) => { changeModel(f, () => { f.model = v; }); saveForms(); drawForm(); }, { label: 'Payout model' });
     const bubble = bubbleOf(f);
     const modelFields = [];
@@ -474,7 +482,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       sec(['Table', h('span', { class: 'row', style: { gap: '4px' } }, button('From a hand history…', () => pasteHistory(f), { kind: 'ghost sm', title: 'Fill stacks, blinds, antes and bounties from a pasted hand history' }), players)],
         seatsTable(f, { bounties: f.bountyMode === 'pko' && f.model !== 'chip' && !noBounty }), ...tableTools(f, 20),
         h('div', { class: 'grid2' }, field('Small blind (bb)', Object.assign(named('small_blind', num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })), sbFieldState(f))),
-          field('Ante (bb)', num(f.ante, { min: 0, step: 0.05, label: 'Ante', onInput: (v) => { f.ante = v; saveForms(); } }))),
+          field('Ante (bb)', named('ante', anteSize))),
         check('Dead small blind', f.skipSb, (v) => { f.skipSb = v; saveForms(); drawForm(); }, 'No small blind this hand (skip_sb)'),
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
         f.anteMode === 'bb' ? between(h('span', { class: 'fld-l' }, 'The big blind posts'), segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbAnteOrder || 'blind_first', (v) => { f.bbAnteOrder = v; saveForms(); drawForm(); }, { small: true, label: 'Big blind ante order' })) : null,
