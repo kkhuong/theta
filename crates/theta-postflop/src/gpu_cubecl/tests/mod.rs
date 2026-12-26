@@ -489,6 +489,29 @@ fn answer(g: &Game) -> (f64, [f64; 2]) {
     (e[0] + e[1], g.ev_fast())
 }
 
+/// `a / b` as the device's compiler divides, in a kernel that does nothing else.
+#[cube(launch)]
+fn quotients(a: &[f32], b: &[f32], out: &mut [f32]) {
+    if ABSOLUTE_POS < out.len() {
+        out[ABSOLUTE_POS] = a[ABSOLUTE_POS] / b[ABSOLUTE_POS];
+    }
+}
+
+/// The quotients of `a` by `b` on the device: how it divides (`bunching_spots::Division`).
+fn divided(client: &Client, a: &[f32], b: &[f32]) -> Vec<f32> {
+    let n = a.len();
+    let [ah, bh] = [a, b].map(|v| client.create_from_slice(&bytes_f32(v)));
+    let oh = client.create_from_slice(&bytes_f32(&vec![0f32; n]));
+    let cubes = (n as u32).div_ceil(256);
+    // (At most 65,535 cubes a side.)
+    let count = CubeCount::Static(cubes.min(1024), cubes.div_ceil(1024), 1);
+    // SAFETY: each buffer's element count is the length of the vector it was made from.
+    unsafe {
+        quotients::launch(client, count, CubeDim::new_1d(256), BufferArg::from_raw_parts(ah, n), BufferArg::from_raw_parts(bh, n), BufferArg::from_raw_parts(oh.clone(), n));
+    }
+    f32_of(&client.read_one(oh).unwrap())
+}
+
 /// One cube per row, lane 0 alone: the row's scales (the largest |entry|, the largest entry), then every entry's
 /// regret and sum code through `code16` with `encode16`'s seeds; (regret, sum) in one word as the kernel stores
 /// them. `desc`: (first entry, entries) per row; `flags` bit 0: regrets stochastic, bit 1: sums stochastic.

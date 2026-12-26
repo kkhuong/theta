@@ -438,6 +438,15 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.0101775202,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.00144506304,
+              "gain_pct": 0.0144506304
+            },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 0.0144506304
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -657,6 +666,15 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.0834231694,
+            "worst_gain": {
+              "player": "ip",
+              "gain": 0.00945793473,
+              "gain_pct": 0.0945793473
+            },
+            "weaker_side": {
+              "player": "oop",
+              "gain_pct": 0.0945793473
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -865,6 +883,19 @@
         "flops_by_storage": {
           "f32": 2
         },
+        "least_exact": {
+          "flop": "As8s3d",
+          "exploitability_pct": 0.0834231694,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.00945793473,
+            "gain_pct": 0.0945793473
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 0.0945793473
+          }
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -987,6 +1018,7 @@
         "2 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
+        "  least exact flop by its weaker side: As8s3d, 0.08% of the pot (weaker side: out of position, 0.09%)",
         "  all            OOP: Check 3%, Bet 50% 97% | IP after check: Check 56%, Bet 50% 21%, All-in 23%",
         "  high A         OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
         "  high K         OOP: Check 0%, Bet 50% 100% | IP after check: Check 73%, Bet 50% 22%, All-in 5%",
@@ -2659,6 +2691,15 @@
               }
             },
             "exploitability_pct": 0.0834231694,
+            "worst_gain": {
+              "player": "ip",
+              "gain": 0.00945793473,
+              "gain_pct": 0.0945793473
+            },
+            "weaker_side": {
+              "player": "oop",
+              "gain_pct": 0.0945793473
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -2858,6 +2899,19 @@
         "flops_by_storage": {
           "f32": 1
         },
+        "least_exact": {
+          "flop": "As8s3d",
+          "exploitability_pct": 0.0834231694,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.00945793473,
+            "gain_pct": 0.0945793473
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 0.0945793473
+          }
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -2980,6 +3034,7 @@
         "1 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): As8s3d",
+        "  least exact flop by its weaker side: As8s3d, 0.08% of the pot (weaker side: out of position, 0.09%)",
         "  all            OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
         "  high A         OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
         "  pairing unpaired OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
@@ -3496,6 +3551,15 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.640611035,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.10292934,
+              "gain_pct": 1.0292934
+            },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 1.0292934
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -3763,6 +3827,15 @@
               "why_after_check": null
             },
             "exploitability_pct": 1.54404161,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.18579101,
+              "gain_pct": 1.8579101
+            },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 1.8579101
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
@@ -3996,6 +4069,19 @@
         "flops_by_storage": {
           "f32": 2
         },
+        "least_exact": {
+          "flop": "As8s3d",
+          "exploitability_pct": 1.54404161,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.18579101,
+            "gain_pct": 1.8579101
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 1.8579101
+          }
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -4128,6 +4214,7 @@
         "2 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
+        "  least exact flop by its weaker side: As8s3d, 1.54% of the pot (weaker side: in position, 1.86%)",
         "  all            OOP: Check 16%, Bet 33% 67%, Bet 75% 16% | IP after check: Check 95%, Bet 33% 4%, Bet 75% 1%, All-in 0%",
         "  high A         OOP: Check 25%, Bet 33% 67%, Bet 75% 8% | IP after check: Check 88%, Bet 33% 10%, Bet 75% 2%, All-in 1%",
         "  high K         OOP: Check 12%, Bet 33% 68%, Bet 75% 20% | IP after check: Check 98%, Bet 33% 1%, Bet 75% 1%, All-in 0%",
@@ -4502,6 +4589,15 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.0101775202,
+            "worst_gain": {
+              "player": "oop",
+              "gain": 0.00144506304,
+              "gain_pct": 0.0144506304
+            },
+            "weaker_side": {
+              "player": "ip",
+              "gain_pct": 0.0144506304
+            },
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": {
@@ -4539,6 +4635,15 @@
                 "device": "cpu",
                 "iterations": 0,
                 "exploitability_pct": 0.0,
+                "worst_gain": {
+                  "player": "oop",
+                  "gain": 0.0,
+                  "gain_pct": 0.0
+                },
+                "weaker_side": {
+                  "player": "ip",
+                  "gain_pct": 0.0
+                },
                 "exact_best_response": true,
                 "note": "the model fixes every decision of its player: the answer is one walk on the CPU, no iterations"
               }
@@ -4708,6 +4813,20 @@
         "flops_by_storage": {
           "f32": 1
         },
+        "least_exact": {
+          "flop": "Kh7d2c",
+          "exploitability_pct": 0.0,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0,
+            "gain_pct": 0.0
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.0
+          },
+          "against_model": true
+        },
         "game": {
           "players": 2,
           "board": "each of the flops",
@@ -4828,6 +4947,7 @@
         "1 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c",
+        "  least exact flop by its weaker side against the model: Kh7d2c, 0.00% of the pot",
         "  all            OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
         "  high K         OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
         "  pairing unpaired OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",

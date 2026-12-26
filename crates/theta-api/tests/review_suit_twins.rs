@@ -221,8 +221,8 @@ fn run(a: &Value, packed: bool, low: bool, folded: usize, iters: &[u32]) -> Vec<
     if folded > 0 {
         let r: Vec<Range> = (0..folded).map(|i| Range::parse(FOLDS[i % 3]).unwrap()).collect();
         let b = Bunching::new(&r, &parse_board(a["board"].as_str().unwrap()).unwrap(), BunchingMethod::Marginal).unwrap();
-        red.set_bunching(folded, &|m| b.rho_mask(m));
-        full.set_bunching(folded, &|m| b.rho_mask(m));
+        red.set_bunching(folded, &|m| b.rho_mask(m)).unwrap();
+        full.set_bunching(folded, &|m| b.rho_mask(m)).unwrap();
     }
     let w = worth(a);
     let mut out = vec![];

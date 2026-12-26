@@ -24,6 +24,15 @@
         "algorithm": "theta",
         "iterations": 77,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0422816453,
+          "gain_pct": 0.211408226
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.211408226
+        },
         "handle": "g-model",
         "pot": 20.0,
         "stack": 40.0,
@@ -932,7 +941,7 @@
       },
       "text": [
         "g-model: Ks9d5c2h2d pot 20 stack 40",
-        "EV OOP 10.033  IP 9.967 chips  exploitable for 0.0373 chips (0.186% of the pot) after 77 iterations",
+        "EV OOP 10.033  IP 9.967 chips  exploitable for 0.0373 chips (0.186% of the pot; weaker side: in position, 0.211%) after 77 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -1031,7 +1040,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 40,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0430488061,
+            "gain_pct": 0.215244031
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.215244031
+          }
         }
       },
       "text": [
@@ -1831,7 +1849,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 40,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0430488061,
+            "gain_pct": 0.215244031
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.215244031
+          }
         }
       },
       "text": [
@@ -1882,7 +1909,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 40,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 11.5108676,
+            "gain_pct": 57.5543378
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 57.5543378
+          }
         }
       },
       "text": [
@@ -1964,7 +2000,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 40,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.0,
+            "gain_pct": 0.0
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 0.0
+          }
         }
       },
       "text": [

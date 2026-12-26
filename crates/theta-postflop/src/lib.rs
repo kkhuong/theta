@@ -19,6 +19,8 @@ pub mod deals;
 /// Convergence read from a solve's exploitability checks; the spike guard of the last-iterate modes.
 pub mod convergence;
 pub mod estimate;
+/// What a GPU run holds in memory, before it is started.
+pub mod gpu_need;
 /// 8-bit regrets of the compact storage's river decisions (`tree::build_compact`).
 pub mod fp8;
 /// EV, EQ and EQR of hands and ranges at a node (GTO Wizard's definitions).

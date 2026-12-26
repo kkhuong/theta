@@ -308,7 +308,7 @@ fn three(case: usize) -> (String, u64) {
     };
     let mut g = Game3::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 32, Some(packed)).unwrap();
     if model == "bunching" {
-        g.set_bunching(2, &|dead| 1.0 + 0.01 * (dead % 97) as f64 / 97.0);
+        g.set_bunching(2, &|dead| 1.0 + 0.01 * (dead % 97) as f64 / 97.0).unwrap();
     }
     if model.contains("lock") || model == "pure" {
         let mt::Node::Action(a) = &g.root else {

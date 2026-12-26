@@ -38,6 +38,8 @@ pub(crate) struct Results {
     pub ev: [f64; 2],
     pub mes: [f64; 2],
     pub exploitability: f64,
+    /// The two gains whose average `exploitability` is (OOP, IP).
+    pub gain: [f64; 2],
 }
 
 /// `show_node`: what kind of node a path names.
@@ -129,6 +131,7 @@ impl Engine {
                 _ => {}
             }
         }
+        r.gain = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]];
         Ok(r)
     }
 
@@ -377,11 +380,14 @@ impl Engine {
                     let mut gaps = [0.0; 2];
                     gaps[t.hero] = t.gap_hero;
                     gaps[1 - t.hero] = t.gap_read;
-                    return (Results { ev, mes: br, exploitability: t.exploitability }, gaps);
+                    // The average is of the hero's gain and the villain's, his read's and his free play's weighed by the trust.
+                    let mut gain = [t.gap_hero; 2];
+                    gain[1 - t.hero] = 2.0 * t.exploitability - t.gap_hero;
+                    return (Results { ev, mes: br, exploitability: t.exploitability, gain }, gaps);
                 }
                 let (e, br) = g.exploitability_fast();
                 let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
-                (Results { ev, mes: br, exploitability: e }, gaps)
+                (Results { ev, mes: br, exploitability: e, gain: gaps }, gaps)
             })
         })
     }
@@ -869,15 +875,16 @@ impl Engine {
     /// Puts the built game on the GPU; an error says why it cannot run there: separable bunching, 16-bit
     /// storage with exact bunching or locks, compact storage with sums, a CFR variant other than dcfr or dcfr+ for the last
     /// iterate, pruning, a hand with almost no compatible opponent range, no device; and what the kernel in use lacks.
+    /// `room`: what the memory limit leaves beside the built game, bytes (None: no limit); `kernel`: the one the run was counted for.
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
-    pub fn gpu_start(&self) -> Result<Gpu, String> {
+    pub fn gpu_start(&self, room: Option<u64>, kernel: Option<tp::gpu_need::Kernel>) -> Result<Gpu, String> {
         self.game(|g| {
             g.settle();
-            tp::gpu_kernel::GpuRun::start(g)
+            tp::gpu_kernel::GpuRun::start_within(g, room, kernel)
         })?
     }
     #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-    pub fn gpu_start(&self) -> Result<Gpu, String> {
+    pub fn gpu_start(&self, _room: Option<u64>, _kernel: Option<tp::gpu_need::Kernel>) -> Result<Gpu, String> {
         Err(format!("this theta was built without the GPU ({})", super::device::gpu_build_hint()))
     }
 

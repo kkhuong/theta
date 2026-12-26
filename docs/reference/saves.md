@@ -179,7 +179,7 @@ Said before the numbers are read, with what the tree takes and what the limit is
 
 - **A spot set aside for want of memory** and read back where only a smaller storage fits goes on in it; its exact file stays until the spot is closed and the answers say so (`storage_note`), but it is not
   read back in full when there is room again.
-- **A nodelock on part of a range in a spot of Pio's algorithm `pio_cfr`** is not held while it solves (QQ nodelocked to check 25 % checked 76 to 100 % after 200 iterations): seen 2026-12-25, not looked into; the
+- **A nodelock on part of a range in a spot of Pio's algorithms `pio_cfr` and `original_pio`** is not held while it solves (QQ nodelocked to check 25 % checked 76 to 100 % after 200 iterations): seen 2026-12-25, not looked into; the
   other Pio algorithms not tried. A `.cfr` of such a spot holds what was played, and opening nodelocks that.
 - **An older `.cfr`** (before 2026-12-25) of a spot with a player model opens without the model's nodelocks, and nothing in the file tells that it had any.
 - **Pio's `lock_node` in Theta's own measure:** `exploitability` of Theta's kernel does not honour it (24.0 where Pio's text says 0.81), so `postflop_resolve` on such a spot aims at a number it cannot reach. After a

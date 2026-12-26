@@ -11,6 +11,7 @@
 //! 3-way: BB, CO, BTN; pot 9 (2.5 bb each, SB 0.5 dead, 1 bb ante by the BB on top), 97.5 behind on the turn and river
 //! (bet 50 % and all-in, cap 2), on the flop bet 50 %, cap 1, narrow ranges. 3icm: 21 / 16 / 31 behind at a final
 //! table of six (others 20 / 15 / 50), payouts 40 / 25 / 15 / 10 / 6 / 4 (Malmuth-Harville).
+//! `ISO=1`: 3-way with suits reduced, as solves are (heads-up always is).
 //! `BOARD@X` puts X pots behind instead (2-way: X x 1000; 3way and 3icm: 9 X bb for every player), as in `Kh7d2c5s@0.5`.
 //! Threads: `RAYON_NUM_THREADS`. Prints one JSON line.
 
@@ -240,7 +241,7 @@ fn three(
         round_to: u(0.1),
         chip: mt::UNIT,
         sit_out: vec![false; 3],
-        iso_swaps: [false; 6],
+        iso_swaps: [std::env::var("ISO").is_ok_and(|v| v == "1"); 6],
     };
     let ranges: Vec<Vec<f32>> = if flop { NARROW3 } else { WIDE3 }
         .iter()

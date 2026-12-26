@@ -21,7 +21,7 @@ import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { openRangeEditor } from './editor.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named } from './ui.js';
-import { asProblem, Problem, stopText } from './problem.js';
+import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
@@ -346,7 +346,7 @@ export function postflopPage() {
         showProblem(formErr, left, formBody);
         toast(left, 'error');
       }
-      toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`));
+      toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable${weakerBeside(r)}`));
       await go('r:0');
       if (simOn) showSims('r:0');
     } catch (e) {
@@ -491,7 +491,7 @@ export function postflopPage() {
     const elapsed = (Date.now() - started) / 1000;
     const est = p.estimate;
     let t = p.status || '';
-    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable, ${fmt.num(p.iterations, 0)} it`;
+    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable${weakerBeside(p)}, ${fmt.num(p.iterations, 0)} it`;
     if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
     t += `, ${fmtSec(elapsed)}`;
     if (est?.est_seconds) t += ` of ~${fmtSec(est.est_seconds)}`;
@@ -575,6 +575,7 @@ export function postflopPage() {
       sims = postflopSims({
         handle, info, pos, model,
         edit: () => showSetup(),
+        noLock: () => noLock(),
         classic: (q) => { showSetup(); go(q); },
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
         turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
@@ -1012,11 +1013,14 @@ export function postflopPage() {
     return list.map((m) => `${(m.device !== 'cpu' && m.gpus?.[0]) || m.cpu || m.device}, ${m.threads} threads, ${m.iterations_to} ${m.unit || 'iterations'}, ${fmt.num(m.seconds, 0)} s`).join('; ');
   }
 
+  /** Why the open spot takes no nodelock ('' it does): one opened to study has nothing to go on from. */
+  const noLock = () => (solveInfo?.file_info?.contents === 'strategy' ? 'Opened to study: this file has the strategies only. To nodelock it, solve it again from the start.' : '');
+
   async function resolveAgain() {
     if (!handle || job) return;
     const started = Date.now();
     setBusy(true);
-    pb.set(null, 'Solving again with the locks…');
+    pb.set(null, noLock() ? 'Solving from the start…' : 'Solving again with the locks…');
     // A spot saved small holds no regrets to go on from: solved again from the start, its nodelocks kept.
     const from_start = solveInfo?.file_info?.contents === 'strategy';
     job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(from_start && { from_start }) }, (p) => progress(p, started));
@@ -1153,7 +1157,7 @@ export function postflopPage() {
         h('dl', { class: 'kv' },
           h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} bb`),
           h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} bb`),
-          h('dt', null, 'Exploitable'), h('dd', null, `${fmt.num(r.exploitability_pct, 3)}% of the pot`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
+          h('dt', null, 'Exploitable'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           fileSays(r).map((t) => [h('dt', null, 'Note'), h('dd', { class: 'warn-text' }, t)]),
           solveInfo.file_info?.contents === 'strategy' ? [h('dt', null, 'File'), h('dd', null, 'strategies only: to study; solving on starts anew')] : null,
@@ -1178,6 +1182,10 @@ export function postflopPage() {
   function lockSection(deco) {
     const sel = rv.selected;
     const s = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Nodelock this decision', node.locked ? h('span', { class: 'pill lock', title: 'This decision\'s strategy is fixed' }, 'nodelocked') : null));
+    if (noLock()) {
+      s.append(h('p', { class: 'small muted' }, noLock()), h('div', { class: 'rin-btns' }, button('Solve from the start', () => resolveAgain(), { kind: 'sm' })));
+      return s;
+    }
     const opt = (key, label, title) => {
       const cb = h('input', { type: 'checkbox', checked: !!lockOpts[key] });
       cb.addEventListener('change', () => { lockOpts[key] = cb.checked; store.set('postflop.lockOpts', lockOpts); });
@@ -1218,6 +1226,7 @@ export function postflopPage() {
 
   async function doLock(extra) {
     if (!handle) return;
+    if (noLock()) { toast(noLock()); return; }
     const solveNow = lockOpts.solve !== false;
     const beforeLock = await locks.capture(path).catch(() => null);
     extra = { ...extra, ...(lockOpts.freeze && !extra.unlock ? { freeze_line: true } : {}), ...(solveNow ? {} : { max_iterations: 0 }) };
@@ -1244,6 +1253,7 @@ export function postflopPage() {
 
   /** The nodelock panel (nodelock.js): its edits run as postflop_lock jobs with this page's progress bar. */
   function openPanel(deco) {
+    if (noLock()) { toast(noLock()); return; }
     if (!handle || node.type !== 'decision') return;
     const lockedPath = path;
     openNodelock({

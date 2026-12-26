@@ -20,7 +20,7 @@ import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, noLock = () => '', flopReport, turnReport, riverReport, stop = () => null, bunching = () => null, used = null }) {
   const ctx = { pos, stack: info.stack, pot0: info.pot };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
@@ -61,7 +61,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     }),
     edit,
     cardTools: (n) => (n?.type === 'decision' ? [
-      { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path) },
+      { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path), off: noLock() },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
       ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport(n) }] : []),
     ] : []),

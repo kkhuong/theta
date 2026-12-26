@@ -268,7 +268,7 @@ mod tests {
         assert_eq!(class(&g).key(), "solve/3/river/small/icm/none/16bit");
         assert_eq!(crate::gpu_multiway_plan::unsupported(&g), None);
         let mut g = river_wide().game(true);
-        g.set_bunching(3, &|dead: u64| 1.0 / (1.0 + dead.count_ones() as f64));
+        g.set_bunching(3, &|dead: u64| 1.0 / (1.0 + dead.count_ones() as f64)).unwrap();
         assert_eq!(class(&g).key(), "solve/3/river/small/chipev/marginal/16bit");
     }
 
@@ -345,7 +345,7 @@ mod tests {
             let make = |bunched: bool| {
                 let mut g = spot().game(false);
                 if bunched {
-                    g.set_bunching(3, &rho);
+                    g.set_bunching(3, &rho).unwrap();
                 }
                 g
             };

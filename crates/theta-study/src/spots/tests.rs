@@ -218,7 +218,7 @@ fn a_16_bit_gpu_solve_is_built_and_counted_reduced() {
         let start = |spot: &Spot| spot.engine.game(|g| (g.is_isomorphic(), g.storage_bytes() as u64)).unwrap();
         let built = start(&spot);
         if device != "cpu" {
-            drop(spot.engine.gpu_start().unwrap());
+            drop(spot.engine.gpu_start(None, None).unwrap());
             assert_eq!(start(&spot), built, "{board} {storage}: the kernel built another tree");
         }
         let e = &info["estimate"];
@@ -394,6 +394,71 @@ fn bunching_that_is_off_counts_the_merged_tree() {
     assert_eq!(bytes(json!("none")), plain);
     assert_eq!(bytes(bunching::none_because("who folded is not known")), plain);
     assert!(bytes(json!({"folded": [{"seat": "CO", "range": "22+"}], "method": "marginal"})) > plain);
+}
+
+/// A small river, BB against BTN, a pot and a stack of 100.
+fn bb_against_btn(more: Value) -> Value {
+    let mut a = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100,
+        "oop_range": "KK,65s,AQ,T9s", "ip_range": "QQ,AJs,KJs,A5s",
+        "bets": {"river": {"bet": "50,100"}},
+        "seats": {"oop": "BB", "ip": "BTN", "big_blind": 5},
+        "max_iterations": 12, "accuracy": 0, "threads": 1,
+    });
+    a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    solve(&a).unwrap().json
+}
+
+/// `worst_gain` is the larger of the two gains whose average is the exploitability, `weaker_side` the other player: chips, rake, ICM.
+#[test]
+fn the_weaker_side_is_beside_the_average() {
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 150], "other_stacks": [200]}});
+    for (what, more) in [("chips", json!({})), ("rake", json!({"rake": {"fraction": 0.05, "cap": 3}})), ("ICM", icm)] {
+        let r = bb_against_btn(more);
+        let n = |v: &Value| v.as_f64().unwrap_or_else(|| panic!("{what}: {r}"));
+        let gain = [n(&r["gain"]["oop"]), n(&r["gain"]["ip"])];
+        let (who, other) = if gain[1] > gain[0] { ("ip", "oop") } else { ("oop", "ip") };
+        assert_eq!((&r["worst_gain"]["player"], &r["weaker_side"]["player"]), (&json!(who), &json!(other)), "{what}");
+        assert_eq!(n(&r["worst_gain"]["gain"]), gain[0].max(gain[1]), "{what}");
+        assert!(((gain[0] + gain[1]) / 2.0 - n(&r["exploitability"])).abs() < 1e-5 * n(&r["pot_value"]), "{what}: {r}");
+        assert!((n(&r["weaker_side"]["gain_pct"]) - gain[0].max(gain[1]) / n(&r["pot_value"]) * 100.0).abs() < 1e-9, "{what}");
+        spots().remove(r["handle"].as_str().unwrap());
+    }
+}
+
+/// Who plays terribly is the weaker side, by his seat: BB nodelocked to jam every hand (BTN could gain by calling with the right ones), then BTN nodelocked to fold to every
+/// bet (BB could gain by betting everything).
+#[test]
+fn the_weaker_side_is_who_plays_badly() {
+    for (line, play, weak, strong) in [("", json!({"all": [0.0, 0.0, 1.0]}), "BB", "BTN"), ("bet 100", json!({"all": [1.0, 0.0]}), "BTN", "BB")] {
+        let r = bb_against_btn(json!({"max_iterations": 300}));
+        let h = r["handle"].as_str().unwrap().to_string();
+        let l = lock(&json!({"handle": h, "line": line, "strategy": play, "max_iterations": 1, "accuracy": 0})).unwrap();
+        let after = &l.json["after"];
+        assert_eq!((&after["weaker_side"]["seat"], &after["worst_gain"]["seat"]), (&json!(weak), &json!(strong)), "{after}");
+        assert!(after["weaker_side"]["gain_pct"].as_f64().unwrap() > 3.0, "{after}");
+        assert!(crate::worst_gain::beside(after, 2).starts_with(&format!(" (weaker side: {weak}, ")), "{after}");
+        spots().remove(&h);
+    }
+}
+
+/// With "trust the read" the sides are the hero and the villain, the villain's gain being his read's and his free play's weighed by the trust.
+#[test]
+fn the_weaker_side_under_a_trusted_read() {
+    let r = bb_against_btn(json!({}));
+    let h = r["handle"].as_str().unwrap().to_string();
+    lock(&json!({"handle": h, "line": "", "strategy": {"all": [0.0, 0.0, 1.0]}, "max_iterations": 3, "accuracy": 0})).unwrap();
+    let args = json!({"handle": h, "hero": "ip", "trust": 0.4, "max_iterations": 10, "accuracy": 0});
+    let t = exploit::call("postflop_trust", &args).unwrap().unwrap().json;
+    let p = &t["points"][0];
+    let g = |k: &str| p["gaps"][k].as_f64().unwrap();
+    let villain = 0.4 * g("read") + 0.6 * g("adapting");
+    let weak = if g("hero") > villain { "BB" } else { "BTN" };
+    for v in [p, &t["results"]] {
+        assert_eq!(v["weaker_side"]["seat"], weak, "{v}");
+        assert!((v["worst_gain"]["gain"].as_f64().unwrap() - g("hero").max(villain)).abs() < 1e-3, "{v}");
+    }
+    spots().remove(&h);
 }
 
 /// `calc_results` over `upi` on a spot nodelocked by `postflop_lock`: the exploitability the spot itself shows (until 2026-12-25 a nodelocked hand could leave its row there).

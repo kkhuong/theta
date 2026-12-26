@@ -1698,6 +1698,7 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-tools { display: flex; gap: 10px; padding: 2px 2px 0; border-top: 1px solid #EEF1F6; margin-top: 2px; }
 .sm-tool { border: 0; background: none; padding: 0; font-size: 11px; color: #0066BE; cursor: pointer; align-self: flex-start; }
 .sm-tool:hover { color: #00175A; text-decoration: underline; }
+.sm-tool[aria-disabled] { color: #8A94A6; cursor: default; text-decoration: none; }
 .sm-cards { display: flex; gap: 3px; min-height: 26px; align-items: center; }
 .sm-card .sm-card, .sm-cards > .sm-card { all: unset; }
 .sm-cards > span:not(.sm-card-empty), .sm-card-s { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 26px; padding: 0 2px; border-radius: 4px; font-size: 12px; font-weight: 700; color: #FFFFFF; box-sizing: border-box; }

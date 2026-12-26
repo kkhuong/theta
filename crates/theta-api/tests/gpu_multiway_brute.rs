@@ -276,8 +276,10 @@ impl Folds {
         let dead = dead & !self.flop;
         let pairs = |left: u32| (left * (left - 1) / 2) as f64;
         let random = |n: u32| (0..self.players as u32).map(|i| pairs(49 - n - 2 * i)).product::<f64>();
-        let free: f64 = self.deals.iter().filter(|(m, _)| *m & dead == 0).map(|(_, w)| w).sum();
-        let all: f64 = self.deals.values().sum();
+        // (In whole steps of 2^-32, so that the order of the deals changes no bit: suit twins must weigh the same.)
+        let step = |w: &f64| (w * 4294967296.0).round();
+        let free: f64 = self.deals.iter().filter(|(m, _)| *m & dead == 0).map(|(_, w)| step(w)).sum();
+        let all: f64 = self.deals.values().map(step).sum();
         free / all / (random(dead.count_ones()) / random(0))
     }
 }
@@ -430,10 +432,10 @@ fn check(
             use theta_postflop::bunching::{Bunching, BunchingMethod, Counting};
             let ranges: Vec<_> = folds.iter().map(|r| theta_postflop::range::Range::parse(r).unwrap()).collect();
             let b = Bunching::build(&ranges, &cards, BunchingMethod::Marginal, Counting::Auto).unwrap();
-            g.set_bunching(folds.len(), &|dead| b.rho_mask(dead));
+            g.set_bunching(folds.len(), &|dead| b.rho_mask(dead)).unwrap();
         } else {
             // (The engine samples or groups more than three: the kernels get this count.)
-            g.set_bunching(folds.len(), &|dead| dealt.rho(dead));
+            g.set_bunching(folds.len(), &|dead| dealt.rho(dead)).unwrap();
         }
     }
     let host = plan::build(&g).unwrap();
