@@ -16,7 +16,7 @@ import { POSITIONS, isTournament, seatOf, numbersIn } from './payouts.js';
 import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
 import { usedList, saidLines, sayInPassing } from './usedsettings.js';
-import { answerSays, payoutsText } from './usedmodel.js';
+import { answerSays, fileHolds, payoutsText } from './usedmodel.js';
 import * as M from './multiwaymodel.js';
 import { createSimScreen, evText, handPanel } from './simscreen.js';
 import { bb, isCard, stripCards } from './simsmodel.js';
@@ -255,6 +255,7 @@ export function multiwayPage() {
   /** More iterations on the solved spot: the saved game goes on (postflop_load_multiway). */
   async function further() {
     if (!solved || job) return;
+    if (fileHolds(solved.result)) { toast('Opened to study: this file has the strategies only, nothing to solve further from. Press Solve: it is solved again from the start.'); return; }
     const its = num(300, { min: 1, step: 100, label: 'More iterations' });
     const target = num('', { min: 0.01, step: 0.1, label: 'Target', placeholder: 'as before' });
     const ok = await dialog({ title: 'Solve further', body: h('div', { class: 'grid2' }, field('More iterations, at most', its), field('Stop at (% of the pot)', target)), buttons: [['Cancel', null], ['Solve', true, 'primary']] });

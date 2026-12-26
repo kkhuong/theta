@@ -197,6 +197,9 @@ eq('a solve\'s warnings', U.usedRows(warned).filter((x) => x[0] === 'Note'), [['
 // An opened 3-way file: its warnings, then what the file says.
 const file3 = { warnings: [{ code: 'amount_rounded', message: 'pot: rounded.' }], storage_note: 'held in 16 bits', file_info: { notes: ['saved in 16 bits', 'to study'] } };
 eq('an opened 3-way file', U.answerSays(file3), [{ text: 'Pot: rounded.', serious: false }, ...['Held in 16 bits.', 'Saved in 16 bits.', 'To study.'].map((text) => ({ text, serious: false, file: true }))]);
+eq('a note sent twice stands once', U.fileNotes({ storage_note: 'held in 16 bits', file_info: { notes: ['held in 16 bits', 'to study'] } }), ['held in 16 bits', 'to study']);
+const study = { exploitability_pct: 1, file_info: { contents: 'strategy' }, spot: {} };
+eq('strategies only', [U.answerSays(study).map((w) => w.text), U.usedRows(study)[1].slice(0, 2), U.fileHolds({ file_info: { contents: 'full' } })], [['Strategies only: to study; solving on starts anew.'], ['File', 'strategies only: to study; solving on starts anew'], '']);
 eq('a 3-way solve', U.answerSays({}), []);
 // The page of a 2-way file opened after a solve does not keep that solve's accuracy line.
 const opens = readFileSync(path.join(jsDir, 'postflop.js'), 'utf8').split('async function openTree(')[1].split('\n  }\n')[0];

@@ -53,7 +53,7 @@ import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 import { saidLines, sayInPassing } from './usedsettings.js';
-import { solveWarnings } from './usedmodel.js';
+import { fileHolds, solveWarnings } from './usedmodel.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -1164,7 +1164,7 @@ export function postflopPage() {
           h('dt', null, 'Exploitable'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           fileSays(r).map((t) => [h('dt', null, 'Note'), h('dd', { class: 'warn-text' }, t)]),
-          solveInfo.file_info?.contents === 'strategy' ? [h('dt', null, 'File'), h('dd', null, 'strategies only: to study; solving on starts anew')] : null,
+          fileHolds(solveInfo) ? [h('dt', null, 'File'), h('dd', null, fileHolds(solveInfo))] : null,
           solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));

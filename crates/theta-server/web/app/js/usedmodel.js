@@ -27,8 +27,11 @@ export function payoutsText(equity, table, bigBlind = 1) {
 /** What an opened file, or the storage the spot is held in, has to say beside its accuracy: `r` the answer (postflop_load's has file_info). */
 export function fileNotes(r) {
   const file = r?.file_info;
-  return [r?.storage_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean);
+  // (The storage's note is among a 3-way file's notes too.)
+  return [...new Set([r?.storage_note, ...(file ? [...(r.warnings || []), ...(file.notes || [])] : [])].filter(Boolean))];
 }
+/** What an opened file holds, where that is less than a solve ('' it is all there). */
+export const fileHolds = (r) => (r?.file_info?.contents === 'strategy' ? 'strategies only: to study; solving on starts anew' : '');
 
 /** The rows [name, value, tooltip, whether it stands out] of a solved or opened spot: `r` the answer, `args` its request (an opened tree: r.spot). */
 export function usedRows(r, args) {
@@ -38,6 +41,7 @@ export function usedRows(r, args) {
   const rows = [];
   const acc = r?.accuracy?.text || (r?.exploitability_pct != null ? `accurate to ${n(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}` : '');
   if (acc) rows.push(['Accuracy', `${acc}${run.total_iterations ?? run.iterations ? `, ${n(run.total_iterations ?? run.iterations)} iterations` : ''}`, { settled: 'Stopped: the first decisions no longer moved', target: 'Stopped at the accuracy', time: 'Stopped at the time limit', time_limit: 'Stopped at the time limit' }[run.stopped_by] || run.stopped_by || '']);
+  if (fileHolds(r)) rows.push(['File', fileHolds(r), '']);
   for (const note of fileNotes(r)) rows.push(['Note', note, '']);
   if (!r?.file_info) for (const w of solveWarnings(r)) rows.push(['Note', w.text, '', w.serious]);
   rows.push(['Payouts', payoutsText(spot.equity, spot.table), '']);
@@ -98,5 +102,5 @@ const sentence = (t) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? 
 /** The same of a 2-way solve: its device and its bunching have badges. */
 export const solveWarnings = (r) => answerWarnings(r, [r?.run?.device_warning, r?.run?.bunching?.warning]);
 
-/** All a 3-way answer has to say beside its accuracy: its warnings, then an opened file's notes (`file`). */
-export const answerSays = (r) => [...answerWarnings(r), ...fileNotes({ ...r, warnings: null }).map((t) => ({ text: sentence(t), serious: false, file: true }))];
+/** All a 3-way answer has to say beside its accuracy: its warnings, then what an opened file holds and its notes (`file`). */
+export const answerSays = (r) => [...answerWarnings(r), ...[fileHolds(r), ...fileNotes({ ...r, warnings: null })].filter(Boolean).map((t) => ({ text: sentence(t), serious: false, file: true }))];
