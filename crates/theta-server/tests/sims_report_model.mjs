@@ -134,4 +134,11 @@ eq('metricText: EQ', M.metricText(0.52, 'eq'), '52.0%');
 eq('metricText: none', M.metricText(null, 'eqr'), '–');
 eq('barPct', [M.barPct(0.867), M.barPct(0.003), M.barPct(0)], ['87%', '<1%', '0%']);
 
+// ---------- what a report says of its solve ----------
+const early = { exploitability_pct: 0.45, run: { stopped_by: 'target', iterations: 40, target_exploitability_pct: 0.5, settle: { early: true, settled: false, movement_pp: 15.8, band_pp: 2 } } };
+const verdict = M.settleVerdict(early);
+eq('stopped at its accuracy, still moving: Target, not "Not checked"', [verdict.settled, verdict.stop.label, verdict.stop.kind], [null, 'Target', 'moving']);
+eq('stopped by a limit: unsettled', M.settleVerdict({ ...early, settle_warning: { movement_pp: 5 } }), { settled: false, movement_pp: 5 });
+eq('settled, and without the check', [M.settleVerdict({ run: { settle: { settled: true } } }), M.settleVerdict({ run: { stopped_by: 'target' } }), M.settleVerdict(null)], [{ settled: true }, null, null]);
+
 process.stdout.write(JSON.stringify({ checks }));

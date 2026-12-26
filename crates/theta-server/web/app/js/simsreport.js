@@ -23,7 +23,7 @@ import { modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, isCard, boardCards } from './simsmodel.js';
-import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, valueOf, metricText, barPct } from './simsreportmodel.js';
+import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];
 const RANKS = 'AKQJT98765432';
@@ -98,11 +98,7 @@ export function createReports(o) {
   }
   function settleOfSolve() {
     const s = o.solveInfo?.() || null;
-    if (!s) return null;
-    const w = s.settle_warning || s.run?.settle_warning;
-    if (w) return { settled: false, movement_pp: w.movement_pp ?? null };
-    if (s.run?.settle?.settled === true || s.settle?.settled === true) return { settled: true };
-    return null;
+    return settleVerdict(s);
   }
 
   // ---------- opening ----------
@@ -336,6 +332,7 @@ export function createReports(o) {
     if (doc?.kind === 'flop' && doc.partial) badges.push(h('span', { class: 'pill', title: 'The flops solved so far' }, 'Running'));
     if (doc && doc.kind !== 'flop') {
       if (doc.settle?.settled === false) badges.push(h('span', { class: 'pill warn', title: `The solve's first decisions still moved ${doc.settle.movement_pp == null ? '–' : doc.settle.movement_pp.toFixed(1)} points at its cap` }, 'Unsettled'));
+      else if (doc.settle?.stop) badges.push(h('span', { class: `pill${doc.settle.stop.kind === 'moving' ? ' warn' : ''}`, title: doc.settle.stop.tip }, doc.settle.stop.label));
       else if (doc.settle?.settled !== true) badges.push(h('span', { class: 'pill', title: 'Solved without the settled-root check' }, 'Not checked'));
     }
     const sub = doc ? [side === 'reply' ? `${pos.ip} after ${pos.oop} checks` : `${pos.oop} first to act`, `${pos.ip} vs ${pos.oop}`, doc.behind != null ? bb(doc.behind) : null, model === 'icm' ? 'ICM' : 'cEV', `${n} ${unit}`,

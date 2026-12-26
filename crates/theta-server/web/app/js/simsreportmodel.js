@@ -18,8 +18,21 @@
 //                                          postflop_turn_cards rules, also on a four-card board)
 //   keepRow, sortRows, average, columnsOf, groupRowsOf   the views' filters, sorting and weighted averages
 
-import { orderActions, bb } from './simsmodel.js';
+import { orderActions, bb, stopLabel } from './simsmodel.js';
 import { skippedText } from './problem.js';
+
+/**
+ * What a turn or river report says of its solve (`s`: postflop_solve's answer): { settled: false, movement_pp } a limit stopped it
+ * still moving; { settled: true }; { stop } it reached its accuracy before it had settled (stopLabel's Target); null: solved
+ * without the check.
+ */
+export function settleVerdict(s) {
+  const w = s?.settle_warning || s?.run?.settle_warning;
+  if (w) return { settled: false, movement_pp: w.movement_pp ?? null };
+  if (s?.run?.settle?.settled === true || s?.settle?.settled === true) return { settled: true };
+  const stop = s?.run?.settle ? stopLabel(s) : null;
+  return stop ? { settled: null, stop } : null;
+}
 
 const RANKS = 'AKQJT98765432';
 const LOW = '23456789TJQKA';

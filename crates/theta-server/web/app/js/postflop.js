@@ -682,7 +682,7 @@ export function postflopPage() {
       else history.push({ path: p, node: n });
       draw();
     } catch (e) {
-      if (e.code === 'gone') { handle = null; emptyState(`${e.plain} ${e.fix}`); return; }
+      if (e.code === 'gone') { handle = null; locks.reset(); emptyState(`${e.plain} ${e.fix}`); return; }
       toast(e, 'error');
     }
   }
