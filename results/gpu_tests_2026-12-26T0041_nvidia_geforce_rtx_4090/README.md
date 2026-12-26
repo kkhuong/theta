@@ -49,7 +49,7 @@ The five after the default profile:
 "Known, left": no class is raced for them, as the solves are short.
 
 **The FGS races failed**: "out of device memory allocating 161480704 bytes" and "93323264 bytes", on a card with 24 GB. Memory that earlier solves had used was not given back. The answers then said the CPU was "measured fastest", which was false. Both are mended on the branch theta-tune-picks
-(`results/gpu_memory_2026-12-26` there).
+(`results/gpu_memory_2026-12-26` there), and both races choose the GPU on a 4090 since (`results/gpu_tests_2026-12-26T0551_nvidia_geforce_rtx_4090`).
 
 ## Memory of one solve
 
