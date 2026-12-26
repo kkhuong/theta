@@ -948,6 +948,8 @@ fn spot_with(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Value {
 struct Figures {
     ev: [f64; 2],
     exploitability_pct: f64,
+    /// Its answer's `worst_gain` and `weaker_side`, with `exploitability_pct`.
+    sides: Value,
     iterations: u64,
     /// `run.cfr_variant`: the averaging weight, where the solve names it.
     cfr_variant: Value,
@@ -1155,6 +1157,7 @@ fn solve(
     let fig = Figures {
         ev: r.ev,
         exploitability_pct: r.exploitability / spot.scale * 100.0,
+        sides: results_json(&spot),
         iterations: spot.iterations,
         cfr_variant: info["run"]["cfr_variant"].clone(),
         seconds,
@@ -1434,8 +1437,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
             "rounds": rounds,
         }));
         text_rows.push(format!(
-            "{} {}: EV lost vs the rich tree OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot); rich exploitability {:.2}% pot",
-            STREET_NAMES[*street], stage, lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, rich.exploitability_pct
+            "{} {}: EV lost vs the rich tree OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot); rich exploitability {:.2}% pot{}",
+            STREET_NAMES[*street], stage, lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, rich.exploitability_pct,
+            crate::worst_gain::beside(&rich.sides, 2)
         ));
     }
     let chosen_json: Vec<Value> = picks
@@ -1527,8 +1531,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
         ));
     }
     text.push_str(&format!(
-        "EV lost vs the rich tree: OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot)\nexploitability: rich {:.2}% pot, simplified {:.2}% pot; {:.0} s; handle {}\n",
-        lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, first_rich.exploitability_pct, simple.fig.exploitability_pct, total_s, json["handle"].as_str().unwrap_or("")
+        "EV lost vs the rich tree: OOP {:+.3}bb ({:+.2}% pot), IP {:+.3}bb ({:+.2}% pot)\nexploitability: rich {:.2}% pot{}, simplified {:.2}% pot{}; {:.0} s; handle {}\n",
+        lost[0] / bb, lost[0] / pot * 100.0, lost[1] / bb, lost[1] / pot * 100.0, first_rich.exploitability_pct, crate::worst_gain::beside(&first_rich.sides, 2),
+        simple.fig.exploitability_pct, crate::worst_gain::beside(&simple.fig.sides, 2), total_s, json["handle"].as_str().unwrap_or("")
     ));
     for r in text_rows {
         text.push_str(&r);
@@ -1559,7 +1564,7 @@ fn ev_lost_json(lost: [f64; 2], pot: f64, bb: f64) -> Value {
 }
 
 fn solved_json(s: &Figures, pot: f64, bb: f64) -> Value {
-    let mut out = json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions});
+    let mut out = json!({"ev": ev_json(s.ev, pot, bb), "exploitability_pct": r3(s.exploitability_pct), "worst_gain": s.sides["worst_gain"], "weaker_side": s.sides["weaker_side"], "iterations": s.iterations, "seconds": r3(s.seconds), "nodes": s.nodes, "decisions": s.decisions});
     if !s.cfr_variant.is_null() {
         out["cfr_variant"] = s.cfr_variant.clone();
     }

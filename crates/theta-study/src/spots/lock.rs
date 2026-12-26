@@ -103,6 +103,8 @@ pub(super) struct Book {
     /// take them back out), cleared by the next solve that iterates (`run_solver_with`). Reported as `stale` in every
     /// answer that shows strategies or results, so an old answer is never shown as current.
     pub(super) stale: Option<String>,
+    /// A `.cfr` that did not say which hands were nodelocked: what was taken for them (`cfr_locks`), said on opening.
+    pub(super) guessed: Option<String>,
     /// Edits dropped by the caps (MAX_EDITS, MAX_EDIT_BYTES): undo_all then goes back only as far as the oldest kept.
     dropped: usize,
 }

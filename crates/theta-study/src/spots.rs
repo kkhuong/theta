@@ -37,6 +37,7 @@ use saving::{check_save, native_path, save_spot, strategy16, without_machine};
 mod aside;
 use aside::{make_room, Aside};
 mod caps;
+mod cfr_locks;
 mod lock;
 mod opening;
 use opening::load_native;
@@ -1546,6 +1547,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // The limits now: `max` and `time_limit`, unless the guard extends them.
     let (mut cap, mut clock) = (max, time_limit);
     let mut est: Option<Value> = None;
+    let seats = bunching::two_seats(&spot.spec);
     let report = |done: u64, cap: u64, r: &Results, finished: bool, cancelled: bool, est: &Option<Value>, guard: &Guard, settle: &Settle, warning: Option<Value>| {
         if let Some(p) = control.as_ref().and_then(|c| c.progress.clone()) {
             let ms = started.elapsed().as_millis() as u64;
@@ -1561,6 +1563,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
                 "checks": crate::spike_guard::checks_json(&guard.checks()[guard.checks().len().saturating_sub(100)..]),
                 "checks_total": guard.checks().len(),
             });
+            crate::worst_gain::put(&mut m, r.gain, scale, &seats);
+            m["status"] = json!(format!("Iteration {done}: exploitable for {pct:.3}% of the pot{}", crate::worst_gain::beside(&m, 3)));
             if let Some(s) = guard.state() {
                 m["convergence"] = json!(s.name());
             }
@@ -1804,6 +1808,7 @@ fn results_json(spot: &Spot) -> Value {
         "iterations": spot.iterations,
         "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
     });
+    crate::worst_gain::put(&mut out, r.gain, scale, &bunching::two_seats(&spot.spec));
     // Only when set: answers without a pending nodelock change are as before (`lock::Book::stale`).
     if let Some(why) = &spot.nodelocks.stale {
         out["stale"] = json!(why);
@@ -1973,7 +1978,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
 fn results_text(spot: &Spot, handle: &str) -> String {
     let r = &spot.results;
     format!(
-        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot{}) after {} iterations",
+        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot{}{}) after {} iterations",
         spot.board,
         spot.pot,
         spot.stack,
@@ -1984,6 +1989,7 @@ fn results_text(spot: &Spot, handle: &str) -> String {
         if spot.general { "$" } else { "chips" },
         r.exploitability / spot.scale * 100.0,
         if spot.general { format!(", worth {:.3} $", spot.scale) } else { String::new() },
+        crate::worst_gain::words(&results_json(spot), 3).map_or(String::new(), |w| format!("; {w}")),
         spot.iterations
     )
 }
@@ -2710,12 +2716,14 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
     let mut nodelocks = lock::Book::with_held(held);
     nodelocks.stale = meta.as_ref().and_then(|m| m["stale"].as_str()).map(String::from);
+    let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
     let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
+    spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     Ok(spot)
 }
 
@@ -2784,7 +2792,11 @@ pub fn load(args: &Value) -> Result<Output, String> {
     if let Some(v) = weight::named(&spot)? {
         out["cfr_variant"] = json!(v);
     }
-    let text = format!("{}{}\n\n{}", results_text(&spot, &handle), opening::say_storage(&a.file, a.resolve, &spot, &mut out)?, node_text(&root));
+    let mut text = format!("{}{}\n\n{}", results_text(&spot, &handle), opening::say_storage(&a.file, a.resolve, &spot, &mut out)?, node_text(&root));
+    if let Some(w) = &spot.nodelocks.guessed {
+        out["warnings"] = json!([w]);
+        text.push_str(&format!("\nwarning: {w}"));
+    }
     out["root"] = root;
     register(Some(handle), spot);
     Ok(Output { json: out, text })
@@ -2859,6 +2871,17 @@ fn guarded(line: &str) -> Result<String, String> {
     Ok(line.to_string())
 }
 
+/// A decision locked by Pio's `lock_node` / `lock_line` / `lock_up_to` somewhere below.
+fn holds_pios_lock(n: &theta_postflop::tree::Node) -> bool {
+    use theta_postflop::tree::Node;
+    match n {
+        Node::Action(a) => a.locked || a.children.iter().any(holds_pios_lock),
+        // (Shared river subtrees hold no locks.)
+        Node::Chance(c) => c.built_children().iter().any(holds_pios_lock),
+        _ => false,
+    }
+}
+
 pub fn upi(args: &Value) -> Result<Output, String> {
     let a: UpiArgs = crate::parse(args)?;
     let lines: Vec<String> = match &a.commands {
@@ -2893,9 +2916,18 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                     (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
                 }
             }
-            if let Ok(r) = spot.engine.results() {
+            // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
+            // But a decision locked by Pio's `lock_node`, which Theta's measure does not know: Pio's number then, where both count chips.
+            let chips = !spot.general && spot.engine.trust().is_ok_and(|t| t.is_none());
+            let now = if chips && spot.engine.with_game(|g| holds_pios_lock(&g.root)).unwrap_or(false) {
+                spot.engine.results().inspect(|r| spot.gaps = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]])
+            } else {
+                spot_results(&mut spot)
+            };
+            if let Ok(r) = now {
                 spot.results = r;
             }
+            spot.engine.release_pool();
             if let Ok(i) = spot.engine.iterations() {
                 spot.iterations = i;
             }

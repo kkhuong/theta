@@ -18,7 +18,7 @@
 
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast, problemEl } from './ui.js';
-import { about, problemOf, skippedText } from './problem.js';
+import { about, problemOf, skippedText, weakerBeside, weakerSide } from './problem.js';
 import { run as call } from './api.js';
 import { advancedSection } from './advanced.js';
 import { isChanged } from './advancedmodel.js';
@@ -295,7 +295,7 @@ export function openReport({ spot, onPick, pos = {} }) {
         DONE.filter((d) => d.report !== r).length ? h('label', { class: 'small muted row', style: { alignItems: 'center', gap: '4px' } }, 'Compare with', select([['', 'none'], ...DONE.filter((d) => d.report !== r).map((d, i) => [String(i), d.label])], compareWith == null ? '' : String(compareWith), (v) => { compareWith = v === '' ? null : Number(v); drawResults(last); })) : null) : null,
       groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
       agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
-      h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows), unsureCount(rows)), skippedText(r) ? h('p', { class: 'small muted' }, skippedText(r)) : null, h('div', { class: 'rp-scroll' }, flopTable),
+      h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows), unsureCount(rows)), skippedText(r) ? h('p', { class: 'small muted' }, skippedText(r)) : null, r.least_exact?.flop ? h('p', { class: 'small muted', title: weakerSide(r.least_exact)?.tip }, `Least exact flop by its weaker side${r.least_exact.against_model ? ' against the model' : ''}: ${r.least_exact.flop}, ${fmt.num(r.least_exact.exploitability_pct, 2)}% of the pot${weakerBeside(r.least_exact)}`) : null, h('div', { class: 'rp-scroll' }, flopTable),
       r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot${r.spot?.settle === false ? '' : ', settled'}; cap ${r.spot?.max_iterations} it a flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}`));
   }
 }

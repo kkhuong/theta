@@ -486,6 +486,24 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
     Ok(may_default(spot).then_some(out))
 }
 
+/// The seats of a spot's two players, OOP and IP, where its settings name them: `seats`, a tournament table's places, or the folds' `in_pot`. Also where bunching is off.
+pub(super) fn two_seats(spec: &Value) -> crate::worst_gain::Seats {
+    let own = &spec["seats"];
+    if let (Some(oop), Some(ip)) = (own["oop"].as_str(), own["ip"].as_str()) {
+        return Some([oop.to_uppercase(), ip.to_uppercase()]);
+    }
+    let table = seats_of_table(spec).unwrap_or(Value::Null);
+    let named = [&own["in_pot"], &table["in_pot"], &spec["bunching"]["in_pot"]];
+    let two: [String; 2] = named.into_iter().find_map(|v| serde_json::from_value(v.clone()).ok())?;
+    // The first to act after the flop is OOP. (A two-handed table's small blind has the button: named by `seats` only.)
+    let at = |x: &str| SEATS_9MAX.iter().position(|y| y.eq_ignore_ascii_case(x)).map(|i| (i + 2) % SEATS_9MAX.len());
+    let [a, b] = [at(&two[0])?, at(&two[1])?];
+    if table["players"] == 2 || own["players"] == 2 {
+        return None;
+    }
+    Some(if a < b { two } else { let [x, y] = two; [y, x] })
+}
+
 /// The `seats` of a spot whose tournament table says where the players sit (`table.table_stacks` with `table.seats`, or 3-way
 /// `table_stacks` with every player's `seat`) and gives the big blind.
 fn seats_of_table(spot: &Value) -> Option<Value> {
@@ -1055,5 +1073,24 @@ mod narrow_tests {
         mine.as_object_mut().unwrap().remove("by_default");
         assert_eq!(measure("KK", "Kh7d2c5s9h", &two).instead(&mine), None);
         assert!(measure("KK", "Kh7d2c5s9h", &two).instead(&v).is_some());
+    }
+}
+
+#[cfg(test)]
+mod seat_tests {
+    use super::*;
+
+    #[test]
+    fn the_two_seats_of_a_spot() {
+        let two = |v: Value| two_seats(&v).map(|s| s.join(" "));
+        let is = |s: &str| Some(s.to_string());
+        assert_eq!(two(json!({"seats": {"oop": "BB", "ip": "btn"}, "bunching": "none"})), is("BB BTN"));
+        assert_eq!(two(json!({"seats": {"oop": "BB", "ip": "SB", "players": 2}})), is("BB SB"));
+        // Any order: who acts first after the flop is OOP.
+        assert_eq!(two(json!({"bunching": {"default": "8max", "in_pot": ["CO", "BB"]}})), is("BB CO"));
+        assert_eq!(two(json!({"bunching": {"in_pot": ["BTN", "HJ"]}})), is("HJ BTN"));
+        assert_eq!(two(json!({"seats": {"in_pot": ["SB", "BB"]}})), is("SB BB"));
+        assert_eq!(two(json!({"bunching": {"in_pot": ["CO", "BTN", "BB"]}})), None);
+        assert_eq!(two(json!({"bunching": "none"})), None);
     }
 }

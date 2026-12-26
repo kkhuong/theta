@@ -92,6 +92,15 @@
             "ip_pct_pot": 49.961
           },
           "exploitability_pct": 0.258,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0591017573,
+            "gain_pct": 0.295508786
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.295508786
+          },
           "iterations": 62,
           "seconds": "<masked>",
           "nodes": 27.0,
@@ -178,6 +187,15 @@
             "ip_pct_pot": 49.943
           },
           "exploitability_pct": 0.242,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0606377992,
+            "gain_pct": 0.303188996
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.303188996
+          },
           "iterations": 77,
           "seconds": "<masked>",
           "nodes": 57.0,
@@ -292,6 +310,15 @@
                 "ip_pct_pot": 49.943
               },
               "exploitability_pct": 0.242,
+              "worst_gain": {
+                "player": "oop",
+                "gain": 0.0606377992,
+                "gain_pct": 0.303188996
+              },
+              "weaker_side": {
+                "player": "ip",
+                "gain_pct": 0.303188996
+              },
               "iterations": 77,
               "seconds": "<masked>",
               "nodes": 57.0,
@@ -411,6 +438,15 @@
                     "ip_pct_pot": 49.943
                   },
                   "exploitability_pct": 0.242,
+                  "worst_gain": {
+                    "player": "oop",
+                    "gain": 0.0606377992,
+                    "gain_pct": 0.303188996
+                  },
+                  "weaker_side": {
+                    "player": "ip",
+                    "gain_pct": 0.303188996
+                  },
                   "iterations": 77,
                   "seconds": "<masked>",
                   "nodes": 57.0,
@@ -613,6 +649,15 @@
                 "ip_pct_pot": 49.961
               },
               "exploitability_pct": 0.258,
+              "worst_gain": {
+                "player": "oop",
+                "gain": 0.0591017573,
+                "gain_pct": 0.295508786
+              },
+              "weaker_side": {
+                "player": "ip",
+                "gain_pct": 0.295508786
+              },
               "iterations": 62,
               "seconds": "<masked>",
               "nodes": 27.0,
@@ -708,6 +753,15 @@
                     "ip_pct_pot": 49.961
                   },
                   "exploitability_pct": 0.258,
+                  "worst_gain": {
+                    "player": "oop",
+                    "gain": 0.0591017573,
+                    "gain_pct": 0.295508786
+                  },
+                  "weaker_side": {
+                    "player": "ip",
+                    "gain_pct": 0.295508786
+                  },
                   "iterations": 62,
                   "seconds": "<masked>",
                   "nodes": 27.0,
@@ -891,9 +945,9 @@
         "river   IP      bet    b75 allin        allin 5%, b75 37%",
         "river   IP      raise  r55 allin        allin 18%, r55 4%",
         "EV lost vs the rich tree: OOP +0.004bb (+0.02% pot), IP -0.004bb (-0.02% pot)",
-        "exploitability: rich 0.24% pot, simplified 0.26% pot; <n> s; handle g-auto",
-        "river bets: EV lost vs the rich tree OOP +0.004bb (+0.02% pot), IP -0.004bb (-0.02% pot); rich exploitability 0.24% pot",
-        "river raises: EV lost vs the rich tree OOP +0.000bb (+0.00% pot), IP +0.000bb (+0.00% pot); rich exploitability 0.26% pot"
+        "exploitability: rich 0.24% pot (weaker side: in position, 0.30%), simplified 0.26% pot (weaker side: in position, 0.30%); <n> s; handle g-auto",
+        "river bets: EV lost vs the rich tree OOP +0.004bb (+0.02% pot), IP -0.004bb (-0.02% pot); rich exploitability 0.24% pot (weaker side: in position, 0.30%)",
+        "river raises: EV lost vs the rich tree OOP +0.000bb (+0.00% pot), IP +0.000bb (+0.00% pot); rich exploitability 0.26% pot (weaker side: in position, 0.30%)"
       ]
     },
     {
@@ -1700,7 +1754,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 62,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0591017573,
+            "gain_pct": 0.295508786
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.295508786
+          }
         }
       },
       "text": [

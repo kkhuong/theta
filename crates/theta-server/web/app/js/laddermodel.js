@@ -13,6 +13,8 @@
 //   ladderArgs(setup)                postflop_ladder's arguments (saveTo: the step trees' folder; a server confined to a
 //                                    folder takes a relative one from its root)
 
+import { weakerSide } from './problem.js';
+
 export const LEAKS = [
   ['overfold', 'over-folds', 'Calls become folds, lowest call EV first'],
   ['overcall', 'over-calls', 'Folds become calls, highest call EV first'],
@@ -80,6 +82,7 @@ function column(label, row, theory, names, k) {
     capped: k > 0 && row.applied != null && row.points - row.applied > 0.05,
     iterations: row.run?.iterations ?? null,
     exploitability: row.run?.exploitability_pct ?? null,
+    weakerSide: weakerSide(row.run)?.text ?? null,
   };
 }
 

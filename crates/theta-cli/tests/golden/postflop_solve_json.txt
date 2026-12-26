@@ -21,6 +21,15 @@ exit: 0
   "algorithm": "theta",
   "iterations": 20,
   "isomorphic": false,
+  "worst_gain": {
+    "player": "ip",
+    "gain": 0.025451383,
+    "gain_pct": 0.127256915
+  },
+  "weaker_side": {
+    "player": "oop",
+    "gain_pct": 0.127256915
+  },
   "handle": "pf1",
   "pot": 20.0,
   "stack": 40.0,
