@@ -388,8 +388,6 @@ export function multiwayPage() {
     const target = await saveDialog({ kind: 'multiway', name: `postflop/3way-${String(solved.args.board).replace(/\s+/g, '')}`, title: 'Save the 3-way spot' });
     if (!target) return;
     try {
-      const { dir } = splitPath(target.path);
-      if (dir) await fs.mkdir(dir).catch(() => {}); // a new theta folder has no postflop/ yet; there already: nothing to do
       const r = await run('postflop_load_multiway', { file: solved.file, detail_depth: 0, save: target.path, ...(target.precision ? { save_precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'multiway', format: 'theta' });
       toast(`Saved ${r.saved?.file || target.path}${r.saved?.bytes ? ` (${(r.saved.bytes / 1e6).toFixed(1)} MB)` : ''}`);

@@ -190,6 +190,10 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
     const precise = extOf(path) === 'theta' && WITH_PRECISION.includes(kind);
     if (precise) store.set('app.savePrecision', precision);
     store.set('app.saveDownload', dl.checked);
+    // The folder of the name, made where it is missing: a new theta folder has none of its own ("postflop/Kh7d2c" is the suggested
+    // name). One that cannot be made is said by the save.
+    const { dir } = splitPath(path);
+    if (dir && !exists) await fs.mkdir(dir).catch(() => {});
     if (dl.checked) downloadWhenWritten(path, Date.now() / 1000 - 1);
     return { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked };
   }
