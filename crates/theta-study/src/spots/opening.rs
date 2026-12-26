@@ -271,7 +271,11 @@ fn opened(a: &LoadArgs, mut spot: Spot) -> Result<Output, String> {
         out["cfr_variant"] = json!(v);
     }
     out["file_info"] = file_info(&spot)?;
-    let text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    if let Some(w) = &spot.nodelocks.guessed {
+        out["warnings"] = json!([w]);
+        text.push_str(&format!("\nwarning: {w}"));
+    }
     out["root"] = root;
     register(Some(handle), spot);
     Ok(Output { json: out, text })

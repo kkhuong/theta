@@ -117,6 +117,16 @@ fn a_file_is_summed_up_at_its_start_and_a_newer_setting_is_no_surprise() {
     assert_eq!(names(&r), names(&a));
     assert_eq!((&r["kind"], &r["board"], &r["positions"], &r["big_blind"], &r["contents"]), (&json!("report"), &json!("2 flops"), &json!(["BB", "BTN"]), &json!(20), &json!("strategy")), "{r}");
     assert!(r["iterations"].is_null() && r["writer"].as_str().unwrap().starts_with("theta "), "{r}");
+    // The pot as the app's form names it.
+    for (chosen, want) in [("limped", "limped"), ("raised", "single raised"), ("3bet", "3-bet")] {
+        plain["seats"] = json!({"oop": "BB", "ip": "BTN", "big_blind": 20, "pot_type": chosen});
+        call("postflop_solve", &plain).unwrap();
+        assert_eq!(summary("plain.theta")["pot_type"], want);
+    }
+    // An argument that is none is left out of the file, and said.
+    three["tomorow"] = json!(1);
+    let saved = call("postflop_solve_multiway", &three).unwrap()["saved"]["warnings"].to_string();
+    assert!(saved.contains("tomorow: no setting"), "{saved}");
     // A setting of tomorrow.
     for (file, op) in [("two.theta", "postflop_load"), ("three.theta", "postflop_load_multiway")] {
         let args = json!({"file": at(file)});
@@ -359,5 +369,23 @@ fn no_file_names_a_person() {
         let text = words(&at(file));
         assert!(text.contains("\"kind\""), "{file}");
         assert_eq!(PEOPLE.iter().filter(|n| text.contains(**n)).collect::<Vec<_>>(), [&""; 0], "{file}");
+    }
+}
+
+/// A trusted read a file does not name rightly is refused, not left out.
+#[test]
+fn a_trusted_read_that_cannot_be_read_is_refused() {
+    let d = theta_runtime::tempdir::TempDir::new("trusted-damaged");
+    let file = d.join("t.theta").to_string_lossy().into_owned();
+    let spot = json!({"board": "Ks7d2c4h9s", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs", "ip_range": "QQ+,AKs", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1, "handle": "trusted-damaged"});
+    call("postflop_solve", &spot).unwrap();
+    call("postflop_lock", &json!({"handle": "trusted-damaged", "line": "r:0:c", "strategy": {"all": [1, 1]}, "max_iterations": 20})).unwrap();
+    call("postflop_trust", &json!({"handle": "trusted-damaged", "hero": "oop", "trust": 0.5})).unwrap();
+    for (says, want) in [(json!({"hero": "BTN", "trust": 0.5}), "trusted read cannot be read"), (json!({"hero": "OOP"}), "trusted read cannot be read"), (json!("none"), "does not say who trusts it")] {
+        call("postflop_save", &json!({"handle": "trusted-damaged", "save": file})).unwrap();
+        call("postflop_load", &json!({"file": file, "handle": "trusted-back"})).unwrap();
+        with_meta(&file, |m| m["trusted_read"] = says.clone());
+        let e = call("postflop_load", &json!({"file": file, "handle": "trusted-back"})).unwrap_err();
+        assert!(e.contains(want), "{says}: {e}");
     }
 }

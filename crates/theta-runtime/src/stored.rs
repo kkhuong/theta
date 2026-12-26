@@ -44,7 +44,7 @@ pub fn unpack(stored: &[u8], size: u64, most: u64) -> Result<Vec<u8>, String> {
 
 /// Refuses a file whose numbers need `need` bytes where the memory limit here is less; `instead`: what can be done with it all the same.
 pub fn fits(need: u64, instead: &str) -> Result<(), String> {
-    match crate::resources::default_memory_limit() {
+    match crate::resources::file_memory_limit() {
         Some(limit) if need > limit => {
             let (need, limit) = (need as f64 / 1e6, limit as f64 / 1e6);
             Err(crate::fault::said::memory_file(need, limit).text(format!("the file needs about {need:.0} MB of memory, more than the {limit:.0} MB allowed here ({}, or the memory available){instead}", crate::resources::MEMORY_ENV)))

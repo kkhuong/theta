@@ -24,6 +24,10 @@ pub fn of_settings(spec: &Value) -> Value {
         Some(0) => json!("limped"),
         Some(1) => json!("single raised"),
         Some(n) => json!(format!("{}-bet", n + 1)),
+        // (What the user chose; "auto" is read from what the seats became.)
+        None if seats["pot_type"] == "limped" => json!("limped"),
+        None if seats["pot_type"] == "raised" => json!("single raised"),
+        None if seats["pot_type"] == "3bet" => json!("3-bet"),
         None if said("three_bettor") => json!("3-bet"),
         None if said("limped") => json!("limped"),
         None if said("raiser") => json!("single raised"),

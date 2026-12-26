@@ -41,6 +41,7 @@ use saving::{check_save, native_path, save_spot, strategy16, without_machine};
 mod aside;
 use aside::{make_room, Aside};
 mod caps;
+mod cfr_locks;
 mod lock;
 mod notes;
 mod opening;
@@ -2778,12 +2779,14 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
     let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
     let mut nodelocks = lock::Book::with_held(held);
     nodelocks.stale = meta.as_ref().and_then(|m| m["stale"].as_str()).map(String::from);
+    let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
     let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs };
     if weights.is_some() {
         spot.results = spot_results(&mut spot)?;
     }
+    spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     Ok(spot)
 }
 
@@ -2882,6 +2885,17 @@ fn guarded(line: &str) -> Result<String, String> {
     Ok(line.to_string())
 }
 
+/// A decision locked by Pio's `lock_node` / `lock_line` / `lock_up_to` somewhere below.
+fn holds_pios_lock(n: &theta_postflop::tree::Node) -> bool {
+    use theta_postflop::tree::Node;
+    match n {
+        Node::Action(a) => a.locked || a.children.iter().any(holds_pios_lock),
+        // (Shared river subtrees hold no locks.)
+        Node::Chance(c) => c.built_children().iter().any(holds_pios_lock),
+        _ => false,
+    }
+}
+
 pub fn upi(args: &Value) -> Result<Output, String> {
     let a: UpiArgs = crate::parse(args)?;
     let lines: Vec<String> = match &a.commands {
@@ -2916,9 +2930,18 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                     (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
                 }
             }
-            if let Ok(r) = spot.engine.results() {
+            // Theta's own numbers for its own kernel's spot: Pio's text counts chips, also under a tournament model or a trusted read.
+            // But a decision locked by Pio's `lock_node`, which Theta's measure does not know: Pio's number then, where both count chips.
+            let chips = !spot.general && spot.engine.trust().is_ok_and(|t| t.is_none());
+            let now = if chips && spot.engine.with_game(|g| holds_pios_lock(&g.root)).unwrap_or(false) {
+                spot.engine.results().inspect(|r| spot.gaps = [r.mes[0] - r.ev[0], r.mes[1] - r.ev[1]])
+            } else {
+                spot_results(&mut spot)
+            };
+            if let Ok(r) = now {
                 spot.results = r;
             }
+            spot.engine.release_pool();
             if let Ok(i) = spot.engine.iterations() {
                 spot.iterations = i;
             }

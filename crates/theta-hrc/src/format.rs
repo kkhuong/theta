@@ -239,7 +239,7 @@ fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
 pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
     let mut zip = zip::ZipArchive::new(reader).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("not a save file: {e}")))?;
     // A small archive can unpack to anything.
-    let most = theta_runtime::resources::default_memory_limit();
+    let most = theta_runtime::resources::file_memory_limit();
     let mut entry = |name: &str| -> Result<Vec<u8>, String> {
         let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
         let mut bytes = Vec::with_capacity(file.size().min(file.compressed_size().saturating_mul(16)).min(1 << 30) as usize);
@@ -254,7 +254,8 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
                 break;
             }
             if most.is_some_and(|most| bytes.len() as u64 > most) {
-                return err(format!("{name} of the file unpacks to more than the memory limit, {:.0} MB", bytes.len() as f64 / 1e6));
+                let mb = bytes.len() as f64 / 1e6;
+                return Err(theta_runtime::fault::said::memory_file(mb, mb).text(format!("{name} of the file unpacks to more than the memory limit, {mb:.0} MB (THETA_MEMORY_MB, or half of this computer's memory)")));
             }
         }
         Ok(bytes)

@@ -655,13 +655,13 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
-                let (settings, names) = settings_of(&args);
+                let (settings, notes) = settings_of(&args);
                 let settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)));
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.
                 match theta_postflop::multiway::save::save_file(&g, &settings, path, options) {
-                    Ok(bytes) => saving::saved(path, precision.name(), bytes, started, &names),
+                    Ok(bytes) => saving::saved(path, precision.name(), bytes, started, &notes),
                     // Nothing solved in this call ("Save as" of an open spot): it was only to write the file.
                     Err(e) if loaded.as_ref().is_some_and(|i| i.iteration() as u64 == g.iterations as u64) => return Err(e),
                     Err(e) => {

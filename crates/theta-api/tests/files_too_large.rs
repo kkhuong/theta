@@ -7,6 +7,8 @@ use theta_runtime::fault;
 #[test]
 fn a_file_larger_than_the_memory_says_what_it_takes() {
     std::env::set_var("THETA_CACHE", "off");
+    an_answer_of_the_cache_says_it_too();
+    std::env::set_var("THETA_CACHE", "off");
     let d = theta_runtime::tempdir::TempDir::new("too-large");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     let range = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,A7o+,KTo+,QTo+,JTo";
@@ -34,4 +36,29 @@ fn a_file_larger_than_the_memory_says_what_it_takes() {
     // The hand is shown from the disk all the same.
     let shown = open("load", "path", "hand.theta", json!({"lazy": true, "nodes": {"open": ["[]"], "depth": 0}})).unwrap();
     assert!(shown["nodes"].as_array().is_some_and(|n| !n.is_empty()) && shown["file_info"]["contents"] == "full", "{shown}");
+}
+
+/// The solve cache answers with the solve's numbers; the spot it opens may be held rounded, and the answer says so.
+fn an_answer_of_the_cache_says_it_too() {
+    let d = theta_runtime::tempdir::TempDir::new("cache-too-large");
+    std::env::set_var("THETA_CACHE_DIR", d.path());
+    std::env::set_var("THETA_CACHE", "on");
+    let range = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,A7o+,KTo+,QTo+,JTo";
+    let mut spot = json!({"board": "Ks7d2c4h", "pot": 100, "stack": 400, "oop_range": range, "ip_range": range, "bets": {"turn": {"bet": "33,66"}, "river": {"bet": "33,66,100"}},
+        "max_iterations": 20, "accuracy": 0, "threads": 2, "device": "cpu", "storage": "f32", "handle": "cached"});
+    let first = theta_api::call("postflop_solve", &spot).unwrap().json;
+    spot["estimate_only"] = json!(true);
+    let mb = |storage: &str| {
+        let mut a = spot.clone();
+        a["storage"] = json!(storage);
+        theta_api::call("postflop_solve", &a).unwrap().json["estimate"]["memory_bytes"].as_f64().unwrap() / 1048576.0
+    };
+    let between = (mb("f32") + mb("16bit")) / 2.0;
+    spot["estimate_only"] = json!(false);
+    std::env::set_var("THETA_MEMORY_MB", format!("{between:.0}"));
+    let again = theta_api::call("postflop_solve", &spot).unwrap().json;
+    std::env::remove_var("THETA_MEMORY_MB");
+    assert!(first.get("storage_note").is_none_or(Value::is_null) && again["cached"] == true, "{again}");
+    assert_eq!(first["exploitability"], again["exploitability"]);
+    assert!(again["storage_note"].as_str().is_some_and(|n| n.contains("solved in storage f32 and opened in 16bit")), "{}", again["storage_note"]);
 }

@@ -137,6 +137,9 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     weight::note(&mut meta, spot)?;
+    if let Some(hands) = super::cfr_locks::written(spot)? {
+        meta[super::cfr_locks::KEY] = hands;
+    }
     let settings = sidecar(path);
     theta_runtime::files::write_over(settings.as_ref(), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| {
         // The tree is the new one already: the settings of the file before it would be read as its own.
