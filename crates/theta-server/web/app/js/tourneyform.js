@@ -202,8 +202,8 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     return { pos: l, input, hint };
   });
   const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Every player'], ['none', 'None']], f.anteKind, (v) => { f.anteKind = v; if (v === 'bb' && !(Number(f.ante) > 0)) f.ante = f.bb; onChange(); redraw(); }, { small: true, label: 'Ante' });
-  const anteNote = f.anteKind === 'bb' ? `The big blind posts ${fmt.num(Number(f.ante), 0)} for the table (${fmt.num(bbOf(Number(f.ante)), 2)} bb), ${f.bbOrder === 'ante_first' ? 'ante first' : 'blind first'}; from the stack.`
-    : f.anteKind === 'all' ? `Every player posts ${fmt.num(Number(f.ante), 0)} (online events), ${fmt.num(bbOf(Number(f.ante) * f.players), 2)} bb in the pot; from the stack.` : 'No ante.';
+  const anteNote = f.anteKind === 'bb' ? `The big blind posts ${fmt.amount(f.ante)} for the table (${fmt.num(bbOf(Number(f.ante)), 2)} bb), ${f.bbOrder === 'ante_first' ? 'ante first' : 'blind first'}; from the stack.`
+    : f.anteKind === 'all' ? `Every player posts ${fmt.amount(f.ante)} (online events), ${fmt.num(bbOf(Number(f.ante) * f.players), 2)} bb in the pot; from the stack.` : 'No ante.';
 
   // ---------- model ----------
   const modelEl = h('p', { class: 'small qt-model' });

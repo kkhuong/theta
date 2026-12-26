@@ -739,9 +739,10 @@ impl<'a> Builder<'a> {
         self.chance(s)
     }
 
-    fn round(&self, t: i64) -> i64 {
+    /// A computed total (a share of the pot) in whole steps, as 2-way.
+    fn round(&self, t: f64) -> i64 {
         let r = self.cfg.round_to.max(1);
-        (t + r / 2).div_euclid(r) * r
+        theta_runtime::amount::steps(t, r as f64) as i64 * r
     }
 
     fn action(&mut self, s: State) -> Result<Node, String> {
@@ -770,7 +771,7 @@ impl<'a> Builder<'a> {
         if cfg.sit_out[p] && s.first_decision[p] {
             actions.push(Act::Fold);
         } else {
-            let mut wanted: Vec<i64> = Vec::new();
+            let mut wanted: Vec<f64> = Vec::new();
             let full_raise = s.last_inc.max(cfg.caps.min_bet.unwrap_or(0));
             let reopened = !theta_runtime::rules::TDA_RAISES || !s.acted[p] || facing >= full_raise;
             let can_raise = behind > facing && others_can_act && s.bets < cfg.cap && opp_top > max_bet && reopened;
@@ -778,7 +779,7 @@ impl<'a> Builder<'a> {
                 actions.push(Act::Check);
                 if can_raise {
                     for &pct in &menu.bet {
-                        wanted.push(s.street_bet[p] + (pct / 100.0 * pot_now as f64).round() as i64);
+                        wanted.push(s.street_bet[p] as f64 + pct / 100.0 * pot_now as f64);
                     }
                 }
             } else {
@@ -787,7 +788,7 @@ impl<'a> Builder<'a> {
                 if can_raise {
                     let after_call = pot_now + facing;
                     for &pct in &menu.raise {
-                        wanted.push(max_bet + (pct / 100.0 * after_call as f64).round() as i64);
+                        wanted.push(max_bet as f64 + pct / 100.0 * after_call as f64);
                     }
                 }
             }
@@ -800,7 +801,8 @@ impl<'a> Builder<'a> {
                     let mut t = self.round(w).max(min_to).min(top);
                     let left = all_in - t;
                     let after_pot = pot_now + (t - s.street_bet[p]);
-                    if t >= top || (left as f64) < cfg.allin_threshold * after_pot as f64 {
+                    // (The product to the nearest unit, as 2-way: blinds and chips decide alike.)
+                    if t >= top || left < (cfg.allin_threshold * after_pot as f64).round() as i64 {
                         t = top;
                     }
                     totals.push(t);

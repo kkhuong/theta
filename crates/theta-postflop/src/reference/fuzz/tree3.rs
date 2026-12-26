@@ -57,28 +57,29 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
     let all_in = s.street[p] + behind;
     let top = all_in.min(match_to);
     let min_to = (high + s.step.max(UNIT)).min(all_in);
-    let share = |pct: f64, of: i64| (pct / 100.0 * of as f64).round() as i64;
-    let wanted: Vec<i64> = if facing == 0 {
+    let share = |pct: f64, of: i64| pct / 100.0 * of as f64;
+    let wanted: Vec<f64> = if facing == 0 {
         menu.bet
             .iter()
-            .map(|&x| s.street[p] + share(x, pot))
+            .map(|&x| s.street[p] as f64 + share(x, pot))
             .collect()
     } else {
         menu.raise
             .iter()
-            .map(|&x| high + share(x, pot + facing))
+            .map(|&x| high as f64 + share(x, pot + facing))
             .collect()
     };
     let grid = cfg.round_to.max(1);
     let mut out: Vec<i64> = wanted
         .into_iter()
         .map(|w| {
-            let t = ((w + grid / 2).div_euclid(grid) * grid)
+            // (To a millionth of a step, then half a step upwards.)
+            let t = (((w / grid as f64 * 1e6).round() / 1e6 + 0.5).floor() as i64 * grid)
                 .max(min_to)
                 .min(top);
-            let rest = (all_in - t) as f64;
+            let rest = all_in - t;
             let pot_after = (pot + t - s.street[p]) as f64;
-            if rest < cfg.allin_threshold * pot_after {
+            if rest < (cfg.allin_threshold * pot_after).round() as i64 {
                 top
             } else {
                 t

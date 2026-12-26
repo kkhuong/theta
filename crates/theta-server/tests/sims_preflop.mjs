@@ -109,9 +109,10 @@ eq('parse: everyone', T.parseBlinds('100(25)/200(25)'), { sb: 100, bb: 200, ante
 eq('parse: none', T.parseBlinds('100/200'), { sb: 100, bb: 200, ante: 0, anteKind: 'none' });
 eq('parse: 2M/4M(4M)', T.parseBlinds(' 2M / 4M (4M) '), { sb: 2e6, bb: 4e6, ante: 4e6, anteKind: 'bb' });
 eq('parse: 1.5K and commas', T.parseBlinds('1,500/3K(3,000)'), { sb: 1500, bb: 3000, ante: 3000, anteKind: 'bb' });
+eq('parse: blinds of 0.5 and 1', T.parseBlinds('0.5(0.125)/1(0.125)'), { sb: 0.5, bb: 1, ante: 0.125, anteKind: 'all' });
 let err = null; try { T.parseBlinds('100-200'); } catch (e) { err = e.message; }
 eq('parse: a readable error', /100\/200\(200\)/.test(err || ''), true);
-for (const t of ['100/200(200)', '100(25)/200(25)', '100/200', '2M/4M(4M)', '12.5K/25K(25K)']) eq(`round trip ${t}`, T.blindsText(T.parseBlinds(t)), t);
+for (const t of ['100/200(200)', '100(25)/200(25)', '100/200', '2M/4M(4M)', '12.5K/25K(25K)', '0.5(0.125)/1(0.125)', '0.5/1(1)']) eq(`round trip ${t}`, T.blindsText(T.parseBlinds(t)), t);
 
 // Stages, the prize everyone is sure of, the next jump, bands, the slider.
 const f = { ...T.defaultQuick(), players: 8, entries: 2891, left: 8, payouts: [10, 6, 4, 3, 2.35, 1.8, 1.4, 1.1, 0.85, 0.66, 0.66].map((x) => x * 1e6) };

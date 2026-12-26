@@ -227,3 +227,51 @@ fn a_path_with_a_rounded_amount_is_answered_with_the_exact_one() {
         asked("R11.875", json!(1)).unwrap();
     }
 }
+
+/// A hand typed in blinds (0.5 / 1, ante 0.125) and in chips (2,500 / 5,000, ante 625) is one hand: before the flop, 2-way and 3-way, the same decisions and,
+/// scaled, the same EVs. What bets are rounded to is given in both: left out, it is a whole chip, or a hundredth in a small 2-way pot.
+#[test]
+fn blinds_and_chips_are_one_hand() {
+    const BB: f64 = 5000.0;
+    let chip_ev = json!({"model": "chip_ev"});
+    // Before the flop.
+    let nash = |x: f64| call("nash", &json!({"stacks": [40.125 * x, 22.5 * x, 15.625 * x], "big_blind": x, "small_blind": 0.5 * x, "ante": 0.125 * x, "equity": chip_ev, "iterations": 60, "threads": 1}));
+    let (a, b) = (nash(1.0), nash(BB));
+    let labels = |v: &Value| v["nodes"].as_array().unwrap().iter().map(|n| n["actions"].as_array().unwrap().len()).collect::<Vec<_>>();
+    assert_eq!(labels(&a), labels(&b));
+    assert!(!labels(&a).is_empty());
+    let evs = |v: &Value| floats(&v["equity"]["ev"]).into_iter().chain(floats(&v["evs"])).chain(floats(&v["ev"])).collect::<Vec<_>>();
+    assert!(!evs(&a).is_empty(), "{a}");
+    assert!(evs(&a).iter().zip(evs(&b)).all(|(x, y)| (x - y / BB).abs() < 1e-3), "{:?} {:?}", evs(&a), evs(&b));
+    // 2-way.
+    let two = |x: f64| call("postflop_solve", &json!({"board": "Kh7d2c5s9h", "pot": 6.375 * x, "stack": 37.125 * x, "oop_range": "AA,QQ,T8s", "ip_range": "KK,AK,JTs", "chip_unit": 0.05 * x,
+        "bets": {"river": {"bet": "33,75,a", "raise": "50,a"}}, "cap": 3, "allin_threshold": 0.1, "max_iterations": 1500, "accuracy": 0, "settle": false, "threads": 1}));
+    let (a, b) = (two(1.0), two(BB));
+    let bets = |v: &Value, x: f64| v["root"]["actions"].as_array().unwrap().iter().filter_map(|a| a["amount"].as_f64()).map(|t| (t / x * 1e6).round()).collect::<Vec<_>>();
+    assert_eq!(bets(&a, 1.0), bets(&b, BB));
+    assert_eq!(bets(&a, 1.0)[..2], [2.1e6, 4.8e6], "33 % and 75 % of 6.375, in steps of 0.05");
+    for p in ["oop", "ip"] {
+        let ev = |v: &Value| v["game_value"][p].as_f64().unwrap();
+        assert!((ev(&a) - ev(&b) / BB).abs() < 1e-3, "{p}: {} {}", ev(&a), ev(&b));
+    }
+    // The hand in chips is saved, opened and nodelocked by the names of its bets, which are over the 65,535 chips Pio's own files hold.
+    let d = TempDir::new("chips");
+    let file = d.join("chips.theta").to_string_lossy().into_owned();
+    call("postflop_save", &json!({"handle": b["handle"], "save": file}));
+    let open = call("postflop_load", &json!({"file": file}));
+    assert_eq!(bets(&open, BB), bets(&b, BB));
+    assert_eq!(*bets(&open, BB).last().unwrap(), 37.125e6);
+    let jam = format!("r:0:b{}", 37.125 * BB);
+    let node = call("postflop_node", &json!({"handle": open["handle"], "line": jam}));
+    assert_eq!(node["actions"].as_array().unwrap().len(), 2, "{node}");
+    call("postflop_lock", &json!({"handle": open["handle"], "line": jam, "strategy": {"all": [0, 1]}, "max_iterations": 0}));
+    let e = try_call("postflop_save", &json!({"handle": b["handle"], "save": d.join("chips.cfr").to_string_lossy()})).unwrap_err();
+    assert!(e.contains("65,535 chips") && e.contains(".theta"), "{e}");
+    // 3-way.
+    let (a, b) = (call("postflop_solve_multiway", &three_way(1.0, chip_ev.clone())), call("postflop_solve_multiway", &three_way(BB, chip_ev.clone())));
+    let totals = |v: &Value, x: f64| v["nodes"][0]["actions"].as_array().unwrap().iter().filter_map(|t| t.as_str().unwrap().strip_prefix('b')).map(|t| (t.parse::<f64>().unwrap() / x * 1e6).round()).collect::<Vec<_>>();
+    assert_eq!(totals(&a, 1.0), totals(&b, BB));
+    for (p, q) in a["players"].as_array().unwrap().iter().zip(b["players"].as_array().unwrap()) {
+        assert!((p["ev"].as_f64().unwrap() - q["ev"].as_f64().unwrap() / BB).abs() < 1e-3, "{} {}", p["ev"], q["ev"]);
+    }
+}

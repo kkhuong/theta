@@ -256,7 +256,7 @@ export function formFromSpotFile(d) {
 export function chipsShort(x) {
   const v = Number(x);
   if (!Number.isFinite(v)) return '';
-  const t = (y) => String(Math.round(y * 100) / 100);
+  const t = (y) => String(Number(y.toFixed(6)));
   if (v >= 1e6 && v % 1e4 === 0) return `${t(v / 1e6)}M`;
   if (v >= 1e4 && v % 100 === 0) return `${t(v / 1e3)}K`;
   return t(v);
@@ -272,7 +272,8 @@ export function blindsText({ sb, bb, ante = 0, anteKind = 'bb' }) {
 const chipsOf = (t) => {
   const m = String(t).trim().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/);
   if (!m) return NaN;
-  return Math.round(Number(m[1]) * (m[2] ? (/k/i.test(m[2]) ? 1e3 : 1e6) : 1));
+  // (To the millionth, as amounts are counted: 0.5/1 with an ante of 0.125 is typed as it is, 1.1K is 1100.)
+  return Number((Number(m[1]) * (m[2] ? (/k/i.test(m[2]) ? 1e3 : 1e6) : 1)).toFixed(6));
 };
 
 /** "2M/4M(4M)" → { sb, bb, ante, anteKind: 'bb' }; "100(25)/200(25)" → anteKind 'all'; "100/200" → 'none'.

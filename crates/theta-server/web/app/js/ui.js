@@ -78,6 +78,8 @@ function numberFormat(digits) {
 /** Consistent formats: big blinds with 1 decimal, frequencies "X%", chips, money. */
 export const fmt = {
   num: (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '–' : numberFormat(d).format(Number(x))),
+  /** An amount as typed: 0.125, 2,500; no zeros behind it. */
+  amount: (x) => (x == null || !Number.isFinite(Number(x)) ? '–' : Number(x).toLocaleString('en-US', { maximumFractionDigits: 6 })),
   bb: (x, d = 1) => (x == null || !Number.isFinite(x) ? '–' : `${numberFormat(d).format(x)}`),
   /** A frequency 0..1 as "43%"; under 1% with a decimal. */
   pct: (x) => {
