@@ -113,6 +113,7 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Valu
             narrow.push(flop.clone());
         }
     }
+    let prizes = a.spot["equity"]["model"].as_str().is_some_and(|m| m != "chip_ev");
     let side = if player == "oop" { "oop" } else { "ip" };
     Ok(r.json["flops"]
         .as_array()
@@ -123,10 +124,18 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Valu
                 row["flop"].as_str().unwrap_or("").to_string(),
                 row["weight"].as_f64().unwrap_or(1.0),
                 row[side]["ev"].as_f64().unwrap_or(f64::NAN),
-                row["exploitability_pct"].as_f64().unwrap_or(0.0) / 100.0 * pot,
+                row["exploitability_pct"].as_f64().unwrap_or(0.0) / 100.0 * pot_in_ev_units(row).filter(|_| prizes).unwrap_or(pot),
             )
         })
         .collect())
+}
+
+/// What the pot is worth in the unit of the row's EVs: chips, or under a payout model prize money (the row names the weaker side's gain in
+/// both ways). With the pot in chips a solve looked exact beside EVs in prizes, and noise between two sizes was called a difference.
+fn pot_in_ev_units(row: &Value) -> Option<f64> {
+    let g = &row["worst_gain"];
+    let (gain, pct) = (g["gain"].as_f64()?, g["gain_pct"].as_f64()?);
+    (gain > 0.0 && pct > 0.0).then(|| gain / pct * 100.0)
 }
 
 pub fn run(args: &Value) -> Result<Output, String> {
