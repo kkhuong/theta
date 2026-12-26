@@ -443,6 +443,15 @@ pub fn study(args: &Value) -> Result<Output, String> {
         // none at a card): a summary reads them from here, so a card (chance) node shows its own values, never the
         // decision before it (2026-12-17 audit: the turn card showed the flop decision's EV).
         if let Some(v) = n["players"][if who == 0 { "oop" } else { "ip" }].get("values") {
+            // The range's own EQ and EV are these too: a mean over its combos alone forgets how many of the other range's hands
+            // each one meets, and the two players' equities did not add up to 100 % (2026-12-26).
+            if let Some(eq) = v["eq"].as_f64() {
+                summary_eq[who] = eq;
+                p.insert("equity".into(), round(eq, 4));
+            }
+            if let Some(ev) = v["ev"].as_f64() {
+                p.insert("ev".into(), round(ev, 3));
+            }
             p.insert("values".into(), v.clone());
         }
         p.insert("nut_share".into(), round(nut_share[who], 4));
