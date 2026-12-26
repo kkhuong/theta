@@ -400,6 +400,15 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.122014524,
+            "worst_gain": {
+              "player": "ip",
+              "gain": 0.0198074301,
+              "gain_pct": 0.198074301
+            },
+            "weaker_side": {
+              "player": "oop",
+              "gain_pct": 0.198074301
+            },
             "iterations": 10,
             "seconds": "<masked>",
             "villain_model": null,
@@ -587,6 +596,15 @@
               "why_after_check": null
             },
             "exploitability_pct": 0.00397425969,
+            "worst_gain": {
+              "player": "ip",
+              "gain": 0.000458183033,
+              "gain_pct": 0.00458183033
+            },
+            "weaker_side": {
+              "player": "oop",
+              "gain_pct": 0.00458183033
+            },
             "iterations": 10,
             "seconds": "<masked>",
             "villain_model": null,
@@ -769,6 +787,19 @@
         "flops_by_storage": {
           "f32": 2
         },
+        "least_exact": {
+          "flop": "Kh7d2c",
+          "exploitability_pct": 0.122014524,
+          "worst_gain": {
+            "player": "ip",
+            "gain": 0.0198074301,
+            "gain_pct": 0.198074301
+          },
+          "weaker_side": {
+            "player": "oop",
+            "gain_pct": 0.198074301
+          }
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -797,6 +828,7 @@
         "  IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overpair / top pair (11%).",
         "2 flops",
         "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  least exact flop by its weaker side: Kh7d2c, 0.12% of the pot (weaker side: out of position, 0.20%)",
         "  all            OOP: Check 2%, Bet 50% 98% | IP after check: Check 55%, Bet 50% 45%",
         "  high A         OOP: Check 0%, Bet 50% 100% | IP after check: Check 41%, Bet 50% 59%",
         "  high K         OOP: Check 3%, Bet 50% 97% | IP after check: Check 69%, Bet 50% 31%",

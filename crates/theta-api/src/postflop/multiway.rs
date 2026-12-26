@@ -4,6 +4,9 @@
 //! (chip EV, ICM, MTT ICM, satellites, FGS, bounties) is theta-preflop's `Valuation`, handed to the engine as
 //! an `EndValue` ([`PreflopValue`]).
 
+mod estimate;
+mod suits;
+
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use theta_postflop::bunching::Bunching;
@@ -14,6 +17,7 @@ use theta_postflop::multiway::run;
 use theta_postflop::multiway::showdown::Kind;
 use theta_postflop::multiway::solver::{Algorithm, Game};
 use theta_postflop::multiway::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig};
+use theta_postflop::multiway::twins;
 use theta_postflop::range::Range;
 use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::grain::Grain;
@@ -471,7 +475,7 @@ fn save_precision(args: &Value) -> Result<theta_postflop::multiway::save::Precis
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
 pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
-    let parsed = parse(&args)?;
+    let mut parsed = parse(&args)?;
     // What is wrong with the save is said before the solve, not after it.
     if let Some(path) = args.get("save").and_then(Value::as_str) {
         save_precision(&args)?;
@@ -509,37 +513,27 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
     let named = args.get("device").and_then(Value::as_str);
     let device = route::Device::asked(named)?;
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
-    if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
-        let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
-        let cores = threads as f64;
-        // Each exploitability check costs about two iterations.
-        let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
-        let speedup = if e.work > 1e6 { (0.75 * cores).max(1.0) } else { 1.0 };
-        // This machine's one-thread postflop speed against the M3 Pro the model was fitted on (`theta tune`, measured
-        // on first use; 1 untuned), as the heads-up estimate (theta-study spots) does since 2026-12-18.
-        let tuned = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
-        let scale = tuned.unwrap_or(1.0);
-        let mut out = json!({
-            "action_nodes": e.action_nodes,
-            "terminals": e.terminals,
-            "nodes": e.action_nodes + e.terminals,
-            "rivers": e.rivers,
-            "bytes": e.bytes,
-            "memory_mb": e.bytes as f64 / 1048576.0,
-            "memory_mb_compressed": e.bytes_packed as f64 / 1048576.0,
-            "memory_limit_mb": max_mem as f64 / 1048576.0,
-            "fits_in_memory": e.bytes <= max_mem || (compress != Some(false) && e.bytes_packed <= max_mem),
-            "compressed": compress.unwrap_or(e.bytes > max_mem && e.bytes_packed <= max_mem),
-            "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration * scale,
-            "est_seconds": e.cpu_seconds_per_iteration * scale * iters / speedup,
-            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels) x speed_scale (this machine's one-thread postflop speed against the M3 Pro's, theta tune; 1 untuned), / (0.75 x cores) above 1e6 units; error about +-25% on the standard spots, more on a loaded machine",
-        });
-        if let Some(x) = tuned {
-            out["speed_scale"] = json!(x);
-        }
-        return Ok(out);
-    }
     let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
+    let ask = twins::Ask {
+        players: parsed.ranges.len(),
+        kind,
+        algorithm,
+        packed: compress,
+        low_memory,
+        payoff: if !parsed.chip_ev {
+            twins::Payoff::Tournament
+        } else if parsed.payoff.rake.is_some() {
+            twins::Payoff::Rake
+        } else {
+            twins::Payoff::Chips
+        },
+        bunching: bunching.is_some(),
+    };
+    suits::written_out(&mut parsed, &ask, max_mem, args.get("load").and_then(Value::as_str))?;
+    let parsed = parsed;
+    if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
+        return estimate::of(&parsed, estimate::Run { threads, iterations, every, max_mem, compress });
+    }
     // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
     // the solve (`route::solve` then solves it from the start on the CPU).
     // The game, its timed unlocks and the save it was loaded from.
@@ -567,7 +561,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             g.set_last_iterate();
         }
         if let Some(b) = bunching {
-            g.set_bunching(b.folded(), &|m| b.rho_mask(m));
+            g.set_bunching(b.folded(), &|m| b.rho_mask(m))?;
         }
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {
@@ -716,8 +710,9 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             "nodes": nodes,
             "lines": lines,
         });
-        if !parsed.warnings.is_empty() {
-            out["warnings"] = json!(parsed.warnings);
+        let warnings = suits::with_apart(parsed.warnings.clone(), &g);
+        if !warnings.is_empty() {
+            out["warnings"] = json!(warnings);
         }
         if !saved.is_null() {
             out["saved"] = saved;
@@ -988,7 +983,7 @@ pub fn schema() -> Value {
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core"},
             "detail_depth": {"type": "integer", "default": 1},
             "lines": {"type": "array", "items": {"type": "string"}},
-            "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr)"},
+            "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr, and with an evaluator other than fast where the whole tree fits in memory: not tested with it, and warnings says so)"},
             "hand_evs": {"type": "boolean", "default": false},
             "save": {"type": "string", "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing"},

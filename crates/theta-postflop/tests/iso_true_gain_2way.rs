@@ -12,6 +12,10 @@ const IP: &str = "KQ,QJ,JT,T9,77,AJ,AK,88,66,QT,A8s,54s,KJ";
 
 /// Pot 10, `stack` behind (IP covers), no ante (the dead money is the pot); bets of 33 % and 100 %, raises of 100 %, all in, cap 3.
 fn game(board: &str, stack: f64, model: &str, bits: u32, iso: bool) -> Game {
+    game_of(board, stack, model, bits, iso, OOP)
+}
+
+fn game_of(board: &str, stack: f64, model: &str, bits: u32, iso: bool, oop: &str) -> Game {
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 10.0, eff_stack: stack, cap: 3, ..Default::default() };
     for p in 0..2 {
         for st in 0..3 {
@@ -22,7 +26,7 @@ fn game(board: &str, stack: f64, model: &str, bits: u32, iso: bool) -> Game {
     if board.replace(' ', "").len() == 6 {
         cfg.cap = 1;
     }
-    let (o, i) = (Range::parse(OOP).unwrap(), Range::parse(IP).unwrap());
+    let (o, i) = (Range::parse(oop).unwrap(), Range::parse(IP).unwrap());
     let mut g = Game::with_options(cfg, [&o, &i], BuildOptions { compressed: bits == 16, isomorphic: iso }).unwrap();
     let start = [stack, 1.2 * stack];
     match model {
@@ -80,6 +84,66 @@ fn a_reduced_2_way_answer_holds_on_the_full_tree() {
         g.expand_isomorphic();
         let truly = 100.0 * gain(&g) / w;
         assert!((said - truly).abs() < 5e-3 && truly < 1.0, "{board} {stack} {model}, {bits} bits: reported {said:.4} %, true {truly:.4} % of the pot's worth");
+    }
+}
+
+/// All four of a rank on the board: on the turn every suit stands for every other (six swaps, 24 orders of the suits), so the river has one card a rank; on the river nothing is left to deal.
+/// (Twos and threes are in no range: their rivers are one a rank whatever the suits do, as dead cards, until the tree is written out.)
+/// With ranges that treat the suits alike, with one that tells hearts apart (three suits are left), and with one hand of one suit nodelocked (no swap is left; f32, as 16 bits take none).
+#[test]
+fn four_of_a_rank_hold_on_the_full_tree() {
+    for (board, rivers) in [("JhJsJcJd", 12), ("JhJsJcJd2s", 0)] {
+        for bits in [32, 16] {
+            for (what, oop, built) in [("alike", OOP.to_string(), rivers), ("a range with hearts apart", format!("{OOP},AhTh:0.5"), if rivers > 0 { 10 * 2 + 2 } else { 0 }), ("a nodelock on one suit", OOP.to_string(), 4 * rivers)] {
+                let nodelock = what == "a nodelock on one suit";
+                if nodelock && bits == 16 {
+                    continue;
+                }
+                for model in ["chip EV", "ICM"] {
+                    let make = |iso| {
+                        let mut g = game_of(board, 25.0, model, bits, iso, &oop);
+                        if nodelock {
+                            let n = g.t.hands[0].len();
+                            let [a, b] = ["Ah", "Ac"].map(|c| theta_postflop::cards::parse_card(c).unwrap());
+                            let mask: Vec<bool> = g.t.hands[0].iter().map(|&(x, y)| [(a, b), (b, a)].contains(&(x, y))).collect();
+                            assert_eq!(mask.iter().filter(|&&m| m).count(), 1);
+                            let na = match theta_postflop::tree::find(&g.root, "r:0").unwrap() {
+                                theta_postflop::tree::Node::Action(a) => a.actions.len(),
+                                _ => unreachable!(),
+                            };
+                            // It checks, whatever it is worth.
+                            let row: Vec<f32> = (0..na * n).map(|e| f32::from(u8::from(e < n))).collect();
+                            g.lock_strategy("r:0", &row, Some(&mask)).unwrap();
+                        }
+                        (0..300).for_each(|_| g.iterate());
+                        g
+                    };
+                    let what = format!("{board}, {what}, {model}, {bits} bits");
+                    let (mut g, full) = (make(true), make(false));
+                    assert_eq!(rivers_built(&g.root), built, "{what}: river cards below the first check");
+                    let w = worth(&g);
+                    let (said, ev) = (100.0 * gain(&g) / w, g.ev_fast());
+                    g.expand_isomorphic();
+                    let truly = 100.0 * gain(&g) / w;
+                    let other = 100.0 * gain(&full) / w;
+                    eprintln!("{what}: reported {said:.4} %, true {truly:.4} %, every suit solved {other:.4} %");
+                    assert!((said - truly).abs() < 5e-3 && truly < 1.0 && other < 1.0, "{what}: reported {said:.4} %, true {truly:.4} % of the pot's worth, every suit solved {other:.4} %");
+                    for p in 0..2 {
+                        assert!((ev[p] - full.ev_fast()[p]).abs() <= (said + other) / 100.0 * w + 1e-6, "{what}: {ev:?}, every suit solved {:?}", full.ev_fast());
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The cards built at the first deal, 0 where none is left.
+fn rivers_built(n: &theta_postflop::tree::Node) -> usize {
+    use theta_postflop::tree::Node;
+    match n {
+        Node::Action(a) => a.children.iter().map(rivers_built).find(|&n| n > 0).unwrap_or(0),
+        Node::Chance(c) => c.cards.len(),
+        _ => 0,
     }
 }
 

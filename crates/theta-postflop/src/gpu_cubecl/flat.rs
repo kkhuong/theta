@@ -406,7 +406,7 @@ pub(super) fn close(
                     if comptime!(s.r16) {
                         // Some compilers fuse one of the products into the addition (`fma`), the CPU rounds them first. Both are right, a unit in the last place apart, but the
                         // row's rounding is seeded by its sums (`seed16`), so the codes part from the CPU's (up to a quarter of a tree's, each by one). As `visit` in
-                        // gpu_subtree.rs, where Metal fuses the decay. Change it in both or not at all: `bunching_spots::Sum` holds the codes to one of the three ways.
+                        // gpu_subtree.rs, where Metal fuses the decay. Change it in both or not at all: `bunching_spots::Way` holds the codes to one way.
                         sb[k * s.hpt + q] = dec16s(kk.codes[k * s.hpt + q], kk.sd) * c.gamma + sk * rt[q];
                         buf[k * s.hpt + q] = x * f + (cv - vv);
                     } else {

@@ -82,8 +82,9 @@ rainbow measures slower.
 | Test | Before |
 |---|---|
 | `gpu_cubecl_*_16bit_suit_twins_stay_alike`, `subtree_16bit_suit_twins_stay_alike_on_every_spot`: every 16-bit spot, with and without bunching, still reduced after the solve, no left-out card walked on its own | failed: written out in full |
-| `sixteen_bit_codes_are_the_cpus`: from the CPU's rows after 1, 3, 6 and 14 iterations, the kernel's next iteration gives the CPU's codes, every one, with the sum added up in one of the three ways a compiler may, the same way throughout; it prints which | - |
-| `sums_made_again_are_the_cpus` (every machine): the CPU's update made again by hand is the CPU's own, on the reduced and on the full tree; fused, more than 1,000 codes differ, each by one | - |
+| `sixteen_bit_codes_are_the_cpus`: from the CPU's rows after 1, 3, 6 and 14 iterations, the kernel's next iteration gives the CPU's codes, every one, and every row's scale, on the reduced and on the full tree, done the way this device does its arithmetic (below); it prints which | - |
+| `sums_made_again_are_the_cpus` (every machine): the CPU's update made again by hand is the CPU's own, on the reduced and on the full tree; with a product fused, codes differ, each by one | - |
+| `a_device_that_divides_otherwise_is_judged_by_its_own_quotients` (every machine): a stand-in device with another division passes, and one code moved by one does not | - |
 | `*_16bit_rounding_at_the_second_twin_is_caught`: a planted table that names the second twin fails that test on exactness | - |
 | `*_16bit_twins_that_come_back_apart_are_an_error`: a planted table that names no twin | failed: no check |
 | `a_16_bit_tree_stays_reduced_for_every_kernel`: rows with twins apart get tied, others are not touched | failed |
@@ -100,7 +101,29 @@ rounding to 16 bits is seeded by the bits of its largest, first and last sum (`t
 fused step gives the Mac's share of other codes to the last digit in all 36 cases of its log (three boards, reduced and full, iterations 2 to 7). At iteration 2 the sums are exact and nothing differs. An independent reader found the same line and the
 same numbers.
 
-It has nothing to do with the reduction, and it is no error: every rounding is unbiased whichever way it falls. So no kernel changes. The test now asks for exact codes under one of the three ways of adding up. Not the CPU's, of all codes at the flop and turn decisions,
+It has nothing to do with the reduction, and it is no error: every rounding is unbiased whichever way it falls. So no kernel changes.
+
+**CUDA** (RTX 4090, 2026-12-26) fuses the decay too, and one more product: the encoder's `x * factor` into the dither it adds. That moves no seed, only a code here and there: 60 of 40,432 on KsKd5h after iteration 4, in 38 rows, each by one. The CPU's step done so gives the 60, and 0 on the turn, as the card did; on the full
+tree it gives 52. The rounding test (`encoder16_bits`) did not show it: most likely because its kernel is told at run time how to round, so that the product has several uses and stays apart.
+
+**The test** therefore asks the device how it divides (Vulkan allows 2.5 units in the last place), tries what a compiler may fuse (`bunching_spots::Way`), and wants every code and every scale exact under one way, the same throughout, on the reduced tree and on the full one.
+**NVIDIA's Vulkan driver** (the same card) fits no way: it divides inexactly, and not in the solver's kernel as in the small one that is asked (likely; not proven). What is the same on both trees is not the reduction's:
+
+| | Iteration | Reduced, codes that are not the CPU's | Written out |
+|---|---|---|---|
+| all three boards | 2 | 0 | 0 |
+| KsKd5h | 4, 7, 15 | 11.1, 12.8, 18.0 % | 10.5, 13.2, 18.1 % |
+| Qh7h5h | 4, 7, 15 | 3.3, 20.4, 23.3 % | 3.6, 19.4, 22.3 % |
+| the two together | | 14.7 % | 14.6 % |
+| Kh9h5d2d (8 rows) | 4, 7, 15 | 18.7, 22.9, 17.7 % | 13.5, 15.7, 25.1 % |
+
+No code is more than one off, and the eight random turns, solved on the card, report their true exploitability (`suit_twins_2way`; worst gap on CUDA 2.3e-6 % of the pot). So a device whose quotients are inexact, and only such a one, may fit no way if iteration 2 is exact on every board and tree, no code is two off, and the
+reduced flops' share is at most 3 points above the written-out one's. A wrong place of rounding shows at iteration 2 (224 codes on that card).
+`a_device_that_fits_no_way_is_held_to_the_looser_rule` plants four faults against this rule on every machine.
+
+The first version, on software Vulkan and with three ways of adding up only:
+
+Not the CPU's, of all codes at the flop and turn decisions,
 for CubeCL on software Vulkan (which rounds first, as the CPU):
 
 | Board | Codes | Iteration | Rounded first | Decay fused (Metal) | Play fused |

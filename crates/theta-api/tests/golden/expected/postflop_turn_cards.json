@@ -24,6 +24,15 @@
         "algorithm": "theta",
         "iterations": 10,
         "isomorphic": true,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.787593956,
+          "gain_pct": 7.87593956
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 7.87593956
+        },
         "handle": "g-flop",
         "pot": 10.0,
         "stack": 20.0,
@@ -303,7 +312,7 @@
       },
       "text": [
         "g-flop: 9h8h4c pot 10 stack 20",
-        "EV OOP 8.929  IP 1.071 chips  exploitable for 0.5325 chips (5.325% of the pot) after 10 iterations",
+        "EV OOP 8.929  IP 1.071 chips  exploitable for 0.5325 chips (5.325% of the pot; weaker side: in position, 7.876%) after 10 iterations",
         "",
         "r:0",
         "OOP to act on 9h8h4c, pot 10, to call 0",

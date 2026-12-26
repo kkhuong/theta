@@ -718,6 +718,35 @@ impl<'a> Marginals<'a> {
 }
 
 impl Plan {
+    /// The plan's buffers (`bun`: exact bunching's own), in the terms a run is counted in before it is built.
+    pub fn lens(&self, bun: Option<&BunchingTables>) -> crate::gpu_need::Lens {
+        let l = |n: usize| n as u64;
+        crate::gpu_need::Lens {
+            nodes: l(self.nodes.len()),
+            upper: l(self.topt.len()),
+            terminals: l(self.coefs.len() / 2),
+            slots: self.slots as u64,
+            row: l(self.maxh),
+            units: l(self.units.len()),
+            walks: l(self.tops.len()),
+            hands: l(self.hands.len()),
+            layouts: l(self.loff.len() / 4),
+            entries: l(self.entries),
+            sums: !self.li && self.sc16.is_empty(),
+            words8: l(self.fp8_len),
+            rows8: l(self.sc8.len()),
+            live: l(self.lt8.len()),
+            words16: l(self.fp16_len),
+            rows16: l(self.sc16.len()),
+            mir: l(self.mir.len()),
+            perm: l(self.perm.len()),
+            orb: l(self.orb.len()),
+            locks: l(self.lk.len()),
+            weights: l(self.mq.len() + bun.map_or(0, |b| b.mats.len())),
+            strengths: l(bun.map_or(0, |b| b.strength.len())),
+        }
+    }
+
     /// Flattens `game` (after [`prepare`]); `order` is [`preorder`] of it.
     pub fn build(game: &Game, order: &[Flat], opts: PlanOptions) -> Result<Plan, String> {
         let li = opts.li;
@@ -757,7 +786,8 @@ impl Plan {
             (None, Some(par)) => {
                 let depth: Vec<u32> = order.iter().map(|x| x.4).collect();
                 let chance: Vec<bool> = order.iter().map(|x| matches!(x.0, Node::Chance(_))).collect();
-                let c = tiers::tiers(&tiers::Tree { kids: &kids_of, terms: &terms, size: &size, depth: &depth, chance: &chance }, opts.cap, par, opts.tier.or_else(tiers::forced));
+                // (Only the native Metal plan leaves the row's length to the plan.)
+                let c = tiers::tiers(&tiers::Tree { kids: &kids_of, terms: &terms, size: &size, depth: &depth, chance: &chance }, opts.cap, par, opts.tier.or_else(tiers::forced), opts.row == 0);
                 (c.units, c.walks)
             }
         };
@@ -1140,6 +1170,12 @@ impl Plan {
     /// the regret words and the strategy-sum words, `fp16_len` each.
     pub fn gather_fp16(&self, order: &[Flat]) -> (Vec<i16>, Vec<u16>) {
         let (mut r, mut s) = (vec![0i16; self.fp16_len], vec![0u16; self.fp16_len]);
+        self.gather_fp16_into(order, &mut r, &mut s);
+        (r, s)
+    }
+
+    /// The same straight into the device's own buffers (`fp16_len` each): on a big tree the two lists are gigabytes.
+    pub fn gather_fp16_into(&self, order: &[Flat], r: &mut [i16], s: &mut [u16]) {
         let mut k = 0usize;
         for &(node, ..) in order {
             let Node::Action(a) = node else { continue };
@@ -1150,7 +1186,6 @@ impl Plan {
                 s[off..off + pk.strat.len()].copy_from_slice(&pk.strat);
             }
         }
-        (r, s)
     }
 
     /// 16-bit rows (as from [`gather_fp16`](Plan::gather_fp16); `None`: the game's arenas are the GPU's already) and

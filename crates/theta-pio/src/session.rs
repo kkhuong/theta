@@ -4727,7 +4727,8 @@ impl Session {
 
     /// Five `%.3f` lines and no `ok!`. Exploitability is half the gap between
     /// the two MES values and the two average EVs. A locked decision follows
-    /// its average strategy in the MES. An unlocked one takes the max.
+    /// its average strategy in the MES. An unlocked one takes the max. Hands that Theta itself
+    /// nodelocked (`Game::lock_strategy`) play their locked rows; Pio's combo lock is not looked at.
     fn calc_results(&self) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());

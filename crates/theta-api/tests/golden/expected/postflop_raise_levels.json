@@ -24,6 +24,15 @@
         "algorithm": "theta",
         "iterations": 233,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0324738973,
+          "gain_pct": 0.162369487
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.162369487
+        },
         "handle": "g-levels",
         "pot": 20.0,
         "stack": 200.0,
@@ -897,7 +906,7 @@
       },
       "text": [
         "g-levels: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.135  IP 9.865 chips  exploitable for 0.0298 chips (0.149% of the pot) after 233 iterations",
+        "EV OOP 10.135  IP 9.865 chips  exploitable for 0.0298 chips (0.149% of the pot; weaker side: in position, 0.162%) after 233 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -1763,7 +1772,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 233,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0324738973,
+            "gain_pct": 0.162369487
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.162369487
+          }
         }
       },
       "text": [
@@ -2667,7 +2685,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 233,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0324738973,
+            "gain_pct": 0.162369487
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.162369487
+          }
         }
       },
       "text": [
@@ -3448,7 +3475,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 233,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0324738973,
+            "gain_pct": 0.162369487
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.162369487
+          }
         }
       },
       "text": [
@@ -3483,6 +3519,15 @@
         "algorithm": "theta",
         "iterations": 96,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0540234472,
+          "gain_pct": 0.270117236
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.270117236
+        },
         "handle": "g-plain",
         "pot": 20.0,
         "stack": 200.0,
@@ -4265,7 +4310,7 @@
       },
       "text": [
         "g-plain: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.138  IP 9.862 chips  exploitable for 0.0394 chips (0.197% of the pot) after 96 iterations",
+        "EV OOP 10.138  IP 9.862 chips  exploitable for 0.0394 chips (0.197% of the pot; weaker side: in position, 0.270%) after 96 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -5075,7 +5120,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 96,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0540234472,
+            "gain_pct": 0.270117236
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.270117236
+          }
         }
       },
       "text": [
@@ -5110,6 +5164,15 @@
         "algorithm": "theta",
         "iterations": 96,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0540234472,
+          "gain_pct": 0.270117236
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.270117236
+        },
         "handle": "g-same",
         "pot": 20.0,
         "stack": 200.0,
@@ -5892,7 +5955,7 @@
       },
       "text": [
         "g-same: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.138  IP 9.862 chips  exploitable for 0.0394 chips (0.197% of the pot) after 96 iterations",
+        "EV OOP 10.138  IP 9.862 chips  exploitable for 0.0394 chips (0.197% of the pot; weaker side: in position, 0.270%) after 96 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -6702,7 +6765,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 96,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0540234472,
+            "gain_pct": 0.270117236
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.270117236
+          }
         }
       },
       "text": [
@@ -6737,6 +6809,15 @@
         "algorithm": "theta",
         "iterations": 233,
         "isomorphic": false,
+        "worst_gain": {
+          "player": "oop",
+          "gain": 0.0541851765,
+          "gain_pct": 0.270925883
+        },
+        "weaker_side": {
+          "player": "ip",
+          "gain_pct": 0.270925883
+        },
         "handle": "g-commit",
         "pot": 20.0,
         "stack": 200.0,
@@ -7614,7 +7695,7 @@
       },
       "text": [
         "g-commit: Ks9d5c2h2d pot 20 stack 200",
-        "EV OOP 10.149  IP 9.851 chips  exploitable for 0.0367 chips (0.184% of the pot) after 233 iterations",
+        "EV OOP 10.149  IP 9.851 chips  exploitable for 0.0367 chips (0.184% of the pot; weaker side: in position, 0.271%) after 233 iterations",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -8393,7 +8474,16 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 233,
-          "isomorphic": false
+          "isomorphic": false,
+          "worst_gain": {
+            "player": "oop",
+            "gain": 0.0541851765,
+            "gain_pct": 0.270925883
+          },
+          "weaker_side": {
+            "player": "ip",
+            "gain_pct": 0.270925883
+          }
         }
       },
       "text": [

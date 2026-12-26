@@ -1202,7 +1202,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     let left = if done > 0.05 { el / done * (n as f64 - done) } else { f64::NAN };
                     p(&with_skipped(json!({"status": format!("flop {}/{} {}{}{}", k + 1, n, flop_s, if again { " vs the model" } else { "" }, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
                               "done_flops": done_p.load(Ordering::Relaxed), "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
-                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
+                              "exploitability_pct": v["exploitability_pct"], "worst_gain": v["worst_gain"], "weaker_side": v["weaker_side"], "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
                 });
                 f
             }),
@@ -1319,7 +1319,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "ip": {"equity": root["players"]["ip"]["equity"], "ev": root["players"]["ip"]["ev"], "eqr": root["players"]["ip"]["values"]["eqr"],
                    "actions_after_check": after_check.as_ref().filter(|n| n["type"] == "decision").map(freqs).unwrap_or(Value::Null),
                    "by_class_after_check": ip_class, "why_after_check": ip_why},
-            "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
+            "exploitability_pct": r["exploitability_pct"], "worst_gain": r["worst_gain"], "weaker_side": r["weaker_side"], "iterations": r["iterations"],
             "seconds": round(flop_started.elapsed().as_secs_f64(), 1),
             "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
             "device": r["run"]["device"], "storage": r["run"]["estimate"]["storage"],
@@ -1421,6 +1421,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
     rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
     out["flops_by_storage"] = json!(by_storage);
+    out["least_exact"] = crate::worst_gain::least_exact(&rows);
     let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
     if last > 0 {
         out["storage_note"] = json!(format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len()));
@@ -1467,7 +1468,7 @@ fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
 /// (results/report_locked_gpu_2026-12-24).
 pub(crate) const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 3 } else { 6 };
 
-/// The GPU worker's memory beyond the model's locks, bytes, for a full tree of `full` bytes. Metal shares the game's rows:
+/// The GPU worker's memory beyond the model's locks, bytes, for a full tree of `full` bytes, at the least. Metal shares the game's rows:
 /// 1.5x the tree. CubeCL copies them; where the copies take the host's memory (`copied`: a software or an integrated
 /// GPU) that is 2x the tree and 320 MB for the driver and its compiled kernels, whatever the tree. Measured on lavapipe,
 /// one flop: 403 MB for a tree of 88, 572 to 689 for 203, 934 to 1,067 for 377 (results/report_locked_gpu_2026-12-24).
@@ -1548,7 +1549,7 @@ fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
 /// `batch.device` for flops, else the CPU worker alone). Both runs a GPU worker beside the CPU worker, each taking
 /// whole flops (postflop_solve with device gpu, required: a flop the GPU cannot take goes back to the CPU worker):
 /// - only where it can: a GPU here (Metal, or CubeCL off macOS), two flops or more, four cores or more, and the first
-///   flop's estimate in f32 storage with both trees (the CPU's, and the GPU's: [`gpu_worker_bytes`]) inside 90 % of the
+///   flop's estimate in f32 storage with both trees (the CPU's, and the GPU's: [`gpu_worker_bytes`], on native Metal `estimate.gpu` where that is more) inside 90 % of the
 ///   memory limit;
 /// - with a villain_model ([`model_refusal`] says which are not shared) both solves of a flop run on its worker's
 ///   device, and the memory counts the model's locks and the GPU's copies of them;
@@ -1634,6 +1635,17 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     let mut cpu_need = est["memory_bytes"].as_f64().unwrap_or(f64::INFINITY);
     // Where auto chose both, the plan it was measured with stays.
     let mut gpu_need = gpu_worker_bytes(full, requested == "both" && crate::spots::gpu_copies_in_host_memory());
+    // Native Metal: at least the number the worker's own solves are held to. Against a model that is the full tree's: its nodelocks can build a
+    // reduced one in full.
+    let mut on_gpu = e.clone();
+    on_gpu["device"] = json!("gpu");
+    if model.is_some() {
+        on_gpu["isomorphic"] = json!(false);
+    }
+    let on_gpu = &crate::spots::solve(&on_gpu)?.json["estimate"]["gpu"];
+    if on_gpu["kernel"].as_str().is_some_and(|k| k.starts_with("metal")) {
+        gpu_need = gpu_need.max(on_gpu["memory_bytes"].as_f64().unwrap_or(0.0));
+    }
     // Against a model: its locks in each worker's game, and the solve again's own GPU buffers (the first solve's are
     // released before) with the lock list. The locks are kept on the nodes, which can build a reduced tree in full.
     let mut locks_mb = Value::Null;
@@ -1836,6 +1848,11 @@ fn report_text(v: &Value) -> String {
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
+    }
+    let least = &v["least_exact"];
+    if let (Some(flop), Some(pct)) = (least["flop"].as_str(), least["exploitability_pct"].as_f64()) {
+        let against = if least["against_model"] == true { " against the model" } else { "" };
+        s.push_str(&format!("  least exact flop by its weaker side{against}: {flop}, {pct:.2}% of the pot{}\n", crate::worst_gain::beside(least, 2)));
     }
     let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
     if !kinds.is_empty() {

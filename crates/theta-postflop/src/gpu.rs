@@ -1224,6 +1224,11 @@ pub(crate) fn wrap<T>(dev: &ProtocolObject<dyn MTLDevice>, block: &BlockRef<T>) 
 /// copy.
 pub(crate) fn shareable(order: &[(&Node, u32, u32, u32)]) -> Option<[BlockRef<f32>; 2]> {
     const PAGE: usize = 16 << 10;
+    // (What a run is counted by before the tree is built; the rest shows only here.)
+    let rows = |n: &Node| if let Node::Action(a) = n { a.regrets.len() as u64 } else { 0 };
+    if !crate::gpu_need::lendable(order.iter().map(|x| rows(x.0)).sum()) {
+        return None;
+    }
     let mut blocks: Option<(usize, usize)> = None;
     let mut first = None;
     for &(node, ..) in order {
@@ -1259,7 +1264,8 @@ pub(crate) fn shareable_li(order: &[(&Node, u32, u32, u32)]) -> (Option<BlockRef
         }
     }
     let (mut f, mut q) = (None, None);
-    let (mut ok_f, mut ok_q) = (true, true);
+    let rows = |n: &Node| if let Node::Action(a) = n { a.regrets.len().max(a.strat_sum.len()) as u64 } else { 0 };
+    let (mut ok_f, mut ok_q) = (crate::gpu_need::lendable(order.iter().map(|x| rows(x.0)).sum()), true);
     for &(node, ..) in order {
         let Node::Action(a) = node else { continue };
         match a.packed.as_deref() {

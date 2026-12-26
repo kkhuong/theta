@@ -49,6 +49,8 @@ pub struct Ctx {
     /// (`Terminal::route`, worked out once here instead of at every evaluation).
     pub routes: Vec<Route>,
     pub routes_kind: Kind,
+    /// Left-out cards the measuring walks valued on their own so far (`Game::left_out_walks`).
+    pub(super) apart: std::sync::atomic::AtomicU64,
 }
 
 impl Ctx {
@@ -567,6 +569,7 @@ impl Game {
                 bunching: None,
                 routes: vec![],
                 routes_kind: kind,
+                apart: Default::default(),
             },
             root,
             iterations: 0,
@@ -581,6 +584,7 @@ impl Game {
         };
         game.ctx.plan_routes(kind);
         game.tie_twins();
+        game.verify_twins()?;
         Ok(game)
     }
 
@@ -761,13 +765,16 @@ impl Game {
     /// cards in the mask `dead` (board and hole cards) relative to random folded hands
     /// (theta-postflop's `bunching::Bunching::rho_mask`), `folded` how many players folded.
     /// Weights every terminal by the marginal model (`crate::bunching`). Keep calling `iterate`.
-    pub fn set_bunching(&mut self, folded: usize, rho: &(dyn Fn(u64) -> f64 + Sync)) {
+    /// An error, and the game as it was, where suits are reduced and `rho` tells suit twins apart.
+    pub fn set_bunching(&mut self, folded: usize, rho: &(dyn Fn(u64) -> f64 + Sync)) -> Result<(), String> {
         if folded == 0 {
             self.ctx.bunching = None;
-            return;
+            return Ok(());
         }
         let w = crate::multiway::bunching::Weights::build(&self.ctx.hands, self.ctx.board_mask, folded, rho);
+        self.ctx.verify_weights(&w)?;
         self.ctx.bunching = Some(std::sync::Arc::new(w));
+        Ok(())
     }
 
     /// Remove the bunching weights.
@@ -869,7 +876,8 @@ impl Game {
     }
 
     /// Replace player `p`'s average strategy by a pure best response to the others' average
-    /// strategies (argmax per hand, lowest action on ties; nodelocked hands keep their rows). Returns p's best-response value.
+    /// strategies (argmax per hand, lowest action on ties; nodelocked hands keep their rows). Returns what that is worth to p: the best-response value,
+    /// or less on a reduced tree where the others play suit twins apart (p's own twins are kept alike).
     pub fn install_best_response(&mut self, p: usize) -> f64 {
         let mut out = vec![0f32; self.ctx.hands[p].len()];
         let reach = self.ctx.init.clone();
@@ -1108,7 +1116,7 @@ fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {
 }
 
 /// Deal one card: zero every hand holding it.
-fn deal(ctx: &Ctx, reach: &[Vec<f32>], card: Card) -> Vec<Vec<f32>> {
+pub(super) fn deal(ctx: &Ctx, reach: &[Vec<f32>], card: Card) -> Vec<Vec<f32>> {
     let mut r = reach.to_vec();
     for p in 0..ctx.n {
         for &h in &ctx.card_hands[p][card as usize] {
@@ -1206,7 +1214,8 @@ pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]]
             } else {
                 rows.chunks_mut(nt).zip(c.children.iter_mut().zip(c.cards.iter())).for_each(one);
             }
-            chance_sum_rows(ctx, c, trav, &rows, out);
+            // (A solving walk does not ask: its rows are tied.)
+            chance_sum_rows(ctx, c, trav, &rows, |_| None, out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -1347,16 +1356,19 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
         Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
         Node::Chance(c) => {
             let f = chance_factor(ctx, board);
-            let results: Vec<Vec<f32>> = maybe_par(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| {
-                    let r = deal(ctx, reach, card);
-                    let mut v = vec![0f32; out.len()];
-                    values(ctx, child, trav, &r, &mut v, mode, board | 1 << card);
-                    for &h in &ctx.card_hands[trav][card as usize] {
-                        v[h as usize] = 0.0;
-                    }
-                    v
-                });
-            chance_sum(ctx, c, trav, &results, out);
+            let nt = out.len();
+            let one = |child: &Node, card: Card, reach: &[Vec<f32>]| {
+                let r = deal(ctx, reach, card);
+                let mut v = vec![0f32; nt];
+                values(ctx, child, trav, &r, &mut v, mode, board | 1 << card);
+                for &h in &ctx.card_hands[trav][card as usize] {
+                    v[h as usize] = 0.0;
+                }
+                v
+            };
+            let results: Vec<Vec<f32>> = maybe_par(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| one(child, card, reach));
+            let own = ctx.left_out(c, trav, reach, one);
+            chance_sum(ctx, c, trav, &results, |i| own.row(i), out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -1422,19 +1434,22 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
         }
         Node::Chance(c) => {
             let f = chance_factor(ctx, board);
-            let results: Vec<(Vec<f32>, Vec<f32>)> = maybe_par2(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| {
+            let nt = avg.len();
+            let one = |child: &Node, card: Card, reach: &[Vec<f32>]| {
                 let r = deal(ctx, reach, card);
-                let (mut va, mut vb) = (vec![0f32; avg.len()], vec![0f32; avg.len()]);
+                let (mut va, mut vb) = (vec![0f32; nt], vec![0f32; nt]);
                 values_both(ctx, child, trav, &r, &mut va, &mut vb, board | 1 << card);
                 for &h in &ctx.card_hands[trav][card as usize] {
                     va[h as usize] = 0.0;
                     vb[h as usize] = 0.0;
                 }
                 (va, vb)
-            });
+            };
+            let results = maybe_par2(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| one(child, card, reach));
+            let own = ctx.left_out(c, trav, reach, one);
             let (ra, rb): (Vec<Vec<f32>>, Vec<Vec<f32>>) = results.into_iter().unzip();
-            chance_sum(ctx, c, trav, &ra, avg);
-            chance_sum(ctx, c, trav, &rb, best);
+            chance_sum(ctx, c, trav, &ra, |i| own.row(i).map(|r| &r.0), avg);
+            chance_sum(ctx, c, trav, &rb, |i| own.row(i).map(|r| &r.1), best);
             for o in avg.iter_mut().chain(best.iter_mut()) {
                 *o *= f;
             }
@@ -1530,7 +1545,17 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                 }
                 results.push(v);
             }
-            chance_sum(ctx, c, trav, &results, out);
+            // (A left-out card plays the response just written for its twin.)
+            let nt = out.len();
+            let own = ctx.left_out(c, trav, reach, |child, card, reach| {
+                let mut v = vec![0f32; nt];
+                values(ctx, child, trav, &deal(ctx, reach, card), &mut v, Mode::Avg, board | 1 << card);
+                for &h in &ctx.card_hands[trav][card as usize] {
+                    v[h as usize] = 0.0;
+                }
+                v
+            });
+            chance_sum(ctx, c, trav, &results, |i| own.row(i), out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -1561,10 +1586,26 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                         continue;
                     }
                     best[h] = (0..na).fold(0, |b, i| if results[i][h] > results[b][h] { i } else { b });
+                }
+                // Suit twins are written alike (`update` ties them), so where the others play them apart the second plays what is best for the first.
+                // A nodelocked first plays its lock, but the others still get its row: they take what is best for the first of them that is free.
+                let mut lead: Vec<usize> = (0..nh).collect();
+                for &(h, first) in a.twins.iter().flat_map(|t| &t.0) {
+                    let (h, first) = (h as usize, first as usize);
+                    if locked[h] {
+                        continue;
+                    }
+                    if locked[first] && lead[first] == first {
+                        lead[first] = h;
+                        best[first] = best[h];
+                    }
+                    best[h] = best[first];
+                }
+                for h in (0..nh).filter(|&h| !locked[h]) {
                     out[h] = results[best[h]][h];
                 }
                 a.update(|_, strat_sum| {
-                    for h in (0..nh).filter(|&h| !locked[h]) {
+                    for h in (0..nh).filter(|&h| !locked[h] || lead[h] != h) {
                         for i in 0..na {
                             strat_sum[i * nh + h] = (i == best[h]) as u8 as f32;
                         }
@@ -1680,7 +1721,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach:
 }
 
 /// `chance_sum` of rows in one buffer (row i = child i).
-pub(super) fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
+pub(super) fn chance_sum_rows<'r>(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &'r [f32], own: impl Fn(usize) -> Option<&'r [f32]>, out: &mut [f32]) {
     let nt = out.len();
     out.copy_from_slice(&rows[..nt]);
     for v in rows[nt..].chunks_exact(nt) {
@@ -1688,8 +1729,8 @@ pub(super) fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, 
             *o += x;
         }
     }
-    for &(_, i, sw) in &c.iso {
-        let v = &rows[i as usize * nt..(i as usize + 1) * nt];
+    for (k, &(_, i, sw)) in c.iso.iter().enumerate() {
+        let v = own(k).unwrap_or(&rows[i as usize * nt..(i as usize + 1) * nt]);
         let perm = &ctx.perm[trav][sw as usize];
         for (o, &q) in out.iter_mut().zip(perm) {
             if q != u32::MAX {
@@ -1700,16 +1741,24 @@ pub(super) fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, 
 }
 
 /// Sum of a chance node's children for the traverser, adding each isomorphic card's value: the value of its
-/// representative at the hand with the suits swapped (the subtrees are mirror images).
-fn chance_sum(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, results: &[Vec<f32>], out: &mut [f32]) {
+/// representative at the hand with the suits swapped (the subtrees are mirror images), or its own where a measuring walk
+/// valued it apart (`own(k)` for the `k`-th left-out card, in its representative's frame: `Ctx::left_out`).
+fn chance_sum<'r>(
+    ctx: &Ctx,
+    c: &crate::multiway::tree::ChanceNode,
+    trav: usize,
+    results: &'r [Vec<f32>],
+    own: impl Fn(usize) -> Option<&'r Vec<f32>>,
+    out: &mut [f32],
+) {
     out.fill(0.0);
     for v in results {
         for (o, x) in out.iter_mut().zip(v) {
             *o += x;
         }
     }
-    for &(_, i, sw) in &c.iso {
-        let v = &results[i as usize];
+    for (k, &(_, i, sw)) in c.iso.iter().enumerate() {
+        let v = own(k).unwrap_or(&results[i as usize]);
         let perm = &ctx.perm[trav][sw as usize];
         for (o, &q) in out.iter_mut().zip(perm) {
             if q != u32::MAX {

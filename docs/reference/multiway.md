@@ -88,6 +88,17 @@ table order: the players in the hand (action order), then `others`, unless `tabl
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
 next hands do not depend on it otherwise.
 
+## Alike suits
+
+With `isomorphism` (the default) cards that differ only in a suit the ranges and the board treat alike are solved once. The accuracy walks check that matching hands play alike, for 2 to 4 players, and value the left-out
+cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for the first two:
+
+- `suits_written_out`: this kind of solve was never tested with alike suits solved once (today: an `evaluator` other than `fast`), so every suit is solved: a larger tree, a slower solve.
+- `suits_untested`: the same, but the larger tree does not fit in memory and the smaller one does, so alike suits are solved once all the same.
+- `suits_apart`: matching hands were played differently. The numbers are right; solve again with `isomorphism: false`.
+
+A file solved in full opens in full: where that does not fit, the refusal says how much memory it needs.
+
 ## Node locking
 
 `locks[]`: `line` is the action path from the root, tokens joined by `-`: `x` check, `c` call, `f` fold,
