@@ -116,6 +116,11 @@ for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(js
   if (/joinPath\(.*Date\.now\(\)|saveTo:.*Date\.now\(\)/.test(line)) bad.push(`${f}: a file named by the time alone (api.js, unique): ${line.trim().slice(0, 90)}`);
 }
 
+// The server's classes run from 22 up, the grid from AA down: a class's place on it is range.js cellOf / cellClass, never its index divided.
+for (const f of readdirSync(jsDir)) for (const line of readFileSync(path.join(jsDir, f), 'utf8').split('\n')) {
+  if (/k % 13\) \*|k \/ 13\) \*/.test(line)) bad.push(`${f}: a hand class drawn at its index (range.js, cellOf): ${line.trim().slice(0, 90)}`);
+}
+
 // Windows that share a last solve: a thing goes when no living window shows it, and not before.
 const { make, GRACE = 20000 } = await load('holders.js');
 const shared = new Map();
