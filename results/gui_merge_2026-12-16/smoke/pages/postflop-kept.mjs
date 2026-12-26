@@ -105,6 +105,23 @@ export default async function (t) {
   await idle(); await sleep(300);
   check('solved without it: its before and after are gone', !/Before/.test(text('.pane-r')), sideOf(/Nodelock this/).slice(-160));
 
+  // Nodelocked, and taken away in the panel: no Before / After of a nodelock that is not there.
+  n = toasts.length;
+  click('Nodelock as is');
+  await toastAfter(n, /solved again/, 60000);
+  await idle(); await sleep(300);
+  check('before and after again', /Before/.test(text('.pane-r')));
+  click('Nodelock…');
+  await until(() => dialog(), 4000);
+  n = toasts.length;
+  await until(() => dialog().querySelector('[aria-label="Remove this nodelock"]'), 8000);
+  dialog().querySelector('[aria-label="Remove this nodelock"]').click();
+  await until(() => !$('.lk-x'), 60000);
+  await sleep(400);
+  dialog()?.querySelector('[aria-label=Close]')?.click();
+  await idle(); await sleep(300);
+  check('unlocked in the panel: before and after are gone', !/Before/.test(text('.pane-r')), sideOf(/Nodelock this/).slice(-160));
+
   // ---------- a file opened over it ----------
   const r = await api('postflop_solve', { board: 'Qs8d3c4h9c', pot: 22, stack: 61, oop_range: 'QQ,88,33,AQs,KQs,QJs,JTs,T9s,76s', ip_range: 'AA,KK,AQs,AQo,KQs,JJ,TT,T9s,65s', bets: { river: { bet: '75', raise: 'a' } }, cap: 2, accuracy: 0.5, seats: { oop: 'SB', ip: 'HJ', big_blind: 1 } });
   await api('postflop_save', { handle: r.handle, save: `${dir}/other.theta` });

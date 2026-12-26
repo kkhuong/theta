@@ -1323,7 +1323,8 @@ export function postflopPage() {
         stopBtn.hidden = false;
         try { const r = await job.promise; if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
       }),
-      onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
+      // The table's nodelock (Before / After) is not this one: an edit here may have taken it away.
+      onDone: async () => { lockCompare = null; solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
     });
   }
 
