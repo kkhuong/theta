@@ -85,7 +85,44 @@ fn every_file_of_the_server_is_inside_its_root() {
     assert!(saved(root.join("work/../work/open").join(own.file_name().unwrap())).is_err());
     assert!(theta_server::files::confine_operation("postflop_save", json!({"handle": "x", "path": own})).is_err());
     assert!(theta_server::files::confine_operation("postflop_load_multiway", json!({"file": own})).is_ok(), "reading it is no matter");
+    let put = |at: &std::path::Path| send(addr, "POST", &format!("/api/fs/upload?overwrite=1&path={}", q(at)), b"x").0;
+    assert_eq!(put(&own), 400, "a downloaded work file put back");
+    assert_eq!(put(&open.join("3way-1798272000001-ab12cd.theta")), 400, "an upload is a person's, whatever its name");
     std::fs::remove_file(&own).unwrap();
+    // PioSOLVER's own command for a save.
+    let (status, solved) = post(
+        addr,
+        "/api/postflop_solve",
+        &json!({"board": "Kh7d2c5s9h", "pot": 10, "stack": 10, "oop_range": "AA", "ip_range": "KK", "max_iterations": 10, "handle": "upi"}),
+    );
+    assert_eq!(status, 200, "{solved}");
+    let dump = |at: &std::path::Path| post(addr, "/api/upi", &json!({"handle": "upi", "commands": [format!("dump_tree {}", at.display())]})).1.to_string();
+    let answer = dump(&open.join("mine.cfr"));
+    assert!(answer.contains("another folder") && !open.join("mine.cfr").exists(), "{answer}");
+    let answer = dump(&root.join("mine.cfr"));
+    assert!(root.join("mine.cfr").exists(), "{answer}");
+    // The folder as a link to another one, and by a second link: it is the same folder.
+    #[cfg(unix)]
+    {
+        std::fs::remove_dir(&open).unwrap();
+        let big = root.join("big");
+        std::fs::create_dir(&big).unwrap();
+        std::os::unix::fs::symlink(&big, &open).unwrap();
+        std::os::unix::fs::symlink(&big, root.join("again")).unwrap();
+        let name = own.file_name().unwrap();
+        assert!(saved(own.clone()).is_ok(), "a page's own new file");
+        std::fs::write(&own, "a page's").unwrap();
+        std::os::unix::fs::symlink(&own, root.join("mine.theta")).unwrap();
+        for at in [own.clone(), root.join("again").join(name), big.join(name), root.join("mine.theta"), big.join("mine.theta")] {
+            assert!(saved(at.clone()).is_err(), "{}", at.display());
+            assert_eq!(put(&at), 400, "{}", at.display());
+        }
+        assert_eq!(std::fs::read_to_string(&own).unwrap(), "a page's");
+        for link in [root.join("mine.theta"), root.join("again"), open.clone()] {
+            std::fs::remove_file(link).unwrap();
+        }
+        std::fs::remove_dir_all(&big).unwrap();
+    }
     let (status, listing) = get(addr, "/api/fs/list");
     assert_eq!(status, 200);
     assert_eq!(listing["path"], json!(root.to_string_lossy()));

@@ -73,7 +73,7 @@ pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
     *workspace_cell().lock().unwrap() = Some(root.clone());
     clear_old_work(&root.join("work"), LEFT_FOR);
     // The files UPI commands name (`upi`: dump_tree, load_tree, ...) are confined too.
-    theta_api::postflop::set_path_guard(|path: &str| allowed(path));
+    theta_api::postflop::set_path_guard(|path: &str| allowed(path).and_then(|at| not_among_pages_files(&at).map(|()| at)));
     Ok(root)
 }
 
@@ -101,11 +101,17 @@ fn own_work_file(name: &str) -> bool {
 /// Refuses to write a person's file into [`open_dir`], where it would be cleared away: only a new file with a page's own name goes there.
 /// (Replacing one of them would give a person's save a page's name.)
 fn for_pages_only(path: &Path) -> Result<(), String> {
+    let own = path.file_name().is_some_and(|n| own_work_file(&n.to_string_lossy()));
+    let new = std::fs::symlink_metadata(path).is_err();
+    if own && new { Ok(()) } else { not_among_pages_files(path) }
+}
+
+/// Refuses any file in [`open_dir`]. Both are compared as they really are: the folder may be a link, or be written `Work/Open` on a disk that
+/// takes that for the same.
+fn not_among_pages_files(path: &Path) -> Result<(), String> {
     let Some(root) = root() else { return Ok(()) };
     let open = open_dir(&root.join("work"));
-    let at = resolve(path, &root);
-    let own = at.parent() == Some(open.as_path()) && at.file_name().is_some_and(|n| own_work_file(&n.to_string_lossy()));
-    if !at.starts_with(&open) || (own && !at.exists()) {
+    if !resolve(path, &root).starts_with(resolve(&open, &root)) {
         return Ok(());
     }
     Err(format!("{} is Theta's own folder for solves nobody saved, and it is cleared. Save in another folder.", open.display()))
@@ -530,7 +536,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                 return error(400, format!("{} is a directory", target.display()));
             }
             if given_path {
-                if let Err(e) = for_pages_only(&target) {
+                if let Err(e) = not_among_pages_files(&target) {
                     return error(400, e);
                 }
             }
