@@ -58,6 +58,6 @@ CUDA goes through the same per-thread stores and the same call (read in its sour
 
 ## Open
 
-- NVIDIA: `scripts/gpu-cloud/nvidia_memory_session.sh` runs these memory tests on CUDA and Vulkan and the two FGS races; then the check of 32-bit solves (results/f32_quality_2026-12-26), where the commit has it.
+- NVIDIA: `scripts/gpu-cloud/nvidia_memory_session.sh` runs these memory tests on CUDA and Vulkan and the two FGS races, nothing else.
 - Known small losses of `auto` on the 4090, left as they are: a 2-way flop in 16-bit storage (the CPU is taken where the GPU is 1.3 to 1.4 times faster, on solves of 0.6 to 2.2 s) and a
   small nodelocked 3-way river (1.16 times, on 67 ms).
