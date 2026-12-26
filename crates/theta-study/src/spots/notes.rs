@@ -52,9 +52,9 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
 }
 
 /// Why a solve in a storage without averages stopped above its target, and the way out: one sentence in the answer (`run.last_iterate_note`).
-/// None: it reached the target or was asked for none, or the storage keeps averages.
+/// None: it reached the target or was given none, or the storage keeps averages.
 pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, String> {
-    let asked = run["target_exploitability_pct"].as_f64().unwrap_or(0.0) > 0.0 && run["iterations"].as_u64() > Some(0);
+    let asked = run["target_exploitability_pct"].as_f64().unwrap_or(0.0) > 0.0;
     if !spot.fast || !asked || run["converged"] == true || run["cancelled"] == true {
         return Ok(None);
     }
@@ -64,7 +64,7 @@ pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, S
     }
     // (16 bits take no nodelock.)
     let out = if spot.engine.has_nodelocks()? { "f32" } else { "f32, or 16bit where f32 does not fit," };
-    Ok(Some(format!("stopped above its target: storage {storage} keeps no average strategy, and the last iterate it answers with goes up and down; storage {out} gets nearer")))
+    Ok(Some(crate::spike_guard::last_iterate_text(storage, out)))
 }
 
 /// The game of an open spot in words, as its file would name it, and its tournament: for a report's file.

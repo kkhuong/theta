@@ -491,6 +491,17 @@ fn a_last_iterate_above_its_target_says_so() {
     for (storage, more) in [("low_memory", json!({"low_memory": true})), ("compact", json!({"storage": "compact"}))] {
         let (h, note) = run(more.clone());
         let note = note.unwrap_or_else(|| panic!("{storage}: nothing said"));
+        // With the results a page shows, after every solve: Re-solve that gets there takes it away, one that does not brings it back.
+        let shown = || results_json(&get(&h).unwrap().lock().unwrap())["last_iterate_note"].as_str().map(String::from);
+        assert_eq!(shown().as_ref(), Some(&note));
+        for (accuracy, stays) in [(60.0, false), (0.0001, true)] {
+            exploit::call("postflop_resolve", &json!({"handle": h, "accuracy": accuracy, "max_iterations": 10})).unwrap().unwrap();
+            assert_eq!(shown().is_some(), stays, "{storage}, solved on to {accuracy} %");
+        }
+        if storage == "low_memory" {
+            lock(&json!({"handle": h, "line": "check", "strategy": {"QsQd": [0.9, 0.1]}, "partial": true, "max_iterations": 10, "accuracy": 0.0001})).unwrap();
+            assert!(shown().is_some_and(|n| n.contains("storage f32 gets nearer")), "a nodelock: {:?}, {} left", shown(), get(&h).unwrap().lock().unwrap().results.exploitability);
+        }
         assert!(note.contains(&format!("storage {storage} keeps no average")) && note.contains("16bit"), "{note}");
         spots().remove(&h);
         for quiet in [json!({"accuracy": 60}), json!({"accuracy": 0})] {

@@ -71,6 +71,11 @@ pub fn run_text(run: &Value) -> Option<String> {
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
+/// A solve in `storage`, which keeps no averages, stopped above its target; `out`: the storages that get nearer. 2-way and 3+ way.
+pub fn last_iterate_text(storage: &str, out: &str) -> String {
+    format!("stopped above its target: storage {storage} keeps no average strategy, and the last iterate it answers with goes up and down; storage {out} gets nearer")
+}
+
 fn guard_text(run: &Value) -> Option<String> {
     let f = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(f64::NAN);
     if let Some(w) = run.get("accuracy_warning").filter(|w| w.is_object()) {

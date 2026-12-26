@@ -734,7 +734,12 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             "nodes": nodes,
             "lines": lines,
         });
-        let warnings = suits::with_apart(parsed.warnings.clone(), &g);
+        let mut warnings = suits::with_apart(parsed.warnings.clone(), &g);
+        // (Under a tournament model a solve has no target.)
+        let most = 100.0 * gain.iter().fold(0.0, |m: f64, &x| m.max(x)) / pot;
+        if low_memory && solves && parsed.chip_ev && target > 0.0 && most > target {
+            warnings.push(theta_study::spike_guard::last_iterate_text("low_memory", "f32, or 16bit where f32 does not fit,").into());
+        }
         if !warnings.is_empty() {
             out["warnings"] = json!(warnings);
         }

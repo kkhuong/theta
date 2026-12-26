@@ -53,7 +53,7 @@ import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 import { saidLines, sayInPassing } from './usedsettings.js';
-import { fileHolds, solveWarnings } from './usedmodel.js';
+import { fileHolds, solveSays } from './usedmodel.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -350,7 +350,7 @@ export function postflopPage() {
       }
       toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable${weakerBeside(r)}`));
       await go('r:0');
-      if (simOn) { showSims('r:0'); sayInPassing(solveWarnings({ ...r, range_warnings: null })); }
+      if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...r, range_warnings: null })); }
     } catch (e) {
       showProblem(formErr, e, formBody);
     } finally {
@@ -368,7 +368,7 @@ export function postflopPage() {
     clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), bunchingBadge(r), unstableBadge(r), unsettledBadge(r), averagingBadge(r), deviceBadge(r), usedSettings(r, args),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null,
       // (The device and the bunching have badges, the ranges their own message.)
-      saidLines(solveWarnings({ ...r, range_warnings: null })));
+      saidLines(solveSays({ ...r, range_warnings: null })));
     accEl.hidden = false;
   }
 
@@ -1381,7 +1381,8 @@ export function postflopPage() {
   }
   /** What the opened file, or the storage the spot is held in, has to say beside its accuracy (`r`: the answer shown). */
   function fileSays(r) {
-    return fileNotes({ ...solveInfo, storage_note: r?.storage_note ?? solveInfo?.storage_note });
+    // (The last solve's note is with the results shown: gone where a nodelock or Re-solve got to the accuracy.)
+    return fileNotes({ ...solveInfo, storage_note: r?.storage_note ?? solveInfo?.storage_note, last_iterate_note: r?.last_iterate_note });
   }
   async function openTree(path, kind) {
     if (kind === 'report') { await openSavedReport(path); return; }

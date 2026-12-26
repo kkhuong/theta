@@ -1364,7 +1364,7 @@ converge (exploitability is measured on the answer, so a solve says so). A `.the
 save of a low-memory solve is a normal save (the last iterate as the strategy sums). It runs on the GPU too (`device`,
 below; `dcfr+` without `prune`). theta-postflop: `KernelOptions::last_iterate`, `tree::build_without_sums`,
 `Game::park_last_iterate`.
-A solve in `low_memory` or `compact` that stops above its accuracy says so (`run.last_iterate_note` and a line of the text): these keep no average
+A solve in `low_memory` or `compact` that stops above its accuracy says so (`run.last_iterate_note`, `last_iterate_note` with the results, a line of the text, and a note beside the accuracy in the app; 3-way among the `warnings`): these keep no average
 strategy, and `f32`, or `16bit` where f32 does not fit, gets nearer.
 
 **Compact storage** (`"storage": "compact"`, speed pass 2026-12-17, `results/speed_pass_2026-12-17/README.md`): for

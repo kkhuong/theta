@@ -143,6 +143,8 @@ struct Spot {
     file_notes: Vec<String>,
     /// Held in another storage than its file was solved in (the file's did not fit the memory): what every answer says of it.
     storage_note: Option<String>,
+    /// The last solve stopped above its target in a storage without averages (`notes::last_iterate`).
+    last_iterate_note: Option<String>,
     /// Of a spot kept open under its file's name ([`spot_for`]): the file as it was read.
     file_stamp: Option<Stamp>,
     /// The full solve whose strategies alone this is: not written over while they are all there is.
@@ -1120,7 +1122,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1231,7 +1233,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         nodelocks: Default::default(),
         fast_run: None,
         from_cache: false,
-        file_notes: vec![], storage_note: None, file_stamp: None, study_of: None,
+        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None,
         payoffs,
     };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
@@ -1867,8 +1869,11 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             "iterations"
         });
     }
-    if let Some(note) = notes::last_iterate(spot, &run)? {
-        run["last_iterate_note"] = json!(note);
+    if run["iterations"].as_u64() > Some(0) {
+        spot.last_iterate_note = notes::last_iterate(spot, &run)?;
+        if let Some(note) = &spot.last_iterate_note {
+            run["last_iterate_note"] = json!(note);
+        }
     }
     Ok(run)
 }
@@ -1907,6 +1912,10 @@ fn results_json(spot: &Spot) -> Value {
     // Only when set: answers without a pending nodelock change are as before (`lock::Book::stale`).
     if let Some(why) = &spot.nodelocks.stale {
         out["stale"] = json!(why);
+    }
+    // With the results wherever they are shown: of a solve, a nodelock, a file solved on.
+    if let Some(why) = &spot.last_iterate_note {
+        out["last_iterate_note"] = json!(why);
     }
     if let Some(why) = spot.exact.as_ref().map(|(_, why)| why).or(spot.storage_note.as_ref()) {
         out["storage_note"] = json!(why);
@@ -2833,7 +2842,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, file_stamp: None, study_of: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, payoffs };
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     // Theta's own measure, as after a .theta. A chip spot without nodelocks keeps the three decimals of Pio's text, with each player's
     // gain beside them (until 2026-12-26 it was 0).
