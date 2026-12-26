@@ -18,6 +18,11 @@ export default async function (t) {
   await until(() => t.button('Solve'));
   input(sel('Players at the table'), '3');
   await sleep(200);
+  click('Solve');
+  check('a new form: who posts the ante is asked', await until(() => /Nobody is said to post the ante/.test(text('.solve-bar')), 5000), text('.solve-bar').slice(0, 200));
+  click('BB ante', $('.pane-l .seg[aria-label="Ante"]'));
+  await sleep(200);
+  input($$('.pane-l input').find((x) => x.getAttribute('aria-label') === 'Ante'), '1');
   click('FGS', $('.pane-l .seg[aria-label="Payout model"]'));
   await sleep(300);
   // The blinds go up with no ante now: the new ante's size and who posts it are asked, nothing is assumed.
