@@ -174,14 +174,15 @@ pub(super) fn open(path: &str, resolve_again: bool, plain: bool, own: Value, hel
 fn paid_otherwise(said: &Value, spot: &Spot) -> Result<Option<String>, String> {
     let Some(p) = &spot.payoffs else { return Ok(None) };
     let now = p.pot_worth(spot.pot)?;
-    let of = |v: &Value, w: usize, i: usize| v["won_by"][w][i].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
-    for (i, who) in ["OOP", "IP"].iter().enumerate() {
+    for ((i, who), end) in ["OOP", "IP"].iter().enumerate().flat_map(|x| ["won_by", "all_in_won_by"].map(|k| (x, k))) {
+        let of = |v: &Value, w: usize, i: usize| v[end][w][i].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
         let (lost, won) = (of(&now, 1 - i, i)?, of(&now, i, i)?);
         let (their_lost, their_won) = (of(said, 1 - i, i)?, of(said, i, i)?);
         let least = 1e-6 * (won - lost).abs().max(1e-3 * won.abs());
         if (lost - their_lost).abs() > least || (won - their_won).abs() > least {
             return Ok(Some(format!(
-                "this Theta pays the ends otherwise than the one that solved the file: {who} has {their_won:.4} with the pot won and {their_lost:.4} with it lost there, {won:.4} and {lost:.4} here. All EVs and the accuracy shown are measured by this Theta's; the strategies are the ones that fitted the old values: solve on, or solve the spot again"
+                "this Theta pays the ends otherwise than the one that solved the file: {who} has {their_won:.4} with the pot won{} and {their_lost:.4} with it lost there, {won:.4} and {lost:.4} here. All EVs and the accuracy shown are measured by this Theta's; the strategies are the ones that fitted the old values: solve on, or solve the spot again",
+                if end == "won_by" { "" } else { " all-in" }
             )));
         }
     }

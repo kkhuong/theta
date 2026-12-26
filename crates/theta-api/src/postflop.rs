@@ -146,6 +146,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         passed_over.push(theta_runtime::file_notes::unknown_setting(&index.meta, &name)?);
         spot.as_object_mut().map(|m| m.shift_remove(&name));
     }
+    let target = multiway::Target::of_file(&index, &mut spot)?;
     let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
     // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
@@ -188,7 +189,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("save", json!(a.save));
     put("save_precision", json!(a.save_precision));
     put("device", json!(a.device));
-    let mut out = multiway_of(&spot, Some(read))?;
+    let mut out = multiway_of(&spot, Some((read, target)))?;
     out.json["file"] = json!(a.file);
     if !passed_over.is_empty() {
         passed_over.extend(out.json["file_info"]["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>());
@@ -220,8 +221,8 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     multiway_of(args, None)
 }
 
-/// `inputs`: the game of a file, which wins over the one `args` name.
-fn multiway_of(args: &Value, inputs: Option<multiway::inputs::Inputs>) -> Result<Output, String> {
+/// `file`: the game of a file and how it was solved, which win over what `args` name.
+fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::Target)>) -> Result<Output, String> {
     if !args.is_object() {
         return Err("invalid arguments: an object".into());
     }
@@ -234,7 +235,8 @@ fn multiway_of(args: &Value, inputs: Option<multiway::inputs::Inputs>) -> Result
     let mut args = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
     keep_loaded_fgs_depth(&mut args)?;
     let args = &args;
-    let mut a = with_cash(args)?;
+    // (A file's rake and caps are in its list: today's preset by that name is no matter of it.)
+    let mut a = if file.is_some() { args.clone() } else { with_cash(args)? };
     if a.get("save").is_some_and(|s| !s.is_null()) {
         // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
         // rebuilds the game from them.
@@ -249,7 +251,8 @@ fn multiway_of(args: &Value, inputs: Option<multiway::inputs::Inputs>) -> Result
         Some(b) if crate::postflop_bunching::method(b)?.is_some() => Some(b.clone()),
         _ => None,
     };
-    let beside = multiway::Beside { inputs, folds: bunching.clone() };
+    let (inputs, target) = file.unzip();
+    let beside = multiway::Beside { inputs, folds: bunching.clone(), target };
     let out = match bunching {
         None => {
             let mut out = multiway::solve_with(a, None, &beside)?;

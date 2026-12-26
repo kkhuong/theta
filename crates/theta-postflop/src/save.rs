@@ -88,8 +88,20 @@ pub(crate) fn millionths(chips: f64) -> [u8; 8] {
     theta_runtime::amount::Amount::near(chips).units().to_le_bytes()
 }
 
+/// A rake as a fingerprint takes it: the fraction, the cap (none: the largest number there is; a cap of 1e9 chips or more is none), 1 where pots won by a
+/// fold are raked too. Nothing but zeros without a rake.
+pub(crate) fn rake_in_a_fingerprint(fraction: f64, cap: f64, folds: bool) -> [u8; 17] {
+    let mut out = [0; 17];
+    if fraction != 0.0 {
+        out[..8].copy_from_slice(&fraction.to_le_bytes());
+        out[8..16].copy_from_slice(&if cap >= 1e9 { i64::MAX.to_le_bytes() } else { millionths(cap) });
+        out[16] = u8::from(folds);
+    }
+    out
+}
+
 /// The game as it was built, in one number that is the same on every machine and in every version (docs/reference/saves.md): SHA-256 over, in this
-/// order, the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the rake (fraction, cap, 1 where pots won by a fold are raked), and per decision in file order its path, the
+/// order, the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the rake ([`rake_in_a_fingerprint`]), and per decision in file order its path, the
 /// player, the pot, both players' chips in it and the actions' names. Numbers are little-endian, texts end with a 0. Amounts of chips are whole millionths (i64): how a
 /// program adds up a third of a blind changes no game. What the ends pay is not
 /// in it: tournament values come from functions whose last bit differs between machines.
@@ -106,9 +118,7 @@ fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) ->
         }
         h.update([0]);
     }
-    h.update(game.rake_fraction.to_le_bytes());
-    h.update(millionths(game.rake_cap));
-    h.update([u8::from(game.rake_folds)]);
+    h.update(rake_in_a_fingerprint(game.rake_fraction, game.rake_cap, game.rake_folds));
     for (path, a) in decisions {
         h.update(path);
         h.update([0, a.player as u8]);

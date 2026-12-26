@@ -148,6 +148,17 @@ enum Model {
     Continuation { payouts: Vec<f64>, players: usize, steps: usize, max_active: usize },
 }
 
+impl Model {
+    /// The blinds and ante of FGS's next level.
+    fn next_blinds(&self) -> impl Iterator<Item = f64> {
+        let level = match self {
+            Model::Fgs { next_level: Some(l), .. } => [l.big_blind, l.small_blind, l.ante],
+            _ => [0.0; 3],
+        };
+        level.into_iter()
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum BountyForm {
@@ -402,9 +413,10 @@ pub fn hand_of(t: &Table, rules: theta_preflop::betting::Compat) -> Result<Hand,
     if n > 10 {
         return Err(format!("a table of {n} players: this Theta values tables of up to 10"));
     }
-    if t.behind.len() != n || n < 2 || (1..t.seats.len()).any(|i| t.seats[..i].contains(&t.seats[i])) || t.seats.iter().any(|s| *s >= n) || amounts().any(|x| !(x.is_finite() && *x >= 0.0 && *x < 1e13)) {
+    if t.behind.len() != n || n < 2 || (1..t.seats.len()).any(|i| t.seats[..i].contains(&t.seats[i])) || t.seats.iter().any(|s| *s >= n) || amounts().any(|x| !(x.is_finite() && *x >= 0.0)) {
         return Err("a table that cannot be".into());
     }
+    countable(amounts().copied().chain(t.model.next_blinds()), grain)?;
     let units = |x: f64| grain.units(x);
     let model = match &t.model {
         Model::Icm { payouts, bounty } => EquityModel::Icm { payouts: payouts.clone(), bounty: prize(bounty) },
@@ -475,6 +487,10 @@ impl Folds {
         })
     }
 
+    pub fn method(&self) -> &str {
+        &self.method
+    }
+
     /// The players who folded as `bunching` takes them, nothing left to fill in.
     pub fn argument(&self) -> Result<Value, String> {
         // (Taken as "nobody folded" without a word, it would be another game than the file's.)
@@ -498,6 +514,13 @@ pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
         return Err(theta_runtime::fault::said::file_version(Some(newer)).text(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
     }
     T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
+}
+
+/// Refuses amounts of chips that together are more than can be counted exactly in the parts of `grain` (2^53 of them: 9,000 million chips in millionths).
+pub fn countable(amounts: impl Iterator<Item = f64>, grain: Grain) -> Result<(), String> {
+    let all: f64 = amounts.sum();
+    let most = (1u64 << 53) as f64 / grain.per_chip() as f64;
+    if all.is_finite() && all <= most { Ok(()) } else { Err(format!("{all:e} chips in all: at most {most:.0} can be counted in parts of 1/{} of a chip", grain.per_chip())) }
 }
 
 /// The rules a list names.

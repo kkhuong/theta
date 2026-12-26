@@ -71,4 +71,5 @@ A list goes to the solve beside the call, never in it: `inputs` typed into `post
 The settings of a two-player file name the decisions locked by PioSolver commands too (`locked_by_commands`): solved again on another tree, those locks were lost without being named.
 The reading of a typed call is a file of its own (`multiway/filled_in.rs`), the only one here that asks a default.
 The words of a file are counted before they are read as values (`stored::words`, one reader for all three kinds): a small file with 12 million numbers in its directory took 850 MB under a limit of 300.
+A third reader's points: a changed bounty or folded hands opened without a word (`all_in_won_by`; `settings.results` for three and more too); a solve that went on took today's target, checks, samples and guard (`settings.target`); one uncapped rake had two fingerprints; raises of 0.01 % without a limit overflowed the stack, with two players also; every stretch of solving was an entry of its own in `solved_with`, as the free memory was part of it.
 Not done: solving 5 and more; an `averaging` field of its own (`method.algorithm` says it); turns of four players beyond one small file.

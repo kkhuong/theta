@@ -71,7 +71,12 @@ pub(crate) fn check(cfg: &TreeConfig) -> Result<(), String> {
     let caps = &cfg.caps;
     let given = [("pot", Some(cfg.pot)), ("effective stack", Some(cfg.eff_stack)), ("chip_unit", Some(cfg.chip_unit)), ("max_bet", caps.max_bet), ("max_bet_total", caps.max_bet_total),
         ("min_bet", caps.min_bet), ("bet_increment", caps.bet_increment)];
-    given.into_iter().filter_map(|(what, x)| Some((what, x?))).try_for_each(|(what, x)| Amount::of(what, x).map(drop))
+    given.into_iter().filter_map(|(what, x)| Some((what, x?))).try_for_each(|(what, x)| Amount::of(what, x).map(drop))?;
+    // Every raise of every menus, the runout rules' too.
+    let menus = cfg.sizes.iter().flatten().chain(cfg.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
+    let raises = menus.flat_map(|m| m.raise.iter().chain(m.reraise.iter().flatten()).copied());
+    let step = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 }.max(caps.min_bet.unwrap_or(0.0));
+    crate::raises::check(cfg.pot, cfg.eff_stack, step, raises, cfg.cap.min(caps.max_raises.map_or(u32::MAX, |m| m.saturating_add(1))))
 }
 
 /// Whether a bet that leaves `behind` in a pot of `pot` with it becomes the all-in: less than `allin_threshold` of the pot, to the nearest unit, so that

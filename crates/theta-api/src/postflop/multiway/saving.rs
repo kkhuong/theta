@@ -22,6 +22,75 @@ pub(crate) fn without_the_call(settings: &mut Value) {
     }
 }
 
+/// How long a solve runs and how it is looked at on the way, everything filled in (`settings.target` of a file, with a two-player file's names).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
+pub struct Target {
+    /// % of the pot; under a tournament model a solve runs its iterations out.
+    pub accuracy_pct: f64,
+    /// "largest gain": a solve stops when every player's gain is within it.
+    pub accuracy_of: String,
+    pub max_iterations: u32,
+    pub check_every: u32,
+    /// Deals per iteration and player, for the algorithm "mccfr" alone.
+    pub mccfr_samples: usize,
+    pub spike_guard: bool,
+    pub spike_grace: f64,
+    /// "fast", "general" or "brute": how a showdown is counted, with one answer.
+    pub evaluator: String,
+}
+
+impl Target {
+    /// By the call, else as `file`'s solve ran, else by the program.
+    pub(super) fn of(args: &Value, file: Option<&Target>, low_memory: bool) -> Result<Target, String> {
+        let num = |k: &str| super::num(args, k);
+        let (on, grace) = theta_study::spike_guard::args_of(args);
+        let guard = theta_study::spike_guard::config(low_memory, on.or(file.map(|t| t.spike_guard)), grace.or(file.map(|t| t.spike_grace)))?;
+        Ok(Target {
+            accuracy_pct: num("target_exploitability")?.unwrap_or(file.map_or(0.3, |t| t.accuracy_pct)),
+            accuracy_of: "largest gain".into(),
+            max_iterations: num("iterations")?.unwrap_or(file.map_or(1000.0, |t| t.max_iterations.into())) as u32,
+            check_every: (num("check_every")?.unwrap_or(file.map_or(25.0, |t| t.check_every.into())) as u32).max(1),
+            mccfr_samples: num("mccfr_samples")?.unwrap_or(file.map_or(10000.0, |t| t.mccfr_samples as f64)) as usize,
+            spike_guard: guard.on,
+            spike_grace: guard.grace,
+            evaluator: args.get("evaluator").and_then(Value::as_str).map(String::from).or(file.map(|t| t.evaluator.clone())).unwrap_or("fast".into()),
+        })
+    }
+
+    /// Of a file, whose settings as typed (`spot`) take its numbers where they name one: the last solve's, not the first's.
+    pub(crate) fn of_file(index: &Index, spot: &mut Value) -> Result<Target, String> {
+        let t: Target = serde_json::from_value(index.meta["settings"]["target"].clone())
+            .map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("the file does not say how its solve ran (settings.target): {e}")))?;
+        let now = [("target_exploitability", json!(t.accuracy_pct)), ("check_every", json!(t.check_every)), ("mccfr_samples", json!(t.mccfr_samples)), ("spike_guard", json!(t.spike_guard)),
+            ("spike_grace", json!(t.spike_grace)), ("evaluator", json!(t.evaluator))];
+        for (k, v) in now {
+            if let Some(x) = spot.get_mut(k) {
+                *x = v;
+            }
+        }
+        Ok(t)
+    }
+}
+
+/// `settings.results` of a file, with a two-player file's names: by player, in what the payoffs pay.
+pub(super) fn results(ev: &[f64], gain: &[f64]) -> Value {
+    json!({"ev": ev, "mes": ev.iter().zip(gain).map(|(e, g)| e + g).collect::<Vec<_>>(), "largest_gain": gain.iter().copied().fold(f64::NEG_INFINITY, f64::max)})
+}
+
+/// As the two-player file's: what the file says it is worth against what is measured from it here. A thousandth of the pot is no rounding.
+pub(super) fn measured_otherwise(index: &Index, ev: &[f64], gain: &[f64], parsed: &Parsed) -> Result<Option<String>, String> {
+    let (said, now) = (&index.meta["settings"]["results"], results(ev, gain));
+    let mut off = 0f64;
+    for (k, p) in ["ev", "mes"].iter().flat_map(|k| (0..ev.len()).map(move |p| (k, p))) {
+        let there = said[*k][p].as_f64().ok_or_else(|| theta_runtime::fault::said::file_unreadable("This file").text("the file does not say what it is worth (settings.results)"))?;
+        off = off.max((there - now[*k][p].as_f64().unwrap_or(f64::NAN)).abs());
+    }
+    let pct = 100.0 * off / super::inputs::swing(parsed)?;
+    Ok((pct > 0.1).then(|| format!(
+        "this Theta reads other values from the file than the one that solved it (up to {pct:.2} % of the pot): its payoffs or its count of the folded hands are others now. The strategies are the ones that fitted the old values: solve on, or solve the spot again"
+    )))
+}
+
 /// The names in `settings` that are no argument of a 3-way solve.
 pub(crate) fn unknown(settings: &Value) -> Vec<String> {
     let schemas = [super::schema(), crate::postflop::multiway_schema()];
@@ -155,7 +224,7 @@ mod tests {
     fn every_argument_the_solve_reads_is_a_setting() {
         let sources = [include_str!("../multiway.rs"), include_str!("filled_in.rs"), include_str!("saving.rs"), include_str!("../../postflop.rs")];
         let mut read = std::collections::BTreeSet::new();
-        for (text, how) in sources.iter().flat_map(|t| ["args[\"", "args.get(\"", "num(&args, \"", "num(args, \"", "nums(args, \""].map(|h| (t, h))) {
+        for (text, how) in sources.iter().flat_map(|t| ["args[\"", "args.get(\"", "num(&args, \"", "num(args, \"", "nums(args, \"", "num(\""].map(|h| (t, h))) {
             read.extend(text.split(how).skip(1).filter_map(|rest| rest.split('"').next()).filter(|k| k.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
         }
         assert!(read.len() > 25 && read.contains("evaluator") && read.contains("check_every"), "{read:?}");

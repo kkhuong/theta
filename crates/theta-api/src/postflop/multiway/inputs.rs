@@ -159,7 +159,13 @@ impl Inputs {
             return Err(format!("{n} stacks, {} menus of bets, {} players' hands: one of each per player", t.bets.len(), self.hands.len()));
         }
         let grain = Grain::of_times(t.parts_of_a_chip / 100).filter(|g| g.per_chip() == t.parts_of_a_chip).ok_or("parts_of_a_chip: 100, 10000 or 1000000")?;
-        let amount = |x: f64| if x.is_finite() && (0.0..1e13).contains(&x) { Ok(grain.units(x)) } else { Err(format!("an amount of {x} chips")) };
+        let amount = |x: f64| if x.is_finite() && x >= 0.0 { Ok(grain.units(x)) } else { Err(format!("an amount of {x} chips")) };
+        let limits = [t.caps.max_bet, t.caps.max_bet_total, t.caps.bet_increment, t.caps.min_bet];
+        resolved::countable(t.stacks.iter().copied().chain([t.pot, t.chip_unit]).chain(limits.into_iter().flatten()), grain)?;
+        // (Who folded counts by each hand's weight alone with three and more.)
+        if let Some(f) = self.bunching.as_ref().filter(|f| f.method() != "marginal") {
+            return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("bunching: this Theta solves three and more players by the marginal method, not by {}", f.method())));
+        }
         let some = |x: Option<f64>| x.map(amount).transpose();
         let sizes = |l: &[f64]| l.iter().all(|x| *x > 0.0 && x.is_finite());
         if t.bets.iter().flatten().any(|m| !sizes(&m.bet) || !sizes(&m.raise)) {
@@ -221,21 +227,32 @@ impl Inputs {
     }
 }
 
-/// What everybody has when a player takes the pot at a showdown with no more chips put in, rake taken: by the player who wins, then by player. Null: chip EV.
+/// What everybody has when a player takes the pot at a showdown with no more chips put in, and with everybody all-in, rake taken: by the player who wins (the
+/// others tie for what he cannot win), then by player. Null: chip EV.
 pub(super) fn pot_worth(p: &Parsed) -> Result<Value, String> {
     if p.chip_ev {
         return Ok(Value::Null);
     }
     let n = p.cfg.stacks.len();
-    let key = EndKey { invested: vec![0; n], folded: vec![false; n] };
-    let won_by = (0..n)
+    let won_by = |invested: Vec<i64>| {
+        let key = EndKey { invested, folded: vec![false; n] };
+        (0..n)
         .map(|w| {
             let strength: Vec<Option<u32>> = (0..n).map(|q| Some(u32::from(q == w))).collect();
             let values = p.payoff.value.value(&p.payoff.end_state(&key, &strength).0)?;
             Ok(p.payoff.seat.iter().map(|&s| values[s]).collect::<Vec<f64>>())
         })
-        .collect::<Result<Vec<_>, String>>()?;
-    Ok(json!({"won_by": won_by}))
+        .collect::<Result<Vec<_>, String>>()
+    };
+    Ok(json!({"won_by": won_by(vec![0; n])?, "all_in_won_by": won_by(p.cfg.stacks.clone())?}))
+}
+
+/// What the pot is worth to a player at most: having it or not, in what the payoffs pay.
+pub(super) fn swing(p: &Parsed) -> Result<f64, String> {
+    let (now, n) = (pot_worth(p)?, p.cfg.stacks.len());
+    let of = |w: usize, q: usize| now["won_by"][w][q].as_f64().unwrap_or(0.0);
+    let pot = p.cfg.pot as f64 / p.cfg.chip as f64;
+    Ok(if now.is_null() { pot } else { (0..n).map(|q| of(q, q) - of((q + 1) % n, q)).fold(0.0, f64::max) }.max(f64::MIN_POSITIVE))
 }
 
 /// As the two-player file's: what a file says the pot is worth against what this program pays.
@@ -245,15 +262,15 @@ pub(super) fn paid_otherwise(said: &Value, p: &Parsed) -> Result<Option<String>,
         return Ok(None);
     }
     let n = p.cfg.stacks.len();
-    let of = |v: &Value, w: usize, q: usize| v["won_by"][w][q].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
-    for q in 0..n {
-        let swing = (of(&now, q, q)? - of(&now, (q + 1) % n, q)?).abs();
+    let of = |v: &Value, w: usize, q: usize, end: &str| v[end][w][q].as_f64().ok_or("the file does not say what the pot is worth (pot_worth)");
+    for (q, end) in (0..n).flat_map(|q| ["won_by", "all_in_won_by"].map(|e| (q, e))) {
+        let swing = (of(&now, q, q, end)? - of(&now, (q + 1) % n, q, end)?).abs();
         for w in 0..n {
-            let (here, there) = (of(&now, w, q)?, of(said, w, q)?);
+            let (here, there) = (of(&now, w, q, end)?, of(said, w, q, end)?);
             if (here - there).abs() > 1e-6 * swing.max(1e-3 * here.abs()) {
                 return Ok(Some(format!(
-                    "this Theta pays the ends otherwise than the one that solved the file: with the pot won by player {} player {} has {there:.4} there and {here:.4} here. All EVs and gains shown are measured by this Theta's; the strategies are the ones that fitted the old values: solve on, or solve the spot again",
-                    w + 1, q + 1
+                    "this Theta pays the ends otherwise than the one that solved the file: with the pot won{} by player {} player {} has {there:.4} there and {here:.4} here. All EVs and gains shown are measured by this Theta's; the strategies are the ones that fitted the old values: solve on, or solve the spot again",
+                    if end == "won_by" { "" } else { " all-in" }, w + 1, q + 1
                 )));
             }
         }

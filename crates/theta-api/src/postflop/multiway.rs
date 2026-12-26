@@ -26,7 +26,7 @@ use theta_preflop::grain::Grain;
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
 use filled_in::{amounts, filled_in, num, range_of};
 mod saving;
-pub use saving::settings_of;
+pub use saving::{settings_of, Target};
 pub(crate) use saving::{unknown, without_the_call};
 
 /// theta-preflop's hand-end valuation as the postflop engine's [`EndValue`].
@@ -77,6 +77,8 @@ pub struct Beside {
     pub inputs: Option<inputs::Inputs>,
     /// Who folded, as `bunching` says it, for the list of a call.
     pub folds: Option<Value>,
+    /// How a file's solve ran: what a call that goes on with it does not name is as it was.
+    pub target: Option<saving::Target>,
 }
 
 /// Every player's range of a spot (1326 weights each).
@@ -179,7 +181,9 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     let names: Vec<&str> = parsed.names.iter().map(String::as_str).collect();
     let ranges: Vec<&[f32]> = parsed.ranges.iter().map(Vec::as_slice).collect();
     theta_postflop::deals::check(&names, &ranges, &parsed.cfg.board, bunching)?;
-    let kind = match args.get("evaluator").and_then(Value::as_str).unwrap_or("fast") {
+    let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
+    let aim = saving::Target::of(&args, beside.target.as_ref(), low_memory)?;
+    let kind = match aim.evaluator.as_str() {
         "fast" => Kind::Fast,
         "general" => Kind::General,
         "brute" => Kind::Brute,
@@ -189,9 +193,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         Some(mb) => (mb * 1048576.0) as usize,
         None => theta_postflop::multiway::solver::default_memory_limit(),
     };
-    let iterations = num(&args, "iterations")?.unwrap_or(1000.0) as u32;
-    let target = num(&args, "target_exploitability")?.unwrap_or(0.3);
-    let every = (num(&args, "check_every")?.unwrap_or(25.0) as u32).max(1);
+    let (iterations, target, every) = (aim.max_iterations, aim.accuracy_pct, aim.check_every);
     let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
     // 0 or absent: theta's thread setting (THETA_THREADS, else every core).
     let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Multiway, num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
@@ -208,7 +210,6 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
     let named = args.get("device").and_then(Value::as_str);
     let device = route::Device::asked(named)?;
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
-    let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
     let ask = twins::Ask {
         players: parsed.ranges.len(),
         kind,
@@ -295,13 +296,13 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         }
         let (solving, before) = (std::time::Instant::now(), g.iterations as u64);
         let mut notes = saving::read_with(loaded.as_ref(), &g, &parsed)?;
+        let as_paid = notes.is_empty();
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / parsed.cfg.chip as f64;
         let log = std::cell::RefCell::new(vec![]);
         // The spike guard (theta-study spike_guard; on for the low-memory last iterate). Under a tournament model the
         // gains are not chips, so only its relative tests apply.
-        let (spike_guard, spike_grace) = theta_study::spike_guard::args_of(&args);
-        let mut guard = theta_study::spike_guard::config(low_memory, spike_guard, spike_grace)?;
+        let mut guard = theta_study::spike_guard::config(low_memory, Some(aim.spike_guard), Some(aim.spike_grace))?;
         if !parsed.chip_ev {
             guard.detector.min_rise_pct = 0.0;
         }
@@ -311,7 +312,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             target_pct: target,
             stop_at_target: parsed.chip_ev,
             pot,
-            mccfr_samples: num(&args, "mccfr_samples")?.unwrap_or(10000.0) as usize,
+            mccfr_samples: aim.mccfr_samples,
             unlock_at,
             guard,
         };
@@ -322,6 +323,12 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         // Nothing to iterate (a save that is only read): the CPU's readout, whatever the device.
         let solves = g.iterations < plan.iterations;
         let device = if solves || named.is_some() { device } else { route::Device::Cpu };
+        // What the file says it is worth, before anything is solved on.
+        let compared = loaded.as_ref().filter(|i| as_paid && i.same_numbers(&g));
+        if let Some(i) = compared.filter(|_| solves) {
+            let (ev, gain) = g.exploitability();
+            notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
+        }
         let routed = route::solve(&mut g, &plan, device, &mut restart, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
@@ -333,13 +340,20 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
         let ran = saving::Ran { device, threads, max_mem, before, seconds: solving.elapsed().as_secs_f64() };
         notes.extend(saving::note(&mut g, &args, loaded.as_ref(), &routed, ran));
         let run::Outcome { ev, gain, guard, root_values } = routed.outcome;
+        if let Some(i) = compared.filter(|_| !solves) {
+            notes.extend(saving::measured_otherwise(i, &ev, &gain, &parsed)?);
+        }
         let mut save_error = None;
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
                 let precision = save_precision(&args)?;
                 let (settings, mut notes) = settings_of(&args);
                 notes.extend(g.notes.not_carried_over());
-                let settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)))?;
+                let mut settings = saving::in_words(settings, &parsed, (g.iterations > 0).then_some((&gain[..], pot)))?;
+                settings["results"] = saving::results(&ev, &gain);
+                // (Nothing solved in this call: how many iterations it was given stays.)
+                let given = beside.target.as_ref().filter(|_| !solves).map_or(iterations, |t| t.max_iterations);
+                settings["target"] = json!(saving::Target { max_iterations: given, ..aim.clone() });
                 let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
                 // A file that cannot be written after all (a full disk) must not take the solve's answer with it.

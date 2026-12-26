@@ -164,3 +164,112 @@ fn a_call_cannot_bring_a_list_of_its_own() {
         }
     }
 }
+
+/// Prizes and folded hands are not in the fingerprint: what the file says it is worth (`settings.results`) shows another count of them, read alone and solved on.
+#[test]
+fn what_a_file_is_worth_is_compared() {
+    let d = Files::new("many-worth");
+    let all = spots();
+    // (Hands that who folded makes rarer: sets and top pairs against them.)
+    let mut folded = with(&river(3), json!({"bunching": {"folded": [{"seat": "HJ", "range": "KK,QQ,AQ,77"}, {"seat": "LJ", "range": "KK,AA,AK"}]}}));
+    for (p, range) in ["KQ,JTs,99", "QQ,A5s,KJ", "77,44,AQ,AK"].iter().enumerate() {
+        folded["players"][p]["range"] = json!(range);
+    }
+    let icm = all.iter().find(|s| s.0 == "icm and a bounty").unwrap().1.clone();
+    let note = |file: &str, more: u64| open(file, more).unwrap()["file_info"]["notes"].to_string();
+    for (n, spot, change) in [
+        ("icm and a bounty", icm, (&|m: &mut Value| m["settings"]["inputs"]["payoffs"]["model"]["bounty"]["factor"] = json!(1.0)) as &dyn Fn(&mut Value)),
+        ("folded hands", folded, &|m: &mut Value| m["settings"]["inputs"]["bunching"] = Value::Null),
+    ] {
+        let file = d.solved("x.theta", &spot);
+        for more in [0, 5] {
+            assert!(!note(&file, more).contains("other"), "{n}: {}", note(&file, more));
+            let said = note(&d.changed(&file, change), more);
+            assert!(said.contains("otherwise") || said.contains("other values"), "{n}, {more} more iterations: nothing said");
+        }
+    }
+    // Every spot, and each storage, reads what it wrote.
+    for (n, spot) in all {
+        for more in [json!({}), json!({"compress": false})] {
+            let file = d.solved("x.theta", &with(&spot, more));
+            assert!([0, 5].iter().all(|k| !note(&file, *k).contains("other values")), "{n}: {}", note(&file, 0));
+        }
+    }
+    let e = open(&d.changed(&d.solved("x.theta", &river(3)), |m| drop(m["settings"].as_object_mut().unwrap().remove("results"))), 0).unwrap_err();
+    assert!(e.contains("results"), "{e}");
+}
+
+/// Solved on, a file goes by what its solve ran with, typed or not; what the call names wins, and stays in the file it writes.
+#[test]
+fn a_file_goes_on_as_its_solve_ran() {
+    let d = Files::new("many-target");
+    let target = |f: &str| Index::read_file(f).unwrap().meta["settings"]["target"].clone();
+    let file = d.solved("x.theta", &river(3));
+    assert_eq!(target(&file), json!({"accuracy_pct": 0.3, "accuracy_of": "largest gain", "max_iterations": 20, "check_every": 25, "mccfr_samples": 10000, "spike_guard": false, "spike_grace": 0.25, "evaluator": "fast"}));
+    // As if the program had filled in others: nothing was typed.
+    let other = d.changed(&file, |m| {
+        let t = &mut m["settings"]["target"];
+        (t["accuracy_pct"], t["check_every"], t["spike_grace"], t["evaluator"]) = (json!(1e-9), json!(7), json!(0.5), json!("general"));
+    });
+    let on = |more: Value| {
+        let to = d.at("on.theta");
+        let o = call("postflop_load_multiway", &with(&json!({"file": other, "threads": 1, "device": "cpu", "iterations": 30, "save": to}), more)).unwrap();
+        (o["convergence"].as_array().unwrap().iter().map(|c| c["iteration"].as_u64().unwrap()).collect::<Vec<_>>(), o["evaluator"].clone(), target(&to))
+    };
+    let (checks, evaluator, t) = on(json!({}));
+    assert_eq!((checks, evaluator), (vec![21, 28, 35, 42, 49, 50], json!("general")));
+    assert_eq!((&t["check_every"], &t["spike_grace"], &t["max_iterations"], &t["accuracy_pct"]), (&json!(7), &json!(0.5), &json!(50), &json!(1e-9)));
+    let (checks, _, t) = on(json!({"check_every": 10}));
+    assert_eq!((checks, &t["check_every"]), (vec![30, 40, 50], &json!(10)));
+    // Opened and written again with nothing solved: as it was. MCCFR's deals: of the file too.
+    call("postflop_load_multiway", &json!({"file": other, "threads": 1, "save": d.at("again.theta")})).unwrap();
+    assert_eq!(target(&d.at("again.theta")), target(&other));
+    let sampled = with(&river(3), json!({"algorithm": "mccfr", "compress": false, "iterations": 4}));
+    let few = d.solved("few.theta", &with(&sampled, json!({"mccfr_samples": 50})));
+    let unsaid = d.changed(&few, |m| drop(m["settings"]["spot"].as_object_mut().unwrap().remove("mccfr_samples")));
+    assert_eq!(answer(&open(&few, 4).unwrap()), answer(&open(&unsaid, 4).unwrap()));
+    for k in ["accuracy_pct", "check_every", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"] {
+        let e = open(&d.changed(&file, |m| drop(m["settings"]["target"].as_object_mut().unwrap().remove(k))), 0).unwrap_err();
+        assert!(e.contains(k), "{e}");
+    }
+}
+
+/// One game has one fingerprint: without a cap in whatever parts of a chip it is counted, without a rake whatever is typed of its cap. And two caps have two.
+#[test]
+fn a_rake_without_a_cap_is_one_rake() {
+    let d = Files::new("many-rake");
+    let print = |more: Value| Index::read_file(&d.solved("x.theta", &with(&river(3), more))).unwrap().meta["fingerprint"].clone();
+    // (An eighth-thousandth on a seat that is not in the pot makes the parts of a chip finer and changes nothing else.)
+    let uncapped = json!({"rake": {"fraction": 0.05}, "others": [50]});
+    assert_eq!(print(uncapped.clone()), print(with(&uncapped, json!({"others": [50.000125]}))));
+    assert_eq!(print(uncapped.clone()), print(json!({"rake": {"fraction": 0.05, "cap": 2e9}})));
+    assert_ne!(print(uncapped), print(json!({"rake": {"fraction": 0.05, "cap": 3}})));
+    assert_eq!(print(json!({})), print(json!({"rake": {"fraction": 0, "cap": 3}})));
+}
+
+/// Made-up files: raises without end, more chips than can be counted, a method no solve of three has. Refused, with the program still there.
+#[test]
+fn what_cannot_be_built_is_refused() {
+    let d = Files::new("many-made-up");
+    let folded = d.solved("folded.theta", &spots()[3].1);
+    let e = open(&d.changed(&folded, |m| m["settings"]["inputs"]["bunching"]["method"] = json!("exact")), 0).unwrap_err();
+    assert!(e.contains("marginal"), "{e}");
+    let file = d.solved("x.theta", &river(3));
+    let endless = |m: &mut Value| {
+        let t = &mut m["settings"]["inputs"]["tree"];
+        t["stacks"] = json!([1e6, 1e6, 1e6]);
+        t["bets_and_raises_per_street"] = json!(4_000_000_000u32);
+        t["bets"].as_array_mut().unwrap().iter_mut().flat_map(|p| p.as_array_mut().unwrap()).for_each(|m| (m["bet"], m["raise"]) = (json!([0.001]), json!([0.001])));
+    };
+    let e = open(&d.changed(&file, endless), 0).unwrap_err();
+    assert!(e.contains("without a limit"), "{e}");
+    let e = open(&d.changed(&file, |m| m["settings"]["inputs"]["tree"]["stacks"] = json!([9e13, 9e13, 9e13])), 0).unwrap_err();
+    assert!(e.contains("can be counted"), "{e}");
+    // Two players, typed.
+    let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 100, "stack": 100000, "chip_unit": 0.0001, "cap": 4_000_000_000u32, "max_iterations": 1, "threads": 1, "bets": {"river": {"bet": "1", "raise": "0.001"}}, "oop_range": "AA", "ip_range": "KK", "bunching": "none"});
+    for more in [json!({}), json!({"estimate_only": true})] {
+        let e = call("postflop_solve", &with(&two, more)).unwrap_err();
+        assert!(e.contains("without a limit"), "{e}");
+    }
+    call("postflop_solve", &with(&two, json!({"bets": {"river": {"bet": "33", "raise": "50"}}}))).unwrap();
+}

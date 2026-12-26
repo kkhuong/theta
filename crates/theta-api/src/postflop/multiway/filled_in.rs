@@ -225,6 +225,7 @@ pub(super) fn filled_in(args: &Value, folds: Option<&Value>) -> Result<(inputs::
             return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest()));
         }
     }
+    theta_study::spots::resolved::countable(given.iter().map(|x| x.1.abs()), grain)?;
     let warnings = theta_study::equity::rounding_warnings(&given, grain);
     let units = |chips: f64| grain.units(chips);
     let n = players.len();

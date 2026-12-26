@@ -333,7 +333,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
 }
 
 /// The game as it was built, in one number: SHA-256 over the board (its cards by name), each player's hands (two cards by name, the weight's four bytes), the
-/// rake (fraction, cap in chips), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
+/// rake (`crate::save::rake_in_a_fingerprint`; pots won by a fold are always raked), and per decision in file order its line, the player, the pot and the actions' names. Numbers are little-endian, amounts of chips whole millionths (i64), texts end with a 0. What
 /// the ends pay is not in it (`settings.pot_worth`), as in the two-player file.
 fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
     use sha2::Digest;
@@ -349,8 +349,7 @@ fn fingerprint(game: &Game, decisions: &[(String, &ActionNode)]) -> String {
         h.update([0]);
     }
     let (fraction, cap) = game.rake.map_or((0.0, 0.0), |r| (r.fraction, r.cap as f64 / c.chip as f64));
-    h.update(fraction.to_le_bytes());
-    h.update(crate::save::millionths(cap));
+    h.update(crate::save::rake_in_a_fingerprint(fraction, cap, true));
     for (line, a) in decisions {
         h.update(line);
         h.update([0, a.player as u8]);
@@ -442,6 +441,11 @@ pub struct Decision {
 }
 
 impl Index {
+    /// Whether `game` holds the file's numbers as they were solved: all of them, in the storage they were solved in.
+    pub fn same_numbers(&self, game: &Game) -> bool {
+        self.meta["contents"] == "full" && self.meta["compressed"] == game.packed && self.iteration() > 0
+    }
+
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
         use stored::header;
         let (header, _) = header::Header::read(r)?;

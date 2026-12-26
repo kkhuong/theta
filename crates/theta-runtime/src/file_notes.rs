@@ -28,9 +28,9 @@ const TOP: [&str; 35] = [
 /// theirs; the words about the solve are looked at by nobody.)
 const PARTS: [(&str, &[&str]); 6] = [
     ("/settings", &["spot", "iterations", "results", "locked", "locked_by_commands", "inputs", "target", "held", "stale", "ladders", "pot_worth"]),
-    ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s"]),
-    ("/settings/results", &["ev", "mes", "exploitability"]),
-    ("/settings/pot_worth", &["won_by"]),
+    ("/settings/target", &["accuracy_pct", "max_iterations", "accuracy_of", "time_limit_s", "check_every", "mccfr_samples", "spike_guard", "spike_grace", "evaluator"]),
+    ("/settings/results", &["ev", "mes", "exploitability", "largest_gain"]),
+    ("/settings/pot_worth", &["won_by", "all_in_won_by"]),
     ("/method", &["algorithm", "pruning", "answer"]),
     ("/layout", &["chunks", "directory", "record", "numbers", "after_the_numbers", "order", "answer", "paths", "players", "hands"]),
 ];
@@ -40,7 +40,7 @@ fn unknown(meta: &Value) -> Vec<String> {
     let names = |v: &Value, known: &[&str]| v.as_object().into_iter().flatten().map(|(k, _)| k.clone()).filter(|k| !known.contains(&k.as_str())).collect::<Vec<_>>();
     let mut out = names(meta, &TOP);
     if meta["kind"] == "postflop" || meta["kind"] == "multiway" {
-        // (A 3+ way file has fewer of them in its settings: `inputs`, `spot`, `pot_worth`.)
+        // (A 3+ way file has fewer of them in its settings: `inputs`, `spot`, `pot_worth`, `target`, `results`.)
         for (part, known) in PARTS {
             let of = part[1..].replace('/', ".");
             out.extend(meta.pointer(part).into_iter().flat_map(|v| names(v, known)).map(|k| format!("{of}.{k}")));
@@ -210,17 +210,20 @@ impl Notes {
         put("gpus", json!(s.gpu.map(|g| vec![reason(&g)])));
         put("threads", json!(s.threads));
         put("algorithm", json!(s.algorithm));
-        put("memory_limit_bytes", json!(s.memory_limit));
         put("unit", json!(s.unit));
         let counts = ["iterations_from", "iterations_to", "seconds", "stretches", "peak_process_bytes"];
         let peak = crate::os::peak_rss_bytes();
+        // (What is free is another number every moment: part of the way of solving it made every stretch an entry of its own. The least of them stays.)
+        let least = |a: Option<u64>, b: Option<u64>| a.into_iter().chain(b).min();
         if let Some(last) = self.solved_with.last_mut().filter(|l| e.iter().all(|(k, v)| l[k] == *v)) {
             last["iterations_to"] = json!(s.iterations.1);
             last["seconds"] = json!(round(last["seconds"].as_f64().unwrap_or(0.0) + s.seconds));
             last["stretches"] = json!(last["stretches"].as_u64().unwrap_or(1).saturating_add(1));
+            last["memory_limit_bytes"] = json!(least(s.memory_limit, last["memory_limit_bytes"].as_u64()));
             last["peak_process_bytes"] = json!(peak.max(last["peak_process_bytes"].as_u64()));
             return;
         }
+        e.insert("memory_limit_bytes".into(), json!(s.memory_limit));
         for (k, v) in counts.iter().zip([json!(s.iterations.0), json!(s.iterations.1), json!(round(s.seconds)), json!(1), json!(peak)]) {
             e.insert(k.to_string(), v);
         }
@@ -318,11 +321,12 @@ mod tests {
     fn a_stretch_on_the_same_machine_adds_to_its_entry() {
         let mut n = Notes::default();
         let s = |device: &str, a, b| Stretch { device: device.into(), threads: 4, iterations: (a, b), seconds: 1.5, ..Default::default() };
-        n.solved(s("cpu", 0, 100));
-        n.solved(s("cpu", 100, 150));
+        n.solved(Stretch { memory_limit: Some(7), ..s("cpu", 0, 100) });
+        n.solved(Stretch { memory_limit: Some(5), ..s("cpu", 100, 150) });
         n.solved(s("gpu", 150, 200));
         assert_eq!(n.solved_with.len(), 2);
         let first = &n.solved_with[0];
+        assert_eq!(first["memory_limit_bytes"], 5);
         assert_eq!((&first["iterations_from"], &first["iterations_to"], &first["seconds"], &first["stretches"]), (&json!(0), &json!(150), &json!(3.0), &json!(2)));
         // Every word is there, unknown ones as null; and it comes back from a file as it was, without what is not ours.
         assert!(first.get("gpu_kernel").is_some_and(Value::is_null) && first.get("commit").is_some());

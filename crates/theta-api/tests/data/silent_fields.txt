@@ -264,6 +264,9 @@ three.game.rake
 three.game.rake.cap
 three.game.rake.fraction
 three.game.stacks
+three.settings.results.ev
+three.settings.results.largest_gain
+three.settings.results.mes
 three.solved_with.algorithm
 three.solved_with.arch
 three.solved_with.commit
