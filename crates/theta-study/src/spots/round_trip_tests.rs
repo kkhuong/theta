@@ -1037,3 +1037,30 @@ fn a_upi_command_after_pios_lock_shows_pios_number() {
         spots().remove(&h);
     }
 }
+
+/// A player model on a spot of strategies alone is refused before its nodelocks are on, and so is taking one off.
+#[test]
+fn a_model_on_a_small_file_changes_nothing_when_it_is_refused() {
+    let d = theta_runtime::tempdir::TempDir::new("model-small");
+    let small = d.join("small.theta").to_string_lossy().into_owned();
+    let (mut spot, _) = build_and_solve(&request("f32", "reduced", "none", "cpu"), None).unwrap();
+    save_spot(&mut spot, &small, true).unwrap();
+    let handle = register(None, load_native(&small, false, None).unwrap());
+    let state = || get(&handle).unwrap().lock().unwrap().engine.state().unwrap();
+    let before = state();
+    let model = json!({"name": "m", "postflop": {"any": {"fold_to_bet": 0.9}}});
+    let ask = |more: Value| {
+        let mut a = json!({"handle": handle, "player": "ip", "model": model, "accuracy": 0});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        as_model::run(&a)
+    };
+    assert!(ask(json!({"max_iterations": 20})).unwrap_err().contains("strategies only"));
+    assert_eq!(state(), before);
+    // Nodelocks alone, without a solve, may be put on; to take them off and solve is refused, and they stay.
+    ask(json!({"max_iterations": 0})).unwrap();
+    let with = state();
+    assert!(with != before);
+    assert!(ask(json!({"off": true, "max_iterations": 20})).unwrap_err().contains("strategies only"));
+    assert_eq!(state(), with);
+    close(&json!({"handle": handle})).unwrap();
+}

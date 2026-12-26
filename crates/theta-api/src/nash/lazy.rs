@@ -179,6 +179,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
         }
     }
     let (save, new_id) = small_save(&file);
+    save.check_rows()?;
 
     let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();

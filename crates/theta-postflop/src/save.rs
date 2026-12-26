@@ -776,6 +776,7 @@ impl Index {
             let plen = u16::from_le_bytes([e[12], e[13]]) as usize;
             paths.push(String::from_utf8(take(plen)?.to_vec()).map_err(|_| "a path is not UTF-8")?);
         }
+        stored::in_order(&chunks, &places, None)?;
         Ok(Index { meta, paths, chunks, places, cache: None })
     }
 
@@ -823,6 +824,7 @@ impl Index {
         use rayon::prelude::*;
         let k = Self::batch_chunks();
         let (lo, hi) = (b * k, ((b + 1) * k).min(self.chunks.len()));
+        stored::together(&self.chunks[lo.min(hi)..hi])?;
         let mut stored = Vec::with_capacity(hi.saturating_sub(lo));
         for &(offset, len, _) in &self.chunks[lo.min(hi)..hi] {
             stored.push(stored::read_at(r, offset, len.into()).map_err(|e| format!("the file ends early: {e}"))?);

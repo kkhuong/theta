@@ -223,6 +223,23 @@ impl Save {
         self.notes.tournament = named::tournament(setup, model, 0.0, false, &self.notes.tournament);
     }
 
+    /// Refuses a file whose rows are not what its tree says: a decision's numbers fit its buckets and actions, before the flop its buckets are the 169
+    /// hands, a nodelock is of one of its actions. Whoever shows a file without building its solver (which checks this too) asks first.
+    pub fn check_rows(&self) -> Result<(), String> {
+        for (id, node) in self.nodes.iter().enumerate() {
+            let Body::Decision { street, children, data: Some(d), .. } = &node.body else { continue };
+            let n = children.len();
+            let fits = n > 0
+                && theta_preflop::mc::buckets_of(d.kind, n, d.values.len()) == Some(d.buckets)
+                && (*street > 0 || d.buckets == theta_preflop::hands::NUM_CLASSES)
+                && d.locked.iter().all(|(action, f)| *action < n && f.len() == d.buckets);
+            if !fits {
+                return Err(theta_runtime::fault::said::file_unreadable("This file").text(format!("node {id} of the file does not hold a number for every hand and action: it is damaged")));
+            }
+        }
+        Ok(())
+    }
+
     /// The tree alone, in the form [`McSolver::from_tree`] takes.
     pub fn tree(&self) -> Result<Vec<TreeNode>, String> {
         self.nodes

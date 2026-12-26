@@ -682,7 +682,7 @@ impl Index {
             return Err("the directory's tables do not match its counts".into());
         }
         let word = |b: &[u8], i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
-        let chunk_table = (0..chunks)
+        let chunk_table: Vec<(u64, u32, u32)> = (0..chunks)
             .map(|i| {
                 let e = &c[16 * i..16 * i + 16];
                 (
@@ -693,7 +693,8 @@ impl Index {
             })
             .collect();
         let rest = &c[16 * chunks..];
-        let places = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
+        let places: Vec<(u32, u32, u32)> = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
+        stored::in_order(&chunk_table, &places, Some(NO_CHUNK))?;
         let settings = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
         crate::set_grain(&mut tree, crate::grain_of(&settings)?);
         let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);

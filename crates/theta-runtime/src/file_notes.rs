@@ -60,11 +60,16 @@ fn here() -> &'static Map<String, Value> {
     })
 }
 
+/// A reason as a file keeps it: its first line, short. (A failed driver may say pages.)
+fn reason(text: &str) -> String {
+    text.trim().lines().next().unwrap_or("").chars().filter(|c| !c.is_control()).take(300).collect()
+}
+
 /// `entry` with `keys` alone, its texts cut to a line: what is taken over from a file.
 fn only(entry: &Value, keys: &[&str]) -> Option<Value> {
     let short = |v: &Value| match v {
-        Value::String(s) => json!(s.chars().filter(|c| !c.is_control()).take(300).collect::<String>()),
-        Value::Array(a) => json!(a.iter().filter_map(Value::as_str).take(8).map(|s| s.chars().take(300).collect::<String>()).collect::<Vec<_>>()),
+        Value::String(s) => json!(reason(s)),
+        Value::Array(a) => json!(a.iter().filter_map(Value::as_str).take(8).map(reason).collect::<Vec<_>>()),
         Value::Object(_) => Value::Null,
         v => v.clone(),
     };
@@ -91,10 +96,12 @@ impl Notes {
     pub fn read(meta: &Value) -> Notes {
         let list = |k: &str, keys: &[&str]| newest(meta[k].as_array().into_iter().flatten().filter_map(|e| only(e, keys)).collect());
         Notes {
-            strategy_only: match meta["contents"].as_str() {
-                Some(c) => c == "strategy",
-                None => meta["precision"] == "strategy16",
-            },
+            // (`strategies_only`: a small file saved again in full numbers on 2026-12-25, which has no `contents`.)
+            strategy_only: meta["strategies_only"] == true
+                || match meta["contents"].as_str() {
+                    Some(c) => c == "strategy",
+                    None => meta["precision"] == "strategy16",
+                },
             solved_with: list("solved_with", &MACHINE),
             changes: list("changes", &CHANGE),
             tournament: Some(&meta["tournament"]).filter(|t| t.is_object()).cloned().unwrap_or_default(),
@@ -109,9 +116,9 @@ impl Notes {
         let mut e = here().clone();
         let mut put = |k: &str, v: Value| drop(e.insert(k.into(), v));
         put("device", json!(s.device));
-        put("gpu_kernel", json!(s.gpu_kernel));
-        put("not_on_the_gpu", json!(s.not_on_the_gpu));
-        put("gpus", json!(s.gpu.map(|g| vec![g])));
+        put("gpu_kernel", json!(s.gpu_kernel.as_deref().map(reason)));
+        put("not_on_the_gpu", json!(s.not_on_the_gpu.as_deref().map(reason)));
+        put("gpus", json!(s.gpu.map(|g| vec![reason(&g)])));
         put("threads", json!(s.threads));
         put("memory_limit_bytes", json!(s.memory_limit));
         put("unit", json!(s.unit));
@@ -133,7 +140,8 @@ impl Notes {
 
     /// Notes a change of the method or a device that refused, once in a row.
     pub fn changed(&mut self, at_iteration: u64, what: &str, from: &str, to: &str, why: &str) {
-        let same = |l: &Value| l["what"] == what && l["from"] == from && l["to"] == to && l["why"] == why;
+        let why = &reason(why);
+        let same = |l: &Value| l["what"] == what && l["from"] == from && l["to"] == to && l["why"] == why.as_str();
         if !self.changes.last().is_some_and(same) {
             self.changes.push(json!({"at_iteration": at_iteration, "what": what, "from": from, "to": to, "why": why}));
             self.changes = newest(std::mem::take(&mut self.changes));
@@ -217,5 +225,23 @@ mod tests {
         n.write(&mut meta, true);
         assert!(Notes::read(&meta).may_solve_on("solve it again").unwrap_err().contains("solve it again"));
         assert!(Notes::read(&json!({"precision": "strategy16"})).strategy_only && !Notes::read(&json!({})).strategy_only);
+    }
+
+    #[test]
+    fn a_reason_goes_into_a_file_as_its_first_line() {
+        let why = format!("the GPU failed: {}\nsecond line", "x".repeat(1000));
+        let mut n = Notes::default();
+        n.solved(Stretch { device: "cpu".into(), not_on_the_gpu: Some(why.clone()), iterations: (0, 1), ..Default::default() });
+        n.changed(1, "device", "gpu", "cpu", &why);
+        n.changed(1, "device", "gpu", "cpu", &why);
+        let said = n.changes[0]["why"].as_str().unwrap();
+        assert!(n.changes.len() == 1 && said.starts_with("the GPU failed: x") && said.len() == 300 && n.solved_with[0]["not_on_the_gpu"] == said);
+    }
+
+    #[test]
+    fn a_small_file_saved_again_in_full_numbers_is_still_strategies() {
+        let read = |meta: Value| Notes::read(&meta).strategy_only;
+        assert!(read(json!({"precision": "f32", "strategies_only": true})) && read(json!({"precision": "f32", "contents": "strategy"})) && read(json!({"precision": "strategy16"})));
+        assert!(!read(json!({"precision": "f32"})) && !read(json!({"precision": "f32", "contents": "full"})));
     }
 }

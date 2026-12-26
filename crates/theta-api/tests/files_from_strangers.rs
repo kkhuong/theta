@@ -79,6 +79,36 @@ fn before_the_flop() {
 }
 
 #[test]
+fn before_the_flop_shown_from_the_disk() {
+    strange("load", &["preflop.theta"], json!({"lazy": true, "nodes": {"open": ["[]"], "depth": 1}}), mangled::theta);
+}
+
+/// A row for one bucket where the 169 hands are read: said, whichever way the file is opened; and a nodelock of an action that is not there.
+#[test]
+fn rows_that_do_not_fit_the_tree_are_refused() {
+    let d = TempDir::new("short-rows");
+    let whole = theta_save::Save::read_theta(std::fs::File::open(format!("{}/tests/data/saves/2026-12-25/preflop.theta", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
+    let file = d.join("short.theta").to_string_lossy().into_owned();
+    for (what, viewer) in [("one bucket", false), ("one bucket", true), ("a nodelock", false), ("a nodelock", true)] {
+        let mut save = if viewer { theta_hrc::HrcSave::viewer(&whole) } else { whole.clone() };
+        let theta_save::Body::Decision { data: Some(data), children, .. } = &mut save.nodes[0].body else { panic!() };
+        if what == "one bucket" {
+            data.values.truncate(theta_hrc::edit::store_len(data.kind, children.len(), 1).unwrap());
+            data.buckets = 1;
+        } else {
+            data.locked.push((children.len(), vec![1.0; data.buckets]));
+        }
+        save.write_theta_file(&file, Default::default()).unwrap();
+        for more in [json!({}), json!({"full": true}), json!({"lazy": true, "nodes": {"open": ["[]"], "depth": 0}})] {
+            let mut a = json!({"path": file});
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let e = theta_api::call("load", &a).unwrap_err();
+            assert!(e.contains("for every hand and action"), "{what}, viewer {viewer}, {more}: {e}");
+        }
+    }
+}
+
+#[test]
 fn before_the_flop_from_hrc() {
     strange("load", &["preflop.hrcz"], json!({"full": true}), |file, dice| {
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(file)).unwrap();
@@ -145,4 +175,35 @@ fn a_report() {
         }
         out
     });
+}
+
+/// A file made so that many decisions point to one record: each would be unpacked into its own copy. Refused by where the records lie, before any is read.
+#[test]
+fn records_that_share_bytes_are_refused() {
+    let d = TempDir::new("shared-records");
+    for (name, op, key) in [("f32-reduced.theta", "postflop_load", "file"), ("3way-f32.theta", "postflop_load_multiway", "file"), ("preflop.theta", "load", "path")] {
+        let b = std::fs::read(format!("{}/tests/data/saves/2026-12-25/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
+        let mut dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
+        let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
+        let meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
+        // The second record's place is the first one's.
+        let (first, step) = match meta["nodes"].as_u64() {
+            Some(nodes) => (dir.len() - 12 * nodes as usize, 12),
+            None => {
+                let at = 4 + n + 16 * meta["chunks"].as_u64().unwrap() as usize;
+                (at, 14 + u16::from_le_bytes([dir[at + 12], dir[at + 13]]) as usize)
+            }
+        };
+        let place: [u8; 12] = dir[first..first + 12].try_into().unwrap();
+        dir[first + step..first + step + 12].copy_from_slice(&place);
+        let dir = zstd::bulk::compress(&dir, 3).unwrap();
+        let mut out = b[..word(16)].to_vec();
+        out[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
+        out.extend(dir);
+        let file = d.join(name).to_string_lossy().into_owned();
+        std::fs::write(&file, out).unwrap();
+        let e = theta_api::call(op, &json!({key: file})).unwrap_err();
+        assert!(e.contains("one behind the other"), "{name}: {e}");
+    }
 }

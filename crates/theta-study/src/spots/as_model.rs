@@ -66,6 +66,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         return Err("play as model needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
     }
     let max_iterations = args.get("max_iterations").and_then(Value::as_u64).unwrap_or_else(|| spot.default_max_iterations());
+    // Before anything changes: a refusal half-way would leave the model's nodelocks on.
+    super::may_solve_on(&spot, max_iterations)?;
     let accuracy = args.get("accuracy").and_then(Value::as_f64).unwrap_or(0.5);
     let check_every = args.get("check_every").and_then(Value::as_u64);
     let user_locks = spot.locked.clone();

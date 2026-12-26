@@ -93,7 +93,8 @@ Set for the whole program and in no file: HRC's mode, and the switches of the ro
 
 Opening: a file that is damaged, of another kind, or from a newer theta (a storage it does not know); a tree larger than the memory limit in every storage that
 holds its numbers; exact bunching weights over their own limit; a 3-way file from before 2026-12-24 (its solve could be wrong). Solving on: `gpu_only` where the GPU
-cannot run the spot. For the matrix below the list is `REFUSED` in `round_trip_tests.rs`: a refusal that is not on it fails the test, and so does an entry nothing meets.
+cannot run the spot. A player model on a spot of strategies alone (`postflop_play_as_model`, also `off`), before
+anything changes, unless `max_iterations` is 0: solve it from the start first (`postflop_resolve` with `from_start`). A file whose records share bytes or do not fit its tree (made by hand: no writer ever left one). For the matrix below the list is `REFUSED` in `round_trip_tests.rs`: a refusal that is not on it fails the test, and so does an entry nothing meets.
 
 ## What of the writer is in a file
 
@@ -114,7 +115,8 @@ Names of players: "Names and free text" below.
 The same words in every kind (`theta_runtime::file_notes`), beside the game and the numbers. Nothing opens or solves by them; the answers that open a file show them as `file_info`.
 
 - **`contents`:** `full` (regrets and averages: can be solved on) or `strategy` (to study). What needs regrets is refused for the second kind with the way out: from the start. A small file saved again in full numbers stays `strategy`; a report always is.
-- **`solved_with`:** a note of the machine and program for finding faults, one entry per machine and way of solving (at most 20). **Never an instruction:** no opener, key, estimate or tuning reads it. No path, serial number, user or computer name.
+- **`solved_with`:** a note of the machine and program for finding faults, one entry per machine and way of solving (at most 20). **Never an instruction:** no opener, key, estimate or tuning reads it. Reasons (why no GPU ran, what a GPU failed with) go in as their first line, as the
+  program said them.
 - **`changes`:** a change of storage or device on the way, with the iteration and the reason.
 - **`tournament`** (null: no tournament payoffs): model, the FGS depth as used and where it came from, players left and at the table, stacks, total and average stack in chips and bb, blinds, ante, places paid, prizes, bounties; `entries` and `buy_in` null until something gives
   them. Blinds nobody gave are null, and so is the average in bb, unless the model plays the next hands with them (FGS): the solver takes a tenth of the pot then. Where these words and the settings differ the solve goes by the settings, with a note.

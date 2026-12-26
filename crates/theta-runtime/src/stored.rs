@@ -53,6 +53,28 @@ pub fn fits(need: u64, instead: &str) -> Result<(), String> {
     }
 }
 
+/// Where the chunks (offset, stored length, raw length) and the records in them (chunk, offset, length; `none`: no record) lie: one behind the other, as
+/// every writer puts them. A file whose records share bytes is made, not damaged: each would be unpacked into a copy of its own, from a few KB to
+/// more than the memory.
+pub fn in_order(chunks: &[(u64, u32, u32)], places: &[(u32, u32, u32)], none: Option<u32>) -> Result<(), String> {
+    let apart = chunks.windows(2).all(|w| w[0].0.checked_add(w[0].1.into()).is_some_and(|end| end <= w[1].0));
+    let mut last = (0u32, 0u64);
+    let records = places.iter().filter(|p| Some(p.0) != none).all(|&(c, at, len)| {
+        let fine = c > last.0 || (c == last.0 && u64::from(at) >= last.1);
+        last = (c, u64::from(at) + u64::from(len));
+        fine
+    });
+    match apart && records {
+        true => Ok(()),
+        false => Err(crate::fault::said::file_unreadable("This file").text("the file's parts do not lie one behind the other: it is damaged")),
+    }
+}
+
+/// Refuses chunks that are unpacked together where they need more than the memory: said by the sizes in the file, before any is.
+pub fn together(chunks: &[(u64, u32, u32)]) -> Result<(), String> {
+    fits(chunks.iter().map(|c| u64::from(c.2)).sum::<u64>().saturating_mul(2), "")
+}
+
 /// The most a summary takes.
 const SUMMARY_MAX: u64 = 1 << 20;
 

@@ -59,7 +59,7 @@ The command line's list of operations: `contents` of `postflop_load`, and descri
 
 ### Not run, open
 
-- **The CI step for files of Windows and a Mac** (`ci.yml`, `saves elsewhere`) is written and its script was run here on Linux only: it needs a public run. Its artifacts are then the fixtures of those systems.
+- **Files of a Mac** are in `tests/data/saves/2026-12-26-mac` (written on an M-series Mac by 12737bbd9, opened there and here, 35 of 35). **The CI step for files of Windows** (`ci.yml`, `saves elsewhere`) is written and its script was run here on Linux only: it needs a public run.
 - Metal: nothing here touches a kernel; the round trip's Metal cells are the Mac's (`--features gpu`). CUDA: not run.
 - The study-only opening in the app (a question where a file is too large) was not looked at in a browser.
 - A ladder's name and a report's title stay as the user typed them: if they may not go into a file either, `saving::ladder_of_a_file` and `report_file::save` are the places.
