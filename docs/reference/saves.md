@@ -231,11 +231,7 @@ Said before the numbers are read, with what the tree takes and what the limit is
 
 - **A spot set aside for want of memory** and read back where only a smaller storage fits goes on in it; its exact file stays until the spot is closed and the answers say so (`storage_note`), but it is not
   read back in full when there is room again.
-- **A nodelock on part of a range in a spot of Pio's algorithms `pio_cfr` and `original_pio`** is not held while it solves (QQ nodelocked to check 25 % checked 76 to 100 % after 200 iterations): seen 2026-12-25, not looked into; the
-  other Pio algorithms not tried. A `.cfr` of such a spot holds what was played, and opening nodelocks that.
 - **An older `.cfr`** (before 2026-12-25) of a spot with a player model opens without the model's nodelocks, and nothing in the file tells that it had any.
-- **Pio's `lock_node` in Theta's own measure:** `exploitability` of Theta's kernel does not honour it (24.0 where Pio's text says 0.81), so `postflop_resolve` on such a spot aims at a number it cannot reach. After a
-  `upi` command a chip spot shows Pio's number. The fix belongs in the measuring walks (`fast.rs` best response and river, `measure.rs` `values`).
 - **3-way files too large in 16 bits** cannot be studied: no smaller storage exists for them.
 - **Files from strangers:** every reader gets damaged files in the tests (`files_from_strangers`) and answers in words. That is no proof: a file made with intent by somebody who knows the code has not been tried.
 
@@ -257,6 +253,7 @@ They run in the ordinary tests on every system: job `test <system> n/3` of `.git
 | `theta-api/tests/saved_files.rs` | the files of earlier days (`tests/data/saves/<day>`): those of before the first release are refused in plain words, the others open for ever; 3-way and 4-way in every storage, solved on; their nodelocks, also lifted before, at and after the save |
 | `theta-postflop`, `check_lock_saves` | a nodelocked 3-way solve of a GPU kernel (CubeCL: `gpu3_cubecl_nodelocked_solves_open_as_saved`, on software Vulkan with `THETA_GPU3_DF=0`; Metal: `gpu3_nodelocked_solves_open_as_saved`), saved, opened, solved on by the CPU and the device: to the bit |
 | `theta-api/tests/preflop_mc_gpu.rs`, `a_nodelocked_hand_of_the_device_opens_with_its_nodelocks` | a preflop hand nodelocked and dealt on the device (the kernel's safe twin), as `.theta` and `.hrcz`: read and sampled on, the nodelocks held |
+| `spots/pio_lock_tests.rs` | nodelocks (part of a range, one suit, a whole decision) x every algorithm: held while it solves, through a `.theta` and a `.cfr`, solved on; the solve around them gets accurate |
 | `round_trip_tests.rs`, `nodelocks_come_back_from_a_cfr` | nodelocks through a `.cfr`: its settings name the hands (`nodelocked_hands`), opening puts them back; an older file: the whole decision, said |
 | `theta-api/tests/native_saves.rs` | `.cfr` of every storage or a refusal that keeps the tree; preflop `.theta` and `.hrcz`, there and back |
 | `theta-api/tests/saved_without_vulkan.rs` | a file on a machine without a usable GPU, for `gpu_only`: it opens and reads; solving on is refused with the reason the machine gives |

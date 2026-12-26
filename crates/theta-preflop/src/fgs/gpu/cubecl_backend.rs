@@ -19,7 +19,8 @@
 
 use super::{bounds, Batch, Precision, LANES, TAB_CUM, TAB_TRIPLE};
 use cubecl::prelude::*;
-use theta_runtime::cubecl_device::{device, CubeBuf, DeviceInfo};
+use theta_runtime::cubecl_device::{device, device_error, CubeBuf, DeviceInfo};
+use theta_runtime::cubecl_memory;
 
 /// A number: `hi` alone (f64), or the unevaluated sum `hi + lo` (double-float).
 #[derive(CubeType, Clone, Copy)]
@@ -862,6 +863,8 @@ pub struct CubeclBackend {
     client: Client,
     info: DeviceInfo,
     precision: Precision,
+    /// On the stream every batch uses, whichever thread it comes from: each has a new one, and a stream's free pages serve only itself.
+    home: CubeBuf,
     tab: Option<(crate::betting::Compat, CubeBuf)>,
     started: std::collections::VecDeque<Started>,
 }
@@ -887,6 +890,7 @@ impl CubeclBackend {
             return Err(why);
         }
         Ok(CubeclBackend {
+            home: CubeBuf::empty(&client, 1),
             client,
             info,
             precision,
@@ -932,7 +936,7 @@ impl super::Backend for CubeclBackend {
         batch: &Batch,
         rounds: &[super::Round],
     ) -> Result<(), String> {
-        let started = no_panic(|| {
+        let started = self.home.clone().on_its_stream(|| no_panic(|| {
             if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
                 self.tab = Some((
                     tables.compat,
@@ -943,18 +947,18 @@ impl super::Backend for CubeclBackend {
                 Precision::F64 => self.launch::<f64>(tables, batch, rounds),
                 Precision::DoubleFloat => self.launch::<f32>(tables, batch, rounds),
             }
-        })?;
+        }))?;
         self.started.push_back(started);
         Ok(())
     }
 
     fn finish(&mut self) -> Result<Vec<f64>, String> {
         let s = self.started.pop_front().ok_or("no FGS batch was started")?;
-        let words = no_panic(|| {
+        let words = self.home.on_its_stream(|| no_panic(|| {
             let mut buffers = vec![("out", &s.out, s.numbers * 2)];
             buffers.extend(s.written.iter().map(|(what, b)| (*what, b, 0)));
             CubeBuf::read_guarded(&self.client, &buffers)
-        })?
+        }))?
         .swap_remove(0);
         Ok(words
             .as_chunks::<2>()
@@ -968,6 +972,10 @@ impl super::Backend for CubeclBackend {
         self.started.clear();
         // A kernel that wrote past its buffer may have changed the tables: they are uploaded again.
         self.tab = None;
+    }
+
+    fn give_back(&mut self, all: bool) {
+        cubecl_memory::give_back(&self.client, if all { 0 } else { cubecl_memory::keeps(&self.client) });
     }
 
     /// WebGPU's default is 128 MB, half of [`super::BATCH_BYTES`].
@@ -1099,7 +1107,7 @@ impl CubeclBackend {
             mode,
         );
         // Off to the device now, not when the results are read.
-        c.flush().map_err(|e| format!("CubeCL: {e:?}"))?;
+        c.flush().map_err(|e| device_error(&e))?;
         Ok(Started {
             out,
             numbers: hands * shape.n,

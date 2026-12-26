@@ -51,6 +51,14 @@ pub fn is_past_end(error: &str) -> bool {
     error.contains(PAST_END)
 }
 
+/// The words for a device without room (`cubecl_device::device_error`).
+pub const NO_MEMORY: &str = "not enough memory on the GPU";
+
+/// Whether an error is the device's lack of memory: it passes when others give theirs back.
+pub fn is_no_memory(error: &str) -> bool {
+    error.contains(NO_MEMORY)
+}
+
 /// How an injected step fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {

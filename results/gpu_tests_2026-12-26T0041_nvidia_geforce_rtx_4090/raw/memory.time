@@ -1,0 +1,23 @@
+	Command being timed: "/root/theta-target/release/theta --no-tune --json call postflop_solve {"board":"KhTh4c","pot":610,"stack":9670,"oop_range":"99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o","ip_range":"22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo","cap":2,"bets":{"flop":{"bet":"50","raise":"60"},"turn":{"bet":"50","raise":"60"},"river":{"bet":"50","raise":"60"}},"storage":"compact","device":"gpu_only","accuracy":0,"max_iterations":40,"check_every":20,"cache":false,"memory_mb":100000}"
+	User time (seconds): 9.42
+	System time (seconds): 0.69
+	Percent of CPU this job got: 300%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:03.36
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1936852
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 158238
+	Voluntary context switches: 17513
+	Involuntary context switches: 132
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 688
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

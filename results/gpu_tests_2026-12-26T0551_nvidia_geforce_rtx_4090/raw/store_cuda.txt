@@ -1,0 +1,49 @@
+   Compiling memchr v2.8.4
+   Compiling indexmap v2.15.0
+   Compiling serde_json v1.0.157
+   Compiling tracel-llvm-bundler v23.1.0-4
+   Compiling cubecl-llvm v0.11.4
+   Compiling aho-corasick v1.1.5
+   Compiling combine v4.6.10
+   Compiling object v0.40.0
+   Compiling nom v8.0.0
+   Compiling naga-types v30.0.2
+   Compiling naga v30.0.2
+   Compiling wgpu-types v30.0.2
+   Compiling regex-automata v0.4.19
+   Compiling tynm v0.2.0
+   Compiling regex v1.13.2
+   Compiling pliron v0.19.0
+   Compiling sanitize-filename v0.6.0
+   Compiling backtrace v0.3.77
+   Compiling cubecl-environment v0.11.4
+   Compiling cubecl-common v0.11.4
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-hal v30.0.2
+   Compiling tracel-rspirv v0.16.1+sdk-1.4.357.0
+   Compiling pliron-llvm v0.19.0
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling wgpu-core v30.0.2
+   Compiling wgpu v30.0.2
+   Compiling pliron-spirv v0.16.1+sdk-1.4.357.0
+   Compiling cubecl-ir v0.11.4
+   Compiling cubecl-monitoring v0.11.4
+   Compiling cubecl-runtime v0.11.4
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-server v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling cubecl-spirv v0.11.4
+   Compiling cubecl-cpp v0.11.4
+   Compiling cubecl-wgpu v0.11.4
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+    Finished `fast-test` profile [optimized] target(s) in 1m 21s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-runtime/7943820fd58d1961/out/theta_runtime-7943820fd58d1961)
+
+running 2 tests
+test cubecl_memory::tests::a_small_card_keeps_less ... ok
+test cubecl_memory::tests::free_pages_go_back_and_held_ones_stay ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 103 filtered out; finished in 1.55s
+

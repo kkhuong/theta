@@ -1,7 +1,7 @@
-//! Time per iteration of the Pio walks (`iterate_v4_small`, `iterate_v4_large`) against the fast DCFR on one tree,
+//! Time per iteration of the Pio walks (`v4`, `v4l`, `pio`: pio_cfr, `orig`: original_pio) against the fast DCFR on one tree,
 //! and a checksum of the Pio walk's state (to confirm a speed change keeps the bits).
 //!
-//! `cargo run --release -p theta-postflop --example bench_pio -- <board> <v4|v4l|fast> [iterations]`
+//! `cargo run --release -p theta-pio --example bench_pio -- <board> <v4|v4l|pio|orig|fast> [iterations]`
 //! Tree: theta-check's flop ranges, pot 1000, stack 3500, 75 % + all-in, cap 2 (a turn board: stack 2000).
 
 use std::time::Instant;
@@ -79,6 +79,7 @@ fn main() {
             "v4" => g.iterate_v4_small(),
             "v4l" => g.iterate_v4_large(),
             "pio" => g.iterate_pio_cfr(),
+            "orig" => g.iterate_original_pio(),
             _ => g.iterate(),
         }
     }

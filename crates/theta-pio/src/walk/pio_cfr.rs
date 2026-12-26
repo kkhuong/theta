@@ -629,7 +629,8 @@ pub(crate) fn pio_cfr_hand(
 /// `pio_cfr` walk. Acting children share both reaches. A non-acting node
 /// multiplies the opponent reach by the played strategy and sums the child
 /// values. One action is a pass-through. A locked node is played and not updated (the reading of Pio
-/// this was ported from updated it, so a nodelock drifted to the unlocked answer: audit 2026-12-22).
+/// this was ported from updated it, so a nodelock drifted to the unlocked answer: audit 2026-12-22), and so
+/// is a hand under a combo lock (`ActionNode::frozen`), beside hands that learn.
 // The arguments are separate inputs of one routine; a struct would only rename them.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pio_cfr_walk(
@@ -786,7 +787,11 @@ pub(crate) fn pio_cfr_walk(
                 let mut av = vec![0.0f32; n_act];
                 let mut rr = vec![0.0f32; n_act];
                 let mut ss = vec![0.0f32; n_act];
+                let held = a.frozen().map(<[bool]>::to_vec);
                 for h in 0..n {
+                    if held.as_ref().is_some_and(|f| f[h]) {
+                        continue;
+                    }
                     for i in 0..n_act {
                         old[i] = a.regrets[i * n + h];
                         av[i] = vals[i][h] as f32;
@@ -813,7 +818,7 @@ pub(crate) fn pio_cfr_walk(
                     }
                 }
                 if let Some(m) = dmask {
-                    mask_dead_rows(&mut a.strat_sum, m, n);
+                    mask_dead_strategy(a, m, n);
                 }
                 v
             } else {

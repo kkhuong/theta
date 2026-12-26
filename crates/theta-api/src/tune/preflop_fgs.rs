@@ -171,7 +171,7 @@ pub(super) fn fgs_classes(
         let hands = match s.clean(|| build(players, depth, true)) {
             Err(e) if super::ends(&e) => return Err(e),
             Err(e) => {
-                cpu_only(format!("the GPU failed: {e}"));
+                cpu_only(theta_runtime::tuning::gpu_failed_note(&e));
                 continue;
             }
             Ok((_, _, 0)) => {
@@ -205,7 +205,7 @@ pub(super) fn fgs_classes(
             }
         }
         if let Some(e) = failed {
-            cpu_only(format!("the GPU failed: {e}"));
+            cpu_only(theta_runtime::tuning::gpu_failed_note(&e));
             note(
                 s,
                 &format!("{class}: the GPU failed while timing, the CPU: {e}"),
@@ -270,6 +270,26 @@ mod tests {
         }
         let (seconds, ends, on_gpu) = build(6, 1, false).unwrap();
         assert!(seconds > 0.0 && ends.len() > 100 && on_gpu == 0);
+    }
+
+    /// The two dear classes alone, on a real GPU (minutes on a slow one): each has GPU times, no failure for want of memory, and what lies free
+    /// of the device's memory afterwards is under the limit (2026-12-26, a 24 GB card: both ended with "out of device memory").
+    #[cfg(feature = "gpu-cubecl")]
+    #[test]
+    #[ignore = "a race of minutes: on a GPU, by name"]
+    fn the_dear_classes_have_gpu_times() {
+        use theta_runtime::cubecl_memory::{held, keeps};
+        let (client, info) = theta_runtime::cubecl_device::device().unwrap();
+        let mut s = Session::new(Profile::Default, crate::tune::Machine::now(), std::time::Duration::from_secs(3600), None);
+        let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
+        fgs_classes(&mut s, true, &mut table, &mut costs, &mut detail).unwrap();
+        eprintln!("{}: {:?}, {} may lie free", info.text(), held(&client), keeps(&client));
+        for &(players, depth) in spots(Profile::Default, true) {
+            let key = gpu::class(players, depth).key();
+            eprintln!("{key}: {}", detail[&key]);
+            assert!(detail[&key]["gpu_runs_ms"].as_array().is_some_and(|r| r.len() >= 3) && detail[&key]["agrees"] == true, "{}", detail[&key]);
+        }
+        assert!(held(&client).free() <= keeps(&client));
     }
 
     /// The race itself. Without a device: the CPU for the whole path, with the reason. With one (CI: a software device): each

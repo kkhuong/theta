@@ -602,6 +602,29 @@ impl Session {
         slot.as_mut().map(|g| f(&mut g.game))
     }
 
+    /// After a `.theta` file was put into the built game: the hands it holds are combo locks for Pio's walks and
+    /// commands too (`walk::combo_locks_of_frozen`).
+    pub fn take_frozen_hands(&mut self) {
+        if let Some(g) = self.game_lock().as_mut() {
+            let (game, pio) = g.parts();
+            crate::walk::combo_locks_of_frozen(&mut game.root, pio, &game.t.hands);
+            // (A nodelock on one of two twin cards: each is read at its own place again.)
+            g.look_at_suits();
+            if g.suits_differ {
+                g.suit_iso = false;
+            }
+        }
+    }
+
+    /// Every dealt card is its own from here on: a path below a deal no longer goes to its twin's (`suit_iso`), nor do the
+    /// walks average the suits. For a caller that locks below a deal: `lock_node` sent the lock to the twin card, while
+    /// `set_strategy` and `show_strategy` stay at the card named.
+    pub fn tell_twin_cards_apart(&mut self) {
+        if let Some(g) = self.game_lock().as_mut() {
+            g.suit_iso = false;
+        }
+    }
+
     /// True after `stdoutredi` until `stdoutback`. The reply text is already in that file.
     pub fn stdout_redirected(&self) -> bool {
         self.stdout_file
@@ -1615,7 +1638,6 @@ impl Session {
             bytes[i] = b;
         }
         let scattered = scatter_lock_bytes(&bytes, sels[0], sels[1], board.len());
-        let width = hand_width(&board) as usize;
         let blocked = mask_of(&board);
         let hands = g.t.hands[player].clone();
         let weights = g.t.weights[player].clone();
@@ -1623,7 +1645,9 @@ impl Session {
         for (&(c1, c2), &w) in hands.iter().zip(&weights) {
             let i = combo_index(c1, c2);
             let on_board = blocked & (1u64 << c1 | 1u64 << c2) != 0;
-            if i < width && !on_board && w > 0.0 && scattered[i] == 0 {
+            // (On a river too every hand counts: its lane is its strength position, always below the width. Until 2026-12-26
+            // hands of combo index 1081 and more, those with the ace or king of spades, did not, and a lock beside them locked them too.)
+            if !on_board && w > 0.0 && scattered[i] == 0 {
                 covered = false;
                 break;
             }
@@ -1835,6 +1859,7 @@ impl Session {
         let small = self.built_small_strats;
         let mut slot = self.game_lock();
         let g = slot.as_mut().expect("tree checked");
+        g.look_at_suits();
         let (idx, reach) = partial_target(g, path)?;
         let node = node_at(&g.root, &idx).expect("partial path");
         let street = pio_street(node);
@@ -5904,6 +5929,9 @@ impl Session {
             Some(n) => start_iter.saturating_add(n).min(i32::MAX as u32),
             None => i32::MAX as u32,
         };
+        if let Some(g) = self.game_lock().as_mut() {
+            g.look_at_suits();
+        }
         self.gate.begin();
         // A calibration in the background stops for it.
         let solving = theta_runtime::tuning::solving();
@@ -18083,6 +18111,21 @@ TOTAL: 6
         betting_river(&mut river);
         let mut river_bytes = vec!["0".to_string(); NUM_COMBOS];
         river_bytes[idx("KdKh")] = "1".into();
+        // KdKs and KhKs are in the range and named free: not the whole decision, though their index is past 1080.
+        let river_part = format!("combo_lock_node r:0 {}", river_bytes.join(" "));
+        assert!(text(river.execute(&river_part)).starts_with("combo_lock_node ok!"));
+        {
+            let g = river.game_lock();
+            let g = g.as_ref().unwrap();
+            let Node::Action(a) = &g.root else { panic!() };
+            assert!(!a.locked);
+            let held = a.frozen().unwrap();
+            for (&(c1, c2), &f) in g.t.hands[a.player].iter().zip(held) {
+                assert_eq!(f, combo_index(c1, c2) == idx("KdKh"));
+            }
+        }
+        river_bytes[idx("KdKs")] = "1".into();
+        river_bytes[idx("KhKs")] = "1".into();
         let river_full = format!("combo_lock_node r:0 {}", river_bytes.join(" "));
         assert!(text(river.execute(&river_full)).starts_with("combo_lock_node ok!"));
         let river_show = text(river.execute("show_locked_combos r:0"));
@@ -18090,7 +18133,7 @@ TOTAL: 6
         assert_eq!(river_bits[idx("KdKh")], "1");
         assert_eq!(river_bits.iter().filter(|&&t| t == "1").count(), 1);
         assert!(text(river.execute("unlock_node r:0")).starts_with("unlock_node ok!"));
-        river_bytes[idx("KdKh")] = "0".into();
+        river_bytes.fill("0".into());
         let river_partial = format!("combo_lock_node r:0 {}", river_bytes.join(" "));
         assert!(text(river.execute(&river_partial)).starts_with("combo_lock_node ok!"));
         let still = text(river.execute("show_locked_combos r:0"));

@@ -1,0 +1,21 @@
+    Finished `fast-test` profile [optimized] target(s) in 0.44s
+     Running tests/gpu_multiway_locks.rs (/root/theta-target/fast-test/build/theta-api/8f9b45f61ddcd3f2/out/gpu_multiway_locks-8f9b45f61ddcd3f2)
+
+running 1 test
+test nodelocks_are_held_on_every_device ... locked: {"device":"gpu","device_note":null,"gpu_kernel":"cubecl-cuda"}
+lifted at 4: {"device":"gpu","device_note":null,"gpu_kernel":"cubecl-cuda"}
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.19s
+
+     Running tests/preflop_mc_gpu.rs (/root/theta-target/fast-test/build/theta-api/57285bd9e803de96/out/preflop_mc_gpu-57285bd9e803de96)
+
+running 4 tests
+test a_nodelocked_hand_of_the_device_opens_with_its_nodelocks ... ok
+test a_step_that_locks_goes_on_on_the_device ... ok
+test auto_takes_nodelocks_where_they_were_measured ... ok
+test nodelocks_of_a_call_are_held_on_the_device ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 3.78s
+
+GROUP exit 0, 5 passed, 10 s: lock

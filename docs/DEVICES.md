@@ -26,11 +26,15 @@ Everything else a table marks "not built yet" is open, not decided against.
 
 1. A refusal by the kernel comes first, with its reason.
 2. Then this machine's measurement of the solve's **class**: path, players, street, size of the tree, payoff, bunching, storage, nodelocks.
-   The GPU's win on a smaller tree of the same class carries to a bigger one, as a GPU gains with the size; the CPU's only where no default says GPU.
+   The GPU's win on a smaller tree of the same class carries to a bigger one on NVIDIA and Vulkan, as a GPU gains with the size; the CPU's only where no default says GPU.
+   On a Mac no postflop win of the GPU, alone or shared with the CPU, carries up: an M3 Pro's GPU falls behind as trees grow (1.3x the CPU's time on small flops, 2.1 to 2.2x at 100bb).
+   There the bigger tree is the CPU's unless it was timed itself. Exact bunching is the exception: its win still carries. So do preflop's.
+   The size is the tree's own: the same on every system and with any number of threads.
 3. Not timed here: the CPU, and the note says so in a sentence, with what times it and the class. Three stated defaults: nodelocks go by the same tree without them; so does
    `marginal` bunching; on NVIDIA (CUDA) a 3-way solve goes to the GPU from 3,000 decisions, and from 600 after the first 3-way solve of a run
    (the first GPU solve also builds the kernels). The background measurement then runs, if the default profile has the class.
-4. A race at the size of the solve itself always goes before one on a smaller tree, the open tree's before a nodelocked smaller one's too.
+4. A GPU that failed in its race (no memory, a lost device) is not a slower GPU: the CPU solves, the note gives the error, and `theta tune` races the class again.
+5. A race at the size of the solve itself always goes before one on a smaller tree, the open tree's before a nodelocked smaller one's too.
 
 ### Fixed rules that stay
 

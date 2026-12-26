@@ -1,0 +1,5 @@
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+   Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
+   Compiling theta-server v0.1.0 (/opt/theta/crates/theta-server)
+   Compiling theta-cli v0.1.0 (/opt/theta/crates/theta-cli)
+    Finished `release` profile [optimized] target(s) in 2m 14s

@@ -1,0 +1,31 @@
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+GPU 0: NVIDIA GeForce RTX 4090 (UUID: GPU-a8df0c03-c947-39a5-1e7a-f9f3fc75d29c)
+gpu probe: ok (context and 1 MiB on device 0)
+THETA-GPU-OK
+THETA-MACHINE:date_utc: 2026-12-26T05:51:12Z
+THETA-MACHINE:pod: ib4zaey5l8umys
+THETA-MACHINE:commit: e7b864c352e62aedd62557e067f5c724aac2cfd8
+THETA-MACHINE:patch_sha256: none in the environment
+THETA-MACHINE:launched_from: da5b7b16d69071754f0ad5ece54e7c09155daeb0
+THETA-MACHINE:cpu_model: AMD EPYC 75F3 32-Core Processor
+THETA-MACHINE:cpu_threads: 128
+THETA-MACHINE:cpu_quota: 1360000 100000
+THETA-MACHINE:memory_kb: 528168644
+THETA-MACHINE:gpu: NVIDIA GeForce RTX 4090, 595.112.13, 24564 MiB;
+THETA-MACHINE:os: Ubuntu 24.04.1 LTS, kernel 6.8.0-151-generic
+THETA-MACHINE:cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+THETA-NET OK 32.0 MB/s for 364896 KB
+THETA-POD-READY
+[memory 05:51:23] packages (at most 300 s)
+[memory 05:51:35] vulkan_driver (at most 300 s)
+[memory 05:51:42] fgs_race (at most 900 s)
+test tune::preflop_fgs::tests::the_dear_classes_have_gpu_times ... CubeCL cuda: NVIDIA GeForce RTX 4090: Held { streams: 1, in_use: 92168192, reserved: 276824064 }, 268435456 may lie free
+preflop.fgs/6/preflop/small/icm/none/f32+depth=3: {"choice":"gpu","players":6,"depth":3,"ante":"BB ante 1bb, posted first, from the stack","gpu_hands":54622,"cpu_runs_ms":[5533.1,5476.5,5504.6],"gpu_runs_ms":[2109.0,2054.6,2093.5],"win_vs_cpu":0.6197,"margin_needed":0.05,"agrees":true,"gpu_faster":true,"max_gap":0.0,"note":"measured pick"}
+preflop.fgs/9/preflop/small/icm/none/f32+depth=2: {"choice":"gpu","players":9,"depth":2,"ante":"BB ante 1bb, posted first, from the stack","gpu_hands":24995,"cpu_runs_ms":[9395.1,9472.1,9526.5],"gpu_runs_ms":[4043.1,4069.5,4068.2],"win_vs_cpu":0.5705,"margin_needed":0.05,"agrees":true,"gpu_faster":true,"max_gap":0.0,"note":"measured pick"}
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 104 filtered out; finished in 85.76s
+[memory 05:55:20] store_cuda (at most 400 s)
+test cubecl_memory::tests::a_small_card_keeps_less ... ok
+test cubecl_memory::tests::free_pages_go_back_and_held_ones_stay ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 103 filtered out; finished in 1.55s
+[memory 05:56:43] postflop_cuda (at most 600 s)
