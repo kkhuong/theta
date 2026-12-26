@@ -46,6 +46,7 @@ mod cfr_locks;
 mod lock;
 mod notes;
 mod opening;
+#[cfg(test)]
 use opening::load_native;
 pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
 use lock::{action_index, LockArgs};
