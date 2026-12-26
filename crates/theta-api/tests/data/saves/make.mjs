@@ -81,8 +81,7 @@ for (const [name, args] of [
   write(name, { op: 'postflop_load', args: { file: `${name}.theta` }, keys: ['game_value', 'exploitability', 'root'] });
 }
 rmSync(`${folder}/steps`, { recursive: true, force: true });
-if (!is('pio', 'pio.cfr')) call('postflop_solve', { ...turn, board: 'Ks7d2c5h9s', save: 'pio.cfr' });
-if (!there.has('pio')) write('pio', { op: 'postflop_load', args: { file: 'pio.cfr' }, keys: ['game_value', 'exploitability', 'root'] });
+// (No pio.cfr: no operation saves one, docs/reference/cfr-parked.md.)
 const river = (n, more) => ({ board: 'Kc Qd 7h 4s 2c', pot: 30, bets: { bet: [50] }, iterations: 40, threads: 1, ...more,
   players: [['A', 'KK,QQ'], ['B', 'AA,KJ'], ['C', 'TT,22'], ['D', '77,A5s']].slice(0, n).map(([name, range]) => ({ name, stack: 100, range })) });
 for (const [name, args] of [['3way-f32', river(3, { compress: false })], ['3way-16bit', river(3, { compress: true })], ['3way-low-memory', river(3, { low_memory: true })], ['4way-f32', river(4, { compress: false })],
@@ -98,8 +97,13 @@ for (const ext of ['theta', 'hrcz']) {
   call('nash', { ...hand, save: `preflop.${ext}` });
   write(`preflop-${ext}`, { op: 'load', args: { path: `preflop.${ext}`, full: true }, keys: ['seats', 'start_equity', 'ev', 'iterations', 'nodes'] });
 }
+if (!is('report', 'report.theta')) {
+  const request = { spot: { pot: 55, stack: 60, oop_range: 'AA,QJs', ip_range: 'KK,T9s', bunching: 'none', max_iterations: 50, threads: 1 }, flops: ['Kh7d2c'] };
+  call('postflop_report_save', { path: resolve(folder, 'report.theta'), flop: call('postflop_report', request), request, title: 'One flop' });
+  write('report', { op: 'postflop_report_load', args: { path: 'report.theta' }, keys: ['title', 'flop', 'request'] });
+}
 // What the writing program reads from each.
-for (const name of [...Object.keys(spots), 'pio', '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm']) {
+for (const name of [...Object.keys(spots), '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm', 'report']) {
   if (there.has(name)) continue;
   const about = JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
   const out = call(about.op, about.args);

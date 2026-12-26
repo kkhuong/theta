@@ -14,9 +14,11 @@ static ONE: Mutex<()> = Mutex::new(());
 
 /// `op` on `names`, each time with something else wrong (`how`), for a few seconds.
 fn strange(op: &str, names: &[&str], more: Value, how: impl Fn(&[u8], &mut Dice) -> Vec<u8>) {
-    let read = |n: &&str| (n.to_string(), std::fs::read(format!("{}/tests/data/saves/2026-12-25/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap());
+    let read = |n: &&str| (n.to_string(), std::fs::read(format!("{}/tests/data/saves/2026-12-26-format-1/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap());
     strange_files(op, names.iter().map(read).collect(), more, how);
 }
+
+mod cfr_inside;
 
 fn strange_files(op: &str, files: Vec<(String, Vec<u8>)>, more: Value, how: impl Fn(&[u8], &mut Dice) -> Vec<u8>) {
     // (THETA_TEST_SECONDS: longer, to look for more. What a busy machine reaches in four seconds is a part of what an idle one does.)
@@ -37,7 +39,7 @@ fn strange_files(op: &str, files: Vec<(String, Vec<u8>)>, more: Value, how: impl
         let at = d.join(name);
         std::fs::write(&at, how(file, &mut Dice(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)))).unwrap();
         // A .cfr's settings lie beside it, and may be as wrong.
-        if let Ok(mut beside) = std::fs::read(format!("{}/tests/data/saves/2026-12-25/{name}.theta.json", env!("CARGO_MANIFEST_DIR"))) {
+        if let Ok(mut beside) = std::fs::read(format!("{}/tests/data/saves/2026-12-26-format-1/{name}.theta.json", env!("CARGO_MANIFEST_DIR"))) {
             if seed % 2 == 0 {
                 mangled::numbers(&mut beside, &mut Dice(seed));
             }
@@ -49,7 +51,7 @@ fn strange_files(op: &str, files: Vec<(String, Vec<u8>)>, more: Value, how: impl
             // (What a list of many files reads of each.)
             let _ = theta_runtime::stored::read_summary(&mut std::fs::File::open(&at).unwrap());
             theta_api::call("file_kind", &json!({"path": at.to_string_lossy()})).unwrap();
-            theta_api::call(op, &args)
+            cfr_inside::call(op, &args)
         });
         refused += usize::from(matches!(answer, Ok(Err(_))));
         let panics = std::mem::take(&mut *PANICS.lock().unwrap());
@@ -89,7 +91,7 @@ fn before_the_flop_shown_from_the_disk() {
 #[test]
 fn a_tree_that_goes_in_circles_is_refused() {
     let d = TempDir::new("circles");
-    let whole = theta_save::Save::read_theta(std::fs::File::open(format!("{}/tests/data/saves/2026-12-25/preflop.theta", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
+    let whole = theta_save::Save::read_theta(std::fs::File::open(format!("{}/tests/data/saves/2026-12-26-format-1/preflop.theta", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
     let decision = |save: &theta_save::Save| save.nodes.iter().skip(1).position(|n| matches!(n.body, theta_save::Body::Decision { .. })).unwrap() + 1;
     for viewer in [false, true] {
         for what in ["back to the root", "back to itself", "one twice", "seat", "street"] {
@@ -121,7 +123,7 @@ fn a_tree_that_goes_in_circles_is_refused() {
 #[test]
 fn rows_that_do_not_fit_the_tree_are_refused() {
     let d = TempDir::new("short-rows");
-    let whole = theta_save::Save::read_theta(std::fs::File::open(format!("{}/tests/data/saves/2026-12-25/preflop.theta", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
+    let whole = theta_save::Save::read_theta(std::fs::File::open(format!("{}/tests/data/saves/2026-12-26-format-1/preflop.theta", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
     let file = d.join("short.theta").to_string_lossy().into_owned();
     for (what, viewer) in [("one bucket", false), ("one bucket", true), ("a nodelock", false), ("a nodelock", true)] {
         let mut save = if viewer { theta_hrc::HrcSave::viewer(&whole) } else { whole.clone() };
@@ -199,12 +201,16 @@ fn a_report() {
         match dice.below(6) {
             0 => mangled::bytes(&mut out, dice),
             1 => out.truncate(dice.below(file.len())),
-            2 => out[8 + dice.below(24)] = dice.below(256) as u8,
+            2 => {
+                out[8 + dice.below(56)] = dice.below(256) as u8;
+                theta_runtime::stored::header::seal(&mut out);
+            }
             n => {
                 let mut text = zstd::stream::decode_all(&file[at..at + len]).unwrap();
                 if n == 3 { mangled::bytes(&mut text, dice) } else { mangled::numbers(&mut text, dice) }
                 let body = zstd::bulk::compress(&text, 3).unwrap();
-                out = [&file[..24], &(body.len() as u64).to_le_bytes()[..], &body, &file[at + len..]].concat();
+                out = [&file[..24], &(body.len() as u64).to_le_bytes()[..], &file[32..at], &body, &file[at + len..]].concat();
+                theta_runtime::stored::header::seal(&mut out);
             }
         }
         out
@@ -216,7 +222,7 @@ fn a_report() {
 fn records_that_share_bytes_are_refused() {
     let d = TempDir::new("shared-records");
     for (name, op, key) in [("f32-reduced.theta", "postflop_load", "file"), ("3way-f32.theta", "postflop_load_multiway", "file"), ("preflop.theta", "load", "path")] {
-        let b = std::fs::read(format!("{}/tests/data/saves/2026-12-25/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let b = std::fs::read(format!("{}/tests/data/saves/2026-12-26-format-1/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
         let mut dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
         let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
@@ -235,6 +241,7 @@ fn records_that_share_bytes_are_refused() {
         let mut out = b[..word(16)].to_vec();
         out[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
         out.extend(dir);
+        theta_runtime::stored::header::seal(&mut out);
         let file = d.join(name).to_string_lossy().into_owned();
         std::fs::write(&file, out).unwrap();
         let e = theta_api::call(op, &json!({key: file})).unwrap_err();

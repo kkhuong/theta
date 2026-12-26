@@ -268,7 +268,7 @@ desktop.installDesktop({
     else if (id === 'about') import('./about.js').then((x) => x.openAbout());
     else if (id === 'help') location.hash = '#/help';
     else if (id === 'shortcuts') shortcuts();
-    else if (['save', 'save-as', 'save-setup', 'save-report', 'export-hrcz', 'export-cfr'].includes(id)) toast('Nothing to save on this page.');
+    else if (['save', 'save-as', 'save-setup', 'save-report', 'export-hrcz'].includes(id)) toast('Nothing to save on this page.');
   },
 });
 // The preflop hand: a solve running or results not saved anywhere.

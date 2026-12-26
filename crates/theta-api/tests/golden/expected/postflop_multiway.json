@@ -7402,7 +7402,8 @@
         },
         "file_info": {
           "contents": "full",
-          "solved_with": "<masked>"
+          "solved_with": "<masked>",
+          "solve_id": "<masked>"
         },
         "bunching": {
           "source": "default",
@@ -9104,7 +9105,8 @@
           },
           "file_info": {
             "contents": "full",
-            "solved_with": "<masked>"
+            "solved_with": "<masked>",
+            "solve_id": "<masked>"
           },
           "bunching": {
             "source": "default",
@@ -10821,7 +10823,8 @@
         },
         "file_info": {
           "contents": "full",
-          "solved_with": "<masked>"
+          "solved_with": "<masked>",
+          "solve_id": "<masked>"
         },
         "bunching": {
           "source": "default",
@@ -12535,7 +12538,8 @@
           },
           "file_info": {
             "contents": "full",
-            "solved_with": "<masked>"
+            "solved_with": "<masked>",
+            "solve_id": "<masked>"
           },
           "bunching": {
             "source": "default",

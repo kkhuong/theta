@@ -2,8 +2,10 @@
 
 use serde_json::{json, Value};
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 fn f(v: &Value) -> f64 {
@@ -216,13 +218,11 @@ fn folded_ranges_that_hold_a_whole_rank() {
     }
 }
 
-/// Nor can a tree without the weights take the solve's place: built, loaded or after freeing it (a saved and loaded copy of the
+/// Nor can a tree without the weights take the solve's place: built or after freeing it (a saved and loaded copy of the
 /// same solve read OOP's EV 292 for 312, and Pio's commands answered again; found 2026-12-24).
 #[test]
 fn pios_commands_cannot_swap_the_tree() {
     let dir = theta_runtime::tempdir::TempDir::new("bunching-swap");
-    let file = dir.path().join("copy.cfr");
-    let file = file.to_str().unwrap();
     let mut a = river(Some(json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20})));
     a["handle"] = json!("swap");
     a["max_iterations"] = json!(60);
@@ -230,9 +230,9 @@ fn pios_commands_cannot_swap_the_tree() {
     let node = || call("postflop_node", json!({"handle": "swap", "line": ""}))["players"].clone();
     let before = node();
     let script = dir.path().join("script.txt");
-    std::fs::write(&script, format!("load_tree {file}\n")).unwrap();
-    let asked = [format!("load_tree {file}"), "build_tree".into(), "free_tree".into(), "build_preflop_tree".into(), format!("load_script {}", script.display()), "calc_ev OOP r:0".into()];
-    call("upi", json!({"handle": "swap", "commands": [format!("dump_tree {file}")]}));
+    std::fs::write(&script, "build_tree\n").unwrap();
+    // (load_tree, refused here too: theta-study's `load_tree_does_not_swap_a_tree_with_bunching`.)
+    let asked: [String; 5] = ["build_tree".into(), "free_tree".into(), "build_preflop_tree".into(), format!("load_script {}", script.display()), "calc_ev OOP r:0".into()];
     for c in &asked {
         let said = call("upi", json!({"handle": "swap", "commands": [c]}));
         assert!(said["replies"][0]["reply"].as_str().unwrap().contains("bunching weights"), "{c}: {said}");
@@ -275,8 +275,7 @@ fn none_is_off() {
     }
 }
 
-/// A save keeps the method it was solved with: written by name now, and `separable` in a file of before 2026-12-24 that
-/// names none (its default then). A .cfr reads its EVs with the weights again.
+/// A save keeps the method it was solved with, by name. A .cfr reads its EVs with the weights again.
 #[test]
 fn saves_keep_their_method() {
     let dir = theta_runtime::tempdir::TempDir::new("bunching-saves");
@@ -297,16 +296,6 @@ fn saves_keep_their_method() {
         let gap = (f(&solved["game_value"]["oop"]) - f(&back["game_value"]["oop"])).abs();
         assert!(gap < 0.02, "{save}: the EV loads back {gap} chips away");
     }
-    // The settings of an old .cfr: no method.
-    let a = args(Some("separable"), "old.cfr");
-    let solved = call("postflop_solve", a.clone());
-    let side = format!("{}.theta.json", a["save"].as_str().unwrap());
-    let mut meta: Value = serde_json::from_str(&std::fs::read_to_string(&side).unwrap()).unwrap();
-    meta["spot"]["bunching"].as_object_mut().unwrap().remove("method");
-    std::fs::write(&side, meta.to_string()).unwrap();
-    let back = call("postflop_load", json!({"file": a["save"]}));
-    assert_eq!(back["spot"]["bunching"]["method"], "separable");
-    assert!((f(&solved["game_value"]["oop"]) - f(&back["game_value"]["oop"])).abs() < 0.02);
 }
 
 /// Resolved arguments resolved again are the same arguments, and the same solve (the solve cache, a report and a save resolve them

@@ -67,7 +67,7 @@ Options:
       --memory-mb <MEMORY_MB>
           Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available)
       --save <SAVE>
-          Save the tree (.cfr) and its settings (.cfr.theta.json)
+          Save the solved tree and its settings in one file (.theta)
       --hands
           Include every hand at the root
       --estimate-only

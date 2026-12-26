@@ -237,6 +237,10 @@ pub(super) fn saved_model(r: &RealizeOptions) -> Result<Value, String> {
     if let (true, Value::Object(net)) = (r.settings.leafnet, super::leafnet::named(&r.settings)?) {
         model.as_object_mut().unwrap().extend(net);
     }
+    // (Only a pot of three on the flop asks for the net: a hand that has none is solved and saved without a net file.)
+    if let (true, Ok(net)) = (r.settings.leafnet3, theta_preflop::realize::leafnet3::shipped3()) {
+        model["net_of_three_fingerprint"] = net.fingerprint().into();
+    }
     Ok(model)
 }
 

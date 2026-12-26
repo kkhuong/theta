@@ -149,11 +149,16 @@ fn an_opened_cfr_measures_a_small_pot() {
 
 /// `file` as a version with other tree rules would have written it: solved with the settings `was`, naming the settings `is`.
 fn from_another_tree(file: &str, was: Value, is: &Value, digest: bool, on_it: &dyn Fn(&str)) {
+    // (A .theta file is built from its own list, whatever was typed.)
+    let other = file.ends_with(".theta").then(|| solved(&with(&with(RIVER, was.clone()).to_string(), is.clone())).inputs);
     let h = register(None, solved(&with(RIVER, was)));
     on_it(&h);
     let spot = get(&h).unwrap();
     let mut spot = spot.lock().unwrap();
     spot.spec.as_object_mut().unwrap().extend(is.as_object().unwrap().clone());
+    if let Some(i) = other {
+        spot.inputs = i;
+    }
     save_spot(&mut spot, file, false).unwrap();
     drop(spot);
     spots().remove(&h);
@@ -183,7 +188,7 @@ fn a_file_of_another_tree_is_refused_in_words() {
             for (was, is, says) in [(&small_was, &small, ""), (&big_was, &big, "r:0:c:b300 in the file and r:0:c:b250 today")] {
                 from_another_tree(&file, was.clone(), is, digest, &|_| ());
                 let e = load_spot(&file, false, None).err().unwrap_or_else(|| panic!("{kind}, digest {digest}: opened {is}"));
-                assert!(e.contains("another tree") && e.contains("resolve: true") && !e.contains("damaged") && e.contains(says), "{kind}: {e}");
+                assert!(e.contains("another tree") && e.contains("resolve: true") && !e.contains("damaged") && e.contains(&if kind == "theta" { says.replace("r:0:c:", "x-") } else { says.to_string() }), "{kind}: {e}");
                 assert_eq!(theta_runtime::fault::of(&e).unwrap().code, theta_runtime::fault::Code::FileTree, "{e}");
                 // The same settings on their own tree.
                 from_another_tree(&file, is.clone(), &json!({}), true, &|_| ());
@@ -223,5 +228,34 @@ fn a_file_of_another_tree_is_solved_again_from_its_settings() {
             assert!(again.locked.is_empty() && (0..2).all(|p| (again.results.ev[p] - fresh[p]).abs() < 1.0), "{kind}: {:?}, {fresh:?} solved", again.results.ev);
             assert!(load_spot_as(&file, true, true, None).unwrap().file_notes.is_empty(), "{kind}");
         }
+    }
+}
+
+/// A `.cfr` alone (PioSOLVER's own, or parted from its settings) is no damaged file: it says what is missing, by name, opened and solved again.
+#[test]
+fn a_cfr_without_its_settings_says_so() {
+    let d = theta_runtime::tempdir::TempDir::new("cfr-alone");
+    let file = d.join("mine.cfr").to_string_lossy().into_owned();
+    save_spot(&mut solved(&with(RIVER, json!({}))), &file, false).unwrap();
+    let settings = std::fs::read_to_string(sidecar(&file)).unwrap();
+    let refused = |resolve: bool| {
+        let e = cfr_parked::load(&json!({"file": file, "resolve": resolve})).err().expect("opened");
+        let f = theta_runtime::fault::of(&e).unwrap();
+        assert!(!e.contains("damaged") && !f.plain.contains("damaged"), "{e}");
+        (f.code.as_str(), f.plain, e)
+    };
+    for resolve in [false, true] {
+        std::fs::remove_file(sidecar(&file)).unwrap();
+        let (code, plain, e) = refused(resolve);
+        assert_eq!((code, plain.as_str()), ("file_settings", "Theta needs the settings file it writes beside a .cfr, and mine.cfr.theta.json is not there."));
+        assert!(e.contains("mine.cfr.theta.json is missing"), "{e}");
+        std::fs::write(sidecar(&file), json!({"spot": null}).to_string()).unwrap();
+        assert_eq!(refused(resolve).0, "file_settings");
+        // Its settings are what cannot be read, not the .cfr.
+        std::fs::write(sidecar(&file), "{").unwrap();
+        let e = cfr_parked::load(&json!({"file": file, "resolve": resolve})).err().unwrap();
+        assert!(theta_runtime::fault::of(&e).unwrap().plain.starts_with("mine.cfr.theta.json cannot be read"), "{e}");
+        std::fs::write(sidecar(&file), &settings).unwrap();
+        cfr_parked::load(&json!({"file": file, "resolve": resolve})).unwrap();
     }
 }

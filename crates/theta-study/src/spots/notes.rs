@@ -22,6 +22,10 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
     let said = |k: &str| run[k].as_str().map(String::from);
     let device = said("device").unwrap_or_else(|| "cpu".into());
     let on_gpu = device != "cpu";
+    let algorithm = match spot.fast {
+        true => spot.engine.cfr_variant().ok().map(|v| v.name().to_string()),
+        false => spot.spec["algorithm"].as_str().map(String::from),
+    };
     let stretch = theta_runtime::file_notes::Stretch {
         gpu: on_gpu.then(device::gpu_identity).flatten().map(|g| g.text),
         gpu_kernel: said("gpu_kernel"),
@@ -29,6 +33,7 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         threads: device::solve_threads(spot.threads).0,
         memory_limit: theta_preflop::resources::memory_limit(None),
         unit: "iterations",
+        algorithm: algorithm.clone(),
         iterations: (from, spot.iterations),
         seconds: run["elapsed_ms"].as_f64().unwrap_or(0.0) / 1000.0,
         device,
@@ -46,6 +51,12 @@ pub(super) fn note_run(spot: &mut Spot, run: &Value, from: u64, reduced: bool) {
         }
         if reduced && !g.is_isomorphic() {
             g.notes.changed(from, "tree", "reduced", "full", "the device solves the tree written out in full");
+        }
+        // (Going on by another method is one solve still: its averages are of both.)
+        if let (Some(now), Some(was)) = (algorithm, g.notes.solved_with.last().and_then(|l| l["algorithm"].as_str()).map(String::from)) {
+            if now != was && from > 0 {
+                g.notes.changed(from, "algorithm", &was, &now, "solved on by another method");
+            }
         }
         g.notes.solved(stretch)
     });
@@ -71,7 +82,7 @@ pub(super) fn last_iterate(spot: &Spot, run: &Value) -> Result<Option<String>, S
 pub(crate) fn in_words(handle: &str) -> Option<(Value, Value)> {
     let spot = get(handle).ok()?;
     let spot = spot.lock().unwrap();
-    let mut settings = json!({"spot": spot.spec, "mode": theta_runtime::compat::name()});
+    let mut settings = json!({"spot": spot.spec, "mode": spot.inputs.as_ref().map_or(theta_runtime::compat::name(), |i| i.rules())});
     if let Some(p) = &spot.payoffs {
         settings["payoffs"] = p.in_words();
     }

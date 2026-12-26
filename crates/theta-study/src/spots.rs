@@ -43,6 +43,7 @@ mod aside;
 use aside::{make_room, Aside};
 mod caps;
 mod cfr_locks;
+pub mod cfr_parked;
 mod cfr_tree;
 mod lock;
 mod notes;
@@ -52,6 +53,8 @@ use opening::load_native;
 pub use lock::{best_values, incentives, incentives_schema, lock, lock_schema, locks, locks_schema};
 use lock::{action_index, LockArgs};
 mod preset;
+/// What a spot is built from, everything filled in: what a file holds.
+mod resolved;
 pub(crate) mod runout;
 use caps::{allin_commit, apply_caps};
 /// The settled-root check's readers on a spot (crate::settle).
@@ -60,7 +63,7 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod setup;
 pub use setup::model_lock_bytes;
-use setup::{set_up_tree, TreeSetup};
+use setup::{configure, set_up_tree, TreeSetup};
 mod upi;
 pub use upi::{upi, upi_schema};
 
@@ -150,6 +153,8 @@ struct Spot {
     file_stamp: Option<Stamp>,
     /// The full solve whose strategies alone this is: not written over while they are all there is.
     study_of: Option<std::path::PathBuf>,
+    /// What it was built from (None: read from a `.cfr`).
+    inputs: Option<Arc<resolved::Inputs>>,
 }
 
 /// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
@@ -313,6 +318,7 @@ fn spot_for(handle: &Option<String>, file: &Option<String>) -> Result<(String, A
     match (handle, file) {
         (Some(h), _) => Ok((h.clone(), get(h)?)),
         (None, Some(f)) => {
+            cfr_parked::opens(f)?;
             let key = format!("file:{f}");
             let now = stamp(f);
             let mut again = None;
@@ -559,8 +565,8 @@ fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>,
                 };
                 let chosen = match (chosen, kind) {
                     (Some(v), _) => v,
-                    (None, "bet") => json!("33,75"),
-                    (None, "raise") => json!("60"),
+                    (None, "bet") => json!(crate::defaults::now().bet),
+                    (None, "raise") => json!(crate::defaults::now().raise),
                     (None, _) => continue,
                 };
                 // Raises by level: `raise` is level 1, then raise2, raise3, ... (the last repeats).
@@ -648,6 +654,9 @@ struct SolveArgs {
     /// Not an input: a save being opened (`opening`), whose tree and storage are the file's. Some(whether it holds averages).
     #[serde(skip)]
     opened: Option<bool>,
+    /// Not an input: what a saved spot was built from, everything filled in (`resolved`). In place of the settings above that say what the game is.
+    #[serde(skip)]
+    inputs: Option<Arc<resolved::Inputs>>,
     /// Not an input: the spot of the file that is solved again (`resolve`), whose nodelocks, bonuses and trusted read are put on the tree before it is
     /// solved (`resolve::put_back`).
     #[serde(skip)]
@@ -830,7 +839,7 @@ pub fn solve_schema() -> Value {
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
             "isomorphic": {"type": "boolean", "default": true,
                            "description": "With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Also rivers that differ only in a card neither range can hold are built once (dead-card rivers, less memory on narrow ranges, rainbow boards too). The result's isomorphic: whether the tree is reduced by either rule. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start."},
-            "save": {"type": "string", "description": "Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json)."},
+            "save": {"type": "string", "description": "Also save the solved tree to this file: .theta (or no extension) for theta's exact native save."},
             "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ..., on a server with an end of its own for each start); an open spot with that name is replaced."},
             "hands": {"type": "boolean", "default": false, "description": "Include every hand's strategy and EV at the root."},
             "equity": icm::schema(),
@@ -847,46 +856,6 @@ pub fn solve_schema() -> Value {
 }
 
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
-fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
-    // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
-    // threads tuned for it unless the call gives `threads`.
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    let w = if fast { theta_preflop::tuning::Workload::Postflop } else { theta_preflop::tuning::Workload::Pio };
-    let threads = theta_preflop::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
-    e.cmd(&format!("set_threads {threads}"))?;
-    let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
-    e.cmd(&format!("set_board {board}")).map_err(|m| faults::board(&a.board, &m))?;
-    let cards = board.len() / 2;
-    set_range(e, "OOP", &a.oop_range)?;
-    set_range(e, "IP", &a.ip_range)?;
-    e.cmd(&format!("set_pot 0 0 {}", a.pot))?;
-    e.cmd(&format!("set_eff_stack {}", a.stack))?;
-    // UPI's set_eff_stack reads whole chips (`%lld`: 97.5 is 97). theta's kernel builds the exact stack, so a 97.5bb
-    // stack's all-in is 97.5 (before 2026-12-22: 97, silently, a smaller SPR); Pio's walks keep UPI's whole chips
-    // (and the solve warns: `tree_stack_of`).
-    if fast {
-        e.set_eff_stack_exact(a.stack);
-    }
-    for line in bet_commands(&a.bets, cards)? {
-        e.cmd(&line)?;
-    }
-    // A bet and max_raises_per_street raises: Pio's cap counts the bet.
-    if let Some(c) = a.cap.or(a.caps.as_ref().and_then(|c| c.max_raises_per_street).map(|r| r + 1)) {
-        e.cmd(&format!("set_cap {c}"))?;
-    }
-    if let Some(t) = a.allin_threshold {
-        e.cmd(&format!("set_allin_threshold {t}"))?;
-    }
-    allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
-    if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
-        return Err("chip_unit: a positive number of chips".into());
-    }
-    if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
-        e.cmd(&format!("set_algorithm {alg}"))?;
-    }
-    Ok(board)
-}
-
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
     if !(a.pot > 0.0 && a.pot.is_finite()) || !(a.stack >= 0.0 && a.stack.is_finite()) {
         return Err(faults::pot_or_stack(a.pot).text("pot must be positive and stack at least 0"));
@@ -895,12 +864,30 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err(said::stack().text("the effective stack must be positive"));
     }
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    let payoffs = match &a.equity {
-        Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
-        None => None,
-    }
-    .filter(|p| !p.is_chip_ev())
-    .map(Arc::new);
+    // A file's spot is built from what the file has; a call's is filled in first (`resolved::of`), and built from that all the same.
+    let of_a_file;
+    let a = match &a.inputs {
+        Some(i) => {
+            let (board, pot, stack) = i.typed(a)?;
+            of_a_file = SolveArgs { bunching: i.bunching()?, board, pot, stack, ..a.clone() };
+            &of_a_file
+        }
+        None => a,
+    };
+    let table = match (&a.inputs, &a.equity) {
+        (Some(i), _) => i.payoffs()?.map(|t| (t, vec![])),
+        (None, Some(eq)) => Some(icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
+        (None, None) => None,
+    };
+    let (seated, payoffs) = match table {
+        // (Chip EV has no table; what is wrong with its rake is said all the same.)
+        Some((t, w)) if matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. }) => (None, icm::Payoffs::build(t, w).map(|_| None)?),
+        Some((t, w)) => {
+            let t = resolved::through_a_file(&t)?;
+            (Some(t.clone()), Some(Arc::new(icm::Payoffs::build(t, w)?)))
+        }
+        None => (None, None),
+    };
     if payoffs.is_some() && !fast {
         return Err("tournament payoffs (icm, mtt_icm, fgs, bounties, satellites) need algorithm \"theta\" (the default)".into());
     }
@@ -921,6 +908,12 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let TreeSetup { board, isomorphic } = set_up_tree(&mut e, a, fast)?;
+    let inputs = match &a.inputs {
+        Some(i) => i.clone(),
+        None => Arc::new(resolved::of(&mut e, a, seated.as_ref(), bunching)?),
+    };
+    let (tree, ranges) = inputs.tree()?;
+    e.set_tree_inputs(tree, ranges);
     let board_len = board.split_whitespace().collect::<String>().len() / 2;
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
@@ -1123,7 +1116,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), built: None, results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, memory_mb: a.memory_mb, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks: Default::default(),
-                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, payoffs: None },
+                          fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs: Some(inputs), payoffs: None },
                    json!({"estimate": estimate})));
     }
     if let Some(why) = cost.refused {
@@ -1184,7 +1177,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
     let (nodes, memory_mb) = (after("nodes").unwrap_or(0.0), after("memory").unwrap_or(0.0));
-    set_rake(&mut e, a)?;
+    set_rake(&mut e, &inputs, fast)?;
     let general = payoffs.is_some();
     if let Some(p) = &payoffs {
         set_payoffs(&mut e, p)?;
@@ -1234,10 +1227,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         nodelocks: Default::default(),
         fast_run: None,
         from_cache: false,
-        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None,
+        file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs: Some(inputs),
         payoffs,
     };
     name_tournament(&spot.engine, spot.payoffs.as_deref(), a)?;
+    // (`bunching.from_preflop`: the saved hand whose line the spot was made with.)
+    let hand = a.bunching.as_ref().map_or(Value::Null, |b| b["read_from"]["hand"].clone());
+    spot.engine.with_game(|g| g.notes.from_preflop = hand)?;
     if let Some(from) = a.again.as_ref().and_then(|x| x.lock().unwrap().take()) {
         resolve::put_back(&mut spot, from)?;
     }
@@ -1322,23 +1318,6 @@ pub fn with_presets(args: &Value) -> Result<Value, String> {
     let mut args = with_cash(args)?;
     preset::apply(&mut args)?;
     Ok(args)
-}
-
-/// The rake of `a` on the built tree: `rake` (a cash preset's too), else nash's own place for it, `equity.rake`. One function for a solve and for a
-/// `.cfr` that is opened, which holds none itself: until 2026-12-26 such a spot was shown and solved on without its rake.
-fn set_rake(e: &mut Engine, a: &SolveArgs) -> Result<(), String> {
-    let equity_rake: Option<RakeArgs> = a.equity.as_ref().and_then(|e| e.get("rake")).and_then(|r| serde_json::from_value(r.clone()).ok());
-    let Some(r) = a.rake.as_ref().or(equity_rake.as_ref()) else { return Ok(()) };
-    if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
-        let _ = e.cmd("free_tree");
-        return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
-    }
-    e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
-    // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
-    if a.algorithm.as_deref().is_none_or(|x| x == "theta") {
-        e.rake_folds(true)?;
-    }
-    Ok(())
 }
 
 /// Names the tournament of `a` (its payout model `p`) in the game, for the files of the spot.
@@ -2699,7 +2678,7 @@ pub fn node_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string", "description": "A spot solved by postflop_solve (or loaded)."},
-            "file": {"type": "string", "description": "Instead of handle: a saved .theta or .cfr file, kept open under \"file:<path>\" and read again when it was written again."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta file, kept open under \"file:<path>\" and read again when it was written again."},
             "line": {"type": "string", "description": "The actions from the root, comma separated: \"check, bet 33, call, Ah, bet 75\" (\"bet 33\" is the size nearest 33% of the pot, \"b120\" bets to 120 chips invested, \"allin\", \"x\"/\"check\", \"c\"/\"call\", \"f\"/\"fold\", a card for a chance node), or a Pio path \"r:0:c:b33:c:Ah\". \"\" is the root."},
             "hands": {"type": "boolean", "default": false, "description": "Also every hand: weight, strategy, EV, equity, EV of each action, and both players' 1326 rows."},
         }
@@ -2743,6 +2722,41 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
     Ok((pot, stack, board))
 }
 
+/// The rake of a built tree.
+fn set_rake(e: &mut Engine, inputs: &resolved::Inputs, fast: bool) -> Result<(), String> {
+    if let Some(r) = &inputs.rake {
+        if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
+            let _ = e.cmd("free_tree");
+            return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
+        }
+        e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
+        // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
+        if fast {
+            e.rake_folds(r.on_folds)?;
+        }
+    }
+    Ok(())
+}
+
+/// The settings theta wrote beside the `.cfr` at `path`.
+fn cfr_settings(path: &str) -> Result<Value, String> {
+    let beside = sidecar(path);
+    let alone = |why: &str, there: bool| {
+        said::file_settings(path, there).text(format!("{path}: {why}. Theta opens a .cfr with the settings file it wrote beside it: put that next to it, solve the spot again, or set the spot up with upi commands and load_tree there"))
+    };
+    let text = match std::fs::read_to_string(&beside) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(alone(&format!("its settings file {beside} is missing"), false)),
+        Err(e) => return Err(said::file(&beside, &e).text(format!("{beside}: {e}"))),
+    };
+    let meta: Value = serde_json::from_str(&text).map_err(|e| said::file_unreadable(&beside).text(format!("{beside}: {e}")))?;
+    if !meta["spot"].is_object() {
+        return Err(alone(&format!("its settings file {beside} does not say how the spot was set up"), true));
+    }
+    Ok(saved_meta(meta))
+}
+
+/// A file of a spot (`.theta`: [`opening`]; `.cfr`: here), or with `resolve_again` its settings solved anew.
 fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Spot, String> {
     load_spot_as(path, resolve_again, false, device)
 }
@@ -2751,20 +2765,24 @@ fn load_spot(path: &str, resolve_again: bool, device: Option<&str>) -> Result<Sp
 /// `plain`: solved anew without what the file has nodelocked, its bonuses and its trusted read.
 fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&str>) -> Result<Spot, String> {
     std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
-    if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
+    if theta_postflop::multiway::save::file_kind(path) == Some(theta_runtime::stored::header::MULTIWAY) {
         return Err(said::file_kind("a pot with three or more players", Some("3-way")).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
         return opening::open(path, resolve_again, plain, json!({"device": device}), false, false);
     }
-    let mut meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
+    if path.ends_with(".theta") {
+        return Err(said::file_unreadable(path).text(format!("{path}: not a .theta file, or its first bytes are damaged")));
+    }
+    // (Before anything is built: without its settings a .cfr was compared with an empty session's tree and called damaged, until 2026-12-26.)
+    let mut meta = Some(cfr_settings(path)?);
     let built = meta.as_ref().and_then(weight::noted);
     if let Some(m) = &mut meta {
         without_machine(&mut m["spot"]);
         weight::keep(&mut m["spot"], built.filter(|g| *g > 0));
     }
     if resolve_again {
-        let meta = meta.ok_or_else(|| format!("{} is missing: only a tree saved by theta can be solved again", sidecar(path)))?;
+        let meta = meta.unwrap_or_default();
         let mut spec = meta["spot"].clone();
         bunching::of_a_save(&mut spec);
         if let Some(d) = device {
@@ -2786,35 +2804,35 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     // The payout model of the saved spot (its equity and table), for the ICM EV units of postflop_node.
     let mut payoffs = None;
     let mut weights = None;
+    let mut inputs = None;
     let mut solved: Option<SolveArgs> = None;
     if let Some(mut spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
         bunching::of_a_save(&mut spec);
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
-        payoffs = match &a.equity {
-            Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
-            None => None,
-        }
-        .filter(|p| !p.is_chip_ev())
-        .map(Arc::new);
+        let table = a.equity.as_ref().map(|eq| icm::Payoffs::seat(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)).transpose()?;
+        let table = table.filter(|(t, _)| !matches!(t.model, theta_preflop::nash::EquityModel::ChipEv { .. })).map(|(t, w)| Ok::<_, String>((resolved::through_a_file(&t)?, w))).transpose()?;
         // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
         // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).
         if !rounding_warnings(&a)?.is_empty() {
-            e.set_chip_unit(0.01);
+            e.set_chip_unit(crate::defaults::now().fine_chip_unit);
         }
         apply_caps(&mut e, &a);
         runout::apply(&mut e, &a)?;
-        if let Some(b) = a.bunching.as_ref().filter(|b| !matches!(bunching::method(b), Ok(None))) {
+        let folds = a.bunching.as_ref().filter(|b| !matches!(bunching::method(b), Ok(None)));
+        // (As a solve: what a .theta file made from this spot is built from.)
+        inputs = Some(Arc::new(resolved::of(&mut e, &a, table.as_ref().map(|t| &t.0), folds)?));
+        payoffs = table.map(|(t, w)| icm::Payoffs::build(t, w).map(Arc::new)).transpose()?;
+        if let Some(b) = folds {
             weights = Some(bunching::build(b, &a.board, false)?.0);
         }
         solved = Some(a);
     }
-    e.cmd(&format!("load_tree {path}")).map_err(|m| {
-        let hint = if meta.is_some() { String::new() } else { format!(" (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path)) };
-        if meta.is_some() && m.contains(theta_pio::OTHER_TREE) {
+    e.cfr(&format!("load_tree {path}")).map_err(|m| {
+        if m.contains(theta_pio::OTHER_TREE) {
             return said::file_tree().text(format!("loading {path}: {m}. {}", cfr_tree::again(path)));
         }
-        said::file_unreadable(path).text(format!("loading {path}: {m}{hint}"))
+        said::file_unreadable(path).text(format!("loading {path}: {m}"))
     })?;
     if let Some(m) = meta.as_ref().filter(|_| solved.is_some()) {
         cfr_tree::check(&e, m, path)?;
@@ -2823,8 +2841,9 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     // The pot and the stack the tree was built with: Pio's text has whole chips only (a pot of 7.5 read as 0), and its `show_effective_stack` is the
     // most anyone can put in (100 of 250 with one bet of 100).
     let (pot, stack, tree_stack) = solved.as_ref().map_or((pot, stack, stack), |a| (a.pot, a.stack, tree_stack(a)));
-    if let Some(a) = &solved {
-        set_rake(&mut e, a)?;
+    // (Until 2026-12-26 a .cfr's spot was read, and solved on, without its rake.)
+    if let (Some(a), Some(i)) = (&solved, &inputs) {
+        set_rake(&mut e, i, true)?;
         name_tournament(&e, payoffs.as_deref(), a)?;
     }
     if let Some(v) = weight::after_load(meta.as_ref().map(|m| &m["spot"]), &board, pot, stack) {
@@ -2855,7 +2874,7 @@ fn load_spot_as(path: &str, resolve_again: bool, plain: bool, device: Option<&st
     let settings = meta.clone().unwrap_or(Value::Null);
     let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
     bunching::of_a_save(&mut spec);
-    let mut spot = Spot { engine: e, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, payoffs };
+    let mut spot = Spot { engine: e, pot, stack, tree_stack, board, hands, classes, spec, built, results, iterations, locked, ladders, fast: true, threads: 0, memory_mb: None, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, exact: None, upi_touched: false, nodelocks, fast_run: None, from_cache: false, file_notes: vec![], storage_note: None, last_iterate_note: None, file_stamp: None, study_of: None, inputs, payoffs };
     spot.nodelocks.guessed = cfr_locks::put_back(&mut spot, &settings)?;
     // Theta's own measure, as after a .theta: Pio's `calc_results` counts chips, knows no bunching weights and has three decimals of a chip (until
     // 2026-12-26 a pot of 5.5 solved to 0.008 % said 0.000 %).
@@ -2876,13 +2895,18 @@ struct SaveArgs {
 pub fn save_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["handle", "save"], "properties": {
         "handle": {"type": "string"},
-        "save": {"type": "string", "description": "The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load), or .cfr for Pio's format (16-bit strategies; the settings go to <file>.theta.json)."},
+        "save": {"type": "string", "description": "The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load)."},
         "precision": {"type": "string", "enum": ["f32", "strategy16"], "description": "For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing)."},
     }})
 }
 
 pub fn save(args: &Value) -> Result<Output, String> {
     let a: SaveArgs = crate::parse(args)?;
+    cfr_parked::saves(&a.save)?;
+    save_any(a)
+}
+
+fn save_any(a: SaveArgs) -> Result<Output, String> {
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
     let saved = save_spot(&mut spot, &a.save, strategy16("precision", a.precision.as_deref())?)?;

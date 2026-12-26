@@ -274,7 +274,7 @@ fn config(spot: &Spot) -> TreeConfig {
         caps: Default::default(),
         chip_unit: 0.01,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     }
 }
 

@@ -89,7 +89,7 @@ fn theta(board: &str, k: usize, method: Option<BunchingMethod>) -> Out {
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     };
     let (ro, ri) = (
         Range::parse(BB_DEF).unwrap(),

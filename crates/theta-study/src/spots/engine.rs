@@ -78,13 +78,25 @@ impl Engine {
         Ok(reply)
     }
 
+    /// [`Engine::cmd`] for `dump_tree` and `load_tree`, which .cfr files are parked behind (`spots::cfr_parked`).
+    pub fn cfr(&mut self, line: &str) -> Result<String, String> {
+        match self.run(line, true)? {
+            r if r.starts_with("ERROR") => Err(r.lines().next().unwrap_or("").trim_start_matches("ERROR:").trim().to_string()),
+            r => Ok(r),
+        }
+    }
+
     /// One UPI line, reply as it is (errors included); `None` for `exit`.
     pub fn raw(&mut self, line: &str) -> Result<String, String> {
+        self.run(line, false)
+    }
+
+    fn run(&mut self, line: &str, cfr: bool) -> Result<String, String> {
         if let Some(why) = &self.broken {
             return Err(format!("this postflop session stopped working after an internal error ({why}); start a new one"));
         }
         let session = &mut self.session;
-        match catch_unwind(AssertUnwindSafe(|| session.execute(line))) {
+        match catch_unwind(AssertUnwindSafe(|| if cfr { session.execute_cfr(line) } else { session.execute(line) })) {
             Ok(Outcome::Reply(text)) => Ok(text),
             Ok(Outcome::Silent) | Ok(Outcome::Exit) => Ok(String::new()),
             Err(panic) => {
@@ -374,6 +386,21 @@ impl Engine {
     /// as Pio; 0.01 keeps sizes of small pots exact).
     pub fn set_chip_unit(&mut self, unit: f64) {
         self.session.tree_config_mut().chip_unit = unit;
+    }
+
+    /// The settings and the ranges (OOP, IP) the next `build_tree` takes.
+    pub fn tree_inputs(&mut self) -> (tp::tree::TreeConfig, [tp::range::Range; 2]) {
+        let ranges = self.session.ranges().map(Clone::clone);
+        (self.session.tree_config_mut().clone(), ranges)
+    }
+
+    pub fn set_tree_inputs(&mut self, cfg: tp::tree::TreeConfig, ranges: [tp::range::Range; 2]) {
+        self.session.set_tree_inputs(cfg, ranges);
+    }
+
+    /// `TreeConfig::pio_rounding` for the next `build_tree`: Pio's algorithms.
+    pub fn set_pio_rounding(&mut self, on: bool) {
+        self.session.tree_config_mut().pio_rounding = on;
     }
 
     /// The effective stack for the next `build_tree`, exactly (UPI's `set_eff_stack` reads whole chips).

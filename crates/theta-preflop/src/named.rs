@@ -5,7 +5,7 @@ use crate::betting::{AnteType, HandSetup, Straddle};
 use crate::nash::{Bounty, EquityModel};
 use serde_json::{json, Value};
 
-fn ante_type(t: AnteType) -> &'static str {
+pub fn ante_type(t: AnteType) -> &'static str {
     match t {
         AnteType::Regular => "every player posts it",
         AnteType::BigBlindAnteFirst => "the big blind posts it for the table, before the blind",

@@ -269,6 +269,7 @@ pub fn estimate_with(
         return Err("board must have 3 to 5 cards".into());
     }
     cfg.runout.check(cfg.board.len())?;
+    crate::tree::check_amounts(cfg)?;
     let board = mask_of(&cfg.board);
     let all = all_combos();
     let mut hands: [Vec<(u8, u8)>; 2] = [vec![], vec![]];

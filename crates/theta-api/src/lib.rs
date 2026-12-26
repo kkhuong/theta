@@ -326,13 +326,12 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_save",
-            description: "Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) with its settings \
-                          in <file>.theta.json.",
+            description: "Save a solved postflop spot with everything in it: a .theta file.",
             input_schema: postflop::save_schema(),
         },
         Operation {
             name: "postflop_load",
-            description: "Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again \
+            description: "Open a saved heads-up postflop tree (.theta) for postflop_node and the others; with resolve, solve it again \
                           from its settings for the exact tree.",
             input_schema: postflop::load_schema(),
         },

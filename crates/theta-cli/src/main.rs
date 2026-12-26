@@ -710,7 +710,7 @@ enum PostflopAction {
         /// Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available).
         #[arg(long)]
         memory_mb: Option<f64>,
-        /// Save the tree (.cfr) and its settings (.cfr.theta.json).
+        /// Save the solved tree and its settings in one file (.theta).
         #[arg(long)]
         save: Option<String>,
         /// Include every hand at the root.

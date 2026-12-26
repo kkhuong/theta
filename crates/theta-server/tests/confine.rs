@@ -100,7 +100,8 @@ fn every_file_of_the_server_is_inside_its_root() {
     let answer = dump(&open.join("mine.cfr"));
     assert!(answer.contains("another folder") && !open.join("mine.cfr").exists(), "{answer}");
     let answer = dump(&root.join("mine.cfr"));
-    assert!(root.join("mine.cfr").exists(), "{answer}");
+    // (Inside the folder it gets past that question, to the one that .cfr files are parked.)
+    assert!(answer.contains("does not open or save .cfr files for now") && !answer.contains("another folder") && !root.join("mine.cfr").exists(), "{answer}");
     // The folder as a link to another one, and by a second link: it is the same folder.
     #[cfg(unix)]
     {

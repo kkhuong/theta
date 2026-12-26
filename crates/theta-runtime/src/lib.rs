@@ -8,6 +8,7 @@
 //!   idle expiry);
 //! - [`compat`]: HRC mode: the [`compat::Compat`] value engines take explicitly, and the process-wide mode (`THETA_COMPAT=hrc`) the edges turn into it;
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
+//! - [`amount`]: chips counted in whole millionths, for every tree;
 //! - [`cache`]: theta's cache directory;
 //! - [`files`]: files written whole and renamed into place, and names every system accepts (what Windows does differently);
 //! - [`file_notes`]: what a `.theta` file says beside its game: full or strategies only, the machines, changes of method;
@@ -21,6 +22,7 @@
 //! - [`x86_level`]: which x86-64 level a build targets, and `select_build`, which starts the x86-64-v3 build next to a
 //!   baseline one (on by default; `THETA_X86_LEVEL=baseline` turns it off; docs/PLATFORMS.md).
 
+pub mod amount;
 pub mod cache;
 pub mod compat;
 #[cfg(feature = "cubecl")]

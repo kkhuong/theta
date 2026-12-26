@@ -432,7 +432,7 @@
    "--max-iterations",
    "400",
    "--save",
-   "{TMP}/river.cfr"
+   "{TMP}/river.theta"
   ]
  },
  {

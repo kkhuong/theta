@@ -3626,6 +3626,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "theta-preflop",
+ "theta-runtime",
  "theta-save",
  "zip",
 ]
@@ -3712,6 +3713,7 @@ dependencies = [
  "libc",
  "libm",
  "serde_json",
+ "zstd",
 ]
 
 [[package]]
@@ -3753,6 +3755,7 @@ dependencies = [
  "serde",
  "serde_json",
  "theta-history",
+ "theta-hrc",
  "theta-library",
  "theta-pio",
  "theta-postflop",

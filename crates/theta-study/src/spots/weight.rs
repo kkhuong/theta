@@ -68,6 +68,34 @@ pub(super) fn keep(spec: &mut Value, built: Option<u8>) {
     }
 }
 
+/// The settings `spec` of a `.theta` file with the method its numbers were solved by (`Index::method`), which a solve that goes on keeps: named where
+/// they name none, or another, than the file, so that today's automatic choice says nothing. `last_iterate`: the file's storage keeps no averages.
+pub(super) fn as_solved(spec: &mut Value, (name, pruning): (&str, bool), last_iterate: bool) -> Result<(), String> {
+    const PIOS: [&str; 5] = ["pio_auto", "original_pio", "pio_cfr", "v4_large", "v4_small"];
+    let Ok(variant) = CfrVariant::parse(name) else {
+        if !PIOS.contains(&name) {
+            return Err(theta_runtime::fault::said::file_version(Some(true)).text(format!("the file was solved with an algorithm this Theta does not know ({name}): update Theta")));
+        }
+        spec["algorithm"] = json!(if name == "pio_auto" { "auto" } else { name });
+        return Ok(());
+    };
+    if spec["algorithm"].as_str().is_some_and(|x| x != "theta") {
+        spec["algorithm"] = json!("theta");
+    }
+    let named = spec["cfr_variant"].as_str().filter(|v| *v != "auto").and_then(|v| CfrVariant::parse(v).ok());
+    let now = named.unwrap_or_else(|| match last_iterate {
+        true => CfrVariant::DcfrPlus,
+        false => automatic(spec["board"].as_str().unwrap_or(""), spec["pot"].as_f64().unwrap_or(0.0), spec["stack"].as_f64().unwrap_or(0.0)),
+    });
+    if now != variant {
+        spec["cfr_variant"] = json!(variant.name());
+    }
+    if spec["prune"].as_bool().unwrap_or(false) != pruning {
+        spec["prune"] = json!(pruning);
+    }
+    Ok(())
+}
+
 /// Notes in a `.cfr`'s settings file the weight of its averages (a `.theta` file says it itself); 0: it holds a last iterate
 /// (low memory, the compact storage), no averages. A spot opened from a `.cfr` and not solved since hands on what that file
 /// said (`Spot::built`), nothing where it said nothing.

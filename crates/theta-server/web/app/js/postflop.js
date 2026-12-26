@@ -37,7 +37,7 @@ import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
-import { fillByEv, oneTyped, sharesOf } from './frequencies.js';
+import { fillByEv, oneTyped, planOf, sharesOf, shownShares, valued } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
@@ -123,7 +123,7 @@ export function postflopPage() {
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Choose the bet and raise sizes of this spot automatically from a rich menu', onclick: () => { store.set('postflop.form', f); location.hash = '#/autosizing'; } }, 'Auto sizes'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Spots solved ahead of time (overnight) so a tournament break answers them at once', onclick: () => openPacks() }, 'Packs…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Solve this spot on many flops with a small tree: c-bet frequency and size by flop texture', onclick: () => flopReport() }, 'Flop report…'),
-      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file: theta (.theta), Pio (.cfr); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file (.theta); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
     formBody,
     h('div', { class: 'solve-bar' }, formErr, h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, memEl, estBtn), estEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn), accEl, staleEl));
 
@@ -1223,7 +1223,7 @@ export function postflopPage() {
           fileHolds(solveInfo) ? [h('dt', null, 'File'), h('dd', null, fileHolds(solveInfo))] : null,
           solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
-        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));
+        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (exact, or strategy16 for viewing)' }))));
     }
     clear(sideBody, parts);
   }
@@ -1372,21 +1372,23 @@ export function postflopPage() {
   }
 
   /** A field per action for its frequency: what is typed stays, the actions left alone take the rest (frequencies.js). `now`: the
-   *  shares before, in deco order. shares() throws what is wrong with them; `one`: whether only one of them may be typed. */
-  function frequencyFields(deco, now, one = () => false) {
+   *  shares before, in deco order. shares() throws what is wrong with them; `fit`: the way chosen
+   *  where a nodelock has one (planOf). */
+  function frequencyFields(deco, now, fit = () => null) {
     const typed = deco.map(() => null);
     const inputs = deco.map((a, i) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((now[i] ?? 0) * 100), 'aria-label': `${a.label}, %`, style: { width: '80px' } }));
     const says = h('div', { class: 'small', role: 'status' });
-    const shares = () => { if (one()) oneTyped(now, typed); return sharesOf(now, typed); };
-    inputs.forEach((x, i) => x.addEventListener('input', () => {
-      typed[i] = x.value.trim() === '' ? null : x.value;
+    const shares = () => { if (fit() && fit() !== 'ev') oneTyped(now, typed); return sharesOf(now, typed); };
+    const show = (at = -1) => {
       try {
-        const all = shares();
-        inputs.forEach((y, j) => { if (typed[j] == null && j !== i) y.value = Math.round(all[j] * 1000) / 10; });
+        shares();
+        const all = shownShares(now, typed, fit());
+        inputs.forEach((y, j) => { if (typed[j] == null && j !== at) { y.value = all[j] == null ? '' : Math.round(all[j] * 1000) / 10; y.placeholder = all[j] == null ? 'by hands' : ''; y.title = all[j] == null ? 'Set by the hands: each keeps its own proportions of the other actions' : ''; } });
         clear(says);
       } catch (e) { clear(says, problemEl(e, { small: true })); }
-    }));
-    return { shares, typed, says, el: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), says] };
+    };
+    inputs.forEach((x, i) => x.addEventListener('input', () => { typed[i] = x.value.trim() === '' ? null : x.value; show(i); }));
+    return { show, shares, typed, says, el: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), says] };
   }
   /** Asks with such fields until the frequencies can be kept as typed; null: cancelled. */
   async function askFrequencies(fields, options) {
@@ -1399,24 +1401,20 @@ export function postflopPage() {
   async function lockFrequencies(deco) {
     let fit = lockOpts.fit || 'ev';
     const now = deco.map((a) => a.frequency ?? 0);
-    const fields = frequencyFields(deco, now, () => fit !== 'ev');
+    const fields = frequencyFields(deco, now, () => fit);
     const FITS = { ev: 'The hands that lose least by switching switch, in EV order; the last hand in part (GTO Wizard\'s way). Instant, but a perfect counter can punish it.', scale: 'Every hand\'s frequency of the action changes by the same factor (the other actions in proportion): the solution keeps its shape; a hand that never took the action still does not when it goes down.', exploit: 'The solve finds the way to your number that gives the other player the least (a price per action tuned while solving), then locks it. Takes a solve.' };
     const fitText = h('p', { class: 'small muted' }, FITS[fit]);
-    const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; }, { label: 'Which hands change', small: true });
+    const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; fields.show(); }, { label: 'Which hands change', small: true });
     const shares = await askFrequencies(fields, {
       title: 'Nodelock overall frequencies',
       body: [fields.el,
         h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
     });
     if (!shares) return;
-    if (fit !== 'ev') {
-      // The server fits one action's share (the others keep their proportions): the one typed; nothing typed, the largest as it is.
-      const j = oneTyped(now, fields.typed) ?? now.indexOf(Math.max(...now));
-      await doLock({ frequency: { action: deco[j].token, frequency: shares[j] }, fit });
-      return;
-    }
-    const strategy = fillByEv(node.hands || [], deco, shares);
-    await doLock({ strategy });
+    const plan = planOf(now, fields.typed, fit);
+    if (plan.action != null) { await doLock({ frequency: { action: deco[plan.action].token, frequency: plan.share }, fit }); return; }
+    const hands = await valued(node.hands || [], () => run('postflop_exploit', { handle, line: path }));
+    await doLock({ strategy: fillByEv(hands, deco, plan.shares) });
   }
 
   async function lockHand(deco, name) {
@@ -1522,11 +1520,14 @@ export function postflopPage() {
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
 
   /** Trainer at this decision: hands dealt from the range of the player to act. */
-  function quiz() {
+  async function quiz() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
+    const at = node;
+    const asked = { ...at, hands: await valued(at.hands || [], () => run('postflop_exploit', { handle, line: path })) };
+    if (node !== at) return;
     const deco = decoOf(node);
     const where = `${node.player} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
-    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(node, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board });
+    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board });
   }
 
   /** The spot of the form without its board: what a flop report solves on every flop. */
@@ -1648,15 +1649,9 @@ export function postflopPage() {
       toast(`Saved ${treeFile}`);
     } catch (e) { toast(e, 'error'); }
   }
-  async function exportAs(format) {
-    if (format !== 'cfr' || !handle) { toast('Solve or open a spot first.'); return; }
-    const target = await saveDialog({ kind: 'postflop', name: `Postflop ${String(solveInfo?.board || '').replace(/\s+/g, '')}`, title: 'Export to PioSOLVER', format: 'cfr' });
-    if (!target) return;
-    try { await run('postflop_save', { handle, save: target.path }); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); }
-  }
   const fileActions = {
-    save: saveInPlace, saveAs: () => saveTree(), saveReport, exportAs,
-    state: () => ({ save: !!handle && !job, report: !!lastReport, exportCfr: !!handle && !job }),
+    save: saveInPlace, saveAs: () => saveTree(), saveReport,
+    state: () => ({ save: !!handle && !job, report: !!lastReport }),
   };
 
   function exportCsv(rows, deco) {

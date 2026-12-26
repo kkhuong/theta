@@ -67,7 +67,8 @@ const ANSWER_LINES: [&str; 7] = ["at", "path", "action", "start", "export_path",
 /// (chip EV) and must be the larger ones divided, to the bit; else they are the same numbers.
 fn differences(small: &Value, large: &Value, places: i32, chips: bool, at: &str, out: &mut Vec<String>) {
     const VALUES: [&str; 9] = ["ev", "start_equity", "exploitability", "equity", "ev_vs_best", "ev_sum", "edge", "eqpre", "eqpost"];
-    const SKIP: [&str; 12] = ["note", "steps", "memory", "seconds", "saved", "settings", "run", "elapsed_ms", "warnings", "build_seconds", "cpu_seconds", "ms"];
+    // (Two solves have two ids.)
+    const SKIP: [&str; 13] = ["solve_id", "note", "steps", "memory", "seconds", "saved", "settings", "run", "elapsed_ms", "warnings", "build_seconds", "cpu_seconds", "ms"];
     let over = 10f64.powi(places);
     match (small, large) {
         (Value::Object(a), Value::Object(b)) => {

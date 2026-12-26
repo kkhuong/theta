@@ -42,8 +42,7 @@ export default async function (t) {
   await until(() => dialog(), 4000);
   let fields = [...dialog().querySelectorAll('input[type=number]')];
   input(fields[1], '80');
-  const sum = fields.reduce((a, x) => a + Number(x.value), 0);
-  check('the other actions take the rest', Math.abs(sum - 100) < 0.2 && fields[1].value === '80', fields.map((x) => x.value).join(' '));
+  check('the other actions are the hands\' to set, and no number is made up for them', fields[1].value === '80' && fields.every((x, i) => i === 1 || (x.value === '' && x.placeholder === 'by hands')), fields.map((x) => x.value || x.placeholder).join(' '));
   n = toasts.length;
   click('Nodelock and solve', dialog());
   await toastAfter(n, /solved again/, 60000);
@@ -188,5 +187,23 @@ export default async function (t) {
   };
   check('low memory above its target says why', await again('0.01'), text('.acc-line'));
   check('a Re-solve that gets there no longer says it', !(await again('60')), text('.acc-line'));
+
+  // ---------- the nodelock panel locks once, and not after Cancel ----------
+  put({}); localStorage.setItem('theta.postflop.simView', 'false');
+  await go('#/'); await go('#/postflop');
+  await solve(); await idle();
+  const locks = () => t.requests.filter((x) => /postflop_lock$/.test(x)).length;
+  const panel = async () => { click(/^Nodelock…/); return until(() => $('.nl-apply'), 5000); };
+  let had = locks();
+  await panel();
+  $('.nl-apply').click(); button(/^Cancel$/, $('.nl-dlg')).click();
+  await sleep(1500);
+  check('Cancel while the values are read nodelocks nothing', locks() === had && !$('.nl-dlg'), `${locks() - had}`);
+  had = locks();
+  await panel();
+  const apply = $('.nl-apply'); apply.click(); apply.click();
+  await until(() => !$('.nl-dlg'), 30000);
+  await sleep(300);
+  check('a double click nodelocks once', locks() === had + 1, `${locks() - had}`);
   void w;
 }

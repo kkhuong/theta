@@ -491,13 +491,13 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Restart note** (top of the app): when the program on disk is newer than the running server (`binary_newer` in
   `/api/server`) or the page needs operations the server lacks, a quiet amber line asks for a restart (dismissable).
 - **Files** (2026-12-14, `app/js/files.js`): Open… and Save… in the spot header of Preflop and Postflop. Save is a
-  dialog with the format as a segmented control (theta `.theta` first and default; HRC `.hrcz` on Preflop, Pio `.cfr`
-  on Postflop), a one-line description of the chosen format, the file name (a bare name is in the theta folder; the
+  dialog with the format as a segmented control (theta `.theta` first and default; HRC `.hrcz` on Preflop; PioSOLVER's `.cfr` is parked,
+  [reference/cfr-parked.md](reference/cfr-parked.md)), a one-line description of the chosen format, the file name (a bare name is in the theta folder; the
   extension follows the format) and, for `.theta` only, the precision (Exact f32 / Small strategy16) with what it
   means. A push/fold preflop solve saves its setup (`.json`) instead. Every save makes the folder of its name (`fileOut`); a hand opened
   that does not say what it is (chip EV) is a tournament with an ante or chips of 100 and more a big blind, else a cash game
   (`gameKind`). Open is a path field with the formats it takes
-  (`.theta`, `.hrcz`, `.hrcv`, `.cfr`) and the recent files (kind, name, format); a file of the other page is handed
+  (`.theta`, `.hrcz`, `.hrcv`) and the recent files (kind, name, format); a file of the other page is handed
   over to it (`app.pendingOpen`) and opens there. Recent files (`app.recent`, this browser, 12) also appear on the
   Sims home under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
   (folders with size and date, Up, New folder, Upload from this computer, all files or only openable ones); Save asks

@@ -1,4 +1,4 @@
-$ theta postflop solve --board Ks9d5c2h2d --pot 20 --stack 40 --oop AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s --ip AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s --bet 50,100 --accuracy 0.2 --max-iterations 400 --save {TMP}/river.cfr
+$ theta postflop solve --board Ks9d5c2h2d --pot 20 --stack 40 --oop AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s --ip AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s --bet 50,100 --accuracy 0.2 --max-iterations 400 --save {TMP}/river.theta
 exit: 0
 --- stdout
 pf1: Ks9d5c2h2d pot 20 stack 40

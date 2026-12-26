@@ -14,6 +14,8 @@
 //!
 //! A hand that hundredths hold has [`Grain::ONE`], where the caller's chips are the hand's chips.
 
+use theta_runtime::amount::{self, Amount};
+
 /// The largest amount of chips taken, in the hand's chips: ten stacks of it, in hundredths, stay whole numbers both as
 /// integers and as doubles.
 pub const MOST_CHIPS: f64 = 1e13;
@@ -52,9 +54,11 @@ impl Grain {
         100 * self.times()
     }
 
-    /// An amount in the caller's chips, in units (the nearest).
+    /// An amount in the caller's chips, in units (the nearest). Counted as every tree counts what was typed ([`Amount`], millionths); an amount that is
+    /// no whole number of units, or too large to be counted so, is rounded once, from the number given: HRC's rounding.
     pub fn units(self, chips: f64) -> i64 {
-        (chips * self.per_chip() as f64).round() as i64
+        let counted = if chips.abs() <= amount::MOST_CHIPS { Amount::near(chips).parts(self.per_chip()) } else { None };
+        counted.unwrap_or_else(|| (chips * self.per_chip() as f64).round() as i64)
     }
 
     /// Units in the caller's chips.
@@ -138,6 +142,26 @@ mod tests {
         assert_eq!(times(&[9.9e9, 0.12345]), 100);
         // A thousandth beside a billion is not a double's error.
         assert_eq!(times(&[1e9 + 0.001]), 100);
+    }
+
+    /// Counting an amount first changes no unit: HRC's hundredths are to the bit what they were.
+    #[test]
+    fn units_are_the_nearest_ones() {
+        let mut x = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut chips = vec![0.005, 0.015, 1.005, 0.0049999996, 2.675, 1e12, 9.99e12, 1.0 / 3.0, 40.125, f64::from(0.1f32)];
+        for i in 0..200_000 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let whole = (x >> 20) as f64;
+            // Decimals of one to eight places, sevenths, and halves of a hundredth.
+            chips.push(match i % 3 { 0 => (whole % 1e9) / 10f64.powi(1 + i % 8), 1 => (whole % 1e7) / 7.0, _ => ((whole % 1e7) + 0.5) / 100.0 });
+        }
+        for g in Grain::ALL {
+            for &c in &chips {
+                assert_eq!((g.units(c), g.units(-c)), ((c * g.per_chip() as f64).round() as i64, (-c * g.per_chip() as f64).round() as i64), "{c} at {g:?}");
+            }
+        }
     }
 
     #[test]

@@ -12,7 +12,7 @@
 //   setEdited(bool)                   the unsaved-changes mark (macOS: the dot in the close button)
 //   mark(part, bool), edited()        what is not saved, by part (the mark shows while any is)
 //   noteRecent({ path, kind, detail }), recentFiles(), forgetRecent(path)
-//   setMenu({ save, setup, report, exportHrcz, exportCfr }) which File menu items apply
+//   setMenu({ save, setup, report, exportHrcz }) which File menu items apply
 //   setFileActions(handlers)          the page on screen handles the File menu (null: none)
 //   showSimsFolder(), chooseSimsFolder()
 //   chooseReferenceFolder(), keepReferenceFolders(dirs)   the Library's reference folders (granted, kept)
@@ -74,9 +74,9 @@ export const edited = () => isDesktop() && Object.values(marks).some(Boolean);
 
 let menuKey = '';
 /** Which File menu items apply on the page as it is now. */
-export function setMenu({ save = false, setup = false, report = false, exportHrcz = false, exportCfr = false } = {}) {
+export function setMenu({ save = false, setup = false, report = false, exportHrcz = false } = {}) {
   if (!isDesktop()) return;
-  const args = { save, setup, report, export_hrcz: exportHrcz, export_cfr: exportCfr };
+  const args = { save, setup, report, export_hrcz: exportHrcz };
   const key = JSON.stringify(args);
   if (key === menuKey) return;
   menuKey = key;
@@ -124,7 +124,6 @@ async function onMenu(id) {
     else if (id === 'save-setup' && a?.saveSetup) await a.saveSetup();
     else if (id === 'save-report' && a?.saveReport) await a.saveReport();
     else if (id === 'export-hrcz' && a?.exportAs) await a.exportAs('hrcz');
-    else if (id === 'export-cfr' && a?.exportAs) await a.exportAs('cfr');
     else hooks.menu?.(id);
   } catch (e) {
     hooks.menu?.('error', e?.message || String(e));

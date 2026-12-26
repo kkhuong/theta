@@ -459,8 +459,14 @@ fn live_combos(board: &[Card]) -> Vec<usize> {
 /// before a solve that is to be saved so, and before a solved tree is touched.
 pub const NO_COMPACT: &str = "a .cfr file cannot hold a tree in the compact storage (storage compact or compact_avg): save it as .theta, or solve with storage f32 or 16bit";
 
-/// [`NO_COMPACT`] for a game in that storage.
+/// The format counts a player's chips in 16 bits.
+const TOO_MANY_CHIPS: &str = "a .cfr file holds at most 65,535 chips of a player, and as many in the pot: save it as .theta, or give the spot in big blinds";
+
+/// [`NO_COMPACT`] for a game in that storage, [`TOO_MANY_CHIPS`] for one with more.
 pub fn refusal(game: &theta_postflop::Game) -> Option<&'static str> {
+    if game.cfg.eff_stack > 65535.0 || game.cfg.pot > 65535.0 {
+        return Some(TOO_MANY_CHIPS);
+    }
     game.is_compact().then_some(NO_COMPACT)
 }
 
@@ -1069,6 +1075,18 @@ mod tests {
     use theta_postflop::range::Range;
     use theta_postflop::solver::Game;
     use theta_postflop::tree::{Node, TreeConfig};
+
+    /// The format has 16 bits for a player's chips: more is refused before anything is written.
+    #[test]
+    fn more_chips_than_the_format_holds_are_refused() {
+        let r = theta_postflop::range::Range::parse("AA").unwrap();
+        let why = |pot: f64, eff_stack: f64| {
+            let cfg = theta_postflop::tree::TreeConfig { board: theta_postflop::cards::parse_board("Kh 9h 5d 2d 3s").unwrap(), pot, eff_stack, ..Default::default() };
+            refusal(&theta_postflop::Game::new(cfg, [&r, &r]).unwrap())
+        };
+        assert_eq!(why(100.0, 65_535.0), None);
+        assert!([why(100.0, 65_536.0), why(70_000.0, 100.0)].iter().all(|w| w.is_some_and(|w| w.contains("65,535 chips"))));
+    }
 
     #[test]
     fn save_writes_a_file_and_load_restores_the_average() {

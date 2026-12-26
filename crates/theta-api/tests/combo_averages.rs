@@ -153,3 +153,28 @@ fn why_in_a_report_is_a_share_of_the_pot_under_icm_too() {
     assert!(chips > 0.05, "{chips}");
     assert!((0.3..3.0).contains(&(prizes / chips)), "{prizes} of the pot in prizes, {chips} in chips");
 }
+
+/// The turn's cards together are worth what the turn is worth before it is dealt, and a group what its cards are.
+#[test]
+fn the_turn_cards_are_worth_what_the_turn_is() {
+    // Narrow ranges full of hearts: how often a hand is dealt goes far by the card.
+    call("postflop_solve", json!({"board": "Kh7h2c", "pot": 10, "stack": 20, "oop_range": "AhQh,AhJh,JhTh,KsQs,7s7c,AcKc,QdJd", "ip_range": "AhKs,QhJh,KdQd,Th9h,2s2d,AsAd,9c8c",
+        "bets": {"flop": {"bet": "50"}, "turn": {"bet": "75"}, "river": {"bet": "75"}}, "cap": 1, "bunching": "none", "device": "cpu", "threads": 2, "accuracy": 0.2, "max_iterations": 300, "settle": false, "handle": "cards"}));
+    let before = call("postflop_node", json!({"handle": "cards", "line": "check, check"}));
+    let t = call("postflop_turn_cards", json!({"handle": "cards", "line": "check, check"}));
+    call("postflop_close", json!({"handle": "cards"}));
+    let cards = t["cards"].as_array().unwrap();
+    let mean = |by: &str, of: &str, list: &[&Value]| list.iter().map(|c| f(&c[by]) * f(&c[of])).sum::<f64>() / list.iter().map(|c| f(&c[by])).sum::<f64>();
+    let all: Vec<&Value> = cards.iter().collect();
+    for of in ["ev", "equity"] {
+        let whole = f(&before["players"]["oop"][of]);
+        assert!((mean("ev_weight", of, &all) - whole).abs() < 2e-3, "{of}: {} over the cards, {whole} before them", mean("ev_weight", of, &all));
+    }
+    let mut apart: f64 = 0.0;
+    for g in t["groups"].as_array().unwrap() {
+        let mine: Vec<&Value> = cards.iter().filter(|c| c["groups"].as_array().unwrap().contains(&g["group"])).collect();
+        assert!((f(&g["ev"]) - mean("ev_weight", "ev", &mine)).abs() < 2e-3, "{}", g["group"]);
+        apart = apart.max((f(&g["ev"]) - mean("combos", "ev", &mine)).abs());
+    }
+    assert!(apart > 0.01, "by combos it is as good ({apart}): this spot checks nothing");
+}

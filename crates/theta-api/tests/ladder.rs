@@ -170,7 +170,7 @@ fn an_overfold_ladder_locks_the_whole_node_by_call_ev_and_the_earlier_node_at_th
     // All of it but where this computer keeps the steps' trees (docs/reference/saves.md).
     let mut rows = r["rows"].clone();
     rows.as_array_mut().unwrap().iter_mut().for_each(|r| r["file"] = Value::Null);
-    assert_eq!(back["ladder"]["rows"], rows);
+    assert_eq!((&back["ladder"]["rows"], &back["ladder"]["theory"]), (&rows, &r["theory"]));
     assert!(back["ladder"].get("save_to").is_none());
     call("postflop_ladders", json!({"handle": "ld-1b", "index": 0, "remove": true}));
     assert_eq!(call("postflop_ladders", json!({"handle": "ld-1b"}))["ladders"], json!([]));

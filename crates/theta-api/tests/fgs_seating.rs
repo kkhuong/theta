@@ -3,8 +3,10 @@
 
 use serde_json::{json, Value};
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Result<Value, String> {
-    theta_api::call(op, &args).map(|o| o.json)
+    cfr_inside::call(op, &args).map(|o| o.json)
 }
 
 fn spot(table: Value) -> Value {

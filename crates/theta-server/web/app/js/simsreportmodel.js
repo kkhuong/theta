@@ -186,7 +186,8 @@ function sideValues(evRoot, eq, inv, pot, chip) {
   const ev = evRoot == null ? null : evRoot + (chip ? inv || 0 : 0);
   return { ev, eq: eq ?? null, eqr: chip ? eqrOf(ev, eq, pot) : null };
 }
-/** Weights: both players' combos after the card (how often the card comes with these ranges), as a share of the mean. */
+/** Weights: how often the card comes with these ranges, as a share of the mean: the deals (a turn card's ev_weight), else both players' combos
+ *  after it, which forgets that no card is held twice (the river report; turn cards of before 2026-12-26). */
 function normalise(rows) {
   const m = rows.reduce((s, x) => s + x.w, 0) / Math.max(1, rows.length);
   for (const x of rows) x.w = m > 0 ? x.w / m : 1;
@@ -217,7 +218,7 @@ export function fromTurnCards(first, reply, ctx = {}) {
       : { ev: chip && oop.ev != null ? pot - oop.ev : null, eq: ipEq, eqr: null };
     if (c.other_ev == null) ip.eqr = chip ? eqrOf(ip.ev, ip.eq, pot) : null;
     return {
-      id: c.card, cards: [c.card], w: (c.combos || 0) * (rc?.combos || 1), groups: c.groups || cardGroups(board, c.card),
+      id: c.card, cards: [c.card], w: c.ev_weight ?? (c.combos || 0) * (rc?.combos || 1), groups: c.groups || cardGroups(board, c.card),
       first: freqsOf(F.acts, c.actions), reply: freqsOf(R.acts, rc?.actions), p: { oop, ip }, settled: null, warn: null,
     };
   });

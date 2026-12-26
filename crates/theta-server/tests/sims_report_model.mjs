@@ -155,4 +155,9 @@ const prizes = [M.compareReports(side(400, 0.2, { model: 'icm' }), side(410, 0.5
 eq('compared with prize money: no share of a pot in chips', prizes.map((x) => [x.ev, x.rows.map((y) => y.ev)]), Array(3).fill([false, [null, null]]));
 eq('and the bets as before', prizes.map((x) => Math.round(x.oop * 1000) / 1000), [0.3, 0.3, 0.3]);
 
+// A turn card counts by the deals where the answer has them, not by combos times combos.
+const weighed = (w) => { const cards = tb.cards.filter((c) => c.actions).map((c, i) => ({ ...c, ev_weight: w ? (i ? 1 : 3) : undefined })); return M.fromTurnCards({ ...tb, cards }, null, {}).rows.map((x) => x.w); };
+eq('the deals weigh a turn card', Math.round((weighed(true)[0] / weighed(true)[1]) * 1000) / 1000, 3);
+eq('without them, as before', weighed(false), M.fromTurnCards(tb, null, {}).rows.map((x) => x.w));
+
 process.stdout.write(JSON.stringify({ checks }));

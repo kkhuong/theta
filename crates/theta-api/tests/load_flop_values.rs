@@ -35,6 +35,10 @@ fn a_leafnet_hand_is_shown_but_not_sampled_on() {
         let shown = load(&path, json!({})).unwrap();
         assert_eq!(shown["settings"]["engine"]["flopvalues"]["type"], "leafnet", "{name}");
         assert_eq!(shown["nodes"][0]["visits"], 20000, "{name}: the final sampling's");
+        // Which net: one trained again is another.
+        let net = theta_preflop::realize::leafnet::shipped().unwrap().fingerprint();
+        let said = &shown["settings"]["engine"]["flopvalues"];
+        assert_eq!((&said["net"], &said["net_fingerprint"]), (&json!("chip"), &json!(net)), "{name}");
         for more in [json!({"iterations": 1000}), json!({"iterations": 1000, "reset": "all"}), json!({"steps": [{"iterate": {"iterations": 1000}}]})] {
             let e = load(&path, more.clone()).unwrap_err();
             assert!(e.contains("solved with postflop leafnet"), "{name} {more}: {e}");

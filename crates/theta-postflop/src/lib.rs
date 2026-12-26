@@ -128,6 +128,7 @@ pub(crate) mod gpu_multiway_pays;
 mod gpu_fault_tests;
 pub mod kernel;
 /// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
+pub mod line;
 pub mod ladder;
 pub mod save;
 /// The settled-root check: a solve's first decisions have stopped moving (reports, Play reviews).

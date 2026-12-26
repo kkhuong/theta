@@ -81,7 +81,7 @@ jobs:
       # alone can be wrong with another, without a git conflict.
       - name: Features together on the CubeCL kernel
         timeout-minutes: 15
-        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device --nocapture --test-threads 1
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device gpu_need --nocapture --test-threads 1
       # theta-study with a GPU: saves of every shape opened for every device (docs/reference/saves.md), and a GPU solve counted as the tree it
       # builds.
       - name: Saves and memory counts with a GPU
@@ -210,7 +210,7 @@ jobs:
       - name: Features together on the CubeCL kernel
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'suites' }}
         timeout-minutes: 15
-        run: bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device
+        run: bash scripts/ci-gpu-tests.sh --features gpu-cubecl --lib -- gpu_feature_pairs gpu_unreached_tests gpu_step_check each_device gpu_need
       - name: Suit twins on the CubeCL kernel
         if: ${{ !cancelled() && steps.device.outcome == 'success' && matrix.part == 'suites' }}
         timeout-minutes: 15

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Formats the app opens (Open panel, Finder, Explorer, a drop on the window).
-pub const OPEN_EXTS: [&str; 5] = ["theta", "hrcz", "hrcv", "cfr", "json"];
+pub const OPEN_EXTS: [&str; 4] = ["theta", "hrcz", "hrcv", "json"];
 /// Most recent files kept.
 pub const MAX_RECENT: usize = 12;
 /// Longest file name (without the extension) the app makes.
@@ -25,9 +25,14 @@ pub fn openable(path: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute() {
         return Err(format!("{}: not an absolute path", path.display()));
     }
+    if ext_of(path) == "cfr" {
+        // (Parked: docs/reference/cfr-parked.md.)
+        let said = theta_runtime::fault::said::cfr_parked();
+        return Err(format!("{} {}", said.plain, said.fix.unwrap_or_default()));
+    }
     if !OPEN_EXTS.contains(&ext_of(path).as_str()) {
         return Err(format!(
-            "{}: theta opens .theta, .hrcz, .hrcv, .cfr and .json files",
+            "{}: theta opens .theta, .hrcz, .hrcv and .json files",
             path.display()
         ));
     }
@@ -41,8 +46,7 @@ pub fn openable(path: &Path) -> Result<PathBuf, String> {
 pub fn formats_of(kind: &str) -> Result<&'static [&'static str], String> {
     Ok(match kind {
         "preflop" => &["theta", "hrcz"],
-        "postflop" => &["theta", "cfr"],
-        "multiway" | "report" => &["theta"],
+        "postflop" | "multiway" | "report" => &["theta"],
         "setup" => &["json"],
         other => {
             return Err(format!(
@@ -57,7 +61,6 @@ pub fn format_label(format: &str) -> &'static str {
     match format {
         "theta" => "theta",
         "hrcz" => "HRC",
-        "cfr" => "PioSOLVER",
         "json" => "Setup",
         _ => "File",
     }
@@ -287,7 +290,8 @@ mod tests {
     #[test]
     fn formats_by_kind() {
         assert_eq!(formats_of("preflop").unwrap(), &["theta", "hrcz"]);
-        assert_eq!(check_format("postflop", "cfr").unwrap(), "cfr");
+        assert_eq!(check_format("postflop", "theta").unwrap(), "theta");
+        assert!(check_format("postflop", "cfr").is_err());
         assert!(check_format("postflop", "hrcz").is_err());
         assert!(check_format("report", "cfr").is_err());
         assert!(check_format("setup", "json").is_ok());
@@ -300,7 +304,12 @@ mod tests {
             with_format(Path::new("/a/b.theta"), "hrcz"),
             Path::new("/a/b.hrcz")
         );
-        assert_eq!(with_format(Path::new("/a/b"), "cfr"), Path::new("/a/b.cfr"));
+        assert_eq!(
+            with_format(Path::new("/a/b"), "hrcz"),
+            Path::new("/a/b.hrcz")
+        );
+        let refused = openable(&std::env::current_dir().unwrap().join("b.cfr")).unwrap_err();
+        assert!(refused.starts_with("Theta does not open or save .cfr files for now."));
         assert_eq!(
             with_format(Path::new("/a/b.v2"), "theta"),
             Path::new("/a/b.v2.theta")

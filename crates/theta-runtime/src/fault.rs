@@ -86,6 +86,10 @@ codes! {
     FileKind = "file_kind",
     /// A file another version of theta wrote.
     FileVersion = "file_version",
+    /// A .cfr file, which theta neither opens nor saves for now.
+    FileParked = "file_parked",
+    /// A .cfr without the settings theta writes beside it: theta needs them to open it.
+    FileSettings = "file_settings",
     /// A solve whose tree is not the one its settings give in this version of theta: solve it again.
     FileTree = "file_tree",
     /// A file outside the folder the server may use.

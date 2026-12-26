@@ -78,7 +78,7 @@ for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
 eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
 // A typed nodelock frequency is the one locked: the actions left alone take the rest, and 140 % is said, not scaled.
-const { fillByEv, oneTyped, sharesOf } = await load('frequencies.js');
+const { fillByEv, oneTyped, planOf, sharesOf, shownShares, valued } = await load('frequencies.js');
 const near = (xs) => xs.map((x) => Math.round(x * 1e4) / 1e4);
 eq('one typed', near(sharesOf([0.1, 0.2, 0.7], [null, '80', null])), [0.025, 0.8, 0.175]);
 eq('one typed, the others had nothing', near(sharesOf([0, 1, 0], [null, 40, null])), [0.3, 0.4, 0.3]);
@@ -90,6 +90,18 @@ refuses('140 %', () => sharesOf([0.2, 0.8], ['80', '60']), '140 %');
 eq('one typed for a fit of one action', [oneTyped([0.1, 0.2, 0.7], [null, '80', null]), oneTyped([0.1, 0.9], ['30', '70']), oneTyped([0.1, 0.9], [null, null])], [1, 0, null]);
 eq('typed as the others come out anyway', oneTyped([0.1, 0.2, 0.7], ['2.5', '80', '17.5']), 0 + 1);
 refuses('two typed for a fit of one action', () => oneTyped([0.1, 0.2, 0.7], ['30', '40', null]), 'one action');
+// "Least EV loss": one field filled is the server's to fit; more, and every number typed is locked, also in proportion to one another.
+const solved3 = [0.71, 0.28, 0.01];
+eq('ev, one typed: the server', planOf(solved3, [null, null, '50'], 'ev'), { action: 2, share: 0.5 });
+eq('ev, all typed, two in proportion: all three', near(planOf([0.71, 0.275, 0.015], ['36', '14', '50'], 'ev').shares ?? []), [0.36, 0.14, 0.5]);
+eq('ev, two typed', near(planOf(solved3, ['40', '30', null], 'ev').shares ?? []), [0.4, 0.3, 0.3]);
+eq('ev, nothing typed: as it is', near(planOf(solved3, [null, null, null], 'ev').shares ?? []), solved3);
+eq('scale, nothing typed: the largest', planOf(solved3, [null, null, null], 'scale'), { action: 0, share: 0.71 });
+refuses('scale, two typed', () => planOf(solved3, ['30', '40', null], 'scale'), 'one action');
+eq('one typed: the others are the hands\' to set', shownShares(solved3, [null, null, '50'], 'ev'), [null, null, 0.5]);
+eq('between two actions the other takes the rest', near(shownShares([0.4, 0.6], ['30', null], 'ev')), [0.3, 0.7]);
+eq('two typed: the third takes the rest', near(shownShares(solved3, ['40', '30', null], 'ev')), [0.4, 0.3, 0.3]);
+eq('one hand\'s own mix: the numbers', near(shownShares([0.5, 0.25, 0.25], ['20', null, null], null)), [0.2, 0.4, 0.4]);
 refuses('all typed, 60 %', () => sharesOf([0.2, 0.8], ['40', '20']), '60 %');
 refuses('no number', () => sharesOf([0.2, 0.8], ['-1', null]), '0 to 100');
 
@@ -105,6 +117,30 @@ const never = three.map((x) => ({ ...x, action_ev: [x.action_ev[0], null, null] 
 eq('bets nobody makes', got(never, [0.1, 0.5, 0.4]), [0.4, 0.5, 0.1]);
 eq('every hand as often', near(fillByEv(never, deco3, [0, 0.5, 0.5])['7h7d']), [0.5, 0.5, 0]);
 eq('one hand without the EV', got([{ ...three[0], action_ev: [1, null, 2] }, three[1], three[2]], [0.1, 0.6, 0.3]), [0.3, 0.6, 0.1]);
+// An action a hand never took is worth its best play afterwards (postflop_exploit), as the server's own nodelock has it: fold 50 % where nobody
+// folds took half of every hand, deuces full and kings alike.
+const always = [['2h2d', 1, 200], ['KhKd', 1, 75], ['3h3d', 0, null]].map(([h, weight, call]) => ({ ...hand(h, weight, null, call), strategy: [0, 1] }));
+let askedFor = 0;
+const worth = await valued(always, async () => { askedFor++; return { hands: [{ hand: '2h2d', values: [0, 200] }, { hand: 'KhKd', values: [0, 75] }] }; });
+eq('the hand that loses least folds', fillByEv(worth, [{ index: 0 }, { index: 1 }], [0.5, 0.5]), { '2h2d': [0, 1], KhKd: [1, 0] });
+eq('asked once, and not where every EV is there', [await valued(three, async () => { askedFor++; }), askedFor], [three, 1]);
+eq('no answer: the hands as they are', await valued(always, async () => { throw new Error('no'); }), always);
+
+// The quiz: an action without an EV was "close", at no loss.
+const { grade, postflopDeal, preflopDeal } = await load('trainer.js');
+const verdicts = (...x) => { const g = grade(...x); return [g.verdict, g.loss]; };
+eq('never played, no EV', verdicts([0, 1], [null, 200], 0, 1), ['mistake', 0]);
+eq('never played, by its best play', verdicts([0, 1], [0, 200], 0, 1), ['mistake', 200]);
+eq('rare and cheap', verdicts([0.01, 0.99], [199.5, 200], 0, 1), ['close', 0.5]);
+eq('the best one', verdicts([0, 1], [null, 200], 1, 1), ['best', 0]);
+eq('cheap goes by the pot in the EVs\' own unit', [postflopDeal({ hands: always, pot: 300, pot_value: 4 }, []).closeLoss, postflopDeal({ hands: always, pot: 300 }, []).closeLoss], [0.04, 3]);
+
+// A hand of the quiz comes as often as it is dealt against the other range, not by the player's own reach alone.
+const often = (deal, is) => { const real = Math.random; let n = 0; try { for (let i = 0; i < 1000; i++) { Math.random = () => (i + 0.5) / 1000; n += is(deal()) ? 1 : 0; } } finally { Math.random = real; } return n; };
+const two = { hands: [{ ...hand('AhKh', 1, 1), ev_weight: 1, strategy: [1] }, { ...hand('7h7d', 1, 1), ev_weight: 4, strategy: [1] }] };
+eq('after the flop', often(() => postflopDeal(two, []), (x) => x.cards === '7h7d'), 800);
+const classes = [{ w: 1, s: [1], aev: [1] }, { w: 1, s: [1], aev: [1] }];
+eq('before it', [null, [1, 3]].map((dealt) => often(() => preflopDeal(classes, [], () => 6, ['22', '32o'], dealt), (x) => x.label === '32o')), [500, 750]);
 
 // Two windows that solve in the same millisecond get two work files: one name for both held one of the spots, and the answer cache
 // kept that file for the other one too.

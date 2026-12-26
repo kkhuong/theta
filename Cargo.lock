@@ -4487,6 +4487,7 @@ dependencies = [
  "objc2-metal",
  "rayon",
  "serde_json",
+ "sha2 0.10.9",
  "theta-cards",
  "theta-payout",
  "theta-runtime",
@@ -4519,6 +4520,7 @@ dependencies = [
 name = "theta-runtime"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "cubecl",
  "libc",
  "libm",

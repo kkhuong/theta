@@ -867,7 +867,7 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
-    let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
+    let (ci, cancelled, mut warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
     if a.samples() {
@@ -890,6 +890,9 @@ fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, s
             unsaved.get_or_insert(e);
         }
     }
+    if a.save.is_some() && unsaved.is_none() {
+        warnings.extend(solver.notes.not_carried_over().map(|said| json!({"code": "not_in_the_file", "message": said})));
+    }
     Ok((ci, cancelled, warnings, unsaved))
 }
 
@@ -905,6 +908,7 @@ fn note_stretch(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: 
     };
     let before = solver.notes.solved_with.last().and_then(|l| l["iterations_to"].as_u64()).unwrap_or(0);
     solver.notes.solved(theta_runtime::file_notes::Stretch {
+        algorithm: None,
         device: if gpu.is_some() { "gpu".into() } else { "cpu".into() },
         gpu_kernel: said("gpu_kernel").filter(|_| gpu.is_some()),
         not_on_the_gpu: said("device_note").filter(|_| gpu.is_none()),

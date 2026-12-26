@@ -108,17 +108,21 @@ pub struct Options {
 }
 
 impl Options {
+    /// Players, steps and players in a pot, with the defaults where they are 0, at a table of `players`.
+    pub fn filled(&self, players: usize) -> (usize, usize, usize) {
+        let or = |x: usize, y: usize| if x == 0 { y } else { x };
+        (or(self.players, players.clamp(2, 3)), or(self.steps, 60), or(self.max_active, 2))
+    }
+
     /// The spec of a table for `setup`'s blinds and `total` chips in play.
     pub fn spec(&self, payouts: &[f64], total: i64, setup: &HandSetup) -> Result<Spec, String> {
-        let players = if self.players == 0 { setup.players().clamp(2, 3) } else { self.players };
+        let (players, steps, max_active) = self.filled(setup.players());
         if !(2..=4).contains(&players) {
             return Err("continuation: players must be 2 to 4".into());
         }
-        let steps = if self.steps == 0 { 60 } else { self.steps };
         if !(6..=400).contains(&steps) {
             return Err("continuation: steps must be 6 to 400".into());
         }
-        let max_active = if self.max_active == 0 { 2 } else { self.max_active };
         if !(2..=3).contains(&max_active) {
             return Err("continuation: max_active must be 2 or 3".into());
         }

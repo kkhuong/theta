@@ -293,7 +293,7 @@ pub fn lock_schema() -> Value {
             "unlock_all": {"type": "boolean", "default": false, "description": "Remove every nodelock set by postflop_lock (Pio's unlock_all); a player model (postflop_play_as_model) stays."},
             "undo": {"type": "boolean", "default": false, "description": "Undo the last nodelock edit (a postflop_lock or postflop_incentives call); with line, that decision's last edit only (Pio's undo_edit)."},
             "undo_all": {"type": "boolean", "default": false, "description": "Undo every nodelock edit since the solve (Pio's undo_all_edits)."},
-            "fit": {"type": "string", "enum": ["ev", "scale", "exploit"], "default": "ev", "description": "How a frequency lock reaches its number: \"ev\" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), \"scale\" (every hand's frequency of the action scaled by one factor, its other actions in proportion; a hand that never took the action still does not when the frequency goes down) or \"exploit\" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only)."},
+            "fit": {"type": "string", "enum": ["ev", "scale", "exploit"], "default": "ev", "description": "How a frequency lock reaches its number: \"ev\" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), \"scale\" (every hand's frequency of the action scaled by one factor, its other actions in proportion, or, where it hardly took any of them (under 0.1 % together), its best other one; a hand that never took the action still does not when the frequency goes down) or \"exploit\" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only)."},
         }
     })
 }
@@ -504,11 +504,9 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
         // Per hand: weight, and the EV of the action over the best other one.
         let mut order: Vec<(usize, f64, f64, &[Option<f64>])> = Vec::new();
         for (i, weight, aev) in &hands {
-            let mine = aev.get(k).copied().flatten().unwrap_or(f64::NEG_INFINITY);
-            let other = (0..n).filter(|&j| j != k).filter_map(|j| aev.get(j).copied().flatten()).fold(f64::NEG_INFINITY, f64::max);
-            order.push((*i, *weight, mine - other, aev));
+            order.push((*i, *weight, gain_of(aev, k), aev));
         }
-        order.sort_by(|x, y| y.2.partial_cmp(&x.2).unwrap_or(std::cmp::Ordering::Equal));
+        order.sort_by(|x, y| y.2.total_cmp(&x.2));
         let total: f64 = order.iter().map(|o| o.1).sum();
         let mut left = fl.frequency * total;
         for &(i, weight, _, aev) in &order {
@@ -521,8 +519,25 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String], blind
     Ok((strat, named))
 }
 
-/// Hand `i` takes action `k` `share` of the time, and the others the rest: as they shared it in the solve; a hand that never took one of
-/// them, the best of them by EV. Where none has an EV either (nobody ever got there), equal shares: true then, for the answer to say.
+/// What action `k` is worth to a hand over its best other one; the least there is where `k` has no EV (a hand that meets nobody), so that it
+/// comes last. Never a NaN: a sort whose order contradicts itself panics.
+fn gain_of(evs: &[Option<f64>], k: usize) -> f64 {
+    let ev = |j: usize| evs.get(j).copied().flatten().filter(|x| x.is_finite());
+    let other = (0..evs.len()).filter(|&j| j != k).filter_map(ev).reduce(f64::max);
+    match (ev(k), other) {
+        (Some(mine), Some(other)) => mine - other,
+        (Some(_), None) => f64::INFINITY,
+        (None, _) => f64::NEG_INFINITY,
+    }
+}
+
+/// Up to this much for all its other actions together a hand has not played them: an average over the iterations keeps what the first ones
+/// tried and is never exactly 0, and in what proportions they tried it says nothing of the hand.
+const HARDLY: f64 = 1e-3;
+
+/// Hand `i` takes action `k` `share` of the time, and the others the rest: as they shared it in the solve; a hand that hardly took any of
+/// them ([`HARDLY`]), the best of them by EV. Where none has an EV either (nobody ever got there), as they shared it all the same, or
+/// equal shares: true then, for the answer to say.
 fn share_rest(strat: &mut [Vec<f64>], i: usize, k: usize, share: f64, evs: &[Option<f64>]) -> bool {
     let n = strat.len();
     let rest = 1.0 - share;
@@ -532,10 +547,10 @@ fn share_rest(strat: &mut [Vec<f64>], i: usize, k: usize, share: f64, evs: &[Opt
     for j in 0..n {
         strat[j][i] = if j == k {
             share
+        } else if let (true, Some(best)) = (others <= HARDLY, best) {
+            if j == best { rest } else { 0.0 }
         } else if others > 0.0 {
             rest * strat[j][i].max(0.0) / others
-        } else if let Some(best) = best {
-            if j == best { rest } else { 0.0 }
         } else {
             rest / (n - 1).max(1) as f64
         };
@@ -1062,7 +1077,7 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
 
 #[cfg(test)]
 mod rest_tests {
-    use super::share_rest;
+    use super::{gain_of, share_rest};
 
     /// Three actions, one hand; the first is nodelocked at `share`.
     fn rest(before: [f64; 3], share: f64, evs: &[Option<f64>]) -> (Vec<f64>, bool) {
@@ -1081,6 +1096,24 @@ mod rest_tests {
         assert_eq!(rest([1.0, 0.0, 0.0], 0.6, &[Some(5.0), Some(-1.0), None]), (vec![0.6, 0.4, 0.0], false));
         assert_eq!(rest([1.0, 0.0, 0.0], 0.6, &[Some(5.0), None, None]), (vec![0.6, 0.2, 0.2], true));
         assert_eq!(rest([1.0, 0.0, 0.0], 1.0, &[None, None, None]), (vec![1.0, 0.0, 0.0], false));
+        // What an average keeps of the first iterations is no play (it was raised 38 % of the time and folded 2 %); a real one is.
+        let raise_or_fold = [Some(90.0), Some(-7.0), Some(0.0)];
+        assert_eq!(rest([0.99998, 0.000019, 0.000001], 0.6, &raise_or_fold), (vec![0.6, 0.0, 0.4], false));
+        assert_eq!(rest([0.98, 0.015, 0.005], 0.6, &raise_or_fold), (vec![0.6, 0.3, 0.1], false));
+        assert_eq!(rest([0.9999, 0.0001, 0.0], 0.6, &[None, None, None]), (vec![0.6, 0.4, 0.0], false));
+    }
+
+    /// Hands in the order of what they gain, whatever is missing: a hand without the action's EV last, and never a NaN (the sort could panic).
+    #[test]
+    fn a_hand_without_an_ev_comes_last() {
+        assert_eq!(gain_of(&[Some(5.0), Some(1.0), Some(3.0)], 0), 2.0);
+        assert_eq!(gain_of(&[Some(5.0), None, None], 0), f64::INFINITY);
+        for evs in [[None, None, None], [None, Some(1.0), None], [Some(f64::NAN), Some(1.0), None], [Some(f64::NEG_INFINITY), None, None]] {
+            assert_eq!(gain_of(&evs, 0), f64::NEG_INFINITY, "{evs:?}");
+        }
+        let mut order: Vec<f64> = (0..400).map(|i| gain_of(&[(i % 3 > 0).then_some((i * 7 % 13) as f64), (i % 5 > 0).then_some((i * 5 % 11) as f64)], 0)).collect();
+        order.sort_by(|x, y| y.total_cmp(x));
+        assert!(order.windows(2).all(|w| w[0] >= w[1]) && order.iter().all(|x| !x.is_nan()));
     }
 }
 
@@ -1126,6 +1159,36 @@ mod tests {
             assert!(back[0] < 1e-6 && back[1] > 1.0 - 1e-6, "{more}, from always folding: {back:?}");
             spots().remove(&h);
         }
+    }
+
+    /// The check nodelocked down with "scale" in the default storage, whose averages are never exactly 0: a hand that all but always checked bets
+    /// the size that is best for it, not what the first iterations happened to try (19 of 64 such hands bet the pot too, 5 to 8 chips worse).
+    #[test]
+    fn the_rest_of_a_hand_that_only_checked_goes_to_its_best_bet() {
+        let v = json!({"board": "As7d2c9h4s", "pot": 100, "stack": 300,
+            "oop_range": "AA-22,AKs-A2s,KQs-K8s,QJs-Q9s,JTs,J9s,T9s,98s,87s,AKo-ATo,KQo,KJo,QJo", "ip_range": "AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs,T9s,98s,87s,76s,AKo-ATo,KQo,KJo",
+            "bets": {"river": {"bet": "33,100", "raise": "60"}}, "bunching": "none", "device": "cpu", "threads": 1, "accuracy": 0.05, "max_iterations": 3000, "settle": false});
+        let h = register(None, build_and_solve(&crate::parse(&v).unwrap(), None).unwrap().0);
+        let read = || node_report(&mut get(&h).unwrap().lock().unwrap(), "r:0", vec![], true).unwrap();
+        let before = read();
+        let checks = before["actions"][0]["frequency"].as_f64().unwrap();
+        lock(&json!({"handle": h, "line": "", "frequency": {"action": "check", "frequency": checks * 0.7}, "fit": "scale", "max_iterations": 0})).unwrap();
+        let after = read();
+        let nums = |v: &Value| -> Vec<f64> { v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect() };
+        let (mut seen, mut wrong) = (0, vec![]);
+        for (b, a) in before["hands"].as_array().unwrap().iter().zip(after["hands"].as_array().unwrap()) {
+            let (was, is, ev) = (nums(&b["strategy"]), nums(&a["strategy"]), nums(&b["action_ev"]));
+            if b["weight"].as_f64().unwrap() <= 0.0 || was[1] + was[2] > HARDLY || ev.iter().any(|x| x.is_nan()) {
+                continue;
+            }
+            seen += 1;
+            let best = if ev[1] >= ev[2] { 1 } else { 2 };
+            if (is[best] - (1.0 - is[0])).abs() > 1e-6 || (is[0] - 0.7).abs() > 1e-3 {
+                wrong.push(format!("{}: {was:?} -> {is:?}, worth {ev:?}", b["hand"]));
+            }
+        }
+        spots().remove(&h);
+        assert!(seen > 20 && wrong.is_empty(), "{} of {seen}: {}", wrong.len(), wrong[..wrong.len().min(3)].join("; "));
     }
 
     /// A quiz: folding the set, which the solve never does and so has no EV for, is a mistake of what the call wins. It was "close", at no loss.

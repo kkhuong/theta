@@ -214,7 +214,7 @@ fn solve_theta(
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     };
     let t0 = Instant::now();
     let (ro, ri) = (Range::parse(oop).unwrap(), Range::parse(ip).unwrap());

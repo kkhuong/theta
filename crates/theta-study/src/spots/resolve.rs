@@ -155,14 +155,14 @@ mod tests {
             let was = results_json(&get(&h).unwrap().lock().unwrap());
             for kind in ["theta", "cfr"] {
                 let file = d.join(format!("x.{kind}")).to_string_lossy().into_owned();
-                if save(&json!({"handle": h, "save": file})).is_err() {
+                if cfr_parked::save(&json!({"handle": h, "save": file})).is_err() {
                     assert!(name.contains("compact") && kind == "cfr", "{name} {kind}");
                     continue;
                 }
                 let load = |more: Value| {
                     let mut v = json!({"file": file});
                     v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-                    load(&v).unwrap().json
+                    cfr_parked::load(&v).unwrap().json
                 };
                 let (open, again, plain) = (load(json!({})), load(json!({"resolve": true})), load(json!({"resolve": true, "plain": true})));
                 let far = |v: &Value| (0..2).map(|p| (evs(v)[p] - evs(&was)[p]).abs()).fold(0.0, f64::max) / was["pot_value"].as_f64().unwrap() * 100.0;
