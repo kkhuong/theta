@@ -8,9 +8,8 @@
 //! would hold. A batch of flops (a spot's flops) runs on the shared worker queue (`theta_runtime::workers`): a GPU
 //! worker beside the CPU workers where the class's tuned value is `workers` (or `gpu`).
 
-use crate::realize::{flop_gpu_ready, sizes, FlopBets, FlopDevice};
+use crate::realize::{flop_gpu_ready, FlopBets, FlopDevice};
 use crate::range::Range;
-use crate::TreeConfig;
 use theta_runtime::device::{Choice, Class, Context, Decision, Refusals};
 
 /// The flop's class for `path` ("label" or "realize"): the suit-isomorphic f32 tree's bytes from the estimate (nothing
@@ -20,10 +19,11 @@ use theta_runtime::device::{Choice, Class, Context, Decision, Refusals};
 #[allow(clippy::too_many_arguments)]
 pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets, ranges: [&[f32]; 2], tournament: bool, target_pct: f64) -> Result<Class, String> {
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
-    let cfg = TreeConfig { board: crate::cards::parse_board(board)?, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, sizes: sizes(bets), ..Default::default() };
-    let est = crate::estimate::estimate_with(&cfg, [&ranges[0], &ranges[1]], 1, 1.0, crate::dead_rivers::on_gpu())?;
-    let size = crate::estimate::size_bytes(est.bytes_isomorphic, est.hands, cfg.board.len(), est.threads);
-    Ok(Class::postflop(path, 2, cfg.board.len(), size, if tournament { "icm" } else { "chipev" }, "none", "f32").with_extra(&format!("target={target_pct}")))
+    // (The very spot that is solved: an estimate of another tree would name another class.)
+    let spot = crate::realize::flop_spot(board, pot, eff_stack, Some(bets), ranges, None)?;
+    let est = spot.estimate(1, 1.0, crate::dead_rivers::on_gpu())?;
+    let size = crate::estimate::size_bytes(est.bytes_isomorphic, est.hands, spot.tree.board.len(), est.threads);
+    Ok(Class::postflop(path, 2, spot.tree.board.len(), size, if tournament { "icm" } else { "chipev" }, "none", "f32").with_extra(&format!("target={target_pct}")))
 }
 
 /// Whether device warnings are on (`THETA_DEVICE_WARNINGS` not `off`: the test suite's setting).

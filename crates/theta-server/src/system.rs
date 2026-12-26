@@ -39,6 +39,7 @@ fn start_time() -> std::time::SystemTime {
 /// Note when the server started (call early in `main`; else the first status call does).
 pub fn mark_started() {
     start_time();
+    theta_runtime::run_id::mark();
 }
 
 fn started_unix() -> Option<u64> {

@@ -35,3 +35,54 @@ Not in it: a continuation model of three players with its own 60 steps (minutes;
 | a field taken out of a file | filled in by the program | refused by its name (61 kinds of field; each is used by at least one spot) |
 
 With the header (step 7) the 132 cases that open files of 25 and 26 December are refused, as decided; of the 108 spots solved anew 106 are the same to the bit, and the 2 above. The 238 were counted before that step.
+
+## Step 8: players as lists, and what a file says of the ends
+
+| What | Checked by |
+|---|---|
+| every per-player field is a list by player; `needs`, unknown fields and unknown record parts | `no_field_is_named_for_one_of_two_players`, `a_newer_field_is_named_and_a_need_is_refused` |
+| a field an older Theta would pass over in silence | `a_field_that_would_be_passed_over_in_silence_is_decided_on` (fails when a name is taken off its list) |
+| `pot_worth`: a lost prize is said on opening, in files of strategies too | `a_file_says_what_does_not_fit_and_decides_its_rules` |
+| a spot of HRC's rules from a file, solved on beside a normal solve | the same test: each gives what it gives alone |
+| a list of inputs of a later version, also with a field unknown here | the same test: "update Theta" |
+
+## Step 9: what two readers found, and the owner's word that no file of today has to open
+
+| Fault | Now | Checked by (`what_a_file_says.rs` where no other) |
+|---|---|---|
+| the fingerprint had no board: on a river another board opened with a note, a small file with none | in it: refused | `another_board_is_another_game` |
+| two bets could have one name (two decimals; a pot of 0.037 gave `b0`) | as many decimals as needed, six at most; whole cents are written as before | `every_bet_has_a_name_of_its_own_whatever_the_amounts`: pots and stacks with eighths, thirds and sevenths, units from 0.0001 to 1 |
+| **the tree**: with fractional chips a bet could end 1e-15 below the stack, and was raised "all-in" again; found by that test. The reference tree always had a margin | the same margin of 1e-7 chips | the same test; the fuzzed reference trees |
+| the build read the typed pot, stack and board beside the list | the list's | `what_was_typed_decides_nothing` |
+| a solve that goes on took the algorithm from the call's settings, or today's automatic one | the file's `method` | `a_solve_goes_on_by_the_method_of_its_file` |
+| sizes of -50%, weights of 1e30, 0 deals were solved | refused | `a_spot_that_cannot_be_is_refused_before_it_is_solved` |
+| rake, ranges or tree changed by a raw command: the saved file never opened | refused at the save | `a_spot_a_raw_command_changed_is_not_saved_as_the_one_before` |
+| stacks elsewhere and a satellite's target were in the engine's units for amounts finer than cents | chips | `amounts_of_the_field_are_chips` |
+| storage, averages, contents and the like were guessed where a file did not say them; a flipped version bit read as "an older file" | refused by name; damage | `damage_and_newer_names_are_told_apart` |
+
+## Step 10: three and more players
+
+One list as for two (`multiway/inputs.rs`): a call is filled in once, a solve and a file are built from the list. The old parse and build is gone; the table, hands, rake and folded players are the same
+code for both. 106 of the 108 spots are the same to the bit, the 26 of three and four players among them.
+
+Found on the way: DCFR+ was written by a name nobody could read back (this comparison); the folded players' tables were built for the typed board (`a_file_is_the_game_of_its_list`).
+Side pots of 4 to 9 players: 395 ends counted apart from Theta; those left out have a rake rule of hands before the flop, or a player folded who faced no bet.
+A list goes to the solve beside the call, never in it: `inputs` typed into `postflop_solve_multiway` won over the pot and hands typed with it, without a word (seen before it was pushed; `a_call_cannot_bring_a_list_of_its_own`).
+The settings of a two-player file name the decisions locked by PioSolver commands too (`locked_by_commands`): solved again on another tree, those locks were lost without being named.
+The reading of a typed call is a file of its own (`multiway/filled_in.rs`), the only one here that asks a default.
+The words of a file are counted before they are read as values (`stored::words`, one reader for all three kinds): a small file with 12 million numbers in its directory took 850 MB under a limit of 300.
+A third reader's points: a changed bounty or folded hands opened without a word (`all_in_won_by`; `settings.results` for three and more too); a solve that went on took today's target, checks, samples and guard (`settings.target`); one uncapped rake had two fingerprints; raises of 0.01 % without a limit overflowed the stack, with two players also; every stretch of solving was an entry of its own in `solved_with`, as the free memory was part of it.
+A solve that goes on looks at its accuracy as its file says (`settings.target`: `check_every`, `check_timing`, the spike guard; two players too), and a step typed for the first solve holds when it is solved on. A note on opening no longer takes the place of the comparison of the results.
+Not done: solving 5 and more; an `averaging` field of its own (`method.algorithm` says it); turns of four players beyond one small file.
+
+## Step 11: one setup for every program
+
+The tree, hands and rake of the list lie in the engine's crate now (`theta-postflop/src/inputs.rs`, three and more `multiway/inputs.rs`), each with one function that checks and builds the game. A solve, a file, the flops of realization and of the
+leaf nets' labels (two players and three), the size by which their device is chosen, and Play's turns and rivers all go through it. `scripts/setup_places.txt` has no setup of its own left but the parked `.cfr`; Play before the flop and on it is a matrix
+game, no postflop spot, and is listed as that. A program that solves many spots of its own: `resolved::Parts` -> `Inputs::of_parts` -> `Inputs::game`, `save::fingerprint_of` (`a_game_of_the_list_is_the_one_a_call_solves`).
+
+What was compared: `theta-play/tests/setup_bits.rs` (by hand, release, one thread, Linux x86-64), recorded twice before and once after: flops with chips, rake, ICM, a value curve, turn subgames, three players, the devices' sizes, Play's turns and rivers.
+The same bytes. Times: no part slower (a flop of 3 s 3 s, Play's river built in 0.02 to 0.04 ms as before; single runs on a shared machine, not a benchmark).
+
+One number changed on purpose: PioSolver's `set_rake` reads 32-bit numbers, so 5 % was 0.05000000074505806 in a two-player solve and 0.05 with three. Theta's kernel has the list's number now: a pot of 100 with 5 % and no cap gives OOP 40.93996487, was 40.93998525.
+Raked two-player files have another fingerprint for it. Pio's own algorithms keep Pio's number. The other 106 reference spots are the same to the bit.

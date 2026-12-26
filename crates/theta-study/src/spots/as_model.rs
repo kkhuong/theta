@@ -131,6 +131,7 @@ fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, 
     match spot.engine.with_game_on(spot.threads, |g| g.install_best_response(1 - p))? {
         Ok(()) => {
             spot.results = spot_results(spot)?;
+            spot.last_iterate_note = None; // (the solve before it; this answer is exact)
             spot.engine.release_pool();
             let pct = spot.results.exploitability / spot.scale * 100.0;
             Ok(json!({"iterations": 0, "total_iterations": spot.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,

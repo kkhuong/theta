@@ -14,6 +14,8 @@
 // "Worse" and "better" are the split's own test, all-in equity (docs/USAGE.md `postflop_why`): a flush draw with two
 // overcards can be the favourite against a pair, so the words never say who is ahead "now".
 
+import { dealtOf } from './simsmodel.js';
+
 /** What a bet gains, in the order of postflop_why's parts; colours only for this view (not actions). */
 export const REASONS = [
   { key: 'value', label: 'Value', color: '#2f8f83', ink: '#ffffff' },
@@ -91,7 +93,9 @@ export function classWhy(hands) {
   const rows = (hands || []).filter((x) => x.weight > 0);
   const w = rows.reduce((s, x) => s + x.weight, 0);
   if (!(w > 0)) return null;
-  const mean = (f) => rows.reduce((s, x) => s + x.weight * f(x), 0) / w;
+  // The parts split a difference of EVs: by how often the hand is dealt. What the combos are goes by reach.
+  const d = rows.reduce((s, x) => s + dealtOf(x), 0);
+  const mean = (f) => (d > 0 ? rows.reduce((s, x) => s + dealtOf(x) * f(x), 0) / d : 0);
   const part = (k) => mean((x) => x.parts?.[k] || 0);
   const all = (f) => {
     const by = new Map();

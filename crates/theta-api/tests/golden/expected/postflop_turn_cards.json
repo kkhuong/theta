@@ -94,7 +94,7 @@
           "cfr_variant": "dcfr-g4",
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+            "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
           }
         },
         "root": {
@@ -122,7 +122,7 @@
               "action": "check",
               "label": "Check",
               "frequency": 0.0793591071,
-              "ev": 7.60090079
+              "ev": 7.73504475
             },
             {
               "token": "b5",
@@ -135,7 +135,7 @@
               "size": "b50",
               "label": "Bet 5 (50%)",
               "frequency": 0.920640892,
-              "ev": 8.91169995
+              "ev": 9.0310401
             }
           ],
           "grid": {
@@ -316,11 +316,11 @@
         "",
         "r:0",
         "OOP to act on 9h8h4c, pot 10, to call 0",
-        "  Check                   7.9%   EV 7.601",
-        "  Bet 5 (50%)            92.1%   EV 8.912",
+        "  Check                   7.9%   EV 7.735",
+        "  Bet 5 (50%)            92.1%   EV 9.031",
         "OOP 31.0 combos, EV 8.929, equity 0.677   IP 42.0 combos, EV 1.071, equity 0.323",
         "EQR (EV as a share of the pot / (equity x P)): OOP 131.8% (P 10)   IP 33.2% (P 10)",
-        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {
@@ -358,8 +358,8 @@
               "Ah",
               "As"
             ],
-            "ev": 7.4709,
-            "equity": 0.6569,
+            "ev": 7.5006,
+            "equity": 0.6588,
             "actions": [
               {
                 "key": "check",
@@ -409,8 +409,8 @@
               "8d",
               "8s"
             ],
-            "ev": 8.8381,
-            "equity": 0.6892,
+            "ev": 8.8379,
+            "equity": 0.6891,
             "actions": [
               {
                 "key": "check",
@@ -441,8 +441,8 @@
               "Kh",
               "Ah"
             ],
-            "ev": 8.3812,
-            "equity": 0.7635,
+            "ev": 8.3975,
+            "equity": 0.7649,
             "actions": [
               {
                 "key": "check",
@@ -486,8 +486,8 @@
               "Qh",
               "Qs"
             ],
-            "ev": 7.4175,
-            "equity": 0.6949,
+            "ev": 7.45,
+            "equity": 0.6966,
             "actions": [
               {
                 "key": "check",
@@ -531,7 +531,7 @@
         ],
         "cards": {
           "$array_len": 49,
-          "$sha": "ebdc1c953f43648e",
+          "$sha": "1aba36346101ac99",
           "$sample": [
             {
               "i": 0,
@@ -541,6 +541,7 @@
                   "blank"
                 ],
                 "combos": 2.4601,
+                "ev_weight": 76.4575,
                 "ev": 8.82633267,
                 "other_ev": 1.17366722,
                 "equity": 0.682005906,
@@ -550,13 +551,13 @@
                     "key": "check",
                     "label": "Check",
                     "frequency": 0.511948391,
-                    "ev": 8.47911179
+                    "ev": 8.49687939
                   },
                   {
                     "key": "bet 80",
                     "label": "Bet 8 (80%)",
                     "frequency": 0.488051613,
-                    "ev": 9.10610533
+                    "ev": 9.13797072
                   }
                 ]
               }
@@ -569,6 +570,7 @@
                   "blank"
                 ],
                 "combos": 2.4601,
+                "ev_weight": 76.4575,
                 "ev": 9.00155875,
                 "other_ev": 0.998441144,
                 "equity": 0.688311514,
@@ -578,13 +580,13 @@
                     "key": "check",
                     "label": "Check",
                     "frequency": 0.52413651,
-                    "ev": 8.72261261
+                    "ev": 8.72440504
                   },
                   {
                     "key": "bet 80",
                     "label": "Bet 8 (80%)",
                     "frequency": 0.475863482,
-                    "ev": 9.24501447
+                    "ev": 9.27653969
                   }
                 ]
               }
@@ -597,6 +599,7 @@
                   "pairs_lower"
                 ],
                 "combos": 2.3827,
+                "ev_weight": 73.6755,
                 "ev": 8.82342601,
                 "other_ev": 1.17657396,
                 "equity": 0.670585704,
@@ -606,13 +609,13 @@
                     "key": "check",
                     "label": "Check",
                     "frequency": 0.495580755,
-                    "ev": 8.64611545
+                    "ev": 8.71965579
                   },
                   {
                     "key": "bet 80",
                     "label": "Bet 8 (80%)",
                     "frequency": 0.504419241,
-                    "ev": 8.96104311
+                    "ev": 8.9191791
                   }
                 ]
               }
@@ -625,6 +628,7 @@
                   "overcard"
                 ],
                 "combos": 2.3192,
+                "ev_weight": 61.885,
                 "ev": 6.80998672,
                 "other_ev": 3.19001334,
                 "equity": 0.581322333,
@@ -634,13 +638,13 @@
                     "key": "check",
                     "label": "Check",
                     "frequency": 0.337157502,
-                    "ev": 5.31154135
+                    "ev": 5.26856477
                   },
                   {
                     "key": "bet 80",
                     "label": "Bet 8 (80%)",
                     "frequency": 0.662842515,
-                    "ev": 7.42611512
+                    "ev": 7.52110751
                   }
                 ]
               }
@@ -693,8 +697,8 @@
               "Ah",
               "As"
             ],
-            "ev": 2.3222,
-            "equity": 0.3782,
+            "ev": 1.9354,
+            "equity": 0.3609,
             "actions": [
               {
                 "key": "fold",
@@ -717,7 +721,7 @@
               "9d",
               "9s"
             ],
-            "ev": 1.0728,
+            "ev": 1.0725,
             "equity": 0.4343,
             "actions": [
               {
@@ -744,8 +748,8 @@
               "8d",
               "8s"
             ],
-            "ev": 1.0567,
-            "equity": 0.4012,
+            "ev": 1.0671,
+            "equity": 0.4092,
             "actions": [
               {
                 "key": "fold",
@@ -776,8 +780,8 @@
               "Kh",
               "Ah"
             ],
-            "ev": 1.4894,
-            "equity": 0.248,
+            "ev": 1.3515,
+            "equity": 0.234,
             "actions": [
               {
                 "key": "fold",
@@ -821,8 +825,8 @@
               "Qh",
               "Qs"
             ],
-            "ev": 2.4025,
-            "equity": 0.3209,
+            "ev": 2.0535,
+            "equity": 0.2992,
             "actions": [
               {
                 "key": "fold",
@@ -848,7 +852,7 @@
               "3d",
               "3s"
             ],
-            "ev": 0.7695,
+            "ev": 0.7703,
             "equity": 0.407,
             "actions": [
               {
@@ -866,7 +870,7 @@
         ],
         "cards": {
           "$array_len": 49,
-          "$sha": "8ca373256d96e422",
+          "$sha": "dcb95d700ee7711c",
           "$sample": [
             {
               "i": 0,
@@ -876,6 +880,7 @@
                   "blank"
                 ],
                 "combos": 35.9085,
+                "ev_weight": 39.2911,
                 "ev": 0.862029227,
                 "other_ev": 9.13797072,
                 "equity": 0.407172263,
@@ -891,7 +896,7 @@
                     "key": "call",
                     "label": "Call 8",
                     "frequency": 0.202035785,
-                    "ev": 4.35118093
+                    "ev": 4.32415969
                   }
                 ]
               }
@@ -904,6 +909,7 @@
                   "blank"
                 ],
                 "combos": 35.9085,
+                "ev_weight": 38.3792,
                 "ev": 0.723460312,
                 "other_ev": 9.2765397,
                 "equity": 0.406901455,
@@ -919,7 +925,7 @@
                     "key": "call",
                     "label": "Call 8",
                     "frequency": 0.192686328,
-                    "ev": 3.93427069
+                    "ev": 3.85942658
                   }
                 ]
               }
@@ -932,6 +938,7 @@
                   "pairs_lower"
                 ],
                 "combos": 35.9085,
+                "ev_weight": 38.3178,
                 "ev": 1.0808207,
                 "other_ev": 8.9191791,
                 "equity": 0.435716133,
@@ -947,7 +954,7 @@
                     "key": "call",
                     "label": "Call 8",
                     "frequency": 0.239583435,
-                    "ev": 4.75165996
+                    "ev": 4.63945801
                   }
                 ]
               }
@@ -960,6 +967,7 @@
                   "overcard"
                 ],
                 "combos": 30.3853,
+                "ev_weight": 42.3481,
                 "ev": 2.4788924,
                 "other_ev": 7.52110753,
                 "equity": 0.458319175,
@@ -975,7 +983,7 @@
                     "key": "call",
                     "label": "Call 8",
                     "frequency": 0.457707742,
-                    "ev": 5.51850264
+                    "ev": 5.54936311
                   }
                 ]
               }

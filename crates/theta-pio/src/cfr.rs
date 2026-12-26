@@ -459,8 +459,14 @@ fn live_combos(board: &[Card]) -> Vec<usize> {
 /// before a solve that is to be saved so, and before a solved tree is touched.
 pub const NO_COMPACT: &str = "a .cfr file cannot hold a tree in the compact storage (storage compact or compact_avg): save it as .theta, or solve with storage f32 or 16bit";
 
-/// [`NO_COMPACT`] for a game in that storage.
+/// The format counts a player's chips in 16 bits.
+const TOO_MANY_CHIPS: &str = "a .cfr file holds at most 65,535 chips of a player, and as many in the pot: save it as .theta, or give the spot in big blinds";
+
+/// [`NO_COMPACT`] for a game in that storage, [`TOO_MANY_CHIPS`] for one with more.
 pub fn refusal(game: &theta_postflop::Game) -> Option<&'static str> {
+    if game.cfg.eff_stack > 65535.0 || game.cfg.pot > 65535.0 {
+        return Some(TOO_MANY_CHIPS);
+    }
     game.is_compact().then_some(NO_COMPACT)
 }
 
@@ -917,6 +923,58 @@ fn same(saved: &SavedNode, node: &Node, board: &[Card]) -> bool {
     }
 }
 
+/// How the error of a file whose tree is not the session's begins, in both of its forms ([`other_tree`], and theta-study's for what whole chips cannot show).
+pub const OTHER_TREE: &str = "The file was solved on another tree than its settings give today";
+
+/// What to say of a file [`same_tree`] refuses because the bets differ: the first line that does. None: another board, a partial save, a damaged file.
+pub fn other_tree(saved: &SavedNode, root: &Node) -> Option<String> {
+    let (theirs, ours) = differ(saved.children.first()?, root, "r:0")?;
+    Some(format!("{OTHER_TREE}: the first line that differs is {theirs} in the file and {ours} today (a .cfr counts whole chips)"))
+}
+
+fn differ(saved: &SavedNode, node: &Node, line: &str) -> Option<(String, String)> {
+    match node {
+        Node::Action(a) => {
+            let (p, o) = (a.player, 1 - a.player);
+            if saved.kind != p as u8 || saved.board != a.board || saved.invested != chips_of(a.invested) {
+                return None;
+            }
+            // As the paths name them: a bet by all the bettor has put in.
+            let theirs = |n: &SavedNode| match n.invested[p] {
+                x if x > saved.invested[0].max(saved.invested[1]) => format!("{line}:b{x}"),
+                x if x == saved.invested[p] && x < saved.invested[o] => format!("{line}:f"),
+                _ => format!("{line}:c"),
+            };
+            for i in 0..saved.children.len().max(a.children.len()) {
+                let (s, n) = (saved.children.get(i), a.children.get(i));
+                let ours = a.actions.get(i).zip(n).map(|(_, n)| format!("{line}:{}", theta_postflop::tree::child_id(a.invested, n)));
+                let same = match (s, n) {
+                    (Some(s), Some(n)) if s.kind < 2 || s.kind == 3 => match n {
+                        Node::Action(b) => s.kind < 2 && s.invested == chips_of(b.invested),
+                        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => s.kind == 3 && s.invested == chips_of(*invested),
+                        Node::Chance(_) => false,
+                    },
+                    (Some(_), Some(n)) => matches!(n, Node::Chance(_)),
+                    _ => false,
+                };
+                if !same {
+                    let none = || format!("no more than {i} actions at {line}");
+                    return Some((s.map_or_else(none, theirs), ours.unwrap_or_else(none)));
+                }
+                if let Some(d) = differ(s?, n?, ours.as_deref()?) {
+                    return Some(d);
+                }
+            }
+            None
+        }
+        Node::Chance(c) if saved.kind == 2 && saved.board == c.board && saved.children.len() == c.children().len() => saved.children.iter().zip(c.children().iter()).find_map(|(s, n)| {
+            let card = s.board.last().map_or(String::new(), |&x| theta_postflop::cards::card_str(x));
+            differ(s, n, &format!("{line}:{card}"))
+        }),
+        _ => None,
+    }
+}
+
 fn chips_of(invested: [f64; 2]) -> [u16; 2] {
     [invested[0].round() as u16, invested[1].round() as u16]
 }
@@ -1017,6 +1075,18 @@ mod tests {
     use theta_postflop::range::Range;
     use theta_postflop::solver::Game;
     use theta_postflop::tree::{Node, TreeConfig};
+
+    /// The format has 16 bits for a player's chips: more is refused before anything is written.
+    #[test]
+    fn more_chips_than_the_format_holds_are_refused() {
+        let r = theta_postflop::range::Range::parse("AA").unwrap();
+        let why = |pot: f64, eff_stack: f64| {
+            let cfg = theta_postflop::tree::TreeConfig { board: theta_postflop::cards::parse_board("Kh 9h 5d 2d 3s").unwrap(), pot, eff_stack, ..Default::default() };
+            refusal(&theta_postflop::Game::new(cfg, [&r, &r]).unwrap())
+        };
+        assert_eq!(why(100.0, 65_535.0), None);
+        assert!([why(100.0, 65_536.0), why(70_000.0, 100.0)].iter().all(|w| w.is_some_and(|w| w.contains("65,535 chips"))));
+    }
 
     #[test]
     fn save_writes_a_file_and_load_restores_the_average() {

@@ -51,13 +51,18 @@ const card = (c) => m.cards.find((x) => x.card === c);
 eq('model: 52 cards', m.cards.length, 52);
 eq('model: street', m.street, 'river');
 near('range: bet share', m.range.mix[0], 0.5);
-near('range: bet EV', m.range.aev[0], 1);
+// An action's EV is of the hands that take it, as often as they do: (1 x 2 + 2 x 0.5 x 0.5) / 2.
+near('range: bet EV', m.range.aev[0], 1.25);
+// A hand that leaves the opponent fewer combos counts less in an EV, not in a frequency.
+const less = B.blockerModel({ hands: hands.map((x, i) => ({ ...x, ev_weight: i ? x.weight : 0 })), oppRange, oppCurve, nActions: 2, board: 'Ks9s4d2c7s' }).range;
+near('dealt less: the bet share as before', less.mix[0], 0.5);
+near('dealt less: the range EV without it', less.ev, (1.5 + 2 * 0.5) / 3);
 eq('board card flagged', card('Ks').onBoard, true);
 eq('card nobody holds has no mix', card('6d').mix, null);
 near('As: combos', card('As').combos, 1);
 near('As: bet frequency change', card('As').dFreq[0], 0.5);
 near('As: check frequency change', card('As').dFreq[1], -0.5);
-near('As: bet EV change', card('As').dEv[0], 1);
+near('As: bet EV change', card('As').dEv[0], 0.75);
 near('As: EQ', card('As').eq, 0.8);
 near('Ah: bet frequency change', card('Ah').dFreq[0], -0.5);
 near('Td: with-card mix is the combo\'s', card('Td').mix[0], 0.5);
@@ -73,7 +78,7 @@ eq('rank: best unblocker of bet is Ah or Qh', ['Ah', 'Qh'].includes(B.rankCards(
 eq('rank: n limits', B.rankCards(m, 0, 'blockers', 3).length, 3);
 eq('rank: never the board', B.rankCards(m, 0, 'blockers', 99).some((c) => c.onBoard), false);
 near('gridValue freq', B.gridValue(card('As'), 'freq', 0), 0.5);
-near('gridValue ev', B.gridValue(card('As'), 'ev', 0), 1);
+near('gridValue ev', B.gridValue(card('As'), 'ev', 0), 0.75);
 near('gridValue value', B.gridValue(card('As'), 'value', 0), 0.5);
 eq('gridValue on the board', B.gridValue(card('Ks'), 'freq', 0), null);
 

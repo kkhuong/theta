@@ -46,7 +46,7 @@ fn spot(name: &str) -> (TreeConfig, Range, Range) {
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     };
     let (o, i) = if name == "river_polar" { ("KK,65s", "QQ") } else { (BB_DEF, BTN_OPEN) };
     (cfg, Range::parse(o).unwrap(), Range::parse(i).unwrap())

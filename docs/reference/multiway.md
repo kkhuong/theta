@@ -57,8 +57,8 @@ terminal of one walk per traverser after some iterations, by kind, against the r
   //  {"model": "fgs", "payouts": [...]}   (depth automatic by the seats at the table; "depth": 1 fixes it)
   "others": [40, 25],                     // stacks of the other seats (ICM): table = players, then others
   "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
-  "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0,    // FGS only (next hands)
-             "ante_type": "regular"},     // or "bb_ante_first", "bb_blind_first", as nash
+  "small_blind": 0.5, "big_blind": 1,     // in chips (default 0.5 / 1): what a chip is worth; the next hands of FGS
+  "ante": 0, "ante_type": "regular",      // in chips; in every file, played by FGS (next hands); or "bb_ante_first", "bb_blind_first", as nash
   "moving_button": false,                 // FGS only: the button rule after a bust-out, as nash
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
   "algorithm": "dcfr",                    // dcfr (default), dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr
@@ -82,7 +82,7 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 
 Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;
 a pot of 7.375 is 7.375). An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
-bet and raise is one chip, and `round_to` is in chips. Bounty lists and `others` are in
+bet and raise is `round_to` (one chip unless given), or `min_bet`. Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 `table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the

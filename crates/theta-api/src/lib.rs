@@ -327,13 +327,12 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_save",
-            description: "Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) with its settings \
-                          in <file>.theta.json.",
+            description: "Save a solved postflop spot with everything in it: a .theta file.",
             input_schema: postflop::save_schema(),
         },
         Operation {
             name: "postflop_load",
-            description: "Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again \
+            description: "Open a saved heads-up postflop tree (.theta) for postflop_node and the others; with resolve, solve it again \
                           from its settings for the exact tree.",
             input_schema: postflop::load_schema(),
         },
@@ -417,9 +416,18 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     cache::through(name, args, |args| call_uncached(name, args))
 }
 
+/// Whether the file at `path` is a report, which is not opened for now: the lists of files leave it out.
+pub fn is_report(path: &std::path::Path) -> bool {
+    theta_study::report_file::given(&json!({"path": path.to_string_lossy()})).is_err()
+}
+
 /// [`call`] without the solve cache.
 pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
+    // (Reports are not opened from files for now: docs/reference/reports-parked.md.)
+    if name != "file_kind" {
+        theta_study::report_file::given(args)?;
+    }
     // First use on this machine (or a new theta): measure the speed settings first.
     tune::ensure(name, args);
     let _solving = tune::mark_solving(name, args);
@@ -572,8 +580,13 @@ fn icm_op(a: IcmArgs) -> Result<Output, String> {
         return Err(theta_runtime::fault::said::payouts("payouts").text("payouts must be non-negative numbers"));
     }
     let e = equity::icm(&a.stacks, &a.payouts);
-    let text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");
-    Ok(Output { json: json!({"equities": e}), text })
+    let mut text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");
+    let mut json = json!({"equities": e});
+    if let Some(method) = equity::icm_method(a.stacks.len()) {
+        json["icm_method"] = json!(method);
+        text.push_str("\n(by DE-ICM: the same values as the exact count, to about 1e-13)");
+    }
+    Ok(Output { json, text })
 }
 
 #[derive(Deserialize)]
@@ -606,6 +619,11 @@ mod tests {
             }
             // Calling without arguments must fail cleanly, naming what is missing.
             let err = call(op.name, &json!({})).unwrap_err();
+            // (Parked, docs/reference/reports-parked.md: refused in their own words before the arguments are looked at.)
+            if ["postflop_report_save", "postflop_report_load"].contains(&op.name) {
+                assert!(err.contains("does not save reports to a file for now"), "{}: {err}", op.name);
+                continue;
+            }
             assert!(err.contains("missing field"), "{}: {err}", op.name);
         }
         assert!(call("nope", &json!({})).unwrap_err().contains("available"));

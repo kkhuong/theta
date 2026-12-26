@@ -14,11 +14,12 @@
 // `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
-import { run, call as apiCall } from './api.js';
+import { run, call as apiCall, unique, holders, letGo as letThingGo } from './api.js';
 import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, combosIn, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
+import { filteredCells } from './handcells.js';
 import { openRangeEditor } from './editor.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named } from './ui.js';
 import { asProblem, Problem, stopText, weakerBeside, weakerSide } from './problem.js';
@@ -36,11 +37,16 @@ import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
+import { fillByEv, oneTyped, planOf, sharesOf, shownShares, valued } from './frequencies.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { deviceLabel } from './devicelabel.js';
-import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
+import { averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, capOf, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange, chosenStorage, treeSize, treeFits } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
+import { arrived, reUnit, viewNow, viewed } from './answerunit.js';
+import { cashGame } from './cashgames.js';
+import { inBigBlinds, keptAnte, sayBlinds, showIn, takeGame, unitText } from './amounts.js';
+import { amountField, amountInput, amountSwitch } from './amountswitch.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { isTournament } from './payouts.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
@@ -50,10 +56,10 @@ import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { showUsed, usedSettings } from './usedsettings.js';
 import { fileNotes } from './usedmodel.js';
 import { postflopSims } from './simspost.js';
-import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
+import { amountUnit, dealtOf, setAmountUnit, stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 import { saidLines, sayInPassing } from './usedsettings.js';
-import { fileHolds, solveWarnings } from './usedmodel.js';
+import { fileHolds, solveSays } from './usedmodel.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -69,7 +75,7 @@ const SIZE_PRESETS = {
 };
 
 export function postflopPage() {
-  const savedForm = store.get('postflop.form', null) || freshForm();
+  const savedForm = keptAnte(store.get('postflop.form', null) || freshForm());
   // Folds from the charts are the positions' own since 2026-12-24 (seatsArg), not kept in the form.
   if (savedForm.folded?.default && !savedForm.lineFolded) savedForm.folded = null;
   // Accuracy blank: the street's default (defaultAccuracyPct: 0.05 % on a flop, 0.5 % on a turn or river). A form
@@ -121,7 +127,7 @@ export function postflopPage() {
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Choose the bet and raise sizes of this spot automatically from a rich menu', onclick: () => { store.set('postflop.form', f); location.hash = '#/autosizing'; } }, 'Auto sizes'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Spots solved ahead of time (overnight) so a tournament break answers them at once', onclick: () => openPacks() }, 'Packs…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Solve this spot on many flops with a small tree: c-bet frequency and size by flop texture', onclick: () => flopReport() }, 'Flop report…'),
-      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file: theta (.theta), Pio (.cfr); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file (.theta); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
     formBody,
     h('div', { class: 'solve-bar' }, formErr, h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, memEl, estBtn), estEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn), accEl, staleEl));
 
@@ -137,9 +143,9 @@ export function postflopPage() {
     }
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), f.treePreset ? h('p', { class: 'small muted' }, 'GTO Wizard\'s library tree has its own sizes (Advanced, Whole tree).') : presets, h('div', { class: 'sizes' }, rows),
       h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, disabled: !!f.treePreset, onInput: (v) => { f.cap = v; save(); } })),
-        field('Max bet (bb)', num(f.maxBet, { min: 0, step: 1, onInput: (v) => { f.maxBet = v ?? ''; save(); } }), 'live cap; blank: none'),
-        field('Bet step (bb)', num(f.increment, { min: 0, step: 0.5, onInput: (v) => { f.increment = v ?? ''; save(); } }), 'blank: any size'),
-        field('Min bet (bb)', num(f.minBet, { min: 0, step: 1, onInput: (v) => { f.minBet = v ?? ''; save(); } }), 'blank: none'),
+        amountField(f, 'Max bet', f.maxBet, (v) => { f.maxBet = v ?? ''; save(); }, { min: 0, hint: 'live cap; blank: none', step: 1 }),
+        amountField(f, 'Bet step', f.increment, (v) => { f.increment = v ?? ''; save(); }, { min: 0, hint: 'blank: any size', step: 0.5 }),
+        amountField(f, 'Min bet', f.minBet, (v) => { f.minBet = v ?? ''; save(); }, { min: 0, hint: 'blank: none', step: 1 }),
         field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
@@ -189,15 +195,15 @@ export function postflopPage() {
         h('div', { class: 'grid2' },
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
-      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
-        h('div', { class: 'grid2' }, field('Pot', named('pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => putStacks({ pot: v }) }))), field('Effective stack', named('stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => putStacks({ stack: v }) })))),
+      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, `Pot and stacks (${unitText(f)})`), amountSwitch({ f, save, redraw: drawForm, shownNow }),
+        h('div', { class: 'grid2' }, field('Pot', named('pot', amountInput(f, f.pot, (v) => putStacks({ pot: v }), { min: 0, step: 0.5, label: 'Pot' }))), field('Effective stack', named('stack', amountInput(f, f.stack, (v) => putStacks({ stack: v }), { min: 0, step: 0.5, label: 'Effective stack' })))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop'), 'oop_range'), rangeInput(f, 'ip', 'IP', save, take('ip'), 'ip_range')),
       drawBunching(),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
-        field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
-        h('div', { class: 'grid2' }, field('Rake (%)', named('rake', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } }))), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
+        field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; takeGame(f, cashGame(v), 'chipUnit'); save(); drawForm(); })),
+        h('div', { class: 'grid2' }, field('Rake (%)', named('rake', num(f.rake, { min: 0, placeholder: cashGame(f.cash) ? String(cashGame(f.cash).rake.fraction * 100) : null, onInput: (v) => { f.rake = v ?? ''; save(); } }))), amountField(f, 'Rake cap', f.rakeCap, (v) => { f.rakeCap = v ?? ''; save(); }, { min: 0, placeholder: cashGame(f.cash)?.rake.cap })),
         payoutSection({ f, save, redraw: drawForm })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
@@ -209,16 +215,19 @@ export function postflopPage() {
     advanced.refresh();
   }
 
-  function argsOf({ noBoard = false } = {}) {
+  function argsOf({ noBoard = false, inBlinds = false } = {}) {
+    return questionOf(inBlinds ? inBigBlinds(f) : f, noBoard);
+  }
+  function questionOf(f, noBoard) {
     const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
     if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
-    if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot in big blinds.', field: 'pot' });
-    if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left, in big blinds.', field: 'stack' });
+    if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot.', field: 'pot' });
+    if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left.', field: 'stack' });
     for (const [k, who] of [['oop', f.oopPos], ['ip', f.ipPos]]) if (!String(f[k] || '').trim()) throw new Problem(`The range of the ${who} is empty.`, { fix: 'Add hands to it, or paste a range.', field: `${k}_range` });
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: accuracyOf(), max_iterations: maxItersOf(), mode: studyMode(), settle: 'early' };
+    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: capOf(f.cap, 3), accuracy: accuracyOf(), max_iterations: maxItersOf(), mode: studyMode(), settle: 'early' };
     // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
     // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).
@@ -227,8 +236,8 @@ export function postflopPage() {
     Object.assign(args, foldArgs(f));
     // GTO Wizard's whole tree: its own sizes and cap (a call's win).
     if (f.treePreset) { delete args.bets; delete args.cap; }
-    // Rake, bet limits and ICM or FGS, all in big blinds (a cash game's dollars converted; postflopform.js).
-    return sendSettings(POSTFLOP_SETTINGS, f, Object.assign(args, limitArgs(f)));
+    // Rake, bet limits and ICM or FGS (postflopform.js); every amount in the game's own chips, with its blinds (amounts.js). A report counts in big blinds.
+    return sayBlinds(f, sendSettings(POSTFLOP_SETTINGS, f, Object.assign(args, limitArgs(f))));
   }
 
   // ---------- memory: shown live, asked before a big tree ----------
@@ -287,12 +296,13 @@ export function postflopPage() {
   let ladder = { record: null, base: null, picked: 'theory', reply: 0, saved: [], savedIndex: null, steps: new Map(), loadedFor: null };
   let ladderSetup = store.get('postflop.ladderSetup', { leak: 'overfold', steps: '+5 +10 +20', earlier: true });
 
+  let closing = null; // the spot before is being closed, for the next solve
   async function startSolve() {
-    if (job) return;
+    if (job || closing) return;
     clearProblem(formErr, formBody);
     let args;
     try { args = argsOf(); } catch (e) { formError(e); return; }
-    if (!await foldsKnown() || job) return;
+    if (!await foldsKnown() || job || closing) return;
     // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
     try { args = argsOf(); } catch (e) { formError(e); return; }
     // Ask before a big tree.
@@ -314,7 +324,8 @@ export function postflopPage() {
         if (!ok) return;
       }
     } catch { /* the solve itself says what is wrong */ }
-    if (handle) run('postflop_close', { handle }).catch(() => {});
+    if (job || closing) return;
+    closing = letGo();
     handle = null;
     node = null;
     path = 'r:0';
@@ -325,15 +336,21 @@ export function postflopPage() {
     ladderReset();
     const started = Date.now();
     setBusy(true);
+    showIn(f, args);
     pb.set(null, 'Building the tree…');
+    // Its memory first: the server chooses the storage, or refuses, by what is free when the solve starts. (At most 2 s: a sleeping window can
+    // keep the list of who shows what.)
+    await Promise.race([closing, new Promise((r) => { setTimeout(r, 2000); })]);
+    closing = null;
     job = runJob('postflop_solve', args, (p) => progress(p, started));
     try {
       const r = await job.promise;
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
+      holders.hold(`spot:${handle}`);
       store.set('postflop.solvedArgs', args);
-      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: isTournament(f) ? 'icm' : 'chip', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
+      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, big_blind: args.big_blind, model: args.equity ? 'icm' : 'chip', pot: args.pot, stack: args.stack, board: f.board });
       stale.solved(args, formNow());
       locks.refresh();
       treeFile = null;
@@ -350,7 +367,7 @@ export function postflopPage() {
       }
       toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable${weakerBeside(r)}`));
       await go('r:0');
-      if (simOn) { showSims('r:0'); sayInPassing(solveWarnings({ ...r, range_warnings: null })); }
+      if (simOn) { showSims('r:0'); sayInPassing(solveSays({ ...r, range_warnings: null })); }
     } catch (e) {
       showProblem(formErr, e, formBody);
     } finally {
@@ -359,8 +376,29 @@ export function postflopPage() {
     }
   }
 
+  /** What the page knows of the open spot's solve beside its nodes, kept for the page opened again: without its numbers by hand
+   *  and by check. */
+  function keepSolve() {
+    if (!handle || !solveInfo) return;
+    const { root: _r, tree: _t, results: _n, ...info } = solveInfo;
+    if (info.run) {
+      const { checks: _c, check_times: _ct, ...said } = info.run;
+      info.run = said.settle ? { ...said, settle: { ...said.settle, history: undefined } } : said;
+    }
+    store.set('postflop.solvedInfo', { handle, info, unit: viewed() });
+  }
+  /** What was kept of this handle's solve ({}: nothing), null when `n` (its first decision now) is another spot. */
+  function keptSolve(n) {
+    const was = store.get('postflop.solvedInfo', null);
+    const sp = store.get('postflop.solvedSpot', null) || {};
+    const flat = (b) => String(b || '').replace(/\s+/g, '').toLowerCase();
+    const same = (!sp.board || flat(sp.board) === flat(n.board)) && (sp.pot == null || Math.abs(sp.pot / viewNow().per - n.pot) < 0.011 * Math.max(1, n.pot));
+    return same ? (was?.handle === handle && reUnit(was.info, was.unit)) || {} : null;
+  }
+
   /** The accuracy line under the Solve button: what the answer reached, and Exact after a Fast answer. */
   function showAccuracy(r, args) {
+    keepSolve();
     const a = r?.accuracy;
     if (!a) { accEl.hidden = true; return; }
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
@@ -368,8 +406,29 @@ export function postflopPage() {
     clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), bunchingBadge(r), unstableBadge(r), unsettledBadge(r), averagingBadge(r), deviceBadge(r), usedSettings(r, args),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null,
       // (The device and the bunching have badges, the ranges their own message.)
-      saidLines(solveWarnings({ ...r, range_warnings: null })));
+      saidLines(solveSays({ ...r, range_warnings: null })));
     accEl.hidden = false;
+  }
+
+  /** The spot shown before is closed, but not while another window shows it. */
+  function letGo() {
+    return handle ? letThingGo(`spot:${handle}`).catch(() => {}) : Promise.resolve();
+  }
+
+  /** The open spot was solved again (nodelocks, a bonus, trust the read, a player model): what the page says of the solve is the new
+   *  one's. `r`: that answer, also of a solve with nothing left to solve (a model that fixes every decision: 0 iterations). Not for an edit
+   *  without a solve: that changes nothing here (the node says "Not re-solved"). */
+  async function solvedAgain(r) {
+    if (!handle || !solveInfo) return;
+    // (A sweep of trust levels says nothing of its last solve: how that one stopped is not known, only what it reached.)
+    const n = await run('postflop_node', { handle, line: 'r:0' }).catch(() => null);
+    if (!n?.results) return;
+    const { accuracy: _a, accuracy_warning: _w, settle_warning: _s, last_iterate_note: _l, cached: _c, ...kept } = solveInfo;
+    // What the new run does not say (its size, the folds counted) is the spot's, as before.
+    const said = Object.fromEntries(Object.entries(r?.run || {}).filter(([, v]) => v != null));
+    const { accuracy_warning: _rw, settle_warning: _rs, last_iterate_note: _rl, stopped_by: _rb, settle: _rt, converged: _rc, iterations: _ri, total_iterations: _rn, ...before } = solveInfo.run || {};
+    solveInfo = { ...kept, ...n.results, run: { ...before, ...said }, accuracy: { text: `accurate to ${fmt.num(n.results.exploitability_pct, 2)}% of the pot${weakerBeside(n.results)}` }, ...(solveInfo.mode ? { mode: 'default' } : {}) };
+    showAccuracy(solveInfo, solveInfo.spot || store.get('postflop.solvedArgs', null));
   }
 
   /** How the solve stopped: Settled (the early stop) or Target; the numbers in the tooltip (simsmodel.js stopLabel). */
@@ -484,7 +543,7 @@ export function postflopPage() {
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
   function openPackSpot(a) {
     // The pack's question exactly: nothing of the form's last spot stays (postflopform.js).
-    f = spotForm(f, solveSpotFields(a).fields);
+    f = spotForm(f, solveSpotFields(a, 1, f.amounts).fields);
     if (a.accuracy) f.accuracy = a.accuracy;
     store.set('postflop.form', f);
     drawForm();
@@ -561,8 +620,9 @@ export function postflopPage() {
     const sp = store.get('postflop.solvedSpot', null) || {};
     const pos = { oop: sp.oop || 'OOP', ip: sp.ip || 'IP' };
     const info = {
-      pot: Number(solveInfo?.spot?.pot ?? solveInfo?.pot ?? sp.pot ?? f.pot),
-      stack: Number(solveInfo?.spot?.stack ?? solveInfo?.stack ?? sp.stack ?? f.stack),
+      // (In the unit on screen; a question's own are chips.)
+      pot: Number(solveInfo?.spot?.pot ?? sp.pot ?? f.pot) / viewNow().per,
+      stack: Number(solveInfo?.spot?.stack ?? sp.stack ?? f.stack) / viewNow().per,
       board: solveInfo?.board || sp.board || f.board,
       name: treeFile ? treeFile.split(/[\\/]/).pop() : '',
     };
@@ -649,7 +709,7 @@ export function postflopPage() {
       else history.push({ path: p, node: n });
       draw();
     } catch (e) {
-      if (e.code === 'gone') { handle = null; emptyState(`${e.plain} ${e.fix}`); return; }
+      if (e.code === 'gone') { handle = null; locks.reset(); emptyState(`${e.plain} ${e.fix}`); return; }
       toast(e, 'error');
     }
   }
@@ -698,8 +758,8 @@ export function postflopPage() {
     const deco = decoOf(node);
     clear(nodeHead,
       h('span', null, h('b', null, node.player), ' to act'),
-      h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} bb`)),
-      node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} bb`)) : null,
+      h('span', null, 'Pot ', h('b', null, `${fmt.bb(node.pot)} ${amountUnit()}`)),
+      node.to_call > 0 ? h('span', null, 'To call ', h('b', null, `${fmt.bb(node.to_call)} ${amountUnit()}`)) : null,
       h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))),
       node.locked ? h('span', { class: 'pill lock' }, 'nodelocked') : null,
       // Nodelocks changed and no solve since (undo, lock only, incentives): the mixes shown are from before.
@@ -714,8 +774,7 @@ export function postflopPage() {
       b.addEventListener('click', () => go(`${path}:${a.token}`));
       return b;
     }));
-    studyPass = (x) => study.matches(x.hand);
-    const cells = study.filter ? filteredCells(node.hands || [], node.actions.length) : new Array(169).fill(null);
+    const cells = study.filter ? filteredCells((node.hands || []).filter((x) => study.matches(x.hand)), node.actions.length) : new Array(169).fill(null);
     if (!study.filter) {
       for (const [name, c] of Object.entries(node.grid || {})) {
         const k = CLASS_INDEX.get(name);
@@ -733,10 +792,11 @@ export function postflopPage() {
     }
     rv.setTitle(`${node.player} strategy${study.filter ? `, ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
-    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', evUnits: evUnitsOf(), ...eqrExtras() });
+    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : amountUnit(), evUnits: evUnitsOf(), ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
-    if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
+    // (Only where the solve dealt the turn card: a spot that starts on the turn has no other ones.)
+    if (String(node.board || '').replace(/[\s,]/g, '').length === 8 && /:[2-9TJQKA][shdc](:|$)/.test(path)) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);
     const opp = node.player === 'OOP' ? 'ip' : 'oop';
     const ow = new Float64Array(169);
@@ -758,7 +818,7 @@ export function postflopPage() {
     draw();
   }
   function viewKey() { return `${view}|${handle}|${path}|${solveTick}|${view === 'why' ? whyTarget ?? '' : ''}`; }
-  const unitOf = () => (node.ev_units === 'payout' ? '$' : 'bb');
+  const unitOf = () => (node.ev_units === 'payout' ? '$' : amountUnit());
 
   /** The EV units of a payout-model (ICM) node, GTO Wizard's, for the range viewer's unit select: chip EV in bb
    *  (the default), CSTE, CSTE % of pot, $EV and TEQ, then the engine's own $ equity. The API gives the numbers
@@ -768,7 +828,7 @@ export function postflopPage() {
     if (node?.ev_units !== 'payout' || node.type !== 'decision') return undefined;
     const units = [];
     if (Object.values(node.grid || {}).some((g) => g?.chip_ev != null)) {
-      units.push({ id: 'bb', label: 'bb', symbol: 'bb', title: 'Chip EV in big blinds: the same strategies valued in chips', value: (c) => c.chip ?? null });
+      units.push({ id: 'bb', label: amountUnit(), symbol: amountUnit(), title: 'Chip EV: the same strategies valued in chips', value: (c) => c.chip ?? null });
     }
     const iu = node.icm_units;
     const fold = iu?.fold_value?.[node.player === 'OOP' ? 'oop' : 'ip'];
@@ -780,9 +840,9 @@ export function postflopPage() {
         const map = (x) => (x - fold) * f;
         units.push({ id, label, symbol, title, value: (c) => (c.ev != null && Number.isFinite(c.ev) ? map(c.ev) : null), map });
       };
-      const chips = `${fmt.num(iu.chips_in_play, 1)} bb in play`;
+      const chips = `${fmt.num(iu.chips_in_play, 1)} ${amountUnit()} in play`;
       unit('cste', 'CSTE', 'bb CSTE', per.cste, false, `Chip-scaled tournament equity: $EV × chips in play ÷ prizes left, in bb (${chips}, ${fmt.num(iu.prizes_left, 0)} left); folding = 0`);
-      unit('pot', 'CSTE % of pot', '% of pot', per.cste_pot, true, `CSTE ÷ the pot (${fmt.bb(iu.pot)} bb): the share of the pot's value the hand captures`);
+      unit('pot', 'CSTE % of pot', '% of pot', per.cste_pot, true, `CSTE ÷ the pot (${fmt.bb(iu.pot)} ${amountUnit()}): the share of the pot's value the hand captures`);
       unit('usd', '$EV', '$', per.usd, false, 'Prize money won or lost under ICM against folding now');
       unit('teq', 'TEQ', '% TEQ', per.teq, true, `Table equity: $EV ÷ the table's $EV (OOP's + IP's here, ${fmt.num(iu.table_ev, 0)})`);
     }
@@ -813,7 +873,7 @@ export function postflopPage() {
         return h('div', { class: 'hd-eq opp small', title: `${opp.toUpperCase()} with ${CLASS_NAMES[k]} at this node (not to act). ${EQR_HELP}` },
           kv(...[h('b', null, `${opp.toUpperCase()} ${CLASS_NAMES[k]}`),
             h('span', { class: 'num' }, `EV ${fmt.signed(v.ev, 2)} ${unit}`),
-            v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} bb`) : null,
+            v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} ${amountUnit()}`) : null,
             h('span', { class: 'num' }, `EQ ${fmt.pct1(v.eq)}`),
             nodeHasEqr() ? h('span', { class: 'num' }, `EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}`) : null].filter(Boolean)));
       },
@@ -934,7 +994,7 @@ export function postflopPage() {
   async function runLadder() {
     if (!handle || job || node?.type !== 'decision') return;
     let args;
-    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${Date.now()}` }); } catch (e) { toast(e, 'error'); return; }
+    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${unique()}` }); } catch (e) { toast(e, 'error'); return; }
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Ladder: solving the steps…');
@@ -1029,8 +1089,10 @@ export function postflopPage() {
     const from_start = solveInfo?.file_info?.contents === 'strategy';
     job = runJob('postflop_resolve', { handle, accuracy: accuracyOf(), max_iterations: maxItersOf(), ...(from_start && { from_start }) }, (p) => progress(p, started));
     try {
-      await job.promise;
+      const r = await job.promise;
       if (from_start) delete solveInfo.file_info;
+      await solvedAgain(r);
+      lockCompare = null; // the last nodelock's: this solve may be without it
       solveTick++;
       locks.solved();
       toast('Solved again');
@@ -1045,7 +1107,7 @@ export function postflopPage() {
     setBusy(true);
     pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
     job = runJob(op, { ...args, accuracy: accuracyOf(), max_iterations: maxItersOf() }, (p) => progress(p, started));
-    try { return await job.promise; } finally { job = null; setBusy(false); }
+    try { const r = await job.promise; await solvedAgain(r); lockCompare = null; return r; } finally { job = null; setBusy(false); }
   }
 
   async function runTrust(level) {
@@ -1059,6 +1121,8 @@ export function postflopPage() {
     job = runJob('postflop_trust', args, (p) => progress(p, started));
     try {
       const r = await job.promise;
+      await solvedAgain(r);
+      lockCompare = null;
       solveTick++;
       locks.solved();
       if (level === 'sweep') trustState.points = r.points || [];
@@ -1159,15 +1223,15 @@ export function postflopPage() {
       const r = node.results || solveInfo;
       parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Solve'),
         h('dl', { class: 'kv' },
-          h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} bb`),
-          h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} bb`),
+          h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} ${unitOf()}`),
+          h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} ${unitOf()}`),
           h('dt', null, 'Exploitable'), h('dd', { title: weakerSide(r, 3)?.tip }, `${fmt.num(r.exploitability_pct, 3)}% of the pot${weakerBeside(r, 3)}`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null, solveInfo.settle_warning ? [' ', unsettledBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           fileSays(r).map((t) => [h('dt', null, 'Note'), h('dd', { class: 'warn-text' }, t)]),
           fileHolds(solveInfo) ? [h('dt', null, 'File'), h('dd', null, fileHolds(solveInfo))] : null,
           solveInfo.file_info?.solved_with?.length ? [h('dt', null, 'Solved on'), h('dd', null, solvedOn(solveInfo.file_info.solved_with))] : null,
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
-        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));
+        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (exact, or strategy16 for viewing)' }))));
     }
     clear(sideBody, parts);
   }
@@ -1178,7 +1242,7 @@ export function postflopPage() {
     const ev = v.ev ?? p.ev;
     const eq = v.eq ?? p.equity;
     const unit = unitOf();
-    const chip = v.chip_ev !== undefined ? ` (chip EV ${fmt.num(v.chip_ev, 2)} bb)` : '';
+    const chip = v.chip_ev !== undefined ? ` (chip EV ${fmt.num(v.chip_ev, 2)} ${amountUnit()})` : '';
     const eqr = nodeHasEqr() ? `, EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}` : '';
     return `EV ${fmt.num(ev, 2)} ${unit}${chip}, EQ ${fmt.pct1(eq)}${eqr}`;
   }
@@ -1245,6 +1309,7 @@ export function postflopPage() {
     try {
       const r = await job.promise;
       const after = await responses(lockedPath).catch(() => []);
+      if (solveNow) await solvedAgain(r);
       lockCompare = { ...r, path: lockedPath, replies: before.map((b) => ({ ...b, after: after.find((x) => x.token === b.token)?.actions || [] })) };
       solveTick++;
       for (const fp of r.frozen || []) await locks.record(fp, null, solveNow);
@@ -1263,16 +1328,17 @@ export function postflopPage() {
     openNodelock({
       names: (() => { const n = ladderNames(); return { OOP: n.oop, IP: n.ip }; })(),
       handle, path: lockedPath, node, deco, accuracyPct: accuracyOf(),
-      runLock: async (args) => {
+      runLock: (args) => locks.around(async () => {
         pb.el.hidden = false;
         pb.set(null, 'Nodelocking and solving again…');
         solveBtn.disabled = true;
         const started = Date.now();
         job = runJob('postflop_lock', { accuracy: accuracyOf(), max_iterations: maxItersOf(), ...args }, (p) => progress(p, started));
         stopBtn.hidden = false;
-        try { return await job.promise; } finally { job = null; setBusy(false); }
-      },
-      onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
+        try { const r = await job.promise; if (args.max_iterations !== 0) await solvedAgain(r); return r; } finally { job = null; setBusy(false); }
+      }),
+      // The table's nodelock (Before / After) is not this one: an edit here may have taken it away.
+      onDone: async () => { lockCompare = null; solveTick++; locks.solved(); await locks.refresh(); await go(lockedPath); },
     });
   }
 
@@ -1313,41 +1379,59 @@ export function postflopPage() {
     await doLock({ strategy });
   }
 
+  /** A field per action for its frequency: what is typed stays, the actions left alone take the rest (frequencies.js). `now`: the
+   *  shares before, in deco order. shares() throws what is wrong with them; `fit`: the way chosen
+   *  where a nodelock has one (planOf). */
+  function frequencyFields(deco, now, fit = () => null) {
+    const typed = deco.map(() => null);
+    const inputs = deco.map((a, i) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((now[i] ?? 0) * 100), 'aria-label': `${a.label}, %`, style: { width: '80px' } }));
+    const says = h('div', { class: 'small', role: 'status' });
+    const shares = () => { if (fit() && fit() !== 'ev') oneTyped(now, typed); return sharesOf(now, typed); };
+    const show = (at = -1) => {
+      try {
+        shares();
+        const all = shownShares(now, typed, fit());
+        inputs.forEach((y, j) => { if (typed[j] == null && j !== at) { y.value = all[j] == null ? '' : Math.round(all[j] * 1000) / 10; y.placeholder = all[j] == null ? 'by hands' : ''; y.title = all[j] == null ? 'Set by the hands: each keeps its own proportions of the other actions' : ''; } });
+        clear(says);
+      } catch (e) { clear(says, problemEl(e, { small: true })); }
+    };
+    inputs.forEach((x, i) => x.addEventListener('input', () => { typed[i] = x.value.trim() === '' ? null : x.value; show(i); }));
+    return { show, shares, typed, says, el: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), says] };
+  }
+  /** Asks with such fields until the frequencies can be kept as typed; null: cancelled. */
+  async function askFrequencies(fields, options) {
+    for (;;) {
+      if (!await dialog({ ...options, buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']] })) return null;
+      try { return fields.shares(); } catch (e) { clear(fields.says, problemEl(e, { small: true })); }
+    }
+  }
+
   async function lockFrequencies(deco) {
-    const inputs = deco.map((a) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((a.frequency ?? 0) * 100), style: { width: '80px' } }));
     let fit = lockOpts.fit || 'ev';
+    const now = deco.map((a) => a.frequency ?? 0);
+    const fields = frequencyFields(deco, now, () => fit);
     const FITS = { ev: 'The hands that lose least by switching switch, in EV order; the last hand in part (GTO Wizard\'s way). Instant, but a perfect counter can punish it.', scale: 'Every hand\'s frequency of the action changes by the same factor (the other actions in proportion): the solution keeps its shape; a hand that never took the action still does not when it goes down.', exploit: 'The solve finds the way to your number that gives the other player the least (a price per action tuned while solving), then locks it. Takes a solve.' };
     const fitText = h('p', { class: 'small muted' }, FITS[fit]);
-    const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; }, { label: 'Which hands change', small: true });
-    const ok = await dialog({
+    const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; fields.show(); }, { label: 'Which hands change', small: true });
+    const shares = await askFrequencies(fields, {
       title: 'Nodelock overall frequencies',
-      body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])),
+      body: [fields.el,
         h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
-      buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']],
     });
-    if (!ok) return;
-    const target = inputs.map((x) => Math.max(0, Number(x.value) || 0));
-    const sum = target.reduce((a, b) => a + b, 0);
-    if (!(sum > 0)) return;
-    const shares = target.map((x) => x / sum);
-    if (fit !== 'ev') {
-      // The server fits one action's share (the others keep their proportions): the one changed most.
-      let j = 0;
-      deco.forEach((a, i) => { if (Math.abs(shares[i] - (a.frequency ?? 0)) > Math.abs(shares[j] - (deco[j].frequency ?? 0))) j = i; });
-      await doLock({ frequency: { action: deco[j].token, frequency: shares[j] }, fit });
-      return;
-    }
-    const strategy = fillByEv(node.hands || [], deco, shares);
-    await doLock({ strategy });
+    if (!shares) return;
+    const plan = planOf(now, fields.typed, fit);
+    if (plan.action != null) { await doLock({ frequency: { action: deco[plan.action].token, frequency: plan.share }, fit }); return; }
+    const hands = await valued(node.hands || [], () => run('postflop_exploit', { handle, line: path }));
+    await doLock({ strategy: fillByEv(hands, deco, plan.shares) });
   }
 
   async function lockHand(deco, name) {
     const cell = node.grid?.[name];
-    const inputs = deco.map((a) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((cell?.strategy?.[a.index] ?? 0) * 100), style: { width: '80px' } }));
-    const ok = await dialog({ title: `Nodelock ${name}`, body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])), h('p', { class: 'small muted' }, 'Every combo of the hand plays this mix; the other hands keep their solved strategy. The decision is nodelocked and solved again.')], buttons: [['Cancel', null], ['Nodelock and solve', true, 'primary']] });
-    if (!ok) return;
+    const fields = frequencyFields(deco, deco.map((a) => cell?.strategy?.[a.index] ?? 0));
+    const shares = await askFrequencies(fields, { title: `Nodelock ${name}`, body: [fields.el, h('p', { class: 'small muted' }, 'Every combo of the hand plays this mix; the other hands keep their solved strategy. The decision is nodelocked and solved again.')] });
+    if (!shares) return;
     const row = new Array(node.actions.length).fill(0);
-    deco.forEach((a, i) => { row[a.index] = Math.max(0, Number(inputs[i].value) || 0); });
+    deco.forEach((a, i) => { row[a.index] = shares[i]; });
     await doLock({ strategy: { [name]: row } });
   }
 
@@ -1381,10 +1465,10 @@ export function postflopPage() {
   }
   /** What the opened file, or the storage the spot is held in, has to say beside its accuracy (`r`: the answer shown). */
   function fileSays(r) {
-    return fileNotes({ ...solveInfo, storage_note: r?.storage_note ?? solveInfo?.storage_note });
+    // (The last solve's note is with the results shown: gone where a nodelock or Re-solve got to the accuracy.)
+    return fileNotes({ ...solveInfo, storage_note: r?.storage_note ?? solveInfo?.storage_note, last_iterate_note: r?.last_iterate_note });
   }
   async function openTree(path, kind) {
-    if (kind === 'report') { await openSavedReport(path); return; }
     setStatus(`Opening ${path}…`);
     try {
       let study = false;
@@ -1396,14 +1480,25 @@ export function postflopPage() {
         return study ? run('postflop_load', { file: path, contents: 'strategy' }) : null;
       });
       if (!r) return;
+      // A file is shown in its own chips, one at 0.5 / 1 in big blinds. (It came in the unit on screen until now.)
+      const came = arrived(r.spot);
+      showIn({ amounts: (r.spot?.big_blind ?? 1) === 1 ? 'bb' : 'chips' }, r.spot);
+      reUnit(r, came);
       ladderReset();
-      if (handle) run('postflop_close', { handle }).catch(() => {});
+      letGo();
       handle = r.handle;
       solveInfo = r;
       accEl.hidden = true; // the spot before's
       store.set('postflop.handle', handle);
+      holders.hold(`spot:${handle}`);
+      // Nothing of the spot shown before stays: its accuracy line, its before and after of a nodelock, its trust levels.
+      lockCompare = null;
+      trustState = { level: 1, points: [], on: false, hero: null };
+      clearProblem(formErr, formBody);
+      showAccuracy(null);
+      const spot = { oop: 'OOP', ip: 'IP', big_blind: r.spot?.big_blind ?? 1, model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', pot: r.spot?.pot ?? r.pot, stack: r.spot?.stack ?? r.stack, board: r.board, file: path };
       store.set('postflop.solvedArgs', null);
-      store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: r.spot?.equity && r.spot.equity.model !== 'chip_ev' ? 'icm' : 'chip', file: path });
+      store.set('postflop.solvedSpot', spot);
       stale.clear();
       solveTick++;
       locks.reset();
@@ -1419,6 +1514,9 @@ export function postflopPage() {
         f = spotForm(f, fields);
         store.set('postflop.form', f);
         drawForm();
+        // The players' seats where the file says them; and the form as the file fills it is the solved spot, to say when it is edited.
+        if (!f.posGuess) store.set('postflop.solvedSpot', { ...spot, oop: f.oopPos, ip: f.ipPos });
+        if (!note) { const asked = formNow(); store.set('postflop.solvedArgs', asked); stale.solved(asked, asked); }
         if (note) toast(`The form was set up in ${note}.`);
       }
       history.length = 0;
@@ -1429,20 +1527,46 @@ export function postflopPage() {
     } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
 
+  /** The open spot read from the server again, at `p`: the page opened again, or its amounts wanted in the other unit. */
+  async function shownAgain(p) {
+    const sp = store.get('postflop.solvedSpot', null) || {};
+    showIn(f, { big_blind: sp.big_blind, equity: sp.model === 'icm' ? { model: 'icm' } : null });
+    const n = await run('postflop_node', { handle, line: 'r:0' });
+    const kept = keptSolve(n);
+    if (!kept) throw new Error('another spot');
+    solveInfo = { ...kept, ...n.results, board: n.board };
+    if (solveInfo.accuracy) showAccuracy(solveInfo, store.get('postflop.solvedArgs', null));
+    locks.refresh();
+    await go(p);
+  }
+  /** The switch "bb / Chips": what is on screen of the open spot follows it. (A solve that runs is shown in it when it is there.) */
+  function shownNow() {
+    if (job) { showIn(f, { ...viewNow(), big_blind: viewNow().big, equity: viewNow().payouts ? { model: 'icm' } : null }); return; }
+    if (!handle) return;
+    solveTick++; // (views kept in the other unit)
+    ladderReset();
+    lockCompare = null;
+    if (lastReport) lastReport = { ...lastReport, turn: undefined, river: undefined }; // (read from the tree again)
+    shownAgain(path).then(() => { if (simOn && handle) showSims(sims?.node?.path || store.get('postflop.simPath', 'r:0')); }).catch((e) => toast(e, 'error'));
+  }
+
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
 
   /** Trainer at this decision: hands dealt from the range of the player to act. */
-  function quiz() {
+  async function quiz() {
     if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
+    const at = node;
+    const asked = { ...at, hands: await valued(at.hands || [], () => run('postflop_exploit', { handle, line: path })) };
+    if (node !== at) return;
     const deco = decoOf(node);
     const where = `${node.player} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
-    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(node, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : 'bb', board: node.board });
+    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(asked, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : amountUnit(), board: node.board });
   }
 
   /** The spot of the form without its board: what a flop report solves on every flop. */
   function reportSpot() {
     let args;
-    try { args = argsOf(); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true }); }
+    try { args = argsOf({ inBlinds: true }); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true, inBlinds: true }); }
     const { board, ...spot } = args;
     void board;
     return spot;
@@ -1453,7 +1577,7 @@ export function postflopPage() {
     if (!await foldsKnown()) return;
     let spot;
     try { spot = reportSpot(); } catch (e) { toast(e, 'error'); return; }
-    if (classic) { showReport(spot, null); return; }
+    if (classic) { showReport(spot); return; }
     reportPage((r) => r.showFlop(null, null, 'first'));
   }
   /** Shows a report: on the Sims screen when a spot is solved, else on the report page. */
@@ -1473,64 +1597,22 @@ export function postflopPage() {
     setCrumbs(['Postflop', '#/postflop'], ['Report']);
     fn(reports);
   }
-  /** The reports on screen changed (a flop report finished, a turn or river report was read): Save Report keeps them all. */
+  /** The reports on screen changed (a flop report finished, a turn or river report was read): another page of them starts with these. */
   function noteReports(st) {
-    const fresh = st.flop && st.flop !== lastReport?.flop;
-    lastReport = { ...(lastReport || {}), flop: st.flop || lastReport?.flop || null, request: st.request || lastReport?.request || null, turn: st.turn, river: st.river, path: fresh ? null : lastReport?.path || null };
-    desktop.refreshMenu();
-    if (fresh && !st.flop.cached && !st.fromFile) {
-      const r = st.flop;
-      const n = r.flops?.length || 0;
-      autosave({ kind: 'report', name: `Flop report ${n} flops`, detail: 'Report', write: (p) => run('postflop_report_save', { path: p, flop: r, ...(st.request ? { request: st.request } : {}), overwrite: true }) })
-        .then((p) => { if (p && lastReport?.flop === r) lastReport.path = p; });
-    }
+    lastReport = { flop: st.flop || lastReport?.flop || null, request: st.request || lastReport?.request || null, turn: st.turn, river: st.river };
   }
 
-  // ---------- report files (postflop_report_save / _load) and the desktop app's File menu ----------
-  let lastReport = null; // { flop, request, turn, river, path }: the report on screen, for Save Report
-  function showReport(spot, saved) {
+  let lastReport = null; // { flop, request, turn, river }: the report on screen (reports are not saved to files: docs/reference/reports-parked.md)
+  function showReport(spot) {
     reportHooks({
-      saved,
       onReport: (r, request) => {
         if (r.partial || r.cancelled) return;
         lastReport = { ...(lastReport || {}), flop: r, request };
         reports?.setFlop(r, request);
-        desktop.refreshMenu();
-        const n = r.flops?.length || 0;
-        autosave({ kind: 'report', name: `Flop report ${n} flops`, detail: 'Report', write: (p) => run('postflop_report_save', { path: p, flop: r, request, overwrite: true }) })
-          .then((p) => { if (p && lastReport?.flop === r) lastReport.path = p; });
       },
-      onSave: () => saveReport(),
     });
     openReport({ spot, pos: { oop: f.oopPos, ip: f.ipPos }, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
   }
-  async function openSavedReport(path) {
-    setStatus(`Opening ${path}…`);
-    try {
-      const doc = await run('postflop_report_load', { path });
-      lastReport = { flop: doc.flop, request: doc.request, turn: doc.turn, river: doc.river, path };
-      recent.add({ path, kind: 'report', format: 'theta' });
-      desktop.refreshMenu();
-      // The report page: on the Sims screen when the file's flop is the solved one, else on its own.
-      const solved = String(solveInfo?.board || '').replace(/\s+/g, '');
-      if (handle && solved && (doc.flop?.flops || []).some((x) => x.flop === solved)) reportPage((r) => r.file(doc));
-      else reportPage((r) => r.file(doc), { own: true });
-    } catch (e) { toast(e, 'error'); } finally { setStatus(); }
-  }
-  async function saveReport() {
-    if (!lastReport) { toast('Run or open a report first.'); return; }
-    const n = lastReport.flop?.flops?.length || 0;
-    const target = await saveDialog({ kind: 'report', name: `Flop report ${n} flops`, title: 'Save Report' });
-    if (!target) return;
-    try {
-      const { turn, river } = lastReport;
-      const r = await run('postflop_report_save', { path: target.path, flop: lastReport.flop || { flops: [] }, ...(lastReport.request ? { request: lastReport.request } : {}), ...(turn ? { turn } : {}), ...(river ? { river } : {}), overwrite: true });
-      lastReport.path = target.path;
-      recent.add({ path: target.path, kind: 'report', format: 'theta' });
-      toast(`Saved ${r.path}`);
-    } catch (e) { toast(e, 'error'); }
-  }
-
   // The tree on screen: its file (opened, or saved exact), its autosave in the Sims folder, and whether it changed since.
   let treeFile = null;
   let treeAuto = null;
@@ -1558,15 +1640,9 @@ export function postflopPage() {
       toast(`Saved ${treeFile}`);
     } catch (e) { toast(e, 'error'); }
   }
-  async function exportAs(format) {
-    if (format !== 'cfr' || !handle) { toast('Solve or open a spot first.'); return; }
-    const target = await saveDialog({ kind: 'postflop', name: `Postflop ${String(solveInfo?.board || '').replace(/\s+/g, '')}`, title: 'Export to PioSOLVER', format: 'cfr' });
-    if (!target) return;
-    try { await run('postflop_save', { handle, save: target.path }); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); }
-  }
   const fileActions = {
-    save: saveInPlace, saveAs: () => saveTree(), saveReport, exportAs,
-    state: () => ({ save: !!handle && !job, report: !!lastReport, exportCfr: !!handle && !job }),
+    save: saveInPlace, saveAs: () => saveTree(),
+    state: () => ({ save: !!handle && !job }),
   };
 
   function exportCsv(rows, deco) {
@@ -1635,8 +1711,9 @@ export function postflopPage() {
   if (asked) openTree(asked.path, asked.as);
   else if (saved) {
     handle = saved;
+    holders.hold(`spot:${handle}`);
     stale.solved(store.get('postflop.solvedArgs', null), formNow());
-    run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; locks.refresh(); return go('r:0'); }).then(() => { if (simOn && handle) showSims(store.get('postflop.simPath', 'r:0')); }).catch(() => { handle = null; emptyState(); });
+    shownAgain('r:0').then(() => { if (simOn && handle) showSims(store.get('postflop.simPath', 'r:0')); }).catch(() => { handle = null; emptyState(); });
   } else emptyState();
   // A file for this page while it is on screen (files.js routeOpen without the page's own handler).
   const onPending = () => { const a = pendingOpenEntry('postflop'); if (a) openTree(a.path, a.as); };
@@ -1644,7 +1721,7 @@ export function postflopPage() {
 
   // The Sims screen's keys first; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work there too.
   const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) || ((e.metaKey || e.ctrlKey) && onKey(e)) : onKey(e));
-  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setStatus(); } };
+  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setAmountUnit(); setStatus(); } };
 }
 
 // ---------- helpers ----------
@@ -1687,8 +1764,9 @@ function enrichNode(n) {
     if (x.eqr == null && eqr?.[i] != null) x.eqr = eqr[i];
     const k = CLASS_NAMES[classOfHand(x.hand)];
     const s = sums.get(k) || { w: 0, ev: 0, evw: 0, eq: 0, eqw: 0 };
-    if (x.ev != null) { s.ev += x.weight * x.ev; s.evw += x.weight; }
-    if (x.equity != null) { s.eq += x.weight * x.equity; s.eqw += x.weight; }
+    const d = dealtOf(x);
+    if (x.ev != null) { s.ev += d * x.ev; s.evw += d; }
+    if (x.equity != null) { s.eq += d * x.equity; s.eqw += d; }
     sums.set(k, s);
   }
   for (const [k, c] of Object.entries(n.grid || {})) {
@@ -1699,26 +1777,6 @@ function enrichNode(n) {
   }
   return n;
 }
-
-/** 169 grid cells from a subset of combos (a study filter): weight, mean strategy, EV, equity. */
-function filteredCells(hands, nact) {
-  const acc = new Array(169).fill(null);
-  for (const x of hands) {
-    if (!(x.weight > 0) || !studyPass(x)) continue;
-    const k = classOfHand(x.hand);
-    const a = acc[k] ??= { w: 0, s: new Array(nact).fill(0), ev: 0, evw: 0, eq: 0, eqw: 0, aev: new Array(nact).fill(0), aevw: new Array(nact).fill(0) };
-    a.w += x.weight;
-    for (let i = 0; i < nact; i++) {
-      const f = x.strategy?.[i] ?? 0;
-      a.s[i] += x.weight * f;
-      if (x.action_ev?.[i] != null && f > 0) { a.aev[i] += x.weight * f * x.action_ev[i]; a.aevw[i] += x.weight * f; }
-    }
-    if (x.ev != null) { a.ev += x.weight * x.ev; a.evw += x.weight; }
-    if (x.equity != null) { a.eq += x.weight * x.equity; a.eqw += x.weight; }
-  }
-  return acc.map((a, k) => (a ? { w: a.w / combosIn(k), s: a.s.map((v) => v / a.w), ev: a.evw ? a.ev / a.evw : null, eq: a.eqw ? a.eq / a.eqw : null, aev: a.aev.map((v, i) => (a.aevw[i] ? v / a.aevw[i] : null)) } : null));
-}
-let studyPass = () => true;
 
 function shortLabel(l) { return l.replace(/\s*\(\d+%\)/, ''); }
 
@@ -1749,43 +1807,3 @@ export async function treeMemory(request) {
 
 function fmtMb(mb) { if (mb < 1) return '< 1 MB'; return mb >= 1000 ? `${fmt.num(mb / 1000, 1)} GB` : `${fmt.num(mb, 0)} MB`; }
 function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }
-
-/**
- * Per-combo strategies that give each action its share of the range: combos are assigned by EV
- * gain (the action's EV minus the best other), greedily, the last combo of an action in part.
- * Returns { "AhKh": [freqs], ... } for postflop_lock.
- */
-export function fillByEv(hands, deco, shares) {
-  const n = deco.length;
-  const live = hands.filter((x) => x.weight > 0);
-  const total = live.reduce((s, x) => s + x.weight, 0);
-  const need = new Array(n).fill(0);
-  deco.forEach((a, i) => { need[a.index] = shares[i] * total; });
-  const strategy = new Map(live.map((x) => [x.hand, new Array(n).fill(0)]));
-  const left = new Map(live.map((x) => [x.hand, 1]));
-  const pairs = [];
-  for (const x of live) {
-    const ev = x.action_ev || [];
-    for (let a = 0; a < n; a++) {
-      if (ev[a] == null) continue;
-      let best = -Infinity;
-      for (let b = 0; b < n; b++) if (b !== a && ev[b] != null) best = Math.max(best, ev[b]);
-      pairs.push({ hand: x.hand, a, gain: ev[a] - (best === -Infinity ? 0 : best), w: x.weight });
-    }
-  }
-  pairs.sort((p, q) => q.gain - p.gain);
-  for (const p of pairs) {
-    const l = left.get(p.hand);
-    if (l <= 1e-9 || need[p.a] <= 1e-9) continue;
-    const take = Math.min(l, need[p.a] / p.w);
-    strategy.get(p.hand)[p.a] += take;
-    left.set(p.hand, l - take);
-    need[p.a] -= take * p.w;
-  }
-  // Rounding leftovers: whatever a hand has left goes to its best action.
-  for (const x of live) {
-    const l = left.get(x.hand);
-    if (l > 1e-9) { const ev = x.action_ev || []; let bi = 0; for (let a = 1; a < n; a++) if ((ev[a] ?? -Infinity) > (ev[bi] ?? -Infinity)) bi = a; strategy.get(x.hand)[bi] += l; }
-  }
-  return Object.fromEntries(strategy);
-}

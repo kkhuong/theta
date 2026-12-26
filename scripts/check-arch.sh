@@ -22,6 +22,8 @@
 #   9 gpu-wait    a Metal command buffer committed or waited for outside theta-runtime's metal_submit.rs, which reads its
 #                 status and error (`waitUntilCompleted` returns for a failed command too)
 #  10 windows     what works on macOS and Linux and fails on Windows (scripts/check-windows.sh --rules)
+#  11 setup       a postflop spot given its tree, rake, payoffs, bunching or trust outside the one setup (scripts/check-setup.sh,
+#                 scripts/setup_places.txt: the places that still do may only get fewer)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -34,7 +36,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -395,8 +397,16 @@ cat "$TMPL" >> "$REPORT"
 say "  count: $N_WIN"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN)"
+# ---------------------------------------------------------------------------------------------
+say "== 11 setup: a postflop spot set up outside the one setup (scripts/check-setup.sh, scripts/setup_places.txt) =="
+{ bash scripts/check-setup.sh --self-test | grep -v ': ok$'; bash scripts/check-setup.sh; } | sed 's/^/  [ ] /' > "$TMPL"
+N_SETUP=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_SETUP"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN + N_SETUP))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN, setup $N_SETUP)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

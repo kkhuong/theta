@@ -4,9 +4,10 @@
 //! arguments, so that theta-preflop does not depend on this crate; theta-api passes this to
 //! theta-preflop as its flop solver (refactor phase 2; it was theta-realize's `solve_flops`).
 
+use crate::inputs::{Rake, Spot};
 use crate::range::Range;
 use crate::solver::BuildOptions;
-use crate::{Game, StreetSizes, TreeConfig};
+use crate::{Game, StreetSizes};
 use theta_payout::mtt_de::PotWorth;
 
 /// The bet tree of a flop: the same for both players and every street's raises, bets in % of the
@@ -47,6 +48,16 @@ pub(crate) fn sizes(bets: &FlopBets) -> [[StreetSizes; 3]; 2] {
     [one.clone(), one]
 }
 
+/// The spot every solve here is, with `bets` or (None) checked down, for the solves and for what they are estimated to take. In hundredths of a big blind.
+pub(crate) fn flop_spot(board: &str, pot: f64, eff_stack: f64, bets: Option<&FlopBets>, ranges: [Range; 2], rake: Option<FlopRake>) -> Result<Spot, String> {
+    let (menus, cap) = bets.map_or((Default::default(), 0), |b| (sizes(b), b.cap));
+    Ok(Spot {
+        tree: crate::inputs::plain(crate::cards::parse_board(board)?, pot, eff_stack, menus, cap, 0.01),
+        ranges,
+        rake: rake.map(|r| Rake { fraction: r.fraction, cap: Some(r.cap), on_folds: true }),
+    })
+}
+
 /// Solves the heads-up flop `board` (pot and effective stack in big blinds, `ranges`: 1326 combo
 /// weights per player, out of position first) with `bets`, 20 iterations at a time until the
 /// exploitability is at most `target_pct` % of the pot or `max_iterations` are done, and reads
@@ -82,8 +93,7 @@ impl FlopIcm {
         Ok(self.worth(pot)?.map(|w| w.swing))
     }
 
-    /// What losing the pot leaves each player and what winning it adds ($), refusing nothing for being small.
-    pub fn worth(&self, pot: f64) -> Result<[PotWorth; 2], String> {
+    fn worth(&self, pot: f64) -> Result<[PotWorth; 2], String> {
         theta_payout::mtt_de::pot_worth(&self.payouts, self.behind, pot, &self.others)
     }
 
@@ -277,32 +287,10 @@ fn curve_checked(curve: &FlopCurve, pot: f64, eff_stack: f64) -> Result<FlopCurv
     Ok(curve)
 }
 
-/// Payoffs asked for end by end (bounties, FGS, any valuation of theta-preflop's), for [`FlopPayoff::Ends`]: nothing is
-/// read off a curve, so a stack that busts is worth exactly what the valuation says.
-#[derive(Clone)]
-pub struct EndPays {
-    /// The two players' stacks behind at the start of the spot (out of position first).
-    pub behind: [f64; 2],
-    /// What losing the pot leaves each player and what winning it adds, no more chips put in (`base` 0).
-    pub worth: [PotWorth; 2],
-    /// Each player's value of a terminal's three outcomes.
-    pub value: EndPay,
-}
-
-/// `[player][out of position wins, in position wins, split]` of a terminal, or why the valuation has no value for it.
-pub type EndPay = std::sync::Arc<dyn Fn(&crate::payoff::Terminal) -> Result<crate::payoff::OutcomeValues, String> + Send + Sync>;
-
-impl std::fmt::Debug for EndPays {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EndPays").field("behind", &self.behind).field("worth", &self.worth).finish_non_exhaustive()
-    }
-}
-
 #[derive(Clone, Copy)]
 enum Payoff<'a> {
     Icm(&'a FlopIcm),
     Curve(&'a FlopCurve),
-    Ends(&'a EndPays),
 }
 
 impl Payoff<'_> {
@@ -314,19 +302,6 @@ impl Payoff<'_> {
                 let start = c.behind;
                 game.set_utility(start, move |p, fin| c.value_at(p, fin[0]))
             }
-            Payoff::Ends(e) => {
-                // Counted from losing the pot, so the f32 table keeps the pot's digits.
-                let lose = e.worth.map(|w| w.base + w.lose);
-                let mut failed = None;
-                game.set_terminal_values_less(e.behind, lose, |t| match (e.value)(t) {
-                    Ok(v) => [0, 1].map(|p| v[p].map(|x| x - lose[p])),
-                    Err(why) => {
-                        failed.get_or_insert(why);
-                        [[0.0; 3]; 2]
-                    }
-                })?;
-                failed.map_or(Ok(()), Err)
-            }
         }
     }
     /// What the pot is worth to each player; an error where a label could not be read in its units (a curve was checked by
@@ -337,12 +312,6 @@ impl Payoff<'_> {
             Payoff::Curve(c) => {
                 let swing = c.swing(pot);
                 Ok([0, 1].map(|p| PotWorth { base: 0.0, lose: c.value(pot, p, 1 - p), swing: swing[p] }))
-            }
-            Payoff::Ends(e) => {
-                for (p, w) in e.worth.iter().enumerate() {
-                    pot_worth_something(p, pot, w.swing, w.base + w.lose, "what the player's stack is worth")?;
-                }
-                Ok(e.worth)
             }
         }
     }
@@ -387,7 +356,6 @@ pub enum FlopPayoff<'a> {
     Chips,
     Icm(&'a FlopIcm),
     Curve(&'a FlopCurve),
-    Ends(&'a EndPays),
 }
 
 /// What [`solve_flop_evs_on`] gives: the answer, the device that solved it and, when the GPU was asked for and
@@ -422,7 +390,6 @@ pub fn solve_flop_evs_on(
             curve = curve_checked(c, pot, eff_stack)?;
             Some(Payoff::Curve(&curve))
         }
-        FlopPayoff::Ends(e) => Some(Payoff::Ends(e)),
     };
     let solve = |device| {
         let evs = solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, p, None, device, None)?;
@@ -435,7 +402,8 @@ pub fn solve_flop_evs_on(
 }
 
 mod full;
-pub use full::{solve_flop_full, FlopFull, FullAsk, SolvedWith, StreetNode};
+pub use full::{solve_full, FlopFull, FullAsk, SolvedWith, StreetNode};
+pub(crate) use full::worth_something;
 
 #[cfg(test)]
 thread_local! {
@@ -541,50 +509,58 @@ fn solve_flop_evs_raked_with(
     target_pct: f64,
     max_iterations: u32,
     icm: Option<Payoff>,
-    mut trace: Option<&mut FlopTrace>,
+    trace: Option<&mut FlopTrace>,
     device: FlopDevice,
     rake: Option<FlopRake>,
-    mut gen: Option<&mut GenSolve>,
+    gen: Option<&mut GenSolve>,
 ) -> Result<FlopEvs, String> {
     if rake.is_some() && (icm.is_some() || device != FlopDevice::Cpu) {
         return Err("a raked flop is solved for chips on the CPU".into());
     }
-    let set_rake = |g: &mut Game| {
-        if let Some(r) = rake {
-            g.rake_fraction = r.fraction;
-            g.rake_cap = r.cap;
-            g.rake_folds = true;
-        }
-    };
     // Before the tree is built: a pot worth nothing to a player is refused.
     let worth = icm.map(|i| i.worth(pot)).transpose()?;
-    let mut clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
+    let clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
-    let board = crate::cards::parse_board(board)?;
-    let base = TreeConfig { board, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, ..Default::default() };
     // The GPU has no 16-bit storage: f32 rows (and strategy sums), still suit-isomorphic.
     let opts = match device {
         FlopDevice::Cpu => SMALL,
         FlopDevice::Gpu => BuildOptions { compressed: false, isomorphic: true },
     };
     let dead_rivers = match device {
-        _ if gen.as_ref().is_some_and(|g| g.merge_rivers == Some(false)) => false,
         FlopDevice::Cpu => crate::dead_rivers::on_cpu(),
         FlopDevice::Gpu => crate::dead_rivers::on_gpu(),
     };
-    let bunching = gen.as_ref().and_then(|g| g.bunching.clone());
-    let mut game = Game::with_dead_rivers(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts, dead_rivers)?;
+    let mut game = flop_spot(board, pot, eff_stack, Some(bets), ranges.clone(), rake)?.game(opts, Some(dead_rivers))?;
     game.set_fast_isomorphism(true);
-    set_rake(&mut game);
     if let Some(i) = icm {
         i.set(&mut game)?;
     }
-    if let Some(b) = &bunching {
-        game.set_bunching(b)?;
+    if let Some(variant) = gen.as_ref().and_then(|g| g.variant) {
+        game.set_cfr_variant(variant);
     }
-    if let Some(v) = gen.as_ref().and_then(|g| g.variant) {
-        game.set_cfr_variant(v);
-    }
+    let checkdown = || {
+        let mut check = flop_spot(board, pot, eff_stack, None, ranges.clone(), rake)?.game(SMALL, None)?;
+        icm.iter().try_for_each(|i| i.set(&mut check))?;
+        Ok(check)
+    };
+    solve_built(game, &checkdown, worth, pot, target_pct, max_iterations, trace, clock, device, gen)
+}
+
+/// The label solve of a game that is built and paid: iterations until the stop rule holds, then every hand's EV beside its check-down's. `checkdown`
+/// builds the same spot without a bet. `worth`: what the pot is worth to each player (None: chips).
+#[allow(clippy::too_many_arguments)]
+fn solve_built(
+    mut game: Game,
+    checkdown: &dyn Fn() -> Result<Game, String>,
+    worth: Option<[PotWorth; 2]>,
+    pot: f64,
+    target_pct: f64,
+    max_iterations: u32,
+    mut trace: Option<&mut FlopTrace>,
+    mut clock: Clock,
+    device: FlopDevice,
+    mut gen: Option<&mut GenSolve>,
+) -> Result<FlopEvs, String> {
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = worth.map_or(1.0, |w| (w[0].swing + w[1].swing) / 2.0 / pot);
     if let Some(t) = trace.as_deref_mut() {
@@ -616,22 +592,15 @@ fn solve_flop_evs_raked_with(
         evs.iter().map(|x| (x - lose) * k).collect()
     };
     // The check-down game's EVs. First when snapshots are wanted (each snapshot needs them).
-    let checkdown = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], Game), String> {
-        let mut check = Game::with_options(base.clone(), [&ranges[0], &ranges[1]], SMALL)?;
+    let checked_down = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], Game), String> {
+        let mut check = checkdown()?;
         check.set_fast_isomorphism(true);
-        set_rake(&mut check);
-        if let Some(i) = icm {
-            i.set(&mut check)?;
-        }
-        if let Some(b) = &bunching {
-            check.set_bunching(b)?;
-        }
         let down = [0, 1].map(|p| in_chips(&check, p, &check.hand_evs_from_zero(p)));
         clock.mark(trace, |t| &mut t.checkdown);
         Ok((down, check))
     };
     let snapshots = trace.as_ref().is_some_and(|t| t.snapshots);
-    let mut early = if snapshots { Some(checkdown(&mut clock, &mut trace)?) } else { None };
+    let mut early = if snapshots { Some(checked_down(&mut clock, &mut trace)?) } else { None };
     // The hands' EVs from `post` (per player, `Game::hand_evs_from_zero`) and the check-down's (`checkdown`).
     let read = |game: &Game, post: &[Vec<f64>; 2], down: &[Vec<f64>; 2]| -> [Vec<(usize, f64, f64)>; 2] {
         [0, 1].map(|p| {
@@ -702,7 +671,7 @@ fn solve_flop_evs_raked_with(
     }
     let (down, check) = match early.take() {
         Some(x) => x,
-        None => checkdown(&mut clock, &mut trace)?,
+        None => checked_down(&mut clock, &mut trace)?,
     };
     let post_iterations = game.iteration - clock0;
     let post = post.unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_from_zero(p)));
@@ -710,7 +679,7 @@ fn solve_flop_evs_raked_with(
     clock.mark(&mut trace, |t| &mut t.evs);
     if let Some(g) = gen {
         if let Some(o) = g.subs.clone() {
-            if icm.is_some() {
+            if worth.is_some() {
                 return Err("subgame samples are read from chip solves only".into());
             }
             game.sync_isomorphic();
@@ -744,12 +713,9 @@ pub struct GenSolve {
     pub subs: Option<SubOptions>,
     /// Keep the solved game in `game` (the next spot's seed).
     pub keep: bool,
-    /// The algorithm (None: plain DCFR, averages weighted by `t^2`).
+    /// Another update rule than plain DCFR (None: `Game::iterate` as it is built). For labels that stand still under it: DCFR+ gets there
+    /// (results/leafnet_satellites_2026-12-26/stuck).
     pub variant: Option<crate::kernel::CfrVariant>,
-    /// Some(false): dead-card rivers one by one, whatever the default.
-    pub merge_rivers: Option<bool>,
-    /// The folded players' cards out of the deck, in the solve and in its check-down.
-    pub bunching: Option<std::sync::Arc<crate::bunching::Bunching>>,
     /// Out: the terminal sums a GPU solve used ("split" or "f32"; None on the CPU), and with `keep` the check-down game.
     pub gpu_sums: Option<&'static str>,
     pub check: Option<Game>,
@@ -882,8 +848,7 @@ fn subgame_samples(game: &Game, o: &SubOptions) -> Result<Vec<SubSample>, String
                 r
             };
             let rr = [crate::range::Range(combo_reach(0)), crate::range::Range(combo_reach(1))];
-            let cfg = TreeConfig { board: crate::cards::parse_board(&board)?, pot: node_pot, eff_stack: behind, cap: 0, chip_unit: 0.01, ..Default::default() };
-            let mut check = Game::with_options(cfg, [&rr[0], &rr[1]], SMALL)?;
+            let mut check = flop_spot(&board, node_pot, behind, None, rr, None)?.game(SMALL, None)?;
             check.set_fast_isomorphism(true);
             let mut hands: [Vec<(usize, f64, f64, f64)>; 2] = [Vec::new(), Vec::new()];
             let mut gain = 0.0;
@@ -983,7 +948,7 @@ mod tests {
             let icm = FlopIcm { behind: [20.0, 32.0], others: others.clone(), payouts: payouts.clone() };
             let (pot, eff) = (6.0, 20.0);
             let mut game = Game::new(
-                TreeConfig { sizes: sizes(&bets()), board: crate::cards::parse_board("Kh7d2c").unwrap(), pot, eff_stack: eff, cap: 1, ..Default::default() },
+                crate::TreeConfig { sizes: sizes(&bets()), board: crate::cards::parse_board("Kh7d2c").unwrap(), pot, eff_stack: eff, cap: 1, ..Default::default() },
                 [&Range::parse("AA,72o").unwrap(), &Range::parse("KK,QJs").unwrap()],
             )
             .unwrap();
@@ -1181,150 +1146,6 @@ mod tests {
         assert!(if flop_gpu_ready().is_ok() { why.contains("compatible") } else { !why.is_empty() }, "{why}");
         assert!(bits(&cpu.evs) == bits(&gpu.evs) && !bits(&cpu.evs).is_empty());
         assert!(solve(FlopDevice::Gpu, "KhKh2c").is_err());
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn full_ask<'a>(board: &'a str, pot: f64, eff_stack: f64, bets: &'a FlopBets, ranges: [&'a [f32]; 2], target_pct: f64, max_iterations: u32, payoff: FlopPayoff<'a>) -> FullAsk<'a> {
-        let variant = crate::kernel::CfrVariant::Dcfr;
-        FullAsk { device: FlopDevice::Cpu, board, pot, eff_stack, bets, ranges, target_pct, max_iterations, check_every: CHECK_EVERY, payoff, rake: None, bunching: None, variant, merge_rivers: true }
-    }
-
-    /// A record's solve beyond a chip flop, each against something that does not share its path: every decision before the next
-    /// card is there with actions that average to the player's EV; ICM paid end by end is `set_icm`; a raked river's EVs add
-    /// up to the pot less the rake; the folded players move a turn and are named; t^4 and one-by-one rivers are what the game
-    /// says it ran with.
-    #[test]
-    #[cfg_attr(miri, ignore = "flop solves")]
-    fn a_record_solve_takes_any_street_payoff_rake_and_folded_players() {
-        let r = |s: &str| Range::parse(s).unwrap().0;
-        let (a, b) = (r("AA,KK,QQ,AK,KQ,87s"), r("JJ,TT,99,AQ,KJs,65s"));
-        let (pot, eff) = (10.0, 20.0);
-        let bets = bets();
-        let ask = |board, payoff| full_ask(board, pot, eff, &bets, [&a, &b], 0.5, 200, payoff);
-        for board in ["Ks7d2c", "Ks7d2c9h", "Ks7d2c9h4s"] {
-            let f = solve_flop_full(&ask(board, FlopPayoff::Chips)).unwrap();
-            let lines: Vec<&str> = f.nodes.iter().map(|n| n.line.as_str()).collect();
-            assert_eq!(lines[0], "", "{board}");
-            for n in &f.nodes {
-                let hands = f.combos[n.player].len();
-                assert_eq!((n.strategy.len(), n.action_ev.len()), (n.actions.len() * hands, n.actions.len() * hands), "{board} {}", n.line);
-                // The parent is there, and every bet or check of the other player that leaves a decision has one.
-                assert!(n.line.is_empty() || lines.contains(&n.line.rsplit_once(':').map_or("", |x| x.0)), "{board} {}", n.line);
-            }
-            for x in f.nodes[0].actions.iter().filter(|x| *x != "f") {
-                assert!(lines.contains(&x.as_str()), "{board}: no reply to {x} in {lines:?}");
-            }
-            assert!(lines.iter().any(|l| l.starts_with("c:b")), "{board}: {lines:?}");
-            assert!((f.ev_total[0] + f.ev_total[1] - pot).abs() < 1e-3 * pot, "{board}: {:?}", f.ev_total);
-            assert_eq!((f.with.algorithm.as_str(), f.with.averaging, f.with.storage.as_str(), f.with.bunching.as_str()), ("dcfr", 2, "16-bit", "none"));
-        }
-        // The same tournament through `set_icm` and end by end.
-        let icm = FlopIcm { behind: [20.0, 45.0], others: vec![30.0, 8.0], payouts: vec![0.5, 0.3, 0.2] };
-        let worth = icm.worth(pot).unwrap();
-        let i2 = icm.clone();
-        let value: EndPay = std::sync::Arc::new(move |t: &crate::payoff::Terminal| {
-            let mut out = [[0.0; 3]; 2];
-            for (o, s) in t.stacks.iter().enumerate() {
-                let mut all = s.to_vec();
-                all.extend(&i2.others);
-                let v = theta_payout::equity::icm_with_busted(&all, &i2.payouts);
-                (out[0][o], out[1][o]) = (v[0], v[1]);
-            }
-            Ok(out)
-        });
-        let ends = EndPays { behind: icm.behind, worth, value };
-        let (x, y) = (solve_flop_full(&ask("Ks7d2c9h", FlopPayoff::Icm(&icm))).unwrap(), solve_flop_full(&ask("Ks7d2c9h", FlopPayoff::Ends(&ends))).unwrap());
-        for p in 0..2 {
-            assert!((x.swing[p] - y.swing[p]).abs() < 1e-12 && (x.lose[p] - y.lose[p]).abs() < 1e-12);
-            assert!((x.ev_total[p] - y.ev_total[p]).abs() < 0.01 * pot, "{:?} {:?}", x.ev_total, y.ev_total);
-            assert!(x.checkdown[p].iter().zip(&y.checkdown[p]).all(|(u, v)| (u - v).abs() < 1e-4 * pot));
-        }
-        // Rake: out of every pot, so the values add up to less.
-        let raked = solve_flop_full(&FullAsk { rake: Some(FlopRake { fraction: 0.05, cap: 0.3 }), ..ask("Ks7d2c9h4s", FlopPayoff::Chips) }).unwrap();
-        assert!((raked.ev_total[0] + raked.ev_total[1] - (pot - 0.3)).abs() < 1e-3 * pot, "{:?}", raked.ev_total);
-        // Folded players, another averaging weight, no merged rivers: named by the game.
-        let folded = vec![Range::parse("22+,A2+").unwrap(); 2];
-        let cards = crate::cards::parse_board("Ks7d2c9h").unwrap();
-        let bunching = std::sync::Arc::new(crate::bunching::Bunching::new(&folded, &cards, crate::bunching::BunchingMethod::Marginal).unwrap());
-        let plain = solve_flop_full(&ask("Ks7d2c9h", FlopPayoff::Chips)).unwrap();
-        assert!(plain.with.rivers_merged, "a turn with cards nobody holds");
-        let z = solve_flop_full(&FullAsk { bunching: Some(bunching), variant: crate::kernel::CfrVariant::DcfrG4, merge_rivers: false, ..ask("Ks7d2c9h", FlopPayoff::Chips) }).unwrap();
-        assert_eq!((z.with.averaging, z.with.rivers_merged, z.with.bunching.as_str()), (4, false, "marginal"));
-        assert!((z.checkdown_total[0] - plain.checkdown_total[0]).abs() > 1e-4 * pot, "the folded aces change nothing: {:?} {:?}", z.checkdown_total, plain.checkdown_total);
-    }
-
-    /// A leaf-net record's solve (`solve_flop_full`) is the label solve (`solve_flop_evs_on`) with more kept: the same EVs,
-    /// check-downs, iterations and exploitability, to the bit, for chips and for tournaments with either player covering, a
-    /// field of 180, and a big stack almost sure of a satellite seat (the pot worth under a millionth of what it holds). The
-    /// rest is in the units of `ev`: best responses not below it, their weighted gain the player's exploitability, the root's
-    /// action EVs averaging to it.
-    #[test]
-    #[cfg_attr(miri, ignore = "flop solves")]
-    fn a_record_solve_is_the_label_solve() {
-        let ranges = Range::parse("AA,JJ,88,AK,KQ,JT,87s").unwrap().0;
-        let (pot, eff) = (6.0, 20.0);
-        let field = |n: usize| -> Vec<f64> { (0..n - 2).map(|k| 10.0 + (k * 53 % 60) as f64).collect() };
-        let ladder: Vec<f64> = (0..27).map(|k| 1.0 / (k + 3) as f64).collect();
-        let t = |behind: [f64; 2], n: usize, payouts: &[f64]| Some(FlopIcm { behind, others: field(n), payouts: payouts.to_vec() });
-        let cases = [
-            ("chips", None),
-            ("4 left, in position covers", t([20.0, 45.0], 4, &[0.5, 0.3, 0.2])),
-            ("4 left, out of position covers", t([45.0, 20.0], 4, &[0.5, 0.3, 0.2])),
-            ("180 left, 27 paid", t([20.0, 32.0], 180, &ladder)),
-            ("satellite, out of position safe", t([400.0, 20.0], 150, &[1.0; 100])),
-            ("satellite, in position safe", t([20.0, 400.0], 150, &[1.0; 100])),
-        ];
-        for (what, icm) in &cases {
-            let payoff = icm.as_ref().map_or(FlopPayoff::Chips, FlopPayoff::Icm);
-            let a = solve_flop_evs_on(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 40, payoff).unwrap().evs;
-            let f = solve_flop_full(&full_ask("9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 40, payoff)).unwrap();
-            assert_eq!((a.iterations, a.exploitability.to_bits()), (f.iterations, f.exploitability.to_bits()), "{what}: {} vs {}", a.exploitability, f.exploitability);
-            assert!(f.tree_bytes > 0, "{what}");
-            for p in 0..2 {
-                assert_eq!(a.hands[p].len(), f.combos[p].len());
-                for (k, h) in a.hands[p].iter().enumerate() {
-                    assert_eq!((h.0, h.1.to_bits(), h.2.to_bits()), (f.combos[p][k], f.ev[p][k].to_bits(), f.checkdown[p][k].to_bits()), "{what}: player {p}: {h:?} vs {} {}", f.ev[p][k], f.checkdown[p][k]);
-                    assert!(f.br[p][k] > f.ev[p][k] - 1e-3 * pot, "{what}: player {p}: best response {} below {}", f.br[p][k], f.ev[p][k]);
-                }
-                assert!((f.ev_total[p] - f.checkdown_total[p]).abs() < pot + eff, "{what}: totals {:?} {:?}", f.ev_total, f.checkdown_total);
-            }
-            let worst = f.gains[0].max(f.gains[1]);
-            if icm.is_some() {
-                assert!((worst - f.exploitability).abs() < 1e-6 * pot, "{what}: {worst} vs {}", f.exploitability);
-            }
-            let n = f.combos[0].len();
-            for h in 0..n {
-                let sum: f64 = (0..f.nodes[0].actions.len()).map(|k| f.nodes[0].strategy[k * n + h] as f64 * f.nodes[0].action_ev[k * n + h]).sum();
-                assert!((sum - f.ev[0][h]).abs() < 1e-3 * pot, "{what}: the root's action EVs give {sum}, the EV is {}", f.ev[0][h]);
-            }
-        }
-        // A pot worth nothing makes no record either.
-        let flat = FlopIcm { behind: [20.0, 30.0], others: vec![9.0; 40], payouts: vec![1.0; 42] };
-        let e = solve_flop_full(&full_ask("9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 20, FlopPayoff::Icm(&flat))).unwrap_err();
-        assert!(e.contains("pays the same"), "{e}");
-    }
-
-    /// Leaf-net records (`solve_flop_full`): the root action EVs are in the units of `ev`, so for every out of
-    /// position hand the strategy-weighted action EVs give its EV, under chips and under ICM (they were chip EVs:
-    /// under ICM the sum missed `ev` by the ICM tax).
-    #[test]
-    #[cfg_attr(miri, ignore = "a flop solve")]
-    fn root_action_evs_are_in_the_units_of_ev() {
-        let ranges: Vec<f32> = (0..1326).map(|i| if i % 7 == 0 { 1.0 } else if i % 7 == 1 { 0.5 } else { 0.0 }).collect();
-        let icm = FlopIcm { behind: [20.0, 30.0], others: vec![25.0, 12.0], payouts: vec![0.5, 0.3, 0.2] };
-        let (pot, eff) = (6.0, 20.0);
-        for payoff in [FlopPayoff::Chips, FlopPayoff::Icm(&icm)] {
-            let f = solve_flop_full(&full_ask("Kh7d2c", pot, eff, &bets(), [&ranges, &ranges], 0.0, 40, payoff)).unwrap();
-            let n = f.combos[0].len();
-            let a = f.nodes[0].actions.len();
-            assert!(a >= 2 && f.nodes[0].strategy.len() == a * n && f.nodes[0].action_ev.len() == a * n);
-            let mut worst = 0.0f64;
-            for h in 0..n {
-                let sum: f64 = (0..a).map(|k| f.nodes[0].strategy[k * n + h] as f64 * f.nodes[0].action_ev[k * n + h]).sum();
-                worst = worst.max((sum - f.ev[0][h]).abs());
-            }
-            assert!(worst < 1e-3 * pot, "{payoff:?}: strategy x action EVs miss ev by {worst}");
-        }
     }
 
     fn class_like(seed: u32, width: u32) -> Vec<f32> {

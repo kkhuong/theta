@@ -137,6 +137,7 @@ pub fn write_whole_with<E>(
             file.sync_all().map_err(&io)?;
         }
         drop(file);
+        grant(&temporary, path);
         replace(&temporary, path).map_err(&io)
     })();
     if written.is_err() {
@@ -231,6 +232,7 @@ fn over(to: &Path, mut make: impl FnMut(&Path) -> std::io::Result<()>) -> std::i
             if let Some(m) = &old {
                 let _ = std::fs::set_permissions(&temporary, m.permissions());
             }
+            grant(&temporary, to);
             replace(&temporary, to).map_err(|e| (true, e))
         }
     };
@@ -305,6 +307,63 @@ pub fn save_with<E>(path: &Path, io: impl Fn(std::io::Error) -> E, write: impl F
 /// Writes `path` whole ([`write_whole_with`], not durable).
 pub fn write_whole(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
     write_whole_with(path, false, |e| e, |out| out.write_all(bytes.as_ref()))
+}
+
+// ---------- a copy of what this call wrote ----------
+
+/// A caller's wish for a copy of the file written to `path`, whatever takes its place afterwards.
+struct Wish {
+    path: PathBuf,
+    copy: PathBuf,
+    at_most: u64,
+    done: std::sync::Mutex<Option<std::io::Result<()>>>,
+}
+
+thread_local! {
+    static WISH: std::cell::RefCell<Option<std::sync::Arc<Wish>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with `wish` on this thread; the one before comes back, also after a panic.
+fn wishing<R>(wish: Option<std::sync::Arc<Wish>>, f: impl FnOnce() -> R) -> R {
+    struct Back(Option<std::sync::Arc<Wish>>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            WISH.with(|w| *w.borrow_mut() = self.0.take());
+        }
+    }
+    let _back = Back(WISH.with(|w| w.replace(wish)));
+    f()
+}
+
+/// Runs `f`; what it writes whole to `path` on this thread (and where [`carry`] takes it) is copied to `copy` before it takes its place, so
+/// the copy is this call's own file even where another call, or another program, writes the same path a moment later. The last one counts.
+/// A file of more than `at_most` bytes is not copied: an error, as one that could not be.
+/// None: nothing was written there, as far as is known; nobody may then take what lies at `path` for this call's.
+pub fn keeping<R>(path: &Path, copy: &Path, at_most: u64, f: impl FnOnce() -> R) -> (R, Option<std::io::Result<()>>) {
+    let wish = std::sync::Arc::new(Wish { path: path.to_path_buf(), copy: copy.to_path_buf(), at_most, done: Default::default() });
+    let out = wishing(Some(wish.clone()), f);
+    let done = wish.done.lock().unwrap_or_else(|e| e.into_inner()).take();
+    (out, done)
+}
+
+/// `f` for another thread (a pool's), with this thread's [`keeping`].
+pub fn carry<R>(f: impl FnOnce() -> R) -> impl FnOnce() -> R {
+    let wish = WISH.with(|w| w.borrow().clone());
+    move || wishing(wish, f)
+}
+
+/// `temporary` is whole and about to become `to`.
+fn grant(temporary: &Path, to: &Path) {
+    let Some(wish) = WISH.with(|w| w.borrow().clone()) else { return };
+    if wish.path == to || linked(&wish.path).is_some_and(|p| p == to) {
+        let fits = std::fs::metadata(temporary).is_ok_and(|m| m.len() <= wish.at_most);
+        let copied = if fits { std::fs::copy(temporary, &wish.copy).map(|_| ()) } else { Err(std::io::Error::other("larger than what is kept")) };
+        if copied.is_err() {
+            // Half a copy only takes the room somebody else needs.
+            let _ = std::fs::remove_file(&wish.copy);
+        }
+        *wish.done.lock().unwrap_or_else(|e| e.into_inner()) = Some(copied);
+    }
 }
 
 /// Why `name` (one part of a path, with or without an extension) cannot be a file on Windows; None when it can.

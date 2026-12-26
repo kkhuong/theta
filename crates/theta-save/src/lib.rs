@@ -9,8 +9,15 @@
 //! that reads or writes HRC's files or HRC's settings is the compatibility crate theta-hrc (refactor
 //! phase 3), which builds on this one; this crate does not depend on it.
 
+mod fingerprint;
+pub mod groups;
+pub mod inputs;
+pub mod line;
 pub mod native;
 pub mod report;
+pub mod setup;
+
+pub use fingerprint::fingerprint;
 
 use serde_json::{json, Value};
 use theta_preflop::betting::{Action, ActionKind, HandSetup};
@@ -125,6 +132,9 @@ pub const GRAIN_KEY: &str = "chipScale";
 
 /// How finely the hand of a file's settings is counted.
 pub fn grain_of(settings: &Value) -> Result<Grain, String> {
+    if let Some(list) = inputs::Inputs::among(settings)? {
+        return Ok(list.hand()?.0.grain);
+    }
     match &settings["handdata"][GRAIN_KEY] {
         Value::Null => Ok(Grain::ONE),
         v => v.as_i64().and_then(Grain::of_times).ok_or_else(|| format!("{GRAIN_KEY} is {v}; this program knows 1, 100 and 10000")),
@@ -207,9 +217,13 @@ impl Save {
             vec![Value::Null; solver.setup.players()]
         };
         let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
+        // (The id before the copy: every later save of this solver is of the same solve.)
+        solver.notes.id.get();
         let mut save = Save { settings, state, nodes, notes: solver.notes.clone(), game: Value::Null };
         save.spell_out(&solver.setup, &solver.valuation.model);
         save.game["method"] = solver.method();
+        save.settings[inputs::FINGERPRINT] = json!(fingerprint(solver));
+        save.settings[inputs::METHOD] = json!({"sampling": save.game["method"]["sampling"], "boards_per_showdown": solver.runouts()});
         Ok(save)
     }
 

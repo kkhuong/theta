@@ -22,6 +22,7 @@ eq('read: BB ante', M.parseBlinds('100/200(200)'), { sb: 100, bb: 200, ante: 200
 eq('read: everyone', M.parseBlinds('100(25)/200(25)'), { sb: 100, bb: 200, ante: 25, ante_type: 'regular' });
 eq('read: none, spaces and separators', M.parseBlinds(' 1,000 / 2,000 '), { sb: 1000, bb: 2000, ante: 0, ante_type: 'none' });
 eq('read: sb over bb is not blinds', M.parseBlinds('200/100'), null);
+eq('read: parts of a chip are not rounded', M.parseBlinds('0.5/1(0.125)'), null);
 eq('read: half typed is not blinds', M.parseBlinds('100/'), null);
 eq('read: two different antes are not blinds', M.parseBlinds('100(25)/200(50)'), null);
 for (const l of [{ sb: 50, bb: 100, ante: 100, ante_type: 'bb' }, { sb: 10, bb: 20, ante: 0, ante_type: 'none' }, { sb: 300, bb: 600, ante: 75, ante_type: 'regular' }]) {

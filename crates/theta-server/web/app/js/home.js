@@ -3,6 +3,7 @@
 // file); Continue (the last spots and the recent files: the desktop app's Open Recent list, with the autosaves of the
 // Sims folder, or this browser's); Favourites (Library spots) and the tournaments set up in the Quick MTT form.
 
+import { inChips, shown } from './amounts.js';
 import { h, clear, store, kv, problemEl } from './ui.js';
 import { recent } from './files.js';
 import { fs } from './api.js';
@@ -10,7 +11,7 @@ import * as desktop from './desktop.js';
 import { tournaments, tournamentFacts, forgetTournament, startPreflop, when } from './simsstore.js';
 import { librarySummary, libraryFolders, srcBadge, stateEl, lens } from './simslibrary.js';
 
-const KIND_LABEL = { preflop: 'Preflop', postflop: 'Postflop', report: 'Report', multiway: '3-way', setup: 'Setup' };
+const KIND_LABEL = { preflop: 'Preflop', postflop: 'Postflop', multiway: '3-way', setup: 'Setup' };
 const MOD = () => (/Mac/.test(navigator.platform) ? '⌘O' : 'Ctrl+O');
 
 export function homePage() {
@@ -27,7 +28,7 @@ export function homePage() {
     start('Tournament spot', 'ICM over the field: payouts, players left, stacks', () => startPreflop('quick', store.get('preflop.qForm', null)), { attrs: { title: 'The Quick MTT form (P)' } }),
     start('Postflop spot', 'Positions, stacks, board and sizes', null, { href: '#/postflop', attrs: { title: 'Postflop (F)' } }),
     start('Cash game', 'Rake, straddles, live presets', () => startPreflop('cash')),
-    start('Open a file', desktop.isDesktop() ? `theta, HRC, PioSOLVER (${MOD()} or drop a file)` : 'theta, HRC, PioSOLVER files in the theta folder', openFile, { attrs: { title: desktop.isDesktop() ? `Open… (${MOD()})` : 'Files in the theta folder (D)' } }));
+    start('Open a file', desktop.isDesktop() ? `theta, HRC (${MOD()} or drop a file)` : 'theta, HRC files in the theta folder', openFile, { attrs: { title: desktop.isDesktop() ? `Open… (${MOD()})` : 'Files in the theta folder (D)' } }));
 
   // ---------- Continue: the last spots, then the recent files ----------
   const contList = h('div', { class: 'sh-rows' });
@@ -49,16 +50,16 @@ export function homePage() {
     }
     const pf = store.get('postflop.form', null);
     if (pf?.board) {
-      rows.push(row({ title: `Postflop ${pf.board}`, sub: kv(['Pot', `${pf.pot}bb`], ['Behind', `${pf.stack}bb`], ['Model', pf.model === 'icm' ? 'ICM' : 'cEV']), right: 'Last spot', href: '#/postflop' }));
+      rows.push(row({ title: `Postflop ${pf.board}`, sub: kv(['Pot', `${shown(pf, pf.pot)}${inChips(pf) ? ' chips' : 'bb'}`], ['Behind', `${shown(pf, pf.stack)}${inChips(pf) ? ' chips' : 'bb'}`], ['Model', pf.model === 'icm' ? 'ICM' : 'cEV']), right: 'Last spot', href: '#/postflop' }));
     }
     let files = [];
     try { files = (await recent.shown()).filter((e) => e.kind !== 'multiway'); } catch { files = []; }
     for (const e of files.slice(0, 8)) {
       const name = e.path.split(/[\\/]/).pop();
-      const page = e.kind === 'multiway' ? 'multiway' : e.kind === 'postflop' || e.kind === 'report' ? 'postflop' : 'preflop';
+      const page = e.kind === 'multiway' ? 'multiway' : e.kind === 'postflop' ? 'postflop' : 'preflop';
       const setup = /setup|json/i.test(e.format || '') || /\.json$/i.test(name);
       rows.push(row({
-        title: name.replace(/\.(theta|hrcz|hrcv|cfr|json)$/i, ''),
+        title: name.replace(/\.(theta|hrcz|hrcv|json)$/i, ''),
         sub: kv(KIND_LABEL[e.kind] || KIND_LABEL[page], e.format),
         right: e.at ? `${setup ? 'Setup' : 'Saved'} ${when(e.at)}` : '',
         href: `#/${page}`, tip: e.path,

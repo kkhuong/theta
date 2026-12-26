@@ -322,7 +322,8 @@ fn side_pots() {
     assert_eq!(e.stacks[..3], [3000, 1000 + 3000, 1000 + 16000]);
     // Chips are conserved.
     let total: i64 = e.stacks.iter().sum();
-    assert_eq!(total, (40 + 100 + 70 + 40 + 25 + 30) * UNIT);
+    // (Players who are not in the pot have no part in chip EV: the table is the three of it.)
+    assert_eq!(total, (40 + 100 + 70 + 30) * UNIT);
 }
 
 /// (c) Rake: 10% up to 5 on the whole contested pot (main + side pots), an uncontested pot too.
@@ -390,11 +391,7 @@ fn fgs_needs_the_seating() {
     let with = |key_: &str, v: Value| {
         let mut args = spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);
         seated(&mut args, [4, 1, 2]);
-        args["blinds"] = json!({"big_blind": 10, "small_blind": 5, "ante": 2});
-        match key_ {
-            "ante_type" => args["blinds"]["ante_type"] = v,
-            _ => args[key_] = v,
-        }
+        args.as_object_mut().unwrap().extend([("big_blind", json!(10)), ("small_blind", json!(5)), ("ante", json!(2)), (key_, v)].map(|(k, v)| (k.to_string(), v)));
         parse(&args).map(|p| p.payoff.table(&key([40.0, 40.0, 0.0], [false, false, true]), &mut Default::default()).unwrap())
     };
     let plain = with("moving_button", Value::Null).ok().unwrap();
@@ -416,9 +413,9 @@ fn negative_amounts_are_refused() {
     let mut a = base.clone();
     a["players"][0]["invested"] = json!(-5);
     bad.push(a);
-    for blinds in [json!({"big_blind": -1}), json!({"big_blind": 0}), json!({"big_blind": 2, "small_blind": -1}), json!({"big_blind": 2, "ante": -0.5})] {
+    for blinds in [json!({"big_blind": -1}), json!({"big_blind": 0}), json!({"big_blind": 2, "small_blind": -1}), json!({"big_blind": 2, "ante": -0.5}), json!({"small_blind": 1}), json!({"blinds": {"big_blind": 2}})] {
         let mut a = base.clone();
-        a["blinds"] = blinds;
+        a.as_object_mut().unwrap().extend(blinds.as_object().unwrap().clone());
         bad.push(a);
     }
     for args in bad {
@@ -1009,4 +1006,21 @@ fn evaluators_match_brute_force_on_tied_boards() {
         icm["board"] = json!(board);
         check_evaluators(icm, None);
     }
+}
+
+/// `allin_threshold` beside a largest bet, 3-way: a size it would turn into an all-in that the largest bet does not allow stays that size (a raise to
+/// 282 became one to 416).
+#[test]
+fn a_threshold_makes_no_all_in_of_a_size_under_a_largest_bet() {
+    let sizes = |caps: serde_json::Value| {
+        let r = theta_api::call("postflop_solve_multiway", &serde_json::json!({"board": "Kh9h5d2d3c", "pot": 100, "iterations": 1, "bunching": "none", "device": "cpu", "threads": 1,
+            "players": [{"name": "A", "stack": 500, "range": "AsAd"}, {"name": "B", "stack": 500, "range": "QsQd"}, {"name": "C", "stack": 500, "range": "JsJd"}],
+            "bets": {"bet": [50, 250], "raise": [], "allin": false}, "allin_threshold": 1.0, "caps": caps})).unwrap().json;
+        r["nodes"][0]["actions"].as_array().unwrap().iter().filter_map(|a| a.as_str().and_then(|t| t.strip_prefix('b')).map(String::from)).collect::<Vec<_>>()
+    };
+    // 250 leaves 250 behind a pot of 350: all-in, without a cap and with one that allows it.
+    assert_eq!(sizes(serde_json::json!({})), ["50", "500"]);
+    assert_eq!(sizes(serde_json::json!({"max_bet": 500})), ["50", "500"]);
+    assert_eq!(sizes(serde_json::json!({"max_bet": 300})), ["50", "250"]);
+    assert_eq!(sizes(serde_json::json!({"max_bet": 200})), ["50", "200"]);
 }

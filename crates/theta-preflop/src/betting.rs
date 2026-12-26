@@ -597,7 +597,11 @@ impl<'a> Position<'a> {
         };
         match next.actions.last() {
             Some(&done) if done == action => Ok(next),
-            Some(done) => Err(format!("{action} is not legal after [{}]; expected {done}", format_path(&pos.actions))),
+            Some(done) => {
+                // (The same amount may be all a player has or not.)
+                let said = |a: &Action| if a.all_in { format!("{a} all-in") } else { a.to_string() };
+                Err(format!("{} is not legal after [{}]; expected {}", said(&action), format_path(&pos.actions), said(done)))
+            }
             None => unreachable!(),
         }
     }

@@ -9,6 +9,7 @@
 //
 //   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
 //                 data-arg); true when there is one. Errors use it.
+import { kept, keptRules, shown, shownRules, unitText } from './amounts.js';
 import { h, select, button } from './ui.js';
 import { changedOf, defaultsOf, idleOf, isChanged, problemOf, reasonOff } from './advancedmodel.js';
 
@@ -90,7 +91,12 @@ function settingField(s, form, set) {
   const line = h('small', { class: 'fld-h', id: `${id}-h` });
   const err = h('small', { class: 'fld-h err', role: 'alert', hidden: true });
   const back = h('button', { type: 'button', class: 'btn ghost sm adv-back', title: `${s.label}: back to the default`, 'aria-label': `${s.label}: back to the default` }, 'Default');
-  const value = () => { const v = form()[s.key]; return v === undefined ? defaultsOf([s])[s.key] : v; };
+  // (An amount, or rules with amounts in their lines, is shown and taken in the page's unit: amounts.js.)
+  const money = s.unit === 'bb' ? [shown, kept] : s.lines ? [shownRules, keptRules] : null;
+  const held = () => { const v = form()[s.key]; return v === undefined ? defaultsOf([s])[s.key] : v; };
+  const value = () => (money ? money[0](form(), held()) : held());
+  const put = (v) => set(money ? money[1](form(), v) : v);
+  const unit = h('span', { class: 'faint' }, s.unit ? ` (${s.unit})` : '');
   let control;
   let inputs;
   if (s.kind === 'select') {
@@ -107,7 +113,7 @@ function settingField(s, form, set) {
     inputs = [...control.querySelectorAll('input')];
   } else if (s.kind === 'json') {
     control = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', placeholder: s.placeholder || '', 'aria-label': s.label, value: value() ?? '' });
-    control.addEventListener('input', () => set(control.value));
+    control.addEventListener('input', () => put(control.value));
     inputs = [control];
   } else if (s.kind === 'text') {
     control = h('input', { type: 'text', class: 'mono', 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
@@ -115,17 +121,22 @@ function settingField(s, form, set) {
     inputs = [control];
   } else {
     control = h('input', { type: 'number', inputmode: 'decimal', step: s.int ? 1 : 'any', min: s.min, max: s.max, 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
-    control.addEventListener('input', () => set(control.value === '' ? '' : Number(control.value)));
+    control.addEventListener('input', () => put(control.value === '' ? '' : Number(control.value)));
     inputs = [control];
   }
   for (const i of inputs) i.setAttribute('aria-describedby', line.id);
   const el = h('div', { class: `fld adv-f${s.kind === 'grid' || s.kind === 'json' ? ' wide' : ''}`, 'data-arg': s.arg },
-    h('div', { class: 'adv-l' }, h('span', { class: 'fld-l' }, s.label, s.unit ? h('span', { class: 'faint' }, ` (${s.unit})`) : null), back), control, line, err);
+    h('div', { class: 'adv-l' }, h('span', { class: 'fld-l' }, s.label, unit), back), control, line, err);
   back.addEventListener('click', () => { set(defaultsOf([s])[s.key]); inputs[0].focus(); });
 
   function refresh(f) {
     const off = reasonOff(s, f);
     const v = value();
+    if (s.unit === 'bb') {
+      unit.textContent = ` (${unitText(f)})`;
+      control.setAttribute('aria-label', `${s.label} (${unitText(f)})`);
+      control.removeAttribute('max');
+    }
     for (const i of inputs) {
       i.disabled = !!off || !!(i.dataset.col && (s.colOff?.[i.dataset.col]?.(f) || s.rowOff?.(i.dataset.row, f)));
       const now = i.dataset.row ? v?.[i.dataset.row]?.[i.dataset.col] ?? '' : v ?? '';

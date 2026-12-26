@@ -26,7 +26,7 @@ fn fgs_spot(depth: Option<u32>) -> Value {
         "bets": {"flop": {"bet": "66", "raise": "a"}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}},
         "cap": 2, "accuracy": 0.2, "max_iterations": 1500, "settle": false, "threads": 4,
         "equity": {"model": "fgs", "payouts": [50, 30, 20]},
-        "table": {"table_stacks": [60, 25, 44, 18, 30], "seats": [4, 2], "big_blind": 1, "small_blind": 0.5, "ante": 0}});
+        "table": {"table_stacks": [60, 25, 44, 18, 30], "seats": [4, 2]}, "ante": 0, "big_blind": 1, "small_blind": 0.5});
     if let Some(d) = depth {
         s["equity"]["depth"] = json!(d);
     }

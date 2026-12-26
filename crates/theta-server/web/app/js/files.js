@@ -1,10 +1,10 @@
 // theta app: the Save and Open dialogs of the preflop and postflop pages, and the recent files.
 //
 // Save writes theta's own format (.theta) by default: smaller and faster to open than HRC's
-// .hrcz or Pio's .cfr, exact with precision f32, or about 3x smaller again with strategy16 (the
-// average strategies in 16 bits, for viewing). The other format of each page stays one click
-// away: .hrcz (HRC) for a preflop hand, .cfr (Pio) for a postflop tree.
-// Open takes any of .theta, .hrcz, .hrcv (HRC's viewer save) and .cfr; a file of the other page
+// .hrcz, exact with precision f32, or about 3x smaller again with strategy16 (the
+// average strategies in 16 bits, for viewing). HRC's .hrcz stays one click away for a
+// preflop hand. PioSOLVER's .cfr is parked (docs/reference/cfr-parked.md): not offered, and a typed or dropped one is refused by the server in its words.
+// Open takes any of .theta, .hrcz and .hrcv (HRC's viewer save); a file of the other page
 // opens there (open() routes it). Paths are on the machine that runs theta-website; a bare name is
 // in the theta folder.
 //
@@ -16,7 +16,7 @@
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
 import { about, Problem } from './problem.js';
-import { seatLabels } from './spot.js';
+import { gameKind, seatLabels } from './spot.js';
 import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
 import * as desktop from './desktop.js';
 
@@ -27,16 +27,14 @@ const FORMATS = {
   ],
   postflop: [
     ['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the locks; exact, can be solved further.'],
-    ['cfr', 'Pio (.cfr)', 'PioSOLVER\'s format (strategies in 16 bits) with the settings beside it (<file>.theta.json).'],
   ],
   multiway: [['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the nodelocks; exact, can be solved further.']],
-  report: [['theta', 'theta (.theta)', 'The whole report: the flop report, then its turn and river reports.']],
   setup: [['json', 'Setup (.json)', 'The spot\'s settings (HRC\'s hand config): opens in the form, solves again.']],
 };
 /** Kinds whose .theta files have a precision (Exact or Small). */
 const WITH_PRECISION = ['preflop', 'postflop', 'multiway'];
 
-export const OPEN_EXTS = ['theta', 'hrcz', 'hrcv', 'cfr', 'json'];
+export const OPEN_EXTS = ['theta', 'hrcz', 'hrcv', 'json'];
 
 // ---------- recent files (this browser) ----------
 
@@ -55,23 +53,22 @@ export const recent = {
     store.set(KEY, recent.list().filter((e) => e.path !== path));
     return desktop.isDesktop() ? desktop.forgetRecent(path).catch(() => {}) : Promise.resolve();
   },
-  /** The list to show: the desktop app's (kept by the shell), else this browser's. */
+  /** The list to show: the desktop app's (kept by the shell), else this browser's. No reports: they are not opened from files for now. */
   async shown() {
-    if (!desktop.isDesktop()) return recent.list();
+    if (!desktop.isDesktop()) return recent.list().filter((e) => e.kind !== 'report');
     return (await desktop.recentFiles().catch(() => [])).map((e) => ({ path: e.path, kind: e.kind, format: e.detail, at: e.at * 1000 }));
   },
 };
 
-/** The line under a recent file's name: the format and the precision ("theta Exact", "HRC", "Report"). */
+/** The line under a recent file's name: the format and the precision ("theta Exact", "HRC"). */
 function detailOf(entry) {
   const f = String(entry.format || '');
-  if (entry.kind === 'report') return 'Report';
   if (/strategy16/.test(f)) return 'theta Small';
   if (/theta/.test(f)) return 'theta Exact';
-  return { hrcz: 'HRC', hrcv: 'HRC viewer', cfr: 'PioSOLVER', json: 'Setup' }[f] || f;
+  return { hrcz: 'HRC', hrcv: 'HRC viewer', json: 'Setup' }[f] || f;
 }
 
-const FORMAT_LABEL = { theta: 'theta (.theta)', hrcz: 'HRC (.hrcz)', cfr: 'PioSOLVER (.cfr)', json: 'Setup (.json)' };
+const FORMAT_LABEL = { theta: 'theta (.theta)', hrcz: 'HRC (.hrcz)', json: 'Setup (.json)' };
 
 /**
  * The desktop app's Save: theta's choices first (Format when the kind has two, Precision for .theta),
@@ -122,6 +119,15 @@ export async function autosave({ kind, name, path = null, write, detail = 'theta
 export async function fileIn(name) {
   const info = await fs.info();
   return /^(\/|[A-Za-z]:)/.test(name) ? name : joinPath(info.workspace, name, info.separator);
+}
+
+/** The same for a file that will be written: its folder is made where it is missing. A new theta folder has none of its own, and the
+ *  suggested names have one ("postflop/Kh7d2c", "hands/Final table"). A folder that cannot be made is said by the save. */
+export async function fileOut(name) {
+  const path = await fileIn(name);
+  const { dir } = splitPath(path);
+  if (dir) await fs.mkdir(dir).catch(() => {});
+  return path;
 }
 
 const extOf = (path) => splitPath(path).ext.toLowerCase();
@@ -180,6 +186,11 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
     const typed = input.value.trim();
     let path = /^(\/|[A-Za-z]:)/.test(typed) ? typed : joinPath(fb.dir || info.workspace, typed, info.separator);
     if (!extOf(path)) path += `.${format}`;
+    // The pages' own solves are cleared from here (the server refuses it too, for the desktop's own Save panel and other programs).
+    if (info.open && `${path}${info.separator}`.startsWith(`${info.open}${info.separator}`)) {
+      await dialog({ title: 'Choose another folder', body: h('p', null, `${info.open} is Theta's own folder for solves nobody saved, and it is cleared.`), buttons: [['OK', true, 'primary']] });
+      continue;
+    }
     let exists = false;
     try { exists = !!(await fs.stat(path)).exists; } catch { /* outside the folder: the server says so when saving */ }
     if (exists) {
@@ -190,6 +201,7 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
     const precise = extOf(path) === 'theta' && WITH_PRECISION.includes(kind);
     if (precise) store.set('app.savePrecision', precision);
     store.set('app.saveDownload', dl.checked);
+    if (!exists) await fileOut(path);
     if (dl.checked) downloadWhenWritten(path, Date.now() / 1000 - 1);
     return { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked };
   }
@@ -228,7 +240,7 @@ export async function openDialog({ kind }) {
     body: [
       fb.el,
       field('File (a bare name is in the theta folder)', input),
-      h('p', { class: 'small muted' }, 'theta (.theta), HRC (.hrcz complete, .hrcv viewer, .json setup) and Pio (.cfr) files; a preflop hand opens on the Preflop page, a postflop tree on the Postflop page.'),
+      h('p', { class: 'small muted' }, 'theta (.theta) and HRC (.hrcz complete, .hrcv viewer, .json setup) files; a preflop hand opens on the Preflop page, a postflop tree on the Postflop page.'),
       h('div', { class: 'sec-t' }, 'Recent'), recentEl,
     ],
     buttons: [['Cancel', null], ['Open', true, 'primary']],
@@ -239,8 +251,8 @@ export async function openDialog({ kind }) {
   const typed = input.value.trim();
   if (!typed) return null;
   const path = await fileIn(typed);
-  if (!OPEN_EXTS.includes(extOf(path))) {
-    toast(new Problem(`Theta does not open ${splitPath(path).name}.`, { fix: 'Open a .theta, .hrcz, .hrcv, .json or .cfr file.' }), 'error');
+  if (!OPEN_EXTS.includes(extOf(path)) && extOf(path) !== 'cfr') {
+    toast(new Problem(`Theta does not open ${splitPath(path).name}.`, { fix: 'Open a .theta, .hrcz, .hrcv or .json file.' }), 'error');
     return null;
   }
   return path;
@@ -248,7 +260,7 @@ export async function openDialog({ kind }) {
 
 /**
  * Which page a file belongs to: "preflop" (.hrcz, .hrcv, .json, a preflop .theta), "postflop"
- * (.cfr, a heads-up postflop .theta) or "multiway" (a multiway .theta, read with
+ * (a heads-up postflop .theta; a .cfr, whose refusal is said there) or "multiway" (a multiway .theta, read with
  * postflop_load_multiway: the 3-way page).
  */
 export async function kindOf(path) {
@@ -259,16 +271,14 @@ export async function kindOf(path) {
 }
 
 /**
- * Opens a file on its page: the page itself calls `here(path, kind)` when it is its kind. A report
- * (postflop_report_save) opens on the Postflop page, with kind "report".
+ * Opens a file on its page: the page itself calls `here(path, kind)` when it is its kind.
  */
 export async function routeOpen(path, page, here) {
   const kind = await kindOf(path);
-  const target = kind === 'report' ? 'postflop' : kind;
-  if (target === page && here) { await here(path, kind); return; }
-  store.set('app.pendingOpen', { path, kind: target, as: kind });
-  if (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === target) window.dispatchEvent(new CustomEvent('theta-pending-open'));
-  else location.hash = `#/${target}`;
+  if (kind === page && here) { await here(path, kind); return; }
+  store.set('app.pendingOpen', { path, kind, as: kind });
+  if (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === kind) window.dispatchEvent(new CustomEvent('theta-pending-open'));
+  else location.hash = `#/${kind}`;
 }
 
 /** A file another page asked this page to open (routeOpen), taken once. */
@@ -276,7 +286,7 @@ export function pendingOpen(kind) {
   return pendingOpenEntry(kind)?.path || null;
 }
 
-/** As pendingOpen, with what the file is: { path, as } (as: "report" for a report file). */
+/** As pendingOpen, with what the file is: { path, as }. */
 export function pendingOpenEntry(kind) {
   const p = store.get('app.pendingOpen', null);
   if (!p || p.kind !== kind) return null;
@@ -293,7 +303,7 @@ export function spotFromArgs(args, name, path) {
   const flat = payouts.length > 1 && payouts.every((p) => p === payouts[0]);
   const bounties = args.equity?.bounty?.bounties || [];
   return {
-    kind: model === 'chip_ev' ? 'cash' : 'tournament', name, args, file: path,
+    kind: gameKind(args), name, args, file: path,
     engine: args.engine === 'monte_carlo' ? 'monte_carlo' : 'enumerated',
     iterations: args.engine === 'monte_carlo' ? 10_000_000 : 300,
     seats: seatLabels(args.stacks.length), bb: args.big_blind,

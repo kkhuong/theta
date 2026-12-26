@@ -27,11 +27,30 @@ fn two_players() -> Vec<(&'static str, Value)> {
         ("the fine chip unit", with(json!({"pot": 5.5, "stack": 11.25}))),
         ("rake on folds", with(json!({"rake": {"fraction": 0.05}}))),
         ("the blinds and depth of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay}, "table": seated}))),
-        ("the small blind of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay, "depth": 1}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2], "big_blind": 20}}))),
+        ("the small blind of FGS", with(json!({"equity": {"model": "fgs", "payouts": pay, "depth": 1}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20}))),
         ("the ICM method", with(json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3]}, "other_bounty": 3}, "table": {"other_stacks": [400]}}))),
         ("the bounty's factor", with(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15]}}, "table": {"stacks": [200, 900], "other_stacks": [400]}}))),
         ("the steps of the continuation model", with(json!({"equity": {"model": "continuation", "payouts": [60, 40]}}))),
         ("folding charts and the deals counted", with(json!({"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20}}))),
+    ]
+}
+
+/// What a call says that is no default, by name: with it, and the same spot without it (or with another).
+fn said_by_the_call() -> Vec<(&'static str, Value, Value)> {
+    let pay = json!([50, 30, 20]);
+    let bets = |ip: &str, donk: &str| json!({"stack": 900, "bets": {"oop": {"turn": {"bet": "66"}, "river": {"bet": "66", "donk": donk}}, "ip": {"turn": {"bet": ip}, "river": {"bet": "66"}}}});
+    let spr = |low: f64| json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "runout_bets": [{"street": "river", "spr": [low, null], "oop": {"bet": "25"}, "ip": {"bet": "25"}}]});
+    let fgs = |level: Value, kind: &str| {
+        json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "equity": {"model": "fgs", "payouts": pay, "depth": 3, "next_level": level},
+            "table": {"table_stacks": [400, 200, 900, 30], "seats": [1, 2]}, "ante": 20, "ante_type": kind, "big_blind": 20, "small_blind": 10})
+    };
+    let rake = |cap: Value| json!({"bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "rake": {"fraction": 0.05, "cap": cap}});
+    vec![
+        ("the sizes of a donk bet", bets("66", "150"), bets("66", "66")),
+        ("the SPR of a runout rule", spr(1.0), spr(50.0)),
+        ("the cap of the rake", rake(json!(2)), rake(Value::Null)),
+        ("the next level of FGS", fgs(json!({"at_depth": 1, "big_blind": 60, "small_blind": 30, "ante": 60}), "bb_blind_first"), fgs(Value::Null, "bb_blind_first")),
+        ("the kind of ante", fgs(Value::Null, "regular"), fgs(Value::Null, "bb_blind_first")),
     ]
 }
 
@@ -42,7 +61,8 @@ fn a_file_opens_the_same_whatever_the_defaults_are() {
     let d = theta_runtime::tempdir::TempDir::new("changed-defaults");
     let at = |n: &str| d.join(n).to_string_lossy().into_owned();
     let mut wrong = vec![];
-    for (i, (what, more)) in two_players().into_iter().enumerate() {
+    let spots = two_players().into_iter().map(|(what, more)| (what, more, None)).chain(said_by_the_call().into_iter().map(|(what, more, without)| (what, more, Some(without))));
+    for (i, (what, more, without)) in spots.enumerate() {
         let file = at(&format!("{i}.theta"));
         let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu", "save": file});
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -64,14 +84,15 @@ fn a_file_opens_the_same_whatever_the_defaults_are() {
             Err(e) => wrong.push(format!("{what}: {}", e.chars().take(160).collect::<String>())),
         }
         use_others(false);
-        // The change is one: solved with the others the spot is another.
-        use_others(true);
+        // The change is one: solved with the others the spot is another; without what the call says too.
+        use_others(without.is_none());
+        a.as_object_mut().unwrap().extend(without.into_iter().flat_map(|w| w.as_object().unwrap().clone()));
         a["save"] = json!(at("others.theta"));
         let others = call("postflop_solve", &a).unwrap_or_else(|e| panic!("{what}, the others: {e}"));
         use_others(false);
         assert_ne!((&others["game_value"], &others["exploitability"]), (&same[0], &same[1]), "{what}: the spot does not depend on it");
     }
-    assert!(wrong.is_empty(), "{} of {} files depend on the defaults of the day:\n{}", wrong.len(), two_players().len(), wrong.join("\n"));
+    assert!(wrong.is_empty(), "{} of {} files depend on the defaults of the day:\n{}", wrong.len(), two_players().len() + said_by_the_call().len(), wrong.join("\n"));
 }
 
 /// Every place in a JSON value: `f` gets the path to each leaf and each object's or list's own.
@@ -92,24 +113,55 @@ fn with_inputs(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
 }
 
 fn with_meta(file: &str, out: &str, change: impl FnOnce(&mut Value)) {
-    let b = std::fs::read(file).unwrap();
-    let word = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
-    let dir = zstd::stream::decode_all(&b[word(16)..word(16) + word(24)]).unwrap();
-    let n = u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
-    let mut meta: Value = serde_json::from_slice(&dir[4..4 + n]).unwrap();
-    change(&mut meta);
-    let meta = serde_json::to_vec(&meta).unwrap();
-    let dir = zstd::bulk::compress(&[&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[4 + n..]].concat(), 3).unwrap();
-    let mut to = b[..word(16)].to_vec();
-    to[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
-    to.extend(dir);
-    theta_runtime::stored::header::seal(&mut to);
-    std::fs::write(out, to).unwrap();
+    std::fs::write(out, theta_runtime::stored::mangled::meta(&std::fs::read(file).unwrap(), change)).unwrap();
 }
 
 /// Each field of what a file's spot is built from: taken out, the file is refused by the field's name; changed, it is refused or reads otherwise.
 #[test]
 fn every_field_of_a_file_is_needed_and_used() {
+    let base = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu"});
+    let spots = two_players().into_iter().chain(said_by_the_call().into_iter().map(|(what, more, _)| (what, more))).collect();
+    every_field(spots, &base, "postflop_solve", &|f| call("postflop_load", &json!({"file": f, "handle": "y", "device": "cpu"})).map(|o| json!([o["game_value"], o["exploitability"], o["root"]])));
+}
+
+/// The same with three and four players.
+#[test]
+fn every_field_of_a_file_of_many_players_is_needed_and_used() {
+    let base = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "raise": [60], "allin": true}, "cap": 3, "iterations": 10, "threads": 1, "device": "cpu",
+        "players": [{"name": "SB", "stack": 40, "range": "KK,QQ:0.5"}, {"name": "BB", "stack": 90, "range": "AA,KJ"}, {"name": "CO", "stack": 65, "range": "TT,22"}]});
+    let with = |stack: &str, v: Value| {
+        let mut p = base["players"].clone();
+        p[1][stack] = v;
+        p
+    };
+    let four = |more: Value| {
+        let mut p = base["players"].as_array().unwrap().clone();
+        p.push(json!({"name": "BTN", "stack": 120, "range": "77,A5s"}));
+        let mut a = json!({"players": p});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        a
+    };
+    let pay = json!([50, 30, 20]);
+    let seats = json!([{"name": "SB", "stack": 40, "range": "KK,QQ:0.5", "seat": 1}, {"name": "BB", "stack": 90, "range": "AA,KJ", "seat": 2}, {"name": "CO", "stack": 65, "range": "TT,22", "seat": 0}]);
+    let spots = vec![
+        ("a rake with a cap", json!({"rake": {"fraction": 0.05, "cap": 1.0}})),
+        ("a player who sits out", json!({"players": with("sit_out", json!(true))})),
+        ("fine chips and limits", json!({"pot": 30.5, "round_to": 0.25, "allin_threshold": 0.3, "caps": {"max_bet": 38.0, "max_bet_total": 45.0, "max_raises_per_street": 1, "bet_increment": 0.5, "min_bet": 2.5}})),
+        ("ICM with a bounty that grows", four(json!({"equity": {"model": "icm", "payouts": pay, "bounty": {"type": "progressive", "bounties": [10, 20, 15, 5, 8]}}, "others": [50]}))),
+        ("a tournament with other tables", json!({"equity": {"model": "mtt_icm", "payouts": pay, "other_stacks": vec![300; 120], "bounty": {"type": "progressive", "bounties": [1, 2, 3, 2]}, "other_bounty": 3}, "others": [70]})),
+        ("FGS, its next level and three in a pot", json!({"players": seats, "table_stacks": [65, 40, 90], "big_blind": 8, "small_blind": 4, "ante": 2, "ante_type": "bb_blind_first",
+            "equity": {"model": "fgs", "payouts": pay, "depth": 2, "depth_3way": 1, "next_level": {"at_depth": 2, "big_blind": 16, "small_blind": 8, "ante": 4}}})),
+        ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+"}], "method": "marginal"}})),
+        ("a turn", json!({"board": "Kc Qd 7h 4s", "iterations": 4})),
+    ];
+    let read = |f: &str| {
+        let o = call("postflop_load_multiway", &json!({"file": f, "threads": 1, "device": "cpu"}))?;
+        Ok(json!([o["players"], o["nodes"], o["file_info"]["notes"]]))
+    };
+    every_field(spots, &base, "postflop_solve_multiway", &read);
+}
+
+fn every_field(spots: Vec<(&'static str, Value)>, base: &Value, solve: &str, read: &dyn Fn(&str) -> Result<Value, String>) {
     let _whole = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::set_var("THETA_CACHE", "off");
     let d = theta_runtime::tempdir::TempDir::new("every-field");
@@ -117,13 +169,13 @@ fn every_field_of_a_file_is_needed_and_used() {
     // Places by name, lists as one: each is taken out once, and changed until a spot shows it.
     let general = |place: &str| place.split('/').map(|x| if x.parse::<usize>().is_ok() { "#" } else { x }).collect::<Vec<_>>().join("/");
     let (mut left, mut asked) = (vec![], std::collections::BTreeMap::<String, bool>::new());
-    for (i, (what, more)) in two_players().into_iter().enumerate() {
+    for (i, (what, more)) in spots.into_iter().enumerate() {
         let (file, other) = (at(&format!("{i}.theta")), at("other.theta"));
-        let mut a = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "max_iterations": 10, "accuracy": 0, "threads": 1, "device": "cpu", "save": file});
+        let mut a = base.clone();
+        a["save"] = json!(file);
         a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         use_others(false);
-        call("postflop_solve", &a).unwrap();
-        let read = |f: &str| call("postflop_load", &json!({"file": f, "handle": "y", "device": "cpu"})).map(|o| json!([o["game_value"], o["exploitability"], o["root"]]));
+        call(solve, &a).unwrap_or_else(|e| panic!("{what}: {e}"));
         let same = read(&file).unwrap();
         let mut all = vec![];
         with_inputs(&file, &other, |v| places(v, "", &mut all));
@@ -138,7 +190,7 @@ fn every_field_of_a_file_is_needed_and_used() {
                     r => left.push(format!("{what}, without {place}: {}", r.err().unwrap_or("opened".into()))),
                 }
             }
-            // Down, then up (more players or hands ahead take minutes); a text, null or a block has no other value here: a block's own fields are asked.
+            // Down, then up (more players or hands ahead take minutes); null in a list (no bound) stays; a text, null or a block has no other value here: a block's own fields are asked.
             for up in [false, true] {
                 let mut changed = false;
                 let other_number = |n: f64| if up { n * 1.5 + 0.25 } else { n * 0.5 };
@@ -148,7 +200,7 @@ fn every_field_of_a_file_is_needed_and_used() {
                         Value::Number(n) if n.is_u64() => json!(if up { n.as_u64().unwrap() + 1 } else { n.as_u64().unwrap() / 2 }),
                         Value::Number(n) => json!(other_number(n.as_f64().unwrap())),
                         Value::Bool(b) => json!(!*b),
-                        Value::Array(l) if l.first().is_some_and(Value::is_f64) => json!(l.iter().map(|x| other_number(x.as_f64().unwrap())).collect::<Vec<_>>()),
+                        Value::Array(l) if l.first().is_some_and(Value::is_f64) => json!(l.iter().map(|x| x.as_f64().map(other_number)).collect::<Vec<_>>()),
                         _ => return,
                     };
                     *x = new;
@@ -162,7 +214,7 @@ fn every_field_of_a_file_is_needed_and_used() {
             }
         }
     }
-    let unused: Vec<&String> = asked.iter().filter(|x| !*x.1).map(|x| x.0).filter(|p| *p != "/payoffs/blinds_given").collect(); // (Words only.)
+    let unused: Vec<&String> = asked.iter().filter(|x| !*x.1).map(|x| x.0).filter(|p| *p != "/blinds_given").collect(); // (Words only.)
     let asked = asked.len();
     assert!(left.is_empty() && unused.is_empty(), "{asked} fields; not refused without:\n{}\nnot used:\n{}", left.join("\n"), unused.iter().map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
 }
@@ -181,7 +233,7 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     let before = mode();
     set(Compat::Hrc);
     let spot = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66"}}, "max_iterations": 10, "accuracy": 0,
-        "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2], "big_blind": 20}, "save": file});
+        "threads": 1, "device": "cpu", "equity": {"model": "fgs", "payouts": [50, 30, 20]}, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "save": file});
     call("postflop_solve", &spot).unwrap();
     let read = |f: &str| call("postflop_load", &json!({"file": f, "handle": "z", "device": "cpu"}));
     let numbers = |v: &Value| json!([v["game_value"], v["exploitability"], v["root"]]);
@@ -191,6 +243,26 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     assert_eq!(numbers(&ours), numbers(&theirs));
     assert!(ours["file_info"].get("notes").is_none_or(|n| n.as_array().is_none_or(Vec::is_empty)), "{}", ours["file_info"]);
     call("postflop_save", &json!({"handle": "z", "save": at("again.theta")})).unwrap();
+    // Solved on, too, while the program runs by the other rules, beside a spot of its own: the rules are the spot's.
+    let mut own = spot.clone();
+    (own["handle"], own["save"]) = (json!("own"), Value::Null);
+    let on = |own_too: bool| {
+        read(&file).unwrap();
+        let solve_on = |h: &str| call("postflop_resolve", &json!({"handle": h, "max_iterations": 10, "accuracy": 0})).unwrap();
+        std::thread::scope(|s| {
+            let beside = own_too.then(|| s.spawn(|| call("postflop_solve", &own).unwrap()));
+            solve_on("z");
+            beside.map(|b| numbers(&b.join().unwrap()))
+        })
+    };
+    let node = || call("postflop_node", &json!({"handle": "z", "line": ""})).unwrap();
+    let alone = call("postflop_solve", &own).unwrap();
+    assert_eq!(on(true), Some(numbers(&alone)));
+    let here = node();
+    set(Compat::Hrc);
+    on(false);
+    assert_eq!(node(), here);
+    set(Compat::Fixed);
     with_inputs(&file, &other, |v| v["rules"] = json!("fixed"));
     assert_ne!(numbers(&read(&other).unwrap()), numbers(&theirs), "the rules make no difference here");
     with_meta(&at("again.theta"), &other, |m| assert_eq!((&m["settings"]["inputs"]["rules"], &m["game"]["mode"]), (&json!("hrc"), &json!("hrc"))));
@@ -202,7 +274,19 @@ fn a_file_says_what_does_not_fit_and_decides_its_rules() {
     assert!(read(&other).unwrap_err().contains("in another order"));
     with_inputs(&file, &other, |v| v["payoffs"]["model"]["payouts"] = json!([70, 20, 10]));
     let said = read(&other).unwrap()["file_info"]["notes"].to_string();
-    assert!(said.contains("reads other values from the file"), "{said}");
+    assert!(said.contains("pays the ends otherwise") && !said.contains("reads other values"), "{said}");
+    // A place that is lost, too, in a file of strategies, whose results are not measured against the file's.
+    call("postflop_load", &json!({"file": file, "handle": "z", "device": "cpu"})).unwrap();
+    call("postflop_save", &json!({"handle": "z", "save": at("small.theta"), "precision": "strategy16"})).unwrap();
+    assert!(!read(&at("small.theta")).unwrap()["file_info"].to_string().contains("otherwise"));
+    with_inputs(&at("small.theta"), &other, |v| v["payoffs"]["model"]["payouts"] = json!([50, 30]));
+    let said = read(&other).unwrap()["file_info"]["notes"].to_string();
+    assert!(said.contains("pays the ends otherwise"), "{said}");
+    with_meta(&file, &other, |m| drop(m["settings"].as_object_mut().unwrap().remove("pot_worth")));
+    assert!(read(&other).unwrap_err().contains("pot_worth"));
+    with_inputs(&file, &other, |v| (v["version"], v["of_later"]) = (json!(2), json!(1)));
+    let said = read(&other).unwrap_err();
+    assert!(said.contains("update Theta") && !said.contains("of_later"), "{said}");
     with_inputs(&file, &other, |v| v["rake"] = json!({"fraction": 0.1, "cap": null, "on_folds": true}));
     assert!(read(&other).unwrap_err().contains("fingerprint"));
 }

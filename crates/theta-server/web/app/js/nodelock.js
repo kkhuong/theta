@@ -7,11 +7,12 @@
 // Unlock all. Right: theory vs nodelocked frequencies, the sim's nodelocks (× removes one, Undo last, Unlock all),
 // Nodelock and re-solve.
 
+import { amountUnit } from './simsmodel.js';
 import { run } from './api.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
 import { h, clear, fmt, button, icon, ICONS, kv, problemEl } from './ui.js';
 import { about } from './problem.js';
-import { fillByEv } from './postflop.js';
+import { fillByEv, valued } from './frequencies.js';
 
 const SUIT_ORDER = 'shdc';
 
@@ -108,9 +109,11 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
 
   // ---------- the mix each combo would play ----------
   let evFill = null;
+  let fillFrom = live; // with the values of actions a hand never took, as soon as they are there
+  const valuesRead = valued(live, () => run('postflop_exploit', { handle, line: path })).then((x) => { if (x !== live) { fillFrom = x; evFill = null; if (st.moved && dlg.open) draw(); } });
   function rangeFill() {
     if (st.mode !== 'range' || !st.moved) return null;
-    if (!evFill) evFill = fillByEv(live, deco, st.shares);
+    if (!evFill) evFill = fillByEv(fillFrom, deco, st.shares);
     return evFill;
   }
   function mixOf(x) {
@@ -172,7 +175,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const left = h('section', { class: 'nl-col nl-left', 'aria-label': 'Nodelock settings' });
   const centre = h('section', { class: 'nl-col nl-centre', 'aria-label': 'Range' });
   const right = h('section', { class: 'nl-right', 'aria-label': 'Result' });
-  dlg.append(h('header', null, h('h2', null, `Nodelock ${who}`), h('span', { class: 'small muted' }, kv(['Board', node.board], ['Pot', `${fmt.bb(node.pot)} bb`])),
+  dlg.append(h('header', null, h('h2', null, `Nodelock ${who}`), h('span', { class: 'small muted' }, kv(['Board', node.board], ['Pot', `${fmt.bb(node.pot)} ${amountUnit()}`])),
     h('span', { style: { flex: '1' } }), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close() }, icon(ICONS.close))),
   h('div', { class: 'nl-body' }, left, centre, right));
   document.body.append(dlg);
@@ -333,7 +336,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
         h('td', null, h('button', { type: 'button', class: `nl-pin${on ? ' on' : ''}`, 'aria-pressed': String(on), 'aria-label': on ? `Unlock ${comboText(c)}` : `Nodelock ${comboText(c)}`, onclick: toggle }, icon(on ? ICONS.lock : ICONS.unlock, 13))));
     };
     return h('div', null, pick, h('table', { class: 'tbl nl-ctbl' },
-      h('thead', null, h('tr', null, h('th', null, 'Combo'), h('th', null, 'Strategy'), h('th', { class: 'num' }, 'Weight'), h('th', { class: 'num', title: 'Expected value, bb' }, 'EV'), h('th', { class: 'num', title: 'Equity' }, 'EQ'), h('th', { class: 'num', title: 'Equity realization' }, 'EQR'), h('th', null, ''))),
+      h('thead', null, h('tr', null, h('th', null, 'Combo'), h('th', null, 'Strategy'), h('th', { class: 'num' }, 'Weight'), h('th', { class: 'num', title: node.ev_units === 'payout' ? 'Expected value in prize money' : `Expected value, ${amountUnit()}` }, 'EV'), h('th', { class: 'num', title: 'Equity' }, 'EQ'), h('th', { class: 'num', title: 'Equity realization' }, 'EQR'), h('th', null, ''))),
       h('tbody', null, combosOf(name).map(row))));
   }
 
@@ -353,6 +356,15 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     if (st.mode === 'range' && st.moved) return { ...args, strategy: rangeFill() };
     if (st.painted.size) return { ...args, strategy: Object.fromEntries(st.painted), partial: st.scope === 'painted' };
     return args; // as solved
+  }
+
+  /** Nodelock and re-solve, once: busy from the click on, also while the values are read; a panel closed meanwhile nodelocks nothing. */
+  async function apply() {
+    if (st.busy) return;
+    st.busy = true; drawRight();
+    await valuesRead;
+    if (!dlg.open) return;
+    if (await serverEdit(lockArgs(), 'Nodelock')) close();
   }
 
   async function serverEdit(args, what) {
@@ -389,11 +401,11 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
       L?.held?.length ? h('p', { class: 'small muted', title: L.held.join('\n') }, `${L.held.length} earlier decision${L.held.length === 1 ? '' : 's'} kept as solved`) : null,
       L && (L.locked || []).length ? h('div', { class: 'row' }, button('Undo last', () => serverEdit({ undo: true }, 'Undo'), { kind: 'sm', disabled: st.busy || !L.edits, title: 'Undo the last nodelock change and re-solve' }),
         button('Unlock all', () => serverEdit({ unlock_all: true }, 'Unlock all'), { kind: 'sm danger', disabled: st.busy, title: 'Remove every nodelock and re-solve' })) : null);
-    const apply = h('div', { class: 'nl-card' },
-      button(st.busy ? 'Re-solving…' : 'Nodelock and re-solve', async () => { if (await serverEdit(lockArgs(), 'Nodelock')) close(); }, { kind: 'primary nl-apply', disabled: st.busy }),
+    const applyCard = h('div', { class: 'nl-card' },
+      button(st.busy ? 'Re-solving…' : 'Nodelock and re-solve', apply, { kind: 'primary nl-apply', disabled: st.busy }),
       h('div', { class: 'row small muted', style: { justifyContent: 'space-between' } }, h('span', null, `to ${accuracyPct}% of the pot`)),
       button('Cancel', () => close(), { kind: 'sm' }));
-    clear(right, cmp, list, apply);
+    clear(right, cmp, list, applyCard);
   }
 
   function draw() { drawLeft(); drawCentre(); drawRight(); }

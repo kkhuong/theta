@@ -50,7 +50,7 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
 // ---------------------------------------------------------------- multiway
 
 pub(crate) fn multiway_schema() -> Value {
-    json!({
+    let mut s = json!({
         "type": "object", "required": ["board", "pot", "players"],
         // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with the owner's OK.
         "description": "The 3-player mode's JSON (docs/reference/multiway.md, \"Input\"); the keys below are the main ones.",
@@ -62,13 +62,12 @@ pub(crate) fn multiway_schema() -> Value {
             "cap": {"type": "integer"}, "allin_threshold": {"type": "number"},
             "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
             "rake": {"type": "object", "description": "{fraction, cap}"},
-            "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills rake and caps."},
+            "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills the blinds, rake and caps."},
             "bunching": {"type": ["object", "string"], "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting; \"none\": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU."},
             "seats": theta_study::spots::bunching::seats_schema(),
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it."},
-            "blinds": {"type": "object", "description": "Of the next hands (fgs): {big_blind, small_blind, ante, ante_type}, as nash's."},
             "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule."},
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
             "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},
@@ -79,7 +78,9 @@ pub(crate) fn multiway_schema() -> Value {
             "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
         }
-    })
+    });
+    theta_study::spots::blinds::schema(&mut s["properties"]);
+    s
 }
 
 #[derive(Deserialize)]
@@ -130,6 +131,8 @@ pub(crate) fn multiway_load_schema() -> Value {
 pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let a: MultiwayLoadArgs = crate::parse(args)?;
     let index = theta_postflop::multiway::save::Index::read_file(&a.file)?;
+    let (inputs, method) = (index.meta["settings"]["inputs"].clone(), index.meta["method"].clone());
+    let read = multiway::inputs::Inputs::parse(&inputs).map_err(|e| format!("{}: {e}", a.file))?;
     let mut spot = index.settings().clone();
     if !spot.is_object() {
         return Err(format!("{}: the file has no settings", a.file));
@@ -141,19 +144,39 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     crate::postflop_bunching::keep_solved(&mut spot);
     let mut passed_over = vec![];
     for name in multiway::unknown(&spot) {
-        // (Until 2026-12-26 a file kept whatever a call had, a slip of the pen too, which changed nothing.)
-        let note = match index.meta.get("may_be_passed_over") {
-            Some(_) => theta_runtime::file_notes::unknown_setting(&index.meta, &name)?,
-            None => format!("the file has {name}, which is no setting: passed over"),
-        };
-        passed_over.push(note);
+        passed_over.push(theta_runtime::file_notes::unknown_setting(&index.meta, &name)?);
         spot.as_object_mut().map(|m| m.shift_remove(&name));
+    }
+    let target = multiway::Target::of_file(&index, &mut spot)?;
+    read.blinds()?.put_back(&mut spot);
+    // Solved without the players who folded: so it is again, whatever its seats would say to a new solve.
+    if read.bunching.is_none() && spot["bunching"].is_null() {
+        spot["bunching"] = json!("none");
     }
     let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
     // The storage is the file's (its `compressed`), where that fits; its settings' wish was for the solve that wrote it.
     m.shift_remove("compress");
     m.insert("load".into(), json!(a.file));
+    // The game, the tree's shape and the method are the file's, whatever was typed and whatever is the default by now.
+    m.insert("board".into(), inputs["tree"]["board"].clone());
+    m.insert("pot".into(), inputs["tree"]["pot"].clone());
+    // (As it was typed where that is still the list's folds, for the words of who folded and where the ranges came from.)
+    let folds = match &read.bunching {
+        None => json!("none"),
+        Some(f) => {
+            let said = m.get("bunching").cloned().unwrap_or_default();
+            let same = said.is_object() && theta_study::spots::resolved::Folds::of(&said, true).is_ok_and(|s| s == *f);
+            if same { said } else { f.argument()? }
+        }
+    };
+    m.insert("bunching".into(), folds);
+    m.shift_remove("seats");
+    m.insert("algorithm".into(), method["algorithm"].clone());
+    m.insert("low_memory".into(), json!(method["answer"] == "last iterate"));
+    if index.meta["isomorphic"] == false {
+        m.insert("isomorphism".into(), json!(false));
+    }
     m.insert("iterations".into(), json!(index.iteration() as u64 + a.iterations.unwrap_or(0)));
     let mut put = |k: &str, v: Value| {
         if !v.is_null() {
@@ -172,7 +195,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("save", json!(a.save));
     put("save_precision", json!(a.save_precision));
     put("device", json!(a.device));
-    let mut out = multiway(&spot)?;
+    let mut out = multiway_of(&spot, Some((read, target)))?;
     out.json["file"] = json!(a.file);
     if !passed_over.is_empty() {
         passed_over.extend(out.json["file_info"]["notes"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>());
@@ -201,6 +224,11 @@ fn keep_loaded_fgs_depth(args: &mut Value) -> Result<(), String> {
 }
 
 pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
+    multiway_of(args, None)
+}
+
+/// `file`: the game of a file and how it was solved, which win over what `args` name.
+fn multiway_of(args: &Value, file: Option<(multiway::inputs::Inputs, multiway::Target)>) -> Result<Output, String> {
     if !args.is_object() {
         return Err("invalid arguments: an object".into());
     }
@@ -213,7 +241,8 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     let mut args = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
     keep_loaded_fgs_depth(&mut args)?;
     let args = &args;
-    let mut a = with_cash(args)?;
+    // (A file's rake and caps are in its list: today's preset by that name is no matter of it.)
+    let mut a = if file.is_some() { args.clone() } else { with_cash(args)? };
     if a.get("save").is_some_and(|s| !s.is_null()) {
         // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
         // rebuilds the game from them.
@@ -228,23 +257,25 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
         Some(b) if crate::postflop_bunching::method(b)?.is_some() => Some(b.clone()),
         _ => None,
     };
+    let (inputs, target) = file.unzip();
+    let beside = multiway::Beside { inputs, folds: bunching.clone(), target };
     let out = match bunching {
         None => {
-            let mut out = multiway::solve(a)?;
+            let mut out = multiway::solve_with(a, None, &beside)?;
             out["bunching"] = crate::postflop_bunching::used(&Value::Null, false, crate::postflop_bunching::why_none(asked.as_ref(), true));
             out
         }
         Some(b) => {
             let board = a["board"].as_str().ok_or("board: a string")?.to_string();
             let (tables, mut info) = crate::postflop_bunching::build(&b, &board, true)?;
-            if let Some(n) = crate::postflop_bunching::narrow(&b, &board, &multiway::ranges(&a)?)? {
+            if let Some(n) = crate::postflop_bunching::narrow(&b, &board, &multiway::ranges(&a, &beside)?)? {
                 n.report(&mut info);
             }
             // (The owner, 2026-12-24: keep the cheap method for three players and say so.)
             if let Some(m) = b["method"].as_str().filter(|m| *m != "marginal") {
                 info["note"] = json!(format!("asked for {m}: three and more players are always solved with the marginal method"));
             }
-            let mut out = multiway::solve_with(a, Some(&tables))?;
+            let mut out = multiway::solve_with(a, Some(&tables), &beside)?;
             out["bunching"] = info;
             out
         }

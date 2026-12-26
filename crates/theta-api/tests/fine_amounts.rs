@@ -67,7 +67,8 @@ const ANSWER_LINES: [&str; 7] = ["at", "path", "action", "start", "export_path",
 /// (chip EV) and must be the larger ones divided, to the bit; else they are the same numbers.
 fn differences(small: &Value, large: &Value, places: i32, chips: bool, at: &str, out: &mut Vec<String>) {
     const VALUES: [&str; 9] = ["ev", "start_equity", "exploitability", "equity", "ev_vs_best", "ev_sum", "edge", "eqpre", "eqpost"];
-    const SKIP: [&str; 12] = ["note", "steps", "memory", "seconds", "saved", "settings", "run", "elapsed_ms", "warnings", "build_seconds", "cpu_seconds", "ms"];
+    // (Two solves have two ids.)
+    const SKIP: [&str; 13] = ["solve_id", "note", "steps", "memory", "seconds", "saved", "settings", "run", "elapsed_ms", "warnings", "build_seconds", "cpu_seconds", "ms"];
     let over = 10f64.powi(places);
     match (small, large) {
         (Value::Object(a), Value::Object(b)) => {
@@ -355,8 +356,9 @@ fn a_saved_hand_keeps_the_callers_chips() {
             let chips = equity["model"] == "chip_ev";
             let same = |op: &str, extra: Value| {
                 let (mut a, mut b) = (call(op, &with(json!({"path": small}), extra.clone())).unwrap(), call(op, &with(json!({"path": large}), larger(&extra, 2))).unwrap());
-                // (The machine at the moment each was solved; and the average stack, a division with its own last digit: the total is compared.)
+                // (Each solve's own id; the machine at the moment each was solved; and the average stack, a division with its own last digit: the total is compared.)
                 for m in [&mut a, &mut b].into_iter().filter_map(|v| v["file_info"].as_object_mut()) {
+                    m.remove("solve_id");
                     m.remove("solved_with");
                     m.get_mut("tournament").and_then(Value::as_object_mut).map(|t| t.remove("average_stack_chips"));
                 }

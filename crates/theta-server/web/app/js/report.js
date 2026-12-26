@@ -22,8 +22,9 @@ import { about, problemOf, skippedText, weakerBeside, weakerSide } from './probl
 import { run as call } from './api.js';
 import { advancedSection } from './advanced.js';
 import { isChanged } from './advancedmodel.js';
-import { REPORT_GROUPS, addBestSize, addReport, forPositions, reportSettings } from './reportsettings.js';
+import { REPORT_GROUPS, addBestSize, addReport, forPositions, lossText, notInBestSize, reportSettings } from './reportsettings.js';
 import { openPatterns } from './patterns.js';
+import { compareReports } from './simsreportmodel.js';
 import { REASONS, COSTS, partWords } from './whymodel.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */
@@ -127,11 +128,6 @@ export function openReport({ spot, onPick, pos = {} }) {
     pb.el, queueEl, results);
   takes();
   watchQueue();
-  // A report opened from its file (reportHooks saved), and Save… for the report on screen (reportHooks onSave).
-  const saveBtn = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => hooks.onSave?.() }, 'Save…');
-  if (hooks.onSave) runBtn.parentElement?.append(saveBtn);
-  // Drawn once this function has run to its end (drawResults' state is declared below).
-  if (hooks.saved) { const r = hooks.saved; hooks.saved = null; setTimeout(() => { drawResults(r); saveBtn.hidden = false; }, 0); }
 
   async function estimate() {
     estEl.textContent = 'Building the first flop\'s tree and timing a few iterations…';
@@ -181,7 +177,6 @@ export function openReport({ spot, onPick, pos = {} }) {
         shownId = dn.id;
         drawResults(r);
         hooks.onReport?.(r, args());
-        saveBtn.hidden = !!r.cancelled;
         toast(r.cancelled ? 'Stopped: the flops done so far' : r.cached ? 'From the cache' : `Report done in ${fmtSec(r.seconds)}`);
         takes();
         shownId = null;
@@ -196,7 +191,7 @@ export function openReport({ spot, onPick, pos = {} }) {
   async function bestSize() {
     if (job) return;
     let best;
-    try { const a = args(); best = addBestSize({ spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, pref.more); } catch (e) { toast(e, 'error'); return; }
+    try { const a = args(); best = addBestSize({ spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, pref.more, pref.sizes); } catch (e) { toast(e, 'error'); return; }
     runBtn.disabled = true; estBtn.disabled = true; sizeBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(0, 'Best size: starting…');
     job = runJob('postflop_best_size', best, (p) => pb.set(p.fraction ?? null, p.status || ''));
@@ -207,8 +202,8 @@ export function openReport({ spot, onPick, pos = {} }) {
         h('h3', { class: 'sec-t' }, `Best size of ${String(r.player).toUpperCase()}'s first flop bet`),
         h('div', { class: 'row', style: { gap: '16px', flexWrap: 'wrap' } },
           h('dl', { class: 'kv' }, (r.best_mix || []).flatMap((m) => [h('dt', null, `${m.size}% best on`), h('dd', null, fmt.pct1(m.share))])),
-          h('dl', { class: 'kv' }, (r.one_size || []).flatMap((m) => [h('dt', null, `Always ${m.size}% loses`), h('dd', null, `${fmt.num(m.ev_loss, 3)} bb a hand`)]))),
-        h('p', { class: 'small muted' }, `${r.unseparable} of ${r.flops?.length} flops: two or more sizes within the solves' combined exploitability (marked ≈): the solves cannot separate them.`),
+          h('dl', { class: 'kv' }, (r.one_size || []).flatMap((m) => [h('dt', null, `Always ${m.size}% loses`), h('dd', null, lossText(fmt.num(m.ev_loss, 3), best.spot))]))),
+        h('p', { class: 'small muted' }, `${r.unseparable} of ${r.flops?.length} flops: two or more sizes within the solves' combined exploitability (marked ≈): the solves cannot separate them.${notInBestSize(pref.more)}`),
         h('div', { class: 'rp-scroll' }, h('table', { class: 'tbl rp-tbl' },
           h('thead', null, h('tr', null, h('th', null, 'Flop'), h('th', { class: 'num' }, 'Best'), sizes.map((sz) => h('th', { class: 'num' }, `${sz}%`)))),
           h('tbody', null, (r.flops || []).map((x) => h('tr', null, h('td', { class: 'mono' }, x.flop), h('td', { class: 'num' }, `${x.best}%`),
@@ -362,23 +357,14 @@ function whyTables(why) {
 /** Two reports on the flops both have: OOP's bet frequency (all sizes) and EV share of the pot, and IP's after a check. */
 function compareTable(a, b) {
   if (!b) return null;
-  const betShare = (list) => (list || []).filter((x) => /^(bet|raise|allin)/.test(x.key)).reduce((s, x) => s + (x.frequency ?? 0), 0);
-  const both = (a.flops || []).map((x) => [x, (b.flops || []).find((y) => y.flop === x.flop)]).filter(([, y]) => y);
-  if (!both.length) return h('p', { class: 'small muted' }, 'The two reports have no flop in common.');
-  const potA = a.spot?.pot || 1;
-  const potB = b.spot?.pot || 1;
-  let wsum = 0; let d1 = 0; let d2 = 0;
-  const rows = both.map(([x, y]) => {
-    const o = betShare(y.oop.actions) - betShare(x.oop.actions);
-    const i = betShare(y.ip.actions_after_check) - betShare(x.ip.actions_after_check);
-    const ev = (y.oop.ev ?? 0) / potB - (x.oop.ev ?? 0) / potA;
-    wsum += x.weight; d1 += x.weight * o; d2 += x.weight * i;
-    return h('tr', null, h('td', { class: 'mono' }, x.flop), h('td', { class: 'num' }, fmt.pct(betShare(x.oop.actions))), h('td', { class: 'num' }, fmt.pct(betShare(y.oop.actions))), h('td', { class: 'num' }, fmt.signed(o * 100, 1)),
-      h('td', { class: 'num' }, fmt.pct(betShare(x.ip.actions_after_check))), h('td', { class: 'num' }, fmt.pct(betShare(y.ip.actions_after_check))), h('td', { class: 'num' }, fmt.signed(i * 100, 1)), h('td', { class: 'num' }, fmt.signed(ev * 100, 2)));
-  });
-  return [h('h3', { class: 'sec-t' }, `Compared with the other report (${both.length} flops in common; on average OOP bets ${fmt.signed((d1 / wsum) * 100, 1)} points, IP after a check ${fmt.signed((d2 / wsum) * 100, 1)})`),
+  const both = compareReports(a, b);
+  if (!both.rows.length) return h('p', { class: 'small muted' }, 'The two reports have no flop in common.');
+  const num = (text) => h('td', { class: 'num' }, text);
+  const pair = ([x, y]) => [num(fmt.pct(x)), num(fmt.pct(y)), num(fmt.signed((y - x) * 100, 1))];
+  const rows = both.rows.map((x) => h('tr', null, h('td', { class: 'mono' }, x.flop), pair(x.oop), pair(x.ip), both.ev ? num(x.ev == null ? '–' : fmt.signed(x.ev * 100, 2)) : null));
+  return [h('h3', { class: 'sec-t' }, `Compared with the other report (${rows.length} flops in common; on average OOP bets ${fmt.signed(both.oop * 100, 1)} points, IP after a check ${fmt.signed(both.ip * 100, 1)})`),
     h('div', { class: 'rp-scroll' }, h('table', { class: 'tbl rp-tbl' },
-      h('thead', null, h('tr', null, h('th', null, 'Flop'), h('th', { class: 'num' }, 'OOP bets'), h('th', { class: 'num' }, 'other'), h('th', { class: 'num' }, 'pts'), h('th', { class: 'num' }, 'IP bets'), h('th', { class: 'num' }, 'other'), h('th', { class: 'num' }, 'pts'), h('th', { class: 'num', title: 'OOP\'s EV as a share of the pot, other minus this' }, 'OOP EV % pot'))),
+      h('thead', null, h('tr', null, h('th', null, 'Flop'), ['OOP bets', 'other', 'pts', 'IP bets', 'other', 'pts'].map((x) => h('th', { class: 'num' }, x)), both.ev ? h('th', { class: 'num', title: 'OOP\'s EV as a share of the pot, other minus this' }, 'OOP EV % pot') : null)),
       h('tbody', null, rows)))];
 }
 
@@ -404,8 +390,7 @@ function exportCsv(rows, oopKeys, ipKeys, freq) {
 function fmtSec(s) { if (!Number.isFinite(s)) return '–'; if (s < 60) return `${Math.round(s)} s`; const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`; }
 
 /**
- * What the page does around the next report dialog (postflop.js): saved, a report to show at once
- * (opened from its file); onReport(report, request) when a report finishes; onSave() for Save….
+ * What the page does around the next report dialog (postflop.js): onReport(report, request) when a report finishes.
  */
 const hooks = {};
-export function reportHooks(x) { Object.assign(hooks, { saved: null, onReport: null, onSave: null }, x); }
+export function reportHooks(x) { Object.assign(hooks, { onReport: null }, x); }

@@ -37,8 +37,10 @@ fn fixture(name: &str) -> String {
     theta_runtime::tempdir::canonical(&root().join("../../fixtures").join(name)).unwrap().display().to_string()
 }
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 /// "same", or where two files first differ (without dumping them).
@@ -181,6 +183,8 @@ fn file_formats() {
     // changed: without it the file is the one pinned before.
     let note = sidecar.as_object_mut().unwrap().remove("averaging");
     p.pin("cfr.write.sidecar.averaging", note.unwrap_or_default().to_string());
+    // The digest of the tree's sizes, since 2026-12-26: likewise.
+    p.pin("cfr.write.sidecar.tree", sidecar.as_object_mut().unwrap().remove("tree").unwrap_or_default().to_string());
     p.pin("cfr.write.sidecar", digest(&sidecar, &tmp));
     let kept = p.keep(Path::new(&cfr), "river.cfr");
     if update {

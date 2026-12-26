@@ -882,7 +882,7 @@ tree is stored as built (only the representative cards); loading builds the game
 settings with the same isomorphism, checks every decision's shape and installs the numbers, so
 `postflop_load` gives back exactly the solved spot. A 2-way turn
 or flop saved with t^2 averages, before t^4 became the default there (2026-12-24), goes on with t^2 when it is solved on, and
-`run.cfr_variant` says so (`dcfr`). Pio's `.cfr` stays available for Pio; its settings file names the weight since 2026-12-25, one
+`run.cfr_variant` says so (`dcfr`). The code for `.cfr` files is parked ([cfr-parked.md](cfr-parked.md)); its settings file names the weight since 2026-12-25, one
 without it is solved again with the default.
 The format did not change with the arena layout below (the version stays 1): a decision's record is
 its row, written from and installed into the tree's arenas, so files from before load as they were.
@@ -1212,7 +1212,8 @@ every level.
   all-in threshold (its trees' `allin_threshold` 65): on the six library turns of `fixtures/gtow/` every size GTOW kept
   puts in at most 63.6 % of the stack behind and every one it dropped at least 65.5 %; its river menus keep a 90 %
   re-raise, so the comparison leaves the river at 0. Off (0) builds the tree of before; it is applied after the caps,
-  and not where `max_bet` / `max_bet_total` keep the all-in out of the menu.
+  and not where `max_bet` / `max_bet_total` keep the all-in out of the menu (until 2026-12-26 nowhere under such a cap). `allin_threshold`, 2-way and 3-way, likewise: a size that leaves little behind
+  stays that size where the cap allows no all-in (it became the cap). Before the flop the all-in threshold of the simple and general trees does the same.
 - GTO Wizard builds its trees with no-limit's min-raise (a raise is at least the bet or raise it faces); theta's plain
   trees, like Pio's, do not enforce it. `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level
   and `allin_commit` 0.65 on the turn, rebuilds GTO Wizard's library turn trees exactly (`results/raise_levels_2026-12-17/`).

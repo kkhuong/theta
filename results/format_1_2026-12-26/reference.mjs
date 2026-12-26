@@ -5,7 +5,7 @@
 // the words of the file may change and a number may not. Spots that leave out what the program fills in are the point (the review's section 2).
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,12 +59,12 @@ const two = {
   'low memory': { ...sized, low_memory: true }, '16 bits': { ...sized, storage: '16bit' }, 'compact': { ...sized, storage: 'compact' }, 'compact with sums': { ...sized, storage: 'compact_avg' }, 'pcfr+': { ...sized, cfr_variant: 'pcfr+' },
   'pio': { ...sized, board: 'Kh9h5d2d3c', algorithm: 'pio_cfr' },
   'marginal': { ...sized, bunching: { folded } }, 'exact': { ...sized, bunching: { folded, method: 'exact' } }, 'separable': { ...sized, bunching: { folded, method: 'separable' } },
-  'charts': { ...sized, bunching: { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 20 } }, 'charts by seats': { ...sized, seats: { oop: 'BB', ip: 'BTN', big_blind: 10 } },
+  'charts': { ...sized, bunching: { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 20 } }, 'charts by seats': { ...sized, seats: { oop: 'BB', ip: 'BTN'}, big_blind: 10 },
   'icm': { ...sized, equity: { model: 'icm', payouts: pay }, table: { other_stacks: [400] } }, 'bounty without a factor': { ...sized, equity: { model: 'icm', payouts: pay, bounty: { type: 'progressive', bounties: [10, 20, 15] } }, table: { stacks: [200, 900], other_stacks: [400] } },
   'mtt icm': { ...sized, equity: { model: 'mtt_icm', payouts: pay, other_stacks: Array(120).fill(300) }, table: { other_stacks: [400] } },
   'mtt icm, few left': { ...sized, equity: { model: 'mtt_icm', payouts: pay, other_stacks: [300, 500] }, table: { other_stacks: [400] } },
   'satellite': { ...sized, equity: { model: 'satellite', seats: 2, seat_value: 100 }, table: { other_stacks: [400, 100] } },
-  'fgs without blinds': { ...sized, ...three, equity: { model: 'fgs', payouts: pay } }, 'fgs, big blind only': { ...sized, equity: { model: 'fgs', payouts: pay }, table: { ...three.table, big_blind: 20 } },
+  'fgs without blinds': { ...sized, ...three, equity: { model: 'fgs', payouts: pay } }, 'fgs, big blind only': { ...sized, equity: { model: 'fgs', payouts: pay }, table: { ...three.table}, big_blind: 20 },
   'fgs of two': { ...sized, equity: { model: 'fgs', payouts: [60, 40] } }, // (Its 60 steps for three players take minutes.)
   'continuation of two': { ...sized, equity: { model: 'continuation', payouts: [60, 40] } }, 'continuation of three, 6 steps': { ...sized, ...three, equity: { model: 'continuation', payouts: pay, steps: 6 } },
 };
@@ -137,7 +137,7 @@ for (const compat of ['fixed', 'hrc']) {
     for (const [n, a] of Object.entries(two)) await go(n, 'two', 'postflop_solve', { ...turn, ...a });
     for (const [n, a] of Object.entries(many)) await go(n, 'many', 'postflop_solve_multiway', a);
     for (const [n, a] of Object.entries(before)) await go(n, 'before', 'nash', a);
-    for (const day of ['2026-12-25', '2026-12-26-mac']) {
+    for (const day of ['2026-12-25', '2026-12-26-mac'].filter((d) => existsSync(join(data, d)))) { // (taken out on 2026-12-26: refused since)
       for (const f of readdirSync(join(data, day)).filter((x) => x.endsWith('.theta'))) {
         await go(`${day}/${f}`, f.startsWith('preflop') ? 'before' : /^\dway/.test(f) ? 'many' : 'two', null, join(data, day, f));
       }

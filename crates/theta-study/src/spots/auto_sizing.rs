@@ -21,6 +21,7 @@
 //! Every solve also says how its first decisions play ([`decisions_json`]: both players' EV, EQ and EQR and how often
 //! each action is taken, read by `postflop_node`'s own reader), and every slot its whole split ([`shares`]).
 
+use theta_runtime::amount::{Amount, Step as BetStep};
 use super::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -193,8 +194,6 @@ struct Args {
     #[serde(default)]
     max_iterations: Option<u64>,
     #[serde(default)]
-    bb: Option<f64>,
-    #[serde(default)]
     min_use: Option<f64>,
     #[serde(default)]
     choose_raises: Option<bool>,
@@ -227,7 +226,6 @@ pub fn schema() -> Value {
             "rounds": {"type": "integer", "minimum": 1, "maximum": 5, "default": 2, "description": "Choose, re-solve with the kept sizes and their menu neighbours, choose again; stops when two rounds agree."},
             "accuracy": {"type": "number", "description": "Every solve's target, % of the pot (default: the spot's, else 0.5)."},
             "max_iterations": {"type": "integer"},
-            "bb": {"type": "number", "default": 1, "description": "Chips per big blind, for the bb figures."},
             "min_use": {"type": "number", "default": 0.002, "description": "Sizes used less than this share of the slot's decisions are dropped before any measure."},
             "handle": {"type": "string", "description": "The simplified solve's handle (default: a new one)."},
             "choose_raises": {"type": "boolean", "default": true, "description": "Also choose the first-raise sizes (false: the focus streets raise r55 or all-in, the bet stage's menu)."},
@@ -381,43 +379,33 @@ impl Chips {
     }
 
     /// The total a menu size plays under a live game's caps, as the tree's own `clamp_total` and `apply_caps` work it
-    /// out: whole chips and near all-ins first, then cut down to the largest bet, raised to the smallest (`min_bet`, a full
+    /// out: whole chips and near all-ins (where the largest bet allows the all-in) first, then cut down to the largest bet, raised to the smallest (`min_bet`, a full
     /// raise), in whole steps.
     fn under_caps(&self, cfg: &theta_postflop::tree::TreeConfig, size: Size) -> f64 {
         let caps = &cfg.caps;
-        let largest = self.mine.max(self.theirs);
-        let unit = if cfg.chip_unit > 0.0 {
-            cfg.chip_unit
-        } else {
-            1.0
-        };
-        let step = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
-        let top = [caps.max_bet.map(|by| largest + by), caps.max_bet_total]
-            .into_iter()
-            .flatten()
-            .fold(self.all_in, f64::min);
-        let full_raise = (self.theirs - self.mine).max(unit);
-        let low = largest + caps.min_bet.unwrap_or(0.0).max(full_raise);
+        let unit = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 };
+        let step = BetStep::new(caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit));
+        // (Counted in steps before anything is added, as the tree does: its nodes' chips are to the nearest millionth.)
+        let of = |chips: f64| step.count(chips);
+        let [mine, theirs, all_in, pot_now, one] = [self.mine, self.theirs, self.all_in, self.pot, unit].map(of);
+        let largest = mine.max(theirs);
+        let top = [caps.max_bet.map(|by| largest + of(by)), caps.max_bet_total.map(of)].into_iter().flatten().fold(all_in, Amount::min);
+        let low = largest + of(caps.min_bet.unwrap_or(0.0)).max((theirs - mine).max(one));
         let (base, pot) = self.base();
         let x = match size {
             Size::Pct(m) => {
-                let want = base + m / 100.0 * pot;
-                let x = ((want / unit).round() * unit).max(self.mine + unit);
-                let behind = self.all_in - x;
-                if behind <= 0.0 || behind < cfg.allin_threshold * (self.pot + x - self.mine) {
-                    self.all_in
-                } else {
-                    x
-                }
+                let unit = BetStep::new(unit);
+                let x = unit.nearest_share(base + m / 100.0 * pot).max(mine + unit.one());
+                let behind = all_in - x;
+                let nearly = theta_postflop::tree::near_all_in(cfg, behind, pot_now + x - mine);
+                if behind <= Amount::ZERO || nearly && top >= all_in { all_in } else { x }
             }
-            Size::AllIn => self.all_in,
+            Size::AllIn => all_in,
         };
-        if x >= top && top == self.all_in {
+        if x >= top && top == all_in {
             return self.all_in;
         }
-        let nearest = (x.min(top) / step + 0.5).floor() * step;
-        let hi = (top / step + 1e-9).floor() * step;
-        nearest.max((low / step - 1e-9).ceil() * step).min(hi)
+        step.chips(step.nearest(x.min(top)).max(step.up(low)).min(step.down(top)))
     }
 }
 
@@ -441,7 +429,7 @@ fn menu_size(
     if cfg.caps.is_off() {
         return nearest(&|_| true);
     }
-    let plays_it = |s: &Size| (at.under_caps(cfg, *s) - t).abs() < 1e-6;
+    let plays_it = |s: &Size| (at.under_caps(cfg, *s) - t).abs() < 2e-6;
     nearest(&plays_it)
         .or_else(|| menu.iter().copied().find(plays_it))
         .or_else(|| nearest(&|_| true))
@@ -1228,10 +1216,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         .collect();
     let root_street = (board.len() / 2).clamp(3, 5) - 3;
     let pot = m.get("pot").and_then(Value::as_f64).ok_or("spot: pot")?;
-    let bb = a.bb.unwrap_or(1.0);
-    if bb.is_nan() || bb <= 0.0 {
-        return Err("bb: chips per big blind, above 0".into());
-    }
+    // (For the figures in bb.)
+    let bb = super::blinds::Blinds::filled(m.get("small_blind").and_then(Value::as_f64), m.get("big_blind").and_then(Value::as_f64))?.big;
     let streets: Vec<usize> = match &a.streets {
         None => vec![root_street],
         Some(v) => street_list(v, "streets")?,

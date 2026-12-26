@@ -15,7 +15,7 @@ import { h, clear, toast, kv, problemEl } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { fitTablesIn } from './gridnumber.js';
 import { createSimScreen, seg, cardChip, handPanel, evText, pc1 } from './simscreen.js';
-import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
+import { postflopNode, postflopSteps, stripCards, isCard, amountUnit, bare, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
@@ -26,6 +26,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   // Under a payout model EVs are in the prizes' unit, not in big blinds.
   const ev2 = evText(model === 'icm' ? '' : 'bb');
+  const diff = (x, d) => (model === 'icm' ? bare(signed(x, d)) : signed(x, d)); // an EV difference
   const runoutCache = new Map();
   const studyCache = new Map();
   const whyCache = new Map();
@@ -237,7 +238,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       const eqrOk = v.eqr != null && v.eq > 0;
       return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: col } }), pos[k]), h('td', { 'data-num': v.ev, 'data-unit': ev2(0).replace('0.00', '') }, ev2(v.ev)), h('td', null, pc1(v.eq)), h('td', null, eqrOk ? pc1(v.eqr) : '–'), h('td', null, v.combos != null ? (Math.round(v.combos * 10) / 10).toString() : '–'));
     });
-    return h('table', { class: 'sm-tbl sm-eqtbl' }, h('thead', null, h('tr', null, h('th', null, h('span', { class: 'sm-tag sm-tag-s', title: unit === 'ICM' ? 'ICM solve' : 'Chip EV' }, unit)), h('th', null, 'EV'), h('th', null, 'EQ'), h('th', { title: 'EV ÷ (EQ × pot), GTO Wizard\'s way' }, 'EQR'), h('th', null, 'Combos'))), h('tbody', null, rows),
+    return h('table', { class: 'sm-tbl sm-eqtbl' }, h('thead', null, h('tr', null, h('th', null, h('span', { class: 'sm-tag sm-tag-s', title: unit === 'ICM' ? 'ICM solve' : 'Chip EV' }, unit)), h('th', { title: model === 'icm' ? 'Prize money from here on' : 'From the solve\'s first decision on: what a player has put in since then is spent. The two add up to the pot there, less rake' }, 'EV'), h('th', null, 'EQ'), h('th', { title: 'EV ÷ (EQ × pot), GTO Wizard\'s way' }, 'EQR'), h('th', null, 'Combos'))), h('tbody', null, rows),
       h('tfoot', null, h('tr', null, h('td', { colspan: 5 }, `Pot ${bb(n.pot)}`))));
   }
 
@@ -278,13 +279,13 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       clear(body,
         h('div', { class: 'sm-why-t' }, classHeading(cls, cols.map((x) => ({ name: x.t.short, v: x.v })))),
         h('table', { class: 'sm-tbl sm-why' },
-          h('thead', null, h('tr', null, h('th', null, `vs ${base.label.replace(/ \d.*$/, '')}, bb`), cols.map((x) => h('th', { title: x.v?.rare ? 'Taken under 5% of the time: the split is rough' : '' }, `${x.t.short}${x.v?.rare ? '*' : ''}`)))),
+          h('thead', null, h('tr', null, h('th', null, `vs ${base.label.replace(/ \d.*$/, '')}${model === 'icm' ? '' : `, ${amountUnit()}`}`), cols.map((x) => h('th', { title: x.v?.rare ? 'Taken under 5% of the time: the split is rough' : '' }, `${x.t.short}${x.v?.rare ? '*' : ''}`)))),
           h('tbody', null, ROWS.map(([k, label, col, tip]) => h('tr', { title: tip || '', class: k === 'gain' ? 'sm-why-gain' : '' },
             h('td', null, col ? h('i', { class: 'sm-dot', style: { background: col } }) : null, label),
             cols.map((x) => {
               const v = x.v?.[k];
               const cls2 = k === 'gain' && v != null ? (v > 0.05 ? 'sm-good' : v < -0.05 ? 'sm-bad' : '') : '';
-              return h('td', { class: cls2, title: x.err || '', 'data-num': v, 'data-sign': '1' }, v == null ? '–' : signed(v).replace('bb', ''));
+              return h('td', { class: cls2, title: x.err || '', 'data-num': v, 'data-sign': '1' }, v == null ? '–' : bare(signed(v)));
             }))))));
       fitTablesIn(body);
     });
@@ -324,19 +325,19 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const need = eqrNeeded(odds, cell?.equity);
     const got = chips && v ? eqrOfCall(v.gain, n.pot, n.toCall, cell?.equity) : null;
     const evOf = (a) => cell?.actionEv?.[rawIdx(a)];
-    const num = (x) => (x == null ? '–' : signed(x).replace('bb', ''));
+    const num = (x) => (x == null ? '–' : bare(diff(x)));
     const tone = (x) => (x == null ? '' : x > 0.005 ? 'sm-good' : x < -0.005 ? 'sm-bad' : '');
     const tile = (k, val, tip, cl = '') => h('div', { class: 'sm-fold-tile', title: tip || null }, h('b', { class: cl }, val), h('span', null, k));
     const tiles = h('div', { class: 'sm-fold-tiles' },
-      tile('Call − Fold', v ? signed(v.gain) : '–', `${cls}, EV(call) − EV(fold)`, tone(v?.gain)),
+      tile('Call − Fold', v ? diff(v.gain) : '–', `${cls}, EV(call) − EV(fold)`, tone(v?.gain)),
       tile('Pot odds', pc1(odds), 'What the call costs over the pot after the bet'),
       tile('EQR needed', need != null ? pc1(need) : '–', 'The call\'s EQR where Call − Fold is 0: pot odds over EQ'),
       tile('Best action', v ? bestOfTwo(v.gain) : '–', ''),
-      tile('Parts check', m.gap.toFixed(3), 'Largest difference between a combo\'s parts and its Call − Fold, in bb'));
+      tile('Parts check', m.gap.toFixed(3), 'Largest difference between a combo\'s parts and its Call − Fold'));
     const facts = v ? h('div', { class: 'sm-fold-facts' },
       kvRow('Fold, call', `${pct(v.fold)}, ${pct(v.call)}`, `${cls} folds ${pct(v.fold)} of the time and calls ${pct(v.call)} of the time`),
       kvRow('EQ', pc1(cell?.equity)), kvRow('EQR (call)', pc1(got), 'What the call brings back over EQ times the pot with the call in it'),
-      kvRow('EV Fold', evOf(fold) != null ? signed(evOf(fold)) : '–'), kvRow('EV Call', evOf(call) != null ? signed(evOf(call)) : '–')) : h('p', { class: 'sm-note' }, `${cls} is not in the range here`);
+      kvRow('EV Fold', evOf(fold) != null ? diff(evOf(fold)) : '–'), kvRow('EV Call', evOf(call) != null ? diff(evOf(call)) : '–')) : h('p', { class: 'sm-note' }, `${cls} is not in the range here`);
     // The selected class's parts, a bar each (bars share one scale).
     const maxPart = Math.max(1e-9, ...(v ? m.parts.map((p) => Math.abs(v.parts[p.key])) : [0]), ...(v ? [Math.abs(v.gain)] : [0]));
     const partsTbl = v ? h('table', { class: 'sm-tbl sm-fold-parts' }, h('tbody', null,
@@ -344,8 +345,8 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       h('tr', { class: 'sm-why-gain' }, h('td', null, 'Call − Fold'), h('td', { class: 'sm-fold-bar' }, barOf(v.gain, maxPart)), h('td', { class: tone(v.gain) }, num(v.gain))))) : null;
     // By kind of hand: the name on a line of its own over its numbers, one decimal, so they fit the panel at every width (two
     // decimals and the full words are in the tooltips).
-    const one = (x) => signed(x, 1).replace('bb', '');
-    const part = (label, x) => h('td', { class: tone(x), title: `${label}: ${signed(x)}` }, one(x));
+    const one = (x) => bare(diff(x, 1));
+    const part = (label, x) => h('td', { class: tone(x), title: `${label}: ${diff(x)}` }, one(x));
     const kindTbl = h('table', { class: 'sm-tbl sm-fold-kinds' },
       h('thead', null, h('tr', null, h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: `${p.label}: ${p.tip}` }, p.head)), h('th', null, 'Call − Fold'))),
       h('tbody', null, m.kinds.flatMap((k) => { const combos = (Math.round(k.combos * 10) / 10).toString(); return [
@@ -356,11 +357,11 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const grid = h('div', { class: 'sm-fold-grid', role: 'group', 'aria-label': 'Call minus fold by hand class' }, CLASS_NAMES.map((name) => {
       const x = m.classes.get(name);
       const b = h('button', { type: 'button', class: `sm-fold-cell${name === cls ? ' sm-sel' : ''}`, disabled: x ? null : true,
-        style: x ? { background: diverge(x.gain / Math.max(m.maxAbs, 1e-9)) } : null, title: x ? `${name}: Call − Fold ${signed(x.gain)}` : `${name} is not in the range`, 'aria-label': name }, name);
+        style: x ? { background: diverge(x.gain / Math.max(m.maxAbs, 1e-9)) } : null, title: x ? `${name}: Call − Fold ${diff(x.gain)}` : `${name} is not in the range`, 'aria-label': name }, name);
       if (x) b.addEventListener('click', () => c.setSel(name));
       return b;
     }));
-    const key = h('div', { class: 'sm-runkey' }, h('span', null, `${signed(-m.maxAbs)}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, signed(m.maxAbs)));
+    const key = h('div', { class: 'sm-runkey' }, h('span', null, `${diff(-m.maxAbs)}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, diff(m.maxAbs)));
     return h('div', null, h('div', { class: 'sm-why-t' }, `${cls}, ${n.actor} facing ${bb(n.toCall)}`),
       tiles, facts, partsTbl, h('div', { class: 'sm-why-t' }, 'By hand class'), kindTbl, grid, key,
       m.aside ? h('p', { class: 'sm-note' }, 'Call played half the time in a private copy (it is under 5% of the time here)') : null);

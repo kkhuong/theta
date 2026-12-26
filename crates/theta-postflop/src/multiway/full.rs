@@ -1,39 +1,29 @@
-//! A leaf-net record's solve with any number of players this engine takes (2 to 4): what `realize::solve_flop_full` keeps of a
-//! 2-way solve, in the same form ([`FlopFull`]), so a record of three players is a record of two with a longer list.
+//! A leaf-net record's solve with any number of players this engine takes (2 to 4): what `realize::solve_full` keeps of a
+//! 2-way solve, in the same form ([`FlopFull`]), so a record of three players is a record of two with a longer list. The games
+//! come built: nothing of a spot is set up here.
 
-use super::payoff::{EndValue, HandEnd, PayoffModel};
-use super::showdown::Kind;
 use super::solver::{values, values_both, Algorithm, Game, Mode};
-use super::tree::{EndKey, Node, StreetMenu, TreeConfig};
-use super::twins;
-use crate::bunching::Bunching;
+use super::tree::Node;
 use crate::realize::{FlopDevice, FlopFull, SolvedWith, StreetNode};
-use std::sync::Arc;
+
+/// A way to build a game.
+pub type Build<'a> = &'a dyn Fn() -> Result<Game, String>;
 
 pub struct ManyAsk<'a> {
-    pub cfg: TreeConfig,
-    /// 1,326 combo weights per player, in the order they act.
-    pub ranges: &'a [Vec<f32>],
-    pub payoff: &'a PayoffModel,
-    pub bunching: Option<&'a Bunching>,
+    pub build: Build<'a>,
+    /// The same spot with nobody able to bet.
+    pub checkdown: Build<'a>,
+    /// The same spot paid in chips (used under prizes: the chip EV of the solved strategies).
+    pub in_chips: Build<'a>,
+    /// By player: what the player has with the pot lost and with it won, no more chips put in, in what the ends pay. None: chips.
+    pub worth: Option<Vec<[f64; 2]>>,
+    /// "none", or how the folded players' cards are counted (the game does not say).
+    pub bunching: String,
     pub algorithm: Algorithm,
     /// Stop when every player's best-response gain is within this share (%) of what the pot is worth to that player.
     pub target_pct: f64,
     pub max_iterations: u32,
     pub check_every: u32,
-    pub max_memory: usize,
-}
-
-/// Chips, whatever the hand's payoffs: the chip EV of strategies solved for prizes.
-struct Chips(f64);
-
-impl EndValue for Chips {
-    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
-        Ok(end.stacks.iter().map(|&s| s as f64 / self.0).collect())
-    }
-    fn chip_ev(&self) -> bool {
-        true
-    }
 }
 
 /// One player's values: per hand (EV, best response), and per deal.
@@ -63,7 +53,7 @@ impl Game {
     }
 
     /// Every decision from `node` on down to the next card.
-    fn street(&self, node: &Node, reach: &[Vec<f32>], line: &str, scale: &[f64], out: &mut Vec<StreetNode>) {
+    fn street(&self, node: &Node, reach: &[Vec<f32>], line: &str, units: &dyn Fn(usize, f64) -> f64, out: &mut Vec<StreetNode>) {
         let Node::Action(a) = node else { return };
         let (p, nh) = (a.player, self.ctx.hands[a.player].len());
         let strategy = a.average_strategy(nh);
@@ -73,7 +63,7 @@ impl Game {
         for c in &a.children {
             let mut v = vec![0f32; nh];
             values(&self.ctx, c, p, reach, &mut v, Mode::Avg, self.ctx.board_mask);
-            action_ev.extend(v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 { x as f64 / d as f64 * scale[p] } else { f64::NAN }));
+            action_ev.extend(v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 { units(p, x as f64 / d as f64) } else { f64::NAN }));
         }
         let tokens = a.tokens(self.ctx.cfg.chip);
         out.push(StreetNode { line: line.to_string(), player: p, actions: tokens.clone(), strategy: strategy.clone(), action_ev });
@@ -81,56 +71,29 @@ impl Game {
             let mut next = reach.to_vec();
             next[p].iter_mut().zip(&strategy[k * nh..(k + 1) * nh]).for_each(|(r, &s)| *r *= s);
             let at = if line.is_empty() { tokens[k].clone() } else { format!("{line}:{}", tokens[k]) };
-            self.street(c, &next, &at, scale, out);
+            self.street(c, &next, &at, units, out);
         }
     }
-}
-
-/// What the pot is worth to each player in the payoffs' units: won outright with no more chips put in, over the baseline
-/// (nothing of it won).
-pub fn pot_worth(m: &PayoffModel) -> Result<Vec<f64>, String> {
-    let n = m.seat.len();
-    let key = EndKey { invested: vec![0; n], folded: vec![false; n] };
-    let table = m.table(&key, &mut Default::default())?;
-    Ok((0..n).map(|p| (0..super::payoff::codes(n)).map(|c| table[c * n + p] as f64).fold(0.0, f64::max)).collect())
 }
 
 pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
-    let (n, chip) = (a.ranges.len(), a.cfg.chip as f64);
-    let pot = a.payoff.pot as f64 / chip;
-    let chips = a.payoff.value.chip_ev();
-    let mut cfg = a.cfg.clone();
-    let ask = twins::Ask {
-        players: n,
-        kind: Kind::Fast,
-        algorithm: a.algorithm,
-        packed: Some(false),
-        low_memory: false,
-        payoff: match (chips, a.payoff.rake) {
-            (false, _) => twins::Payoff::Tournament,
-            (true, Some(_)) => twins::Payoff::Rake,
-            (true, None) => twins::Payoff::Chips,
-        },
-        bunching: a.bunching.is_some(),
-    };
-    if twins::tested(&ask).is_err() {
-        cfg.iso_swaps = [false; 6];
-    }
-    let swing = if chips { vec![pot; n] } else { pot_worth(a.payoff)? };
-    let lose = if chips { vec![0.0; n] } else { a.payoff.baseline.clone() };
-    if let Some(p) = (0..n).find(|&p| !(swing[p] > crate::realize::MIN_POT_WORTH * lose[p].abs().max(f64::MIN_POSITIVE) && swing[p].is_finite())) {
-        return Err(format!("winning this pot is worth practically nothing in prize money to player {p}: there is no strategy to solve"));
-    }
-    let scale: Vec<f64> = swing.iter().map(|s| pot / s).collect();
-    let build = |cfg: TreeConfig, payoff: &PayoffModel| -> Result<Game, String> {
-        let mut g = Game::new_with(cfg, a.ranges, payoff, Kind::Fast, a.max_memory, Some(false))?;
-        if let Some(b) = a.bunching {
-            g.set_bunching(b.folded(), &|m| b.rho_mask(m))?;
-        }
+    let build = |of: Build| -> Result<Game, String> {
+        let mut g = of()?;
         g.algorithm = a.algorithm;
         Ok(g)
     };
-    let mut g = build(cfg.clone(), a.payoff)?;
+    let mut g = build(a.build)?;
+    let n = g.ctx.n;
+    let pot = g.ctx.cfg.pot as f64 / g.ctx.cfg.chip as f64;
+    let (lose, swing): (Vec<f64>, Vec<f64>) = match &a.worth {
+        Some(w) if w.len() != n => return Err(format!("what the pot is worth to {} players of {n}", w.len())),
+        Some(w) => w.iter().map(|[lose, win]| (*lose, win - lose)).unzip(),
+        None => (vec![0.0; n], vec![pot; n]),
+    };
+    crate::realize::worth_something(a.worth.iter().flatten())?;
+    let scale: Vec<f64> = swing.iter().map(|s| pot / s).collect();
+    // The engine's values are net of a baseline: from it to losing the pot (0 but for rounding, or a value that a lost pot moves).
+    let off: Vec<f64> = (0..n).map(|p| if a.worth.is_some() { g.ctx.add_back[p] - lose[p] } else { 0.0 }).collect();
     let target = a.target_pct / 100.0 * pot;
     let mut checks: Vec<(u32, f64, Vec<Values>)> = Vec::new();
     while g.iterations < a.max_iterations {
@@ -147,21 +110,21 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
     }
     let (_, exploitability, last) = checks.last().ok_or("no iterations (max_iterations 0)")?;
     let half = checks.iter().min_by_key(|c| (2 * c.0 as i64 - g.iterations as i64).abs()).expect("a check");
-    let mapped = |v: &[Values], f: fn(&Values) -> &Vec<f64>| v.iter().zip(&scale).map(|(v, s)| f(v).iter().map(|x| x * s).collect()).collect::<Vec<Vec<f64>>>();
-    let totals = |v: &[Values]| v.iter().zip(&scale).map(|(v, s)| v.ev_total * s).collect::<Vec<f64>>();
+    let units = |p: usize, x: f64| (x + off[p]) * scale[p];
+    let mapped = |v: &[Values], f: fn(&Values) -> &Vec<f64>| v.iter().enumerate().map(|(p, v)| f(v).iter().map(|&x| units(p, x)).collect()).collect::<Vec<Vec<f64>>>();
+    let totals = |v: &[Values]| v.iter().enumerate().map(|(p, v)| units(p, v.ev_total)).collect::<Vec<f64>>();
     let mut nodes = Vec::new();
     let init = g.ctx.init.clone();
-    g.street(&g.root, &init, "", &scale, &mut nodes);
+    g.street(&g.root, &init, "", &units, &mut nodes);
     // Nobody can bet: one iteration's average is the check-down.
-    let mut down = build(TreeConfig { menus: vec![std::array::from_fn(|_| StreetMenu::default()); n], cap: 0, ..cfg.clone() }, a.payoff)?;
+    let mut down = build(a.checkdown)?;
     down.iterate();
     let down = down.net_values();
-    // The solved strategies paid in chips: the same tree's ends with the chip values of the same table.
-    let chip_ev = if chips {
+    // The solved strategies paid in chips: the same tree's ends with the chip values.
+    let chip_ev = if a.worth.is_none() {
         None
     } else {
-        let model = PayoffModel::new(Arc::new(Chips(chip)), a.payoff.seat.clone(), a.payoff.behind.clone(), a.payoff.pot, a.payoff.rake, a.cfg.chip)?;
-        let other = build(cfg, &model)?;
+        let other = build(a.in_chips)?;
         let kind = g.ctx.kind;
         g.ctx.payoffs = other.ctx.payoffs;
         g.ctx.add_back = other.ctx.add_back;
@@ -173,17 +136,17 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
         gpu_refused: None,
         gpu_sums: None,
         with: SolvedWith {
-            algorithm: format!("{:?}", g.algorithm).to_lowercase(),
+            algorithm: if g.algorithm == Algorithm::DcfrPlus { "dcfr+".into() } else { format!("{:?}", g.algorithm).to_lowercase() },
             averaging: match g.algorithm {
                 Algorithm::DcfrG3 => 3,
-                Algorithm::DcfrG4 => 4,
+                Algorithm::DcfrG4 | Algorithm::DcfrPlus => 4,
                 _ => 2,
             },
             storage: if g.packed { "16-bit" } else { "f32" }.into(),
             rounding: if g.packed { super::tree::rounding_name() } else { "none" }.into(),
             suits_reduced: g.is_reduced(),
             rivers_merged: false,
-            bunching: a.bunching.map_or("none".into(), |b| format!("{:?}", b.method()).to_lowercase()),
+            bunching: a.bunching.clone(),
         },
         combos: g.ctx.hands.iter().map(|h| h.iter().map(|&c| c as usize).collect()).collect(),
         ev: mapped(last, |v| &v.ev),
@@ -209,8 +172,23 @@ pub fn solve_full(a: &ManyAsk) -> Result<FlopFull, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
+    use crate::multiway::showdown::Kind;
+    use crate::multiway::tree::{EndKey, StreetMenu, TreeConfig};
+    use std::sync::Arc;
     use crate::multiway::tree::{Caps, UNIT};
     use crate::range::Range;
+
+    /// Chips.
+    struct Chips(f64);
+    impl EndValue for Chips {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+            Ok(end.stacks.iter().map(|&s| s as f64 / self.0).collect())
+        }
+        fn chip_ev(&self) -> bool {
+            true
+        }
+    }
 
     /// The prizes of a table by Malmuth-Harville.
     struct Prizes(Vec<f64>);
@@ -253,7 +231,26 @@ mod tests {
                 sit_out: vec![false; n],
                 iso_swaps: [true; 6],
             };
-            let f = solve_full(&ManyAsk { cfg, ranges: &ranges, payoff: &payoff, bunching: None, algorithm: Algorithm::Dcfr, target_pct: 2.0, max_iterations: 60, check_every: 20, max_memory: 2 << 30 }).unwrap();
+            let chips = PayoffModel::new(Arc::new(Chips(UNIT as f64)), (0..n).collect(), behind.clone(), unit(pot), None, UNIT).unwrap();
+            let game = |cfg: &TreeConfig, payoff: &PayoffModel| Game::new_with(cfg.clone(), &ranges, payoff, Kind::Fast, 2 << 30, Some(false));
+            let down = TreeConfig { menus: vec![std::array::from_fn(|_| StreetMenu::default()); n], cap: 0, ..cfg.clone() };
+            // Player `w` wins what he can, the others tie for the rest.
+            let won_by = |w: usize| {
+                let key = EndKey { invested: vec![0; n], folded: vec![false; n] };
+                payoff.value.value(&payoff.end_state(&key, &(0..n).map(|q| Some(u32::from(q == w))).collect::<Vec<_>>()).0).unwrap()
+            };
+            let f = solve_full(&ManyAsk {
+                build: &|| game(&cfg, &payoff),
+                checkdown: &|| game(&down, &payoff),
+                in_chips: &|| game(&cfg, &chips),
+                worth: prizes.then(|| (0..n).map(|p| [won_by((p + 1) % n)[p], won_by(p)[p]]).collect()),
+                bunching: "none".into(),
+                algorithm: Algorithm::Dcfr,
+                target_pct: 2.0,
+                max_iterations: 60,
+                check_every: 20,
+            })
+            .unwrap();
             assert_eq!((f.ev.len(), f.gains.len(), f.with.storage.as_str()), (n, n, "f32"), "{what}");
             if prizes {
                 // Prize money of the players in the hand: never more than the pool, back through the record's own units.
@@ -268,7 +265,8 @@ mod tests {
             for p in 0..n {
                 assert!(f.gains[p] > -1e-3 * pot && f.gains[p] <= f.exploitability + 1e-9, "{what}: {:?} {}", f.gains, f.exploitability);
                 assert!(f.br[p].iter().zip(&f.ev[p]).all(|(b, e)| b > &(e - 1e-3 * pot)), "{what}");
-                assert!(f.checkdown[p].iter().all(|x| *x > -1e-3 * pot && *x < pot * 1.001), "{what}: {:?}", f.checkdown[p]);
+                // (Under prizes a lost pot is worth more or less by who wins it: `lose` is the next player winning it.)
+                assert!(f.checkdown[p].iter().all(|x| *x > -0.2 * pot && *x < pot * 1.001), "{what}: {:?}", f.checkdown[p]);
             }
             let lines: Vec<&str> = f.nodes.iter().map(|n| n.line.as_str()).collect();
             assert!(f.nodes.iter().any(|x| x.player == n - 1) && f.nodes.iter().all(|x| x.line.is_empty() || lines.contains(&x.line.rsplit_once(':').map_or("", |s| s.0))), "{what}: {lines:?}");

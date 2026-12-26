@@ -204,7 +204,7 @@ pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &str {
         Some(b) if !b.is_null() => "off (asked for)",
         _ if !theta_kernel => "Pio's algorithms do not model it",
         _ if theta_preflop::compat::hrc() => "HRC mode",
-        _ => "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        _ => "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
     }
 }
 
@@ -215,19 +215,24 @@ pub fn keep_solved(spot: &mut Value) {
     }
 }
 
-/// The settings of a saved spot, as it was solved: a save names its method since 2026-12-24; one from before without a
-/// method was solved with the default of then, `separable`.
+/// The settings of a saved spot, as it was solved.
 pub fn of_a_save(spot: &mut Value) {
     crate::inputs::without_paths(spot);
     keep_solved(spot);
-    if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut) {
-        b.entry("method").or_insert(json!("separable"));
-        // Marginal counted 4 M deals then, 500,000 now: a save names its counting since ([`resolve`]).
-        if b["method"] == "marginal" && !b.contains_key("counting") {
-            let folded = b.get("folded").and_then(Value::as_array).map_or(usize::MAX, Vec::len);
-            b.insert("counting".into(), if folded > 3 { json!({"samples": theta_postflop::bunching::DEFAULT_SAMPLES}) } else { json!("auto") });
-        }
-    }
+}
+
+/// What a file made with a line of the saved hand `file` says of it (`file_notes::Notes::from_preflop`): the id of its solve, and the line as every file
+/// writes one. Null for a hand that is not saved as .theta.
+fn the_hand(file: &str, steps: &[theta_preflop::mc::bunching::Step]) -> Option<Value> {
+    use theta_preflop::betting::ActionKind;
+    let Some(s) = std::fs::File::open(file).ok().and_then(|mut f| theta_runtime::stored::read_summary(&mut f).ok()).filter(|s| s["id"].is_string()) else { return None };
+    let line: Vec<String> = steps.iter().map(|s| match s.action.kind {
+        ActionKind::Fold => "f".into(),
+        ActionKind::Check => "x".into(),
+        ActionKind::Call => "c".into(),
+        ActionKind::Raise => format!("b{}", theta_postflop::line::chips(s.action.grain.chips(s.action.amount))),
+    }).collect();
+    Some(json!({"id": s["id"], "line": line.join("-"), "fingerprint": theta_save::native::Index::read(&mut std::fs::File::open(file).ok()?).ok()?.settings[theta_save::inputs::FINGERPRINT]}))
 }
 
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)
@@ -393,8 +398,7 @@ pub fn seats_schema() -> Value {
             "ip": seat("The in-position player's seat."),
             "in_pot": {"type": "array", "items": {"type": "string", "enum": SEATS_9MAX}, "description": "In place of oop and ip: every seat that saw the flop (3-way pots)."},
             "players": {"type": "integer", "minimum": 2, "maximum": 9, "description": "Players dealt in. Left out: the table's (table_stacks, or other_stacks and the pot's) when the spot has one, else 8 (9 with U9 in the pot)."},
-            "big_blind": {"type": "number", "exclusiveMinimum": 0, "description": "The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart."},
-            "depth_bb": {"type": "number", "exclusiveMinimum": 0, "description": "In place of big_blind: the effective stack before the flop, in big blinds."},
+            "depth_bb": {"type": "number", "exclusiveMinimum": 0, "description": "The effective stack before the flop, in big blinds: it picks the chart. Left out: by the spot's stack, pot and big_blind."},
             "pot_type": {"type": "string", "enum": ["auto", "limped", "raised", "3bet"], "default": "auto",
                          "description": "auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise."},
             "raiser": seat("The seat that raised first (default: the first seat in the pot)."),
@@ -410,7 +414,7 @@ pub fn seats_schema() -> Value {
 pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
     let given = spot.get("seats").filter(|s| !s.is_null()).cloned();
     let Some(s) = given.or_else(|| seats_of_table(spot)) else { return Ok(None) };
-    let s = s.as_object().ok_or("seats: an object (oop, ip, big_blind)")?;
+    let s = s.as_object().ok_or("seats: an object (oop, ip)")?;
     let known = seats_schema();
     if let Some(k) = s.keys().find(|k| known["properties"].get(k.as_str()).is_none()) {
         return Err(format!("seats: unknown field `{k}` ({})", known["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(", ")));
@@ -440,8 +444,14 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
         None => num(&spot["stack"]).ok_or("seats: the spot has no stack")?,
     } + pot_chips / pot.len() as f64;
     let positive = |k: &str| s.get(k).and_then(Value::as_f64).filter(|x| *x > 0.0);
-    let depth = positive("depth_bb").or_else(|| positive("big_blind").map(|bb| stack / bb)).ok_or("seats: give big_blind (in chips) or depth_bb: the charts go by the stacks before the flop")?;
-    let each_bb = positive("big_blind").map_or(pot_chips * depth / stack, |bb| pot_chips / bb) / pot.len() as f64;
+    let blinds = super::blinds::Blinds::of(spot)?;
+    let (depth, pot_bb) = match (positive("depth_bb"), blinds.named) {
+        (Some(depth), false) => (depth, pot_chips * depth / stack),
+        (depth, true) => (depth.unwrap_or(stack / blinds.big), pot_chips / blinds.big),
+        // (A spot in chips read at the default blinds would take the charts of thousands of big blinds.)
+        (None, false) => return Err("seats: give the spot's small_blind and big_blind (in chips), or depth_bb: the charts go by the stacks before the flop".into()),
+    };
+    let each_bb = pot_bb / pot.len() as f64;
     let first = pot[0];
     let last = pot[pot.len() - 1];
     let players = s.get("players").and_then(Value::as_u64).or_else(|| {
@@ -505,11 +515,12 @@ pub(super) fn two_seats(spec: &Value) -> crate::worst_gain::Seats {
 }
 
 /// The `seats` of a spot whose tournament table says where the players sit (`table.table_stacks` with `table.seats`, or 3-way
-/// `table_stacks` with every player's `seat`) and gives the big blind.
+/// `table_stacks` with every player's `seat`) and that names its blinds: they turn the folded players on by themselves, at a depth nobody guessed.
 fn seats_of_table(spot: &Value) -> Option<Value> {
-    let (stacks, places, bb) = match spot["players"].as_array() {
-        Some(p) => (spot["table_stacks"].as_array()?, p.iter().map(|p| p["seat"].as_u64()).collect::<Option<Vec<_>>>()?, spot["blinds"]["big_blind"].as_f64()?),
-        None => (spot["table"]["table_stacks"].as_array()?, serde_json::from_value(spot["table"]["seats"].clone()).ok()?, spot["table"]["big_blind"].as_f64()?),
+    super::blinds::Blinds::of(spot).ok().filter(|b| b.named)?;
+    let (stacks, places) = match spot["players"].as_array() {
+        Some(p) => (spot["table_stacks"].as_array()?, p.iter().map(|p| p["seat"].as_u64()).collect::<Option<Vec<_>>>()?),
+        None => (spot["table"]["table_stacks"].as_array()?, serde_json::from_value(spot["table"]["seats"].clone()).ok()?),
     };
     let n = stacks.len();
     // The last to act after the flop sits right before the big blind only when nobody is in the small blind.
@@ -518,7 +529,7 @@ fn seats_of_table(spot: &Value) -> Option<Value> {
         return None;
     }
     let names: Vec<&str> = places.iter().map(|&p| SEATS_9MAX[8 - (n - 1 - p as usize) - usize::from(dead && p as usize + 1 < n)]).collect();
-    Some(json!({"in_pot": names, "players": n, "big_blind": bb, "dead_sb": dead}))
+    Some(json!({"in_pot": names, "players": n, "dead_sb": dead}))
 }
 
 /// The pot per player in it, in big blinds, that `seats.pot_type` auto reads as limped (up to) and as 3-bet (from). A limped pot
@@ -566,7 +577,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             }
             out.push((names.get(player as usize).cloned().unwrap_or(format!("P{player}")), classes_to_range(&reach)?));
         }
-        return Ok((out, json!({"source": "from_preflop", "line": line})));
+        return Ok((out, json!({"source": "from_preflop", "line": line, "hand": the_hand(file, &b.steps)})));
     }
     if let Some(list) = m.get("folded") {
         let list = list.as_array().ok_or("bunching.folded: an array")?;
@@ -667,7 +678,8 @@ pub fn narrow(v: &Value, board: &str, live: &[Vec<f32>]) -> Result<Option<Narrow
     let lists: Vec<&[((u8, u8), f32)]> = hands.iter().map(Vec::as_slice).collect();
     // Every deal of the marginal weights is one that cannot come (AK against KQ on a king with KK folded).
     if live.len() == 2 && never_dealt(&tables, &cards, lists[0], lists[1]) {
-        return Err("bunching: no pair of live hands can be dealt on this board: the folded players always hold a card that one of the two needs".into());
+        let why = "the folded players always hold a card that one of the two needs";
+        return Err(super::said::no_deal_folded(2, why).text(format!("bunching: no pair of live hands can be dealt on this board: {why}")));
     }
     if live.len() == 2 && !is(Some(v), BunchingMethod::Marginal) {
         return Ok(None);
@@ -964,17 +976,19 @@ fn counting(v: &Value) -> Result<Counting, String> {
         None | Some(Value::Null) => filled(),
         Some(Value::String(s)) if s == "auto" => filled(),
         Some(Value::String(s)) if s == "exact" => Counting::Groups(3),
-        Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().ok_or("counting.groups: 1 to 3")? as usize),
-        Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().ok_or("counting.samples: a count")?),
+        Some(Value::Object(o)) if o.contains_key("groups") => Counting::Groups(o["groups"].as_u64().filter(|g| (1..=3).contains(g)).ok_or("counting.groups: 1 to 3")? as usize),
+        Some(Value::Object(o)) if o.contains_key("samples") => Counting::Sampled(o["samples"].as_u64().filter(|n| *n > 0).ok_or("counting.samples: a count above 0")?),
         Some(_) => return Err("bunching.counting: \"auto\", \"exact\", {\"groups\": g} or {\"samples\": n}".into()),
     })
 }
 
 /// Who folded with which hands, the method and the count of a `bunching` argument, nothing left to fill in (`resolved` saves it).
-pub(super) fn in_full(v: &Value) -> Result<(Vec<(String, Range)>, String, Counting), String> {
+pub(super) fn in_full(v: &Value, many: bool) -> Result<(Vec<(String, Range)>, String, Counting), String> {
     let (folded, _) = folded(v)?;
     let method = method(v)?.ok_or("bunching is off")?;
+    let method = if many { BunchingMethod::Marginal } else { method };
     let counting = match counting(v)? {
+        Counting::Auto if many && folded.len() > 3 => Counting::Sampled(theta_postflop::bunching::DEFAULT_SAMPLES),
         Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(theta_postflop::bunching::auto_samples(method)),
         Counting::Auto => Counting::Groups(3),
         c => c,

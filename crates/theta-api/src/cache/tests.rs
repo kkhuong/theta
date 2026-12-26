@@ -144,7 +144,7 @@ fn a_corrupt_entry_is_ignored() {
 fn a_reader_leaves_a_store_under_way_alone() {
     let (td, cache) = temp_cache("under-way");
     let solve = |args: &Value| {
-        std::fs::write(args["save"].as_str().unwrap(), "a tree").unwrap();
+        theta_runtime::files::write_whole(args["save"].as_str().unwrap().as_ref(), "a tree").unwrap();
         Ok(Output { json: json!({"saved": {"file": args["save"]}}), text: String::new() })
     };
     let args = json!({"board": "Ks7d2c", "pot": 6, "stack": 40, "oop_range": "AA", "ip_range": "KK", "save": td.join("out.theta")});
@@ -489,4 +489,79 @@ fn stopped_goes_before_second_best() {
     };
     assert_eq!(answer(true).unwrap().json["run"]["cancelled"], true);
     assert!(answer(false).unwrap_err().contains("no room"));
+}
+
+/// The file kept with an answer is the one its own solve wrote. (Until 2026-12-26 the cache copied what lay at `save` after the solve: with two
+/// spots saved to one path at once that was the other spot's file in four of ten tries, under a sum that fitted it.) Here the other
+/// spot's file takes the place at the worst moment, for every operation that saves; and an answer that saved is still kept.
+#[test]
+fn the_file_kept_is_the_one_this_solve_wrote() {
+    let (td, cache) = temp_cache("own-file");
+    let river = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}}, "max_iterations": 20, "threads": 1});
+    let players = json!([{"name": "BB", "stack": 20, "range": "QQ,99"}, {"name": "CO", "stack": 20, "range": "JJ,AK"}, {"name": "BTN", "stack": 20, "range": "TT,KQ"}]);
+    let three = json!({"board": "Kh7d2c5s9h", "pot": 9, "players": players, "bets": {"river": {"bet": [50], "raise": [], "allin": true}}, "cap": 1, "iterations": 20, "threads": 1});
+    let sampled = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1, "iterations": 500});
+    for (op, args, ext) in [("postflop_solve", &river, "theta"), ("postflop_solve_multiway", &three, "theta"), ("nash", &sampled, "theta"), ("nash", &sampled, "hrcz")] {
+        cache.clear();
+        let to = |name: &str| {
+            let mut a = args.clone();
+            a["save"] = json!(td.join(format!("{name}.{ext}")).to_string_lossy());
+            a
+        };
+        let own = std::cell::RefCell::new(Vec::new());
+        let first = cache.through(op, &to("shared"), |a| {
+            let out = crate::call_uncached(op, a)?;
+            let path = a["save"].as_str().unwrap();
+            *own.borrow_mut() = std::fs::read(path).unwrap();
+            std::fs::write(path, "another spot's file").unwrap();
+            Ok(out)
+        });
+        first.unwrap();
+        let again = cache.through(op, &to("later"), |_| panic!("{op} .{ext}: an answer that saved its file was not kept")).unwrap();
+        assert_eq!(again.json["cached"], true);
+        assert!(std::fs::read(td.join(format!("later.{ext}"))).unwrap() == *own.borrow(), "{op} .{ext}: the file of another spot");
+    }
+}
+
+/// A file with the strategies alone does not answer a call that asks for the whole one (its precision is no part of the key); the whole one
+/// answers both, and takes the small one's place.
+#[test]
+fn a_small_file_is_not_given_for_a_whole_one() {
+    let (td, cache) = temp_cache("precision");
+    let args = |name: &str, precision: Option<&str>| {
+        let mut a = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}},
+                           "max_iterations": 20, "threads": 1, "save": td.join(name).to_string_lossy()});
+        if let Some(p) = precision {
+            a["save_precision"] = json!(p);
+        }
+        a
+    };
+    let solved = Cell::new(0);
+    let run = |a: &Value| {
+        cache.through("postflop_solve", a, |a| {
+            solved.set(solved.get() + 1);
+            crate::call_uncached("postflop_solve", a)
+        })
+        .unwrap();
+        let file = a["save"].as_str().unwrap();
+        crate::call_uncached("postflop_load", &json!({"file": file})).unwrap().json["file_info"]["contents"].clone()
+    };
+    assert_eq!(run(&args("small.theta", Some("strategy16"))), "strategy");
+    assert_eq!((run(&args("small2.theta", Some("strategy16"))), solved.get()), (json!("strategy"), 1));
+    assert_eq!((run(&args("whole.theta", None)), solved.get()), (json!("full"), 2), "the small file for a whole one");
+    assert_eq!((run(&args("whole2.theta", None)), solved.get()), (json!("full"), 2));
+}
+
+/// A file larger than the whole cache may be is not copied into it, to be thrown out at once: the caller has it, and nothing is left behind.
+#[test]
+fn a_file_larger_than_the_cache_is_not_copied() {
+    let (td, mut cache) = temp_cache("too-large");
+    cache.limit_bytes = 1000;
+    let file = td.join("river.theta");
+    let args = json!({"board": "Ks7s2h5h9c", "pot": 100, "stack": 100, "oop_range": "AA,QQ", "ip_range": "KK,JJ", "bets": {"river": {"bet": [50]}},
+                      "max_iterations": 20, "threads": 1, "save": file.to_string_lossy()});
+    let out = cache.through("postflop_solve", &args, |a| crate::call_uncached("postflop_solve", a)).unwrap();
+    assert!(out.json["saved"].is_object() && std::fs::metadata(&file).unwrap().len() > 1000);
+    let left: Vec<_> = std::fs::read_dir(&cache.dir).unwrap().flatten().map(|e| e.file_name()).filter(|n| n != "river.theta").collect();
+    assert!(left.is_empty(), "{left:?}");
 }

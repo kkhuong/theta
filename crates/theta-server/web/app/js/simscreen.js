@@ -33,14 +33,14 @@
 //   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
-import { h, clear, toast, kv, problemEl } from './ui.js';
-import { CLASS_NAMES, bb, pct, cellView, cardText, heat, groupFolds } from './simsmodel.js';
+import { h, clear, toast, kv, problemEl, icon, ICONS } from './ui.js';
+import { CLASS_NAMES, bare, bb, pct, unitSuffix, cellView, cardText, heat, groupFolds } from './simsmodel.js';
 import { fitNumbersIn } from './gridnumber.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
-export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${x <= -0.005 ? '−' : ''}${Math.abs(x).toFixed(2)}bb`);
+export const ev2 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${x <= -0.005 ? '−' : ''}${Math.abs(x).toFixed(2)}${unitSuffix()}`);
 /** EVs of a spot in another unit than big blinds: prizes have none ("12.40"). */
-export const evText = (unit) => (unit === 'bb' ? ev2 : (x) => ev2(x).replace(/bb$/, unit));
+export const evText = (unit) => (unit === 'bb' ? ev2 : (x) => (x == null || !Number.isFinite(x) ? '–' : `${bare(ev2(x))}${unit}`));
 export const pc1 = (x) => (x == null || !Number.isFinite(x) ? '–' : `${(x * 100).toFixed(1)}%`);
 
 const VIEWS = [['ev', 'EV'], ['equity', 'Equity'], ['eqr', 'EQR'], ['strategy', 'Strategy']];
@@ -208,7 +208,7 @@ export function createSimScreen(adapter) {
     }) : [h('span', { class: 'sm-act sm-chosen' }, h('span', { class: 'sm-sw', style: { background: '#D0D0D0' } }), 'to act')];
     const card = h('div', { class: cls },
       h('button', { type: 'button', class: 'sm-card-h', title: `Open ${c.pos}'s decision`, onclick: () => goTo(c.index) },
-        h('span', { class: 'sm-pos' }, c.pos), h('span', { class: 'sm-stack' }, bb(c.stack))),
+        h('span', { class: 'sm-pos' }, c.pos), c.locked ? h('span', { class: 'sm-locked', title: 'Nodelocked: not the solved strategy' }, icon(ICONS.lock, 11)) : null, h('span', { class: 'sm-stack' }, bb(c.stack))),
       c.name ? h('span', { class: 'sm-name' }, c.name) : null,
       acts,
       isCur ? h('div', { class: 'sm-tools' }, (adapter.cardTools?.(line[c.index]?.node) || []).map((t) => h('button', { type: 'button', class: 'sm-tool', 'aria-disabled': t.off ? 'true' : null, title: t.off || t.title || '', onclick: t.off ? () => toast(t.off) : t.run }, t.label))) : null);
@@ -283,7 +283,7 @@ export function createSimScreen(adapter) {
         type: 'button', class: `sm-cell${v.inRange ? '' : ' sm-out'}${cls === sel ? ' sm-sel' : ''}`,
         'aria-label': cell ? `${cls}: ${acts.map((a) => `${a.label} ${pct(cell.strategy[a.index] || 0)}`).join(', ')}` : `${cls}: not in range`,
         'data-cls': cls,
-        title: evs && cell?.ev != null ? `${cls}: EV ${ev2(cell.ev).replace(/bb$/, '')}` : null,
+        title: evs && cell?.ev != null ? `${cls}: EV ${bare(ev2(cell.ev))}` : null,
       }, fill, h('span', { class: 'sm-ink', style: { color: v.inRange ? v.ink : '#9A9A9A' } }, h('span', { class: 'sm-cname' }, cls), h('span', { class: 'sm-cnum', 'data-fit': evs && cell?.ev != null ? cell.ev : null }, v.num)));
       b.addEventListener('click', () => { sel = cls; tab = 'hand'; drawGridSel(); drawPanels(); });
       return b;

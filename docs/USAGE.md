@@ -313,7 +313,11 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | Knockout bounty | add `"bounty": {"type": "knockout", "amount": 5}` | flat bounties |
 | Progressive knockout | add `"bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}` (factor defaults to 0.5) | PKOs: half paid, half added to the winner's bounty |
 | Satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [bubble cash...]}`: ICM with flat payouts (`theta_preflop::satellite::payouts`); with `other_stacks` (and `other_bounty`) the whole field as `mtt_icm`; `bounty` as above | satellites |
-| Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
+| Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`), and after the flop two players only (`postflop_solve_multiway` refuses it); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
+
+Plain ICM (`icm`, and `satellite` without `other_stacks`) counts every order of finish up to 16 players left. With more (a postflop spot's
+`table.other_stacks`, for example) the same values come from DE-ICM, and the answer says `"icm_method": "de_icm"`; from 12 to 20 players the
+two agree to 1e-14 of the first prize.
 
 **ICM or MTT ICM from a tournament's numbers** (the quick tournament form's rule, `app/js/tourney.js`): with
 players left = the players at the table it is a final table, `{"model": "icm", "payouts": first <left> places}`;
@@ -374,16 +378,18 @@ simple postflop bet rules.
   same game in expectation with less noise: on the 8-max 20bb Octopi benchmark the same distance to a 100M-deal
   reference takes 1.45-1.9x fewer deals (1.2-1.5x less time; the key frequencies vary across seeds at 10M as much as
   with 1 runout at 30M), in push/fold about 3x fewer (2x less time); each deal costs 15-50% more CPU.
-  A saved hand does not keep the number: `load` takes `runouts` too, for sampling it on.
+  A `.theta` file keeps the number, an `.hrcz` does not: `load` takes `runouts` too, for sampling it on otherwise.
   `runouts: 1` is HRC's sampler; HRC mode (`THETA_COMPAT=hrc`) and postflop calculations always use 1.
   Reference: [solver reference](reference/solver.md), "Several runouts per showdown"; `results/mc_cache_2026-12-14.md`.
 - A repeated `nash` (same arguments and seed) is answered from the solve cache (section 15, "Solve cache").
 - `save` writes a `.hrcz` (HRC's format), or theta's `.theta` when the path ends in `.theta` or has no extension;
   `load`, `subtree_from`, `line_stats`, `bunching` and the exports read both (section 12, "Save formats").
+  A `.theta` file holds everything the hand was built from, defaults too (`settings.inputs`, [theta-format.md](reference/theta-format.md)):
+  it opens as the same hand in a later Theta, and `hand_config` with its `path` gives the call that solves it again. Where this Theta
+  values the stacks or the ends of the hand otherwise than the file, `load` says so with both numbers (`file_info.notes`).
   A whole-hand save names how its flops were valued (`engine.flopvalues`: `off`, `leafnet` or `realization`). A hand
   solved with flops checked down can be sampled more, also after a strategy reset. A leafnet or realization hand
   cannot: the file does not hold the flop values, so more sampling would check every flop down. Solve it again instead.
-  A file from before 2026-12-21 does not name the model; if its strategies were restarted it is not sampled on.
 
 **Exact postflop values instead of buckets** (`postflop: {"type": "realization"}`, CLI `--postflop realization`):
 **Experimental:** on the 8-max 20bb ChipEV benchmark it is still further from Octopi than the bucket model (mean
@@ -407,14 +413,16 @@ with a tree script too (its postflop functions are then not used).
 rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on realization's own exact
 single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every heads-up
 end is valued every round; settings `rounds`, `round_iterations`, `average`, `cache_dir`; `THETA_LEAFNET=file.tdat`
-uses another net. Under a tournament model (ICM, MTT ICM, FGS, bounties) `icm: true` uses the **tournament leaf
-net** instead: trained on exact flop solves under tournament payoffs and given each end's payoff pressure, read off
+uses another net. Under a tournament model (ICM, satellites, MTT ICM, FGS, bounties) the **tournament leaf
+net** is used by itself (since 2026-12-26; before, only with `icm: true`): trained on exact flop solves under tournament payoffs and given each end's payoff pressure, read off
 the model's value of the stacks after the hand (under FGS: the simulated next hands, so a stack lost postflop is
 priced like a bust), it values a class as a share of what the pot is worth in prize money
 ([reference](reference/leafnet.md#the-tournament-net-icm-mtt-icm-fgs-bounties); experimental;
 `THETA_LEAFNET_TOUR=file.tdat` uses another). Without a tournament net it uses the **ICM leaf net**, plain ICM only
-([reference](reference/leafnet.md#the-icm-net); `THETA_LEAFNET_ICM=file.tdat`). Without `icm`, tournament games value
-the flop with the chip net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
+([reference](reference/leafnet.md#the-icm-net); `THETA_LEAFNET_ICM=file.tdat`). `icm: false` asks for the chip net under payouts too, which it does not know: 13 to 15 % of the
+pot's prize money off and 31 % in satellites, against 2 to 2.5 % and 6.4 %. With two players and no other tables, or one prize, prize money is
+linear in chips and the chip net is taken by itself. The EVs with the tournament net need not add up to the prize pool exactly. The answer and the saved hand name the net (`leaf_net`), and `warnings` say how
+far it is off and what it was never tested with; in the app: Advanced > Values after the flop > Which leaf net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
 (realization 2.66, buckets 1.43); the BB defends early opens as Octopi does but only 30 % against a BTN open, so it
 stays opt-in; the net was trained on only 204 spots this night (more are being generated).
 
@@ -491,7 +499,7 @@ back, with the same numbers, the next time their handle is used.
 
     theta postflop solve --board Kh7d2c5s --pot 100 --stack 150 \
       --oop "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s" --ip "QQ-88,AQ,KQ,KJs,QJs,JTs" \
-      --bet 50 --raise a --accuracy 1 --save turn.cfr
+      --bet 50 --raise a --accuracy 1 --save turn.theta
 
     theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ",
       "bets":{"river":{"bet":"100","raise":""}},"accuracy":0.5,"max_iterations":1000}'
@@ -523,7 +531,7 @@ back, with the same numbers, the next time their handle is used.
   player per runout and per line (on Ks7d2c4h the BB's river lead is b20, b33, b50, b75 or b100 and the BTN's bet b51,
   b75 or b100 depending on the river card and the turn line), and raise sizes per runout too, so no fixed menu can
   rebuild them. `runout_bets` is a list of rules (or `{"file": "rules.json"}`, a file holding the list or
-  `{"rules": [...]}`; the spot keeps, and its .theta / .cfr saves store, the rules read from the file, not its path,
+  `{"rules": [...]}`; the spot keeps, and its saves store, the rules read from the file, not its path,
   so a save loads back after the file moved): `{"street": "river", "cards": "9s", "line": "c:c", "oop": {"bet": "20,a", "donk": "20,a",
   "raise": "33,a | 75,a | a"}, "ip": {"bet": "50.59,a", "raise": "75,a | 75,a | a"}}`. `cards` are the cards dealt
   after the spot's board, turn first (`"4h 9s"`, `"* 9s"` = any turn, `"9s"` on a turn root; absent = any runout);
@@ -596,7 +604,7 @@ back, with the same numbers, the next time their handle is used.
   ranges that makes a rainbow board's tree smaller too. The tree stays reduced while you read nodes (`postflop_node`) and under a lock
   that treats suits alike (e.g. hand classes at a flop node). It is expanded to the full tree (the full tree's memory
   from then on) by a lock on one runout or one that treats suits differently (`AhKh` but not `AdKd`, or a frequency
-  lock that splits a class), by `save` / `postflop_save` (the `.cfr` holds every card) and by a `upi` command that
+  lock that splits a class), by a `upi` command that
   reads nodes in the spot's session. The estimate (`estimate_only`, the memory limit) counts the tree that is built:
   `memory_bytes` is the isomorphic tree's, `memory_bytes_full_tree` the full one's; the result's `isomorphic` (and
   `tree.isomorphic`) says whether the spot's tree is still reduced, by either rule: it is `true` on a rainbow board
@@ -604,10 +612,14 @@ back, with the same numbers, the next time their handle is used.
   `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
   `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
   Exploitability and EVs of a 2-way tree are checked for hands that should play alike and do not (`docs/reference/solver.md`); not covered by that check yet: 3-way solves, WHY's batched walk and "trust the read".
+- **Blinds and ante** (`small_blind`, `big_blind`, in the spot's chips; default 0.5 and 1; a cash preset fills its own. `ante`, 0 for none, and `ante_type`, `nash`'s; left out: not known): 1/3, 3/5 and 2500/5000 are given as they are, with every other
+  amount in the same chips. They say what a chip is worth: every file has them and opens in its own unit. Under chip EV and ICM they change no answer (the ante's chips are in the pot already). FGS and the continuation
+  model play the next hands at them (and say so where they, or the ante, are not given; `ante: 0` is an answer), and `seats` reads the depth of its charts by them. The same fields stand at the top of
+  `postflop_solve_multiway` and in the `spot` of every operation that takes one.
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
-  IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
-  `big_blind` / `small_blind` / `ante` for FGS. A progressive bounty's `bounties` are then in the order OOP, IP, others.
+  IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks). The blinds
+  and the ante are the spot's. A progressive bounty's `bounties` are then in the order OOP, IP, others.
   **FGS and the continuation model need the seating** with three or more players at the table, because they play the next hands and the blinds move
   on from where everyone sits (below); without it the solve is refused.
   Every terminal's end state is valued once by theta-preflop (the same valuation as preflop) and the engine solves the
@@ -625,7 +637,7 @@ back, with the same numbers, the next time their handle is used.
 
       theta --json call postflop_solve '{"board":"Ks8d4c2h7s","pot":450,"stack":500,"oop_range":"22+,A2s+,KTs+","ip_range":"22+,A2+,K9+",
         "bets":{"river":{"bet":"75,a","raise":"a"}},"equity":{"model":"fgs","payouts":[50,30,20]},
-        "table":{"table_stacks":[500,700,400,500],"seats":[3,1],"big_blind":100,"small_blind":50,"ante":12.5}}'
+        "table":{"table_stacks":[500,700,400,500],"seats":[3,1]},"small_blind":50,"big_blind":100,"ante":12.5}'
 
   With `table_stacks`, `bounties` are in its order, and `stacks` can be left out. With two players at the table nothing
   is needed: IP is the button and small blind, OOP the big blind. `ante_type` (`bb_blind_first`, `bb_ante_first`) and
@@ -645,7 +657,7 @@ back, with the same numbers, the next time their handle is used.
   token `b7.50`.
 - **Rake and live caps:** `rake: {fraction, cap, type}` (a postflop pot is always raked, fold or showdown),
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-preflop's semantics: sizes above
-  a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7.
+  a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7 (with its blinds).
 
 - **Bunching** (`bunching`): the cards of the players who folded before the flop are not random (folded hands are
   weaker, so high cards stay in the deck a little more often). Name the folded players' folding ranges and every
@@ -674,9 +686,9 @@ back, with the same numbers, the next time their handle is used.
 
   `seats` says where the players of typed ranges sat, and the charts give the rest:
 
-      "seats":{"oop":"BB","ip":"BTN","big_blind":100}                      // the spot's chips per big blind (or "depth_bb":20)
+      "seats":{"oop":"BB","ip":"BTN"},"small_blind":50,"big_blind":100       // the spot's own blinds (or in seats "depth_bb":20)
       "seats":{"oop":"CO","ip":"BTN","players":6,"depth_bb":40,"pot_type":"3bet"}
-      "seats":{"in_pot":["SB","BB","BTN"],"big_blind":100}                 // 3 players
+      "seats":{"in_pot":["SB","BB","BTN"]},"small_blind":50,"big_blind":100  // 3 players
 
   The stacks before the flop (behind plus an even share of the pot) pick the chart. `players` is the pot's players and
   `table.other_stacks` when those are given, else 8 (9 with U9 in the pot). `pot_type` `auto` reads the pot: up to 2bb a player
@@ -720,7 +732,7 @@ back, with the same numbers, the next time their handle is used.
 **Read any node** (`postflop_node`): by action line or Pio path.
 
     theta --json call postflop_node '{"handle":"pf1","line":"check, bet 50, call, Ah"}'
-    theta postflop node turn.cfr --line "x, x, Ah, bet 75"
+    theta postflop node turn.theta --line "x, x, Ah, bet 75"
 
 Line items: `x`/`check`, `c`/`call`, `f`/`fold`, `bet 33` / `raise 60` (the size nearest that % of the pot),
 `b120` (Pio token: to 120 chips invested since the start), `allin`, a card at a chance node; or a Pio path
@@ -781,8 +793,16 @@ The fields (all added 2026-12-16; nothing else changed): each player's `values` 
 model `chip_ev`) at every node; at a decision each `grid` cell's `eqr` (and `chip_ev`); with `hands: true` each hand's
 `eqr` (and `chip_ev`), each player's `hand_eqr` (1326, Pio's order, `null` where not defined; `hand_chip_ev` under a
 payout model) and `class_values` (per hand class of both players: `combos`, `ev`, `eq`, `eqr`). At a decision
-`eqr_pot` (`oop`, `ip`: each player's $P$, added 2026-12-17). The text reply adds an EQR line with each $P$. The older `ev` / `equity` beside them are unchanged: the range-level ones are weighted by reach² x matchups
-at nodes after the root (`values` uses reach x matchups) and the grid cells' by reach alone. `postflop_report` rows add
+`eqr_pot` (`oop`, `ip`: each player's $P$, added 2026-12-17). The text reply adds an EQR line with each $P$. The older `ev` / `equity` beside them are the same numbers.
+
+**What an average weighs** (since 2026-12-26, the same in every answer and on the page): a hand counts in an EV or an
+equity as often as it is dealt there, its reach x the opponent's combos it leaves; for an action's EV also x how often the
+hand takes it. With three or more players it is the weight of the deals in which all the others have a hand. So the
+actions' EVs, each as often as it is taken in those deals, add up to the range's EV, and the players' equities to 100 %. The
+shown frequencies are by reach alone, so with those the sum fits only nearly. A hand that leaves
+the opponent no combo has no EV and is left out. With `hands: true` each hand has its `ev_weight` beside `weight` (its
+reach), and each player `hand_ev_weight` (1326); a 3-way decision has `ev_weight` per hand, as shares of the deals.
+`postflop_report` rows add
 `oop.eqr` / `ip.eqr` (at the root).
 
 **Node locking** (`postflop_lock`) locks a decision, solves again (the rest of the tree adapts; as a job with
@@ -796,12 +816,14 @@ at the node, before and after):
     theta --json call postflop_lock '{"handle":"pf1","line":"","strategy":{"KK":[0,1]},"partial":true}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","unlock":true}'
     theta --json call postflop_locks '{"handle":"pf1"}'
-    theta postflop lock turn.cfr --line "" --strategy '{"all":[0,0,1]}' --save turn-locked.cfr
+    theta postflop lock turn.theta --line "" --strategy '{"all":[0,0,1]}' --save turn-locked.theta
 
 - `strategy`: action frequencies (in `postflop_node`'s action order) per `all`, hand class (`AKs`, `AK`, `QQ`) or hand
   (`AhKh`), the more specific winning; or `combos`: all 1326 x actions numbers.
 - `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
-  hands with the highest EV of that action over their best alternative take it first).
+  hands with the highest EV of that action over their best alternative take it first; a hand that never took an
+  action is compared by its best play after each, as `postflop_exploit` values them). What is left of a hand goes to its other
+  actions as it shared them in the solve; a hand that hardly took any (under 0.1 % together) gives it to the best of them by EV.
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy. Every algorithm holds either while it solves, also after a `.theta` file (until
   2026-12-26 `pio_cfr` and `original_pio` let the hands of a partial nodelock learn, `original_pio` a whole decision's
@@ -813,7 +835,10 @@ at the node, before and after):
   or `"exploit"` (least exploitable: the solve finds the way to the number that gives the other player the least: a
   price per action, added as an incentive (value + price x matchup, Pio's `set_incentives_node` semantics, never in the
   reported EVs), tuned between chunks of 10 iterations until the range takes the action as asked; then the node is
-  locked at its average strategy and solved on; theta's kernel only).
+  locked at its average strategy and solved on; theta's kernel only, in every storage and `cfr_variant` that takes a
+  nodelock). The answer's `fit` has `asked`, `reached` and `met` (within half a point); where the iterations ran out
+  before it came there `run.converged` is false and `warnings` says so (an average over many iterations moves slowly:
+  more `max_iterations`, or another `fit`).
 - `max_iterations` (default the street's, as `postflop_solve`: 2000 on a flop, 1200 on a turn or a river; decided
   2026-12-20); `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
@@ -844,7 +869,7 @@ at the node, before and after):
 - `all_runouts`: the same nodelock (or `unlock`) at this action line under every turn and river card, not only the
   cards of the line (Pio's `lock_line` / `unlock_line`; every runout must have the line). Not with `fit: "exploit"`.
 - `unlock_all` removes every nodelock postflop_lock set (and, after `upi` commands on the spot, theirs); a player
-  model stays (postflop_as_model off removes it). `undo` takes back the last nodelock edit (a postflop_lock or
+  model stays (postflop_play_as_model off removes it). `undo` takes back the last nodelock edit (a postflop_lock or
   postflop_incentives call: every decision it changed, earlier play held included), `undo` with `line` that
   decision's last edit only (Pio's `undo_edit`), `undo_all` every edit since the solve (Pio's `undo_all_edits`; the
   last 200 edits are kept, theta's kernel only). Each solves again as postflop_lock does (`max_iterations: 0`: the
@@ -855,8 +880,7 @@ at the node, before and after):
   EVs reported); an array in action order or an object by action name. It sets them without solving.
 - Pio's `kill_branch` takes a decision's action out of the solve in every Pio walk of theta's UPI (played at 0); the
   root and a runout card are refused (not an action). theta's own kernel does not read the flag and the operations
-  have no counterpart. Saves: `.theta` keeps every nodelock (and `held`); `.cfr` keeps none, so
-  `dump_tree ... drop_locks` needs no counterpart.
+  have no counterpart. A `.theta` keeps every nodelock (and `held`).
 
 **Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in
 `crates/theta-study/src/spots/exploit.rs` (theta-api lists them), engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `why.rs`):
@@ -1051,22 +1075,11 @@ one call:
     theta --json call report_queue '{"action":"add","args":{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","standard_sizes":true}}'
     theta --json call report_queue '{"action":"list"}'
 
-- `postflop_report_save` / `postflop_report_load`: a whole report in one file, so an expensive report is opened, never
-  solved again. Save takes `path` (a `.theta` file; an existing one only with `overwrite: true`), `flop` (the flop
-  report as `postflop_report` or `report_queue`'s `result` returned it), and optionally `request` (the arguments it
-  was run with), `turn` (`{flop: turn report}`) and `river` (`{"flop turn": river report}`), `title`. The file is a
-  `.theta` of kind report (header flag 3; theta-save's `report` module: the JSON, zstd-compressed). Load (`path`)
-  returns `flop`, `turn`, `river`, `request`, `title`, `time_saved` and the number of `flops`. The Postflop page's
-  flop report has Save…, and opening the file (Open, Open Recent, Finder) shows the report again. The app's turn and
-  river reports (the Sims reports, docs/GUI.md) are kept as its report documents (`js/simsreportmodel.js`: `kind`,
-  `line`, `steps`, `pot`, `behind`, `first` / `reply` actions, one row per card with both decisions' frequencies and
-  both players' EV, EQ, EQR); the server stores them as given.
+- Reports are not saved to files for now, by no operation, command or page ([reference/reports-parked.md](reference/reports-parked.md)):
+  `postflop_report_save` and `postflop_report_load` refuse. Export the numbers as CSV.
 - `file_kind`: what a file is before opening it (`path` -> `exists`, `bytes`, `format` (the extension) and `kind`:
-  preflop, postflop, multiway, report, setup, or null). Reads only the file's first bytes; the app routes a file to
+  preflop, postflop, multiway, setup, or null). Reads only the file's first bytes; the app routes a file to
   its page with it.
-
-    theta --json call postflop_report_save '{"path":"btn-bb.theta","flop":{..postflop_report answer..},"request":{..}}'
-    theta --json call postflop_report_load '{"path":"btn-bb.theta"}'
 
 - `postflop_turn_cards`: a turn decision read by what the turn card did to the flop. `handle`, `line` (the flop
   actions up to the turn card: `"check, check"` or a Pio path `"r:0:c:c"`) and `after` (turn actions after the card,
@@ -1242,28 +1255,25 @@ holding exactly the flops of another (say "low" and "disconnected" on one flop s
 and left out of the table and the patterns. Requests for a real spot (SRP BTN vs BB, 40bb, GTO Wizard ranges) are in
 `results/study_patterns_2026-12-22/`.
 
-**Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes by the file's extension:
-- `.theta` (or no extension): theta's own save. The settings (board, ranges, sizes, rake, caps, payoffs) are inside
+**Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes a `.theta` file (also without an extension):
+- Theta's own save. The settings (board, ranges, sizes, rake, caps, payoffs) are inside
   the file, and every regret and strategy sum and strategy lock of the (isomorphic) tree, compressed: `postflop_load`
   gives back exactly the solved spot (same strategies, same game values) and can solve on. `"precision":
   "strategy16"` keeps only the average strategies in 16 bits (several times smaller; for looking).
-- `.cfr`: Pio's format (strategies in 16 bits) and `<file>.theta.json` (the settings); an isomorphic spot is expanded
-  to the full tree first. Loading gives the strategies within 16/64800 per action (before 2026-12-14 a loaded `.cfr`
-  played every non-argmax action at about 50%; fixed).
-  A spot in the compact storage (`compact`, `compact_avg`) is refused; save it as `.theta`.
+- PioSOLVER's `.cfr` files are neither opened nor saved for now, by no operation, command or page ([reference/cfr-parked.md](reference/cfr-parked.md)).
 
 What is wrong with the file (no such folder, a wrong precision) is said before the solve. If it cannot be written afterwards (a full disk), a solve that was saved in the
 same call (`postflop_solve`, `postflop_solve_multiway`, `postflop_load_multiway` with more iterations, `nash` and `load` of the Monte Carlo engine) is still answered, with
 `save_error` and a warning: do not read the file then, an older one may lie there. A 2-way spot stays open to be saved again, the solve cache keeps neither answer nor file, and
 the `theta` program ends with status 1. A call that solves nothing and only writes (`postflop_save`, a copy of a 3-way spot, a viewer file) fails, and so does a live
 Monte Carlo session whose working file cannot be written when it starts: its hand is what that file holds. A file that is replaced stays whole until the new one is
-(saves, `.cfr`, a cached answer's file, `duplicate_hand`), so for a moment the disk needs room for both.
+(saves, a cached answer's file, `duplicate_hand`), so for a moment the disk needs room for both.
 
 `postflop_load` reads either (`resolve: true` solves it again from the saved settings for the exact tree);
 `postflop_node` takes `file` instead of `handle`, and reads it again when it was written again.
 
 **A file is made to be shared:** nothing of your computer goes into it but a note of the machine for finding faults, no folder paths, and no names of
-players: who is no seat ("BTN", "BB") goes by the place, P0, P1, ... What you type as a report's title or a ladder's name stays: whoever opens the file reads it.
+players: who is no seat ("BTN", "BB") goes by the place, P0, P1, ... What you type as a report's title, a ladder's name or a payout structure's name stays: whoever opens the file reads it.
 `file_info` in the answer says what a file holds (`contents`: `full`, or `strategy` to study only), where it was solved and what changed on the way.
 
 **A tree larger than your memory** opens in a smaller storage where one holds its numbers (`storage_note`), else the refusal says what it takes. Where its
@@ -1281,7 +1291,7 @@ refuse: Pio's walks know no weights. Use `postflop_node` and `postflop_solve`, o
     theta upi < tools/upi-harness/scripts/river_polar.upi        # as theta-upi does
     theta-upi < tools/upi-harness/scripts/river_polar.upi
 
-`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high); so do `calc_mes` and the accuracy at which `go` stops. Pio's text always counts chips: under a tournament model or a trusted read the solve stops on another number, the one in Theta's own answers. In that text a lock set by Pio's own commands (`lock_node`, `combo_lock_node`) counts as Pio counts it: the hands of a partial one as if they could leave it. Theta's own answers count for no locked hand (since 2026-12-26), so there a solve around such a lock reaches its accuracy. On a spot in storage 16bit, compact or compact_avg `combo_lock_node` is refused (rounded rows cannot hold some hands beside others; `lock_node` holds the whole decision). A spot solved with theta's algorithm has nodelocks of `postflop_lock` (a player model's, a trusted read) or locks of these commands, never both: beside a lock of Pio's every edit of nodelocks is refused until it is gone (`unlock_node`, `unlock_all`, or `postflop_lock` with `unlock: true` on that decision), and beside a nodelock the commands that lock, write strategies (`set_strategy`, `set_equal_strats`, `set_mes`) or solve (`go`, `solve_partial`: Pio's walks do not know Theta's nodelocks) are refused.
+`calc_results` on a spot nodelocked with `postflop_lock` counts what the players can still win around the nodelocks (until 2026-12-25 it let a nodelocked hand leave its row and could read many times too high); so do `calc_mes` and the accuracy at which `go` stops. Pio's text always counts chips: under a tournament model or a trusted read the solve stops on another number, the one in Theta's own answers. In that text a lock set by Pio's own commands (`lock_node`, `combo_lock_node`) counts as Pio counts it: the hands of a partial one as if they could leave it. Theta's own answers count for no locked hand (since 2026-12-26), so there a solve around such a lock reaches its accuracy. On a spot in storage 16bit, compact or compact_avg `combo_lock_node` is refused (rounded rows cannot hold some hands beside others; `lock_node` holds the whole decision). A spot solved with theta's algorithm has nodelocks of `postflop_lock` (a player model's, a trusted read) or locks of these commands, never both: beside a lock of Pio's every edit of nodelocks is refused until it is gone (`unlock_node`, `unlock_all`, or `postflop_lock` with `unlock: true` on that decision), and beside a nodelock the commands that lock, write strategies (`set_strategy`, `set_equal_strats`, `set_mes`) or solve (`go`, `solve_partial`: Pio's walks do not know Theta's nodelocks) are refused, and so is `load_script`, whose file may hold any of them.
 
 A UPI script sets the board, pot, stacks, ranges and bet sizes, builds the tree, solves and queries it (`set_board`,
 `set_pot`, `set_eff_stack`, `set_range`, `set_bet_sizes`, `build_tree`, `go`, `wait_for_solver`, `show_strategy`,
@@ -1294,11 +1304,10 @@ refused.
 navigation; being reworked by the GUI stream).
 
 Accuracy: solves stop at a target exploitability: % of the pot under chip EV (zero-sum), % of the two players'
-equity under a tournament model (general-sum; each player's `gain` too). Known limits: Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`); saved `.cfr` files
-store 16-bit strategies and load only with the settings they were built with (theta's `.theta.json`, or the same UPI
-settings before `load_tree`); a `.cfr` holds neither tournament payoffs nor nodelocks: theta's `.theta.json` beside it does, and opening puts both back (nodelocks
-since 2026-12-25; a file from before does not say which hands were nodelocked, so the whole decision is, with a warning). `resolve: true` rebuilds from the settings, payoffs included, not
-nodelocks. A `.theta` save records everything.
+equity under a tournament model (general-sum; each player's `gain` too). Known limits: Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`).
+`resolve: true` solves the spot again from the start as the file
+has it, nodelocks, bonuses and a trusted read too (until 2026-12-26 the plain game, without a word); with `plain: true` the game alone. A file solved on another tree than its settings give in this version is refused with the first line that differs; `resolve: true` then solves
+the settings alone and names in `file_info.notes` the nodelocks, bonuses and trusted read it did not take over. A `.theta` save records everything.
 
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
 threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); the
@@ -1324,7 +1333,7 @@ Flops with an SPR under 1, rivers, 3-way solves and Play's own re-solves keep t^
 - **The SPR** is the call's `stack` over its `pot` at the root: the effective stack, so with uneven stacks the shorter one (`table.stacks` only price the payouts). A stack of exactly the pot is an SPR of 1. Bet rounding (`chip_unit`) does not enter; a stack
   less than a millionth of the pot short of it, as a sum of decimals can be, counts as the pot.
 - **Every solve that starts on a flop says which it ran** in `run.cfr_variant` (`dcfr` or `dcfr-g4`; not in the storages without averages): `postflop_solve`, nodelocks and the other re-solves of its handle, each row of `postflop_report` and of `postflop_patterns`' drill-down, the solves of `postflop_auto_sizing`, the steps of `postflop_ladder`, the levels of a trust sweep, `postflop_load`, each postflop decision of My Hands.
-- **A saved solve keeps the weight it was started with**, `.theta` and `.cfr` alike: a flop saved with t^2 before this default goes on with t^2 (its `spot` then names `cfr_variant` `dcfr`), also with `resolve: true`. A `.cfr` saved before 2026-12-25 does not say how it was averaged: its strategies are read as they are and no weight is named; solved again (`resolve: true`, a nodelock, more iterations) it runs the default for its board and SPR, like a new spot, and the answer names that. A head start between edited spots carries no averages, so the new spot runs its own weight.
+- **A saved solve keeps the weight it was started with**, a flop saved with t^2 before this default goes on with t^2 (its `spot` then names `cfr_variant` `dcfr`), also with `resolve: true`. A head start between edited spots carries no averages, so the new spot runs its own weight.
 - The GPU kernels take the weight as a number, so the rule is the same there.
 
 At the same number of iterations t^4 is usually the more accurate as well (126 of 128 turns after 200 iterations). Under either weight the average can get worse again for a while late in a solve, below about 0.5 % of the pot: with t^4 on more turns
@@ -1358,6 +1367,8 @@ converge (exploitability is measured on the answer, so a solve says so). A `.the
 save of a low-memory solve is a normal save (the last iterate as the strategy sums). It runs on the GPU too (`device`,
 below; `dcfr+` without `prune`). theta-postflop: `KernelOptions::last_iterate`, `tree::build_without_sums`,
 `Game::park_last_iterate`.
+A solve in `low_memory` or `compact` that stops above its accuracy says so (`run.last_iterate_note`, `last_iterate_note` with the results, a line of the text, and a note beside the accuracy in the app; 3-way among the `warnings`): these keep no average
+strategy, and `f32`, or `16bit` where f32 does not fit, gets nearer.
 
 **Compact storage** (`"storage": "compact"`, speed pass 2026-12-17, `results/speed_pass_2026-12-17/README.md`): for
 trees that do not fit even in low memory. It is `low_memory` (DCFR+, no strategy sums, the last iterate is the answer)
@@ -1397,7 +1408,7 @@ effect, a nodelock on a river and a player model build those rivers one by one f
 tree without the merge for bunching), and the compact storage does not merge. `THETA_DEAD_RIVERS=0` turns the merge
 off for the process (to compare, or to read a node count as before), `THETA_DEAD_RIVERS=1` turns it on for every device; a
 `.theta` save records whether its tree was merged and opens into a game built the same way, whatever the setting or the
-device is when it is opened. Pio's `.cfr` files are byte for byte the same either way.
+device is when it is opened.
 
 **`storage: "compact_avg"`** (`auto` picks it only for a report against a player model that does not fit in f32; `results/storage_compare_2026-12-20`): the
 compact storage without the levers plus strategy sums, u16 beside each 8-bit river row (2 bytes per river entry and a
@@ -1686,7 +1697,7 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
     cargo run --release -p theta-api --example multiway_bench_eval -- spot.json   # times the showdown evaluators
 
 A player's `range` is text or `{"gtow": {file, line, actor}}`. `bunching` and `seats` are section 9's (three `{"gtow"}` ranges at one
-closed line, or `"seats":{"in_pot":["CO","BTN","BB"],"big_blind":1}`, turn it on by themselves); multiway
+closed line, or `"seats":{"in_pot":["CO","BTN","BB"]}` with `big_blind`, turn it on by themselves); multiway
 always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
 the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`. A `method` of
 `exact` or `separable` (2-player methods) is solved with `marginal` too, on the CPU and the GPU; the answer's `bunching.method` says `marginal`. A spot in which
@@ -1737,8 +1748,8 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   `caps: {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1, "min_bet": null, "max_bet_total": null}`
   with section 7's meaning (Washington: bet + 3 raises, $300 max wager).
 - **Tournaments:** `equity` exactly as for `nash` (section 6); `others` (stacks of the seats not in the hand) or
-  `table_stacks` + each player's `seat` (`fgs` needs these; with `blinds`: `big_blind`, `small_blind`, `ante`, `ante_type`, and
-  `moving_button`, for the next hands); bounty lists in table order. Example:
+  `table_stacks` + each player's `seat` (`fgs` needs these; with `small_blind`, `big_blind`, `ante`, `ante_type` and
+  `moving_button` for the next hands); bounty lists in table order. Example:
   `"equity": {"model": "icm", "payouts": [40,25,15,10,6,4], "bounty": {"type": "progressive", "bounties": [10,10,10,10,10,10]}},
   "others": [20, 15, 50]`. EVs are then in the payout unit.
 - **Node locks:** `locks: [{"line": "x-b3", "player": "CO", "strategy": {"x": "AA,KK", "b9": "QQ"}, "combos": null,
@@ -1820,7 +1831,7 @@ EQ and EQR (theta's own EQR, which is GTOW's since 2026-12-17: no conversion); i
 differs from GTOW's or GTOW's EQR is not its EV / (EQ x $P$). `--turn` / `--flop` also solve the turn / flop root
 from GTOW's ranges (`--flop --light --lighter --cap 3` keeps a flop tree near 3 GB: GTOW's c-bet size and all-in on the
 flop, one size and all-in raises below, with `--memory-mb 3500`; `--estimate` prints the tree's memory and stops;
-`--reuse` reads the .cfr files of an earlier run in `--out` again; `--no-river` skips the rivers; `--river-menus
+`--reuse` reads the .theta files of an earlier run in `--out` again; `--no-river` skips the rivers; `--river-menus
 saved|preset|RULES.json` sets the river menus below a turn or flop solve: the saved river's, `tree_preset
 gtow_library`, or `runout_bets` rules read from GTO Wizard; `--gtow-rounding` rounds the turn and flop sizes to GTO
 Wizard's whole % with `chip_unit` 5). Results in `results/gtow_reference_2026-12-17/` and `results/eqr_gtow_pot_2026-12-17/`.
@@ -1909,8 +1920,7 @@ for that hand): for viewing; it cannot become a `.hrcz` again, and sampling more
     theta convert spot.hrcz spot-view.theta --precision strategy16
     theta load spot.theta --node 120
 
-A live hand (`/api/live/<id>/save`) takes `"precision": "strategy16"` too (a `.theta` path). Postflop: `.theta` or
-Pio's `.cfr` (section 9); multiway: `.theta` (section 10).
+A live hand (`/api/live/<id>/save`) takes `"precision": "strategy16"` too (a `.theta` path). Postflop: `.theta` (section 9); multiway: `.theta` (section 10).
 
 Reference: [solver reference](reference/solver.md) ("Save files", "theta's save format", "Hand views and node commands") and
 [structures, ranges and exports](reference/structures-ranges-exports.md).
@@ -2020,14 +2030,13 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
 
 - **File menu** (macOS: the menu bar; Windows and Linux: in the window, Ctrl for ⌘): New Sim ⌘N (the Sims home),
   Open… ⌘O, Open Recent (Clear Menu), Close Window ⌘W, Save ⌘S (into the sim's file: its autosave or the file it was
-  saved as), Save As… ⇧⌘S, Save Setup Only… (preflop: the hand config, .json), Save Report… (the flop report on
-  screen), Export (HRC .hrcz for a preflop hand, PioSOLVER .cfr for a postflop tree), Show Sims Folder ⌥⌘R. Items
+  saved as), Save As… ⇧⌘S, Save Setup Only… (preflop: the hand config, .json), Export (HRC .hrcz for a preflop hand), Show Sims Folder ⌥⌘R. Items
   that do not apply to the page are greyed out.
-- **The system's Open and Save panels.** Save As first asks theta's two choices, Format (theta .theta, or HRC .hrcz
-  for preflop / PioSOLVER .cfr for postflop) and Precision for .theta (Exact: the same numbers, can keep solving;
+- **The system's Open and Save panels.** Save As first asks theta's two choices, Format (preflop: theta .theta, or HRC
+  .hrcz) and Precision for .theta (Exact: the same numbers, can keep solving;
   Small: strategies only), then the system's panel names the file and the folder (it starts in the Sims folder).
-- **Double-click** a `.theta`, `.hrcz` or `.cfr` in Finder or Explorer to open it in theta (the app bundle registers
-  the three; macOS draws their icons from the app's icon, the bird), or **drop** one on the window. A file named on
+- **Double-click** a `.theta` or `.hrcz` in Finder or Explorer to open it in theta (the app bundle registers
+  both; macOS draws their icons from the app's icon, the bird), or **drop** one on the window. A file named on
   the command line (`theta-desktop FILE`) opens too.
 - **The Sims folder** (`~/Documents/Theta Poker/Sims`: the folder keeps its name whatever the brand, so saved sims stay put; or the documents folder of Windows and Linux; Settings, Library
   files: Change…, or `THETA_SIMS_DIR`): every finished solve is saved there on its own, exact (a Monte Carlo preflop
@@ -2039,7 +2048,7 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
 The page reaches the shell only through a few commands of its own (`crates/theta-desktop/src/bridge.rs` says which
 and why that is safe: no Tauri core or plugin commands, files only as the user picked them). The web GUI in a
 browser keeps the in-page Save and Open dialogs. `crates/theta-desktop/check-files.sh THETA_BIN` checks Save, Open,
-report files, the autosave and the recent files in the real window.
+the autosave and the recent files in the real window.
 
 **Practice** (`practice_round`, `practice_grade`, `practice_score`; the GUI's Practice page, `X`; after GTOpen 1.60.0,
 reimplemented): your own decisions from a My hands review, dealt again one at a time. Nothing is solved: the review
@@ -2173,11 +2182,10 @@ More on Preflop:
   greyed with the reason.
 
 **Open and Save** (Preflop and Postflop, buttons in the spot header). Save writes theta's own format (`.theta`) by
-default: the dialog offers the other format of the page (HRC's `.hrcz` for a preflop hand, Pio's `.cfr` for a
-postflop tree) and, for `.theta`, the precision (Exact f32: everything, solves on after opening; Small strategy16:
+default: the dialog offers HRC's `.hrcz` too for a preflop hand and, for `.theta`, the precision (Exact f32: everything, solves on after opening; Small strategy16:
 the average strategies in 16 bits, several times smaller, for viewing). A bare file name is in the theta folder. A
 push/fold (enumerated) preflop solve is saved as its setup (`.json`), which solves again in seconds. Open takes
-`.theta`, `.hrcz`, `.hrcv` (HRC's viewer save) and `.cfr`, and a recent file from the list: a preflop hand opens on
+`.theta`, `.hrcz`, `.hrcv` (HRC's viewer save), and a recent file from the list: a preflop hand opens on
 Preflop and a postflop tree on Postflop, and a multiway `.theta` on the 3-way page, whichever page
 you opened it from. The Sims home lists the recent files under Continue. The format and precision
 you chose are remembered in this browser. Both dialogs browse the theta folder (Up, New folder, Upload from this
@@ -2201,8 +2209,9 @@ theta's mix and WHY for your hand; **Open in Postflop** fills the bet sizing wit
 ones (33 / 75 / 125 % bets, 60 % raises), as many as fit in memory by theta's tree-memory estimate (the flop overbet
 goes first, then the turn's and the river's common sizes).
 
-**Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats and seat value;
-equities, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot"),
+**Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats, seat value and the cash
+behind the seats; equities, seat chances, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot", which
+says what this page cannot hold of it: bounties, a target stack, FGS),
 **Bubble factors** (stacks, blinds, ICM or multi-table ICM, KO / PKO, dead SB, moving button, or a saved hand; the
 grid of bubble factors or risk premiums, copy as CSV / JSON, export to a file), **Equity** (two or three ranges,
 win / tie / lose, three-way finishing orders, the hero's equity by hand, copy report), **Structures** (built-in, and a
@@ -2246,7 +2255,9 @@ on to see how the other player adapted.
 - **Locks bar** under the line: a chip per locked node (who, where, its mix; click to go there, × to remove), Undo /
   Redo of lock edits (`⌘/Ctrl+Z`, `⇧⌘/Ctrl+Z`). Lock options: *Solve after locking* (off: lock now, an amber line
   says the strategies are the older solve's until *Re-solve*) and *Freeze earlier decisions* (locks the line to this
-  node as solved). Set frequencies offers *Least EV loss*, *Scale* or *Least exploitable* (which hands change).
+  node as solved). Set frequencies offers *Least EV loss*, *Scale* or *Least exploitable* (which hands change). One
+  frequency typed is `postflop_lock`'s `frequency`; with several (*Least EV loss* only) the page gives the hands out by the
+  same values and sends the whole decision.
 - **Trust the read** (hand panel, when there are locks): the villain's locks are the read; a slider (5 % steps),
   *Solve at N%*, *Sweep* (100 to 0 %) and a chart of the hero's EV against the read (solid) and in the worst case
   (dashed) by trust; click a point to solve at that level.
@@ -2383,7 +2394,7 @@ in memory, never an answer.
 
 | What | Setting (default) | Over the limit |
 |---|---|---|
-| Open postflop spots (`postflop_solve`, `postflop_load`, reports' solves while they run) | `THETA_OPEN_SOLVES_MB` (a quarter of the machine's memory, at least 1 GB) | the spots used longest ago and not in use are written to `spill/<process>/` in theta's cache directory (`.theta`, exact) and freed; the next call on a handle reads it back. Spots solved with Pio's algorithms, loaded from a `.cfr` without settings, on the GPU, with trust set or touched by `upi` stay in memory. Handles are never closed for you |
+| Open postflop spots (`postflop_solve`, `postflop_load`, reports' solves while they run) | `THETA_OPEN_SOLVES_MB` (a quarter of the machine's memory, at least 1 GB) | the spots used longest ago and not in use are written to `spill/<process>/` in theta's cache directory (`.theta`, exact) and freed; the next call on a handle reads it back. Spots solved with Pio's algorithms, on the GPU, with trust set or touched by `upi` stay in memory. Handles are never closed for you |
 | Finished flop reports (repeat questions answered from memory) | `THETA_REPORT_CACHE` (64 reports), `THETA_REPORT_CACHE_MB` (256) | the least recently used report is dropped (asked again, it is solved again) |
 | Play vs theta's preflop blueprints | `THETA_PLAY_BLUEPRINTS` (8) | dropped, read back from its file when needed |
 | Play vs theta's per-session locks | `THETA_PLAY_LOCK_IDLE_S` (600 s) | forgotten when idle (the session itself is a file) |
@@ -2417,8 +2428,8 @@ in memory, never an answer.
 - **FGS and ICM, batched.** FGS values the next hands breadth first: all the different hands at each depth are
   collected, then valued from the last depth up, each depth as one batch on every thread, with the threshold solver
   remembering values while the thresholds they depend on stay the same; the end states valued by ICM are valued 8 at
-  a time side by side (`theta_payout::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with 100+ players at other
-  tables) the ends of a tree are too. The numbers are the same to the last bit as the classic order of work, which
+  a time side by side (`theta_payout::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with more than 20 players
+  left) the ends of a tree are too. The numbers are the same to the last bit as the classic order of work, which
   stays selectable for comparisons: `THETA_FGS=classic` (FGS recursion as HRC does it), `THETA_ICM=classic` (ICM and
   DE-ICM's field one at a time), `THETA_ENDS=classic` (tree ends one at a time). Measured on final tables (push/fold): FGS
   depth 1 3-3.7x faster, depth 2 1.8-2.5x, depth 3 1.75x; MTT ICM with 1000 players at other tables 2x (most of it
@@ -2743,7 +2754,7 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   session, under the call's `handle` or a new one, so `postflop_node`, `postflop_lock` and `postflop_save` work as after
   a solve. With `save` (a `.theta` path, or `.hrcz` / `.theta` for `nash`, `.theta` for multiway) the saved file is
   kept too, and a later hit writes a copy to the call's `save` path (`saved.from_cache: true`); a call that saves but
-  whose entry has no file solves again. A `postflop_solve` with a `.cfr` save is not cached.
+  whose entry has no file solves again.
 - **Monte Carlo** results are noisy, so the seed is part of the question (`seed`, default 1, as the solver uses): the
   cache answers only the same number of deals from the same seed. With `threads: 1` the stored result is exactly what
   a new run gives; with more threads it is an equivalent run of that seed (another run differs by sampling noise

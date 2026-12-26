@@ -282,13 +282,13 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.0046,
-                  "ev": 7.817
+                  "ev": 7.813
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.9954,
-                  "ev": 8.587
+                  "ev": 8.445
                 }
               ],
               "by_class": [
@@ -346,19 +346,19 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.73,
-                  "ev": 1.762
+                  "ev": 1.378
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.2164,
-                  "ev": 5.914
+                  "ev": 5.373
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
                   "frequency": 0.0536,
-                  "ev": 4.278
+                  "ev": 3.526
                 }
               ],
               "by_class_after_check": [
@@ -482,13 +482,13 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.0559,
-                  "ev": 4.168
+                  "ev": 4.127
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.9441,
-                  "ev": 6.994
+                  "ev": 6.751
                 }
               ],
               "by_class": [
@@ -574,19 +574,19 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.3933,
-                  "ev": 2.799
+                  "ev": 2.836
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.2094,
-                  "ev": 8.797
+                  "ev": 8.307
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
                   "frequency": 0.3973,
-                  "ev": 9.183
+                  "ev": 8.481
                 }
               ],
               "by_class_after_check": [
@@ -877,7 +877,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 2,
         "flops_by_storage": {
@@ -1016,7 +1016,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (77%), Air (9%), Draws (7%).",
         "  IP's checks come mostly from Middle and weak pairs (63%), Overpair / top pair (14%), Air (12%).",
         "2 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
         "  least exact flop by its weaker side: As8s3d, 0.08% of the pot (weaker side: out of position, 0.09%)",
         "  all            OOP: Check 3%, Bet 50% 97% | IP after check: Check 56%, Bet 50% 21%, All-in 23%",
@@ -1148,15 +1148,15 @@
                 "frequency": 0.7113,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.1991,
-                  "denial": 0.0259,
+                  "value": 0.1974,
+                  "denial": 0.0258,
                   "bluff": 0.0,
                   "draw": 0.0,
                   "lost": 0.0,
                   "pays": -0.026,
                   "bloat": -0.0014,
                   "raised": 0.0,
-                  "split": 0.0008
+                  "split": 0.0009
                 }
               },
               {
@@ -1199,12 +1199,12 @@
                 "frequency": 0.3219,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.239,
-                  "denial": 0.0389,
+                  "value": 0.2389,
+                  "denial": 0.0388,
                   "bluff": 0.0,
                   "draw": 0.0,
                   "lost": 0.0,
-                  "pays": -0.0809,
+                  "pays": -0.0807,
                   "bloat": 0.0,
                   "raised": 0.0,
                   "split": 0.0
@@ -1217,11 +1217,11 @@
                 "flops": 1,
                 "bet_parts": {
                   "value": 0.0,
-                  "denial": 0.0839,
-                  "bluff": 0.2132,
+                  "denial": 0.0847,
+                  "bluff": 0.2124,
                   "draw": 0.0,
                   "lost": 0.0,
-                  "pays": -0.3477,
+                  "pays": -0.3465,
                   "bloat": 0.0,
                   "raised": 0.0,
                   "split": 0.0
@@ -1448,13 +1448,13 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.0559,
-                  "ev": 4.168
+                  "ev": 4.127
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.9441,
-                  "ev": 6.994
+                  "ev": 6.751
                 }
               ],
               "by_class": [
@@ -2156,19 +2156,19 @@
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.3933,
-                  "ev": 2.799
+                  "ev": 2.836
                 },
                 {
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 0.2094,
-                  "ev": 8.797
+                  "ev": 8.307
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
                   "frequency": 0.3973,
-                  "ev": 9.183
+                  "ev": 8.481
                 }
               ],
               "by_class_after_check": [
@@ -2254,32 +2254,32 @@
                     "combos": 12.0,
                     "frequency": 0.71132,
                     "parts": {
-                      "value": 0.18882,
-                      "denial": 0.02584,
+                      "value": 0.18684,
+                      "denial": 0.02578,
                       "bluff": 0.0,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.0258,
-                      "bloat": -0.0013,
+                      "pays": -0.02574,
+                      "bloat": -0.00127,
                       "raised": 0.0,
-                      "split": 0.00104
+                      "split": 0.00108
                     },
                     "bet_parts": {
-                      "value": 0.19907,
-                      "denial": 0.02589,
+                      "value": 0.19741,
+                      "denial": 0.02582,
                       "bluff": 0.0,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.02603,
-                      "bloat": -0.00143,
+                      "pays": -0.02598,
+                      "bloat": -0.0014,
                       "raised": 0.0,
-                      "split": 0.00082
+                      "split": 0.00086
                     },
                     "from": {
                       "value": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 1.9907
+                          "amount": 1.97406
                         },
                         {
                           "kind": "King high",
@@ -2297,11 +2297,11 @@
                       "denial": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 0.12882
+                          "amount": 0.12826
                         },
                         {
                           "kind": "King high",
-                          "amount": 0.12782
+                          "amount": 0.12771
                         },
                         {
                           "kind": "Middle pair",
@@ -2323,20 +2323,20 @@
                       "pays": [
                         {
                           "kind": "Set",
-                          "amount": -0.26033
+                          "amount": -0.25981
                         }
                       ],
                       "bloat": [
                         {
                           "kind": "the same hand",
-                          "amount": -0.01428
+                          "amount": -0.01401
                         }
                       ],
                       "raised": [],
                       "split": [
                         {
                           "kind": "the same hand",
-                          "amount": 0.00823
+                          "amount": 0.00859
                         }
                       ]
                     }
@@ -2347,23 +2347,23 @@
                     "combos": 3.0,
                     "frequency": 0.3219,
                     "parts": {
-                      "value": 0.23941,
-                      "denial": 0.03913,
+                      "value": 0.23924,
+                      "denial": 0.03903,
                       "bluff": 0.0,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.08134,
+                      "pays": -0.08114,
                       "bloat": 0.0,
                       "raised": 0.0,
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 0.23904,
-                      "denial": 0.03891,
+                      "value": 0.23887,
+                      "denial": 0.03881,
                       "bluff": 0.0,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.08091,
+                      "pays": -0.0807,
                       "bloat": 0.0,
                       "raised": 0.0,
                       "split": 0.0
@@ -2372,7 +2372,7 @@
                       "value": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 2.39043
+                          "amount": 2.38866
                         },
                         {
                           "kind": "King high",
@@ -2390,11 +2390,11 @@
                       "denial": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 0.30308
+                          "amount": 0.30265
                         },
                         {
                           "kind": "King high",
-                          "amount": 0.08447
+                          "amount": 0.08387
                         },
                         {
                           "kind": "Middle pair",
@@ -2420,11 +2420,11 @@
                       "pays": [
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": -0.62548
+                          "amount": -0.62349
                         },
                         {
                           "kind": "Set",
-                          "amount": -0.18364
+                          "amount": -0.18355
                         }
                       ],
                       "bloat": [],
@@ -2439,22 +2439,22 @@
                     "frequency": 0.06402,
                     "parts": {
                       "value": 0.0,
-                      "denial": 0.06035,
-                      "bluff": 0.23332,
+                      "denial": 0.06343,
+                      "bluff": 0.23013,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.38121,
+                      "pays": -0.37581,
                       "bloat": 0.0,
                       "raised": 0.0,
                       "split": 0.0
                     },
                     "bet_parts": {
                       "value": 0.0,
-                      "denial": 0.08387,
-                      "bluff": 0.21315,
+                      "denial": 0.08468,
+                      "bluff": 0.21241,
                       "draw": 0.0,
                       "lost": 0.0,
-                      "pays": -0.34774,
+                      "pays": -0.34651,
                       "bloat": 0.0,
                       "raised": 0.0,
                       "split": 0.0
@@ -2477,11 +2477,11 @@
                       "denial": [
                         {
                           "kind": "King high",
-                          "amount": 0.83739
+                          "amount": 0.84548
                         },
                         {
                           "kind": "Middle pair",
-                          "amount": 0.00133
+                          "amount": 0.00132
                         },
                         {
                           "kind": "Flush draw",
@@ -2491,7 +2491,7 @@
                       "bluff": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 2.13145
+                          "amount": 2.12407
                         },
                         {
                           "kind": "Top pair, top kicker",
@@ -2511,15 +2511,15 @@
                       "pays": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": -2.17359
+                          "amount": -2.16602
                         },
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": -0.85364
+                          "amount": -0.85054
                         },
                         {
                           "kind": "Set",
-                          "amount": -0.45014
+                          "amount": -0.44853
                         },
                         {
                           "kind": "Flush draw",
@@ -2651,7 +2651,7 @@
                         },
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": 2.1409
+                          "amount": 2.14089
                         },
                         {
                           "kind": "Middle pair",
@@ -2893,7 +2893,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 1,
         "flops_by_storage": {
@@ -3032,7 +3032,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (77%), Air (9%), Draws (8%).",
         "  IP's checks come mostly from Middle and weak pairs (91%), Air (8%), Overpair / top pair (1%).",
         "1 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): As8s3d",
         "  least exact flop by its weaker side: As8s3d, 0.08% of the pot (weaker side: out of position, 0.09%)",
         "  all            OOP: Check 6%, Bet 50% 94% | IP after check: Check 39%, Bet 50% 21%, All-in 40%",
@@ -3082,7 +3082,7 @@
               "group": "Draws",
               "share": 0.0119,
               "actions": [
-                0.4103,
+                0.4104,
                 0.2194,
                 0.3703
               ]
@@ -3348,26 +3348,26 @@
             },
             "oop": {
               "equity": 0.71596016,
-              "ev": 8.66767571,
-              "eqr": 1.2106366,
+              "ev": 8.66767648,
+              "eqr": 1.2106367,
               "actions": [
                 {
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.1191,
-                  "ev": 9.229
+                  "ev": 9.153
                 },
                 {
                   "key": "bet 33",
                   "label": "Bet 33%",
                   "frequency": 0.678,
-                  "ev": 8.472
+                  "ev": 8.27
                 },
                 {
                   "key": "bet 75",
                   "label": "Bet 75%",
                   "frequency": 0.2029,
-                  "ev": 9.804
+                  "ev": 9.78
                 }
               ],
               "by_class": [
@@ -3430,32 +3430,32 @@
             },
             "ip": {
               "equity": 0.28403984,
-              "ev": 1.33232457,
-              "eqr": 0.469062568,
+              "ev": 1.33232374,
+              "eqr": 0.469062277,
               "actions_after_check": [
                 {
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.981,
-                  "ev": 1.249
+                  "ev": 0.829
                 },
                 {
                   "key": "bet 33",
                   "label": "Bet 33%",
                   "frequency": 0.0115,
-                  "ev": 2.721
+                  "ev": 2.377
                 },
                 {
                   "key": "bet 75",
                   "label": "Bet 75%",
                   "frequency": 0.0053,
-                  "ev": 2.642
+                  "ev": 2.176
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
                   "frequency": 0.0023,
-                  "ev": 1.511
+                  "ev": 0.756
                 }
               ],
               "by_class_after_check": [
@@ -3550,15 +3550,15 @@
               ],
               "why_after_check": null
             },
-            "exploitability_pct": 0.640611035,
+            "exploitability_pct": 0.641078816,
             "worst_gain": {
               "player": "oop",
-              "gain": 0.10292934,
-              "gain_pct": 1.0292934
+              "gain": 0.103027751,
+              "gain_pct": 1.03027751
             },
             "weaker_side": {
               "player": "ip",
-              "gain_pct": 1.0292934
+              "gain_pct": 1.03027751
             },
             "iterations": 25,
             "seconds": "<masked>",
@@ -3570,7 +3570,7 @@
             "root_movement_pp": 35.76,
             "settle_warning": {
               "kind": "unsettled",
-              "movement_pp": 35.75633,
+              "movement_pp": 35.75553,
               "band_pp": 5.0,
               "span": 0.5,
               "iterations": 25,
@@ -3588,26 +3588,26 @@
             },
             "oop": {
               "equity": 0.620443535,
-              "ev": 6.8846175,
-              "eqr": 1.10962837,
+              "ev": 6.88461738,
+              "eqr": 1.10962835,
               "actions": [
                 {
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.2523,
-                  "ev": 7.086
+                  "ev": 6.606
                 },
                 {
                   "key": "bet 33",
                   "label": "Bet 33%",
                   "frequency": 0.6665,
-                  "ev": 7.131
+                  "ev": 7.016
                 },
                 {
                   "key": "bet 75",
                   "label": "Bet 75%",
                   "frequency": 0.0813,
-                  "ev": 6.896
+                  "ev": 6.687
                 }
               ],
               "by_class": [
@@ -3671,7 +3671,7 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.4103
+                      "frequency": 0.4104
                     },
                     {
                       "key": "bet 33",
@@ -3706,32 +3706,32 @@
             },
             "ip": {
               "equity": 0.379556468,
-              "ev": 3.11538272,
-              "eqr": 0.820795583,
+              "ev": 3.11538288,
+              "eqr": 0.820795624,
               "actions_after_check": [
                 {
                   "key": "check",
                   "label": "Check",
                   "frequency": 0.8755,
-                  "ev": 3.904
+                  "ev": 3.09
                 },
                 {
                   "key": "bet 33",
                   "label": "Bet 33%",
                   "frequency": 0.1002,
-                  "ev": 6.099
+                  "ev": 5.488
                 },
                 {
                   "key": "bet 75",
                   "label": "Bet 75%",
                   "frequency": 0.0186,
-                  "ev": 7.806
+                  "ev": 7.736
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
                   "frequency": 0.0057,
-                  "ev": 5.314
+                  "ev": 4.592
                 }
               ],
               "by_class_after_check": [
@@ -3826,15 +3826,15 @@
               ],
               "why_after_check": null
             },
-            "exploitability_pct": 1.54404161,
+            "exploitability_pct": 1.54404209,
             "worst_gain": {
               "player": "oop",
-              "gain": 0.18579101,
-              "gain_pct": 1.8579101
+              "gain": 0.18579111,
+              "gain_pct": 1.8579111
             },
             "weaker_side": {
               "player": "ip",
-              "gain_pct": 1.8579101
+              "gain_pct": 1.8579111
             },
             "iterations": 25,
             "seconds": "<masked>",
@@ -3846,7 +3846,7 @@
             "root_movement_pp": 37.96,
             "settle_warning": {
               "kind": "unsettled",
-              "movement_pp": 37.95564,
+              "movement_pp": 37.95569,
               "band_pp": 5.0,
               "span": 0.5,
               "iterations": 25,
@@ -3931,15 +3931,15 @@
                 "from": [
                   {
                     "group": "Two pair or better",
-                    "share": 0.437766848
+                    "share": 0.437763661
                   },
                   {
                     "group": "Middle and weak pairs",
-                    "share": 0.284790854
+                    "share": 0.284788781
                   },
                   {
                     "group": "Overpair / top pair",
-                    "share": 0.213152112
+                    "share": 0.21315056
                   }
                 ]
               }
@@ -4063,7 +4063,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 2,
         "flops_by_storage": {
@@ -4071,15 +4071,15 @@
         },
         "least_exact": {
           "flop": "As8s3d",
-          "exploitability_pct": 1.54404161,
+          "exploitability_pct": 1.54404209,
           "worst_gain": {
             "player": "oop",
-            "gain": 0.18579101,
-            "gain_pct": 1.8579101
+            "gain": 0.18579111,
+            "gain_pct": 1.8579111
           },
           "weaker_side": {
             "player": "ip",
-            "gain_pct": 1.8579101
+            "gain_pct": 1.8579111
           }
         },
         "game": {
@@ -4212,7 +4212,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (79%), Middle and weak pairs (16%), Draws (2%).",
         "  IP's checks come mostly from Middle and weak pairs (39%), Overpair / top pair (39%), Air (12%).",
         "2 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
         "  least exact flop by its weaker side: As8s3d, 1.54% of the pot (weaker side: in position, 1.86%)",
         "  all            OOP: Check 16%, Bet 33% 67%, Bet 75% 16% | IP after check: Check 95%, Bet 33% 4%, Bet 75% 1%, All-in 0%",
@@ -4439,7 +4439,7 @@
                   "key": "bet 50",
                   "label": "Bet 50%",
                   "frequency": 1.0,
-                  "ev": 9.278
+                  "ev": 8.977
                 }
               ],
               "by_class": [
@@ -4807,7 +4807,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "flops_asked": 1,
         "flops_by_storage": {
@@ -4945,7 +4945,7 @@
         "  IP (after a check) bets b50 35% of the time (35% in all); checks 65% of the time.",
         "  IP's checks come mostly from Middle and weak pairs (48%), Overpair / top pair (21%), Overcards / high card (16%).",
         "1 flops",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c",
         "  least exact flop by its weaker side against the model: Kh7d2c, 0.00% of the pot",
         "  all            OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
@@ -5053,7 +5053,7 @@
         "unseparable": 0,
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "narrow_fold_flops": null
       },
@@ -5063,7 +5063,7 @@
         "  always 33.0%: loses 0.081 a hand",
         "  always 100.0%: loses 0.000 a hand",
         "  0 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     },
     {
@@ -5124,7 +5124,7 @@
         "unseparable": 1,
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          "reason": "who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
         },
         "narrow_fold_flops": null
       },
@@ -5134,7 +5134,7 @@
         "  always 50.0%: loses 0.000 a hand",
         "  always 100.0%: loses 0.001 a hand",
         "  1 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
-        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip) and big_blind, or bunching"
       ]
     }
   ]

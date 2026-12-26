@@ -472,6 +472,8 @@ postflop_solve	app	postflop.js#postflop_solve
 postflop_solve.board	app	postflop.js
 postflop_solve.pot	app	postflop.js
 postflop_solve.stack	app	postflop.js
+postflop_solve.small_blind	app	amounts.js
+postflop_solve.big_blind	app	amounts.js
 postflop_solve.oop_range	app	postflop.js
 postflop_solve.oop_range.gtow	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
 postflop_solve.oop_range.gtow.actor	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
@@ -515,7 +517,6 @@ postflop_solve.caps.min_bet	app	postflopform.js
 postflop_solve.bunching	app	postflopform.js
 postflop_solve.seats	app	postflopform.js
 postflop_solve.seats.players	app	postflopform.js
-postflop_solve.seats.big_blind	app	postflopform.js
 postflop_solve.seats.depth_bb	app	postflopform.js
 postflop_solve.seats.pot_type	app	postflopform.js
 postflop_solve.seats.dead_sb	app	postflopform.js
@@ -591,11 +592,9 @@ postflop_solve.table.stacks	app	payouts.js
 postflop_solve.table.other_stacks	app	payouts.js
 postflop_solve.table.table_stacks	app	payouts.js
 postflop_solve.table.seats	app	payouts.js
-postflop_solve.table.ante_type	app	payouts.js
+postflop_solve.ante_type	app	amounts.js
 postflop_solve.table.moving_button	app	payouts.js
-postflop_solve.table.big_blind	app	payouts.js
-postflop_solve.table.small_blind	app	payouts.js
-postflop_solve.table.ante	app	payouts.js
+postflop_solve.ante	app	amounts.js
 postflop_solve.mode	app	postflop.js
 postflop_solve.time_limit	app	postflopsettings.js
 postflop_solve.save_precision	out	Save writes the file, with its precision (postflop_save)
@@ -693,7 +692,8 @@ postflop_save.precision	app	postflop.js
 postflop_load	app	postflop.js#postflop_load
 postflop_load.file	app	postflop.js
 postflop_load.handle	out	the page keeps one open spot
-postflop_load.resolve	out	Re-solve on the opened spot goes on to the accuracy, also from a rounded file
+postflop_load.resolve	out	Re-solve on the opened spot goes on to the accuracy, also from a rounded file; a file of another tree, which cannot be opened, is for calls (its message names resolve)
+postflop_load.plain	out	solves a file again from its settings alone, without its nodelocks: for calls, as postflop_load.resolve is; only the messages of a solve again name it
 postflop_load.hands	out	the grid asks postflop_node for the hands
 postflop_load.contents	app	postflop.js
 postflop_load.device	out	a solve that goes on from an opened spot runs where a new one would (auto)
@@ -702,6 +702,10 @@ postflop_close.handle	app	postflop.js
 postflop_solve_multiway	app	multiway.js#postflop_solve_multiway
 postflop_solve_multiway.board	app	multiwaymodel.js
 postflop_solve_multiway.pot	app	multiwaymodel.js
+postflop_solve_multiway.small_blind	app	amounts.js
+postflop_solve_multiway.big_blind	app	amounts.js
+postflop_solve_multiway.ante	app	amounts.js
+postflop_solve_multiway.ante_type	app	amounts.js
 postflop_solve_multiway.players	app	multiwaymodel.js
 postflop_solve_multiway.bets	app	multiwaymodel.js
 postflop_solve_multiway.cap	app	multiwaymodel.js
@@ -710,7 +714,6 @@ postflop_solve_multiway.caps	app	multiwaymodel.js
 postflop_solve_multiway.bunching	app	multiwaymodel.js
 postflop_solve_multiway.seats	app	postflopform.js
 postflop_solve_multiway.seats.players	app	postflopform.js
-postflop_solve_multiway.seats.big_blind	app	postflopform.js
 postflop_solve_multiway.seats.depth_bb	app	postflopform.js
 postflop_solve_multiway.seats.pot_type	app	postflopform.js
 postflop_solve_multiway.seats.dead_sb	app	postflopform.js
@@ -734,7 +737,6 @@ postflop_solve_multiway.save	app	multiway.js
 postflop_solve_multiway.cash	app	multiwaymodel.js#limitArgs
 postflop_solve_multiway.others	out	the page seats everyone (table_stacks and seat), which FGS needs too
 postflop_solve_multiway.table_stacks	app	multiwaymodel.js
-postflop_solve_multiway.blinds	app	multiwaymodel.js
 postflop_solve_multiway.moving_button	app	multiwaymodel.js
 postflop_solve_multiway.save_precision	out	Save… has the precision; the working file is exact
 postflop_load_multiway	app	multiway.js#postflop_load_multiway
@@ -815,13 +817,13 @@ library_edit.text	app	libmanager.js
 library_edit.from	app	libmanager.js
 library_edit.to	app	libmanager.js
 mtt_stacks	app	spot.js#mtt_stacks
-mtt_stacks.stacks	app	tourneyform.js
-mtt_stacks.big_blind	app	tourneyform.js
+mtt_stacks.stacks	app	tourney.js
+mtt_stacks.big_blind	app	tourney.js
 mtt_stacks.other_stacks	app	spot.js
 mtt_stacks.structure_chips	out	the average stack and the players left give them
 mtt_stacks.total_chips	out	the average stack and the players left give them
-mtt_stacks.average	app	tourneyform.js
-mtt_stacks.players	app	tourneyform.js
+mtt_stacks.average	app	tourney.js
+mtt_stacks.players	app	tourney.js
 mtt_stacks.shape	app	mttstacks.js
 mtt_stacks.randomize	app	mttstacks.js
 mtt_stacks.seed	app	mttstacks.js
@@ -935,6 +937,9 @@ postflop_best_size.player	app	reportsettings.js#player
 postflop_best_size.refine	app	reportsettings.js
 postflop_best_size.threads	out	Settings has the thread count for every run
 postflop_best_size.size_menu	app	report.js
+postflop_best_size.device	app	reportsettings.js
+postflop_best_size.lead_raise	app	reportsettings.js
+postflop_best_size.refresh	app	reportsettings.js
 postflop_auto_sizing	app	autosizing.js#postflop_auto_sizing
 postflop_auto_sizing.spot	app	autosizingmodel.js
 postflop_auto_sizing.streets	app	autosizing.js
@@ -949,7 +954,6 @@ postflop_auto_sizing.max_raises	app	autosizingmodel.js
 postflop_auto_sizing.rounds	app	pagesettings.js#rounds
 postflop_auto_sizing.accuracy	out	the form's accuracy and iterations go with the spot
 postflop_auto_sizing.max_iterations	out	the form's accuracy and iterations go with the spot
-postflop_auto_sizing.bb	app	autosizing.js
 postflop_auto_sizing.min_use	app	pagesettings.js#min_use
 postflop_auto_sizing.handle	out	the chosen tree opens under a new name
 postflop_auto_sizing.choose_raises	app	pagesettings.js#choose_raises
@@ -979,16 +983,10 @@ report_queue.args	app	simsreport.js
 report_queue.id	app	simsreport.js
 report_queue.label	app	simsreport.js
 report_queue.summary	app	report.js
-postflop_report_save	app	postflop.js#postflop_report_save
-postflop_report_save.path	app	postflop.js
-postflop_report_save.flop	app	postflop.js
-postflop_report_save.request	app	postflop.js
-postflop_report_save.turn	app	postflop.js
-postflop_report_save.river	app	postflop.js
-postflop_report_save.title	app	postflop.js
-postflop_report_save.overwrite	app	postflop.js
-postflop_report_load	app	postflop.js#postflop_report_load
-postflop_report_load.path	app	postflop.js
+postflop_report_save	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
+postflop_report_save.*	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
+postflop_report_load	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
+postflop_report_load.*	out	reports are not saved to files for now (the owner's decision, 2026-12-26; docs/reference/reports-parked.md)
 file_kind	app	files.js#file_kind
 file_kind.path	app	files.js
 fast_pack	app	postflop.js#fast_pack

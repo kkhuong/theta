@@ -417,7 +417,7 @@ not depend on the machine.
   - `scripts/app-smoke.sh [THETA_SERVER_BIN]` (a gate of integrate.sh since 2026-12-17, 15-30 s; run it alone
     after a change to the server or the web app): starts `theta-website http` on a free port with a scratch root,
     checks `/app/`, `/app/js/main.js`, `/favicon.svg`, `/api/server`, `range` / `equity` / `icm` answers, that a
-    foreign Host header is refused, and loads the app's start page in jsdom (smoke page `home`, 20 checks) and the Quick MTT form (page `tourney`, 19 checks, expectations read from the spot files; installs
+    foreign Host header is refused, and loads the app's start page in jsdom (smoke page `home`, 20 checks) and the Quick MTT form (page `tourney`, 19 checks, expectations read from the spot files) and the first 3-way solve of a new theta folder (page `3way-first`: its file is saved; it installs
     jsdom with `npm install` the first time, skipped with a notice if that fails), then stops the server. The full
     page smoke (`results/gui_merge_2026-12-16/smoke`, `node run.mjs`) stays a manual run: each page waits for a
     command's own completion (its toast, then what it draws), never for "not solving", which is also true before the

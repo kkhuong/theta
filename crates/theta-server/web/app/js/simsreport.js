@@ -23,7 +23,7 @@ import { modelLine, reportPrefs, reportArgs } from './report.js';
 import { openPatterns } from './patterns.js';
 import { about, problemOf } from './problem.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, isCard, boardCards } from './simsmodel.js';
-import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, valueOf, metricText, barPct } from './simsreportmodel.js';
+import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, settleVerdict, valueOf, metricText, barPct } from './simsreportmodel.js';
 
 const SETS = [['quick', '13', 13], ['flops44', '44', 44], ['subset95', '95', 95], ['subset184', '184', 184], ['flops1755', '1,755', 1755]];
 const RANKS = 'AKQJT98765432';
@@ -50,7 +50,7 @@ const keyOf = (a) => (a.raw?.allin || a.kind === 'allin' ? 'allin' : a.kind === 
 export function createReports(o) {
   const { screen = null, host = null, pos = { oop: 'OOP', ip: 'IP' }, info = {}, model = 'chip' } = o;
   const handle = () => (typeof o.handle === 'function' ? o.handle() : o.handle);
-  const ctx = { pos, stack: info.stack, pot0: info.pot };
+  const ctx = { pos, stack: info.stack, pot0: info.pot, model };
   let flopRaw = null; // the flop report (postflop_report's answer, or the rows so far)
   let request = null;
   const turns = {}; // { flop: turn doc }
@@ -98,11 +98,7 @@ export function createReports(o) {
   }
   function settleOfSolve() {
     const s = o.solveInfo?.() || null;
-    if (!s) return null;
-    const w = s.settle_warning || s.run?.settle_warning;
-    if (w) return { settled: false, movement_pp: w.movement_pp ?? null };
-    if (s.run?.settle?.settled === true || s.settle?.settled === true) return { settled: true };
-    return null;
+    return settleVerdict(s);
   }
 
   // ---------- opening ----------
@@ -127,7 +123,7 @@ export function createReports(o) {
   async function openTurn(path, side = 'first') {
     let doc = Object.values(turns).find((d) => d.line === path && (!info.board || sameFlop(d.flop, info.board)));
     if (!doc) {
-      if (!handle()) { toast('Solve the spot or open the report file first.'); return; }
+      if (!handle()) { toast('Solve the spot first.'); return; }
       show('turn', side, { kind: 'turn', loading: 'Reading every turn card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
@@ -147,7 +143,7 @@ export function createReports(o) {
   async function openRiver(path, side = 'first') {
     let doc = Object.values(rivers).find((d) => d.line === path && (!info.board || sameFlop(d.flop, info.board)));
     if (!doc) {
-      if (!handle()) { toast('Solve the spot or open the report file first.'); return; }
+      if (!handle()) { toast('Solve the spot first.'); return; }
       show('river', side, { kind: 'river', loading: 'Reading every river card…', rows: [], first: { acts: [] }, reply: { acts: [] } });
       try {
         const steps = await stepsOf(path);
@@ -236,7 +232,7 @@ export function createReports(o) {
       if (q.running?.id === running.id) {
         running.progress = q.running.progress || null;
         const st = await run('report_queue', { action: 'result', id: running.id });
-        if (st.progress?.partial?.length && cur?.kind === 'flop') { cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops, spot: { pot: info.pot, stack: info.stack } }, ctx); }
+        if (st.progress?.partial?.length && cur?.kind === 'flop') { cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops, spot: running.args.spot }, ctx); }
       } else running.progress = { status: `waiting (${(q.waiting || []).findIndex((w) => w.id === running.id) + 1} in the queue)` };
       if (cur?.kind === 'flop') draw();
     } catch { /* busy or restarting: next second */ } finally { ticking = false; }
@@ -336,9 +332,10 @@ export function createReports(o) {
     if (doc?.kind === 'flop' && doc.partial) badges.push(h('span', { class: 'pill', title: 'The flops solved so far' }, 'Running'));
     if (doc && doc.kind !== 'flop') {
       if (doc.settle?.settled === false) badges.push(h('span', { class: 'pill warn', title: `The solve's first decisions still moved ${doc.settle.movement_pp == null ? '–' : doc.settle.movement_pp.toFixed(1)} points at its cap` }, 'Unsettled'));
+      else if (doc.settle?.stop) badges.push(h('span', { class: `pill${doc.settle.stop.kind === 'moving' ? ' warn' : ''}`, title: doc.settle.stop.tip }, doc.settle.stop.label));
       else if (doc.settle?.settled !== true) badges.push(h('span', { class: 'pill', title: 'Solved without the settled-root check' }, 'Not checked'));
     }
-    const sub = doc ? [side === 'reply' ? `${pos.ip} after ${pos.oop} checks` : `${pos.oop} first to act`, `${pos.ip} vs ${pos.oop}`, doc.behind != null ? bb(doc.behind) : null, model === 'icm' ? 'ICM' : 'cEV', `${n} ${unit}`,
+    const sub = doc ? [side === 'reply' ? `${pos.ip} after ${pos.oop} checks` : `${pos.oop} first to act`, `${pos.ip} vs ${pos.oop}`, doc.behind != null ? bb(doc.behind, doc.unit) : null, model === 'icm' ? 'ICM' : 'cEV', `${n} ${unit}`,
       doc.kind === 'flop' && doc.accuracy != null ? `${doc.accuracy}% of the pot` : doc.accuracy != null ? `${(Math.round(doc.accuracy * 100) / 100)}% of the pot` : null].filter(Boolean).join(', ') : '';
     return h('div', { class: 'sr-head' },
       h('div', { class: 'sr-title' }, h('h2', null, title, ...badges.map((b) => [' ', b])), sub ? h('span', { class: 'sr-sub' }, sub) : null, doc?.skipped ? h('span', { class: 'sr-sub' }, doc.skipped) : null),
@@ -412,7 +409,7 @@ export function createReports(o) {
     return h('div', { class: 'sr-cols' }, cols.map((col) => {
       const a = average(col.rows, doc);
       const share = col.rows.reduce((s, x) => s + x.w, 0) / total;
-      const allV = col.rows.length ? metricText(a.p[who][v.metric], v.metric) : '–';
+      const allV = col.rows.length ? metricText(a.p[who][v.metric], v.metric, model, doc.unit) : '–';
       return h('div', { class: 'sr-col' },
         h('div', { class: 'sr-col-h' }, h('span', null, h('b', null, col.title), ` (${col.rows.length})`), h('span', { title: doc.kind === 'flop' ? 'Share of all the flops, by weight' : 'Share of the cards, weighted by both ranges' }, `${Math.round(share * 100)}% of ${doc.kind === 'flop' ? 'flops' : 'cards'}`)),
         h('div', { class: 'sr-grid' },
@@ -423,7 +420,7 @@ export function createReports(o) {
           h('span', { class: 'sr-barbox', title: col.rows.length ? mixTip(`${col.title}, weighted`, D.acts, a[side]) : '' }, mixBar(D.acts, a[side])),
           h('span', { class: `sr-num sr-allv${a.unsettled ? ' sr-warnv' : ''}`, title: a.unsettled ? `Includes ${a.unsettled} unsettled ${a.unsettled === 1 ? 'flop' : 'flops'}` : '' }, allV),
           sorted(col.rows).map((row) => {
-            const tip = `${mixTip(row.id, D.acts, row[side])}\n${pos.oop} ${metricText(row.p.oop.ev, 'ev')}, EQ ${metricText(row.p.oop.eq, 'eq')}, EQR ${metricText(row.p.oop.eqr, 'eqr')}\n${pos.ip} ${metricText(row.p.ip.ev, 'ev')}, EQ ${metricText(row.p.ip.eq, 'eq')}, EQR ${metricText(row.p.ip.eqr, 'eqr')}`;
+            const tip = `${mixTip(row.id, D.acts, row[side])}\n${pos.oop} ${metricText(row.p.oop.ev, 'ev', model, doc.unit)}, EQ ${metricText(row.p.oop.eq, 'eq', model, doc.unit)}, EQR ${metricText(row.p.oop.eqr, 'eqr', model, doc.unit)}\n${pos.ip} ${metricText(row.p.ip.ev, 'ev', model, doc.unit)}, EQ ${metricText(row.p.ip.eq, 'eq', model, doc.unit)}, EQR ${metricText(row.p.ip.eqr, 'eqr', model, doc.unit)}`;
             const t = rowTip(doc, row);
             const go = () => openRow(doc, row, side);
             const un = row.settled === false;
@@ -431,7 +428,7 @@ export function createReports(o) {
             return [
               h('button', { type: 'button', class: 'sr-cards', title: t ? `${t}\n${tip}` : tip, onclick: go }, row.cards.map((c) => chip(c)), un ? h('span', { class: 'sr-unset', title: w ? `Unsettled: moved ${w.movement_pp == null ? '–' : w.movement_pp.toFixed(1)} pts, band ${w.band_pp} pts, ${w.iterations} it` : 'Unsettled' }, '!') : null),
               h('button', { type: 'button', class: 'sr-barbox', title: tip, onclick: go, tabindex: -1 }, mixBar(D.acts, row[side])),
-              h('span', { class: `sr-num${un ? ' sr-warnv' : ''}`, title: un ? 'Unsettled' : tip }, metricText(valueOf(row, who, v.metric), v.metric)),
+              h('span', { class: `sr-num${un ? ' sr-warnv' : ''}`, title: un ? 'Unsettled' : tip }, metricText(valueOf(row, who, v.metric), v.metric, model, doc.unit)),
             ];
           })));
     }));
@@ -454,7 +451,7 @@ export function createReports(o) {
           h('td', { class: 'sr-l' }, g.label, a.unsettled ? h('span', { class: 'sr-unset', title: warn }, '!') : null), h('td', null, String(g.rows.length)),
           h('td', { class: 'sr-edge sr-mixcol', title: mixTip(g.label, D.acts, a[side]) }, mixBar(D.acts, a[side], { labels: false })),
           D.acts.map((x) => h('td', { class: a[side][x.index] > 0 ? '' : 'sr-zero' }, pct(a[side][x.index]))),
-          ['oop', 'ip'].flatMap((k) => ['ev', 'eq', 'eqr'].map((m, i) => h('td', { class: `${i === 0 ? 'sr-edgel' : ''}${a.unsettled ? ' sr-warnv' : ''}`, title: warn }, metricText(a.p[k][m], m)))));
+          ['oop', 'ip'].flatMap((k) => ['ev', 'eq', 'eqr'].map((m, i) => h('td', { class: `${i === 0 ? 'sr-edgel' : ''}${a.unsettled ? ' sr-warnv' : ''}`, title: warn }, metricText(a.p[k][m], m, model, doc.unit)))));
       }))));
   }
 
@@ -478,7 +475,7 @@ export function createReports(o) {
       const spr = doc.behind != null && doc.pot > 0 ? Math.round((doc.behind / doc.pot) * 10) / 10 : null;
       return h('div', { class: `sr-node${isCur ? ' on' : ''}` },
         h('button', { type: 'button', class: 'sr-node-h', title: `Show this decision on every ${doc.kind === 'flop' ? 'flop' : 'card'}`, onclick: () => { cur.side = side; draw(); } },
-          h('span', null, h('b', null, actor), ` ${doc.behind != null ? bb(doc.behind) : ''}`), spr != null ? h('span', null, 'SPR ', h('b', null, String(spr))) : null, doc.pot != null ? h('span', null, 'Pot ', h('b', null, bb(doc.pot))) : null),
+          h('span', null, h('b', null, actor), ` ${doc.behind != null ? bb(doc.behind, doc.unit) : ''}`), spr != null ? h('span', null, 'SPR ', h('b', null, String(spr))) : null, doc.pot != null ? h('span', null, 'Pot ', h('b', null, bb(doc.pot, doc.unit))) : null),
         mixBar(D.acts, fr, { min: 12 }),
         h('div', { class: 'sr-acts' }, D.acts.map((x) => {
           const toReply = side === 'first' && x.kind === 'check' && doc.reply.acts.length;

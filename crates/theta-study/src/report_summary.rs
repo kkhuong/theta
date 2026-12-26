@@ -214,7 +214,14 @@ fn side_summary(report: &Value, side: &str) -> Value {
     // 4. EV share of the pot: best and worst kinds of flop.
     let pot = report["spot"]["pot"].as_f64().unwrap_or(0.0);
     let mut ev_line = Value::Null;
-    if pot > 0.0 {
+    // Under a payout model an EV is prize money: no share of a pot in chips ("8073%"), so the amounts themselves.
+    let prizes = report["spot"]["equity"]["model"].as_str().is_some_and(|m| m != "chip_ev");
+    if prizes {
+        let ev = |r: &Value| r[row_side]["ev"].as_f64();
+        if let Some(((hi, a), (lo, b))) = extremes(&kinds, &ev) {
+            lines.push(format!("{who}'s EV in prize money is best on {hi} ({a:.2}) and worst on {lo} ({b:.2})."));
+        }
+    } else if pot > 0.0 {
         let ev = |r: &Value| r[row_side]["ev"].as_f64().map(|x| x / pot);
         if let Some(((hi, a), (lo, b))) = extremes(&kinds, &ev) {
             lines.push(format!("{who}'s EV share of the pot is best on {hi} ({}) and worst on {lo} ({}).", pct(a), pct(b)));
@@ -329,6 +336,13 @@ mod tests {
         assert!(lines.iter().any(|l| l.starts_with("OOP's b75 bets come mostly from strong made hands (76%)")), "{lines:?}");
         assert!(lines.iter().any(|l| l.contains("EV share of the pot is best on A-high flops (60%) and worst on 9-high or lower flops (30%)")), "{lines:?}");
         assert!(lines.last().unwrap().starts_with("Furthest from OOP's average play: "));
+        // Under ICM the EVs are prize money: named as that, never as a share of the pot.
+        let mut icm = report.clone();
+        icm["spot"]["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+        let v = in_short(&icm);
+        let lines: Vec<&str> = v["oop"]["lines"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
+        assert!(v["oop"]["ev_share"].is_null() && !lines.iter().any(|l| l.contains("share of the pot")), "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains("EV in prize money is best on A-high flops (6.00) and worst on 9-high or lower flops (3.00)")), "{lines:?}");
         // The suits kinds: rainbow and two-tone have three flops each and are named too.
         assert_eq!(size_name("bet 75"), "b75");
         assert_eq!(size_name("raise 100"), "r100");

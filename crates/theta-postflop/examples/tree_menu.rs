@@ -173,7 +173,7 @@ fn config(spot: &Spot, board: &str, pot_bb: f64, stack_bb: f64, mn: &Menu, first
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     }
 }
 

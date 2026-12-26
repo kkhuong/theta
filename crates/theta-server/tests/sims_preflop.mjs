@@ -109,9 +109,24 @@ eq('parse: everyone', T.parseBlinds('100(25)/200(25)'), { sb: 100, bb: 200, ante
 eq('parse: none', T.parseBlinds('100/200'), { sb: 100, bb: 200, ante: 0, anteKind: 'none' });
 eq('parse: 2M/4M(4M)', T.parseBlinds(' 2M / 4M (4M) '), { sb: 2e6, bb: 4e6, ante: 4e6, anteKind: 'bb' });
 eq('parse: 1.5K and commas', T.parseBlinds('1,500/3K(3,000)'), { sb: 1500, bb: 3000, ante: 3000, anteKind: 'bb' });
+eq('parse: blinds of 0.5 and 1', T.parseBlinds('0.5(0.125)/1(0.125)'), { sb: 0.5, bb: 1, ante: 0.125, anteKind: 'all' });
+eq('stacks in blinds of 0.5 and 1 stay as typed', T.tableChips({ unit: 'bb', bb: 1, players: 3, stacks: [12.5, 40.125, 0.4] }), [12.5, 40.125, 0.4]);
+eq('and at the other tables', T.fieldChips({ unit: 'bb', bb: 1, fieldText: '12.5, 0.4' }), [12.5, 0.4]);
+{
+  // There and back, and what goes into the solve on the way.
+  const f = { unit: 'chips', bb: 300, players: 3, stacks: [10000, 12345, 1], avg: 7777, fieldText: '10000\n333' };
+  T.switchUnit(f, 'bb');
+  eq('10,000 chips of 300 in big blinds', [T.tableChips(f), T.fieldChips(f), T.shownStack(f.stacks[0]), T.shownText(f.fieldText)], [[10000, 12345, 1], [10000, 333], 33.333333, '33.333333\n1.11']);
+  T.switchUnit(f, 'chips');
+  eq('and back', [f.stacks, f.avg, f.fieldText], [[10000, 12345, 1], 7777, '10000\n333']);
+}
+eq('in chips', T.tableChips({ unit: 'bb', bb: 5000, players: 2, stacks: [12.5, 40.125] }), [62500, 200625]);
+const asked = []; const stub = (a) => { asked.push(a); return { other_stacks: a.stacks }; };
+eq('generated stacks keep parts of a blind of 1', await T.generated(stub, { stacks: [12.5, 40.12], bb: 1, left: 20, average: 25.5 }), [12.5, 40.12]);
+eq('asked for in hundredths', asked[0], { stacks: [1250, 4012], big_blind: 100, players: 20, average: 2550 });
 let err = null; try { T.parseBlinds('100-200'); } catch (e) { err = e.message; }
 eq('parse: a readable error', /100\/200\(200\)/.test(err || ''), true);
-for (const t of ['100/200(200)', '100(25)/200(25)', '100/200', '2M/4M(4M)', '12.5K/25K(25K)']) eq(`round trip ${t}`, T.blindsText(T.parseBlinds(t)), t);
+for (const t of ['100/200(200)', '100(25)/200(25)', '100/200', '2M/4M(4M)', '12.5K/25K(25K)', '0.5(0.125)/1(0.125)', '0.5/1(1)']) eq(`round trip ${t}`, T.blindsText(T.parseBlinds(t)), t);
 
 // Stages, the prize everyone is sure of, the next jump, bands, the slider.
 const f = { ...T.defaultQuick(), players: 8, entries: 2891, left: 8, payouts: [10, 6, 4, 3, 2.35, 1.8, 1.4, 1.1, 0.85, 0.66, 0.66].map((x) => x * 1e6) };
@@ -133,5 +148,25 @@ eq('flop order: SB, BB, CO, BTN', flopOrder(4, false), [2, 3, 0, 1]);
 eq('flop order: heads-up the BB first', flopOrder(2, false), [1, 0]);
 eq('flop order: dead small blind, BB, HJ, CO, BTN', flopOrder(4, true), [3, 0, 1, 2]);
 eq('flop order: no skip_sb given', flopOrder(3, undefined), [1, 2, 0]);
+
+// A nodelocked decision says so: a frequency lock is on the decision, a nodelocked range on an action.
+const acts = [{ action: 'F' }, { action: 'C100' }, { action: 'R250' }];
+eq('no nodelock', M.nodelockText({ actions: acts }, ['Fold', 'Call', 'Raise']), '');
+eq('no frequency asked', M.nodelockText({ actions: acts, frequency_lock: { targets: [null, null, null] } }), '');
+eq('a frequency lock', M.nodelockText({ actions: acts, frequency_lock: { targets: [null, null, 0.4] } }, ['Fold', 'Call', 'Raise']), 'Raise 40%, the others free');
+eq('a nodelocked range', M.nodelockText({ actions: [{ action: 'F', locked: true }, acts[1]] }), 'F by hand');
+const cardOf = (locked) => M.preflopStrip([{ node: { type: 'decision', actor: 'SB', behind: { SB: 20 }, path: '[]', actions: [], locked }, token: null }])[0].locked;
+eq('the strip marks it', [cardOf(true), cardOf(false)], [true, undefined]);
+
+// The average EV of an action heads-up: a class counts as often as it is dealt against the other range.
+const only = (...ks) => Array.from({ length: 169 }, (_, k) => (ks.includes(k) ? 1 : 0));
+const at = (name) => M.SERVER_CLASSES.indexOf(name);
+const left = M.combosLeft(only(at('AKo')));
+eq('combos left of AKo by AA, AKs, AKo, KK, 22', ['AA', 'AKs', 'AKo', 'KK', '22'].map((n) => left[at(n)]), [6, 6, 7, 6, 12]);
+eq('every hand leaves 1225', M.combosLeft(new Array(169).fill(1)).every((x) => x === 1225), true);
+const evs = new Array(169).fill(null); evs[at('AA')] = 9; evs[at('22')] = 0;
+eq('AA is dealt half as often as 22', M.actionEv({ ev: evs, strategy: only(at('AA'), at('22')), left }), 3);
+eq('without the other range: by combos', M.actionEv({ ev: evs, strategy: only(at('AA'), at('22')) }), 4.5);
+eq('nobody takes it', M.actionEv({ ev: evs, strategy: only(at('KK')) }), null);
 
 process.stdout.write(JSON.stringify({ checks }));

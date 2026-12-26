@@ -9,7 +9,7 @@
 //   preflopSims({ edit, classic(path, tab), flop(spotForPostflop) }) -> the sim screen (simscreen.js)
 
 import * as solver from './solve.js';
-import { handTree, joinPath, describeEntry, postflopPlace } from './hand.js';
+import { handTree, joinPath, describeEntry, initialState, postflopPlace } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
@@ -19,7 +19,7 @@ import { h, clear, toast, store, kv, problemEl } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
 import { bb, pct } from './simsmodel.js';
-import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor, lastEdge } from './simspremodel.js';
+import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor, lastEdge, nodelockText } from './simspremodel.js';
 import { blindsText } from './tourney.js';
 import { compute as bubbleData } from './bubble.js';
 import { usedPreflop } from './usedmodel.js';
@@ -57,7 +57,7 @@ export function preflopSims({ edit, classic, flop }) {
     return { view, tree, node: view.nodes.get(path) || null, seats: seatsOf(view) };
   }
   function decision({ view, tree, node, seats }, path) {
-    const acts = actionsOf(spot, tree, node);
+    const acts = actionsOf(spot, tree, node, view.nodes);
     const state = tree.stateOf(path);
     const freeCheck = acts.some((a) => a.series === 'check');
     const list = acts.map((a, i) => {
@@ -72,7 +72,7 @@ export function preflopSims({ edit, classic, flop }) {
     return preflopNode({
       path, seats, actor: node.player, names: seats.map((p) => names[p] || ''), bb: chip, state, acts: list,
       reach: node.reach, eq: node.eq?.eq || null, eqr: showEqr ? node.eq?.eqr || null : null,
-      scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: list.some((a) => a.locked), reachedText: node.reached_text,
+      scale: evScale(args.stacks.map((s) => s / chip), view.result?.start_equity), locked: !!nodelockText(node), reachedText: node.reached_text,
     });
   }
   async function nodeAt(path) {
@@ -180,9 +180,11 @@ export function preflopSims({ edit, classic, flop }) {
       if (a) did[s.node.actor] = a.label;
     }
     const sb = args.skip_sb ? null : n - 2;
+    const blinds = initialState(args);
     const rows = nd.seats.map((p, i) => {
       const isActor = nd.type === 'decision' && i === nd.actorIndex;
-      const posted = i === n - 1 ? `Posted ${bb(chip / chip)}` : i === sb ? `Posted ${bb((args.small_blind || 0) / chip)}` : '';
+      // What a blind really put in: a stack shorter than its blind (after an ante) posts what it has.
+      const posted = i === n - 1 || i === sb ? `Posted ${bb((blinds.bets[i] || 0) / chip)}` : '';
       const what = isActor ? 'To act' : did[p] || (st.folded[i] ? 'Fold' : posted);
       return h('tr', { class: `${isActor ? 'sp-actor' : ''}${st.folded[i] ? ' sp-folded' : ''}` },
         h('td', null, h('b', null, p), names[p] ? h('span', { class: 'sp-name' }, names[p]) : null),

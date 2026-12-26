@@ -103,7 +103,7 @@ fn spot(name: &str) -> Spot {
         caps: Default::default(),
         chip_unit: 1.0,
         allin_commit: [0.0; 3],
-        runout: Default::default(),
+        ..Default::default()
     };
     Spot { name: name.to_string(), cfg, ranges, icm, bunching: None }
 }

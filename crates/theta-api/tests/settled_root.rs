@@ -219,8 +219,15 @@ fn the_early_stop() {
     assert_eq!(held["run"]["settle"]["stopped_early"], false);
     // A target at or above the floor: never early; the same solve as without the check.
     let (off, _) = solve(toy(json!({})));
-    let (on, _) = solve(toy(json!({"settle": "early"})));
+    let (on, text) = solve(toy(json!({"settle": "early"})));
     assert_eq!(on["run"]["stopped_by"], "target");
+    // It reached its target while the first decisions still moved: no limit stopped it, so nothing is flagged.
+    assert_eq!(on["run"]["settle"]["settled"], false);
+    assert!(on.get("settle_warning").is_none() && on["run"].get("settle_warning").is_none(), "{}", on["run"]);
+    assert!(!text.contains("unsettled"), "{text}");
+    // A limit that stops it before the target still is.
+    let (cut, _) = solve(toy(json!({"accuracy": 0.0001, "max_iterations": 20, "settle": "early"})));
+    assert_eq!((cut["run"]["stopped_by"].as_str(), cut["settle_warning"]["limit"].as_str()), (Some("iterations"), Some("iterations")));
     assert_eq!(on["run"]["checks"], off["run"]["checks"]);
     assert_eq!(on["game_value"], off["game_value"]);
 }

@@ -58,7 +58,7 @@ fn spot_with(board: &str, stacks: [i64; 3], equity: Value, ranges: [&str; 3]) ->
         .collect();
     if seated {
         a["table_stacks"] = json!([20, 45, stacks[2], 110, stacks[0], stacks[1]]);
-        a["blinds"] = json!({"big_blind": 1, "small_blind": 0.5, "ante": 0});
+        (a["big_blind"], a["small_blind"], a["ante"]) = (json!(1), json!(0.5), json!(0));
     } else if a["equity"]["model"] != "chip_ev" {
         a["others"] = json!([20, 45, 110]);
     }

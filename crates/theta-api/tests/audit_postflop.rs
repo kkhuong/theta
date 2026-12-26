@@ -4,8 +4,10 @@
 use serde_json::{json, Value};
 use theta_runtime::tempdir::TempDir;
 
+mod cfr_inside;
+
 fn call(op: &str, args: Value) -> Value {
-    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    cfr_inside::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
 
 fn f(v: &Value) -> f64 {

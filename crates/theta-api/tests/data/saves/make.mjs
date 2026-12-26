@@ -11,6 +11,10 @@ import { resolve } from 'node:path';
 
 const check = process.argv[2] === '--check';
 const [program, ...folders] = process.argv.slice(check ? 3 : 2);
+if (!folders.length || [program, ...folders].some((x) => x.startsWith('--'))) {
+  console.error('node make.mjs THETA_PROGRAM FOLDER, or node make.mjs --check THETA_PROGRAM FOLDER...');
+  process.exit(2);
+}
 const theta = resolve(program);
 const folder = resolve(folders[0]);
 if (!check) mkdirSync(folder, { recursive: true });
@@ -44,7 +48,7 @@ if (check) {
     }
   }
   console.log(`${files} files opened, ${wrong} wrong`);
-  process.exit(wrong || files < 35 * folders.length ? 1 : 0);
+  process.exit(wrong || files < 48 * folders.length ? 1 : 0);
 }
 const there = new Set();
 const is = (name, file) => existsSync(`${folder}/${file}`) && there.add(name);
@@ -60,7 +64,7 @@ const spots = {
   rake: { rake: { fraction: 0.05, cap: 3 } }, 'pcfr-plus': { cfr_variant: 'pcfr+' }, 'pio-cfr': { board: 'Kh9h5d2d3c', algorithm: 'pio_cfr' },
   icm: { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { stacks: [200, 900], other_stacks: [400] } },
   bounty: { equity: { model: 'icm', payouts: [50, 30, 20], bounty: { type: 'progressive', bounties: [10, 20, 15], factor: 0.5 } }, table: { stacks: [200, 900], other_stacks: [400] } },
-  fgs: { equity: { model: 'fgs', payouts: [50, 30, 20] }, table: { table_stacks: [400, 200, 900], seats: [1, 2], big_blind: 20, small_blind: 10, ante: 2 } },
+  fgs: { equity: { model: 'fgs', payouts: [50, 30, 20] }, table: { table_stacks: [400, 200, 900], seats: [1, 2] }, ante: 2, big_blind: 20, small_blind: 10 },
   flop: { board: 'Kh9h5d', oop_range: 'KK,A5s', ip_range: 'AA,99', bets: { flop: { bet: '50' }, turn: { bet: '66' }, river: { bet: '66' } }, stack: 100, max_iterations: 20 },
 };
 const write = (name, v) => writeFileSync(`${folder}/${name}.json`, JSON.stringify(v, null, 1) + '\n');
@@ -81,12 +85,17 @@ for (const [name, args] of [
   write(name, { op: 'postflop_load', args: { file: `${name}.theta` }, keys: ['game_value', 'exploitability', 'root'] });
 }
 rmSync(`${folder}/steps`, { recursive: true, force: true });
-if (!is('pio', 'pio.cfr')) call('postflop_solve', { ...turn, board: 'Ks7d2c5h9s', save: 'pio.cfr' });
-if (!there.has('pio')) write('pio', { op: 'postflop_load', args: { file: 'pio.cfr' }, keys: ['game_value', 'exploitability', 'root'] });
+// (No pio.cfr: no operation saves one, docs/reference/cfr-parked.md.)
 const river = (n, more) => ({ board: 'Kc Qd 7h 4s 2c', pot: 30, bets: { bet: [50] }, iterations: 40, threads: 1, ...more,
   players: [['A', 'KK,QQ'], ['B', 'AA,KJ'], ['C', 'TT,22'], ['D', '77,A5s']].slice(0, n).map(([name, range]) => ({ name, stack: 100, range })) });
+const uneven = river(4, { bets: { bet: [50], allin: true }, cap: 2 });
+[12, 40, 65, 100].forEach((x, i) => { uneven.players[i].stack = x; });
 for (const [name, args] of [['3way-f32', river(3, { compress: false })], ['3way-16bit', river(3, { compress: true })], ['3way-low-memory', river(3, { low_memory: true })], ['4way-f32', river(4, { compress: false })],
   ['3way-bunching', river(3, { bunching: { folded, method: 'marginal' } })], ['3way-rake', river(3, { rake: { fraction: 0.05, cap: 3 } })], ['3way-strategy16', river(3, { save_precision: 'strategy16' })],
+  // Four players: uneven stacks, so that two side pots are possible, under ICM; a nodelock; a turn.
+  ['4way-icm', { ...uneven, equity: { model: 'icm', payouts: [50, 30, 20], bounty: { type: 'progressive', bounties: [10, 20, 15, 5, 5] } }, others: [50] }],
+  ['4way-nodelock', { ...uneven, locks: [{ line: '', player: 'A', strategy: { x: 'KK,QQ' } }] }],
+  ['4way-turn', { ...river(4, {}), board: 'Kc Qd 7h 4s', bets: { turn: { bet: [50] }, river: { bet: [50] } }, cap: 1, iterations: 5 }],
   ['3way-icm', { ...river(3, {}), equity: { model: 'icm', payouts: [50, 30, 20] }, others: [50, 250] }]]) {
   if (is(name, `${name}.theta`)) continue;
   call('postflop_solve_multiway', { ...args, save: `${name}.theta` });
@@ -98,8 +107,32 @@ for (const ext of ['theta', 'hrcz']) {
   call('nash', { ...hand, save: `preflop.${ext}` });
   write(`preflop-${ext}`, { op: 'load', args: { path: `preflop.${ext}`, full: true }, keys: ['seats', 'start_equity', 'ev', 'iterations', 'nodes'] });
 }
+// What a hand before the flop is built from (`settings.inputs`), each part of it once.
+const three = { ...hand, stacks: [1500, 900, 2100], ante: 12.5, iterations: 2000, seed: 1 };
+const paid = { payouts: [50, 30, 20] };
+const general = { tree: { type: 'general' } };
+const start = { stacks: [1500, 900], subtree: { board: 'As9c7h 3h', start: 'R250, C, X, X', ranges: ['22+,A2s+:0.7', 'TT-22,AhKh:0.33333'] } };
+const before = {
+  'preflop-rake': { ...three, ...general, equity: { model: 'chip_ev', rake: { fraction: 0.05, cap: 60, type: 'no_flop_no_drop' } } },
+  'preflop-ante-caps': { ...three, ante: 100, ante_type: 'bb_blind_first', check_nodes: 'fold', tree: { type: 'general', max_bet: 400, caller_extra: 1, seat_sizes: [{ seat: 0, open: '3.12345bb' }] } },
+  'preflop-straddle': { ...three, stacks: [1500, 900, 2100, 1000], straddle: 'single', splash: 40 },
+  'preflop-nine': { ...three, stacks: [1500, 900, 2100, 1000, 700, 3000, 1100, 1200, 1300], max_active: 2 },
+  'preflop-bounty': { ...three, equity: { model: 'icm', ...paid, bounty: { type: 'progressive', bounties: [10, 20, 15] } } },
+  'preflop-mtt-icm': { ...three, equity: { model: 'mtt_icm', ...paid, other_stacks: Array(120).fill(1300), method: 'de' } },
+  'preflop-fgs': { ...three, equity: { model: 'fgs', ...paid, depth: 1, next_level: { at_depth: 1, big_blind: 200, small_blind: 100, ante: 25 } } },
+  'preflop-milestone': { ...three, equity: { model: 'satellite', seats: 2, seat_value: 100, milestone: { target: 3000 } } },
+  'preflop-nodelock': { ...three, ...general, locks: [{ node: 0, action: 0, range: '22+' }], sampling: 'explore' },
+  'preflop-leafnet': { ...three, ...general, postflop: { type: 'leafnet', rounds: 1, round_iterations: 2000, cache_dir: '' } },
+  'preflop-turn-by-rule': { ...three, ...start, postflop: { type: 'basic' }, abstraction: 'strict,strict,relaxed', iterations: 500 },
+};
+for (const [name, args] of Object.entries(before)) {
+  if (is(name, `${name}.theta`)) continue;
+  call('nash', { ...args, save: `${name}.theta` });
+  write(name, { op: 'load', args: { path: `${name}.theta` }, keys: ['seats', 'start_equity', 'ev', 'iterations', 'nodes'] });
+}
+// (No report.theta: no operation saves a report, docs/reference/reports-parked.md.)
 // What the writing program reads from each.
-for (const name of [...Object.keys(spots), 'pio', '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm']) {
+for (const name of [...Object.keys(spots), '3way-f32', '3way-16bit', '3way-low-memory', '4way-f32', 'preflop-theta', 'preflop-hrcz', ...Object.keys(before), 'nodelocks', 'nodelocks-of-hands', 'ladder', '3way-bunching', '3way-rake', '3way-strategy16', '3way-icm', '4way-icm', '4way-nodelock', '4way-turn']) {
   if (there.has(name)) continue;
   const about = JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
   const out = call(about.op, about.args);

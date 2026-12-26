@@ -177,6 +177,16 @@ fn load_theta(bytes: &[u8], descriptor: &Descriptor) -> Result<Precomputed, Stri
     if info.id != descriptor.id || info.street != descriptor.street {
         return Err(format!("the file holds abstraction {} of street {}, its name says {}", info.id, info.street, descriptor.id));
     }
+    // The name is a promise of the numbers: a hand is solved and read by it. Asked once in a process for each file (the largest takes a moment).
+    static CHECKED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    let checked = || CHECKED.lock().unwrap_or_else(|e| e.into_inner());
+    if !checked().contains(&descriptor.path) {
+        let here = hrc_digest(info.street, &table);
+        if here != info.id {
+            return Err(format!("the abstraction data has SHA-256 {here}, expected {}", info.id));
+        }
+        checked().push(descriptor.path.clone());
+    }
     Precomputed::new(info.street, table, Some(info.id))
 }
 

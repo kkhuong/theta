@@ -4,6 +4,7 @@
 
 import { actionSeries, describeEntry, handTree, joinPath as childPath, parseRange, STREETS } from './hand.js';
 import { CLASS_NAMES, combosIn as combosOf } from './range.js';
+import { actionEv, dealtAgainst } from './simspremodel.js';
 import { fmt } from './ui.js';
 
 
@@ -17,8 +18,21 @@ export function fakeHand(spot, viewResult, key) {
   return { args: spot.args, result: { nodes: [...viewResult.nodes.values()], selection: viewResult.result.selection }, version: key, tree: null };
 }
 
-/** The decision's actions with names, colours, per-class strategies and EVs. */
-export function actionsOf(spot, tree, node) {
+/** How often each class is dealt at `node` against the ranges of the others, also of those who folded (dealtAgainst); null after the flop, or
+ *  where the view (`nodes`) has not every decision before it. */
+export function dealtAt(spot, tree, node, nodes) {
+  if ((node.street ?? 0) > 0) return null;
+  const steps = lineOf(nodes, '[]', node.path);
+  if (steps.at(-1)?.node.path !== node.path) return null;
+  return dealtAgainst(rangesAlong(steps, tree, spot, spot.args.stacks.length).weights.filter((_, i) => i !== node.player));
+}
+
+/** What the average EV of an action over the range is, beside the EV of each hand, which is the solver's: a hint for where it is shown. */
+export const averageHint = (players) => (players > 2 ? `EV: the average over the hands that take it, by how often they are dealt; with ${players} players within about ${players > 4 ? '0.01' : '0.003'} bb` : 'EV: the average over the hands that take it, by how often they are dealt');
+
+/** The decision's actions with names, colours, per-class strategies and EVs. `nodes`: the view's, by path. */
+export function actionsOf(spot, tree, node, nodes) {
+  const left = dealtAt(spot, tree, node, nodes);
   const allIns = node.actions.map((_, i) => {
     const entry = tree.entryOf(node.path, i);
     return entry ? describeEntry(entry, spot.args.big_blind) : null;
@@ -28,14 +42,11 @@ export function actionsOf(spot, tree, node) {
     const d = allIns[i] || { word: a.action, amountBb: null, allIn: false };
     const series = actionSeries(node.actions, i, d.allIn);
     const strategy = Array.isArray(a.strategy) && a.strategy.length === 169 ? a.strategy : a.range != null ? Array.from(parseRange(a.range).classes) : null;
+    const averageOf = (ev) => (strategy && Array.isArray(ev) ? actionEv({ ev, strategy, reach, left }) : null);
     let combos = 0;
-    let evSum = 0;
-    let evW = 0;
     if (strategy) {
       for (let k = 0; k < 169; k++) {
-        const w = (reach ? reach[k] : 1) * strategy[k] * combosOf(k);
-        combos += w;
-        if (Array.isArray(a.ev) && a.ev[k] != null && Number.isFinite(a.ev[k])) { evSum += w * a.ev[k]; evW += w; }
+        combos += (reach ? reach[k] : 1) * strategy[k] * combosOf(k);
       }
     }
     let label = d.word;
@@ -53,7 +64,7 @@ export function actionsOf(spot, tree, node) {
     return {
       index: i, token: a.action, word: d.word, label,
       series, color: colorOf(series), frequency: a.frequency ?? 0, strategy, ev: Array.isArray(a.ev) ? a.ev : null,
-      evBest: Array.isArray(a.ev_vs_best) ? a.ev_vs_best : null, combos, evAvg: evW > 0 ? evSum / evW : null,
+      evBest: Array.isArray(a.ev_vs_best) ? a.ev_vs_best : null, combos, evAvg: averageOf(a.ev), evBestAvg: averageOf(a.ev_vs_best),
     };
   });
 }

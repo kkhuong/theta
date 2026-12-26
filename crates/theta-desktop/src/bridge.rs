@@ -217,7 +217,7 @@ pub async fn desktop_open_panel(
                     .set_parent(&window)
                     .set_title("Open")
                     .set_directory(start)
-                    .add_filter("theta, HRC and PioSOLVER files", &store::OPEN_EXTS)
+                    .add_filter("theta and HRC files", &store::OPEN_EXTS)
                     .blocking_pick_file(),
             )
         }
@@ -312,10 +312,7 @@ pub fn desktop_note_recent(
 ) -> Result<(), String> {
     let file = store::openable(Path::new(&path))?;
     theta_server::files::allowed(&file)?;
-    let kind = if matches!(
-        kind.as_str(),
-        "preflop" | "postflop" | "multiway" | "report" | "setup"
-    ) {
+    let kind = if matches!(kind.as_str(), "preflop" | "postflop" | "multiway" | "setup") {
         kind
     } else {
         String::new()
@@ -356,23 +353,14 @@ pub fn desktop_forget_recent(app: AppHandle, state: tauri::State<'_, Desktop>, p
 
 /// Which File menu items apply on the page as it is (the others are greyed out).
 #[tauri::command(rename_all = "snake_case")]
-pub fn desktop_menu_state(
-    app: AppHandle,
-    save: bool,
-    setup: bool,
-    report: bool,
-    export_hrcz: bool,
-    export_cfr: bool,
-) {
+pub fn desktop_menu_state(app: AppHandle, save: bool, setup: bool, export_hrcz: bool) {
     crate::menu::set_enabled(
         &app,
         &[
             ("save", save),
             ("save-as", save),
             ("save-setup", setup),
-            ("save-report", report),
             ("export-hrcz", export_hrcz),
-            ("export-cfr", export_cfr),
         ],
     );
 }

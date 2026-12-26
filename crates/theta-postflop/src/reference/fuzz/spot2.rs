@@ -574,6 +574,28 @@ impl Spec2 {
         [!live[0].is_empty(), !live[1].is_empty(), pair]
     }
 
+    /// Whether the folded hands, as the reference counts them, weight every pair of live hands 0.
+    fn folded_leave_no_deal(&self) -> bool {
+        let (Some(b), Some((_, method, _))) = (self.brute(), &self.folded) else {
+            return false;
+        };
+        let board = self.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
+        let live = [0, 1].map(|p| {
+            let cards = self.ranges[p].iter().filter(|h| h.2 > 0.0);
+            let cards = cards.map(|h| 1u64 << h.0 | 1 << h.1);
+            cards.filter(|m| m & board == 0).collect::<Vec<_>>()
+        });
+        !live[0].iter().any(|x| {
+            live[1].iter().any(|y| {
+                x & y == 0
+                    && match method {
+                        Method::Exact => b.rho(board | x | y) > 0.0,
+                        _ => b.rho(board | x) > 0.0 && b.rho(board | y) > 0.0,
+                    }
+            })
+        })
+    }
+
     /// The engine's game (not solved).
     pub fn game(&self, iso: bool) -> Result<Game, String> {
         let ranges = [0, 1].map(|p| Range(gen::weights(&self.ranges[p])));
@@ -1357,7 +1379,8 @@ fn run_inner(spec: &Spec2) -> Report {
     let mut g = match spec.game(spec.iso) {
         Ok(g) => g,
         Err(e) => {
-            if deal == [true; 3] && !e.contains("cannot all be dealt") && !e.contains("is empty") {
+            let folded = e.contains("no pair of live hands can be dealt") && spec.folded_leave_no_deal();
+            if deal == [true; 3] && !folded && !e.contains("cannot all be dealt") && !e.contains("is empty") {
                 r.fail("build", e);
             } else {
                 r.tally.count("spots refused (no deal)");

@@ -30,18 +30,24 @@ const REMARKS_MAX: u64 = 4 << 20;
 pub struct Remarks {
     pub text: String,
     pub tags: Vec<String>,
+    /// What the user knows of the tournament: `name`, `buy_in` (`amount`, `currency`), `entries`, each as typed or null; null: none. No answer depends on it.
+    pub tournament: Value,
+    /// What a newer Theta keeps there: written back as it is.
+    pub others: serde_json::Map<String, Value>,
 }
 
 impl Remarks {
     pub fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.tags.is_empty()
+        self.text.is_empty() && self.tags.is_empty() && self.tournament.is_null() && self.others.is_empty()
     }
 
     fn pack(&self) -> Result<Vec<u8>, String> {
         if self.is_empty() {
             return Ok(vec![]);
         }
-        let v = serde_json::to_vec(&json!({"text": self.text, "tags": self.tags})).map_err(|e| e.to_string())?;
+        let mut v = json!({"text": self.text, "tags": self.tags, "tournament": self.tournament});
+        v.as_object_mut().unwrap().extend(self.others.clone());
+        let v = serde_json::to_vec(&v).map_err(|e| e.to_string())?;
         if v.len() as u64 > REMARKS_MAX {
             return Err("the notes are too long to save (4 MB at most)".into());
         }
@@ -50,9 +56,12 @@ impl Remarks {
 
     fn unpack(frame: &[u8]) -> Option<Remarks> {
         let size = zstd::zstd_safe::get_frame_content_size(frame).ok()??;
-        let v: Value = serde_json::from_slice(&unpack(frame, size, REMARKS_MAX).ok()?).ok()?;
+        let mut v: serde_json::Map<String, Value> = serde_json::from_slice(&unpack(frame, size, REMARKS_MAX).ok()?).ok()?;
         let tags = v["tags"].as_array()?.iter().map(|t| t.as_str().map(String::from)).collect::<Option<_>>()?;
-        Some(Remarks { text: v["text"].as_str()?.into(), tags })
+        let text = v["text"].as_str()?.into();
+        let tournament = v.remove("tournament").unwrap_or_default();
+        ["text", "tags"].iter().for_each(|k| drop(v.remove(*k)));
+        Some(Remarks { text, tags, tournament, others: v })
     }
 }
 
@@ -94,6 +103,8 @@ impl Header {
         }
         match u16::from_le_bytes([start[8], start[9]]) {
             VERSION => {}
+            // (A flipped bit in the version is damage, not another day's file: with ours in its place the checksum fits.)
+            _ if with_our_version(r) => return Err(damaged("the start of the file is damaged (its version)")),
             v if v > VERSION => return Err(crate::fault::said::file_version(Some(true)).text(format!("a .theta file of a newer version ({v}; this Theta reads version {VERSION}): update Theta"))),
             _ => return Err(crate::fault::said::file_version(Some(false)).text("saved by a Theta from before the first release: solve the spot again")),
         }
@@ -142,6 +153,14 @@ impl Header {
     }
 }
 
+/// Whether the file's checksum is that of the same bytes with [`VERSION`] as their version.
+fn with_our_version<R: Read + Seek>(r: &mut R) -> bool {
+    let Ok(mut b) = read_at(r, 0, LEN as u64) else { return false };
+    b[8..10].copy_from_slice(&VERSION.to_le_bytes());
+    let word = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap());
+    u64::from(word(12)) <= SUMMARY_MAX && read_at(r, LEN as u64, word(12).into()).is_ok_and(|s| checksum(&b, &s) == word(60))
+}
+
 fn checksum(header: &[u8], summary: &[u8]) -> u32 {
     let mut h = crc32fast::Hasher::new();
     h.update(&header[..60]);
@@ -157,6 +176,9 @@ pub fn begin<W: Write>(w: &mut W, summary: &[u8]) -> Result<u64, String> {
 
 /// Ends a file begun with [`begin`]: its directory (a report's document) at `offset`, the remarks, and the header last.
 pub fn end<W: Write + Seek>(w: &mut W, kind: u16, summary: &[u8], offset: u64, directory: &[u8], remarks: &Remarks) -> Result<(), String> {
+    if summary.len() as u64 > SUMMARY_MAX {
+        return Err("the summary of this file would be longer than a reader takes (1 MB): shorten the notes on its line and positions".into());
+    }
     let remarks = remarks.pack()?;
     let length = directory.len() as u64;
     let h = Header { kind, summary: u32::try_from(summary.len()).map_err(|e| e.to_string())?, directory: (offset, length), remarks: (offset + length, remarks.len() as u32) };
@@ -206,7 +228,7 @@ mod tests {
     fn remarks_change_and_nothing_else_does() {
         let dir = crate::tempdir::TempDir::new("remarks");
         let path = dir.join("a.theta");
-        let first = Remarks { text: "BTN 3-bet, river overbluffed\nü ♠".into(), tags: vec!["leak".into(), "3bp".into()] };
+        let first = Remarks { text: "BTN 3-bet, river overbluffed\nü ♠".into(), tags: vec!["leak".into(), "3bp".into()], ..Default::default() };
         std::fs::write(&path, file(&first)).unwrap();
         let read = || {
             let mut f = std::fs::File::open(&path).unwrap();
@@ -215,7 +237,17 @@ mod tests {
         };
         assert_eq!(read(), (first, TWO_PLAYERS, (64 + 11 + 7, 9), b"{\"kind\": 1}".to_vec()));
         let before = std::fs::read(&path).unwrap();
-        for new in [Remarks { text: "other".into(), tags: vec![] }, Remarks::default(), Remarks { text: String::new(), tags: vec!["x".into()] }] {
+        for new in [
+            Remarks { text: "other".into(), ..Default::default() },
+            Remarks::default(),
+            Remarks { tags: vec!["x".into()], ..Default::default() },
+            // The tournament, and what only a newer Theta knows (notes on a decision, say).
+            Remarks {
+                tournament: json!({"name": "Main Event", "buy_in": {"amount": 215, "currency": "$"}, "entries": 1204}),
+                others: json!({"by_line": {"x-b30-c": "too thin"}}).as_object().cloned().unwrap(),
+                ..Default::default()
+            },
+        ] {
             set_remarks(&path, &new).unwrap();
             assert_eq!(read(), (new, TWO_PLAYERS, (64 + 11 + 7, 9), b"{\"kind\": 1}".to_vec()));
         }

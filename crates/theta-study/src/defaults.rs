@@ -16,9 +16,9 @@ pub struct Defaults {
     pub fine_chip_unit: f64,
     /// A pot won by a fold is raked.
     pub rake_folds: bool,
-    /// The blinds of the hands that follow (FGS, continuation): how many of the big one the pot is, the small one as a part of the big one.
-    pub big_blinds_in_the_pot: f64,
-    pub small_blind_of_the_big: f64,
+    /// The blinds, chips (`spots::blinds`).
+    pub small_blind: f64,
+    pub big_blind: f64,
     pub moving_button: bool,
     /// FGS: hands ahead by the players at the table (`theta_hrc::fgsdepth`), and with three in a pot.
     pub fgs_depth: &'static str,
@@ -40,8 +40,8 @@ pub const TODAY: Defaults = Defaults {
     cap: 4,
     fine_chip_unit: 0.01,
     rake_folds: true,
-    big_blinds_in_the_pot: 10.0,
-    small_blind_of_the_big: 0.5,
+    small_blind: 0.5,
+    big_blind: 1.0,
     moving_button: false,
     fgs_depth: "auto",
     fgs_depth_3way: 1,
@@ -59,8 +59,8 @@ pub const OTHERS: Defaults = Defaults {
     cap: 2,
     fine_chip_unit: 0.05,
     rake_folds: false,
-    big_blinds_in_the_pot: 3.0,
-    small_blind_of_the_big: 0.25,
+    small_blind: 5.0,
+    big_blind: 20.0,
     moving_button: true,
     fgs_depth: "2,10,2",
     fgs_depth_3way: 2,

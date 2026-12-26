@@ -1,5 +1,5 @@
 {
- "about": "postflop_save (.theta exact, strategy16, .cfr) and postflop_load; resolve from settings",
+ "about": "postflop_save (.theta exact, strategy16) and postflop_load; resolve from settings; .cfr files are parked: refused everywhere",
  "steps": [
   {
    "op": "postflop_solve",
@@ -67,33 +67,36 @@
    "args": {
     "handle": "g-save",
     "save": "{TMP}/turn.cfr"
-   }
+   },
+   "error": true
   },
   {
    "op": "postflop_load",
    "args": {
     "file": "{TMP}/turn.cfr",
     "handle": "g-cfr"
-   }
-  },
-  {
-   "op": "postflop_node",
-   "args": {
-    "handle": "g-cfr",
-    "line": "check"
-   }
+   },
+   "error": true
   },
   {
    "op": "postflop_node",
    "args": {
     "file": "{TMP}/turn.cfr",
     "line": ""
+   },
+   "error": true
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "file": "{TMP}/turn.theta",
+    "line": ""
    }
   },
   {
    "op": "postflop_load",
    "args": {
-    "file": "{TMP}/turn.cfr",
+    "file": "{TMP}/turn.theta",
     "handle": "g-res",
     "resolve": true
    }

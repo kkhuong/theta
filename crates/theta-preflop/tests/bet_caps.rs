@@ -212,3 +212,21 @@ fn preset_games_bet_in_steps() {
         assert!(all.iter().any(|(_, _, r)| r.street > 0 && !r.all_in));
     }
 }
+
+/// The all-in threshold beside a largest bet: a size it would turn into the all-in stays that size where the cap allows no all-in (an open to 90 blinds of
+/// 200 became the largest one, 101 blinds), and becomes the all-in where the cap does.
+#[test]
+fn a_threshold_makes_no_all_in_of_a_size_under_a_cap() {
+    let s = |t: &str| Some(Sizings::parse(t).unwrap());
+    let rules = TreeRules::Simple(SimpleRules { sizes: vec![s("90bb")], allin_threshold: 40.0, flats: vec![1], sb_complete: true });
+    let opens = |caps: BetCaps| {
+        let setup = setup(3, 200, caps);
+        let start = Position::new(&setup);
+        setup.caps.apply(&start, rules.raise_sizes(&start))
+    };
+    assert_eq!(opens(BetCaps::default()), [60_000]);
+    assert_eq!(opens(caps(Some(60_000), None, None)), [60_000]);
+    assert_eq!(opens(caps(Some(CAP), None, Some(3))), [27_000]);
+    assert_eq!(opens(caps(None, Some(CAP), None)), [27_000]);
+    assert_eq!(opens(caps(None, Some(20_000), None)), [20_000]);
+}

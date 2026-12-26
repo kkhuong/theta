@@ -51,6 +51,18 @@ fn study_node_quiz() {
         }
     }
     assert!(s["players"]["ip"]["buckets"][0].get("strategy").is_none());
+    // The ranges' EQ and EV are the node's: the equities add up to 100 %, the EVs to the pot (no rake here), also where the
+    // ranges block each other (KK and QQ against QQ, AQ and KJ).
+    let n = theta_api::call("postflop_node", &json!({"handle": h, "line": ""})).unwrap().json;
+    let of = |v: &serde_json::Value, k: &str| ["oop", "ip"].map(|who| v[who][k].as_f64().unwrap());
+    let (eq, ev) = (of(&s["players"], "equity"), of(&s["players"], "ev"));
+    assert!((eq[0] + eq[1] - 1.0).abs() < 2e-4, "{eq:?}");
+    assert!((ev[0] + ev[1] - 100.0).abs() < 2e-2, "{ev:?}");
+    for (k, who) in ["oop", "ip"].iter().enumerate() {
+        let v = &n["players"][who]["values"];
+        assert!((v["eq"].as_f64().unwrap() - eq[k]).abs() < 1e-4 && (v["ev"].as_f64().unwrap() - ev[k]).abs() < 1e-2, "{who}");
+        assert_eq!(s["advantage"]["equity"][who], s["players"][who]["equity"]);
+    }
     // KK on KcQd7h4s2c: a set, the top of OOP's range.
     assert!(s["players"]["oop"]["categories"]["made"].as_array().unwrap().iter().any(|x| x["name"] == "set"));
     assert!(!s["summary"].as_array().unwrap().is_empty());

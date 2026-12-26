@@ -107,15 +107,15 @@ pub fn schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
             "handle": {"type": "string", "description": "A flop spot solved by postflop_solve (or loaded)."},
-            "file": {"type": "string", "description": "Instead of handle: a saved .cfr file."},
+            "file": {"type": "string", "description": "Instead of handle: a saved .theta file."},
             "line": {"type": "string", "description": "The flop actions up to the turn card, as postflop_node's line (\"check, check\", \"bet 33, call\") or a Pio path (\"r:0:c:c\")."},
             "after": {"type": "string", "default": "", "description": "Turn actions after the card (\"\": the first turn decision; \"bet 75\": the reply to that bet; with a Pio path, Pio tokens: \"b56\", \"b56:c\")."},
         }
     })
 }
 
-fn node(a: &Args, line: &str) -> Result<Value, String> {
-    let mut q = json!({"line": line});
+fn node(a: &Args, line: &str, hands: bool) -> Result<Value, String> {
+    let mut q = json!({"line": line, "hands": hands});
     if let Some(h) = &a.handle {
         q["handle"] = json!(h);
     }
@@ -138,7 +138,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if a.handle.is_none() && a.file.is_none() {
         return Err("give handle (a solved spot) or file".into());
     }
-    let chance = node(&a, &a.line)?;
+    let chance = node(&a, &a.line, false)?;
     if chance["type"] != "chance" {
         return Err(format!("the line \"{}\" does not end where the turn is dealt (it is a {} node)", a.line, chance["type"].as_str().unwrap_or("?")));
     }
@@ -162,7 +162,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         }
         let name = card_name(c);
         let at = if pio { [a.line.as_str(), &name, &a.after].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(":") } else { join(&[&a.line, &name, &a.after]) };
-        let n = match node(&a, &at) {
+        let n = match node(&a, &at, true) {
             Ok(n) => n,
             Err(e) => {
                 cards.push(json!({"card": name, "groups": classify(&flop, c), "error": e}));
@@ -179,6 +179,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let who = if n["player"] == "OOP" { "oop" } else { "ip" };
         let other = if who == "oop" { "ip" } else { "oop" };
         let combos: f64 = n["grid"].as_object().map(|g| g.values().map(|c| c["combos"].as_f64().unwrap_or(0.0)).sum()).unwrap_or(0.0);
+        // How often the actor's hands are dealt against the other's on this card: what an average of EVs over the cards goes by.
+        let dealt: f64 = n["players"][who]["hand_ev_weight"].as_array().map_or(combos, |w| w.iter().filter_map(Value::as_f64).sum());
         let mut acts = Vec::new();
         for x in n["actions"].as_array().into_iter().flatten() {
             let label = x["label"].as_str().unwrap_or("?").to_string();
@@ -189,12 +191,12 @@ pub fn run(args: &Value) -> Result<Output, String> {
             acts.push(json!({"key": key, "label": label, "frequency": x["frequency"], "ev": x["ev"]}));
         }
         cards.push(json!({
-            "card": name, "groups": classify(&flop, c), "combos": r4(combos),
+            "card": name, "groups": classify(&flop, c), "combos": r4(combos), "ev_weight": r4(dealt),
             // The other player's own EV: with rake or under ICM it is not the pot less the actor's.
             "ev": n["players"][who]["ev"], "other_ev": n["players"][other]["ev"], "equity": n["players"][who]["equity"], "pot": n["pot"], "actions": acts,
         }));
     }
-    // Groups: weighted by the actor's combos after each card.
+    // Groups: the frequencies by the actor's combos after each card, EV and equity by the deals.
     let mut groups = Vec::new();
     for (g, label) in GROUPS {
         let members: Vec<&Value> = cards.iter().filter(|c| c["groups"].as_array().is_some_and(|l| l.iter().any(|x| x == g)) && c.get("actions").is_some()).collect();
@@ -202,23 +204,23 @@ pub fn run(args: &Value) -> Result<Output, String> {
         if count == 0 {
             continue;
         }
-        let w: f64 = members.iter().map(|c| c["combos"].as_f64().unwrap_or(0.0)).sum();
-        let avg = |f: &dyn Fn(&Value) -> Option<f64>| -> Value {
+        let avg_by = |by: &str, f: &dyn Fn(&Value) -> Option<f64>| -> Value {
+            let w: f64 = members.iter().map(|c| c[by].as_f64().unwrap_or(0.0)).sum();
             if w <= 0.0 {
                 return Value::Null;
             }
-            r4(members.iter().map(|c| c["combos"].as_f64().unwrap_or(0.0) * f(c).unwrap_or(0.0)).sum::<f64>() / w)
+            r4(members.iter().map(|c| c[by].as_f64().unwrap_or(0.0) * f(c).unwrap_or(0.0)).sum::<f64>() / w)
         };
         let actions: Vec<Value> = keys
             .iter()
             .map(|(k, l)| {
-                json!({"key": k, "label": l, "frequency": avg(&|c: &Value| c["actions"].as_array().and_then(|a| a.iter().find(|x| x["key"] == *k)).and_then(|x| x["frequency"].as_f64()))})
+                json!({"key": k, "label": l, "frequency": avg_by("combos", &|c: &Value| c["actions"].as_array().and_then(|a| a.iter().find(|x| x["key"] == *k)).and_then(|x| x["frequency"].as_f64()))})
             })
             .collect();
         groups.push(json!({
             "group": g, "label": label, "cards": count,
             "card_list": cards.iter().filter(|c| c["groups"].as_array().is_some_and(|l| l.iter().any(|x| x == g))).map(|c| c["card"].clone()).collect::<Vec<_>>(),
-            "ev": avg(&|c: &Value| c["ev"].as_f64()), "equity": avg(&|c: &Value| c["equity"].as_f64()),
+            "ev": avg_by("ev_weight", &|c: &Value| c["ev"].as_f64()), "equity": avg_by("ev_weight", &|c: &Value| c["equity"].as_f64()),
             "actions": actions,
         }));
     }

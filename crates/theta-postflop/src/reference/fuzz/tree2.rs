@@ -25,6 +25,11 @@ struct S {
 
 const EPS: f64 = 1e-7;
 
+/// Whole millionths: of a step, which bets are rounded from, and of a chip, which the all-in rules compare (docs/reference/solver.md).
+fn units(x: f64) -> f64 {
+    (x * 1e6).round()
+}
+
 /// The totals (this street, after the action) offered at `s`, ascending.
 fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     let (p, o) = (s.to_act, 1 - s.to_act);
@@ -64,11 +69,16 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
         let after_call = pot + (theirs - mine);
         wanted.extend(sizes.iter().map(|x| theirs + x / 100.0 * after_call));
     }
+    // The all-in rules turn a size into the all-in only where the largest bet leaves the all-in legal.
+    let caps = &cfg.caps;
+    let shove_legal = caps.max_bet.is_none_or(|m| stack - theirs.max(mine) <= m + EPS)
+        && caps.max_bet_total.is_none_or(|m| stack <= m + EPS);
     let mut out: Vec<f64> = vec![];
     for w in wanted {
-        let t = ((w / unit).round() * unit).max(mine + unit);
+        let t = ((units(w / unit) / 1e6 + 0.5).floor() * unit).max(mine + unit);
         let left = stack - t;
-        let t = if left <= EPS || left < cfg.allin_threshold * (pot + t - mine) {
+        let short = shove_legal && units(left) < units(cfg.allin_threshold * (pot + t - mine));
+        let t = if left <= EPS || short {
             stack
         } else {
             t
@@ -80,7 +90,6 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
     if menu.allin {
         out.push(stack);
     }
-    let caps = &cfg.caps;
     if !caps.is_off() && !out.is_empty() {
         // Raises allowed after the opening bet.
         if caps.max_raises.is_some_and(|m| s.bets > m) {
@@ -115,9 +124,9 @@ fn totals(cfg: &TreeConfig, s: &S) -> Vec<f64> {
             .collect();
     }
     let share = cfg.allin_commit[s.cards - 3];
-    if share > 0.0 && caps.max_bet.is_none() && caps.max_bet_total.is_none() {
+    if share > 0.0 && shove_legal {
         for t in out.iter_mut() {
-            if *t - mine >= share * (stack - mine) - 1e-9 {
+            if units(*t - mine) >= units(share * (stack - mine)) {
                 *t = stack;
             }
         }

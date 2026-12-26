@@ -696,10 +696,12 @@ fn file_endpoints_list_read_and_write() {
     let at = |name: &str| query(&dir.join(name).to_string_lossy());
 
     let info = get(addr, "/api/fs/info").json();
-    for key in ["workspace", "work", "separator"] {
+    for key in ["workspace", "work", "open", "separator"] {
         assert!(info[key].is_string(), "{key}");
     }
-    assert!(std::path::Path::new(info["work"].as_str().unwrap()).is_dir());
+    for key in ["work", "open"] {
+        assert!(std::path::Path::new(info[key].as_str().unwrap()).is_dir(), "{key}: the pages save into it");
+    }
 
     // Directories first, then names without regard to case; hidden files on request.
     let listing = get(addr, &format!("/api/fs/list?path={}", at(""))).json();

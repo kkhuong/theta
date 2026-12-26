@@ -162,6 +162,32 @@ pub fn other_stacks(field: &str) -> Fault {
     .field(field)
 }
 
+/// Tournament ICM by DE-ICM with a stack under a billionth of the `largest` ones together: the error's text too, the same in every operation.
+pub fn stacks_too_far_apart(who: &str, has: f64, largest: usize, together: f64, field: &str) -> String {
+    let (few, chips) = (["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][largest.min(10)], if has == 1.0 { "chip" } else { "chips" });
+    let plain = format!("{who} has {} {chips} and the {few} largest stacks have {} together.", amount(has), amount(together));
+    let fix = "Tournament ICM is exact only up to a billion to one. Check the stack for a typo, or choose \"As HRC\".";
+    let text = format!("{plain} {fix}");
+    say(Code::Stacks, plain, fix).field(field).text(text)
+}
+
+/// Chips with commas between the thousands, to a millionth.
+fn amount(chips: f64) -> String {
+    let text = format!("{chips:.6}");
+    let (whole, part) = text.split_once('.').unwrap_or((&text, ""));
+    let mut out = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    match part.trim_end_matches('0') {
+        "" => out,
+        part => format!("{out}.{part}"),
+    }
+}
+
 /// `place`: whose size on which street ("OOP's bet on the river").
 pub fn bet_size(text: &str, place: &str, field: &str) -> Fault {
     say(
@@ -436,6 +462,57 @@ pub fn file_version(newer: Option<bool>) -> Fault {
     .field("path")
 }
 
+/// `.cfr` files are parked (owner, 2026-12-26; docs/reference/cfr-parked.md): the code stays, and every way in asks here for its words.
+pub fn cfr_parked() -> Fault {
+    say(
+        Code::FileParked,
+        "Theta does not open or save .cfr files for now.",
+        "Save as .theta: one file with everything in it.",
+    )
+    .field("path")
+}
+
+/// [`cfr_parked`] as the error of an operation on `what` (a path, a command).
+pub fn cfr_refused(what: &str) -> String {
+    cfr_parked().text(format!("{what}: Theta does not open or save .cfr files for now. Save as .theta: one file with everything in it"))
+}
+
+/// Reports are not saved to files (owner, 2026-12-26; docs/reference/reports-parked.md): the code stays, and every way in asks here for its words.
+pub fn reports_parked() -> Fault {
+    say(Code::FileParked, "Theta does not save reports to a file for now.", "Export the numbers as CSV.").field("path")
+}
+
+/// [`reports_parked`] as the error of an operation on `what` (a path).
+pub fn report_refused(what: &str) -> String {
+    reports_parked().text(format!("{what}: Theta does not save reports to a file for now. Export the numbers as CSV"))
+}
+
+/// A `.cfr` alone: PioSOLVER's own, or one parted from its settings. `beside`: a settings file is there and does not say how the spot was set up.
+pub fn file_settings(path: &str, beside: bool) -> Fault {
+    let name = name_of(path);
+    let what = if beside {
+        format!("The settings beside {name} ({name}.theta.json) do not say how the spot was set up.")
+    } else {
+        format!("Theta needs the settings file it writes beside a .cfr, and {name}.theta.json is not there.")
+    };
+    say(
+        Code::FileSettings,
+        what,
+        "Put that file next to the .cfr, or enter the spot and press Solve.",
+    )
+    .field("path")
+}
+
+/// The tree of the file is not the one its settings give today.
+pub fn file_tree() -> Fault {
+    say(
+        Code::FileTree,
+        "This file was solved with other bet sizes than its settings give in this version of Theta, so its answers cannot be shown.",
+        "Enter the spot again and press Solve, then save it anew.",
+    )
+    .field("path")
+}
+
 /// `page`: where the app opens it, None where it cannot.
 pub fn file_kind(what: &str, page: Option<&str>) -> Fault {
     let fix = match page {
@@ -512,6 +589,15 @@ pub fn internal() -> Fault {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_stack_too_small_for_tournament_icm() {
+        let said = stacks_too_far_apart("Seat 4", 1.0, 10, 1.5e9, "stacks.3");
+        assert_eq!(said, "Seat 4 has 1 chip and the ten largest stacks have 1,500,000,000 together. Tournament ICM is exact only up to a billion to one. Check the stack for a typo, or choose \"As HRC\".");
+        let fault = super::super::of(&said).unwrap();
+        assert_eq!((fault.field.as_deref(), fault.code), (Some("stacks.3"), Code::Stacks));
+        assert_eq!([amount(0.01), amount(1234.5), amount(999.0), amount(1000.0)], ["0.01", "1,234.5", "999", "1,000"]);
+    }
+
     /// Whole sentences without a trace of code: every constructor, with ordinary values.
     #[test]
     fn plain_words() {
@@ -558,6 +644,11 @@ mod tests {
             file_unreadable("b.theta"),
             file_version(None),
             file_version(Some(true)),
+            file_tree(),
+            cfr_parked(),
+            reports_parked(),
+            file_settings("/a/b.cfr", false),
+            file_settings("/a/b.cfr", true),
             file_kind("a 3-way pot", Some("3-way")),
             file_kind("a postflop spot", Some("Postflop")),
             file_outside("/theta"),

@@ -126,7 +126,7 @@ export function practicePage() {
     const big = item.big_blind || 1;
     const bets = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(s.bets?.[st]?.bet ?? ''), String(s.bets?.[st]?.raise ?? '')]]));
     // The decision's own question: nothing of the form's last spot stays (postflopform.js).
-    const { fields, note } = solveSpotFields(s, big);
+    const { fields, note } = solveSpotFields(s, big, 'bb');
     store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2) }));
     if (note) toast(`The form was set up in ${note}.`);
     handoff.postflop = null;

@@ -4486,6 +4486,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-metal",
  "rayon",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "theta-cards",
@@ -4536,6 +4537,7 @@ name = "theta-save"
 version = "0.1.0"
 dependencies = [
  "rayon",
+ "serde",
  "serde_json",
  "theta-preflop",
  "theta-runtime",

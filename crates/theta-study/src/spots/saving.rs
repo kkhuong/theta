@@ -3,6 +3,9 @@
 use super::{said, sidecar, weight, SolveArgs, Spot};
 use serde_json::{json, Value};
 
+/// The key of the decisions that commands of PioSolver's locked, in a `.theta`'s settings.
+pub(super) const RAW: &str = "locked_by_commands";
+
 /// Whether a save path asks for theta's native format: `.theta` or no extension (Pio's `.cfr` otherwise).
 pub(super) fn native_path(path: &str) -> bool {
     theta_save::native::wants_theta(path)
@@ -11,6 +14,7 @@ pub(super) fn native_path(path: &str) -> bool {
 /// `save` and `save_precision` of a solve, before it runs: what is wrong with them must not be found out once the tree is solved.
 pub(super) fn check_save(a: &SolveArgs) -> Result<(), String> {
     let Some(path) = a.save.as_deref().filter(|_| !a.estimate_only) else { return Ok(()) };
+    super::cfr_parked::saves(path)?;
     let strategy16 = strategy16("save_precision", a.save_precision.as_deref())?;
     if native_path(path) {
         // (A .cfr makes the folders it needs, `dump_tree`.)
@@ -35,7 +39,7 @@ pub(super) fn strategy16(name: &str, precision: Option<&str>) -> Result<bool, St
 /// Settings of a spot that belong to the machine it was solved on, not to the spot.
 const MACHINE: [&str; 4] = ["device", "gpu_share", "threads", "memory_mb"];
 
-/// Takes [`MACHINE`]'s settings out: of a file being written, and of an older file being opened.
+/// Takes [`MACHINE`]'s settings out: of a file being written, and of one being opened (it may be another person's).
 pub(super) fn without_machine(spec: &mut Value) {
     if let Some(m) = spec.as_object_mut() {
         MACHINE.iter().for_each(|k| drop(m.shift_remove(*k)));
@@ -127,7 +131,6 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     let mut spec = spot.spec.clone();
     without_machine(&mut spec);
     crate::inputs::without_paths(&mut spec);
-    let names = crate::inputs::without_names(&mut spec);
     let meta = json!({
         "format": "theta postflop 1", "spot": &spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
@@ -145,6 +148,8 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     meta["target"] = json!({
         "accuracy_pct": theirs("accuracy").unwrap_or_else(|| json!(accuracy)),
         "max_iterations": theirs("max_iterations").unwrap_or_else(|| json!(crate::mode::default_max_iterations(cards))),
+        // The solve stops when the players' mean gain is within the target (labels of the nets: when each player's is).
+        "accuracy_of": "mean gain",
         "time_limit_s": theirs("time_limit").or(fast.then(|| json!(crate::mode::FAST_TIME_LIMIT_S))),
     });
     if let Some(p) = &spot.payoffs {
@@ -155,8 +160,11 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     // Nodelocks changed and nothing solved them yet: what the file shows is the play before them.
     meta["stale"] = spot.nodelocks.stale.as_ref().map_or(json!(false), |why| json!(why));
     meta["ladders"] = json!(spot.ladders.iter().cloned().map(ladder_of_a_file).collect::<Vec<_>>());
-    let mut left_out = left_out(spot, path)?;
-    left_out.extend(crate::inputs::names_note(&names));
+    let left_out = left_out(spot, path)?;
+    if !left_out.is_empty() && !native_path(path) {
+        // For whoever opens the .cfr: said then too.
+        meta[super::resolve::LEFT_OUT] = json!(left_out);
+    }
     let said = |mut saved: Value| {
         if !left_out.is_empty() {
             saved["warnings"] = json!(left_out);
@@ -166,22 +174,32 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     if native_path(path) {
         // The settings travel inside the file; no sidecar.
         if !spot.spec.is_object() {
-            return Err("only a spot solved by theta (postflop_solve) can be saved as .theta; save it as .cfr".into());
+            return Err("only a spot solved by theta (postflop_solve) can be saved: one made by upi commands has no settings to open it with".into());
         }
+        let last_iterate = spot.fast && spot.engine.last_iterate();
+        let pace = json!(super::pace::Pace::of(&spec, spot.pace.as_ref(), last_iterate)?);
+        meta["target"].as_object_mut().into_iter().for_each(|t| t.extend(pace.as_object().unwrap().clone()));
         meta["summary"] = super::summary::of_spot(spot, &spec);
+        // What the ends pay is not in the fingerprint (the last bit differs between machines): said, and compared on opening.
+        meta["pot_worth"] = spot.payoffs.as_ref().map(|p| p.pot_worth(spot.pot)).transpose()?.unwrap_or_default();
         // What opening builds the spot from (`resolved`); "spot" is what was typed, to fill the form again.
-        if let Some(i) = &spot.inputs {
-            meta["inputs"] = json!(**i);
+        if let Some(i) = spot.inputs.clone() {
+            if spot.upi_touched {
+                i.still(&mut spot.engine)?;
+            }
+            meta["inputs"] = json!(*i);
         }
         // Lines as every file writes them (`theta_postflop::line`; the sidecar of a .cfr has Pio's).
-        for k in ["locked", "held"] {
+        // Decisions locked otherwise than by Theta's nodelock (PioSolver's commands): their locks are in the records; the names, for whoever cannot use those.
+        meta[RAW] = json!(spot.engine.locked_paths()?.into_iter().filter(|p| !spot.locked.contains(p)).collect::<Vec<_>>());
+        for k in ["locked", "held", RAW] {
             let list: Vec<String> = serde_json::from_value(meta[k].take()).map_err(|e| format!("{k}: {e}"))?;
             meta[k] = json!(list.iter().map(|p| theta_postflop::line::to_file(p)).collect::<Result<Vec<_>, _>>()?);
         }
         ladder_lines(&mut meta["ladders"], &theta_postflop::line::to_file)?;
         ladder_players(&mut meta["ladders"], true);
         // (In `inputs`.)
-        ["pot", "stack", "board"].iter().for_each(|k| drop(meta.as_object_mut().and_then(|m| m.shift_remove(*k))));
+        ["pot", "stack", "board", "format"].iter().for_each(|k| drop(meta.as_object_mut().and_then(|m| m.shift_remove(*k))));
         spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
         let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Ok(said(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes})));
@@ -192,8 +210,21 @@ pub(super) fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result
     if let Some(why) = spot.engine.with_game(|g| theta_pio::cfr_refusal(g))? {
         return Err(why.into());
     }
-    spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
+    spot.engine.cfr(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     weight::note(&mut meta, spot)?;
+    if spot.fast {
+        // A lock of Pio's commands opens as Theta's nodelock: on the list, or no unlock_all would find it.
+        let mut listed = spot.locked.clone();
+        for path in spot.engine.locked_paths()? {
+            if spot.engine.has_pios_lock(&path)? && !listed.contains(&path) {
+                listed.push(path);
+            }
+        }
+        meta["locked"] = json!(listed);
+    }
+    if spec.is_object() {
+        meta[super::cfr_tree::KEY] = json!(super::cfr_tree::digest(&spot.engine)?);
+    }
     if let Some(hands) = super::cfr_locks::written(spot)? {
         meta[super::cfr_locks::KEY] = hands;
     }

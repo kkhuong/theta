@@ -148,7 +148,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Desktop app** (`crates/theta-desktop`, 2026-12-18; designs "Desktop app: File menu" and "Desktop app: Save panel"):
   the native File menu (desktop.js receives its items; each page lists what applies with `fileActions`), theta's
   Format / Precision sheet before the system's Save panel, the Sims folder autosave, drops and Finder opens routed to
-  their page (`files.js` routeOpen, `file_kind`), a report file opened on the Sims report page, and the close
+  their page (`files.js` routeOpen, `file_kind`), and the close
   button's unsaved dot. The browser build keeps the in-page dialogs (`isDesktop()` false). Screens:
   `results/desktop_files_2026-12-18/`.
 - **Preflop on the Sims screen** (`js/simspre.js` on the foundation, model `js/simspremodel.js` tested in node by
@@ -267,7 +267,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   solved to begin with, and the whole spot is solved again. The server keeps no open 3-way spot: a solve writes its file into the work
   folder and each decision is read from it by its line, so the page finds the last solve again after a reload. Save…, Open…, the files
   page and the Sims home know the kind. A preflop line three or four players see the flop of hands over the same way as a 2-way one
-  (Study the flop; Flop after ...).
+  (Study the flop; Flop after ...), with the solve's rake and bet limits, as a 2-way flop does.
 - **Auto sizes** (`js/autosizing.js`, model `js/autosizingmodel.js` tested in node by
   `crates/theta-server/tests/auto_sizing_model.rs`; 2026-12-23; `#/autosizing`, from the Postflop page's Auto sizes
   button): settings bar, size menu and max sizes on the left; the stat strip, Chosen sizes, First decisions (full menu
@@ -296,14 +296,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   report_queue with the report settings (the settle check stays on), the rows filling in as flops finish, Stop;
   Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV, and an Advanced section from
   `reportsettings.js`: a player model for one of the two with trust, IP's raise against a lead, device, solve again, and whose bet and
-  which sizes Best size compares; both ways to run a report use them, and a report against a model carries "Against nit").
+  which sizes Best size compares; both ways to run a report use them, and a report against a model carries "Against nit"). Best size solves both players at
+  equilibrium: it does not take the player model, and says so where one is chosen; under a payout model its losses are prize money.
   Patterns… (`patterns.js`, model `patternsmodel.js`, operation postflop_patterns): where each player bets most and least, in
   sentences, and a table by kind of flop; a kind opens its turn cards, a kind of turn card its river cards.
   Turn report: two
   postflop_turn_cards reads (after "" and the check); river report: postflop_node at every river card and after its
-  check (six at a time). Save Report writes the flop report with every turn and river report read
-  (postflop_report_save `turn` / `river`); opening the file shows the report page (on the Sims screen when the
-  file's flops include the solved one, else on its own page, Sims › Postflop › Report). The setup's Flop report…
+  check (six at a time). Reports are not saved to files for now
+  ([reference/reports-parked.md](reference/reports-parked.md)). The setup's Flop report…
   opens the same page. Phones: the line above the report, one column, 44px controls. CSS: section "Sims reports" of
   `app.css`, classes `sr-*`.
 - **Phones and tablets** (every Sims page; 2026-12-19; the design's PhoneHome, PhoneTournament, PhoneHandStudy,
@@ -417,7 +417,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   actions, a deck to pick the turn/river at chance nodes (← → to compare cards), the matrix of the player to act
   with per-combo data, a sortable per-combo table (weight, equity, EV, each action) narrowed by the pinned hand,
   both ranges, the solve's game values. Node lock: as is, overall frequencies (filled per combo by EV gain), one
-  hand class's mix, unlock; then before/after game values.
+  hand class's mix, unlock; then before/after game values. A frequency typed is the one locked (`js/frequencies.js`): the actions
+  left alone take the rest, more than 100 % is said; an action nobody takes has no EV, so every hand takes it as often. Undo and
+  Redo bring a nodelock back on the hands it held. After every solve of the open spot again the accuracy line, *Solved with* and the
+  labels are the new solve's.
+  **What stays** (2026-12-26): the page keeps what the solve said (`postflop.solvedInfo`) and shows the open spot again after a
+  reload only when board and pot are its own (a restarted server gives the same handles to other spots). A file opened leaves nothing
+  of the spot before, has its own seats, and the form it fills counts as the solved spot, so an edit is said. What a file's request
+  leaves out (sizes, cap) is filled as the server does.
   **EV, EQ and EQR** (2026-12-16, GTO Wizard's three numbers, computed by the server: `postflop_node`'s `values`,
   `class_values`, `eqr`; USAGE.md "EV, EQ and EQR"): the hand panel (hover or pin a hand) shows the class's EV, EQ
   and EQR for the player to act and, on the next line, the other player's EV, EQ and EQR with the same class (or
@@ -483,11 +490,13 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Restart note** (top of the app): when the program on disk is newer than the running server (`binary_newer` in
   `/api/server`) or the page needs operations the server lacks, a quiet amber line asks for a restart (dismissable).
 - **Files** (2026-12-14, `app/js/files.js`): Open… and Save… in the spot header of Preflop and Postflop. Save is a
-  dialog with the format as a segmented control (theta `.theta` first and default; HRC `.hrcz` on Preflop, Pio `.cfr`
-  on Postflop), a one-line description of the chosen format, the file name (a bare name is in the theta folder; the
+  dialog with the format as a segmented control (theta `.theta` first and default; HRC `.hrcz` on Preflop; PioSOLVER's `.cfr` is parked,
+  [reference/cfr-parked.md](reference/cfr-parked.md)), a one-line description of the chosen format, the file name (a bare name is in the theta folder; the
   extension follows the format) and, for `.theta` only, the precision (Exact f32 / Small strategy16) with what it
-  means. A push/fold preflop solve saves its setup (`.json`) instead. Open is a path field with the formats it takes
-  (`.theta`, `.hrcz`, `.hrcv`, `.cfr`) and the recent files (kind, name, format); a file of the other page is handed
+  means. A push/fold preflop solve saves its setup (`.json`) instead. Every save makes the folder of its name (`fileOut`); a hand opened
+  that does not say what it is (chip EV) is a tournament with an ante or chips of 100 and more a big blind, else a cash game
+  (`gameKind`). Open is a path field with the formats it takes
+  (`.theta`, `.hrcz`, `.hrcv`) and the recent files (kind, name, format); a file of the other page is handed
   over to it (`app.pendingOpen`) and opens there. Recent files (`app.recent`, this browser, 12) also appear on the
   Sims home under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
   (folders with size and date, Up, New folder, Upload from this computer, all files or only openable ones); Save asks

@@ -25,7 +25,14 @@ export const SERVER_CLASSES = Array.from({ length: 169 }, (_, k) => {
   if (a === b) return R[a] + R[a];
   return a > b ? `${R[a]}${R[b]}s` : `${R[b]}${R[a]}o`;
 });
-const combosOf = (k) => { const a = Math.floor(k / 13); const b = k % 13; return a === b ? 6 : a > b ? 4 : 12; };
+/** The two cards (rank * 4 + suit) of every combo of the classes, read from the class's name: one order for both. */
+const COMBOS = SERVER_CLASSES.map((name) => {
+  const [hi, lo] = [R.indexOf(name[0]), R.indexOf(name[1])];
+  const out = [];
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (hi === lo ? a < b : (name[2] === 's') === (a === b)) out.push([hi * 4 + a, lo * 4 + b]);
+  return out;
+});
+const combosOf = (k) => COMBOS[k].length;
 
 /** A preflop action as the strip and the panels write it (sizes in bb, the raise-to amount). */
 export function preflopLabel({ kind, amount }) {
@@ -134,7 +141,7 @@ export function preflopStrip(line, { cur = line.length - 1, names = {}, stacks =
       return;
     }
     cards.push({
-      kind: 'seat', index: i, status, pos: n.actor, stack: stacks[n.actor] ?? n.behind[n.actor], name: names[n.actor] || '', path: n.path,
+      kind: 'seat', index: i, status, pos: n.actor, stack: stacks[n.actor] ?? n.behind[n.actor], name: names[n.actor] || '', path: n.path, ...(n.locked ? { locked: true } : {}),
       acts: n.actions.map((a) => ({ label: a.label, freq: a.freq, color: a.color, token: a.token, chosen: step.token === a.token })),
     });
   });
@@ -143,6 +150,45 @@ export function preflopStrip(line, { cur = line.length - 1, names = {}, stacks =
     for (const p of last.pending || []) cards.push({ kind: 'next', status: 'next', text: p });
   }
   return cards;
+}
+
+// ---------- averages of EVs before the flop ----------
+/** How many combos of a range (169 weights) one hand of each class leaves: with one opponent, how often the class is dealt against it. All of
+ *  them, less those with the one card and those with the other; the hand itself was taken off twice. */
+export function combosLeft(range) {
+  const total = COMBOS.reduce((sum, list, k) => sum + range[k] * list.length, 0);
+  // Per card: every suit of a rank is in as many combos of a class.
+  const withCard = new Float64Array(13);
+  COMBOS.forEach((list, k) => { for (const c of list[0]) withCard[c >> 2] += (range[k] * list.length) / 4; });
+  return COMBOS.map(([[x, y]], k) => total - withCard[x >> 2] - withCard[y >> 2] + range[k]);
+}
+
+/** How often each class is dealt against the ranges of all the others at once (`ranges`, 169 weights each): the product of what each leaves.
+ *  Exact with one; the others' hands do not make room for one another here, which moves an average EV by up to 0.003 bb with three or
+ *  four players and 0.01 bb with six (results/preflop_averages_2026-12-26). */
+export const dealtAgainst = (ranges) => ranges.map(combosLeft).reduce((a, b) => a.map((x, k) => x * b[k]));
+
+/** The EV of an action over the classes that take it: per class its reach, how often it takes the action, its combos, and `left` (dealtAgainst;
+ *  null where the ranges are not known: by reach alone). null: nobody takes it. */
+export function actionEv({ ev, strategy, reach = null, left = null }) {
+  let sum = 0;
+  let w = 0;
+  for (let k = 0; k < 169; k++) {
+    if (ev[k] == null || !Number.isFinite(ev[k])) continue;
+    const x = (reach ? reach[k] : 1) * strategy[k] * COMBOS[k].length * (left ? left[k] : 1);
+    sum += x * ev[k]; w += x;
+  }
+  return w > 0 ? sum / w : null;
+}
+
+/** The nodelock of a preflop decision: '' none, else what it holds ("Raise 40%, the others free"; a range: "Raise by hand"). `labels`: its
+ *  actions' names. A frequency lock is on the decision, a nodelocked range on an action. */
+export function nodelockText(node, labels = []) {
+  const name = (i) => labels[i] || node.actions[i]?.action || '';
+  const hands = (node?.actions || []).map((a, i) => (a.locked ? `${name(i)} by hand` : '')).filter(Boolean);
+  const want = (node?.frequency_lock?.targets || []).map((t, i) => (t == null ? '' : `${name(i)} ${Math.round(t * 1000) / 10}%`)).filter(Boolean);
+  const free = want.length && want.length < node.frequency_lock.targets.length ? ['the others free'] : [];
+  return [...hands, ...want, ...free].join(', ');
 }
 
 /** The pressure colour: 0 cream (no pressure) .. 1 the raise red (risk premium 25% and more). */
