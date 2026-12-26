@@ -71,6 +71,21 @@ fn every_file_of_the_server_is_inside_its_root() {
     assert_eq!(info["workspace"], json!(root.to_string_lossy()));
     assert_eq!(info["home"], json!(root.to_string_lossy()));
     assert_eq!(info["work"], json!(root.join("work").to_string_lossy()));
+    // The pages' own folder: a page's new file, never a person's, nor one in place of a page's.
+    let open = root.join("work").join("open");
+    assert_eq!(info["open"], json!(open.to_string_lossy()));
+    let saved = |at: std::path::PathBuf| theta_server::files::confine_operation("postflop_load_multiway", json!({"file": "a.theta", "save": at}));
+    let own = open.join("3way-1798272000000-ab12cd.theta");
+    assert!(saved(own.clone()).is_ok(), "a page's own new file");
+    assert!(saved(open.join("3way-Kh7d2c5s9h.theta")).unwrap_err().contains("another folder"));
+    assert!(saved(root.join("3way-Kh7d2c5s9h.theta")).is_ok());
+    std::fs::create_dir_all(&open).unwrap();
+    std::fs::write(&own, "a page's").unwrap();
+    assert!(saved(own.clone()).unwrap_err().contains("another folder"), "Replace");
+    assert!(saved(root.join("work/../work/open").join(own.file_name().unwrap())).is_err());
+    assert!(theta_server::files::confine_operation("postflop_save", json!({"handle": "x", "path": own})).is_err());
+    assert!(theta_server::files::confine_operation("postflop_load_multiway", json!({"file": own})).is_ok(), "reading it is no matter");
+    std::fs::remove_file(&own).unwrap();
     let (status, listing) = get(addr, "/api/fs/list");
     assert_eq!(status, 200);
     assert_eq!(listing["path"], json!(root.to_string_lossy()));

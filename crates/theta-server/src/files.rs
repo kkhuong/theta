@@ -98,6 +98,19 @@ fn own_work_file(name: &str) -> bool {
     })
 }
 
+/// Refuses to write a person's file into [`open_dir`], where it would be cleared away: only a new file with a page's own name goes there.
+/// (Replacing one of them would give a person's save a page's name.)
+fn for_pages_only(path: &Path) -> Result<(), String> {
+    let Some(root) = root() else { return Ok(()) };
+    let open = open_dir(&root.join("work"));
+    let at = resolve(path, &root);
+    let own = at.parent() == Some(open.as_path()) && at.file_name().is_some_and(|n| own_work_file(&n.to_string_lossy()));
+    if !at.starts_with(&open) || (own && !at.exists()) {
+        return Ok(());
+    }
+    Err(format!("{} is Theta's own folder for solves nobody saved, and it is cleared. Save in another folder.", open.display()))
+}
+
 /// Removes the 3-way page's own files ([`open_dir`], [`own_work_file`]: both) not written for `age`.
 fn clear_old_work(work: &Path, age: std::time::Duration) {
     for file in std::fs::read_dir(open_dir(work)).into_iter().flatten().flatten() {
@@ -258,6 +271,8 @@ const PATH_KEYS: [&str; 13] =
 enum Kind {
     /// A file or folder: must be [`allowed`].
     Path,
+    /// A file or folder that is written: [`allowed`], and not in the pages' own folder ([`for_pages_only`]).
+    Save,
     /// A list of files (`library_edit`'s `from`).
     Paths,
     /// Not a file (a model's name under a key that is a file elsewhere): left as it is.
@@ -273,6 +288,8 @@ fn kind(op: &str, key: &str, value: &Value) -> Kind {
         (_, "from", Value::Array(_)) => Kind::Paths,
         // A fast pack is a built-in pack's name or a .json file.
         (_, "pack", Value::String(text)) if text.to_ascii_lowercase().ends_with(".json") => Kind::Path,
+        (_, "save" | "save_viewer" | "save_to" | "output" | "to", Value::String(_)) => Kind::Save,
+        (op, "path", Value::String(_)) if op.ends_with("_save") => Kind::Save,
         (_, key, Value::String(_)) if PATH_KEYS.contains(&key) => Kind::Path,
         _ => Kind::Other,
     }
@@ -313,6 +330,10 @@ pub fn confine_operation(op: &str, mut value: Value) -> Result<Value, String> {
                 for (key, inner) in map.iter_mut() {
                     match kind(op, key, inner) {
                         Kind::Path => confine(inner)?,
+                        Kind::Save => {
+                            confine(inner)?;
+                            for_pages_only(Path::new(inner.as_str().unwrap_or_default()))?;
+                        }
                         Kind::Paths => {
                             if let Value::Array(items) = inner {
                                 items.iter_mut().try_for_each(confine)?;
@@ -507,6 +528,11 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
             };
             if target.is_dir() {
                 return error(400, format!("{} is a directory", target.display()));
+            }
+            if given_path {
+                if let Err(e) = for_pages_only(&target) {
+                    return error(400, e);
+                }
             }
             if given_path && target.exists() && !overwrite {
                 return error(409, format!("{} exists already", target.display()));

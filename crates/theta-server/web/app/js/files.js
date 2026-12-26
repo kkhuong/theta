@@ -189,6 +189,11 @@ export async function saveDialog({ kind, name, title = 'Save', note = null, form
     const typed = input.value.trim();
     let path = /^(\/|[A-Za-z]:)/.test(typed) ? typed : joinPath(fb.dir || info.workspace, typed, info.separator);
     if (!extOf(path)) path += `.${format}`;
+    // The pages' own solves are cleared from here (the server refuses it too, for the desktop's own Save panel and other programs).
+    if (info.open && `${path}${info.separator}`.startsWith(`${info.open}${info.separator}`)) {
+      await dialog({ title: 'Choose another folder', body: h('p', null, `${info.open} is Theta's own folder for solves nobody saved, and it is cleared.`), buttons: [['OK', true, 'primary']] });
+      continue;
+    }
     let exists = false;
     try { exists = !!(await fs.stat(path)).exists; } catch { /* outside the folder: the server says so when saving */ }
     if (exists) {
