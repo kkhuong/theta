@@ -70,9 +70,21 @@ pub fn in_order(chunks: &[(u64, u32, u32)], places: &[(u32, u32, u32)], none: Op
     }
 }
 
-/// Refuses chunks that are unpacked together where they need more than the memory: said by the sizes in the file, before any is.
-pub fn together(chunks: &[(u64, u32, u32)]) -> Result<(), String> {
-    fits(chunks.iter().map(|c| u64::from(c.2)).sum::<u64>().saturating_mul(2), "")
+/// The chunks from `from` on that are unpacked side by side: the one after the last of them. As many as keep the threads busy, fewer where the memory
+/// limit is low (they take at most a quarter of it, for the tree is there too): how much a file takes to be read is not a matter of the reader's
+/// threads. Refused only where a single chunk does not fit, by its size in the file, before it is unpacked.
+pub fn together(chunks: &[(u64, u32, u32)], from: usize, threads: usize) -> Result<usize, String> {
+    together_in(chunks, from, 4 * threads.max(1), crate::resources::file_memory_limit().map_or(u64::MAX, |l| l / 4))
+}
+
+fn together_in(chunks: &[(u64, u32, u32)], from: usize, most: usize, room: u64) -> Result<usize, String> {
+    // (Unpacked, and as numbers beside that.)
+    let need = |c: &(u64, u32, u32)| 2 * u64::from(c.2);
+    let rest = chunks.get(from..).filter(|r| !r.is_empty()).ok_or("a decision points to a missing chunk")?;
+    fits(need(&rest[0]), "")?;
+    let mut sum = 0;
+    let n = rest.iter().take(most).take_while(|c| { sum += need(c); sum <= room }).count();
+    Ok(from + n.max(1))
 }
 
 /// The most a summary takes.
@@ -266,6 +278,16 @@ pub mod mangled {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fewer_chunks_are_read_side_by_side_where_the_memory_is_low() {
+        let chunks = [(0, 1, 100); 10];
+        let end = |from, most, room| together_in(&chunks, from, most, room);
+        assert_eq!((end(0, 256, u64::MAX), end(0, 4, u64::MAX), end(8, 4, u64::MAX)), (Ok(10), Ok(4), Ok(10)));
+        // One at least, whatever the threads.
+        assert_eq!((end(0, 256, 650), end(3, 256, 650), end(3, 256, 1)), (Ok(3), Ok(6), Ok(4)));
+        assert!(end(10, 4, u64::MAX).is_err());
+    }
 
     #[test]
     fn a_size_in_a_file_sets_nothing_aside() {

@@ -807,30 +807,17 @@ impl Index {
         parse(stored::part(raw, at, len).ok_or("a decision points outside its chunk")?)
     }
 
-    /// How many chunks [`Self::batch`] decompresses side by side.
-    fn batch_chunks() -> usize {
-        4 * rayon::current_num_threads().max(1)
-    }
-
-    /// Number of batches of [`Self::batch`].
-    pub fn batches(&self) -> usize {
-        self.chunks.len().div_ceil(Self::batch_chunks())
-    }
-
-    /// The decisions of batch `b` (its chunks decompressed side by side), in file order, and the file index of the
-    /// first. Reading the batches in turn reads every decision with memory for one batch, not the file
-    /// (`install` of a 14.5 M-node tree read every decision into memory first).
-    pub fn batch<R: Read + Seek>(&self, r: &mut R, b: usize) -> Result<(usize, Vec<Decision>), String> {
+    /// The decisions of the chunks from `lo` on that are decompressed side by side ([`stored::together`]), in file order; the file index of the first,
+    /// and the chunk after them. Read in turn they take the memory of one batch, not of the file (`install` of a 14.5 M-node tree read every decision
+    /// into memory first).
+    fn batch<R: Read + Seek>(&self, r: &mut R, lo: usize) -> Result<(usize, Vec<Decision>, usize), String> {
         use rayon::prelude::*;
-        let k = Self::batch_chunks();
-        let (lo, hi) = (b * k, ((b + 1) * k).min(self.chunks.len()));
-        stored::together(&self.chunks[lo.min(hi)..hi])?;
-        let mut stored = Vec::with_capacity(hi.saturating_sub(lo));
-        for &(offset, len, _) in &self.chunks[lo.min(hi)..hi] {
+        let hi = stored::together(&self.chunks, lo, rayon::current_num_threads())?;
+        let mut stored = Vec::with_capacity(hi - lo);
+        for &(offset, len, _) in &self.chunks[lo..hi] {
             stored.push(stored::read_at(r, offset, len.into()).map_err(|e| format!("the file ends early: {e}"))?);
         }
-        let raws: Vec<Result<Vec<u8>, String>> =
-            stored.par_iter().zip(self.chunks[lo.min(hi)..hi].par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
+        let raws: Vec<Result<Vec<u8>, String>> = stored.par_iter().zip(self.chunks[lo..hi].par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
         let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
         // Decisions are written chunk by chunk: those of this batch are contiguous.
         let first = self.places.partition_point(|&(c, _, _)| (c as usize) < lo);
@@ -839,7 +826,7 @@ impl Index {
             let raw = (c as usize).checked_sub(lo).and_then(|c| raws.get(c)).ok_or("the decisions are not in the order of their chunks")?;
             out.push(parse(stored::part(raw, at, len).ok_or("a decision points outside its chunk")?)?);
         }
-        Ok((first, out))
+        Ok((first, out, hi))
     }
 
     /// Every decision, chunks decompressed side by side.
@@ -1065,8 +1052,10 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
                 index.paths.len(), nodes.len()
             ));
         }
-        for b in 0..index.batches() {
-            let (first, batch) = index.batch(r, b)?;
+        let mut chunk = 0;
+        while chunk < index.chunks.len() {
+            let (first, batch, after) = index.batch(r, chunk)?;
+            chunk = after;
             for (k, d) in batch.iter().enumerate() {
                 let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
                 if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
@@ -1099,7 +1088,7 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
         (game.iteration, solve)
     });
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
-    let mut next_batch = 0usize;
+    let mut chunk = 0usize;
     let mut failed: Option<String> = None;
     let mut twins = game.orbits();
     let mut kept: Vec<(Vec<f32>, Vec<f32>)> = Vec::new();
@@ -1109,14 +1098,16 @@ fn install_from<R: Read + Seek>(game: &mut Game, r: &mut R, index: Index, strate
             return;
         }
         if pending.is_empty() {
-            match index.batch(r, next_batch) {
-                Ok((_, b)) => pending.extend(b),
+            match index.batch(r, chunk) {
+                Ok((_, b, after)) => {
+                    pending.extend(b);
+                    chunk = after;
+                }
                 Err(e) => {
                     failed = Some(e);
                     return;
                 }
             }
-            next_batch += 1;
         }
         // (A batch without a decision: no writer leaves one.)
         let Some(mut d) = pending.pop_front() else {

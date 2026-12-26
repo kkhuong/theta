@@ -493,9 +493,8 @@ impl Index {
     /// memory of one batch, not of the file. Second: the chunk after them.
     fn batch<R: Read + Seek>(&self, r: &mut R, chunk: usize) -> Result<(Vec<Decision>, usize), String> {
         use rayon::prelude::*;
-        let end = (chunk + 4 * rayon::current_num_threads().max(1)).min(self.chunks.len());
-        let chunks = self.chunks.get(chunk..end).ok_or("a decision points to a missing chunk")?;
-        stored::together(chunks)?;
+        let end = stored::together(&self.chunks, chunk, rayon::current_num_threads())?;
+        let chunks = &self.chunks[chunk..end];
         let mut stored = Vec::with_capacity(chunks.len());
         for &(offset, len, _) in chunks {
             stored.push(stored::read_at(r, offset, len.into()).map_err(|e| format!("the file ends early: {e}"))?);
