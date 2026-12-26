@@ -179,6 +179,28 @@ for (const target of [60, '']) { T.changeModel(looked, () => { looked.satTarget 
 eq('players left comes back', seen, [6, 6, 120, 6, 120]);
 await refuses('every seat won', () => tournament({ model: 'satellite', satSeats: 3 }), null, 'already has a seat');
 
+// ---------- the Preflop page's seat chance: a player's EV over the seat value, where that is his chance ----------
+const Y = await load('payouts.js');
+const { spotFromArgs } = await load('files.js');
+// The page's own line; null leaves the column out.
+const [, seatLine] = /const sat = (.*);/.exec(readFileSync(path.join(jsDir, 'preflop.js'), 'utf8'));
+const seatOf = (spot) => new Function('spot', 'seatValueOf', `return ${seatLine};`)(spot, Y.seatValueOf);
+const SEAT = { players: 3, left: 3, stacks: [8, 15, 10], model: 'satellite', satSeats: 1, satValue: 100, satExtra: '', bountyMode: 'none' };
+for (const [name, x, want] of [
+  ['no cash', {}, 100], ['cash for the next place', { satExtra: '60' }, null], ['cash as large as a seat', { satExtra: '100' }, null], ['cash of 0', { satExtra: '0' }, 100],
+  ['two seats', { satSeats: 2 }, 100], ['a knockout bounty', { bountyMode: 'ko', koAmount: 20 }, null], ['a bounty of 0', { bountyMode: 'ko', koAmount: 0 }, 100],
+  ['progressive bounties', { bountyMode: 'pko', bounties: [10, 20, 10] }, null], ['a mystery bounty', { bountyMode: 'mystery', mysteryPool: 100, mysteryEnvelopes: 4 }, null],
+  ['a target stack', { satTarget: 20 }, 100], ['a target stack with cash', { satTarget: 20, satExtra: '60' }, null], ['FGS', { satFgs: true }, 100], ['FGS with cash', { satFgs: true, satExtra: '60' }, null],
+  ['FGS with cash as large as a seat', { satFgs: true, satExtra: '100' }, null],
+]) {
+  const spot = await T.spotOf({ ...T.defaultForm(), ...SEAT, ...x });
+  eq(`seat chance, ${name}`, seatOf(spot), want);
+}
+// An opened file that is not ours: its arguments alone, without the form.
+const openedSeat = (equity) => seatOf(spotFromArgs({ stacks: [800, 1500, 1000], big_blind: 100, equity }, 'x', 'x.hrcz'));
+eq('seat chance, opened', [{}, { bounty: { type: 'knockout', amount: 20 } }, { bounty: { type: 'progressive', bounties: [10, 20, 10], factor: 0.5 } }].map((b) => openedSeat({ model: 'icm', payouts: [100, 100], ...b })), [100, null, null]);
+eq('seat chance, opened, with cash or a field', [openedSeat({ model: 'icm', payouts: [100, 60] }), openedSeat({ model: 'mtt_icm', payouts: [100, 100, 100], other_stacks: [900, 900] }), openedSeat({ model: 'mtt_icm', payouts: [100, 100], other_stacks: [900], other_bounty: 5 })], [null, 100, null]);
+
 // ---------- the rest ----------
 eq('a hand with flop values cannot be sampled on', [!!S.notSampledOn({ postflop: { type: 'leafnet' } }), !!S.notSampledOn({ postflop: { type: 'realization' } }), S.notSampledOn({ postflop: { type: 'basic' } }), S.notSampledOn({})], [true, true, '', '']);
 eq('chip EV twin', S.chipTwin({ equity: { model: 'icm' }, postflop: { type: 'leafnet', icm: true, rounds: 3 } }), { equity: { model: 'chip_ev' }, postflop: { type: 'leafnet', rounds: 3 } });
