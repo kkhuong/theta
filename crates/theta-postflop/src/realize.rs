@@ -520,6 +520,9 @@ fn solve_flop_evs_raked_with(
     if let Some(i) = icm {
         i.set(&mut game)?;
     }
+    if let Some(variant) = gen.as_ref().and_then(|g| g.variant) {
+        game.set_cfr_variant(variant);
+    }
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = worth.map_or(1.0, |w| (w[0].swing + w[1].swing) / 2.0 / pot);
     if let Some(t) = trace.as_deref_mut() {
@@ -674,6 +677,9 @@ pub struct GenSolve {
     pub subs: Option<SubOptions>,
     /// Keep the solved game in `game` (the next spot's seed).
     pub keep: bool,
+    /// Another update rule than plain DCFR (None: `Game::iterate` as it is built). For labels that stand still under it: DCFR+ gets there
+    /// (results/leafnet_satellites_2026-12-26/stuck).
+    pub variant: Option<crate::kernel::CfrVariant>,
     /// Out: the solved game (with `keep`), the warm start's report, the fine-game iterations the transfer ran
     /// (counted as cost; `FlopEvs::iterations` counts the solve's own), its CPU seconds, the subgame samples.
     pub game: Option<Game>,

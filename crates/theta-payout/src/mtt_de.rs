@@ -69,6 +69,8 @@ const X_RIGHT: f64 = 27.5;
 const MAX_RATIO: f64 = 1e9;
 /// Most players at one table.
 const MAX_TABLE: usize = 10;
+/// So many times all smaller stacks together, a stack counts as finishing above them ([`whole_field`], beyond [`MAX_RATIO`] only).
+const CLEAR_GAP: f64 = 1e6;
 
 /// `s * t` (a clock's rate times the time) from which the rest of a table player's integral is
 /// negligible. Conditional on its clock, the integrand of player `i` summed over the places is
@@ -598,6 +600,66 @@ fn times(from: &[f64], q: f64, p: f64, to: &mut [f64]) {
     for r in 1..to.len() {
         to[r] = from[r] * q + from[r - 1] * p;
     }
+}
+
+/// Plain ICM of every player of a field of any size (`stacks`: everybody left, at whatever table), what [`crate::equity::icm`] gives where
+/// its tables would take too much memory: ten players at a time are the table, the rest the field. Players without chips finish below all others and
+/// share those places' prizes. DE-ICM takes no stack under a billionth of the ten largest together; where there is one, up to
+/// [`crate::equity::TABLES_MOST`] players with chips take the exact tables. More are parted at the widest gap: a stack over a million times all
+/// smaller ones together finishes above them (but for a millionth), so that the two sides are valued apart. Only where no such gap parts them
+/// do the players under the billionth share the last places like busted ones. NaN for everyone where a stack or prize is not a number, or nobody has chips.
+pub fn whole_field(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
+    let nan = || vec![f64::NAN; stacks.len()];
+    if stacks.iter().any(|s| !s.is_finite()) || payouts.iter().any(|p| !p.is_finite()) {
+        return nan();
+    }
+    if payouts.is_empty() {
+        return vec![0.0; stacks.len()];
+    }
+    let mut largest: Vec<f64> = stacks.iter().copied().filter(|&s| s > 0.0).collect();
+    largest.sort_unstable_by(|a, b| b.total_cmp(a));
+    // One scale for every group, at least each group's total.
+    let scale: f64 = largest.iter().take(MAX_TABLE).sum();
+    let too_far = largest.last().is_some_and(|smallest| scale / smallest > MAX_RATIO);
+    let tables = too_far && largest.len() <= crate::equity::TABLES_MOST;
+    if too_far && !tables {
+        // The stack that is the most times everything below it.
+        let (mut below, mut widest, mut least) = (0.0, 0.0, 0.0);
+        for &s in largest.iter().rev() {
+            if below > 0.0 && s / below > widest {
+                (widest, least) = (s / below, s);
+            }
+            below += s;
+        }
+        if widest > CLEAR_GAP {
+            let (above, under): (Vec<usize>, Vec<usize>) = (0..stacks.len()).partition(|&i| stacks[i] >= least);
+            let mut equities = vec![0.0; stacks.len()];
+            for (side, prizes) in [(&above, payouts), (&under, payouts.get(above.len()..).unwrap_or(&[]))] {
+                let valued = whole_field(&side.iter().map(|&i| stacks[i]).collect::<Vec<_>>(), prizes);
+                side.iter().zip(valued).for_each(|(&i, e)| equities[i] = e);
+            }
+            return equities;
+        }
+    }
+    let (live, out): (Vec<usize>, Vec<usize>) = (0..stacks.len()).partition(|&i| stacks[i] > 0.0 && (tables || scale / stacks[i] <= MAX_RATIO));
+    if live.is_empty() {
+        return nan();
+    }
+    let mut equities = vec![0.0; stacks.len()];
+    let share = (live.len()..stacks.len()).map(|k| payouts.get(k).copied().unwrap_or(0.0)).sum::<f64>() / out.len().max(1) as f64;
+    out.iter().for_each(|&i| equities[i] = share);
+    if tables {
+        let by_place = crate::equity::icm_by_place(&live.iter().map(|&i| stacks[i]).collect::<Vec<_>>(), payouts);
+        live.iter().enumerate().for_each(|(k, &i)| equities[i] = by_place.iter().map(|row| row[k]).sum());
+        return equities;
+    }
+    for group in live.chunks(MAX_TABLE) {
+        let table: Vec<f64> = group.iter().map(|&i| stacks[i]).collect();
+        let others: Vec<f64> = live.iter().filter(|i| !group.contains(i)).map(|&i| stacks[i]).collect();
+        let Ok(valued) = equities_many_on(payouts, &[table], &others, Some(scale)) else { return nan() };
+        group.iter().zip(&valued[0]).for_each(|(&i, &e)| equities[i] = e);
+    }
+    equities
 }
 
 /// Up to this many players left (busted ones counted) [`equities_with_busted`] uses plain ICM's subset recursion

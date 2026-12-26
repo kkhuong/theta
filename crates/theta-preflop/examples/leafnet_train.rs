@@ -13,7 +13,8 @@
 //! whether a preflop solve brings them in). Held-out positions (`leafnet::split`: a position is
 //! the pair of ranges; it is held out when any of its spots has `n % 10 == 9`; exact repeats count
 //! once; no switch turns this off) measure the error; the report compares it with the check-down model (a delta of 0) and with a weighted
-//! least-squares fit on the same inputs. Adam, minibatches of 512, each net from its own seed.
+//! least-squares fit on the same inputs. Adam, minibatches of 512, each net from its own seed. LEAFNET_SEED=K (0)
+//! gives the ensemble other seeds (K x NETS on), to tell what a change of the data does from what the seeds do.
 
 use rayon::prelude::*;
 use std::io::BufRead;
@@ -313,7 +314,8 @@ fn main() {
     eprintln!("held-out weighted RMS error (share of the pot): check-down {zero:.4}, linear fit {linear:.4}");
     // Train the ensemble.
     let sizes = [inputs, hidden, hidden, 1];
-    let nets: Vec<Mlp> = (0..n_nets)
+    let first_seed = n_nets * std::env::var("LEAFNET_SEED").ok().filter(|v| !v.is_empty()).map_or(0, |v| v.parse::<usize>().expect("LEAFNET_SEED: a whole number"));
+    let nets: Vec<Mlp> = (first_seed..first_seed + n_nets)
         .map(|seed| {
             let mut net = Mlp::new(&sizes, 0xA5A5_0000 + seed as u64 * 7919);
             let mut m: Vec<Vec<f32>> = net.params.iter().map(|p| vec![0.0; p.len()]).collect();
@@ -398,7 +400,7 @@ fn main() {
         "description": if icm { "theta's ICM leaf net: per hand class, postflop minus check-down value (share of what the pot is worth to the player in prize money) of a heads-up flop under tournament payouts, from exact single-flop ICM solves of random spots (and chip spots, ICM features 0)" } else { "theta's leaf net: per hand class, postflop minus check-down value (share of the pot) of a heads-up flop, from theta-realize's exact single-flop solves of random spots" },
         "icm": icm,
         "tournament_features": tour,
-        "data": portable_paths(data), "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden,
+        "data": portable_paths(data), "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden, "first_seed": first_seed,
         "solver": "theta-realize defaults: flop 33%, turn 75%, river check / all-in, all-in the only raise, cap 2, 2% pot or 60 iterations, 16-bit, floor 0.002",
         "split": split.report(),
         "holdout_rms": held, "training_rms": trained, "checkdown_rms": zero, "linear_rms": linear,

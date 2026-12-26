@@ -1891,6 +1891,9 @@ fn results_json(spot: &Spot) -> Value {
         "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
     });
     crate::worst_gain::put(&mut out, r.gain, scale, &bunching::two_seats(&spot.spec));
+    if let Some(method) = spot.payoffs.as_ref().and_then(|p| p.icm_method()) {
+        out["icm_method"] = json!(method);
+    }
     // Only when set: answers without a pending nodelock change are as before (`lock::Book::stale`).
     if let Some(why) = &spot.nodelocks.stale {
         out["stale"] = json!(why);
