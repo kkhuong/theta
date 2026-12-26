@@ -56,17 +56,20 @@ pub(super) fn ladder_of_a_file(mut l: Value) -> Value {
     l
 }
 
-/// What changes the answers of the spot and is not in its file: said by whoever saves it.
+/// What changes the answers of the spot and is not in its file, each to be read after "not in the file:". docs/reference/saves.md has the whole list.
 fn left_out(spot: &Spot, path: &str) -> Result<Vec<String>, String> {
     let mut out = vec![];
     if spot.fast && !native_path(path) && !spot.engine.with_game(|g| g.incentives_set())?.is_empty() {
-        out.push("the bonuses on actions (postflop_incentives) are not in a .cfr: a solve that goes on from it goes without them. A .theta file keeps them".to_string());
+        out.push("the bonuses on actions (postflop_incentives): a solve that goes on from a .cfr goes without them. A .theta file keeps them".to_string());
     }
-    if spot.engine.trust()?.is_some() {
-        out.push("the trusted read (postflop_trust) is not in the file: it shows the strategies solved with it, and a solve that goes on from it goes without it".into());
+    if spot.fast && !native_path(path) && spot.engine.trust()?.is_some() {
+        out.push("the trusted read (postflop_trust): a solve that goes on from a .cfr goes without it. A .theta file keeps it".into());
+    }
+    if spot.spec["algorithm"].as_str().is_some_and(|a| a == "auto" || a.starts_with("v4")) {
+        out.push("the inner counters of Pio's v4 algorithms: a solve that goes on from the file does so with fresh ones, and gets there by another way".into());
     }
     if spot.upi_touched {
-        out.push("upi commands ran on this spot: what they set beside nodelocks and bonuses is not in the file".into());
+        out.push("what upi commands set on this spot beside nodelocks, bonuses and trust".into());
     }
     Ok(out)
 }

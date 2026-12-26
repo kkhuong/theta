@@ -1588,14 +1588,24 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                     best[h] = (0..na).fold(0, |b, i| if results[i][h] > results[b][h] { i } else { b });
                 }
                 // Suit twins are written alike (`update` ties them), so where the others play them apart the second plays what is best for the first.
+                // A nodelocked first plays its lock, but the others still get its row: they take what is best for the first of them that is free.
+                let mut lead: Vec<usize> = (0..nh).collect();
                 for &(h, first) in a.twins.iter().flat_map(|t| &t.0) {
-                    best[h as usize] = best[first as usize];
+                    let (h, first) = (h as usize, first as usize);
+                    if locked[h] {
+                        continue;
+                    }
+                    if locked[first] && lead[first] == first {
+                        lead[first] = h;
+                        best[first] = best[h];
+                    }
+                    best[h] = best[first];
                 }
                 for h in (0..nh).filter(|&h| !locked[h]) {
                     out[h] = results[best[h]][h];
                 }
                 a.update(|_, strat_sum| {
-                    for h in (0..nh).filter(|&h| !locked[h]) {
+                    for h in (0..nh).filter(|&h| !locked[h] || lead[h] != h) {
                         for i in 0..na {
                             strat_sum[i * nh + h] = (i == best[h]) as u8 as f32;
                         }

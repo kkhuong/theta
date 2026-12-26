@@ -1300,7 +1300,7 @@
             "file": "{TMP}/ladder/step-5.theta",
             "run": {
               "iterations": 10,
-              "exploitability_pct": null,
+              "exploitability_pct": 0.21412,
               "seconds": "<masked>"
             }
           },
@@ -1957,7 +1957,7 @@
             "file": "{TMP}/ladder/step-20.theta",
             "run": {
               "iterations": 10,
-              "exploitability_pct": null,
+              "exploitability_pct": 0.46749,
               "seconds": "<masked>"
             }
           }

@@ -14,7 +14,7 @@ const BATCH_LIMIT: u64 = 65_535 * 64;
 const MIN_BATCH: u64 = 1024;
 
 /// The extra of a device class whose hands have nodelocks or frequency targets.
-const LOCKED: &str = "locked";
+use super::super::mc_gpu::LOCKED;
 
 /// The solver's GPU state ([`McSolver::use_gpu`]).
 pub struct GpuPath {
@@ -160,13 +160,8 @@ impl McSolver {
             .iter()
             .filter_map(Node::decision)
             .all(|d| d.children.len() <= 2);
-        let class = g::class(self.setup.players(), self.allocated_bytes(), tournament)
-            .with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }));
-        if self.nodes.iter().filter_map(Node::decision).any(given) {
-            class.with_extra(LOCKED)
-        } else {
-            class
-        }
+        let locked = self.nodes.iter().filter_map(Node::decision).any(given);
+        g::class(self.setup.players(), self.allocated_bytes(), tournament, push, locked)
     }
 
     /// The device of this hand's sampling (class [`Self::gpu_class`]): the shared decision with this engine's refusals
@@ -321,10 +316,7 @@ impl McSolver {
                 let class = self.gpu_class();
                 let d = g::decide("auto", &class, self.setup.compat, None)?;
                 if !d.choice.uses_gpu() {
-                    let key = class.key();
-                    let why = format!(
-                        "auto: this hand has nodelocks now, and {key} is not measured faster on the GPU (device gpu runs it there)"
-                    );
+                    let why = format!("nodelocks came in: {}", d.note.unwrap_or_default());
                     return self.leave_gpu(why).map(|()| None);
                 }
                 let new = std::sync::Arc::new(new);

@@ -300,6 +300,32 @@ fn an_installed_best_response_is_worth_what_it_says() {
     }
 }
 
+/// The same where the responder's own hands are nodelocked, one of a pair of twins only: the first of them, or the second.
+#[test]
+fn an_installed_best_response_beside_a_nodelock_is_worth_what_it_says() {
+    for (n, parted) in [(3, 1), (4, 3)] {
+        for second in [false, true] {
+            let args = spot(n, "Ks8s4d7d", icm());
+            let mut g = build(&args, true, PLAIN);
+            (0..10).for_each(|_| g.iterate());
+            let (pairs, na) = match &g.root {
+                Node::Action(a) => (a.twins.as_ref().unwrap().0.clone(), a.actions.len()),
+                _ => unreachable!(),
+            };
+            let mut mask = vec![false; 1326];
+            for &(h, first) in &pairs {
+                mask[g.ctx.hands[0][if second { h } else { first } as usize] as usize] = true;
+            }
+            let last: Vec<Vec<f32>> = (0..na).map(|i| vec![f32::from(u8::from(i + 1 == na)); 1326]).collect();
+            g.lock("", 0, &last, &mask).unwrap();
+            part(&mut g, parted);
+            let said = g.install_best_response(0);
+            let is = written_out(&args, &g, PLAIN).ev()[0];
+            assert!((said - is).abs() < 1e-4, "{n} players, the second twin locked {second}: {said} said, {is} written out");
+        }
+    }
+}
+
 /// Weights that tell a board from its twin are refused, and leave the game as it was.
 #[test]
 fn bunching_weights_that_tell_suits_apart_are_refused() {
@@ -350,12 +376,32 @@ fn the_answer_says_which_tree_was_solved() {
     let decisions = |v: &Value| v["action_nodes"].as_u64().unwrap();
     assert!(decisions(&plain) < decisions(&full) && decisions(&general) == decisions(&full));
     assert!(warned(&general).contains("every suit") && warned(&general).contains("general"), "{}", warned(&general));
+    // An estimate alone counts that tree and says why.
+    let mut ask = args.clone();
+    ask["estimate_only"] = json!(true);
+    let estimate = solve(ask.clone()).unwrap();
+    assert!(estimate["action_nodes"] == general["action_nodes"] && warned(&estimate) == warned(&general), "{estimate}");
+    ask["evaluator"] = json!("fast");
+    assert_eq!(warned(&solve(ask).unwrap()), "");
     // Between the two sizes.
     let mb = |v: &Value| v["memory_mb"].as_f64().unwrap();
     args["memory_limit_mb"] = json!((mb(&plain) + mb(&full)) / 2.0);
     let tight = solve(args.clone()).unwrap();
     assert_eq!(decisions(&tight), decisions(&plain));
     assert!(warned(&tight).contains("not been tested") && warned(&tight).contains("memory"), "{}", warned(&tight));
+    // A file solved in full does not turn into the smaller tree: it says what it needs.
+    let dir = theta_runtime::tempdir::TempDir::new("suits-in-full");
+    let file = dir.join("full.theta").to_string_lossy().into_owned();
+    let mut save = args.clone();
+    save.as_object_mut().unwrap().remove("memory_limit_mb");
+    save["save"] = json!(file);
+    solve(save).unwrap();
+    let mut open = args.clone();
+    open["load"] = json!(file);
+    let e = solve(open.clone()).unwrap_err();
+    assert!(e.contains("every suit written out") && e.contains("memory_limit_mb"), "{e}");
+    open.as_object_mut().unwrap().remove("memory_limit_mb");
+    assert_eq!(decisions(&solve(open).unwrap()), decisions(&full));
     // The choice is the caller's where the call makes it.
     args["isomorphism"] = json!(false);
     args.as_object_mut().unwrap().remove("memory_limit_mb");

@@ -117,7 +117,7 @@ pub enum Payoff {
 }
 
 /// Whether solves like this one have been tested with cards left out of the tree, or why not. **Everything this says yes to is solved by a test**
-/// (theta-api `multiway_twin_check.rs` goes through all of it, both twins equal and twins set apart). What it does not know is solved with every suit written out:
+/// (theta-api `multiway_twin_check.rs` goes through all of it with twins that play alike; twins set apart it measures for each number of players and storage, not for every combination). What it does not know is solved with every suit written out:
 /// a new schedule or evaluator does not compile until it is named here, and named "tested" it is.
 pub fn tested(ask: &Ask) -> Result<(), String> {
     use Algorithm as A;

@@ -4,6 +4,9 @@
 //! (chip EV, ICM, MTT ICM, satellites, FGS, bounties) is theta-preflop's `Valuation`, handed to the engine as
 //! an `EndValue` ([`PreflopValue`]).
 
+mod estimate;
+mod suits;
+
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 use theta_postflop::bunching::Bunching;
@@ -469,50 +472,6 @@ fn save_precision(args: &Value) -> Result<theta_postflop::multiway::save::Precis
     theta_postflop::multiway::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))
 }
 
-/// What an answer says whose suit twins do not play alike (`Game::left_out_walks`).
-const TWINS_APART: &str = "Matching hands (the same cards in other suits) were played differently in this solve, which should not happen. The EVs and \
-    gains given are right: they were measured with every suit written out. Solve again with \"isomorphism\": false for an answer that treats the suits one by one.";
-
-/// An entry of the answer's `warnings`.
-fn said_of(code: &str, message: String) -> Value {
-    json!({"code": code, "message": message})
-}
-
-/// Solves nobody has tested with cards left out of the tree (`multiway::twins::tested`) get the tree with every suit written out, and a warning that says so.
-/// Where that does not fit in `max_memory` and the reduced one does, the reduced one stays, and the warning says that (whether it should is a question
-/// for the owner: results/twin_check_multiway_2026-12-25). A save (`load`) opens as it was solved.
-fn suits_written_out(parsed: &mut Parsed, ask: &twins::Ask, max_memory: usize, load: Option<&str>) -> Result<(), String> {
-    use theta_postflop::multiway::solver::{estimate, range_swaps};
-    let Err(what) = twins::tested(ask) else { return Ok(()) };
-    let swaps = theta_postflop::tree::board_pairs(&parsed.cfg.board, &range_swaps(&parsed.cfg, &parsed.ranges));
-    if parsed.cfg.board.len() == 5 || !swaps.contains(&true) {
-        return Ok(());
-    }
-    if let Some(path) = load {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
-        if theta_postflop::multiway::save::Index::read(&mut file)?.meta["isomorphic"] == true {
-            return Ok(());
-        }
-    }
-    let mut full = parsed.cfg.clone();
-    full.iso_swaps = [false; 6];
-    let need = estimate(&full, &parsed.ranges, &parsed.payoff)?;
-    // As `Game::new_with` chooses and refuses.
-    let need = if ask.packed.unwrap_or(need.bytes > max_memory) { need.bytes_packed } else { need.bytes };
-    let said = format!("Solving alike suits once has not been tested with {what}");
-    if need > max_memory {
-        parsed.warnings.push(said_of("suits_untested", format!(
-            "{said}. The tree with every suit written out needs {:.0} MB of memory and the limit is {:.0} MB, so suits were solved once all the same. The EVs and gains given are checked for it.",
-            need as f64 / 1048576.0,
-            max_memory as f64 / 1048576.0
-        )));
-    } else {
-        parsed.warnings.push(said_of("suits_written_out", format!("{said}, so every suit was solved on its own: a larger tree and a slower solve.")));
-        parsed.cfg = full;
-    }
-    Ok(())
-}
-
 /// `solve` with the folded players' cards (`bunching`) out of the deck.
 pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
@@ -568,37 +527,10 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
         },
         bunching: bunching.is_some(),
     };
-    suits_written_out(&mut parsed, &ask, max_mem, args.get("load").and_then(Value::as_str))?;
+    suits::written_out(&mut parsed, &ask, max_mem, args.get("load").and_then(Value::as_str))?;
     let parsed = parsed;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
-        let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
-        let cores = threads as f64;
-        // Each exploitability check costs about two iterations.
-        let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
-        let speedup = if e.work > 1e6 { (0.75 * cores).max(1.0) } else { 1.0 };
-        // This machine's one-thread postflop speed against the M3 Pro the model was fitted on (`theta tune`, measured
-        // on first use; 1 untuned), as the heads-up estimate (theta-study spots) does since 2026-12-18.
-        let tuned = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
-        let scale = tuned.unwrap_or(1.0);
-        let mut out = json!({
-            "action_nodes": e.action_nodes,
-            "terminals": e.terminals,
-            "nodes": e.action_nodes + e.terminals,
-            "rivers": e.rivers,
-            "bytes": e.bytes,
-            "memory_mb": e.bytes as f64 / 1048576.0,
-            "memory_mb_compressed": e.bytes_packed as f64 / 1048576.0,
-            "memory_limit_mb": max_mem as f64 / 1048576.0,
-            "fits_in_memory": e.bytes <= max_mem || (compress != Some(false) && e.bytes_packed <= max_mem),
-            "compressed": compress.unwrap_or(e.bytes > max_mem && e.bytes_packed <= max_mem),
-            "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration * scale,
-            "est_seconds": e.cpu_seconds_per_iteration * scale * iters / speedup,
-            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels) x speed_scale (this machine's one-thread postflop speed against the M3 Pro's, theta tune; 1 untuned), / (0.75 x cores) above 1e6 units; error about +-25% on the standard spots, more on a loaded machine",
-        });
-        if let Some(x) = tuned {
-            out["speed_scale"] = json!(x);
-        }
-        return Ok(out);
+        return estimate::of(&parsed, estimate::Run { threads, iterations, every, max_mem, compress });
     }
     // The game as the arguments give it (setup, locks, a save): built once, and again only when the GPU fails during
     // the solve (`route::solve` then solves it from the start on the CPU).
@@ -773,10 +705,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, Str
             "nodes": nodes,
             "lines": lines,
         });
-        let mut warnings = parsed.warnings.clone();
-        if g.left_out_walks() > 0 {
-            warnings.push(said_of("suits_apart", TWINS_APART.into()));
-        }
+        let warnings = suits::with_apart(parsed.warnings.clone(), &g);
         if !warnings.is_empty() {
             out["warnings"] = json!(warnings);
         }
@@ -1043,7 +972,7 @@ pub fn schema() -> Value {
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for chip-EV tree sizes it measured faster on (tournament payoffs and nodelocked games stay on the CPU). The answer's run.device says where it ran"},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS) or an NVIDIA one (--features gpu-cubecl-cuda), for 3 players under any equity model (chip EV, ICM, bounties, FGS) with the fast evaluator, dcfr-family algorithms, any storage and bunching, nodelocks and timed unlocks included; mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: what `theta tune` measured faster on this machine for the street, size (decisions), payoff, bunching and nodelocks; not measured, by the same tree without nodelocks or bunching, else the GPU from 3,000 decisions on NVIDIA (CUDA) and from 600 after the first 3-way solve of a run, else the CPU, and run.device_note says so. The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},
             "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},

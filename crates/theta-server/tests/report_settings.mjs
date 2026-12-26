@@ -47,7 +47,8 @@ const kept = { more: { villain: 'nit', villainPlayer: 'oop', device: 'cpu' }, po
 eq('a player model stays with its positions', R.forPositions(structuredClone(kept), { oop: 'BB', ip: 'BTN' }), kept);
 eq('and goes with others', R.forPositions(structuredClone(kept), { oop: 'BB', ip: 'CO' }), { more: { device: 'cpu' }, positions: 'BB CO' });
 eq('who plays without a model is not sent', R.addReport(base(), { villainPlayer: 'oop', villainTrust: 50 }, 'spot'), base());
-refuses('CPU and GPU with a model', () => R.addReport(base(), { villain: 'nit', device: 'both' }, 'spot'), 'device', 'solved on the CPU');
+refuses('CPU and GPU with a half-trusted read', () => R.addReport(base(), { villain: 'nit', villainTrust: 50, device: 'both' }, 'spot'), 'device', 'solved on the CPU');
+eq('CPU and GPU with a model', R.addReport(base(), { villain: 'nit', device: 'both' }, 'spot').device, 'both');
 refuses('trust', () => R.addReport(base(), { villain: 'nit', villainTrust: 120 }, 'spot'), 'villain_model.trust', 'at most 100');
 eq('best size', R.addBestSize({}, { sizePlayer: 'ip', sizeList: '80 40', sizeRefine: 'on' }), { player: 'ip', sizes: [80, 40], refine: true });
 refuses('one size', () => R.addBestSize({}, { sizeList: '33, 33' }), 'sizes', 'two or more');

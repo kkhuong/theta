@@ -88,6 +88,17 @@ table order: the players in the hand (action order), then `others`, unless `tabl
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
 next hands do not depend on it otherwise.
 
+## Alike suits
+
+With `isomorphism` (the default) cards that differ only in a suit the ranges and the board treat alike are solved once. The accuracy walks check that matching hands play alike, for 2 to 4 players, and value the left-out
+cards on their own where they do not. The answer's `warnings` (`{code, message}`), also of `estimate_only` for the first two:
+
+- `suits_written_out`: this kind of solve was never tested with alike suits solved once (today: an `evaluator` other than `fast`), so every suit is solved: a larger tree, a slower solve.
+- `suits_untested`: the same, but the larger tree does not fit in memory and the smaller one does, so alike suits are solved once all the same.
+- `suits_apart`: matching hands were played differently. The numbers are right; solve again with `isomorphism: false`.
+
+A file solved in full opens in full: where that does not fit, the refusal says how much memory it needs.
+
 ## Node locking
 
 `locks[]`: `line` is the action path from the root, tokens joined by `-`: `x` check, `c` call, `f` fold,
@@ -390,7 +401,8 @@ deal's weight from street to street, so the size of what is paid mattered. Net p
 `"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player solve on the Apple GPU, or on an NVIDIA one through CubeCL. In theta-postflop:
 `gpu_multiway_plan` (the host plan: the tree as flat tables, the pass order behind the `Dispatch` trait, the solve loop
 behind `Solver3`; no GPU code), `gpu_multiway` + `gpu_multiway.metal` (the Metal backend), `gpu_df.metal` (the
-double-float header), `gpu_multiway_route` (device choice and the CPU fallback) and `gpu_multiway_check` (the tests'
+double-float header), `gpu_multiway_route` (device choice and the CPU fallback: `auto` follows `theta tune`'s measurement of the class `solve/3/<street>/<size by
+decisions>/<chipev|icm>/<none|marginal>/<storage>`; not measured, on NVIDIA the GPU from 3,000 decisions, and from 600 after a process's first 3-way solve, else the CPU, said in `run.device_note`) and `gpu_multiway_check` (the tests'
 comparisons, generic over the backend). Terminals with at most two hands live use a cheaper formula than those with
 three. Payoffs that depend on who beats whom among the opponents (ICM, bounties, FGS) go through the same two kernels with
 their part by class (`split_payoff`, the `semi` split above) and then a third, `pairs`, which adds the four masses of

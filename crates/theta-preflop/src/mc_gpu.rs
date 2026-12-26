@@ -621,16 +621,26 @@ fn warnings_on() -> bool {
     !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"))
 }
 
-/// The class of a Monte Carlo run, for the tuned device table: `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32`,
-/// the size from the tree's bytes, `payoff` chipev or icm (every tournament model).
-pub fn class(players: usize, tree_bytes: u64, tournament: bool) -> Class {
-    Class::preflop(
+/// The class of a Monte Carlo run, for the tuned device table:
+/// `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32[+locked]+tree=<pushfold|raise>`, the size from the tree's bytes, `payoff` chipev or icm
+/// (every tournament model), `push`: every decision has two actions, `locked`: a nodelock or a frequency target is on the hand.
+pub fn class(players: usize, tree_bytes: u64, tournament: bool, push: bool, locked: bool) -> Class {
+    let class = Class::preflop(
         "preflop.mc",
         players.min(255) as u8,
         tree_bytes,
         if tournament { "icm" } else { "chipev" },
     )
+    .with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }));
+    if locked {
+        class.with_extra(LOCKED)
+    } else {
+        class
+    }
 }
+
+/// The extra of a hand with nodelocks or frequency targets.
+pub const LOCKED: &str = "locked";
 
 /// The device of a Monte Carlo run of `class` in mode `compat`: the shared decision (`requested` as
 /// `theta_runtime::device::requested` gives it: auto takes the tuned file's measured pick for the exact class, an

@@ -562,7 +562,7 @@ impl Worker {
                 Source::Nash(mut args) => {
                     // As the file-based way: `nash` writes the hand, which is then read from the file.
                     let target = work.clone().unwrap_or_else(|| {
-                        std::env::temp_dir().join(format!("theta-live-{}.hrcz", self.id)).to_string_lossy().into_owned()
+                        std::env::temp_dir().join(format!("theta-live-{}-{}.hrcz", std::process::id(), self.id)).to_string_lossy().into_owned()
                     });
                     args["save"] = json!(target);
                     let out = crate::call("nash", &args)?;
@@ -618,6 +618,8 @@ impl Worker {
             match command {
                 Command::Mc(McCommand::Run(args, reply)) => {
                     self.changed = false;
+                    // A calibration in the background stops for the run.
+                    let _solving = theta_runtime::tuning::solving();
                     let (mut outcome, warnings) = theta_preflop::range_warn::collect(|| self.run_command(*args));
                     if let (Ok(answer), false) = (&mut outcome, warnings.is_empty()) {
                         answer["result"]["range_warnings"] =

@@ -69,7 +69,7 @@ right, and a solve that cannot get better shows it.
 - **When a game is built** (`Game::verify_twins`, also for a save opened again): the swap tables, the ranges' weights, every deal, and the bunching weights of twin boards. An error, no solve.
 - **`multiway::twins::tested`**: the list of solves that may use the reduction. A test solves all of it. Anything else gets the full tree.
 - `install_best_response`: a fault the tests found, there before. On a reduced tree the response is written alike for twins, but the value given back was that of a response that tells them apart: 14.139 said, 14.128 true, once the others' twins part. Now the
-  value of what is written. Only tests call it.
+  value of what is written. Only tests call it. Beside a nodelock on the first of two twins the second takes what is best for itself.
 
 ### What the answer says (`warnings`)
 
@@ -77,7 +77,7 @@ right, and a solve that cannot get better shows it.
 |---|---|
 | `suits_apart` | twins were played differently: the numbers are right, measured with every suit written out; solve again with `isomorphism: false` |
 | `suits_written_out` | nobody tested this kind of solve with the reduction, so every suit was solved: larger, slower |
-| `suits_untested` | the same, but the full tree does not fit in memory and the reduced one does: solved reduced, as before |
+| `suits_untested` | the same, but the full tree does not fit in memory and the reduced one does: solved reduced, as before. A file that was solved in full is refused there, with the memory it needs |
 
 Today only `evaluator` `general` and `brute` are off the list and reach it (`mccfr` and locks always built the full tree). No default solve changes.
 
@@ -108,7 +108,7 @@ answer rightly without it.
 | The same through both deals of a flop, 3 and 4 players | failed |
 | Solves whose writers never tie (2, 3, 4 players; f32 and 16 bits; 400 iterations): the reported gain is true and the count is not zero | failed (the count) |
 | Every kind of solve on the list (864): twins equal to the bit, no card walked on its own, the real game's numbers | - |
-| A best response written against twins that part is worth what it says | failed |
+| A best response written against twins that part is worth what it says; also where one of the responder's own twins is nodelocked, the first or the second | failed |
 | Five plants in the swap tables, weights and deals, for 2, 3 and 4 players: refused | no check |
 | Bunching weights that tell suits apart: refused, the game unchanged | no check |
 | The weights of 1 to 6 real folders, counted as a solve counts them and sampled, on three boards, 3 and 4 players: taken, equal for twins to the bit | - |

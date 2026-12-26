@@ -102,7 +102,7 @@ export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
       help: 'How the prize money of a big field is computed' },
     // ---------- where ----------
     { key: 'device', arg: 'device', group: 'where', label: 'Device', kind: 'select', def: 'auto', how: true, off: (f) => (f.mc ? 'Monte Carlo runs on the CPU' : ''),
-      options: [['auto', 'Automatic', 'The CPU for now'], ['cpu', 'CPU'],
+      options: [['auto', 'Automatic', 'What was measured fastest here'], ['cpu', 'CPU'],
         ['gpu', 'GPU', 'The CPU goes on when the GPU cannot', (f) => (f.bunching === 'none' ? '' : 'needs bunching off')],
         ['gpu_only', 'GPU only', 'An error when the GPU cannot', (f) => (f.bunching === 'none' ? '' : 'needs bunching off')]],
       help: 'Where the 3-way pots are computed' },
