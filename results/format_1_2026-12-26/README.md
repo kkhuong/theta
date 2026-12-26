@@ -74,3 +74,15 @@ The words of a file are counted before they are read as values (`stored::words`,
 A third reader's points: a changed bounty or folded hands opened without a word (`all_in_won_by`; `settings.results` for three and more too); a solve that went on took today's target, checks, samples and guard (`settings.target`); one uncapped rake had two fingerprints; raises of 0.01 % without a limit overflowed the stack, with two players also; every stretch of solving was an entry of its own in `solved_with`, as the free memory was part of it.
 A solve that goes on looks at its accuracy as its file says (`settings.target`: `check_every`, `check_timing`, the spike guard; two players too), and a step typed for the first solve holds when it is solved on. A note on opening no longer takes the place of the comparison of the results.
 Not done: solving 5 and more; an `averaging` field of its own (`method.algorithm` says it); turns of four players beyond one small file.
+
+## Step 11: one setup for every program
+
+The tree, hands and rake of the list lie in the engine's crate now (`theta-postflop/src/inputs.rs`, three and more `multiway/inputs.rs`), each with one function that checks and builds the game. A solve, a file, the flops of realization and of the
+leaf nets' labels (two players and three), the size by which their device is chosen, and Play's turns and rivers all go through it. `scripts/setup_places.txt` has no setup of its own left but the parked `.cfr`; Play before the flop and on it is a matrix
+game, no postflop spot, and is listed as that. A program that solves many spots of its own: `resolved::Parts` -> `Inputs::of_parts` -> `Inputs::game`, `save::fingerprint_of` (`a_game_of_the_list_is_the_one_a_call_solves`).
+
+What was compared: `theta-play/tests/setup_bits.rs` (by hand, release, one thread, Linux x86-64), recorded twice before and once after: flops with chips, rake, ICM, a value curve, turn subgames, three players, the devices' sizes, Play's turns and rivers.
+The same bytes. Times: no part slower (a flop of 3 s 3 s, Play's river built in 0.02 to 0.04 ms as before; single runs on a shared machine, not a benchmark).
+
+One number changed on purpose: PioSolver's `set_rake` reads 32-bit numbers, so 5 % was 0.05000000074505806 in a two-player solve and 0.05 with three. Theta's kernel has the list's number now: a pot of 100 with 5 % and no cap gives OOP 40.93996487, was 40.93998525.
+Raked two-player files have another fingerprint for it. Pio's own algorithms keep Pio's number. The other 106 reference spots are the same to the bit.

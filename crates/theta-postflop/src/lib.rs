@@ -33,6 +33,8 @@ pub mod payoff;
 pub mod reference;
 /// The 3-player mode (2 to 4 players; was theta-multiway, refactor phase 2).
 pub mod multiway;
+/// What a spot is built from, and its game.
+pub mod inputs;
 /// How many raises a street can hold.
 pub mod raises;
 /// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.

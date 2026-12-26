@@ -11,6 +11,7 @@ theta-runtime = { path = "../theta-runtime" }
 rayon = "1"
 # The native save (src/save.rs): zstd chunks and a JSON description.
 zstd = "0.12"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The fingerprint of a saved game (src/save.rs `fingerprint`): the same on every machine and in every version.
 sha2 = "0.10"

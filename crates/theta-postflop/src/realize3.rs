@@ -6,8 +6,9 @@
 
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use crate::multiway::showdown::Kind;
-use crate::multiway::solver::{Algorithm, Game};
-use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+use crate::multiway::inputs::{plain, Spot};
+use crate::multiway::solver::Algorithm;
+use crate::multiway::tree::{StreetMenu, TreeConfig, UNIT};
 use crate::multiway::twins;
 use crate::realize::FlopBets;
 use std::sync::Arc;
@@ -64,19 +65,8 @@ fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option
         Some(b) => [menu(&b.flop), menu(&b.turn), menu(&b.river)],
         None => Default::default(),
     };
-    TreeConfig {
-        board: board.to_vec(),
-        pot: units(pot),
-        stacks: behind.iter().map(|&s| units(s)).collect(),
-        menus: vec![street; 3],
-        cap: bets.map_or(0, |b| b.cap),
-        allin_threshold: 0.0,
-        caps: Caps::default(),
-        round_to: 1,
-        chip: crate::multiway::tree::UNIT,
-        sit_out: vec![false; 3],
-        iso_swaps: [twins::tested(&ASK).is_ok(); 6],
-    }
+    let stacks = behind.iter().map(|&s| units(s)).collect();
+    plain(board.to_vec(), units(pot), stacks, street, bets.map_or(0, |b| b.cap), UNIT, [twins::tested(&ASK).is_ok(); 6])
 }
 
 fn payoff(pot: f64, behind: [f64; 3]) -> PayoffModel {
@@ -113,7 +103,7 @@ pub fn solve_flop_evs3(
     let cards = crate::cards::parse_board(board)?;
     let ranges: Vec<Vec<f32>> = ranges.iter().map(|r| r.to_vec()).collect();
     let pay = payoff(pot, behind);
-    let mut game = Game::new_with(config(&cards, pot, behind, Some(bets)), &ranges, &pay, Kind::Fast, max_memory, Some(true))?;
+    let mut game = Spot { tree: &config(&cards, pot, behind, Some(bets)), ranges: &ranges, payoff: &pay }.game(Kind::Fast, max_memory, Some(true))?;
     // Our own loop (not `run::run`): `between` runs before every iteration, so a data run can pause mid-solve.
     let mut checks = Vec::new();
     let every = every.max(1);
@@ -140,7 +130,7 @@ pub fn solve_flop_evs3(
     drop(game);
     between();
     // The check-down: one action (check) at every decision, so one iteration's average is the strategy.
-    let mut check = Game::new_with(config(&cards, pot, behind, None), &ranges, &pay, Kind::Fast, max_memory, Some(true))?;
+    let mut check = Spot { tree: &config(&cards, pot, behind, None), ranges: &ranges, payoff: &pay }.game(Kind::Fast, max_memory, Some(true))?;
     check.iterate();
     let down: Vec<Vec<f64>> = (0..3).map(|p| check.hand_evs(p)).collect();
     if check.ctx.hands != hands_of {

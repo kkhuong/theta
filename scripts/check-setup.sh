@@ -78,7 +78,7 @@ OLD=$(git show "$BASE:./$LIST" 2> /dev/null | places)
   NF < 4 { next }
   { k = $2 " " $3 }
   $1 == "found" { found[k] = $4 }
-  $1 == "listed" { if ((k, $5) in who) print k ": twice on the list as " $5; who[k, $5] = 1; listed[k] += $4; if ($5 !~ /^(setup|engine|pio|check|own)$/) print k ": who is " $5 "?"; if ($5 == "own") own += $4 }
+  $1 == "listed" { if ((k, $5) in who) print k ": twice on the list as " $5; who[k, $5] = 1; listed[k] += $4; if ($5 !~ /^(setup|engine|pio|check|matrix|own)$/) print k ": who is " $5 "?"; if ($5 == "own") own += $4 }
   $1 == "old" { before = 1; if ($5 == "own") then += $4 }
   END {
     for (k in found) if (!(k in listed)) print k ": sets a spot up by itself: go through theta-study/src/spots/resolved.rs (scripts/setup_places.txt)"

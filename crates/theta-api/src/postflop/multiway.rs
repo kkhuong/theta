@@ -243,7 +243,7 @@ pub fn solve_with(args: Value, bunching: Option<&Bunching>, beside: &Beside) -> 
             Some(path) if args.get("compress").is_none_or(|c| c.is_null() || c == "auto") => theta_postflop::multiway::save::Index::read_file(path)?.meta["compressed"].as_bool(),
             _ => None,
         };
-        let new = |compress| Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress);
+        let new = |compress| theta_postflop::multiway::inputs::Spot { tree: &parsed.cfg, ranges: &parsed.ranges, payoff: &parsed.payoff }.game(kind, max_mem, compress);
         let build = || match saved.map(|c| new(Some(c))) {
             Some(Ok(g)) => Ok(g),
             _ => new(compress),

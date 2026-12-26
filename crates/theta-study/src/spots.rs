@@ -1353,18 +1353,7 @@ fn name_tournament(e: &Engine, p: Option<&icm::Payoffs>, a: &SolveArgs) -> Resul
 
 /// Makes the tree's terminals pay the tournament model's values (general-sum).
 fn set_payoffs(e: &mut Engine, p: &icm::Payoffs) -> Result<(), String> {
-    let mut failed: Option<String> = None;
-    e.set_terminal_values(p.start(), |t| match p.outcome_values(t) {
-        Ok(v) => v,
-        Err(err) => {
-            failed.get_or_insert(err);
-            [[0.0; 3]; 2]
-        }
-    })?;
-    match failed {
-        Some(err) => Err(format!("equity: {err}")),
-        None => Ok(()),
-    }
+    e.with_game(|g| p.put_on(g))?
 }
 
 /// The settings of a solve, without where it is kept.
@@ -2754,14 +2743,14 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
 /// The rake of a built tree.
 fn set_rake(e: &mut Engine, inputs: &resolved::Inputs, fast: bool) -> Result<(), String> {
     if let Some(r) = &inputs.rake {
-        if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
+        if let Err(e2) = r.check() {
             let _ = e.cmd("free_tree");
-            return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
+            return Err(e2);
         }
         e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
-        // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
+        // (Pio's command reads 32-bit numbers. Theta's kernel has the list's own, and a pot won by a fold as the list says.)
         if fast {
-            e.rake_folds(r.on_folds)?;
+            e.with_game(|g| r.put_on(g))?;
         }
     }
     Ok(())

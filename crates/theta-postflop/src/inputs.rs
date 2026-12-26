@@ -1,0 +1,316 @@
+//! What a postflop spot is built from, as far as this crate goes: the tree, the hands and the rake, everything said and nothing filled in. The one place that
+//! makes a [`Game`] for a solve that is not a user's typed Pio session: [`Spot::game`]. What a file holds of it is [`Tree`], [`Hands`] and [`Rake`]
+//! (`theta_study::spots::resolved` has the whole list, with the table of a tournament and who folded); a program that solves thousands of spots of its own
+//! gives the engine's own values and goes through no text.
+
+use crate::cards::{card_str, combo_str, parse_card, Card};
+use crate::range::Range;
+use crate::solver::{BuildOptions, Game};
+use crate::tree::{self as pt, TreeConfig};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::Value;
+
+/// The version of the list of [`Inputs`], apart from the file around it. It changes only when a field's meaning does; a new field is known by its name.
+pub const VERSION: u32 = 1;
+
+/// An option that has to be there: null, not left out.
+pub fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    Option::deserialize(d)
+}
+
+/// Hands by weight: each weight with the hands that have it, by name. Those that are not there have none.
+pub type Hands = Vec<(f64, String)>;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Rake {
+    pub fraction: f64,
+    /// Chips; null: none.
+    #[serde(deserialize_with = "named")]
+    pub cap: Option<f64>,
+    /// A pot won by a fold is raked too.
+    pub on_folds: bool,
+}
+
+/// `crate::tree::TreeConfig`: chips, sizes in % of the pot.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Tree {
+    pub board: String,
+    pub pot: f64,
+    /// What each player can still put in (OOP, IP). Between two it is the smaller stack for both.
+    pub stacks: Vec<f64>,
+    /// Per player (OOP, IP) and street (flop, turn, river).
+    pub bets: [[Menu; 3]; 2],
+    pub bets_and_raises_per_street: u32,
+    pub allin_threshold: f64,
+    pub allin_commit: [f64; 3],
+    pub chip_unit: f64,
+    pub caps: Caps,
+    pub runout_rules: Vec<RunoutRule>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Menu {
+    pub bet: Vec<f64>,
+    pub raise: Vec<f64>,
+    /// Later raise levels, the last repeating; empty: as `raise`.
+    pub reraise: Vec<Vec<f64>>,
+    /// Null: as `bet`.
+    #[serde(deserialize_with = "named")]
+    pub donk: Option<Vec<f64>>,
+    pub allin: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Caps {
+    #[serde(deserialize_with = "named")]
+    pub max_bet: Option<f64>,
+    #[serde(deserialize_with = "named")]
+    pub max_bet_total: Option<f64>,
+    #[serde(deserialize_with = "named")]
+    pub max_raises: Option<u32>,
+    #[serde(deserialize_with = "named")]
+    pub bet_increment: Option<f64>,
+    #[serde(deserialize_with = "named")]
+    pub min_bet: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RunoutRule {
+    /// "turn" or "river".
+    pub street: String,
+    /// Null: any card.
+    pub cards: Vec<Option<String>>,
+    /// Without its cards (`crate::line`); null: any line.
+    #[serde(deserialize_with = "named")]
+    pub line: Option<String>,
+    /// Stack to pot when the street begins, from and below (null: without end).
+    #[serde(deserialize_with = "named")]
+    pub spr: Option<(f64, Option<f64>)>,
+    pub bets: [Option<Menu>; 2],
+}
+
+/// A list of inputs read from a file: its version first, as a newer list may hold fields this one has no name for.
+pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
+    if let Some(n) = v["version"].as_u64().filter(|n| *n != u64::from(VERSION)) {
+        let newer = n > u64::from(VERSION);
+        return Err(theta_runtime::fault::said::file_version(Some(newer)).text(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
+    }
+    T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
+}
+
+// ---------------------------------------------------------------- hands
+
+pub fn hands_of(r: &Range) -> Hands {
+    let mut out: Vec<(f32, Vec<String>)> = vec![];
+    for (i, &w) in r.0.iter().enumerate().filter(|(_, w)| **w != 0.0) {
+        let name = combo_str(crate::cards::combo_cards(i));
+        match out.iter_mut().find(|x| x.0 == w) {
+            Some(x) => x.1.push(name),
+            None => out.push((w, vec![name])),
+        }
+    }
+    // (The shortest number that is this weight again.)
+    out.into_iter().map(|(w, names)| (format!("{w}").parse().unwrap_or(f64::from(w)), names.join(" "))).collect()
+}
+
+pub fn range_of(hands: &Hands) -> Result<Range, String> {
+    let mut r = Range::default();
+    let mut met = vec![false; r.0.len()];
+    for (w, names) in hands {
+        if !(*w > 0.0 && *w <= 1.0) {
+            return Err(theta_runtime::fault::said::file_unreadable("This spot").text(format!("a hand with the weight {w}: above 0, 1 at most")));
+        }
+        for name in names.split_whitespace() {
+            let cards = name.get(..2).zip(name.get(2..)).and_then(|(a, b)| Some((parse_card(a)?, parse_card(b)?))).filter(|(a, b)| a != b);
+            let (a, b) = cards.ok_or_else(|| format!("no hand: {name}"))?;
+            let i = crate::cards::combo_index(a, b);
+            if std::mem::replace(&mut met[i], true) {
+                return Err(format!("{name} is there twice"));
+            }
+            r.0[i] = *w as f32;
+        }
+    }
+    Ok(r)
+}
+
+// ---------------------------------------------------------------- the tree
+
+fn menu(s: &pt::StreetSizes) -> Menu {
+    let pt::StreetSizes { bet, raise, reraise, donk, allin } = s.clone();
+    Menu { bet, raise, reraise, donk, allin }
+}
+
+fn sizes(m: &Menu) -> pt::StreetSizes {
+    let Menu { bet, raise, reraise, donk, allin } = m.clone();
+    pt::StreetSizes { bet, raise, reraise, donk, allin }
+}
+
+const STREETS: [&str; 3] = ["flop", "turn", "river"];
+
+impl Tree {
+    /// The tree's settings in words.
+    pub fn of(c: &TreeConfig) -> Result<Tree, String> {
+        // (Taken apart by name: a setting added to the tree does not compile until it is saved.)
+        let pt::TreeConfig { board, pot, eff_stack, sizes, cap, allin_threshold, caps, chip_unit, allin_commit, runout, pio_rounding: _ } = c; // (the algorithm says it: `setup::set_up_tree`)
+        let pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = *caps;
+        let rule = |r: &pt::RunoutRule| {
+            let pt::RunoutRule { street, cards, line, spr, sizes } = r;
+            Ok::<_, String>(RunoutRule {
+                street: STREETS[*street].into(),
+                cards: cards.iter().map(|c| c.map(card_str)).collect(),
+                line: line.as_ref().map(|l| crate::line::to_file(&l.join(":"))).transpose()?,
+                spr: spr.map(|(lo, hi)| (lo, hi.is_finite().then_some(hi))),
+                bets: [sizes[0].as_ref().map(menu), sizes[1].as_ref().map(menu)],
+            })
+        };
+        Ok(Tree {
+            board: board.iter().map(|&c| card_str(c)).collect(),
+            pot: *pot,
+            stacks: vec![*eff_stack; 2],
+            bets: [0, 1].map(|p| [0, 1, 2].map(|s| menu(&sizes[p][s]))),
+            bets_and_raises_per_street: *cap,
+            allin_threshold: *allin_threshold,
+            allin_commit: *allin_commit,
+            chip_unit: *chip_unit,
+            caps: Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet },
+            runout_rules: runout.rules.iter().map(rule).collect::<Result<_, _>>()?,
+        })
+    }
+
+    }
+
+    /// The smallest unit of bets: names of bets have six decimals (`crate::line`), and bets this far apart are never one to them.
+    const LEAST_UNIT: f64 = 0.0001;
+
+    pub fn least_unit(unit: f64) -> String {
+        format!("chip_unit {unit}: {LEAST_UNIT} of a chip or more")
+    }
+
+    pub fn too_fine(unit: f64) -> bool {
+        unit < LEAST_UNIT
+    }
+
+    impl Tree {
+    /// The settings for the engine.
+    pub fn config(&self) -> Result<TreeConfig, String> {
+        let t = self;
+        let Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = t.caps;
+        let rule = |r: &RunoutRule| {
+            Ok::<_, String>(pt::RunoutRule {
+                street: STREETS.iter().position(|s| *s == r.street).ok_or_else(|| format!("no street: {}", r.street))?,
+                cards: r.cards.iter().map(|c| c.as_deref().map(|c| parse_card(c).ok_or_else(|| format!("no card: {c}"))).transpose()).collect::<Result<_, _>>()?,
+                line: r.line.as_ref().map(|l| Ok::<_, String>(crate::line::from_file(l)?.split(':').skip(2).map(String::from).collect())).transpose()?,
+                spr: r.spr.map(|(lo, hi)| (lo, hi.unwrap_or(f64::INFINITY))),
+                sizes: [r.bets[0].as_ref().map(sizes), r.bets[1].as_ref().map(sizes)],
+            })
+        };
+        let [a, b] = t.stacks[..] else { return Err(format!("stacks: {} of them for two players", t.stacks.len())) };
+        if !(a.is_finite() && b.is_finite()) {
+            return Err("a pot, a stack or a chip unit that cannot be".into());
+        }
+        let config = pt::TreeConfig {
+            board: crate::cards::parse_board(&t.board)?,
+            pot: t.pot,
+            eff_stack: a.min(b),
+            sizes: [0, 1].map(|p| [0, 1, 2].map(|s| sizes(&t.bets[p][s]))),
+            cap: t.bets_and_raises_per_street,
+            allin_threshold: t.allin_threshold,
+            caps: pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet },
+            chip_unit: t.chip_unit,
+            allin_commit: t.allin_commit,
+            runout: pt::RunoutSizes { rules: t.runout_rules.iter().map(rule).collect::<Result<_, _>>()? },
+            pio_rounding: false,
+        };
+        check(&config)?;
+        Ok(config)
+    }
+}
+
+/// Refuses settings of a tree that cannot be, typed or read from a file.
+pub fn check(t: &TreeConfig) -> Result<(), String> {
+    let good = |x: f64| x.is_finite() && x >= 0.0;
+    if !(t.pot > 0.0 && good(t.pot) && good(t.eff_stack) && good(t.chip_unit)) {
+        return Err("a pot, a stack or a chip unit that cannot be".into());
+    }
+    if too_fine(t.chip_unit) {
+        return Err(least_unit(t.chip_unit));
+    }
+    // (A new solve goes through here too: the engine takes any number, and solved a bet of -50% of the pot.)
+    let menus = || t.sizes.iter().flatten().chain(t.runout.rules.iter().flat_map(|r| r.sizes.iter().flatten()));
+    let wrong_size = |l: &Vec<f64>| l.iter().any(|x| !(*x > 0.0 && x.is_finite()));
+    if menus().any(|m| wrong_size(&m.bet) || wrong_size(&m.raise) || m.reraise.iter().any(wrong_size) || m.donk.as_ref().is_some_and(wrong_size)) {
+        return Err("bets and raises: % of the pot, above 0".into());
+    }
+    if !(good(t.allin_threshold) && t.allin_commit.iter().all(|x| good(*x) && *x <= 1.0)) {
+        return Err(format!("allin_threshold {} (0 or more) or allin_commit {:?} (0 to 1)", t.allin_threshold, t.allin_commit));
+    }
+    let c = &t.caps;
+    if [c.max_bet, c.max_bet_total, c.bet_increment, c.min_bet].iter().flatten().any(|x| !(*x > 0.0 && x.is_finite())) {
+        return Err("caps: amounts above 0".into());
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- the game
+
+impl Rake {
+    pub fn check(&self) -> Result<(), String> {
+        if (0.0..1.0).contains(&self.fraction) && self.cap.is_none_or(|c| c >= 0.0) { Ok(()) } else { Err(theta_runtime::fault::said::rake().text("rake: fraction in [0, 1) and cap at least 0")) }
+    }
+
+    /// On a game before its first iteration.
+    pub fn put_on(&self, game: &mut Game) {
+        game.rake_fraction = self.fraction;
+        game.rake_cap = self.cap.unwrap_or(1e9);
+        game.rake_folds = self.on_folds;
+    }
+}
+
+/// The settings of a tree with bet sizes, a number of raises and a chip unit, and nothing else: no all-in rules, no caps, one menu on every runout.
+pub fn plain(board: Vec<Card>, pot: f64, eff_stack: f64, sizes: [[pt::StreetSizes; 3]; 2], cap: u32, chip_unit: f64) -> TreeConfig {
+    // (Every setting by name, no default: one added to the tree does not compile until somebody has decided what it is here.)
+    TreeConfig {
+        board, pot, eff_stack, sizes, cap, chip_unit,
+        allin_threshold: 0.0,
+        caps: pt::StreetCaps { max_bet: None, max_bet_total: None, max_raises: None, bet_increment: None, min_bet: None },
+        allin_commit: [0.0; 3],
+        runout: pt::RunoutSizes { rules: vec![] },
+        pio_rounding: false,
+    }
+}
+
+/// A spot of two players in the engine's own values.
+#[derive(Clone, Debug)]
+pub struct Spot {
+    pub tree: TreeConfig,
+    /// OOP, IP.
+    pub ranges: [Range; 2],
+    pub rake: Option<Rake>,
+}
+
+impl Spot {
+    /// The tree with its hands and its rake; prizes and folded players are put on it by who knows them, before the first iteration. `dead_rivers`: as
+    /// `Game::with_dead_rivers` (None: by `THETA_DEAD_RIVERS`).
+    pub fn game(&self, options: BuildOptions, dead_rivers: Option<bool>) -> Result<Game, String> {
+        check(&self.tree)?;
+        self.rake.iter().try_for_each(Rake::check)?;
+        let ranges = [&self.ranges[0], &self.ranges[1]];
+        let mut game = match dead_rivers {
+            Some(on) => Game::with_dead_rivers(self.tree.clone(), ranges, options, on),
+            None => Game::with_options(self.tree.clone(), ranges, options),
+        }?;
+        self.rake.iter().for_each(|r| r.put_on(&mut game));
+        Ok(game)
+    }
+
+    /// What it takes, nothing built.
+    pub fn estimate(&self, threads: usize, target_pct: f64, dead_rivers: bool) -> Result<crate::estimate::Estimate, String> {
+        check(&self.tree)?;
+        crate::estimate::estimate_with(&self.tree, [&self.ranges[0], &self.ranges[1]], threads, target_pct, dead_rivers)
+    }
+}

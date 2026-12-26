@@ -132,6 +132,12 @@ fn fingerprint(game: &Game, decisions: &[(String, &crate::tree::ActionNode)]) ->
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// [`fingerprint`] of a game that is not saved.
+pub fn fingerprint_of(game: &Game) -> String {
+    let inst = instances(game);
+    fingerprint(game, &decisions(game, &inst))
+}
+
 /// The line below `line` after `name`.
 fn below(line: &str, name: &str) -> String {
     if line.is_empty() { name.into() } else { format!("{line}-{name}") }

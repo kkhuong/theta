@@ -6,8 +6,9 @@
 
 use super::blinds::Blinds;
 use super::*;
-use serde::Deserializer;
-use theta_postflop::cards::{card_str, combo_str, parse_card};
+use theta_postflop::inputs::Tree;
+pub use theta_postflop::inputs::{hands_of, named, range_of, read, Hands, Rake, VERSION};
+pub(super) use theta_postflop::inputs::{least_unit, too_fine};
 use theta_postflop::tree as pt;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::bounty::Bounty as Prize;
@@ -15,20 +16,9 @@ use theta_preflop::grain::Grain;
 use theta_preflop::nash::EquityModel;
 use theta_postflop::range::Range;
 
-/// The version of the list of [`Inputs`], apart from the file around it. It changes only when a field's meaning does; a new field is known by its name.
-pub const VERSION: u32 = 1;
-
-/// An option that has to be there: null, not left out.
-pub fn named<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
-    Option::deserialize(d)
-}
-
-/// Hands by weight: each weight with the hands that have it, by name. Those that are not there have none.
-pub type Hands = Vec<(f64, String)>;
-
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Inputs {
+pub struct Inputs {
     /// [`VERSION`]: of this list, whatever it lies in.
     version: u32,
     /// "fixed", or "hrc": HRC's own bugs reproduced (`theta_runtime::compat`).
@@ -53,79 +43,6 @@ pub(super) struct Inputs {
     payoffs: Option<Table>,
     #[serde(deserialize_with = "named")]
     bunching: Option<Folds>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct Rake {
-    pub fraction: f64,
-    /// Chips; null: none.
-    #[serde(deserialize_with = "named")]
-    pub cap: Option<f64>,
-    /// A pot won by a fold is raked too.
-    pub on_folds: bool,
-}
-
-/// `theta_postflop::tree::TreeConfig`: chips, sizes in % of the pot.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Tree {
-    board: String,
-    pot: f64,
-    /// What each player can still put in (OOP, IP). Between two it is the smaller stack for both.
-    stacks: Vec<f64>,
-    /// Per player (OOP, IP) and street (flop, turn, river).
-    bets: [[Menu; 3]; 2],
-    bets_and_raises_per_street: u32,
-    allin_threshold: f64,
-    allin_commit: [f64; 3],
-    chip_unit: f64,
-    caps: Caps,
-    runout_rules: Vec<RunoutRule>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Menu {
-    bet: Vec<f64>,
-    raise: Vec<f64>,
-    /// Later raise levels, the last repeating; empty: as `raise`.
-    reraise: Vec<Vec<f64>>,
-    /// Null: as `bet`.
-    #[serde(deserialize_with = "named")]
-    donk: Option<Vec<f64>>,
-    allin: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Caps {
-    #[serde(deserialize_with = "named")]
-    max_bet: Option<f64>,
-    #[serde(deserialize_with = "named")]
-    max_bet_total: Option<f64>,
-    #[serde(deserialize_with = "named")]
-    max_raises: Option<u32>,
-    #[serde(deserialize_with = "named")]
-    bet_increment: Option<f64>,
-    #[serde(deserialize_with = "named")]
-    min_bet: Option<f64>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct RunoutRule {
-    /// "turn" or "river".
-    street: String,
-    /// Null: any card.
-    cards: Vec<Option<String>>,
-    /// Without its cards (`theta_postflop::line`); null: any line.
-    #[serde(deserialize_with = "named")]
-    line: Option<String>,
-    /// Stack to pot when the street begins, from and below (null: without end).
-    #[serde(deserialize_with = "named")]
-    spr: Option<(f64, Option<f64>)>,
-    bets: [Option<Menu>; 2],
 }
 
 /// The table the ends are valued at, chips.
@@ -201,140 +118,6 @@ struct Counted {
     /// This many dealt hands (the same ones on every machine); null: exactly.
     #[serde(deserialize_with = "named")]
     deals: Option<u64>,
-}
-
-// ---------------------------------------------------------------- hands
-
-pub fn hands_of(r: &Range) -> Hands {
-    let mut out: Vec<(f32, Vec<String>)> = vec![];
-    for (i, &w) in r.0.iter().enumerate().filter(|(_, w)| **w != 0.0) {
-        let name = combo_str(theta_postflop::cards::combo_cards(i));
-        match out.iter_mut().find(|x| x.0 == w) {
-            Some(x) => x.1.push(name),
-            None => out.push((w, vec![name])),
-        }
-    }
-    // (The shortest number that is this weight again.)
-    out.into_iter().map(|(w, names)| (format!("{w}").parse().unwrap_or(f64::from(w)), names.join(" "))).collect()
-}
-
-pub fn range_of(hands: &Hands) -> Result<Range, String> {
-    let mut r = Range::default();
-    let mut met = vec![false; r.0.len()];
-    for (w, names) in hands {
-        if !(*w > 0.0 && *w <= 1.0) {
-            return Err(theta_runtime::fault::said::file_unreadable("This spot").text(format!("a hand with the weight {w}: above 0, 1 at most")));
-        }
-        for name in names.split_whitespace() {
-            let cards = name.get(..2).zip(name.get(2..)).and_then(|(a, b)| Some((parse_card(a)?, parse_card(b)?))).filter(|(a, b)| a != b);
-            let (a, b) = cards.ok_or_else(|| format!("no hand: {name}"))?;
-            let i = theta_postflop::cards::combo_index(a, b);
-            if std::mem::replace(&mut met[i], true) {
-                return Err(format!("{name} is there twice"));
-            }
-            r.0[i] = *w as f32;
-        }
-    }
-    Ok(r)
-}
-
-// ---------------------------------------------------------------- the tree
-
-fn menu(s: &pt::StreetSizes) -> Menu {
-    let pt::StreetSizes { bet, raise, reraise, donk, allin } = s.clone();
-    Menu { bet, raise, reraise, donk, allin }
-}
-
-fn sizes(m: &Menu) -> pt::StreetSizes {
-    let Menu { bet, raise, reraise, donk, allin } = m.clone();
-    pt::StreetSizes { bet, raise, reraise, donk, allin }
-}
-
-const STREETS: [&str; 3] = ["flop", "turn", "river"];
-
-fn tree_of(c: &pt::TreeConfig) -> Result<Tree, String> {
-    // (Taken apart by name: a setting added to the tree does not compile until it is saved.)
-    let pt::TreeConfig { board, pot, eff_stack, sizes, cap, allin_threshold, caps, chip_unit, allin_commit, runout, pio_rounding: _ } = c; // (the algorithm says it: `setup::set_up_tree`)
-    let pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = *caps;
-    let rule = |r: &pt::RunoutRule| {
-        let pt::RunoutRule { street, cards, line, spr, sizes } = r;
-        Ok::<_, String>(RunoutRule {
-            street: STREETS[*street].into(),
-            cards: cards.iter().map(|c| c.map(card_str)).collect(),
-            line: line.as_ref().map(|l| theta_postflop::line::to_file(&l.join(":"))).transpose()?,
-            spr: spr.map(|(lo, hi)| (lo, hi.is_finite().then_some(hi))),
-            bets: [sizes[0].as_ref().map(menu), sizes[1].as_ref().map(menu)],
-        })
-    };
-    Ok(Tree {
-        board: board.iter().map(|&c| card_str(c)).collect(),
-        pot: *pot,
-        stacks: vec![*eff_stack; 2],
-        bets: [0, 1].map(|p| [0, 1, 2].map(|s| menu(&sizes[p][s]))),
-        bets_and_raises_per_street: *cap,
-        allin_threshold: *allin_threshold,
-        allin_commit: *allin_commit,
-        chip_unit: *chip_unit,
-        caps: Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet },
-        runout_rules: runout.rules.iter().map(rule).collect::<Result<_, _>>()?,
-    })
-}
-
-/// The smallest unit of bets: names of bets have six decimals (`theta_postflop::line`), and bets this far apart are never one to them.
-const LEAST_UNIT: f64 = 0.0001;
-
-pub(super) fn least_unit(unit: f64) -> String {
-    format!("chip_unit {unit}: {LEAST_UNIT} of a chip or more")
-}
-
-pub(super) fn too_fine(unit: f64) -> bool {
-    unit < LEAST_UNIT
-}
-
-fn config_of(t: &Tree) -> Result<pt::TreeConfig, String> {
-    let Caps { max_bet, max_bet_total, max_raises, bet_increment, min_bet } = t.caps;
-    let rule = |r: &RunoutRule| {
-        Ok::<_, String>(pt::RunoutRule {
-            street: STREETS.iter().position(|s| *s == r.street).ok_or_else(|| format!("no street: {}", r.street))?,
-            cards: r.cards.iter().map(|c| c.as_deref().map(|c| parse_card(c).ok_or_else(|| format!("no card: {c}"))).transpose()).collect::<Result<_, _>>()?,
-            line: r.line.as_ref().map(|l| Ok::<_, String>(theta_postflop::line::from_file(l)?.split(':').skip(2).map(String::from).collect())).transpose()?,
-            spr: r.spr.map(|(lo, hi)| (lo, hi.unwrap_or(f64::INFINITY))),
-            sizes: [r.bets[0].as_ref().map(sizes), r.bets[1].as_ref().map(sizes)],
-        })
-    };
-    let good = |x: f64| x.is_finite() && x >= 0.0;
-    let [a, b] = t.stacks[..] else { return Err(format!("stacks: {} of them for two players", t.stacks.len())) };
-    if !(t.pot > 0.0 && good(t.pot) && good(a) && good(b) && good(t.chip_unit)) {
-        return Err("a pot, a stack or a chip unit that cannot be".into());
-    }
-    if t.chip_unit < LEAST_UNIT {
-        return Err(least_unit(t.chip_unit));
-    }
-    // (A new solve goes through here too: the engine takes any number, and solved a bet of -50% of the pot.)
-    let menus = || t.bets.iter().flatten().chain(t.runout_rules.iter().flat_map(|r| r.bets.iter().flatten()));
-    let wrong_size = |l: &Vec<f64>| l.iter().any(|x| !(*x > 0.0 && x.is_finite()));
-    if menus().any(|m| wrong_size(&m.bet) || wrong_size(&m.raise) || m.reraise.iter().any(wrong_size) || m.donk.as_ref().is_some_and(wrong_size)) {
-        return Err("bets and raises: % of the pot, above 0".into());
-    }
-    if !(good(t.allin_threshold) && t.allin_commit.iter().all(|x| good(*x) && *x <= 1.0)) {
-        return Err(format!("allin_threshold {} (0 or more) or allin_commit {:?} (0 to 1)", t.allin_threshold, t.allin_commit));
-    }
-    if [max_bet, max_bet_total, bet_increment, min_bet].iter().flatten().any(|x| !(*x > 0.0 && x.is_finite())) {
-        return Err("caps: amounts above 0".into());
-    }
-    Ok(pt::TreeConfig {
-        board: theta_postflop::cards::parse_board(&t.board)?,
-        pot: t.pot,
-        eff_stack: a.min(b),
-        sizes: [0, 1].map(|p| [0, 1, 2].map(|s| sizes(&t.bets[p][s]))),
-        cap: t.bets_and_raises_per_street,
-        allin_threshold: t.allin_threshold,
-        caps: pt::StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet },
-        chip_unit: t.chip_unit,
-        allin_commit: t.allin_commit,
-        runout: pt::RunoutSizes { rules: t.runout_rules.iter().map(rule).collect::<Result<_, _>>()? },
-        pio_rounding: false,
-    })
 }
 
 // ---------------------------------------------------------------- payoffs
@@ -460,18 +243,10 @@ pub(super) fn of(e: &mut Engine, a: &SolveArgs, payoffs: Option<&icm::Seated>, b
     // nash's chip_ev rake (equity.rake) is the same rake.
     let rake = a.rake.as_ref().or(equity_rake.as_ref()).map(|r| Rake { fraction: r.fraction, cap: r.cap, on_folds: crate::defaults::now().rake_folds });
     let (cfg, ranges) = e.tree_inputs();
-    let blinds = a.blinds()?;
-    Ok(Inputs {
-        version: VERSION,
-        rules: theta_preflop::compat::name().into(),
-        small_blind: blinds.small,
-        big_blind: blinds.big,
-        blinds_given: blinds.named,
-        ante: blinds.ante,
-        ante_type: blinds.kind_of_a_list(),
-        tree: tree_of(&cfg)?,
-        hands: [hands_of(&ranges[0]), hands_of(&ranges[1])],
-        rake,
+    Inputs::of_parts(Parts {
+        spot: &theta_postflop::inputs::Spot { tree: cfg, ranges, rake },
+        rules: theta_preflop::compat::mode(),
+        blinds: a.blinds()?,
         payoffs: payoffs.map(table_of).transpose()?,
         bunching: bunching.map(|b| Folds::of(b, false)).transpose()?,
     })
@@ -512,15 +287,6 @@ impl Folds {
     }
 }
 
-/// A list of inputs read from a file: its version first, as a newer list may hold fields this one has no name for.
-pub fn read<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
-    if let Some(n) = v["version"].as_u64().filter(|n| *n != u64::from(VERSION)) {
-        let newer = n > u64::from(VERSION);
-        return Err(theta_runtime::fault::said::file_version(Some(newer)).text(format!("what the spot is built from is of version {n}, this Theta knows version {VERSION}: update Theta")));
-    }
-    T::deserialize(v).map_err(|e| theta_runtime::fault::said::file_unreadable("This file").text(format!("what the spot is built from: {e}")))
-}
-
 /// Refuses amounts of chips that together are more than can be counted exactly in the parts of `grain` (2^53 of them: 9,000 million chips in millionths).
 pub fn countable(amounts: impl Iterator<Item = f64>, grain: Grain) -> Result<(), String> {
     let all: f64 = amounts.sum();
@@ -537,15 +303,61 @@ pub fn rules_of(rules: &str) -> Result<theta_preflop::betting::Compat, String> {
     }
 }
 
+/// A spot for a program that sets up its own: the engine's values, everything said. No default is asked, no call is read.
+pub struct Parts<'a> {
+    pub spot: &'a theta_postflop::inputs::Spot,
+    pub rules: theta_preflop::betting::Compat,
+    pub blinds: Blinds,
+    /// [`table_from`]; None: chip EV.
+    pub payoffs: Option<Table>,
+    pub bunching: Option<Folds>,
+}
+
 impl Inputs {
+    pub fn of_parts(p: Parts) -> Result<Inputs, String> {
+        Ok(Inputs {
+            version: VERSION,
+            rules: if p.rules.is_hrc() { "hrc" } else { "fixed" }.into(),
+            small_blind: p.blinds.small,
+            big_blind: p.blinds.big,
+            blinds_given: p.blinds.named,
+            ante: p.blinds.ante,
+            ante_type: p.blinds.kind_of_a_list(),
+            tree: Tree::of(&p.spot.tree)?,
+            hands: [hands_of(&p.spot.ranges[0]), hands_of(&p.spot.ranges[1])],
+            rake: p.spot.rake.clone(),
+            payoffs: p.payoffs,
+            bunching: p.bunching,
+        })
+    }
+
+    /// The game of the list, ready for its first iteration: what `postflop_solve` solves with theta's kernel, for programs that solve many. Its fingerprint is
+    /// `theta_postflop::save::fingerprint_of`.
+    pub fn game(&self, options: theta_postflop::solver::BuildOptions) -> Result<theta_postflop::Game, String> {
+        let (tree, ranges) = self.tree()?;
+        let mut game = theta_postflop::inputs::Spot { tree, ranges, rake: self.rake.clone() }.game(options, None)?;
+        if let Some(p) = self.paid()? {
+            p.put_on(&mut game)?;
+        }
+        if let Some(b) = self.bunching()? {
+            game.set_bunching(&*bunching::build(&b, &self.tree.board, false)?.0)?;
+        }
+        Ok(game)
+    }
+
+    /// What the ends pay; None: chips.
+    pub fn paid(&self) -> Result<Option<icm::Payoffs>, String> {
+        self.payoffs()?.map(|t| icm::Payoffs::build(t, vec![])).transpose()
+    }
+
     pub fn parse(v: &Value) -> Result<Inputs, String> {
         read(v)
     }
 
     /// The board, the pot and the stack as `a` typed them, where they are the list's, else the list's: nothing after this goes by another number than the
     /// tree has. (Pio's walks build whole chips: 97.5 typed is 97 there, and stays so in words.)
-    pub fn typed(&self, a: &SolveArgs) -> Result<(String, f64, f64), String> {
-        let (t, cards) = (config_of(&self.tree)?, |b: &str| theta_postflop::cards::parse_board(b).unwrap_or_default());
+    pub(super) fn typed(&self, a: &SolveArgs) -> Result<(String, f64, f64), String> {
+        let (t, cards) = (self.tree.config()?, |b: &str| theta_postflop::cards::parse_board(b).unwrap_or_default());
         let same = |x: f64, y: f64| (x - y).abs() <= 1e-9 * y.abs();
         Ok((
             if cards(&a.board) == t.board { a.board.clone() } else { self.tree.board.clone() },
@@ -555,11 +367,11 @@ impl Inputs {
     }
 
     /// Whether the engine `e` still has the game this list describes: raw commands (`upi`) may have changed it since, and its file would be of another.
-    pub fn still(&self, e: &mut Engine) -> Result<(), String> {
+    pub(super) fn still(&self, e: &mut Engine) -> Result<(), String> {
         let (cfg, ranges) = e.tree_inputs();
         let rake = e.with_game(|g| (g.rake_fraction, g.rake_cap, g.rake_folds))?;
         let ours = self.rake.as_ref().map_or((0.0, None), |r| (r.fraction, r.cap));
-        let what = if tree_of(&cfg)? != self.tree {
+        let what = if Tree::of(&cfg)? != self.tree {
             "tree settings"
         } else if [hands_of(&ranges[0]), hands_of(&ranges[1])] != self.hands {
             "ranges"
@@ -583,7 +395,7 @@ impl Inputs {
     /// The tree's settings and the two ranges, for the engine.
     pub fn tree(&self) -> Result<(pt::TreeConfig, [Range; 2]), String> {
         self.blinds()?;
-        Ok((config_of(&self.tree)?, [range_of(&self.hands[0])?, range_of(&self.hands[1])?]))
+        Ok((self.tree.config()?, [range_of(&self.hands[0])?, range_of(&self.hands[1])?]))
     }
 
     pub fn blinds(&self) -> Result<Blinds, String> {
@@ -595,12 +407,48 @@ impl Inputs {
         self.bunching.is_none()
     }
 
-    pub fn payoffs(&self) -> Result<Option<icm::Seated>, String> {
+    pub(super) fn payoffs(&self) -> Result<Option<icm::Seated>, String> {
         self.payoffs.as_ref().map(|t| seated(t, self.blinds()?, self.compat()?)).transpose()
     }
 
     /// The players who folded as `bunching` takes them, nothing left to fill in.
     pub fn bunching(&self) -> Result<Option<Value>, String> {
         self.bunching.as_ref().map(Folds::argument).transpose()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a program builds from the list by itself is what a solve of the call builds: the same game, and after the same iterations the same bits.
+    #[test]
+    fn a_game_of_the_list_is_the_one_a_call_solves() {
+        let icm = json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 15]}});
+        let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
+        for (what, more) in [
+            ("a rake", json!({"rake": {"fraction": 0.05, "cap": 3.3}})),
+            ("a rake without a cap", json!({"rake": {"fraction": 0.05}})),
+            ("prizes and a bounty", json!({"equity": icm, "table": {"stacks": [200, 900], "other_stacks": [400]}})),
+            ("the next hands", json!({"equity": fgs, "table": {"table_stacks": [400, 200, 900], "seats": [1, 2]}, "big_blind": 20, "ante": 3})),
+            ("players who folded", json!({"bunching": {"folded": [{"seat": "HJ", "range": "22+,A2s+"}], "method": "marginal"}})),
+            ("caps, a donk bet, fine chips", json!({"pot": 5.5, "stack": 21.25, "chip_unit": 0.01, "caps": {"max_bet": 9, "min_bet": 1}, "allin_threshold": 0.2, "bets": {"river": {"oop": {"bet": "33,75", "donk": "20"}, "ip": {"bet": "66"}}}})),
+        ] {
+            let mut v = json!({"board": "Kh9h5d2d", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,A5s:0.3", "ip_range": "QQ+,AKs", "bets": {"turn": {"bet": "66"}, "river": {"bet": "66", "raise": "50"}}, "bunching": "none",
+                "cfr_variant": "dcfr", "max_iterations": 20, "accuracy": 0, "threads": 1, "device": "cpu", "storage": "f32"});
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            if what.starts_with("caps") {
+                v["bets"] = json!({"oop": {"turn": {"bet": "66"}, "river": {"bet": "33,75", "donk": "20"}}, "ip": {"turn": {"bet": "50"}, "river": {"bet": "66"}}});
+            }
+            let spot = build_and_solve(&crate::parse(&v).unwrap(), None).unwrap_or_else(|e| panic!("{what}: {e}")).0;
+            // (Through its text, as a file gives it back.)
+            let list = Inputs::parse(&serde_json::from_str(&json!(**spot.inputs.as_ref().unwrap()).to_string()).unwrap()).unwrap();
+            let mut game = list.game(theta_postflop::solver::BuildOptions::default()).unwrap();
+            (0..20).for_each(|_| game.iterate());
+            let ours = (theta_postflop::save::fingerprint_of(&game), format!("{:?}", game.exploitability_fast()), format!("{:?}", game.strategy_at("r:0").unwrap()));
+            let theirs = spot.engine.with_game(|g| (theta_postflop::save::fingerprint_of(g), format!("{:?}", g.exploitability_fast()), format!("{:?}", g.strategy_at("r:0").unwrap()))).unwrap();
+            assert!(ours == theirs, "{what}: {:?} {:?}", (&ours.0, &ours.1), (&theirs.0, &theirs.1));
+            assert_eq!(list.paid().unwrap().is_some(), v["equity"].is_object(), "{what}");
+        }
     }
 }

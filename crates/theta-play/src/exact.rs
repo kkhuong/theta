@@ -6,9 +6,10 @@
 use crate::rules::{other, Move, Table};
 use crate::tree::Step;
 use theta_postflop::cards::{all_combos, card_str, Card};
+use theta_postflop::inputs::{plain, Spot};
 use theta_postflop::range::Range;
 use theta_postflop::settle::{Settle, SettleConfig};
-use theta_postflop::tree::{Action, Node, StreetSizes, TreeConfig};
+use theta_postflop::tree::{Action, Node, StreetSizes};
 use theta_postflop::Game;
 
 pub struct ExactGame {
@@ -86,24 +87,10 @@ impl ExactGame {
             }
         }
         let _ = (bets, raises);
-        let cfg = TreeConfig {
-            board: root.board().to_vec(),
-            pot: root.pot() as f64,
-            eff_stack: root.stacks[0].min(root.stacks[1]) as f64,
-            sizes,
-            cap: 3,
-            allin_threshold: 0.0,
-            caps: Default::default(),
-            chip_unit: 1.0,
-            allin_commit: [0.0; 3],
-            runout: Default::default(),
-            pio_rounding: false,
-        };
-        let r = [
-            Range(ranges[oop_seat].to_vec()),
-            Range(ranges[other(oop_seat)].to_vec()),
-        ];
-        let game = Game::with_options(cfg, [&r[0], &r[1]], Default::default())?;
+        // Whole chips, three bets and raises a street.
+        let tree = plain(root.board().to_vec(), root.pot() as f64, root.stacks[0].min(root.stacks[1]) as f64, sizes, 3, 1.0);
+        let ranges = [Range(ranges[oop_seat].to_vec()), Range(ranges[other(oop_seat)].to_vec())];
+        let game = Spot { tree, ranges, rake: None }.game(Default::default(), None)?;
         Ok(ExactGame { game, oop_seat })
     }
 

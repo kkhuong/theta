@@ -503,15 +503,6 @@ impl Engine {
         Ok((r, gaps))
     }
 
-    /// Pays every terminal `value(terminal)`: `[player][OOP wins, IP wins, split]`.
-    pub fn set_terminal_values(&self, start: [f64; 2], value: impl FnMut(&Terminal) -> OutcomeValues) -> Result<(), String> {
-        self.game(|g| g.set_terminal_values(start, value))?
-    }
-
-    pub fn rake_folds(&self, on: bool) -> Result<(), String> {
-        self.game(|g| g.rake_folds = on)
-    }
-
     /// Storage compact_avg: strategy sums on the compact tree just built (`Game::enable_compact_sums`).
     pub fn enable_compact_sums(&self) -> Result<(), String> {
         self.game(|g| g.enable_compact_sums())?
